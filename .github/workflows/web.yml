@@ -30,6 +30,7 @@ jobs:
           node scripts/web_smoke.mjs dist/hiewbie-web.zip google-chrome dist/browser-edit.png
       - name: Verify the online hosting package
         run: |
+          python3 scripts/test_wasm_deploy_workflow.py
           python3 scripts/build_online.py
           python3 scripts/test_build_online.py
           node scripts/check_online.mjs

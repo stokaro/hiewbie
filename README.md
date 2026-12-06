@@ -20,7 +20,8 @@ written in Rust and released under the [MIT License](LICENSE).
 
 **[Open Hiewbie in your browser](https://online.hiewbie.com/).** Inspect a local
 file or try the built-in ELF example. File bytes stay on your device, and edits
-are downloaded as a separate copy. The online edition currently follows `main`.
+are downloaded as a separate copy. The online edition identifies the exact
+manually deployed `main` commit.
 [Project website](https://hiewbie.com/) · [Browser capabilities](web/README.md)
 
 <p align="center">

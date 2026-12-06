@@ -817,8 +817,10 @@ only. The bundled demonstration is a deterministic, locally generated ELF
 user-selected files are uploaded. The shell reflects the active worker's dirty
 state and uses the same guarded switch, reload, close, and patched-copy download
 flows. Terminal rows and columns are measured from the actual monospaced viewport
-after layout or font changes. The online deployment identifies its source commit
-and currently follows `main`; this is development-build evidence, not release
+after layout or font changes. The online deployment identifies its source commit.
+Production accepts only an explicitly dispatched `main` build; a
+same-repository pull request receives a Cloudflare Preview only while it carries
+the `wasm-deploy` label. This is development-build evidence, not release
 qualification.
 
 The online workspace is centered and capped at 2400 CSS pixels. Browser frames

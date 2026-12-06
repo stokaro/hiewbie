@@ -548,10 +548,11 @@ and the required release matrix.
 
 ### Hosted development editor
 
-`online.hiewbie.com` serves the browser application from this repository's
+`online.hiewbie.com` serves a manually dispatched build of this repository's
 `main` branch through the `hiewbie-online` Cloudflare Worker. It is a development
-build, independent of the marketing site in `stokaro/hiewbie.com`. This deployment
-does not publish a release or change the required native/browser target matrix.
+build, independent of the marketing site in `stokaro/hiewbie.com`. A merge does
+not deploy it. This deployment does not publish a release or change the required
+native/browser target matrix.
 
 The hosting build uses `scripts/build_web.py` and its complete archive, including
 the MIT license and locked dependency notices. `scripts/build_online.py` extracts
@@ -586,34 +587,36 @@ install rustup first. No Cloudflare credentials are needed to build or check.
 the actual compiled WASM command catalog, and the hosting Worker contract. It
 then runs the complete existing `scripts/web_smoke.mjs` harness on the exact
 archive, including local-file import, editing, and exact patched downloads.
-`scripts/smoke_online.mjs` uses pinned `@sparticuz/chromium` 158.0.0 because the
-Cloudflare image does not include Google Chrome. Its temporary launcher adds
-only the container sandbox and shared-memory flags; browser web security and
-CSP enforcement remain enabled. The ordinary `Packaged editor in Chromium`
-GitHub job continues using its installed Chrome. Workers Builds runs its own
-browser gate before deployment, independently of GitHub Actions status.
+`scripts/smoke_online.mjs` uses pinned `@sparticuz/chromium` 158.0.0. Its
+temporary launcher adds only the container sandbox and shared-memory flags;
+browser web security and CSP enforcement remain enabled. The ordinary
+`Packaged editor in Chromium` GitHub job continues using its installed Chrome.
 
-Configure Workers Builds with these settings after granting the Cloudflare GitHub
-app access to `stokaro/hiewbie`:
+Cloudflare's Git connection must be disconnected after the manual workflow is
+enabled. Otherwise Cloudflare Workers Builds still starts on every push before a
+GitHub workflow can inspect labels. Repository secrets `CLOUDFLARE_API_TOKEN`
+and `CLOUDFLARE_ACCOUNT_ID` authorize the pinned Wrangler client. The token is
+limited to the account that owns `hiewbie-online` and to Worker deployment and
+Preview operations. The deployment workflow has only these entry points:
 
-| Setting | Value |
+| Event | Result |
 | --- | --- |
-| Worker name | `hiewbie-online` |
-| Repository / production branch | `stokaro/hiewbie` / `main` |
-| Root directory | `/` |
-| Build variable | `NODE_VERSION=24` |
-| Build command | `npm run build:online && npm run check:online` |
-| Deploy command | `npx wrangler deploy` |
-| Preview command | `npx wrangler preview` |
-| Authentication | Cloudflare-managed Workers Builds token |
-| Custom domain | `online.hiewbie.com` |
+| Same-repository PR targeting `main` gains `wasm-deploy` | Build and test without deployment credentials, revalidate the retained payload from trusted `main` scripts, then update `pr-N` with `wrangler preview`. |
+| A labeled PR is synchronized or reopened | Rebuild and update that Preview while the label remains. |
+| `workflow_dispatch` selected on `main` | Build, test, and deploy production with `wrangler deploy`. |
+| Push or merge to `main`, unlabeled PR, fork PR, or manual dispatch from another ref | No deployment. |
 
-Wrangler is pinned in `package.json` and `package-lock.json`; the repository's
-`wrangler.jsonc` owns the Worker name, assets binding, preview configuration, and
-custom domain. The Git connection, production branch, and build commands belong
-to Workers Builds settings. Use its managed token rather than adding a Cloudflare
-deployment secret to GitHub. Preview branches use the same build and checks and
-serve with `X-Robots-Tag: noindex`; a preview does not replace production.
+The untrusted PR build job cannot read deployment secrets and persists only
+`dist/online`. The deployment job checks that payload again before exposing the
+Cloudflare credentials to Wrangler. The `wasm-deploy` label therefore controls
+Preview cost without granting PR code access to credentials. Production remains
+an explicit operator action. GitHub's ordinary browser CI remains independent
+and continues to test every PR and `main` push.
+
+Wrangler is pinned in `package.json` and `package-lock.json`; `wrangler.jsonc`
+owns the Worker name, assets binding, Preview configuration, and custom domain.
+Preview deployments use the same built and checked static payload and serve with
+`X-Robots-Tag: noindex`; a Preview does not replace production.
 
 The edge Worker redirects production HTTP to HTTPS and streams static files.
 The browser's dedicated `worker.mjs` runs WASM and reads the selected local File;
@@ -633,14 +636,16 @@ The original file must remain unchanged. Preserve that distinction between a
 hosted development build and a qualified browser release.
 
 Hosting references: [Workers Builds configuration][online-builds],
-[build image][online-build-image], [build limits][online-build-limits],
+[Worker Previews in GitHub Actions][online-preview-actions],
+[Wrangler Worker commands][online-wrangler], [build limits][online-build-limits],
 [static asset headers][online-headers], [platform limits][online-limits], and
 [version skew][online-version-skew]. Release-only promotion can be configured
-separately when release distribution is implemented; the current trigger is
-explicitly a push to `main`.
+separately when release distribution is implemented. Production is manual and
+does not follow a Git push.
 
 [online-builds]: https://developers.cloudflare.com/workers/ci-cd/builds/configuration/
-[online-build-image]: https://developers.cloudflare.com/workers/ci-cd/builds/build-image/
+[online-preview-actions]: https://developers.cloudflare.com/workers/previews/examples/#github-actions
+[online-wrangler]: https://developers.cloudflare.com/workers/wrangler/commands/workers/
 [online-build-limits]: https://developers.cloudflare.com/workers/ci-cd/builds/limits-and-pricing/
 [online-headers]: https://developers.cloudflare.com/workers/static-assets/headers/
 [online-limits]: https://developers.cloudflare.com/workers/platform/limits/
