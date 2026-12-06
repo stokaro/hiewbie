@@ -104,6 +104,42 @@ $evidence.runtime.minimum_runtime_tested = $true
 $evidence.runtime.log_ref = $LogRef
 $evidence.runtime.passed = $true
 
+# Keep durable evidence reproducible without publishing transient runner paths.
+$linkerMatch = [regex]::Match(
+    [string]$evidence.build.inputs.linker,
+    'MSVC [^;]+; link\.exe selected by rustc MSVC$'
+)
+$sdkMatch = [regex]::Match(
+    [string]$evidence.build.inputs.sysroot,
+    'Windows SDK (\d+(?:\.\d+){3})'
+)
+if (!$linkerMatch.Success -or !$sdkMatch.Success) {
+    throw 'Build evidence lacks numeric MSVC or Windows SDK provenance.'
+}
+$evidence.build.inputs.linker = $linkerMatch.Value
+$evidence.build.inputs.sysroot =
+    "rustc $($evidence.build.compiler) sysroot; Windows SDK $($sdkMatch.Groups[1].Value)"
+
+$toolOutput = [string]$evidence.inspection.tool.output
+$sanitizedToolOutput = [regex]::Replace(
+    $toolOutput,
+    '(?m)^File: .+$',
+    'File: hiewbie.exe',
+    1
+)
+if ($sanitizedToolOutput -eq $toolOutput) {
+    throw 'Inspection output lacks the expected artifact path.'
+}
+$evidence.inspection.tool.output = $sanitizedToolOutput
+$digest = [Security.Cryptography.SHA256]::Create()
+try {
+    $evidence.inspection.tool.output_sha256 = [BitConverter]::ToString(
+        $digest.ComputeHash([Text.Encoding]::UTF8.GetBytes($sanitizedToolOutput))
+    ).Replace('-', '').ToLowerInvariant()
+} finally {
+    $digest.Dispose()
+}
+
 $outputDirectory = Split-Path -Parent $Output
 if ($outputDirectory) { [IO.Directory]::CreateDirectory($outputDirectory) | Out-Null }
 [IO.File]::WriteAllText($Output, ($evidence | ConvertTo-Json -Depth 20),
