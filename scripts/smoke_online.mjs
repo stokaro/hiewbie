@@ -16,7 +16,9 @@ try {
     const quotedExecutable = `'${executable.replaceAll("'", "'\\''")}'`;
     // The existing harness accepts a browser executable and supplies its own
     // headless/CDP flags. Only container sandbox/shared-memory flags are added.
-    await writeFile(wrapper, `#!/bin/sh\nexec ${quotedExecutable} --no-sandbox --disable-dev-shm-usage "$@"\n`, { mode: 0o755 });
+    // Chromium decodes native filesystem paths using its locale; the C locale
+    // silently drops Unicode file selections before the application sees them.
+    await writeFile(wrapper, `#!/bin/sh\nexport LANG=C.UTF-8 LC_ALL=C.UTF-8\nexec ${quotedExecutable} --no-sandbox --disable-dev-shm-usage "$@"\n`, { mode: 0o755 });
     await new Promise((resolveExit, reject) => {
         const child = spawn(process.execPath, [
             join(root, "scripts/web_smoke.mjs"), archive, wrapper,
