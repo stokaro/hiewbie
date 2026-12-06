@@ -2,11 +2,33 @@
 param(
     [Parameter(Mandatory = $true)][string] $Binary,
     [Parameter(Mandatory = $true)][switch] $IsolatedConsole,
-    [string] $VtInputDirectory
+    [Parameter(Mandatory = $true)][string] $ExpectedTarget,
+    [Parameter(Mandatory = $true)][ValidateSet('x86_64', 'aarch64')][string] $ExpectedMachine,
+    [Parameter(Mandatory = $true)][string] $Commit,
+    [Parameter(Mandatory = $true)][string] $Inspection,
+    [Parameter(Mandatory = $true)][string] $Report,
+    [ValidateSet('NativeConsole', 'RawConPTY', 'WindowsTerminal')]
+    [string] $TerminalBackend = 'NativeConsole',
+    [string] $VtInputDirectory,
+    [string] $ResizeRequestDirectory
 )
 $ErrorActionPreference = 'Stop'
 if (!$IsolatedConsole) { throw 'An isolated test console is required.' }
+if ($Commit -notmatch '^[0-9a-f]{40}$') { throw 'Commit must be a complete lowercase Git object ID.' }
+if ($TerminalBackend -eq 'WindowsTerminal' -and !$env:WT_SESSION) {
+    throw 'Windows Terminal evidence requires a live WT_SESSION.'
+}
 $Binary = (Resolve-Path -LiteralPath $Binary).Path
+$Inspection = (Resolve-Path -LiteralPath $Inspection).Path
+$Report = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($Report)
+$inspectionRecord = Get-Content -LiteralPath $Inspection -Raw | ConvertFrom-Json
+$binaryHash = (Get-FileHash -LiteralPath $Binary).Hash.ToLowerInvariant()
+if ($inspectionRecord.identity.target -ne $ExpectedTarget -or
+        $inspectionRecord.identity.source_commit -ne $Commit -or
+        $inspectionRecord.identity.sha256 -ne $binaryHash -or
+        $inspectionRecord.metadata.machine -ne $ExpectedMachine) {
+    throw 'PE inspection identity does not match the candidate under test.'
+}
 
 Add-Type -TypeDefinition @'
 using System;
@@ -47,6 +69,8 @@ public static class PromptConsole {
     static extern bool GetConsoleMode(SafeFileHandle handle, out uint mode);
     [DllImport("kernel32.dll", SetLastError = true)]
     static extern bool GetConsoleScreenBufferInfo(SafeFileHandle output, out BufferInfo info);
+    [DllImport("kernel32.dll", SetLastError = true)]
+    static extern bool IsWow64Process2(IntPtr process, out ushort processMachine, out ushort nativeMachine);
     [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
     static extern bool ReadConsoleOutputCharacter(SafeFileHandle output, [Out] ushort[] text,
         uint length, Point start, out uint read);
@@ -91,6 +115,21 @@ public static class PromptConsole {
             uint mode;
             if (!GetConsoleMode(input, out mode)) throw LastError();
             return mode;
+        }
+    }
+
+    public static ushort[] ProcessMachines(IntPtr process) {
+        ushort processMachine, nativeMachine;
+        if (!IsWow64Process2(process, out processMachine, out nativeMachine)) throw LastError();
+        return new ushort[] { processMachine, nativeMachine };
+    }
+
+    public static int[] Dimensions() {
+        using (var output = Open("CONOUT$", 0x80000000)) {
+            BufferInfo info;
+            if (!GetConsoleScreenBufferInfo(output, out info)) throw LastError();
+            return new int[] { info.window.right - info.window.left + 1,
+                info.window.bottom - info.window.top + 1 };
         }
     }
 
@@ -221,6 +260,11 @@ public static class PromptConsole {
 }
 '@
 
+$initialDimensions = [PromptConsole]::Dimensions()
+if ($initialDimensions[0] -ne 80 -or $initialDimensions[1] -ne 25) {
+    throw "The Windows console suite requires 80x25 cells; saw $($initialDimensions[0])x$($initialDimensions[1])."
+}
+
 function Send-Key([ConsoleKey] $Key, [int] $Text = 0, [int] $Flags = 0) {
     [PromptConsole]::Key([uint16] $Key, $Text, $Flags)
 }
@@ -260,8 +304,65 @@ function Assert-Unchanged {
     }
     if ([IO.File]::GetLastWriteTimeUtc($file) -ne $stamp) { throw 'Fixture timestamp changed.' }
 }
+function Assert-NativeEditor([Diagnostics.Process] $Process) {
+    $machines = [PromptConsole]::ProcessMachines($Process.Handle)
+    $expected = if ($ExpectedMachine -eq 'x86_64') { 0x8664 } else { 0xAA64 }
+    if ($machines[1] -ne $expected) {
+        throw ('Editor native machine 0x{0:X4} does not match expected {1}.' -f
+            $machines[1], $ExpectedMachine)
+    }
+    if ($machines[0] -ne 0) {
+        throw ('Editor is emulated (process machine 0x{0:X4}, native machine 0x{1:X4}).' -f
+            $machines[0], $machines[1])
+    }
+    if ($null -eq $script:architectureProof) {
+        $script:architectureProof = [ordered]@{
+            expected = $ExpectedMachine
+            process_machine = ('0x{0:X4}' -f $machines[0])
+            native_machine = ('0x{0:X4}' -f $machines[1])
+            native_process = $true
+        }
+    }
+}
+function Register-Scenario([string] $Name, [string] $Status,
+        [Diagnostics.Stopwatch] $Timer, [string] $Error = '') {
+    $entry = [ordered]@{
+        name = $Name
+        status = $Status
+        duration_ms = [long] $Timer.Elapsed.TotalMilliseconds
+    }
+    if ($Error) { $entry.error = $Error }
+    $script:scenarioResults.Add([pscustomobject] $entry)
+}
+function Invoke-Check([string] $Name, [scriptblock] $Check) {
+    $timer = [Diagnostics.Stopwatch]::StartNew()
+    try {
+        & $Check
+        Register-Scenario $Name 'passed' $timer
+    } catch {
+        Register-Scenario $Name 'failed' $timer $_.Exception.GetBaseException().Message
+        throw
+    }
+}
+function Request-Resize([int] $Columns, [int] $Rows) {
+    if (!$ResizeRequestDirectory) { throw 'This scenario requires ConPTY resize coordination.' }
+    $number = $script:resizeRequestNumber++
+    $path = Join-Path $ResizeRequestDirectory "resize-${number}.txt"
+    [IO.File]::WriteAllText("$path.tmp", "${Columns}x${Rows}", [Text.Encoding]::ASCII)
+    [IO.File]::Move("$path.tmp", $path)
+    $deadline = [Diagnostics.Stopwatch]::StartNew()
+    do {
+        $size = [PromptConsole]::Dimensions()
+        if ($size[0] -eq $Columns -and $size[1] -eq $Rows) { return }
+        Start-Sleep -Milliseconds 40
+    } while ($deadline.Elapsed.TotalSeconds -lt 5)
+    throw "ConPTY did not resize to ${Columns}x${Rows}."
+}
 function Exercise([string] $Name, [byte[]] $Bytes, [scriptblock] $Scenario, [byte[]] $SavedBytes = $null,
         [switch] $DefaultStartup, [string] $HexOptions = '', [long] $LogicalLength = 0) {
+    $timer = [Diagnostics.Stopwatch]::StartNew()
+    $outcome = 'failed'
+    $failure = ''
     $file = Join-Path $root $Name
     [IO.File]::WriteAllBytes($file, $Bytes)
     if ($LogicalLength) {
@@ -281,6 +382,7 @@ function Exercise([string] $Name, [byte[]] $Bytes, [scriptblock] $Scenario, [byt
     $start.UseShellExecute = $false
     $editor = [Diagnostics.Process]::Start($start)
     try {
+        Assert-NativeEditor $editor
         Expect-Screen $Name
         & $Scenario
         Send-Key F10 # F10
@@ -289,9 +391,14 @@ function Exercise([string] $Name, [byte[]] $Bytes, [scriptblock] $Scenario, [byt
         if ([PromptConsole]::InputMode() -ne $inheritedInputMode) { throw 'Console input mode was not restored.' }
         if (![PromptConsole]::Screen().Contains($primary)) { throw 'Primary console buffer was not restored.' }
         if ($null -eq $SavedBytes) { Assert-Unchanged } else { Assert-Bytes $SavedBytes }
+        $outcome = 'passed'
+    } catch {
+        $failure = $_.Exception.GetBaseException().Message
+        throw
     } finally {
         if (!$editor.HasExited) { $editor.Kill(); $editor.WaitForExit() }
         $editor.Dispose()
+        Register-Scenario $Name $outcome $timer $failure
     }
     Write-Output "PASS $Name"
 }
@@ -309,6 +416,7 @@ function Check-KeyReport {
     $start.UseShellExecute = $false
     $editor = [Diagnostics.Process]::Start($start)
     try {
+        Assert-NativeEditor $editor
         Expect-Screen 'Windows console input with VT'
         $esc = [string][char]27
         $privateText = [string][char]0xE9
@@ -338,6 +446,61 @@ function Check-KeyReport {
     }
     Write-Output 'PASS VT KEY REPORT'
 }
+function Exercise-FilePicker {
+    $name = 'picked-Ž.bin'
+    $bytes = [Text.Encoding]::ASCII.GetBytes('PICKED-FILE')
+    $path = Join-Path $root $name
+    [IO.File]::WriteAllBytes($path, $bytes)
+    $stamp = [IO.File]::GetLastWriteTimeUtc($path)
+    $inheritedInputMode = [PromptConsole]::InputMode()
+    $primary = 'HIEWBIE FILE PICKER CONSOLE'
+    [PromptConsole]::MarkPrimary($primary)
+    $timer = [Diagnostics.Stopwatch]::StartNew()
+    $outcome = 'failed'
+    $failure = ''
+    $start = New-Object Diagnostics.ProcessStartInfo
+    $start.FileName = $Binary
+    $start.WorkingDirectory = $root
+    $start.UseShellExecute = $false
+    $editor = [Diagnostics.Process]::Start($start)
+    try {
+        Assert-NativeEditor $editor
+        Expect-Screen '>UP---DIR<'
+        Send-Key DownArrow
+        Send-Key DownArrow
+        Send-Key Enter 13
+        Expect-Screen 'PICKED-FILE'
+        Send-Key F9
+        Expect-Screen '>UP---DIR<'
+        Send-Key F9
+        Expect-Screen 'Mode  Offset'
+        Send-Key Escape 27
+        Expect-Screen $name 'Mode  Offset'
+        Send-Key F10
+        if (!$editor.WaitForExit(5000)) { throw 'Editor did not exit after Files and History.' }
+        if ($editor.ExitCode -ne 0) { throw "Editor exited with $($editor.ExitCode)." }
+        if ([PromptConsole]::InputMode() -ne $inheritedInputMode) {
+            throw 'Files and History did not restore the console input mode.'
+        }
+        if (![PromptConsole]::Screen().Contains($primary)) {
+            throw 'Files and History did not restore the primary console buffer.'
+        }
+        if ([Convert]::ToBase64String([IO.File]::ReadAllBytes($path)) -ne
+                [Convert]::ToBase64String($bytes) -or
+                [IO.File]::GetLastWriteTimeUtc($path) -ne $stamp) {
+            throw 'Files and History changed the Unicode-path fixture.'
+        }
+        $outcome = 'passed'
+    } catch {
+        $failure = $_.Exception.GetBaseException().Message
+        throw
+    } finally {
+        if (!$editor.HasExited) { $editor.Kill(); $editor.WaitForExit() }
+        $editor.Dispose()
+        Register-Scenario 'files-history-unicode-path' $outcome $timer $failure
+    }
+    Write-Output 'PASS files-history-unicode-path'
+}
 function Reject-ControlPaste {
     [PromptConsole]::Clipboard([string][char]13 + [char]27 + '[21~')
     Send-Key V 22 $control # Ctrl+V
@@ -359,12 +522,49 @@ $newline = [Environment]::NewLine
 $control = 8
 $alt = 2
 $shift = 16
+$script:scenarioResults = New-Object 'Collections.Generic.List[object]'
+$script:architectureProof = $null
+$script:resizeRequestNumber = 0
+$suiteStarted = [DateTime]::UtcNow
+$suiteTimer = [Diagnostics.Stopwatch]::StartNew()
+$suiteStatus = 'failed'
+$suiteError = ''
 $root = Join-Path ([IO.Path]::GetTempPath()) ('hiewbie-prompts-' + [Guid]::NewGuid())
 [IO.Directory]::CreateDirectory($root) | Out-Null
 try {
     Exercise 'default-text.bin' ([byte[]](0, 144, 65, 66, 67)) {
         Expect-Screen 'LnFeed' 'PutBlk'
     } -DefaultStartup
+    $workflowSaved = [byte[]](0x90,0x04,0x90,0x90,0x90,0x90,0xC3,0x5A)
+    Exercise 'workflow.bin' ([byte[]](0xEB,0x04,0x90,0x90,0x90,0x90,0xC3,0x5A)) {
+        Send-Key F4; Send-Key F1
+        Expect-Screen 'LnFeed' 'PutBlk'
+        Send-Key F4; Send-Key F2
+        Expect-Screen 'PutBlk' 'LnFeed'
+        Send-Key F5; Send-Key D0 48; Send-Key Enter 13
+        Expect-Screen '00000000'
+        Send-Key F5; Send-Key D4 52; Send-Key Escape 27
+        Expect-Screen '00000000'
+        Send-Key F4; Send-Key F3
+        Expect-Screen 'jmps'
+        Send-Key D1 49
+        Expect-Screen '00000006'
+        Send-Key Backspace 8
+        Expect-Screen '00000000'
+        Send-Key F4; Send-Key F2; Send-Key F3
+        Send-Key D9 57; Send-Key D0 48
+        Expect-Screen '90 04 90'
+        Send-Key Escape 27
+        Expect-Screen 'EB 04 90'
+        Assert-Unchanged
+        Send-Key F3; Send-Key D9 57; Send-Key D0 48; Send-Key F9
+        Expect-Screen 'FUO' 'EDITMODE'
+        Assert-Bytes $workflowSaved
+        Send-Key F4 0 $alt
+        Expect-Screen '90 04 90'
+        Assert-Bytes $workflowSaved
+    } $workflowSaved -HexOptions '--arch x86-32 --raw'
+    Exercise-FilePicker
     $iniText = "[HiewIni 5.03]`r`nStartMode=Hex`r`nKbdFlush=On`r`n"
     [IO.File]::WriteAllText((Join-Path $root 'settings.ini'), $iniText, [Text.Encoding]::ASCII)
     foreach ($flush in @('on', 'off')) {
@@ -560,8 +760,18 @@ try {
     Exercise 'find-recall.bin' ([byte[]](33,65,45,65,66)) {
         Send-Key F4; Send-Key F2
         Send-Key F7; Send-Key Tab 9; Send-Key A 65
+        if ($ResizeRequestDirectory) {
+            Request-Resize 100 35
+            Expect-Screen 'ASCII: A'
+            Request-Resize 64 20
+            Expect-Screen 'ASCII: A'
+        }
         Send-Key Enter 13
         Expect-Screen '00000001' 'ASCII:'
+        if ($ResizeRequestDirectory) {
+            Request-Resize 80 25
+            Expect-Screen '00000001' 'ASCII:'
+        }
         Send-Key F7
         Expect-Screen 'ASCII: A'
         Expect-Screen 'Hex: 41'
@@ -1174,8 +1384,56 @@ try {
         Expect-Screen 'FUO' 'EDITMODE'
         Assert-Bytes $savedScreenBytes
     } $savedScreenBytes
-    if ($VtInputDirectory) { Check-KeyReport }
+    if ($VtInputDirectory) { Invoke-Check 'vt-key-report-redaction' { Check-KeyReport } }
+    $minimumScenarios = if ($TerminalBackend -eq 'RawConPTY') { 34 } else { 31 }
+    if ($script:scenarioResults.Count -lt $minimumScenarios) {
+        throw "Only $($script:scenarioResults.Count) of $minimumScenarios required scenarios ran."
+    }
+    if ($TerminalBackend -eq 'RawConPTY' -and $script:resizeRequestNumber -ne 3) {
+        throw 'Raw ConPTY evidence did not apply all three required resizes.'
+    }
+    if ($null -eq $script:architectureProof) { throw 'No editor process architecture was attested.' }
+    $suiteStatus = 'passed'
+} catch {
+    $suiteError = $_.Exception.GetBaseException().Message
+    throw
 } finally {
     Remove-Item -LiteralPath $root -Recurse -Force
+    $suiteTimer.Stop()
+    $reportDirectory = Split-Path -Parent $Report
+    if ($reportDirectory) { [IO.Directory]::CreateDirectory($reportDirectory) | Out-Null }
+    $record = [ordered]@{
+        schema_version = 2
+        commit = $Commit
+        target = $ExpectedTarget
+        result = $suiteStatus
+        started_utc = $suiteStarted.ToString('o')
+        duration_ms = [long] $suiteTimer.Elapsed.TotalMilliseconds
+        candidate = [ordered]@{
+            sha256 = $binaryHash
+            size = [IO.FileInfo]::new($Binary).Length
+            machine = $inspectionRecord.metadata.machine
+            pe_subsystem_version = $inspectionRecord.metadata.pe_subsystem_version
+            linked_runtime_requirements = @($inspectionRecord.metadata.libraries)
+        }
+        os = [ordered]@{
+            version = [Environment]::OSVersion.Version.ToString()
+            build = [Environment]::OSVersion.Version.Build
+        }
+        cpu = $script:architectureProof
+        terminal = [ordered]@{
+            backend = $TerminalBackend
+            transport = if ($TerminalBackend -eq 'NativeConsole') { 'WindowsConsole' } else { 'ConPTY' }
+            windows_terminal_host = ($TerminalBackend -eq 'WindowsTerminal')
+            columns = 80
+            rows = 25
+            resize_requests = $script:resizeRequestNumber
+        }
+        scenario_count = $script:scenarioResults.Count
+        scenarios = $script:scenarioResults.ToArray()
+    }
+    if ($suiteError) { $record.error = $suiteError }
+    [IO.File]::WriteAllText($Report, ($record | ConvertTo-Json -Depth 10),
+        (New-Object Text.UTF8Encoding($false)))
 }
 Write-Output 'WINDOWS PROMPT SMOKE PASSED'

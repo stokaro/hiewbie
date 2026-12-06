@@ -6,9 +6,16 @@ param(
     [Parameter(ParameterSetName = 'Host', Mandatory = $true)][string] $Trace,
     [Parameter(ParameterSetName = 'Host')][ValidateRange(1, 300)][int] $TimeoutSeconds = 30,
     [Parameter(ParameterSetName = 'Host')][string] $RequireText = '',
+    [Parameter(ParameterSetName = 'Host')][ValidateRange(20, 300)][int] $Columns = 80,
+    [Parameter(ParameterSetName = 'Host')][ValidateRange(10, 200)][int] $Rows = 25,
+    [Parameter(ParameterSetName = 'Host')]
+    [Parameter(ParameterSetName = 'Trace', Mandatory = $true)][switch] $RejectTerminalQueries,
     # A test publishes each generated input file atomically when its console is ready.
     [Parameter(ParameterSetName = 'Host')][string[]] $InputFiles = @(),
-    [Parameter(ParameterSetName = 'Client', Mandatory = $true)][string] $ClientConfig
+    # A test publishes COLSxROWS in each file when that resize should be applied.
+    [Parameter(ParameterSetName = 'Host')][string[]] $ResizeRequests = @(),
+    [Parameter(ParameterSetName = 'Client', Mandatory = $true)][string] $ClientConfig,
+    [Parameter(ParameterSetName = 'Trace', Mandatory = $true)][string] $InspectTrace
 )
 $ErrorActionPreference = 'Stop'
 
@@ -79,6 +86,9 @@ public static class ConPtyRunner {
 
     [DllImport("kernel32.dll")]
     static extern void ClosePseudoConsole(IntPtr console);
+
+    [DllImport("kernel32.dll")]
+    static extern int ResizePseudoConsole(IntPtr console, Coord size);
 
     [DllImport("kernel32.dll", SetLastError = true)]
     static extern bool InitializeProcThreadAttributeList(IntPtr list, int count, uint flags, ref IntPtr size);
@@ -276,7 +286,28 @@ public static class ConPtyRunner {
         }
     }
 
-    public static uint Run(string executable, string[] args, string tracePath, int seconds, string[] inputs) {
+    static int DeliverResizes(IntPtr console, string[] requests, CancellationToken stop) {
+        int applied = 0;
+        foreach (string path in requests) {
+            while (!File.Exists(path)) {
+                if (stop.WaitHandle.WaitOne(10)) return applied;
+            }
+            string[] dimensions = File.ReadAllText(path).Trim().Split('x');
+            short columns, rows;
+            if (dimensions.Length != 2 || !Int16.TryParse(dimensions[0], out columns) ||
+                    !Int16.TryParse(dimensions[1], out rows) || columns < 20 || columns > 300 ||
+                    rows < 10 || rows > 200)
+                throw new InvalidOperationException("Invalid ConPTY resize request.");
+            Marshal.ThrowExceptionForHR(ResizePseudoConsole(console,
+                new Coord { Columns = columns, Rows = rows }));
+            ++applied;
+        }
+        stop.WaitHandle.WaitOne();
+        return applied;
+    }
+
+    public static uint Run(string executable, string[] args, string tracePath, int seconds,
+            short columns, short rows, string[] inputs, string[] resizeRequests) {
         using (var trace = File.Create(tracePath))
         using (var job = CreateJobObjectW(IntPtr.Zero, null)) {
             if (job.IsInvalid) throw LastError("Create ConPTY test job");
@@ -295,7 +326,7 @@ public static class ConPtyRunner {
                 using (var stopInput = new CancellationTokenSource()) {
                     IntPtr console;
                     Marshal.ThrowExceptionForHR(CreatePseudoConsole(
-                        new Coord { Columns = 80, Rows = 25 }, inputRead, outputWrite, 0, out console));
+                        new Coord { Columns = columns, Rows = rows }, inputRead, outputWrite, 0, out console));
                     // Close the host copies of the console's pipe ends. The kernel
                     // owns its copies. Keep the other input end until child exit.
                     inputRead.Dispose();
@@ -304,6 +335,9 @@ public static class ConPtyRunner {
                         CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default);
                     Task<int> input = inputs.Length == 0 ? null : Task.Factory.StartNew(
                         () => DeliverInput(inputWrite, inputs, stopInput.Token),
+                        CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default);
+                    Task<int> resize = resizeRequests.Length == 0 ? null : Task.Factory.StartNew(
+                        () => DeliverResizes(console, resizeRequests, stopInput.Token),
                         CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default);
                     Exception childFailure = null;
                     uint code = 1;
@@ -326,6 +360,9 @@ public static class ConPtyRunner {
                     if (childFailure != null) throw childFailure;
                     if (code == 0 && input != null && (!input.Wait(5000) || input.Result != inputs.Length))
                         throw new InvalidOperationException("ConPTY child did not receive every input fixture.");
+                    if (code == 0 && resize != null &&
+                            (!resize.Wait(5000) || resize.Result != resizeRequests.Length))
+                        throw new InvalidOperationException("ConPTY child did not consume every resize request.");
                     if (code == 0 && (drain.Result == 0 || drain.Result > TraceLimit))
                         throw new InvalidOperationException("ConPTY trace is missing or exceeded its 4 MiB limit.");
                     return code;
@@ -335,6 +372,33 @@ public static class ConPtyRunner {
     }
 }
 '@
+}
+
+function Assert-NoTerminalQueries([string] $Path) {
+    $traceText = [Text.Encoding]::GetEncoding(28591).GetString([IO.File]::ReadAllBytes($Path))
+    $escape = [regex]::Escape([string][char]27)
+    $queries = [ordered]@{
+        'device attributes' = ($escape + '\[[0-9;]*c')
+        'device status' = ($escape + '\[(5|6)n')
+        'private mode' = ($escape + '\[\?[0-9;]+\$p')
+        'terminal color' = ($escape + '\](4;[0-9]+|10|11|12);\?(\x07|' + $escape + '\\)')
+    }
+    foreach ($query in $queries.GetEnumerator()) {
+        if ([regex]::IsMatch($traceText, $query.Value)) {
+            throw "ConPTY output contains an unexpected $($query.Key) query."
+        }
+    }
+}
+
+if ($PSCmdlet.ParameterSetName -eq 'Trace') {
+    try {
+        Assert-NoTerminalQueries ((Resolve-Path -LiteralPath $InspectTrace).Path)
+        Write-Output 'ConPTY trace contains no terminal queries.'
+        exit 0
+    } catch {
+        [Console]::Error.WriteLine($_.Exception.GetBaseException().Message)
+        exit 1
+    }
 }
 
 if ($PSCmdlet.ParameterSetName -eq 'Client') {
@@ -362,7 +426,11 @@ try {
     $inputs = @($InputFiles | ForEach-Object {
         $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($_)
     })
-    $status = [ConPtyRunner]::Run($windowsPowerShell, $bootstrap, $Trace, $TimeoutSeconds, [string[]] $inputs)
+    $resizes = @($ResizeRequests | ForEach-Object {
+        $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($_)
+    })
+    $status = [ConPtyRunner]::Run($windowsPowerShell, $bootstrap, $Trace, $TimeoutSeconds,
+        [int16] $Columns, [int16] $Rows, [string[]] $inputs, [string[]] $resizes)
 } catch {
     [Console]::Error.WriteLine($_.Exception.GetBaseException().Message)
     exit 1
@@ -376,6 +444,14 @@ if ($status -ne 0) {
 if ($RequireText -and ![IO.File]::ReadAllText($Trace).Contains($RequireText)) {
     [Console]::Error.WriteLine("ConPTY output lacks required marker '$RequireText'.")
     exit 1
+}
+if ($RejectTerminalQueries) {
+    try {
+        Assert-NoTerminalQueries $Trace
+    } catch {
+        [Console]::Error.WriteLine($_.Exception.GetBaseException().Message)
+        exit 1
+    }
 }
 Write-Output 'ConPTY child exited successfully.'
 exit 0

@@ -5,11 +5,13 @@ $windowsPowerShell = Join-Path ([Environment]::SystemDirectory) 'WindowsPowerShe
 $root = Join-Path ([IO.Path]::GetTempPath()) ('hiewbie-conpty-check-' + [Guid]::NewGuid())
 [IO.Directory]::CreateDirectory($root) | Out-Null
 
-function Test-ConPty([string] $Command, [string] $Log, [int] $Status, [string] $Marker = '', [int] $Seconds = 30) {
+function Test-ConPty([string] $Command, [string] $Log, [int] $Status, [string] $Marker = '',
+        [int] $Seconds = 30, [string[]] $InputFiles = @()) {
     $trace = Join-Path $root $Log
     $child = @('-NoLogo', '-NoProfile', '-NonInteractive', '-Command', $Command)
     # Expected failures print a diagnostic. Preserve and check the exit status.
-    & $runner -Executable $windowsPowerShell -Arguments $child -Trace $trace -RequireText $Marker -TimeoutSeconds $Seconds
+    & $runner -Executable $windowsPowerShell -Arguments $child -Trace $trace -RequireText $Marker `
+        -TimeoutSeconds $Seconds -InputFiles $InputFiles
     if ($LASTEXITCODE -ne $Status) { throw "$Log expected status $Status, saw $LASTEXITCODE." }
 }
 
@@ -18,6 +20,12 @@ try {
     Test-ConPty 'Write-Output "INTERRUPTED"; exit -1073741510' 'interrupt.vt' -1073741510
     Test-ConPty 'Write-Output "OTHER OUTPUT"' 'missing.vt' 1 'EXPECTED MARKER'
     Test-ConPty 'for ($i=0;$i -lt 3000;$i++) { Write-Output ("z"*70) }; Write-Output "DRAIN OK"' 'flood.vt' 0 'DRAIN OK'
+    Test-ConPty 'Write-Output "INPUT NOT CONSUMED"' 'input.vt' 1 '' 30 `
+        -InputFiles @((Join-Path $root 'never-published.input'))
+    $queryTrace = Join-Path $root 'query.vt'
+    [IO.File]::WriteAllBytes($queryTrace, [byte[]](65,27,91,54,110,66))
+    & $runner -InspectTrace $queryTrace -RejectTerminalQueries
+    if ($LASTEXITCODE -ne 1) { throw 'Terminal query detector accepted a device-status query.' }
 
     $nested = '$child = Start-Process powershell.exe -NoNewWindow -PassThru -ArgumentList "-NoProfile", "-Command", "Start-Sleep -Seconds 60"; Write-Output ("DESCENDANT PID " + $child.Id); Start-Sleep -Seconds 60'
     Test-ConPty $nested 'timeout.vt' 1 '' 12

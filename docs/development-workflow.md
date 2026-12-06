@@ -275,21 +275,34 @@ cargo test --locked --package hiewbie --bin hiewbie -- --ignored --exact termina
 
 Run the prompt regression inside a dedicated 80 by 25 Windows test console or
 ConPTY. The script replaces the clipboard with generated input and deletes its
-temporary fixtures after the run. Pass the built editor explicitly.
+temporary fixtures after the run. Inspect the exact candidate first, then pass
+the target, source commit, inspection, and report path explicitly. The suite
+rejects an emulated process and an inspection that does not identify the same
+bytes.
 
 ```powershell
-powershell.exe -NoProfile -File scripts/windows_prompt_smoke.ps1 -Binary target/debug/hiewbie.exe -IsolatedConsole
+$commit = git rev-parse HEAD
+cargo build --locked --package hiewbie --release
+cargo xtask inspect --target x86_64-pc-windows-msvc --artifact target/release/hiewbie.exe --commit $commit > target/evidence/inspection.json
+powershell.exe -NoProfile -File scripts/windows_prompt_smoke.ps1 `
+    -Binary target/release/hiewbie.exe -Inspection target/evidence/inspection.json `
+    -Commit $commit -ExpectedTarget x86_64-pc-windows-msvc -ExpectedMachine x86_64 `
+    -Report target/evidence/windows-console.json -IsolatedConsole
 ```
 
 The script reads the active console cells and sends native Windows key records.
 It uses Ctrl+V, Alt+V, and Shift+Insert and checks rejected clipboard controls,
 Help and history cancellation, and the restored primary screen. The scenarios
-cover Search direction through Help, catalog filter and argument recall,
-return to the decoder after Raw base entry, CodePg, the string filter,
-manifest loading through Help, Dword edits, and HIEW and UTF-8 screen export. They check unchanged fixture bytes and
-modification times where no save was requested and exact bytes after edits.
+cover the startup Files picker and History with a Unicode path, Text/Hex/Code,
+Goto, branch follow and return, edit/discard/save/reload, read-only refusal,
+Search direction through Help, catalog filter and argument recall, return to
+the decoder after Raw base entry, CodePg, the string filter, manifest loading
+through Help, Dword edits, and HIEW and UTF-8 screen export. They check unchanged
+fixture bytes and modification times where no save was requested and exact bytes
+after edits.
 The terminal runner must drain output while the test is active. The Windows
-CI jobs record per-commit results for the native x64 and ARM64 targets.
+CI jobs record every named scenario plus exact-commit candidate, OS, CPU,
+terminal, and linked-DLL metadata for the native x64 and ARM64 targets.
 
 To run the same regression from a Windows CI process with redirected streams,
 start the checked-in ConPTY host. Use a dedicated Windows test session because
@@ -297,9 +310,22 @@ the prompt scenario replaces the clipboard.
 
 ```powershell
 New-Item -ItemType Directory -Force target/evidence | Out-Null
+$commit = git rev-parse HEAD
+$inputDirectory = New-Item -ItemType Directory target/evidence/conpty-input
+$resizeDirectory = New-Item -ItemType Directory target/evidence/conpty-resize
+$inputFiles = @(0..5 | ForEach-Object { Join-Path $inputDirectory.FullName "input-${_}.bin" })
+$resizeFiles = @(0..2 | ForEach-Object { Join-Path $resizeDirectory.FullName "resize-${_}.txt" })
 $argv = @('-NoProfile', '-File', (Resolve-Path scripts/windows_prompt_smoke.ps1).Path,
-    '-Binary', (Resolve-Path target/debug/hiewbie.exe).Path, '-IsolatedConsole')
-./scripts/run_conpty.ps1 -Executable (Join-Path $PSHOME powershell.exe) -Arguments $argv -Trace target/evidence/prompt.vt -RequireText 'WINDOWS PROMPT SMOKE PASSED'
+    '-Binary', (Resolve-Path target/release/hiewbie.exe).Path, '-IsolatedConsole',
+    '-ExpectedTarget', 'x86_64-pc-windows-msvc', '-ExpectedMachine', 'x86_64',
+    '-Commit', $commit, '-Inspection', (Resolve-Path target/evidence/inspection.json).Path,
+    '-Report', (Join-Path (Resolve-Path target/evidence).Path 'windows-conpty.json'),
+    '-VtInputDirectory', $inputDirectory.FullName,
+    '-ResizeRequestDirectory', $resizeDirectory.FullName)
+./scripts/run_conpty.ps1 -Executable (Join-Path $PSHOME powershell.exe) `
+    -Arguments $argv -InputFiles $inputFiles -ResizeRequests $resizeFiles `
+    -Trace target/evidence/prompt.vt -RequireText 'WINDOWS PROMPT SMOKE PASSED' `
+    -RejectTerminalQueries -TimeoutSeconds 90
 ```
 
 The Windows CI step supplies six generated input files and a
@@ -316,6 +342,17 @@ scenario checks the bytes for Alt+F3 and Alt+P, confirms
 that typing and paste contents are omitted, and checks restoration of console
 input flags. The Windows MSVC jobs record their own results.
 
+The resize handshake changes the same ConPTY from 80×25 to 100×35, then 64×20,
+and back to 80×25 while Search retains its field and caret. A successful host
+run must consume all six input fixtures and all three resize requests. The host
+regression separately proves nonzero-exit propagation, bounded trace draining,
+missing-marker rejection, unconsumed-input rejection, terminal-query rejection,
+timeout, and descendant cleanup:
+
+```powershell
+./scripts/test_run_conpty.ps1
+```
+
 The prompt suite also replays x86-32 instruction search at 80×25. It enters a
 slash sequence, repeats through branches with different relative displacements,
 cancels a scan of a 128 MiB generated file, and checks that repeat and history
@@ -329,10 +366,21 @@ with the active console devices as its standard streams. See Microsoft's
 and [console handle rules](https://learn.microsoft.com/en-us/windows/console/console-handles). It requires the
 explicit success marker for the smoke test, propagates nonzero exit codes, and
 closes a dedicated job to stop all descendants on timeout. The trace keeps at
-most 4 MiB. The native MSVC jobs schedule the prompt and lifecycle replays and
-retain per-target traces and run metadata. Minimum-version execution,
-Windows Terminal behavior, and the remaining shared scenarios require
-additional evidence.
+most 4 MiB. It also rejects unconsumed input or resize requests and known terminal
+query sequences. The native MSVC jobs schedule the prompt and lifecycle replays
+and retain per-target traces, the tested executable, and structured run metadata.
+
+Raw ConPTY transport is not Windows Terminal host evidence. For that evidence,
+open an 80×25 Windows Terminal pane and run the wrapper below. It requires a live
+`WT_SESSION`, runs the architecture and scenario checks through that pane, and
+labels the resulting report `WindowsTerminal` rather than `RawConPTY`:
+
+```powershell
+./scripts/windows_terminal_smoke.ps1 -Binary target/release/hiewbie.exe `
+    -Inspection target/evidence/inspection.json -Commit $commit `
+    -Target x86_64-pc-windows-msvc -Machine x86_64 `
+    -Report target/evidence/windows-terminal.json
+```
 
 The PTY harness keeps a supervisor alive as the controlling session leader
 while the editor exits. It checks the editor's exact exit status, restored
