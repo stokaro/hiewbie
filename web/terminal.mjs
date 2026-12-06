@@ -70,6 +70,16 @@ let referencePanel = null;
 let assemblyPanel = null;
 let assemblyTicket = 0;
 let pendingAssemblySeed = null;
+let integerPanel = null;
+let integerTicket = 0;
+
+const integerEditors = [
+    ["byte-bits", "Byte bits"],
+    ["word-bits", "Word bits"],
+    ["dword-bits", "Dword bits"],
+    ["dword-value", "Dword value"],
+    ["qword-value", "Qword value"],
+];
 
 function renderViewport(lines, previousLines) {
     for (const [y, cells] of lines.entries()) {
@@ -107,6 +117,7 @@ function renderFrame(next, name, id) {
     renderReferencePanel(frame.reference_page);
     renderAssemblySeed(frame.assembly_seed);
     renderAssemblyReview(frame.assembly_review);
+    renderIntegerReview(frame.integer_review);
     if (!exporting && (download.hidden || downloadKind === "screen")) status.textContent = frame.status;
     updateKeys();
 }
@@ -197,6 +208,7 @@ function button(text, onClick, type = "button") {
 }
 
 function openPanel(title, controls, mode = false) {
+    closeIntegerReview();
     pendingAssemblySeed = null;
     closeAssemblyReview();
     dialogTitle.textContent = title;
@@ -211,6 +223,7 @@ function openPanel(title, controls, mode = false) {
 }
 
 function closePanel() {
+    closeIntegerReview();
     pendingAssemblySeed = null;
     closeAssemblyReview();
     popup.hidden = true;
@@ -398,6 +411,116 @@ function repeatSearch() {
     if (frame && !frame.editing && !frame.searching) send("search_repeat");
 }
 
+function canEditInteger() {
+    return frame?.editing && frame.mode === "Hex" && !frame.replaying && !frame.searching && !exporting;
+}
+
+function chooseInteger() {
+    if (!canEditInteger()) return;
+    const choices = integerEditors.map(([editor, label]) => button(label, () => openInteger(editor)));
+    openPanel("Numeric edit", [...choices, button("Cancel", closePanel)]);
+}
+
+function openInteger(editor) {
+    if (!canEditInteger()) return;
+    const title = integerEditors.find(([id]) => id === editor)[1];
+    const summary = document.createElement("p");
+    const error = document.createElement("p");
+    error.setAttribute("role", "alert");
+    const order = document.createElement("select");
+    const orderLabel = document.createElement("label");
+    orderLabel.append("Byte order", order);
+    for (const [value, label] of [["LE", "Little-endian"], ["BE", "Big-endian"]]) {
+        order.add(new Option(label, value));
+    }
+    const contents = document.createElement("div");
+    const help = document.createElement("details");
+    const helpTitle = document.createElement("summary");
+    helpTitle.textContent = "Help";
+    const bits = editor.endsWith("-bits");
+    const helpText = bits
+        ? "Select bits to change the value, then apply the draft as one edit."
+        : "Enter hexadecimal, or append t for decimal. A leading minus sign uses the signed range.";
+    help.append(helpTitle, helpText);
+    const apply = button("Apply", null, "submit");
+    openPanel(title, [summary, orderLabel, contents, error, help, apply, button("Cancel", closePanel)]);
+    const panel = { contents, summary, error, order, help, helpTitle, apply, bits, documentVersion };
+    integerPanel = panel;
+    function loadValue() {
+        panel.ticket = ++integerTicket;
+        panel.loaded = false;
+        apply.disabled = true;
+        summary.textContent = "Reading the selected bytes…";
+        error.textContent = "";
+        send("integer_open", { ticket: panel.ticket, editor, big_endian: order.value === "BE" });
+    }
+    order.addEventListener("change", loadValue);
+    dialogForm.onsubmit = (event) => {
+        event.preventDefault();
+        if (apply.disabled || !canEditInteger()) return;
+        apply.disabled = true;
+        send("integer_apply", { ticket: panel.ticket, input: panel.value() });
+    };
+    loadValue();
+}
+
+function closeIntegerReview() {
+    if (!integerPanel) return;
+    integerPanel = null;
+    send("integer_cancel");
+}
+
+function renderIntegerReview(review) {
+    const panel = integerPanel;
+    if (!panel) return;
+    if (panel.documentVersion !== documentVersion || !canEditInteger()) {
+        closePanel();
+        return;
+    }
+    if (review?.ticket !== panel.ticket) return;
+    if (review.applied) {
+        closePanel();
+        return;
+    }
+    panel.error.textContent = review.error ?? "";
+    panel.apply.disabled = !review.width;
+    if (!review.width || panel.loaded) return;
+    panel.loaded = true;
+    panel.summary.textContent = `${review.start}–${review.end} · ${review.width} bits · ${review.order}`;
+    if (panel.bits) {
+        const value = BigInt(`0x${review.value}`);
+        const fields = [];
+        const group = document.createElement("div");
+        group.className = "integer-bits";
+        for (let bit = review.width - 1; bit >= 0; bit--) {
+            const mask = 1n << BigInt(bit);
+            const { wrapper, field } = option(String(bit), Boolean(value & mask));
+            field.setAttribute("aria-label", `Bit ${bit}`);
+            fields.push({ field, mask });
+            group.append(wrapper);
+        }
+        panel.value = () => fields.reduce((value, { field, mask }) =>
+            field.checked ? value | mask : value, 0n).toString(16);
+        panel.contents.replaceChildren(group);
+        fields[0].field.focus();
+    } else {
+        const { wrapper, field } = input("Value", review.value);
+        field.maxLength = 64;
+        field.addEventListener("paste", (event) => {
+            const data = event.clipboardData?.getData("text/plain") ?? "";
+            const length = field.value.length - (field.selectionEnd - field.selectionStart) + data.length;
+            if (!/^[\x20-\x7e]*$/.test(data) || length > field.maxLength) {
+                event.preventDefault();
+                panel.error.textContent = "Paste up to 64 printable characters.";
+            }
+        });
+        panel.value = () => field.value;
+        panel.contents.replaceChildren(wrapper);
+        field.focus();
+        field.select();
+    }
+}
+
 function assemble() {
     if (frame?.editing && frame.mode === "Decode") {
         const field = assemblySource("");
@@ -560,6 +683,7 @@ const browserActions = new Map([
     ["download-copy", startExport],
     ["download-screen", saveScreen],
     ["assembler", assemble],
+    ["integer", chooseInteger],
     ["extensions", showExtensions],
 ]);
 
@@ -569,6 +693,7 @@ function commandRestriction(command) {
     if (command.browser === "assembler" && (!frame.editing || frame.mode !== "Decode")) {
         return "The assembler requires Decode edit mode.";
     }
+    if (command.browser === "integer" && !canEditInteger()) return "Enter Hex edit mode first.";
     if (command.browser === "extensions" && frame.editing) return "Leave edit mode before opening Extensions.";
     return "";
 }
@@ -691,6 +816,7 @@ function showMacro() {
 
 function showHelp() {
     const descriptions = [
+        "Ctrl+T opens numeric editors in Hex edit.",
         "F9 Files · Open a local file",
         "F4 Mode · Text, Hex, Decode",
         "F5 Goto · File offset, relative offset or mapped address",
@@ -721,7 +847,9 @@ function showHelp() {
     commands.disabled = !frame || frame.searching || frame.replaying || exporting;
     const macro = button("Play macro", showMacro);
     macro.disabled = !frame || frame.editing || frame.searching || frame.replaying || exporting;
-    openPanel("Help", [list, capture, commands, macro, button("Esc", closePanel)]);
+    const numeric = button("Numeric edit", chooseInteger);
+    numeric.disabled = !canEditInteger();
+    openPanel("Help", [list, capture, commands, macro, numeric, button("Esc", closePanel)]);
 }
 
 function startExport() {
@@ -748,8 +876,11 @@ function keySlots() {
         const code = frame.mode === "Decode";
         return [
             ["Help", showHelp], [code ? "Asm" : "", code && assemble],
-            ["Undo", () => send("begin")], ["Byte", false], ["Word", false],
-            ["Dword", false], ["Crypt", false], ["Xor", false],
+            ["Undo", () => send("begin")],
+            ["Byte", !code && (() => openInteger("byte-bits"))],
+            ["Word", !code && (() => openInteger("word-bits"))],
+            ["Dword", !code && (() => openInteger("dword-bits"))],
+            ["Crypt", false], ["Xor", false],
             ["Update", startExport], ["Trunc", false],
         ];
     }
@@ -851,6 +982,12 @@ terminal.addEventListener("keydown", (event) => {
     if (event.isComposing || event.metaKey) return;
     const { key } = event;
     if (event.altKey) {
+        if (!event.ctrlKey && !event.shiftKey && (key === "F3" || key === "F4") &&
+            popup.hidden && canEditInteger()) {
+            event.preventDefault();
+            openInteger(key === "F3" ? "dword-value" : "qword-value");
+            return;
+        }
         if (!event.ctrlKey && !event.shiftKey && key.toLowerCase() === "p"
             && frame && !frame.replaying && !exporting && popup.hidden) {
             event.preventDefault();
@@ -860,7 +997,27 @@ terminal.addEventListener("keydown", (event) => {
     }
     let action;
     if (!popup.hidden) {
-        if (key === "Escape") action = referencePanel ? closeReferences : closePanel;
+        if (integerPanel && key === "F1") {
+            action = () => {
+                if (integerPanel.help.open) {
+                    integerPanel.help.open = false;
+                    integerPanel.helpReturn?.focus();
+                } else {
+                    integerPanel.helpReturn = document.activeElement;
+                    integerPanel.help.open = true;
+                    integerPanel.helpTitle.focus();
+                }
+            };
+        } else if (integerPanel?.help.open && key === "Escape") {
+            action = () => {
+                integerPanel.help.open = false;
+                integerPanel.helpReturn?.focus();
+            };
+        } else if (integerPanel && (key === "F9" || (event.ctrlKey && key.toLowerCase() === "s"))) {
+            action = () => dialogForm.requestSubmit();
+        } else if (key === "Escape") {
+            action = referencePanel ? closeReferences : closePanel;
+        }
         if (modes.length && (key === "ArrowUp" || key === "ArrowDown")) {
             action = () => {
                 const index = modes.indexOf(document.activeElement);
@@ -868,6 +1025,8 @@ terminal.addEventListener("keydown", (event) => {
             };
         }
         if (modes.length && /^F[1-3]$/.test(key)) action = () => modes[Number(key[1]) - 1].click();
+    } else if (event.ctrlKey && key.toLowerCase() === "t" && canEditInteger()) {
+        action = chooseInteger;
     } else if (event.ctrlKey && key.toLowerCase() === "o" && ready && !exporting) {
         action = chooseFile;
     } else if (event.ctrlKey && key.toLowerCase() === "s" && frame?.editing && !exporting) {

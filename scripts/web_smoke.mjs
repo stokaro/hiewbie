@@ -3910,6 +3910,105 @@ try {
     assert.deepEqual(await readFile(overlapFixture), overlapBytes);
     console.log("PASS: Chromium preserved overlapping code and raw pointer references and restored the query on return.");
 
+    const numericFixture = join(directory, "numeric-editor.bin");
+    const numericBytes = Buffer.from("AA123456789ABCDEF0102030405060708099", "hex");
+    await writeFile(numericFixture, numericBytes);
+    await selectFile("#file", numericFixture);
+    await poll("the numeric fixture", async () => (await text("#filename")) === "numeric-editor.bin");
+    await mode("Hex");
+    await goto("1");
+    await waitPosition("0000000000000001");
+    await key("F3");
+    await poll("numeric edit transaction", async () => (await text("#position")).includes("EDITMODE"));
+    await key("A");
+    await clickLabel("F4 Byte");
+    await poll("the current byte's bits", async () =>
+        (await text("#dialog-form")).includes("0000000000000001–0000000000000001 · 8 bits · LE"));
+    await click('#dialog-form [aria-label="Bit 7"]');
+    await key("F1");
+    await poll("integer Help", () => evaluate('document.querySelector("#dialog-form details").open'));
+    await key("Escape");
+    assert.equal(await evaluate(`document.querySelector('#dialog-form [aria-label="Bit 7"]').checked`), true);
+    await key("Escape");
+    assert.equal(await evaluate('document.activeElement.id'), "terminal");
+    assert(!(await text("#position")).includes("*"));
+    await key("B");
+    await waitPosition("0000000000000002");
+    await poll("canceled bit panel kept the incomplete nibble", async () =>
+        (await text("#viewport")).includes("AA AB 34"));
+    await key("z", true);
+    await poll("undo the completed byte", async () => !(await text("#position")).includes("*"));
+
+    await runNamed("navigate.goto", '{"offset":1}');
+    await waitPosition("0000000000000001");
+    await key("F5");
+    await poll("the unaligned word's bits", async () =>
+        (await text("#dialog-form")).includes("0000000000000001–0000000000000002 · 16 bits · LE"));
+    await click('#dialog-form [aria-label="Bit 15"]');
+    await key("F9");
+    await poll("staged the word high bit", async () => (await text("#viewport")).includes("AA 12 B4"));
+    await key("F6");
+    await poll("the dword bit editor", async () => (await text("#dialog-form")).includes("32 bits · LE"));
+    await clickFormButton("Apply");
+    await poll("finished the unchanged dword", () => evaluate('document.querySelector("#popup").hidden'));
+
+    await key("F3", false, true);
+    await poll("the dword value in little-endian order", () =>
+        evaluate('document.querySelector("#dialog-form input[type=text]")?.value === "7856B412"'));
+    const fillInteger = (value) => evaluate(`
+        document.querySelector("#dialog-form input[type=text]").value = ${JSON.stringify(value)}
+    `);
+    await fillInteger("100000000");
+    await clickFormButton("Apply");
+    await poll("dword overflow", async () => (await text('#dialog-form [role="alert"]')).includes("fit"));
+    assert.equal(await evaluate('document.querySelector("#dialog-form input[type=text]").value'), "100000000");
+    await evaluate(`
+        const order = document.querySelector("#dialog-form select");
+        order.value = "BE";
+        order.dispatchEvent(new Event("change"));
+    `);
+    await poll("the same logical bytes in big-endian order", () =>
+        evaluate('document.querySelector("#dialog-form input[type=text]")?.value === "12B45678"'));
+    await fillInteger("80000001");
+    await clickFormButton("Apply");
+    await poll("staged an explicitly big-endian dword", async () =>
+        (await text("#viewport")).includes("AA 80 00 00"));
+    await key("z", true);
+    await poll("one undo returns to the preceding word edit", async () =>
+        (await text("#viewport")).includes("AA 12 B4"));
+    await key("y", true);
+    await poll("one redo restores the complete dword", async () =>
+        (await text("#viewport")).includes("AA 80 00 00"));
+
+    await runNamed("navigate.goto", '{"offset":9}');
+    await waitPosition("0000000000000009");
+    await key("t", true);
+    await clickFormButton("Qword value");
+    await poll("the qword field", async () =>
+        (await text("#dialog-form")).includes("0000000000000009–0000000000000010 · 64 bits · LE"));
+    await fillInteger("-1t");
+    await clickFormButton("Apply");
+    await poll("completed the qword edit", () => evaluate('document.querySelector("#popup").hidden'));
+
+    await runNamed("navigate.goto", '{"offset":17}');
+    await waitPosition("0000000000000011");
+    await key("F4", false, true);
+    await poll("refused a qword crossing EOF", async () => (await text('#dialog-form [role="alert"]')).length > 0);
+    assert(await evaluate(`document.querySelector('#dialog-form button[type="submit"]').disabled`));
+    await key("Escape");
+    await key("s", true);
+    await waitStatus("Patched copy ready");
+    await click("#download");
+    const numericExpected = Buffer.from(numericBytes);
+    numericExpected.writeUInt32BE(0x80000001, 1);
+    numericExpected.fill(0xff, 9, 17);
+    assert.deepEqual(await downloadBytes("numeric-editor.bin.patched", numericBytes.length), numericExpected);
+    assert.deepEqual(await readFile(numericFixture), numericBytes);
+    await key("Escape");
+    await poll("discarded the numeric transaction", async () =>
+        !(await text("#position")).includes("EDITMODE"));
+    console.log("PASS: Chromium edited bits and signed values, preserved the pending nibble on cancel, and downloaded exact endian-sensitive bytes.");
+
     // Use repeated Blob backing slices so the fixture itself takes only 8 MiB
     // of real test allocation before the browser assembles its logical file.
     await evaluate(`
