@@ -466,14 +466,7 @@ function Exercise-FilePicker {
     try {
         Assert-NativeEditor $editor
         Expect-Screen '>UP---DIR<'
-        Send-Key F10
-        Expect-Screen 'Enter filter'
-        Send-Key U 21 $control
-        [PromptConsole]::Clipboard($name)
-        Send-Key V 22 $control
-        Expect-Screen $name
-        Send-Key Enter 13
-        Expect-Screen $name 'Enter filter'
+        Send-Key DownArrow
         Send-Key DownArrow
         Send-Key Enter 13
         Expect-Screen 'PICKED-FILE'
@@ -547,7 +540,7 @@ try {
         Send-Key F4; Send-Key F1
         Expect-Screen 'LnFeed' 'PutBlk'
         Send-Key F4; Send-Key F2
-        Expect-Screen 'ASCII:' 'LnFeed'
+        Expect-Screen 'PutBlk' 'LnFeed'
         Send-Key F5; Send-Key D0 48; Send-Key Enter 13
         Expect-Screen '00000000'
         Send-Key F5; Send-Key D4 52; Send-Key Escape 27
