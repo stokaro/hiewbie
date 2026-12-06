@@ -95,23 +95,43 @@ The Hex and Decode sections add double-click block marking. The 8.40 changelog
 introduces the `Mouse = On/Off` setting, and 8.43 records a Unicode edit hit-test
 fix for nondefault Hex widths.
 
-Hiewbie preserves those command meanings and adds a completed left-button drag
-as a direct inclusive block gesture. Its deterministic hit-target tests cover
-Text, Hex, Decode, dialogs, narrow layouts, horizontal offsets, scrollbars,
-resize invalidation, pending digits, and exact function-bar release. The native
-PTY replays SGR click, wheel, middle-button, drag, modal, resize, and cleanup
+A fresh licensed HIEW 8.63 runtime observation used an 80 by 25 Windows console
+and a generated 1,024-byte fixture. In Hex, a click selected the exact byte, a
+body wheel notch moved four 16-byte rows, a wheel notch over the scrollbar also
+moved four rows, and a track click jumped proportionally. A middle-button click
+restored the position saved by Goto. In Decode, opcode clicks selected an exact
+byte while instruction-text clicks selected the instruction start. Mode, Help,
+and Files clicks and wheel events moved only their active selection; a click on
+the document behind the mode chooser did nothing.
+
+Double-clicking a Hex byte or Decode opcode byte started block tracking. A
+double-click at the other endpoint fixed the inclusive byte range, and a third
+double-click cleared it. Decode instruction text and an ordinary left-button
+drag did not mark a reference block. A click in reference Text was inert, while
+its wheel navigation moved four display rows. Ctrl+left vertical motion shifted
+the Hex and wrapped-Text viewports by one rendered row per injected motion. The
+measured single horizontal motion event did not shift either view. With
+`Mouse = Off`, the inactive scrollbar endpoints proved that the alternate
+setting loaded and keyboard navigation remained available. Synthetic Win32
+mouse records still reached the process because that injection bypasses host
+mouse reporting. The sanitized event method, coordinates, results, and limits
+are recorded in the [mouse observation].
+
+Hiewbie preserves the common command meanings and keeps its additive
+interactions explicit: Text clicks select exact bytes; a completed unmodified
+drag directly fixes an inclusive Hex or Decode block; Decode instruction text
+is an instruction-start block target; and Ctrl-drag initiation does not first
+retarget the document cursor. Its deterministic hit-target tests cover Text,
+Hex, Decode, dialogs, narrow layouts, horizontal offsets, scrollbars, resize
+invalidation, pending digits, and exact function-bar release. The native PTY
+replays SGR click, wheel, middle-button, drag, modal, resize, opt-out, and cleanup
 sequences. The Windows native-console replay injects click, wheel, middle-button,
 and drag records and checks the exact saved bytes. The packaged Chromium replay
-uses exact rendered cell metadata and
-checks a reversed drag, middle-button return, wheel navigation, dialog
-isolation, and low-digit editing without changing the selected source file.
+uses exact rendered cell metadata and checks a reversed drag, middle-button
+return, wheel navigation, dialog isolation, and low-digit editing without
+changing the selected source file.
 
-A fresh licensed runtime mouse capture was not produced for this change. The
-available execution environment is a remote Windows container, and transferring
-the supplied proprietary executable there was not authorized. The author Help
-therefore remains the reference source for the gestures above; the completed
-native and browser interactions are documented explicitly where Hiewbie adds a
-gesture or safety rule.
+[mouse observation]: ../evidence/hiew-8.63-windows-mouse.json
 
 ## Corrections to the existing editor
 

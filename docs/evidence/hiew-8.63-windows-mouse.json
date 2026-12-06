@@ -1,0 +1,89 @@
+{
+  "schema": 1,
+  "observation_date": "2026-12-06",
+  "reference_version": "8.63",
+  "environment": {
+    "runtime": "Owner-supplied HIEW 8.63 process in an x64 Windows console inside an isolated Windows Server Core LTSC 2022 container",
+    "terminal_size": "80x25 interactive Windows console",
+    "fixture": "Generated 1,024-byte file containing four repetitions of byte values 00 through FF",
+    "startup": "Hex view at file offset zero with the reference mouse setting enabled"
+  },
+  "capture_method": {
+    "input": "A purpose-built Win32 helper wrote KEY_EVENT_RECORD and MOUSE_EVENT_RECORD values with WriteConsoleInputW. Key records included virtual-key and mapped scan codes.",
+    "double_click": "One completed ordinary click followed by a second button-down carrying DOUBLE_CLICK and its button-up, matching the Windows console event sequence.",
+    "output": "The helper sampled ReadConsoleOutputW until three successive 100 ms samples were stable after each event.",
+    "coordinates": "All coordinates below are zero-based console cells.",
+    "fixture_policy": "Only the generated fixture was opened. No proprietary executable was used as inspected input."
+  },
+  "hex_view": {
+    "exact_click": {
+      "event": "Left click at (22,1)",
+      "result": "Selected file offset 0x3."
+    },
+    "wheel": {
+      "body": "One downward wheel notch at (22,5) moved the cursor from 0x3 to 0x43, four 16-byte rows.",
+      "scrollbar": "One downward wheel notch at (0,10) moved the cursor from 0x43 to 0x83, also four rows."
+    },
+    "scrollbar_track": "A left click at (0,12) selected 0x210 proportionally in the 1,024-byte fixture.",
+    "navigation_return": "After Goto moved from 0x3 to 0x35, a middle-button click restored 0x3.",
+    "block_marking": [
+      "A double click on the Hex byte cell for 0x0 started block tracking.",
+      "A double click on the Hex cell for 0x13 fixed the inclusive 0x0 through 0x13 block.",
+      "A third double click cleared the block.",
+      "An unmodified left-button drag from 0x0 to 0x13 did not create a block."
+    ]
+  },
+  "decode_view": {
+    "exact_clicks": [
+      "Clicking the first opcode byte selected 0x0.",
+      "Clicking the second opcode byte selected 0x1.",
+      "Clicking instruction text on the next row selected that instruction start, 0x2."
+    ],
+    "block_marking": [
+      "Double clicks on opcode cells followed the same start, fix, and clear lifecycle as Hex.",
+      "The measured range was byte-precise: first opcode byte 0x0 through first opcode byte 0x2.",
+      "Double clicking instruction text did not start block tracking.",
+      "An unmodified left-button drag between opcode cells did not create a block."
+    ]
+  },
+  "text_view": {
+    "click": "A left click in document text did not move the current position.",
+    "wheel": "One downward wheel notch moved from 0x0 to 0x13C, four 79-byte display rows.",
+    "navigation_return": "A middle-button click after wheel-only movement made no change because the wheel movement had not created a return point."
+  },
+  "dialogs": {
+    "mode_chooser": [
+      "A click moved the highlighted row.",
+      "A wheel notch moved the highlight by one row.",
+      "A complete double click activated the highlighted mode.",
+      "A click on a covered document cell left the chooser and document unchanged."
+    ],
+    "help": "A wheel notch and a row click each moved the highlighted Help row without closing the overlay.",
+    "files": "A wheel notch and a file-row click each moved the highlighted Files row without opening it."
+  },
+  "ctrl_left_drag": {
+    "hex_vertical": "With the cursor at 0x200 and viewport start 0x140, one upward motion moved the viewport start to 0x150; one downward motion restored 0x140.",
+    "text_vertical": "In wrapped Text at file start, one upward motion advanced the viewport by one 79-byte row to 0x4F; one downward motion restored zero.",
+    "horizontal": "The measured single horizontal motion event did not shift either wrapped Text or the Hex viewport.",
+    "cursor": "In Hex, the Ctrl+button-down selected its visible byte before a later motion shifted the viewport."
+  },
+  "capture_toggle": {
+    "enabled": "Mouse = On displayed active arrow endpoints on the left scrollbar.",
+    "disabled": "Mouse = Off displayed inactive solid scrollbar endpoints, confirming that the alternate setting was loaded.",
+    "synthetic_input_limit": "WriteConsoleInputW can inject mouse records even when host mouse reporting is disabled, so the injected click and wheel still reached HIEW. The capture therefore does not model terminal text selection while capture is off.",
+    "keyboard": "A Right key remained effective with Mouse = Off."
+  },
+  "hiewbie_specific_interactions": [
+    "Hiewbie adds exact Text clicks; the measured HIEW Text click was inert.",
+    "Hiewbie adds an unmodified completed drag as a direct inclusive Hex or Decode block gesture.",
+    "Hiewbie also accepts Decode instruction text as the instruction-start block target.",
+    "Hiewbie keeps Ctrl-drag initiation separate from ordinary selection and routes each accepted motion through bounded keyboard-equivalent viewport commands."
+  ],
+  "privacy_and_limits": {
+    "licensed_distribution_committed": false,
+    "raw_console_capture_committed": false,
+    "proprietary_fingerprints_committed": false,
+    "retention": "The licensed archive, expanded program, capture helper binary, and raw reports were deleted with the disposable container after this summary was produced.",
+    "limits": "One HIEW version, one terminal size, one generated raw fixture, and one Windows console environment. Edit-mode hit testing, narrow consoles, horizontal motion event density, and additional dialogs were not measured in this runtime capture."
+  }
+}

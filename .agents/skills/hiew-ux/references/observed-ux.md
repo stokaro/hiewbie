@@ -1,6 +1,7 @@
 # Observed HIEW 8.63 UX
 
-This reference describes visible behavior observed on 2026-11-28. It is an
+This reference describes visible behavior observed on 2026-11-28 and the mouse
+follow-up observed on 2026-12-06. It is an
 independently written implementation specification. It contains no original
 binary, screen capture, artwork, source code, or copied manual passage.
 
@@ -15,6 +16,9 @@ binary, screen capture, artwork, source code, or copied manual passage.
 - The supplied profile retained `KbdFlush=On`. Batched synthetic input lost
   later queued keys, so observation used one key event followed by a settled
   screen capture.
+- The mouse follow-up used a purpose-built Win32 helper to inject one complete
+  click, wheel, drag, or key transition at a time and sampled the 80 by 25
+  console until three successive frames were stable.
 
 These observations establish the named screens and transitions. They do not
 cover every modifier, file format, terminal size, encoding, or error path.
@@ -87,6 +91,31 @@ Code uses one instruction per row. A row contains an address, contiguous encoded
 bytes, mnemonic, and operands. Operand classes have distinct colors. The observed
 raw fixture defaulted to 16-bit x86 and displayed `a16` in the title. The Code
 bar changed F6 from Hex `DatRef` to `Refer` while retaining the stable slots.
+
+## Mouse follow-up
+
+In Hex, clicking a byte selected its exact offset. One wheel notch over the body
+or scrollbar moved four 16-byte rows, a click on the scrollbar track jumped
+proportionally, and a middle-button click restored the position saved by Goto.
+Double-clicking a byte started block tracking, a double-click at another byte
+fixed the inclusive range, and a third double click cleared it. An ordinary
+left-button drag did not create a block.
+
+In Code, clicks on encoded bytes selected their exact byte while clicks on the
+instruction text selected the instruction start. Block double-clicks worked on
+encoded-byte cells but not instruction text. In Text, a body click was inert and
+one wheel notch moved four display rows. The mode chooser, Help, and Files owned
+their overlays: clicks and wheel events moved their active selection, and a
+click on the covered document behind the mode chooser did nothing.
+
+Ctrl+left vertical motion moved the Hex and wrapped-Text viewports by one
+rendered row per injected motion. In Hex, button-down first selected its visible
+byte. A single measured horizontal motion did not shift either view. With
+`Mouse = Off`, the scrollbar used inactive solid endpoints and keyboard
+navigation remained available. Directly injected Win32 mouse records still
+reached the process, so that synthetic path does not model host text selection
+while capture is disabled. See the
+[sanitized mouse observation](../../../../docs/evidence/hiew-8.63-windows-mouse.json).
 
 ## Main commands and transient input
 
