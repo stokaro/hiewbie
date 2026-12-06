@@ -1,0 +1,56 @@
+{
+  "scenario": "Universal Mach-O pending-edit signature assessment",
+  "issue": 221,
+  "captured": "2026-12-06",
+  "scope": "Generated fat32 and fat64 containers only; no proprietary binaries or signing material are required.",
+  "candidate": {
+    "revision": "3d42a227b80f0f6980da0a622ca218c48a9ea0d7",
+    "entry": "Ctrl+U opens the pending-patch review without changing the transaction, cursor, or selected universal member.",
+    "source_of_truth": "The review reparses the persisted universal directory and evaluates every affected member independently of the selected Decode member.",
+    "outcomes": [
+      "universal directory or member mapping changed",
+      "checked CodeDirectory-covered bytes changed",
+      "LC_CODE_SIGNATURE command changed",
+      "embedded signature blob changed",
+      "only bytes outside checked signature ranges changed",
+      "unsigned member changed",
+      "signature coverage unavailable"
+    ],
+    "presentation": "Each member outcome includes its index, architecture, and global file span. At 80x25, Shift+PgUp/PgDn pages every outcome and Shift+Home/End jumps to the first or last page.",
+    "save": "Ordinary F9 save preserves all untouched bytes. The review does not validate or create cryptographic signatures."
+  },
+  "generated_cases": [
+    {
+      "name": "two independently signed fat32 members",
+      "checks": "one-member and both-member edits, selected-member independence, checked code, signature command, signature blob, and outside-coverage classifications"
+    },
+    {
+      "name": "signed, unsigned, and malformed members",
+      "checks": "local diagnostics do not suppress independent member outcomes"
+    },
+    {
+      "name": "fat64 and sparse member above 4 GiB",
+      "checks": "64-bit offsets and global spans remain checked without allocating the sparse gap"
+    },
+    {
+      "name": "directory edit and structural shift",
+      "checks": "mapping changes are reported before relying on stale member coordinates"
+    },
+    {
+      "name": "ten signed members at 80x25",
+      "checks": "all eleven outcomes, including the directory outcome, remain reachable through stable full final-page pagination"
+    }
+  ],
+  "oracles": [
+    "command::pe_checksum::tests::universal_signature_assessment_reports_every_affected_member_independently",
+    "command::pe_checksum::tests::universal_signature_assessment_distinguishes_unsigned_and_unavailable_members",
+    "command::pe_checksum::tests::universal_directory_and_structural_changes_keep_affected_members_unassessed",
+    "command::pe_checksum::tests::fat64_signature_assessment_keeps_member_offsets_above_four_gibibytes",
+    "command::pe_checksum::tests::universal_signature_assessment_rejects_stale_edit_undo_and_redo_generations",
+    "terminal::patches_tests::universal_signature_review_is_complete_and_independent_of_selected_member",
+    "terminal::patches_tests::universal_signature_review_pages_every_affected_member",
+    "scripts::pty_smoke::universal_signature_review"
+  ],
+  "replay": "native-universal-signature.cast",
+  "sanitization": "The replay contains only a generated fixture name, keys, offsets, and visible candidate behavior. Local paths, logins, hostnames, proprietary files, key material, and fingerprints are excluded."
+}

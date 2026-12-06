@@ -453,10 +453,17 @@ validate the opened source identity.
 Authenticode excludes the PE CheckSum field from its image hash. Ctrl+U
 evaluates the pending ranges against the persisted signature declaration.
 For Mach-O, checked contiguous CodeDirectory coverage and embedded signature
-bytes inform that review. A modified or unavailable directory remains
-unverified. The assessment uses the current selected Mach-O member, and
-changes that reach other members can require their own review. Ordinary
-byte edits and F9 save use the existing storage path.
+bytes inform that review. For a universal image, hiewbie reparses the persisted
+container directory and reports every affected member independently of the
+currently selected Decode member. Each outcome identifies the member,
+architecture, global file span, and whether the edit reaches checked code,
+the `LC_CODE_SIGNATURE` command, the embedded signature blob, only bytes
+outside checked ranges, an unsigned member, or unavailable coverage. Changes
+to the universal directory or member layout are reported separately because
+they can change member mapping. Shift+PgUp/PgDn pages long outcome lists;
+Shift+Home/End jumps to the first or last page. A modified or unavailable
+directory remains unverified. Ordinary byte edits and F9 save use the existing
+storage path. The review does not validate or create a cryptographic signature.
 
 ### Navigation return
 
