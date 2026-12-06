@@ -6,7 +6,7 @@ use crate::MemorySource;
 use crate::macho_fixtures as fixtures;
 
 use fixtures::{
-    CONTENT, ENTRY, RELOCATIONS, SYMBOLS, header_size, object, put32, put64, section_at,
+    CONTENT, DATA, ENTRY, RELOCATIONS, SYMBOLS, header_size, object, put32, put64, section_at,
     segment_mapping, segment_size, unix_thread,
 };
 
@@ -1292,6 +1292,321 @@ fn dysymtab_keeps_each_checked_table_and_diagnoses_malformed_siblings() {
 }
 
 #[test]
+fn legacy_dysymtab_entries_cross_link_exact_records_in_both_widths_and_orders() {
+    for cpu in [7, 0x0100_0007] {
+        for big in [false, true] {
+            let (bytes, _) = fixtures::dysymtab_sample(cpu, big);
+            let image = analyze(bytes).unwrap();
+            let nlist_width = if cpu == 7 { 12 } else { 16 };
+            let module_width = if cpu == 7 { 52 } else { 56 };
+            let assert_link = |name: &str,
+                               record_offset: u64,
+                               record_len: u64,
+                               target_offset: u64,
+                               target_len: u64| {
+                let row = record(&image, name);
+                assert_eq!(row.status, StructureStatus::Interpreted, "{name}");
+                assert_eq!(
+                    row.record,
+                    FileRange {
+                        offset: FileOffset::new(record_offset),
+                        len: record_len,
+                    },
+                    "{name} record"
+                );
+                assert_eq!(
+                    row.target,
+                    Some(FileRange {
+                        offset: FileOffset::new(target_offset),
+                        len: target_len,
+                    }),
+                    "{name} target"
+                );
+            };
+
+            assert_link(
+                "Dysymtab.Module[0] module",
+                0x778,
+                module_width,
+                (fixtures::STRINGS + 16) as u64,
+                7,
+            );
+            assert_link(
+                "Dysymtab.Module[0].ExternalDefinitions",
+                0x77c,
+                8,
+                SYMBOLS as u64,
+                nlist_width,
+            );
+            assert_link("Dysymtab.Module[0].References", 0x784, 8, 0x7b4, 4);
+            assert_link(
+                "Dysymtab.Module[0].LocalSymbols",
+                0x78c,
+                8,
+                SYMBOLS as u64 + nlist_width,
+                nlist_width,
+            );
+            assert_link("Dysymtab.Module[0].ExternalRelocations", 0x794, 8, 0x7d0, 8);
+            let init_term = record(&image, "Dysymtab.Module[0].InitTerm");
+            assert_eq!(init_term.status, StructureStatus::Interpreted);
+            assert_eq!(init_term.record.offset.get(), 0x79c);
+            assert!(init_term.detail.contains("initializer entries 2+1"));
+            assert!(init_term.detail.contains("terminator entries 3+2"));
+            assert_link(
+                "Dysymtab.Module[0].ObjcModuleInfo",
+                0x7a4,
+                if cpu == 7 { 8 } else { 12 },
+                DATA as u64,
+                4,
+            );
+            assert_link(
+                "Dysymtab.Toc[0].Symbol",
+                0x768,
+                4,
+                SYMBOLS as u64,
+                nlist_width,
+            );
+            assert_link("Dysymtab.Toc[0].Module", 0x76c, 4, 0x778, module_width);
+            assert_link(
+                "Dysymtab.ExternalReference[0].Symbol",
+                0x7b4,
+                4,
+                SYMBOLS as u64 + nlist_width,
+                nlist_width,
+            );
+            assert!(
+                record(&image, "Dysymtab.ExternalReference[0].Symbol")
+                    .detail
+                    .contains("reference flags=0x02")
+            );
+        }
+    }
+}
+
+#[test]
+fn malformed_dysymtab_links_keep_entries_and_independent_destinations() {
+    for cpu in [7, 0x0100_0007] {
+        for big in [false, true] {
+            let (mut bytes, _) = fixtures::dysymtab_sample(cpu, big);
+            let nlist_width = if cpu == 7 { 12 } else { 16 };
+            put32(&mut bytes, 0x778, 32, big); // String index equals the table size.
+            put32(&mut bytes, 0x778 + 24, 3, big); // Local range exceeds nlist.
+            put32(
+                &mut bytes,
+                0x7b4,
+                if big { (7 << 8) | 2 } else { 7 | (2 << 24) },
+                big,
+            );
+            let image = analyze(bytes).unwrap();
+
+            let module = record(&image, "Dysymtab.Module[0] <invalid module name>");
+            assert_eq!(module.record.offset.get(), 0x778);
+            assert_eq!(module.target, None);
+            assert_eq!(module.status, StructureStatus::Unsupported);
+            assert!(module.detail.contains("name index is out of bounds"));
+
+            let local = record(&image, "Dysymtab.Module[0].LocalSymbols");
+            assert_eq!(local.target, None);
+            assert_eq!(local.status, StructureStatus::Unsupported);
+            assert!(local.detail.contains("local-symbol range is out of bounds"));
+
+            let external = record(&image, "Dysymtab.Module[0].ExternalDefinitions");
+            assert_eq!(
+                external.target,
+                Some(FileRange {
+                    offset: FileOffset::new(SYMBOLS as u64),
+                    len: nlist_width,
+                })
+            );
+            let toc_module = record(&image, "Dysymtab.Toc[0].Module");
+            assert_eq!(toc_module.target.unwrap().offset.get(), 0x778);
+            let reference = record(&image, "Dysymtab.ExternalReference[0].Symbol");
+            assert_eq!(reference.record.offset.get(), 0x7b4);
+            assert_eq!(reference.target, None);
+            assert_eq!(reference.status, StructureStatus::Unsupported);
+            assert!(reference.detail.contains("symbol index is out of bounds"));
+
+            // The checked raw rows remain navigable even when semantic links fail.
+            assert_eq!(
+                record(&image, "Dysymtab.Modules")
+                    .target
+                    .unwrap()
+                    .offset
+                    .get(),
+                0x778
+            );
+            assert_eq!(
+                record(&image, "Dysymtab.ExternalReferences")
+                    .target
+                    .unwrap()
+                    .offset
+                    .get(),
+                0x7b4
+            );
+        }
+    }
+}
+
+struct SparseMacho {
+    prefix: Vec<u8>,
+    member: Vec<u8>,
+    member_offset: u64,
+    bytes_read: std::rc::Rc<std::cell::Cell<usize>>,
+}
+
+impl ByteSource for SparseMacho {
+    fn len(&self) -> u64 {
+        self.member_offset + self.member.len() as u64
+    }
+
+    fn read_at(&mut self, offset: FileOffset, out: &mut [u8]) -> std::io::Result<usize> {
+        let start = offset.get();
+        let count = self.len().saturating_sub(start).min(out.len() as u64) as usize;
+        out[..count].fill(0);
+        for (base, bytes) in [(0, &self.prefix), (self.member_offset, &self.member)] {
+            let first = start.max(base);
+            let end = start
+                .saturating_add(count as u64)
+                .min(base + bytes.len() as u64);
+            if first < end {
+                out[(first - start) as usize..(end - start) as usize]
+                    .copy_from_slice(&bytes[(first - base) as usize..(end - base) as usize]);
+            }
+        }
+        self.bytes_read.set(self.bytes_read.get() + count);
+        Ok(count)
+    }
+}
+
+#[test]
+fn fat64_dysymtab_links_keep_selected_member_offsets_above_four_gibibytes() {
+    let (member, _) = fixtures::dysymtab_sample(0x0100_000c, false);
+    let member_offset = (1_u64 << 32) + 0x2000;
+    let mut prefix = vec![0; 40];
+    put32(&mut prefix, 0, 0xcafe_babf, true);
+    put32(&mut prefix, 4, 1, true);
+    put32(&mut prefix, 8, 0x0100_000c, true);
+    put64(&mut prefix, 16, member_offset, true);
+    put64(&mut prefix, 24, member.len() as u64, true);
+    put32(&mut prefix, 32, 12, true);
+    let bytes_read = std::rc::Rc::new(std::cell::Cell::new(0));
+    let mut document = Document::new(SparseMacho {
+        prefix,
+        member,
+        member_offset,
+        bytes_read: bytes_read.clone(),
+    });
+    let image = inspect(&mut document, None).unwrap().unwrap();
+    assert_eq!(image.selected_slice, Some(0));
+    let module = record(&image, "Dysymtab.Module[0] module");
+    assert_eq!(module.record.offset.get(), member_offset + 0x778);
+    assert_eq!(
+        module.target.unwrap().offset.get(),
+        member_offset + fixtures::STRINGS as u64 + 16
+    );
+    let symbol = record(&image, "Dysymtab.ExternalReference[0].Symbol");
+    assert_eq!(symbol.record.offset.get(), member_offset + 0x7b4);
+    assert_eq!(
+        symbol.target.unwrap().offset.get(),
+        member_offset + SYMBOLS as u64 + 16
+    );
+    assert!(bytes_read.get() < 64 * 1024, "{}", bytes_read.get());
+}
+
+#[test]
+fn damaged_dysymtab_tables_preserve_raw_spans_and_independent_semantics() {
+    for big in [false, true] {
+        let cpu = 0x0100_0007;
+
+        let (mut unterminated, _) = fixtures::dysymtab_sample(cpu, big);
+        unterminated[fixtures::STRINGS + 16..fixtures::STRINGS + 32].fill(b'x');
+        let image = analyze(unterminated).unwrap();
+        let module = record(&image, "Dysymtab.Module[0] <invalid module name>");
+        assert!(module.detail.contains("unterminated"));
+        assert_eq!(module.record.offset.get(), 0x778);
+        assert!(
+            record(&image, "Dysymtab.ExternalReference[0].Symbol")
+                .target
+                .is_some()
+        );
+
+        let (mut overlap, command) = fixtures::dysymtab_sample(cpu, big);
+        put32(&mut overlap, command + 32, 0x778, big);
+        let image = analyze(overlap).unwrap();
+        assert!(
+            record(&image, "Dysymtab.TableOfContents")
+                .detail
+                .contains("overlaps Dysymtab.Modules")
+        );
+        assert!(
+            record(&image, "Dysymtab.Modules")
+                .detail
+                .contains("overlaps Dysymtab.TableOfContents")
+        );
+        assert!(
+            image
+                .records
+                .iter()
+                .all(|row| !row.name.starts_with("Dysymtab.Module["))
+        );
+        assert!(
+            record(&image, "Dysymtab.ExternalReference[0].Symbol")
+                .target
+                .is_some()
+        );
+
+        let (mut oversized, command) = fixtures::dysymtab_sample(cpu, big);
+        put32(&mut oversized, command + 44, u32::MAX, big);
+        let image = analyze(oversized).unwrap();
+        let raw = record(&image, "Dysymtab.Modules");
+        assert_eq!(raw.target, None);
+        assert!(raw.detail.contains("unavailable"));
+        let toc_symbol = record(&image, "Dysymtab.Toc[0].Symbol");
+        assert!(toc_symbol.target.is_some());
+        let toc_module = record(&image, "Dysymtab.Toc[0].Module");
+        assert_eq!(toc_module.target, None);
+        assert_eq!(toc_module.status, StructureStatus::Unsupported);
+
+        let (mut truncated, _) = fixtures::dysymtab_sample(cpu, big);
+        truncated.truncate(0x7b6);
+        let image = analyze(truncated).unwrap();
+        assert!(record(&image, "Dysymtab.Module[0] module").target.is_some());
+        let references = record(&image, "Dysymtab.Module[0].References");
+        assert_eq!(references.target, None);
+        assert_eq!(references.status, StructureStatus::Unsupported);
+        assert!(references.detail.contains("range is out of bounds"));
+        assert_eq!(record(&image, "Dysymtab.ExternalReferences").target, None);
+
+        let (mut missing_symbols, _) = fixtures::dysymtab_sample(cpu, big);
+        let symtab = header_size(cpu) + segment_size(cpu) + 2 * fixtures::section_size(cpu);
+        put32(&mut missing_symbols, symtab + 16, u32::MAX, big);
+        let image = analyze(missing_symbols).unwrap();
+        let module = record(&image, "Dysymtab.Module[0] <module name unavailable>");
+        assert_eq!(module.target, None);
+        assert!(
+            module
+                .detail
+                .contains("LC_SYMTAB string metadata is unavailable")
+        );
+        assert!(record(&image, "Dysymtab.Toc[0].Module").target.is_some());
+        let toc_symbol = record(&image, "Dysymtab.Toc[0].Symbol");
+        assert_eq!(toc_symbol.target, None);
+        assert!(
+            toc_symbol
+                .detail
+                .contains("LC_SYMTAB nlist metadata is unavailable")
+        );
+        let reference = record(&image, "Dysymtab.ExternalReference[0].Symbol");
+        assert_eq!(reference.target, None);
+        assert!(
+            reference
+                .detail
+                .contains("LC_SYMTAB nlist metadata is unavailable")
+        );
+    }
+}
+
+#[test]
 fn macho_payload_fields_preserve_descriptors_and_checked_ranges() {
     let owner = *b"owner\0\xffpadding!!";
     for (cpu, encryption, encryption_size) in [(7, 0x21, 20), (0x0100_0007, 0x2c, 24)] {
@@ -2153,6 +2468,11 @@ fn dysymtab_at_the_structure_limit_keeps_fields_and_a_checked_file_claim() {
         record(&image, "Command[2] LC_DYSYMTAB")
             .detail
             .contains("omitted 1 raw table rows")
+    );
+    assert!(
+        record(&image, "Command[2] LC_DYSYMTAB")
+            .detail
+            .contains("decoded 0 of 1 entries before the structure-record limit")
     );
     let field = image
         .fields

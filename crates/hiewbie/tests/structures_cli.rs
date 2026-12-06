@@ -414,6 +414,17 @@ fn dysymtab_table_navigation_and_export_preserve_selected_member_offsets() {
         )),
         "{structures}"
     );
+    for expected in [
+        "Dysymtab.Module[0] module",
+        "Record: FO 0000000000002778+38\n    Target: FO 0000000000002750+7",
+        "Dysymtab.Toc[0].Module",
+        "Record: FO 000000000000276C+4\n    Target: FO 0000000000002778+38",
+        "Dysymtab.ExternalReference[0].Symbol",
+        "Record: FO 00000000000027B4+4\n    Target: FO 0000000000002710+10",
+        "reference flags=0x02",
+    ] {
+        assert!(structures.contains(expected), "{expected}\n{structures}");
+    }
     let first = text(invoke(&path, &["--structures", "--slice=0"]));
     assert!(!first.contains("Dysymtab.Modules"));
     let ranges = text(invoke(&path, &["--ranges", "--slice=1"]));
@@ -423,7 +434,7 @@ fn dysymtab_table_navigation_and_export_preserve_selected_member_offsets() {
         member[0x778..0x7b0]
     );
 
-    let mut editor = Editor::new(Document::new(FileSource::open(&path).unwrap()), true);
+    let mut editor = Editor::new(Document::new(FileSource::open(&path).unwrap()), false);
     editor.dispatch(EditCommand::SelectSlice(1)).unwrap();
     let image = editor.executable().unwrap();
     let index = image
@@ -440,8 +451,86 @@ fn dysymtab_table_navigation_and_export_preserve_selected_member_offsets() {
         .dispatch(EditCommand::GotoStructureRecord(selected))
         .unwrap();
     assert_eq!(editor.cursor(), FileOffset::new(record as u64));
+
+    let semantic = {
+        let image = editor.executable().unwrap();
+        let index = image
+            .records
+            .iter()
+            .position(|row| row.name == "Dysymtab.ExternalReference[0].Symbol")
+            .unwrap();
+        image.structure_ref(index).unwrap()
+    };
+    editor
+        .dispatch(EditCommand::GotoStructureRecord(semantic))
+        .unwrap();
+    assert_eq!(editor.cursor(), FileOffset::new(0x27b4));
+    editor
+        .dispatch(EditCommand::GotoStructure(semantic))
+        .unwrap();
+    assert_eq!(editor.cursor(), FileOffset::new(0x2710));
+
+    editor.dispatch(EditCommand::BeginEdit).unwrap();
+    editor
+        .document_mut()
+        .overwrite(FileOffset::new(0x27b4), &[7, 0, 0, 2])
+        .unwrap();
+    let history = editor.navigation_order();
+    assert_stale_structure(&mut editor, semantic);
+    assert_eq!(editor.navigation_order(), history);
+    let invalid = {
+        let image = editor.executable().unwrap();
+        let index = image
+            .records
+            .iter()
+            .position(|row| row.name == "Dysymtab.ExternalReference[0].Symbol")
+            .unwrap();
+        let row = &image.records[index];
+        assert!(row.target.is_none());
+        assert!(row.detail.contains("symbol index is out of bounds"));
+        image.structure_ref(index).unwrap()
+    };
+    let cursor = editor.cursor();
+    let context = editor.decode_context();
+    let history = editor.navigation_order();
+    let error = editor
+        .dispatch(EditCommand::GotoStructure(invalid))
+        .unwrap_err();
+    assert!(
+        error.to_string().contains("no file-backed target"),
+        "{error}"
+    );
+    assert_eq!(editor.cursor(), cursor);
+    assert_eq!(editor.decode_context(), context);
+    assert_eq!(editor.navigation_order(), history);
+    let mut pending = [0; 4];
+    assert_eq!(
+        editor
+            .document_mut()
+            .read_at(FileOffset::new(0x27b4), &mut pending)
+            .unwrap(),
+        4
+    );
+    assert_eq!(pending, [7, 0, 0, 2]);
+
+    editor.dispatch(EditCommand::Undo).unwrap();
+    assert_stale_structure(&mut editor, invalid);
+    let restored = {
+        let image = editor.executable().unwrap();
+        let index = image
+            .records
+            .iter()
+            .position(|row| row.name == "Dysymtab.ExternalReference[0].Symbol")
+            .unwrap();
+        image.structure_ref(index).unwrap()
+    };
+    editor
+        .dispatch(EditCommand::GotoStructure(restored))
+        .unwrap();
+    assert_eq!(editor.cursor(), FileOffset::new(0x2710));
     editor.dispatch(EditCommand::SelectSlice(0)).unwrap();
     assert_stale_structure(&mut editor, selected);
+    assert_stale_structure(&mut editor, restored);
     assert_eq!(fs::read(path).unwrap(), bytes);
 }
 
