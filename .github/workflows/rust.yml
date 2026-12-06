@@ -127,6 +127,9 @@ jobs:
       - name: Build and exercise the native command
         run: |
           cargo build --package hiewbie --locked
+          if [[ "$EXPECTED_HOST" == *-windows-* ]]; then
+            cargo build --package hiewbie --locked --release
+          fi
           cargo run --quiet --package hiewbie --locked -- --help
           cargo run --quiet --package hiewbie --locked -- --version
           cargo run --quiet --package hiewbie --locked -- --capabilities
@@ -135,7 +138,7 @@ jobs:
         run: |
           artifact=target/debug/hiewbie
           if [[ "$EXPECTED_HOST" == *-windows-* ]]; then
-            artifact="$artifact.exe"
+            artifact=target/release/hiewbie.exe
             if [ -d "/c/Program Files/LLVM/bin" ]; then
               export PATH="/c/Program Files/LLVM/bin:$PATH"
             fi
@@ -153,7 +156,7 @@ jobs:
         shell: powershell
         run: |
           $ErrorActionPreference = 'Stop'
-          $editor = (Resolve-Path -LiteralPath target/debug/hiewbie.exe).Path
+          $editor = (Resolve-Path -LiteralPath target/release/hiewbie.exe).Path
           $inspection = (Resolve-Path -LiteralPath target/evidence/inspection.json).Path
           $prompt = (Resolve-Path -LiteralPath scripts/windows_prompt_smoke.ps1).Path
           $windowsPowerShell = Join-Path $PSHOME 'powershell.exe'
@@ -218,6 +221,65 @@ jobs:
             [IO.File]::WriteAllText($report, ($record | ConvertTo-Json -Depth 10),
               (New-Object Text.UTF8Encoding($false)))
           }
+
+          $run = Get-Content -LiteralPath $report -Raw | ConvertFrom-Json
+          $inspectionRecord = Get-Content -LiteralPath $inspection -Raw | ConvertFrom-Json
+          $capabilityRecord = Get-Content -LiteralPath target/evidence/compiled-capabilities.json -Raw | ConvertFrom-Json
+          $manifest = Get-Content -LiteralPath build/targets.json -Raw | ConvertFrom-Json
+          $target = $manifest.targets | Where-Object { $_.triple -eq $env:EXPECTED_HOST }
+          if (@($target).Count -ne 1) { throw 'Expected one Windows target manifest row.' }
+          $rustc = (rustc --version --verbose) -join "`n"
+          $release = (($rustc -split "`n") | Where-Object { $_.StartsWith('release: ') }).Substring(9)
+          $linker = (Get-Command link.exe).Source
+          $sysroot = (rustc --print sysroot)
+          $compiledCapabilities = @($capabilityRecord.capabilities |
+            Where-Object { $_.status -ne 'unavailable' } | ForEach-Object { $_.id })
+          $verifiedCapabilities = @('raw.read', 'raw.overwrite', 'format.raw', 'decode.x86-32',
+            'decode.aarch64', 'assemble.x86-32', 'assemble.aarch64') |
+            Where-Object { $compiledCapabilities -contains $_ }
+          $logRef = "$env:GITHUB_SERVER_URL/$env:GITHUB_REPOSITORY/actions/runs/$env:GITHUB_RUN_ID"
+          $artifactEvidence = [ordered]@{
+            schema_version = 1
+            identity = $inspectionRecord.identity
+            state = 'inspected'
+            build = [ordered]@{
+              identity = $inspectionRecord.identity
+              compiler = $release
+              command = @('cargo', 'build', '--package', 'hiewbie', '--locked', '--release')
+              inputs = [ordered]@{
+                rustc = $rustc
+                linker = $linker
+                sysroot = "$sysroot; WindowsSdkDir=$env:WindowsSdkDir; WindowsSDKVersion=$env:WindowsSDKVersion; VCToolsInstallDir=$env:VCToolsInstallDir"
+              }
+              compiled_capabilities = $compiledCapabilities
+              log_ref = $logRef
+              passed = $true
+            }
+            inspection = $inspectionRecord
+            runtime = [ordered]@{
+              identity = $inspectionRecord.identity
+              baseline_id = $inspectionRecord.baseline_id
+              environment = [ordered]@{
+                class = 'native'
+                system = 'windows'
+                machine = $machine
+                versions = [ordered]@{ os = '10.0'; build = "$($run.os.build)" }
+                features = @($target.runtime.required_features)
+                description = "$($run.os.version), $($run.terminal.backend), native $machine process on GitHub runner $env:ImageVersion"
+              }
+              checks = @($target.runtime.runtime_checks)
+              verified_capabilities = @($verifiedCapabilities)
+              minimum_runtime_tested = $false
+              log_ref = $logRef
+              passed = $true
+            }
+          }
+          $artifactEvidencePath = Join-Path $evidence.FullName 'artifact-evidence.json'
+          [IO.File]::WriteAllText($artifactEvidencePath,
+            ($artifactEvidence | ConvertTo-Json -Depth 20), (New-Object Text.UTF8Encoding($false)))
+          cargo xtask validate-evidence --target $env:EXPECTED_HOST --artifact $editor `
+            --commit $commit --evidence $artifactEvidencePath
+          if ($LASTEXITCODE -ne 0) { throw 'Windows artifact evidence did not validate.' }
       - name: Retain Windows ConPTY test evidence
         if: ${{ always() && (steps.windows_conpty.outcome == 'success' || steps.windows_conpty.outcome == 'failure') }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

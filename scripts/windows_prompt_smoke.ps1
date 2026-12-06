@@ -7,7 +7,8 @@ param(
     [Parameter(Mandatory = $true)][string] $Commit,
     [Parameter(Mandatory = $true)][string] $Inspection,
     [Parameter(Mandatory = $true)][string] $Report,
-    [ValidateSet('RawConPTY', 'WindowsTerminal')][string] $TerminalBackend = 'RawConPTY',
+    [ValidateSet('NativeConsole', 'RawConPTY', 'WindowsTerminal')]
+    [string] $TerminalBackend = 'NativeConsole',
     [string] $VtInputDirectory,
     [string] $ResizeRequestDirectory
 )
@@ -467,6 +468,7 @@ function Exercise-FilePicker {
         Expect-Screen '>UP---DIR<'
         Send-Key F10
         Expect-Screen 'Enter filter'
+        Send-Key U 21 $control
         [PromptConsole]::Clipboard($name)
         Send-Key V 22 $control
         Expect-Screen $name
@@ -541,7 +543,7 @@ try {
         Expect-Screen 'LnFeed' 'PutBlk'
     } -DefaultStartup
     $workflowSaved = [byte[]](0x90,0x04,0x90,0x90,0x90,0x90,0xC3,0x5A)
-    Exercise 'workflow-navigation.bin' ([byte[]](0xEB,0x04,0x90,0x90,0x90,0x90,0xC3,0x5A)) {
+    Exercise 'workflow.bin' ([byte[]](0xEB,0x04,0x90,0x90,0x90,0x90,0xC3,0x5A)) {
         Send-Key F4; Send-Key F1
         Expect-Screen 'LnFeed' 'PutBlk'
         Send-Key F4; Send-Key F2
@@ -560,6 +562,7 @@ try {
         Send-Key D9 57; Send-Key D0 48
         Expect-Screen '90 04 90'
         Send-Key Escape 27
+        Expect-Screen 'EB 04 90'
         Assert-Unchanged
         Send-Key F3; Send-Key D9 57; Send-Key D0 48; Send-Key F9
         Expect-Screen 'FUO' 'EDITMODE'
@@ -1427,7 +1430,7 @@ try {
         cpu = $script:architectureProof
         terminal = [ordered]@{
             backend = $TerminalBackend
-            transport = 'ConPTY'
+            transport = if ($TerminalBackend -eq 'NativeConsole') { 'WindowsConsole' } else { 'ConPTY' }
             windows_terminal_host = ($TerminalBackend -eq 'WindowsTerminal')
             columns = 80
             rows = 25
