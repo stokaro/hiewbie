@@ -9,7 +9,7 @@ fn invoke(arguments: &[&str]) -> Output {
 }
 
 #[test]
-fn capability_json_preserves_core_entries_and_lists_native_save() {
+fn capability_json_preserves_core_entries_and_lists_native_adapters() {
     let output = invoke(&["--capabilities", "--json"]);
     assert!(
         output.status.success(),
@@ -44,6 +44,25 @@ fn capability_json_preserves_core_entries_and_lists_native_save() {
         details
             .iter()
             .any(|row| row.as_str().unwrap().contains("NFSv4"))
+    );
+    let position = rows
+        .iter()
+        .position(|entry| entry["id"] == "raw.native-annotations")
+        .unwrap();
+    let annotations = rows.remove(position);
+    assert_eq!(annotations["status"], "available");
+    assert_eq!(annotations["category"], "raw");
+    assert_eq!(annotations["backend"]["name"], "hiewbie");
+    assert_eq!(
+        annotations["modes"],
+        serde_json::json!(["text", "hex", "code"])
+    );
+    assert!(
+        annotations["limitations"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|row| row.as_str().unwrap().contains("SHA-256"))
     );
     assert_eq!(
         actual,
@@ -95,6 +114,7 @@ fn text_report_distinguishes_research_and_independent_operations() {
         "format.pe",
         "references.x86",
         "raw.native-save",
+        "raw.native-annotations",
         "extensions.portable",
         "devices.raw",
     ] {

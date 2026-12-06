@@ -16,7 +16,7 @@ Neither command opens a file or initializes a terminal. Files and inspection
 options are rejected instead of being silently ignored. `--json` is scoped to
 `--capabilities`. The native CLI starts with the full portable catalog from
 [`hiewbie_core::capabilities::current()`](../crates/hiewbie-core/src/capabilities.rs)
-and registers `raw.native-save`. That entry reports compiled replacement,
+and registers the native adapter entries. `raw.native-save` reports compiled replacement,
 timestamp, and host metadata policy. The portable catalog remains available
 to headless and browser adapters.
 
@@ -69,6 +69,7 @@ additional IDs and fields while rejecting unknown required schema versions.
 | [Settings profiles](settings.md) | Native terminal | Versioned local preferences, alias and palette profiles, selected INI import, and independent session-state persistence | The profile schema and state files apply to the native terminal. |
 | [Crypt transforms](crypt.md) | hiewbie-core and native | Bounded register and immediate programs, explicit preview and transactional Apply, and separate output export | Interactive Crypt forms are native. The portable engine also runs in replay. |
 | Native regular-file save | hiewbie native adapter | Same-directory replacement, Save Copy As, supported host metadata, and view Esc/F10 modification-time choices | Host and filesystem limits are listed by `raw.native-save`. Power-loss qualification is pending. |
+| Native annotations | hiewbie native adapter | Revision-bound names, comments, color ranges, and opt-in per-view bookmarks | `raw.native-annotations` describes the [native sidecar](annotations.md). |
 | x86-16/32/64 decoding | iced-x86 1.22.0 | Little-endian bounded decoding | Exhaustive versioned extension qualification |
 | ARM and Thumb decoding | yaxpeax-arm 0.5.0 and hiewbie-core | Little-endian and BE32 instructions, linked ELF32 BE8, ELF32 ARM/Thumb/data mapping symbols, selected direct branches, bounded Thumb IT state, [same-length Advanced SIMD operations](arm-revision-coverage.md#advanced-simd-with-three-registers-of-the-same-length), [miscellaneous two-register operations](arm-revision-coverage.md#miscellaneous-two-register-advanced-simd-operations), [modified immediates and shifts](arm-revision-coverage.md#advanced-simd-modified-immediates-and-shifts), [mixed widths, lanes, and permutations](arm-revision-coverage.md#advanced-simd-mixed-widths-lanes-and-permutations), and [element and structure transfers](arm-revision-coverage.md#advanced-simd-element-and-structure-transfers), and [core-register transfers](arm-revision-coverage.md#core-register-transfers-for-advanced-simd-and-vfp) | Qualified ARMv6 and ARMv6T2 integer profiles. Wider revision validation and extensions remain open. Jumps without a known Thumb boundary report unknown IT context. |
 | AArch64 decoding | yaxpeax-arm 0.5.0 and hiewbie-core | Little-endian A64 instructions in either container data order, checked PC-relative operands, and [versioned scalar and extension families](aarch64-decode-coverage.md) including SVE predicate operations, transfers and prefetch, SVE2 scalar-range predicates and vector-base non-temporal transfers, and versioned SVE permutations | Wider scalable-vector, matrix and other extension coverage |
