@@ -34,6 +34,316 @@ function downloadBytes(name, length) {
     });
 }
 
+function peStringTableSample() {
+    const bytes = Buffer.alloc(0x800);
+    const word = (offset, value) => bytes.writeUInt16LE(value, offset);
+    const dword = (offset, value) => bytes.writeUInt32LE(value, offset);
+    bytes.write("MZ", 0);
+    dword(0x3c, 0x80);
+    bytes.write("PE\0\0", 0x80);
+    word(0x84, 0x14c);
+    word(0x86, 1);
+    const optional = 0x98;
+    const table = optional + 96;
+    const section = table + 17 * 8;
+    word(0x94, 96 + 17 * 8);
+    word(optional, 0x10b);
+    dword(optional + 16, 0x1000);
+    dword(optional + 28, 0x400000);
+    dword(optional + 32, 0x1000);
+    dword(optional + 36, 0x200);
+    dword(optional + 56, 0x3000);
+    dword(optional + 60, 0x200);
+    dword(table - 4, 17);
+    dword(table + 2 * 8, 0x1100);
+    dword(table + 2 * 8 + 4, 0x300);
+    bytes.write(".text", section);
+    dword(section + 8, 0x600);
+    dword(section + 12, 0x1000);
+    dword(section + 16, 0x600);
+    dword(section + 20, 0x200);
+    dword(section + 36, 0x40000040);
+    bytes[0x200] = 0xc3;
+
+    const entry = (offset, id, target) => {
+        dword(offset, id);
+        dword(offset + 4, target);
+    };
+    for (const [directoryOffset, count] of [[0x300, 1], [0x318, 2], [0x338, 2], [0x358, 1]]) {
+        word(directoryOffset + 14, count);
+    }
+    entry(0x310, 6, 0x80000018);
+    entry(0x328, 1, 0x80000038);
+    entry(0x330, 2, 0x80000058);
+    entry(0x348, 1033, 0x70);
+    entry(0x350, 1041, 0x80);
+    entry(0x368, 1033, 0x90);
+
+    for (const [descriptor, base, strings] of [
+        [0x370, 0x500, ["Alpha", "Café"]],
+        [0x380, 0x540, ["Beta", "日本語"]],
+        [0x390, 0x580, ["Gamma", "rocket 🚀"]],
+    ]) {
+        let offset = base;
+        for (const value of [...strings, ...Array(14).fill("")]) {
+            const encoded = Buffer.from(value, "utf16le");
+            word(offset, encoded.length / 2);
+            offset += 2;
+            encoded.copy(bytes, offset);
+            offset += encoded.length;
+        }
+        dword(descriptor, 0xe00 + base);
+        dword(descriptor + 4, offset - base);
+        dword(descriptor + 8, 1200);
+    }
+    return bytes;
+}
+
+function putInteger(bytes, offset, length, value, bigEndian = false) {
+    let remaining = BigInt(value);
+    for (let index = 0; index < length; index++) {
+        const target = bigEndian ? offset + length - index - 1 : offset + index;
+        bytes[target] = Number(remaining & 0xffn);
+        remaining >>= 8n;
+    }
+}
+
+function storedZlib(data) {
+    const length = data.length;
+    const output = Buffer.alloc(2 + 5 + length + 4);
+    output.set([0x78, 0x01, 0x01], 0);
+    output.writeUInt16LE(length, 3);
+    output.writeUInt16LE((~length) & 0xffff, 5);
+    data.copy(output, 7);
+    let low = 1;
+    let high = 0;
+    for (const byte of data) {
+        low = (low + byte) % 65_521;
+        high = (high + low) % 65_521;
+    }
+    output.writeUInt32BE((high << 16 | low) >>> 0, 7 + length);
+    return output;
+}
+
+function compressedElfSample() {
+    const DATA = 0x180;
+    const NAMES = 0x240;
+    const SECTIONS = 0x600;
+    const decoded = Buffer.from("ELF DATA\x11\x22\x33\x44 Section-offset bytes from a decoded view", "binary");
+    const names = Buffer.from("\0.debug_info_\0.shstrtab\0", "binary");
+    const bytes = Buffer.alloc(0x880);
+    bytes.set([0x7f, 0x45, 0x4c, 0x46, 2, 1, 1], 0);
+    putInteger(bytes, 16, 2, 1);
+    putInteger(bytes, 18, 2, 62);
+    putInteger(bytes, 20, 4, 1);
+    putInteger(bytes, 40, 8, SECTIONS);
+    putInteger(bytes, 52, 2, 64);
+    putInteger(bytes, 58, 2, 64);
+    putInteger(bytes, 60, 2, 3);
+    putInteger(bytes, 62, 2, 2);
+
+    const payload = storedZlib(decoded);
+    putInteger(bytes, DATA, 4, 1);
+    putInteger(bytes, DATA + 8, 8, decoded.length);
+    putInteger(bytes, DATA + 16, 8, 1);
+    payload.copy(bytes, DATA + 24);
+    names.copy(bytes, NAMES);
+    const section = (index) => SECTIONS + index * 64;
+    putInteger(bytes, section(1), 4, names.indexOf(".debug_info_"));
+    putInteger(bytes, section(1) + 4, 4, 1);
+    putInteger(bytes, section(1) + 8, 8, 0x802);
+    putInteger(bytes, section(1) + 24, 8, DATA);
+    putInteger(bytes, section(1) + 32, 8, 24 + payload.length);
+    putInteger(bytes, section(1) + 48, 8, 1);
+    putInteger(bytes, section(2), 4, names.indexOf(".shstrtab"));
+    putInteger(bytes, section(2) + 4, 4, 3);
+    putInteger(bytes, section(2) + 24, 8, NAMES);
+    putInteger(bytes, section(2) + 32, 8, names.length);
+    putInteger(bytes, section(2) + 48, 8, 1);
+    return { bytes, decoded, payloadOffset: DATA + 24 };
+}
+
+function iteratedNeSample() {
+    const HEADER = 0x80;
+    const SEGMENTS = 0xc0;
+    const CODE = 0x200;
+    const DATA = 0x300;
+    const ITERATED = 0x320;
+    const bytes = Buffer.alloc(0x400);
+    const word = (offset, value) => bytes.writeUInt16LE(value, offset);
+    bytes.write("MZ", 0);
+    for (const [offset, value] of [[2, HEADER], [4, 1], [8, 4], [0x3c, HEADER]]) word(offset, value);
+    bytes.write("NE", HEADER);
+    bytes[HEADER + 2] = 5;
+    bytes[HEADER + 0x36] = 2;
+    for (const [offset, value] of [
+        [0x14, 6], [0x16, 4], [0x18, 0x28], [0x1a, 3], [0x1c, 4],
+        [0x22, SEGMENTS - HEADER], [0x32, 4],
+    ]) word(HEADER + offset, value);
+    for (const [index, fields] of [
+        [0, [0x20, 0x20, 0, 0x20]], [1, [0x30, 0x10, 1, 0x20]],
+        [2, [0, 0, 1, 0x40]], [3, [0x32, 11, 9, 8]],
+    ]) fields.forEach((value, field) => word(SEGMENTS + index * 8 + field * 2, value));
+    bytes[CODE + 4] = 0xeb;
+    bytes[CODE + 5] = 4;
+    bytes[CODE + 10] = 0xc3;
+    bytes[DATA] = 0x42;
+    const packed = Buffer.from([4, 0, 2, 0, 0x90, 0xc3, 2, 0, 1, 0, 0xf4]);
+    packed.copy(bytes, ITERATED);
+    return {
+        bytes,
+        decoded: Buffer.from([0x90, 0xc3, 0x90, 0xc3, 0x90, 0xc3, 0x90, 0xc3, 0xf4, 0xf4]),
+        payloadOffset: ITERATED,
+    };
+}
+
+const LINEAR_HEADER = 0x140;
+const LINEAR_OBJECTS = LINEAR_HEADER + 0xc4;
+const LINEAR_PAGES = LINEAR_OBJECTS + 2 * 24;
+const LINEAR_RESOURCE = 0x260;
+const LINEAR_RESIDENT = 0x270;
+const LINEAR_ENTRY_TABLE = 0x280;
+const LINEAR_MODULES = 0x300;
+const LINEAR_FIXUP_PAGES = LINEAR_OBJECTS + 0xc0;
+const LINEAR_FIXUP_RECORDS = LINEAR_FIXUP_PAGES + 5 * 4;
+const LINEAR_FIXUP_MODULES = 0x340;
+const LINEAR_DATA = 0x400;
+const LINEAR_SECOND_PAGE = LINEAR_DATA + 0x1000;
+
+function growBuffer(bytes, length) {
+    if (bytes.length >= length) return bytes;
+    const grown = Buffer.alloc(length);
+    bytes.copy(grown);
+    return grown;
+}
+
+function linearBase(lx) {
+    const bytes = Buffer.alloc(LINEAR_SECOND_PAGE + 0x60);
+    const word = (offset, value) => bytes.writeUInt16LE(value, offset);
+    const dword = (offset, value) => bytes.writeUInt32LE(value >>> 0, offset);
+    bytes.write("MZ", 0);
+    word(2, LINEAR_HEADER);
+    word(4, 1);
+    word(8, 4);
+    word(24, 0x1c);
+    dword(0x3c, LINEAR_HEADER);
+    bytes.write(lx ? "LX" : "LE", LINEAR_HEADER);
+    word(LINEAR_HEADER + 8, 2);
+    word(LINEAR_HEADER + 10, lx ? 1 : 4);
+    for (const [field, value] of [
+        [0x14, 2], [0x18, 1], [0x1c, 0x10], [0x28, 0x1000],
+        [0x2c, lx ? 4 : 0x60], [0x38, 0xc0], [0x40, LINEAR_OBJECTS - LINEAR_HEADER],
+        [0x44, 2], [0x48, LINEAR_PAGES - LINEAR_HEADER], [0x80, LINEAR_DATA],
+    ]) dword(LINEAR_HEADER + field, value);
+    for (const [object, fields] of [
+        [LINEAR_OBJECTS, [0x3000, 0x10000, 0x2005, 1, 3]],
+        [LINEAR_OBJECTS + 24, [0x1100, 0x30000, 0x2003, 4, 1]],
+    ]) fields.forEach((value, index) => dword(object + 4 * index, value));
+    if (lx) {
+        for (const [index, [offset, size, kind]] of [
+            [0x100, 0x60, 0], [0, 0, 3], [0, 0x1000, 0], [0, 0, 2],
+        ].entries()) {
+            dword(LINEAR_PAGES + 8 * index, offset);
+            word(LINEAR_PAGES + 8 * index + 4, size);
+            word(LINEAR_PAGES + 8 * index + 6, kind);
+        }
+    } else {
+        for (const [index, row] of [[0, 0, 2, 0], [0, 0, 0, 3], [0, 0, 1, 0], [0, 0, 0, 2]].entries()) {
+            bytes.set(row, LINEAR_PAGES + 4 * index);
+        }
+    }
+    bytes.fill(0x90, LINEAR_DATA);
+    bytes[LINEAR_SECOND_PAGE + 0x10] = 0xc3;
+    return bytes;
+}
+
+function linearTables(lx) {
+    let bytes = linearBase(lx);
+    const procedures = LINEAR_MODULES + 5;
+    const last = procedures + 5;
+    const fixups = LINEAR_OBJECTS + 0xc0;
+    const nonresident = bytes.length;
+    bytes = growBuffer(bytes, bytes.length + 9);
+    bytes.write("\x05Extra\x01\0\0", nonresident, "binary");
+    const word = (offset, value) => bytes.writeUInt16LE(value, offset);
+    const dword = (offset, value) => bytes.writeUInt32LE(value >>> 0, offset);
+    for (const [field, value] of [
+        [0x30, last - fixups], [0x50, LINEAR_RESOURCE - LINEAR_HEADER], [0x54, 1],
+        [0x58, LINEAR_RESIDENT - LINEAR_HEADER], [0x5c, LINEAR_ENTRY_TABLE - LINEAR_HEADER],
+        [0x68, fixups - LINEAR_HEADER], [0x6c, LINEAR_MODULES - LINEAR_HEADER],
+        [0x70, LINEAR_MODULES - LINEAR_HEADER], [0x74, 1],
+        [0x78, procedures - LINEAR_HEADER], [0x88, nonresident], [0x8c, 9],
+    ]) dword(LINEAR_HEADER + field, value);
+    word(LINEAR_RESOURCE, 9);
+    word(LINEAR_RESOURCE + 2, 1);
+    dword(LINEAR_RESOURCE + 4, 0x10);
+    word(LINEAR_RESOURCE + 8, 1);
+    dword(LINEAR_RESOURCE + 10, 0x50);
+    bytes.set(Buffer.from("\x03Mod\0\0\x03Run\x01\0\0", "binary"), LINEAR_RESIDENT);
+    bytes.set(Buffer.from([
+        1, 3, 1, 0, 1, 0x10, 0, 0, 0, 1, 0,
+        1, 4, 0, 0, 1, 1, 0, 0x22, 0, 0, 0, 0,
+    ]), LINEAR_ENTRY_TABLE);
+    bytes.set(Buffer.from("\x04DOS1\0\x03Fun", "binary"), LINEAR_MODULES);
+    return bytes;
+}
+
+function linearFixups(lx) {
+    const bytes = linearTables(lx);
+    const records = Buffer.from([
+        0x07, 0x00, 4, 0, 1, 0x10, 0,
+        0x27, 0x81, 2, 1, 0x42, 8, 0, 12, 0,
+        0x07, 0x46, 0x18, 0, 1, 0, 1, 0, 4, 0,
+        0x07, 0x07, 0x1c, 0, 1, 2, 0,
+        0x07, 0x08, 0x20, 0, 1, 0x10, 0,
+        0x02, 0x00, 0x2c, 0, 1,
+        0x08, 0x10, 0x34, 0, 1, 0x14, 0, 0, 0,
+    ]);
+    const dword = (offset, value) => bytes.writeUInt32LE(value >>> 0, offset);
+    const page3 = records.length - 9;
+    [0, page3, page3, records.length, records.length]
+        .forEach((value, index) => dword(LINEAR_FIXUP_PAGES + index * 4, value));
+    bytes.copyWithin(LINEAR_FIXUP_MODULES, LINEAR_MODULES, LINEAR_MODULES + 10);
+    for (const [field, value] of [
+        [0x30, LINEAR_FIXUP_MODULES + 10 - LINEAR_FIXUP_PAGES],
+        [0x6c, LINEAR_FIXUP_RECORDS - LINEAR_HEADER],
+        [0x70, LINEAR_FIXUP_MODULES - LINEAR_HEADER],
+        [0x78, LINEAR_FIXUP_MODULES + 5 - LINEAR_HEADER],
+    ]) dword(LINEAR_HEADER + field, value);
+    records.copy(bytes, LINEAR_FIXUP_RECORDS);
+    dword(LINEAR_SECOND_PAGE + 0x20, (0x28 << 20) | 0x30);
+    dword(LINEAR_SECOND_PAGE + 0x28, (0xfff << 20) | 0x34);
+    return bytes;
+}
+
+function iteratedLeSample() {
+    let bytes = linearFixups(false);
+    const map = bytes.length;
+    bytes.writeUInt32LE(map, LINEAR_HEADER + 0x4c);
+    bytes.set([0, 0, 3, 1], LINEAR_PAGES);
+    bytes = Buffer.concat([bytes, Buffer.from("map\x09\0\x04\0\xC3\x90\x90\x90\0\0tail", "binary")]);
+    return { bytes, payloadOffset: map + 3 };
+}
+
+function mixedLxRangeSample() {
+    const bytes = linearFixups(true);
+    const packed = Buffer.from([
+        0xf1, 0x78, 0xfe, 0xa8, 0x80, 0x9e, 0x04, 0xc3, 0xc4, 0x13,
+        0x92, 0xf8, 0x7b, 0xa2, 0x7c, 0xbf, 0x00, 0x5e, 0x6b, 0x64,
+    ]);
+    bytes.writeUInt32LE(LINEAR_SECOND_PAGE - 0x20, LINEAR_HEADER + 0x4c);
+    bytes.writeUInt32LE(2, LINEAR_PAGES);
+    bytes.writeUInt16LE(packed.length, LINEAR_PAGES + 4);
+    bytes.writeUInt16LE(8, LINEAR_PAGES + 6);
+    packed.copy(bytes, LINEAR_SECOND_PAGE);
+    bytes.writeUInt32LE(0, LINEAR_HEADER + 0x4c);
+    bytes.writeUInt32LE(0x100, LINEAR_PAGES);
+    bytes.writeUInt32LE(0x100c, LINEAR_RESOURCE + 4);
+    bytes.writeUInt32LE(0xffc, LINEAR_RESOURCE + 10);
+    bytes.write("storedLX", LINEAR_DATA, "ascii");
+    return { bytes, storedOffset: LINEAR_DATA };
+}
+
 const site = join(directory, "site");
 const profile = join(directory, "profile");
 const requests = [];
@@ -170,6 +480,7 @@ try {
     const dismissPanels = async () => {
         for (let depth = 0; depth < 8 && !await evaluate('document.querySelector("#popup").hidden'); depth++) {
             await key("Escape");
+            await delay(50);
         }
         await poll("all modal layers to close", () => evaluate('document.querySelector("#popup").hidden'));
     };
@@ -792,6 +1103,73 @@ try {
     await poll("pointer edit discarded", async () => !(await text("#position")).includes("EDITMODE"));
     console.log("PASS: Chromium selected rendered Hex bytes, marked a reversed block, returned by middle-click, isolated Help, and edited only the pointed low digit.");
 
+    const structuralInput = Buffer.from("ABCDEF");
+    const structuralExpected = Buffer.from("ABCDXABEF");
+    const structuralFixture = join(directory, "structural.bin");
+    await writeFile(structuralFixture, structuralInput);
+    await selectFile("#file", structuralFixture);
+    await mode("Hex");
+    assert.equal(await runNamed("block.select-file-range", '{"offset":0,"length":2}'), "completed",
+        await text('#dialog-form [role="alert"]'));
+    assert.equal(await runNamed("navigate.goto", '{"offset":4}'), "completed");
+    await selectCommand("block.copy");
+    assert.equal(await text('#dialog-form [role="alert"]'), "");
+    await evaluate('document.querySelector("#dialog-form").requestSubmit()');
+    await poll("the block-transfer chooser", async () => (await text("#dialog-title")) === "Block transfer");
+    await clickFormButton("Copy block…");
+    await poll("the block-copy review", async () => (await text("#dialog-title")) === "Copy block");
+    await evaluate('document.querySelector("#dialog-form select").value = "insert"');
+    await clickFormButton("Check transfer");
+    await poll("the checked block transfer", () => evaluate(`[...document.querySelectorAll("#dialog-form button")]
+        .find((button) => button.textContent === "Apply" && !button.disabled)`));
+    await clickFormButton("Apply");
+    await poll("the applied block transfer", () => evaluate('document.querySelector("#popup").hidden'));
+    await key("z", true);
+    await key("y", true);
+    await selectCommand("edit.open-insert");
+    await evaluate('document.querySelector("#dialog-form").requestSubmit()');
+    await poll("the structural editor", async () => (await text("#dialog-title")) === "Structural editing");
+    await evaluate(`(() => {
+        const fields = document.querySelectorAll('#dialog-form input[type="text"]');
+        fields[0].value = "2";
+        fields[1].value = "58";
+    })()`);
+    await clickFormButton("Insert fill");
+    await poll("the inserted fill", async () =>
+        (await text("#position")).includes("EDITMODE *") &&
+        await evaluate('document.querySelector("#popup").hidden'));
+    await selectCommand("edit.open-insert");
+    await evaluate('document.querySelector("#dialog-form").requestSubmit()');
+    await evaluate(`(() => {
+        document.querySelector('#dialog-form input[type="text"]').value = "1";
+    })()`);
+    await clickFormButton("Delete bytes");
+    await poll("the staged structural deletion", () => evaluate('document.querySelector("#popup").hidden'));
+    await key("u", true);
+    await poll("the browser pending-patch review", async () =>
+        (await text("#dialog-title")) === "Pending patches" &&
+        (await text("#dialog-form")).includes("source 6"));
+    await clickFormButton("Export .hbp");
+    await waitStatus("Portable patch ready");
+    await clickFormButton("Close");
+    await click("#download");
+    const portablePatch = await downloadBytes("structural.bin.hbp", 1);
+    assert(portablePatch.toString("utf8").includes('"format":"hiewbie-patch"'));
+    const verifiedStructural = join(directory, "structural.verified.bin");
+    execFileSync("python3", [resolve("scripts/patch_verify.py"), structuralFixture,
+        join(downloads, "structural.bin.hbp"), verifiedStructural], { timeout: 15_000 });
+    assert.deepEqual(await readFile(verifiedStructural), structuralExpected);
+    await key("s", true);
+    await waitStatus("Patched copy ready");
+    await click("#download");
+    assert.deepEqual(await downloadBytes("structural.bin.patched", structuralExpected.length),
+        structuralExpected);
+    assert.deepEqual(await readFile(structuralFixture), structuralInput);
+    await key("Escape");
+    await poll("the structural edit was discarded", async () =>
+        !(await text("#position")).includes("EDITMODE"));
+    console.log("PASS: Chromium inserted and deleted bytes, copied a checked block as one undoable edit, exported an independently verified portable patch, and downloaded exact structural bytes without changing the source.");
+
     const macroInput = Buffer.from("ABCD");
     const macroFixture = join(directory, "macro.bin");
     const macroFile = join(directory, "portable.json");
@@ -816,9 +1194,12 @@ try {
     };
     await writeFile(macroFile, JSON.stringify(portable));
     await playMacro(macroFile);
-    await waitStatus("command 3 (edit.delete-bytes)");
-    await waitPosition("0000000000000000");
-    assert(!(await text("#position")).includes("EDITMODE"));
+    await waitStatus("Replayed 3 commands");
+    await waitPosition("0000000000000001");
+    assert((await text("#position")).includes("EDITMODE *"));
+    await key("Escape");
+    await poll("the structural macro was discarded", async () =>
+        !(await text("#position")).includes("EDITMODE"));
 
     const length = Buffer.alloc(8);
     length.writeBigUInt64LE(BigInt(macroInput.length));
@@ -877,10 +1258,9 @@ try {
         buttons: [...document.querySelectorAll("#dialog-form button")]
             .map((button) => ({ text: button.textContent, disabled: button.disabled })),
     }))()`);
-    assert(insertRestriction.alert.includes("fixed-length"), JSON.stringify(insertRestriction));
-    assert(await evaluate('document.querySelector("#dialog-form [type=submit]").disabled'));
-    await evaluate('document.querySelector("#dialog-form").requestSubmit()');
-    assert(!await evaluate('document.querySelector("#popup").hidden'));
+    assert.equal(insertRestriction.alert, "", JSON.stringify(insertRestriction));
+    assert(!await evaluate('document.querySelector("#dialog-form [type=submit]").disabled'));
+    assert(!await evaluate('document.querySelector("#dialog-form input").closest("label").hidden'));
     await dismissPanels();
     await waitPosition("0000000000000000");
 
@@ -4144,8 +4524,10 @@ try {
         Buffer.from(callBytes, "hex").copy(bytes, 4);
         if (modeName === "x86-32") {
             bytes.writeUInt32LE(Number(rawBase + 0x20n), 0x10);
+            bytes.writeUInt32LE(Number(rawBase + 0x20n), 0x18);
         } else {
             bytes.writeBigUInt64LE(rawBase + 0x20n, 0x10);
+            bytes.writeBigUInt64LE(rawBase + 0x20n, 0x18);
         }
         bytes[0x20] = 0xc3;
         await writeFile(fixture, bytes);
@@ -4156,6 +4538,35 @@ try {
         await mode("Decode");
         await runNamed("navigate.goto", '{"offset":4}');
         await waitPosition("0000000000000004");
+        if (modeName === "x86-64") {
+            await key("b", true);
+            await poll("the Decode destinations dialog", async () =>
+                (await text("#dialog-title")) === "Decode destinations");
+            const branchDialog = await text("#dialog-form");
+            assert.match(branchDialog, /Destination 0000000100000020 \(x86-64\)/);
+            assert.match(branchDialog, /Pointer slot 0000000100000010 \(8 bytes\)/);
+            await clickFormButton("Open pointer slot");
+            await waitPosition("0000000000000010");
+            assert.match(await text("#position"), / Hex /);
+            await key("Backspace");
+            await waitPosition("0000000000000004");
+            assert.match(await text("#position"), / Decode /);
+
+            await key("b", true);
+            await poll("the restored Decode destinations dialog", async () =>
+                (await text("#dialog-title")) === "Decode destinations");
+            await clickFormButton("Go to destination");
+            await waitPosition("0000000000000020");
+            assert.match(await text("#position"), / Decode /);
+            await key("Backspace");
+            await waitPosition("0000000000000004");
+
+            await key("1", false, false, true);
+            await waitPosition("0000000000000010");
+            assert.match(await text("#position"), / Hex /);
+            await key("Backspace");
+            await waitPosition("0000000000000004");
+        }
         await runNamed("navigate.open-branch-slot", '{"index":1}');
         await waitPosition("0000000000000010");
         await runNamed("analysis.reference-list");
@@ -4175,6 +4586,62 @@ try {
         await key("F6");
         await waitPosition("0000000000000004");
         await poll(`the raw ${modeName} call to the target`, async () => (await text("#viewport")).includes("call"));
+        if (modeName === "x86-64") {
+            const origin = await text("#position");
+            await key("F6", false, false, true);
+            await poll("the explicit reference query", async () =>
+                (await text("#dialog-title")) === "Reference query");
+            assert.match(await text("#dialog-form"), /ScopeFileCurrent file-backed regionCompleted selection/);
+            assert.match(await text("#dialog-form"), /Cmd.*checked instruction starts/);
+            assert.match(await text("#dialog-form"), /1b.*every byte/);
+            await evaluate(`(() => {
+                const scope = document.querySelector('select[aria-label="Reference scope"]');
+                scope.value = "selection";
+                scope.dispatchEvent(new Event("change"));
+                document.querySelector("#dialog-form").requestSubmit();
+            })()`);
+            await poll("the actionable missing-selection error", async () =>
+                (await text('#dialog-form [role="alert"]')).includes("Complete the marked block first"));
+            assert.equal(await text("#position"), origin);
+            await evaluate(`(() => {
+                const scope = document.querySelector('select[aria-label="Reference scope"]');
+                scope.value = "region";
+                scope.dispatchEvent(new Event("change"));
+                document.querySelector("#dialog-form").requestSubmit();
+            })()`);
+            await poll("the actionable unavailable-region error", async () =>
+                (await text('#dialog-form [role="alert"]')).includes("no file-backed region"));
+            assert.equal(await text("#position"), origin);
+            await key("Escape");
+
+            await runNamed("navigate.goto", '{"offset":0}');
+            await key("*");
+            await runNamed("navigate.goto", '{"offset":31}');
+            await key("*");
+            await waitStatus("Block marked");
+            await runNamed("navigate.goto", '{"offset":32}');
+            await key("F6", false, false, true);
+            await poll("the completed-selection reference query", async () =>
+                (await text("#dialog-title")) === "Reference query");
+            await evaluate(`(() => {
+                const scope = document.querySelector('select[aria-label="Reference scope"]');
+                const stride = document.querySelector('select[aria-label="Reference scan stride"]');
+                scope.value = "selection";
+                stride.value = "byte";
+                document.querySelector('#dialog-form input[type="checkbox"]').checked = true;
+                document.querySelector("#dialog-form").requestSubmit();
+            })()`);
+            await poll("the completed scoped reference results", async () =>
+                (await text("#dialog-title")).startsWith("References") &&
+                (await text(referenceSummary)).includes("End of results"));
+            const scopedReferences = await text("#dialog-form");
+            assert.match(scopedReferences, /Selection 0\.\.20.*1b/);
+            assert.match(await text(referenceRows), /0000000000000004.*FF1506000000/);
+            assert.match(await text(referenceRows), /0000000000000018.*Raw pointer candidate/);
+            await referenceButton("Close");
+            await poll("the closed scoped reference results", () =>
+                evaluate('document.querySelector("#popup").hidden'));
+        }
         assert.deepEqual(await readFile(fixture), bytes);
         console.log(`PASS: Chromium found the raw ${modeName} call through both its checked slot and its code target.`);
     }
@@ -4217,6 +4684,60 @@ try {
     }
     console.log("PASS: Chromium followed complete flat x86-32 sources and declined sources crossing the address limit.");
 
+    const stringsFixture = join(directory, "strings-and-reference.bin");
+    const stringsBytes = Buffer.alloc(0x50);
+    Buffer.from("E91B000000", "hex").copy(stringsBytes, 0);
+    stringsBytes.write("Alpha", 0x20, "ascii");
+    stringsBytes.write("Beta", 0x30, "ascii");
+    await writeFile(stringsFixture, stringsBytes);
+    await selectFile("#file", stringsFixture);
+    await mode("Hex");
+    await runNamed("analysis.set-architecture", '{"mode":"x86-64"}');
+    await key("w", true);
+    await poll("the bounded Strings collection", async () =>
+        (await text("#dialog-title")) === "Strings" &&
+        (await text("#dialog-form")).includes("Collection complete"));
+    const stringsControls = await evaluate(`(() => ({
+        encodings: [...document.querySelector('select[aria-label="String encoding"]').options]
+            .map((option) => option.textContent),
+        scopes: [...document.querySelector('select[aria-label="String collection scope"]').options]
+            .map((option) => option.textContent),
+        policies: [...document.querySelector('select[aria-label="String character policy"]').options]
+            .map((option) => option.textContent),
+        rows: [...document.querySelector('select[aria-label="Collected strings"]').options]
+            .map((option) => option.textContent),
+    }))()`);
+    assert.deepEqual(stringsControls.encodings,
+        ["ASCII", "CP437", "CP866", "UTF-8", "UTF-16LE", "UTF-16BE"]);
+    assert.deepEqual(stringsControls.scopes, ["File", "Completed selection", "Selected image"]);
+    assert.deepEqual(stringsControls.policies, ["Printable", "Alphanumeric"]);
+    assert(stringsControls.rows.some((row) => /0000000000000020\+5.*Alpha/.test(row)));
+    await evaluate(`(() => {
+        const rows = document.querySelector('select[aria-label="Collected strings"]');
+        rows.selectedIndex = [...rows.options].findIndex((option) => option.textContent.includes("Alpha"));
+        rows.dispatchEvent(new Event("change"));
+    })()`);
+    await clickFormButton("Open byte span");
+    await waitPosition("0000000000000020");
+    await key("Backspace");
+    await poll("the restored Strings page", async () =>
+        (await text("#dialog-title")) === "Strings" &&
+        (await text('select[aria-label="Collected strings"]')).includes("Alpha"));
+    assert.match(await text("#dialog-form"), /ASCII.*File.*Printable.*minimum 4.*page 1/);
+    await clickFormButton("Find references");
+    await waitPosition("0000000000000000");
+    await poll("the checked x86-64 string reference", async () =>
+        (await text("#position")).includes(" Decode ") &&
+        (await text("#viewport")).includes("jmp"));
+    await key("Backspace");
+    await poll("the Strings page after reference return", async () =>
+        (await text("#dialog-title")) === "Strings" &&
+        (await text('select[aria-label="Collected strings"]')).includes("Alpha"));
+    await key("Escape");
+    await poll("the canceled Strings collection", () => evaluate('document.querySelector("#popup").hidden'));
+    assert.deepEqual(await readFile(stringsFixture), stringsBytes);
+    console.log("PASS: Chromium collected, opened, referenced, restored, and canceled a bounded Strings page.");
+
     const peImportFixture = join(directory, "pe-import-pointer.exe");
     const peImportBytes = Buffer.alloc(0x400);
     peImportBytes.write("MZ", 0);
@@ -4231,7 +4752,9 @@ try {
     for (const [offset, value] of [
         [0x3c, 0x80], [optional + 16, 0x1000], [optional + 28, 0x400000],
         [optional + 32, 0x1000], [optional + 36, 0x200], [optional + 56, 0x2000],
-        [optional + 60, 0x200], [optional + 92, 16], [iatDirectory, 0x1040],
+        [optional + 60, 0x200], [optional + 64, 0x12345678], [optional + 92, 16],
+        [optional + 96 + 4 * 8, 0x300], [optional + 96 + 4 * 8 + 4, 8],
+        [iatDirectory, 0x1040],
         [iatDirectory + 4, 8], [section + 8, 0x200], [section + 12, 0x1000],
         [section + 16, 0x200], [section + 20, 0x200], [section + 36, 0x60000020],
         [0x202, 0x401040], [0x240, 0x401020],
@@ -4261,6 +4784,54 @@ try {
     assert.match(peInspection.summary, /PE32.*x86-32/i);
     assert(peInspection.fields.some((field) => /entry|image base/i.test(field)));
     assert(peInspection.records.some((record) => /section|import/i.test(record)));
+    const expectedPeChecksum = (() => {
+        let sum = 0;
+        for (let at = 0; at < peImportBytes.length; at += 2) {
+            const low = at >= optional + 64 && at < optional + 68 ? 0 : peImportBytes[at];
+            const high = at + 1 >= optional + 64 && at + 1 < optional + 68
+                ? 0 : (peImportBytes[at + 1] ?? 0);
+            sum += low + 256 * high;
+        }
+        const folded = sum === 0 ? 0 : (sum - 1) % 65_535 + 1;
+        return (folded + peImportBytes.length) >>> 0;
+    })();
+    assert.equal(await evaluate(`[...document.querySelectorAll("#dialog-form button")]
+        .find((button) => button.textContent === "PE CheckSum").disabled`), false);
+    await clickFormButton("PE CheckSum");
+    await poll("the bounded PE CheckSum review", async () =>
+        (await text("#dialog-title")) === "PE CheckSum" &&
+        (await text(".checksum-comparison")).includes(expectedPeChecksum.toString(16).toUpperCase().padStart(8, "0")));
+    assert.match(await text('#dialog-form [role="alert"]'), /Certificate present/);
+    await key("F1");
+    await poll("Help nested over the PE CheckSum review", async () =>
+        (await text("#dialog-title")) === "Help");
+    await key("Escape");
+    await poll("the restored PE CheckSum review", async () =>
+        (await text("#dialog-title")) === "PE CheckSum");
+    await key("Escape");
+    await poll("the canceled PE CheckSum review", () => evaluate('document.querySelector("#popup").hidden'));
+    assert(!(await text("#position")).includes("EDITMODE"));
+
+    await selectCommand("repair.pe-checksum");
+    await evaluate('document.querySelector("#dialog-form").requestSubmit()');
+    await poll("the catalog-opened PE CheckSum review", async () =>
+        (await text("#dialog-title")) === "PE CheckSum" &&
+        !await evaluate(`[...document.querySelectorAll("#dialog-form button")]
+            .find((button) => button.textContent === "Stage CheckSum").disabled`));
+    await clickFormButton("Stage CheckSum");
+    await poll("the staged PE CheckSum field", async () =>
+        await evaluate('document.querySelector("#popup").hidden') &&
+        (await text("#position")).includes("EDITMODE *"));
+    await key("z", true);
+    await poll("the single-step PE CheckSum undo", async () =>
+        (await text("#position")).includes("EDITMODE") && !(await text("#position")).includes("EDITMODE *"));
+    await key("Escape");
+    await poll("the clean PE CheckSum edit exit", async () => !(await text("#position")).includes("EDITMODE"));
+    console.log("PASS: Chromium reviewed, nested Help over, canceled, staged, and undid a ticket-bound PE CheckSum update.");
+    await clickLabel("F8 Header");
+    await poll("the reopened PE executable inspection", async () =>
+        (await text("#dialog-title")) === "Executable inspection" &&
+        /PE32.*x86-32/i.test(await text(".analysis-summary")));
     await evaluate(`(() => {
         const profile = document.querySelector('select[aria-label="Decode architecture"]');
         profile.value = "x86-64";
@@ -4314,11 +4885,16 @@ try {
     await mode("Decode");
     await runNamed("navigate.goto", '{"offset":512}');
     await waitPosition("0000000000000200");
-    await runNamed("navigate.follow-branch", '{"index":1}');
-    await waitStatus("PE import slot destination requires runtime loader state");
+    await key("b", true);
+    await poll("the PE import Decode destinations dialog", async () =>
+        (await text("#dialog-title")) === "Decode destinations");
+    assert.match(await text("#dialog-form"), /Destination unresolved/);
+    assert.match(await text("#dialog-form"), /Pointer slot 0000000000401040 \(4 bytes\)/);
+    await clickFormButton("Go to destination");
+    await poll("the unresolved PE import destination error", async () =>
+        (await text('#dialog-form [role="alert"]')).includes("PE import slot destination requires runtime loader state"));
     await waitPosition("0000000000000200");
-    await dismissPanels();
-    await runNamed("navigate.open-branch-slot", '{"index":1}');
+    await clickFormButton("Open pointer slot");
     await waitPosition("0000000000000240");
     await poll("the PE import slot in Hex", async () => (await text("#position")).includes(" Hex "));
     await key("Backspace");
@@ -4329,6 +4905,234 @@ try {
     await waitPosition("0000000000000220");
     assert.deepEqual(await readFile(peImportFixture), peImportBytes);
     console.log("PASS: Chromium refused a PE import's stored code address and opened the slot in Hex.");
+
+    const peStringFixture = join(directory, "pe-resource-strings.exe");
+    const peStringBytes = peStringTableSample();
+    await writeFile(peStringFixture, peStringBytes);
+    await selectFile("#file", peStringFixture);
+    await mode("Hex");
+    await clickLabel("F8 Header");
+    await poll("the PE resource string inspection", async () =>
+        (await text("#dialog-title")) === "Executable inspection" &&
+        !await evaluate(`[...document.querySelectorAll("#dialog-form button")]
+            .find((button) => button.textContent === "PE resource strings").disabled`));
+    await clickFormButton("PE resource strings");
+    await poll("the PE resource string table", async () =>
+        (await text("#dialog-title")) === "PE resource strings" &&
+        (await text("#dialog-form")).includes("48 slots"))
+        .catch(async (error) => {
+            throw new Error(`${error.message}: ${JSON.stringify(await evaluate(`({
+                title: document.querySelector("#dialog-title").textContent,
+                status: document.querySelector("#status").textContent,
+                form: document.querySelector("#dialog-form").textContent,
+                popupHidden: document.querySelector("#popup").hidden,
+            })`))}`);
+        });
+    const resourceRows = 'select[aria-label="PE resource strings"]';
+    assert.match(await text(resourceRows), /0.*0409.*Alpha/);
+    assert.match(await text(resourceRows), /0.*0411.*Beta/);
+    assert.match(await text("#dialog-form"),
+        /Record 0000000000000500\+C.*Value 0000000000000502\+A.*Alpha/s);
+    await clickFormButton("Open UTF-16 value");
+    await waitPosition("0000000000000502");
+    await key("Backspace");
+    await poll("the restored PE resource string table", async () =>
+        (await text("#dialog-title")) === "PE resource strings" &&
+        (await text("#dialog-form")).includes("48 slots"));
+    const emptyResourceRow = await evaluate(`(() => {
+        const rows = document.querySelector(${JSON.stringify(resourceRows)});
+        rows.selectedIndex = [...rows.options].findIndex((option) => {
+            const label = option.textContent.trim().split(/\\s+/).join(" ");
+            return label === "2 0409 <empty>";
+        });
+        rows.dispatchEvent(new Event("change"));
+        return rows.selectedIndex;
+    })()`);
+    assert.equal(emptyResourceRow, 2);
+    assert.match(await text("#dialog-form"), /Record 0000000000000516\+2/);
+    assert.equal(await evaluate(`[...document.querySelectorAll("#dialog-form button")]
+        .find((button) => button.textContent === "Open UTF-16 value").disabled`), true);
+    await clickFormButton("Open length-word record");
+    await waitPosition("0000000000000516");
+    await key("Backspace");
+    await poll("the resource table after record return", async () =>
+        (await text("#dialog-title")) === "PE resource strings");
+    await dismissPanels();
+    assert.deepEqual(await readFile(peStringFixture), peStringBytes);
+    console.log("PASS: Chromium kept PE resource length records and UTF-16 value targets distinct.");
+
+    const selectLogicalRecord = (needle = null, buttonText = "Open logical bytes") => evaluate(`(() => {
+        const records = document.querySelector('select[aria-label="Executable records"]');
+        const logical = [...document.querySelectorAll("#dialog-form button")]
+            .find((button) => button.textContent === ${JSON.stringify(buttonText)});
+        const needle = ${JSON.stringify(needle)};
+        for (let index = 0; index < records.options.length; index++) {
+            if (needle && !records.options[index].textContent.includes(needle)) continue;
+            records.selectedIndex = index;
+            records.dispatchEvent(new Event("change"));
+            if (!logical.disabled) return { value: records.value, text: records.options[index].textContent };
+        }
+        return null;
+    })()`);
+    const elfLogical = compressedElfSample();
+    const elfLogicalFixture = join(directory, "compressed-elf64.elf");
+    await writeFile(elfLogicalFixture, elfLogical.bytes);
+    await selectFile("#file", elfLogicalFixture);
+    await mode("Hex");
+    await clickLabel("F8 Header");
+    await poll("the compressed ELF inspection", async () =>
+        (await text("#dialog-title")) === "Executable inspection" &&
+        /ELF64/i.test(await text(".analysis-summary")));
+    const elfLogicalRecord = await selectLogicalRecord();
+    assert(elfLogicalRecord, "compressed ELF record exposes a logical view");
+    await clickFormButton("Open logical bytes");
+    await poll("the decoded ELF logical page", async () =>
+        (await text("#dialog-title")) === "Read-only logical view" &&
+        (await text(".logical-rows")).includes("45 4C 46 20 44 41 54 41"));
+    assert.match(await text("#dialog-form"), /ZLIB logical bytes.*35h bytes.*53 decoded bytes/s);
+    assert.equal(await evaluate(`[...document.querySelectorAll("#dialog-form button")]
+        .find((button) => button.textContent === "Open stored payload").disabled`), false);
+    await clickFormButton("Open stored payload");
+    await waitPosition(elfLogical.payloadOffset.toString(16).toUpperCase().padStart(16, "0"));
+    await key("Backspace");
+    await poll("the compressed ELF row after provenance return", async () =>
+        (await text("#dialog-title")) === "Executable inspection");
+    assert.equal(await evaluate('document.querySelector(\'select[aria-label="Executable records"]\').value'),
+        elfLogicalRecord.value);
+    await key("d");
+    await poll("the keyboard-opened ELF logical page", async () =>
+        (await text("#dialog-title")) === "Read-only logical view" &&
+        (await text(".logical-rows")).includes("45 4C 46 20 44 41 54 41"));
+    await clickFormButton("Esc");
+    await poll("the ELF inspection restored after logical cancel", async () =>
+        (await text("#dialog-title")) === "Executable inspection");
+    await key("Escape");
+    assert.deepEqual(await readFile(elfLogicalFixture), elfLogical.bytes);
+
+    const neLogical = iteratedNeSample();
+    const neLogicalFixture = join(directory, "iterated-ne.exe");
+    await writeFile(neLogicalFixture, neLogical.bytes);
+    await selectFile("#file", neLogicalFixture);
+    await mode("Hex");
+    await clickLabel("F8 Header");
+    await poll("the iterated NE inspection", async () =>
+        (await text("#dialog-title")) === "Executable inspection" &&
+        /NE/i.test(await text(".analysis-summary")));
+    const neLogicalRecord = await selectLogicalRecord();
+    assert(neLogicalRecord, "iterated NE segment exposes a logical view");
+    await key("d");
+    await poll("the expanded NE logical segment", async () =>
+        (await text("#dialog-title")) === "Read-only logical view" &&
+        (await text(".logical-rows")).includes("90 C3 90 C3 90 C3 90 C3 F4 F4"));
+    assert.match(await text("#dialog-form"), /NE iteration records logical bytes/);
+    await clickFormButton("Open stored payload");
+    await waitPosition(neLogical.payloadOffset.toString(16).toUpperCase().padStart(16, "0"));
+    await key("Backspace");
+    await poll("the iterated NE row after provenance return", async () =>
+        (await text("#dialog-title")) === "Executable inspection");
+    assert.equal(await evaluate('document.querySelector(\'select[aria-label="Executable records"]\').value'),
+        neLogicalRecord.value);
+    await key("Escape");
+    assert.deepEqual(await readFile(neLogicalFixture), neLogical.bytes);
+
+    const leLogical = iteratedLeSample();
+    const leLogicalFixture = join(directory, "iterated-le.exe");
+    await writeFile(leLogicalFixture, leLogical.bytes);
+    await selectFile("#file", leLogicalFixture);
+    await mode("Hex");
+    await clickLabel("F8 Header");
+    await poll("the iterated LE inspection", async () =>
+        (await text("#dialog-title")) === "Executable inspection" &&
+        /LE/i.test(await text(".analysis-summary")));
+    const leLogicalRecord = await selectLogicalRecord("LE.Start", "Open logical destination");
+    assert(leLogicalRecord, "LE.Start exposes a logical destination");
+    await clickFormButton("Open logical destination");
+    await poll("the expanded LE logical range", async () =>
+        (await text("#dialog-title")) === "Read-only logical view" &&
+        (await text(".logical-rows")).includes("+00000020  C3 90 90 90 00 00 00 00"));
+    assert.match(await text("#dialog-form"), /LE iteration records/);
+    assert.equal(await evaluate(`[...document.querySelectorAll("#dialog-form button")]
+        .find((button) => button.textContent === "Open stored payload").disabled`), false);
+    await clickFormButton("Open stored payload");
+    await waitPosition(leLogical.payloadOffset.toString(16).toUpperCase().padStart(16, "0"));
+    await key("Backspace");
+    await poll("the LE.Start row after provenance return", async () =>
+        (await text("#dialog-title")) === "Executable inspection");
+    assert.equal(await evaluate('document.querySelector(\'select[aria-label="Executable records"]\').value'),
+        leLogicalRecord.value);
+    await key("Escape");
+    assert.deepEqual(await readFile(leLogicalFixture), leLogical.bytes);
+
+    const lxLogical = mixedLxRangeSample();
+    const lxLogicalFixture = join(directory, "mixed-lx.exe");
+    await writeFile(lxLogicalFixture, lxLogical.bytes);
+    await selectFile("#file", lxLogicalFixture);
+    await mode("Hex");
+    await clickLabel("F8 Header");
+    await poll("the mixed LX inspection", async () =>
+        (await text("#dialog-title")) === "Executable inspection" &&
+        /LX/i.test(await text(".analysis-summary")));
+    const lxLogicalRecord = await selectLogicalRecord(
+        "LX.Resource[0] type 9 ID 1", "Open logical destination");
+    assert(lxLogicalRecord, "LX resource exposes a logical destination");
+    await clickFormButton("Open logical destination");
+    await poll("the mixed LX logical range", async () =>
+        (await text("#dialog-title")) === "Read-only logical view" &&
+        (await text("#dialog-form")).includes("LE/LX logical range"));
+    const lxPageCount = Number((await text("#dialog-form")).match(/Page 1 of (\d+)/)?.[1]);
+    assert(lxPageCount > 1, "mixed LX range spans multiple browser pages");
+    const lxProvenance = [];
+    for (let page = 0; page < lxPageCount; page++) {
+        const options = await evaluate(`[...document.querySelector(
+            'select[aria-label="Logical range provenance"]')?.options ?? []]
+            .map((option) => ({ value: option.value, text: option.textContent }))`);
+        for (const option of options) lxProvenance.push({ page, ...option });
+        if (page + 1 < lxPageCount) {
+            await clickFormButton("Next page");
+            await poll(`LX logical page ${page + 2}`, async () =>
+                (await text("#dialog-form")).includes(`Page ${page + 2} of ${lxPageCount}`));
+        }
+    }
+    const lxBackings = [...new Set(lxProvenance.map((part) =>
+        part.text.match(/· (packed|stored|zero-fill)$/)?.[1]).filter(Boolean))].sort();
+    assert.deepEqual(lxBackings, ["packed", "stored", "zero-fill"]);
+    const zeroPart = lxProvenance.find((part) => part.text.endsWith("· zero-fill"));
+    const storedPart = lxProvenance.find((part) => part.text.endsWith("· stored"));
+    assert(zeroPart && storedPart, "mixed LX range exposes zero-fill and stored provenance");
+    let lxCurrentPage = lxPageCount - 1;
+    const selectLxPart = async (part) => {
+        while (lxCurrentPage > part.page) {
+            await clickFormButton("Previous page");
+            lxCurrentPage--;
+            await poll(`the selected LX logical page ${lxCurrentPage + 1}`, async () =>
+                (await text("#dialog-form")).includes(`Page ${lxCurrentPage + 1} of ${lxPageCount}`));
+        }
+        while (lxCurrentPage < part.page) {
+            await clickFormButton("Next page");
+            lxCurrentPage++;
+            await poll(`the selected LX logical page ${lxCurrentPage + 1}`, async () =>
+                (await text("#dialog-form")).includes(`Page ${lxCurrentPage + 1} of ${lxPageCount}`));
+        }
+        return evaluate(`(() => {
+            const parts = document.querySelector('select[aria-label="Logical range provenance"]');
+            parts.value = ${JSON.stringify(part.value)};
+            parts.dispatchEvent(new Event("change"));
+            return [...document.querySelectorAll("#dialog-form button")]
+                .find((button) => button.textContent === "Open selected stored bytes").disabled;
+        })()`);
+    };
+    assert.equal(await selectLxPart(zeroPart), true);
+    assert.equal(await selectLxPart(storedPart), false);
+    await clickFormButton("Open selected stored bytes");
+    await waitPosition(lxLogical.storedOffset.toString(16).toUpperCase().padStart(16, "0"));
+    await key("Backspace");
+    await poll("the LX resource row after provenance return", async () =>
+        (await text("#dialog-title")) === "Executable inspection");
+    assert.equal(await evaluate('document.querySelector(\'select[aria-label="Executable records"]\').value'),
+        lxLogicalRecord.value);
+    await key("Escape");
+    assert.deepEqual(await readFile(lxLogicalFixture), lxLogical.bytes);
+    console.log("PASS: Chromium decoded ELF, NE, LE, and LX logical bytes with exact raw provenance and zero-fill isolation.");
 
     const relocationDirectory = optional + 96 + 5 * 8;
     const armPeFixture = join(directory, "pe-arm-thumb-branch.exe");

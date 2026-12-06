@@ -70,6 +70,12 @@ pub struct CodeRow {
 }
 
 impl CodeRow {
+    /// Why a numbered destination cannot be resolved in the selected interpretation.
+    #[must_use]
+    pub const fn branch_problem(&self) -> Option<&'static str> {
+        self.branch_problem
+    }
+
     /// External NE ordinal written to the complete operand of a mapped immediate far branch.
     #[must_use]
     pub fn ne_ordinal_import<'a>(&self, image: &'a Executable) -> Option<(&'a str, u16)> {

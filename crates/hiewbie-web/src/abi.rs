@@ -5,7 +5,7 @@ use std::{cell::RefCell, io};
 
 use hiewbie_core::{ByteSource, FileOffset, MAX_READ_BYTES, MAX_SCRIPT_BYTES};
 
-use crate::session::{Frame, Request, Session};
+use crate::session::{CopyChunk, Frame, Request, Session};
 
 const MAX_REQUEST_BYTES: usize = 16 * 1024;
 const MAX_FILE_BYTES: u64 = (1 << 53) - 1;
@@ -180,6 +180,99 @@ pub extern "C" fn hx_export() -> u32 {
             0
         }
     })
+}
+
+#[allow(unsafe_code)]
+#[unsafe(no_mangle)]
+pub extern "C" fn hx_copy_start() -> u32 {
+    with_session(|session| match session.start_copy_export() {
+        Ok(length) => {
+            OUTPUT.with_borrow_mut(|output| *output = length.to_le_bytes().to_vec());
+            1
+        }
+        Err(error) => {
+            session.error(error);
+            0
+        }
+    })
+}
+
+/// Return 1 for a source/data part, 2 for completion, and 0 for failure.
+#[allow(unsafe_code)]
+#[unsafe(no_mangle)]
+pub extern "C" fn hx_copy_step() -> u32 {
+    with_session(|session| match session.step_copy_export() {
+        Ok(CopyChunk::Source(range)) => {
+            let mut record = Vec::with_capacity(17);
+            record.push(1);
+            record.extend_from_slice(&range.offset.get().to_le_bytes());
+            record.extend_from_slice(&range.len.to_le_bytes());
+            OUTPUT.with_borrow_mut(|output| *output = record);
+            1
+        }
+        Ok(CopyChunk::Bytes(bytes)) => {
+            let mut record = Vec::with_capacity(5 + bytes.len());
+            record.push(2);
+            record.extend_from_slice(&(bytes.len() as u32).to_le_bytes());
+            record.extend_from_slice(&bytes);
+            OUTPUT.with_borrow_mut(|output| *output = record);
+            1
+        }
+        Ok(CopyChunk::Complete) => {
+            OUTPUT.with_borrow_mut(Vec::clear);
+            2
+        }
+        Err(error) => {
+            session.error(error);
+            0
+        }
+    })
+}
+
+#[allow(unsafe_code)]
+#[unsafe(no_mangle)]
+pub extern "C" fn hx_copy_cancel() {
+    let _ = with_session(|session| {
+        session.cancel_copy_export();
+        1
+    });
+}
+
+#[allow(unsafe_code)]
+#[unsafe(no_mangle)]
+pub extern "C" fn hx_patch_start(ticket: u32) -> u32 {
+    with_session(|session| match session.start_patch_export(ticket) {
+        Ok(()) => 1,
+        Err(error) => {
+            session.error(error);
+            0
+        }
+    })
+}
+
+/// Return 1 while encoding, 2 for completion, and 0 for failure.
+#[allow(unsafe_code)]
+#[unsafe(no_mangle)]
+pub extern "C" fn hx_patch_step() -> u32 {
+    with_session(|session| match session.step_patch_export() {
+        Ok((complete, bytes)) => {
+            OUTPUT.with_borrow_mut(|output| *output = bytes);
+            if complete { 2 } else { 1 }
+        }
+        Err(error) => {
+            session.error(error);
+            0
+        }
+    })
+}
+
+#[allow(unsafe_code)]
+#[unsafe(no_mangle)]
+pub extern "C" fn hx_patch_cancel() {
+    let _ = with_session(|session| {
+        session.cancel_patch_export();
+        1
+    });
 }
 
 /// The output remains valid until another frame or snapshot is generated.

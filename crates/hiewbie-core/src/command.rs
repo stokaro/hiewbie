@@ -413,6 +413,31 @@ impl<S: ByteSource> Editor<S> {
         self.analysis.jump_table
     }
 
+    /// Current instruction-aligned (`false`) or byte-aligned (`true`) reference policy.
+    #[must_use]
+    pub const fn reference_bytewise(&self) -> bool {
+        self.references.bytewise
+    }
+
+    /// Open a reference list with an explicit alignment selected by a frontend.
+    /// A rejected query restores the prior alignment and leaves navigation untouched.
+    pub fn open_reference_list_with_alignment(
+        &mut self,
+        scope: ReferenceScope,
+        raw_pointers: bool,
+        bytewise: bool,
+    ) -> Result<Effect, Error> {
+        let previous = self.references.bytewise;
+        self.references.bytewise = bytewise;
+        match self.start_reference_list(scope, raw_pointers) {
+            Ok(()) => Ok(Effect::OpenReferenceList),
+            Err(error) => {
+                self.references.bytewise = previous;
+                Err(error)
+            }
+        }
+    }
+
     pub fn document_mut(&mut self) -> &mut Document<S> {
         &mut self.document
     }
