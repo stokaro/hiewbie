@@ -36,7 +36,7 @@ def new_session(binary: Path, directory: Path, name: str, environment: dict[str,
 
 def finish(session: PtySession, status: int = 0, diagnostic: bytes | None = None) -> None:
     session.finish(status, check_shell=True)
-    for entered, restored in ((b"\x1b[?1000h", b"\x1b[?1000l"), (b"\x1b[?1006h", b"\x1b[?1006l"),
+    for entered, restored in ((b"\x1b[?1002h", b"\x1b[?1002l"), (b"\x1b[?1006h", b"\x1b[?1006l"),
                               (b"\x1b[>15u", b"\x1b[<1u"), (b"\x1b[?1004h", b"\x1b[?1004l")):
         if entered not in session.output or session.output.rfind(restored) <= session.output.rfind(entered):
             session.fail(f"missing negotiation or restoration for {entered!r}")

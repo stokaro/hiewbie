@@ -28,11 +28,16 @@ public static class PromptConsole {
     struct KeyRecord {
         [FieldOffset(0)] public ushort type;
         [FieldOffset(4)] public int down;
+        [FieldOffset(4)] public short mouseX;
+        [FieldOffset(6)] public short mouseY;
         [FieldOffset(8)] public ushort repeat;
+        [FieldOffset(8)] public uint buttons;
         [FieldOffset(10)] public ushort key;
         [FieldOffset(12)] public ushort scan;
+        [FieldOffset(12)] public uint mouseState;
         [FieldOffset(14)] public ushort text;
         [FieldOffset(16)] public uint state;
+        [FieldOffset(16)] public uint mouseFlags;
     }
 
     [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
@@ -148,6 +153,20 @@ public static class PromptConsole {
         }
     }
 
+    public static void Mouse(short x, short y, uint buttons, uint state, uint flags) {
+        var records = new KeyRecord[] { new KeyRecord { type = 2, mouseX = x, mouseY = y,
+            buttons = buttons, mouseState = state, mouseFlags = flags } };
+        using (var input = Open("CONIN$", 0x40000000)) {
+            uint written;
+            if (!WriteConsoleInput(input, records, 1, out written)) throw LastError();
+            if (written != 1) throw new InvalidOperationException("Incomplete console mouse input.");
+        }
+    }
+
+    public static void MouseWheel(short x, short y, short delta) {
+        Mouse(x, y, (uint)(ushort)delta << 16, 0, 4);
+    }
+
     public static void Clipboard(string value) {
         var bytes = Encoding.Unicode.GetBytes(value + "\0");
         // A message-only window can own CF_UNICODETEXT without appearing on screen.
@@ -204,6 +223,18 @@ public static class PromptConsole {
 
 function Send-Key([ConsoleKey] $Key, [int] $Text = 0, [int] $Flags = 0) {
     [PromptConsole]::Key([uint16] $Key, $Text, $Flags)
+}
+function Send-MouseClick([int] $X, [int] $Y, [uint32] $Button = 1) {
+    [PromptConsole]::Mouse($X, $Y, $Button, 0, 0)
+    [PromptConsole]::Mouse($X, $Y, 0, 0, 0)
+}
+function Send-MouseDrag([int] $StartX, [int] $StartY, [int] $EndX, [int] $EndY) {
+    [PromptConsole]::Mouse($StartX, $StartY, 1, 0, 0)
+    [PromptConsole]::Mouse($EndX, $EndY, 1, 0, 1)
+    [PromptConsole]::Mouse($EndX, $EndY, 0, 0, 0)
+}
+function Send-MouseWheel([int] $X, [int] $Y, [int] $Delta) {
+    [PromptConsole]::MouseWheel($X, $Y, $Delta)
 }
 function Expect-Screen([string] $Marker, [string] $Absent = '', [int] $Seconds = 5) {
     $deadline = [Diagnostics.Stopwatch]::StartNew()
@@ -405,6 +436,42 @@ try {
             Expect-Screen 'FUO' 'EDITMODE'
         } ([byte[]](164,66,67))
     }
+    $mouseBytes = [byte[]](0..63)
+    $mouseSaved = [byte[]](0..63)
+    $mouseSaved[0] = 0x1A
+    $mouseSaved[17] = 0xD3
+    Exercise 'native-mouse.bin' $mouseBytes {
+        if (([PromptConsole]::InputMode() -band 0x10) -eq 0) {
+            throw 'Native mouse input was not enabled.'
+        }
+        Send-Key F5; Send-Key D3 51; Send-Key D5 53; Send-Key Enter 13
+        Expect-Screen '00000035'
+        Send-MouseClick 13 1 4
+        Expect-Screen '00000000'
+        Send-Key F3
+        Send-Key D1 49; Send-Key D1 49
+        Send-MouseClick 14 1
+        Send-Key A 65
+        Expect-Screen '1A 01'
+        Send-MouseWheel 13 1 -120
+        Send-Key D 68
+        Send-Key D3 51
+        Expect-Screen 'D3'
+        Assert-Unchanged
+        Send-Key F9
+        Expect-Screen 'FUO' 'EDITMODE'
+
+        Send-Key F5; Send-Key D0 48; Send-Key Enter 13
+        Send-MouseDrag 28 1 22 1
+        Send-Key Oem6 93
+        Expect-Screen '00000005'
+        Send-Key Oem4 91
+        Expect-Screen '00000003'
+        Send-MouseClick 22 1
+        Send-MouseClick 22 1
+        Expect-Screen 'cleared'
+    } $mouseSaved
+
     Exercise 'search-help.bin' ([byte[]](65,66,65,36)) {
         Send-Key F4; Send-Key F2
         Send-Key F7; Send-Key Tab 9; Send-Key A 65

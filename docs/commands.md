@@ -688,17 +688,40 @@ In the F4 mode chooser, click a row or use the wheel to move the highlight.
 Two complete clicks on the same cell select the mode, just like Enter. In
 contextual Help, clicking a row or using the wheel moves the highlight. Click
 the title's `[x]` to cancel the chooser or dismiss Help. Dismissing Help over
-an input restores the active field and caret.
+an input restores the active field and caret. The close controls on Insert,
+Resize, bit, and typed-value forms dispatch the same Escape cancellation and
+preserve the underlying edit transaction.
 
 Mouse capture is enabled by default. Set `Mouse = Off` in `hiew8.ini` or the
 file selected with `--ini` to keep the terminal's own mouse selection as its
 default. Some terminal emulators offer a selection override while applications
 capture mouse input. Consult the emulator's selection binding.
+Unix sessions request xterm button-event tracking (1002) with SGR coordinates
+(1006), so terminals can report held-button motion as well as clicks. Both
+modes are released or restored through the terminal guard.
 
 In Hex and Decode view, two complete left clicks on the same visible byte or
 instruction invoke `*`. Double-click to start tracking at the current byte,
 double-click at the other end to fix the inclusive block, then double-click to
-clear it. The cursor still follows single clicks while tracking.
+clear it. The cursor still follows single clicks while tracking. A single
+left-button drag between two rendered targets is the additive direct gesture
+for fixing the same inclusive range. Leaving the viewport or resizing before
+release cancels the gesture. Ctrl+left-drag shifts the Hex or Text viewport:
+horizontal motion uses the existing column shift and vertical motion uses the
+existing bounded row navigation. It is unavailable during editing.
+
+Function-bar commands run only after button release over the same rendered
+slot. Dragging, a key press, a modal overlay, or a resize retires the press, so
+an old coordinate cannot save, discard, or quit. All pointer actions continue
+to resolve through the keyboard command path.
+
+The browser editor carries a checked file offset and input column on each
+rendered byte cell. A click selects that exact byte, a drag fixes an inclusive
+Hex or Decode block, the wheel uses bounded row navigation, and a wheel-button
+click dispatches navigation return. In Hex edit, the high, low, and ASCII cells
+select their corresponding input position. Separators, padding, stale frames,
+and the covered viewport under a dialog do nothing. These browser gestures use
+the same semantic commands and remain supplementary to the keyboard.
 
 ### File browser
 

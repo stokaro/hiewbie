@@ -162,14 +162,22 @@ impl IntegerPanel {
         frame: &mut Frame<'_>,
         area: Rect,
         histories: &[History<String>; 2],
-    ) {
+    ) -> Rect {
         let label = CHOICES
             .iter()
             .find(|(kind, _)| *kind == self.kind)
             .map_or("", |(_, label)| label);
-        let body = dialog_surface(frame, area, 54, 8, Line::from(format!(" {label} ")), PANEL);
+        let surface = super::render::dialog_surface_layout(
+            frame,
+            area,
+            54,
+            8,
+            Line::from(format!(" {label} ")),
+            PANEL,
+        );
+        let body = surface.content;
         if body.height < 2 || body.width == 0 {
-            return;
+            return surface.close;
         }
         let order = match self.target.order {
             Endian::Little => "LE",
@@ -219,7 +227,11 @@ impl IntegerPanel {
             && let Some(index) = self.history_index()
         {
             input.render_history(frame, area, &histories[index]);
+            if input.browsing_history() {
+                return Rect::default();
+            }
         }
+        surface.close
     }
 }
 

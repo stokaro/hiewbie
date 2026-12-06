@@ -545,7 +545,7 @@ fn run_session(
                     redraw_terminal(&mut terminal)?;
                     ui.clear_held_modifiers();
                     ui.clear_dialog_pointer();
-                    ui.mouse_map.reset_block_clicks();
+                    ui.mouse_map.reset_gestures();
                     continue 'draw;
                 }
                 #[cfg(windows)]
@@ -563,7 +563,7 @@ fn run_session(
             };
             if let Some(event) = event {
                 if matches!(event, Event::Resize(_, _)) {
-                    ui.mouse_map.reset_block_clicks();
+                    ui.mouse_map.reset_gestures();
                 }
                 let action = match event {
                     Event::Key(key) => ui.key(key),
@@ -1867,7 +1867,7 @@ impl<S: ByteSource> Ui<S> {
         if self.macro_replay.is_some() {
             return;
         }
-        self.mouse_map.reset_block_clicks();
+        self.mouse_map.reset_gestures();
         if self.export_in_progress || self.import_in_progress || self.patch_export_in_progress {
             return;
         }
@@ -1953,7 +1953,7 @@ impl<S: ByteSource> Ui<S> {
     }
 
     fn reject_paste(&mut self) {
-        self.mouse_map.reset_block_clicks();
+        self.mouse_map.reset_gestures();
         if self.dialog.is_some()
             || self.save_display.is_some()
             || self.editor.block_transfer_position().is_some()
@@ -2040,7 +2040,8 @@ impl<S: ByteSource> Ui<S> {
         if key.kind == KeyEventKind::Release {
             return UiAction::Continue;
         }
-        self.mouse_map.reset_block_clicks();
+        self.mouse_map.reset_gestures();
+        self.shortcut_pointer.reset();
         if self.reopen_required {
             return if key.code == KeyCode::Esc || is_control_char(key, 'c') {
                 UiAction::Exit
