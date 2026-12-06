@@ -342,6 +342,54 @@ scenario checks the bytes for Alt+F3 and Alt+P, confirms
 that typing and paste contents are omitted, and checks restoration of console
 input flags. The Windows MSVC jobs record their own results.
 
+Windows 10 1809 ConPTY consumes bracketed-paste delimiters before the attached
+application can read them: the same `ESC [ 200 ~` frame delivered as VT input
+on build 20348 becomes ordinary character, Enter, and function-key records on
+build 17763. The minimum x64 qualification therefore uses the explicit
+`Windows1809Minimum` profile. It runs all 33 non-VT-injection scenarios,
+including the selected baseline's startup, open, navigation, edit, save,
+reopen, cancel, and cleanup checks, while the full native CI profiles retain
+the raw bracketed-paste and key-report coverage. The profile rejects any OS
+other than build 17763, any backend other than raw ConPTY, and any supplied VT
+input directory so that it cannot silently weaken an ordinary CI run.
+
+```powershell
+$resizeDirectory = New-Item -ItemType Directory target/evidence/conpty-resize
+$resizeFiles = @(0..2 | ForEach-Object {
+    Join-Path $resizeDirectory.FullName "resize-${_}.txt"
+})
+$argv = @('-NoProfile', '-File', (Resolve-Path scripts/windows_prompt_smoke.ps1).Path,
+    '-Binary', (Resolve-Path target/release/hiewbie.exe).Path, '-IsolatedConsole',
+    '-ExpectedTarget', 'x86_64-pc-windows-msvc', '-ExpectedMachine', 'x86_64',
+    '-Commit', $commit, '-Inspection', (Resolve-Path target/evidence/inspection.json).Path,
+    '-Report', (Join-Path (Resolve-Path target/evidence).Path 'windows-1809.json'),
+    '-TerminalBackend', 'RawConPTY', '-ScenarioProfile', 'Windows1809Minimum',
+    '-ResizeRequestDirectory', $resizeDirectory.FullName)
+./scripts/run_conpty.ps1 -Executable (Join-Path $PSHOME powershell.exe) `
+    -Arguments $argv -ResizeRequests $resizeFiles `
+    -Trace target/evidence/windows-1809.vt `
+    -RequireText 'WINDOWS PROMPT SMOKE PASSED' -RejectTerminalQueries `
+    -TimeoutSeconds 120
+```
+
+Promote the matching inspected CI envelope only after the minimum report has
+passed. The promoter binds the same target, source commit, digest, size, native
+machine, selected OS/build, profile, scenario count, and three resize requests;
+`xtask` then validates the resulting `runtime-verified` record against the
+binary and manifest.
+
+```powershell
+./scripts/promote_windows_minimum_evidence.ps1 `
+    -Binary target/release/hiewbie.exe `
+    -BaseEvidence target/evidence/artifact-evidence.json `
+    -PromptReport target/evidence/windows-1809.json `
+    -Output target/evidence/windows-1809-minimum.json `
+    -LogRef docs/evidence/windows-1809-prompt.json
+cargo xtask validate-evidence --target x86_64-pc-windows-msvc `
+    --artifact target/release/hiewbie.exe --commit $commit `
+    --evidence target/evidence/windows-1809-minimum.json
+```
+
 The resize handshake changes the same ConPTY from 80×25 to 100×35, then 64×20,
 and back to 80×25 while Search retains its field and caret. A successful host
 run must consume all six input fixtures and all three resize requests. The host
@@ -373,7 +421,13 @@ and retain per-target traces, the tested executable, and structured run metadata
 Raw ConPTY transport is not Windows Terminal host evidence. For that evidence,
 open an 80×25 Windows Terminal pane and run the wrapper below. It requires a live
 `WT_SESSION`, runs the architecture and scenario checks through that pane, and
-labels the resulting report `WindowsTerminal` rather than `RawConPTY`:
+labels the resulting report `WindowsTerminal` rather than `RawConPTY`. Keep the
+pane in the foreground: the additional host-input scenarios use `SendInput` so
+Windows Terminal itself translates physical Alt+F3 and Ctrl+V. They check the
+reported modified key, accepted bracketed text, rejection of pasted Enter/F10,
+unchanged bytes, and restored input mode and primary screen. The wrapper also
+records the installed Windows Terminal package and version; the remaining
+deterministic scenarios continue to use explicit Win32 console records.
 
 ```powershell
 ./scripts/windows_terminal_smoke.ps1 -Binary target/release/hiewbie.exe `

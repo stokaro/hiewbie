@@ -22,6 +22,9 @@ fn complete_manifest_and_explicit_baselines_are_valid() {
         assert_eq!(target.build.compiler, manifest.compiler);
         assert_eq!(target.build.msrv, manifest.msrv);
     }
+    let windows_arm = manifest.target("aarch64-pc-windows-msvc").unwrap();
+    assert_eq!(windows_arm.runtime.minimum_versions["os"], "10.0");
+    assert_eq!(windows_arm.runtime.minimum_versions["build"], "22000");
 }
 
 #[test]
