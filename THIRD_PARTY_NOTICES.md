@@ -80,6 +80,33 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
+## Browser presentation assets and deployment tools
+
+The browser workbench self-hosts Instrument Sans and IBM Plex Mono. The WOFF2
+files are copied unchanged from
+[`stokaro/hiewbie.com` at `a63bf086`](https://github.com/stokaro/hiewbie.com/tree/a63bf086d1364920be52631f5a8db3bed8bb284f/public/fonts).
+The retained font notices were inspected and are included in every browser archive:
+
+| Asset | License and retained notice |
+| --- | --- |
+| `web/assets/instrument-sans-var-latin.woff2` | SIL Open Font License 1.1; Copyright 2022 The Instrument Sans Project Authors; [notice](web/assets/OFL-Instrument-Sans.txt) |
+| `web/assets/ibm-plex-mono-400-latin.woff2` and `ibm-plex-mono-400-symbols.woff2` | SIL Open Font License 1.1; Copyright 2017 IBM Corp., Reserved Font Name “Plex”; [notice](web/assets/OFL-IBM-Plex.txt) |
+
+These fonts retain their own licenses. They are bundled for use with the editor,
+not relicensed as MIT. The favicon, interface icons, and deterministic ELF
+sample generator are original hiewbie source under the project's MIT license.
+
+The online deployment's Node tooling is pinned in `package-lock.json`.
+Wrangler `4.171.0` declares MIT OR Apache-2.0; the inspected upstream revision is
+[`c7e9f258`](https://github.com/cloudflare/workers-sdk/tree/c7e9f2586e3f30cdcca9d575d9b18d5f7157577b),
+with `LICENSE-MIT` and `LICENSE-APACHE`. `@sparticuz/chromium` `158.0.0` declares
+MIT for its distribution code; its inspected [license at `8fdcb7b0`](https://github.com/Sparticuz/chromium/blob/8fdcb7b0a4a2a80b91ea70f79fb9a123cebdca53/LICENSE)
+retains the Alix Axel and Kyle McNally notices. The Chromium binary has separate
+Chromium and third-party licenses; the wrapper's MIT license does not replace them.
+These are build/test tools; neither Wrangler nor the Chromium browser binary is
+shipped in the static editor archive. The browser runtime remains the packaged
+Rust/WASM core and the same-origin frontend.
+
 ## Optional agent-development material
 
 The following optional agent-development material retains its upstream license.

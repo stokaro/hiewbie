@@ -2,6 +2,10 @@
 /target/
 **/target/
 /dist/
+/node_modules/
+/.wrangler/
+/.dev.vars
+/.dev.vars.*
 /coverage/
 /fuzz/results/
 /fuzz/libfuzzer/artifacts/

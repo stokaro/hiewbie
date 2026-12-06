@@ -351,8 +351,14 @@ const assets = new Map([
     ["/", ["index.html", "text/html"]],
     ["/terminal.css", ["terminal.css", "text/css"]],
     ["/terminal.mjs", ["terminal.mjs", "text/javascript"]],
+    ["/shell.mjs", ["shell.mjs", "text/javascript"]],
     ["/worker.mjs", ["worker.mjs", "text/javascript"]],
     ["/hiewbie_web.wasm", ["hiewbie_web.wasm", "application/wasm"]],
+    ["/build-info.json", ["build-info.json", "application/json"]],
+    ["/assets/favicon.svg", ["assets/favicon.svg", "image/svg+xml"]],
+    ["/assets/instrument-sans-var-latin.woff2", ["assets/instrument-sans-var-latin.woff2", "font/woff2"]],
+    ["/assets/ibm-plex-mono-400-latin.woff2", ["assets/ibm-plex-mono-400-latin.woff2", "font/woff2"]],
+    ["/assets/ibm-plex-mono-400-symbols.woff2", ["assets/ibm-plex-mono-400-symbols.woff2", "font/woff2"]],
 ]);
 const server = createServer(async (request, response) => {
     requests.push([request.method, request.url]);
@@ -381,7 +387,9 @@ try {
     const base = `http://127.0.0.1:${server.address().port}`;
     browser = spawn(chrome, [
         "--headless", "--no-first-run", "--no-default-browser-check", "--disable-background-networking",
-        "--remote-debugging-port=0", `--user-data-dir=${profile}`, "--window-size=980,640", "about:blank",
+        // Keep full disassembly fixtures visible within the workbench chrome;
+        // the compact viewport regression below supplies its own dimensions.
+        "--remote-debugging-port=0", `--user-data-dir=${profile}`, "--window-size=1280,900", "about:blank",
     ], { stdio: ["ignore", "ignore", "pipe"] });
     browser.on("error", (error) => { stderr = error.message; });
     browser.stderr.setEncoding("utf8").on("data", (message) => {
@@ -621,6 +629,79 @@ try {
     await poll("the editor's initial status", () => evaluate(
         'document.querySelector("#status")?.textContent.includes("Choose a local binary")',
     ));
+
+    await poll("the ready welcome screen", () => evaluate(`
+        !document.querySelector("#welcome").hidden &&
+        !document.querySelector("#shell-sample").disabled &&
+        !document.querySelector("#shell-open-welcome").disabled
+    `));
+    // Capture the real input at the worker boundary. This keeps the expected
+    // edited bytes independent of the sample generator and does not ask the
+    // editor to export an unchanged transaction, which its core rejects.
+    await evaluate(`(() => {
+        const post = Worker.prototype.postMessage;
+        Worker.prototype.postMessage = function(message, ...options) {
+            if (message?.kind === "open" && message.file?.name === "hello-x86_64.elf") {
+                globalThis.sampleSourceForTest = message.file;
+                Worker.prototype.postMessage = post;
+            }
+            return Reflect.apply(post, this, [message, ...options]);
+        };
+    })()`);
+    await click("#shell-sample");
+    await poll("the local ELF sample in Hex", () => evaluate(`
+        document.querySelector("#filename").textContent === "hello-x86_64.elf" &&
+        document.querySelector("#position").textContent.includes(" Hex ") &&
+        document.querySelector("#welcome").hidden
+    `));
+    const sampleOriginal = Buffer.from(await evaluate(`sampleSourceForTest.arrayBuffer()
+        .then((bytes) => { delete globalThis.sampleSourceForTest; return [...new Uint8Array(bytes)]; })`));
+    assert.equal(sampleOriginal.length, 512);
+    assert.deepEqual(sampleOriginal.subarray(0, 4), Buffer.from([0x7f, 0x45, 0x4c, 0x46]));
+    assert.equal(sampleOriginal.readBigUInt64LE(24), 0x400100n);
+    const sampleRow = await text("#viewport .row");
+    assert.match(sampleRow, /7F 45 4C 46/);
+    await click("#shell-palette");
+    assert.equal(await evaluate("document.body.dataset.palette"), "classic");
+    assert.equal(await text("#viewport .row"), sampleRow);
+    await click("#shell-palette");
+    assert.equal(await evaluate("document.body.dataset.palette"), "modern");
+    await click("#shell-analysis");
+    await poll("the sample ELF inspection", async () =>
+        (await text("#dialog-title")) === "Executable inspection" &&
+        (await text("#dialog-form")).includes("ELF64"));
+    await key("Escape");
+    await click('[data-shell-mode="decode"]');
+    await poll("the sample Code toolbar", async () =>
+        (await text("#position")).includes(" Decode x86-64 "));
+    await click('[data-shell-mode="hex"]');
+    await poll("the sample Hex toolbar", async () => (await text("#position")).includes(" Hex "));
+    await click("#shell-edit");
+    await poll("the sample edit transaction", async () => (await text("#position")).includes("EDITMODE"));
+    await key("7");
+    await key("e");
+    await waitPosition("0000000000000001");
+    await click("#shell-download");
+    await poll("the edited sample download", () => evaluate(`
+        !document.querySelector("#download").hidden &&
+        document.querySelector("#download").download === "hello-x86_64.elf.patched"
+    `));
+    await click("#download");
+    const sampleExpected = Buffer.from(sampleOriginal);
+    sampleExpected[0] = 0x7e;
+    assert.deepEqual(await downloadBytes("hello-x86_64.elf.patched", 512), sampleExpected);
+    await key("Escape");
+    await poll("the unmodified sample after discard", async () =>
+        !(await text("#position")).includes("EDITMODE") &&
+        (await text("#viewport .row")).includes("7F 45 4C 46"));
+    await runNamed("file.close");
+    await poll("welcome restored after closing the sample", () => evaluate(`
+        document.querySelector("#filename").textContent === "hiewbie" &&
+        !document.querySelector("#position").textContent &&
+        !document.querySelector("#welcome").hidden &&
+        document.querySelector("#status").textContent.includes("Choose a local binary")
+    `));
+    console.log("PASS: Chromium opened the local ELF sample through the welcome screen, preserved bytes across palettes, inspected and decoded it, downloaded an exact one-byte edit, and restored the empty workspace.");
 
     await setFileInput("#file", []);
     assert.equal(await text("#filename"), "hiewbie");
@@ -4923,7 +5004,11 @@ try {
     await writeFile(peStringFixture, peStringBytes);
     await selectFile("#file", peStringFixture);
     await mode("Hex");
-    await clickLabel("F8 Header");
+    assert(await evaluate(`(() => {
+        document.querySelector('#keys [aria-label="F8 Header"]').click();
+        return [...document.querySelectorAll("#dialog-form button")]
+            .find((button) => button.textContent === "PE resource strings").disabled;
+    })()`), "PE resources remain disabled until the first inspection frame is parsed");
     await poll("the PE resource string inspection", async () =>
         (await text("#dialog-title")) === "Executable inspection" &&
         !await evaluate(`[...document.querySelectorAll("#dialog-form button")]

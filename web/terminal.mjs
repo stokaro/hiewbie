@@ -1,3 +1,5 @@
+import { createWorkbench } from "./shell.mjs";
+
 const terminal = document.querySelector("#terminal");
 const viewport = document.querySelector("#viewport");
 const filename = document.querySelector("#filename");
@@ -31,10 +33,39 @@ let downloadKind;
 let documentVersion = 0;
 let pendingAfterDownload;
 let nextRequestId = 1;
+let workbench;
+const sampleStarts = new WeakSet();
+
+function updateWorkbench() {
+    workbench?.update({
+        frame, file: activeSession?.file, exporting, modal: !popup.hidden,
+        ready: Boolean(activeSession?.ready && !activeSession.error),
+        error: activeSession?.error,
+        sessions: sessions.filter((session) => session.file).map((session) => ({
+            id: session.id, name: sessionLabel(session), size: session.file.size,
+            dirty: Boolean(session.frame?.dirty), active: session === activeSession,
+        })),
+    });
+}
+
+function focusEditor() {
+    if (popup.hidden) terminal.focus({ preventScroll: true });
+}
+
+function retryEditor() {
+    // Retry an empty/failed initial load only. Never replace a live document or
+    // its pending transaction to recover the surrounding interface.
+    if (!activeSession?.error || activeSession.frame) return;
+    const previous = activeSession;
+    previous.worker.terminate();
+    sessions.splice(sessions.indexOf(previous), 1);
+    activateSession(createSession(previous.file));
+    updateWorkbench();
+}
 
 function createSession(file = null) {
     const session = {
-        id: nextSessionId++, file, frame: null, frameId: 0, ready: false,
+        id: nextSessionId++, file, frame: null, frameId: 0, ready: false, error: null,
         callbacks: new Map(), searchDraft: null, exporting: false, exportCanceled: false,
         pendingDownload: null, analysisRecordSelection: null, resourceStringSelection: null,
         worker: new Worker("./worker.mjs", { type: "module" }),
@@ -70,6 +101,7 @@ function activateSession(session) {
         session.pendingDownload = null;
         offerDownload(pending.blob, pending.name, pending.kind);
     }
+    updateWorkbench();
 }
 
 function sessionLabel(session) {
@@ -149,6 +181,8 @@ function openFiles(files, discard = false) {
         activeSession.file = first;
         if (activeSession.ready) activeSession.worker.postMessage({ kind: "open", file: first, discard: true, viewport: size() });
         for (const file of files) startSession(file, false);
+        status.textContent = "Opening the local file…";
+        updateWorkbench();
         return;
     }
     if (frame?.dirty && !discard) {
@@ -348,12 +382,15 @@ function handleWorkerMessage(session, data) {
     case "ready":
         if (data.catalog.schema_version !== 1 || !Array.isArray(data.catalog.commands)) {
             status.textContent = "The browser command catalog has an unsupported format.";
+            session.error = status.textContent;
+            updateWorkbench();
             return;
         }
         if (!commandCatalog.length) {
             commandCatalog = data.catalog.commands.slice().sort((left, right) => left.id.localeCompare(right.id));
         }
         session.ready = true;
+        session.error = null;
         ready = true;
         if (session.file && !session.frame) {
             session.worker.postMessage({ kind: "open", file: session.file, discard: true, viewport: size() });
@@ -377,6 +414,12 @@ function handleWorkerMessage(session, data) {
             session.callbacks.delete(data.requestId);
         }
         if (session === activeSession) renderFrame(data.frame, sessionLabel(session), data.frameId);
+        if (sampleStarts.has(session.file)) {
+            sampleStarts.delete(session.file);
+            // The explicit sample action supplies Hex startup. Ordinary user
+            // files keep their established Text-at-zero opening behavior.
+            session.worker.postMessage({ kind: "command", command: { action: "mode", mode: "hex" } });
+        }
         break;
     case "confirm_open":
         if (session !== activeSession) break;
@@ -462,6 +505,7 @@ function handleWorkerMessage(session, data) {
         }
         break;
     case "error":
+        if (!session.ready) session.error = data.text;
         if (data.requestId != null) {
             session.callbacks.get(data.requestId)?.(null);
             session.callbacks.delete(data.requestId);
@@ -474,10 +518,12 @@ function handleWorkerMessage(session, data) {
         }
         break;
     }
+    updateWorkbench();
 }
 
 function handleWorkerError(session) {
     session.exporting = false;
+    session.error = "The browser worker stopped. Your original file is unchanged.";
     if (session !== activeSession) return;
     exporting = false;
     status.textContent = "The browser worker stopped. Reload to open a local file.";
@@ -520,6 +566,7 @@ function openPanel(title, controls, mode = false) {
     download.inert = true;
     const active = dialogForm.querySelector('[aria-selected="true"], input:not([type="checkbox"]):not([hidden]), select, button:not(:disabled)');
     (dialogForm.querySelector('[aria-selected="true"]') ?? active)?.focus();
+    updateWorkbench();
 }
 
 function closePanel() {
@@ -550,6 +597,7 @@ function closePanel() {
     keys.inert = false;
     download.inert = false;
     terminal.focus();
+    updateWorkbench();
 }
 
 function closePanelStack() {
@@ -1468,8 +1516,8 @@ function showResourceStrings(request = true) {
     if (request) {
         owner.resources.disabled = true;
         // The inspection frame already carries the bounded resource page. Open it
-        // synchronously so a delayed worker acknowledgement cannot make the
-        // button appear unresponsive on a busy browser or CI runner.
+        // synchronously so a delayed worker acknowledgement cannot make the button
+        // appear unresponsive on a busy browser or CI runner.
         showResourceStrings(false);
         send("inspect_resources", { visible: true }).then((next) => {
             if (next && !next.request_failed) return;
@@ -1826,6 +1874,7 @@ function showAnalysis(request = true) {
         showChecksum();
     });
     const resources = button("PE resource strings", () => showResourceStrings());
+    resources.disabled = true;
     openPanel("Executable inspection", [summary, problem, profileLabel, revisionLabel, endianLabel,
         slices, fields, records, recordDetail,
         previousRecords, recordPage, nextRecords,
@@ -2555,6 +2604,7 @@ function updateKeys() {
         node.disabled = !action;
         node.setAttribute("aria-label", `F${index + 1} ${label}`);
     });
+    updateWorkbench();
 }
 
 for (let index = 0; index < 10; index++) {
@@ -2629,6 +2679,9 @@ viewport.addEventListener("wheel", (event) => {
 
 terminal.addEventListener("keydown", (event) => {
     if (event.isComposing || event.metaKey) return;
+    // Additive toolbar controls keep their native Enter/Space activation.
+    if (event.target.closest("[data-shell-control], [data-shell-inert] button, [data-shell-inert] a") && ["Enter", " "].includes(event.key)
+        && !event.ctrlKey && !event.altKey && !event.shiftKey) return;
     const { key } = event;
     if (event.altKey) {
         if (!event.ctrlKey && !event.shiftKey && (key === "F3" || key === "F4") &&
@@ -2854,6 +2907,36 @@ new ResizeObserver(() => {
     pointerPress = undefined;
     if (frame && !exporting) send("resize", size());
 }).observe(viewport);
+document.fonts.ready.then(() => {
+    // The local monospace face can finish after the initial worker viewport.
+    // Re-measure once so rendered columns and pointer hit geometry agree.
+    if (frame && !exporting) send("resize", size());
+});
+popup.addEventListener("keydown", (event) => {
+    if (event.key !== "Tab" || event.ctrlKey || event.altKey || event.metaKey) return;
+    const controls = [...dialogForm.querySelectorAll('button:not(:disabled), input:not(:disabled), select:not(:disabled), textarea:not(:disabled), a[href], [tabindex="0"]')]
+        .filter((control) => control.getClientRects().length && !control.closest("[hidden], [inert]"));
+    if (!controls.length) return;
+    const first = controls[0];
+    const last = controls[controls.length - 1];
+    if (event.shiftKey && document.activeElement === first) {
+        event.preventDefault();
+        last.focus();
+    } else if (!event.shiftKey && document.activeElement === last) {
+        event.preventDefault();
+        first.focus();
+    }
+});
+workbench = createWorkbench({
+    open: chooseFile, sessions: showFileSessions, help: showHelp,
+    search, goto, analysis: showAnalysis, commands: showCommands,
+    download: startExport, patches: showPatches, retry: retryEditor, focus: focusEditor,
+    edit: () => { send("begin"); focusEditor(); },
+    mode: (mode) => { send("mode", { mode }); focusEditor(); },
+    session: (id) => { switchSession(sessions.find((session) => session.id === id)); focusEditor(); },
+    openFiles: (files) => { openFiles(files); focusEditor(); },
+    sample: (file) => { sampleStarts.add(file); openFiles([file]); focusEditor(); },
+});
 activateSession(createSession());
 updateKeys();
 terminal.focus();
