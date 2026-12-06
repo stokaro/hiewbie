@@ -352,6 +352,7 @@ const assets = new Map([
     ["/terminal.css", ["terminal.css", "text/css"]],
     ["/terminal.mjs", ["terminal.mjs", "text/javascript"]],
     ["/shell.mjs", ["shell.mjs", "text/javascript"]],
+    ["/actions.mjs", ["actions.mjs", "text/javascript"]],
     ["/worker.mjs", ["worker.mjs", "text/javascript"]],
     ["/hiewbie_web.wasm", ["hiewbie_web.wasm", "application/wasm"]],
     ["/build-info.json", ["build-info.json", "application/json"]],
@@ -456,11 +457,67 @@ try {
     const text = (selector) => evaluate(`document.querySelector(${JSON.stringify(selector)}).textContent`);
     const waitStatus = (pattern) => poll(pattern, async () => (await text("#status")).includes(pattern));
     const waitPosition = (hex) => poll(`offset ${hex}`, async () => (await text("#position")).includes(hex));
-    const key = (key, ctrlKey = false, altKey = false, shiftKey = false) => evaluate(
-        `document.activeElement.dispatchEvent(new KeyboardEvent("keydown", ${JSON.stringify({
-            key, ctrlKey, altKey, shiftKey, bubbles: true, cancelable: true,
-        })}))`,
-    );
+    const key = (key, ctrlKey = false, altKey = false, shiftKey = false) => evaluate(`(() => {
+        const state = ${JSON.stringify({ ctrlKey, altKey, shiftKey, bubbles: true, cancelable: true })};
+        const accepted = document.activeElement.dispatchEvent(new KeyboardEvent("keydown", {
+            ...state, key: ${JSON.stringify(key)},
+        }));
+        document.activeElement.dispatchEvent(new KeyboardEvent("keyup", { ...state, key: ${JSON.stringify(key)} }));
+        for (const [property, name] of [["ctrlKey", "Control"], ["altKey", "Alt"], ["shiftKey", "Shift"]]) {
+            if (!state[property]) continue;
+            state[property] = false;
+            document.activeElement.dispatchEvent(new KeyboardEvent("keyup", { ...state, key: name }));
+        }
+        return accepted;
+    })()`);
+    // Keep the existing semantic scenarios intact; modifier regressions below
+    // enter through Chromium's input pipeline and include keyup and real codes.
+    // Explicit Option characters model the browser adapter's input, not a
+    // macOS keyboard layout or delivery of OS-reserved shortcuts.
+    const modifierKeys = [
+        [1, "Alt", "AltLeft", 18], [2, "Control", "ControlLeft", 17],
+        [4, "Meta", "MetaLeft", 91], [8, "Shift", "ShiftLeft", 16],
+    ];
+    let keyboardModifiers = 0;
+    async function cdpModifier(name, down) {
+        const [bit, key, code, windowsVirtualKeyCode] = modifierKeys.find((entry) => entry[1] === name);
+        keyboardModifiers = down ? keyboardModifiers | bit : keyboardModifiers & ~bit;
+        await cdp("Input.dispatchKeyEvent", {
+            type: down ? "rawKeyDown" : "keyUp", key, code, windowsVirtualKeyCode,
+            modifiers: keyboardModifiers, location: 1,
+        });
+    }
+    async function cdpKey(key, code, modifiers = keyboardModifiers, text) {
+        assert.equal(modifiers & keyboardModifiers, keyboardModifiers, "Release held modifiers explicitly");
+        const added = modifierKeys.filter(([bit]) => (modifiers & bit) && !(keyboardModifiers & bit));
+        const windowsVirtualKeyCode = /^Key[A-Z]$/.test(code) ? code.charCodeAt(3)
+            : /^Digit[0-9]$/.test(code) ? code.charCodeAt(5)
+                : /^F(?:[1-9]|1[0-2])$/.test(code) ? 111 + Number(code.slice(1))
+                    : ({ Backspace: 8, Enter: 13, Space: 32, Escape: 27, Equal: 187,
+                        ArrowUp: 38, ArrowDown: 40, ArrowRight: 39 })[code];
+        assert(windowsVirtualKeyCode, `Known virtual key for ${code}`);
+        await evaluate("globalThis.keyboardEventsForTest = []");
+        try {
+            for (const [, name] of added) await cdpModifier(name, true);
+            const event = { key, code, modifiers, windowsVirtualKeyCode };
+            await cdp("Input.dispatchKeyEvent", {
+                ...event, type: text === undefined ? "rawKeyDown" : "keyDown",
+                ...(text === undefined ? {} : { text }),
+            });
+            await cdp("Input.dispatchKeyEvent", { ...event, type: "keyUp" });
+        } finally {
+            for (const [, name] of added.reverse()) await cdpModifier(name, false);
+        }
+        const events = await evaluate(`new Promise((resolve) => setTimeout(() => {
+            const events = globalThis.keyboardEventsForTest;
+            delete globalThis.keyboardEventsForTest;
+            resolve(events.filter((event) => event.code === ${JSON.stringify(code)}));
+        }, 0))`);
+        assert.deepEqual(events.map((event) => event.type), ["keydown", "keyup"], JSON.stringify(events));
+        assert(events.every((event) => event.isTrusted && event.key === key), JSON.stringify(events));
+        assert.equal(events[0].modifiers, modifiers, JSON.stringify(events));
+        return events[0];
+    }
     async function requestScreenDownload(name, trigger) {
         const previous = await evaluate('document.querySelector("#download").getAttribute("href")');
         let retried = false;
@@ -541,8 +598,8 @@ try {
     const selectCommand = async (id) => {
         await key("F1");
         await evaluate(`[...document.querySelectorAll("#dialog-form button")]
-            .find((button) => button.textContent === "Commands").click()`);
-        await poll("the command catalog", async () => (await text("#dialog-title")) === "Commands");
+            .find((button) => button.textContent === "Advanced commands").click()`);
+        await poll("the command catalog", async () => (await text("#dialog-title")) === "Advanced commands");
         await evaluate(`(() => {
             const selector = document.querySelector("#dialog-form select");
             selector.value = ${JSON.stringify(id)};
@@ -559,7 +616,7 @@ try {
         `);
         return poll(`${id} command response`, () => evaluate(`(() => {
             if (document.querySelector("#popup").hidden ||
-                document.querySelector("#dialog-title").textContent !== "Commands") return "completed";
+                document.querySelector("#dialog-title").textContent !== "Advanced commands") return "completed";
             const alert = document.querySelector('#dialog-form [role="alert"]');
             return alert?.textContent ? "failed" : false;
         })()`)).catch(async (error) => {
@@ -629,6 +686,246 @@ try {
     await poll("the editor's initial status", () => evaluate(
         'document.querySelector("#status")?.textContent.includes("Choose a local binary")',
     ));
+    const installKeyboardObserver = () => evaluate(`(() => {
+        const observe = (event) => {
+            if (!globalThis.keyboardEventsForTest) return;
+            const entry = {
+                type: event.type, key: event.key, code: event.code, isTrusted: event.isTrusted,
+                modifiers: Number(event.altKey) | Number(event.ctrlKey) * 2
+                    | Number(event.metaKey) * 4 | Number(event.shiftKey) * 8,
+            };
+            globalThis.keyboardEventsForTest.push(entry);
+            // A capture-listener microtask can precede later event listeners.
+            // Observe cancellation in the next task, after the whole dispatch.
+            setTimeout(() => { entry.defaultPrevented = event.defaultPrevented; }, 0);
+        };
+        document.addEventListener("keydown", observe, true);
+        document.addEventListener("keyup", observe, true);
+    })()`);
+    await installKeyboardObserver();
+
+    const waitActions = () => poll("the searchable browser commands", () => evaluate(`
+        !document.querySelector("#popup").hidden &&
+        document.querySelector("#dialog-title").textContent === "Commands" &&
+        document.activeElement === document.querySelector("#action-search")
+    `));
+    const openActions = async (modifiers = 4) => {
+        assert.equal((await cdpKey("k", "KeyK", modifiers)).defaultPrevented, true);
+        await waitActions();
+    };
+    const searchActions = async (query) => {
+        await evaluate('document.querySelector("#action-search").focus()');
+        await cdpKey("a", "KeyA", 2);
+        await cdpKey("Backspace", "Backspace");
+        if (query) await cdp("Input.insertText", { text: query });
+        assert.equal(await evaluate('document.querySelector("#action-search").value'), query);
+    };
+    const actionButton = (id) => `#action-results button[data-action-id="${id}"]`;
+    const runAction = async (id) => {
+        await openActions();
+        assert.equal(await evaluate(`document.querySelector(${JSON.stringify(actionButton(id))}).disabled`), false);
+        await click(actionButton(id));
+    };
+    const assertInactiveSearch = async (query, id, enabled, group = "All") => {
+        const before = [await text("#position"), await text("#viewport .row")];
+        await openActions();
+        if (group !== "All") await click(`[data-action-group="${group}"]`);
+        await searchActions(query);
+        assert.equal(await evaluate(`document.querySelector(${JSON.stringify(actionButton(id))}).disabled`), !enabled);
+        await cdpKey("Enter", "Enter", 0, "\r");
+        assert.equal(await evaluate('document.querySelector("#popup").hidden'), false);
+        assert.equal(await text("#dialog-title"), "Commands");
+        assert.deepEqual([await text("#position"), await text("#viewport .row")], before);
+        await cdpKey("Escape", "Escape");
+    };
+    const assertBrowserReserved = async () => {
+        // Never send browser close/reload shortcuts as trusted input to the
+        // live test page. This is an explicit routing/cancellation guard test.
+        const result = await evaluate(`(() => {
+            const terminal = document.querySelector("#terminal");
+            terminal.focus();
+            const before = document.querySelector("#position").textContent;
+            const sent = [];
+            const post = Worker.prototype.postMessage;
+            Worker.prototype.postMessage = function(message, ...options) {
+                sent.push(message.kind);
+                return Reflect.apply(post, this, [message, ...options]);
+            };
+            const accepted = [];
+            try {
+                for (const key of ["w", "n", "t", "h", "r", "u", "F5"]) {
+                    accepted.push(terminal.dispatchEvent(new KeyboardEvent("keydown", {
+                        key, code: key === "F5" ? key : "Key" + key.toUpperCase(),
+                        ctrlKey: key !== "F5", bubbles: true, cancelable: true,
+                    })));
+                    terminal.dispatchEvent(new KeyboardEvent("keyup", { key, bubbles: true }));
+                }
+            } finally { Worker.prototype.postMessage = post; }
+            return { accepted, sent, before, after: document.querySelector("#position").textContent,
+                closed: document.querySelector("#popup").hidden };
+        })()`);
+        assert(result.accepted.every(Boolean), JSON.stringify(result));
+        assert.deepEqual(result.sent, [], JSON.stringify(result));
+        assert.equal(result.before, result.after);
+        assert.equal(result.closed, true);
+    };
+
+    await poll("Browser mode and its visible Commands entry", () => evaluate(`
+        document.body.dataset.workspaceMode === "browser" &&
+        !document.querySelector("#shell-commands").disabled
+    `));
+    assert.equal(await evaluate('getComputedStyle(document.querySelector("#keys")).display'), "none");
+    await click("#shell-commands");
+    await waitActions();
+    await searchActions("undo");
+    assert.equal(await evaluate(`document.querySelector(${JSON.stringify(actionButton("edit.undo"))}).disabled`), true);
+    assert((await text(`${actionButton("edit.undo")} .action-unavailable`)).trim().length > 0);
+    await searchActions("no-such-hiewbie-action-7462");
+    assert.match(await text("#action-results"), /No matching actions/);
+    assert.equal(await evaluate('document.querySelectorAll("#action-results [data-action-id]").length'), 0);
+    await searchActions("");
+    const firstAvailableAction = await evaluate(
+        'document.querySelector("#action-results button[data-action-id]:not(:disabled)").dataset.actionId');
+    await cdpKey("ArrowDown", "ArrowDown");
+    assert.equal(await evaluate("document.activeElement.dataset.actionId"), firstAvailableAction);
+    await cdpKey("ArrowUp", "ArrowUp");
+    assert.equal(await evaluate("document.activeElement.id"), "action-search");
+    await cdpKey("Escape", "Escape");
+    assert.equal(await evaluate('document.querySelector("#popup").hidden'), true);
+
+    const keyboardFixture = join(directory, "keyboard.bin");
+    const keyboardOriginal = Buffer.from("ABCDEF");
+    await writeFile(keyboardFixture, keyboardOriginal);
+    await selectFile("#file", keyboardFixture);
+    const keyboardOriginalRow = await text("#viewport .row");
+    await assertBrowserReserved();
+    await assertInactiveSearch("Undo", "edit.undo", false);
+    await evaluate('document.querySelector("#shell-palette").focus()');
+    await openActions(2);
+    await searchActions("Begin editing");
+    assert.equal(await evaluate(`document.querySelector(${JSON.stringify(actionButton("edit.begin"))}).disabled`), false);
+    await cdpKey("Enter", "Enter", 0, "\r");
+    await poll("browser action begins editing", async () => (await text("#position")).includes("EDITMODE"));
+    await cdpKey("5", "Digit5", 0, "5");
+    await cdpKey("a", "KeyA", 0, "a");
+    await waitPosition("0000000000000001");
+    const keyboardEditedRow = await text("#viewport .row");
+    assert.match(keyboardEditedRow, /5A[ -]42[ -]43[ -]44[ -]45[ -]46/);
+    await cdpKey("z", "KeyZ", 4);
+    await poll("Command undo restores the low nibble", async () => /51[ -]42[ -]43[ -]44[ -]45[ -]46/.test(await text("#viewport .row")));
+    await cdpKey("z", "KeyZ", 4);
+    await poll("Command undo clears the edit", async () => !(await text("#position")).includes("*"));
+    assert.equal(await text("#viewport .row"), keyboardOriginalRow);
+    await cdpKey("Z", "KeyZ", 12);
+    await poll("Command Shift redo restores the high nibble", async () => /51[ -]42[ -]43[ -]44[ -]45[ -]46/.test(await text("#viewport .row")));
+    await cdpKey("Z", "KeyZ", 12);
+    await poll("Command Shift redo restores the byte", async () => (await text("#viewport .row")) === keyboardEditedRow);
+    for (const [query, expected] of [["Undo", /51[ -]42[ -]43[ -]44[ -]45[ -]46/], ["Redo", /5A[ -]42[ -]43[ -]44[ -]45[ -]46/]]) {
+        await openActions();
+        await searchActions(query);
+        await cdpKey("Enter", "Enter", 0, "\r");
+        await poll(`the searched ${query} action`, async () =>
+            await evaluate('document.querySelector("#popup").hidden') && expected.test(await text("#viewport .row")));
+    }
+    await assertBrowserReserved();
+    await assertInactiveSearch("return", "navigate.return", false);
+    await assertInactiveSearch("return", "edit.discard", true, "Edit");
+    assert.equal((await cdpKey("Escape", "Escape")).defaultPrevented, false);
+    assert.match(await text("#position"), /EDITMODE \*/);
+    assert.equal(await text("#viewport .row"), keyboardEditedRow);
+    const beforeInterfaceSwitch = await evaluate(`({
+        position: document.querySelector("#position").textContent,
+        row: document.querySelector("#viewport .row").textContent,
+        filename: document.querySelector("#filename").textContent,
+    })`);
+    assert.match(beforeInterfaceSwitch.position, /EDITMODE \*/);
+    for (const preference of ["terminal", "browser"]) {
+        await click("#shell-workspace-mode");
+        await poll(`the ${preference} interface preference`, () => evaluate(
+            `document.body.dataset.workspaceMode === ${JSON.stringify(preference)}`));
+        assert.deepEqual(await evaluate(`({
+            position: document.querySelector("#position").textContent,
+            row: document.querySelector("#viewport .row").textContent,
+            filename: document.querySelector("#filename").textContent,
+        })`), beforeInterfaceSwitch);
+        assert.deepEqual(await readFile(keyboardFixture), keyboardOriginal);
+    }
+    console.log("PASS: Chromium discovered browser actions, explained disabled Undo, searched and keyboard-activated exact Undo/Redo, and preserved edits across interface preferences.");
+
+    for (const [activation, code, character] of [["Enter", "Enter", "\r"], [" ", "Space", " "]]) {
+        await openActions();
+        await searchActions("Go to offset");
+        await evaluate(`document.querySelector(${JSON.stringify(actionButton("navigate.open-goto"))}).focus()`);
+        await cdpKey(activation, code, 0, character);
+        await poll("native action-button activation opens Goto", async () => (await text("#dialog-title")) === "Goto");
+        assert.equal(await text("#position"), beforeInterfaceSwitch.position);
+        assert.equal(await text("#viewport .row"), keyboardEditedRow);
+        if (activation === "Enter") {
+            await evaluate(`(() => {
+                const field = document.querySelector('#dialog-form input[type="text"]');
+                field.value = "";
+                field.focus();
+            })()`);
+            assert.equal((await cdpKey("!", "Digit1", 8, "!")).defaultPrevented, false);
+            assert.equal((await cdpKey("x", "KeyQ", 0, "x")).defaultPrevented, false);
+            assert.equal(await evaluate('document.querySelector("#dialog-form input").value'), "!x");
+            // These verify that the app leaves native text undo/redo alone;
+            // Linux Chromium does not qualify macOS's native Command editing.
+            assert.equal((await cdpKey("z", "KeyZ", 4)).defaultPrevented, false);
+            assert.equal((await cdpKey("Z", "KeyZ", 12)).defaultPrevented, false);
+            assert.equal(await evaluate('document.activeElement === document.querySelector("#dialog-form input")'), true);
+            assert.equal(await text("#position"), beforeInterfaceSwitch.position);
+            assert.equal(await text("#viewport .row"), keyboardEditedRow);
+        }
+        await cdpKey("Escape", "Escape");
+        await poll("the closed browser Goto action", () => evaluate('document.querySelector("#popup").hidden'));
+    }
+    await cdpKey("s", "KeyS", 4);
+    await waitStatus("Patched copy ready");
+    await click("#download");
+    assert.deepEqual(await downloadBytes("keyboard.bin.patched", 6), Buffer.from("ZBCDEF"));
+    assert.deepEqual(await readFile(keyboardFixture), keyboardOriginal);
+    await runAction("edit.discard");
+    await poll("the browser discard action restores source bytes", async () =>
+        !(await text("#position")).includes("EDITMODE") && (await text("#viewport .row")) === keyboardOriginalRow);
+    console.log("PASS: Chromium activated browser action buttons with Enter/Space, left text-field Command shortcuts uncanceled, and downloaded exact Command-saved bytes.");
+
+    // The existing suite exercises the explicit terminal-compatibility mode.
+    await click("#shell-workspace-mode");
+    await poll("Terminal compatibility enabled for legacy scenarios", () => evaluate(
+        'document.body.dataset.workspaceMode === "terminal" && getComputedStyle(document.querySelector("#keys")).display !== "none"'));
+    await evaluate('document.querySelector("#terminal").focus()');
+    const terminalPosition = await text("#position");
+    for (const [value, code, modifiers] of [["F4", "F4", 8], ["F3", "F3", 10], ["π", "KeyP", 3]]) {
+        assert.equal((await cdpKey(value, code, modifiers)).defaultPrevented, false);
+        assert.equal(await evaluate('document.querySelector("#popup").hidden'), true);
+        assert.equal(await text("#position"), terminalPosition);
+    }
+    // CDP has no AltGraph modifier bit. These two explicit adapter-guard
+    // signals do not claim native IME or AltGr generation by the host OS.
+    for (const properties of [
+        { key: "π", code: "KeyP", altKey: true, modifierAltGraph: true },
+        { key: "F4", code: "F4", isComposing: true },
+    ]) {
+        const result = await evaluate(`(() => {
+            const event = new KeyboardEvent("keydown", { ...${JSON.stringify(properties)}, bubbles: true, cancelable: true });
+            const altGraph = event.getModifierState("AltGraph");
+            const accepted = document.querySelector("#terminal").dispatchEvent(event);
+            document.querySelector("#terminal").dispatchEvent(new KeyboardEvent("keyup", {
+                key: event.key, code: event.code, bubbles: true,
+            }));
+            return { accepted, altGraph, composing: event.isComposing };
+        })()`);
+        assert.equal(result.accepted, true);
+        assert.equal(properties.modifierAltGraph ? result.altGraph : result.composing, true);
+        assert.equal(await evaluate('document.querySelector("#popup").hidden'), true);
+        assert.equal(await text("#position"), terminalPosition);
+    }
+    console.log("PASS: Chromium rejected unsupported modified function keys and Ctrl+Alt fallthrough; explicit adapter guards retained IME and AltGraph input.");
+
+    await runNamed("file.close");
+    await poll("the clean workspace after keyboard regressions", async () =>
+        (await text("#filename")) === "hiewbie" && !(await text("#position")));
 
     await poll("the ready welcome screen", () => evaluate(`
         !document.querySelector("#welcome").hidden &&
@@ -1410,7 +1707,10 @@ try {
             };
         })()
     `);
-    await requestScreenDownload("tiny.bin.screen.txt", () => key("p", false, true));
+    await requestScreenDownload("tiny.bin.screen.txt", async () => {
+        const event = await cdpKey("π", "KeyP", 1);
+        assert.equal(event.defaultPrevented, true, "The Option character reaches the screen-export binding");
+    });
     await click("#download");
     const stride = screenDimensions.columns + 1;
     const body = Buffer.alloc(stride * screenDimensions.rows, 0x20);
@@ -1422,6 +1722,7 @@ try {
     assert.deepEqual(snapshot, body);
     assert.deepEqual(await readFile(fixture), original);
     assert(!(await text("#position")).includes("EDITMODE"));
+    console.log("PASS: Chromium routed an injected Option character through the browser adapter and exported exact screen bytes.");
     await mode("Hex");
 
     await clickLabel("F7 Search");
@@ -1435,9 +1736,9 @@ try {
     })()`);
     await key("F1");
     await poll("Help nested over Search", async () => (await text("#dialog-title")) === "Help");
-    await clickFormButton("Commands");
-    await poll("Commands nested over Help and Search", async () =>
-        (await text("#dialog-title")) === "Commands");
+    await clickFormButton("Advanced commands");
+    await poll("Advanced commands nested over Help and Search", async () =>
+        (await text("#dialog-title")) === "Advanced commands");
     await key("Escape");
     assert.equal(await text("#dialog-title"), "Help");
     await key("Escape");
@@ -4654,7 +4955,7 @@ try {
             await key("Backspace");
             await waitPosition("0000000000000004");
 
-            await key("1", false, false, true);
+            await cdpKey("!", "Digit1", 8);
             await waitPosition("0000000000000010");
             assert.match(await text("#position"), / Hex /);
             await key("Backspace");
@@ -4713,7 +5014,16 @@ try {
             await key("*");
             await waitStatus("Block marked");
             await runNamed("navigate.goto", '{"offset":32}');
-            await key("F6", false, false, true);
+            const selectedBlockOrigin = await text("#position");
+            await cdpKey("F6", "F6", 8);
+            await poll("Shift+F6 prioritizes the selected block", async () =>
+                (await text("#dialog-title")) === "Move block");
+            assert.equal(await text("#position"), selectedBlockOrigin);
+            await key("Escape");
+            await key("F1");
+            await poll("Help exposes the selected-block reference query", async () =>
+                (await text("#dialog-title")) === "Help");
+            await clickFormButton("Reference query");
             await poll("the completed-selection reference query", async () =>
                 (await text("#dialog-title")) === "Reference query");
             await evaluate(`(() => {
@@ -5822,6 +6132,53 @@ try {
     await key("Escape");
     await waitStatus("Search canceled");
     await waitPosition("0000000000000000");
+    // Run the intentionally failed-worker scenario last. A dirty document must
+    // keep its beforeunload protection; this isolated browser needs no reload.
+    const failureFixture = join(directory, "failed-worker.bin");
+    const failureOriginal = Buffer.from("ABCDEF");
+    await writeFile(failureFixture, failureOriginal);
+    await evaluate(`(() => {
+        const post = Worker.prototype.postMessage;
+        Worker.prototype.postMessage = function(message, ...options) {
+            if (message?.kind === "open" && message.file?.name === "failed-worker.bin") {
+                globalThis.failureWorkerForTest = this;
+                Worker.prototype.postMessage = post;
+            }
+            return Reflect.apply(post, this, [message, ...options]);
+        };
+    })()`);
+    await selectFile("#file", failureFixture);
+    await mode("Hex");
+    await runAction("edit.begin");
+    await poll("the failure-path edit transaction", async () => (await text("#position")).includes("EDITMODE"));
+    await cdpKey("5", "Digit5", 0, "5");
+    await poll("the pending edit before worker failure", async () => (await text("#position")).includes("EDITMODE *"));
+    await openActions();
+    assert.equal(await evaluate(`document.querySelector(${JSON.stringify(actionButton("file.save-copy"))}).disabled`), false);
+    // Terminate only this disposable test worker, then explicitly inject its
+    // error event. This exercises the application's failure path, not an OS crash.
+    await evaluate(`(() => {
+        globalThis.failedWorkerMessagesForTest = [];
+        const post = Worker.prototype.postMessage;
+        globalThis.restoreWorkerObserverForTest = () => { Worker.prototype.postMessage = post; };
+        Worker.prototype.postMessage = function(message, ...options) {
+            globalThis.failedWorkerMessagesForTest.push(message.kind);
+            return Reflect.apply(post, this, [message, ...options]);
+        };
+        globalThis.failureWorkerForTest.terminate();
+        globalThis.failureWorkerForTest.dispatchEvent(new Event("error"));
+    })()`);
+    const failedWorkerStatus = await text("#status");
+    assert.match(failedWorkerStatus, /worker stopped/i);
+    await click(actionButton("file.save-copy"));
+    assert.equal(await evaluate(`document.querySelector(${JSON.stringify(actionButton("file.save-copy"))}).disabled`), true);
+    assert.match(await text(`${actionButton("file.save-copy")} .action-unavailable`), /worker stopped/i);
+    assert.equal(await text("#status"), failedWorkerStatus);
+    assert.equal(await evaluate('document.querySelector("#download").hidden'), true);
+    assert.deepEqual(await evaluate("globalThis.failedWorkerMessagesForTest"), []);
+    assert.deepEqual(await readFile(failureFixture), failureOriginal);
+    await evaluate("globalThis.restoreWorkerObserverForTest()");
+    console.log("PASS: Chromium rejected a stale Save action after a synthetic worker failure and retained its visible reason and exact original bytes.");
     assert(browserActions.every(({ method, url }) =>
         method === "GET" && (url.startsWith(`${base}/`) || url.startsWith(`blob:${base}/`))));
     assert(requests.every(([method, url]) => method === "GET" && (assets.has(url) || url === "/favicon.ico")));

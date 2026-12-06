@@ -11,7 +11,7 @@
     <link rel="stylesheet" href="terminal.css">
     <script type="module" src="terminal.mjs"></script>
 </head>
-<body data-palette="modern">
+<body data-palette="modern" data-workspace-mode="browser">
 <svg class="icon-definitions" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><defs>
     <symbol id="i-open" viewBox="0 0 24 24"><path d="M3 8V5h7l3 3h8v3M3 8v12h17l2-9H8l-3 9"/></symbol>
     <symbol id="i-file" viewBox="0 0 24 24"><path d="M13 3H5v18h14V9ZM13 3v6h6M8 13h8M8 17h5"/></symbol>
@@ -37,6 +37,7 @@
     <a class="brand" href="https://hiewbie.com" target="_blank" rel="noopener" aria-label="About hiewbie (opens in a new tab)"><span class="brand-mark" aria-hidden="true">[h]</span><span>hiewbie<span class="brand-cursor" aria-hidden="true">_</span></span><span class="online-badge">ONLINE</span></a>
     <div class="engine-status"><span id="engine-light" class="engine-light loading" aria-hidden="true"></span><span id="engine-status">Starting WebAssembly</span></div>
     <nav class="app-actions" aria-label="Workspace controls">
+        <button type="button" id="shell-commands" class="icon-button commands-button" data-shell-control disabled aria-label="Open commands" title="Search available actions"><svg class="icon" aria-hidden="true"><use href="#i-command"/></svg><span>Commands</span></button>
         <button type="button" id="shell-palette" class="icon-button" aria-label="Use classic terminal colors" aria-pressed="false" title="Switch between Modern and Classic terminal colors"><svg class="icon" aria-hidden="true"><use href="#i-palette"/></svg><span>Classic colors</span></button>
         <button type="button" id="shell-shortcuts" class="icon-button" disabled title="Keyboard shortcuts and commands (F1)"><svg class="icon" aria-hidden="true"><use href="#i-help"/></svg><span>Help <kbd>F1</kbd></span></button>
         <button type="button" id="shell-fullscreen" class="icon-button icon-only" aria-label="Enter fullscreen" title="Fullscreen"><svg class="icon" aria-hidden="true"><use href="#i-expand"/></svg></button>
@@ -57,13 +58,13 @@
     <main id="terminal" tabindex="0" aria-label="hiewbie binary editor">
         <header id="title"><div class="file-title"><svg class="icon" aria-hidden="true"><use href="#i-file"/></svg><span id="filename">hiewbie</span><span id="edit-state" class="edit-state">NO FILE OPEN</span></div><span id="position"></span><button type="button" id="extension-menu" disabled title="Portable extensions (F11 or Ctrl+N)">Hem</button></header>
         <div class="editor-toolbar" data-shell-inert>
+            <button type="button" id="shell-open-toolbar" class="tool-button" data-shell-control disabled title="Open a local file"><svg class="icon" aria-hidden="true"><use href="#i-open"/></svg><span>Open</span></button>
             <div class="mode-switcher" role="group" aria-label="Editor view mode"><button type="button" data-shell-mode="text" data-shell-control disabled aria-pressed="false">Text</button><button type="button" data-shell-mode="hex" data-shell-control disabled aria-pressed="false">Hex</button><button type="button" data-shell-mode="decode" data-shell-control disabled aria-pressed="false">Code</button><span class="toolbar-key" aria-hidden="true">F4</span></div>
             <span class="toolbar-divider" aria-hidden="true"></span>
             <button type="button" id="shell-search" class="tool-button" data-shell-control disabled title="Search bytes, text, or instructions (F7)"><svg class="icon" aria-hidden="true"><use href="#i-search"/></svg><span>Search</span><kbd>F7</kbd></button>
             <button type="button" id="shell-goto" class="tool-button" data-shell-control disabled title="Go to a file offset or address (F5)"><svg class="icon" aria-hidden="true"><use href="#i-goto"/></svg><span>Go to</span><kbd>F5</kbd></button>
             <button type="button" id="shell-analysis" class="tool-button" data-shell-control disabled title="Executable headers and decoder settings"><svg class="icon" aria-hidden="true"><use href="#i-grid"/></svg><span>Headers</span></button>
-            <button type="button" id="shell-commands" class="tool-button icon-only" data-shell-control disabled aria-label="Open the command catalog" title="All commands"><svg class="icon" aria-hidden="true"><use href="#i-command"/></svg></button>
-            <div class="toolbar-edit-actions"><button type="button" id="shell-edit" class="tool-button" data-shell-control disabled title="Begin an edit transaction (F3)"><svg class="icon" aria-hidden="true"><use href="#i-edit"/></svg><span id="edit-label">Edit</span><kbd>F3</kbd></button><button type="button" id="shell-download" class="download-button" data-shell-control disabled title="Prepare a separate patched copy (F9 or Ctrl+S)"><svg class="icon" aria-hidden="true"><use href="#i-download"/></svg><span>Download copy</span></button></div>
+            <div class="toolbar-edit-actions"><button type="button" id="shell-cancel-operation" class="tool-button cancel-operation" data-shell-control hidden title="Cancel the active operation"><svg class="icon" aria-hidden="true"><use href="#i-close"/></svg><span>Cancel</span></button><button type="button" id="shell-edit-actions" class="tool-button edit-actions-button" data-shell-control hidden title="Undo, redo, numeric editors, and patch review"><svg class="icon" aria-hidden="true"><use href="#i-edit"/></svg><span>Edit actions</span></button><button type="button" id="shell-edit" class="tool-button" data-shell-control disabled title="Begin an edit transaction"><svg class="icon" aria-hidden="true"><use href="#i-edit"/></svg><span id="edit-label">Edit</span><kbd>F3</kbd></button><button type="button" id="shell-download" class="download-button" data-shell-control disabled title="Prepare a separate edited copy"><svg class="icon" aria-hidden="true"><use href="#i-download"/></svg><span>Download copy</span></button></div>
         </div>
         <section id="editor-stage" aria-label="Editor workspace">
             <div id="viewport" aria-label="File bytes"></div>
@@ -83,7 +84,7 @@
         <a id="download" hidden>Download patched copy</a>
     </main>
 </div>
-<footer class="app-footer" data-shell-inert><span><span class="small-dot" aria-hidden="true"></span> POWERED BY THE HIEWBIE RUST CORE</span><span id="workspace-hint">F1 for help · F9 for files · Your original is never overwritten</span><a id="build-revision" href="https://github.com/stokaro/hiewbie" target="_blank" rel="noopener" title="Development build of hiewbie">development build</a><a href="https://github.com/stokaro/hiewbie/issues" target="_blank" rel="noopener">Report an issue<svg class="icon tiny" aria-hidden="true"><use href="#i-arrow"/></svg></a></footer>
+<footer class="app-footer" data-shell-inert><span><span class="small-dot" aria-hidden="true"></span> POWERED BY THE HIEWBIE RUST CORE</span><span id="workspace-hint">Ctrl/Cmd+K for Commands · Your files stay on this device</span><button type="button" id="shell-workspace-mode" class="workspace-mode-button" data-shell-control aria-pressed="false" title="Enable classic keyboard shortcuts and function keys"><svg class="icon tiny" aria-hidden="true"><use href="#i-command"/></svg><span>Terminal mode</span></button><a id="build-revision" href="https://github.com/stokaro/hiewbie" target="_blank" rel="noopener" title="Development build of hiewbie">development build</a><a href="https://github.com/stokaro/hiewbie/issues" target="_blank" rel="noopener">Report an issue<svg class="icon tiny" aria-hidden="true"><use href="#i-arrow"/></svg></a></footer>
 <div id="shell-announcement" class="shell-announcement" role="status" aria-live="polite" hidden></div>
 <noscript><div class="noscript-message">This local editor needs JavaScript and WebAssembly. Enable JavaScript to inspect files; no files are uploaded.</div></noscript>
 </body>

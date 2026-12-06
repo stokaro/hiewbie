@@ -1,4 +1,5 @@
 import { createWorkbench } from "./shell.mjs";
+import { createActionPalette } from "./actions.mjs";
 
 const terminal = document.querySelector("#terminal");
 const viewport = document.querySelector("#viewport");
@@ -34,7 +35,53 @@ let documentVersion = 0;
 let pendingAfterDownload;
 let nextRequestId = 1;
 let workbench;
+let physicalKeyLayer = "normal";
 const sampleStarts = new WeakSet();
+
+function workspaceMode() {
+    return document.body.dataset.workspaceMode === "terminal" ? "terminal" : "browser";
+}
+
+function emptyStatus() {
+    return workspaceMode() === "terminal" ? "F9 Files · Choose a local binary" : "Choose a local binary";
+}
+
+function operationBusy() {
+    return exporting || frame?.searching || frame?.replaying
+        || [frame?.checksum_review, frame?.strings, frame?.logical, frame?.block_transfer]
+            .some((operation) => operation?.state === "scanning");
+}
+
+function keyLayer(event) {
+    const layers = [event.shiftKey && "shift", event.ctrlKey && "ctrl", event.altKey && "alt", event.metaKey && "meta"].filter(Boolean);
+    return layers.length > 1 ? "mixed" : layers[0] ?? "normal";
+}
+
+function textControl(target) {
+    return target instanceof Element && Boolean(target.closest("input, textarea, select, [contenteditable]:not([contenteditable=false])"));
+}
+
+function shortcutKey(event) {
+    // Keep logical ASCII keys for alternate layouts. Option and non-Latin
+    // layouts can supply a transformed character for a physical shortcut key.
+    if ((event.altKey || event.ctrlKey || event.metaKey) && !/^[ -~]$/.test(event.key)) {
+        if (/^Key[A-Z]$/.test(event.code)) return event.code.slice(3).toLowerCase();
+        if (event.code === "Equal") return "=";
+    }
+    return event.key;
+}
+
+function branchKey(event) {
+    if (/^[0-9a-z]$/i.test(event.key)) return event.key.toUpperCase();
+    if (event.shiftKey && /^Digit[1-9]$/.test(event.code)) return event.code.slice(5);
+    return null;
+}
+
+function navigateBoundary(end) {
+    const id = end && frame?.editing && frame.mode === "Hex" && frame.insert_mode
+        ? "navigate.hex-eof" : "navigate.goto";
+    send("named", { id, arguments: id === "navigate.goto" ? { offset: end ? "0xffffffffffffffff" : "0" } : {} });
+}
 
 function updateWorkbench() {
     workbench?.update({
@@ -151,7 +198,7 @@ download.addEventListener("click", () => {
 });
 
 function send(action, args = {}) {
-    if (!activeSession || !frame || exporting || (frame.replaying && action !== "resize")) {
+    if (!activeSession?.ready || activeSession.error || !frame || exporting || (frame.replaying && action !== "resize")) {
         return Promise.resolve(null);
     }
     if (["key", "undo", "redo", "restore", "restore_previous", "assembly", "assembly_apply", "discard", "begin", "run_extension"].includes(action)) {
@@ -395,7 +442,7 @@ function handleWorkerMessage(session, data) {
         if (session.file && !session.frame) {
             session.worker.postMessage({ kind: "open", file: session.file, discard: true, viewport: size() });
         } else if (session === activeSession) {
-            status.textContent = "F9 Files · Choose a local binary";
+            status.textContent = emptyStatus();
             updateKeys();
             terminal.focus();
         }
@@ -736,7 +783,7 @@ function renderReferencePanel(page) {
     }
     const changePage = (backward) => send("named", { id: "analysis.reference-page", arguments: { backward } });
     if (!referencePanel) {
-        const replacesCommandCatalog = !popup.hidden && dialogTitle.textContent === "Commands";
+        const replacesCommandCatalog = !popup.hidden && dialogTitle.textContent === "Advanced commands";
         const scope = document.createElement("p");
         const summary = document.createElement("p");
         const rows = document.createElement("select");
@@ -2279,7 +2326,7 @@ function saveScreen() {
     }
 }
 
-const browserActions = new Map([
+const browserCommandActions = new Map([
     ["open-file", chooseFile],
     ["download-copy", startExport],
     ["download-screen", saveScreen],
@@ -2306,6 +2353,172 @@ const browserActions = new Map([
     ["reload-file", reloadSession],
     ["close-file", closeSession],
 ]);
+
+function getBrowserActions() {
+    const opened = Boolean(frame);
+    const liveSession = Boolean(activeSession?.ready && !activeSession.error);
+    const busy = operationBusy();
+    const available = liveSession && opened && !busy;
+    const viewing = available && !frame.editing;
+    const editing = available && frame.editing;
+    const binary = opened && frame.mode !== "Text";
+    const selected = available && frame.block_marked;
+    const waiting = !liveSession ? activeSession?.error || "Wait for the editor to become ready."
+        : !opened ? "Open a file first." : "Finish or cancel the current operation first.";
+    const viewReason = !available ? waiting : "Finish editing or discard changes first.";
+    const editReason = !available ? waiting : "Begin editing first.";
+    const binaryReason = !available ? waiting : !binary ? "Switch to Hex or Code first." : viewReason;
+    const blockReason = !available ? waiting : "Complete a block selection first.";
+    const action = (id, label, group, handler, enabled, reason, description = "", shortcut = "", keywords = []) => ({
+        id, label, group, handler, enabled: Boolean(enabled), reason: enabled ? "" : reason,
+        description, shortcut, keywords,
+    });
+    return [
+        action("file.browse", "Open local file", "File", chooseFile,
+            liveSession && !exporting && !frame?.replaying, !liveSession ? waiting : "Finish or cancel the current operation first.",
+            "Choose one or more files on this device.", "⌘O / Ctrl+O", ["open", "binary"]),
+        action("file.save-copy", "Save a modified copy", "File", startExport,
+            editing && frame.dirty, !editing ? editReason : "Stage a change first.",
+            "Prepare a separate download with your pending changes.", "⌘S / Ctrl+S", ["download", "export"]),
+        action("file.history", "Switch file", "File", showFileSessions,
+            liveSession && !busy, waiting, "Browse the files open in this session."),
+        action("file.reload", "Reload current file", "File", reloadSession,
+            available, waiting, "Reopen the original selected file; pending changes require a decision."),
+        action("file.close", "Close file", "File", closeSession,
+            available, waiting, "Close the current session; pending changes require a decision."),
+        action("view.export-screen", "Export current view", "File", saveScreen,
+            available, waiting, "Prepare a text copy of the visible bytes or instructions.", "", ["screen", "text", "save"]),
+
+        action("edit.begin", "Begin editing", "Edit", () => { send("begin"); focusEditor(); },
+            viewing && binary, binaryReason, "Stage byte changes in an undoable transaction."),
+        action("edit.undo", "Undo", "Edit", () => send("undo"),
+            editing, editReason, "Undo the previous change.", "⌘Z / Ctrl+Z"),
+        action("edit.redo", "Redo", "Edit", () => send("redo"),
+            editing, editReason, "Restore an undone change.", "⇧⌘Z / Ctrl+Y"),
+        action("edit.discard", "Discard changes", "Edit", () => send("discard"),
+            editing, editReason, "End this edit transaction and return to the original bytes."),
+        action("edit.open-integer", "Edit a numeric value", "Edit", chooseInteger,
+            available && canEditInteger(), !available ? waiting : "Begin editing in Hex mode first.",
+            "Choose byte bits, word bits, dword bits, or a dword/qword value.", "", ["number", "integer", "bits", "dword", "qword"]),
+        action("edit.open-assembly", "Assemble instruction", "Edit", assemble,
+            editing && frame.mode === "Decode", !available ? waiting : "Begin editing in Code mode first.",
+            "Preview an instruction encoding before applying it."),
+        action("edit.nop-instruction", "Replace instruction with NOPs", "Edit", () => send("named", { id: "edit.nop-instruction" }),
+            editing && frame.mode === "Decode", !available ? waiting : "Begin editing in Code mode first.",
+            "Stage no-operation bytes covering the current instruction."),
+        action("edit.toggle-insert", frame?.insert_mode ? "Switch to overwrite" : "Switch to insertion", "Edit",
+            () => send("named", { id: "edit.toggle-insert" }), editing && frame.mode === "Hex",
+            !available ? waiting : "Begin editing in Hex mode first.", "Choose how the next byte edits affect the document.", "", ["insert", "overwrite"]),
+        action("edit.structure", "Insert or remove bytes", "Edit", showStructural,
+            available && binary, binaryReason, "Insert bytes, delete a range, or review truncation.", "", ["insert", "delete", "truncate"]),
+        action("block.copy", "Copy selected block", "Edit", () => showBlockTransfer("copy"),
+            selected, blockReason, "Choose a destination and Insert or Overwrite placement."),
+        action("block.move", "Move selected block", "Edit", () => showBlockTransfer("move"),
+            selected, blockReason, "Preview a checked move before applying it."),
+        action("block.delete", "Delete selected block", "Edit", () => confirmStructural("Confirm block deletion",
+            `Delete ${frame.block_length} bytes at ${frame.block_offset}?`, "block.delete"),
+            selected, blockReason, "Review deletion of the completed block selection."),
+        action("block.select-all", "Select all bytes", "Edit", () => send("named", { id: "block.select-all" }),
+            available && binary, binaryReason, "Mark the whole document for block operations."),
+        action("block.clear", "Clear block selection", "Edit", () => send("named", { id: "block.clear" }),
+            available && binary, binaryReason, "Remove the current block mark without changing bytes."),
+        action("patch.review", "Review pending changes", "Edit", showPatches,
+            editing && frame.dirty, !editing ? editReason : "Stage a change first.",
+            "Inspect changed ranges or export a portable patch.", "", ["patches", "diff", "hbp"]),
+
+        action("search.open", "Find bytes or text", "Navigate", search,
+            viewing, viewReason, "Search text, hexadecimal bytes, or instructions.", "⌘F / Ctrl+F", ["search"]),
+        action("search.repeat", "Find next match", "Navigate", repeatSearch,
+            viewing, viewReason, "Continue the previous search."),
+        action("search.reverse-direction", "Reverse search direction", "Navigate", reverseSearch,
+            viewing, viewReason, "Continue the previous query in the opposite direction."),
+        action("navigate.open-goto", "Go to offset", "Navigate", goto,
+            available, waiting, "Enter a file offset, relative offset, or mapped address.", "", ["goto", "jump", "address"]),
+        action("navigate.first-byte", "Go to first byte", "Navigate", () => navigateBoundary(false),
+            available, waiting, "Move to the beginning of the document.", "⌘↑ / Ctrl+Home"),
+        action("navigate.last-byte", "Go to last byte", "Navigate", () => navigateBoundary(true),
+            available, waiting, "Move to the end of the document; insertion mode permits its end position.", "⌘↓ / Ctrl+End"),
+        action("navigate.return", "Return to previous location", "Navigate", () => send("named", { id: "navigate.return" }),
+            viewing, viewReason, "Return after a jump, search, or reference navigation."),
+        action("analysis.next-reference", "Go to next reference", "Navigate", () => send("named", { id: "analysis.next-reference" }),
+            viewing && binary, binaryReason, "Continue the current reference navigation."),
+        ...["text", "hex", "decode"].map((mode) => action(`view.mode.${mode}`,
+            `Switch to ${mode === "decode" ? "Code" : mode[0].toUpperCase() + mode.slice(1)}`, "Navigate",
+            () => { send("mode", { mode }); focusEditor(); }, viewing, viewReason,
+            mode === "decode" ? "Disassemble with the selected architecture." : `Inspect the document in ${mode === "hex" ? "hexadecimal" : "text"} form.`)),
+        action("bookmark.open", "Bookmarks", "Navigate", showBookmarks,
+            available, waiting, "Store and recall positions in the current view."),
+
+        action("analysis.open-header", "Executable headers", "Analyze", showAnalysis,
+            viewing, viewReason, "Inspect format records and choose the decoding architecture.", "", ["profile", "architecture", "sections", "ELF", "PE", "Mach-O"]),
+        action("analysis.reference-query", "Find references", "Analyze", showReferenceQuery,
+            viewing && binary, binaryReason, "Choose File, Image, Region, or Selection scope and scan stride."),
+        action("analysis.branch-targets", "Branch destinations", "Analyze", showBranchTargets,
+            viewing && frame.mode === "Decode" && Boolean(frame.branches?.length),
+            !viewing ? viewReason : "Choose Code view with a labeled branch first.",
+            "Open a checked destination or its separate pointer slot."),
+        action("tools.strings", "Find strings", "Analyze", showStrings,
+            viewing, viewReason, "Collect encoded strings with bounded filtering and navigation."),
+        action("navigate.offset-table", "Inspect pointer values", "Analyze", showOffsetTable,
+            viewing && binary, binaryReason, "Compare widths and byte orders before following a pointer.", "", ["offset", "table", "endian"]),
+        action("view.open-display-base", "Set display base", "Analyze", showDisplayBase,
+            viewing && binary, binaryReason, "Change address presentation without changing file bytes."),
+        action("view.toggle-file-offsets", frame?.file_offsets ? "Show mapped addresses" : "Show file offsets", "Analyze",
+            () => send("named", { id: "view.toggle-file-offsets" }), viewing && binary, binaryReason,
+            "Switch address presentation without moving or changing bytes.", "", ["offsets", "mapped", "addresses"]),
+        action("analysis.toggle-reference-alignment", frame?.reference_query?.bytewise ? "Scan references at instruction starts" : "Scan references byte by byte", "Analyze",
+            () => send("named", { id: "analysis.toggle-reference-alignment" }), viewing && frame.mode === "Decode",
+            !viewing ? viewReason : "Switch to Code mode first.", "Choose the stride for reference scans.", "", ["alignment", "bytewise", "command"]),
+        action("repair.pe-checksum", "Review PE checksum", "Analyze", showChecksum,
+            available, waiting, "Preview a PE checksum repair before staging it."),
+
+        action("tools.calculator", "Calculator", "Tools", showCalculator,
+            available, waiting, "Evaluate 64-bit expressions and read typed values at file offsets."),
+        action("text.options", "Text encoding and layout", "Tools", showTextOptions,
+            viewing && frame.mode === "Text", !viewing ? viewReason : "Switch to Text mode first.",
+            "Choose an encoding, line endings, wrapping, and tab expansion."),
+        action("extensions.open", "Local extensions", "Tools", showExtensions,
+            viewing, viewReason, "Open the portable extension catalog."),
+        action("macro.play", "Replay a macro", "Tools", showMacro,
+            viewing, viewReason, "Preflight and replay a local portable command recording."),
+        action("view.help", "Help and shortcuts", "Tools", showHelp,
+            ready, "Wait for the editor to become ready.", "Read the current controls and browser shortcuts."),
+        action("advanced.commands", "Advanced commands", "Tools", showCommands,
+            available, waiting, "Use command IDs and structured JSON arguments.", "", ["developer", "catalog", "schema"]),
+    ];
+}
+
+function showActionPalette(group = "All") {
+    if (!ready || !popup.hidden) return;
+    let panel;
+    panel = createActionPalette(getBrowserActions(), {
+        group: typeof group === "string" ? group : "All",
+        onClose: closePanel,
+        onAction: (id) => {
+            if (!dialogForm.contains(panel)) return;
+            const selected = getBrowserActions().find((action) => action.id === id);
+            if (!selected?.enabled) {
+                const item = [...panel.querySelectorAll("[data-action-id]")].find((node) => node.dataset.actionId === id);
+                if (item) {
+                    item.disabled = true;
+                    item.title = selected?.reason ?? "This action is no longer available.";
+                    let reason = item.querySelector(".action-unavailable");
+                    if (!reason) {
+                        reason = document.createElement("span");
+                        reason.className = "action-unavailable";
+                        (item.querySelector(".action-copy") ?? item).append(reason);
+                    }
+                    reason.textContent = item.title;
+                }
+                return;
+            }
+            closePanel();
+            selected.handler();
+        },
+    });
+    openPanel("Commands", [panel]);
+    dialogForm.onsubmit = (event) => event.preventDefault();
+}
 
 function commandRestriction(command) {
     if (command.browser === "unsupported") return command.reason;
@@ -2391,7 +2604,7 @@ function showCommands() {
         note.hidden = !restriction;
         run.disabled = Boolean(restriction);
     });
-    openPanel("Commands", [commandLabel, description, argumentInfo, argumentsInput.wrapper,
+    openPanel("Advanced commands", [commandLabel, description, argumentInfo, argumentsInput.wrapper,
         note, run, button("Esc", closePanel)]);
     selector.focus();
 
@@ -2434,7 +2647,7 @@ function showCommands() {
             }
             closePanelStack();
         } else {
-            const action = browserActions.get(selected.browser);
+            const action = browserCommandActions.get(selected.browser);
             if (action) {
                 closePanelStack();
                 action();
@@ -2469,13 +2682,13 @@ function showMacro() {
 }
 
 function showHelp() {
-    const descriptions = [
+    const terminalDescriptions = [
         "Ctrl+T opens numeric editors in Hex edit.",
         "F9 Files · Open a local file",
         "F4 Mode · Text, Hex, Decode",
         "F5 Goto · File offset, relative offset or mapped address",
         "F6 in Hex or Decode · Find references. Ctrl+F6 continues.",
-        "Shift+F6 configures File/Image, Region, or Selection references with Cmd/1b stride and optional raw candidates.",
+        "Shift+F6 moves a completed block. Without a block it opens Reference query; Commands offers both actions by name.",
         "F7 Search · Text, hexadecimal bytes, or instructions",
         "Shift+F7 or Ctrl+R repeats the previous search. The Search dialog also offers Repeat previous search.",
         "F11 or Ctrl+N Hem · Portable extensions. Press * at each block endpoint in Hex or Decode.",
@@ -2486,12 +2699,26 @@ function showHelp() {
         "Ctrl+O opens one or more files. Ctrl+H lists sessions; Ctrl+F11/F12 cycles them.",
         "Ctrl+S prepares a patched copy.",
         "Alt+P prepares a screen download.",
-        "The function bar also works with Tab and Enter.",
+        "The function bar also works with Tab, Enter, and Space; held modifiers show their contextual bindings.",
         "Downloads create a separate copy. The input stays local.",
         "Text presentation supports CP437, CP866, UTF-8, UTF-16, line feeds, tabs, wrapping, and horizontal scrolling.",
         "Alt+= or Ctrl+K opens Calculator. Expressions use the shared 64-bit evaluator and can read :le/:be values at file offsets.",
         "Alt+K opens a bounded PE CheckSum review from view or edit mode.",
         "Ctrl+W opens bounded Strings collection for File, Selection, or Image scopes.",
+    ];
+    const descriptions = workspaceMode() === "terminal" ? terminalDescriptions : [
+        "Commands lets you search actions by name or browse File, Edit, Navigate, Analyze, and Tools.",
+        "Use Open local file to choose a binary, then Text, Hex, or Code to inspect it.",
+        "Begin editing stages changes. Undo and Redo keep them reversible; Save a modified copy prepares a separate download.",
+        "Discard changes is an explicit Edit action. Escape closes a dialog or cancels an active operation; it does not discard the Browser edit transaction.",
+        "Drag across Hex bytes to select a block. Edit actions offers copy, move, deletion, numeric editing, and insertion.",
+        "Commands includes executable headers, strings, references, pointer values, a calculator, and local extensions.",
+        "⌘/Ctrl+K opens Commands; ⌘/Ctrl+O opens files; ⌘/Ctrl+F searches; ⌘/Ctrl+S prepares a modified copy.",
+        "⌘/Ctrl+Z undoes; Shift+⌘/Ctrl+Z or Ctrl+Y redoes. Text fields keep their own native editing shortcuts.",
+        "⌘+Up/Down and Ctrl+Home/End navigate to the document boundaries.",
+        "Browser mode leaves browser tab, history, reload, source, and function-key shortcuts available to the browser.",
+        "Terminal mode is optional. It enables the legacy HIEW function keys, Alt chords, and contextual function bar.",
+        "Your input files stay on this device. Downloaded copies do not replace the originals.",
     ];
     const list = document.createElement("div");
     const context = document.createElement("div");
@@ -2500,11 +2727,14 @@ function showHelp() {
     const heading = document.createElement("strong");
     heading.textContent = `Current context: ${state}`;
     context.append(heading);
-    for (const [index, [label, action]] of keySlots().entries()) {
-        if (!label) continue;
-        const line = document.createElement("div");
-        line.textContent = `F${index + 1} ${label} — ${action ? "available" : "unavailable in this context"}`;
-        context.append(line);
+    if (workspaceMode() === "terminal") {
+        const prefix = { normal: "", shift: "Shift+", ctrl: "Ctrl+", alt: "Alt+", meta: "Cmd+", mixed: "Modified+" }[physicalKeyLayer];
+        for (const [index, [label, action]] of functionSlots(physicalKeyLayer).entries()) {
+            if (!label) continue;
+            const line = document.createElement("div");
+            line.textContent = `${prefix}F${index + 1} ${label} — ${action ? "available" : "unavailable in this context"}`;
+            context.append(line);
+        }
     }
     for (const description of descriptions) {
         const line = document.createElement("div");
@@ -2516,7 +2746,9 @@ function showHelp() {
         saveScreen();
     });
     capture.disabled = !frame || exporting;
-    const commands = button("Commands", showCommands);
+    const actions = button("Commands", () => { closePanel(); showActionPalette(); });
+    actions.disabled = !ready || !popup.hidden || operationBusy();
+    const commands = button("Advanced commands", showCommands);
     commands.disabled = !frame || frame.searching || frame.replaying || exporting;
     const macro = button("Play macro", showMacro);
     macro.disabled = !frame || frame.editing || frame.searching || frame.replaying || exporting;
@@ -2535,13 +2767,13 @@ function showHelp() {
     const strings = button("Strings", showStrings);
     strings.disabled = !frame || frame.editing || frame.searching || frame.replaying || exporting;
     openPanel("Help", [
-        context, list, capture, commands, calculator, bookmarks, references, branches, strings, macro, numeric,
+        context, list, actions, capture, commands, calculator, bookmarks, references, branches, strings, macro, numeric,
         button("Esc", closePanel),
     ]);
 }
 
 function startExport() {
-    if (!frame?.editing || frame.replaying || exporting) return;
+    if (!activeSession?.ready || activeSession.error || !frame?.editing || frame.replaying || exporting) return;
     invalidateDownload(false);
     exporting = true;
     exportCanceled = false;
@@ -2560,56 +2792,119 @@ function cancelOperation() {
     worker.postMessage({ kind: "cancel" });
 }
 
-function keySlots() {
-    if (exporting || frame?.searching || frame?.replaying || frame?.checksum_review?.state === "scanning"
-        || frame?.strings?.state === "scanning" || frame?.logical?.state === "scanning"
-        || frame?.block_transfer?.state === "scanning") {
-        return [...Array.from({ length: 9 }, () => ["", false]),
-            ["Cancel", cancelOperation]];
+function functionSlots(layer = "normal") {
+    const slots = Array.from({ length: 12 }, () => ["", false]);
+    const put = (number, label, action) => { slots[number - 1] = [label, action || false]; };
+    if (layer === "ctrl") {
+        // A background job belongs to its file worker. Switching sessions
+        // remains guarded by switchSession and must not cancel that worker.
+        const multiple = sessions.filter((session) => session.file).length > 1;
+        put(11, "PrvFil", multiple && (() => cycleSession(-1)));
+        put(12, "NxtFil", multiple && (() => cycleSession(1)));
     }
-    if (frame?.editing) {
-        const code = frame.mode === "Decode";
-        return [
-            ["Help", showHelp], [code ? "Asm" : "", code && assemble],
-            ["Undo", () => send("begin")],
-            ["Byte", !code && (() => openInteger("byte-bits"))],
-            ["Word", !code && (() => openInteger("word-bits"))],
-            ["Dword", !code && (() => openInteger("dword-bits"))],
-            ["Crypt", false], ["Xor", false],
-            ["Update", startExport], ["Trunc", () => confirmStructural(
-                "Confirm truncate", `Set the document length to cursor ${frame.cursor}?`, "edit.truncate")],
-        ];
+    if (operationBusy()) {
+        if (layer === "normal") put(10, "Cancel", cancelOperation);
+        return slots;
     }
-    const text = frame?.mode === "Text";
-    return [
-        ["Help", ready && showHelp], [text ? (frame.text.wrap ? "Unwrap" : "Wrap") : "PutBlk", text ? toggleTextWrap : showStructural],
-        [text ? "" : "Edit", frame && !text && (() => send("begin"))],
-        ["Mode", frame && selectMode], ["Goto", frame && goto],
-        [text ? "LnFeed" : frame?.mode === "Decode" ? "Refer" : "DatRef", text ? showTextOptions : frame && (() => {
-            terminal.focus();
-            send("named", { id: "analysis.find-references" });
-        })],
-        ["Search", frame && search],
-        [text ? "Table" : "Header", text ? showTextOptions : frame && showAnalysis], ["Files", ready && showFileSessions], ["Quit", false],
-    ];
+    const opened = Boolean(frame);
+    const editing = opened && frame.editing;
+    const viewing = opened && !editing;
+    const text = opened && frame.mode === "Text";
+    const code = opened && frame.mode === "Decode";
+    const binary = opened && !text;
+    const block = binary && frame.block_marked;
+    const deleteBlock = () => confirmStructural("Confirm block deletion",
+        `Delete ${frame.block_length} bytes at ${frame.block_offset}?`, "block.delete");
+    if (layer === "normal") {
+        put(1, "Help", ready && showHelp);
+        if (editing) {
+            put(2, code ? "Asm" : "", code && assemble);
+            put(3, "Undo", () => send("begin"));
+            put(4, "Byte", !code && (() => openInteger("byte-bits")));
+            put(5, "Word", !code && (() => openInteger("word-bits")));
+            put(6, "Dword", !code && (() => openInteger("dword-bits")));
+            put(7, "Crypt", false);
+            put(8, "Xor", false);
+            put(9, "Update", startExport);
+            put(10, "Trunc", () => confirmStructural("Confirm truncate",
+                `Set the document length to cursor ${frame.cursor}?`, "edit.truncate"));
+        } else {
+            put(2, text ? (frame.text.wrap ? "Unwrap" : "Wrap") : "PutBlk", opened && (text ? toggleTextWrap : showStructural));
+            put(3, text ? "" : "Edit", binary && (() => send("begin")));
+            put(4, "Mode", opened && selectMode);
+            put(5, "Goto", opened && goto);
+            put(6, text ? "LnFeed" : code ? "Refer" : "DatRef", opened && (text ? showTextOptions : (() => {
+                focusEditor();
+                send("named", { id: "analysis.find-references" });
+            })));
+            put(7, "Search", opened && search);
+            put(8, text ? "Table" : "Header", opened && (text ? showTextOptions : showAnalysis));
+            put(9, "Files", ready && showFileSessions);
+            put(10, "Quit", false);
+            put(11, "Hem", viewing && showExtensions);
+        }
+    } else if (layer === "shift") {
+        put(1, "Profil", viewing && showAnalysis);
+        put(2, "DelBlk", block && deleteBlock);
+        put(3, "Insert", binary && showStructural);
+        put(4, "PrtBlk", false);
+        put(5, "CpyBlk", block && (() => showBlockTransfer("copy")));
+        // A completed block retains the native Move binding. The browser's
+        // reference chooser remains available by name and without a block.
+        put(6, block ? "MovBlk" : "RefQry", block ? (() => showBlockTransfer("move"))
+            : viewing && binary && showReferenceQuery);
+        put(7, "NextSr", viewing && repeatSearch);
+        put(9, "OffTbl", viewing && binary && showOffsetTable);
+    } else if (layer === "ctrl") {
+        put(1, "OpSize", false);
+        put(2, "GetBlk", false);
+        put(4, "ReRead", viewing && reloadSession);
+        put(5, "Base", viewing && binary && showDisplayBase);
+        put(6, text ? "Tab" : "NextRf", viewing && (text ? (() => send("text_options", {
+            encoding: frame.text.encoding, line_feed: frame.text.line_feed,
+            wrap: frame.text.wrap, tabs: !frame.text.tabs,
+        })) : (() => send("named", { id: "analysis.next-reference" }))));
+        put(8, "Encode", viewing && text && showTextOptions);
+        put(9, "FilArg", ready && showFileSessions);
+    } else if (layer === "alt") {
+        put(1, "Global", viewing && binary && (() => send("named", { id: "view.toggle-file-offsets" })));
+        put(2, editing && code ? "Nop" : "FilBlk", editing && code && (() => send("named", { id: "edit.nop-instruction" })));
+        put(3, editing && !code ? "Dword" : "CryBlk", editing && !code && (() => openInteger("dword-value")));
+        put(4, editing && !code ? "Qword" : "ReLoad", editing && !code
+            ? (() => openInteger("qword-value")) : viewing && reloadSession);
+        put(6, "String", viewing && showStrings);
+        put(7, "Direct", viewing && reverseSearch);
+        put(9, "Cmd/1b", viewing && code && (() => send("named", { id: "analysis.toggle-reference-alignment" })));
+        put(10, "Leave", viewing && closeSession);
+    }
+    return slots;
+}
+
+function keySlots(layer = physicalKeyLayer) {
+    return functionSlots(layer).slice(0, 10);
 }
 
 function updateKeys() {
-    extensionMenu.disabled = !frame || frame.editing || frame.searching || frame.replaying
-        || frame.checksum_review?.state === "scanning" || frame.logical?.state === "scanning"
-        || frame.block_transfer?.state === "scanning" || exporting;
+    extensionMenu.disabled = !frame || frame.editing || operationBusy();
+    const prefix = { normal: "", shift: "Shift+", ctrl: "Ctrl+", alt: "Alt+", meta: "Cmd+", mixed: "Modified+" }[physicalKeyLayer];
+    keys.dataset.layer = physicalKeyLayer;
     keySlots().forEach(([label, action], index) => {
         const node = keys.children[index];
         node.lastChild.textContent = label;
         node.disabled = !action;
-        node.setAttribute("aria-label", `F${index + 1} ${label}`);
+        node.setAttribute("aria-label", `${prefix}F${index + 1} ${label}`);
     });
+    if (!frame && ready && !activeSession?.file && status.textContent.includes("Choose a local binary")) {
+        status.textContent = emptyStatus();
+    }
     updateWorkbench();
 }
 
 for (let index = 0; index < 10; index++) {
-    const node = button("", () => {
-        const action = keySlots()[index][1];
+    const node = button("", (event) => {
+        const deliveredLayer = keyLayer(event);
+        const layer = deliveredLayer === "normal" ? physicalKeyLayer : deliveredLayer;
+        const action = functionSlots(layer)[index][1];
         if (action) action();
     });
     const number = document.createElement("span");
@@ -2677,45 +2972,96 @@ viewport.addEventListener("wheel", (event) => {
     sendPointer("move", { direction: Math.sign(event.deltaY), row: true, page });
 }, { passive: false });
 
-terminal.addEventListener("keydown", (event) => {
-    if (event.isComposing || event.metaKey) return;
-    // Additive toolbar controls keep their native Enter/Space activation.
-    if (event.target.closest("[data-shell-control], [data-shell-inert] button, [data-shell-inert] a") && ["Enter", " "].includes(event.key)
-        && !event.ctrlKey && !event.altKey && !event.shiftKey) return;
-    const { key } = event;
-    if (event.altKey) {
-        if (!event.ctrlKey && !event.shiftKey && (key === "F3" || key === "F4") &&
-            popup.hidden && canEditInteger()) {
+function syncKeyLayer(event) {
+    const next = keyLayer(event);
+    if (next !== physicalKeyLayer) {
+        physicalKeyLayer = next;
+        updateKeys();
+    }
+}
+function resetKeyLayer() {
+    if (physicalKeyLayer !== "normal") {
+        physicalKeyLayer = "normal";
+        updateKeys();
+    }
+}
+document.addEventListener("keydown", syncKeyLayer, true);
+document.addEventListener("keyup", syncKeyLayer, true);
+window.addEventListener("blur", resetKeyLayer);
+document.addEventListener("visibilitychange", () => { if (document.hidden) resetKeyLayer(); });
+
+document.addEventListener("keydown", (event) => {
+    if (event.defaultPrevented || event.isComposing || ["Dead", "Process"].includes(event.key)
+        || event.getModifierState?.("AltGraph") || (event.ctrlKey && event.altKey)) return;
+    const target = event.target instanceof Element ? event.target : null;
+    const field = textControl(target);
+    const terminalMode = workspaceMode() === "terminal";
+    const nativeControl = target?.closest("button, a[href], input, textarea, select, [contenteditable]:not([contenteditable=false])");
+    // Native controls own activation and focus movement, including the F-key
+    // buttons. Do not turn Enter on a button into editor mode cycling.
+    if (nativeControl && ["Enter", " ", "Tab"].includes(event.key)) return;
+    const key = shortcutKey(event);
+    const lower = key.toLowerCase();
+    const layer = keyLayer(event);
+    const fn = /^F(?:[1-9]|1[0-2])$/.test(key) ? Number(key.slice(1)) : 0;
+    if (field && (event.metaKey || event.altKey || event.ctrlKey)) {
+        // The native integer dialog has an explicit legacy Ctrl+S Apply key.
+        // Every ordinary text editing chord, including Command undo/redo,
+        // belongs to the field instead of the underlying binary document.
+        if (!(terminalMode && integerPanel && event.ctrlKey && !event.altKey && !event.metaKey
+            && !event.shiftKey && lower === "s")) return;
+    }
+    if ((fn || event.altKey) && !terminalMode) return;
+    if (popup.hidden && (event.metaKey || event.ctrlKey) && !event.altKey && !(event.metaKey && event.ctrlKey)) {
+        let id;
+        if (lower === "z") id = event.shiftKey ? "edit.redo" : "edit.undo";
+        else if (!event.shiftKey) {
+            id = { o: "file.browse", f: "search.open", s: "file.save-copy", y: "edit.redo" }[lower];
+            if (event.metaKey && ["ArrowUp", "ArrowDown"].includes(key)) {
+                id = key === "ArrowUp" ? "navigate.first-byte" : "navigate.last-byte";
+            } else if (event.ctrlKey && ["Home", "End"].includes(key)) {
+                id = key === "Home" ? "navigate.first-byte" : "navigate.last-byte";
+            }
+        }
+        if (lower === "k" && !event.shiftKey) {
             event.preventDefault();
-            openInteger(key === "F3" ? "dword-value" : "qword-value");
+            if (terminalMode && event.ctrlKey && !event.metaKey) {
+                if (frame && !operationBusy()) showCalculator();
+            } else if (ready && !operationBusy()) showActionPalette();
             return;
         }
-        if (!event.ctrlKey && !event.shiftKey && key.toLowerCase() === "p"
-            && frame && !frame.replaying && !exporting && popup.hidden) {
+        if (id) {
             event.preventDefault();
-            saveScreen();
-        } else if (!event.ctrlKey && !event.shiftKey && key === "="
-            && frame && !frame.searching && !frame.replaying && !exporting && popup.hidden) {
-            event.preventDefault();
-            showCalculator();
-        } else if (!event.ctrlKey && !event.shiftKey && key.toLowerCase() === "k"
-            && frame && !frame.searching && !frame.replaying && !exporting && popup.hidden) {
-            event.preventDefault();
-            showChecksum();
-        } else if (!event.ctrlKey && !event.shiftKey && key.toLowerCase() === "j"
-            && frame?.editing && frame.dirty && !frame.searching && !frame.replaying && !exporting) {
-            event.preventDefault();
-            showPatches();
-        } else if (!event.ctrlKey && !event.shiftKey && key === "F7"
-            && frame && !frame.editing && !frame.searching && !frame.replaying && !exporting) {
-            event.preventDefault();
-            reverseSearch();
+            const command = getBrowserActions().find((action) => action.id === id);
+            if (command?.enabled) command.handler();
+            else if (command?.reason) status.textContent = command.reason;
+            return;
         }
+    }
+    // Browser mode owns a short, explicit alias set. Leave the remaining
+    // browser/OS chords (new/close tab, history, reload, source, etc.) alone.
+    if (event.metaKey || (!terminalMode && event.ctrlKey)) return;
+    if (fn && popup.hidden) {
+        const action = functionSlots(layer)[fn - 1][1];
+        if (action) {
+            event.preventDefault();
+            action();
+        }
+        return;
+    }
+    if (event.altKey) {
+        if (!popup.hidden || event.ctrlKey || event.shiftKey || !frame || operationBusy()) return;
+        let action;
+        if (lower === "p") action = saveScreen;
+        else if (key === "=") action = showCalculator;
+        else if (lower === "k") action = showChecksum;
+        else if (lower === "j" && frame.editing && frame.dirty) action = showPatches;
+        if (action) { event.preventDefault(); action(); }
         return;
     }
     let action;
     if (!popup.hidden) {
-        if (integerPanel && key === "F1") {
+        if (integerPanel && key === "F1" && layer === "normal") {
             action = () => {
                 if (integerPanel.help.open) {
                     integerPanel.help.open = false;
@@ -2731,124 +3077,65 @@ terminal.addEventListener("keydown", (event) => {
                 integerPanel.help.open = false;
                 integerPanel.helpReturn?.focus();
             };
-        } else if (integerPanel && (key === "F9" || (event.ctrlKey && key.toLowerCase() === "s"))) {
+        } else if (integerPanel && ((key === "F9" && layer === "normal")
+            || (event.ctrlKey && !event.shiftKey && lower === "s"))) {
             action = () => dialogForm.requestSubmit();
-        } else if (blockTransferPanel && frame?.block_transfer?.state === "scanning" && key === "Escape") {
-            action = closeBlockTransfer;
-        } else if (blockTransferPanel && key === "Escape") {
-            action = closeBlockTransfer;
-        } else if (patchPanel && key === "Escape") {
-            action = closePatchReview;
-        } else if (checksumPanel && frame?.checksum_review?.state === "scanning" && key === "Escape") {
-            action = cancelOperation;
-        } else if (stringsPanel && frame?.strings?.state === "scanning" && key === "Escape") {
-            action = cancelOperation;
-        } else if (logicalPanel && frame?.logical?.state === "scanning" && key === "Escape") {
-            action = cancelLogical;
-        } else if (logicalPanel && frame?.logical?.state === "ready"
-            && ["PageUp", "PageDown", "Home", "End"].includes(key)) {
+        } else if (blockTransferPanel && key === "Escape") action = closeBlockTransfer;
+        else if (patchPanel && key === "Escape") action = closePatchReview;
+        else if (checksumPanel && frame?.checksum_review?.state === "scanning" && key === "Escape") action = cancelOperation;
+        else if (stringsPanel && frame?.strings?.state === "scanning" && key === "Escape") action = cancelOperation;
+        else if (logicalPanel && frame?.logical?.state === "scanning" && key === "Escape") action = cancelLogical;
+        else if (logicalPanel && frame?.logical?.state === "ready"
+            && ["PageUp", "PageDown", "Home", "End"].includes(key) && layer === "normal" && (!field || terminalMode)) {
             action = () => {
                 const data = logicalPanel.data;
                 const page = key === "Home" ? 0 : key === "End" ? data.pages - 1
                     : Math.max(0, Math.min(data.pages - 1, data.page + (key === "PageUp" ? -1 : 1)));
                 send("logical_page", { ticket: data.ticket, page });
             };
-        } else if (logicalPanel && frame?.logical?.state === "ready"
-            && !event.ctrlKey && key.toLowerCase() === "r") {
+        } else if (logicalPanel && frame?.logical?.state === "ready" && !event.ctrlKey && lower === "r" && (!field || terminalMode)) {
             action = () => {
-                if (event.shiftKey) {
-                    (logicalPanel.parts.hidden ? logicalPanel.compressionRecord : logicalPanel.partRecord).click();
-                } else {
-                    (logicalPanel.parts.hidden ? logicalPanel.payload : logicalPanel.partRaw).click();
-                }
+                if (event.shiftKey) (logicalPanel.parts.hidden ? logicalPanel.compressionRecord : logicalPanel.partRecord).click();
+                else (logicalPanel.parts.hidden ? logicalPanel.payload : logicalPanel.partRaw).click();
             };
-        } else if (logicalPanel && key === "Escape") {
-            action = closeLogical;
-        } else if (analysisPanel && !logicalPanel && !event.ctrlKey && key.toLowerCase() === "d") {
+        } else if (logicalPanel && key === "Escape") action = closeLogical;
+        else if (analysisPanel && !logicalPanel && !event.ctrlKey && lower === "d" && (!field || terminalMode)) {
             action = () => showLogical(event.shiftKey ? "source" : "default");
-        } else if (stringsPanel && key === "Escape" && !panelStack.length) {
-            action = closeStrings;
-        } else if (checksumPanel && key === "Escape" && !panelStack.length) {
-            action = closeChecksum;
-        } else if (key === "Escape") {
+        } else if (stringsPanel && key === "Escape" && !panelStack.length) action = closeStrings;
+        else if (checksumPanel && key === "Escape" && !panelStack.length) action = closeChecksum;
+        else if (key === "Escape") {
             if (panelStack.length) action = closePanel;
             else if (referencePanel) action = closeReferences;
             else if (analysisPanel) action = closeAnalysis;
             else if (offsetPanel) action = closeOffsetTable;
             else if (calculatorPanel) action = closeCalculator;
             else action = closePanel;
-        } else if (key === "F1" && dialogTitle.textContent !== "Help") {
-            action = showHelp;
-        }
-        if (modes.length && (key === "ArrowUp" || key === "ArrowDown")) {
+        } else if (key === "F1" && layer === "normal" && dialogTitle.textContent !== "Help") action = showHelp;
+        if (modes.length && (key === "ArrowUp" || key === "ArrowDown") && layer === "normal") {
             action = () => {
                 const index = modes.indexOf(document.activeElement);
                 modes[(index + (key === "ArrowUp" ? 2 : 1)) % 3].focus();
             };
         }
-        if (modes.length && /^F[1-3]$/.test(key)) action = () => modes[Number(key[1]) - 1].click();
-    } else if (event.ctrlKey && key.toLowerCase() === "t" && canEditInteger()) {
-        action = chooseInteger;
-    } else if (event.ctrlKey && !event.shiftKey && key.toLowerCase() === "n"
-        && frame && !frame.editing && !frame.searching && !exporting) {
-        action = showExtensions;
-    } else if (event.ctrlKey && !event.shiftKey && key.toLowerCase() === "w"
-        && frame && !frame.editing && !frame.searching && !frame.replaying && !exporting) {
-        action = showStrings;
-    } else if (event.ctrlKey && !event.shiftKey && key.toLowerCase() === "k"
-        && frame && !frame.searching && !frame.replaying && !exporting) {
-        action = showCalculator;
-    } else if (event.ctrlKey && !event.shiftKey && key.toLowerCase() === "b"
-        && frame?.mode === "Decode" && !frame.editing && !frame.searching && !frame.replaying && !exporting) {
-        action = showBranchTargets;
-    } else if (event.ctrlKey && !event.shiftKey && key.toLowerCase() === "u"
-        && frame?.editing && frame.dirty && !frame.searching && !frame.replaying && !exporting) {
-        action = showPatches;
-    } else if (event.ctrlKey && key === "Backspace" && ready) {
-        action = showFileSessions;
-    } else if (event.ctrlKey && !event.shiftKey && key.toLowerCase() === "h" && ready) {
-        action = showFileSessions;
-    } else if (event.ctrlKey && key === "F11" && ready) {
-        action = () => cycleSession(-1);
-    } else if (event.ctrlKey && key === "F12" && ready) {
-        action = () => cycleSession(1);
-    } else if (event.ctrlKey && key.toLowerCase() === "o" && ready && !exporting) {
-        action = chooseFile;
-    } else if (event.ctrlKey && key.toLowerCase() === "s" && frame?.editing && !exporting) {
-        action = startExport;
-    } else if (frame && !frame.editing && !frame.searching && !frame.replaying && !exporting
-        && ((event.shiftKey && !event.ctrlKey && key === "F7")
-            || (event.ctrlKey && !event.shiftKey && key.toLowerCase() === "r"))) {
-        action = repeatSearch;
-    } else if (!event.ctrlKey && event.shiftKey && key === "F6"
-        && frame && !frame.editing && frame.mode !== "Text" && !frame.searching && !frame.replaying && !exporting) {
-        action = showReferenceQuery;
-    } else if (!event.ctrlKey && event.shiftKey && key === "F2"
-        && frame?.block_marked && !frame.searching && !frame.replaying && !exporting) {
-        action = () => confirmStructural("Confirm block deletion",
-            `Delete ${frame.block_length} bytes at ${frame.block_offset}?`, "block.delete");
-    } else if (!event.ctrlKey && event.shiftKey && ["F5", "F6"].includes(key)
-        && frame?.block_marked && !frame.searching && !frame.replaying && !exporting) {
-        action = () => showBlockTransfer(key === "F5" ? "copy" : "move");
-    } else if (!event.ctrlKey && key === "F11" && frame && !frame.editing && !frame.searching && !exporting) {
-        action = showExtensions;
-    } else if (!event.ctrlKey && /^F(?:[1-9]|10)$/.test(key)
-        && (key !== "F6" || !event.shiftKey)) {
-        action = keySlots()[Number(key.slice(1)) - 1][1];
-    } else if (exporting || frame?.searching || frame?.replaying
-        || frame?.checksum_review?.state === "scanning" || frame?.logical?.state === "scanning"
-        || frame?.block_transfer?.state === "scanning") {
+        if (modes.length && /^F[1-3]$/.test(key) && layer === "normal") action = () => modes[Number(key[1]) - 1].click();
+    } else if (terminalMode && event.ctrlKey && lower === "t" && canEditInteger()) action = chooseInteger;
+    else if (terminalMode && event.ctrlKey && !event.shiftKey && lower === "n"
+        && frame && !frame.editing && !operationBusy()) action = showExtensions;
+    else if (terminalMode && event.ctrlKey && !event.shiftKey && lower === "w"
+        && frame && !frame.editing && !operationBusy()) action = showStrings;
+    else if (terminalMode && event.ctrlKey && !event.shiftKey && lower === "b"
+        && frame?.mode === "Decode" && !frame.editing && !operationBusy()) action = showBranchTargets;
+    else if (terminalMode && event.ctrlKey && !event.shiftKey && lower === "u"
+        && frame?.editing && frame.dirty && !operationBusy()) action = showPatches;
+    else if (terminalMode && event.ctrlKey && (key === "Backspace" || (!event.shiftKey && lower === "h")) && ready) action = showFileSessions;
+    else if (terminalMode && event.ctrlKey && !event.shiftKey && lower === "r"
+        && frame && !frame.editing && !operationBusy()) action = repeatSearch;
+    else if (operationBusy()) {
         if (key === "Escape") action = cancelOperation;
-    } else if (frame && !event.target.closest("input, textarea, select, [contenteditable=true]")) {
-        if (key === "Escape" && frame.editing) action = () => send("discard");
-        else if (event.ctrlKey && !event.shiftKey && key === "F6"
-            && !frame.editing && frame.mode !== "Text") {
-            action = () => send("named", { id: "analysis.next-reference" });
-        } else if (key === "Enter" && !event.ctrlKey) {
-            action = frame.editing ? assemble : () => send("cycle");
-        } else if (event.ctrlKey && frame.editing && ["z", "y"].includes(key.toLowerCase())) {
-            action = () => send(key.toLowerCase() === "z" ? "undo" : "redo");
-        } else if (!event.ctrlKey && !event.shiftKey && frame.editing && frame.mode === "Hex"
+    } else if (frame && !field) {
+        if (key === "Escape" && frame.editing && terminalMode) action = () => send("discard");
+        else if (key === "Enter" && !event.ctrlKey) action = frame.editing ? assemble : () => send("cycle");
+        else if (!event.ctrlKey && !event.shiftKey && frame.editing && frame.mode === "Hex"
             && !frame.ascii_input && ["ArrowLeft", "ArrowRight"].includes(key)) {
             action = () => {
                 if (key === "ArrowRight" && !frame.low_nibble) send("input_nibble", { low: true });
@@ -2866,21 +3153,17 @@ terminal.addEventListener("keydown", (event) => {
             action = () => send("move", { direction, row: ["ArrowUp", "ArrowDown"].includes(key), page: key.startsWith("Page") });
         } else if (!event.ctrlKey && frame.editing) {
             if (key === "Insert") action = () => send("named", { id: "edit.toggle-insert" });
-            else if (key === "Delete") action = () => send("named", {
-                id: "edit.delete-bytes", arguments: { length: "1" },
-            });
+            else if (key === "Delete") action = () => send("named", { id: "edit.delete-bytes", arguments: { length: "1" } });
             else if (key === "Backspace") action = () => send("restore_previous");
             else if (frame.mode === "Decode" && key === "Tab" && !event.shiftKey) action = assemble;
             else if (frame.mode === "Hex") {
                 if (key === "Tab" && !event.shiftKey) action = () => send("input_column");
                 else if (/^[ -~]$/.test(key)) action = () => send("key", { input: key });
             }
-        } else if (!event.ctrlKey && key === "Backspace") {
-            action = () => send("named", { id: "navigate.return" });
-        } else if (!event.ctrlKey && key === "*" && frame.mode !== "Text" && !event.repeat) {
-            action = () => send("mark_block");
-        } else if (!event.ctrlKey && frame.mode === "Decode" && /^[0-9a-z]$/i.test(key)) {
-            const label = key.toUpperCase();
+        } else if (!event.ctrlKey && key === "Backspace") action = () => send("named", { id: "navigate.return" });
+        else if (!event.ctrlKey && key === "*" && frame.mode !== "Text" && !event.repeat) action = () => send("mark_block");
+        else if (!event.ctrlKey && frame.mode === "Decode" && branchKey(event)) {
+            const label = branchKey(event);
             const branch = frame.branches?.find((candidate) => candidate.label === label);
             action = () => label === "0" ? send("return_branch")
                 : event.shiftKey && branch
@@ -2929,7 +3212,8 @@ popup.addEventListener("keydown", (event) => {
 });
 workbench = createWorkbench({
     open: chooseFile, sessions: showFileSessions, help: showHelp,
-    search, goto, analysis: showAnalysis, commands: showCommands,
+    search, goto, analysis: showAnalysis, commands: showActionPalette, advancedCommands: showCommands,
+    cancel: cancelOperation, workspaceModeChanged: updateKeys,
     download: startExport, patches: showPatches, retry: retryEditor, focus: focusEditor,
     edit: () => { send("begin"); focusEditor(); },
     mode: (mode) => { send("mode", { mode }); focusEditor(); },
