@@ -293,32 +293,12 @@ async function leaveEditMode() {
             if (!next || next.request_failed || !current()) return;
         }
         if (!current() || !frame.editing) return;
-        if (!frame.dirty) {
-            send("discard");
-            focusEditor();
-            return;
-        }
-        const generation = frame.generation;
-        const note = document.createElement("p");
-        note.textContent = "There are pending changes. Discard them to return to view mode, or keep editing. To save a copy first, keep editing and use File > Save a modified copy.";
-        const error = document.createElement("p");
-        error.setAttribute("role", "alert");
-        error.hidden = true;
-        let owner;
-        const discard = button("Discard changes and exit", () => {
-            if (popup.hidden || dialogState !== owner) return;
-            if (activeSession !== session || documentVersion !== version || !session.ready
-                || session.error || !frame?.editing || !frame.dirty || frame.generation !== generation
-                || session.callbacks.size || operationBusy()) {
-                error.textContent = "The edit state changed. Keep editing and press Esc again.";
-                error.hidden = false;
-                return;
-            }
-            closePanel();
-            send("discard");
-        });
-        openPanel("Leave edit mode?", [note, error, button("Keep editing", closePanel), discard]);
-        owner = dialogState;
+        // Native HIEW and hiewbie both make Esc the explicit edit-transaction
+        // discard command. Keep that one-keystroke contract in the browser as
+        // well; the ordered barrier above prevents a queued byte from escaping
+        // the transaction before it is discarded.
+        await send("discard");
+        focusEditor();
     } finally {
         if (pendingEditExit === request) pendingEditExit = null;
     }
@@ -714,6 +694,22 @@ function clearDialogDismissConfirmation(restoreFocus = true) {
                 confirmation.selectionEnd, confirmation.selectionDirection);
         }
     }
+}
+
+function dialogActionNavigation(event) {
+    if (event.ctrlKey || event.altKey || event.metaKey || event.shiftKey
+        || !["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"].includes(event.key)) return;
+    const active = document.activeElement;
+    const group = active instanceof Element
+        ? active.closest(".dialog-actions, .dialog-confirm-actions") : null;
+    if (!group || !active.matches("button")) return;
+    const buttons = [...group.querySelectorAll("button:not(:disabled)")]
+        .filter((control) => !control.hidden && control.getClientRects().length);
+    const index = buttons.indexOf(active);
+    if (index < 0 || buttons.length < 2) return;
+    const direction = ["ArrowLeft", "ArrowUp"].includes(event.key) ? -1 : 1;
+    return () => buttons[(index + direction + buttons.length) % buttons.length]
+        .focus({ preventScroll: true });
 }
 
 function dismissDialogFromBackdrop() {
@@ -2954,7 +2950,7 @@ function showHelp() {
         "The File, Edit, View, Navigate, Analyze, and Tools menus expose the application actions. Commands searches the same actions by name.",
         "Right-click a byte, address, or instruction for relevant actions. Opening or closing that menu leaves the cursor, selected block, and pending edits unchanged.",
         "The function-key switch only shows or hides the F1–F12 bar. Hotkeys, menus, and mouse controls work with either setting.",
-        "Escape first closes a menu or dialog, or cancels an active operation. In the editor, Esc leaves edit mode immediately if there are no changes; pending changes require confirmation. Keep editing, Esc, or a click outside that confirmation preserves them.",
+        "Escape first closes a menu or dialog, or cancels an active operation. In the editor, Esc matches the native command and immediately discards the current edit transaction. When an action button has focus, any arrow key cycles through the enabled dialog actions.",
         "Drag across Hex bytes to select a block. Edit offers copy, move, deletion, numeric editing, and insertion.",
         "Cmd+K searches Commands. Ctrl+K opens Calculator. Cmd/Ctrl+O opens files, Cmd/Ctrl+F searches, and Cmd/Ctrl+S prepares a modified copy.",
         "Cmd/Ctrl+Z undoes; Shift+Cmd/Ctrl+Z or Ctrl+Y redoes. Text fields keep their own native editing shortcuts.",
@@ -2970,7 +2966,7 @@ function showHelp() {
         "Shift+F7 repeats the previous search. The Search dialog also offers Repeat previous search.",
         "F11 Hem · Portable extensions. Press * at each block endpoint in Hex or Decode.",
         "F12 Names is displayed but unavailable: the names manager is not implemented. Ctrl+F11/F12 switches retained files.",
-        "F3 Edit · F9 prepares a download · Esc leaves edit mode, asking before discarding changes · Edit > Discard changes discards",
+        "F3 Edit · F9 prepares a download · Esc discards the edit transaction and leaves edit mode · Edit > Discard changes does the same",
         "In Hex edit, Tab switches byte entry columns.",
         "In Decode, a branch label follows the target and 0 returns.",
         "In Decode, Shift+branch label opens its checked pointer slot. Ctrl+B lists both actions.",
@@ -3403,6 +3399,12 @@ document.addEventListener("keydown", (event) => {
         if (event.key === "Escape") {
             event.preventDefault();
             clearDialogDismissConfirmation();
+        } else {
+            const navigate = dialogActionNavigation(event);
+            if (navigate) {
+                event.preventDefault();
+                navigate();
+            }
         }
         return;
     }
@@ -3472,7 +3474,9 @@ document.addEventListener("keydown", (event) => {
     }
     let action;
     if (!popup.hidden) {
-        if (integerPanel && key === "F1" && layer === "normal") {
+        const navigate = dialogActionNavigation(event);
+        if (navigate) action = navigate;
+        else if (integerPanel && key === "F1" && layer === "normal") {
             action = () => {
                 if (integerPanel.help.open) {
                     integerPanel.help.open = false;
@@ -3522,13 +3526,13 @@ document.addEventListener("keydown", (event) => {
             else if (calculatorPanel) action = closeCalculator;
             else action = closePanel;
         } else if (key === "F1" && layer === "normal" && dialogTitle.textContent !== "Help") action = showHelp;
-        if (modes.length && (key === "ArrowUp" || key === "ArrowDown") && layer === "normal") {
+        if (!action && modes.length && (key === "ArrowUp" || key === "ArrowDown") && layer === "normal") {
             action = () => {
                 const index = modes.indexOf(document.activeElement);
                 modes[(index + (key === "ArrowUp" ? 2 : 1)) % 3].focus();
             };
         }
-        if (modes.length && /^F[1-3]$/.test(key) && layer === "normal") action = () => modes[Number(key[1]) - 1].click();
+        if (!action && modes.length && /^F[1-3]$/.test(key) && layer === "normal") action = () => modes[Number(key[1]) - 1].click();
     } else if (event.ctrlKey && !event.shiftKey && lower === "b"
         && frame?.mode === "Decode" && !frame.editing && !operationBusy()) action = showBranchTargets;
     else if (event.ctrlKey && key === "Backspace" && ready) action = showFileSessions;

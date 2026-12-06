@@ -90,14 +90,16 @@ description-only match requires explicit selection. Escape closes the palette.
 Buttons also support ordinary Tab navigation and Enter or Space activation.
 Editor shortcuts remain available after using workbench controls.
 Escape first closes the active menu or dialog, or cancels a running operation.
-In an idle editor it leaves edit mode immediately when there are no pending
-changes. Otherwise, **Leave edit mode?** offers **Keep editing** and
-**Discard changes and exit**. Keep editing, Escape, or a backdrop click preserves
-the transaction; only the explicit discard choice restores the original bytes.
-The shortcut works with the function-key bar hidden or shown.
+In an idle editor it matches the native editor: one press leaves edit mode and
+discards that transaction, whether or not it contains pending byte changes.
+The ordered worker barrier makes a rapid F3, byte entry, Escape sequence discard
+the acknowledged byte instead of racing it into a later transaction. The
+shortcut works with the function-key bar hidden or shown.
 
 Dialogs keep their title and action buttons visible within the browser window.
 Long content scrolls inside the dialog; its action buttons stay in place.
+When an action button has focus, any unmodified arrow key moves cyclically
+between the dialog's enabled action buttons; Tab and Shift+Tab remain available.
 Clicking the dimmed background closes the top dialog without activating the
 workspace underneath. If a form contains unapplied input, choose **Keep editing**
 or **Discard draft** first. Discarding that form draft preserves the file's pending
@@ -221,7 +223,7 @@ F9 prepares a patched download. Unchanged ranges remain slices of the selected
 deletion, truncation, and block transfers can change the output length without
 copying the complete source through WebAssembly. The selected input and edit
 transaction stay available. **Edit → Discard changes** explicitly discards the edit;
-Escape asks before discarding pending changes and leaving edit mode. A download remains owned
+Escape performs the same immediate discard-and-leave action as the native editor. A download remains owned
 by its file session if the user switches sessions while preparation is pending.
 
 **Edit → Review pending changes**, or Alt+J, opens **Pending patches**. It lists exact original and current
