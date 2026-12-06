@@ -230,8 +230,15 @@ jobs:
           if (@($target).Count -ne 1) { throw 'Expected one Windows target manifest row.' }
           $rustc = (rustc --version --verbose) -join "`n"
           $release = (($rustc -split "`n") | Where-Object { $_.StartsWith('release: ') }).Substring(9)
-          $linker = (Get-Command link.exe).Source
           $sysroot = (rustc --print sysroot)
+          $vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio\Installer\vswhere.exe'
+          $visualStudio = (& $vswhere -latest -products * -property installationPath)
+          $toolset = Get-ChildItem -LiteralPath (Join-Path $visualStudio 'VC\Tools\MSVC') -Directory |
+            Sort-Object Name -Descending | Select-Object -First 1
+          $sdk = Get-ChildItem -LiteralPath (Join-Path ${env:ProgramFiles(x86)} 'Windows Kits\10\Lib') -Directory |
+            Sort-Object Name -Descending | Select-Object -First 1
+          if (!$visualStudio -or !$toolset -or !$sdk) { throw 'MSVC or Windows SDK provenance is unavailable.' }
+          $linker = "$visualStudio; MSVC $($toolset.Name); link.exe selected by rustc MSVC"
           $compiledCapabilities = @($capabilityRecord.capabilities |
             Where-Object { $_.status -ne 'unavailable' } | ForEach-Object { $_.id })
           $verifiedCapabilities = @('raw.read', 'raw.overwrite', 'format.raw', 'decode.x86-32',
@@ -249,7 +256,7 @@ jobs:
               inputs = [ordered]@{
                 rustc = $rustc
                 linker = $linker
-                sysroot = "$sysroot; WindowsSdkDir=$env:WindowsSdkDir; WindowsSDKVersion=$env:WindowsSDKVersion; VCToolsInstallDir=$env:VCToolsInstallDir"
+                sysroot = "$sysroot; Windows SDK $($sdk.Name) at $($sdk.FullName)"
               }
               compiled_capabilities = $compiledCapabilities
               log_ref = $logRef
