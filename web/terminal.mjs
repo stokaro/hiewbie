@@ -14,6 +14,11 @@ const download = document.querySelector("#download");
 const popup = document.querySelector("#popup");
 const dialogTitle = document.querySelector("#dialog-title");
 const dialogForm = document.querySelector("#dialog-form");
+const dialogBackdrop = document.createElement("div");
+dialogBackdrop.id = "dialog-backdrop";
+dialogBackdrop.hidden = true;
+dialogBackdrop.setAttribute("aria-hidden", "true");
+document.body.append(dialogBackdrop);
 const MAX_SESSIONS = 16;
 const sessions = [];
 let worker;
@@ -30,6 +35,8 @@ let exporting = false;
 let exportCanceled = false;
 let modes = [];
 const panelStack = [];
+let dialogState;
+let dialogDismissConfirmation;
 let downloadUrl;
 let downloadKind;
 let documentVersion = 0;
@@ -599,7 +606,119 @@ function button(text, onClick, type = "button") {
     return control;
 }
 
+function dialogFieldValue(field) {
+    return field.type === "checkbox" || field.type === "radio" ? field.checked : field.value;
+}
+
+function rememberDialogFields(root = dialogForm) {
+    if (!dialogState || !dialogForm.contains(root) && root !== dialogForm) return;
+    for (const field of root.querySelectorAll("input, textarea, select")) {
+        // List selection, command filtering and immediately applied view options
+        // are navigation, rather than an unsubmitted form draft.
+        if (field.hidden || field.type === "hidden" || field.type === "search" || field.readOnly
+            || field.matches("select[size], [data-dialog-immediate]")
+            || dialogState.fields.has(field)) continue;
+        dialogState.fields.set(field, dialogFieldValue(field));
+    }
+}
+
+function captureDialogDraft() {
+    return dialogState && {
+        owner: dialogState,
+        fields: new Map([...dialogState.fields.keys()].filter((field) => dialogForm.contains(field))
+            .map((field) => [field, dialogFieldValue(field)])),
+    };
+}
+
+function acceptDialogDraft(draft) {
+    if (!draft) return;
+    for (const [field, value] of draft.fields) draft.owner.fields.set(field, value);
+}
+
+function acceptInitializedDialogField(field) {
+    // Async defaults can arrive while Help covers their panel. Accept only the
+    // initialized field in its owner; unrelated edits remain unsubmitted.
+    const owner = dialogState?.fields.has(field) ? dialogState
+        : panelStack.findLast((panel) => panel.state?.fields.has(field))?.state;
+    owner?.fields.set(field, dialogFieldValue(field));
+}
+
+function clearDialogDismissConfirmation(restoreFocus = true) {
+    const confirmation = dialogDismissConfirmation;
+    if (!confirmation) return;
+    dialogDismissConfirmation = undefined;
+    confirmation.element.remove();
+    dialogForm.inert = false;
+    if (restoreFocus && confirmation.active?.isConnected) {
+        confirmation.active.focus({ preventScroll: true });
+        if (typeof confirmation.selectionStart === "number") {
+            confirmation.active.setSelectionRange?.(confirmation.selectionStart,
+                confirmation.selectionEnd, confirmation.selectionDirection);
+        }
+    }
+}
+
+function dismissDialogFromBackdrop() {
+    if (popup.hidden) return;
+    if (dialogDismissConfirmation) {
+        clearDialogDismissConfirmation();
+        return;
+    }
+    const owner = dialogState;
+    const dismiss = () => {
+        if (dialogState !== owner || popup.hidden) return;
+        // Use the active panel's own close command so review tickets, scans and
+        // nested panels are cleaned up exactly as with its visible Cancel key.
+        if (owner?.dismiss) owner.dismiss.click();
+        else closePanel();
+    };
+    const changed = [...(owner?.fields ?? [])].some(([field, value]) =>
+        dialogForm.contains(field) && dialogFieldValue(field) !== value);
+    if (!changed) { dismiss(); return; }
+    const active = document.activeElement;
+    const confirmation = document.createElement("div");
+    confirmation.className = "dialog-dismiss-confirmation";
+    confirmation.setAttribute("role", "alertdialog");
+    confirmation.setAttribute("aria-labelledby", "dialog-dismiss-title");
+    confirmation.setAttribute("aria-describedby", "dialog-dismiss-description");
+    const title = document.createElement("h2");
+    title.id = "dialog-dismiss-title";
+    title.textContent = "Discard dialog changes?";
+    const description = document.createElement("p");
+    description.id = "dialog-dismiss-description";
+    description.textContent = "This dialog has unapplied changes. The file's pending edits will be kept.";
+    const actions = document.createElement("div");
+    actions.className = "dialog-confirm-actions";
+    const keep = button("Keep editing", () => clearDialogDismissConfirmation());
+    const discard = button("Discard draft", () => {
+        clearDialogDismissConfirmation(false);
+        dismiss();
+    });
+    actions.append(keep, discard);
+    confirmation.append(title, description, actions);
+    dialogDismissConfirmation = {
+        element: confirmation, active,
+        selectionStart: active?.selectionStart, selectionEnd: active?.selectionEnd,
+        selectionDirection: active?.selectionDirection,
+    };
+    dialogForm.inert = true;
+    popup.append(confirmation);
+    keep.focus();
+}
+
+dialogBackdrop.addEventListener("pointerdown", (event) => {
+    event.preventDefault();
+    event.stopPropagation();
+});
+dialogBackdrop.addEventListener("click", (event) => {
+    event.preventDefault();
+    event.stopPropagation();
+    if (event.button === 0) dismissDialogFromBackdrop();
+});
+dialogBackdrop.addEventListener("contextmenu", (event) => event.preventDefault());
+
 function openPanel(title, controls, mode = false) {
+    clearDialogDismissConfirmation();
     pendingContextTarget = null;
     contextMenu?.close({ restoreFocus: false });
     menuBar?.close();
@@ -612,6 +731,8 @@ function openPanel(title, controls, mode = false) {
             onsubmit: dialogForm.onsubmit,
             mode: popup.classList.contains("mode"),
             modes,
+            state: dialogState,
+            scrollTop: dialogForm.querySelector(".dialog-content")?.scrollTop || 0,
             active,
             selectionStart: active?.selectionStart,
             selectionEnd: active?.selectionEnd,
@@ -620,10 +741,27 @@ function openPanel(title, controls, mode = false) {
     }
     pendingAssemblySeed = null;
     dialogTitle.textContent = title;
-    dialogForm.replaceChildren(...controls);
+    const content = document.createElement("div");
+    content.className = "dialog-content";
+    const actions = document.createElement("div");
+    actions.className = "dialog-actions";
+    for (const control of controls) {
+        // A file/choice list belongs to scrollable content; ordinary top-level
+        // commands stay together in the footer without changing form ownership.
+        const footer = control.matches?.("button:not([data-dialog-content]):not([role=option]):not([aria-current]), [data-dialog-actions]");
+        (footer ? actions : content).append(control);
+    }
+    dialogForm.replaceChildren(content, actions);
+    dialogState = {
+        fields: new Map(),
+        dismiss: [...dialogForm.querySelectorAll("button")].findLast((control) =>
+            ["Esc", "Cancel", "Close"].includes(control.textContent.trim())),
+    };
+    rememberDialogFields();
     dialogForm.onsubmit = null;
     popup.classList.toggle("mode", mode);
     popup.hidden = false;
+    dialogBackdrop.hidden = false;
     modes = controls.filter((control) => control.getAttribute?.("role") === "option");
     extensionMenu.inert = true;
     keys.inert = true;
@@ -634,6 +772,7 @@ function openPanel(title, controls, mode = false) {
 }
 
 function closePanel() {
+    clearDialogDismissConfirmation(false);
     closeIntegerReview();
     pendingAssemblySeed = null;
     const previous = panelStack.pop();
@@ -643,7 +782,8 @@ function closePanel() {
         dialogForm.onsubmit = previous.onsubmit;
         popup.classList.toggle("mode", previous.mode);
         modes = previous.modes;
-        previous.active?.focus();
+        dialogState = previous.state;
+        previous.active?.focus({ preventScroll: true });
         if (typeof previous.selectionStart === "number") {
             previous.active?.setSelectionRange?.(
                 previous.selectionStart,
@@ -651,10 +791,14 @@ function closePanel() {
                 previous.selectionDirection,
             );
         }
+        const content = dialogForm.querySelector(".dialog-content");
+        if (content) content.scrollTop = previous.scrollTop;
         return;
     }
     closeAssemblyReview();
     popup.hidden = true;
+    dialogBackdrop.hidden = true;
+    dialogState = undefined;
     dialogForm.onsubmit = null;
     modes = [];
     extensionMenu.inert = false;
@@ -993,7 +1137,7 @@ function search() {
         });
     }, [hex, instructions, byByte, backward, insensitive, block], (text) =>
         instructions.field.checked || !hex.field.checked || /^[0-9a-f? ]*$/i.test(text));
-    dialogForm.append(button("Repeat previous search", () => {
+    dialogForm.querySelector(".dialog-actions").append(button("Repeat previous search", () => {
         closePanel();
         repeatSearch();
     }));
@@ -1009,10 +1153,14 @@ function canEditInteger() {
 
 function chooseInteger() {
     if (!canEditInteger()) return;
-    const choices = integerEditors.map(([editor, label]) => button(label, () => {
-        closePanel();
-        openInteger(editor);
-    }));
+    const choices = integerEditors.map(([editor, label]) => {
+        const choice = button(label, () => {
+            closePanel();
+            openInteger(editor);
+        });
+        choice.dataset.dialogContent = "";
+        return choice;
+    });
     openPanel("Numeric edit", [...choices, button("Cancel", closePanel)]);
 }
 
@@ -1097,6 +1245,7 @@ function renderIntegerReview(review) {
         panel.value = () => fields.reduce((value, { field, mask }) =>
             field.checked ? value | mask : value, 0n).toString(16);
         panel.contents.replaceChildren(group);
+        rememberDialogFields(panel.contents);
         fields[0].field.focus();
     } else {
         const { wrapper, field } = input("Value", review.value);
@@ -1111,6 +1260,7 @@ function renderIntegerReview(review) {
         });
         panel.value = () => field.value;
         panel.contents.replaceChildren(wrapper);
+        rememberDialogFields(panel.contents);
         field.focus();
         field.select();
     }
@@ -1142,6 +1292,7 @@ function renderAssemblySeed(seed) {
         pending.frame.generation !== frame.generation || pending.frame.profile !== frame.profile ||
         !frame.editing || frame.mode !== "Decode" || pending.field.value !== "") return;
     pending.field.value = seed.source;
+    acceptInitializedDialogField(pending.field);
     pending.field.select();
 }
 
@@ -1207,6 +1358,7 @@ function renderAssemblyReview(review) {
     const { candidate, span, address, comparison, error, apply } = assemblyPanel;
     if (!candidate.length && review.candidates.length) {
         candidate.replaceChildren(...review.candidates.map((bytes, index) => new Option(bytes, index)));
+        acceptInitializedDialogField(candidate);
     }
     span.placeholder = review.length ? `Current: ${review.length}` : "";
     address.textContent = review.address;
@@ -1288,6 +1440,7 @@ function showCalculator() {
         event.preventDefault();
         const ticket = ++calculatorTicket;
         calculatorPanel.ticket = ticket;
+        calculatorPanel.submittedDraft = captureDialogDraft();
         evaluate.disabled = true;
         send("calculate", { ticket, input: expression.field.value, checked: checked.field.checked });
     };
@@ -1486,6 +1639,7 @@ function showStrings(start = true, current = null) {
         }
         panel.note.hidden = true;
         panel.collect.disabled = true;
+        const submittedDraft = captureDialogDraft();
         const result = await send("strings_open", {
             ticket, encoding: panel.encoding.value, minimum: parsedMinimum,
             scope: panel.scope.value, policy: panel.policy.value, filter: panel.filter.value,
@@ -1494,7 +1648,7 @@ function showStrings(start = true, current = null) {
             panel.collect.disabled = false;
             panel.note.textContent = result.status;
             panel.note.hidden = false;
-        }
+        } else if (result) acceptDialogDraft(submittedDraft);
     };
     if (start) dialogForm.requestSubmit();
 }
@@ -1549,6 +1703,7 @@ function renderCalculator(calculator) {
     panel.result.textContent = calculator.value ?? "";
     panel.error.textContent = calculator.error ?? "";
     panel.error.hidden = !calculator.error;
+    if (!calculator.error) acceptDialogDraft(panel.submittedDraft);
     if (calculator.error_column) {
         const column = Math.max(0, calculator.error_column - 1);
         panel.expression.setSelectionRange(column, column);
@@ -1605,6 +1760,7 @@ function showResourceStrings(request = true) {
     const detail = document.createElement("pre");
     detail.setAttribute("aria-live", "polite");
     const page = document.createElement("span");
+    page.dataset.dialogActions = "";
     const note = document.createElement("p");
     note.setAttribute("role", "alert");
     note.hidden = true;
@@ -1719,6 +1875,7 @@ function showLogical(role = "default", request = true, owner = analysisPanel) {
     const error = document.createElement("div");
     error.setAttribute("role", "alert");
     const page = document.createElement("span");
+    page.dataset.dialogActions = "";
     const previous = button("Previous page", () => {
         const data = logicalPanel?.data;
         if (data) send("logical_page", { ticket: data.ticket, page: Math.max(0, data.page - 1) });
@@ -1729,6 +1886,7 @@ function showLogical(role = "default", request = true, owner = analysisPanel) {
     });
     const parts = document.createElement("select");
     parts.setAttribute("aria-label", "Logical range provenance");
+    parts.dataset.dialogImmediate = "";
     const sectionRecord = button("Open section or segment record", null);
     const compressionRecord = button("Open compression or page record", null);
     const payload = button("Open stored payload", null);
@@ -1832,6 +1990,7 @@ function showAnalysis(request = true) {
     recordDetail.className = "analysis-record-detail";
     recordDetail.setAttribute("aria-live", "polite");
     const recordPage = document.createElement("span");
+    recordPage.dataset.dialogActions = "";
     recordPage.setAttribute("aria-live", "polite");
     const previousRecords = button("Previous records", () => {
         const page = Math.max(0, (panel?.data?.record_page ?? 0) - 1);
@@ -1845,6 +2004,7 @@ function showAnalysis(request = true) {
     slices.setAttribute("aria-label", "Universal binary member");
     const profile = document.createElement("select");
     profile.setAttribute("aria-label", "Decode architecture");
+    profile.dataset.dialogImmediate = "";
     for (const [value, label] of [
         ["", "Auto"], ["x86-16", "x86 16-bit"], ["x86-32", "x86 32-bit"],
         ["x86-64", "x86 64-bit"], ["arm", "ARM"], ["thumb", "Thumb"],
@@ -1853,17 +2013,20 @@ function showAnalysis(request = true) {
     const profileLabel = document.createElement("label");
     profileLabel.append("Profile", profile);
     const revision = document.createElement("select");
+    revision.dataset.dialogImmediate = "";
     for (const [value, label] of [["", "Unrestricted ARM"], ["armv6", "Armv6"], ["armv6t2", "Armv6T2"]]) {
         revision.append(new Option(label, value));
     }
     const revisionLabel = document.createElement("label");
     revisionLabel.append("ARM revision", revision);
     const endian = document.createElement("select");
+    endian.dataset.dialogImmediate = "";
     for (const [value, label] of [["", "Declared byte order"], ["little", "Little endian"], ["big", "Big endian"]]) {
         endian.append(new Option(label, value));
     }
     const endianLabel = document.createElement("label");
     endianLabel.append("Instruction order", endian);
+    slices.dataset.dialogImmediate = "";
     const goRecord = button("Go to record", async () => {
         if (records.selectedIndex >= 0) {
             const next = await send("inspect_navigate", {
@@ -2017,6 +2180,7 @@ function showOffsetTable() {
     const source = document.createElement("div");
     const rows = document.createElement("pre");
     const width = document.createElement("select");
+    width.dataset.dialogImmediate = "";
     for (const value of ["byte", "word", "dword", "qword"]) {
         width.append(new Option(value[0].toUpperCase() + value.slice(1), value));
     }
@@ -2114,6 +2278,7 @@ function showExtensions() {
             closePanel();
             send("run_extension", { index });
         });
+        entry.dataset.dialogContent = "";
         entry.disabled = !frame.block_marked || frame.mode === "Text";
         return entry;
     });
@@ -2556,7 +2721,9 @@ function showActionPalette(group = "All") {
             executeBrowserAction(id);
         },
     });
-    openPanel("Commands", [panel]);
+    const footer = panel.querySelector(".action-footer");
+    footer.dataset.dialogActions = "";
+    openPanel("Commands", [panel, footer]);
     dialogForm.onsubmit = (event) => event.preventDefault();
 }
 
@@ -2970,7 +3137,11 @@ function contextTarget(event, keyboard) {
     // Address cells may display a mapped address. Derive their physical byte
     // from the rendered row's hit metadata instead of parsing that address.
     const row = event.target instanceof Element ? event.target.closest(".row") : null;
-    if (frame.mode !== "Hex" || row?.parentElement !== viewport || event.target !== row.firstElementChild) return null;
+    if (frame.mode !== "Hex" || row?.parentElement !== viewport) return null;
+    // The renderer prefixes every row with an edge indicator before its address.
+    const edge = row.firstElementChild;
+    const address = edge?.classList.contains("edge") ? edge.nextElementSibling : edge;
+    if (event.target !== address && event.target !== edge) return null;
     const first = [...row.children].map((cell) => pointerHits.get(cell)).find(Boolean);
     return first ? { hit: { offset: first.offset, column: "high" } } : null;
 }
@@ -3164,6 +3335,13 @@ window.addEventListener("blur", resetKeyLayer);
 document.addEventListener("visibilitychange", () => { if (document.hidden) resetKeyLayer(); });
 
 document.addEventListener("keydown", (event) => {
+    if (dialogDismissConfirmation) {
+        if (event.key === "Escape") {
+            event.preventDefault();
+            clearDialogDismissConfirmation();
+        }
+        return;
+    }
     if (contextMenu?.isOpen() || menuBar?.isOpen()) return;
     if (event.defaultPrevented || event.isComposing || ["Dead", "Process"].includes(event.key)
         || event.getModifierState?.("AltGraph") || (event.ctrlKey && event.altKey)) return;
@@ -3356,7 +3534,7 @@ document.fonts.ready.then(() => {
 });
 popup.addEventListener("keydown", (event) => {
     if (event.key !== "Tab" || event.ctrlKey || event.altKey || event.metaKey) return;
-    const controls = [...dialogForm.querySelectorAll('button:not(:disabled), input:not(:disabled), select:not(:disabled), textarea:not(:disabled), a[href], [tabindex="0"]')]
+    const controls = [...popup.querySelectorAll('button:not(:disabled), input:not(:disabled), select:not(:disabled), textarea:not(:disabled), a[href], [tabindex="0"]')]
         .filter((control) => control.getClientRects().length && !control.closest("[hidden], [inert]"));
     if (!controls.length) return;
     const first = controls[0];
@@ -3390,7 +3568,7 @@ menuBar = createMenuBar(document.querySelector("#application-menu"), {
         contextMenu?.close({ restoreFocus: false });
     },
 });
-contextMenu = createContextMenu(viewport, {
+contextMenu = createContextMenu(document.querySelector("#editor-stage"), {
     keyboardTarget: terminal,
     request: requestContextMenu,
     onClose: () => { pointerPress = undefined; },

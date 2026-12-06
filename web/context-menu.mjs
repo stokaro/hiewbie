@@ -223,13 +223,15 @@ export function createContextMenu(surface, { keyboardTarget = surface, request, 
         return true;
     }
     surface.addEventListener("contextmenu", (event) => {
+        if (nativeControl(event.target)) return;
+        // The editor canvas owns this gesture even between rendered bytes or
+        // while no action model is available. Native controls keep their menu.
+        event.preventDefault();
         if (hold?.opened || (releasedHold && performance.now() - releasedHold.time < 800
             && Math.hypot(event.clientX - releasedHold.x, event.clientY - releasedHold.y) < 16)) {
-            event.preventDefault();
             return;
         }
         if (show(event, event.button === 0 && event.clientX === 0 && event.clientY === 0)) {
-            event.preventDefault();
             if (hold) {
                 clearTimeout(hold.timer);
                 hold.opened = true;
