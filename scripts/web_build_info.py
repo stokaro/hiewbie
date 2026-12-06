@@ -9,6 +9,36 @@ import tomllib
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 
 
+def _verify_cloudflare_source(commit: str | None, injected: str, branch: str | None) -> None:
+    if re.fullmatch(r"[0-9a-fA-F]{40}", injected):
+        if injected != commit:
+            raise ValueError("Cloudflare's source SHA does not match the checked-out commit.")
+        return
+    # Manual Workers Builds can supply the branch name in the commit variable.
+    # Resolve only validated, explicit branch refs; never accept arbitrary revspecs.
+    if commit is None or injected != branch:
+        raise ValueError("Cloudflare's source SHA does not match the declared branch or checkout.")
+    validation = subprocess.run(
+        ["git", "check-ref-format", f"refs/heads/{branch}"], cwd=ROOT,
+        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+    )
+    if validation.returncode:
+        raise ValueError("Cloudflare's source branch is not a valid Git branch reference.")
+    found = False
+    for prefix in ("refs/remotes/origin/", "refs/heads/"):
+        result = subprocess.run(
+            ["git", "rev-parse", "--verify", "--quiet", "--end-of-options", prefix + branch],
+            cwd=ROOT, text=True, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+        )
+        if result.returncode == 1:
+            continue
+        if result.returncode or result.stdout.strip() != commit:
+            raise ValueError("Cloudflare's source branch does not match the checked-out commit.")
+        found = True
+    if not found:
+        raise ValueError("Cloudflare's source branch has no explicit local or origin reference.")
+
+
 def source_identity(*, require_commit: bool = False) -> dict:
     try:
         commit = subprocess.check_output(
@@ -21,9 +51,9 @@ def source_identity(*, require_commit: bool = False) -> dict:
     if require_commit and commit is None:
         raise ValueError("A hosted browser build requires an identified Git checkout.")
     injected = os.environ.get("WORKERS_CI_COMMIT_SHA")
-    if injected and injected != commit:
-        raise ValueError("Cloudflare's source SHA does not match the checked-out commit.")
     branch = os.environ.get("WORKERS_CI_BRANCH")
+    if injected:
+        _verify_cloudflare_source(commit, injected, branch)
     if not branch and commit is not None:
         branch = subprocess.check_output(
             ["git", "branch", "--show-current"], cwd=ROOT, text=True,

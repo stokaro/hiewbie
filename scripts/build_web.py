@@ -92,6 +92,7 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--output", default=ROOT / "dist/hiewbie-web.zip", type=pathlib.Path)
     options = parser.parse_args()
+    identity = source_identity()
     wasm = build_wasm()
     options.output.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.NamedTemporaryFile(dir=options.output.parent, delete=False) as output:
@@ -99,7 +100,7 @@ def main() -> None:
     try:
         assets = {name: (ROOT / "web" / name).read_bytes() for name in ASSETS}
         assets["hiewbie_web.wasm"] = wasm.read_bytes()
-        assets["build-info.json"] = (json.dumps(source_identity(), indent=2, sort_keys=True) + "\n").encode()
+        assets["build-info.json"] = (json.dumps(identity, indent=2, sort_keys=True) + "\n").encode()
         assets["LICENSE"] = (ROOT / "LICENSE").read_bytes()
         assets["README.md"] = (ROOT / "web" / "README.md").read_bytes()
         assets["THIRD_PARTY_NOTICES.md"] = (ROOT / "THIRD_PARTY_NOTICES.md").read_bytes()

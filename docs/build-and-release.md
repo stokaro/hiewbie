@@ -561,7 +561,14 @@ SHA-256 digests of the archive and WebAssembly module. The shared
 `scripts/web_build_info.py` supplies the exact source commit, source branch,
 development channel, and pinned Rust version for both packages. Cloudflare's
 injected commit SHA and the archive's source commit must agree with the checkout
-before the hosted build can publish.
+before the hosted build can publish. Manual Workers Builds have also supplied the
+branch name in `WORKERS_CI_COMMIT_SHA`; this is accepted only when it exactly
+matches `WORKERS_CI_BRANCH` and a validated explicit `refs/remotes/origin/<branch>`
+or `refs/heads/<branch>` resolves to the checkout commit. At least one reference
+must exist, and both must agree if both exist. Full commit SHAs still require
+exact equality; missing, invalid, or conflicting references fail the build.
+Identity validation runs before Cargo compilation and is checked again when the
+archive is staged. Published metadata always records the full checkout SHA.
 
 ```sh
 npm ci
