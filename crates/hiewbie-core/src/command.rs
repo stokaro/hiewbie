@@ -613,6 +613,12 @@ impl<S: ByteSource> Editor<S> {
         }
     }
 
+    /// Explicit instruction byte order. An absent value uses format metadata.
+    #[must_use]
+    pub const fn endian_override(&self) -> Option<Endian> {
+        self.analysis.interpretation.endian
+    }
+
     /// Call `refresh_analysis` first when asking for inferred metadata directly.
     #[must_use]
     pub fn decode_context(&self) -> DecodeContext {

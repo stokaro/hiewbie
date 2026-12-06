@@ -10,7 +10,12 @@ description = "Browser worker adapter for the hiewbie editor"
 [lib]
 crate-type = ["cdylib", "rlib"]
 
-[dependencies]
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+hiewbie-core.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+
+[dev-dependencies]
 hiewbie-core.workspace = true
 serde.workspace = true
 serde_json.workspace = true

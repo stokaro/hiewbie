@@ -758,8 +758,17 @@ underlying dialog caret hidden. The core keeps document and command state
 independent of the displayed frame.
 
 The browser editor hosts the same `Editor<Document>` behavior in a dedicated
-Web Worker. The browser keeps the user-selected `File` and supplies bounded
-synchronous reads to the portable core through the worker. There is one WASM
+Web Worker per retained local file. The main thread keeps at most 16 selected
+`File` objects and their isolated worker identities. Each worker owns its file's
+document, cursor, viewport, search, analysis, and transaction state. Session
+switching changes only the rendered worker; a late frame or request response is
+associated with its originating session and cannot update the active one.
+Dirty switch, reload, and close transitions require an explicit keep, discard,
+or download-first decision. The download-first continuation is claimed only by
+activation of the prepared link. Reload reopens the retained `File`; a page
+refresh deliberately discards the in-memory session set.
+
+Each worker supplies bounded synchronous reads to the portable core. There is one WASM
 host import for range reads. It receives an exact `u64` offset as BigInt and a
 bounded destination buffer. The JS adapter validates the requested file and
 linear-memory spans before reading a page. It retains up to eight 64 KiB pages.
@@ -772,14 +781,23 @@ the same editor dispatcher. The adapter accepts fixed-length editor
 operations and routes file pickers and downloads through their separate
 browser controls.
 
-Prompts and file selection run on the main thread. Goto, decoding, branch
+Prompts and file selection run on the main thread. A panel stack snapshots the
+covered control, value, selection, options, and focus. Escape removes one layer;
+an asynchronous response closes only the form that originated it. Paste handlers
+accept bounded data for the active field and reject controls, oversized input,
+or invalid syntax without dispatching editor commands.
+
+Goto, decoding, branch
 return, search, overwrite, undo, and redo run against the worker's shared
 document. The main thread reuses viewport rows and updates the text and style
 of changed cells from each worker frame. Resizing adjusts the row and cell
 counts in place. Search yields between bounded steps for cancellation. Export
 uses a sorted snapshot of pending differences from one worker transaction and
 combines those bytes with untouched Blob slices. The browser prepares a separate
-copy for download and keeps the original File and pending edit available. Devices
+copy for download and keeps the original File and pending edit available.
+Executable inspection frames carry the document generation, selected universal
+member, and decoder overrides in a token. Record and target navigation rechecks
+that token before changing cursor or history. Devices
 and Windows DLL extensions require separate native integrations. [Browser workflow](../web/README.md)
 
 The [Wasm plugin experiment](adr/0008-wasm-plugin-runtime.md) keeps guest

@@ -458,7 +458,7 @@ try {
         Expect-Screen 'FUO' 'EDITMODE'
     } ([byte[]](0x90,0x91,0x92,0x92,0x93,0x94,0x96,0x97,0x6A,0x2A,0xC3,0x90)) -HexOptions '--arch x86-64 --raw'
 
-    Exercise 'decode-noop-move.bin' $decodeTransferBytes {
+    Exercise 'noop-move.bin' $decodeTransferBytes {
         Send-Key F4; Send-Key F3
         Send-Key F5; Send-Key D4 52; Send-Key Enter 13; Send-Key Multiply 42
         Send-Key F5; Send-Key D2 50; Send-Key Enter 13; Send-Key Multiply 42
