@@ -1,0 +1,219 @@
+{
+    "schema_version":  2,
+    "commit":  "5f29d26070c0ee9b865d30569bf04cb1290ca6ef",
+    "target":  "x86_64-pc-windows-msvc",
+    "scenario_profile":  "Windows1809Minimum",
+    "result":  "passed",
+    "started_utc":  "2026-12-06T19:43:16.3447257Z",
+    "duration_ms":  20808,
+    "candidate":  {
+                      "sha256":  "74251b99c003394f4d6e4779622b242b33347642dbeb79fbb60cae1fd509093d",
+                      "size":  9882624,
+                      "machine":  "x86_64",
+                      "pe_subsystem_version":  "6.0",
+                      "linked_runtime_requirements":  [
+                                                          "KERNEL32.dll",
+                                                          "USER32.dll",
+                                                          "VCRUNTIME140.dll",
+                                                          "advapi32.dll",
+                                                          "api-ms-win-core-synch-l1-2-0.dll",
+                                                          "api-ms-win-crt-heap-l1-1-0.dll",
+                                                          "api-ms-win-crt-locale-l1-1-0.dll",
+                                                          "api-ms-win-crt-math-l1-1-0.dll",
+                                                          "api-ms-win-crt-runtime-l1-1-0.dll",
+                                                          "api-ms-win-crt-stdio-l1-1-0.dll",
+                                                          "api-ms-win-crt-string-l1-1-0.dll",
+                                                          "bcryptprimitives.dll",
+                                                          "kernel32.dll",
+                                                          "ntdll.dll",
+                                                          "user32.dll"
+                                                      ]
+                  },
+    "os":  {
+               "version":  "10.0.17763.0",
+               "build":  17763
+           },
+    "cpu":  {
+                "expected":  "x86_64",
+                "process_machine":  "0x0000",
+                "native_machine":  "0x8664",
+                "native_process":  true
+            },
+    "terminal":  {
+                     "backend":  "RawConPTY",
+                     "transport":  "ConPTY",
+                     "windows_terminal_host":  false,
+                     "input_transport":  "Win32 console records and optional ConPTY VT fixtures",
+                     "columns":  80,
+                     "rows":  25,
+                     "resize_requests":  3
+                 },
+    "scenario_count":  33,
+    "scenarios":  [
+                      {
+                          "name":  "default-text.bin",
+                          "status":  "passed",
+                          "duration_ms":  151
+                      },
+                      {
+                          "name":  "workflow.bin",
+                          "status":  "passed",
+                          "duration_ms":  532
+                      },
+                      {
+                          "name":  "files-history-unicode-path",
+                          "status":  "passed",
+                          "duration_ms":  289
+                      },
+                      {
+                          "name":  "settings-on.bin",
+                          "status":  "passed",
+                          "duration_ms":  170
+                      },
+                      {
+                          "name":  "settings-off.bin",
+                          "status":  "passed",
+                          "duration_ms":  161
+                      },
+                      {
+                          "name":  "block-edit.bin",
+                          "status":  "passed",
+                          "duration_ms":  381
+                      },
+                      {
+                          "name":  "decode-copy.bin",
+                          "status":  "passed",
+                          "duration_ms":  531
+                      },
+                      {
+                          "name":  "noop-move.bin",
+                          "status":  "passed",
+                          "duration_ms":  248
+                      },
+                      {
+                          "name":  "native-mouse.bin",
+                          "status":  "passed",
+                          "duration_ms":  548
+                      },
+                      {
+                          "name":  "search-help.bin",
+                          "status":  "passed",
+                          "duration_ms":  348
+                      },
+                      {
+                          "name":  "find-recall.bin",
+                          "status":  "passed",
+                          "duration_ms":  593
+                      },
+                      {
+                          "name":  "asm-x86.bin",
+                          "status":  "passed",
+                          "duration_ms":  1052
+                      },
+                      {
+                          "name":  "asm-mem.bin",
+                          "status":  "passed",
+                          "duration_ms":  348
+                      },
+                      {
+                          "name":  "asm-rip.bin",
+                          "status":  "passed",
+                          "duration_ms":  440
+                      },
+                      {
+                          "name":  "asm-nop.bin",
+                          "status":  "passed",
+                          "duration_ms":  912
+                      },
+                      {
+                          "name":  "asm-arm.bin",
+                          "status":  "passed",
+                          "duration_ms":  534
+                      },
+                      {
+                          "name":  "asm-drop.bin",
+                          "status":  "passed",
+                          "duration_ms":  534
+                      },
+                      {
+                          "name":  "asm-ro.bin",
+                          "status":  "passed",
+                          "duration_ms":  198
+                      },
+                      {
+                          "name":  "asm-search.bin",
+                          "status":  "passed",
+                          "duration_ms":  4139
+                      },
+                      {
+                          "name":  "asm-near.bin",
+                          "status":  "passed",
+                          "duration_ms":  2458
+                      },
+                      {
+                          "name":  "opcode.bin",
+                          "status":  "passed",
+                          "duration_ms":  443
+                      },
+                      {
+                          "name":  "catalog.bin",
+                          "status":  "passed",
+                          "duration_ms":  486
+                      },
+                      {
+                          "name":  "display-base.bin",
+                          "status":  "passed",
+                          "duration_ms":  343
+                      },
+                      {
+                          "name":  "hex-high.bin",
+                          "status":  "passed",
+                          "duration_ms":  250
+                      },
+                      {
+                          "name":  "code-low.bin",
+                          "status":  "passed",
+                          "duration_ms":  250
+                      },
+                      {
+                          "name":  "code-tab.bin",
+                          "status":  "passed",
+                          "duration_ms":  296
+                      },
+                      {
+                          "name":  "decoder-base.bin",
+                          "status":  "passed",
+                          "duration_ms":  491
+                      },
+                      {
+                          "name":  "code-page.txt",
+                          "status":  "passed",
+                          "duration_ms":  821
+                      },
+                      {
+                          "name":  "filter.bin",
+                          "status":  "passed",
+                          "duration_ms":  449
+                      },
+                      {
+                          "name":  "manifest.bin",
+                          "status":  "passed",
+                          "duration_ms":  497
+                      },
+                      {
+                          "name":  "integer-bits.bin",
+                          "status":  "passed",
+                          "duration_ms":  434
+                      },
+                      {
+                          "name":  "integer.bin",
+                          "status":  "passed",
+                          "duration_ms":  629
+                      },
+                      {
+                          "name":  "screen.bin",
+                          "status":  "passed",
+                          "duration_ms":  566
+                      }
+                  ]
+}

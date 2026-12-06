@@ -555,7 +555,7 @@ function Check-WindowsTerminalHostInput {
         [PromptConsole]::Clipboard('wt-host-paste')
         Send-HostKey V $control
         Expect-Screen 'wt-host-paste'
-        [PromptConsole]::Clipboard([string][char]13 + [char]27 + '[21~')
+        [PromptConsole]::Clipboard([string][char]27 + '[21~')
         Send-HostKey V $control
         Expect-Screen 'Paste contains control characters'
         Expect-Screen 'wt-host-paste' 'Target not found'
