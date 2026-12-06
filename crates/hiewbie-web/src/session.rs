@@ -2,15 +2,25 @@ use std::sync::Arc;
 
 use hiewbie_core::codepage::{LegacyCodePage, encode_cp437, pc_glyph};
 use hiewbie_core::extensions::Catalog;
-use hiewbie_core::formats::{Endian, FileRange, HeaderFieldValue};
+use hiewbie_core::formats::compressed::{DecodeSection, DecodedSection, LogicalOffset};
+use hiewbie_core::formats::{
+    DecodeLinearRange, DecodedLinearRange, Endian, FileRange, HeaderFieldValue, LinearRangeBacking,
+    LinearRangeOrigin, StructureKind,
+};
+use hiewbie_core::instructions::AddressOperand;
 use hiewbie_core::screen::encode_body;
+use hiewbie_core::strings::{
+    StringEncoding, StringPolicy, StringProgress, StringRequest, StringScope,
+};
 use hiewbie_core::{
-    AssemblyPadding, AssemblyPatch, AssemblySpan, BRANCH_LABELS, BookmarkCommand, BookmarkMark,
-    BookmarkViewport, ByteSource, Command, CommandScript, CursorOffsetTarget, Document,
-    DocumentRevision, Editor, Effect, FileOffset, HexSearchPattern, InstructionSearchPart,
-    InstructionSearchStep, IntegerTarget, IntegerWidth, MAX_READ_BYTES, ReferenceDomain,
-    ReferenceList, ReferenceListProgress, ReferenceScope, ScriptPlayback, ScriptStep, SearchCase,
-    SearchDirection, SearchProgress, SearchRepeat, SearchRequest, ViewMode, resolve_command,
+    AssemblyPadding, AssemblyPatch, AssemblySpan, BRANCH_LABELS, BlockPlacement, BlockTransfer,
+    BookmarkCommand, BookmarkMark, BookmarkViewport, ByteSource, Command, CommandScript,
+    CursorOffsetTarget, Document, DocumentRevision, Editor, Effect, FileOffset, HexSearchPattern,
+    InstructionSearchPart, InstructionSearchStep, IntegerTarget, IntegerWidth, MAX_READ_BYTES,
+    PatchEncoder, PatchPlan, PatchProgress, PatchStage, PeChecksumProgress, PeChecksumProposal,
+    PeChecksumRun, ReferenceDomain, ReferenceList, ReferenceListProgress, ReferenceScope,
+    ScriptPlayback, ScriptStep, SearchCase, SearchDirection, SearchProgress, SearchRepeat,
+    SearchRequest, ViewMode, resolve_command,
 };
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
@@ -92,6 +102,84 @@ pub(crate) enum Request {
         input: String,
     },
     IntegerCancel,
+    BlockTransferOpen {
+        ticket: u32,
+        transfer: String,
+        placement: String,
+    },
+    BlockTransferStep {
+        ticket: u32,
+    },
+    BlockTransferApply {
+        ticket: u32,
+    },
+    BlockTransferCancel,
+    PatchOpen {
+        ticket: u32,
+    },
+    PatchReopen {
+        ticket: u32,
+    },
+    PatchSelect {
+        ticket: u32,
+        index: usize,
+    },
+    PatchNavigate {
+        ticket: u32,
+        index: usize,
+    },
+    PatchHide,
+    ChecksumOpen {
+        ticket: u32,
+    },
+    ChecksumStep {
+        ticket: u32,
+    },
+    ChecksumApply {
+        ticket: u32,
+    },
+    ChecksumCancel,
+    StringsOpen {
+        ticket: u32,
+        encoding: String,
+        minimum: u64,
+        scope: String,
+        policy: String,
+        filter: String,
+    },
+    StringsStep {
+        ticket: u32,
+    },
+    StringsPage {
+        ticket: u32,
+        backward: bool,
+    },
+    StringsNavigate {
+        ticket: u32,
+        index: usize,
+        references: bool,
+    },
+    StringsCancel,
+    LogicalOpen {
+        ticket: u32,
+        index: usize,
+        role: String,
+        token: String,
+    },
+    LogicalStep {
+        ticket: u32,
+    },
+    LogicalPage {
+        ticket: u32,
+        page: usize,
+    },
+    LogicalNavigate {
+        ticket: u32,
+        target: String,
+        #[serde(default)]
+        part: Option<usize>,
+    },
+    LogicalCancel,
     Search {
         input: String,
         hex: bool,
@@ -111,6 +199,12 @@ pub(crate) enum Request {
     SearchRepeat,
     SearchReverse,
     SearchStep,
+    ReferenceOpen {
+        scope: String,
+        bytewise: bool,
+        #[serde(default)]
+        raw_pointers: bool,
+    },
     ReferenceStep,
     SearchCancel,
     MacroStep,
@@ -135,10 +229,17 @@ pub(crate) enum Request {
         #[serde(default)]
         record_page: Option<usize>,
     },
+    InspectResources {
+        visible: bool,
+        #[serde(default)]
+        page: Option<usize>,
+    },
     InspectNavigate {
         index: usize,
         target: bool,
         token: String,
+        #[serde(default)]
+        resource: bool,
     },
     OffsetTable {
         visible: bool,
@@ -234,6 +335,25 @@ struct ReferencePage {
     metadata_bytes_read: Option<usize>,
     has_previous: bool,
     rows: Vec<ReferenceRow>,
+}
+
+#[derive(Debug, Serialize)]
+struct ReferenceQueryFrame {
+    image_scope: &'static str,
+    bytewise: bool,
+    selection_ready: bool,
+    raw_pointers_available: bool,
+}
+
+#[derive(Debug, Serialize)]
+struct BranchActionFrame {
+    number: usize,
+    label: char,
+    source: String,
+    instruction: String,
+    target: Option<String>,
+    slot: Option<String>,
+    problem: Option<&'static str>,
 }
 
 impl ReferencePage {
@@ -355,6 +475,233 @@ struct IntegerReview {
 }
 
 #[derive(Clone, Debug, Default, Serialize)]
+struct BlockTransferFrame {
+    ticket: u32,
+    state: &'static str,
+    transfer: &'static str,
+    placement: &'static str,
+    checked: String,
+    total: String,
+    no_op: bool,
+    applied: bool,
+    error: Option<String>,
+}
+
+struct BlockTransferReview {
+    view: BlockTransferFrame,
+}
+
+const PATCH_PAGE_RANGES: usize = 64;
+
+#[derive(Clone, Debug, Serialize)]
+struct PatchRangeFrame {
+    index: usize,
+    original_offset: String,
+    original_length: String,
+    current_offset: String,
+    current_length: String,
+}
+
+#[derive(Clone, Debug, Default, Serialize)]
+struct PatchReviewFrame {
+    ticket: u32,
+    visible: bool,
+    state: &'static str,
+    page: usize,
+    pages: usize,
+    total: usize,
+    selected: usize,
+    source_length: String,
+    target_length: String,
+    length_delta: String,
+    rows: Vec<PatchRangeFrame>,
+    original_preview: String,
+    current_preview: String,
+    signature_impact: Option<String>,
+    exporting: bool,
+    export_progress: String,
+    error: Option<String>,
+}
+
+struct PatchReview {
+    ticket: u32,
+    plan: PatchPlan,
+    visible: bool,
+    selected: usize,
+    signature_impact: Option<String>,
+    error: Option<String>,
+}
+
+struct PatchExport {
+    ticket: u32,
+    encoder: PatchEncoder,
+    progress: String,
+}
+
+pub(crate) enum CopyChunk {
+    Source(FileRange),
+    Bytes(Vec<u8>),
+    Complete,
+}
+
+struct CopyExport {
+    plan: PatchPlan,
+    range: usize,
+    source_at: u64,
+    target_at: u64,
+    replacement_at: u64,
+}
+
+#[derive(Clone, Debug, Default, Serialize)]
+struct ChecksumFrame {
+    ticket: u32,
+    state: &'static str,
+    scanned: String,
+    total: String,
+    format: Option<String>,
+    offset: Option<String>,
+    stored: Option<String>,
+    proposed: Option<String>,
+    stored_bytes: Option<String>,
+    proposed_bytes: Option<String>,
+    has_certificate: bool,
+    read_only: bool,
+    error: Option<String>,
+    applied: bool,
+}
+
+struct ChecksumReview {
+    view: ChecksumFrame,
+    run: Option<PeChecksumRun>,
+    proposal: Option<PeChecksumProposal>,
+}
+
+#[derive(Clone, Debug, Serialize)]
+struct StringRowFrame {
+    index: usize,
+    offset: String,
+    length: String,
+    characters: String,
+    preview: String,
+}
+
+#[derive(Clone, Debug, Serialize)]
+struct StringsFrame {
+    ticket: u32,
+    state: &'static str,
+    encoding: String,
+    scope: &'static str,
+    policy: &'static str,
+    minimum: String,
+    filter: String,
+    range_start: String,
+    range_length: String,
+    scanned: String,
+    page: String,
+    selected: usize,
+    has_previous: bool,
+    has_next: bool,
+    rows: Vec<StringRowFrame>,
+    error: Option<String>,
+}
+
+struct StringsReview {
+    ticket: u32,
+    request: StringRequest,
+    visible: bool,
+    selected: usize,
+}
+
+struct StringsReturn {
+    cursor: FileOffset,
+    mode: ViewMode,
+    top: u64,
+    horizontal: usize,
+    navigation_order: u64,
+    reference_order: u64,
+}
+
+const LOGICAL_PAGE_BYTES: usize = 256;
+
+enum LogicalJob {
+    Section(DecodeSection),
+    Range(DecodeLinearRange),
+}
+
+enum LogicalReady {
+    Section(DecodedSection),
+    Range(DecodedLinearRange),
+}
+
+enum LogicalState {
+    Decoding(LogicalJob),
+    Ready(LogicalReady),
+    Failed(String),
+}
+
+struct LogicalReview {
+    ticket: u32,
+    record: usize,
+    role: String,
+    focus: Option<LogicalOffset>,
+    page: usize,
+    state: LogicalState,
+}
+
+#[derive(Debug, Serialize)]
+struct LogicalSpanFrame {
+    offset: String,
+    length: String,
+}
+
+impl From<FileRange> for LogicalSpanFrame {
+    fn from(value: FileRange) -> Self {
+        Self {
+            offset: format!("{:016X}", value.offset.get()),
+            length: format!("{:X}", value.len),
+        }
+    }
+}
+
+#[derive(Debug, Serialize)]
+struct LogicalPartFrame {
+    index: usize,
+    logical_offset: String,
+    length: String,
+    origin: String,
+    record: LogicalSpanFrame,
+    backing: &'static str,
+    raw: Option<LogicalSpanFrame>,
+}
+
+#[derive(Debug, Serialize)]
+struct LogicalRowFrame {
+    offset: String,
+    bytes: String,
+    text: String,
+}
+
+#[derive(Debug, Serialize)]
+struct LogicalFrame {
+    ticket: u32,
+    record: usize,
+    state: &'static str,
+    title: String,
+    role: String,
+    page: usize,
+    pages: usize,
+    length: String,
+    logical_start: String,
+    progress: String,
+    section_record: Option<LogicalSpanFrame>,
+    compression_record: Option<LogicalSpanFrame>,
+    payload: Option<LogicalSpanFrame>,
+    parts: Vec<LogicalPartFrame>,
+    rows: Vec<LogicalRowFrame>,
+    error: Option<String>,
+}
+
+#[derive(Clone, Debug, Default, Serialize)]
 struct CalculatorFrame {
     ticket: u32,
     input: String,
@@ -398,6 +745,31 @@ struct AnalysisRecordFrame {
     target_offset: Option<String>,
     target_length: Option<String>,
     status: String,
+    logical_default: bool,
+    logical_source: bool,
+    logical_target: bool,
+}
+
+#[derive(Debug, Serialize)]
+struct ResourceStringFrame {
+    index: usize,
+    id: u16,
+    language: u16,
+    value: String,
+    record_offset: String,
+    record_length: String,
+    target_offset: Option<String>,
+    target_length: Option<String>,
+    status: String,
+}
+
+#[derive(Debug, Serialize)]
+struct ResourceStringsFrame {
+    visible: bool,
+    page: usize,
+    pages: usize,
+    total: usize,
+    rows: Vec<ResourceStringFrame>,
 }
 
 #[derive(Debug, Serialize)]
@@ -430,6 +802,7 @@ struct AnalysisFrame {
     problem: Option<String>,
     fields: Vec<AnalysisFieldFrame>,
     records: Vec<AnalysisRecordFrame>,
+    resource_strings: ResourceStringsFrame,
     record_page: usize,
     record_pages: usize,
     record_total: usize,
@@ -466,6 +839,39 @@ fn hex_bytes(bytes: &[u8]) -> String {
     text
 }
 
+fn logical_rows<'a>(
+    start: usize,
+    end: usize,
+    mut read: impl FnMut(usize, usize) -> Option<&'a [u8]>,
+) -> Vec<LogicalRowFrame> {
+    let mut rows = Vec::new();
+    for at in (start..end).step_by(16) {
+        let len = (end - at).min(16);
+        let Some(bytes) = read(at, len) else {
+            break;
+        };
+        rows.push(LogicalRowFrame {
+            offset: format!("+{at:08X}"),
+            bytes: bytes
+                .iter()
+                .map(|byte| format!("{byte:02X}"))
+                .collect::<Vec<_>>()
+                .join(" "),
+            text: bytes
+                .iter()
+                .map(|byte| {
+                    if byte.is_ascii_graphic() || *byte == b' ' {
+                        char::from(*byte)
+                    } else {
+                        '.'
+                    }
+                })
+                .collect(),
+        });
+    }
+    rows
+}
+
 fn encoded_search_request(
     bytes: Vec<u8>,
     insensitive: bool,
@@ -497,17 +903,25 @@ pub(crate) struct Frame {
     display_base: String,
     editing: bool,
     dirty: bool,
+    insert_mode: bool,
     generation: String,
     ascii_input: bool,
     low_nibble: bool,
     searching: bool,
     replaying: bool,
+    reference_query: ReferenceQueryFrame,
     reference_page: Option<ReferencePage>,
+    branches: Vec<BranchActionFrame>,
     #[serde(skip_serializing_if = "Option::is_none")]
     assembly_seed: Option<AssemblySeed>,
     assembly_review: Option<AssemblyReviewFrame>,
     #[serde(skip_serializing_if = "Option::is_none")]
     integer_review: Option<IntegerFrame>,
+    block_transfer: Option<BlockTransferFrame>,
+    patch_review: Option<PatchReviewFrame>,
+    checksum_review: Option<ChecksumFrame>,
+    strings: Option<StringsFrame>,
+    logical: Option<LogicalFrame>,
     calculator: Option<CalculatorFrame>,
     text: TextFrame,
     analysis: Option<AnalysisFrame>,
@@ -517,6 +931,8 @@ pub(crate) struct Frame {
     request_failed: bool,
     extensions: Vec<String>,
     block_marked: bool,
+    block_offset: Option<String>,
+    block_length: Option<String>,
     columns: usize,
     lines: Vec<Vec<Cell>>,
 }
@@ -550,11 +966,22 @@ pub(crate) struct Session<S: ByteSource> {
     assembly_seed: Option<AssemblySeed>,
     assembly_review: Option<AssemblyReview>,
     integer_review: Option<IntegerReview>,
+    block_transfer_review: Option<BlockTransferReview>,
+    patch_review: Option<PatchReview>,
+    patch_export: Option<PatchExport>,
+    copy_export: Option<CopyExport>,
+    checksum_review: Option<ChecksumReview>,
+    strings_review: Option<StringsReview>,
+    strings_return: Option<StringsReturn>,
+    logical_review: Option<LogicalReview>,
     calculator: Option<CalculatorFrame>,
     analysis_visible: bool,
     analysis_record_page: usize,
     analysis_selected: usize,
     analysis_return: Option<(FileOffset, ViewMode)>,
+    analysis_resource_visible: bool,
+    analysis_resource_page: usize,
+    analysis_resource_return: bool,
     offsets_visible: bool,
 }
 
@@ -579,11 +1006,22 @@ impl<S: ByteSource> Session<S> {
             assembly_seed: None,
             assembly_review: None,
             integer_review: None,
+            block_transfer_review: None,
+            patch_review: None,
+            patch_export: None,
+            copy_export: None,
+            checksum_review: None,
+            strings_review: None,
+            strings_return: None,
+            logical_review: None,
             calculator: None,
             analysis_visible: false,
             analysis_record_page: 0,
             analysis_selected: 0,
             analysis_return: None,
+            analysis_resource_visible: false,
+            analysis_resource_page: 0,
+            analysis_resource_return: false,
             offsets_visible: false,
         }
     }
@@ -597,6 +1035,30 @@ impl<S: ByteSource> Session<S> {
         self.editor.document().is_dirty()
     }
 
+    /// Legacy fixed-length overwrite snapshot retained for focused tests.
+    /// Browser downloads use the structural copy stream below.
+    pub(crate) fn export(&mut self) -> Result<Vec<u8>, hiewbie_core::Error> {
+        if self.replay.is_some() {
+            return Err(hiewbie_core::Error::Analysis(
+                "Finish or cancel the macro first".into(),
+            ));
+        }
+        self.editor.dispatch(Command::Save)?;
+        if self.editor.document().has_structural_edits() {
+            return Err(hiewbie_core::Error::Analysis(
+                "Use the structural patched-copy stream".into(),
+            ));
+        }
+        let patches = self.editor.document().patches();
+        let mut bytes = Vec::new();
+        for patch in patches {
+            bytes.extend_from_slice(&patch.offset.get().to_le_bytes());
+            bytes.extend_from_slice(&(patch.bytes.len() as u32).to_le_bytes());
+            bytes.extend_from_slice(&patch.bytes);
+        }
+        Ok(bytes)
+    }
+
     pub(crate) fn request_screen(&mut self) -> bool {
         self.replay.is_none()
             && matches!(
@@ -605,23 +1067,181 @@ impl<S: ByteSource> Session<S> {
             )
     }
 
-    /// A packed list of the shared document's sorted overwrite ranges.
-    pub(crate) fn export(&mut self) -> Result<Vec<u8>, hiewbie_core::Error> {
+    /// Start a bounded logical-copy stream. Unchanged bytes remain source Blob
+    /// slices in the browser; only replacement chunks cross WebAssembly memory.
+    pub(crate) fn start_copy_export(&mut self) -> Result<u64, hiewbie_core::Error> {
         if self.replay.is_some() {
             return Err(hiewbie_core::Error::Analysis(
                 "Finish or cancel the macro first".into(),
             ));
         }
-        self.editor.dispatch(Command::Save)?;
-        let patches = self.editor.document().patches();
-        let mut bytes = Vec::new();
-        for patch in patches {
-            bytes.extend_from_slice(&patch.offset.get().to_le_bytes());
-            // The shared overlay's total payload is bounded at 1 MiB.
-            bytes.extend_from_slice(&(patch.bytes.len() as u32).to_le_bytes());
-            bytes.extend_from_slice(&patch.bytes);
+        if !self.editor.is_editing() || !self.editor.document().is_dirty() {
+            return Err(hiewbie_core::Error::Analysis(
+                "Stage an edit before preparing a patched copy".into(),
+            ));
         }
-        Ok(bytes)
+        let plan = PatchPlan::new(self.editor.document())?;
+        let target_len = plan.target_len();
+        self.copy_export = Some(CopyExport {
+            plan,
+            range: 0,
+            source_at: 0,
+            target_at: 0,
+            replacement_at: 0,
+        });
+        Ok(target_len)
+    }
+
+    pub(crate) fn step_copy_export(&mut self) -> Result<CopyChunk, hiewbie_core::Error> {
+        loop {
+            let export = self.copy_export.as_mut().ok_or_else(|| {
+                hiewbie_core::Error::Analysis("No patched-copy export is active".into())
+            })?;
+            export.plan.validate(self.editor.document())?;
+            if let Some(range) = export.plan.ranges().get(export.range).copied() {
+                if export.source_at < range.original.offset.get() {
+                    let length = range.original.offset.get() - export.source_at;
+                    if export.target_at.checked_add(length) != Some(range.current.offset.get()) {
+                        return Err(hiewbie_core::Error::Analysis(
+                            "Patched-copy plan has inconsistent source and target gaps".into(),
+                        ));
+                    }
+                    let part = FileRange {
+                        offset: FileOffset::new(export.source_at),
+                        len: length,
+                    };
+                    export.source_at += length;
+                    export.target_at += length;
+                    return Ok(CopyChunk::Source(part));
+                }
+                if export.replacement_at < range.current.len {
+                    if export.target_at != range.current.offset.get() + export.replacement_at {
+                        return Err(hiewbie_core::Error::Analysis(
+                            "Patched-copy replacement is out of target order".into(),
+                        ));
+                    }
+                    let length = (range.current.len - export.replacement_at)
+                        .min(MAX_READ_BYTES as u64) as usize;
+                    let mut bytes = vec![0; length];
+                    let offset =
+                        FileOffset::new(range.current.offset.get() + export.replacement_at);
+                    let read = self.editor.document_mut().read_at(offset, &mut bytes)?;
+                    if read != length {
+                        return Err(std::io::Error::new(
+                            std::io::ErrorKind::UnexpectedEof,
+                            "patched-copy bytes ended before the reviewed length",
+                        )
+                        .into());
+                    }
+                    export.replacement_at += length as u64;
+                    export.target_at += length as u64;
+                    return Ok(CopyChunk::Bytes(bytes));
+                }
+                export.source_at = range
+                    .original
+                    .offset
+                    .get()
+                    .checked_add(range.original.len)
+                    .ok_or_else(|| {
+                        hiewbie_core::Error::Analysis("Patched-copy source range overflowed".into())
+                    })?;
+                export.range += 1;
+                export.replacement_at = 0;
+                continue;
+            }
+            if export.source_at < export.plan.source_len() {
+                let length = export.plan.source_len() - export.source_at;
+                let part = FileRange {
+                    offset: FileOffset::new(export.source_at),
+                    len: length,
+                };
+                export.source_at += length;
+                export.target_at = export.target_at.checked_add(length).ok_or_else(|| {
+                    hiewbie_core::Error::Analysis("Patched-copy target length overflowed".into())
+                })?;
+                return Ok(CopyChunk::Source(part));
+            }
+            if export.target_at != export.plan.target_len() {
+                return Err(hiewbie_core::Error::Analysis(
+                    "Patched-copy output length differs from the reviewed document".into(),
+                ));
+            }
+            self.copy_export = None;
+            return Ok(CopyChunk::Complete);
+        }
+    }
+
+    pub(crate) fn cancel_copy_export(&mut self) {
+        self.copy_export = None;
+    }
+
+    pub(crate) fn start_patch_export(&mut self, ticket: u32) -> Result<(), hiewbie_core::Error> {
+        let review = self.patch_review.as_ref().ok_or_else(|| {
+            hiewbie_core::Error::Analysis("Open Pending patches before exporting".into())
+        })?;
+        if review.ticket != ticket {
+            return Err(hiewbie_core::Error::Analysis(
+                "Patch review ticket is stale".into(),
+            ));
+        }
+        review.plan.validate(self.editor.document())?;
+        if review.plan.ranges().is_empty() {
+            return Err(hiewbie_core::Error::Analysis(
+                "The document has no pending patch ranges".into(),
+            ));
+        }
+        self.patch_export = Some(PatchExport {
+            ticket,
+            encoder: PatchEncoder::new(review.plan.clone()),
+            progress: "Starting".into(),
+        });
+        self.status = "Preparing portable patch · Esc cancels".into();
+        Ok(())
+    }
+
+    pub(crate) fn step_patch_export(&mut self) -> Result<(bool, Vec<u8>), hiewbie_core::Error> {
+        let mut export = self.patch_export.take().ok_or_else(|| {
+            hiewbie_core::Error::Analysis("No portable patch export is active".into())
+        })?;
+        let mut bytes = Vec::new();
+        let progress = export
+            .encoder
+            .step(self.editor.document_mut(), &mut bytes)?;
+        let complete = progress == PatchProgress::Complete;
+        export.progress = match progress {
+            PatchProgress::Progress {
+                stage,
+                completed,
+                total,
+            } => format!(
+                "{} · {completed:X} / {total:X}",
+                match stage {
+                    PatchStage::SourceHash => "Source hash",
+                    PatchStage::Preconditions => "Range precondition",
+                    PatchStage::Replacement => "Replacement bytes",
+                    PatchStage::TargetHash => "Target hash",
+                }
+            ),
+            PatchProgress::Complete => "Complete".into(),
+        };
+        self.status = if complete {
+            "Portable patch ready for download".into()
+        } else {
+            format!(
+                "Preparing portable patch · {} · Esc cancels",
+                export.progress
+            )
+        };
+        if !complete {
+            self.patch_export = Some(export);
+        }
+        Ok((complete, bytes))
+    }
+
+    pub(crate) fn cancel_patch_export(&mut self) {
+        if self.patch_export.take().is_some() {
+            self.status = "Portable patch export canceled".into();
+        }
     }
 
     pub(crate) fn request(&mut self, request: Request) {
@@ -645,6 +1265,9 @@ impl<S: ByteSource> Session<S> {
             request,
             Request::SearchStep
                 | Request::ReferenceStep
+                | Request::BlockTransferStep { .. }
+                | Request::ChecksumStep { .. }
+                | Request::StringsStep { .. }
                 | Request::MacroStep
                 | Request::Resize { .. }
         ) {
@@ -753,7 +1376,7 @@ impl<S: ByteSource> Session<S> {
                 let command = resolve_command(&id, &arguments)
                     .map_err(|error| hiewbie_core::Error::Analysis(error.to_string()))?;
                 match support(command.id()) {
-                    Support::Editor => {}
+                    Support::Editor | Support::Structural => {}
                     Support::Unsupported(reason) => {
                         return Err(hiewbie_core::Error::Analysis(reason.into()));
                     }
@@ -1035,6 +1658,710 @@ impl<S: ByteSource> Session<S> {
                 return Ok(());
             }
             Request::IntegerCancel => return Ok(()),
+            Request::BlockTransferOpen {
+                ticket,
+                transfer,
+                placement,
+            } => {
+                let transfer = match transfer.as_str() {
+                    "copy" => BlockTransfer::Copy,
+                    "move" => BlockTransfer::Move,
+                    _ => {
+                        return Err(hiewbie_core::Error::Analysis("Choose Copy or Move".into()));
+                    }
+                };
+                let placement = match placement.as_str() {
+                    "insert" => BlockPlacement::Insert,
+                    "overwrite" => BlockPlacement::Overwrite,
+                    _ => {
+                        return Err(hiewbie_core::Error::Analysis(
+                            "Choose Insert or Overwrite placement".into(),
+                        ));
+                    }
+                };
+                self.editor.start_block_transfer(transfer, placement)?;
+                let position = self.editor.block_transfer_position();
+                let no_op = position.is_none();
+                let (checked, total) = position.unwrap_or((0, 0));
+                self.block_transfer_review = Some(BlockTransferReview {
+                    view: BlockTransferFrame {
+                        ticket,
+                        state: if no_op { "ready" } else { "scanning" },
+                        transfer: if transfer == BlockTransfer::Copy {
+                            "copy"
+                        } else {
+                            "move"
+                        },
+                        placement: if placement == BlockPlacement::Insert {
+                            "insert"
+                        } else {
+                            "overwrite"
+                        },
+                        checked: checked.to_string(),
+                        total: total.to_string(),
+                        no_op,
+                        ..BlockTransferFrame::default()
+                    },
+                });
+                self.status = if no_op {
+                    "Block transfer is a no-op; Apply preserves history".into()
+                } else {
+                    format!("Checking block transfer · {checked} / {total} bytes · Esc cancels")
+                };
+                return Ok(());
+            }
+            Request::BlockTransferStep { ticket } => {
+                let review = self
+                    .block_transfer_review
+                    .as_ref()
+                    .filter(|review| review.view.ticket == ticket)
+                    .ok_or(hiewbie_core::Error::Unavailable(
+                        "Start the block transfer again",
+                    ))?;
+                if review.view.state != "scanning" {
+                    return Ok(());
+                }
+                let ready = self.editor.check_block_transfer()?;
+                let (checked, total) = self.editor.block_transfer_position().ok_or(
+                    hiewbie_core::Error::Unavailable("Start the block transfer again"),
+                )?;
+                let review = self
+                    .block_transfer_review
+                    .as_mut()
+                    .expect("review retained");
+                review.view.checked = checked.to_string();
+                review.view.total = total.to_string();
+                if ready {
+                    review.view.state = "ready";
+                    self.status = "Block transfer checked; Apply publishes one edit".into();
+                } else {
+                    self.status = format!(
+                        "Checking block transfer · {checked} / {total} bytes · Esc cancels"
+                    );
+                }
+                return Ok(());
+            }
+            Request::BlockTransferApply { ticket } => {
+                let review = self
+                    .block_transfer_review
+                    .as_mut()
+                    .filter(|review| review.view.ticket == ticket)
+                    .ok_or(hiewbie_core::Error::Unavailable(
+                        "Start the block transfer again",
+                    ))?;
+                if review.view.state != "ready" {
+                    return Err(hiewbie_core::Error::Analysis(
+                        "Wait for block validation to finish".into(),
+                    ));
+                }
+                let changed = if review.view.no_op {
+                    false
+                } else {
+                    self.editor.publish_block_transfer()?
+                };
+                review.view.state = "applied";
+                review.view.applied = true;
+                self.low_nibble = false;
+                self.status = if changed {
+                    "Block transfer staged as one undoable edit".into()
+                } else {
+                    "Block transfer made no change; history preserved".into()
+                };
+                return Ok(());
+            }
+            Request::BlockTransferCancel => {
+                self.editor.cancel_block_transfer();
+                self.block_transfer_review = None;
+                self.status = "Block transfer canceled".into();
+                return Ok(());
+            }
+            Request::PatchOpen { ticket } => {
+                let plan = PatchPlan::new(self.editor.document())?;
+                let signature_impact = plan
+                    .signature_impact(self.editor.document_mut(), None)?
+                    .map(|impact| impact.to_string());
+                self.patch_review = Some(PatchReview {
+                    ticket,
+                    plan,
+                    visible: true,
+                    selected: 0,
+                    signature_impact,
+                    error: None,
+                });
+                self.status = "Pending patch review".into();
+                return Ok(());
+            }
+            Request::PatchReopen { ticket } => {
+                let review = self
+                    .patch_review
+                    .as_mut()
+                    .filter(|review| review.ticket == ticket)
+                    .ok_or(hiewbie_core::Error::Unavailable(
+                        "Open Pending patches again",
+                    ))?;
+                review.plan.validate(self.editor.document())?;
+                review.visible = true;
+                self.status = "Pending patch review".into();
+                return Ok(());
+            }
+            Request::PatchSelect { ticket, index } => {
+                let review = self
+                    .patch_review
+                    .as_mut()
+                    .filter(|review| review.ticket == ticket)
+                    .ok_or(hiewbie_core::Error::Unavailable(
+                        "Open Pending patches again",
+                    ))?;
+                review.plan.validate(self.editor.document())?;
+                if index >= review.plan.ranges().len() {
+                    return Err(hiewbie_core::Error::Analysis(
+                        "No patch range at that index".into(),
+                    ));
+                }
+                review.selected = index;
+                return Ok(());
+            }
+            Request::PatchNavigate { ticket, index } => {
+                let (plan, target) = {
+                    let review = self
+                        .patch_review
+                        .as_ref()
+                        .filter(|review| review.ticket == ticket)
+                        .ok_or(hiewbie_core::Error::Unavailable(
+                            "Open Pending patches again",
+                        ))?;
+                    review.plan.validate(self.editor.document())?;
+                    let range = review.plan.ranges().get(index).copied().ok_or_else(|| {
+                        hiewbie_core::Error::Analysis("No patch range at that index".into())
+                    })?;
+                    let target = if range.current.len != 0 {
+                        range.current.offset
+                    } else if review.plan.target_len() == 0 {
+                        FileOffset::new(0)
+                    } else {
+                        FileOffset::new(
+                            range.current.offset.get().min(review.plan.target_len() - 1),
+                        )
+                    };
+                    (review.plan.clone(), target)
+                };
+                plan.validate(self.editor.document())?;
+                self.capture_viewport();
+                self.editor.dispatch(Command::Goto(target))?;
+                if let Some(review) = &mut self.patch_review {
+                    review.selected = index;
+                    review.visible = false;
+                }
+                self.status = "Ctrl+U returns to Pending patches".into();
+                return Ok(());
+            }
+            Request::PatchHide => {
+                if let Some(review) = &mut self.patch_review {
+                    review.visible = false;
+                }
+                return Ok(());
+            }
+            Request::ChecksumOpen { ticket } => {
+                self.editor.dispatch(Command::PreviewPeChecksum)?;
+                let run = self.editor.begin_pe_checksum()?;
+                let (scanned, total) = run.position();
+                self.checksum_review = Some(ChecksumReview {
+                    view: ChecksumFrame {
+                        ticket,
+                        state: "scanning",
+                        scanned: scanned.to_string(),
+                        total: total.to_string(),
+                        read_only: self.editor.is_read_only(),
+                        ..ChecksumFrame::default()
+                    },
+                    run: Some(run),
+                    proposal: None,
+                });
+                self.status = format!("Calculating PE checksum · 0 / {total} bytes · Esc cancels");
+                return Ok(());
+            }
+            Request::ChecksumStep { ticket } => {
+                let review = self
+                    .checksum_review
+                    .as_mut()
+                    .filter(|review| review.view.ticket == ticket)
+                    .ok_or(hiewbie_core::Error::Unavailable(
+                        "Start the checksum review again",
+                    ))?;
+                let Some(run) = review.run.take() else {
+                    return Ok(());
+                };
+                match self.editor.step_pe_checksum(run) {
+                    Ok(PeChecksumProgress::Pending(next)) => {
+                        let (scanned, total) = next.position();
+                        review.view.scanned = scanned.to_string();
+                        review.view.total = total.to_string();
+                        review.run = Some(next);
+                        self.status = format!(
+                            "Calculating PE checksum · {scanned} / {total} bytes · Esc cancels"
+                        );
+                    }
+                    Ok(PeChecksumProgress::Ready(proposal)) => {
+                        let stored = proposal.stored();
+                        let proposed = proposal.proposed();
+                        review.view.state = "ready";
+                        review.view.scanned = proposal.length().to_string();
+                        review.view.total = proposal.length().to_string();
+                        review.view.format = Some(proposal.format().to_string());
+                        review.view.offset =
+                            Some(format!("{:016X}", proposal.range().offset.get()));
+                        review.view.stored = Some(format!("{stored:08X}"));
+                        review.view.proposed = Some(format!("{proposed:08X}"));
+                        review.view.stored_bytes = Some(hex_bytes(&stored.to_le_bytes()));
+                        review.view.proposed_bytes = Some(hex_bytes(&proposed.to_le_bytes()));
+                        review.view.has_certificate = proposal.has_certificate();
+                        review.proposal = Some(proposal);
+                        self.status = "PE checksum review ready".into();
+                    }
+                    Err(error) => {
+                        review.view.state = "error";
+                        review.view.error = Some(error.to_string());
+                        self.status = "PE checksum review failed".into();
+                    }
+                }
+                return Ok(());
+            }
+            Request::ChecksumApply { ticket } => {
+                let review = self
+                    .checksum_review
+                    .as_mut()
+                    .filter(|review| review.view.ticket == ticket)
+                    .ok_or(hiewbie_core::Error::Unavailable(
+                        "Start the checksum review again",
+                    ))?;
+                let proposal = review
+                    .proposal
+                    .take()
+                    .ok_or(hiewbie_core::Error::Unavailable(
+                        "Wait for the checksum review",
+                    ))?;
+                match self.editor.apply_pe_checksum(&proposal) {
+                    Ok(applied) => {
+                        self.low_nibble = false;
+                        review.view.applied = true;
+                        review.view.error = None;
+                        self.status = if applied {
+                            "PE checksum staged · F9 prepares a download"
+                        } else {
+                            "PE checksum is already current"
+                        }
+                        .into();
+                    }
+                    Err(error) => {
+                        review.view.error = Some(error.to_string());
+                        review.proposal = Some(proposal);
+                    }
+                }
+                return Ok(());
+            }
+            Request::ChecksumCancel => {
+                self.checksum_review = None;
+                self.status = "PE checksum review canceled".into();
+                return Ok(());
+            }
+            Request::StringsOpen {
+                ticket,
+                encoding,
+                minimum,
+                scope,
+                policy,
+                filter,
+            } => {
+                let encoding = match encoding.as_str() {
+                    "ascii" => StringEncoding::Ascii,
+                    "cp437" => StringEncoding::Cp437,
+                    "cp866" => StringEncoding::Cp866,
+                    "utf8" => StringEncoding::Utf8,
+                    "utf16le" => StringEncoding::Utf16Le,
+                    "utf16be" => StringEncoding::Utf16Be,
+                    _ => {
+                        return Err(hiewbie_core::Error::InvalidPattern(
+                            "choose a supported string encoding",
+                        ));
+                    }
+                };
+                let scope = match scope.as_str() {
+                    "file" => StringScope::File,
+                    "selection" => StringScope::Selection,
+                    "image" => StringScope::Image,
+                    _ => {
+                        return Err(hiewbie_core::Error::InvalidPattern(
+                            "choose File, Selection, or Image scope",
+                        ));
+                    }
+                };
+                let policy = match policy.as_str() {
+                    "printable" => StringPolicy::Printable,
+                    "alphanumeric" => StringPolicy::Alphanumeric,
+                    _ => {
+                        return Err(hiewbie_core::Error::InvalidPattern(
+                            "choose Printable or Alphanumeric policy",
+                        ));
+                    }
+                };
+                let request = StringRequest {
+                    encoding,
+                    minimum,
+                    scope,
+                    policy,
+                    filter,
+                };
+                self.editor.start_strings(&request)?;
+                self.strings_review = Some(StringsReview {
+                    ticket,
+                    request,
+                    visible: true,
+                    selected: 0,
+                });
+                self.strings_return = None;
+                self.status = "Collecting strings · Esc cancels".into();
+                return Ok(());
+            }
+            Request::StringsStep { ticket } => {
+                self.strings_review
+                    .as_ref()
+                    .filter(|review| review.ticket == ticket)
+                    .ok_or(hiewbie_core::Error::Unavailable(
+                        "Start string collection again",
+                    ))?;
+                let progress = self.editor.step_strings(32 * 1024)?;
+                let scan = self
+                    .editor
+                    .strings()
+                    .ok_or(hiewbie_core::Error::Unavailable(
+                        "Start string collection again",
+                    ))?;
+                self.status = match progress {
+                    StringProgress::Scanning => format!(
+                        "Collecting strings · {} / {} bytes · Esc cancels",
+                        scan.scanned(),
+                        scan.range().len
+                    ),
+                    StringProgress::More => {
+                        "String page is full · open the next page to continue".into()
+                    }
+                    StringProgress::Complete => format!(
+                        "String collection complete · {} rows on page {}",
+                        scan.hits().len(),
+                        scan.page()
+                    ),
+                };
+                return Ok(());
+            }
+            Request::StringsPage { ticket, backward } => {
+                self.strings_review
+                    .as_ref()
+                    .filter(|review| review.ticket == ticket)
+                    .ok_or(hiewbie_core::Error::Unavailable(
+                        "Start string collection again",
+                    ))?;
+                let changed = if backward {
+                    self.editor.previous_string_page()?
+                } else {
+                    self.editor.next_string_page()?
+                };
+                if !changed {
+                    return Err(hiewbie_core::Error::Unavailable(if backward {
+                        "No previous retained string page"
+                    } else {
+                        "The current string page has no continuation"
+                    }));
+                }
+                if let Some(review) = &mut self.strings_review {
+                    review.selected = 0;
+                }
+                self.status = "Collecting string page · Esc cancels".into();
+                return Ok(());
+            }
+            Request::StringsNavigate {
+                ticket,
+                index,
+                references,
+            } => {
+                self.strings_review
+                    .as_ref()
+                    .filter(|review| review.ticket == ticket)
+                    .ok_or(hiewbie_core::Error::Unavailable(
+                        "Start string collection again",
+                    ))?;
+                if let Some(review) = &mut self.strings_review {
+                    review.selected = index;
+                }
+                let mut origin = StringsReturn {
+                    cursor: self.editor.cursor(),
+                    mode: self.editor.mode(),
+                    top: self.top,
+                    horizontal: self.text_horizontal,
+                    navigation_order: self.editor.navigation_order(),
+                    reference_order: self.editor.navigation_order(),
+                };
+                let command = if references {
+                    Command::FindStringReferences(index)
+                } else {
+                    Command::GotoString(index)
+                };
+                self.dispatch(command)?;
+                let order = self.editor.navigation_order();
+                origin.navigation_order = order;
+                origin.reference_order = order;
+                self.strings_return = Some(origin);
+                if let Some(review) = &mut self.strings_review {
+                    review.visible = false;
+                }
+                if references {
+                    self.status = "Finding references to the selected string · Esc cancels".into();
+                }
+                return Ok(());
+            }
+            Request::StringsCancel => {
+                self.editor.cancel_strings();
+                self.strings_review = None;
+                self.strings_return = None;
+                self.status = "String collection canceled".into();
+                return Ok(());
+            }
+            Request::LogicalOpen {
+                ticket,
+                index,
+                role,
+                token,
+            } => {
+                if self.editor.is_editing() {
+                    return Err(hiewbie_core::Error::Unavailable(
+                        "Finish or discard the current edit first",
+                    ));
+                }
+                if token != self.analysis_token() {
+                    return Err(hiewbie_core::Error::Analysis(
+                        "The executable inspection selection is stale".into(),
+                    ));
+                }
+                let source = match role.as_str() {
+                    "default" | "target" => false,
+                    "source" => true,
+                    _ => {
+                        return Err(hiewbie_core::Error::Analysis(
+                            "Choose the logical source or destination".into(),
+                        ));
+                    }
+                };
+                self.editor.refresh_analysis();
+                let image = self.editor.executable().ok_or_else(|| {
+                    hiewbie_core::Error::Analysis("No executable logical view is available".into())
+                })?;
+                if role == "source" && image.logical_record(index).is_none() {
+                    return Err(hiewbie_core::Error::Unavailable(
+                        "The selected record has no logical source",
+                    ));
+                }
+                if role == "target" && image.logical_target(index).is_none() {
+                    return Err(hiewbie_core::Error::Unavailable(
+                        "The selected record has no logical destination",
+                    ));
+                }
+                let range = image.linear_range_at_record(index, source);
+                let section = image.compressed_at_record(index, source);
+                let focus = section.as_ref().map(|(_, offset)| *offset);
+                let initial_page =
+                    focus.map_or(0, |offset| offset.get() as usize / LOGICAL_PAGE_BYTES);
+                let state = if let Some(reference) = range {
+                    LogicalState::Decoding(LogicalJob::Range(
+                        self.editor
+                            .start_linear_range(reference)
+                            .map_err(|error| hiewbie_core::Error::Analysis(error.to_string()))?,
+                    ))
+                } else if let Some((reference, _)) = section {
+                    LogicalState::Decoding(LogicalJob::Section(
+                        self.editor
+                            .start_compressed_section(reference)
+                            .map_err(|error| hiewbie_core::Error::Analysis(error.to_string()))?,
+                    ))
+                } else {
+                    return Err(hiewbie_core::Error::Unavailable(
+                        "The selected record has no supported logical view",
+                    ));
+                };
+                self.analysis_selected = index;
+                self.logical_review = Some(LogicalReview {
+                    ticket,
+                    record: index,
+                    role,
+                    focus,
+                    page: initial_page,
+                    state,
+                });
+                self.status = "Decoding read-only logical bytes · Esc cancels".into();
+                return Ok(());
+            }
+            Request::LogicalStep { ticket } => {
+                let review = self
+                    .logical_review
+                    .as_mut()
+                    .filter(|review| review.ticket == ticket)
+                    .ok_or(hiewbie_core::Error::Unavailable(
+                        "Open the logical view again",
+                    ))?;
+                let state = std::mem::replace(
+                    &mut review.state,
+                    LogicalState::Failed("Logical decode was interrupted".into()),
+                );
+                let result = match state {
+                    LogicalState::Decoding(LogicalJob::Section(mut job)) => {
+                        match self.editor.step_compressed_section(&mut job) {
+                            Ok(Some(view)) => Ok(LogicalState::Ready(LogicalReady::Section(view))),
+                            Ok(None) => Ok(LogicalState::Decoding(LogicalJob::Section(job))),
+                            Err(error) => Err(error.to_string()),
+                        }
+                    }
+                    LogicalState::Decoding(LogicalJob::Range(mut job)) => {
+                        match self.editor.step_linear_range(&mut job) {
+                            Ok(Some(view)) => Ok(LogicalState::Ready(LogicalReady::Range(view))),
+                            Ok(None) => Ok(LogicalState::Decoding(LogicalJob::Range(job))),
+                            Err(error) => Err(error.to_string()),
+                        }
+                    }
+                    state => Ok(state),
+                };
+                review.state = match result {
+                    Ok(state) => state,
+                    Err(error) => LogicalState::Failed(error),
+                };
+                self.status = match review.state {
+                    LogicalState::Decoding(_) => {
+                        "Decoding read-only logical bytes · Esc cancels".into()
+                    }
+                    LogicalState::Ready(_) => "Read-only logical view ready".into(),
+                    LogicalState::Failed(_) => "Logical decode failed".into(),
+                };
+                return Ok(());
+            }
+            Request::LogicalPage { ticket, page } => {
+                let review = self
+                    .logical_review
+                    .as_mut()
+                    .filter(|review| review.ticket == ticket)
+                    .ok_or(hiewbie_core::Error::Unavailable(
+                        "Open the logical view again",
+                    ))?;
+                let len = match &review.state {
+                    LogicalState::Ready(LogicalReady::Section(view)) => view.len(),
+                    LogicalState::Ready(LogicalReady::Range(view)) => view.len(),
+                    _ => {
+                        return Err(hiewbie_core::Error::Unavailable(
+                            "Wait for the logical decode",
+                        ));
+                    }
+                };
+                let pages = len.max(1).div_ceil(LOGICAL_PAGE_BYTES);
+                if page >= pages {
+                    return Err(hiewbie_core::Error::Unavailable(
+                        "The logical page is outside the decoded view",
+                    ));
+                }
+                review.page = page;
+                return Ok(());
+            }
+            Request::LogicalNavigate {
+                ticket,
+                target,
+                part,
+            } => {
+                let review = self
+                    .logical_review
+                    .as_ref()
+                    .filter(|review| review.ticket == ticket)
+                    .ok_or(hiewbie_core::Error::Unavailable(
+                        "Open the logical view again",
+                    ))?;
+                let current = match &review.state {
+                    LogicalState::Ready(LogicalReady::Section(view)) => {
+                        self.editor.executable().is_some_and(|image| {
+                            view.is_current(self.editor.document().generation(), image)
+                        })
+                    }
+                    LogicalState::Ready(LogicalReady::Range(view)) => {
+                        self.editor.executable().is_some_and(|image| {
+                            view.is_current(self.editor.document().generation(), image)
+                        })
+                    }
+                    _ => false,
+                };
+                if !current {
+                    return Err(hiewbie_core::Error::Unavailable(
+                        "The logical view is incomplete or stale; decode again",
+                    ));
+                }
+                let range = match &review.state {
+                    LogicalState::Ready(LogicalReady::Section(view)) => {
+                        let source = view.source();
+                        match target.as_str() {
+                            "section-record" => Some(source.section_header),
+                            "compression-record" => Some(source.compression_header),
+                            "payload" => Some(source.payload),
+                            _ => None,
+                        }
+                    }
+                    LogicalState::Ready(LogicalReady::Range(view)) => {
+                        let selected = part.and_then(|index| view.parts().get(index));
+                        match (target.as_str(), selected) {
+                            (
+                                "part-record",
+                                Some(hiewbie_core::formats::LinearRangePart {
+                                    origin: LinearRangeOrigin::Page { record, .. },
+                                    ..
+                                }),
+                            ) => Some(*record),
+                            (
+                                "part-record",
+                                Some(hiewbie_core::formats::LinearRangePart {
+                                    origin: LinearRangeOrigin::ZeroTail { object, .. },
+                                    ..
+                                }),
+                            ) => Some(*object),
+                            (
+                                "part-raw",
+                                Some(hiewbie_core::formats::LinearRangePart {
+                                    backing: LinearRangeBacking::Stored(raw),
+                                    ..
+                                }),
+                            ) => Some(*raw),
+                            (
+                                "part-raw",
+                                Some(hiewbie_core::formats::LinearRangePart {
+                                    backing: LinearRangeBacking::Packed(section),
+                                    ..
+                                }),
+                            ) => Some(section.payload),
+                            _ => None,
+                        }
+                    }
+                    _ => None,
+                }
+                .ok_or(hiewbie_core::Error::Unavailable(
+                    "The selected logical provenance has no stored bytes",
+                ))?;
+                let origin = (self.editor.cursor(), self.editor.mode());
+                self.dispatch(Command::GotoFileTarget(range.offset))?;
+                self.analysis_visible = false;
+                self.analysis_return = Some(origin);
+                self.logical_review = None;
+                self.status = format!(
+                    "Opened stored provenance {:016X}+{:X}",
+                    range.offset.get(),
+                    range.len
+                );
+                return Ok(());
+            }
+            Request::LogicalCancel => {
+                self.logical_review = None;
+                self.status = "Returned to executable inspection".into();
+                return Ok(());
+            }
             Request::Search {
                 input,
                 hex,
@@ -1139,6 +2466,9 @@ impl<S: ByteSource> Session<S> {
                     }
                     Some(SearchProgress::Found(hit)) => {
                         self.position_search_hit(hit)?;
+                        if references && let Some(origin) = &mut self.strings_return {
+                            origin.reference_order = self.editor.navigation_order();
+                        }
                         if references
                             && let Some(reference) = self.editor.reference_hit()
                             && let Some(record) = reference.kind.relocation_record()
@@ -1173,6 +2503,33 @@ impl<S: ByteSource> Session<S> {
                     self.reference_visible = false;
                     return Err(error);
                 }
+                return Ok(());
+            }
+            Request::ReferenceOpen {
+                scope,
+                bytewise,
+                raw_pointers,
+            } => {
+                let scope = match scope.as_str() {
+                    "image" => ReferenceScope::Image,
+                    "selection" => ReferenceScope::Selection,
+                    "region" => ReferenceScope::Region,
+                    _ => {
+                        return Err(hiewbie_core::Error::Analysis(
+                            "Choose File/Image, Region, or Selection".into(),
+                        ));
+                    }
+                };
+                self.capture_viewport();
+                let effect = self.editor.open_reference_list_with_alignment(
+                    scope,
+                    raw_pointers,
+                    bytewise,
+                )?;
+                debug_assert_eq!(effect, Effect::OpenReferenceList);
+                self.reference_visible = true;
+                self.reference_return = None;
+                self.reference_selected = 0;
                 return Ok(());
             }
             Request::SearchCancel => {
@@ -1255,6 +2612,20 @@ impl<S: ByteSource> Session<S> {
                 }
                 if !visible {
                     self.analysis_return = None;
+                    self.analysis_resource_visible = false;
+                    self.analysis_resource_return = false;
+                }
+                return Ok(());
+            }
+            Request::InspectResources { visible, page } => {
+                if !self.analysis_visible {
+                    return Err(hiewbie_core::Error::Unavailable(
+                        "Open executable inspection first",
+                    ));
+                }
+                self.analysis_resource_visible = visible;
+                if let Some(page) = page {
+                    self.analysis_resource_page = page;
                 }
                 return Ok(());
             }
@@ -1262,6 +2633,7 @@ impl<S: ByteSource> Session<S> {
                 index,
                 target,
                 token,
+                resource,
             } => {
                 if token != self.analysis_token() {
                     return Err(hiewbie_core::Error::Analysis(
@@ -1286,6 +2658,8 @@ impl<S: ByteSource> Session<S> {
                 self.analysis_selected = index;
                 self.dispatch(command)?;
                 self.analysis_visible = false;
+                self.analysis_resource_return = resource;
+                self.analysis_resource_visible = false;
                 self.analysis_return = Some(origin);
                 return Ok(());
             }
@@ -1437,6 +2811,251 @@ impl<S: ByteSource> Session<S> {
         }
     }
 
+    fn strings_frame(&self) -> Option<StringsFrame> {
+        let review = self.strings_review.as_ref()?;
+        if !review.visible {
+            return None;
+        }
+        let encoding = review.request.encoding.to_string();
+        let scope = match review.request.scope {
+            StringScope::File => "File",
+            StringScope::Selection => "Selection",
+            StringScope::Image => "Image",
+            StringScope::Range(_) => "Range",
+        };
+        let policy = match review.request.policy {
+            StringPolicy::Printable => "Printable",
+            StringPolicy::Alphanumeric => "Alphanumeric",
+        };
+        let Some(scan) = self.editor.strings() else {
+            return Some(StringsFrame {
+                ticket: review.ticket,
+                state: "stale",
+                encoding,
+                scope,
+                policy,
+                minimum: review.request.minimum.to_string(),
+                filter: review.request.filter.clone(),
+                range_start: String::new(),
+                range_length: String::new(),
+                scanned: String::new(),
+                page: String::new(),
+                selected: review.selected,
+                has_previous: false,
+                has_next: false,
+                rows: Vec::new(),
+                error: Some(
+                    "The document generation, selected image, or source changed; collect again."
+                        .into(),
+                ),
+            });
+        };
+        let progress = scan.progress();
+        Some(StringsFrame {
+            ticket: review.ticket,
+            state: match progress {
+                StringProgress::Scanning => "scanning",
+                StringProgress::More => "more",
+                StringProgress::Complete => "complete",
+            },
+            encoding,
+            scope,
+            policy,
+            minimum: review.request.minimum.to_string(),
+            filter: review.request.filter.clone(),
+            range_start: format!("{:016X}", scan.range().offset.get()),
+            range_length: format!("{:X}", scan.range().len),
+            scanned: scan.scanned().to_string(),
+            page: scan.page().to_string(),
+            selected: review.selected,
+            has_previous: scan.has_previous_page(),
+            has_next: progress == StringProgress::More,
+            rows: scan
+                .hits()
+                .iter()
+                .enumerate()
+                .map(|(index, hit)| StringRowFrame {
+                    index,
+                    offset: format!("{:016X}", hit.range.offset.get()),
+                    length: format!("{:X}", hit.range.len),
+                    characters: hit.characters.to_string(),
+                    preview: hit.preview.clone(),
+                })
+                .collect(),
+            error: None,
+        })
+    }
+
+    fn logical_frame(&self) -> Option<LogicalFrame> {
+        let review = self.logical_review.as_ref()?;
+        let empty = |state, title, progress, error| LogicalFrame {
+            ticket: review.ticket,
+            record: review.record,
+            state,
+            title,
+            role: review.role.clone(),
+            page: review.page,
+            pages: 0,
+            length: String::new(),
+            logical_start: String::new(),
+            progress,
+            section_record: None,
+            compression_record: None,
+            payload: None,
+            parts: Vec::new(),
+            rows: Vec::new(),
+            error,
+        };
+        match &review.state {
+            LogicalState::Decoding(LogicalJob::Section(job)) => {
+                let progress = job.progress();
+                Some(empty(
+                    "scanning",
+                    "Logical section".into(),
+                    format!(
+                        "Stored {}/{} · decoded {}/{}",
+                        progress.input_read,
+                        progress.input_len,
+                        progress.output_ready,
+                        progress.output_len
+                    ),
+                    None,
+                ))
+            }
+            LogicalState::Decoding(LogicalJob::Range(job)) => {
+                let (ready, total) = job.progress();
+                Some(empty(
+                    "scanning",
+                    "Logical range".into(),
+                    format!("Decoded {ready}/{total}"),
+                    None,
+                ))
+            }
+            LogicalState::Failed(error) => Some(empty(
+                "error",
+                "Logical view".into(),
+                String::new(),
+                Some(error.clone()),
+            )),
+            LogicalState::Ready(LogicalReady::Section(view)) => {
+                let current = self.editor.executable().is_some_and(|image| {
+                    view.is_current(self.editor.document().generation(), image)
+                });
+                if !current {
+                    return Some(empty(
+                        "stale",
+                        "Logical section".into(),
+                        String::new(),
+                        Some(
+                            "The document generation or selected image changed; decode again."
+                                .into(),
+                        ),
+                    ));
+                }
+                let source = view.source();
+                let pages = view.len().max(1).div_ceil(LOGICAL_PAGE_BYTES);
+                let page = review.page.min(pages - 1);
+                let start = page * LOGICAL_PAGE_BYTES;
+                let end = (start + LOGICAL_PAGE_BYTES).min(view.len());
+                let rows = logical_rows(start, end, |at, len| {
+                    view.read(LogicalOffset::new(at as u64), len)
+                });
+                Some(LogicalFrame {
+                    ticket: review.ticket,
+                    record: review.record,
+                    state: "ready",
+                    title: format!("{} logical bytes", source.encoding),
+                    role: review.role.clone(),
+                    page,
+                    pages,
+                    length: format!("{:X}", view.len()),
+                    logical_start: format!("{:016X}", review.focus.map_or(0, LogicalOffset::get)),
+                    progress: format!("{} decoded bytes", view.len()),
+                    section_record: Some(source.section_header.into()),
+                    compression_record: Some(source.compression_header.into()),
+                    payload: Some(source.payload.into()),
+                    parts: Vec::new(),
+                    rows,
+                    error: None,
+                })
+            }
+            LogicalState::Ready(LogicalReady::Range(view)) => {
+                let current = self.editor.executable().is_some_and(|image| {
+                    view.is_current(self.editor.document().generation(), image)
+                });
+                if !current {
+                    return Some(empty(
+                        "stale",
+                        "Logical range".into(),
+                        String::new(),
+                        Some(
+                            "The document generation or selected image changed; decode again."
+                                .into(),
+                        ),
+                    ));
+                }
+                let pages = view.len().max(1).div_ceil(LOGICAL_PAGE_BYTES);
+                let page = review.page.min(pages - 1);
+                let start = page * LOGICAL_PAGE_BYTES;
+                let end = (start + LOGICAL_PAGE_BYTES).min(view.len());
+                let rows = logical_rows(start, end, |at, len| view.read(at, len));
+                let parts = view
+                    .parts()
+                    .iter()
+                    .enumerate()
+                    .filter(|(_, part)| part.offset < end && part.offset + part.len > start)
+                    .map(|(index, part)| {
+                        let (origin, record) = match part.origin {
+                            LinearRangeOrigin::Page {
+                                number,
+                                offset,
+                                record,
+                            } => (format!("Page {number} +{offset:X}"), record),
+                            LinearRangeOrigin::ZeroTail { offset, object } => {
+                                (format!("Object zero tail +{offset:X}"), object)
+                            }
+                        };
+                        let (backing, raw) = match part.backing {
+                            LinearRangeBacking::Stored(raw) => ("stored", Some(raw.into())),
+                            LinearRangeBacking::Packed(section) => {
+                                ("packed", Some(section.payload.into()))
+                            }
+                            LinearRangeBacking::ZeroFill => ("zero-fill", None),
+                        };
+                        LogicalPartFrame {
+                            index,
+                            logical_offset: format!("{:X}", part.offset),
+                            length: format!("{:X}", part.len),
+                            origin,
+                            record: record.into(),
+                            backing,
+                            raw,
+                        }
+                    })
+                    .collect();
+                let location = view.location();
+                Some(LogicalFrame {
+                    ticket: review.ticket,
+                    record: review.record,
+                    state: "ready",
+                    title: "LE/LX logical range".into(),
+                    role: review.role.clone(),
+                    page,
+                    pages,
+                    length: format!("{:X}", view.len()),
+                    logical_start: format!("P{}+{:X}", location.section, location.offset.get()),
+                    progress: format!("{} decoded bytes", view.len()),
+                    section_record: None,
+                    compression_record: None,
+                    payload: None,
+                    parts,
+                    rows,
+                    error: None,
+                })
+            }
+        }
+    }
+
     fn analysis_frame(&mut self) -> Option<AnalysisFrame> {
         if !self.analysis_visible {
             return None;
@@ -1488,6 +3107,13 @@ impl<S: ByteSource> Session<S> {
                 problem,
                 fields: Vec::new(),
                 records: Vec::new(),
+                resource_strings: ResourceStringsFrame {
+                    visible: false,
+                    page: 0,
+                    pages: 0,
+                    total: 0,
+                    rows: Vec::new(),
+                },
                 record_page: 0,
                 record_pages: 0,
                 record_total: 0,
@@ -1541,6 +3167,47 @@ impl<S: ByteSource> Session<S> {
                     .map(|offset| format!("{:016X}", offset.get())),
                 target_length: record.target.map(|target| format!("{:X}", target.len)),
                 status: record.status.to_string(),
+                logical_default: image.compressed_at_record(index, false).is_some()
+                    || image.linear_range_at_record(index, false).is_some(),
+                logical_source: image.logical_record(index).is_some(),
+                logical_target: image.logical_target(index).is_some(),
+            })
+            .collect();
+        let resource_total = image
+            .records
+            .iter()
+            .filter(|record| matches!(record.kind, StructureKind::ResourceString { .. }))
+            .count();
+        let resource_pages = resource_total.div_ceil(RECORD_PAGE_SIZE);
+        let resource_page = self
+            .analysis_resource_page
+            .min(resource_pages.saturating_sub(1));
+        self.analysis_resource_page = resource_page;
+        let first_resource = resource_page.saturating_mul(RECORD_PAGE_SIZE);
+        let resource_rows = image
+            .records
+            .iter()
+            .enumerate()
+            .filter_map(|(index, record)| match record.kind {
+                StructureKind::ResourceString { id, language } => {
+                    Some((index, record, id, language))
+                }
+                _ => None,
+            })
+            .skip(first_resource)
+            .take(RECORD_PAGE_SIZE)
+            .map(|(index, record, id, language)| ResourceStringFrame {
+                index,
+                id,
+                language,
+                value: record.detail.clone(),
+                record_offset: format!("{:016X}", record.record.offset.get()),
+                record_length: format!("{:X}", record.record.len),
+                target_offset: record
+                    .target
+                    .map(|target| format!("{:016X}", target.offset.get())),
+                target_length: record.target.map(|target| format!("{:X}", target.len)),
+                status: record.status.to_string(),
             })
             .collect();
         let slices = image
@@ -1574,6 +3241,13 @@ impl<S: ByteSource> Session<S> {
             problem,
             fields,
             records,
+            resource_strings: ResourceStringsFrame {
+                visible: self.analysis_resource_visible,
+                page: resource_page,
+                pages: resource_pages,
+                total: resource_total,
+                rows: resource_rows,
+            },
             record_page,
             record_pages,
             record_total,
@@ -1655,6 +3329,125 @@ impl<S: ByteSource> Session<S> {
         Some(OffsetTableFrame {
             source: format!("{:016X}", source.get()),
             rows,
+        })
+    }
+
+    fn patch_review_frame(&mut self) -> Option<PatchReviewFrame> {
+        let review = self.patch_review.as_ref()?;
+        let ticket = review.ticket;
+        let plan = review.plan.clone();
+        let visible = review.visible;
+        let selected = review.selected.min(plan.ranges().len().saturating_sub(1));
+        let signature_impact = review.signature_impact.clone();
+        let mut error = review.error.clone();
+        let valid = match plan.validate(self.editor.document()) {
+            Ok(()) => true,
+            Err(problem) => {
+                error = Some(problem.to_string());
+                false
+            }
+        };
+        let total = plan.ranges().len();
+        let pages = total.max(1).div_ceil(PATCH_PAGE_RANGES);
+        let page = selected / PATCH_PAGE_RANGES;
+        let start = page * PATCH_PAGE_RANGES;
+        let rows = plan
+            .ranges()
+            .iter()
+            .enumerate()
+            .skip(start)
+            .take(PATCH_PAGE_RANGES)
+            .map(|(index, range)| PatchRangeFrame {
+                index,
+                original_offset: format!("{:016X}", range.original.offset.get()),
+                original_length: format!("{:X}", range.original.len),
+                current_offset: format!("{:016X}", range.current.offset.get()),
+                current_length: format!("{:X}", range.current.len),
+            })
+            .collect();
+        let mut original_preview = String::new();
+        let mut current_preview = String::new();
+        if valid && let Some(range) = plan.ranges().get(selected).copied() {
+            let original_len = range.original.len.min(16) as usize;
+            let current_len = range.current.len.min(16) as usize;
+            let mut original = vec![0; original_len];
+            let mut current = vec![0; current_len];
+            let preview = (|| -> Result<(), hiewbie_core::Error> {
+                if original_len != 0
+                    && self
+                        .editor
+                        .document_mut()
+                        .read_source_at(range.original.offset, &mut original)?
+                        != original_len
+                {
+                    return Err(std::io::Error::new(
+                        std::io::ErrorKind::UnexpectedEof,
+                        "patch source preview ended early",
+                    )
+                    .into());
+                }
+                if current_len != 0
+                    && self
+                        .editor
+                        .document_mut()
+                        .read_at(range.current.offset, &mut current)?
+                        != current_len
+                {
+                    return Err(std::io::Error::new(
+                        std::io::ErrorKind::UnexpectedEof,
+                        "patch target preview ended early",
+                    )
+                    .into());
+                }
+                Ok(())
+            })();
+            match preview {
+                Ok(()) => {
+                    original_preview = if original.is_empty() {
+                        "—".into()
+                    } else {
+                        hex_bytes(&original)
+                    };
+                    current_preview = if current.is_empty() {
+                        "—".into()
+                    } else {
+                        hex_bytes(&current)
+                    };
+                }
+                Err(problem) => error = Some(problem.to_string()),
+            }
+        }
+        let export = self
+            .patch_export
+            .as_ref()
+            .filter(|export| export.ticket == ticket);
+        Some(PatchReviewFrame {
+            ticket,
+            visible,
+            state: if error.is_some() {
+                "stale"
+            } else if total == 0 {
+                "clean"
+            } else {
+                "ready"
+            },
+            page,
+            pages,
+            total,
+            selected,
+            source_length: format!("{:X}", plan.source_len()),
+            target_length: format!("{:X}", plan.target_len()),
+            length_delta: format!(
+                "{:+}",
+                i128::from(plan.target_len()) - i128::from(plan.source_len())
+            ),
+            rows,
+            original_preview,
+            current_preview,
+            signature_impact,
+            exporting: export.is_some(),
+            export_progress: export.map_or_else(String::new, |export| export.progress.clone()),
+            error,
         })
     }
 
@@ -1828,6 +3621,47 @@ impl<S: ByteSource> Session<S> {
             self.analysis_return = None;
         }
         self.capture_viewport();
+        if command == Command::ReturnNavigation
+            && !self.editor.is_editing()
+            && let Some(origin) = self.strings_return.as_ref()
+        {
+            let navigation_order = origin.navigation_order;
+            let reference_order = origin.reference_order;
+            let effect = self
+                .editor
+                .return_navigation_after(navigation_order, reference_order)?;
+            if let Some(effect) = effect {
+                match effect {
+                    Effect::RestoreBookmark(viewport) | Effect::RestoreNavigation(viewport) => {
+                        self.top = viewport.top.get();
+                        self.text_horizontal = usize::from(viewport.column);
+                    }
+                    Effect::PositionViewport(offset) => self.top = offset.get(),
+                    Effect::None => {}
+                    _ => {
+                        return Err(hiewbie_core::Error::Analysis(
+                            "String return produced an unsupported browser effect".into(),
+                        ));
+                    }
+                }
+                return Ok(());
+            }
+            let origin = self
+                .strings_return
+                .take()
+                .ok_or(hiewbie_core::Error::Unavailable(
+                    "String return is no longer available",
+                ))?;
+            self.editor.dispatch(Command::SetMode(origin.mode))?;
+            self.editor.dispatch(Command::Goto(origin.cursor))?;
+            self.top = origin.top;
+            self.text_horizontal = origin.horizontal;
+            if let Some(review) = &mut self.strings_review {
+                review.visible = true;
+            }
+            self.status = "Returned to string collection".into();
+            return Ok(());
+        }
         let origin = (self.editor.cursor(), self.editor.mode());
         match self.editor.dispatch(command)? {
             Effect::OpenReferenceList => {
@@ -1871,6 +3705,8 @@ impl<S: ByteSource> Session<S> {
             {
                 self.analysis_return = None;
                 self.analysis_visible = true;
+                self.analysis_resource_visible = self.analysis_resource_return;
+                self.analysis_resource_return = false;
             }
             Command::SetDecodeMode(_)
             | Command::SetArmRevision(_)
@@ -1915,15 +3751,15 @@ impl<S: ByteSource> Session<S> {
         let result = if mode == ViewMode::Code {
             self.code_lines()
         } else if mode == ViewMode::Text {
-            self.text_lines()
+            self.text_lines().map(|lines| (lines, Vec::new()))
         } else {
-            self.byte_lines()
+            self.byte_lines().map(|lines| (lines, Vec::new()))
         };
-        let lines = match result {
-            Ok(lines) => lines,
+        let (lines, branches) = match result {
+            Ok(frame) => frame,
             Err(error) => {
                 self.error(error);
-                Vec::new()
+                (Vec::new(), Vec::new())
             }
         };
         let context = self.editor.decode_context();
@@ -1932,9 +3768,16 @@ impl<S: ByteSource> Session<S> {
             (Some(mode), None) => mode.to_string(),
             (None, _) => String::new(),
         };
+        let strings = self.strings_frame();
+        let logical = self.logical_frame();
         let text = self.text_frame();
         let analysis = self.analysis_frame();
         let offset_table = self.offset_table_frame();
+        let patch_review = self.patch_review_frame();
+        let block = self
+            .editor
+            .block_selection()
+            .filter(|block| !block.is_marking);
         let bookmarks = self.editor.bookmark_marks().map(|mark| match mark {
             BookmarkMark::Empty => ' ',
             BookmarkMark::Stored => '+',
@@ -1952,11 +3795,21 @@ impl<S: ByteSource> Session<S> {
             display_base: format!("{:+X}", self.editor.display_base().delta()),
             editing: self.editor.is_editing(),
             dirty: self.dirty(),
+            insert_mode: self.editor.is_inserting(),
             generation: self.editor.document().generation().to_string(),
             ascii_input: self.ascii_input,
             low_nibble: self.low_nibble,
             searching: self.editor.is_searching() && self.replay.is_none(),
             replaying: self.replay.is_some(),
+            reference_query: ReferenceQueryFrame {
+                image_scope: if context.raw { "File" } else { "Image" },
+                bytewise: self.editor.reference_bytewise(),
+                selection_ready: self
+                    .editor
+                    .block_selection()
+                    .is_some_and(|block| !block.is_marking),
+                raw_pointers_available: context.raw,
+            },
             reference_page: self
                 .editor
                 .reference_list()
@@ -1968,6 +3821,7 @@ impl<S: ByteSource> Session<S> {
                         self.editor.reference_preparation_bytes_read(),
                     )
                 }),
+            branches,
             assembly_seed: self.assembly_seed.take(),
             assembly_review: self
                 .assembly_review
@@ -1977,6 +3831,17 @@ impl<S: ByteSource> Session<S> {
                 .integer_review
                 .as_ref()
                 .map(|review| review.view.clone()),
+            block_transfer: self
+                .block_transfer_review
+                .as_ref()
+                .map(|review| review.view.clone()),
+            patch_review,
+            checksum_review: self
+                .checksum_review
+                .as_ref()
+                .map(|review| review.view.clone()),
+            strings,
+            logical,
             calculator: self.calculator.clone(),
             text,
             analysis,
@@ -1988,10 +3853,9 @@ impl<S: ByteSource> Session<S> {
                 .filter_map(|index| self.extensions.entry(index))
                 .map(|(name, _)| name.into())
                 .collect(),
-            block_marked: self
-                .editor
-                .block_selection()
-                .is_some_and(|block| !block.is_marking),
+            block_marked: block.is_some(),
+            block_offset: block.map(|block| format!("{:016X}", block.range.offset.get())),
+            block_length: block.map(|block| format!("{:X}", block.range.len)),
             columns: self.columns,
             lines,
         };
@@ -2203,10 +4067,48 @@ impl<S: ByteSource> Session<S> {
         })
     }
 
-    fn code_lines(&mut self) -> Result<Vec<Vec<Cell>>, hiewbie_core::Error> {
+    fn code_lines(
+        &mut self,
+    ) -> Result<(Vec<Vec<Cell>>, Vec<BranchActionFrame>), hiewbie_core::Error> {
         let current = self.editor.cursor();
         let rows = self.editor.code_viewport(current, self.rows)?;
-        Ok(rows
+        let branches = rows
+            .iter()
+            .filter_map(|row| {
+                let number = row.branch_number?;
+                let label = row.branch_label.or_else(|| {
+                    number
+                        .checked_sub(1)
+                        .and_then(|index| BRANCH_LABELS.get(index))
+                        .copied()
+                        .map(char::from)
+                })?;
+                let target = row
+                    .branch_target()
+                    .map(|branch| format!("{:016X} ({})", branch.address.get(), branch.mode))
+                    .or_else(|| {
+                        row.indirect_target
+                            .zip(row.mode)
+                            .map(|(address, mode)| format!("{:016X} ({mode})", address.get()))
+                    });
+                let slot = match row.operand {
+                    Some(AddressOperand::Indirect { slot, width }) => {
+                        Some(format!("{:016X} ({width} bytes)", slot.get()))
+                    }
+                    _ => None,
+                };
+                Some(BranchActionFrame {
+                    number,
+                    label,
+                    source: format!("{:016X}", row.offset.get()),
+                    instruction: row.instruction.text.clone(),
+                    target,
+                    slot,
+                    problem: row.branch_problem(),
+                })
+            })
+            .collect();
+        let lines = rows
             .into_iter()
             .map(|row| {
                 let instruction = &row.instruction;
@@ -2241,13 +4143,37 @@ impl<S: ByteSource> Session<S> {
                     .at(row.offset.get(), PointerColumn::Byte),
                 ]
             })
-            .collect())
+            .collect();
+        Ok((lines, branches))
     }
 }
 
 #[cfg(test)]
 #[path = "../../../tests/fixtures/macho_dyld.rs"]
 mod reference_fixture;
+
+#[cfg(test)]
+#[allow(
+    dead_code,
+    reason = "The shared PE fixture exposes scenarios for several crates"
+)]
+#[path = "../../../tests/fixtures/pe_directories.rs"]
+mod pe_checksum_fixture;
+
+#[cfg(test)]
+#[allow(dead_code, reason = "Shared executable fixture coverage is selective")]
+#[path = "../../../tests/fixtures/elf_compression.rs"]
+mod elf_compression_fixture;
+
+#[cfg(test)]
+#[allow(dead_code, reason = "Shared executable fixture coverage is selective")]
+#[path = "../../../tests/fixtures/linear_images.rs"]
+mod linear_fixture;
+
+#[cfg(test)]
+#[allow(dead_code, reason = "Shared executable fixture coverage is selective")]
+#[path = "../../../tests/fixtures/ne_images.rs"]
+mod ne_fixture;
 
 #[cfg(test)]
 mod tests {
@@ -2258,6 +4184,543 @@ mod tests {
 
     fn request<S: ByteSource>(session: &mut Session<S>, json: &str) {
         session.request(serde_json::from_str(json).unwrap());
+    }
+
+    fn known_pe_checksum(bytes: &[u8], field: usize) -> u32 {
+        let sum: u64 = bytes
+            .chunks(2)
+            .enumerate()
+            .map(|(index, pair)| {
+                let at = index * 2;
+                let byte = |within: usize| {
+                    if (field..field + 4).contains(&(at + within)) {
+                        0
+                    } else {
+                        *pair.get(within).unwrap_or(&0)
+                    }
+                };
+                u64::from(byte(0)) + 256 * u64::from(byte(1))
+            })
+            .sum();
+        let folded = if sum == 0 { 0 } else { (sum - 1) % 65_535 + 1 };
+        (folded + bytes.len() as u64) as u32
+    }
+
+    fn logical_selection<S: ByteSource>(
+        session: &mut Session<S>,
+        predicate: impl Fn(&AnalysisRecordFrame) -> bool,
+    ) -> (usize, String) {
+        session.request(Request::Inspect {
+            visible: true,
+            record_page: None,
+        });
+        let mut analysis = session.frame().analysis.unwrap();
+        for page in 0..analysis.record_pages.max(1) {
+            if page != analysis.record_page {
+                session.request(Request::Inspect {
+                    visible: true,
+                    record_page: Some(page),
+                });
+                analysis = session.frame().analysis.unwrap();
+            }
+            if let Some(record) = analysis.records.iter().find(|row| predicate(row)) {
+                return (record.index, analysis.token);
+            }
+        }
+        panic!("no matching logical structure record");
+    }
+
+    fn open_logical<S: ByteSource>(
+        session: &mut Session<S>,
+        ticket: u32,
+        index: usize,
+        token: String,
+        role: &str,
+    ) -> LogicalFrame {
+        session.request(Request::LogicalOpen {
+            ticket,
+            index,
+            role: role.into(),
+            token,
+        });
+        for _ in 0..256 {
+            let frame = session.frame().logical.unwrap();
+            if frame.state != "scanning" {
+                return frame;
+            }
+            session.request(Request::LogicalStep { ticket });
+        }
+        panic!("logical decode did not finish within its bounded test steps");
+    }
+
+    fn logical_bytes(frame: &LogicalFrame) -> Vec<u8> {
+        frame
+            .rows
+            .iter()
+            .flat_map(|row| row.bytes.split_ascii_whitespace())
+            .map(|byte| u8::from_str_radix(byte, 16).unwrap())
+            .collect()
+    }
+
+    #[test]
+    fn browser_decodes_all_elf_compression_variants_with_separate_raw_provenance() {
+        use elf_compression_fixture::Encoding;
+
+        let cases = [
+            (32, false, Encoding::Zlib),
+            (32, true, Encoding::Zstd),
+            (32, false, Encoding::Gnu),
+            (64, true, Encoding::Zlib),
+            (64, false, Encoding::Zstd),
+            (64, true, Encoding::Gnu),
+        ];
+        for (ticket, (bits, big, encoding)) in cases.into_iter().enumerate() {
+            let original = elf_compression_fixture::elf(bits, big, encoding, false);
+            let mut session = Session::new(MemorySource::new(original));
+            let (index, token) = logical_selection(&mut session, |row| row.logical_default);
+            let logical = open_logical(&mut session, ticket as u32 + 1, index, token, "default");
+            assert_eq!(logical.state, "ready");
+            assert_eq!(logical_bytes(&logical), elf_compression_fixture::BYTES);
+            assert_eq!(logical.logical_start, "0000000000000000");
+            assert_eq!(
+                logical.section_record.unwrap().offset,
+                format!("{:016X}", elf_compression_fixture::section(bits, 1))
+            );
+            assert_eq!(
+                logical.compression_record.unwrap().offset,
+                format!("{:016X}", elf_compression_fixture::DATA)
+            );
+            assert_eq!(
+                logical.payload.unwrap().offset,
+                format!(
+                    "{:016X}",
+                    elf_compression_fixture::DATA
+                        + elf_compression_fixture::header_len(bits, encoding)
+                )
+            );
+            assert!(!session.dirty());
+            session.request(Request::LogicalCancel);
+            assert!(session.frame().logical.is_none());
+        }
+    }
+
+    #[test]
+    fn browser_decodes_ne_le_lx_and_keeps_zero_fill_without_a_raw_target() {
+        let mut ne = Session::new(MemorySource::new(ne_fixture::with_iterated(false)));
+        let (index, token) = logical_selection(&mut ne, |row| row.logical_default);
+        let frame = open_logical(&mut ne, 1, index, token, "default");
+        assert_eq!(
+            logical_bytes(&frame)[..10],
+            [0x90, 0xc3, 0x90, 0xc3, 0x90, 0xc3, 0x90, 0xc3, 0xf4, 0xf4]
+        );
+        assert_eq!(
+            frame.payload.unwrap().offset,
+            format!("{:016X}", ne_fixture::ITERATED)
+        );
+        assert!(!ne.dirty());
+
+        let mut le = Session::new(MemorySource::new(linear_fixture::le_iterated(false)));
+        let (index, token) =
+            logical_selection(&mut le, |row| row.name == "LE.Start" && row.logical_target);
+        let frame = open_logical(&mut le, 2, index, token, "target");
+        let bytes = logical_bytes(&frame);
+        assert_eq!(&bytes[0x20..0x28], &[0xc3, 0x90, 0x90, 0x90, 0, 0, 0, 0]);
+        assert!(frame.title.contains("LE iteration records"));
+
+        let mut bytes = linear_fixture::lx_sixpack_chain(false);
+        linear_fixture::dword(&mut bytes, linear_fixture::HEADER + 0x4c, 0);
+        linear_fixture::dword(&mut bytes, linear_fixture::PAGES, 0x100);
+        linear_fixture::dword(&mut bytes, linear_fixture::RESOURCE + 4, 0x100c);
+        linear_fixture::dword(&mut bytes, linear_fixture::RESOURCE + 10, 0xffc);
+        bytes[linear_fixture::DATA..linear_fixture::DATA + 8].copy_from_slice(b"storedLX");
+        let mut lx = Session::new(MemorySource::new(bytes));
+        let (index, token) = logical_selection(&mut lx, |row| {
+            row.name == "LX.Resource[0] type 9 ID 1" && row.logical_target
+        });
+        let frame = open_logical(&mut lx, 3, index, token, "target");
+        assert_eq!(frame.title, "LE/LX logical range");
+        assert_eq!(frame.logical_start, "P1+FFC");
+        let mut provenance = Vec::new();
+        for page in 0..frame.pages {
+            session_to_page(&mut lx, 3, page);
+            provenance.extend(
+                lx.frame()
+                    .logical
+                    .unwrap()
+                    .parts
+                    .into_iter()
+                    .map(|part| (part.backing, part.raw.is_some())),
+            );
+        }
+        provenance.sort_unstable();
+        provenance.dedup();
+        assert_eq!(
+            provenance,
+            [("packed", true), ("stored", true), ("zero-fill", false)]
+        );
+        assert!(!lx.dirty());
+    }
+
+    fn session_to_page<S: ByteSource>(session: &mut Session<S>, ticket: u32, page: usize) {
+        session.request(Request::LogicalPage { ticket, page });
+    }
+
+    #[test]
+    fn browser_logical_navigation_returns_to_the_same_record_and_rejects_stale_views() {
+        use elf_compression_fixture::Encoding;
+
+        let original = elf_compression_fixture::elf(64, false, Encoding::Zlib, false);
+        let mut session = Session::new(MemorySource::new(original));
+        let (index, token) = logical_selection(&mut session, |row| row.logical_default);
+        let frame = open_logical(&mut session, 41, index, token, "default");
+        let payload = frame.payload.unwrap();
+        session.request(Request::LogicalNavigate {
+            ticket: 41,
+            target: "payload".into(),
+            part: None,
+        });
+        assert_eq!(
+            session.editor.cursor(),
+            FileOffset::new(u64::from_str_radix(&payload.offset, 16).unwrap())
+        );
+        assert!(session.frame().analysis.is_none());
+        session.request(Request::Named {
+            id: "navigate.return".into(),
+            arguments: Map::new(),
+        });
+        let analysis = session.frame().analysis.unwrap();
+        assert_eq!(analysis.selected_record, index);
+        assert_eq!(session.editor.cursor(), FileOffset::new(0));
+        assert!(!session.dirty());
+
+        let token = analysis.token;
+        let frame = open_logical(&mut session, 42, index, token, "default");
+        assert_eq!(frame.state, "ready");
+        session.editor.dispatch(Command::BeginEdit).unwrap();
+        session.editor.dispatch(Command::WriteByte(0)).unwrap();
+        assert_eq!(session.frame().logical.unwrap().state, "stale");
+        session.request(Request::LogicalNavigate {
+            ticket: 42,
+            target: "payload".into(),
+            part: None,
+        });
+        assert!(session.frame().request_failed);
+        assert!(session.dirty());
+        session.request(Request::LogicalCancel);
+        assert!(session.dirty());
+        session.editor.dispatch(Command::Undo).unwrap();
+        assert!(!session.dirty());
+    }
+
+    #[test]
+    fn browser_logical_payload_above_four_gib_is_not_narrowed() {
+        use elf_compression_fixture::Encoding;
+        use std::cell::Cell;
+
+        const HIGH: u64 = 1 << 32;
+        struct Sparse<'a> {
+            original: Vec<u8>,
+            bytes_read: &'a Cell<usize>,
+        }
+        impl ByteSource for Sparse<'_> {
+            fn len(&self) -> u64 {
+                HIGH + self.original.len() as u64
+            }
+
+            fn read_at(&mut self, offset: FileOffset, output: &mut [u8]) -> std::io::Result<usize> {
+                self.bytes_read.set(self.bytes_read.get() + output.len());
+                let source = if offset.get() >= HIGH {
+                    offset.get() - HIGH
+                } else {
+                    offset.get()
+                };
+                let start = source as usize;
+                let count = output.len().min(self.original.len().saturating_sub(start));
+                output[..count].copy_from_slice(&self.original[start..start + count]);
+                Ok(count)
+            }
+        }
+
+        let mut bytes = elf_compression_fixture::elf(64, false, Encoding::Zlib, false);
+        elf_compression_fixture::put(
+            &mut bytes,
+            elf_compression_fixture::section(64, 1) + 24,
+            8,
+            HIGH + elf_compression_fixture::DATA as u64,
+            false,
+        );
+        let bytes_read = Cell::new(0);
+        let mut session = Session::new(Sparse {
+            original: bytes,
+            bytes_read: &bytes_read,
+        });
+        let (index, token) = logical_selection(&mut session, |row| row.logical_default);
+        let frame = open_logical(&mut session, 51, index, token, "default");
+        assert_eq!(logical_bytes(&frame), elf_compression_fixture::BYTES);
+        assert_eq!(frame.payload.unwrap().offset, "0000000100000198");
+        assert!(bytes_read.get() < 64 * 1024, "{}", bytes_read.get());
+    }
+
+    #[test]
+    fn browser_logical_cancel_and_corruption_preserve_raw_inspection() {
+        use elf_compression_fixture::Encoding;
+
+        let mut bytes = elf_compression_fixture::elf(64, false, Encoding::Zlib, false);
+        let payload = elf_compression_fixture::zlib(elf_compression_fixture::BYTES);
+        let corrupt = elf_compression_fixture::DATA
+            + elf_compression_fixture::header_len(64, Encoding::Zlib)
+            + payload.len()
+            - 1;
+        bytes[corrupt] ^= 1;
+        let original = bytes.clone();
+        let mut session = Session::new(MemorySource::new(bytes));
+        let (index, token) = logical_selection(&mut session, |row| row.logical_default);
+
+        session.request(Request::LogicalOpen {
+            ticket: 61,
+            index,
+            role: "default".into(),
+            token,
+        });
+        assert_eq!(session.frame().logical.unwrap().state, "scanning");
+        session.request(Request::LogicalCancel);
+        let canceled = session.frame();
+        assert!(canceled.logical.is_none());
+        let analysis = canceled.analysis.unwrap();
+        assert_eq!(analysis.selected_record, index);
+        assert!(!session.dirty());
+
+        let failed = open_logical(&mut session, 62, index, analysis.token, "default");
+        assert_eq!(failed.state, "error");
+        assert!(failed.error.unwrap().contains("corrupt ELF zlib stream"));
+        session.request(Request::LogicalCancel);
+        let analysis = session.frame().analysis.unwrap();
+        let record = analysis
+            .records
+            .iter()
+            .find(|row| row.index == index)
+            .unwrap();
+        let record_offset = u64::from_str_radix(&record.record_offset, 16).unwrap();
+        assert!(record.record_length != "0");
+        session.request(Request::InspectNavigate {
+            index,
+            target: false,
+            token: analysis.token,
+            resource: false,
+        });
+        assert_eq!(session.editor.cursor(), FileOffset::new(record_offset));
+        session.request(Request::Named {
+            id: "navigate.return".into(),
+            arguments: Map::new(),
+        });
+        assert_eq!(session.frame().analysis.unwrap().selected_record, index);
+        assert!(!session.dirty());
+        let mut actual = vec![0; original.len()];
+        session
+            .editor
+            .document_mut()
+            .read_at(FileOffset::new(0), &mut actual)
+            .unwrap();
+        assert_eq!(actual, original);
+    }
+
+    #[test]
+    fn browser_rejects_oversized_and_unsupported_logical_views_without_targets() {
+        use elf_compression_fixture::Encoding;
+
+        let mut oversized = elf_compression_fixture::elf(64, false, Encoding::Zlib, false);
+        elf_compression_fixture::put(
+            &mut oversized,
+            elf_compression_fixture::DATA + 8,
+            8,
+            8 * 1024 * 1024 + 1,
+            false,
+        );
+        let mut session = Session::new(MemorySource::new(oversized));
+        let (index, token) = logical_selection(&mut session, |row| row.logical_default);
+        session.request(Request::LogicalOpen {
+            ticket: 71,
+            index,
+            role: "default".into(),
+            token,
+        });
+        let oversized = session.frame();
+        assert!(oversized.request_failed);
+        assert!(oversized.logical.is_none());
+        assert!(
+            oversized
+                .status
+                .contains("decoded ELF section output bytes")
+        );
+        assert!(!session.dirty());
+
+        let bytes = linear_fixture::with_first_page_kind(true, 4);
+        let original = bytes.clone();
+        let mut session = Session::new(MemorySource::new(bytes));
+        let (index, token) = logical_selection(&mut session, |row| row.name == "LX.Page[1]");
+        let analysis = session.frame().analysis.unwrap();
+        let record = analysis
+            .records
+            .iter()
+            .find(|row| row.index == index)
+            .unwrap();
+        assert_eq!(record.status, "unsupported");
+        assert!(!record.logical_default && !record.logical_source && !record.logical_target);
+        assert!(record.target_offset.is_none());
+        let record_offset = u64::from_str_radix(&record.record_offset, 16).unwrap();
+        session.request(Request::LogicalOpen {
+            ticket: 72,
+            index,
+            role: "default".into(),
+            token,
+        });
+        let unsupported = session.frame();
+        assert!(unsupported.request_failed);
+        assert!(unsupported.logical.is_none());
+        assert!(unsupported.status.contains("no supported logical view"));
+        session.request(Request::InspectNavigate {
+            index,
+            target: false,
+            token: unsupported.analysis.unwrap().token,
+            resource: false,
+        });
+        assert_eq!(session.editor.cursor(), FileOffset::new(record_offset));
+        assert!(!session.dirty());
+        let mut actual = vec![0; original.len()];
+        session
+            .editor
+            .document_mut()
+            .read_at(FileOffset::new(0), &mut actual)
+            .unwrap();
+        assert_eq!(actual, original);
+    }
+
+    #[test]
+    fn browser_keeps_linear_fixup_source_and_destination_coordinates_distinct() {
+        let mut session = Session::new(MemorySource::new(linear_fixture::lx_sixpack_chain(false)));
+        let (index, token) =
+            logical_selection(&mut session, |row| row.logical_source && row.logical_target);
+        let source = open_logical(&mut session, 81, index, token, "source");
+        assert_eq!(source.state, "ready");
+        session.request(Request::LogicalCancel);
+        let token = session.frame().analysis.unwrap().token;
+        let destination = open_logical(&mut session, 82, index, token, "target");
+        assert_eq!(destination.state, "ready");
+        assert_ne!(source.logical_start, destination.logical_start);
+        assert_eq!(
+            (source.role.as_str(), destination.role.as_str()),
+            ("source", "target")
+        );
+        assert!(!session.dirty());
+    }
+
+    #[test]
+    fn pe_checksum_review_is_bounded_ticketed_and_one_undoable_browser_edit() {
+        let field = 0x98 + 64;
+        let mut bytes = pe_checksum_fixture::sample(0x8664);
+        pe_checksum_fixture::dword(&mut bytes, field, 0x1234_5678);
+        bytes.resize(MAX_READ_BYTES + 3, 0);
+        bytes[MAX_READ_BYTES - 1..].copy_from_slice(&[0xff, 0xff, 0xff, 0xa1]);
+        let expected = known_pe_checksum(&bytes, field);
+        let mut session = Session::new(MemorySource::new(bytes.clone()));
+
+        session.request(Request::ChecksumOpen { ticket: 17 });
+        let first = session.frame().checksum_review.unwrap();
+        assert_eq!((first.ticket, first.state), (17, "scanning"));
+        assert_eq!(
+            (first.scanned.as_str(), first.total.as_str()),
+            ("0", "65539")
+        );
+        assert!(!session.dirty());
+
+        session.request(Request::ChecksumStep { ticket: 17 });
+        let progress = session.frame().checksum_review.unwrap();
+        assert_eq!(
+            (progress.state, progress.scanned.as_str()),
+            ("scanning", "65536")
+        );
+        session.request(Request::ChecksumStep { ticket: 17 });
+        let review = session.frame().checksum_review.unwrap();
+        assert_eq!(review.state, "ready");
+        assert_eq!(review.format.as_deref(), Some("PE32+"));
+        assert_eq!(review.offset.as_deref(), Some("00000000000000D8"));
+        assert_eq!(review.stored.as_deref(), Some("12345678"));
+        assert_eq!(
+            review.proposed.as_deref(),
+            Some(format!("{expected:08X}").as_str())
+        );
+        assert_eq!(review.stored_bytes.as_deref(), Some("78 56 34 12"));
+        assert_eq!(
+            review.proposed_bytes.as_deref(),
+            Some(hex_bytes(&expected.to_le_bytes()).as_str())
+        );
+        assert!(review.has_certificate);
+        assert!(!review.read_only);
+
+        session.request(Request::ChecksumApply { ticket: 16 });
+        assert!(
+            session
+                .frame()
+                .status
+                .contains("Start the checksum review again")
+        );
+        assert!(!session.dirty());
+        session.request(Request::ChecksumApply { ticket: 17 });
+        assert!(session.frame().checksum_review.unwrap().applied);
+        assert!(session.editor.is_editing());
+        assert!(session.dirty());
+        let mut actual = [0; 4];
+        session
+            .editor
+            .document_mut()
+            .read_at(FileOffset::new(field as u64), &mut actual)
+            .unwrap();
+        assert_eq!(actual, expected.to_le_bytes());
+
+        session.request(Request::Undo);
+        session
+            .editor
+            .document_mut()
+            .read_at(FileOffset::new(field as u64), &mut actual)
+            .unwrap();
+        assert_eq!(actual, 0x1234_5678_u32.to_le_bytes());
+        session.request(Request::Redo);
+        assert_eq!(session.editor.cursor(), FileOffset::new(0));
+        session.request(Request::ChecksumCancel);
+        assert!(session.frame().checksum_review.is_none());
+    }
+
+    #[test]
+    fn pe_checksum_browser_cancel_and_stale_review_never_mutate_bytes() {
+        let bytes = pe_checksum_fixture::sample(0x14c);
+        let mut session = Session::new(MemorySource::new(bytes.clone()));
+        session.request(Request::ChecksumOpen { ticket: 1 });
+        session.request(Request::ChecksumStep { ticket: 1 });
+        session.request(Request::ChecksumCancel);
+        assert!(session.frame().checksum_review.is_none());
+        assert!(!session.dirty());
+        assert_eq!(session.editor.document().source().as_slice(), bytes);
+
+        session.request(Request::ChecksumOpen { ticket: 2 });
+        session
+            .editor
+            .document_mut()
+            .overwrite(FileOffset::new(0x200), &[0x90])
+            .unwrap();
+        session.request(Request::ChecksumStep { ticket: 2 });
+        let stale = session.frame().checksum_review.unwrap();
+        assert_eq!(stale.state, "error");
+        assert!(stale.error.unwrap().contains("stale"));
+        assert_eq!(session.editor.document().patches().len(), 1);
+
+        let mut malformed = pe_checksum_fixture::sample(0x14c);
+        pe_checksum_fixture::word(&mut malformed, 0x94, 64);
+        let mut malformed = Session::new(MemorySource::new(malformed));
+        malformed.request(Request::ChecksumOpen { ticket: 3 });
+        let frame = malformed.frame();
+        assert!(frame.checksum_review.is_none());
+        assert!(frame.request_failed);
+        assert!(!malformed.dirty());
     }
 
     #[test]
@@ -2529,8 +4992,11 @@ mod tests {
             ]
         }"#,
         );
-        assert!(session.frame().status.contains("fixed-length"));
-        assert_eq!(session.editor.cursor(), FileOffset::new(0));
+        assert!(session.frame().replaying);
+        session.request(Request::MacroStep);
+        session.request(Request::MacroStep);
+        assert!(session.frame().status.contains("edit transaction"));
+        assert_eq!(session.editor.cursor(), FileOffset::new(1));
         assert!(!session.frame().replaying);
 
         session.start_macro(
@@ -2548,7 +5014,7 @@ mod tests {
         assert!(session.frame().status.contains("Macro canceled"));
         assert!(!session.frame().replaying);
         assert!(session.editor.is_editing());
-        assert_eq!(session.editor.cursor(), FileOffset::new(1));
+        assert_eq!(session.editor.cursor(), FileOffset::new(2));
         assert_eq!(session.editor.document().patches()[0].bytes, &[254]);
         assert_eq!(session.editor.document().source().as_slice(), b"ABCD");
     }
@@ -2638,8 +5104,8 @@ mod tests {
 
         for (input, expected) in [
             (
-                r#"{"action":"named","id":"edit.insert-fill","arguments":{"length":1,"byte":0}}"#,
-                "fixed-length",
+                r#"{"action":"named","id":"edit.delete-bytes","arguments":{"length":5}}"#,
+                "exceeds document length",
             ),
             (r#"{"action":"named","id":"file.save"}"#, "download control"),
             (
@@ -2808,6 +5274,142 @@ mod tests {
                 .metadata_bytes_read
                 .is_none()
         );
+    }
+
+    #[test]
+    fn browser_reference_query_applies_explicit_scope_stride_and_raw_candidate_policy() {
+        let mut bytes = vec![0x90; 0x40];
+        bytes[..5].copy_from_slice(&[0xe9, 0x1b, 0, 0, 0]); // jmp 0x20
+        bytes[8..16].copy_from_slice(&0x20_u64.to_le_bytes());
+        bytes[0x20] = 0xc3;
+        let mut session = Session::new(MemorySource::new(bytes));
+        request(
+            &mut session,
+            r#"{"action":"named","id":"analysis.set-architecture","arguments":{"mode":"x86-64"}}"#,
+        );
+        request(
+            &mut session,
+            r#"{"action":"named","id":"analysis.set-raw-base","arguments":{"address":"0"}}"#,
+        );
+        request(&mut session, r#"{"action":"mode","mode":"decode"}"#);
+        request(&mut session, r#"{"action":"goto","input":"20"}"#);
+        let cursor = session.editor.cursor();
+        let generation = session.editor.document().generation();
+
+        session.request(Request::ReferenceOpen {
+            scope: "region".into(),
+            bytewise: true,
+            raw_pointers: false,
+        });
+        let rejected = session.frame();
+        assert!(rejected.request_failed);
+        assert!(rejected.status.contains("no file-backed region"));
+        assert_eq!(session.editor.cursor(), cursor);
+        assert_eq!(session.editor.document().generation(), generation);
+        assert!(!session.editor.reference_bytewise());
+        assert!(rejected.reference_page.is_none());
+
+        session.request(Request::ReferenceOpen {
+            scope: "selection".into(),
+            bytewise: true,
+            raw_pointers: true,
+        });
+        let rejected = session.frame();
+        assert!(rejected.request_failed);
+        assert!(rejected.status.contains("Complete the marked block first"));
+        assert_eq!(session.editor.cursor(), cursor);
+        assert!(!session.editor.reference_bytewise());
+
+        session.request(Request::ReferenceOpen {
+            scope: "image".into(),
+            bytewise: true,
+            raw_pointers: true,
+        });
+        for _ in 0..8 {
+            if session
+                .editor
+                .reference_list()
+                .is_some_and(|list| list.progress() != ReferenceListProgress::Scanning)
+            {
+                break;
+            }
+            session.request(Request::ReferenceStep);
+        }
+        let frame = session.frame();
+        let page = frame.reference_page.unwrap();
+        assert!(frame.reference_query.bytewise);
+        assert!(frame.reference_query.raw_pointers_available);
+        assert!(page.scope.contains("File 0..40"));
+        assert!(page.scope.contains("1b"));
+        assert!(page.classes.contains("raw pointer"));
+        assert!(page.rows.iter().any(|row| row.offset == "0000000000000000"));
+        assert!(page.rows.iter().any(|row| {
+            row.offset == "0000000000000008" && row.kind == "Raw pointer candidate"
+        }));
+        assert_eq!(session.editor.cursor(), cursor);
+        assert_eq!(session.editor.document().generation(), generation);
+    }
+
+    #[test]
+    fn browser_exposes_separate_checked_branch_destination_and_slot_actions() {
+        const BASE: u64 = 0x1_0000_0000;
+        let mut bytes = vec![0x90; 0x28];
+        bytes[4..10].copy_from_slice(&[0xff, 0x15, 0x06, 0, 0, 0]); // call [rip+6]
+        bytes[0x10..0x18].copy_from_slice(&(BASE + 0x20).to_le_bytes());
+        bytes[0x20] = 0xc3;
+        let mut session = Session::new(MemorySource::new(bytes));
+        request(
+            &mut session,
+            r#"{"action":"named","id":"analysis.set-architecture","arguments":{"mode":"x86-64"}}"#,
+        );
+        request(
+            &mut session,
+            r#"{"action":"named","id":"analysis.set-raw-base","arguments":{"address":"0x100000000"}}"#,
+        );
+        request(&mut session, r#"{"action":"mode","mode":"decode"}"#);
+        request(&mut session, r#"{"action":"goto","input":"4"}"#);
+        let frame = session.frame();
+        assert!(!frame.branches.is_empty(), "{:?}", frame.lines);
+        let branch = &frame.branches[0];
+        assert_eq!(
+            (branch.number, branch.label, branch.source.as_str()),
+            (1, '1', "0000000000000004")
+        );
+        assert_eq!(branch.slot.as_deref(), Some("0000000100000010 (8 bytes)"));
+        assert_eq!(branch.target.as_deref(), Some("0000000100000020 (x86-64)"));
+        assert!(branch.problem.is_none());
+
+        request(
+            &mut session,
+            r#"{"action":"named","id":"navigate.open-branch-slot","arguments":{"index":1}}"#,
+        );
+        let slot = session.frame();
+        assert_eq!(
+            (slot.mode, slot.cursor.as_str()),
+            ("Hex", "0000000000000010")
+        );
+        request(&mut session, r#"{"action":"named","id":"navigate.return"}"#);
+        let origin = session.frame();
+        assert_eq!(
+            (origin.mode, origin.cursor.as_str()),
+            ("Decode", "0000000000000004")
+        );
+        request(
+            &mut session,
+            r#"{"action":"named","id":"navigate.follow-branch","arguments":{"index":1}}"#,
+        );
+        let target = session.frame();
+        assert_eq!(
+            (target.mode, target.cursor.as_str()),
+            ("Decode", "0000000000000020")
+        );
+        request(&mut session, r#"{"action":"named","id":"navigate.return"}"#);
+        let returned = session.frame();
+        assert_eq!(
+            (returned.mode, returned.cursor.as_str()),
+            ("Decode", "0000000000000004")
+        );
+        assert!(!returned.dirty);
     }
 
     #[test]
@@ -3543,5 +6145,538 @@ mod tests {
         assert_eq!(session.editor.cursor(), cursor);
         assert!(session.analysis_return.is_none());
         assert!(frame.analysis.is_some());
+    }
+
+    #[test]
+    fn browser_strings_are_ticketed_paged_and_restore_the_selected_context() {
+        let bytes = b"word\0".repeat(513);
+        let mut session = Session::new(MemorySource::new(bytes.clone()));
+        request(
+            &mut session,
+            r#"{"action":"strings_open","ticket":41,"encoding":"ascii","minimum":4,"scope":"file","policy":"printable","filter":"w?rd"}"#,
+        );
+        let first = session.frame().strings.unwrap();
+        assert_eq!((first.ticket, first.state), (41, "scanning"));
+        assert_eq!(
+            (first.range_start.as_str(), first.range_length.as_str()),
+            ("0000000000000000", "A05")
+        );
+        assert!(!session.dirty());
+
+        while session
+            .editor
+            .strings()
+            .is_some_and(|scan| scan.progress() == StringProgress::Scanning)
+        {
+            session.request(Request::StringsStep { ticket: 41 });
+        }
+        let page = session.frame().strings.unwrap();
+        assert_eq!(page.state, "more");
+        assert_eq!(page.rows.len(), 512);
+        assert!(page.has_next && !page.has_previous);
+        assert_eq!(page.rows[1].offset, "0000000000000005");
+
+        session.request(Request::StringsNavigate {
+            ticket: 41,
+            index: 1,
+            references: false,
+        });
+        assert_eq!(session.editor.cursor(), FileOffset::new(5));
+        assert!(session.frame().strings.is_none());
+        request(&mut session, r#"{"action":"named","id":"navigate.return"}"#);
+        let returned = session.frame().strings.unwrap();
+        assert_eq!((returned.page.as_str(), returned.selected), ("1", 1));
+        assert_eq!(session.editor.cursor(), FileOffset::new(0));
+
+        session.request(Request::StringsPage {
+            ticket: 41,
+            backward: false,
+        });
+        while session
+            .editor
+            .strings()
+            .is_some_and(|scan| scan.progress() == StringProgress::Scanning)
+        {
+            session.request(Request::StringsStep { ticket: 41 });
+        }
+        let last = session.frame().strings.unwrap();
+        assert_eq!(last.page, "2");
+        assert_eq!(last.rows.len(), 1);
+        assert_eq!(last.rows[0].offset, "0000000000000A00");
+        assert!(last.has_previous && !last.has_next);
+        assert!(!session.dirty());
+
+        session.request(Request::StringsCancel);
+        assert!(session.frame().strings.is_none());
+        let mut actual = vec![0; bytes.len()];
+        session
+            .editor
+            .document_mut()
+            .read_at(FileOffset::new(0), &mut actual)
+            .unwrap();
+        assert_eq!(actual, bytes);
+    }
+
+    #[test]
+    fn browser_strings_find_checked_references_and_restore_the_list() {
+        let mut bytes = vec![0_u8; 0x50];
+        bytes[..5].copy_from_slice(&[0xe9, 0x1b, 0, 0, 0]);
+        bytes[0x20..0x25].copy_from_slice(b"Alpha");
+        let mut session = Session::new(MemorySource::new(bytes));
+        session.request(Request::Mode { mode: "hex".into() });
+        request(
+            &mut session,
+            r#"{"action":"named","id":"analysis.set-architecture","arguments":{"mode":"x86-64"}}"#,
+        );
+        session.request(Request::StringsOpen {
+            ticket: 42,
+            encoding: "ascii".into(),
+            minimum: 4,
+            scope: "file".into(),
+            policy: "printable".into(),
+            filter: "Alpha".into(),
+        });
+        while session.frame().strings.unwrap().state == "scanning" {
+            session.request(Request::StringsStep { ticket: 42 });
+        }
+        let index = session.frame().strings.unwrap().rows[0].index;
+
+        session.request(Request::StringsNavigate {
+            ticket: 42,
+            index,
+            references: true,
+        });
+        while session.frame().searching {
+            session.request(Request::SearchStep);
+        }
+        let hit = session.frame();
+        assert_eq!(hit.status, "Match at 0000000000000000");
+        assert_eq!(
+            (hit.cursor.as_str(), hit.mode),
+            ("0000000000000000", "Decode")
+        );
+        assert!(hit.strings.is_none());
+
+        request(&mut session, r#"{"action":"named","id":"navigate.return"}"#);
+        let returned = session.frame();
+        assert_eq!(returned.cursor, "0000000000000000");
+        assert_eq!(returned.mode, "Hex");
+        assert_eq!(returned.strings.unwrap().selected, index);
+    }
+
+    #[test]
+    fn browser_strings_expose_every_portable_encoding_with_exact_spans() {
+        let mut utf16le = Vec::new();
+        let mut utf16be = Vec::new();
+        for word in "AЖ🦀Z".encode_utf16() {
+            utf16le.extend_from_slice(&word.to_le_bytes());
+            utf16be.extend_from_slice(&word.to_be_bytes());
+        }
+        utf16le.extend_from_slice(&0_u16.to_le_bytes());
+        utf16be.extend_from_slice(&0_u16.to_be_bytes());
+        for (encoding, bytes, preview, offset, length) in [
+            ("ascii", b"\0Alpha\0".to_vec(), "Alpha", 1, 5),
+            ("cp437", b"\0Caf\x82\0".to_vec(), "Café", 1, 4),
+            (
+                "cp866",
+                b"\0\x8f\xe0\xa8\xa2\xa5\xe2\0".to_vec(),
+                "Привет",
+                1,
+                6,
+            ),
+            (
+                "utf8",
+                [vec![0], "AЖ🦀Z".as_bytes().to_vec(), vec![0]].concat(),
+                "AЖ🦀Z",
+                1,
+                8,
+            ),
+            ("utf16le", utf16le, "AЖ🦀Z", 0, 10),
+            ("utf16be", utf16be, "AЖ🦀Z", 0, 10),
+        ] {
+            let mut session = Session::new(MemorySource::new(bytes));
+            request(
+                &mut session,
+                &format!(
+                    r#"{{"action":"strings_open","ticket":1,"encoding":"{encoding}","minimum":4,"scope":"file","policy":"printable","filter":""}}"#
+                ),
+            );
+            session.request(Request::StringsStep { ticket: 1 });
+            let frame = session.frame().strings.unwrap();
+            assert_eq!(frame.state, "complete", "{encoding}");
+            assert_eq!(frame.rows.len(), 1, "{encoding}");
+            assert_eq!(frame.rows[0].offset, format!("{offset:016X}"), "{encoding}");
+            assert_eq!(frame.rows[0].length, format!("{length:X}"), "{encoding}");
+            assert_eq!(frame.rows[0].preview, preview, "{encoding}");
+            assert!(!session.dirty());
+        }
+    }
+
+    #[test]
+    fn browser_strings_preserve_u64_offsets_and_reject_stale_navigation() {
+        use std::io;
+
+        const START: u64 = u32::MAX as u64 + 5;
+        struct Sparse;
+        impl ByteSource for Sparse {
+            fn len(&self) -> u64 {
+                START + 16
+            }
+
+            fn read_at(&mut self, offset: FileOffset, output: &mut [u8]) -> io::Result<usize> {
+                output.fill(0);
+                let value = b"above4g\0";
+                for (index, byte) in output.iter_mut().enumerate() {
+                    let at = offset.get() + index as u64;
+                    if let Some(source) =
+                        at.checked_sub(START).and_then(|at| value.get(at as usize))
+                    {
+                        *byte = *source;
+                    }
+                }
+                Ok(output.len())
+            }
+        }
+
+        let mut session = Session::new(Sparse);
+        request(
+            &mut session,
+            &format!(
+                r#"{{"action":"named","id":"block.select-file-range","arguments":{{"offset":{START},"length":8}}}}"#
+            ),
+        );
+        request(
+            &mut session,
+            r#"{"action":"strings_open","ticket":9,"encoding":"utf8","minimum":4,"scope":"selection","policy":"alphanumeric","filter":"above*"}"#,
+        );
+        session.request(Request::StringsStep { ticket: 9 });
+        let frame = session.frame().strings.unwrap();
+        assert_eq!(frame.state, "complete");
+        assert_eq!(frame.rows[0].offset, "0000000100000004");
+        assert_eq!(frame.rows[0].preview, "above4g");
+
+        session
+            .editor
+            .document_mut()
+            .overwrite(FileOffset::new(START), b"A")
+            .unwrap();
+        let stale = session.frame().strings.unwrap();
+        assert_eq!(stale.state, "stale");
+        let cursor = session.editor.cursor();
+        let generation = session.editor.document().generation();
+        session.request(Request::StringsNavigate {
+            ticket: 9,
+            index: 0,
+            references: false,
+        });
+        let rejected = session.frame();
+        assert!(rejected.request_failed);
+        assert_eq!(session.editor.cursor(), cursor);
+        assert_eq!(session.editor.document().generation(), generation);
+        assert!(rejected.strings.is_some());
+    }
+
+    #[test]
+    fn browser_pe_resource_strings_keep_record_and_value_targets_distinct() {
+        let bytes = pe_checksum_fixture::string_table_sample(0x14c);
+        let mut session = Session::new(MemorySource::new(bytes.clone()));
+        request(&mut session, r#"{"action":"inspect","visible":true}"#);
+        request(
+            &mut session,
+            r#"{"action":"inspect_resources","visible":true,"page":0}"#,
+        );
+        let inspection = session.frame().analysis.unwrap();
+        let resources = inspection.resource_strings;
+        assert!(resources.visible);
+        assert_eq!((resources.total, resources.pages), (48, 1));
+        let alpha = resources
+            .rows
+            .iter()
+            .find(|row| row.id == 0 && row.language == 1033)
+            .unwrap();
+        assert_eq!(alpha.record_offset, "0000000000000500");
+        assert_eq!(alpha.record_length, "C");
+        assert_eq!(alpha.target_offset.as_deref(), Some("0000000000000502"));
+        assert_eq!(alpha.target_length.as_deref(), Some("A"));
+        assert_eq!(alpha.value, "Alpha");
+        let index = alpha.index;
+        let token = inspection.token;
+
+        session.request(
+            serde_json::from_value(serde_json::json!({
+                "action": "inspect_navigate",
+                "index": index,
+                "target": true,
+                "token": token,
+                "resource": true,
+            }))
+            .unwrap(),
+        );
+        assert_eq!(session.editor.cursor(), FileOffset::new(0x502));
+        assert!(session.frame().analysis.is_none());
+        request(&mut session, r#"{"action":"named","id":"navigate.return"}"#);
+        let returned = session.frame().analysis.unwrap();
+        assert!(returned.resource_strings.visible);
+        assert_eq!(session.editor.cursor(), FileOffset::new(0));
+
+        let empty = returned
+            .resource_strings
+            .rows
+            .iter()
+            .find(|row| row.id == 2 && row.language == 1033)
+            .unwrap();
+        assert_eq!(empty.record_length, "2");
+        assert!(empty.target_offset.is_none());
+        assert!(empty.value.is_empty());
+        assert!(!session.dirty());
+        let mut actual = vec![0; bytes.len()];
+        session
+            .editor
+            .document_mut()
+            .read_at(FileOffset::new(0), &mut actual)
+            .unwrap();
+        assert_eq!(actual, bytes);
+    }
+
+    #[test]
+    fn browser_pe_resource_strings_keep_malformed_payloads_visible_but_unfollowable() {
+        let mut bytes = pe_checksum_fixture::string_table_sample(0x14c);
+        pe_checksum_fixture::word(&mut bytes, 0x502, 0xd800);
+        let mut session = Session::new(MemorySource::new(bytes));
+        request(&mut session, r#"{"action":"inspect","visible":true}"#);
+        request(
+            &mut session,
+            r#"{"action":"inspect_resources","visible":true}"#,
+        );
+        let resources = session.frame().analysis.unwrap().resource_strings;
+        let invalid = resources
+            .rows
+            .iter()
+            .find(|row| row.id == 0 && row.language == 1033)
+            .unwrap();
+        assert_eq!(invalid.status, "unsupported");
+        assert_eq!(invalid.value, "Invalid UTF-16");
+        assert_eq!(invalid.record_offset, "0000000000000500");
+        assert_eq!(invalid.record_length, "C");
+        assert!(invalid.target_offset.is_none());
+        assert!(!session.dirty());
+    }
+
+    fn current_bytes(session: &mut Session<MemorySource>) -> Vec<u8> {
+        let length = session.editor.document().len() as usize;
+        let mut bytes = vec![0; length];
+        assert_eq!(
+            session
+                .editor
+                .document_mut()
+                .read_at(FileOffset::new(0), &mut bytes)
+                .unwrap(),
+            length
+        );
+        bytes
+    }
+
+    #[test]
+    fn browser_structural_copy_stream_reconstructs_insertions_and_deletions() {
+        let source = b"ABCD".to_vec();
+        let mut session = Session::new(MemorySource::new(source.clone()));
+        request(&mut session, r#"{"action":"begin"}"#);
+        request(
+            &mut session,
+            r#"{"action":"named","id":"edit.insert-fill","arguments":{"length":"2","byte":88}}"#,
+        );
+        request(&mut session, r#"{"action":"goto","input":"3"}"#);
+        request(
+            &mut session,
+            r#"{"action":"named","id":"edit.delete-bytes","arguments":{"length":"1"}}"#,
+        );
+        let expected = current_bytes(&mut session);
+        assert_eq!(expected, b"XXACD");
+
+        assert_eq!(session.start_copy_export().unwrap(), expected.len() as u64);
+        let mut reconstructed = Vec::new();
+        loop {
+            match session.step_copy_export().unwrap() {
+                CopyChunk::Source(range) => reconstructed.extend_from_slice(
+                    &source[range.offset.get() as usize..(range.offset.get() + range.len) as usize],
+                ),
+                CopyChunk::Bytes(bytes) => reconstructed.extend_from_slice(&bytes),
+                CopyChunk::Complete => break,
+            }
+        }
+        assert_eq!(reconstructed, expected);
+
+        assert_eq!(session.start_copy_export().unwrap(), expected.len() as u64);
+        session.cancel_copy_export();
+        assert!(session.step_copy_export().is_err());
+    }
+
+    #[test]
+    fn browser_structural_copy_stream_bounds_multi_megabyte_edits_above_four_gib() {
+        use std::io;
+
+        const START: u64 = u32::MAX as u64 + 9;
+        const INSERTED: u64 = 2 * 1024 * 1024 + 3;
+
+        struct SparseSource {
+            largest_read: usize,
+        }
+
+        impl ByteSource for SparseSource {
+            fn len(&self) -> u64 {
+                START + 1
+            }
+
+            fn read_at(&mut self, offset: FileOffset, output: &mut [u8]) -> io::Result<usize> {
+                if output.len() > MAX_READ_BYTES || offset.get() > self.len() {
+                    return Err(io::Error::new(
+                        io::ErrorKind::InvalidInput,
+                        "invalid bounded sparse read",
+                    ));
+                }
+                self.largest_read = self.largest_read.max(output.len());
+                let count =
+                    usize::try_from((self.len() - offset.get()).min(output.len() as u64)).unwrap();
+                for (index, byte) in output[..count].iter_mut().enumerate() {
+                    *byte = offset.get().wrapping_add(index as u64) as u8;
+                }
+                Ok(count)
+            }
+        }
+
+        let mut session = Session::new(SparseSource { largest_read: 0 });
+        request(&mut session, r#"{"action":"begin"}"#);
+        request(
+            &mut session,
+            &format!(r#"{{"action":"goto","input":"{START:X}"}}"#),
+        );
+        request(
+            &mut session,
+            &format!(
+                r#"{{"action":"named","id":"edit.insert-fill","arguments":{{"length":{INSERTED},"byte":165}}}}"#
+            ),
+        );
+
+        assert_eq!(session.start_copy_export().unwrap(), START + 1 + INSERTED);
+        let mut source_ranges = Vec::new();
+        let mut replacement_bytes = 0_u64;
+        let mut replacement_chunks = 0;
+        loop {
+            match session.step_copy_export().unwrap() {
+                CopyChunk::Source(range) => source_ranges.push(range),
+                CopyChunk::Bytes(bytes) => {
+                    assert!(!bytes.is_empty());
+                    assert!(bytes.len() <= MAX_READ_BYTES);
+                    assert!(bytes.iter().all(|byte| *byte == 0xa5));
+                    replacement_bytes += bytes.len() as u64;
+                    replacement_chunks += 1;
+                }
+                CopyChunk::Complete => break,
+            }
+        }
+        assert_eq!(
+            source_ranges,
+            [
+                FileRange {
+                    offset: FileOffset::new(0),
+                    len: START,
+                },
+                FileRange {
+                    offset: FileOffset::new(START),
+                    len: 1,
+                },
+            ]
+        );
+        assert_eq!(replacement_bytes, INSERTED);
+        assert_eq!(
+            replacement_chunks,
+            usize::try_from(INSERTED.div_ceil(MAX_READ_BYTES as u64)).unwrap()
+        );
+        assert!(session.editor.document().source().largest_read <= MAX_READ_BYTES);
+
+        session.start_copy_export().unwrap();
+        session
+            .editor
+            .document_mut()
+            .insert_fill(FileOffset::new(START), 1, 0x5a)
+            .unwrap();
+        assert!(session.step_copy_export().is_err());
+    }
+
+    #[test]
+    fn browser_block_transfer_is_checked_and_published_as_one_undoable_edit() {
+        let mut session = Session::new(MemorySource::new(b"ABCDEF".to_vec()));
+        request(
+            &mut session,
+            r#"{"action":"named","id":"block.select-file-range","arguments":{"offset":1,"length":2}}"#,
+        );
+        request(&mut session, r#"{"action":"goto","input":"4"}"#);
+        session.request(Request::BlockTransferOpen {
+            ticket: 7,
+            transfer: "copy".into(),
+            placement: "insert".into(),
+        });
+        for _ in 0..16 {
+            if session.frame().block_transfer.unwrap().state == "ready" {
+                break;
+            }
+            session.request(Request::BlockTransferStep { ticket: 7 });
+        }
+        assert_eq!(session.frame().block_transfer.unwrap().state, "ready");
+        session.request(Request::BlockTransferApply { ticket: 7 });
+        assert_eq!(current_bytes(&mut session), b"ABCDBCEF");
+        session.request(Request::Undo);
+        assert_eq!(current_bytes(&mut session), b"ABCDEF");
+        session.request(Request::Redo);
+        assert_eq!(current_bytes(&mut session), b"ABCDBCEF");
+    }
+
+    #[test]
+    fn browser_patch_review_exports_jsonl_and_rejects_stale_or_canceled_work() {
+        let mut session = Session::new(MemorySource::new(b"ABCD".to_vec()));
+        request(&mut session, r#"{"action":"begin"}"#);
+        request(
+            &mut session,
+            r#"{"action":"named","id":"edit.insert-fill","arguments":{"length":"1","byte":88}}"#,
+        );
+        session.request(Request::PatchOpen { ticket: 11 });
+        let review = session.frame().patch_review.unwrap();
+        assert_eq!(review.state, "ready");
+        assert_eq!(
+            (review.source_length.as_str(), review.target_length.as_str()),
+            ("4", "5")
+        );
+
+        session.start_patch_export(11).unwrap();
+        let mut encoded = Vec::new();
+        for _ in 0..64 {
+            let (complete, bytes) = session.step_patch_export().unwrap();
+            encoded.extend(bytes);
+            if complete {
+                break;
+            }
+        }
+        let records = std::str::from_utf8(&encoded)
+            .unwrap()
+            .lines()
+            .map(|line| serde_json::from_str::<Value>(line).unwrap())
+            .collect::<Vec<_>>();
+        assert_eq!(records.first().unwrap()["format"], "hiewbie-patch");
+        assert_eq!(records.first().unwrap()["target_length"], 5);
+        assert_eq!(records.last().unwrap()["type"], "end");
+
+        session.request(Request::PatchOpen { ticket: 12 });
+        session.start_patch_export(12).unwrap();
+        session.cancel_patch_export();
+        assert!(session.step_patch_export().is_err());
+
+        session.request(Request::PatchOpen { ticket: 13 });
+        session.request(Request::Named {
+            id: "edit.insert-fill".into(),
+            arguments: serde_json::from_value(serde_json::json!({"length": 1, "byte": 89}))
+                .unwrap(),
+        });
+        assert!(session.start_patch_export(13).is_err());
+        assert_eq!(session.frame().patch_review.unwrap().state, "stale");
     }
 }

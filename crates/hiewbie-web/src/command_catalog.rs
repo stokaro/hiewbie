@@ -12,6 +12,11 @@ pub(crate) enum Support {
     DownloadScreen,
     Assembler,
     Integer,
+    Structural,
+    BlockTransfer,
+    Patches,
+    Checksum,
+    Strings,
     Extensions,
     Help,
     Search,
@@ -40,25 +45,23 @@ pub(crate) fn support(id: &str) -> Support {
         "edit.open-assembly" => Assembler,
         "edit.open-integer" => Integer,
         "extensions.open" => Extensions,
-        "edit.toggle-insert"
-        | "edit.write-character"
-        | "edit.insert-fill"
-        | "edit.delete-bytes"
-        | "edit.truncate"
-        | "block.delete"
-        | "block.copy"
-        | "block.move"
-        | "block.import" => Unsupported("Browser editing supports fixed-length overwrites only."),
+        "edit.toggle-insert" | "edit.insert-fill" | "edit.delete-bytes" => Editor,
+        "edit.open-insert" | "edit.truncate" | "block.delete" => Structural,
+        "block.copy" | "block.move" => BlockTransfer,
+        "edit.write-character" | "block.import" => {
+            Unsupported("This editing workflow is not available in the browser.")
+        }
         "block.fill" => Unsupported("Direct block fill is unavailable in the browser."),
         "crypt.block" | "crypt.value" | "crypt.settings" => {
             Unsupported("Crypt forms use the native terminal editor.")
         }
-        "navigate.string" | "analysis.string-references" | "tools.strings" => {
-            Unsupported("The browser does not collect strings.")
+        "tools.strings" => Strings,
+        "navigate.string" | "analysis.string-references" => Editor,
+        "block.export" | "block.print" => {
+            Unsupported("Block export and printing remain native file workflows.")
         }
-        "block.export" | "block.print" | "patch.review" | "repair.pe-checksum" | "patch.export" => {
-            Unsupported("This command needs a native dialog.")
-        }
+        "patch.review" | "patch.export" => Patches,
+        "repair.pe-checksum" => Checksum,
         "view.open-display-base" => DisplayBase,
         "tools.calculator" => Calculator,
         "navigate.offset-table" | "navigate.offset-absolute" | "navigate.offset-relative" => {
@@ -79,7 +82,6 @@ pub(crate) fn support(id: &str) -> Support {
         | "analysis.toggle-ne-ordinals" => {
             Unsupported("The browser uses its own Decode presentation.")
         }
-        "edit.open-insert" => Unsupported("Browser editing supports fixed-length overwrites only."),
         "view.quit" => Unsupported("Close the browser tab to leave this session."),
         "text.toggle-wrap"
         | "text.choose-line-feed"

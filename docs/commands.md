@@ -1435,6 +1435,24 @@ moves keep the original cursor position. An insertion into the moving block,
 including its end boundary, leaves the document unchanged. Successful
 transfers clear the mark and invalidate positions tied to the old layout.
 
+The browser exposes the same structural transaction from F2 **PutBlk** and the
+command catalog. Insert switches Hex overwrite/insertion, the form stages a
+bounded repeated-byte insertion or checked deletion, and F10 confirms truncation
+at the cursor. Shift+F2 confirms fixed-block deletion. Shift+F5/Shift+F6 open a
+copy/move review with explicit Insert or Overwrite placement; validation yields
+through the file worker, Apply publishes one undoable edit, and cancellation or
+a rejected range leaves bytes and Undo/Redo unchanged. F9 streams the exact
+logical document as a separate download even when its length changed.
+
+Ctrl+U or Alt+J opens the browser **Pending patches** review for the current
+generation. Original and current offsets and lengths remain separate, including
+insertions and deletions. The selected range shows bounded source/current byte
+previews and can be visited without dropping the review. **Export .hbp** advances
+the shared `PatchEncoder` in bounded worker steps; Esc, a stale generation, or an
+invalid original range produces no download. The selected `File` remains
+unchanged, and a pending export remains attached to its originating browser file
+session across a session switch.
+
 F2 opens Write block in Hex and Decode. With a fixed block in Text, run
 `block.export` from the command catalog. Enter accepts the path and output
 offset, then opens the table chooser. Tab and Shift+Tab move between fields. A blank offset is
@@ -1614,6 +1632,14 @@ range. The view and `--linear-range N --section-page P` show separate
 provenance for stored, packed, and zero-filled portions. The record number
 N comes from `--structures`; the output page P starts at zero.
 `--linear-source-range N` prefers the logical source, as Shift+D does.
+
+The browser exposes the same shared read-only decoders from Header. D and
+Shift+D choose the record's destination or source coordinate, Page Up and Page
+Down page exact decoded bytes, and R or Shift+R follows checked payload or
+metadata provenance. The worker keeps logical coordinates separate from file
+offsets and advances decoding in bounded ticketed steps. Unsupported, corrupt,
+truncated, over-budget, canceled, or stale requests retain raw inspection and
+do not stage edits. Zero-filled LE/LX parts have no raw navigation target.
 
 For DOS MZ, F8 opens the DOS header covering the current file position.
 F11 Prev and F12 Next browse contiguous overlay headers without moving the

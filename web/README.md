@@ -32,6 +32,16 @@ encoding; Hex queries accept spaced bytes and nibble wildcards. File and marked
 block scopes, forward/backward direction, exact hit highlighting, and searches
 that cross worker pages use the same core matcher.
 
+Ctrl+W opens bounded Strings collection without copying the complete file into
+WebAssembly memory. Choose ASCII, CP437, CP866, UTF-8, UTF-16LE, or UTF-16BE;
+File, a completed selection, or the selected executable image; Printable or
+Alphanumeric characters; a minimum length; and an optional `*`/`?` filter.
+Results retain exact 64-bit byte spans and page at 512 rows. **Open byte span**
+and **Find references** are separate actions. Backspace restores the same
+result, page, filter, and source viewport after either navigation path. Esc
+cancels a scan and stale results cannot navigate after the document or selected
+image changes.
+
 In Hex or Decode use F3 to enter editing. Hex edits either the high or low
 nibble immediately; Arrow Left/Right selects a nibble and Tab switches to the
 ASCII column. Backspace restores an incomplete current byte or the previous
@@ -41,9 +51,26 @@ opens the assembler. Review the selected encoding and its before-and-after
 bytes, then choose **Apply** to stage one undoable overwrite. To apply a
 longer encoding, increase **Span (bytes)** explicitly. A shorter encoding
 preserves the remainder unless you select **Pad with NOPs**.
-F9 prepares a patched download. The browser
-writes the copy through its download flow. The selected input and the edit
-transaction stay available, and Esc discards the edit.
+Insert switches Hex editing between overwrite and insertion. F2 **PutBlk**
+opens structural controls for repeated-byte insertion, checked deletion,
+confirmed truncation, and fixed-block deletion. Shift+F5/Shift+F6 copy or move
+a completed block with explicit Insert or Overwrite placement. Validation runs
+in bounded worker steps; Apply publishes one undoable edit, and Esc cancels
+without changing bytes or history.
+
+F9 prepares a patched download. Unchanged ranges remain slices of the selected
+`File`; the worker streams only current replacement bytes, so insertion,
+deletion, truncation, and block transfers can change the output length without
+copying the complete source through WebAssembly. The selected input and edit
+transaction stay available, and Esc discards the edit. A download remains owned
+by its file session if the user switches sessions while preparation is pending.
+
+Ctrl+U or Alt+J opens **Pending patches**. It lists exact original and current
+ranges, lengths, previews, and recognized signature impact. **Go to range**
+navigates without losing the review; Ctrl+U returns. **Export .hbp** streams the
+version 1 JSONL format in bounded steps. Cancellation, stale review tickets, and
+source mismatches publish no download. `scripts/patch_verify.py` independently
+verifies and applies the result to a new file.
 Alt+P or Help's **Save screen** offers a separate `.screen.txt` download of
 the visible viewport in padded CP437 rows with CRLF. It leaves the selected
 file and edit transaction intact.
@@ -77,6 +104,30 @@ instruction byte order, or a universal member without coupling host and target
 architectures. A generation/profile/member token rejects navigation from a
 stale inspection after an edit or analysis change.
 
+For PE32 and PE32+, **PE CheckSum** opens a ticketed, cancellable 64 KiB-step
+review of the stored and proposed field bytes. Applying the proposal stages one
+undoable four-byte overwrite; cancellation and stale reviews do not mutate the
+document. **PE resource strings** pages the shared RT_STRING inventory by ID
+and language. Each row keeps its length-word record distinct from its optional
+UTF-16 value target, so empty or malformed slots retain raw navigation without
+inventing a decoded target.
+
+For compressed ELF sections and iterated NE, iterated LE, or packed and mixed
+LX records, **D** opens a ticketed read-only logical view. **Shift+D** selects a
+distinct logical source when the record provides one. The view pages exact
+decoded bytes in 256-byte chunks and keeps the selected section- or
+page-relative coordinate separate from physical file offsets. **R** follows a
+stored or packed payload while **Shift+R** follows its metadata record. A
+multi-page LE/LX range lists stored, packed, and zero-filled provenance; a
+zero-filled part deliberately has no raw target. Supported ELF inputs cover
+32- and 64-bit, both byte orders, standard zlib and zstd headers, and GNU
+`ZLIB` sections.
+
+Logical decoding advances in bounded worker steps and never stages an edit.
+Escape cancels it. Truncated or corrupt data, unsupported page kinds, an output
+above the decode budget, a stale analysis token, or an intervening edit retain
+raw inspection without fabricating a logical or physical target.
+
 The Header panel also opens the offset table and display-base controls. The
 offset table reads byte, word, dword, and qword values in both byte orders and
 can follow absolute, relative, or decoded destinations. Help → **Bookmarks**
@@ -86,7 +137,10 @@ offsets, including positions and universal members above 4 GiB.
 At a reference target in Hex or Decode, choose `analysis.reference-list` to
 view matching source offsets, bytes, and reference kinds. Use the page buttons
 to browse and **Go to source** to follow a selected row. Backspace restores the
-results from the source view.
+results from the source view. Shift+F6 opens an explicit File/Image, Region, or
+Selection query with command-aligned or bytewise stride and optional raw pointer
+candidates. In Decode, Ctrl+B separates the checked branch destination from an
+indirect pointer slot; Shift plus a numbered label opens the slot directly.
 
 An integration with the dedicated worker can use its `ready` message's
 `catalog` and submit an editor command as

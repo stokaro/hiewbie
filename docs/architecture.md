@@ -284,6 +284,9 @@ document in 64 KiB steps and builds a revision-bound four-byte proposal. Apply
 validates that revision and the stored field before staging one overwrite.
 Signature impact uses the persisted source and patch ranges so overwriting the
 signature metadata cannot suppress its own warning.
+The browser holds the same proposal behind a request ticket, advances the scan
+in bounded worker steps, and exposes cancellation, stale rejection, and one
+atomic apply without reading the whole local `File` on the main thread.
 
 ## 5. Format and instruction backends
 
@@ -617,10 +620,18 @@ the terminal and browser display the byte count from the shared reader and
 leave the document position steady. They display the scan offset once
 preparation completes. Headless replay advances the same steps within its
 shared 256-step background-work budget and returns the visible page.
+The browser's Shift+F6 form supplies the same explicit scope, stride, and raw
+candidate policy. Its Decode branch chooser keeps a checked destination and a
+checked pointer slot as separate actions and preserves the same return history.
 Strings opened from Text snapshot the active encoding, including XLT output
 mapping, UTF-16 file alignment, and any display code page. The shared scanner
 keeps physical offsets separately from projected glyphs. The same selection
 feeds rescans and filters until the user applies another Strings type.
+The browser also runs this scanner in ticketed worker steps for File, Selection,
+or Image scope. It retains capped result pages and exact `u64` spans, rejects
+stale generation or image selections, and restores the list configuration after
+byte-span or checked-reference navigation. PE RT_STRING rows are projected from
+shared structure records with independent length-record and UTF-16 value ranges.
 Explicit UTF-8 block exports capture the same Text profile and convert the
 selected range in bounded chunks. The native writer stages the converted
 bytes before publication and preserves existing destination bytes outside the
@@ -784,9 +795,11 @@ File limits use JavaScript's exact integer range and Rust's offsets remain 64-bi
 
 The worker publishes the portable command schema with browser availability.
 Requests from the browser command index and ordinary shortcuts converge on
-the same editor dispatcher. The adapter accepts fixed-length editor
-operations and routes file pickers and downloads through their separate
-browser controls.
+the same editor dispatcher. Fixed-length and structural editor commands use
+the shared transaction. Confirmed truncation, block deletion, and block
+copy/move use browser controls; transfer validation advances through the same
+bounded core job before one edit is published. File pickers and downloads stay
+separate browser effects.
 
 Prompts and file selection run on the main thread. A panel stack snapshots the
 covered control, value, selection, options, and focus. Escape removes one layer;
@@ -794,17 +807,37 @@ an asynchronous response closes only the form that originated it. Paste handlers
 accept bounded data for the active field and reject controls, oversized input,
 or invalid syntax without dispatching editor commands.
 
-Goto, decoding, branch
-return, search, overwrite, undo, and redo run against the worker's shared
+Goto, decoding, branch destination and slot selection, scoped reference search,
+bounded Strings collection, PE checksum review, overwrite, undo, and redo run
+against the worker's shared
 document. The main thread reuses viewport rows and updates the text and style
 of changed cells from each worker frame. Resizing adjusts the row and cell
-counts in place. Search yields between bounded steps for cancellation. Export
-uses a sorted snapshot of pending differences from one worker transaction and
-combines those bytes with untouched Blob slices. The browser prepares a separate
-copy for download and keeps the original File and pending edit available.
+counts in place. Search yields between bounded steps for cancellation.
+Patched-copy export pins a `PatchPlan` to one worker generation. It emits ordered
+records for untouched source ranges and bounded current replacement bytes;
+JavaScript combines source `Blob` slices and replacements without narrowing
+`u64` coordinates or assuming an unchanged length. Portable-patch export
+advances `PatchEncoder` one bounded step at a time and publishes only the
+completed JSONL Blob. Cancellation, stale generations, and invalid source ranges
+publish nothing. Export state and the resulting download stay owned by the
+originating file session, so switching workers cannot adopt another document's
+output. Both paths keep the original `File`, edit transaction, and input bytes
+available.
 Executable inspection frames carry the document generation, selected universal
 member, and decoder overrides in a token. Record and target navigation rechecks
-that token before changing cursor or history. Devices
+that token before changing cursor or history. PE resource strings use the same
+token for separate raw-record and decoded-value navigation.
+
+Browser logical views do not duplicate decompression or packed-page codecs.
+The worker starts and advances the shared compressed-section or linear-range
+decoder in bounded steps. A review ticket binds the analysis token, document
+generation, image, selected record, logical role, and exact logical focus.
+Ready pages are immutable read-only snapshots. Logical offsets are never sent
+to file navigation: only checked `FileRange` provenance can open raw metadata
+or stored and packed payloads. Stored, packed, and zero-filled range parts stay
+distinct, and zero-fill exposes no physical target. Cancellation drops the
+decoder state; edits invalidate the ticket; decode errors preserve the analysis
+records and raw navigation without publishing partial output. Devices
 and Windows DLL extensions require separate native integrations. [Browser workflow](../web/README.md)
 
 The [Wasm plugin experiment](adr/0008-wasm-plugin-runtime.md) keeps guest

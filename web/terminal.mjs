@@ -35,7 +35,8 @@ let nextRequestId = 1;
 function createSession(file = null) {
     const session = {
         id: nextSessionId++, file, frame: null, frameId: 0, ready: false,
-        callbacks: new Map(), searchDraft: null,
+        callbacks: new Map(), searchDraft: null, exporting: false, exportCanceled: false,
+        pendingDownload: null, analysisRecordSelection: null, resourceStringSelection: null,
         worker: new Worker("./worker.mjs", { type: "module" }),
     };
     session.worker.addEventListener("message", ({ data }) => handleWorkerMessage(session, data));
@@ -49,6 +50,8 @@ function activateSession(session) {
     panelStack.length = 0;
     activeSession = session;
     worker = session.worker;
+    exporting = session.exporting;
+    exportCanceled = session.exportCanceled;
     const nextFrame = session.frame;
     frame = null;
     frameId = session.frameId;
@@ -61,6 +64,11 @@ function activateSession(session) {
         position.textContent = "";
         status.textContent = session.file ? "Opening the local file…" : "Loading the editor…";
         updateKeys();
+    }
+    if (session.pendingDownload) {
+        const pending = session.pendingDownload;
+        session.pendingDownload = null;
+        offerDownload(pending.blob, pending.name, pending.kind);
     }
 }
 
@@ -176,7 +184,7 @@ function protectDirty(action, keep, discard, keepLabel = "Keep edits", afterDown
 }
 
 function switchSession(target) {
-    if (!target || target === activeSession || exporting) return;
+    if (!target || target === activeSession) return;
     const activate = () => activateSession(target);
     if (frame?.dirty) {
         protectDirty("switch file", activate, () => {
@@ -227,7 +235,7 @@ function closeSession() {
 }
 
 function showFileSessions() {
-    if (!ready || exporting) return;
+    if (!ready) return;
     const entries = sessions.filter((session) => session.file).map((session) => {
         const label = `${session === activeSession ? "▶" : " "} ${sessionLabel(session)}${session.frame?.dirty ? " *" : ""}`;
         const entry = button(label, () => {
@@ -265,6 +273,17 @@ let calculatorTicket = 0;
 let pendingAssemblySeed = null;
 let integerPanel = null;
 let integerTicket = 0;
+let checksumPanel = null;
+let checksumTicket = 0;
+let stringsPanel = null;
+let stringsTicket = 0;
+let resourceStringsPanel = null;
+let logicalPanel = null;
+let logicalTicket = 0;
+let blockTransferPanel = null;
+let blockTransferTicket = 0;
+let patchPanel = null;
+let patchTicket = 0;
 
 const integerEditors = [
     ["byte-bits", "Byte bits"],
@@ -297,7 +316,7 @@ function renderViewport(lines, previousLines) {
 }
 
 function renderFrame(next, name, id) {
-    if (downloadKind === "patch" && frame && next.generation !== frame.generation) {
+    if (["copy", "portable-patch"].includes(downloadKind) && frame && next.generation !== frame.generation) {
         invalidateDownload();
     }
     renderViewport(next.lines, frame?.lines ?? []);
@@ -305,12 +324,18 @@ function renderFrame(next, name, id) {
     frameId = id;
     filename.textContent = name;
     const { mode, profile, cursor, editing, dirty, ascii_input: asciiInput } = frame;
-    const access = editing ? (asciiInput && mode === "Hex" ? "ASCII" : "EDITMODE") : "--------";
-    position.textContent = `↓ ${editing ? "FWO" : "FRO"} ${access} ${dirty ? "*" : " "} ${mode} ${mode === "Decode" ? profile : ""} ${cursor}│hiewbie`;
+    const access = editing ? "EDITMODE" : "--------";
+    const inputMode = editing ? asciiInput && mode === "Hex" ? "ASCII" : frame.insert_mode ? "INS" : "OVR" : "";
+    position.textContent = `↓ ${editing ? "FWO" : "FRO"} ${access} ${dirty ? "*" : " "} ${inputMode} ${mode} ${mode === "Decode" ? profile : ""} ${cursor}│hiewbie`;
     renderReferencePanel(frame.reference_page);
     renderAssemblySeed(frame.assembly_seed);
     renderAssemblyReview(frame.assembly_review);
     renderIntegerReview(frame.integer_review);
+    renderChecksumReview(frame.checksum_review);
+    renderStrings(frame.strings);
+    renderLogical(frame.logical);
+    renderBlockTransfer(frame.block_transfer);
+    renderPatchReview(frame.patch_review);
     renderCalculator(frame.calculator);
     renderAnalysis(frame.analysis);
     renderOffsetTable(frame.offset_table);
@@ -362,37 +387,69 @@ function handleWorkerMessage(session, data) {
         }), button("Cancel", closePanel)]);
         break;
     case "exporting":
-        if (session !== activeSession) break;
-        exporting = true;
-        if (!exportCanceled) status.textContent = "Preparing a patched copy · Esc cancels";
-        updateKeys();
+        session.exporting = true;
+        if (session === activeSession) {
+            exporting = true;
+            if (!session.exportCanceled) status.textContent = "Preparing a patched copy · Esc cancels";
+            updateKeys();
+        }
+        break;
+    case "patch_exporting":
+        session.exporting = true;
+        if (session === activeSession) {
+            exporting = true;
+            status.textContent = "Preparing portable patch · Esc cancels";
+            updateKeys();
+        }
         break;
     case "export_canceled":
-        if (session !== activeSession) break;
-        exporting = false;
-        pendingAfterDownload = undefined;
-        status.textContent = "Download preparation canceled";
-        updateKeys();
-        break;
-    case "export_failed":
-        if (session !== activeSession) break;
-        exporting = false;
-        pendingAfterDownload = undefined;
-        updateKeys();
-        break;
-    case "download":
-        if (session !== activeSession) break;
-        exporting = false;
-        invalidateDownload(false);
-        if (exportCanceled) {
+    case "patch_export_canceled":
+        session.exporting = false;
+        session.exportCanceled = false;
+        if (session === activeSession) {
+            exporting = false;
+            exportCanceled = false;
             pendingAfterDownload = undefined;
             status.textContent = "Download preparation canceled";
             updateKeys();
+        }
+        break;
+    case "export_failed":
+    case "patch_export_failed":
+        session.exporting = false;
+        if (session === activeSession) {
+            exporting = false;
+            pendingAfterDownload = undefined;
+            updateKeys();
+        }
+        break;
+    case "download":
+    case "patch_download": {
+        const portable = data.kind === "patch_download";
+        const kind = portable ? "portable-patch" : "copy";
+        const name = portable ? data.name : `${data.name}.patched`;
+        session.exporting = false;
+        if (session.exportCanceled) {
+            session.exportCanceled = false;
+            if (session === activeSession) {
+                exporting = false;
+                exportCanceled = false;
+                pendingAfterDownload = undefined;
+                status.textContent = "Download preparation canceled";
+                updateKeys();
+            }
             break;
         }
-        offerDownload(data.blob, `${data.name}.patched`, "patch");
+        if (session !== activeSession) {
+            session.pendingDownload = { blob: data.blob, name, kind };
+            break;
+        }
+        exporting = false;
+        invalidateDownload(false);
+        offerDownload(data.blob, name, kind);
         updateKeys();
         break;
+    }
     case "screen_download":
         if (session === activeSession && data.version === documentVersion && !exporting) {
             invalidateDownload();
@@ -409,15 +466,18 @@ function handleWorkerMessage(session, data) {
             session.callbacks.get(data.requestId)?.(null);
             session.callbacks.delete(data.requestId);
         }
-        if (session !== activeSession) break;
-        exporting = false;
-        status.textContent = data.text;
-        updateKeys();
+        session.exporting = false;
+        if (session === activeSession) {
+            exporting = false;
+            status.textContent = data.text;
+            updateKeys();
+        }
         break;
     }
 }
 
 function handleWorkerError(session) {
+    session.exporting = false;
     if (session !== activeSession) return;
     exporting = false;
     status.textContent = "The browser worker stopped. Reload to open a local file.";
@@ -501,6 +561,123 @@ function closeReferences() {
     send("named", { id: "analysis.close-reference-list" });
     closePanel();
     referencePanel = null;
+}
+
+function showReferenceQuery() {
+    if (!frame || frame.editing || frame.mode === "Text" || frame.searching || frame.replaying || exporting) return;
+    const config = frame.reference_query;
+    const scope = document.createElement("select");
+    scope.setAttribute("aria-label", "Reference scope");
+    scope.append(
+        new Option(config.image_scope, "image"),
+        new Option("Current file-backed region", "region"),
+        new Option("Completed selection", "selection"),
+    );
+    const scopeLabel = document.createElement("label");
+    scopeLabel.append("Scope", scope);
+    const stride = document.createElement("select");
+    stride.setAttribute("aria-label", "Reference scan stride");
+    stride.append(new Option("Cmd — checked instruction starts", "command"), new Option("1b — every byte", "byte"));
+    stride.value = config.bytewise ? "byte" : "command";
+    const strideLabel = document.createElement("label");
+    strideLabel.append("Stride", stride);
+    const raw = option("Include heuristic raw-pointer candidates", false);
+    raw.field.disabled = !config.raw_pointers_available;
+    if (!config.raw_pointers_available) raw.wrapper.title = "Available only in a raw file interpretation";
+    const description = document.createElement("p");
+    const note = document.createElement("p");
+    note.setAttribute("role", "alert");
+    note.hidden = true;
+    const open = button("Open references", null, "submit");
+    const updateDescription = () => {
+        const selection = scope.value === "selection" && !config.selection_ready
+            ? " Complete the marked block first."
+            : "";
+        const pointer = raw.field.disabled
+            ? " Heuristic pointers require a raw file interpretation."
+            : " Raw candidates are labeled separately and are opt-in.";
+        description.textContent = `${scope.selectedOptions[0].textContent} · ${stride.selectedOptions[0].textContent}.${selection}${pointer}`;
+    };
+    scope.addEventListener("change", updateDescription);
+    stride.addEventListener("change", updateDescription);
+    updateDescription();
+    const version = documentVersion;
+    openPanel("Reference query", [
+        scopeLabel, strideLabel, raw.wrapper, description, note, open, button("Esc", closePanel),
+    ]);
+    dialogForm.onsubmit = async (event) => {
+        event.preventDefault();
+        if (version !== documentVersion || open.disabled) return;
+        open.disabled = true;
+        note.hidden = true;
+        const next = await send("reference_open", {
+            scope: scope.value,
+            bytewise: stride.value === "byte",
+            raw_pointers: raw.field.checked,
+        });
+        if (next?.request_failed) {
+            open.disabled = false;
+            note.textContent = next.status;
+            note.hidden = false;
+            return;
+        }
+        // The result panel is rendered by the response frame over this chooser.
+        // Discard the chooser from its return stack without closing the result.
+        panelStack.length = 0;
+    };
+}
+
+function showBranchTargets() {
+    if (!frame || frame.mode !== "Decode" || frame.editing || frame.searching || frame.replaying || exporting) return;
+    const branches = frame.branches ?? [];
+    if (!branches.length) {
+        status.textContent = "No labeled destination in the current Decode window";
+        return;
+    }
+    const rows = document.createElement("select");
+    rows.size = Math.min(10, branches.length);
+    rows.setAttribute("aria-label", "Decode destinations");
+    rows.replaceChildren(...branches.map((branch) =>
+        new Option(`${branch.label}  ${branch.source}  ${branch.instruction}`, branch.number)));
+    rows.selectedIndex = 0;
+    const detail = document.createElement("pre");
+    const note = document.createElement("p");
+    note.setAttribute("role", "alert");
+    note.hidden = true;
+    const destination = button("Go to destination", null, "submit");
+    const slot = button("Open pointer slot", null);
+    const selected = () => branches[rows.selectedIndex];
+    const update = () => {
+        const branch = selected();
+        detail.textContent = [
+            branch.target ? `Destination ${branch.target}` : "Destination unresolved",
+            branch.slot ? `Pointer slot ${branch.slot}` : "No pointer slot",
+            branch.problem ?? "Checked against the current file interpretation",
+        ].join("\n");
+        slot.disabled = !branch.slot;
+        note.hidden = true;
+    };
+    rows.addEventListener("change", update);
+    update();
+    const navigate = async (id) => {
+        destination.disabled = true;
+        slot.disabled = true;
+        const next = await send("named", { id, arguments: { index: selected().number } });
+        if (next?.request_failed) {
+            destination.disabled = false;
+            update();
+            note.textContent = next.status;
+            note.hidden = false;
+        } else {
+            closePanelStack();
+        }
+    };
+    slot.addEventListener("click", () => navigate("navigate.open-branch-slot"));
+    openPanel("Decode destinations", [rows, detail, note, destination, slot, button("Esc", closePanel)]);
+    dialogForm.onsubmit = (event) => {
+        event.preventDefault();
+        navigate("navigate.follow-branch");
+    };
 }
 
 function renderReferencePanel(page) {
@@ -1009,6 +1186,242 @@ function closeCalculator() {
     closePanel();
 }
 
+function closeChecksum() {
+    checksumPanel = null;
+    send("checksum_cancel");
+    closePanel();
+}
+
+function showChecksum() {
+    if (!frame || frame.searching || frame.replaying || exporting) return;
+    const ticket = ++checksumTicket;
+    const summary = document.createElement("p");
+    summary.setAttribute("aria-live", "polite");
+    summary.textContent = "Starting a bounded scan of the logical PE file…";
+    const comparison = document.createElement("pre");
+    comparison.className = "checksum-comparison";
+    const warning = document.createElement("p");
+    warning.setAttribute("role", "alert");
+    warning.hidden = true;
+    const coverage = document.createElement("p");
+    const apply = button("Stage CheckSum", null, "submit");
+    apply.disabled = true;
+    checksumPanel = {
+        ticket, summary, comparison, warning, coverage, apply,
+        version: documentVersion, seen: false,
+    };
+    openPanel("PE CheckSum", [
+        summary, comparison, coverage, warning, apply, button("Esc", closeChecksum),
+    ]);
+    dialogForm.onsubmit = (event) => {
+        event.preventDefault();
+        const panel = checksumPanel;
+        if (!panel || panel.ticket !== ticket || panel.version !== documentVersion || apply.disabled) return;
+        apply.disabled = true;
+        send("checksum_apply", { ticket });
+    };
+    send("checksum_open", { ticket }).then((next) => {
+        const panel = checksumPanel;
+        if (!panel || panel.ticket !== ticket || !next?.request_failed) return;
+        panel.summary.textContent = "PE CheckSum is unavailable for this document.";
+        panel.warning.textContent = next.status;
+        panel.warning.hidden = false;
+    });
+}
+
+function renderChecksumReview(review) {
+    const panel = checksumPanel;
+    if (!panel) return;
+    if (!review) {
+        if (panel.seen) {
+            checksumPanel = null;
+            closePanel();
+        }
+        return;
+    }
+    if (review.ticket !== panel.ticket || panel.version !== documentVersion) return;
+    panel.seen = true;
+    if (review.applied) {
+        checksumPanel = null;
+        send("checksum_cancel");
+        closePanel();
+        return;
+    }
+    panel.warning.textContent = review.error ?? "";
+    panel.warning.hidden = !review.error;
+    panel.apply.disabled = true;
+    if (review.state === "scanning") {
+        panel.summary.textContent = "Calculating checksum of the logical PE file";
+        panel.coverage.textContent = `Scanned ${review.scanned} / ${review.total} bytes · Esc cancels`;
+        panel.comparison.textContent = "";
+        return;
+    }
+    if (review.state === "error") {
+        panel.summary.textContent = "PE CheckSum review failed.";
+        panel.coverage.textContent = "Reopen the review after correcting the document or format.";
+        return;
+    }
+    const unchanged = review.stored === review.proposed;
+    panel.summary.textContent = `${review.format} · folded little-endian words plus file length`;
+    panel.comparison.textContent = [
+        `FO 0x${review.offset}  ${review.stored} -> ${review.proposed}`,
+        `${review.stored_bytes} -> ${review.proposed_bytes}`,
+    ].join("\n");
+    panel.coverage.textContent = `Coverage: ${review.total} bytes; CheckSum treated as zero. `
+        + "CheckSum is outside the Authenticode image hash.";
+    if (review.has_certificate) {
+        panel.warning.textContent = "Certificate present. Other edits may invalidate its signature.";
+        panel.warning.hidden = false;
+    }
+    panel.apply.disabled = review.read_only || unchanged;
+    if (review.read_only) panel.apply.textContent = "Read-only";
+    else if (unchanged) panel.apply.textContent = "Already current";
+    else panel.apply.textContent = "Stage CheckSum";
+}
+
+function closeStrings() {
+    stringsPanel = null;
+    send("strings_cancel");
+    closePanel();
+}
+
+function showStrings(start = true, current = null) {
+    if (!frame || frame.editing || frame.searching || frame.replaying || exporting) return;
+    const ticket = current?.ticket ?? ++stringsTicket;
+    const encoding = document.createElement("select");
+    encoding.setAttribute("aria-label", "String encoding");
+    for (const [value, label] of [
+        ["ascii", "ASCII"], ["cp437", "CP437"], ["cp866", "CP866"],
+        ["utf8", "UTF-8"], ["utf16le", "UTF-16LE"], ["utf16be", "UTF-16BE"],
+    ]) encoding.append(new Option(label, value));
+    const encodingLabel = document.createElement("label");
+    encodingLabel.append("Encoding", encoding);
+    const scope = document.createElement("select");
+    scope.setAttribute("aria-label", "String collection scope");
+    scope.append(new Option("File", "file"), new Option("Completed selection", "selection"),
+        new Option("Selected image", "image"));
+    const scopeLabel = document.createElement("label");
+    scopeLabel.append("Scope", scope);
+    const policy = document.createElement("select");
+    policy.setAttribute("aria-label", "String character policy");
+    policy.append(new Option("Printable", "printable"), new Option("Alphanumeric", "alphanumeric"));
+    const policyLabel = document.createElement("label");
+    policyLabel.append("Characters", policy);
+    const minimum = input("Minimum characters", current?.minimum ?? "4");
+    minimum.field.inputMode = "numeric";
+    minimum.field.pattern = "[0-9]+";
+    minimum.field.maxLength = 20;
+    const filter = input("Filter (* and ?)", current?.filter ?? "");
+    filter.field.maxLength = 128;
+    const summary = document.createElement("p");
+    summary.setAttribute("aria-live", "polite");
+    const rows = document.createElement("select");
+    rows.size = 12;
+    rows.setAttribute("aria-label", "Collected strings");
+    const note = document.createElement("p");
+    note.setAttribute("role", "alert");
+    note.hidden = true;
+    const collect = button("Collect", null, "submit");
+    const openBytes = button("Open byte span", null);
+    const findReferences = button("Find references", null);
+    openBytes.disabled = true;
+    findReferences.disabled = true;
+    const previous = button("Previous page", () => send("strings_page", { ticket, backward: true }));
+    const next = button("Next page", () => send("strings_page", { ticket, backward: false }));
+    const navigate = async (references) => {
+        const index = rows.selectedIndex;
+        if (index < 0) return;
+        openBytes.disabled = true;
+        findReferences.disabled = true;
+        const result = await send("strings_navigate", { ticket, index, references });
+        if (result?.request_failed) {
+            note.textContent = result.status;
+            note.hidden = false;
+            openBytes.disabled = false;
+            findReferences.disabled = false;
+        }
+    };
+    openBytes.addEventListener("click", () => navigate(false));
+    findReferences.addEventListener("click", () => navigate(true));
+    stringsPanel = {
+        ticket, encoding, scope, policy, minimum: minimum.field, filter: filter.field,
+        summary, rows, note, collect, openBytes, findReferences, previous, next,
+        version: documentVersion, seen: Boolean(current), page: null,
+    };
+    if (current) {
+        encoding.value = current.encoding.toLowerCase().replaceAll("-", "");
+        scope.value = current.scope.toLowerCase();
+        policy.value = current.policy.toLowerCase();
+    } else {
+        const resolved = frame.text?.resolved_encoding?.replaceAll("-", "");
+        encoding.value = ["cp437", "cp866", "utf8", "utf16le", "utf16be"].includes(resolved)
+            ? resolved : "ascii";
+        scope.value = frame.block_marked ? "selection" : "file";
+    }
+    openPanel("Strings", [encodingLabel, scopeLabel, policyLabel, minimum.wrapper, filter.wrapper,
+        summary, rows, note, collect, openBytes, findReferences, previous, next,
+        button("Esc", closeStrings)]);
+    dialogForm.onsubmit = async (event) => {
+        event.preventDefault();
+        const panel = stringsPanel;
+        if (!panel || panel.version !== documentVersion || panel.collect.disabled) return;
+        const parsedMinimum = Number(panel.minimum.value);
+        if (!Number.isSafeInteger(parsedMinimum) || parsedMinimum < 4) {
+            panel.note.textContent = "Minimum string length must be an integer of at least four.";
+            panel.note.hidden = false;
+            panel.minimum.focus();
+            return;
+        }
+        panel.note.hidden = true;
+        panel.collect.disabled = true;
+        const result = await send("strings_open", {
+            ticket, encoding: panel.encoding.value, minimum: parsedMinimum,
+            scope: panel.scope.value, policy: panel.policy.value, filter: panel.filter.value,
+        });
+        if (result?.request_failed) {
+            panel.collect.disabled = false;
+            panel.note.textContent = result.status;
+            panel.note.hidden = false;
+        }
+    };
+    if (start) dialogForm.requestSubmit();
+}
+
+function renderStrings(data) {
+    if (!data) {
+        if (stringsPanel?.seen) {
+            stringsPanel = null;
+            panelStack.length = 0;
+            closePanel();
+        }
+        return;
+    }
+    if (!stringsPanel) showStrings(false, data);
+    const panel = stringsPanel;
+    if (!panel || panel.ticket !== data.ticket || panel.version !== documentVersion) return;
+    panel.seen = true;
+    panel.collect.disabled = false;
+    panel.note.textContent = data.error ?? "";
+    panel.note.hidden = !data.error;
+    const state = {
+        scanning: `Scanning ${data.scanned} bytes of range length 0x${data.range_length}`,
+        more: "Page cap reached; Next page continues the bounded scan",
+        complete: data.rows.length ? "Collection complete" : "No matching strings",
+        stale: "Collection is stale",
+    }[data.state];
+    panel.summary.textContent = `${data.encoding} · ${data.scope} ${data.range_start}+${data.range_length}`
+        + ` · ${data.policy} · minimum ${data.minimum} · page ${data.page || "—"} · ${state}`;
+    const selected = panel.page === data.page ? panel.rows.selectedIndex : data.selected;
+    panel.page = data.page;
+    panel.rows.replaceChildren(...data.rows.map((row) =>
+        new Option(`${row.offset}+${row.length}  ${row.characters}c  ${row.preview}`, row.index)));
+    if (data.rows.length) panel.rows.selectedIndex = Math.max(0, Math.min(selected, data.rows.length - 1));
+    panel.openBytes.disabled = !data.rows.length || data.state === "stale";
+    panel.findReferences.disabled = !data.rows.length || data.state === "stale";
+    panel.previous.disabled = !data.has_previous;
+    panel.next.disabled = !data.has_next;
+}
+
 function renderCalculator(calculator) {
     const panel = calculatorPanel;
     if (!panel || !calculator || calculator.ticket !== panel.ticket) return;
@@ -1033,6 +1446,7 @@ function renderCalculator(calculator) {
 
 function hideAnalysis() {
     analysisPanel = null;
+    resourceStringsPanel = null;
     closePanel();
 }
 
@@ -1041,8 +1455,244 @@ function closeAnalysis() {
     hideAnalysis();
 }
 
+function closeResourceStrings() {
+    resourceStringsPanel = null;
+    send("inspect_resources", { visible: false });
+    closePanel();
+}
+
+function showResourceStrings(request = true) {
+    const owner = analysisPanel;
+    const data = owner?.data?.resource_strings;
+    if (!owner || !data || !data.total) return;
+    if (request) {
+        owner.resources.disabled = true;
+        send("inspect_resources", { visible: true }).then((next) => {
+            if (next && !next.request_failed) return;
+            if (analysisPanel !== owner) return;
+            owner.resources.disabled = false;
+            if (next?.request_failed) {
+                owner.problem.textContent = next.status;
+                owner.problem.hidden = false;
+            }
+        });
+        return;
+    }
+    const rows = document.createElement("select");
+    rows.size = 12;
+    rows.setAttribute("aria-label", "PE resource strings");
+    let panel;
+    const detail = document.createElement("pre");
+    detail.setAttribute("aria-live", "polite");
+    const page = document.createElement("span");
+    const note = document.createElement("p");
+    note.setAttribute("role", "alert");
+    note.hidden = true;
+    const previous = button("Previous page", () => {
+        send("inspect_resources", { visible: true, page: Math.max(0, panel.data.page - 1) });
+    });
+    const next = button("Next page", () => {
+        send("inspect_resources", { visible: true, page: panel.data.page + 1 });
+    });
+    const record = button("Open length-word record", null);
+    const value = button("Open UTF-16 value", null);
+    const selected = () => panel?.data?.rows[rows.selectedIndex];
+    const update = () => {
+        const row = selected();
+        detail.textContent = row ? [
+            `ID ${row.id} · language #${row.language} · ${row.status}`,
+            `Record ${row.record_offset}+${row.record_length}`,
+            row.target_offset ? `Value ${row.target_offset}+${row.target_length}` : "Empty or invalid slot: no value target",
+            row.value || "<empty>",
+        ].join("\n") : "";
+        record.disabled = !row;
+        value.disabled = !row?.target_offset;
+        note.hidden = true;
+    };
+    rows.addEventListener("change", () => {
+        const row = selected();
+        if (row && activeSession) {
+            activeSession.resourceStringSelection = {
+                generation: panel.generation,
+                page: panel.data.page,
+                index: row.index,
+            };
+        }
+        update();
+    });
+    const navigate = async (target) => {
+        const row = selected();
+        if (!row) return;
+        record.disabled = true;
+        value.disabled = true;
+        const result = await send("inspect_navigate", {
+            index: row.index, target, token: owner.data.token, resource: true,
+        });
+        if (result?.request_failed) {
+            note.textContent = result.status;
+            note.hidden = false;
+            update();
+        } else {
+            panelStack.length = 0;
+            hideAnalysis();
+        }
+    };
+    record.addEventListener("click", () => navigate(false));
+    value.addEventListener("click", () => navigate(true));
+    panel = {
+        rows, detail, page, note, previous, next, record, value, data,
+        generation: owner.data.generation,
+    };
+    resourceStringsPanel = panel;
+    openPanel("PE resource strings", [rows, detail, page, note, previous, next, record, value,
+        button("Esc", closeResourceStrings)]);
+    renderResourceStrings(data);
+}
+
+function renderResourceStrings(data) {
+    const panel = resourceStringsPanel;
+    if (!panel || !data) return;
+    const current = panel.data?.page === data.page
+        ? panel.data.rows[panel.rows.selectedIndex]?.index
+        : undefined;
+    const remembered = activeSession?.resourceStringSelection;
+    const selected = current ?? (remembered?.generation === panel.generation
+        && remembered.page === data.page ? remembered.index : undefined);
+    panel.data = data;
+    panel.rows.replaceChildren(...data.rows.map((row) =>
+        new Option(`${String(row.id).padStart(5)}  ${row.language.toString(16).toUpperCase().padStart(4, "0")}  ${row.value || "<empty>"}`, row.index)));
+    if (data.rows.length) {
+        const selectedIndex = data.rows.findIndex((row) => row.index === selected);
+        panel.rows.selectedIndex = selectedIndex < 0 ? 0 : selectedIndex;
+    }
+    panel.page.textContent = data.pages
+        ? `Page ${data.page + 1} of ${data.pages} · ${data.total} slots`
+        : "No PE resource strings";
+    panel.previous.disabled = data.page === 0;
+    panel.next.disabled = data.page + 1 >= data.pages;
+    panel.rows.dispatchEvent(new Event("change"));
+}
+
+function closeLogical() {
+    logicalPanel = null;
+    send("logical_cancel");
+    closePanel();
+}
+
+function cancelLogical() {
+    worker.postMessage({ kind: "cancel" });
+    logicalPanel = null;
+    closePanel();
+}
+
+function showLogical(role = "default", request = true, owner = analysisPanel) {
+    const record = owner?.data?.records[owner.records.selectedIndex];
+    if (!owner || (request && !record)) return;
+    const summary = document.createElement("div");
+    summary.className = "analysis-summary";
+    const progress = document.createElement("div");
+    progress.setAttribute("aria-live", "polite");
+    const rows = document.createElement("pre");
+    rows.className = "logical-rows";
+    const error = document.createElement("div");
+    error.setAttribute("role", "alert");
+    const page = document.createElement("span");
+    const previous = button("Previous page", () => {
+        const data = logicalPanel?.data;
+        if (data) send("logical_page", { ticket: data.ticket, page: Math.max(0, data.page - 1) });
+    });
+    const next = button("Next page", () => {
+        const data = logicalPanel?.data;
+        if (data) send("logical_page", { ticket: data.ticket, page: data.page + 1 });
+    });
+    const parts = document.createElement("select");
+    parts.setAttribute("aria-label", "Logical range provenance");
+    const sectionRecord = button("Open section or segment record", null);
+    const compressionRecord = button("Open compression or page record", null);
+    const payload = button("Open stored payload", null);
+    const partRecord = button("Open selected provenance record", null);
+    const partRaw = button("Open selected stored bytes", null);
+    const navigate = async (target) => {
+        const data = logicalPanel?.data;
+        if (!data) return;
+        const result = await send("logical_navigate", {
+            ticket: data.ticket,
+            target,
+            part: parts.selectedIndex >= 0 ? Number(parts.value) : null,
+        });
+        if (result?.request_failed) {
+            error.textContent = result.status;
+            error.hidden = false;
+        } else {
+            panelStack.length = 0;
+            logicalPanel = null;
+            hideAnalysis();
+        }
+    };
+    sectionRecord.addEventListener("click", () => navigate("section-record"));
+    compressionRecord.addEventListener("click", () => navigate("compression-record"));
+    payload.addEventListener("click", () => navigate("payload"));
+    partRecord.addEventListener("click", () => navigate("part-record"));
+    partRaw.addEventListener("click", () => navigate("part-raw"));
+    parts.addEventListener("change", () => {
+        const selected = logicalPanel?.data?.parts.find((part) => part.index === Number(parts.value));
+        partRecord.disabled = !selected;
+        partRaw.disabled = !selected?.raw;
+    });
+    logicalPanel = {
+        summary, progress, rows, error, page, previous, next, parts,
+        sectionRecord, compressionRecord, payload, partRecord, partRaw, data: null,
+    };
+    openPanel("Read-only logical view", [summary, progress, rows, error,
+        previous, page, next, parts,
+        sectionRecord, compressionRecord, payload, partRecord, partRaw,
+        button("Esc", closeLogical)]);
+    if (request) {
+        const ticket = ++logicalTicket;
+        send("logical_open", {
+            ticket, index: record.index, role, token: owner.data.token,
+        });
+    }
+}
+
+function renderLogical(data) {
+    if (!data) return;
+    if (!logicalPanel) showLogical(data.role, false);
+    const panel = logicalPanel;
+    if (!panel) return;
+    panel.data = data;
+    panel.summary.textContent = `${data.title} · record ${data.record} · ${data.role}`
+        + `${data.logical_start ? ` · start ${data.logical_start}` : ""}`
+        + `${data.length ? ` · ${data.length}h bytes` : ""}`;
+    panel.progress.textContent = data.progress;
+    panel.rows.textContent = data.rows.map((row) =>
+        `${row.offset}  ${row.bytes.padEnd(47)}  ${row.text}`).join("\n");
+    panel.error.textContent = data.error ?? "";
+    panel.error.hidden = !data.error;
+    panel.page.textContent = data.pages ? `Page ${data.page + 1} of ${data.pages}` : data.state;
+    panel.previous.disabled = data.state !== "ready" || data.page === 0;
+    panel.next.disabled = data.state !== "ready" || data.page + 1 >= data.pages;
+    const selected = Number(panel.parts.value);
+    panel.parts.replaceChildren(...data.parts.map((part) => new Option(
+        `${part.logical_offset}+${part.length} · ${part.origin} · ${part.backing}`,
+        part.index,
+    )));
+    if (data.parts.some((part) => part.index === selected)) panel.parts.value = String(selected);
+    panel.parts.hidden = data.parts.length === 0;
+    panel.sectionRecord.hidden = !data.section_record;
+    panel.compressionRecord.hidden = !data.compression_record;
+    panel.payload.hidden = !data.payload;
+    panel.partRecord.hidden = data.parts.length === 0;
+    panel.partRaw.hidden = data.parts.length === 0;
+    panel.sectionRecord.disabled = !data.section_record;
+    panel.compressionRecord.disabled = !data.compression_record;
+    panel.payload.disabled = !data.payload;
+    panel.parts.dispatchEvent(new Event("change"));
+}
+
 function showAnalysis(request = true) {
     if (!frame || frame.editing || frame.searching || frame.replaying || exporting) return;
+    let panel;
     const summary = document.createElement("div");
     summary.className = "analysis-summary";
     const problem = document.createElement("div");
@@ -1059,11 +1709,11 @@ function showAnalysis(request = true) {
     const recordPage = document.createElement("span");
     recordPage.setAttribute("aria-live", "polite");
     const previousRecords = button("Previous records", () => {
-        const page = Math.max(0, (analysisPanel?.data?.record_page ?? 0) - 1);
+        const page = Math.max(0, (panel?.data?.record_page ?? 0) - 1);
         send("inspect", { visible: true, record_page: page });
     });
     const nextRecords = button("Next records", () => {
-        const page = (analysisPanel?.data?.record_page ?? 0) + 1;
+        const page = (panel?.data?.record_page ?? 0) + 1;
         send("inspect", { visible: true, record_page: page });
     });
     const slices = document.createElement("select");
@@ -1092,7 +1742,7 @@ function showAnalysis(request = true) {
     const goRecord = button("Go to record", async () => {
         if (records.selectedIndex >= 0) {
             const next = await send("inspect_navigate", {
-                index: Number(records.value), target: false, token: analysisPanel.data.token,
+                index: Number(records.value), target: false, token: panel.data.token,
             });
             if (next?.request_failed) problem.textContent = next.status;
             else hideAnalysis();
@@ -1101,16 +1751,21 @@ function showAnalysis(request = true) {
     const goTarget = button("Go to target", async () => {
         if (records.selectedIndex >= 0) {
             const next = await send("inspect_navigate", {
-                index: Number(records.value), target: true, token: analysisPanel.data.token,
+                index: Number(records.value), target: true, token: panel.data.token,
             });
             if (next?.request_failed) problem.textContent = next.status;
             else hideAnalysis();
         }
     });
-    analysisPanel = {
+    const logical = button("Open logical bytes", () => showLogical("default", true, panel));
+    const logicalSource = button("Open logical source", () => showLogical("source", true, panel));
+    const logicalTarget = button("Open logical destination", () => showLogical("target", true, panel));
+    panel = {
         summary, problem, fields, records, recordDetail, recordPage, previousRecords, nextRecords,
         slices, profile, revision, endian, goRecord, goTarget,
+        logical, logicalSource, logicalTarget,
     };
+    analysisPanel = panel;
     profile.addEventListener("change", () => {
         send("named", { id: "analysis.set-architecture", arguments: { mode: profile.value || null } });
         send("inspect", { visible: true });
@@ -1128,12 +1783,22 @@ function showAnalysis(request = true) {
         send("inspect", { visible: true });
     });
     records.addEventListener("change", () => {
-        const selected = analysisPanel?.data?.records[records.selectedIndex];
+        const selected = panel?.data?.records[records.selectedIndex];
+        if (selected && activeSession) {
+            activeSession.analysisRecordSelection = {
+                generation: panel.data.generation,
+                page: panel.data.record_page,
+                index: selected.index,
+            };
+        }
         recordDetail.textContent = selected
             ? `${selected.name} · ${selected.kind} · ${selected.status} · ${selected.detail}`
             : "";
         goRecord.disabled = !selected;
         goTarget.disabled = !selected?.target_offset;
+        logical.disabled = !selected?.logical_default;
+        logicalSource.disabled = !selected?.logical_source;
+        logicalTarget.disabled = !selected?.logical_target;
     });
     const offsets = button("Offset table", () => {
         closeAnalysis();
@@ -1148,10 +1813,18 @@ function showAnalysis(request = true) {
         if (!next?.request_failed) closeAnalysis();
         else problem.textContent = next.status;
     });
+    const checksum = button("PE CheckSum", () => {
+        closeAnalysis();
+        showChecksum();
+    });
+    const resources = button("PE resource strings", () => showResourceStrings());
     openPanel("Executable inspection", [summary, problem, profileLabel, revisionLabel, endianLabel,
         slices, fields, records, recordDetail,
         previousRecords, recordPage, nextRecords,
-        goRecord, goTarget, offsets, base, fileOffsets, button("Esc", closeAnalysis)]);
+        goRecord, goTarget, logical, logicalSource, logicalTarget,
+        offsets, base, fileOffsets, checksum, resources, button("Esc", closeAnalysis)]);
+    analysisPanel.checksum = checksum;
+    analysisPanel.resources = resources;
     if (request) send("inspect", { visible: true });
 }
 
@@ -1160,6 +1833,14 @@ function renderAnalysis(analysis) {
     if (!analysisPanel) showAnalysis(false);
     const panel = analysisPanel;
     if (!panel) return;
+    const currentRecord = panel.data?.generation === analysis.generation
+        && panel.data.record_page === analysis.record_page
+        && panel.records.selectedIndex >= 0
+        ? Number(panel.records.value)
+        : undefined;
+    const rememberedRecord = activeSession?.analysisRecordSelection;
+    const selectedRecord = currentRecord ?? (rememberedRecord?.generation === analysis.generation
+        && rememberedRecord.page === analysis.record_page ? rememberedRecord.index : undefined);
     panel.data = analysis;
     panel.summary.textContent = analysis.raw
         ? `Raw bytes · ${analysis.slice_length} bytes · ${analysis.profile || "profile not selected"}`
@@ -1171,7 +1852,8 @@ function renderAnalysis(analysis) {
         new Option(`${field.offset}+${field.length}  ${field.name} = ${field.value}`)));
     panel.records.replaceChildren(...analysis.records.map((record) =>
         new Option(`${record.record_offset}+${record.record_length}  ${record.name} · ${record.kind} · ${record.status}`, record.index)));
-    panel.records.value = String(analysis.selected_record);
+    panel.records.value = String(analysis.records.some((record) => record.index === selectedRecord)
+        ? selectedRecord : analysis.selected_record);
     panel.slices.replaceChildren(...analysis.slices.map((slice) =>
         new Option(`${slice.index}: ${slice.machine} ${slice.offset}+${slice.length}`, slice.index,
             false, slice.selected)));
@@ -1184,12 +1866,17 @@ function renderAnalysis(analysis) {
         : "No records";
     panel.previousRecords.disabled = analysis.record_page === 0;
     panel.nextRecords.disabled = analysis.record_page + 1 >= analysis.record_pages;
-    const selected = analysis.records[panel.records.selectedIndex];
-    panel.recordDetail.textContent = selected
-        ? `${selected.name} · ${selected.kind} · ${selected.status} · ${selected.detail}`
-        : "";
-    panel.goRecord.disabled = !selected;
-    panel.goTarget.disabled = !selected?.target_offset;
+    panel.records.dispatchEvent(new Event("change"));
+    panel.checksum.disabled = !["PE32", "PE32+"].includes(analysis.format);
+    panel.resources.disabled = !["PE32", "PE32+"].includes(analysis.format)
+        || !analysis.resource_strings.total;
+    if (analysis.resource_strings.visible) {
+        if (!resourceStringsPanel) showResourceStrings(false);
+        else renderResourceStrings(analysis.resource_strings);
+    } else if (resourceStringsPanel) {
+        resourceStringsPanel = null;
+        closePanel();
+    }
 }
 
 function closeOffsetTable() {
@@ -1307,14 +1994,226 @@ function showExtensions() {
         button("Esc", closePanel)]);
 }
 
+function parseHexQuantity(field, label, allowZero = false) {
+    const text = field.value.trim().replace(/^0x/i, "");
+    if (!/^[0-9a-f]+$/i.test(text)) throw new Error(`${label} must be hexadecimal.`);
+    const value = BigInt(`0x${text}`);
+    if ((!allowZero && value === 0n) || value > 0xffffffffffffffffn) {
+        throw new Error(`${label} is outside the supported range.`);
+    }
+    return value;
+}
+
+function confirmStructural(title, description, id) {
+    const note = document.createElement("p");
+    note.textContent = description;
+    openPanel(title, [note, button("Confirm", async () => {
+        const next = await send("named", { id });
+        if (!next?.request_failed) closePanelStack();
+    }), button("Cancel", closePanel)]);
+}
+
+function showStructural() {
+    if (!frame || frame.mode === "Text" || frame.searching || frame.replaying || exporting) return;
+    const summary = document.createElement("p");
+    summary.textContent = frame.editing
+        ? `${frame.insert_mode ? "Insert" : "Overwrite"} mode · cursor ${frame.cursor}`
+        : "Enter edit mode to insert or delete bytes.";
+    const error = document.createElement("p");
+    error.setAttribute("role", "alert");
+    const length = input("Length (hex)", "1");
+    length.field.maxLength = 16;
+    const byte = input("Fill byte (hex)", "00");
+    byte.field.maxLength = 2;
+    const run = async (id, arguments_) => {
+        error.textContent = "";
+        const next = await send("named", { id, arguments: arguments_ });
+        if (next?.request_failed) error.textContent = next.status;
+        else closePanelStack();
+    };
+    const insert = button("Insert fill", () => {
+        try {
+            const count = parseHexQuantity(length.field, "Length");
+            const fill = parseHexQuantity(byte.field, "Fill byte", true);
+            if (fill > 0xffn) throw new Error("Fill byte must fit in one byte.");
+            run("edit.insert-fill", { length: count.toString(), byte: Number(fill) });
+        } catch (problem) {
+            error.textContent = problem.message;
+        }
+    });
+    const remove = button("Delete bytes", () => {
+        try {
+            const count = parseHexQuantity(length.field, "Length");
+            run("edit.delete-bytes", { length: count.toString() });
+        } catch (problem) {
+            error.textContent = problem.message;
+        }
+    });
+    const toggle = button(frame.insert_mode ? "Use overwrite" : "Use insert", () =>
+        run("edit.toggle-insert", {}));
+    insert.disabled = remove.disabled = toggle.disabled = !frame.editing;
+    const truncate = button("Truncate at cursor", () => confirmStructural(
+        "Confirm truncate", `Set the document length to cursor ${frame.cursor}?`, "edit.truncate"));
+    truncate.disabled = !frame.editing;
+    const deleteBlock = button("Delete marked block", () => confirmStructural(
+        "Confirm block deletion",
+        `Delete ${frame.block_length ?? "the selected"} bytes at ${frame.block_offset ?? "the marked block"}?`,
+        "block.delete"));
+    deleteBlock.disabled = !frame.block_marked;
+    const begin = button("Begin edit", async () => {
+        const next = await send("begin");
+        if (!next?.request_failed) {
+            closePanelStack();
+            showStructural();
+        }
+    });
+    begin.hidden = frame.editing;
+    openPanel("Structural editing", [summary, begin, toggle, length.wrapper, byte.wrapper, insert, remove,
+        truncate, deleteBlock, button("Copy block…", () => showBlockTransfer("copy")),
+        button("Move block…", () => showBlockTransfer("move")), error, button("Esc", closePanelStack)]);
+}
+
+function showBlockOperations() {
+    if (!frame?.block_marked || frame.searching || frame.replaying || exporting) return;
+    const summary = document.createElement("p");
+    summary.textContent = `Marked block ${frame.block_offset}+${frame.block_length} · target ${frame.cursor}`;
+    openPanel("Block transfer", [summary,
+        button("Copy block…", () => showBlockTransfer("copy")),
+        button("Move block…", () => showBlockTransfer("move")), button("Esc", closePanelStack)]);
+}
+
+function showBlockTransfer(transfer) {
+    if (!frame?.block_marked || frame.searching || frame.replaying || exporting) return;
+    const placement = document.createElement("select");
+    placement.append(new Option("Overwrite at cursor", "overwrite"), new Option("Insert at cursor", "insert"));
+    const placementLabel = document.createElement("label");
+    placementLabel.append("Placement", placement);
+    const summary = document.createElement("p");
+    summary.textContent = `${transfer === "copy" ? "Copy" : "Move"} ${frame.block_length} bytes from ${frame.block_offset} to ${frame.cursor}.`;
+    const progress = document.createElement("p");
+    const apply = button("Apply", () => {
+        apply.disabled = true;
+        send("block_transfer_apply", { ticket: blockTransferPanel.ticket });
+    });
+    apply.disabled = true;
+    const start = button("Check transfer", () => {
+        start.disabled = true;
+        placement.disabled = true;
+        send("block_transfer_open", {
+            ticket: blockTransferPanel.ticket, transfer, placement: placement.value,
+        });
+    });
+    const cancel = button("Cancel", closeBlockTransfer);
+    blockTransferPanel = { ticket: ++blockTransferTicket, progress, apply, start, documentVersion };
+    openPanel(`${transfer === "copy" ? "Copy" : "Move"} block`,
+        [summary, placementLabel, progress, start, apply, cancel]);
+}
+
+function closeBlockTransfer() {
+    if (blockTransferPanel) send("block_transfer_cancel");
+    blockTransferPanel = null;
+    closePanelStack();
+}
+
+function renderBlockTransfer(review) {
+    const panel = blockTransferPanel;
+    if (!panel || review?.ticket !== panel.ticket) return;
+    if (panel.documentVersion !== documentVersion) {
+        closeBlockTransfer();
+        return;
+    }
+    panel.progress.textContent = review.error ?? (review.state === "scanning"
+        ? `Checking ${review.checked} / ${review.total} bytes…`
+        : review.no_op ? "No-op: applying preserves Undo/Redo history."
+            : review.applied ? "Applied as one undoable edit." : "Validated and ready.");
+    panel.apply.disabled = review.state !== "ready" || Boolean(review.error);
+    if (review.applied) {
+        blockTransferPanel = null;
+        closePanelStack();
+    }
+}
+
+function showPatches() {
+    if (!frame?.editing || !frame.dirty || frame.searching || frame.replaying || exporting) return;
+    if (patchPanel && frame.patch_review?.ticket === patchPanel.ticket) {
+        openPanel("Pending patches", patchPanel.controls);
+        send("patch_reopen", { ticket: patchPanel.ticket });
+        return;
+    }
+    const rows = document.createElement("select");
+    rows.size = 10;
+    rows.setAttribute("aria-label", "Pending patch ranges");
+    const summary = document.createElement("p");
+    const preview = document.createElement("pre");
+    const impact = document.createElement("p");
+    const error = document.createElement("p");
+    error.setAttribute("role", "alert");
+    const go = button("Go to range", () => {
+        const index = Number(rows.value);
+        if (Number.isInteger(index)) send("patch_navigate", { ticket: patchPanel.ticket, index })
+            .then((next) => { if (!next?.request_failed) closePanelStack(); });
+    });
+    const exportPatch = button("Export .hbp", () => startPatchExport(patchPanel.ticket));
+    rows.addEventListener("change", () => {
+        const index = Number(rows.value);
+        if (Number.isInteger(index)) send("patch_select", { ticket: patchPanel.ticket, index });
+    });
+    patchPanel = {
+        ticket: ++patchTicket, rows, summary, preview, impact, error, go, exportPatch, documentVersion,
+    };
+    patchPanel.controls = [summary, rows, preview, impact, error, go, exportPatch,
+        button("Close", closePatchReview)];
+    openPanel("Pending patches", patchPanel.controls);
+    send("patch_open", { ticket: patchPanel.ticket });
+}
+
+function closePatchReview() {
+    patchPanel = null;
+    send("patch_hide");
+    closePanelStack();
+}
+
+function renderPatchReview(review) {
+    const panel = patchPanel;
+    if (!panel || review?.ticket !== panel.ticket) return;
+    if (panel.documentVersion !== documentVersion) {
+        closePatchReview();
+        return;
+    }
+    panel.summary.textContent = `${review.total} range(s) · source ${review.source_length} · current ${review.target_length} · delta ${review.length_delta}`;
+    panel.rows.replaceChildren(...review.rows.map((range) => new Option(
+        `${range.index + 1}: ${range.original_offset}+${range.original_length} → ${range.current_offset}+${range.current_length}`,
+        range.index,
+    )));
+    panel.rows.value = String(review.selected);
+    panel.preview.textContent = `Original: ${review.original_preview || "(empty)"}\nCurrent:  ${review.current_preview || "(empty)"}`;
+    panel.impact.textContent = review.signature_impact ?? "No recognized signature impact.";
+    panel.error.textContent = review.error ?? "";
+    panel.go.disabled = panel.exportPatch.disabled = review.state !== "ready" || Boolean(review.error) || exporting;
+}
+
+function startPatchExport(ticket) {
+    if (!activeSession || exporting) return;
+    invalidateDownload(false);
+    exporting = true;
+    exportCanceled = false;
+    activeSession.exporting = true;
+    activeSession.exportCanceled = false;
+    status.textContent = "Preparing portable patch · Esc cancels";
+    updateKeys();
+    worker.postMessage({ kind: "patch_export", ticket });
+}
+
 function offerDownload(blob, name, kind) {
     downloadKind = kind;
     downloadUrl = URL.createObjectURL(blob);
     download.href = downloadUrl;
     download.download = name;
     download.hidden = false;
-    download.textContent = kind === "screen" ? "Download screen" : "Download patched copy";
-    status.textContent = kind === "screen" ? "Screen ready to download" : "Patched copy ready to download";
+    download.textContent = kind === "screen" ? "Download screen"
+        : kind === "portable-patch" ? "Download portable patch" : "Download patched copy";
+    status.textContent = kind === "screen" ? "Screen ready to download"
+        : kind === "portable-patch" ? "Portable patch ready to download" : "Patched copy ready to download";
 }
 
 function saveScreen() {
@@ -1329,6 +2228,11 @@ const browserActions = new Map([
     ["download-screen", saveScreen],
     ["assembler", assemble],
     ["integer", chooseInteger],
+    ["structural", showStructural],
+    ["block-transfer", showBlockOperations],
+    ["patches", showPatches],
+    ["checksum", showChecksum],
+    ["strings", showStrings],
     ["extensions", showExtensions],
     ["help", showHelp],
     ["search", search],
@@ -1353,6 +2257,15 @@ function commandRestriction(command) {
         return "The assembler requires Decode edit mode.";
     }
     if (command.browser === "integer" && !canEditInteger()) return "Enter Hex edit mode first.";
+    if (command.browser === "structural" && frame.mode === "Text") return "Use Hex or Decode mode.";
+    if (command.browser === "block-transfer" && !frame.block_marked) return "Complete the marked block first.";
+    if (command.browser === "patches" && (!frame.editing || !frame.dirty)) return "Stage an edit first.";
+    if (command.browser === "checksum" && (frame.searching || frame.replaying || exporting)) {
+        return "Finish the active operation first.";
+    }
+    if (command.browser === "strings" && (frame.editing || frame.searching || frame.replaying || exporting)) {
+        return "Finish the active edit or operation first.";
+    }
     if (command.browser === "extensions" && frame.editing) return "Leave edit mode before opening Extensions.";
     if (["next-session", "previous-session"].includes(command.browser)
         && sessions.filter((session) => session.file).length < 2) return "Open another local file first.";
@@ -1505,12 +2418,14 @@ function showHelp() {
         "F4 Mode · Text, Hex, Decode",
         "F5 Goto · File offset, relative offset or mapped address",
         "F6 in Hex or Decode · Find references. Ctrl+F6 continues.",
+        "Shift+F6 configures File/Image, Region, or Selection references with Cmd/1b stride and optional raw candidates.",
         "F7 Search · Text, hexadecimal bytes, or instructions",
         "Shift+F7 or Ctrl+R repeats the previous search. The Search dialog also offers Repeat previous search.",
         "F11 or Ctrl+N Hem · Portable extensions. Press * at each block endpoint in Hex or Decode.",
         "F3 Edit · F9 prepares a download · Esc discards",
         "In Hex edit, Tab switches byte entry columns.",
         "In Decode, a branch label follows the target and 0 returns.",
+        "In Decode, Shift+branch label opens its checked pointer slot. Ctrl+B lists both actions.",
         "Ctrl+O opens one or more files. Ctrl+H lists sessions; Ctrl+F11/F12 cycles them.",
         "Ctrl+S prepares a patched copy.",
         "Alt+P prepares a screen download.",
@@ -1518,6 +2433,8 @@ function showHelp() {
         "Downloads create a separate copy. The input stays local.",
         "Text presentation supports CP437, CP866, UTF-8, UTF-16, line feeds, tabs, wrapping, and horizontal scrolling.",
         "Alt+= or Ctrl+K opens Calculator. Expressions use the shared 64-bit evaluator and can read :le/:be values at file offsets.",
+        "Alt+K opens a bounded PE CheckSum review from view or edit mode.",
+        "Ctrl+W opens bounded Strings collection for File, Selection, or Image scopes.",
     ];
     const list = document.createElement("div");
     const context = document.createElement("div");
@@ -1552,8 +2469,17 @@ function showHelp() {
     calculator.disabled = !frame || frame.searching || frame.replaying || exporting;
     const bookmarks = button("Bookmarks", showBookmarks);
     bookmarks.disabled = !frame || frame.searching || frame.replaying || exporting;
+    const references = button("Reference query", showReferenceQuery);
+    references.disabled = !frame || frame.editing || frame.mode === "Text" || frame.searching
+        || frame.replaying || exporting;
+    const branches = button("Decode destinations", showBranchTargets);
+    branches.disabled = !frame || frame.mode !== "Decode" || frame.editing || frame.searching
+        || frame.replaying || exporting || !frame.branches?.length;
+    const strings = button("Strings", showStrings);
+    strings.disabled = !frame || frame.editing || frame.searching || frame.replaying || exporting;
     openPanel("Help", [
-        context, list, capture, commands, calculator, bookmarks, macro, numeric, button("Esc", closePanel),
+        context, list, capture, commands, calculator, bookmarks, references, branches, strings, macro, numeric,
+        button("Esc", closePanel),
     ]);
 }
 
@@ -1562,18 +2488,25 @@ function startExport() {
     invalidateDownload(false);
     exporting = true;
     exportCanceled = false;
+    activeSession.exporting = true;
+    activeSession.exportCanceled = false;
     status.textContent = "Preparing a patched copy · Esc cancels";
     updateKeys();
     worker.postMessage({ kind: "export" });
 }
 
 function cancelOperation() {
-    if (exporting) exportCanceled = true;
+    if (exporting) {
+        exportCanceled = true;
+        activeSession.exportCanceled = true;
+    }
     worker.postMessage({ kind: "cancel" });
 }
 
 function keySlots() {
-    if (exporting || frame?.searching || frame?.replaying) {
+    if (exporting || frame?.searching || frame?.replaying || frame?.checksum_review?.state === "scanning"
+        || frame?.strings?.state === "scanning" || frame?.logical?.state === "scanning"
+        || frame?.block_transfer?.state === "scanning") {
         return [...Array.from({ length: 9 }, () => ["", false]),
             ["Cancel", cancelOperation]];
     }
@@ -1586,12 +2519,13 @@ function keySlots() {
             ["Word", !code && (() => openInteger("word-bits"))],
             ["Dword", !code && (() => openInteger("dword-bits"))],
             ["Crypt", false], ["Xor", false],
-            ["Update", startExport], ["Trunc", false],
+            ["Update", startExport], ["Trunc", () => confirmStructural(
+                "Confirm truncate", `Set the document length to cursor ${frame.cursor}?`, "edit.truncate")],
         ];
     }
     const text = frame?.mode === "Text";
     return [
-        ["Help", ready && showHelp], [text ? (frame.text.wrap ? "Unwrap" : "Wrap") : "PutBlk", text && toggleTextWrap],
+        ["Help", ready && showHelp], [text ? (frame.text.wrap ? "Unwrap" : "Wrap") : "PutBlk", text ? toggleTextWrap : showStructural],
         [text ? "" : "Edit", frame && !text && (() => send("begin"))],
         ["Mode", frame && selectMode], ["Goto", frame && goto],
         [text ? "LnFeed" : frame?.mode === "Decode" ? "Refer" : "DatRef", text ? showTextOptions : frame && (() => {
@@ -1604,7 +2538,9 @@ function keySlots() {
 }
 
 function updateKeys() {
-    extensionMenu.disabled = !frame || frame.editing || frame.searching || frame.replaying || exporting;
+    extensionMenu.disabled = !frame || frame.editing || frame.searching || frame.replaying
+        || frame.checksum_review?.state === "scanning" || frame.logical?.state === "scanning"
+        || frame.block_transfer?.state === "scanning" || exporting;
     keySlots().forEach(([label, action], index) => {
         const node = keys.children[index];
         node.lastChild.textContent = label;
@@ -1701,6 +2637,14 @@ terminal.addEventListener("keydown", (event) => {
             && frame && !frame.searching && !frame.replaying && !exporting && popup.hidden) {
             event.preventDefault();
             showCalculator();
+        } else if (!event.ctrlKey && !event.shiftKey && key.toLowerCase() === "k"
+            && frame && !frame.searching && !frame.replaying && !exporting && popup.hidden) {
+            event.preventDefault();
+            showChecksum();
+        } else if (!event.ctrlKey && !event.shiftKey && key.toLowerCase() === "j"
+            && frame?.editing && frame.dirty && !frame.searching && !frame.replaying && !exporting) {
+            event.preventDefault();
+            showPatches();
         } else if (!event.ctrlKey && !event.shiftKey && key === "F7"
             && frame && !frame.editing && !frame.searching && !frame.replaying && !exporting) {
             event.preventDefault();
@@ -1728,6 +2672,43 @@ terminal.addEventListener("keydown", (event) => {
             };
         } else if (integerPanel && (key === "F9" || (event.ctrlKey && key.toLowerCase() === "s"))) {
             action = () => dialogForm.requestSubmit();
+        } else if (blockTransferPanel && frame?.block_transfer?.state === "scanning" && key === "Escape") {
+            action = closeBlockTransfer;
+        } else if (blockTransferPanel && key === "Escape") {
+            action = closeBlockTransfer;
+        } else if (patchPanel && key === "Escape") {
+            action = closePatchReview;
+        } else if (checksumPanel && frame?.checksum_review?.state === "scanning" && key === "Escape") {
+            action = cancelOperation;
+        } else if (stringsPanel && frame?.strings?.state === "scanning" && key === "Escape") {
+            action = cancelOperation;
+        } else if (logicalPanel && frame?.logical?.state === "scanning" && key === "Escape") {
+            action = cancelLogical;
+        } else if (logicalPanel && frame?.logical?.state === "ready"
+            && ["PageUp", "PageDown", "Home", "End"].includes(key)) {
+            action = () => {
+                const data = logicalPanel.data;
+                const page = key === "Home" ? 0 : key === "End" ? data.pages - 1
+                    : Math.max(0, Math.min(data.pages - 1, data.page + (key === "PageUp" ? -1 : 1)));
+                send("logical_page", { ticket: data.ticket, page });
+            };
+        } else if (logicalPanel && frame?.logical?.state === "ready"
+            && !event.ctrlKey && key.toLowerCase() === "r") {
+            action = () => {
+                if (event.shiftKey) {
+                    (logicalPanel.parts.hidden ? logicalPanel.compressionRecord : logicalPanel.partRecord).click();
+                } else {
+                    (logicalPanel.parts.hidden ? logicalPanel.payload : logicalPanel.partRaw).click();
+                }
+            };
+        } else if (logicalPanel && key === "Escape") {
+            action = closeLogical;
+        } else if (analysisPanel && !logicalPanel && !event.ctrlKey && key.toLowerCase() === "d") {
+            action = () => showLogical(event.shiftKey ? "source" : "default");
+        } else if (stringsPanel && key === "Escape" && !panelStack.length) {
+            action = closeStrings;
+        } else if (checksumPanel && key === "Escape" && !panelStack.length) {
+            action = closeChecksum;
         } else if (key === "Escape") {
             if (panelStack.length) action = closePanel;
             else if (referencePanel) action = closeReferences;
@@ -1750,16 +2731,25 @@ terminal.addEventListener("keydown", (event) => {
     } else if (event.ctrlKey && !event.shiftKey && key.toLowerCase() === "n"
         && frame && !frame.editing && !frame.searching && !exporting) {
         action = showExtensions;
+    } else if (event.ctrlKey && !event.shiftKey && key.toLowerCase() === "w"
+        && frame && !frame.editing && !frame.searching && !frame.replaying && !exporting) {
+        action = showStrings;
     } else if (event.ctrlKey && !event.shiftKey && key.toLowerCase() === "k"
         && frame && !frame.searching && !frame.replaying && !exporting) {
         action = showCalculator;
-    } else if (event.ctrlKey && key === "Backspace" && ready && !exporting) {
+    } else if (event.ctrlKey && !event.shiftKey && key.toLowerCase() === "b"
+        && frame?.mode === "Decode" && !frame.editing && !frame.searching && !frame.replaying && !exporting) {
+        action = showBranchTargets;
+    } else if (event.ctrlKey && !event.shiftKey && key.toLowerCase() === "u"
+        && frame?.editing && frame.dirty && !frame.searching && !frame.replaying && !exporting) {
+        action = showPatches;
+    } else if (event.ctrlKey && key === "Backspace" && ready) {
         action = showFileSessions;
-    } else if (event.ctrlKey && !event.shiftKey && key.toLowerCase() === "h" && ready && !exporting) {
+    } else if (event.ctrlKey && !event.shiftKey && key.toLowerCase() === "h" && ready) {
         action = showFileSessions;
-    } else if (event.ctrlKey && key === "F11" && ready && !exporting) {
+    } else if (event.ctrlKey && key === "F11" && ready) {
         action = () => cycleSession(-1);
-    } else if (event.ctrlKey && key === "F12" && ready && !exporting) {
+    } else if (event.ctrlKey && key === "F12" && ready) {
         action = () => cycleSession(1);
     } else if (event.ctrlKey && key.toLowerCase() === "o" && ready && !exporting) {
         action = chooseFile;
@@ -1769,12 +2759,24 @@ terminal.addEventListener("keydown", (event) => {
         && ((event.shiftKey && !event.ctrlKey && key === "F7")
             || (event.ctrlKey && !event.shiftKey && key.toLowerCase() === "r"))) {
         action = repeatSearch;
+    } else if (!event.ctrlKey && event.shiftKey && key === "F6"
+        && frame && !frame.editing && frame.mode !== "Text" && !frame.searching && !frame.replaying && !exporting) {
+        action = showReferenceQuery;
+    } else if (!event.ctrlKey && event.shiftKey && key === "F2"
+        && frame?.block_marked && !frame.searching && !frame.replaying && !exporting) {
+        action = () => confirmStructural("Confirm block deletion",
+            `Delete ${frame.block_length} bytes at ${frame.block_offset}?`, "block.delete");
+    } else if (!event.ctrlKey && event.shiftKey && ["F5", "F6"].includes(key)
+        && frame?.block_marked && !frame.searching && !frame.replaying && !exporting) {
+        action = () => showBlockTransfer(key === "F5" ? "copy" : "move");
     } else if (!event.ctrlKey && key === "F11" && frame && !frame.editing && !frame.searching && !exporting) {
         action = showExtensions;
     } else if (!event.ctrlKey && /^F(?:[1-9]|10)$/.test(key)
         && (key !== "F6" || !event.shiftKey)) {
         action = keySlots()[Number(key.slice(1)) - 1][1];
-    } else if (exporting || frame?.searching || frame?.replaying) {
+    } else if (exporting || frame?.searching || frame?.replaying
+        || frame?.checksum_review?.state === "scanning" || frame?.logical?.state === "scanning"
+        || frame?.block_transfer?.state === "scanning") {
         if (key === "Escape") action = cancelOperation;
     } else if (frame && !event.target.closest("input, textarea, select, [contenteditable=true]")) {
         if (key === "Escape" && frame.editing) action = () => send("discard");
@@ -1802,7 +2804,11 @@ terminal.addEventListener("keydown", (event) => {
             const direction = ["ArrowLeft", "ArrowUp", "PageUp"].includes(key) ? -1 : 1;
             action = () => send("move", { direction, row: ["ArrowUp", "ArrowDown"].includes(key), page: key.startsWith("Page") });
         } else if (!event.ctrlKey && frame.editing) {
-            if (key === "Backspace") action = () => send("restore_previous");
+            if (key === "Insert") action = () => send("named", { id: "edit.toggle-insert" });
+            else if (key === "Delete") action = () => send("named", {
+                id: "edit.delete-bytes", arguments: { length: "1" },
+            });
+            else if (key === "Backspace") action = () => send("restore_previous");
             else if (frame.mode === "Decode" && key === "Tab" && !event.shiftKey) action = assemble;
             else if (frame.mode === "Hex") {
                 if (key === "Tab" && !event.shiftKey) action = () => send("input_column");
@@ -1813,7 +2819,12 @@ terminal.addEventListener("keydown", (event) => {
         } else if (!event.ctrlKey && key === "*" && frame.mode !== "Text" && !event.repeat) {
             action = () => send("mark_block");
         } else if (!event.ctrlKey && frame.mode === "Decode" && /^[0-9a-z]$/i.test(key)) {
-            action = () => key === "0" ? send("return_branch") : send("follow", { label: key.toUpperCase() });
+            const label = key.toUpperCase();
+            const branch = frame.branches?.find((candidate) => candidate.label === label);
+            action = () => label === "0" ? send("return_branch")
+                : event.shiftKey && branch
+                    ? send("named", { id: "navigate.open-branch-slot", arguments: { index: branch.number } })
+                    : send("follow", { label });
         }
     }
     if (action) {
@@ -1825,7 +2836,9 @@ terminal.addEventListener("keydown", (event) => {
 download.addEventListener("click", () => {
     status.textContent = downloadKind === "screen"
         ? "Handed the screen to your browser"
-        : "Handed the patched copy to your browser";
+        : downloadKind === "portable-patch"
+            ? "Handed the portable patch to your browser"
+            : "Handed the patched copy to your browser";
     // The document stays based on the selected File. An OS download is not
     // an acknowledgment that the original file was replaced.
 });

@@ -10,6 +10,10 @@ let wasm;
 let reader;
 let operationTimer;
 let macroActive = false;
+let checksumActive = false;
+let stringsActive = false;
+let logicalActive = false;
+let blockTransferActive = false;
 let exportTask;
 let frameId = 0;
 
@@ -84,13 +88,38 @@ function publish(requestId) {
     postMessage({ kind: "frame", frame, name: source.name, frameId: ++frameId, requestId });
     macroActive = frame.replaying;
     const referencesScanning = frame.reference_page?.state === "scanning";
-    if ((frame.searching || referencesScanning || macroActive) && operationTimer === undefined) {
-        const action = macroActive ? "macro_step" : referencesScanning ? "reference_step" : "search_step";
+    const checksumScanning = frame.checksum_review?.state === "scanning";
+    const stringsScanning = frame.strings?.state === "scanning";
+    const logicalScanning = frame.logical?.state === "scanning";
+    const blockTransferScanning = frame.block_transfer?.state === "scanning";
+    checksumActive = checksumScanning;
+    stringsActive = stringsScanning;
+    logicalActive = logicalScanning;
+    blockTransferActive = blockTransferScanning;
+    if ((frame.searching || referencesScanning || checksumScanning || stringsScanning || logicalScanning ||
+        blockTransferScanning || macroActive) &&
+        operationTimer === undefined) {
+        const action = macroActive ? "macro_step"
+            : checksumScanning ? "checksum_step"
+            : stringsScanning ? "strings_step"
+            : logicalScanning ? "logical_step"
+            : blockTransferScanning ? "block_transfer_step"
+            : referencesScanning ? "reference_step"
+            : "search_step";
+        const command = checksumScanning
+            ? { action, ticket: frame.checksum_review.ticket }
+            : stringsScanning
+                ? { action, ticket: frame.strings.ticket }
+            : logicalScanning
+                ? { action, ticket: frame.logical.ticket }
+            : blockTransferScanning
+                ? { action, ticket: frame.block_transfer.ticket }
+            : { action };
         operationTimer = setTimeout(() => {
             operationTimer = undefined;
             try {
                 // Yield after a bounded group so Esc can reach the worker.
-                for (let step = 0; step < 8; step++) request({ action });
+                for (let step = 0; step < 8; step++) request(command);
                 publish();
             } catch (error) {
                 postMessage({ kind: "error", text: String(error.message ?? error) });
@@ -99,60 +128,115 @@ function publish(requestId) {
     }
 }
 
-function* patchLayout(bytes, fileSize) {
-    const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
-    let previousEnd = 0n;
-    for (let index = 0; index < bytes.length;) {
-        if (bytes.length - index < 12) throw new Error("Truncated patch snapshot.");
-        const start = view.getBigUint64(index, true);
-        const length = view.getUint32(index + 8, true);
-        index += 12;
-        const end = start + BigInt(length);
-        if (start < previousEnd || end > fileSize || !length || length > bytes.length - index) {
-            throw new Error("Invalid patch snapshot.");
+async function prepareDownload() {
+    if (!source) throw new Error("Open a local file first.");
+    if (!wasm.hx_copy_start()) {
+        postMessage({ kind: "export_failed" });
+        publish();
+        return;
+    }
+    const input = source;
+    const header = output().slice();
+    if (header.length !== 8) throw new Error("Invalid copy-export header.");
+    const targetLength = new DataView(header.buffer, header.byteOffset, header.byteLength)
+        .getBigUint64(0, true);
+    const task = { canceled: false };
+    exportTask = task;
+    postMessage({ kind: "exporting" });
+    try {
+        const parts = [];
+        const batches = [];
+        let emitted = 0n;
+        for (let entries = 0;; entries++) {
+            if (entries % 64 === 0) {
+                if (parts.length) batches.push(new Blob(parts.splice(0)));
+                await new Promise((resolve) => setTimeout(resolve, 0));
+                if (task.canceled) {
+                    wasm.hx_copy_cancel();
+                    return;
+                }
+            }
+            const result = wasm.hx_copy_step();
+            if (!result) {
+                postMessage({ kind: "export_failed" });
+                publish();
+                return;
+            }
+            if (result === 2) break;
+            const record = output().slice();
+            if (record[0] === 1) {
+                if (record.length !== 17) throw new Error("Invalid source-range record.");
+                const view = new DataView(record.buffer, record.byteOffset, record.byteLength);
+                const offset = view.getBigUint64(1, true);
+                const length = view.getBigUint64(9, true);
+                if (!length || offset + length > BigInt(input.size)) {
+                    throw new Error("Copy export references an invalid source range.");
+                }
+                parts.push(input.slice(Number(offset), Number(offset + length)));
+                emitted += length;
+            } else if (record[0] === 2) {
+                if (record.length < 5) throw new Error("Invalid replacement record.");
+                const length = new DataView(record.buffer, record.byteOffset, record.byteLength)
+                    .getUint32(1, true);
+                if (!length || record.length !== length + 5) {
+                    throw new Error("Invalid replacement record length.");
+                }
+                parts.push(record.subarray(5));
+                emitted += BigInt(length);
+            } else {
+                throw new Error("Unknown copy-export record.");
+            }
         }
-        yield { start: Number(start), end: Number(end), bytes: bytes.subarray(index, index + length) };
-        previousEnd = end;
-        index += length;
+        const blob = new Blob([...batches, ...parts], { type: "application/octet-stream" });
+        if (emitted !== targetLength || BigInt(blob.size) !== targetLength) {
+            throw new Error("The download length differs from the edited document length.");
+        }
+        postMessage({ kind: "download", blob, name: input.name });
+    } finally {
+        exportTask = undefined;
+        if (task.canceled) postMessage({ kind: "export_canceled" });
     }
 }
 
-async function prepareDownload() {
+async function preparePatchDownload(ticket) {
     if (!source) throw new Error("Open a local file first.");
-    if (!wasm.hx_export()) {
-        postMessage({ kind: "export_failed" });
+    if (!wasm.hx_patch_start(ticket)) {
+        postMessage({ kind: "patch_export_failed" });
         publish();
         return;
     }
     const input = source;
     const task = { canceled: false };
     exportTask = task;
-    postMessage({ kind: "exporting" });
+    postMessage({ kind: "patch_exporting" });
     try {
-        const snapshot = output().slice();
-        // Reuse the original Blob's ranges. Only pending overwrite bytes are
-        // copied to JavaScript; untouched source bytes stay in Blob storage.
         const parts = [];
         const batches = [];
-        let position = 0;
-        let entries = 0;
-        for (const patch of patchLayout(snapshot, BigInt(input.size))) {
-            if (entries++ % 128 === 0) {
+        for (let steps = 0;; steps++) {
+            if (steps % 8 === 0) {
                 if (parts.length) batches.push(new Blob(parts.splice(0)));
+                if (steps) publish();
                 await new Promise((resolve) => setTimeout(resolve, 0));
-                if (task.canceled) return;
+                if (task.canceled) {
+                    wasm.hx_patch_cancel();
+                    return;
+                }
             }
-            if (position < patch.start) parts.push(input.slice(position, patch.start));
-            parts.push(patch.bytes);
-            position = patch.end;
+            const result = wasm.hx_patch_step();
+            if (!result) {
+                postMessage({ kind: "patch_export_failed" });
+                publish();
+                return;
+            }
+            const chunk = output().slice();
+            if (chunk.length) parts.push(chunk);
+            if (result === 2) break;
         }
-        if (position < input.size) parts.push(input.slice(position));
         const blob = new Blob([...batches, ...parts], { type: "application/octet-stream" });
-        if (blob.size !== input.size) throw new Error("The download length differs from the file length.");
-        postMessage({ kind: "download", blob, name: input.name });
+        postMessage({ kind: "patch_download", blob, name: `${input.name}.hbp` });
     } finally {
         exportTask = undefined;
-        if (task.canceled) postMessage({ kind: "export_canceled" });
+        if (task.canceled) postMessage({ kind: "patch_export_canceled" });
     }
 }
 
@@ -209,6 +293,9 @@ self.onmessage = async ({ data: message }) => {
         case "export":
             await prepareDownload();
             break;
+        case "patch_export":
+            await preparePatchDownload(message.ticket);
+            break;
         case "screen":
             if (message.frameId !== frameId || !wasm.hx_screen()) {
                 postMessage({ kind: "screen_unavailable", version: message.version });
@@ -225,7 +312,12 @@ self.onmessage = async ({ data: message }) => {
             if (operationTimer !== undefined) {
                 clearTimeout(operationTimer);
                 operationTimer = undefined;
-                request({ action: macroActive ? "macro_cancel" : "search_cancel" });
+                request({ action: macroActive ? "macro_cancel"
+                    : checksumActive ? "checksum_cancel"
+                    : stringsActive ? "strings_cancel"
+                    : logicalActive ? "logical_cancel"
+                    : blockTransferActive ? "block_transfer_cancel"
+                    : "search_cancel" });
                 publish();
             }
             break;
