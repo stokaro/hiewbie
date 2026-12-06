@@ -32,6 +32,14 @@ same validation and dispatch as the native editor. The browser picker,
 assembler, and download commands open their existing local controls.
 The catalog gives a reason for unavailable operations.
 
+In Hex edit, F4/F5/F6 open the byte, word, and dword bit editors.
+Alt+F3/F4 open dword and qword value fields. Ctrl+T, Help, and the command
+catalog provide a numeric chooser. The dialog shows the captured file range,
+width, and byte order. Changing the order reloads the value from the pending
+document. Apply stages one undoable overwrite. Escape restores the prior input
+position and any incomplete Hex digit. Ctrl+S from the editor prepares the
+patched download.
+
 At a reference target in Hex or Decode, choose `analysis.reference-list` to
 view matching source offsets, bytes, and reference kinds. Use the page buttons
 to browse and **Go to source** to follow a selected row. Backspace restores the
