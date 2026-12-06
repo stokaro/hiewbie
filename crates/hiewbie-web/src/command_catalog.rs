@@ -41,6 +41,7 @@ pub(crate) fn support(id: &str) -> Support {
             Unsupported("The browser does not collect strings.")
         }
         "block.export"
+        | "block.print"
         | "patch.review"
         | "repair.pe-checksum"
         | "patch.export"

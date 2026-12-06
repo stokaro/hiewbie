@@ -904,6 +904,7 @@ fn command_registry_contains_every_stable_command_once() {
         Command::ResizeBlock,
         Command::GotoBlockBoundary(BlockBoundary::First),
         Command::ExportBlock,
+        Command::PrintBlock,
         Command::OpenBlockImport,
         Command::FillBlock(crate::BlockPattern::new(&[0]).unwrap()),
         Command::ExportScreen,
