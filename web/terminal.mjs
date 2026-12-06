@@ -36,7 +36,7 @@ function createSession(file = null) {
     const session = {
         id: nextSessionId++, file, frame: null, frameId: 0, ready: false,
         callbacks: new Map(), searchDraft: null, exporting: false, exportCanceled: false,
-        pendingDownload: null, resourceStringSelection: null,
+        pendingDownload: null, analysisRecordSelection: null, resourceStringSelection: null,
         worker: new Worker("./worker.mjs", { type: "module" }),
     };
     session.worker.addEventListener("message", ({ data }) => handleWorkerMessage(session, data));
@@ -1585,9 +1585,9 @@ function cancelLogical() {
     closePanel();
 }
 
-function showLogical(role = "default", request = true) {
-    const record = analysisPanel?.data?.records[analysisPanel.records.selectedIndex];
-    if (!analysisPanel || (request && !record)) return;
+function showLogical(role = "default", request = true, owner = analysisPanel) {
+    const record = owner?.data?.records[owner.records.selectedIndex];
+    if (!owner || (request && !record)) return;
     const summary = document.createElement("div");
     summary.className = "analysis-summary";
     const progress = document.createElement("div");
@@ -1650,7 +1650,7 @@ function showLogical(role = "default", request = true) {
     if (request) {
         const ticket = ++logicalTicket;
         send("logical_open", {
-            ticket, index: record.index, role, token: analysisPanel.data.token,
+            ticket, index: record.index, role, token: owner.data.token,
         });
     }
 }
@@ -1692,6 +1692,7 @@ function renderLogical(data) {
 
 function showAnalysis(request = true) {
     if (!frame || frame.editing || frame.searching || frame.replaying || exporting) return;
+    let panel;
     const summary = document.createElement("div");
     summary.className = "analysis-summary";
     const problem = document.createElement("div");
@@ -1708,11 +1709,11 @@ function showAnalysis(request = true) {
     const recordPage = document.createElement("span");
     recordPage.setAttribute("aria-live", "polite");
     const previousRecords = button("Previous records", () => {
-        const page = Math.max(0, (analysisPanel?.data?.record_page ?? 0) - 1);
+        const page = Math.max(0, (panel?.data?.record_page ?? 0) - 1);
         send("inspect", { visible: true, record_page: page });
     });
     const nextRecords = button("Next records", () => {
-        const page = (analysisPanel?.data?.record_page ?? 0) + 1;
+        const page = (panel?.data?.record_page ?? 0) + 1;
         send("inspect", { visible: true, record_page: page });
     });
     const slices = document.createElement("select");
@@ -1741,7 +1742,7 @@ function showAnalysis(request = true) {
     const goRecord = button("Go to record", async () => {
         if (records.selectedIndex >= 0) {
             const next = await send("inspect_navigate", {
-                index: Number(records.value), target: false, token: analysisPanel.data.token,
+                index: Number(records.value), target: false, token: panel.data.token,
             });
             if (next?.request_failed) problem.textContent = next.status;
             else hideAnalysis();
@@ -1750,20 +1751,21 @@ function showAnalysis(request = true) {
     const goTarget = button("Go to target", async () => {
         if (records.selectedIndex >= 0) {
             const next = await send("inspect_navigate", {
-                index: Number(records.value), target: true, token: analysisPanel.data.token,
+                index: Number(records.value), target: true, token: panel.data.token,
             });
             if (next?.request_failed) problem.textContent = next.status;
             else hideAnalysis();
         }
     });
-    const logical = button("Open logical bytes", () => showLogical("default"));
-    const logicalSource = button("Open logical source", () => showLogical("source"));
-    const logicalTarget = button("Open logical destination", () => showLogical("target"));
-    analysisPanel = {
+    const logical = button("Open logical bytes", () => showLogical("default", true, panel));
+    const logicalSource = button("Open logical source", () => showLogical("source", true, panel));
+    const logicalTarget = button("Open logical destination", () => showLogical("target", true, panel));
+    panel = {
         summary, problem, fields, records, recordDetail, recordPage, previousRecords, nextRecords,
         slices, profile, revision, endian, goRecord, goTarget,
         logical, logicalSource, logicalTarget,
     };
+    analysisPanel = panel;
     profile.addEventListener("change", () => {
         send("named", { id: "analysis.set-architecture", arguments: { mode: profile.value || null } });
         send("inspect", { visible: true });
@@ -1781,7 +1783,14 @@ function showAnalysis(request = true) {
         send("inspect", { visible: true });
     });
     records.addEventListener("change", () => {
-        const selected = analysisPanel?.data?.records[records.selectedIndex];
+        const selected = panel?.data?.records[records.selectedIndex];
+        if (selected && activeSession) {
+            activeSession.analysisRecordSelection = {
+                generation: panel.data.generation,
+                page: panel.data.record_page,
+                index: selected.index,
+            };
+        }
         recordDetail.textContent = selected
             ? `${selected.name} · ${selected.kind} · ${selected.status} · ${selected.detail}`
             : "";
@@ -1824,6 +1833,14 @@ function renderAnalysis(analysis) {
     if (!analysisPanel) showAnalysis(false);
     const panel = analysisPanel;
     if (!panel) return;
+    const currentRecord = panel.data?.generation === analysis.generation
+        && panel.data.record_page === analysis.record_page
+        && panel.records.selectedIndex >= 0
+        ? Number(panel.records.value)
+        : undefined;
+    const rememberedRecord = activeSession?.analysisRecordSelection;
+    const selectedRecord = currentRecord ?? (rememberedRecord?.generation === analysis.generation
+        && rememberedRecord.page === analysis.record_page ? rememberedRecord.index : undefined);
     panel.data = analysis;
     panel.summary.textContent = analysis.raw
         ? `Raw bytes · ${analysis.slice_length} bytes · ${analysis.profile || "profile not selected"}`
@@ -1835,7 +1852,8 @@ function renderAnalysis(analysis) {
         new Option(`${field.offset}+${field.length}  ${field.name} = ${field.value}`)));
     panel.records.replaceChildren(...analysis.records.map((record) =>
         new Option(`${record.record_offset}+${record.record_length}  ${record.name} · ${record.kind} · ${record.status}`, record.index)));
-    panel.records.value = String(analysis.selected_record);
+    panel.records.value = String(analysis.records.some((record) => record.index === selectedRecord)
+        ? selectedRecord : analysis.selected_record);
     panel.slices.replaceChildren(...analysis.slices.map((slice) =>
         new Option(`${slice.index}: ${slice.machine} ${slice.offset}+${slice.length}`, slice.index,
             false, slice.selected)));
@@ -1848,15 +1866,7 @@ function renderAnalysis(analysis) {
         : "No records";
     panel.previousRecords.disabled = analysis.record_page === 0;
     panel.nextRecords.disabled = analysis.record_page + 1 >= analysis.record_pages;
-    const selected = analysis.records[panel.records.selectedIndex];
-    panel.recordDetail.textContent = selected
-        ? `${selected.name} · ${selected.kind} · ${selected.status} · ${selected.detail}`
-        : "";
-    panel.goRecord.disabled = !selected;
-    panel.goTarget.disabled = !selected?.target_offset;
-    panel.logical.disabled = !selected?.logical_default;
-    panel.logicalSource.disabled = !selected?.logical_source;
-    panel.logicalTarget.disabled = !selected?.logical_target;
+    panel.records.dispatchEvent(new Event("change"));
     panel.checksum.disabled = !["PE32", "PE32+"].includes(analysis.format);
     panel.resources.disabled = !["PE32", "PE32+"].includes(analysis.format)
         || !analysis.resource_strings.total;
