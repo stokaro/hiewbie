@@ -478,11 +478,19 @@ try {
         .find((button) => button.textContent === ${JSON.stringify(label)}).click()`);
     const clickLabel = (label) => click(`#keys [aria-label="${label}"]`);
     const dismissPanels = async () => {
-        for (let depth = 0; depth < 8 && !await evaluate('document.querySelector("#popup").hidden'); depth++) {
+        const deadline = Date.now() + 15_000;
+        const titles = [];
+        while (Date.now() < deadline) {
+            if (await evaluate('document.querySelector("#popup").hidden')) {
+                await delay(100);
+                if (await evaluate('document.querySelector("#popup").hidden')) return;
+                continue;
+            }
+            titles.push(await text("#dialog-title"));
             await key("Escape");
-            await delay(50);
+            await delay(100);
         }
-        await poll("all modal layers to close", () => evaluate('document.querySelector("#popup").hidden'));
+        throw new Error(`Timed out closing modal layers: ${JSON.stringify(titles)}`);
     };
     const submit = (value) => evaluate(`
         document.querySelector("#dialog-form input").value = ${JSON.stringify(value)};
@@ -648,8 +656,12 @@ try {
     });
     await key("h", true);
     await poll("the three-file session list", async () => (await text("#dialog-title")) === "File sessions");
-    const sessionLabels = await evaluate(`[...document.querySelectorAll("#dialog-form button")]
-        .map((button) => button.textContent)`);
+    const sessionLabels = await poll("all three file sessions", () => evaluate(`(() => {
+        const labels = [...document.querySelectorAll("#dialog-form button")]
+            .map((button) => button.textContent);
+        return labels.filter((label) => label.includes("same.bin [")).length === 2 &&
+            labels.some((label) => label.includes("данные.bin")) ? labels : false;
+    })()`));
     assert.equal(sessionLabels.filter((label) => label.includes("same.bin [")).length, 2);
     assert(sessionLabels.some((label) => label.includes("данные.bin")));
     await key("Escape");
@@ -4926,6 +4938,10 @@ try {
                 status: document.querySelector("#status").textContent,
                 form: document.querySelector("#dialog-form").textContent,
                 popupHidden: document.querySelector("#popup").hidden,
+                resourceDisabled: [...document.querySelectorAll("#dialog-form button")]
+                    .find((button) => button.textContent === "PE resource strings")?.disabled,
+                keysInert: document.querySelector("#keys").inert,
+                position: document.querySelector("#position").textContent,
             })`))}`);
         });
     const resourceRows = 'select[aria-label="PE resource strings"]';
@@ -5732,6 +5748,10 @@ try {
     if (browser && browser.exitCode === null && browser.signalCode === null) {
         browser.kill();
         await Promise.race([once(browser, "exit"), delay(3000)]);
+        if (browser.exitCode === null && browser.signalCode === null) {
+            browser.kill("SIGKILL");
+            await Promise.race([once(browser, "exit"), delay(3000)]);
+        }
     }
     // Chromium subprocesses can hold the inherited diagnostic pipe open.
     browser?.stderr?.destroy();
