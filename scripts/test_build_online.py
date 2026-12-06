@@ -5,12 +5,14 @@ import hashlib
 import json
 import os
 import pathlib
+import subprocess
 import tempfile
 import unittest
 from unittest import mock
 import zipfile
 
 import build_online
+import build_web
 import web_build_info
 
 
@@ -87,6 +89,81 @@ class OnlineArchiveTests(unittest.TestCase):
             self.assertEqual(web_build_info.source_identity()["branch"], "local")
             with self.assertRaisesRegex(ValueError, "identified Git checkout"):
                 web_build_info.source_identity(require_commit=True)
+
+
+class SourceIdentityTests(unittest.TestCase):
+    def setUp(self):
+        temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(temporary.cleanup)
+        self.root = pathlib.Path(temporary.name)
+        (self.root / "rust-toolchain.toml").write_text('[toolchain]\nchannel = "1.100.1"\n')
+        self.git("init", "--quiet", "--initial-branch=main")
+        for message in ("previous fixture", "current fixture"):
+            self.git("-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid",
+                     "-c", "commit.gpgsign=false", "-c", "core.hooksPath=/dev/null",
+                     "commit", "--quiet", "--allow-empty", "-m", message)
+        self.commit = self.git("rev-parse", "HEAD")
+        self.previous = self.git("rev-parse", "HEAD^")
+        self.git("update-ref", "refs/remotes/origin/main", self.commit)
+        self.enterContext(mock.patch.object(web_build_info, "ROOT", self.root))
+        self.enterContext(mock.patch.dict(os.environ, {
+            "WORKERS_CI_COMMIT_SHA": "main", "WORKERS_CI_BRANCH": "main",
+        }))
+
+    def git(self, *arguments):
+        return subprocess.check_output(
+            ["git", *arguments], cwd=self.root, text=True, stderr=subprocess.PIPE,
+        ).strip()
+
+    def test_manual_main_records_verified_full_checkout_commit(self):
+        identity = web_build_info.source_identity(require_commit=True)
+        self.assertEqual(identity["commit"], self.commit)
+        self.assertEqual(identity["branch"], "main")
+        self.assertEqual(identity["source_url"], f"https://github.com/stokaro/hiewbie/commit/{self.commit}")
+
+    def test_full_sha_still_requires_exact_equality(self):
+        os.environ["WORKERS_CI_COMMIT_SHA"] = self.commit
+        self.assertEqual(web_build_info.source_identity(require_commit=True)["commit"], self.commit)
+        for value in (self.previous, self.commit.upper(), self.commit[:7], self.commit + "\n"):
+            with self.subTest(value=value), self.assertRaises(ValueError):
+                os.environ["WORKERS_CI_COMMIT_SHA"] = value
+                web_build_info.source_identity(require_commit=True)
+
+    def test_manual_reference_accepts_remote_or_local_branch(self):
+        self.git("update-ref", "-d", "refs/remotes/origin/main")
+        self.assertEqual(web_build_info.source_identity(require_commit=True)["commit"], self.commit)
+        self.git("update-ref", "refs/remotes/origin/main", self.commit)
+        self.git("checkout", "--quiet", "--detach")
+        self.git("update-ref", "-d", "refs/heads/main")
+        self.assertEqual(web_build_info.source_identity(require_commit=True)["commit"], self.commit)
+
+    def test_manual_reference_rejects_missing_or_conflicting_branches(self):
+        self.git("checkout", "--quiet", "--detach")
+        for reference in ("refs/remotes/origin/main", "refs/heads/main"):
+            with self.subTest(reference=reference), self.assertRaises(ValueError):
+                self.git("update-ref", reference, self.previous)
+                web_build_info.source_identity(require_commit=True)
+            self.git("update-ref", reference, self.commit)
+        self.git("update-ref", "-d", "refs/remotes/origin/main")
+        self.git("update-ref", "-d", "refs/heads/main")
+        self.git("tag", "main", self.commit)
+        with self.assertRaises(ValueError):
+            web_build_info.source_identity(require_commit=True)
+
+    def test_manual_reference_requires_exact_valid_declared_branch(self):
+        for injected, branch in (("main", "other"), ("main", ""),
+                                 ("main~1", "main~1"), ("main^{commit}", "main^{commit}")):
+            with self.subTest(injected=injected, branch=branch), self.assertRaises(ValueError):
+                os.environ.update(WORKERS_CI_COMMIT_SHA=injected, WORKERS_CI_BRANCH=branch)
+                web_build_info.source_identity(require_commit=True)
+
+    def test_identity_failure_stops_before_cargo(self):
+        with mock.patch.object(build_web, "source_identity", side_effect=ValueError("bad source")), \
+                mock.patch.object(build_web, "build_wasm") as build_wasm, \
+                mock.patch("sys.argv", ["build_web.py"]), \
+                self.assertRaisesRegex(ValueError, "bad source"):
+            build_web.main()
+        build_wasm.assert_not_called()
 
 
 if __name__ == "__main__":
