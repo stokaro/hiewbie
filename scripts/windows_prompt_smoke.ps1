@@ -406,7 +406,7 @@ try {
         } ([byte[]](164,66,67))
     }
     $structuralBytes = [byte[]](0x90,0x91,0x92,0x93,0x94,0x95,0x96,0x97)
-    Exercise 'structural-block.bin' $structuralBytes {
+    Exercise 'block-edit.bin' $structuralBytes {
         Send-Key F5; Send-Key D2 50; Send-Key Enter 13
         Send-Key F3
         Send-Key F3 0 $shift
