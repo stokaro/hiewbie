@@ -978,7 +978,7 @@ impl<S: ByteSource> Session<S> {
                         value,
                     })?;
                     if self.editor.document().generation() != generation {
-                        self.nibble = None;
+                        self.low_nibble = false;
                     }
                     Ok(())
                 })();
@@ -2173,11 +2173,11 @@ mod tests {
         request(&mut session, r#"{"action":"key","input":"A"}"#);
         let generation = session.editor.document().generation();
         for (ticket, editor, width, value) in [
-            (1, "byte-bits", 8, "12"),
-            (2, "word-bits", 16, "3412"),
-            (3, "dword-bits", 32, "78563412"),
-            (4, "dword-value", 32, "78563412"),
-            (5, "qword-value", 64, "F0DEBC9A78563412"),
+            (1, "byte-bits", 8, "A2"),
+            (2, "word-bits", 16, "34A2"),
+            (3, "dword-bits", 32, "785634A2"),
+            (4, "dword-value", 32, "785634A2"),
+            (5, "qword-value", 64, "F0DEBC9A785634A2"),
         ] {
             session.request(Request::IntegerOpen {
                 ticket,
@@ -2190,7 +2190,7 @@ mod tests {
             assert_eq!(view.order, "LE");
             assert_eq!(view.start, "0000000000000000");
             assert_eq!(view.end, format!("{:016X}", width / 8 - 1));
-            assert_eq!(session.nibble, Some(0xa));
+            assert!(session.low_nibble);
         }
         request(
             &mut session,
@@ -2198,21 +2198,21 @@ mod tests {
         );
         assert!(session.frame().integer_review.unwrap().error.is_some());
         assert_eq!(session.editor.document().generation(), generation);
-        assert_eq!(session.nibble, Some(0xa));
+        assert!(session.low_nibble);
         request(
             &mut session,
-            r#"{"action":"integer_apply","ticket":5,"input":"F0DEBC9A78563412"}"#,
+            r#"{"action":"integer_apply","ticket":5,"input":"F0DEBC9A785634A2"}"#,
         );
         assert!(session.frame().integer_review.unwrap().applied);
         assert_eq!(session.editor.document().generation(), generation);
-        assert_eq!(session.nibble, Some(0xa));
+        assert!(session.low_nibble);
 
         request(
             &mut session,
             r#"{"action":"integer_open","ticket":6,"editor":"dword-value","big_endian":true}"#,
         );
         let view = session.frame().integer_review.unwrap();
-        assert_eq!((view.order, view.value.as_str()), ("BE", "12345678"));
+        assert_eq!((view.order, view.value.as_str()), ("BE", "A2345678"));
         request(
             &mut session,
             r#"{"action":"resize","columns":100,"rows":25}"#,
@@ -2223,7 +2223,7 @@ mod tests {
         );
         assert!(session.frame().integer_review.unwrap().applied);
         assert_eq!(session.editor.cursor(), FileOffset::new(0));
-        assert_eq!(session.nibble, None);
+        assert!(!session.low_nibble);
         let mut output = [0; 9];
         session
             .editor
@@ -2232,7 +2232,16 @@ mod tests {
             .unwrap();
         assert_eq!(output, [0x80, 0, 0, 1, 0x9a, 0xbc, 0xde, 0xf0, 0x11]);
         request(&mut session, r#"{"action":"undo"}"#);
-        assert!(!session.dirty());
+        session
+            .editor
+            .document_mut()
+            .read_at(FileOffset::new(0), &mut output)
+            .unwrap();
+        assert_eq!(
+            output,
+            [0xa2, 0x34, 0x56, 0x78, 0x9a, 0xbc, 0xde, 0xf0, 0x11]
+        );
+        assert!(session.dirty());
         request(&mut session, r#"{"action":"redo"}"#);
         assert!(session.dirty());
     }

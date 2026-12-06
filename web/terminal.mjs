@@ -717,7 +717,10 @@ function canEditInteger() {
 
 function chooseInteger() {
     if (!canEditInteger()) return;
-    const choices = integerEditors.map(([editor, label]) => button(label, () => openInteger(editor)));
+    const choices = integerEditors.map(([editor, label]) => button(label, () => {
+        closePanel();
+        openInteger(editor);
+    }));
     openPanel("Numeric edit", [...choices, button("Cancel", closePanel)]);
 }
 

@@ -4586,20 +4586,23 @@ try {
     await clickLabel("F4 Byte");
     await poll("the current byte's bits", async () =>
         (await text("#dialog-form")).includes("0000000000000001–0000000000000001 · 8 bits · LE"));
-    await click('#dialog-form [aria-label="Bit 7"]');
+    await click('#dialog-form [aria-label="Bit 6"]');
     await key("F1");
     await poll("integer Help", () => evaluate('document.querySelector("#dialog-form details").open'));
     await key("Escape");
-    assert.equal(await evaluate(`document.querySelector('#dialog-form [aria-label="Bit 7"]').checked`), true);
+    assert.equal(await evaluate(`document.querySelector('#dialog-form [aria-label="Bit 6"]').checked`), true);
     await key("Escape");
     assert.equal(await evaluate('document.activeElement.id'), "terminal");
-    assert(!(await text("#position")).includes("*"));
+    assert((await text("#position")).includes("*"));
     await key("B");
     await waitPosition("0000000000000002");
     await poll("canceled bit panel kept the incomplete nibble", async () =>
         (await text("#viewport")).includes("AA AB 34"));
     await key("z", true);
-    await poll("undo the completed byte", async () => !(await text("#position")).includes("*"));
+    await poll("undo the completed low nibble", async () =>
+        (await text("#position")).includes("*") && (await text("#viewport")).includes("AA A2 34"));
+    await key("z", true);
+    await poll("undo the immediate high nibble", async () => !(await text("#position")).includes("*"));
 
     await runNamed("navigate.goto", '{"offset":1}');
     await waitPosition("0000000000000001");

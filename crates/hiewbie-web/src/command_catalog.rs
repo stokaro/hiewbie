@@ -59,7 +59,6 @@ pub(crate) fn support(id: &str) -> Support {
         "block.export" | "patch.review" | "repair.pe-checksum" | "patch.export" => {
             Unsupported("This command needs a native dialog.")
         }
-        "navigate.hex-eof" => Unsupported("The browser Hex view has no end-of-file caret."),
         "view.open-display-base" => DisplayBase,
         "tools.calculator" => Calculator,
         "navigate.offset-table" | "navigate.offset-absolute" | "navigate.offset-relative" => {
