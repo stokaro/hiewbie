@@ -482,8 +482,8 @@ panel opened, and Backspace restores the previous bit and moves there. Typing
 0 or 1 sets the bit and advances within the field. The value editor starts with
 the current bit pattern in hex. Accept bare hex, a `0x` prefix, or decimal
 with the `t` suffix. A minus sign selects the signed range and writes the
-two's-complement bit pattern. The parsing rule is hiewbie's documented choice
-until the original key and numeric syntax can be captured.
+two's-complement bit pattern. The [Windows observation](reference/hiew-8.63.md#bit-and-fixed-width-integer-entry)
+covers high bits, bare hexadecimal, and a negative decimal value.
 
 F9, Enter, or Ctrl+S stages the complete field as one undoable command. Press
 F9 from Hex edit to save the pending transaction. Esc closes the field without
@@ -492,6 +492,13 @@ field and caret. Space on a selected Not, Undo, or Update row runs its
 dialog action. Update stages the draft in the transaction. Failed reads,
 invalid values, cancel, and no-op confirmations
 preserve any incomplete Hex nibble. A changed field clears that nibble.
+
+The browser editor uses the same fixed-width parsing and write commands. In Hex
+edit the function bar opens the three bit fields. Alt+F3/F4 open the two value
+fields, and Ctrl+T, Help, or Commands opens the chooser. The field shows its
+exact inclusive file range and supports either byte order. Changing the order
+reloads the logical value. Apply stages the draft. Esc restores the previous
+editor state without applying the draft. The browser download remains a separate action.
 
 ### Decode assembler
 

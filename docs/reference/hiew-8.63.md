@@ -665,6 +665,23 @@ reference exposes a one-instruction trace control and a register display.
 The required CryBlk/Crypt/CrySet workflows, including parameters, persistence,
 and range, are listed in [Crypt programs](../crypt.md).
 
+### Bit and fixed-width integer entry
+
+The Windows Server 2022 native console at 80×25 and 100×30 used a generated
+64-byte file containing 40h through 7Fh. In Hex edit, F4/F5/F6 opened byte,
+word, and dword bit fields. The active bit initially occupied the highest
+position. With F2, the byte at offset 0 changed to C0h, the byte at offset 1
+changed to C1h in the word, and the byte at offset 3 changed to C3h in the
+dword. The other bytes in each fixture stayed unchanged.
+
+Alt+F3 and Alt+F4 showed the little-endian logical values 43424140h and
+4746454443424140h. Entering 80000001 in the dword field wrote 01 00 00 80.
+The qword accepted FFFFFFFFFFFFFFFF and wrote eight FF bytes. The dword form
+accepted -1t and wrote four FF bytes. Escape without applying preserved the
+fixture. The candidate uses these same numeric interpretations and stages an
+undoable overwrite until an explicit save. The browser also offers big-endian
+entry and validates the whole field through the shared parser.
+
 ### Insert and restore a byte in Hex
 
 The Windows console observation opened an eight-byte fixture in Hex and

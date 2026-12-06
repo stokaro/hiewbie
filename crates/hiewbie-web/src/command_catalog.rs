@@ -11,6 +11,7 @@ pub(crate) enum Support {
     DownloadCopy,
     DownloadScreen,
     Assembler,
+    Integer,
     Extensions,
     Unsupported(&'static str),
 }
@@ -23,6 +24,7 @@ pub(crate) fn support(id: &str) -> Support {
         "file.save" | "file.save-copy" => DownloadCopy,
         "view.export-screen" => DownloadScreen,
         "edit.open-assembly" => Assembler,
+        "edit.open-integer" => Integer,
         "extensions.open" => Extensions,
         "edit.toggle-insert"
         | "edit.write-character"
@@ -46,7 +48,6 @@ pub(crate) fn support(id: &str) -> Support {
         | "repair.pe-checksum"
         | "patch.export"
         | "tools.calculator"
-        | "edit.open-integer"
         | "view.open-display-base"
         | "navigate.offset-table"
         | "navigate.offset-absolute"
