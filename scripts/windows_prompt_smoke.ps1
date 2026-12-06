@@ -454,6 +454,7 @@ try {
         Send-Key A 65
         Expect-Screen '1A 01'
         Send-MouseWheel 13 1 -120
+        Send-Key D 68
         Send-Key D3 51
         Expect-Screen 'D3'
         Assert-Unchanged
