@@ -33,6 +33,7 @@ body { margin: 0; background: var(--blue); color: var(--cyan); }
 .row { height: var(--cell); white-space: pre; }
 .edge { display: inline-block; width: 1ch; background: black; color: #00aa00; }
 .selected { background: var(--silver); color: var(--blue); }
+.search { background: var(--silver); color: var(--blue); }
 .marked { background: #aa00aa; color: var(--yellow); }
 .changed, #status { color: var(--yellow); }
 .caret { box-shadow: inset 0 -2px var(--yellow); }

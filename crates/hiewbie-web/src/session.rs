@@ -1,19 +1,22 @@
-use hiewbie_core::codepage::pc_glyph;
+use std::sync::Arc;
+
+use hiewbie_core::codepage::{LegacyCodePage, encode_cp437, pc_glyph};
 use hiewbie_core::extensions::Catalog;
-use hiewbie_core::formats::Endian;
+use hiewbie_core::formats::{Endian, HeaderFieldValue};
 use hiewbie_core::screen::encode_body;
 use hiewbie_core::{
-    AssemblyPadding, AssemblyPatch, AssemblySpan, BRANCH_LABELS, BookmarkViewport, ByteSource,
-    Command, CommandScript, Document, DocumentRevision, Editor, Effect, FileOffset,
-    HexSearchPattern, InstructionSearchPart, InstructionSearchStep, IntegerTarget, MAX_READ_BYTES,
-    ReferenceDomain, ReferenceList, ReferenceListProgress, ReferenceScope, ScriptPlayback,
-    ScriptStep, SearchCase, SearchDirection, SearchProgress, SearchRepeat, SearchRequest, ViewMode,
-    resolve_command,
+    AssemblyPadding, AssemblyPatch, AssemblySpan, BRANCH_LABELS, BookmarkCommand, BookmarkMark,
+    BookmarkViewport, ByteSource, Command, CommandScript, CursorOffsetTarget, Document,
+    DocumentRevision, Editor, Effect, FileOffset, HexSearchPattern, InstructionSearchPart,
+    InstructionSearchStep, IntegerTarget, IntegerWidth, MAX_READ_BYTES, ReferenceDomain,
+    ReferenceList, ReferenceListProgress, ReferenceScope, ScriptPlayback, ScriptStep, SearchCase,
+    SearchDirection, SearchProgress, SearchRepeat, SearchRequest, ViewMode, resolve_command,
 };
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
 use crate::command_catalog::{Support, support};
+use crate::text::{LineFeed, TextEncoding, TextOptions};
 
 #[derive(Deserialize)]
 #[serde(tag = "action", rename_all = "snake_case")]
@@ -46,6 +49,9 @@ pub(crate) enum Request {
     Restore,
     RestorePrevious,
     InputColumn,
+    InputNibble {
+        low: bool,
+    },
     Key {
         input: char,
     },
@@ -85,6 +91,10 @@ pub(crate) enum Request {
         input: String,
         hex: bool,
         backward: bool,
+        #[serde(default)]
+        insensitive: bool,
+        #[serde(default)]
+        block: bool,
     },
     InstructionSearch {
         input: String,
@@ -94,12 +104,51 @@ pub(crate) enum Request {
         backward: bool,
     },
     SearchRepeat,
+    SearchReverse,
     SearchStep,
     ReferenceStep,
     SearchCancel,
     MacroStep,
     MacroCancel,
     MarkBlock,
+    TextOptions {
+        encoding: TextEncoding,
+        line_feed: LineFeed,
+        wrap: bool,
+        tabs: bool,
+    },
+    TextHorizontal {
+        direction: i8,
+    },
+    Calculate {
+        ticket: u32,
+        input: String,
+        checked: bool,
+    },
+    Inspect {
+        visible: bool,
+        #[serde(default)]
+        record_page: Option<usize>,
+    },
+    InspectNavigate {
+        index: usize,
+        target: bool,
+        token: String,
+    },
+    OffsetTable {
+        visible: bool,
+    },
+    OffsetNavigate {
+        width: String,
+        order: String,
+        relative: bool,
+        decode: bool,
+    },
+    Bookmark {
+        operation: String,
+        #[serde(default)]
+        slot: Option<u8>,
+    },
     RegisterExtension {
         input: String,
     },
@@ -117,6 +166,7 @@ enum Style {
     Changed,
     Marked,
     Caret,
+    Search,
 }
 
 #[derive(Debug, Serialize)]
@@ -274,6 +324,105 @@ struct IntegerReview {
     target: Option<(IntegerTarget, DocumentRevision)>,
 }
 
+#[derive(Clone, Debug, Default, Serialize)]
+struct CalculatorFrame {
+    ticket: u32,
+    input: String,
+    checked: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    value: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    error: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    error_column: Option<usize>,
+}
+
+#[derive(Debug, Serialize)]
+struct TextFrame {
+    encoding: TextEncoding,
+    resolved_encoding: TextEncoding,
+    encoding_label: &'static str,
+    line_feed: LineFeed,
+    line_feed_label: &'static str,
+    wrap: bool,
+    tabs: bool,
+    horizontal: usize,
+}
+
+#[derive(Debug, Serialize)]
+struct AnalysisFieldFrame {
+    name: String,
+    value: String,
+    offset: String,
+    length: String,
+}
+
+#[derive(Debug, Serialize)]
+struct AnalysisRecordFrame {
+    index: usize,
+    name: String,
+    kind: String,
+    detail: String,
+    record_offset: String,
+    record_length: String,
+    target_offset: Option<String>,
+    target_length: Option<String>,
+    status: String,
+}
+
+#[derive(Debug, Serialize)]
+struct AnalysisSliceFrame {
+    index: usize,
+    machine: String,
+    offset: String,
+    length: String,
+    selected: bool,
+}
+
+#[derive(Debug, Serialize)]
+struct AnalysisFrame {
+    token: String,
+    generation: String,
+    format: Option<String>,
+    machine: Option<String>,
+    endian: String,
+    bitness: Option<u8>,
+    entry: Option<String>,
+    slice_offset: String,
+    slice_length: String,
+    selected_slice: Option<usize>,
+    profile: String,
+    profile_overridden: bool,
+    profile_mode: Option<String>,
+    arm_revision: Option<String>,
+    instruction_order: Option<String>,
+    raw: bool,
+    problem: Option<String>,
+    fields: Vec<AnalysisFieldFrame>,
+    records: Vec<AnalysisRecordFrame>,
+    record_page: usize,
+    record_pages: usize,
+    record_total: usize,
+    selected_record: usize,
+    slices: Vec<AnalysisSliceFrame>,
+    truncated_fields: usize,
+    truncated_records: usize,
+}
+
+#[derive(Debug, Serialize)]
+struct OffsetRowFrame {
+    width: &'static str,
+    bytes: usize,
+    little: Option<String>,
+    big: Option<String>,
+}
+
+#[derive(Debug, Serialize)]
+struct OffsetTableFrame {
+    source: String,
+    rows: Vec<OffsetRowFrame>,
+}
+
 fn hex_bytes(bytes: &[u8]) -> String {
     use std::fmt::Write as _;
 
@@ -287,15 +436,40 @@ fn hex_bytes(bytes: &[u8]) -> String {
     text
 }
 
+fn encoded_search_request(
+    bytes: Vec<u8>,
+    insensitive: bool,
+) -> Result<SearchRequest, hiewbie_core::Error> {
+    if !insensitive {
+        return SearchRequest::bytes(bytes);
+    }
+    let mut map = std::array::from_fn(|index| index as u8);
+    for byte in b'A'..=b'Z' {
+        map[usize::from(byte)] = byte.to_ascii_lowercase();
+    }
+    SearchRequest::mapped_bytes(bytes, Arc::new(map))
+}
+
+fn format_address(value: i128, width: usize) -> String {
+    if value < 0 {
+        format!("-{:0width$X}", value.unsigned_abs())
+    } else {
+        format!("{:0width$X}", value as u128)
+    }
+}
+
 #[derive(Debug, Serialize)]
 pub(crate) struct Frame {
     mode: &'static str,
     cursor: String,
     profile: String,
+    file_offsets: bool,
+    display_base: String,
     editing: bool,
     dirty: bool,
     generation: String,
     ascii_input: bool,
+    low_nibble: bool,
     searching: bool,
     replaying: bool,
     reference_page: Option<ReferencePage>,
@@ -304,7 +478,13 @@ pub(crate) struct Frame {
     assembly_review: Option<AssemblyReviewFrame>,
     #[serde(skip_serializing_if = "Option::is_none")]
     integer_review: Option<IntegerFrame>,
+    calculator: Option<CalculatorFrame>,
+    text: TextFrame,
+    analysis: Option<AnalysisFrame>,
+    offset_table: Option<OffsetTableFrame>,
+    bookmarks: [char; 8],
     status: String,
+    request_failed: bool,
     extensions: Vec<String>,
     block_marked: bool,
     columns: usize,
@@ -326,9 +506,12 @@ pub(crate) struct Session<S: ByteSource> {
     top: u64,
     columns: usize,
     rows: usize,
-    nibble: Option<u8>,
+    low_nibble: bool,
     ascii_input: bool,
+    text_options: TextOptions,
+    text_horizontal: usize,
     status: String,
+    request_failed: bool,
     extensions: Catalog,
     replay: Option<ScriptPlayback>,
     reference_visible: bool,
@@ -337,6 +520,12 @@ pub(crate) struct Session<S: ByteSource> {
     assembly_seed: Option<AssemblySeed>,
     assembly_review: Option<AssemblyReview>,
     integer_review: Option<IntegerReview>,
+    calculator: Option<CalculatorFrame>,
+    analysis_visible: bool,
+    analysis_record_page: usize,
+    analysis_selected: usize,
+    analysis_return: Option<(FileOffset, ViewMode)>,
+    offsets_visible: bool,
 }
 
 impl<S: ByteSource> Session<S> {
@@ -346,9 +535,12 @@ impl<S: ByteSource> Session<S> {
             top: 0,
             columns: 80,
             rows: 22,
-            nibble: None,
+            low_nibble: false,
             ascii_input: false,
+            text_options: TextOptions::default(),
+            text_horizontal: 0,
             status: String::new(),
+            request_failed: false,
             extensions: Catalog::default(),
             replay: None,
             reference_visible: false,
@@ -357,11 +549,18 @@ impl<S: ByteSource> Session<S> {
             assembly_seed: None,
             assembly_review: None,
             integer_review: None,
+            calculator: None,
+            analysis_visible: false,
+            analysis_record_page: 0,
+            analysis_selected: 0,
+            analysis_return: None,
+            offsets_visible: false,
         }
     }
 
     pub(crate) fn error(&mut self, error: impl std::fmt::Display) {
         self.status = error.to_string();
+        self.request_failed = true;
     }
 
     pub(crate) fn dirty(&self) -> bool {
@@ -383,11 +582,6 @@ impl<S: ByteSource> Session<S> {
                 "Finish or cancel the macro first".into(),
             ));
         }
-        if self.nibble.is_some() {
-            return Err(hiewbie_core::Error::Analysis(
-                "Complete the pending hex byte or press Backspace".into(),
-            ));
-        }
         self.editor.dispatch(Command::Save)?;
         let patches = self.editor.document().patches();
         let mut bytes = Vec::new();
@@ -401,6 +595,7 @@ impl<S: ByteSource> Session<S> {
     }
 
     pub(crate) fn request(&mut self, request: Request) {
+        self.request_failed = false;
         self.assembly_seed = None;
         if !matches!(
             request,
@@ -444,7 +639,7 @@ impl<S: ByteSource> Session<S> {
     }
 
     fn prepare_macro(&mut self, input: &[u8]) -> Result<ScriptPlayback, String> {
-        if self.editor.is_editing() || self.editor.is_searching() || self.nibble.is_some() {
+        if self.editor.is_editing() || self.editor.is_searching() {
             return Err("Finish the current edit or search before replaying the macro".into());
         }
         let script = CommandScript::decode(input)?;
@@ -530,13 +725,6 @@ impl<S: ByteSource> Session<S> {
                         ));
                     }
                 }
-                if self.nibble.is_some()
-                    && !matches!(command, Command::RestorePreviousByte | Command::DiscardEdit)
-                {
-                    return Err(hiewbie_core::Error::Analysis(
-                        "Complete the pending hex byte or press Backspace".into(),
-                    ));
-                }
                 command
             }
             Request::Resize { columns, rows } => {
@@ -566,8 +754,8 @@ impl<S: ByteSource> Session<S> {
             }
             Request::Goto { input } => {
                 self.capture_viewport();
-                self.editor.goto_expression(&input)?;
-                self.nibble = None;
+                self.editor.goto_display_expression(&input)?;
+                self.low_nibble = false;
                 return Ok(());
             }
             Request::Move {
@@ -576,7 +764,21 @@ impl<S: ByteSource> Session<S> {
                 page,
             } => {
                 let direction = i64::from(direction.signum());
-                if self.editor.mode() == ViewMode::Code {
+                if self.editor.mode() == ViewMode::Text {
+                    let count = if page { self.rows } else { 1 };
+                    let cursor = self.editor.cursor().get();
+                    let next = crate::text::move_rows(
+                        self.editor.document_mut(),
+                        cursor,
+                        direction as i8,
+                        count,
+                        self.columns.saturating_sub(1),
+                        self.text_options,
+                    )?;
+                    self.editor.dispatch(Command::Goto(FileOffset::new(next)))?;
+                    self.top = next;
+                    return Ok(());
+                } else if self.editor.mode() == ViewMode::Code {
                     let count = if page { self.rows as i32 } else { 1 };
                     Command::MoveCode(direction as i32 * count)
                 } else {
@@ -596,10 +798,27 @@ impl<S: ByteSource> Session<S> {
             Request::Undo => Command::Undo,
             Request::Redo => Command::Redo,
             Request::Restore => Command::RestoreByte,
+            Request::RestorePrevious
+                if self.editor.mode() == ViewMode::Hex && !self.ascii_input && self.low_nibble =>
+            {
+                self.capture_viewport();
+                self.editor.dispatch(Command::RestoreByte)?;
+                self.low_nibble = false;
+                return Ok(());
+            }
             Request::RestorePrevious => Command::RestorePreviousByte,
             Request::InputColumn => {
-                self.nibble = None;
+                self.low_nibble = false;
                 self.ascii_input = !self.ascii_input;
+                return Ok(());
+            }
+            Request::InputNibble { low } => {
+                if self.editor.is_editing()
+                    && self.editor.mode() == ViewMode::Hex
+                    && !self.ascii_input
+                {
+                    self.low_nibble = low;
+                }
                 return Ok(());
             }
             Request::Key { input }
@@ -614,13 +833,30 @@ impl<S: ByteSource> Session<S> {
                     let Some(digit) = input.to_digit(16) else {
                         return Ok(());
                     };
-                    let Some(high) = self.nibble else {
-                        if !self.editor.document().is_empty() {
-                            self.nibble = Some(digit as u8);
-                        }
+                    if self.editor.document().is_empty() {
                         return Ok(());
+                    }
+                    let cursor = self.editor.cursor();
+                    let mut byte = [0];
+                    if self.editor.document_mut().read_at(cursor, &mut byte)? != 1 {
+                        return Err(hiewbie_core::Error::Analysis(
+                            "Cannot read the selected byte".into(),
+                        ));
+                    }
+                    let value = if self.low_nibble {
+                        byte[0] & 0xf0 | digit as u8
+                    } else {
+                        (digit as u8) << 4 | byte[0] & 0x0f
                     };
-                    Command::WriteByte(high << 4 | digit as u8)
+                    self.capture_viewport();
+                    self.editor.dispatch(Command::WriteByte(value))?;
+                    if self.low_nibble {
+                        self.low_nibble = false;
+                    } else {
+                        self.editor.dispatch(Command::Move(-1))?;
+                        self.low_nibble = true;
+                    }
+                    return Ok(());
                 }
             }
             Request::Key { .. } => return Ok(()),
@@ -742,7 +978,7 @@ impl<S: ByteSource> Session<S> {
                         value,
                     })?;
                     if self.editor.document().generation() != generation {
-                        self.nibble = None;
+                        self.low_nibble = false;
                     }
                     Ok(())
                 })();
@@ -761,14 +997,28 @@ impl<S: ByteSource> Session<S> {
                 input,
                 hex,
                 backward,
+                insensitive,
+                block,
             } => {
                 let mut request = if hex {
                     SearchRequest::hex(&HexSearchPattern::parse(&input)?)
                 } else {
-                    SearchRequest::utf8(input, SearchCase::Exact)?
+                    self.text_search_request(&input, insensitive)?
                 };
                 if backward {
                     request.direction = SearchDirection::Backward;
+                }
+                if block {
+                    let range = self
+                        .editor
+                        .block_selection()
+                        .filter(|selection| !selection.is_marking)
+                        .ok_or(hiewbie_core::Error::Block("Mark a block with * first"))?
+                        .range;
+                    let end = range
+                        .end()
+                        .map_err(|error| hiewbie_core::Error::Analysis(error.to_string()))?;
+                    request.scope = Some(range.offset..end);
                 }
                 self.editor.start_search(request);
                 self.status = "Searching · Esc cancels".into();
@@ -813,6 +1063,17 @@ impl<S: ByteSource> Session<S> {
                 }
                 return Ok(());
             }
+            Request::SearchReverse => {
+                let direction = self.editor.reverse_search_direction();
+                self.status = format!(
+                    "Search direction: {}",
+                    match direction {
+                        SearchDirection::Forward => "Forward",
+                        SearchDirection::Backward => "Backward",
+                    }
+                );
+                return Ok(());
+            }
             Request::SearchStep => {
                 let references = self.editor.is_searching_references();
                 self.status = match self.editor.step_search(MAX_READ_BYTES)? {
@@ -835,6 +1096,7 @@ impl<S: ByteSource> Session<S> {
                         }
                     }
                     Some(SearchProgress::Found(hit)) => {
+                        self.position_search_hit(hit)?;
                         if references
                             && let Some(reference) = self.editor.reference_hit()
                             && let Some(record) = reference.kind.relocation_record()
@@ -876,8 +1138,482 @@ impl<S: ByteSource> Session<S> {
                 self.status = "Search canceled".into();
                 return Ok(());
             }
+            Request::TextOptions {
+                encoding,
+                line_feed,
+                wrap,
+                tabs,
+            } => {
+                if self.editor.mode() != ViewMode::Text || self.editor.is_editing() {
+                    return Err(hiewbie_core::Error::Unavailable("Available in Text view"));
+                }
+                self.text_options = TextOptions {
+                    encoding,
+                    line_feed,
+                    wrap,
+                    tabs,
+                };
+                self.text_horizontal = 0;
+                let cursor = self.editor.cursor().get();
+                self.top = crate::text::align_row(
+                    self.editor.document_mut(),
+                    cursor,
+                    self.columns.saturating_sub(1),
+                    self.text_options,
+                )?;
+                return Ok(());
+            }
+            Request::TextHorizontal { direction } => {
+                if self.editor.mode() == ViewMode::Text && !self.text_options.wrap {
+                    if direction < 0 {
+                        self.text_horizontal = self.text_horizontal.saturating_sub(20);
+                    } else {
+                        self.text_horizontal = (self.text_horizontal + 20).min(511);
+                    }
+                }
+                return Ok(());
+            }
+            Request::Calculate {
+                ticket,
+                input,
+                checked,
+            } => {
+                let result = if checked {
+                    self.editor.calculate_checked(&input)
+                } else {
+                    self.editor.calculate(&input)
+                };
+                self.calculator = Some(match result {
+                    Ok(value) => CalculatorFrame {
+                        ticket,
+                        input,
+                        checked,
+                        value: Some(format!("{value:016X} · {}t", value as i64)),
+                        ..CalculatorFrame::default()
+                    },
+                    Err(error) => CalculatorFrame {
+                        ticket,
+                        input,
+                        checked,
+                        error_column: error.expression_offset().map(|column| column + 1),
+                        error: Some(error.to_string()),
+                        ..CalculatorFrame::default()
+                    },
+                });
+                return Ok(());
+            }
+            Request::Inspect {
+                visible,
+                record_page,
+            } => {
+                self.analysis_visible = visible;
+                if let Some(page) = record_page {
+                    self.analysis_record_page = page;
+                    self.analysis_selected = page.saturating_mul(64);
+                }
+                if !visible {
+                    self.analysis_return = None;
+                }
+                return Ok(());
+            }
+            Request::InspectNavigate {
+                index,
+                target,
+                token,
+            } => {
+                if token != self.analysis_token() {
+                    return Err(hiewbie_core::Error::Analysis(
+                        "The executable inspection selection is stale".into(),
+                    ));
+                }
+                let origin = (self.editor.cursor(), self.editor.mode());
+                let reference = self
+                    .editor
+                    .executable()
+                    .and_then(|image| image.structure_ref(index))
+                    .ok_or_else(|| {
+                        hiewbie_core::Error::Analysis(
+                            "The selected structure is stale or unavailable".into(),
+                        )
+                    })?;
+                let command = if target {
+                    Command::GotoStructureInHex(reference)
+                } else {
+                    Command::GotoStructureRecord(reference)
+                };
+                self.analysis_selected = index;
+                self.dispatch(command)?;
+                self.analysis_visible = false;
+                self.analysis_return = Some(origin);
+                return Ok(());
+            }
+            Request::OffsetTable { visible } => {
+                self.offsets_visible = visible;
+                return Ok(());
+            }
+            Request::OffsetNavigate {
+                width,
+                order,
+                relative,
+                decode,
+            } => {
+                let width = match width.as_str() {
+                    "byte" => IntegerWidth::Byte,
+                    "word" => IntegerWidth::Word,
+                    "dword" => IntegerWidth::Dword,
+                    "qword" => IntegerWidth::Qword,
+                    _ => {
+                        return Err(hiewbie_core::Error::Analysis("Unknown offset width".into()));
+                    }
+                };
+                let source = self.editor.cursor();
+                let order = match order.as_str() {
+                    "little" => Endian::Little,
+                    "big" => Endian::Big,
+                    _ => return Err(hiewbie_core::Error::Analysis("Unknown byte order".into())),
+                };
+                let target = if relative {
+                    CursorOffsetTarget::Relative { width, order }
+                } else {
+                    CursorOffsetTarget::Absolute {
+                        width,
+                        mode: if decode {
+                            ViewMode::Code
+                        } else {
+                            ViewMode::Hex
+                        },
+                    }
+                };
+                self.offsets_visible = false;
+                return self.dispatch(Command::FollowCursorOffset { source, target });
+            }
+            Request::Bookmark { operation, slot } => {
+                let command = match operation.as_str() {
+                    "store" => Command::Bookmark(BookmarkCommand::Store(BookmarkViewport {
+                        top: FileOffset::new(self.top.min(self.editor.cursor().get())),
+                        column: if self.editor.mode() == ViewMode::Text {
+                            self.text_horizontal as u16
+                        } else {
+                            0
+                        },
+                    })),
+                    "select" => Command::Bookmark(BookmarkCommand::Select(
+                        slot.filter(|slot| (1..=8).contains(slot)).ok_or_else(|| {
+                            hiewbie_core::Error::Analysis(
+                                "Bookmark slot must be 1 through 8".into(),
+                            )
+                        })?,
+                    )),
+                    "recall" => Command::Bookmark(BookmarkCommand::Recall),
+                    "delete" => Command::Bookmark(BookmarkCommand::Delete),
+                    "clear" => Command::Bookmark(BookmarkCommand::Clear),
+                    _ => {
+                        return Err(hiewbie_core::Error::Analysis(
+                            "Unknown bookmark operation".into(),
+                        ));
+                    }
+                };
+                return self.dispatch(command);
+            }
         };
         self.dispatch(command)
+    }
+
+    fn text_search_request(
+        &mut self,
+        input: &str,
+        insensitive: bool,
+    ) -> Result<SearchRequest, hiewbie_core::Error> {
+        let encoding =
+            crate::text::resolved_encoding(self.text_options, self.editor.document_mut())?;
+        let case = if insensitive {
+            SearchCase::AsciiInsensitive
+        } else {
+            SearchCase::Exact
+        };
+        match encoding {
+            TextEncoding::Auto => unreachable!("resolved text encoding cannot be automatic"),
+            TextEncoding::Utf8 => SearchRequest::utf8(input.to_owned(), case),
+            TextEncoding::Utf16Le | TextEncoding::Utf16Be => {
+                let order = if encoding == TextEncoding::Utf16Le {
+                    Endian::Little
+                } else {
+                    Endian::Big
+                };
+                let bytes = input
+                    .encode_utf16()
+                    .flat_map(|word| match order {
+                        Endian::Little => word.to_le_bytes(),
+                        Endian::Big => word.to_be_bytes(),
+                    })
+                    .collect();
+                SearchRequest::utf16(bytes, order, false, case)
+            }
+            TextEncoding::Cp437 => {
+                let bytes = input
+                    .chars()
+                    .map(|character| {
+                        encode_cp437(character).ok_or(hiewbie_core::Error::InvalidPattern(
+                            "the query contains a character outside CP437",
+                        ))
+                    })
+                    .collect::<Result<Vec<_>, _>>()?;
+                encoded_search_request(bytes, insensitive)
+            }
+            TextEncoding::Cp866 => {
+                let page = LegacyCodePage::from_number(866)
+                    .ok_or(hiewbie_core::Error::InvalidPattern("CP866 is unavailable"))?;
+                let mut bytes = Vec::with_capacity(input.len());
+                let mut buffer = [0; 4];
+                for character in input.chars() {
+                    let encoded = page.encode(character, &mut buffer);
+                    if encoded == b"?" && character != '?' {
+                        return Err(hiewbie_core::Error::InvalidPattern(
+                            "the query contains a character outside CP866",
+                        ));
+                    }
+                    bytes.extend_from_slice(encoded);
+                }
+                encoded_search_request(bytes, insensitive)
+            }
+        }
+    }
+
+    fn text_frame(&mut self) -> TextFrame {
+        let resolved_encoding =
+            crate::text::resolved_encoding(self.text_options, self.editor.document_mut())
+                .unwrap_or(self.text_options.encoding);
+        TextFrame {
+            encoding: self.text_options.encoding,
+            resolved_encoding,
+            encoding_label: self.text_options.encoding.label(),
+            line_feed: self.text_options.line_feed,
+            line_feed_label: self.text_options.line_feed.label(),
+            wrap: self.text_options.wrap,
+            tabs: self.text_options.tabs,
+            horizontal: self.text_horizontal,
+        }
+    }
+
+    fn analysis_frame(&mut self) -> Option<AnalysisFrame> {
+        if !self.analysis_visible {
+            return None;
+        }
+        const FIELD_LIMIT: usize = 256;
+        const RECORD_PAGE_SIZE: usize = 64;
+
+        let token = self.analysis_token();
+        let context = self.editor.decode_context();
+        let profile = context.mode.map_or_else(String::new, |mode| {
+            context
+                .arm_revision
+                .map_or_else(|| mode.to_string(), |revision| format!("{mode} {revision}"))
+        });
+        let profile_overridden = self.editor.decode_mode_override().is_some()
+            || self.editor.arm_revision_override().is_some()
+            || self.editor.endian_override().is_some();
+        let profile_mode = self
+            .editor
+            .decode_mode_override()
+            .map(|mode| mode.to_string());
+        let arm_revision = self
+            .editor
+            .arm_revision_override()
+            .map(|revision| revision.to_string());
+        let instruction_order = self.editor.endian_override().map(|order| order.to_string());
+        let generation = self.editor.document().generation().to_string();
+        let problem = self.editor.analysis_problem().map(str::to_owned);
+        let Some(image) = self.editor.executable() else {
+            self.analysis_record_page = 0;
+            self.analysis_selected = 0;
+            return Some(AnalysisFrame {
+                token,
+                generation,
+                format: None,
+                machine: None,
+                endian: String::new(),
+                bitness: None,
+                entry: None,
+                slice_offset: "0000000000000000".into(),
+                slice_length: format!("{:016X}", self.editor.document().len()),
+                selected_slice: None,
+                profile,
+                profile_overridden,
+                profile_mode,
+                arm_revision,
+                instruction_order,
+                raw: true,
+                problem,
+                fields: Vec::new(),
+                records: Vec::new(),
+                record_page: 0,
+                record_pages: 0,
+                record_total: 0,
+                selected_record: 0,
+                slices: Vec::new(),
+                truncated_fields: 0,
+                truncated_records: 0,
+            });
+        };
+        let fields = image
+            .header_fields()
+            .take(FIELD_LIMIT)
+            .map(|field| AnalysisFieldFrame {
+                name: field.name.to_owned(),
+                value: match field.value {
+                    HeaderFieldValue::Number(value) => format!("{value:X}"),
+                    HeaderFieldValue::Bytes(bytes) => hex_bytes(bytes),
+                },
+                offset: format!("{:016X}", field.range.offset.get()),
+                length: format!("{:X}", field.range.len),
+            })
+            .collect();
+        let record_total = image.records.len();
+        let record_pages = record_total.div_ceil(RECORD_PAGE_SIZE);
+        let record_page = self
+            .analysis_record_page
+            .min(record_pages.saturating_sub(1));
+        self.analysis_record_page = record_page;
+        let first_record = record_page.saturating_mul(RECORD_PAGE_SIZE);
+        let selected_record = self
+            .analysis_selected
+            .clamp(first_record, record_total.saturating_sub(1));
+        self.analysis_selected = selected_record;
+        let records = image
+            .records
+            .iter()
+            .enumerate()
+            .skip(first_record)
+            .take(RECORD_PAGE_SIZE)
+            .map(|(index, record)| AnalysisRecordFrame {
+                index,
+                name: record.name.clone(),
+                kind: record.kind.to_string(),
+                detail: record.detail.clone(),
+                record_offset: format!("{:016X}", record.record.offset.get()),
+                record_length: format!("{:X}", record.record.len),
+                target_offset: record
+                    .target
+                    .map(|target| target.offset)
+                    .or_else(|| record.target_point())
+                    .map(|offset| format!("{:016X}", offset.get())),
+                target_length: record.target.map(|target| format!("{:X}", target.len)),
+                status: record.status.to_string(),
+            })
+            .collect();
+        let slices = image
+            .slices
+            .iter()
+            .map(|slice| AnalysisSliceFrame {
+                index: slice.index,
+                machine: slice.machine.to_string(),
+                offset: format!("{:016X}", slice.file.offset.get()),
+                length: format!("{:X}", slice.file.len),
+                selected: image.selected_slice == Some(slice.index),
+            })
+            .collect();
+        Some(AnalysisFrame {
+            token,
+            generation,
+            format: Some(image.format.to_string()),
+            machine: Some(image.machine.to_string()),
+            endian: image.endian.to_string(),
+            bitness: Some(image.bitness),
+            entry: image.entry.map(|entry| format!("{:016X}", entry.get())),
+            slice_offset: format!("{:016X}", image.slice.offset.get()),
+            slice_length: format!("{:X}", image.slice.len),
+            selected_slice: image.selected_slice,
+            profile,
+            profile_overridden,
+            profile_mode,
+            arm_revision,
+            instruction_order,
+            raw: false,
+            problem,
+            fields,
+            records,
+            record_page,
+            record_pages,
+            record_total,
+            selected_record,
+            slices,
+            truncated_fields: image.header_field_count().saturating_sub(FIELD_LIMIT),
+            truncated_records: record_total.saturating_sub(RECORD_PAGE_SIZE),
+        })
+    }
+
+    fn analysis_token(&mut self) -> String {
+        self.editor.refresh_analysis();
+        let generation = self.editor.document().generation();
+        let mode = self
+            .editor
+            .decode_mode_override()
+            .map(|value| value.to_string())
+            .unwrap_or_default();
+        let revision = self
+            .editor
+            .arm_revision_override()
+            .map(|value| value.to_string())
+            .unwrap_or_default();
+        let order = self
+            .editor
+            .endian_override()
+            .map(|value| value.to_string())
+            .unwrap_or_default();
+        self.editor.executable().map_or_else(
+            || format!("{generation}|raw|{mode}|{revision}|{order}"),
+            |image| {
+                format!(
+                    "{generation}|{}|{}|{}|{:?}|{mode}|{revision}|{order}|{}",
+                    image.format,
+                    image.slice.offset.get(),
+                    image.slice.len,
+                    image.selected_slice,
+                    image.records.len(),
+                )
+            },
+        )
+    }
+
+    fn offset_table_frame(&mut self) -> Option<OffsetTableFrame> {
+        if !self.offsets_visible {
+            return None;
+        }
+        let source = self.editor.cursor();
+        let rows = [
+            ("Byte", IntegerWidth::Byte),
+            ("Word", IntegerWidth::Word),
+            ("Dword", IntegerWidth::Dword),
+            ("Qword", IntegerWidth::Qword),
+        ]
+        .into_iter()
+        .map(|(label, width)| OffsetRowFrame {
+            width: label,
+            bytes: width.bytes(),
+            little: self
+                .editor
+                .read_cursor_offset(IntegerTarget {
+                    offset: source,
+                    width,
+                    order: Endian::Little,
+                })
+                .ok()
+                .map(|value| format!("{value:016X}")),
+            big: self
+                .editor
+                .read_cursor_offset(IntegerTarget {
+                    offset: source,
+                    width,
+                    order: Endian::Big,
+                })
+                .ok()
+                .map(|value| format!("{value:016X}")),
+        })
+        .collect();
+        Some(OffsetTableFrame {
+            source: format!("{:016X}", source.get()),
+            rows,
+        })
     }
 
     fn prepare_assembly_review(
@@ -927,7 +1663,11 @@ impl<S: ByteSource> Session<S> {
         let cursor = self.editor.cursor().get();
         self.editor.set_navigation_viewport(BookmarkViewport {
             top: FileOffset::new(self.top.min(cursor)),
-            column: 0,
+            column: if self.editor.mode() == ViewMode::Text {
+                self.text_horizontal as u16
+            } else {
+                0
+            },
         });
     }
 
@@ -965,6 +1705,35 @@ impl<S: ByteSource> Session<S> {
         Ok((target, self.editor.document().revision()?))
     }
 
+    fn position_search_hit(&mut self, hit: FileOffset) -> Result<(), hiewbie_core::Error> {
+        match self.editor.mode() {
+            ViewMode::Text => {
+                let columns = self.columns.saturating_sub(1);
+                let row = crate::text::align_row(
+                    self.editor.document_mut(),
+                    hit.get(),
+                    columns,
+                    self.text_options,
+                )?;
+                self.top = crate::text::move_rows(
+                    self.editor.document_mut(),
+                    row,
+                    -1,
+                    self.rows / 2,
+                    columns,
+                    self.text_options,
+                )?;
+            }
+            ViewMode::Hex => {
+                let width = self.bytes_per_row() as u64;
+                let row = hit.get() / width;
+                self.top = row.saturating_sub(self.rows as u64 / 2) * width;
+            }
+            ViewMode::Code => {}
+        }
+        Ok(())
+    }
+
     fn dispatch(&mut self, command: Command) -> Result<(), hiewbie_core::Error> {
         if self.editor.is_searching() {
             return Err(hiewbie_core::Error::Analysis(
@@ -976,9 +1745,6 @@ impl<S: ByteSource> Session<S> {
                 "Switch to Hex or Decode to edit bytes".into(),
             ));
         }
-        if matches!(command, Command::RestorePreviousByte) && self.nibble.take().is_some() {
-            return Ok(());
-        }
         if command == Command::CycleMode && self.editor.is_editing() {
             return Ok(());
         }
@@ -986,6 +1752,9 @@ impl<S: ByteSource> Session<S> {
             return Err(hiewbie_core::Error::Analysis(
                 "Finish or discard the edit before switching modes".into(),
             ));
+        }
+        if command != Command::ReturnNavigation {
+            self.analysis_return = None;
         }
         self.capture_viewport();
         let origin = (self.editor.cursor(), self.editor.mode());
@@ -998,6 +1767,7 @@ impl<S: ByteSource> Session<S> {
             Effect::None => {}
             Effect::RestoreBookmark(viewport) | Effect::RestoreNavigation(viewport) => {
                 self.top = viewport.top.get();
+                self.text_horizontal = usize::from(viewport.column);
             }
             Effect::PositionViewport(offset) => self.top = offset.get(),
             _ => {
@@ -1006,7 +1776,7 @@ impl<S: ByteSource> Session<S> {
                 ));
             }
         }
-        self.nibble = None;
+        self.low_nibble = false;
         match command {
             Command::FollowReferenceHit(index) => {
                 self.reference_visible = false;
@@ -1024,6 +1794,19 @@ impl<S: ByteSource> Session<S> {
             {
                 self.reference_return = None;
                 self.reference_visible = true;
+            }
+            Command::ReturnNavigation
+                if self.analysis_return == Some((self.editor.cursor(), self.editor.mode())) =>
+            {
+                self.analysis_return = None;
+                self.analysis_visible = true;
+            }
+            Command::SetDecodeMode(_)
+            | Command::SetArmRevision(_)
+            | Command::SetEndian(_)
+            | Command::SelectSlice(_) => {
+                self.analysis_record_page = 0;
+                self.analysis_selected = 0;
             }
             _ => {}
         }
@@ -1060,6 +1843,8 @@ impl<S: ByteSource> Session<S> {
         let cursor = self.editor.cursor().get();
         let result = if mode == ViewMode::Code {
             self.code_lines()
+        } else if mode == ViewMode::Text {
+            self.text_lines()
         } else {
             self.byte_lines()
         };
@@ -1076,6 +1861,14 @@ impl<S: ByteSource> Session<S> {
             (Some(mode), None) => mode.to_string(),
             (None, _) => String::new(),
         };
+        let text = self.text_frame();
+        let analysis = self.analysis_frame();
+        let offset_table = self.offset_table_frame();
+        let bookmarks = self.editor.bookmark_marks().map(|mark| match mark {
+            BookmarkMark::Empty => ' ',
+            BookmarkMark::Stored => '+',
+            BookmarkMark::Current => '*',
+        });
         let mut frame = Frame {
             mode: match mode {
                 ViewMode::Text => "Text",
@@ -1084,10 +1877,13 @@ impl<S: ByteSource> Session<S> {
             },
             cursor: format!("{cursor:016X}"),
             profile,
+            file_offsets: self.editor.shows_file_offsets(),
+            display_base: format!("{:+X}", self.editor.display_base().delta()),
             editing: self.editor.is_editing(),
             dirty: self.dirty(),
             generation: self.editor.document().generation().to_string(),
             ascii_input: self.ascii_input,
+            low_nibble: self.low_nibble,
             searching: self.editor.is_searching() && self.replay.is_none(),
             replaying: self.replay.is_some(),
             reference_page: self
@@ -1110,7 +1906,13 @@ impl<S: ByteSource> Session<S> {
                 .integer_review
                 .as_ref()
                 .map(|review| review.view.clone()),
+            calculator: self.calculator.clone(),
+            text,
+            analysis,
+            offset_table,
+            bookmarks,
             status: self.status.clone(),
+            request_failed: self.request_failed,
             extensions: (0..self.extensions.len())
                 .filter_map(|index| self.extensions.entry(index))
                 .map(|(name, _)| name.into())
@@ -1136,6 +1938,72 @@ impl<S: ByteSource> Session<S> {
         frame
     }
 
+    fn text_lines(&mut self) -> Result<Vec<Vec<Cell>>, hiewbie_core::Error> {
+        let columns = self.columns.saturating_sub(1);
+        let cursor = self.editor.cursor().get();
+        if cursor < self.top {
+            self.top = crate::text::align_row(
+                self.editor.document_mut(),
+                cursor,
+                columns,
+                self.text_options,
+            )?;
+        }
+        let mut rendered = crate::text::render(
+            self.editor.document_mut(),
+            self.top,
+            columns,
+            self.rows,
+            self.text_horizontal,
+            self.text_options,
+        )?;
+        if cursor >= rendered.end && rendered.rows.len() >= self.rows {
+            let row = crate::text::align_row(
+                self.editor.document_mut(),
+                cursor,
+                columns,
+                self.text_options,
+            )?;
+            self.top = crate::text::move_rows(
+                self.editor.document_mut(),
+                row,
+                -1,
+                self.rows.saturating_sub(1),
+                columns,
+                self.text_options,
+            )?;
+            rendered = crate::text::render(
+                self.editor.document_mut(),
+                self.top,
+                columns,
+                self.rows,
+                self.text_horizontal,
+                self.text_options,
+            )?;
+        }
+        Ok(rendered
+            .rows
+            .into_iter()
+            .map(|row| {
+                row.into_iter()
+                    .map(|source| {
+                        let style = if self.search_overlaps(source.offset, source.len) {
+                            Style::Search
+                        } else if cursor
+                            .checked_sub(source.offset)
+                            .is_some_and(|delta| delta < source.len)
+                        {
+                            Style::Selected
+                        } else {
+                            Style::Plain
+                        };
+                        cell(source.text, style)
+                    })
+                    .collect()
+            })
+            .collect())
+    }
+
     fn byte_lines(&mut self) -> Result<Vec<Vec<Cell>>, hiewbie_core::Error> {
         let width = self.bytes_per_row() as u64;
         let cursor = self.editor.cursor().get();
@@ -1159,35 +2027,21 @@ impl<S: ByteSource> Session<S> {
             .enumerate()
             .map(|(row, bytes)| {
                 let offset = self.top + row as u64 * width;
-                if self.editor.mode() == ViewMode::Text {
-                    return bytes
-                        .iter()
-                        .enumerate()
-                        .map(|(index, &byte)| {
-                            let at = offset + index as u64;
-                            cell(
-                                pc_glyph(byte),
-                                if at == cursor {
-                                    Style::Selected
-                                } else {
-                                    Style::Plain
-                                },
-                            )
-                        })
-                        .collect();
-                }
                 let address_width = if self.editor.document().len() > u64::from(u32::MAX) {
                     16
                 } else {
                     8
                 };
-                let mut cells = vec![cell(format!(" {offset:0address_width$X}:  "), Style::Plain)];
+                let (address, mapped) = self.editor.presentation_address(FileOffset::new(offset));
+                let address = format_address(address, address_width);
+                let marker = if mapped { '`' } else { ':' };
+                let mut cells = vec![cell(format!(" {address}{marker}  "), Style::Plain)];
                 for index in 0..width as usize {
                     let style = self.byte_style(offset + index as u64, false);
                     if let Some(&byte) = bytes.get(index) {
                         if matches!(style, Style::Caret) {
-                            if let Some(nibble) = self.nibble {
-                                cells.push(cell(format!("{nibble:X}"), Style::Changed));
+                            if self.low_nibble {
+                                cells.push(cell(format!("{:X}", byte >> 4), Style::Changed));
                                 cells.push(cell(format!("{:X}", byte & 15), Style::Caret));
                             } else {
                                 cells.push(cell(format!("{:X}", byte >> 4), Style::Caret));
@@ -1221,6 +2075,9 @@ impl<S: ByteSource> Session<S> {
     }
 
     fn byte_style(&self, offset: u64, ascii: bool) -> Style {
+        if !self.editor.is_editing() && self.search_overlaps(offset, 1) {
+            return Style::Search;
+        }
         if offset == self.editor.cursor().get() {
             if !self.editor.is_editing() {
                 return Style::Selected;
@@ -1249,6 +2106,14 @@ impl<S: ByteSource> Session<S> {
         }
     }
 
+    fn search_overlaps(&self, offset: u64, len: u64) -> bool {
+        self.editor.highlighted_search_match().is_some_and(|range| {
+            let source_end = offset.saturating_add(len);
+            let match_end = range.offset.get().saturating_add(range.len);
+            offset < match_end && range.offset.get() < source_end
+        })
+    }
+
     fn code_lines(&mut self) -> Result<Vec<Vec<Cell>>, hiewbie_core::Error> {
         let current = self.editor.cursor();
         let rows = self.editor.code_viewport(current, self.rows)?;
@@ -1256,7 +2121,8 @@ impl<S: ByteSource> Session<S> {
             .into_iter()
             .map(|row| {
                 let instruction = &row.instruction;
-                let address = instruction.address.get();
+                let (visible_address, _) = self.editor.presentation_address(row.offset);
+                let address = format_address(visible_address, 8);
                 let label = row
                     .branch_number
                     .and_then(|index| index.checked_sub(1).and_then(|i| BRANCH_LABELS.get(i)))
@@ -1275,7 +2141,7 @@ impl<S: ByteSource> Session<S> {
                 let context = if row.thumb_it_unknown { "IT? " } else { "" };
                 vec![cell(
                     format!(
-                        " {address:08X}: {bytes:<16} {label}  {context}{}",
+                        " {address}: {bytes:<16} {label}  {context}{}",
                         instruction.text
                     ),
                     style,
@@ -1294,7 +2160,7 @@ mod tests {
     use super::*;
     use hiewbie_core::MemorySource;
 
-    fn request(session: &mut Session<MemorySource>, json: &str) {
+    fn request<S: ByteSource>(session: &mut Session<S>, json: &str) {
         session.request(serde_json::from_str(json).unwrap());
     }
 
@@ -1307,11 +2173,11 @@ mod tests {
         request(&mut session, r#"{"action":"key","input":"A"}"#);
         let generation = session.editor.document().generation();
         for (ticket, editor, width, value) in [
-            (1, "byte-bits", 8, "12"),
-            (2, "word-bits", 16, "3412"),
-            (3, "dword-bits", 32, "78563412"),
-            (4, "dword-value", 32, "78563412"),
-            (5, "qword-value", 64, "F0DEBC9A78563412"),
+            (1, "byte-bits", 8, "A2"),
+            (2, "word-bits", 16, "34A2"),
+            (3, "dword-bits", 32, "785634A2"),
+            (4, "dword-value", 32, "785634A2"),
+            (5, "qword-value", 64, "F0DEBC9A785634A2"),
         ] {
             session.request(Request::IntegerOpen {
                 ticket,
@@ -1324,7 +2190,7 @@ mod tests {
             assert_eq!(view.order, "LE");
             assert_eq!(view.start, "0000000000000000");
             assert_eq!(view.end, format!("{:016X}", width / 8 - 1));
-            assert_eq!(session.nibble, Some(0xa));
+            assert!(session.low_nibble);
         }
         request(
             &mut session,
@@ -1332,21 +2198,21 @@ mod tests {
         );
         assert!(session.frame().integer_review.unwrap().error.is_some());
         assert_eq!(session.editor.document().generation(), generation);
-        assert_eq!(session.nibble, Some(0xa));
+        assert!(session.low_nibble);
         request(
             &mut session,
-            r#"{"action":"integer_apply","ticket":5,"input":"F0DEBC9A78563412"}"#,
+            r#"{"action":"integer_apply","ticket":5,"input":"F0DEBC9A785634A2"}"#,
         );
         assert!(session.frame().integer_review.unwrap().applied);
         assert_eq!(session.editor.document().generation(), generation);
-        assert_eq!(session.nibble, Some(0xa));
+        assert!(session.low_nibble);
 
         request(
             &mut session,
             r#"{"action":"integer_open","ticket":6,"editor":"dword-value","big_endian":true}"#,
         );
         let view = session.frame().integer_review.unwrap();
-        assert_eq!((view.order, view.value.as_str()), ("BE", "12345678"));
+        assert_eq!((view.order, view.value.as_str()), ("BE", "A2345678"));
         request(
             &mut session,
             r#"{"action":"resize","columns":100,"rows":25}"#,
@@ -1357,7 +2223,7 @@ mod tests {
         );
         assert!(session.frame().integer_review.unwrap().applied);
         assert_eq!(session.editor.cursor(), FileOffset::new(0));
-        assert_eq!(session.nibble, None);
+        assert!(!session.low_nibble);
         let mut output = [0; 9];
         session
             .editor
@@ -1366,7 +2232,16 @@ mod tests {
             .unwrap();
         assert_eq!(output, [0x80, 0, 0, 1, 0x9a, 0xbc, 0xde, 0xf0, 0x11]);
         request(&mut session, r#"{"action":"undo"}"#);
-        assert!(!session.dirty());
+        session
+            .editor
+            .document_mut()
+            .read_at(FileOffset::new(0), &mut output)
+            .unwrap();
+        assert_eq!(
+            output,
+            [0xa2, 0x34, 0x56, 0x78, 0x9a, 0xbc, 0xde, 0xf0, 0x11]
+        );
+        assert!(session.dirty());
         request(&mut session, r#"{"action":"redo"}"#);
         assert!(session.dirty());
     }
@@ -1551,8 +2426,9 @@ mod tests {
         request(&mut session, r#"{"action":"goto","input":"07"}"#);
         request(&mut session, r#"{"action":"begin"}"#);
         request(&mut session, r#"{"action":"key","input":"5"}"#);
-        assert!(!session.frame().dirty);
-        assert!(session.export().is_err());
+        assert!(session.frame().dirty);
+        assert!(session.low_nibble);
+        assert!(!session.export().unwrap().is_empty());
         request(&mut session, r#"{"action":"key","input":"A"}"#);
         assert!(session.frame().dirty);
 
@@ -1561,7 +2437,10 @@ mod tests {
         assert_eq!(session.frame().mode, "Hex");
 
         request(&mut session, r#"{"action":"undo"}"#);
+        assert!(!session.export().unwrap().is_empty());
+        request(&mut session, r#"{"action":"undo"}"#);
         assert!(session.export().unwrap().is_empty());
+        request(&mut session, r#"{"action":"redo"}"#);
         request(&mut session, r#"{"action":"redo"}"#);
         let packed = session.export().unwrap();
         let mut expected = 7_u64.to_le_bytes().to_vec();
@@ -1587,12 +2466,10 @@ mod tests {
         request(&mut session, r#"{"action":"named","id":"edit.begin"}"#);
         request(&mut session, r#"{"action":"key","input":"A"}"#);
         let generation = session.editor.document().generation();
+        assert!(session.dirty());
+        assert!(session.low_nibble);
 
         for (input, expected) in [
-            (
-                r#"{"action":"named","id":"navigate.goto","arguments":{"offset":1}}"#,
-                "pending hex byte",
-            ),
             (
                 r#"{"action":"named","id":"edit.insert-fill","arguments":{"length":1,"byte":0}}"#,
                 "fixed-length",
@@ -1605,16 +2482,14 @@ mod tests {
         ] {
             request(&mut session, input);
             assert!(session.frame().status.contains(expected));
-            assert_eq!(session.nibble, Some(10));
+            assert!(session.low_nibble);
             assert_eq!(session.editor.cursor(), FileOffset::new(0));
             assert_eq!(session.editor.document().generation(), generation);
-            assert!(!session.dirty());
+            assert!(session.dirty());
         }
 
-        request(
-            &mut session,
-            r#"{"action":"named","id":"edit.restore-previous-byte"}"#,
-        );
+        request(&mut session, r#"{"action":"discard"}"#);
+        request(&mut session, r#"{"action":"named","id":"edit.begin"}"#);
         request(
             &mut session,
             r#"{"action":"named","id":"navigate.goto","arguments":{"offset":"0x1"}}"#,
@@ -1973,5 +2848,533 @@ mod tests {
         assert_eq!(session.frame().cursor, "0000000000000008");
         assert_eq!(session.frame().status, "Match at 0000000000000008");
         assert!(!session.frame().dirty);
+    }
+
+    #[test]
+    fn hex_digits_commit_either_nibble_without_waiting_for_a_pair() {
+        let mut session = Session::new(MemorySource::new(vec![0x91, 0x91]));
+        request(&mut session, r#"{"action":"begin"}"#);
+        request(&mut session, r#"{"action":"input_nibble","low":true}"#);
+        request(&mut session, r#"{"action":"key","input":"2"}"#);
+        let mut bytes = [0; 2];
+        session
+            .editor
+            .document_mut()
+            .read_at(FileOffset::new(0), &mut bytes)
+            .unwrap();
+        assert_eq!(bytes, [0x92, 0x91]);
+        assert_eq!(session.editor.cursor(), FileOffset::new(1));
+
+        request(&mut session, r#"{"action":"key","input":"A"}"#);
+        session
+            .editor
+            .document_mut()
+            .read_at(FileOffset::new(0), &mut bytes)
+            .unwrap();
+        assert_eq!(bytes, [0x92, 0xa1]);
+        assert_eq!(session.editor.cursor(), FileOffset::new(1));
+        assert!(session.frame().low_nibble);
+    }
+
+    #[test]
+    fn hex_backspace_restores_a_pending_high_nibble_or_the_previous_byte() {
+        let mut session = Session::new(MemorySource::new(vec![0x91, 0x92]));
+        request(&mut session, r#"{"action":"begin"}"#);
+        request(&mut session, r#"{"action":"key","input":"A"}"#);
+        assert!(session.frame().low_nibble);
+        request(&mut session, r#"{"action":"restore_previous"}"#);
+        let mut bytes = [0; 2];
+        session
+            .editor
+            .document_mut()
+            .read_at(FileOffset::new(0), &mut bytes)
+            .unwrap();
+        assert_eq!(bytes, [0x91, 0x92]);
+        assert_eq!(session.editor.cursor(), FileOffset::new(0));
+        assert!(!session.frame().low_nibble);
+
+        request(&mut session, r#"{"action":"key","input":"A"}"#);
+        request(&mut session, r#"{"action":"key","input":"5"}"#);
+        assert_eq!(session.editor.cursor(), FileOffset::new(1));
+        request(&mut session, r#"{"action":"restore_previous"}"#);
+        session
+            .editor
+            .document_mut()
+            .read_at(FileOffset::new(0), &mut bytes)
+            .unwrap();
+        assert_eq!(bytes, [0x91, 0x92]);
+        assert_eq!(session.editor.cursor(), FileOffset::new(0));
+
+        let generation = session.editor.document().generation();
+        request(&mut session, r#"{"action":"restore_previous"}"#);
+        assert_eq!(session.editor.cursor(), FileOffset::new(0));
+        assert_eq!(session.editor.document().generation(), generation);
+    }
+
+    #[test]
+    fn hex_nibble_input_is_bounded_for_empty_and_one_byte_documents() {
+        let mut empty = Session::new(MemorySource::new(Vec::new()));
+        request(&mut empty, r#"{"action":"begin"}"#);
+        request(&mut empty, r#"{"action":"key","input":"F"}"#);
+        assert_eq!(empty.editor.cursor(), FileOffset::new(0));
+        assert!(!empty.dirty());
+
+        let mut one = Session::new(MemorySource::new(vec![0x91]));
+        request(&mut one, r#"{"action":"begin"}"#);
+        request(&mut one, r#"{"action":"input_nibble","low":true}"#);
+        request(&mut one, r#"{"action":"key","input":"F"}"#);
+        let mut byte = [0];
+        one.editor
+            .document_mut()
+            .read_at(FileOffset::new(0), &mut byte)
+            .unwrap();
+        assert_eq!(byte, [0x9f]);
+        assert_eq!(one.editor.cursor(), FileOffset::new(1));
+        assert!(one.dirty());
+    }
+
+    #[test]
+    fn text_profile_search_and_highlight_share_exact_source_spans() {
+        let mut session = Session::new(MemorySource::new(vec![0x86, b'\n', b'A']));
+        request(&mut session, r#"{"action":"mode","mode":"text"}"#);
+        request(
+            &mut session,
+            r#"{"action":"text_options","encoding":"cp866","line_feed":"auto","wrap":true,"tabs":true}"#,
+        );
+        assert!(session.frame().lines[0].iter().any(|cell| cell.text == "Ж"));
+        request(
+            &mut session,
+            r#"{"action":"search","input":"Ж","hex":false,"backward":false,"insensitive":false,"block":false}"#,
+        );
+        while session.editor.is_searching() {
+            session.request(Request::SearchStep);
+        }
+        let frame = session.frame();
+        assert_eq!(frame.cursor, "0000000000000000");
+        assert!(
+            frame.lines[0]
+                .iter()
+                .any(|cell| cell.text == "Ж" && matches!(cell.style, Style::Search))
+        );
+    }
+
+    #[test]
+    fn browser_search_crosses_pages_with_selected_text_and_masked_hex_profiles() {
+        let boundary = MAX_READ_BYTES;
+        let mut utf16 = vec![0_u8; boundary + 8];
+        let encoded = "🙂"
+            .encode_utf16()
+            .flat_map(u16::to_le_bytes)
+            .collect::<Vec<_>>();
+        utf16[boundary - 2..boundary + 2].copy_from_slice(&encoded);
+        let mut session = Session::new(MemorySource::new(utf16));
+        request(&mut session, r#"{"action":"mode","mode":"text"}"#);
+        request(
+            &mut session,
+            r#"{"action":"text_options","encoding":"utf16-le","line_feed":"auto","wrap":true,"tabs":true}"#,
+        );
+        request(
+            &mut session,
+            r#"{"action":"search","input":"🙂","hex":false,"backward":false,"insensitive":false,"block":false}"#,
+        );
+        while session.editor.is_searching() {
+            session.request(Request::SearchStep);
+        }
+        assert_eq!(
+            session.editor.cursor(),
+            FileOffset::new((boundary - 2) as u64)
+        );
+
+        request(
+            &mut session,
+            &format!(r#"{{"action":"goto","input":"{:X}"}}"#, boundary + 7),
+        );
+        request(
+            &mut session,
+            r#"{"action":"search","input":"🙂","hex":false,"backward":true,"insensitive":false,"block":false}"#,
+        );
+        while session.editor.is_searching() {
+            session.request(Request::SearchStep);
+        }
+        assert_eq!(
+            session.editor.cursor(),
+            FileOffset::new((boundary - 2) as u64)
+        );
+
+        request(
+            &mut session,
+            r#"{"action":"text_options","encoding":"cp437","line_feed":"auto","wrap":true,"tabs":true}"#,
+        );
+        let cursor = session.editor.cursor();
+        request(
+            &mut session,
+            r#"{"action":"search","input":"Ж","hex":false,"backward":false,"insensitive":false,"block":false}"#,
+        );
+        let rejected = session.frame();
+        assert!(rejected.request_failed);
+        assert!(rejected.status.contains("outside CP437"));
+        assert_eq!(session.editor.cursor(), cursor);
+
+        let mut masked = vec![0_u8; boundary + 4];
+        masked[3..5].copy_from_slice(&[0x4a, 0x12]);
+        masked[boundary - 1..boundary + 1].copy_from_slice(&[0x4f, 0x82]);
+        let mut session = Session::new(MemorySource::new(masked));
+        request(
+            &mut session,
+            &format!(
+                r#"{{"action":"named","id":"block.select-file-range","arguments":{{"offset":{},"length":2}}}}"#,
+                boundary - 1
+            ),
+        );
+        request(
+            &mut session,
+            r#"{"action":"search","input":"4? ?2","hex":true,"backward":false,"insensitive":false,"block":true}"#,
+        );
+        while session.editor.is_searching() {
+            session.request(Request::SearchStep);
+        }
+        assert_eq!(
+            session.editor.cursor(),
+            FileOffset::new((boundary - 1) as u64)
+        );
+    }
+
+    #[test]
+    fn calculator_offsets_inspection_and_bookmarks_are_browser_frames() {
+        let mut session = Session::new(MemorySource::new((0_u8..16).collect()));
+        request(
+            &mut session,
+            r#"{"action":"calculate","ticket":7,"input":"1+2","checked":true}"#,
+        );
+        let calculator = session.frame().calculator.unwrap();
+        assert_eq!(calculator.ticket, 7);
+        assert!(calculator.value.unwrap().starts_with("0000000000000003"));
+
+        request(&mut session, r#"{"action":"offset_table","visible":true}"#);
+        let offsets = session.frame().offset_table.unwrap();
+        assert_eq!(offsets.rows.len(), 4);
+        assert_eq!(offsets.rows[1].little.as_deref(), Some("0000000000000100"));
+        assert_eq!(offsets.rows[1].big.as_deref(), Some("0000000000000001"));
+
+        request(&mut session, r#"{"action":"inspect","visible":true}"#);
+        let inspection = session.frame().analysis.unwrap();
+        assert!(inspection.raw);
+        assert!(inspection.fields.is_empty() && inspection.records.is_empty());
+
+        request(&mut session, r#"{"action":"goto","input":"05"}"#);
+        request(&mut session, r#"{"action":"bookmark","operation":"store"}"#);
+        request(&mut session, r#"{"action":"goto","input":"00"}"#);
+        request(
+            &mut session,
+            r#"{"action":"bookmark","operation":"select","slot":1}"#,
+        );
+        assert_eq!(session.editor.cursor(), FileOffset::new(5));
+        assert_eq!(session.frame().bookmarks[0], '*');
+
+        request(
+            &mut session,
+            r#"{"action":"named","id":"view.set-display-base","arguments":{"expression":"*100"}}"#,
+        );
+        let based = session.frame();
+        assert_eq!(based.cursor, "0000000000000005");
+        assert_eq!(based.display_base, "+FB");
+        assert!(
+            based.lines[0]
+                .iter()
+                .any(|cell| cell.text.contains("000000FB:"))
+        );
+        request(&mut session, r#"{"action":"goto","input":"103"}"#);
+        assert_eq!(session.editor.cursor(), FileOffset::new(8));
+        request(&mut session, r#"{"action":"named","id":"navigate.return"}"#);
+        let returned = session.frame();
+        assert_eq!(returned.cursor, "0000000000000005");
+        assert_eq!(returned.display_base, "+FB");
+        assert_eq!(returned.bookmarks[0], '*');
+    }
+
+    #[test]
+    fn calculator_uses_pending_bytes_and_preserves_search_and_edit_history() {
+        let source = vec![0x80, 0xfe, 0x80, 0xfe, 0x11, 0x22, 0x33, 0x44];
+        let mut session = Session::new(MemorySource::new(source.clone()));
+
+        request(
+            &mut session,
+            r#"{"action":"calculate","ticket":1,"input":"7FFFFFFFFFFFFFFF+1","checked":false}"#,
+        );
+        let wrapping = session.frame().calculator.unwrap();
+        assert_eq!(
+            wrapping.value.as_deref(),
+            Some("8000000000000000 · -9223372036854775808t")
+        );
+        request(
+            &mut session,
+            r#"{"action":"calculate","ticket":2,"input":"7FFFFFFFFFFFFFFF+1","checked":true}"#,
+        );
+        let checked = session.frame().calculator.unwrap();
+        assert!(checked.error.unwrap().contains("overflow"));
+        assert_eq!(checked.error_column, Some(17));
+        request(
+            &mut session,
+            r#"{"action":"calculate","ticket":3,"input":"-7t/3t","checked":false}"#,
+        );
+        assert_eq!(
+            session.frame().calculator.unwrap().value.as_deref(),
+            Some("FFFFFFFFFFFFFFFE · -2t")
+        );
+        request(
+            &mut session,
+            r#"{"action":"calculate","ticket":4,"input":"@W:be+@W:le","checked":false}"#,
+        );
+        assert_eq!(
+            session.frame().calculator.unwrap().value.as_deref(),
+            Some("0000000000017F7E · 98174t")
+        );
+
+        request(
+            &mut session,
+            r#"{"action":"search","input":"80 FE","hex":true,"backward":false,"insensitive":false,"block":false}"#,
+        );
+        while session.editor.is_searching() {
+            session.request(Request::SearchStep);
+        }
+        assert_eq!(session.editor.cursor(), FileOffset::new(0));
+        request(
+            &mut session,
+            r#"{"action":"calculate","ticket":5,"input":"1+1","checked":false}"#,
+        );
+        request(&mut session, r#"{"action":"search_repeat"}"#);
+        while session.editor.is_searching() {
+            session.request(Request::SearchStep);
+        }
+        assert_eq!(session.editor.cursor(), FileOffset::new(2));
+        request(&mut session, r#"{"action":"goto","input":"0"}"#);
+        request(&mut session, r#"{"action":"begin"}"#);
+        request(&mut session, r#"{"action":"key","input":"9"}"#);
+        request(
+            &mut session,
+            r#"{"action":"calculate","ticket":6,"input":"@B","checked":false}"#,
+        );
+        assert_eq!(
+            session.frame().calculator.unwrap().value.as_deref(),
+            Some("0000000000000090 · 144t")
+        );
+        let cursor = session.editor.cursor();
+        let generation = session.editor.document().generation();
+        request(
+            &mut session,
+            r#"{"action":"calculate","ticket":7,"input":"1/0","checked":true}"#,
+        );
+        assert!(session.frame().calculator.unwrap().error.is_some());
+        assert_eq!(session.editor.cursor(), cursor);
+        assert_eq!(session.editor.document().generation(), generation);
+        assert!(session.dirty());
+        request(&mut session, r#"{"action":"undo"}"#);
+        assert!(!session.dirty());
+        request(&mut session, r#"{"action":"redo"}"#);
+        assert!(session.dirty());
+        request(&mut session, r#"{"action":"discard"}"#);
+        assert_eq!(session.editor.document().source().as_slice(), source);
+
+        request(&mut session, r#"{"action":"goto","input":"7"}"#);
+        request(
+            &mut session,
+            r#"{"action":"calculate","ticket":8,"input":"@Q","checked":false}"#,
+        );
+        let eof = session.frame().calculator.unwrap();
+        assert_eq!(eof.error.as_deref(), Some("Need 8 bytes at file offset 7"));
+        assert_eq!(session.editor.cursor(), FileOffset::new(7));
+        assert_eq!(session.editor.document().source().as_slice(), source);
+    }
+
+    #[test]
+    fn offset_table_follows_and_returns_above_four_gib_without_narrowing() {
+        const TARGET: u64 = 1 << 32;
+
+        struct SparseSource;
+
+        impl ByteSource for SparseSource {
+            fn len(&self) -> u64 {
+                TARGET + 16
+            }
+
+            fn read_at(&mut self, offset: FileOffset, out: &mut [u8]) -> std::io::Result<usize> {
+                if offset.get() > self.len() {
+                    return Err(std::io::Error::new(
+                        std::io::ErrorKind::InvalidInput,
+                        "offset exceeds source length",
+                    ));
+                }
+                let count =
+                    usize::try_from((self.len() - offset.get()).min(out.len() as u64)).unwrap();
+                out[..count].fill(0);
+                let pointer = TARGET.to_le_bytes();
+                for (index, byte) in out[..count].iter_mut().enumerate() {
+                    let absolute = offset.get() + index as u64;
+                    if let Ok(pointer_index) = usize::try_from(absolute)
+                        && let Some(value) = pointer.get(pointer_index)
+                    {
+                        *byte = *value;
+                    }
+                }
+                Ok(count)
+            }
+        }
+
+        let mut session = Session::new(SparseSource);
+        request(&mut session, r#"{"action":"offset_table","visible":true}"#);
+        let table = session.frame().offset_table.unwrap();
+        assert_eq!(table.source, "0000000000000000");
+        assert_eq!(table.rows[3].little.as_deref(), Some("0000000100000000"));
+        request(
+            &mut session,
+            r#"{"action":"offset_navigate","width":"qword","order":"little","relative":false,"decode":false}"#,
+        );
+        assert_eq!(session.editor.cursor(), FileOffset::new(TARGET));
+        assert_eq!(session.frame().cursor, "0000000100000000");
+        request(&mut session, r#"{"action":"named","id":"navigate.return"}"#);
+        assert_eq!(session.editor.cursor(), FileOffset::new(0));
+        assert_eq!(session.frame().cursor, "0000000000000000");
+
+        request(
+            &mut session,
+            &format!(r#"{{"action":"goto","input":"{TARGET:X}"}}"#),
+        );
+        request(&mut session, r#"{"action":"bookmark","operation":"store"}"#);
+        request(&mut session, r#"{"action":"goto","input":"0"}"#);
+        request(
+            &mut session,
+            r#"{"action":"bookmark","operation":"select","slot":1}"#,
+        );
+        assert_eq!(session.editor.cursor(), FileOffset::new(TARGET));
+        assert_eq!(session.frame().cursor, "0000000100000000");
+
+        request(
+            &mut session,
+            &format!(r#"{{"action":"goto","input":"{:X}"}}"#, TARGET + 15),
+        );
+        let before = session.frame();
+        request(
+            &mut session,
+            r#"{"action":"offset_navigate","width":"qword","order":"little","relative":false,"decode":false}"#,
+        );
+        let rejected = session.frame();
+        assert!(rejected.request_failed);
+        assert_eq!(rejected.cursor, before.cursor);
+        assert_eq!(rejected.mode, before.mode);
+        assert!(
+            rejected.status.contains("exceeds document length"),
+            "{}",
+            rejected.status
+        );
+        assert!(!rejected.dirty);
+    }
+
+    #[test]
+    fn inspection_pages_records_and_restores_the_selected_navigation_origin() {
+        const RELOCATIONS: usize = 130;
+        let header = (28 + 4 * RELOCATIONS).next_multiple_of(16);
+        let declared = header + 2;
+        let mut bytes = vec![0_u8; declared];
+        let put16 = |bytes: &mut [u8], at: usize, value: u16| {
+            bytes[at..at + 2].copy_from_slice(&value.to_le_bytes());
+        };
+        bytes[..2].copy_from_slice(b"MZ");
+        put16(&mut bytes, 2, (declared % 512) as u16);
+        put16(&mut bytes, 4, declared.div_ceil(512) as u16);
+        put16(&mut bytes, 6, RELOCATIONS as u16);
+        put16(&mut bytes, 8, (header / 16) as u16);
+        put16(&mut bytes, 24, 28);
+        // The last relocation deliberately has no file-backed target.
+        put16(&mut bytes, 28 + 4 * (RELOCATIONS - 1), u16::MAX);
+        put16(&mut bytes, 28 + 4 * (RELOCATIONS - 1) + 2, u16::MAX);
+
+        let mut session = Session::new(MemorySource::new(bytes));
+        request(
+            &mut session,
+            r#"{"action":"inspect","visible":true,"record_page":1}"#,
+        );
+        let inspection = session.frame().analysis.unwrap();
+        assert_eq!(inspection.record_total, RELOCATIONS);
+        assert_eq!(inspection.record_pages, 3);
+        assert_eq!(inspection.record_page, 1);
+        assert_eq!(inspection.records.len(), 64);
+        assert_eq!(inspection.records[0].index, 64);
+        assert_eq!(inspection.records[63].index, 127);
+        assert_eq!(inspection.selected_record, 64);
+        let token = inspection.token;
+
+        session.request(
+            serde_json::from_value(serde_json::json!({
+                "action": "inspect_navigate",
+                "index": 65,
+                "target": false,
+                "token": token,
+            }))
+            .unwrap(),
+        );
+        assert_eq!(session.editor.cursor(), FileOffset::new(28 + 4 * 65));
+        assert!(session.frame().analysis.is_none());
+        request(&mut session, r#"{"action":"named","id":"navigate.return"}"#);
+        let inspection = session.frame().analysis.unwrap();
+        assert_eq!(session.editor.cursor(), FileOffset::new(0));
+        assert_eq!(inspection.record_page, 1);
+        assert_eq!(inspection.selected_record, 65);
+
+        request(
+            &mut session,
+            r#"{"action":"inspect","visible":true,"record_page":2}"#,
+        );
+        let token = session.frame().analysis.unwrap().token;
+        session.request(
+            serde_json::from_value(serde_json::json!({
+                "action": "inspect_navigate",
+                "index": 129,
+                "target": true,
+                "token": token,
+            }))
+            .unwrap(),
+        );
+        let frame = session.frame();
+        assert!(frame.request_failed);
+        assert!(frame.status.contains("no file-backed target"));
+        assert_eq!(frame.cursor, "0000000000000000");
+        let inspection = frame.analysis.unwrap();
+        assert_eq!(inspection.record_page, 2);
+        assert_eq!(inspection.selected_record, 129);
+    }
+
+    #[test]
+    fn inspection_rejects_a_selection_from_an_older_analysis_snapshot() {
+        let mut bytes = vec![0_u8; 64];
+        bytes[..2].copy_from_slice(b"MZ");
+        bytes[2..4].copy_from_slice(&64_u16.to_le_bytes());
+        bytes[4..6].copy_from_slice(&1_u16.to_le_bytes());
+        bytes[8..10].copy_from_slice(&2_u16.to_le_bytes());
+        let mut session = Session::new(MemorySource::new(bytes));
+        request(&mut session, r#"{"action":"inspect","visible":true}"#);
+        let token = session.frame().analysis.unwrap().token;
+
+        request(
+            &mut session,
+            r#"{"action":"named","id":"analysis.set-architecture","arguments":{"mode":"x86-64"}}"#,
+        );
+        let cursor = session.editor.cursor();
+        assert!(session.analysis_return.is_none());
+        session.request(
+            serde_json::from_value(serde_json::json!({
+                "action": "inspect_navigate",
+                "index": 0,
+                "target": false,
+                "token": token,
+            }))
+            .unwrap(),
+        );
+
+        let frame = session.frame();
+        assert!(frame.request_failed);
+        assert!(frame.status.contains("selection is stale"));
+        assert_eq!(session.editor.cursor(), cursor);
+        assert!(session.analysis_return.is_none());
+        assert!(frame.analysis.is_some());
     }
 }
