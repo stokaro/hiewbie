@@ -56,7 +56,7 @@ pub(crate) fn support(id: &str) -> Support {
         "navigate.string" | "analysis.string-references" | "tools.strings" => {
             Unsupported("The browser does not collect strings.")
         }
-        "block.export" | "patch.review" | "repair.pe-checksum" | "patch.export" => {
+        "block.export" | "block.print" | "patch.review" | "repair.pe-checksum" | "patch.export" => {
             Unsupported("This command needs a native dialog.")
         }
         "view.open-display-base" => DisplayBase,

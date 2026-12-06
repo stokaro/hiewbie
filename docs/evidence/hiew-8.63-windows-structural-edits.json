@@ -1,0 +1,60 @@
+{
+  "schema": 1,
+  "reference_version": "8.63",
+  "environment": "Native x64 Windows Console in isolated Windows Server Core",
+  "console_sizes": [
+    "80 by 25",
+    "100 by 30"
+  ],
+  "fixture": "Generated 64-byte flat file containing byte values 0x40 through 0x7f",
+  "cases": [
+    {
+      "view": "Hex",
+      "operation": "Insert",
+      "input": "Shift+F3 at raw offset 2",
+      "prompt": "Insert 1 byte(s)",
+      "cancel_result": "cursor, file length, bytes, and completed mark unchanged"
+    },
+    {
+      "view": "Decode",
+      "operation": "Insert",
+      "input": "Shift+F3 at raw offset 2",
+      "prompt": "Insert 1 byte(s)",
+      "cancel_result": "cursor, file length, bytes, and completed mark unchanged"
+    },
+    {
+      "views": [
+        "Hex",
+        "Decode"
+      ],
+      "operation": "Delete block",
+      "input": "Shift+F2 with a reversed inclusive mark from offset 5 to offset 2",
+      "prompt": "Delete block (Y)es or (N)o ?",
+      "cancel_result": "cursor, file length, bytes, and completed mark unchanged"
+    },
+    {
+      "view": "Hex",
+      "operation": "Truncate",
+      "offsets": [
+        0,
+        2,
+        64
+      ],
+      "prompt": "Truncate file (Y)es or (N)o ?",
+      "pending_overwrite": "remained visible behind the prompt and survived cancellation",
+      "confirmed_offset_2": "file immediately contained only original offsets 0 and 1"
+    },
+    {
+      "view": "Decode",
+      "operation": "Truncate",
+      "offsets": [
+        2
+      ],
+      "prompt": "Truncate file (Y)es or (N)o ?",
+      "confirmed_offset_2": "file immediately contained only original offsets 0 and 1"
+    }
+  ],
+  "read_only_control": "The supplied executable opened FRO and did not expose edit-mode structural commands.",
+  "reference_write_timing": "Confirmation with Y changed the reference file immediately.",
+  "candidate_policy": "Hiewbie stages the same raw-offset operations as one reversible transaction and writes only on F9."
+}

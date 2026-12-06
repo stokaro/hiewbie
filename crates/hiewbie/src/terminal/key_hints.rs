@@ -408,6 +408,7 @@ impl<S: ByteSource> Ui<S> {
                 Binding::new("DelBlk", "Delete the marked block", DeleteBlock)
             }
             (Shift, 3) if non_text => self.view_binding("Insert", ViewControl::Insert),
+            (Shift, 4) if !editing && non_text => Binding::command("PrtBlk", Command::PrintBlock),
             (Shift, 5) if !editing && non_text => Binding::new(
                 "CpyBlk",
                 "Copy the marked block",
@@ -516,7 +517,7 @@ impl<S: ByteSource> Ui<S> {
             FillBlock | DeleteBlock | Transfer(_) if self.editor.is_read_only() => {
                 Some("The document is read-only")
             }
-            FillBlock | DeleteBlock | Transfer(_)
+            FillBlock | DeleteBlock | Transfer(_) | Dispatch(Command::PrintBlock)
                 if self
                     .editor
                     .block_selection()

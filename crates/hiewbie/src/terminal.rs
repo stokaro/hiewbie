@@ -77,8 +77,8 @@ use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
 use hiewbie::file::{
-    BlockExport, BlockImport, FileSource, ImportBudget, PatchExport, SaveError, SaveJob,
-    ScreenDestination,
+    BlockExport, BlockImport, FileSource, ImportBudget, PatchExport, PreviousBlockSource,
+    SaveError, SaveJob, ScreenDestination,
 };
 use hiewbie_core::formats::{BinaryFormat, VirtualAddress};
 use hiewbie_core::{
@@ -97,7 +97,7 @@ use crate::startup::FileStartup;
 use analysis::{AnalysisDialog, AnalysisPage};
 use backend::EditorBackend;
 use block::{BlockExportRequest, BlockWrite};
-use block_read::{BlockRead, ImportRequest};
+use block_read::{BlockRead, ImportRequest, ImportSource};
 use calculator::Calculator;
 use field::{Field, History, HistoryMenu, check_paste};
 use file_history::{FileSession, ListKind, Selection};
@@ -770,14 +770,16 @@ fn run_session(
                     &mut guard,
                     FilePreparation::ImportReview,
                     None,
-                    || {
-                        BlockImport::prepare(
-                            &ui.editor,
-                            &request.path,
-                            request.start,
-                            request.len,
-                            request.placement,
-                        )
+                    || match request.source {
+                        ImportSource::Path { path, start, len } => {
+                            BlockImport::prepare(&ui.editor, &path, start, len, request.placement)
+                        }
+                        ImportSource::Previous => match &ui.previous_block {
+                            Some(source) => {
+                                BlockImport::prepare_previous(&ui.editor, source, request.placement)
+                            }
+                            None => Err(SaveError::Unsupported("No captured previous block")),
+                        },
                     },
                 )?;
                 match prepared {
@@ -1263,6 +1265,7 @@ struct Ui<S: ByteSource> {
     save_copy_history: History<String>,
     pending_copy_prompt: Option<Box<save::CopyPrompt>>,
     block_read_histories: [History<String>; 3],
+    previous_block: Option<PreviousBlockSource>,
     block_write_histories: [History<String>; 2],
     patch_export_history: History<String>,
     string_filter_history: History<String>,
@@ -1351,6 +1354,7 @@ impl<S: ByteSource> Ui<S> {
             save_copy_history: History::default(),
             pending_copy_prompt: None,
             block_read_histories: Default::default(),
+            previous_block: None,
             block_write_histories: Default::default(),
             patch_export_history: History::default(),
             string_filter_history: History::default(),
@@ -1452,6 +1456,7 @@ impl<S: ByteSource> Ui<S> {
                 | Command::ExportPatch
                 | Command::SaveCopy
                 | Command::ExportBlock
+                | Command::PrintBlock
                 | Command::OpenBlockImport
         ) {
             self.pointed_low_nibble = false;
@@ -1582,10 +1587,18 @@ impl<S: ByteSource> Ui<S> {
                 )));
                 UiAction::Continue
             }
+            Effect::PrintBlock(range) => {
+                self.dialog = Some(Dialog::BlockWrite(BlockWrite::for_print(
+                    range,
+                    self.editor.mode(),
+                )));
+                UiAction::Continue
+            }
             Effect::OpenBlockImport => {
                 self.dialog = Some(Dialog::BlockRead(BlockRead::new(
                     self.editor.cursor(),
                     self.editor.is_inserting(),
+                    self.previous_block.as_ref().map(PreviousBlockSource::path),
                 )));
                 UiAction::Continue
             }

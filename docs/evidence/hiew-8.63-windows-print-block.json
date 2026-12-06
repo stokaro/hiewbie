@@ -1,0 +1,39 @@
+{
+  "schema": 1,
+  "reference_version": "8.63",
+  "environment": "Native x64 Windows Console in isolated Windows Server Core",
+  "console_sizes": [
+    "80 by 25",
+    "100 by 30"
+  ],
+  "fixture": "Generated 64-byte flat file containing byte values 0x40 through 0x7f",
+  "source_range": {
+    "first_inclusive": 2,
+    "last_inclusive": 5,
+    "selection_order": "reversed"
+  },
+  "cases": [
+    {
+      "view": "Hex",
+      "output_length": 79,
+      "line_endings": "CRLF",
+      "rows": 1,
+      "physical_row_offset": 0,
+      "selected_ascii": "BCDE",
+      "unselected_cells": "blank"
+    },
+    {
+      "view": "Decode",
+      "output_length": 222,
+      "line_endings": "CRLF",
+      "rows": 4,
+      "fields": [
+        "raw offset",
+        "opcode bytes",
+        "mnemonic"
+      ]
+    }
+  ],
+  "source_result": "The source bytes and length were unchanged in both views and console sizes.",
+  "candidate_policy": "Hiewbie exposes printed Hex and Decode as explicit whole-output representations distinct from raw and translated block export."
+}

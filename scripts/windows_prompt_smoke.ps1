@@ -436,6 +436,72 @@ try {
             Expect-Screen 'FUO' 'EDITMODE'
         } ([byte[]](164,66,67))
     }
+    $structuralBytes = [byte[]](0x90,0x91,0x92,0x93,0x94,0x95,0x96,0x97)
+    Exercise 'block-edit.bin' $structuralBytes {
+        Send-Key F5; Send-Key D2 50; Send-Key Enter 13
+        Send-Key F3
+        Send-Key F3 0 $shift
+        Expect-Screen 'Hex count and optional fill byte'
+        [PromptConsole]::Clipboard('2 A5')
+        Send-Key V 22 $control; Send-Key Enter 13
+        Expect-Screen 'Length 8'
+        Assert-Unchanged
+        Send-Key Z 26 $control; Send-Key Y 25 $control
+        Send-Key Escape 27
+        Assert-Unchanged
+
+        Send-Key F5; Send-Key D4 52; Send-Key Enter 13; Send-Key Multiply 42
+        Send-Key F5; Send-Key D2 50; Send-Key Enter 13; Send-Key Multiply 42
+        Send-Key F2 0 $shift
+        Expect-Screen 'Delete 3h bytes at 2h?'
+        Send-Key Escape 27
+        Send-Key F2 0 $shift
+        Expect-Screen 'Delete 3h bytes at 2h?'
+        Send-Key Enter 13
+        Expect-Screen 'Length 8'
+        Assert-Unchanged
+        Send-Key Z 26 $control; Send-Key Y 25 $control
+        Send-Key F9
+        Expect-Screen 'FUO' 'EDITMODE'
+    } ([byte[]](0x90,0x91,0x95,0x96,0x97))
+
+    $decodeTransferBytes = [byte[]](0x90,0x91,0x92,0x93,0x94,0x95,0x96,0x97,0x6A,0x2A,0xC3,0x90)
+    Exercise 'decode-copy.bin' $decodeTransferBytes {
+        Send-Key F4; Send-Key F3
+        Send-Key F5; Send-Key D4 52; Send-Key Enter 13; Send-Key Multiply 42
+        Send-Key F5; Send-Key D2 50; Send-Key Enter 13; Send-Key Multiply 42
+        Send-Key F5; Send-Key D3 51; Send-Key Enter 13
+        Send-Key F5 0 $shift
+        Expect-Screen 'Copy and overwrite block'
+        Send-Key F1
+        Expect-Screen '[Block transfer]'
+        Send-Key Enter 13
+        Expect-Screen 'Copy and overwrite block'
+        Send-Key N 78
+        Assert-Unchanged
+        Send-Key F5 0 $shift
+        Expect-Screen 'Copy and overwrite block'
+        Send-Key Y 89
+        Expect-Screen 'F9 saves'
+        Assert-Unchanged
+        Send-Key Z 26 $control; Send-Key Y 25 $control
+        Send-Key F9
+        Expect-Screen 'FUO' 'EDITMODE'
+    } ([byte[]](0x90,0x91,0x92,0x92,0x93,0x94,0x96,0x97,0x6A,0x2A,0xC3,0x90)) -HexOptions '--arch x86-64 --raw'
+
+    Exercise 'noop-move.bin' $decodeTransferBytes {
+        Send-Key F4; Send-Key F3
+        Send-Key F5; Send-Key D4 52; Send-Key Enter 13; Send-Key Multiply 42
+        Send-Key F5; Send-Key D2 50; Send-Key Enter 13; Send-Key Multiply 42
+        Send-Key F5; Send-Key D3 51; Send-Key Enter 13
+        Send-Key Insert
+        Send-Key F6 0 $shift
+        Expect-Screen 'Move and insert block'
+        Send-Key Y 89
+        Expect-Screen '00000003' 'Move and insert block'
+        Assert-Unchanged
+    } -HexOptions '--arch x86-64 --raw'
+
     $mouseBytes = [byte[]](0..63)
     $mouseSaved = [byte[]](0..63)
     $mouseSaved[0] = 0x1A

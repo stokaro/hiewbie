@@ -179,6 +179,7 @@ pub enum Command {
     GotoBlockBoundary(BlockBoundary),
     FillBlock(BlockPattern),
     ExportBlock,
+    PrintBlock,
     OpenBlockImport,
     ExportScreen,
     ReviewPatches,
@@ -310,6 +311,7 @@ pub enum Effect {
     Save,
     SaveCopy,
     ExportBlock(FileRange),
+    PrintBlock(FileRange),
     OpenBlockImport,
     OpenCursorOffsets(CursorOffsetMenu),
     ExportScreen,
@@ -1190,6 +1192,20 @@ impl<S: ByteSource> Editor<S> {
 
     pub fn code_rows(&mut self, limit: usize) -> Result<Vec<CodeRow>, Error> {
         self.decode_window(self.cursor, limit, false)
+    }
+
+    /// Read bounded rows for text export without replacing the active viewport.
+    pub fn block_code_rows(
+        &mut self,
+        start: FileOffset,
+        end: FileOffset,
+        limit: usize,
+    ) -> Result<Vec<CodeRow>, Error> {
+        if start >= end || end.get() > self.document.len() {
+            return Err(Error::Block("Invalid disassembly export range"));
+        }
+        self.analysis
+            .rows(&mut self.document, start, limit, false, true, Some(end))
     }
 
     /// Decode the displayed window, including compact x86 padding rows, and
@@ -2385,7 +2401,7 @@ impl<S: ByteSource> Editor<S> {
             Command::PreviewPeChecksum => return Ok(Effect::PreviewPeChecksum),
             Command::ExportPatch => return Ok(Effect::ExportPatch),
             Command::FillBlock(pattern) => self.start_block_fill(pattern)?,
-            Command::ExportBlock => {
+            Command::ExportBlock | Command::PrintBlock => {
                 if self.is_editing() {
                     return Err(Error::EditingInProgress);
                 }
@@ -2395,7 +2411,12 @@ impl<S: ByteSource> Editor<S> {
                     .ok_or(Error::Block(
                         "Finish marking a block with * before exporting",
                     ))?;
-                return Ok(Effect::ExportBlock(block.range));
+                return if command == Command::PrintBlock {
+                    self.require_block_view()?;
+                    Ok(Effect::PrintBlock(block.range))
+                } else {
+                    Ok(Effect::ExportBlock(block.range))
+                };
             }
             Command::OpenBlockImport => {
                 self.require_block_import()?;

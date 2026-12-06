@@ -375,3 +375,206 @@ fn staged_block_publication_rejects_another_document_with_the_same_generation() 
     assert_eq!(fs::read(&source).unwrap(), b"ABCDE");
     assert_eq!(fs::read_dir(directory.path()).unwrap().count(), 2);
 }
+
+#[test]
+fn printed_hex_replaces_whole_output_without_touching_read_only_source() {
+    let directory = tempfile::tempdir().unwrap();
+    let source = directory.path().join("source.bin");
+    let output = directory.path().join("dump.txt");
+    let original = b"@ABCDEFGHIJKLMNO";
+    fs::write(&source, original).unwrap();
+    fs::write(&output, [b'~'; 150]).unwrap();
+    let original_permissions = fs::metadata(&source).unwrap().permissions();
+    let mut permissions = original_permissions.clone();
+    permissions.set_readonly(true);
+    fs::set_permissions(&source, permissions).unwrap();
+    let modified = fs::metadata(&source).unwrap().modified().unwrap();
+    let mut document = Document::new(FileSource::open(&source).unwrap());
+    let marked = range(2, 4);
+    let begin = |path, position, replace| {
+        BlockExport::begin_with_format(
+            &document,
+            marked,
+            path,
+            position,
+            replace,
+            ExportFormat::PrintHex,
+        )
+    };
+    assert!(begin(&output, absolute(0), false).unwrap().is_none());
+    assert!(begin(&source, absolute(0), true).is_err());
+    assert!(begin(&output, ExportOffset::Append, true).is_err());
+    let invalid_output = directory.path().join("missing/dump.txt");
+    assert!(begin(&invalid_output, absolute(0), true).is_err());
+    let mut operation = begin(&output, absolute(0), true).unwrap().unwrap();
+    while !operation.is_staged() {
+        operation.step(&mut document).unwrap();
+    }
+    assert_eq!(fs::read(&output).unwrap(), [b'~'; 150]);
+    drop(operation);
+    let mut operation = BlockExport::begin_with_format(
+        &document,
+        marked,
+        &output,
+        absolute(0),
+        true,
+        ExportFormat::PrintHex,
+    )
+    .unwrap()
+    .unwrap();
+    while !operation.is_staged() {
+        operation.step(&mut document).unwrap();
+    }
+    assert_eq!(operation.publish(&document).unwrap(), 79);
+    assert_eq!(
+        fs::read(&output).unwrap(),
+        b" 00000000:        42 43-44 45      -           -               BCDE          \r\n"
+    );
+    assert_eq!(fs::read(&source).unwrap(), original);
+    assert_eq!(fs::metadata(&source).unwrap().modified().unwrap(), modified);
+    assert!(!document.is_dirty());
+    fs::set_permissions(&source, original_permissions).unwrap();
+}
+
+#[test]
+fn printed_decode_uses_active_profile_and_stops_at_the_selected_final_byte() {
+    use hiewbie_core::{Command, Editor, ViewMode};
+
+    let directory = tempfile::tempdir().unwrap();
+    let source = directory.path().join("code.bin");
+    let output = directory.path().join("code.txt");
+    let original = [0x90, 0x90, 0xE8, 0x01, 0x02, 0x03, 0x04, 0xCC];
+    fs::write(&source, original).unwrap();
+    let mut editor = Editor::new(Document::new(FileSource::open(&source).unwrap()), true);
+    editor.dispatch(Command::SetMode(ViewMode::Code)).unwrap();
+    let mut operation = BlockExport::begin_with_format(
+        editor.document(),
+        range(1, 3),
+        &output,
+        absolute(0),
+        false,
+        ExportFormat::PrintCode,
+    )
+    .unwrap()
+    .unwrap();
+    while !operation.is_staged() {
+        operation.step_with_editor(&mut editor).unwrap();
+    }
+    operation.publish(editor.document()).unwrap();
+    assert_eq!(
+        fs::read(&output).unwrap(),
+        b" 00000001: 90  nop\r\n 00000002: E8 01  [partial instruction]\r\n"
+    );
+    assert_eq!(fs::read(&source).unwrap(), original);
+    assert!(!editor.document().is_dirty());
+}
+
+#[test]
+fn sixteen_mib_fill_and_raw_export_stream_exact_pending_and_saved_bytes() {
+    use std::io::{Read, Write};
+
+    use hiewbie::file::save_document;
+    use hiewbie_core::{BlockFillProgress, BlockPattern, Command, Editor};
+
+    const SPAN: usize = 16 * 1024 * 1024;
+    let directory = tempfile::tempdir().unwrap();
+    let source = directory.path().join("fill.bin");
+    let output = directory.path().join("raw.bin");
+    let mut file = fs::File::create(&source).unwrap();
+    let mut buffer = vec![0xAA; MAX_READ_BYTES];
+    file.write_all(b"head").unwrap();
+    for _ in 0..SPAN / buffer.len() {
+        file.write_all(&buffer).unwrap();
+    }
+    file.write_all(b"tail").unwrap();
+    drop(file);
+    let original_time = fs::metadata(&source).unwrap().modified().unwrap();
+    let source_range = range(4, SPAN as u64);
+    let mut editor = Editor::new(Document::new(FileSource::open(&source).unwrap()), false);
+    editor
+        .dispatch(Command::SelectFileBlock(source_range))
+        .unwrap();
+    let pattern = BlockPattern::new(b"XYZ").unwrap();
+    editor.dispatch(Command::FillBlock(pattern)).unwrap();
+    assert!(matches!(
+        editor.advance_block_fill().unwrap(),
+        BlockFillProgress::Checking { checked, .. } if checked == MAX_READ_BYTES as u64
+    ));
+    editor.cancel_block_fill();
+    assert!(!editor.document().is_dirty());
+
+    editor.dispatch(Command::FillBlock(pattern)).unwrap();
+    let mut checked_before = 0;
+    while let BlockFillProgress::Checking { checked, total } = editor.advance_block_fill().unwrap()
+    {
+        assert_eq!(total, SPAN as u64);
+        assert!(checked - checked_before <= MAX_READ_BYTES as u64);
+        assert!(!editor.document().is_dirty());
+        checked_before = checked;
+    }
+    assert!(editor.document().is_dirty());
+    editor.dispatch(Command::Undo).unwrap();
+    assert!(!editor.document().is_dirty());
+    editor.dispatch(Command::Redo).unwrap();
+    assert!(editor.document().is_dirty());
+
+    let mut canceled =
+        BlockExport::begin(editor.document(), source_range, &output, absolute(0), false)
+            .unwrap()
+            .unwrap();
+    canceled.step(editor.document_mut()).unwrap();
+    drop(canceled);
+    assert!(!output.exists());
+
+    let mut export =
+        BlockExport::begin(editor.document(), source_range, &output, absolute(0), false)
+            .unwrap()
+            .unwrap();
+    while !export.is_staged() {
+        let before = export.progress().0;
+        export.step(editor.document_mut()).unwrap();
+        assert!(export.progress().0 - before <= MAX_READ_BYTES as u64);
+        assert!(!output.exists());
+    }
+    assert_eq!(export.publish(editor.document()).unwrap(), SPAN as u64);
+    assert_eq!(
+        fs::metadata(&source).unwrap().modified().unwrap(),
+        original_time
+    );
+    let mut original = fs::File::open(&source).unwrap();
+    let mut guard = [0; 4];
+    original.read_exact(&mut guard).unwrap();
+    assert_eq!(&guard, b"head");
+    for _ in 0..SPAN / buffer.len() {
+        original.read_exact(&mut buffer).unwrap();
+        assert!(buffer.iter().all(|&byte| byte == 0xAA));
+    }
+    original.read_exact(&mut guard).unwrap();
+    assert_eq!(&guard, b"tail");
+    drop(original);
+
+    let replacement = save_document(editor.document_mut()).unwrap();
+    editor.document_mut().rebase(replacement);
+    let mut saved = fs::File::open(&source).unwrap();
+    let mut raw = fs::File::open(&output).unwrap();
+    let mut comparison = vec![0; buffer.len()];
+    saved.read_exact(&mut guard).unwrap();
+    assert_eq!(&guard, b"head");
+    for chunk in 0..SPAN / buffer.len() {
+        raw.read_exact(&mut buffer).unwrap();
+        saved.read_exact(&mut comparison).unwrap();
+        assert_eq!(buffer, comparison);
+        let base = chunk * buffer.len();
+        assert!(
+            buffer
+                .iter()
+                .enumerate()
+                .all(|(i, &byte)| byte == b"XYZ"[(base + i) % 3])
+        );
+    }
+    saved.read_exact(&mut guard).unwrap();
+    assert_eq!(&guard, b"tail");
+    assert_eq!(saved.read(&mut guard).unwrap(), 0);
+    assert_eq!(raw.read(&mut guard).unwrap(), 0);
+    assert!(!editor.document().is_dirty());
+}

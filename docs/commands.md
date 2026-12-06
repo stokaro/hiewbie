@@ -37,6 +37,7 @@ from it. The public core exports `COMMANDS` and `Command::id()` from
 | `block.move` | Insert or overwrite placement | Stage relocation of the completed block as one undoable command |
 | `block.export` | None | Request export of the completed block using a platform effect |
 | `block.import` | None | Open the file-range import form at the current Hex or Decode position |
+| `block.print` | None | Print the completed Hex or Decode block as a text file |
 | `block.fill` | 1–20 pattern bytes | Start a bounded check of the completed block, then stage one repeating-pattern edit |
 | `navigate.move` | Signed `i64` delta | Clamp byte movement to the existing file range |
 | `navigate.goto` | `FileOffset` | Move to a raw offset, clamped to the existing range |
@@ -1423,6 +1424,15 @@ creates a zero-filled gap. Esc from the table chooser returns to the offset
 field. Esc during staging cancels the export before commit. Export is
 available for a read-only source and requires a distinct regular output file.
 
+Shift+F4 PrtBlk, also available as `block.print`, prints a fixed block in Hex
+or Decode view to a separate file. Hex prints physical offsets, 16-byte rows,
+and the printable ASCII cells. Decode prints one instruction per row using the
+active decoder and physical file offsets. A selected tail that ends inside an
+instruction prints only the selected bytes and labels the partial instruction.
+Both formats use CRLF. Enter accepts the output path. Confirming an existing
+file replaces the whole output. The original source and its modification time
+are preserved. Esc cancels before publication.
+
 Ctrl+F2 GetBlk in Hex or Decode view imports a range from a distinct
 regular file. Enter accepts the source path, absolute hexadecimal offset,
 and hexadecimal length in sequence before showing a review. A blank offset
@@ -1430,6 +1440,13 @@ starts at zero. A blank length reads to the end of the source. Insert
 switches between overwriting the destination span and inserting at the
 initial cursor position. An empty source range or an out-of-range overwrite
 is rejected. Loading data into an empty destination requires insertion.
+
+Leaving a clean file with a completed mark retains its file identity and
+marked range for the next file. In Read block, select the placement and then
+press F2 PrevBlk to review that source. Review shows the source file, exact
+range, size, and destination. The import rejects a replaced or changed source
+and source aliases of the current file. Visiting another file replaces the
+previous capture. Marks in progress are excluded.
 
 The review shows source bounds, source file size, and the destination
 position and placement. Enter copies the source in bounded slices into a

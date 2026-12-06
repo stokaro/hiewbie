@@ -605,6 +605,8 @@ command_catalog! {
         [pattern: BlockPattern => pattern] => Command::FillBlock(pattern);
     Command::ExportBlock => "block.export", "Request platform export of the fixed file range", Frontend,
         [] => Command::ExportBlock;
+    Command::PrintBlock => "block.print", "Export a formatted text dump of the fixed block", Frontend,
+        [] => Command::PrintBlock;
     Command::OpenBlockImport => "block.import", "Request a file range to import at the current position", Frontend,
         [] => Command::OpenBlockImport;
     Command::OpenStrings => "tools.strings", "Open bounded string collection in the current document", Frontend,

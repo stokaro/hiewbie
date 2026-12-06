@@ -46,6 +46,18 @@ file's allocated size. Run it on a Unix filesystem that supports sparse files:
 cargo test --release --locked -p hiewbie --test persistence -- --ignored --exact unix::sparse_save_streams_a_sixteen_mib_insert_above_four_gib
 ```
 
+The x64 Linux job also drives successful block copy and move through a native
+PTY. The generated source range crosses 4 GiB and contains 16 MiB of known
+bytes. The replay verifies the staged length, Undo/Redo, pre-save file
+contents, full destination bytes, sentinels, and sparse allocation after
+save and reopen. It prints elapsed time and the peak resident memory across
+the editor and its supervisor for comparison with the large-file work in #47.
+
+```sh
+cargo build --package hiewbie --locked --release
+python3 scripts/pty_smoke.py --binary target/release/hiewbie --high-offset-transfers
+```
+
 The x64 Windows job also saves a sparse file beyond 4 GiB and checks its bytes
 and physical allocation. Run this fixture on an NTFS volume with:
 
