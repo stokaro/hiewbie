@@ -318,3 +318,47 @@ impl SourceProvenance {
         (source_end >= range.end).then_some(offset)
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn name(id: u64, text: String) -> Annotation {
+        Annotation {
+            id,
+            anchor: AnnotationAnchor {
+                domain: AnnotationDomain::File,
+                address: id - 1,
+                offset: id - 1,
+                length: 1,
+                slice: None,
+                stale: false,
+            },
+            value: AnnotationValue::Name(text),
+        }
+    }
+
+    #[test]
+    fn text_and_entry_limits_are_validated_at_the_storage_boundary() {
+        assert!(AnnotationText::new(&"é".repeat(MAX_ANNOTATION_TEXT / 2)).is_some());
+        assert!(AnnotationText::new(&"é".repeat(MAX_ANNOTATION_TEXT / 2 + 1)).is_none());
+        assert!(AnnotationText::new("line\nbreak").is_none());
+
+        let entries = (1..=MAX_ANNOTATIONS as u64)
+            .map(|id| name(id, "n".into()))
+            .collect();
+        let mut annotations = Annotations(entries);
+        assert!(annotations.validate());
+        annotations
+            .0
+            .push(name(MAX_ANNOTATIONS as u64 + 1, "n".into()));
+        assert!(!annotations.validate());
+
+        annotations.0.pop();
+        annotations.0[1].id = 1;
+        assert!(!annotations.validate());
+        annotations.0[1].id = 2;
+        annotations.0[1].value = AnnotationValue::Name("x".repeat(MAX_ANNOTATION_TEXT + 1));
+        assert!(!annotations.validate());
+    }
+}

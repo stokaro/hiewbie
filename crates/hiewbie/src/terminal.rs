@@ -2454,13 +2454,23 @@ impl<S: ByteSource> Ui<S> {
         }
         if !self.editor.is_editing() {
             let annotation = match (key.code, key.modifiers) {
-                (KeyCode::Char(';'), KeyModifiers::NONE) => Some(Command::OpenAnnotations(
-                    AnnotationDialog::Text(TextAnnotation::Comment),
-                )),
-                (KeyCode::Char('m' | 'M'), KeyModifiers::ALT) => {
+                (KeyCode::Char(';'), KeyModifiers::NONE)
+                    if self.editor.mode() != ViewMode::Text =>
+                {
+                    Some(Command::OpenAnnotations(AnnotationDialog::Text(
+                        TextAnnotation::Comment,
+                    )))
+                }
+                (KeyCode::Char('m' | 'M'), KeyModifiers::ALT)
+                    if self.editor.mode() == ViewMode::Hex =>
+                {
                     Some(Command::OpenAnnotations(AnnotationDialog::Color))
                 }
-                (KeyCode::Char('n' | 'N'), KeyModifiers::ALT) => Some(Command::NextColorMark),
+                (KeyCode::Char('n' | 'N'), KeyModifiers::ALT)
+                    if self.editor.mode() == ViewMode::Hex =>
+                {
+                    Some(Command::NextColorMark)
+                }
                 _ => None,
             };
             if let Some(command) = annotation {

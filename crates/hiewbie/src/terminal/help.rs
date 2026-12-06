@@ -710,7 +710,7 @@ const MODIFIER_FALLBACKS: &[Entry] = &[
     key("I", "Show license information"),
 ];
 const REPEAT: Entry = key("Ctrl-Enter", "Repeat the last search");
-const COMMENT: Entry = key("Semicolon", "Annotate this offset (planned)");
+const COMMENT: Entry = key("Semicolon", "Add or edit a comment at the current byte");
 const FUNCTIONS: Entry = section(20, "Functions keys");
 const CURSORS: Entry = section(21, "Cursors movement");
 const WRITE_BLOCK: Entry = function("F2", "PutBlk", "Export the marked range");
@@ -722,7 +722,7 @@ const HEADER: Entry = function("F8", "Header", "Inspect the executable");
 const FILES: Entry = function("F9", "Files", "Browse files");
 const QUIT: Entry = function("F10", "Quit", "Quit with the current modification time");
 const MODULES: Entry = function("F11", "Hem", "Open portable extensions (also Ctrl-N)");
-const NAMES: Entry = function("F12", "Names", "Manage offset names (planned)");
+const NAMES: Entry = function("F12", "Names", "Browse names, comments, and color ranges");
 const GLOBAL: Entry = function(
     "Alt-F1",
     "Global",
@@ -742,7 +742,11 @@ const LEAVE: Entry = function(
     "Leave",
     "Close the file and return to the last visit",
 );
-const ADD_NAME: Entry = function("Alt-F12", "AddNam", "Name an address (planned)");
+const ADD_NAME: Entry = function(
+    "Alt-F12",
+    "AddNam",
+    "Add or edit a name at the current byte",
+);
 const IMPORT: Entry = function(
     "Ctrl-F2",
     "GetBlk",
@@ -756,7 +760,7 @@ const ARGUMENTS: Entry = function("Ctrl-F9", "FilArg", "List the command-line fi
 const SAVE_STATE: Entry = function(
     "Ctrl-F10",
     "SavSta",
-    "Write positions to the configured session-state file",
+    "Save staged annotations and configured session positions",
 );
 const PREV_FILE: Entry = function(
     "Ctrl-F11",
@@ -861,9 +865,13 @@ const HEX_MORE: &[Entry] = &[
         "Jump",
         "Follow an unsigned displacement at the cursor",
     ),
-    function("Shift-F12", "AddNam", "Name the current offset (planned)"),
-    key("Alt-M", "Color a marked range (planned)"),
-    key("Alt-N", "Go to the next color mark (planned)"),
+    function(
+        "Shift-F12",
+        "AddNam",
+        "Add or edit a name at the current byte",
+    ),
+    key("Alt-M", "Color the completed block or current byte"),
+    key("Alt-N", "Go to the next active color mark"),
     CURSORS,
     key("Ctrl-Right", "Shift the screen right by one byte"),
     key("Ctrl-Left", "Shift the screen left by one byte"),

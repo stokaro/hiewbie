@@ -1513,9 +1513,10 @@ reviewed snapshot even if the import source changes later.
 
 ## Names, comments, and saved bookmarks
 
-F12 opens Names. Shift+F12 or Alt+F12 sets a name and `;` sets a comment at
-the cursor. Alt+M colors the completed block or current byte. Alt+N follows
-the next active color mark. F2 in Names or Ctrl+F10 writes the
+In Hex and Decode, F12 opens Names, Alt+F12 sets a name, and `;` sets a comment.
+Hex also provides Shift+F12 for naming, Alt+M for coloring the completed block
+or current byte, and Alt+N for following the next active color mark.
+F2 in Names or Ctrl+F10 writes the
 [revision-bound annotation sidecar](annotations.md). F3 in Names explicitly
 opts the current file into persisting its eight screen slots per view.
 

@@ -615,10 +615,13 @@ impl<S: ByteSource> Ui<S> {
                 message.width -= 1;
             }
             self.mouse_map.cover_row(message.y);
-            let text = if self.show_hex_message || annotation.is_none() {
-                self.message.as_str()
+            let text = if let Some(annotation) =
+                annotation.as_deref().filter(|_| !self.show_hex_message)
+            {
+                frame.render_widget(Clear, message);
+                annotation
             } else {
-                annotation.as_deref().unwrap_or_default()
+                self.message.as_str()
             };
             self.render_status_message(frame, message, text);
         }
@@ -794,7 +797,10 @@ impl<S: ByteSource> Ui<S> {
             return;
         }
         match self.dialog.as_ref() {
-            Some(Dialog::Annotations(panel)) => self.render_annotations(frame, area, panel),
+            Some(Dialog::Annotations(panel)) => {
+                let close = self.render_annotations(frame, area, panel);
+                self.shortcut_pointer.frame(Rect::default(), 0, 0, close);
+            }
             Some(Dialog::Input(input)) => {
                 let history = &self.prompt_histories[input.kind as usize];
                 let close = render_prompt(frame, area, input, history);

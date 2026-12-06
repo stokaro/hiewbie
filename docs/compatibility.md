@@ -135,8 +135,9 @@ bindings stay planned. Validate contextual details before declaring HIEW parity.
 | Blocks | Alt+F2 | Pattern fill |
 | Code, no block | Alt+F2 | NOP instruction |
 | Blocks | Shift+F2/F5/F6 | Delete/copy/move |
-| View | F12 / Shift+F12 / Alt+F12 / ; | Names / name / name / comment |
-| View | Alt+M / Alt+N / Ctrl+F10 | Set color mark / next mark / save analysis and configured session state |
+| Hex / Decode view | F12 / Alt+F12 / ; | Names / name / comment |
+| Hex view | Shift+F12 / Alt+M / Alt+N | Name / set color mark / next mark |
+| View | Ctrl+F10 | Save analysis and configured session state |
 | View | Alt+= | Calculator |
 | View | Ctrl+. / Ctrl+- | Record/manage macros |
 | View | F11 | Extensions |

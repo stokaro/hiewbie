@@ -1284,7 +1284,29 @@ def revision_bound_annotations(binary: Path, directory: Path) -> None:
     f12 = b"\x1b[24~"
     shift_f12 = b"\x1b[24;2~"
     save_state = b"\x1b[21;5~"
+
+    def screen_text(session: PtySession) -> str:
+        from terminal_screen import TerminalScreen
+
+        screen = TerminalScreen(WIDTH, HEIGHT)
+        screen.feed(session.output)
+        return "\n".join(screen.lines())
+
+    def expect(session: PtySession, marker: str, message: str, *,
+               title: bool = False, present: bool = True) -> None:
+        deadline = min(session.deadline, time.monotonic() + ACTION_SECONDS)
+        while True:
+            text = screen_text(session)
+            if title:
+                text = text.split("\n", 1)[0]
+            if (marker in text) == present:
+                return
+            if time.monotonic() >= deadline:
+                session.fail(f"{message}. Actual screen: {text!r}")
+            session.read_available(0.025)
+
     with PtySession(binary, path, "save annotations without writing to the source", read_only=True) as session:
+        session.settle(require_output=False, output_marker=(0, b"Quit"))
         session.send(F5 + b"22E\r", "Locate the named byte")
         session.send(shift_f12, "Open the name field")
         session.send(b"EntryAlpha\r", "Name a byte")
@@ -1292,8 +1314,8 @@ def revision_bound_annotations(binary: Path, directory: Path) -> None:
         session.send(b"+", "Store the original Hex viewport")
         session.send(b"\x1bm3", "Color the current byte green")
         session.send(f12, "Review names, comments, and ranges", expect_output=b"EntryAlpha")
-        session.expect_current_frame(b"AuditNote", "Comment is missing from Names")
-        session.expect_current_frame(b"Green", "Color mark is missing from Names")
+        expect(session, "AuditNote", "Comment is missing from Names")
+        expect(session, "Green", "Color mark is missing from Names")
         session.send(F3, "Opt into bookmark persistence", expect_output=b"saved")
         session.send(ESC, "Close Names")
         session.send(save_state, "Checkpoint the sidecar", commit_path=sidecar,
@@ -1303,18 +1325,20 @@ def revision_bound_annotations(binary: Path, directory: Path) -> None:
         session.finish()
 
     with PtySession(binary, path, "restore a matching annotation revision") as session:
+        session.settle(require_output=False, output_marker=(0, b"Quit"))
         session.send(b"\x1b1", "Restore the numbered screen")
-        session.expect_current_frame(b"0000022E", "Bookmark did not restore the saved Hex position")
+        expect(session, "0000022E", "Bookmark did not restore the saved Hex position", title=True)
         session.send(F5 + b"0\r", "Return to the first byte")
+        expect(session, "00000000", "Goto did not finish before color navigation", title=True)
         session.send(b"\x1bn", "Navigate to the next color mark")
-        session.expect_current_frame(b"0000022E", "Next color mark did not navigate")
+        expect(session, "0000022E", "Next color mark did not navigate", title=True)
         session.send(f12 + b"\r", "Follow the restored name")
-        session.expect_current_frame(b"0000022E", "Name did not navigate")
+        expect(session, "0000022E", "Name did not navigate", title=True)
         session.send(f12 + F5 + b"EntryEdited\r", "Rename the restored entry")
-        session.expect_current_frame(b"EntryEdited", "The list did not show the renamed entry")
-        session.send(DOWN + b"\x1b[3~", "Remove the saved comment")
-        if b"AuditNote" in session.current_frame_output():
-            session.fail("Removed comment remained in Names")
+        expect(session, "EntryEdited", "The list did not show the renamed entry")
+        session.send(DOWN, "Select the saved comment")
+        session.send(b"\x1b[3~", "Remove the saved comment")
+        expect(session, "AuditNote", "Removed comment remained in Names", present=False)
         session.send(F2, "Publish the renamed entry and deleted comment", commit_path=sidecar)
         session.expect_file(FIXTURE_BYTES, mtime_ns=mtime_ns)
         session.send(ESC + ESC, "Close Names and exit", expect_exit=True)
@@ -1323,10 +1347,16 @@ def revision_bound_annotations(binary: Path, directory: Path) -> None:
     path.write_bytes(FIXTURE_BYTES[:-1])
     replacement_mtime = path.stat().st_mtime_ns
     with PtySession(binary, path, "quarantine a stale annotation revision") as session:
+        session.settle(require_output=False, output_marker=(0, b"Quit"))
         session.send(f12, "Inspect the stale sidecar")
-        session.expect_current_frame(b"Stale revision", "Mismatched revision was silently applied")
+        expect(session, "Stale revision", "Mismatched revision was silently applied")
         session.send(b"\r", "Try following the stale name")
-        session.expect_current_frame(b"Stale annotation", "Stale name was allowed to navigate")
+        expect(session, "Stale annotation", "Stale name was allowed to navigate")
+        old_sidecar = sidecar.read_bytes()
+        session.send(F2, "Try to save without reconciling")
+        expect(session, "Use F12 then F4", "A stale revision allowed a sidecar save")
+        if sidecar.read_bytes() != old_sidecar:
+            session.fail("The stale sidecar changed before reconciliation")
         session.send(F4 + b"y", "Explicitly reconcile the revision")
         session.send(b"r", "Reattach the selected name to the current byte")
         session.send(F2, "Save the explicitly reconciled metadata", commit_path=sidecar)
@@ -1335,6 +1365,7 @@ def revision_bound_annotations(binary: Path, directory: Path) -> None:
         session.expect_file(FIXTURE_BYTES[:-1], mtime_ns=replacement_mtime)
 
     with PtySession(binary, path, "rebase sidecar after an explicit structural save") as session:
+        session.settle(require_output=False, output_marker=(0, b"Quit"))
         session.send(F5 + b"0\r" + F3 + b"\x0258", "Insert one byte before the reattached name")
         session.expect_file(FIXTURE_BYTES[:-1], mtime_ns=replacement_mtime)
         session.send(F9, "Commit the structural change", commit_path=path)
@@ -1348,18 +1379,20 @@ def revision_bound_annotations(binary: Path, directory: Path) -> None:
         session.finish()
 
     with PtySession(binary, path, "reopen rebased metadata") as session:
+        session.settle(require_output=False, output_marker=(0, b"Quit"))
         session.send(f12, "Inspect the rebased name")
-        session.expect_current_frame(b"FO 1  Name", "Saved metadata lost the rebased offset")
+        expect(session, "FO 1  Name", "Saved metadata lost the rebased offset")
         session.send(b"\r", "Follow the reattached name to the surviving byte")
-        session.expect_current_frame(b"00000001", "Rebased name did not navigate to the surviving byte")
+        expect(session, "00000001", "Rebased name did not navigate to the surviving byte", title=True)
         session.send(F10, "Exit after the follow", expect_exit=True)
         session.finish()
 
     sidecar.write_bytes(b"not JSON")
     with PtySession(binary, path, "open raw bytes with malformed metadata") as session:
-        session.expect_current_frame(b"Annotation sidecar ignored", "Malformed sidecar did not produce visible fallback")
+        session.settle(require_output=False, output_marker=(0, b"Quit"))
+        expect(session, "Annotation sidecar ignored", "Malformed sidecar did not produce visible fallback")
         session.send(F5 + b"22E\r", "Navigate raw bytes despite malformed metadata")
-        session.expect_current_frame(b"0000022E", "Malformed metadata blocked raw Goto")
+        expect(session, "0000022E", "Malformed metadata blocked raw Goto", title=True)
         session.send(ESC, "Exit", expect_exit=True)
         session.finish()
     if sidecar.read_bytes() != b"not JSON":

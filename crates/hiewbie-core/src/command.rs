@@ -2997,13 +2997,10 @@ impl<S: ByteSource> Editor<S> {
             } else {
                 None
             };
-        if self.persist_bookmarks && matches!(command, BookmarkCommand::Store(_)) {
+        if matches!(command, BookmarkCommand::Store(_)) {
             self.refresh_analysis();
         }
-        let slice = self
-            .persist_bookmarks
-            .then(|| self.executable()?.selected_slice)
-            .flatten();
+        let slice = self.executable().and_then(|image| image.selected_slice);
         let bookmarks = self.bookmarks.view_mut(self.mode);
         let bookmark = match command {
             BookmarkCommand::Store(viewport) => {

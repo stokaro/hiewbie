@@ -12,7 +12,7 @@ use ratatui::style::{Color, Style};
 use ratatui::{Frame, widgets::Paragraph};
 
 use super::field::Field;
-use super::render::{FOCUSED_ROW, PANEL, dialog_surface, render_edit_field, row};
+use super::render::{FOCUSED_ROW, PANEL, dialog_surface_layout, render_edit_field, row};
 use super::{Dialog, Ui, UiAction, escaped_text, is_control_char, unsafe_terminal_character};
 
 #[derive(Debug, Default)]
@@ -305,7 +305,12 @@ impl<S: ByteSource> Ui<S> {
         UiAction::Continue
     }
 
-    pub(super) fn render_annotations(&self, frame: &mut Frame<'_>, area: Rect, panel: &Panel) {
+    pub(super) fn render_annotations(
+        &self,
+        frame: &mut Frame<'_>,
+        area: Rect,
+        panel: &Panel,
+    ) -> Rect {
         let (title, height) = match panel {
             Panel::List { .. } => ("Names and comments", 14),
             Panel::Text {
@@ -320,8 +325,8 @@ impl<S: ByteSource> Ui<S> {
             Panel::Reconcile { .. } => ("Reconcile annotation revision", 7),
             Panel::Leave(_) => ("Unsaved annotations", 6),
         };
-        let surface = dialog_surface(frame, area, 72, height, title, PANEL);
-        let body = surface;
+        let surface = dialog_surface_layout(frame, area, 72, height, title, PANEL);
+        let body = surface.content;
         let line = |frame: &mut Frame<'_>, index, text: &str, style| {
             if index < body.height {
                 frame.render_widget(Paragraph::new(text).style(style), row(body, index));
@@ -470,6 +475,7 @@ impl<S: ByteSource> Ui<S> {
                 );
             }
         }
+        surface.close
     }
 
     pub(super) fn cursor_annotation(&self) -> Option<String> {
@@ -556,7 +562,7 @@ pub(super) fn load(
             ui.annotation_visit.stale = loaded.stale;
             if loaded.stale {
                 annotations.mark_stale();
-                ui.notice("Stale annotation sidecar. F12 opens reconciliation.");
+                ui.notice("Stale annotations. Open Names with F12 in Hex or Decode to reconcile.");
             } else {
                 if let Some(bookmarks) = bookmarks
                     && let Err(error) = ui.editor.restore_bookmarks(bookmarks)

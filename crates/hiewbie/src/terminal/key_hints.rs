@@ -339,7 +339,9 @@ impl<S: ByteSource> Ui<S> {
             8 => self.view_binding("Header", ViewControl::Header),
             9 => Binding::command("Files", Command::BrowseFiles),
             10 => self.view_binding("Quit", ViewControl::Quit),
-            12 => Binding::command("Names", Command::OpenAnnotations(AnnotationDialog::List)),
+            12 if !text => {
+                Binding::command("Names", Command::OpenAnnotations(AnnotationDialog::List))
+            }
             _ => return None,
         })
     }
@@ -433,10 +435,14 @@ impl<S: ByteSource> Ui<S> {
                 "Jump",
                 Command::OpenCursorOffsets(CursorOffsetMenu::Relative),
             ),
-            (Shift | Alt, 12) if !editing => Binding::command(
-                "Name",
-                Command::OpenAnnotations(AnnotationDialog::Text(TextAnnotation::Name)),
-            ),
+            (Shift | Alt, 12)
+                if !editing && (mode == ViewMode::Hex || non_text && matches!(layer, Alt)) =>
+            {
+                Binding::command(
+                    "AddNam",
+                    Command::OpenAnnotations(AnnotationDialog::Text(TextAnnotation::Name)),
+                )
+            }
             (Control, 1) if !editing => self.view_binding("OpSize", ViewControl::Bitness),
             (Control, 2) => Binding::command("GetBlk", Command::OpenBlockImport),
             (Control, 4) => {

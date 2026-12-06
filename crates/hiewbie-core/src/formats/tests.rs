@@ -1557,7 +1557,6 @@ fn annotation_domains_distinguish_the_same_virtual_address_in_two_members() {
     assert_ne!(entries[1].anchor.address, entries[0].anchor.address);
     assert_eq!(entries[2].anchor.address, 0x100);
     assert_eq!(entries[2].anchor.slice, Some(0));
-    editor.set_bookmark_persistence(true);
     editor
         .dispatch(Command::Bookmark(BookmarkCommand::Store(
             BookmarkViewport {
@@ -1566,6 +1565,9 @@ fn annotation_domains_distinguish_the_same_virtual_address_in_two_members() {
             },
         )))
         .unwrap();
+    // Opting in after transient slots already exist must retain the member
+    // recorded when each slot was created.
+    editor.set_bookmark_persistence(true);
 
     editor.dispatch(Command::SelectSlice(1)).unwrap();
     assert!(editor.annotation_range(1).is_some());
