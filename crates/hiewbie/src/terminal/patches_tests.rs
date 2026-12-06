@@ -23,27 +23,29 @@ fn changed_ui() -> Ui<MemorySource> {
 }
 
 fn signed_fat_fixture() -> Vec<u8> {
-    let mut arm = macho_signature::signed_macho(0);
-    arm[4..8].copy_from_slice(&0x0100_000c_u32.to_le_bytes());
-    let mut x64 = macho_signature::signed_macho(0);
-    x64[4..8].copy_from_slice(&0x0100_0007_u32.to_le_bytes());
-    let mut bytes = vec![0; 0x2500];
-    for (offset, word) in [
-        (0, 0xcafe_babe_u32),
-        (4, 2),
-        (8, 0x0100_000c),
-        (16, 0x1000),
-        (20, 0x500),
-        (24, 12),
-        (28, 0x0100_0007),
-        (36, 0x2000),
-        (40, 0x500),
-        (44, 12),
-    ] {
-        bytes[offset..offset + 4].copy_from_slice(&word.to_be_bytes());
+    signed_fat_fixture_with_members(2)
+}
+
+fn signed_fat_fixture_with_members(count: usize) -> Vec<u8> {
+    assert!(count <= u8::MAX as usize);
+    let mut bytes = vec![0; count * 0x1000 + 0x500];
+    bytes[..4].copy_from_slice(&0xcafe_babe_u32.to_be_bytes());
+    bytes[4..8].copy_from_slice(&(count as u32).to_be_bytes());
+    for index in 0..count {
+        let cpu = if index % 2 == 0 {
+            0x0100_000c_u32
+        } else {
+            0x0100_0007_u32
+        };
+        let descriptor = 8 + index * 20;
+        let member = (index + 1) * 0x1000;
+        for (field, word) in [(0, cpu), (8, member as u32), (12, 0x500), (16, 12)] {
+            bytes[descriptor + field..descriptor + field + 4].copy_from_slice(&word.to_be_bytes());
+        }
+        let mut image = macho_signature::signed_macho(0);
+        image[4..8].copy_from_slice(&cpu.to_le_bytes());
+        bytes[member..member + image.len()].copy_from_slice(&image);
     }
-    bytes[0x1000..0x1500].copy_from_slice(&arm);
-    bytes[0x2000..0x2500].copy_from_slice(&x64);
     bytes
 }
 
@@ -79,6 +81,43 @@ fn universal_signature_review_is_complete_and_independent_of_selected_member() {
     let changed_selection = screen(&mut ui, 80, 25);
     assert!(changed_selection.contains("Member 0 AArch64 @1000+500: covered code"));
     assert!(changed_selection.contains("Member 1 x86-64 @2000+500"));
+}
+
+#[test]
+fn universal_signature_review_pages_every_affected_member() {
+    let mut ui = ui(&signed_fat_fixture_with_members(10));
+    ui.editor.dispatch(Command::BeginEdit).unwrap();
+    ui.editor
+        .document_mut()
+        .overwrite(FileOffset::new(7), &[11])
+        .unwrap();
+
+    open(&mut ui);
+    let first = screen(&mut ui, 80, 25);
+    assert!(first.contains("Signature outcomes 1-7/11 | Shift+PgUp/PgDn"));
+    assert!(first.contains("Universal Mach-O directory changed"));
+    assert!(first.contains("Member 5 x86-64 @6000+500"));
+    assert!(!first.contains("Member 6 AArch64 @7000+500"));
+
+    assert_eq!(
+        ui.key(KeyEvent::new(KeyCode::PageDown, KeyModifiers::SHIFT)),
+        UiAction::Continue
+    );
+    let last = screen(&mut ui, 80, 25);
+    assert!(last.contains("Signature outcomes 5-11/11 | Shift+PgUp/PgDn"));
+    assert!(last.contains("Member 3 x86-64 @4000+500"));
+    assert!(last.contains("Member 9 x86-64 @A000+500"));
+
+    assert_eq!(
+        ui.key(KeyEvent::new(KeyCode::PageDown, KeyModifiers::SHIFT)),
+        UiAction::Continue
+    );
+    assert_eq!(screen(&mut ui, 80, 25), last);
+    assert_eq!(
+        ui.key(KeyEvent::new(KeyCode::Home, KeyModifiers::SHIFT)),
+        UiAction::Continue
+    );
+    assert_eq!(screen(&mut ui, 80, 25), first);
 }
 
 #[test]

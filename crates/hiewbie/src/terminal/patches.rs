@@ -50,6 +50,8 @@ pub(super) struct PatchBrowser {
     after: String,
     message: Option<String>,
     signature: Vec<String>,
+    signature_first: usize,
+    signature_rows: usize,
     export: Option<ExportPrompt>,
     progress: Option<String>,
     pub(super) help: Option<Help>,
@@ -97,6 +99,8 @@ impl<S: ByteSource> Ui<S> {
                     after: String::new(),
                     message: None,
                     signature,
+                    signature_first: 0,
+                    signature_rows: 1,
                     export: None,
                     progress: None,
                     help: None,
@@ -273,6 +277,35 @@ impl<S: ByteSource> Ui<S> {
             };
             self.dialog = Some(Dialog::Patches(browser));
             return action;
+        }
+        if key.modifiers == KeyModifiers::SHIFT && !browser.signature.is_empty() {
+            let last_page = browser
+                .signature
+                .len()
+                .saturating_sub(browser.signature_rows);
+            match key.code {
+                KeyCode::Home => browser.signature_first = 0,
+                KeyCode::End => browser.signature_first = last_page,
+                KeyCode::PageUp => {
+                    browser.signature_first = browser
+                        .signature_first
+                        .saturating_sub(browser.signature_rows);
+                }
+                KeyCode::PageDown => {
+                    browser.signature_first = browser
+                        .signature_first
+                        .saturating_add(browser.signature_rows)
+                        .min(last_page);
+                }
+                _ => {}
+            }
+            if matches!(
+                key.code,
+                KeyCode::Home | KeyCode::End | KeyCode::PageUp | KeyCode::PageDown
+            ) {
+                self.dialog = Some(Dialog::Patches(browser));
+                return UiAction::Continue;
+            }
         }
         if matches!(key.modifiers, KeyModifiers::NONE | KeyModifiers::SHIFT) {
             let previous = browser.selected;
@@ -497,11 +530,14 @@ impl PatchBrowser {
                 row(body, 1),
             );
         }
-        let advisory = self
-            .signature
-            .len()
-            .min(usize::from(body.height.saturating_sub(7)))
-            .min(5) as u16;
+        let signature_capacity = usize::from(body.height.saturating_sub(7)).min(8);
+        let advisory = (self.signature.len() + usize::from(self.signature.len() > 1))
+            .min(signature_capacity) as u16;
+        let signature_header = self.signature.len() > 1 && advisory > 1;
+        self.signature_rows = usize::from(advisory) - usize::from(signature_header);
+        self.signature_first = self
+            .signature_first
+            .min(self.signature.len().saturating_sub(self.signature_rows));
         self.rows = usize::from(body.height.saturating_sub(7 + advisory)).max(1);
         self.first = self.first.min(self.selected);
         self.first = self.first.max(self.selected.saturating_sub(self.rows - 1));
@@ -538,20 +574,29 @@ impl PatchBrowser {
         }
         if advisory != 0 {
             let first = body.height - 4 - advisory;
-            let shown = usize::from(advisory);
-            for index in 0..shown {
-                let text = if index + 1 == shown && self.signature.len() > shown {
-                    format!(
-                        "... {} more signature outcomes",
-                        self.signature.len() - shown + 1
-                    )
-                } else {
-                    self.signature[index].clone()
-                };
+            let mut line = first;
+            if signature_header {
+                let end = (self.signature_first + self.signature_rows).min(self.signature.len());
                 frame.render_widget(
-                    Paragraph::new(text).style(PANEL),
-                    row(body, first + index as u16),
+                    Paragraph::new(format!(
+                        "Signature outcomes {}-{}/{} | Shift+PgUp/PgDn",
+                        self.signature_first + 1,
+                        end,
+                        self.signature.len()
+                    ))
+                    .style(PANEL),
+                    row(body, line),
                 );
+                line += 1;
+            }
+            for text in self
+                .signature
+                .iter()
+                .skip(self.signature_first)
+                .take(self.signature_rows)
+            {
+                frame.render_widget(Paragraph::new(text.as_str()).style(PANEL), row(body, line));
+                line += 1;
             }
         }
         if body.height >= 7 {
