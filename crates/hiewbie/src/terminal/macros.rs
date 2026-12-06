@@ -301,8 +301,7 @@ impl<S: ByteSource> Ui<S> {
         }
         let commands = script.prepare()?;
         if let Some(initial) = &script.initial {
-            let (mode, offset) = initial.validate(&mut self.editor)?;
-            for command in [Command::SetMode(mode), Command::Goto(offset)] {
+            for command in initial.validate(&mut self.editor)? {
                 self.dispatch_checked(command)
                     .map_err(|error| error.to_string())?;
             }

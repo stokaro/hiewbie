@@ -5,7 +5,7 @@ use sha2::{Digest, Sha256};
 
 use super::{
     ByteSource, COMMAND_SCHEMA_VERSION, Command, CommandExecution, CommandRequest, Editor,
-    FileOffset, ViewMode, command_info,
+    FileOffset, command_info,
 };
 
 pub const MAX_SCRIPT_BYTES: usize = 512 * 1024;
@@ -47,29 +47,78 @@ pub struct InitialState {
     length: String,
     offset: String,
     mode: CommandRequest,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    setup: Vec<CommandRequest>,
     fingerprint: [u8; 32],
 }
 
 impl InitialState {
     fn capture<S: ByteSource>(editor: &mut Editor<S>) -> Result<Self, String> {
+        editor.refresh_analysis();
+        if editor.analysis.symbol_mode.is_some()
+            || editor.analysis.interpretation.dos_code_segment.is_some()
+        {
+            return Err(
+                "Return from the transient symbol or DOS branch context before recording".into(),
+            );
+        }
         let length = editor.document().len();
         let offset = editor.cursor();
         let mode = Command::SetMode(editor.mode())
             .request()
             .ok_or("The initial view has no command schema")?;
+        let mut setup = Vec::new();
+        let mut push = |command: Command| -> Result<(), String> {
+            setup.push(
+                command
+                    .request()
+                    .ok_or("The initial context has no command schema")?,
+            );
+            Ok(())
+        };
+        let interpretation = editor.analysis.interpretation;
+        if let Some(slice) = interpretation.slice {
+            push(Command::SelectSlice(slice))?;
+        }
+        if interpretation.dos_com {
+            push(Command::SetDosCom(true))?;
+        } else if interpretation.raw {
+            if let Some(base) = interpretation.base {
+                push(Command::SetRawBase(base))?;
+            } else {
+                push(Command::SetRaw(true))?;
+            }
+        }
+        if let Some(mode) = interpretation.mode {
+            push(Command::SetDecodeMode(Some(mode)))?;
+        }
+        if let Some(revision) = interpretation.arm_revision {
+            push(Command::SetArmRevision(Some(revision)))?;
+        }
+        if let Some(endian) = interpretation.endian {
+            push(Command::SetEndian(Some(endian)))?;
+        }
+        let display_base_active = editor.display_base.delta() != 0;
+        if display_base_active {
+            push(Command::SetDisplayBase(
+                editor.display_base.absolute_request(),
+            ))?;
+        }
+        if editor.executable().is_some() && editor.show_file_offsets != display_base_active {
+            push(Command::ToggleFileOffsets)?;
+        }
         Ok(Self {
             length: length.to_string(),
             offset: offset.get().to_string(),
+            setup,
             fingerprint: fingerprint(editor, length, offset.get())?,
             mode,
         })
     }
 
-    /// Validate the target without moving its cursor or applying any command.
-    pub fn validate<S: ByteSource>(
-        &self,
-        editor: &mut Editor<S>,
-    ) -> Result<(ViewMode, FileOffset), String> {
+    /// Validate the target and return its complete portable initial context.
+    /// No command is applied by this method.
+    pub fn validate<S: ByteSource>(&self, editor: &mut Editor<S>) -> Result<Vec<Command>, String> {
         let length: u64 = self
             .length
             .parse()
@@ -96,7 +145,47 @@ impl InitialState {
                 "The input does not match the recorded file length and sampled bytes".into(),
             );
         }
-        Ok((mode, FileOffset::new(offset)))
+        let mut commands = Vec::with_capacity(self.setup.len() + 2);
+        let mut previous_rank = None;
+        for (index, request) in self.setup.iter().enumerate() {
+            let command = request.resolve().map_err(|error| {
+                format!(
+                    "initial context command {} ({}): {error}",
+                    index + 1,
+                    request.id
+                )
+            })?;
+            let rank = match command {
+                Command::SelectSlice(_) => 0,
+                Command::SetRawBase(_) | Command::SetDosCom(true) | Command::SetRaw(true) => 1,
+                Command::SetDecodeMode(Some(_)) => 2,
+                Command::SetArmRevision(Some(_)) => 3,
+                Command::SetEndian(Some(_)) => 4,
+                Command::SetDisplayBase(_) => 5,
+                Command::ToggleFileOffsets => 6,
+                _ => {
+                    return Err(format!(
+                        "initial context command {} ({}) is not a setup command",
+                        index + 1,
+                        request.id
+                    ));
+                }
+            };
+            if previous_rank.is_some_and(|previous| rank <= previous) {
+                return Err(format!(
+                    "initial context command {} ({}) is out of canonical order",
+                    index + 1,
+                    request.id
+                ));
+            }
+            previous_rank = Some(rank);
+            commands.push(command);
+        }
+        commands.extend([
+            Command::SetMode(mode),
+            Command::Goto(FileOffset::new(offset)),
+        ]);
+        Ok(commands)
     }
 }
 
@@ -386,7 +475,9 @@ impl<S: ByteSource> Editor<S> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{BlockPattern, Document, MemorySource};
+    use crate::formats::{Endian, VirtualAddress};
+    use crate::instructions::{ArmRevision, DecodeMode};
+    use crate::{BlockPattern, DisplayBaseRequest, Document, MemorySource, ViewMode};
 
     fn editor(bytes: &[u8]) -> Editor<MemorySource> {
         Editor::new(Document::new(MemorySource::new(bytes.to_vec())), false)
@@ -426,12 +517,15 @@ mod tests {
         assert_eq!(stale.cursor(), FileOffset::new(0));
         assert!(!stale.document().is_dirty());
         let mut replay = editor(b"abcd");
-        script
+        let initial = script
             .initial
             .as_ref()
             .unwrap()
             .validate(&mut replay)
             .unwrap();
+        for command in initial {
+            replay.dispatch(command).unwrap();
+        }
         for command in commands {
             replay.dispatch(command).unwrap();
         }
@@ -464,6 +558,98 @@ mod tests {
 
         let invalid = br#"{"schema_version":1,"name":"bad\u001b","commands":[]}"#;
         assert!(CommandScript::decode(invalid).unwrap().prepare().is_err());
+    }
+
+    #[test]
+    fn records_and_validates_the_complete_portable_initial_context() {
+        let mut writer = editor(b"abcd");
+        for command in [
+            Command::SetRawBase(VirtualAddress::new(0x1000)),
+            Command::SetDecodeMode(Some(DecodeMode::Arm)),
+            Command::SetArmRevision(Some(ArmRevision::V6T2)),
+            Command::SetEndian(Some(Endian::Big)),
+            Command::SetDisplayBase(DisplayBaseRequest::Subtract(0x10)),
+            Command::SetMode(ViewMode::Code),
+            Command::Goto(FileOffset::new(2)),
+        ] {
+            writer.dispatch(command).unwrap();
+        }
+        writer.begin_recording().unwrap();
+        writer.dispatch(Command::Move(1)).unwrap();
+        let script = writer.finish_recording().unwrap();
+        let encoded = serde_json::to_vec(&script).unwrap();
+        let script = CommandScript::decode(&encoded).unwrap();
+
+        let mut replay = editor(b"abcd");
+        let initial = script
+            .initial
+            .as_ref()
+            .unwrap()
+            .validate(&mut replay)
+            .unwrap();
+        assert_eq!(
+            initial.iter().map(Command::id).collect::<Vec<_>>(),
+            [
+                "analysis.set-raw-base",
+                "analysis.set-architecture",
+                "analysis.set-arm-revision",
+                "analysis.set-endian",
+                "view.set-display-base",
+                "view.set-mode",
+                "navigate.goto",
+            ]
+        );
+        for command in initial {
+            replay.dispatch(command).unwrap();
+        }
+        replay.refresh_analysis();
+        assert_eq!(replay.mode(), ViewMode::Code);
+        assert_eq!(replay.cursor(), FileOffset::new(2));
+        assert_eq!(replay.decode_mode_override(), Some(DecodeMode::Arm));
+        assert_eq!(replay.arm_revision_override(), Some(ArmRevision::V6T2));
+        assert_eq!(replay.endian_override(), Some(Endian::Big));
+        assert_eq!(replay.decode_context().base, VirtualAddress::new(0x1000));
+        assert!(replay.decode_context().raw);
+        assert_eq!(replay.display_base().delta(), -0x10);
+        for command in script.prepare().unwrap() {
+            replay.dispatch(command).unwrap();
+        }
+        assert_eq!(replay.cursor(), FileOffset::new(3));
+    }
+
+    #[test]
+    fn rejects_mutating_commands_in_the_initial_context_before_dispatch() {
+        let mut writer = editor(b"abcd");
+        writer.begin_recording().unwrap();
+        writer.dispatch(Command::Move(1)).unwrap();
+        let mut value = serde_json::to_value(writer.finish_recording().unwrap()).unwrap();
+        value["initial"]["setup"] = serde_json::json!([{"id":"edit.begin"}]);
+        let script = CommandScript::decode(&serde_json::to_vec(&value).unwrap()).unwrap();
+        let mut replay = editor(b"abcd");
+        let error = script
+            .initial
+            .as_ref()
+            .unwrap()
+            .validate(&mut replay)
+            .unwrap_err();
+        assert!(error.contains("edit.begin") && error.contains("not a setup command"));
+        assert_eq!(replay.cursor(), FileOffset::new(0));
+        assert!(!replay.is_editing());
+        assert!(!replay.document().is_dirty());
+    }
+
+    #[test]
+    fn refuses_transient_decoder_state_at_recording_start() {
+        let mut writer = editor(b"abcd");
+        writer.refresh_analysis();
+        writer.analysis.symbol_mode = Some(DecodeMode::Thumb);
+        assert!(writer.begin_recording().unwrap_err().contains("transient"));
+        assert!(!writer.is_recording());
+
+        writer.analysis.symbol_mode = None;
+        writer.analysis.interpretation.dos_code_segment = Some((0x1234, 1));
+        assert!(writer.begin_recording().unwrap_err().contains("DOS branch"));
+        assert!(!writer.is_recording());
     }
 
     #[test]

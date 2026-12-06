@@ -687,8 +687,17 @@ impl<S: ByteSource> Session<S> {
             }
         }
         if let Some(initial) = &script.initial {
-            let (mode, offset) = initial.validate(&mut self.editor)?;
-            for command in [Command::SetMode(mode), Command::Goto(offset)] {
+            let initial = initial.validate(&mut self.editor)?;
+            for (index, command) in initial.iter().enumerate() {
+                if let Support::Unsupported(reason) = support(command.id()) {
+                    return Err(format!(
+                        "initial command {} ({}): {reason}",
+                        index + 1,
+                        command.id()
+                    ));
+                }
+            }
+            for command in initial {
                 self.dispatch(command).map_err(|error| error.to_string())?;
             }
         }
@@ -2243,7 +2252,9 @@ mod reference_fixture;
 #[cfg(test)]
 mod tests {
     use super::*;
-    use hiewbie_core::MemorySource;
+    use hiewbie_core::formats::VirtualAddress;
+    use hiewbie_core::instructions::DecodeMode;
+    use hiewbie_core::{DisplayBaseRequest, MemorySource};
 
     fn request<S: ByteSource>(session: &mut Session<S>, json: &str) {
         session.request(serde_json::from_str(json).unwrap());
@@ -2442,6 +2453,16 @@ mod tests {
     fn plays_a_native_recording_and_checks_preconditions_before_dispatch() {
         let source = b"ABCD";
         let mut native = Editor::new(Document::new(MemorySource::new(source.to_vec())), false);
+        for command in [
+            Command::SetRawBase(VirtualAddress::new(0x1000)),
+            Command::SetDecodeMode(Some(DecodeMode::Aarch64)),
+            Command::SetEndian(Some(Endian::Big)),
+            Command::SetDisplayBase(DisplayBaseRequest::Add(0x20)),
+            Command::SetMode(ViewMode::Code),
+            Command::Goto(FileOffset::new(1)),
+        ] {
+            native.dispatch(command).unwrap();
+        }
         native.begin_recording().unwrap();
         for command in [
             Command::GotoFileTarget(FileOffset::new(1)),
@@ -2467,7 +2488,19 @@ mod tests {
             &mut browser,
             r#"{"action":"move","direction":1,"row":true,"page":true}"#,
         );
-        assert_eq!(browser.editor.cursor(), FileOffset::new(0));
+        assert_eq!(browser.editor.cursor(), FileOffset::new(1));
+        browser.editor.refresh_analysis();
+        assert_eq!(browser.editor.mode(), ViewMode::Code);
+        assert_eq!(
+            browser.editor.decode_mode_override(),
+            Some(DecodeMode::Aarch64)
+        );
+        assert_eq!(browser.editor.endian_override(), Some(Endian::Big));
+        assert_eq!(
+            browser.editor.decode_context().base,
+            VirtualAddress::new(0x1000)
+        );
+        assert_eq!(browser.editor.display_base().delta(), 0x20);
         for _ in 0..4 {
             browser.request(Request::MacroStep);
         }
