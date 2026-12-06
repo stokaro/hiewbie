@@ -36,7 +36,7 @@ function createSession(file = null) {
     const session = {
         id: nextSessionId++, file, frame: null, frameId: 0, ready: false,
         callbacks: new Map(), searchDraft: null, exporting: false, exportCanceled: false,
-        pendingDownload: null,
+        pendingDownload: null, resourceStringSelection: null,
         worker: new Worker("./worker.mjs", { type: "module" }),
     };
     session.worker.addEventListener("message", ({ data }) => handleWorkerMessage(session, data));
@@ -1481,6 +1481,7 @@ function showResourceStrings(request = true) {
     const rows = document.createElement("select");
     rows.size = 12;
     rows.setAttribute("aria-label", "PE resource strings");
+    let panel;
     const detail = document.createElement("pre");
     detail.setAttribute("aria-live", "polite");
     const page = document.createElement("span");
@@ -1488,14 +1489,14 @@ function showResourceStrings(request = true) {
     note.setAttribute("role", "alert");
     note.hidden = true;
     const previous = button("Previous page", () => {
-        send("inspect_resources", { visible: true, page: Math.max(0, resourceStringsPanel.data.page - 1) });
+        send("inspect_resources", { visible: true, page: Math.max(0, panel.data.page - 1) });
     });
     const next = button("Next page", () => {
-        send("inspect_resources", { visible: true, page: resourceStringsPanel.data.page + 1 });
+        send("inspect_resources", { visible: true, page: panel.data.page + 1 });
     });
     const record = button("Open length-word record", null);
     const value = button("Open UTF-16 value", null);
-    const selected = () => resourceStringsPanel?.data?.rows[rows.selectedIndex];
+    const selected = () => panel?.data?.rows[rows.selectedIndex];
     const update = () => {
         const row = selected();
         detail.textContent = row ? [
@@ -1508,14 +1509,24 @@ function showResourceStrings(request = true) {
         value.disabled = !row?.target_offset;
         note.hidden = true;
     };
-    rows.addEventListener("change", update);
+    rows.addEventListener("change", () => {
+        const row = selected();
+        if (row && activeSession) {
+            activeSession.resourceStringSelection = {
+                generation: panel.generation,
+                page: panel.data.page,
+                index: row.index,
+            };
+        }
+        update();
+    });
     const navigate = async (target) => {
         const row = selected();
         if (!row) return;
         record.disabled = true;
         value.disabled = true;
         const result = await send("inspect_navigate", {
-            index: row.index, target, token: analysisPanel.data.token, resource: true,
+            index: row.index, target, token: owner.data.token, resource: true,
         });
         if (result?.request_failed) {
             note.textContent = result.status;
@@ -1528,7 +1539,11 @@ function showResourceStrings(request = true) {
     };
     record.addEventListener("click", () => navigate(false));
     value.addEventListener("click", () => navigate(true));
-    resourceStringsPanel = { rows, detail, page, note, previous, next, record, value, data };
+    panel = {
+        rows, detail, page, note, previous, next, record, value, data,
+        generation: owner.data.generation,
+    };
+    resourceStringsPanel = panel;
     openPanel("PE resource strings", [rows, detail, page, note, previous, next, record, value,
         button("Esc", closeResourceStrings)]);
     renderResourceStrings(data);
@@ -1537,11 +1552,19 @@ function showResourceStrings(request = true) {
 function renderResourceStrings(data) {
     const panel = resourceStringsPanel;
     if (!panel || !data) return;
+    const current = panel.data?.page === data.page
+        ? panel.data.rows[panel.rows.selectedIndex]?.index
+        : undefined;
+    const remembered = activeSession?.resourceStringSelection;
+    const selected = current ?? (remembered?.generation === panel.generation
+        && remembered.page === data.page ? remembered.index : undefined);
     panel.data = data;
-    const selectedIndex = panel.rows.selectedIndex;
     panel.rows.replaceChildren(...data.rows.map((row) =>
         new Option(`${String(row.id).padStart(5)}  ${row.language.toString(16).toUpperCase().padStart(4, "0")}  ${row.value || "<empty>"}`, row.index)));
-    if (data.rows.length) panel.rows.selectedIndex = Math.max(0, Math.min(selectedIndex, data.rows.length - 1));
+    if (data.rows.length) {
+        const selectedIndex = data.rows.findIndex((row) => row.index === selected);
+        panel.rows.selectedIndex = selectedIndex < 0 ? 0 : selectedIndex;
+    }
     panel.page.textContent = data.pages
         ? `Page ${data.page + 1} of ${data.pages} · ${data.total} slots`
         : "No PE resource strings";
