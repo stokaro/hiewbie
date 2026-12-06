@@ -444,7 +444,7 @@ try {
         Expect-Screen 'Copy and overwrite block'
         Send-Key F1
         Expect-Screen '[Block transfer]'
-        Send-Key Y 89
+        Send-Key Enter 13
         Expect-Screen 'Copy and overwrite block'
         Send-Key N 78
         Assert-Unchanged
