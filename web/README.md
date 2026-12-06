@@ -89,9 +89,12 @@ It never skips an unavailable exact match to run a different action, and a
 description-only match requires explicit selection. Escape closes the palette.
 Buttons also support ordinary Tab navigation and Enter or Space activation.
 Editor shortcuts remain available after using workbench controls.
-Escape closes dialogs or cancels an active operation; it does
-not discard the file's pending edits. Use **Edit actions → Discard changes**
-when you intend to return to the original bytes.
+Escape first closes the active menu or dialog, or cancels a running operation.
+In an idle editor it leaves edit mode immediately when there are no pending
+changes. Otherwise, **Leave edit mode?** offers **Keep editing** and
+**Discard changes and exit**. Keep editing, Escape, or a backdrop click preserves
+the transaction; only the explicit discard choice restores the original bytes.
+The shortcut works with the function-key bar hidden or shown.
 
 Dialogs keep their title and action buttons visible within the browser window.
 Long content scrolls inside the dialog; its action buttons stay in place.
@@ -218,7 +221,7 @@ F9 prepares a patched download. Unchanged ranges remain slices of the selected
 deletion, truncation, and block transfers can change the output length without
 copying the complete source through WebAssembly. The selected input and edit
 transaction stay available. **Edit → Discard changes** explicitly discards the edit;
-Escape keeps it. A download remains owned
+Escape asks before discarding pending changes and leaving edit mode. A download remains owned
 by its file session if the user switches sessions while preparation is pending.
 
 **Edit → Review pending changes**, or Alt+J, opens **Pending patches**. It lists exact original and current

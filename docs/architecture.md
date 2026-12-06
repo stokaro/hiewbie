@@ -841,9 +841,16 @@ including disabled unavailable actions. It does not hide application menus or
 change keyboard routing, files, or transactions. The palette and bar visibility
 are interface preferences; neither stores document state. The browser preserves
 ordinary tab/window, refresh, history, and source-view chords. Ctrl+K retains
-Calculator and Cmd+K opens the search palette. The browser requires the named
-Discard changes action to discard an edit transaction; bare Escape keeps
-pending edits while closing dialogs, menus, or canceling active work. Browser
+Calculator and Cmd+K opens the search palette. Escape closes the active menu or
+dialog, or cancels active work before handling the document. In an idle editor,
+it ends a clean edit transaction; a dirty transaction requires the explicit
+Discard changes and exit choice. Keep editing, Escape, and backdrop dismissal
+of that confirmation preserve pending bytes. Before interpreting the clean
+state, the adapter drains pending command acknowledgements through an ordered
+resize request and rechecks the active session and view context. A byte entered
+immediately before Escape therefore cannot be silently discarded using a stale
+frame. The confirmation validates its original document generation before
+discarding. Browser
 function-key routing resolves the exact Normal, Shift, Ctrl, or Alt layer
 against the active document state; an unsupported modified key cannot fall
 through to its unmodified action. Page-level command routing preserves native

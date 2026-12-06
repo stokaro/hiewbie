@@ -46,6 +46,7 @@ let workbench;
 let contextMenu;
 let menuBar;
 let pendingContextTarget;
+let pendingEditExit;
 let physicalKeyLayer = "normal";
 const sampleStarts = new WeakSet();
 
@@ -136,6 +137,7 @@ function createSession(file = null) {
 }
 
 function activateSession(session) {
+    pendingEditExit = null;
     pendingContextTarget = null;
     contextMenu?.close({ restoreFocus: false });
     menuBar?.close();
@@ -213,6 +215,7 @@ download.addEventListener("click", () => {
 });
 
 function send(action, args = {}) {
+    if (action !== "resize") pendingEditExit = null;
     pendingContextTarget = null;
     if (!activeSession?.ready || activeSession.error || !frame || exporting || (frame.replaying && action !== "resize")) {
         return Promise.resolve(null);
@@ -264,7 +267,61 @@ fileInput.addEventListener("change", () => {
 });
 
 function chooseFile() {
-    if (ready && !exporting && !frame?.replaying) fileInput.click();
+    if (ready && !exporting && !frame?.replaying) {
+        pendingEditExit = null;
+        fileInput.click();
+    }
+}
+
+async function leaveEditMode() {
+    const session = activeSession;
+    const version = documentVersion;
+    if (!session?.ready || session.error || !frame || !popup.hidden || operationBusy()
+        || (!frame.editing && !session.callbacks.size)
+        || pendingEditExit?.session === session && pendingEditExit.version === version) return;
+    const request = { session, version };
+    pendingEditExit = request;
+    const current = () => pendingEditExit === request && activeSession === session
+        && documentVersion === version && session.ready && !session.error && frame
+        && popup.hidden && !operationBusy() && !menuBar?.isOpen() && !contextMenu?.isOpen()
+        && !textControl(document.activeElement);
+    try {
+        // A preceding F3 or byte entry may still be awaiting its worker frame.
+        // Resize is an ordered, read-only barrier; never discard from stale dirty=false.
+        while (session.callbacks.size) {
+            const next = await send("resize", size());
+            if (!next || next.request_failed || !current()) return;
+        }
+        if (!current() || !frame.editing) return;
+        if (!frame.dirty) {
+            send("discard");
+            focusEditor();
+            return;
+        }
+        const generation = frame.generation;
+        const note = document.createElement("p");
+        note.textContent = "There are pending changes. Discard them to return to view mode, or keep editing. To save a copy first, keep editing and use File > Save a modified copy.";
+        const error = document.createElement("p");
+        error.setAttribute("role", "alert");
+        error.hidden = true;
+        let owner;
+        const discard = button("Discard changes and exit", () => {
+            if (popup.hidden || dialogState !== owner) return;
+            if (activeSession !== session || documentVersion !== version || !session.ready
+                || session.error || !frame?.editing || !frame.dirty || frame.generation !== generation
+                || session.callbacks.size || operationBusy()) {
+                error.textContent = "The edit state changed. Keep editing and press Esc again.";
+                error.hidden = false;
+                return;
+            }
+            closePanel();
+            send("discard");
+        });
+        openPanel("Leave edit mode?", [note, error, button("Keep editing", closePanel), discard]);
+        owner = dialogState;
+    } finally {
+        if (pendingEditExit === request) pendingEditExit = null;
+    }
 }
 
 function protectDirty(action, keep, discard, keepLabel = "Keep edits", afterDownload = keep) {
@@ -590,6 +647,7 @@ function handleWorkerError(session) {
     session.exporting = false;
     session.error = "The browser worker stopped. Your original file is unchanged.";
     if (session !== activeSession) return;
+    pendingEditExit = null;
     pendingContextTarget = null;
     contextMenu?.close({ restoreFocus: false });
     menuBar?.close();
@@ -718,6 +776,7 @@ dialogBackdrop.addEventListener("click", (event) => {
 dialogBackdrop.addEventListener("contextmenu", (event) => event.preventDefault());
 
 function openPanel(title, controls, mode = false) {
+    pendingEditExit = null;
     clearDialogDismissConfirmation();
     pendingContextTarget = null;
     contextMenu?.close({ restoreFocus: false });
@@ -2510,6 +2569,7 @@ function offerDownload(blob, name, kind) {
 
 function saveScreen() {
     if (frame && !exporting) {
+        pendingEditExit = null;
         worker.postMessage({ kind: "screen", frameId, version: documentVersion });
     }
 }
@@ -2689,6 +2749,7 @@ function executeBrowserAction(id) {
             : action?.reason || "This action is no longer available.";
         return false;
     }
+    pendingEditExit = null;
     action.handler();
     return true;
 }
@@ -2893,7 +2954,7 @@ function showHelp() {
         "The File, Edit, View, Navigate, Analyze, and Tools menus expose the application actions. Commands searches the same actions by name.",
         "Right-click a byte, address, or instruction for relevant actions. Opening or closing that menu leaves the cursor, selected block, and pending edits unchanged.",
         "The function-key switch only shows or hides the F1–F12 bar. Hotkeys, menus, and mouse controls work with either setting.",
-        "Edit > Discard changes explicitly ends the edit transaction. Escape closes a menu or dialog, or cancels an active operation; it never discards pending edits.",
+        "Escape first closes a menu or dialog, or cancels an active operation. In the editor, Esc leaves edit mode immediately if there are no changes; pending changes require confirmation. Keep editing, Esc, or a click outside that confirmation preserves them.",
         "Drag across Hex bytes to select a block. Edit offers copy, move, deletion, numeric editing, and insertion.",
         "Cmd+K searches Commands. Ctrl+K opens Calculator. Cmd/Ctrl+O opens files, Cmd/Ctrl+F searches, and Cmd/Ctrl+S prepares a modified copy.",
         "Cmd/Ctrl+Z undoes; Shift+Cmd/Ctrl+Z or Ctrl+Y redoes. Text fields keep their own native editing shortcuts.",
@@ -2909,7 +2970,7 @@ function showHelp() {
         "Shift+F7 repeats the previous search. The Search dialog also offers Repeat previous search.",
         "F11 Hem · Portable extensions. Press * at each block endpoint in Hex or Decode.",
         "F12 Names is displayed but unavailable: the names manager is not implemented. Ctrl+F11/F12 switches retained files.",
-        "F3 Edit · F9 prepares a download · Edit > Discard changes discards",
+        "F3 Edit · F9 prepares a download · Esc leaves edit mode, asking before discarding changes · Edit > Discard changes discards",
         "In Hex edit, Tab switches byte entry columns.",
         "In Decode, a branch label follows the target and 0 returns.",
         "In Decode, Shift+branch label opens its checked pointer slot. Ctrl+B lists both actions.",
@@ -2975,6 +3036,7 @@ function showHelp() {
 
 function startExport() {
     if (!activeSession?.ready || activeSession.error || !frame?.editing || frame.replaying || exporting) return;
+    pendingEditExit = null;
     invalidateDownload(false);
     exporting = true;
     exportCanceled = false;
@@ -3239,6 +3301,7 @@ async function executeContextAction(snapshot, id) {
 }
 
 function requestContextMenu(event, { keyboard = false } = {}) {
+    pendingEditExit = null;
     pointerPress = undefined;
     pendingContextTarget = null;
     if (!frame || !activeSession?.ready || activeSession.error || !popup.hidden || operationBusy()
@@ -3271,6 +3334,7 @@ function pointerHit(event) {
 }
 
 function sendPointer(action, args = {}) {
+    pendingEditExit = null;
     pendingContextTarget = null;
     worker.postMessage({ kind: "pointer", frameId, command: { action, ...args } });
 }
@@ -3471,7 +3535,8 @@ document.addEventListener("keydown", (event) => {
     else if (operationBusy()) {
         if (key === "Escape") action = cancelOperation;
     } else if (frame && !field) {
-        if (key === "Enter" && !event.ctrlKey) action = frame.editing ? assemble : () => send("cycle");
+        if (key === "Escape" && layer === "normal" && (frame.editing || activeSession?.callbacks.size)) action = leaveEditMode;
+        else if (key === "Enter" && !event.ctrlKey) action = frame.editing ? assemble : () => send("cycle");
         else if (!event.ctrlKey && !event.shiftKey && frame.editing && frame.mode === "Hex"
             && !frame.ascii_input && ["ArrowLeft", "ArrowRight"].includes(key)) {
             action = () => {
@@ -3563,6 +3628,7 @@ menuBar = createMenuBar(document.querySelector("#application-menu"), {
     getActions: getBrowserActions,
     onAction: executeBrowserAction,
     onBeforeOpen: () => {
+        pendingEditExit = null;
         pointerPress = undefined;
         pendingContextTarget = null;
         contextMenu?.close({ restoreFocus: false });

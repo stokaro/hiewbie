@@ -51,7 +51,9 @@ preserves the current byte, completed block, and edit transaction; targeted
 execution uses an acknowledged, frame-checked pointer command. The F1–F12 bar
 shows all twelve slots and its visibility does not gate shortcuts (UI-006).
 The [packaged Chromium replay][Web test] records desktop keyboard, right-click,
-menu-state, and exact-byte regressions. Touch long-press has an implementation
+menu-state, and exact-byte regressions. Browser Escape exits clean editing and
+requires confirmation before discarding pending edits, after respecting active
+menus, dialogs and operations (KEY-007). Touch long-press has an implementation
 but no mobile qualification. These additions do not promote the broader
 compatibility or release requirements below.
 
