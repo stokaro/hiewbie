@@ -869,6 +869,11 @@ restore the invoker on Escape without dispatching Escape to the editor.
 Native input and link context menus remain browser-owned. Touch has a bounded
 hold gesture with movement/cancellation guards, but the menu acceptance
 evidence is desktop Chromium only; mobile device qualification is not claimed.
+The editor stage owns the context-menu gesture even on byte separators, blank
+rows, and canvas padding or while no action model is available. These positions
+do not fall through to the browser menu or invent a nearest-byte target. Hex
+address cells resolve the first physical byte from the row's hit metadata,
+including when the displayed address is mapped.
 
 Each worker supplies bounded synchronous reads to the portable core. There is one WASM
 host import for range reads. It receives an exact `u64` offset as BigInt and a
@@ -886,7 +891,18 @@ bounded core job before one edit is published. File pickers and downloads stay
 separate browser effects.
 
 Prompts and file selection run on the main thread. A panel stack snapshots the
-covered control, value, selection, options, and focus. Escape removes one layer;
+covered control, value, selection, options, focus, and internal scroll position.
+Each browser dialog has a viewport-bounded frame, a fixed title and action footer,
+and a flexible, independently scrolling content region. A real backdrop owns
+outside pointer events, preventing click-through to the covered workspace.
+Clicking it dismisses only the top panel through that panel's own close command.
+Changed, unapplied form fields require an explicit Keep editing or Discard draft
+choice; this discards only the form draft, never the document transaction.
+List navigation, palette filters, and immediately applied view options are not
+drafts. Successful in-place calculations and Strings submissions advance the
+submitted field baseline without accepting newer input entered while work runs.
+The confirmation temporarily makes the form inert and restores its focus and
+selection when canceled. Escape removes one layer;
 an asynchronous response closes only the form that originated it. Paste handlers
 accept bounded data for the active field and reject controls, oversized input,
 or invalid syntax without dispatching editor commands.

@@ -1059,6 +1059,9 @@ try {
         Worker.prototype.postMessage = function(message, ...options) {
             if (message?.kind === "open" && message.file?.name === "hello-x86_64.elf") {
                 globalThis.sampleSourceForTest = message.file;
+                this.addEventListener("message", ({ data }) => {
+                    if (data.kind === "frame") globalThis.sampleFrameForTest = data;
+                });
                 Worker.prototype.postMessage = post;
             }
             return Reflect.apply(post, this, [message, ...options]);
@@ -1086,7 +1089,95 @@ try {
     await poll("the sample ELF inspection", async () =>
         (await text("#dialog-title")) === "Executable inspection" &&
         (await text("#dialog-form")).includes("ELF64"));
-    await key("Escape");
+    const modalGeometry = async () => {
+        const state = await evaluate(`(() => {
+            const rect = (element) => {
+                const box = element.getBoundingClientRect();
+                return { top: box.top, right: box.right, bottom: box.bottom, left: box.left,
+                    width: box.width, height: box.height };
+            };
+            const content = document.querySelector("#dialog-form > .dialog-content");
+            const actions = document.querySelector("#dialog-form > .dialog-actions");
+            return { width: innerWidth, height: innerHeight, popup: rect(document.querySelector("#popup")),
+                title: rect(document.querySelector("#dialog-title")), content: rect(content),
+                actions: rect(actions), scrollTop: content.scrollTop,
+                scrollHeight: content.scrollHeight, clientHeight: content.clientHeight,
+                buttons: [...actions.querySelectorAll("button")].filter((button) => !button.hidden)
+                    .map((button) => ({ label: button.textContent, ...rect(button) })) };
+        })()`);
+        assert(state.popup.left >= 0 && state.popup.top >= 0
+            && state.popup.right <= state.width + 1 && state.popup.bottom <= state.height + 1, JSON.stringify(state));
+        assert(state.content.height > 0 && state.content.bottom <= state.actions.top + 1, JSON.stringify(state));
+        assert(state.title.top >= state.popup.top && state.title.bottom <= state.content.top + 1, JSON.stringify(state));
+        assert(state.buttons.length > 0, JSON.stringify(state));
+        for (const button of state.buttons) {
+            assert(button.width > 0 && button.height > 0
+                && button.left >= state.popup.left && button.right <= state.popup.right + 1
+                && button.top >= state.actions.top && button.bottom <= state.popup.bottom + 1, JSON.stringify({ button, state }));
+        }
+        return state;
+    };
+    const modalClickAt = async (point) => {
+        await cdp("Input.dispatchMouseEvent", { type: "mousePressed", ...point, button: "left", buttons: 1, clickCount: 1 });
+        await cdp("Input.dispatchMouseEvent", { type: "mouseReleased", ...point, button: "left", buttons: 0, clickCount: 1 });
+    };
+    const modalBackdropClick = async () => {
+        const point = await evaluate(`(() => {
+            const box = document.querySelector("#sidebar-sample").getBoundingClientRect();
+            const point = { x: box.left + box.width / 2, y: box.top + box.height / 2 };
+            return { ...point, target: document.elementFromPoint(point.x, point.y)?.id };
+        })()`);
+        assert.equal(point.target, "dialog-backdrop", JSON.stringify(point));
+        await modalClickAt({ x: point.x, y: point.y });
+    };
+    const sampleModalPosition = await text("#position");
+    // Reduced desktop CSS viewports exercise the space available at high
+    // browser zoom without claiming native browser/OS zoom-key delivery.
+    for (const [width, height] of [[1280, 420], [1024, 300]]) {
+        const previous = await renderedViewport("sampleFrameForTest");
+        await cdp("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 1, mobile: false });
+        await waitRenderedViewport("sampleFrameForTest", previous, "the resized desktop beneath an open modal");
+        const beforeScroll = await modalGeometry();
+        assert(beforeScroll.scrollHeight > beforeScroll.clientHeight, JSON.stringify(beforeScroll));
+        await cdp("Input.dispatchMouseEvent", { type: "mouseWheel",
+            x: beforeScroll.content.left + beforeScroll.content.width / 2,
+            y: beforeScroll.content.top + beforeScroll.content.height / 2,
+            deltaY: 2000, deltaX: 0 });
+        await poll("the modal's internal content scroll", () => evaluate(
+            'document.querySelector("#dialog-form > .dialog-content").scrollTop > 0'));
+        const afterScroll = await modalGeometry();
+        assert(Math.abs(afterScroll.actions.top - beforeScroll.actions.top) <= 1, JSON.stringify({ beforeScroll, afterScroll }));
+        assert(Math.abs(afterScroll.title.top - beforeScroll.title.top) <= 1, JSON.stringify({ beforeScroll, afterScroll }));
+        const remembered = await evaluate(`(() => {
+            const records = document.querySelector('select[aria-label="Executable records"]');
+            records.focus({ preventScroll: true });
+            return { record: records.value, scrollTop: document.querySelector(".dialog-content").scrollTop };
+        })()`);
+        await cdpKey("F1", "F1");
+        await poll("Help over the bounded inspection", async () => (await text("#dialog-title")) === "Help");
+        await modalGeometry();
+        await cdpKey("Escape", "Escape");
+        await poll("inspection restored with its internal scroll", async () => (await text("#dialog-title")) === "Executable inspection");
+        assert.deepEqual(await evaluate(`(() => {
+            const records = document.querySelector('select[aria-label="Executable records"]');
+            return { record: records.value, scrollTop: document.querySelector(".dialog-content").scrollTop,
+                focused: document.activeElement === records };
+        })()`), { ...remembered, focused: true });
+        assert.equal(await text("#position"), sampleModalPosition);
+    }
+    const beforeModalRestore = await renderedViewport("sampleFrameForTest");
+    await cdp("Emulation.clearDeviceMetricsOverride");
+    await waitRenderedViewport("sampleFrameForTest", beforeModalRestore, "the restored desktop after modal geometry checks");
+    await evaluate(`(() => {
+        globalThis.modalUnderlyingClicksForTest = 0;
+        document.querySelector("#sidebar-sample").addEventListener("click", () => { modalUnderlyingClicksForTest++; });
+    })()`);
+    await modalBackdropClick();
+    await poll("read-only inspection dismissed by its backdrop", () => evaluate('document.querySelector("#popup").hidden'));
+    assert.equal(await evaluate("modalUnderlyingClicksForTest"), 0);
+    assert.equal(await text("#position"), sampleModalPosition);
+    assert.equal(await text("#filename"), "hello-x86_64.elf");
+    console.log("PASS: Chromium bounded long modals at reduced desktop CSS heights, kept their actions visible during internal scroll, restored nested Help focus/scroll, and dismissed read-only inspection without activating the covered workspace.");
     await click('[data-shell-mode="decode"]');
     await poll("the sample Code toolbar", async () =>
         (await text("#position")).includes(" Decode x86-64 "));
@@ -1097,6 +1188,45 @@ try {
     await key("7");
     await key("e");
     await waitPosition("0000000000000001");
+    const sampleDirtyModalState = [await text("#position"), await text("#viewport .row")];
+    await runMenuAction("Navigate", "navigate.open-goto");
+    await poll("Goto over the sample's pending byte edit", async () => (await text("#dialog-title")) === "Goto");
+    await cdp("Input.insertText", { text: "00000100" });
+    await evaluate(`(() => {
+        const field = document.querySelector("#dialog-form input");
+        field.focus();
+        field.setSelectionRange(2, 6, "backward");
+    })()`);
+    const modalDraftState = () => evaluate(`(() => {
+        const field = document.querySelector("#dialog-form input");
+        return [field.value, field.selectionStart, field.selectionEnd, field.selectionDirection,
+            document.activeElement === field];
+    })()`);
+    const sampleGotoDraft = await modalDraftState();
+    assert.deepEqual(sampleGotoDraft, ["00000100", 2, 6, "backward", true]);
+    await cdpKey("F1", "F1");
+    await poll("Help over the changed Goto draft", async () => (await text("#dialog-title")) === "Help");
+    await modalBackdropClick();
+    await poll("the changed Goto draft after Help's backdrop", async () => (await text("#dialog-title")) === "Goto");
+    assert.deepEqual(await modalDraftState(), sampleGotoDraft);
+    const confirmationVisible = () => evaluate(`Boolean(document.querySelector(
+        '#popup .dialog-dismiss-confirmation[role="alertdialog"]')?.getClientRects().length)`);
+    for (const choice of ["Escape", "Keep editing"]) {
+        await modalBackdropClick();
+        await poll("confirmation before discarding a changed dialog draft", confirmationVisible);
+        assert.match(await text(".dialog-dismiss-confirmation"), /Discard dialog changes\?/);
+        if (choice === "Escape") await cdpKey("Escape", "Escape");
+        else await evaluate('[...document.querySelectorAll(".dialog-dismiss-confirmation button")].find((button) => button.textContent === "Keep editing").click()');
+        await poll("the retained dialog draft", async () => !(await confirmationVisible()));
+        assert.deepEqual(await modalDraftState(), sampleGotoDraft);
+        assert.deepEqual([await text("#position"), await text("#viewport .row")], sampleDirtyModalState);
+    }
+    await modalBackdropClick();
+    await poll("the explicit dialog draft discard confirmation", confirmationVisible);
+    await evaluate('[...document.querySelectorAll(".dialog-dismiss-confirmation button")].find((button) => button.textContent === "Discard draft").click()');
+    await poll("the discarded form draft", () => evaluate('document.querySelector("#popup").hidden'));
+    assert.deepEqual([await text("#position"), await text("#viewport .row")], sampleDirtyModalState);
+    assert.equal(await evaluate("modalUnderlyingClicksForTest"), 0);
     await click("#shell-download");
     await poll("the edited sample download", () => evaluate(`
         !document.querySelector("#download").hidden &&
@@ -1106,6 +1236,7 @@ try {
     const sampleExpected = Buffer.from(sampleOriginal);
     sampleExpected[0] = 0x7e;
     assert.deepEqual(await downloadBytes("hello-x86_64.elf.patched", 512), sampleExpected);
+    console.log("PASS: Chromium preserved an entered dialog draft and backward selection through Help, Escape and Keep editing, discarded only the form draft on confirmation, and downloaded the exact unchanged binary transaction.");
     await discardEdits();
     await poll("the unmodified sample after discard", async () =>
         !(await text("#position")).includes("EDITMODE") &&
@@ -1660,6 +1791,58 @@ try {
     await discardEdits();
     await poll("pointer edit discarded", async () => !(await text("#position")).includes("EDITMODE"));
     console.log("PASS: Chromium selected rendered Hex bytes, marked a reversed block, returned by middle-click, isolated Help, and edited only the pointed low digit.");
+
+    // The canvas owns right-click even where no byte action is available.
+    // Use this short fixture so both row padding and rows beyond EOF are real.
+    const canvasState = [await text("#position"), await text("#viewport")];
+    const canvasPoints = await evaluate(`(() => {
+        const viewport = document.querySelector("#viewport");
+        const row = viewport.firstElementChild;
+        const rect = viewport.getBoundingClientRect();
+        const stage = document.querySelector("#editor-stage").getBoundingClientRect();
+        const center = (node) => {
+            const box = node.getBoundingClientRect();
+            return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+        };
+        const blank = [...row.children].find((cell) => /^[- ]+$/.test(cell.textContent));
+        return [
+            { name: "Hex address", ...center(row.children[1]), menu: true },
+            { name: "byte separator", ...center(blank), menu: false },
+            { name: "empty row tail", x: rect.right - 4, y: center(row).y, menu: false },
+            { name: "empty rows beyond EOF", x: rect.x + rect.width / 2, y: rect.bottom - 4, menu: false },
+            { name: "editor padding", x: stage.x + 3, y: stage.y + 3, menu: false },
+        ];
+    })()`);
+    const ownedContext = async (point) => {
+        await evaluate(`(() => {
+            globalThis.canvasContextForTest = null;
+            document.addEventListener("contextmenu", (event) => {
+                setTimeout(() => { globalThis.canvasContextForTest = {
+                    trusted: event.isTrusted, prevented: event.defaultPrevented,
+                }; }, 0);
+            }, { once: true, capture: true });
+        })()`);
+        await press(point, "right");
+        assert.deepEqual(await poll("a trusted canvas context event", () => evaluate("canvasContextForTest")),
+            { trusted: true, prevented: true });
+        assert.deepEqual([await text("#position"), await text("#viewport")], canvasState);
+    };
+    for (const point of canvasPoints) {
+        await ownedContext({ x: point.x, y: point.y });
+        assert.equal(await menuVisible("editor-context-menu"), point.menu, point.name);
+        if (point.menu) {
+            assert.match(await text("#editor-context-menu .workspace-menu-heading"), /Byte at 0x0/);
+            const itemPoint = await evaluate(`(() => {
+                const rect = document.querySelector('#editor-context-menu [role="menuitem"]').getBoundingClientRect();
+                return { x: rect.x + rect.width / 2, y: rect.y + rect.height / 2 };
+            })()`);
+            await ownedContext(itemPoint);
+            assert.equal(await menuVisible("editor-context-menu"), true);
+            await cdpKey("Escape", "Escape");
+        }
+    }
+    assert.deepEqual(await readFile(pointerFixture), pointerOriginal);
+    console.log("PASS: Chromium suppressed native context menus on actual Hex addresses, byte gaps, empty rows and editor padding; repeated menu clicks preserved the cursor and exact source bytes.");
 
     // Desktop context menus are additive to the shared actions. Observe real
     // worker frames so opening/dismissing cannot silently move a block or byte.
@@ -2377,6 +2560,34 @@ try {
                 keys: [...document.querySelectorAll("#keys button")].map((button) => button.ariaLabel),
             })`))}`);
         });
+    const assemblyDialogBaseline = [await text("#position"), await text("#viewport .row")];
+    await clickLabel("F2 Asm");
+    await poll("the untouched asynchronous instruction seed", () => evaluate(
+        'document.querySelector("#dialog-form input")?.value === "jmps 5"'));
+    await modalBackdropClick();
+    await poll("the untouched seeded Assembler closes directly", () => evaluate('document.querySelector("#popup").hidden'));
+    assert(!await confirmationVisible());
+    assert.deepEqual([await text("#position"), await text("#viewport .row")], assemblyDialogBaseline);
+
+    await clickLabel("F2 Asm");
+    await poll("the instruction seed before a deliberate source edit", () => evaluate(
+        'document.querySelector("#dialog-form input")?.value === "jmps 5"'));
+    await cdp("Input.insertText", { text: "nop" });
+    assert.equal(await evaluate('document.querySelector("#dialog-form input").value'), "nop");
+    await modalBackdropClick();
+    await poll("confirmation for an explicitly edited assembly source", confirmationVisible);
+    await evaluate('[...document.querySelectorAll(".dialog-dismiss-confirmation button")].find((button) => button.textContent === "Keep editing").click()');
+    await poll("the retained assembly source", async () => !(await confirmationVisible()));
+    assert.equal(await evaluate('document.querySelector("#dialog-form input").value'), "nop");
+    await submit("nop");
+    await poll("the untouched hydrated instruction review", async () =>
+        (await text(".assembly-comparison")) === "Before\nEB 03\nAfter\n90 03" &&
+        await evaluate('document.querySelector("#dialog-form select")?.options.length > 2'));
+    await modalBackdropClick();
+    await poll("the untouched hydrated instruction review closes directly", () => evaluate('document.querySelector("#popup").hidden'));
+    assert(!await confirmationVisible());
+    assert.deepEqual([await text("#position"), await text("#viewport .row")], assemblyDialogBaseline);
+
     const setAssemblySpan = (length) => evaluate(`(() => {
         const span = document.querySelector('#dialog-form input[type="number"]');
         span.value = ${JSON.stringify(String(length))};
@@ -2405,10 +2616,23 @@ try {
         assert(!(await text("#position")).includes("EDITMODE *"));
     };
     await preparePaddedPatch();
+    const assemblyReviewDraft = () => evaluate(`({
+        encoding: document.querySelector("#dialog-form select").value,
+        span: document.querySelector('#dialog-form input[type="number"]').value,
+        pad: document.querySelector('#dialog-form input[type="checkbox"]').checked,
+    })`);
+    const changedAssemblyReview = await assemblyReviewDraft();
+    await modalBackdropClick();
+    await poll("confirmation for explicit encoding, span, and padding changes", confirmationVisible);
+    await evaluate('[...document.querySelectorAll(".dialog-dismiss-confirmation button")].find((button) => button.textContent === "Keep editing").click()');
+    await poll("the retained instruction review", async () => !(await confirmationVisible()));
+    assert.deepEqual(await assemblyReviewDraft(), changedAssemblyReview);
+    assert.deepEqual([await text("#position"), await text("#viewport .row")], assemblyDialogBaseline);
     await key("Escape");
     await waitPosition("0000000000000000");
     assert(await evaluate('document.querySelector("#popup").hidden'));
     assert(!(await text("#position")).includes("EDITMODE *"));
+    console.log("PASS: Chromium treated asynchronous assembly seed and encoding hydration as initial state, while protecting explicit source and review drafts without staging bytes.");
     await preparePaddedPatch();
     await clickFormButton("Apply");
     await waitPosition("0000000000000004");

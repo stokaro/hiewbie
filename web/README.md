@@ -71,6 +71,9 @@ a byte or instruction validate that target before selecting it; operations on
 the current block or transaction retain that scope. ContextMenu or Shift+F10
 opens the menu at the current cursor. Native text fields, links, and other
 ordinary controls retain the browser's own context menu.
+The editor background, spaces between bytes, and rows beyond the file do not
+open the browser menu. A byte menu appears only for an actual byte, instruction,
+or row address; blank space does not silently select a nearby byte.
 
 Touch input also has a 550 ms hold gesture; moving the finger or cancellation
 abandons the gesture, and release after an opened menu does not select a byte
@@ -89,6 +92,15 @@ Editor shortcuts remain available after using workbench controls.
 Escape closes dialogs or cancels an active operation; it does
 not discard the file's pending edits. Use **Edit actions → Discard changes**
 when you intend to return to the original bytes.
+
+Dialogs keep their title and action buttons visible within the browser window.
+Long content scrolls inside the dialog; its action buttons stay in place.
+Clicking the dimmed background closes the top dialog without activating the
+workspace underneath. If a form contains unapplied input, choose **Keep editing**
+or **Discard draft** first. Discarding that form draft preserves the file's pending
+byte edits. List navigation, command filtering, and already applied view options
+do not ask for confirmation. Closing nested Help restores the covered form's
+input, text selection, focus, and content scroll position.
 
 Classic Hiew-style function keys, Alt chords, and supported Ctrl bindings are
 active whether the bottom button bar is visible or hidden. Ctrl+K opens the
