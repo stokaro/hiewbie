@@ -78,10 +78,10 @@ function request(command) {
     if (!wasm.hx_request()) throw new Error("Open a local file first.");
 }
 
-function publish() {
+function publish(requestId) {
     if (!wasm.hx_frame()) return;
     const frame = JSON.parse(decoder.decode(output()));
-    postMessage({ kind: "frame", frame, name: source.name, frameId: ++frameId });
+    postMessage({ kind: "frame", frame, name: source.name, frameId: ++frameId, requestId });
     macroActive = frame.replaying;
     const referencesScanning = frame.reference_page?.state === "scanning";
     if ((frame.searching || referencesScanning || macroActive) && operationTimer === undefined) {
@@ -190,7 +190,7 @@ self.onmessage = async ({ data: message }) => {
             break;
         case "command":
             request(message.command);
-            publish();
+            publish(message.requestId);
             break;
         case "macro": {
             if (!source || macroActive) return;
@@ -233,7 +233,7 @@ self.onmessage = async ({ data: message }) => {
             throw new Error("Unknown browser request.");
         }
     } catch (error) {
-        postMessage({ kind: "error", text: String(error.message ?? error) });
+        postMessage({ kind: "error", text: String(error.message ?? error), requestId: message.requestId });
     }
 };
 
