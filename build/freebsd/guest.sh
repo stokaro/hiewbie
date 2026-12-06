@@ -24,12 +24,22 @@ if [ "${1-}" = prepare ]; then
     # persistence tests and editor workflows as the ordinary guest user.
     /mnt/persistence-tests --ignored \
         --exact freebsd_metadata::replacement_refuses_unhandled_system_attributes_before_staging
-    # Retain the caller's shell when dropping privileges.
+    # `su -m` preserves the caller's environment. Give the unprivileged
+    # qualification process writable, task-owned configuration roots instead
+    # of inheriting root's inaccessible home directory.
+    HOME=$work
+    XDG_CONFIG_HOME=$work/.config
+    XDG_STATE_HOME=$work/.local/state
+    export HOME XDG_CONFIG_HOME XDG_STATE_HOME
     SHELL=/bin/sh exec su -m nobody -c "exec /bin/sh /mnt/guest.sh $work"
 fi
 
 cd "$1"
 test "$(id -u)" -ne 0
+test "$HOME" = "$1"
+test "$XDG_CONFIG_HOME" = "$1/.config"
+test "$XDG_STATE_HOME" = "$1/.local/state"
+test -w "$HOME"
 test "$(freebsd-version -k)" = 14.5-RELEASE
 test "$(freebsd-version -u)" = 14.5-RELEASE
 tar -xzf /mnt/release.tar.gz
