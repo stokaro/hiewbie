@@ -63,6 +63,15 @@ pub(crate) fn support(id: &str) -> Support {
         "patch.review" | "patch.export" => Patches,
         "repair.pe-checksum" => Checksum,
         "view.open-display-base" => DisplayBase,
+        "annotations.open" | "annotations.open-text" | "annotations.open-color" => {
+            Unsupported("Annotation dialogs use the native terminal editor.")
+        }
+        "annotations.set-text"
+        | "annotations.set-color"
+        | "annotations.remove"
+        | "annotations.retarget"
+        | "annotations.goto"
+        | "annotations.next-color" => Editor,
         "tools.calculator" => Calculator,
         "navigate.offset-table" | "navigate.offset-absolute" | "navigate.offset-relative" => {
             OffsetTable
