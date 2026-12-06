@@ -368,7 +368,7 @@ fn decode_unit(bytes: &[u8], offset: u64, encoding: TextEncoding) -> Unit {
                 },
             )
         }
-        TextEncoding::Utf16Le | TextEncoding::Utf16Be if offset % 2 == 0 => {
+        TextEncoding::Utf16Le | TextEncoding::Utf16Be if offset.is_multiple_of(2) => {
             let Some(pair) = bytes.get(..2) else {
                 return Unit {
                     character: pc_glyph(raw),

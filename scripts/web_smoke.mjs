@@ -296,6 +296,20 @@ try {
         'document.querySelector("#status")?.textContent.includes("Choose a local binary")',
     ));
 
+    await setFileInput("#file", []);
+    assert.equal(await text("#filename"), "hiewbie");
+    assert(!(await text("#position")));
+    const excessSessions = [];
+    for (let index = 0; index < 17; index++) {
+        const path = join(directory, `session-limit-${index}.bin`);
+        await writeFile(path, Buffer.from([index]));
+        excessSessions.push(path);
+    }
+    await setFileInput("#file", excessSessions);
+    await waitStatus("The browser retains at most 16 files. Close one first.");
+    assert.equal(await text("#filename"), "hiewbie");
+    assert(!(await text("#position")));
+
     const duplicateOneDirectory = join(directory, "one");
     const duplicateTwoDirectory = join(directory, "two");
     await mkdir(duplicateOneDirectory);
@@ -324,10 +338,19 @@ try {
 
     await mode("Hex");
     await key("F3");
+    await poll("the first session edit mode", async () =>
+        (await text("#position")).includes("EDITMODE"));
     await key("A");
     await poll("the dirty first session", async () => (await text("#position")).includes("EDITMODE *"));
     await key("F12", true);
     await poll("dirty switch protection", async () => (await text("#dialog-title")).includes("switch file"));
+    const protectedPosition = await text("#position");
+    await clickFormButton("Cancel");
+    assert.equal(await text("#filename"), firstDuplicate);
+    assert.equal(await text("#position"), protectedPosition);
+    assert(await evaluate('document.querySelector("#viewport .row .changed")?.textContent === "A"'));
+    await key("F12", true);
+    await poll("reopened dirty switch protection", async () => (await text("#dialog-title")).includes("switch file"));
     await clickFormButton("Keep edits");
     const secondDuplicate = await poll("the second duplicate-name session", async () => {
         const name = await text("#filename");
@@ -368,6 +391,8 @@ try {
     assert(!await evaluate('document.querySelector("#viewport .row .changed")'));
 
     await key("F3");
+    await poll("the reopened first session edit mode", async () =>
+        (await text("#position")).includes("EDITMODE"));
     await key("B");
     await poll("the second dirty first-session edit", async () => (await text("#position")).includes("EDITMODE *"));
     await key("F12", true);
@@ -389,6 +414,12 @@ try {
     await key("h", true);
     await clickFormButton("Reload current File");
     await poll("dirty reload protection", async () => (await text("#dialog-title")).includes("reload file"));
+    await clickFormButton("Cancel");
+    assert.equal(await text("#filename"), firstDuplicate);
+    assert((await text("#position")).includes("EDITMODE *"));
+    await key("h", true);
+    await clickFormButton("Reload current File");
+    await poll("reopened dirty reload protection", async () => (await text("#dialog-title")).includes("reload file"));
     await clickFormButton("Discard edits");
     await poll("the reloaded original bytes", async () =>
         (await text("#filename")) === firstDuplicate && !(await text("#position")).includes("EDITMODE") &&
@@ -398,10 +429,20 @@ try {
     await poll("the first duplicate session closed", async () => (await text("#filename")) === "same.bin");
 
     await key("F3");
+    await poll("the second session edit mode", async () =>
+        (await text("#position")).includes("EDITMODE"));
     await key("C");
+    await poll("the dirty second session", async () =>
+        (await text("#position")).includes("EDITMODE *"));
     await key("h", true);
     await clickFormButton("Close current session");
     await poll("dirty close protection", async () => (await text("#dialog-title")).includes("close file"));
+    await clickFormButton("Cancel");
+    assert.equal(await text("#filename"), "same.bin");
+    assert((await text("#position")).includes("EDITMODE *"));
+    await key("h", true);
+    await clickFormButton("Close current session");
+    await poll("reopened dirty close protection", async () => (await text("#dialog-title")).includes("close file"));
     await clickFormButton("Keep current session");
     assert.equal(await text("#filename"), "same.bin");
     assert((await text("#position")).includes("EDITMODE *"));
@@ -506,14 +547,26 @@ try {
     await selectFile("#file", lowNibbleFixture);
     await mode("Hex");
     await key("F3");
+    await poll("the low-nibble edit mode", async () =>
+        (await text("#position")).includes("EDITMODE"));
     await key("ArrowRight");
-    await delay(50);
+    await poll("the low-nibble caret", async () =>
+        (await text("#viewport .caret")) === "1");
     await key("2");
     await poll("the independent low-nibble overwrite", async () =>
         (await text("#position")).includes("EDITMODE *") && (await text("#position")).includes("0000000000000001"));
     await key("ArrowLeft");
     await poll("the edited byte selected for Calculator", async () =>
-        (await text("#position")).includes("0000000000000000"));
+        (await text("#position")).includes("0000000000000000"))
+        .catch(async (error) => {
+            throw new Error(`${error.message}: ${JSON.stringify(await evaluate(`({
+                position: document.querySelector("#position").textContent,
+                status: document.querySelector("#status").textContent,
+                row: document.querySelector("#viewport .row")?.textContent,
+                caret: document.querySelector("#viewport .caret")?.textContent,
+                changed: document.querySelector("#viewport .changed")?.textContent,
+            })`))}`);
+        });
     await key("=", false, true);
     await poll("Calculator from its HIEW keyboard route", async () =>
         (await text("#dialog-title")) === "Calculator");
@@ -626,6 +679,16 @@ try {
     await poll("the high-nibble preview", () => changedHex("A"));
     await waitPosition("0000000000000000");
     await assertStableViewport();
+    await key("Backspace");
+    await poll("Backspace restored the pending high nibble", async () =>
+        !(await text("#position")).includes("*") && !await changedHex("A"));
+    await waitPosition("0000000000000000");
+    await assertStableViewport();
+    await key("Backspace");
+    await waitPosition("0000000000000000");
+    assert(!(await text("#position")).includes("*"));
+    await key("A");
+    await poll("the repeated high-nibble preview", () => changedHex("A"));
     await key("5");
     await waitPosition("0000000000000001");
     assert(await changedHex("A5"));
@@ -661,6 +724,12 @@ try {
     assert.deepEqual(await readFile(viewportFixture), viewportInput);
     await key("Escape");
     await poll("the viewport edit was discarded", async () => !(await text("#position")).includes("EDITMODE"));
+    await selectFile("#file", join(downloads, "viewport.bin.patched"));
+    await mode("Hex");
+    await poll("the downloaded patch reopened as a clean baseline", async () =>
+        (await text("#filename")) === "viewport.bin.patched" &&
+        !(await text("#position")).includes("EDITMODE") &&
+        (await text("#viewport")).includes("A5 91 91 91"));
 
     const macroInput = Buffer.from("ABCD");
     const macroFixture = join(directory, "macro.bin");
@@ -876,6 +945,8 @@ try {
     await key("F3");
     await poll("edit transaction", async () => (await text("#position")).includes("EDITMODE"));
     await key("5");
+    await poll("the pending high-nibble edit", async () =>
+        (await text("#viewport .caret")) === "2");
     await key("A");
     await waitPosition("0000000000000008");
     await key("z", true);
@@ -3155,6 +3226,19 @@ try {
     await selectFile("#file", authRebaseFixture);
     await poll("the arm64e rebase fixture", async () =>
         (await text("#filename")) === "arm64e-auth-rebase.macho");
+    await mode("Hex");
+    await clickLabel("F8 Header");
+    await poll("the parsed thin Mach-O inspection", async () =>
+        /Mach-O.*AArch64/i.test(await text(".analysis-summary")));
+    const thinMachInspection = await evaluate(`(() => ({
+        fields: [...document.querySelectorAll('select[aria-label="Executable header fields"] option')]
+            .map((option) => option.textContent),
+        records: [...document.querySelectorAll('select[aria-label="Executable records"] option')]
+            .map((option) => option.textContent),
+    }))()`);
+    assert(thinMachInspection.fields.some((field) => /cpu|command|flags/i.test(field)));
+    assert(thinMachInspection.records.some((record) => /segment|rebase/i.test(record)));
+    await key("Escape");
     await mode("Decode");
     await runNamed("navigate.goto", '{"offset":256}');
     await runNamed("analysis.find-references");
@@ -3185,6 +3269,22 @@ try {
     await poll("the universal Mach-O fixture", async () =>
         (await text("#filename")) === "member-selection.macho");
     await mode("Hex");
+    await clickLabel("F8 Header");
+    await poll("the parsed universal Mach-O inspection", async () =>
+        (await evaluate('document.querySelector(\'select[aria-label="Universal binary member"]\').options.length')) === 2);
+    await evaluate(`(() => {
+        const slices = document.querySelector('select[aria-label="Universal binary member"]');
+        slices.value = "1";
+        slices.dispatchEvent(new Event("change"));
+    })()`);
+    await poll("the selected AArch64 universal member", async () =>
+        /Mach-O.*AArch64/i.test(await text(".analysis-summary")) &&
+        (await evaluate('document.querySelector(\'select[aria-label="Universal binary member"]\').value')) === "1");
+    assert.match(
+        await evaluate('document.querySelector(\'select[aria-label="Universal binary member"] option:checked\').textContent'),
+        /0000000000000800\+500/,
+    );
+    await key("Escape");
     await runNamed("analysis.select-slice", '{"index":1}');
     await waitPosition("0000000000000800");
     const memberAddress = '{"address":"0x100000100"}';
@@ -3202,6 +3302,46 @@ try {
     await runNamed("edit.discard");
     assert.deepEqual(await readFile(fatSelectionFixture), fatSelectionBytes);
     console.log("PASS: Chromium followed the available Mach-O member and recovered the preferred member on Undo.");
+
+    await evaluate(`(() => {
+        const header = new Uint8Array(40);
+        const view = new DataView(header.buffer);
+        view.setUint32(0, 0xcafebabf, false);
+        view.setUint32(4, 1, false);
+        view.setUint32(8, 0x0100000c, false);
+        view.setUint32(12, 2, false);
+        view.setBigUint64(16, 0x100000000n, false);
+        view.setBigUint64(24, 0x500n, false);
+        view.setUint32(32, 12, false);
+        const member = Uint8Array.from(atob(${JSON.stringify(authRebaseBytes.toString("base64"))}),
+            (character) => character.charCodeAt(0));
+        const block = new Blob([new Uint8Array(8 * 1024 * 1024)]);
+        const farUniversal = new File([
+            header,
+            block.slice(0, 8 * 1024 * 1024 - header.length),
+            ...Array(511).fill(block),
+            member,
+        ], "far-member.macho");
+        const input = document.querySelector("#file");
+        const transfer = new DataTransfer();
+        transfer.items.add(farUniversal);
+        input.files = transfer.files;
+        input.dispatchEvent(new Event("change"));
+    })()`);
+    await poll("the universal Mach-O member above 4 GiB", async () =>
+        (await text("#filename")) === "far-member.macho" && (await text("#position")).length > 0);
+    await mode("Hex");
+    await clickLabel("F8 Header");
+    await poll("the parsed universal member above 4 GiB", async () =>
+        /Mach-O.*AArch64/i.test(await text(".analysis-summary")));
+    assert.match(
+        await evaluate('document.querySelector(\'select[aria-label="Universal binary member"] option:checked\').textContent'),
+        /0000000100000000\+500/,
+    );
+    await key("Escape");
+    await runNamed("navigate.virtual", '{"address":"0x100000100"}');
+    await waitPosition("0000000100000100");
+    console.log("PASS: Chromium retained and navigated a universal Mach-O member whose file offset exceeds 4 GiB.");
 
     const neFarFixture = join(directory, "ne-far-fixup.exe");
     const neFarBytes = Buffer.alloc(0x400);
@@ -4200,6 +4340,19 @@ try {
     await selectFile("#file", mixedArmFixture);
     await poll("the mixed ARM ELF fixture", async () =>
         (await text("#filename")) === "arm-elf-reference-scopes.elf");
+    await mode("Hex");
+    await clickLabel("F8 Header");
+    await poll("the parsed ELF inspection", async () =>
+        /ELF32.*ARM/i.test(await text(".analysis-summary")));
+    const elfInspection = await evaluate(`(() => ({
+        fields: [...document.querySelectorAll('select[aria-label="Executable header fields"] option')]
+            .map((option) => option.textContent),
+        records: [...document.querySelectorAll('select[aria-label="Executable records"] option')]
+            .map((option) => option.textContent),
+    }))()`);
+    assert(elfInspection.fields.some((field) => /entry|program|section/i.test(field)));
+    assert(elfInspection.records.some((record) => /section|symbol/i.test(record)));
+    await key("Escape");
     await mode("Decode");
     await runNamed("navigate.goto", '{"offset":268}');
     await runNamed("analysis.reference-list", '{"scope":"region"}');
@@ -4578,6 +4731,79 @@ try {
     await runNamed("navigate.goto", '{"offset":"0x100000000"}');
     await waitPosition("0000000100000000");
     await poll("byte above the 32-bit boundary", async () => (await text("#viewport")).includes("A5 C3"));
+    await evaluate(`(() => {
+        const input = document.querySelector("#file");
+        const transfer = new DataTransfer();
+        transfer.items.add(new File([Uint8Array.of(0x7f)], "tiny-session.bin"));
+        input.files = transfer.files;
+        input.dispatchEvent(new Event("change"));
+    })()`);
+    await poll("the temporary tiny session", async () =>
+        (await text("#filename")) === "tiny-session.bin" && (await text("#position")).length > 0);
+    await key("F11", true);
+    await poll("the restored large-file session above 4 GiB", async () =>
+        (await text("#filename")) === "large.bin" &&
+        (await text("#position")).includes("0000000100000000"));
+
+    await key("F1");
+    await clickFormButton("Bookmarks");
+    await poll("the large-file Bookmarks panel", async () =>
+        (await text("#dialog-title")) === "Bookmarks");
+    await clickFormButton("Store in next slot");
+    await poll("Help restored after storing a bookmark", async () =>
+        (await text("#dialog-title")) === "Help");
+    await key("Escape");
+    await goto("0");
+    await key("F1");
+    await clickFormButton("Bookmarks");
+    await evaluate(`(() => {
+        const slots = document.querySelector('select[aria-label="Bookmarks in the current view"]');
+        slots.selectedIndex = [...slots.options].findIndex((option) => !option.textContent.includes("empty"));
+    })()`);
+    await clickFormButton("Go");
+    await poll("the bookmark restored the large-file cursor", async () =>
+        (await text("#position")).includes("0000000100000000") &&
+        (await text("#dialog-title")) === "Help")
+        .catch(async (error) => {
+            throw new Error(`${error.message}: ${JSON.stringify(await evaluate(`({
+                position: document.querySelector("#position").textContent,
+                status: document.querySelector("#status").textContent,
+                title: document.querySelector("#dialog-title").textContent,
+                slots: [...document.querySelectorAll('select[aria-label="Bookmarks in the current view"] option')]
+                    .map((option) => ({ text: option.textContent, selected: option.selected })),
+            })`))}`);
+        });
+    await key("Escape");
+
+    await goto("0");
+    await clickLabel("F7 Search");
+    // A one-byte miss forces every byte of the logical 4 GiB file to be
+    // inspected, keeping the scan active long enough to exercise session
+    // isolation even on a fast browser runner.
+    await submit("FF");
+    await waitStatus("Searching");
+    await key("F12", true);
+    await poll("the tiny session during the old worker scan", async () =>
+        (await text("#filename")) === "tiny-session.bin");
+    const tinyPosition = await text("#position");
+    await delay(50);
+    assert.equal(await text("#filename"), "tiny-session.bin");
+    assert.equal(await text("#position"), tinyPosition);
+    assert(await evaluate('document.querySelector("#popup").hidden'));
+    await key("F11", true);
+    await poll("the isolated large-file search session", async () =>
+        (await text("#filename")) === "large.bin" && (await text("#status")).startsWith("Searching"))
+        .catch(async (error) => {
+            throw new Error(`${error.message}: ${JSON.stringify(await evaluate(`({
+                filename: document.querySelector("#filename").textContent,
+                position: document.querySelector("#position").textContent,
+                status: document.querySelector("#status").textContent,
+            })`))}`);
+        });
+    await key("Escape");
+    await waitStatus("Search canceled");
+    await waitPosition("0000000000000000");
+    await goto("0000000100000000");
     await evaluate(`
         (() => {
             const create = URL.createObjectURL;

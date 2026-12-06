@@ -1085,14 +1085,18 @@ function showAnalysis(request = true) {
     endianLabel.append("Instruction order", endian);
     const goRecord = button("Go to record", async () => {
         if (records.selectedIndex >= 0) {
-            const next = await send("inspect_navigate", { index: Number(records.value), target: false });
+            const next = await send("inspect_navigate", {
+                index: Number(records.value), target: false, token: analysisPanel.data.token,
+            });
             if (next?.request_failed) problem.textContent = next.status;
             else hideAnalysis();
         }
     });
     const goTarget = button("Go to target", async () => {
         if (records.selectedIndex >= 0) {
-            const next = await send("inspect_navigate", { index: Number(records.value), target: true });
+            const next = await send("inspect_navigate", {
+                index: Number(records.value), target: true, token: analysisPanel.data.token,
+            });
             if (next?.request_failed) problem.textContent = next.status;
             else hideAnalysis();
         }

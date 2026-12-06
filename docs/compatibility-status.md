@@ -38,6 +38,13 @@ instruction-search criteria. UI, ASM, SEARCH, and ISA rows below retain their
 broader partial status where they name additional dialogs, the complete HIEW
 grammar, wider instruction extensions, or cross-platform release qualification.
 
+The [#223–#231 browser acceptance trace](evidence/browser-core-parity-acceptance.md)
+closes its finite Text/search/Calculator, executable-inspection, multi-file,
+contextual-prompt, and Hex-nibble workflow criteria. The broader UI, SEARCH,
+format, platform, browser-version, and release rows below remain partial where
+they require other dialogs, native XLT integration, structural edits, additional
+formats, or the complete target matrix.
+
 ## UI
 
 | Requirement | Status | Evidence and remaining difference |
@@ -351,7 +358,7 @@ the shipped editor, command discovery, and full extension points.
 | TEST-011 | Partial | [P], [T], [Cursor replay], [Dialog observation]: F-keys, Ctrl, paste, resize, cleanup, and native cursor focus subset. [Modifier coverage](adr/0002-terminal-input.md#modifier-input-and-fallback) includes a legacy PTY and a Windows console replay. Unix PTY exercises external job control, termination, and resizing during file replacement. Windows x64 ConPTY covers Search resizing and Ctrl+C/Ctrl+Break while Search is open. The [detached ConPTY host] also runs the native prompt and screen-copy scenarios and the render, input, and replacement fault regression from redirected Windows streams. The Windows application and minimum-runtime matrix remains pending. |
 | TEST-012 | Implemented | [A], [T], [ACLI]: malformed formats, unknown machines and unavailable decoding retain raw inspection/editing; explicit profile override can decode raw bytes. |
 | TEST-013 | Partial | [N], [T], [Storage]: Child-process termination verifies recovery and corruption rejection around replacement, and injected I/O failures exercise exact retries across commit boundaries. Generated ACL fixtures cover Linux POSIX entries, ordered macOS ACEs, inherited staging permissions, and late ACL conflicts. The FreeBSD guest includes UFS fixtures for user xattrs, both ACL brands, and ownership refusal. NTFS fixtures cover named streams, DACL and inheritance, integrity-label refusal, sharing violations, and late conflicts. Power-loss qualification remains open. |
-| TEST-014 | Partial | [Web test]: Chromium launches the packaged site with dependency notices and tests local import, Text/Hex/Decode, branch return, search, editing, and exact download, including reads beyond 4 GiB. The numeric replay covers all five forms, pending digit restoration, explicit byte order, signed limits, one-step Undo/Redo, EOF refusal, and the exact patched download. The [RISC-V qualifier] and [FreeBSD qualifier] run the inspected executables from their tarballs, verify exact edits and cleanup, and verify the archives including locked notices. The remaining artifacts still need release qualification. |
+| TEST-014 | Partial | [Web test], [browser acceptance](evidence/browser-core-parity-acceptance.md): Chromium launches the packaged site with dependency notices and tests bounded Text profiles, encoded and masked search, Calculator, PE/ELF/thin and universal Mach-O inspection, isolated multi-file workers, nested prompts, immediate Hex nibble edits without viewport remounting, exact downloads and reopen, and file/member/session positions beyond 4 GiB. The numeric replay covers all five forms, pending digit restoration, explicit byte order, signed limits, one-step Undo/Redo, EOF refusal, and the exact patched download. The [RISC-V qualifier] and [FreeBSD qualifier] run the inspected executables from their tarballs, verify exact edits and cleanup, and verify the archives including locked notices. Named minimum browser versions and the remaining artifacts still need release qualification. |
 
 [RISC-V qualifier]: build-and-release.md#linux-risc-v-release-candidate
 [FreeBSD qualifier]: build-and-release.md#freebsd-release-candidates

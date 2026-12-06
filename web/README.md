@@ -7,13 +7,36 @@ worker, styles, and WebAssembly module. Opening a file uses the browser's file
 picker. The editor reads its bytes into bounded pages on the same machine.
 
 Use F9 or the **Files** button to open a binary. F4 selects Text, Hex, or Decode.
+The browser retains at most 16 local-file sessions, each with its own worker,
+cursor, mode, viewport, search state, and pending edit transaction. Use Ctrl+H
+for the session list and Ctrl+F11/Ctrl+F12 for the previous or next file.
+Switching, reloading, or closing a dirty session requires an explicit keep,
+discard, or download-first choice. Download-first continues only after the
+download link is activated. Reload reopens the same selected `File` object;
+page refresh clears all browser sessions, so select the files again.
+
+Text mode offers Auto, CP437, CP866, UTF-8, UTF-16LE, and UTF-16BE profiles,
+configurable CR/LF handling, tab expansion, wrapping, and horizontal movement
+when unwrapped. Auto recognizes UTF byte-order marks and otherwise selects a
+bounded UTF-8 or CP437 interpretation. Malformed input remains visible with its
+exact source-byte span. User XLT tables and host code-page discovery remain
+native-only; the browser profiles above are fixed and explicit.
+
 F5 jumps to a file offset or an address supported by the portable core. F7
 starts a text, hex, or slash-separated instruction search. Instruction search
 uses the active x86 or AArch64 Decode profile and can advance by decoded command
 or by every byte. Use Shift+F7, Ctrl+R, or **Repeat previous search** in the
 Search dialog to resume a completed query. Esc cancels an active search and
-preserves the previous query and position. In Hex or Decode use F3 to enter editing.
-Hex accepts two digits per byte or ASCII after Tab. In Decode, Enter or F2
+preserves the previous query and position. Text queries use the selected Text
+encoding; Hex queries accept spaced bytes and nibble wildcards. File and marked
+block scopes, forward/backward direction, exact hit highlighting, and searches
+that cross worker pages use the same core matcher.
+
+In Hex or Decode use F3 to enter editing. Hex edits either the high or low
+nibble immediately; Arrow Left/Right selects a nibble and Tab switches to the
+ASCII column. Backspace restores an incomplete current byte or the previous
+completed byte. The viewport rows remain mounted while changed cells update.
+In Decode, Enter, F2, or Tab
 opens the assembler. Review the selected encoding and its before-and-after
 bytes, then choose **Apply** to stage one undoable overwrite. To apply a
 longer encoding, increase **Span (bytes)** explicitly. A shorter encoding
@@ -40,6 +63,26 @@ document. Apply stages one undoable overwrite. Escape restores the prior input
 position and any incomplete Hex digit. Ctrl+S from the editor prepares the
 patched download.
 
+Alt+= or Ctrl+K opens the Calculator. It supports wrapping or checked signed
+64-bit arithmetic, typed byte/word/dword/qword reads at the cursor, and explicit
+little- or big-endian reads. Calculator, Goto, Search, assembler, Help, and the
+Commands catalog preserve the covered field, selection, options, and focus when
+one panel is opened over another; Escape closes one layer.
+
+F8 **Header** opens bounded executable inspection for PE, ELF, thin Mach-O, and
+universal Mach-O. It lists header fields and paged structure records separately,
+can follow either a record or its checked file-backed target, and returns to the
+same row. The profile controls select x86 width, ARM/Thumb revision, AArch64,
+instruction byte order, or a universal member without coupling host and target
+architectures. A generation/profile/member token rejects navigation from a
+stale inspection after an edit or analysis change.
+
+The Header panel also opens the offset table and display-base controls. The
+offset table reads byte, word, dword, and qword values in both byte orders and
+can follow absolute, relative, or decoded destinations. Help → **Bookmarks**
+stores eight view-local screen positions. These controls retain full 64-bit file
+offsets, including positions and universal members above 4 GiB.
+
 At a reference target in Hex or Decode, choose `analysis.reference-list` to
 view matching source offsets, bytes, and reference kinds. Use the page buttons
 to browse and **Go to source** to follow a selected row. Backspace restores the
@@ -50,11 +93,11 @@ An integration with the dedicated worker can use its `ready` message's
 `{ kind: "command", command: { action: "named", id, arguments } }` after
 opening a file. Browser dialogs and downloads use their dedicated controls.
 
-The browser baseline is Chromium. The terminal geometry, key alternatives,
-text encodings, and remaining dialogs are still under parity work. The browser
-uses the core's bounded fixed-length overwrite transaction. Structural edits
-and large spooled edits remain open. Arbitrary filesystem paths, devices, and
-native HEM DLLs require native integrations.
+The browser baseline is Chromium. Browser-version qualification and remaining
+dialogs are tracked separately from this editor workflow. The browser uses the
+core's bounded fixed-length overwrite transaction. Structural edits and large
+spooled edits remain open. Arbitrary filesystem paths, devices, user XLT tables,
+and native HEM DLLs require native integrations.
 
 The Hem button opens the portable extension catalog. Mark a block in Hex or
 Decode by pressing `*` at both endpoints. The bundled entries can jump to its
