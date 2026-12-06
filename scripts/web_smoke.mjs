@@ -353,6 +353,7 @@ const assets = new Map([
     ["/terminal.mjs", ["terminal.mjs", "text/javascript"]],
     ["/shell.mjs", ["shell.mjs", "text/javascript"]],
     ["/actions.mjs", ["actions.mjs", "text/javascript"]],
+    ["/context-menu.mjs", ["context-menu.mjs", "text/javascript"]],
     ["/worker.mjs", ["worker.mjs", "text/javascript"]],
     ["/hiewbie_web.wasm", ["hiewbie_web.wasm", "application/wasm"]],
     ["/build-info.json", ["build-info.json", "application/json"]],
@@ -457,6 +458,32 @@ try {
     const text = (selector) => evaluate(`document.querySelector(${JSON.stringify(selector)}).textContent`);
     const waitStatus = (pattern) => poll(pattern, async () => (await text("#status")).includes(pattern));
     const waitPosition = (hex) => poll(`offset ${hex}`, async () => (await text("#position")).includes(hex));
+    const renderedViewport = (frameName) => evaluate(`(() => {
+        const reply = globalThis[${JSON.stringify(frameName)}];
+        if (!reply) return null;
+        const viewport = document.querySelector("#viewport");
+        const style = getComputedStyle(viewport);
+        const meter = document.createElement("canvas").getContext("2d");
+        meter.font = style.fontSize + " " + style.fontFamily;
+        return { id: reply.frameId, width: viewport.clientWidth, height: viewport.clientHeight,
+            columns: reply.frame.columns, rows: reply.frame.lines.length, domRows: viewport.children.length,
+            expectedColumns: Math.min(240, Math.max(28, Math.floor(viewport.clientWidth / meter.measureText("0").width))),
+            expectedRows: Math.min(80, Math.max(1, Math.floor(viewport.clientHeight / parseFloat(style.lineHeight)))) };
+    })()`);
+    const waitRenderedViewport = async (frameName, previous, label) => {
+        // Layout, ResizeObserver, the worker reply and DOM rendering are
+        // separate steps. Waiting only for innerWidth can capture the old row.
+        await evaluate('document.fonts.ready.then(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))))');
+        return poll(label, async () => {
+            const state = await renderedViewport(frameName);
+            if (!state) return false;
+            const resized = previous && (state.width !== previous.width || state.height !== previous.height);
+            return state.columns === state.expectedColumns && state.rows === state.expectedRows
+                && state.domRows === state.expectedRows && (!resized || state.id > previous.id) ? state : false;
+        }).catch(async (error) => {
+            throw new Error(`${error.message}: ${JSON.stringify(await renderedViewport(frameName))}`);
+        });
+    };
     const key = (key, ctrlKey = false, altKey = false, shiftKey = false) => evaluate(`(() => {
         const state = ${JSON.stringify({ ctrlKey, altKey, shiftKey, bubbles: true, cancelable: true })};
         const accepted = document.activeElement.dispatchEvent(new KeyboardEvent("keydown", {
@@ -493,7 +520,8 @@ try {
         const windowsVirtualKeyCode = /^Key[A-Z]$/.test(code) ? code.charCodeAt(3)
             : /^Digit[0-9]$/.test(code) ? code.charCodeAt(5)
                 : /^F(?:[1-9]|1[0-2])$/.test(code) ? 111 + Number(code.slice(1))
-                    : ({ Backspace: 8, Enter: 13, Space: 32, Escape: 27, Equal: 187,
+                    : ({ Backspace: 8, Tab: 9, Enter: 13, Space: 32, Escape: 27, Equal: 187,
+                        PageUp: 33, PageDown: 34, Home: 36, End: 35, ContextMenu: 93,
                         ArrowUp: 38, ArrowDown: 40, ArrowRight: 39 })[code];
         assert(windowsVirtualKeyCode, `Known virtual key for ${code}`);
         await evaluate("globalThis.keyboardEventsForTest = []");
@@ -726,6 +754,21 @@ try {
         assert.equal(await evaluate(`document.querySelector(${JSON.stringify(actionButton(id))}).disabled`), false);
         await click(actionButton(id));
     };
+    const menuAction = (id) => `#application-dropdown-menu [role="menuitem"][data-context-action="${id}"]`;
+    const menuVisible = (id) => evaluate(`(() => {
+        const menu = document.getElementById(${JSON.stringify(id)});
+        return Boolean(menu && !menu.hidden && menu.getClientRects().length);
+    })()`);
+    const openApplicationMenu = async (group) => {
+        await click(`#application-menu [data-menu-group="${group}"]`);
+        await poll(`the ${group} application menu`, () => menuVisible("application-dropdown-menu"));
+    };
+    const runMenuAction = async (group, id) => {
+        await openApplicationMenu(group);
+        assert.equal(await evaluate(`document.querySelector(${JSON.stringify(menuAction(id))}).getAttribute("aria-disabled")`), "false");
+        await click(menuAction(id));
+    };
+    const discardEdits = () => runMenuAction("Edit", "edit.discard");
     const assertInactiveSearch = async (query, id, enabled, group = "All") => {
         const before = [await text("#position"), await text("#viewport .row")];
         await openActions();
@@ -753,10 +796,10 @@ try {
             };
             const accepted = [];
             try {
-                for (const key of ["w", "n", "t", "h", "r", "u", "F5"]) {
+                for (const key of ["w", "n", "t", "h", "r", "u"]) {
                     accepted.push(terminal.dispatchEvent(new KeyboardEvent("keydown", {
-                        key, code: key === "F5" ? key : "Key" + key.toUpperCase(),
-                        ctrlKey: key !== "F5", bubbles: true, cancelable: true,
+                        key, code: "Key" + key.toUpperCase(),
+                        ctrlKey: true, bubbles: true, cancelable: true,
                     })));
                     terminal.dispatchEvent(new KeyboardEvent("keyup", { key, bubbles: true }));
                 }
@@ -770,11 +813,19 @@ try {
         assert.equal(result.closed, true);
     };
 
-    await poll("Browser mode and its visible Commands entry", () => evaluate(`
+    await poll("the default hidden function bar and visible Commands entry", () => evaluate(`
         document.body.dataset.workspaceMode === "browser" &&
         !document.querySelector("#shell-commands").disabled
     `));
     assert.equal(await evaluate('getComputedStyle(document.querySelector("#keys")).display'), "none");
+    assert.deepEqual(await evaluate('[...document.querySelectorAll("#application-menu [data-menu-group]")].map((item) => item.textContent.trim())'),
+        ["File", "Edit", "View", "Navigate", "Analyze", "Tools"]);
+    assert.equal(await text("#shell-workspace-mode span"), "Function keys");
+    await openApplicationMenu("File");
+    assert.equal(await evaluate(`document.querySelector(${JSON.stringify(menuAction("file.browse"))}).getAttribute("aria-disabled")`), "false");
+    assert.equal(await evaluate(`document.querySelector(${JSON.stringify(menuAction("file.save-copy"))}).getAttribute("aria-disabled")`), "true");
+    await cdpKey("Escape", "Escape");
+    assert.equal(await menuVisible("application-dropdown-menu"), false);
     await click("#shell-commands");
     await waitActions();
     await searchActions("undo");
@@ -796,12 +847,75 @@ try {
     const keyboardFixture = join(directory, "keyboard.bin");
     const keyboardOriginal = Buffer.from("ABCDEF");
     await writeFile(keyboardFixture, keyboardOriginal);
+    await evaluate(`(() => {
+        const post = Worker.prototype.postMessage;
+        Worker.prototype.postMessage = function(message, ...options) {
+            if (message?.kind === "open" && message.file?.name === "keyboard.bin") {
+                this.addEventListener("message", ({ data }) => {
+                    if (data.kind === "frame") globalThis.keyboardFrameForTest = data;
+                });
+                Worker.prototype.postMessage = post;
+            }
+            return Reflect.apply(post, this, [message, ...options]);
+        };
+    })()`);
     await selectFile("#file", keyboardFixture);
+    await waitRenderedViewport("keyboardFrameForTest", null, "the initial rendered keyboard fixture");
+    const initialDesktopWidth = await evaluate("innerWidth");
+    for (const width of [1024, 1440]) {
+        const previous = await renderedViewport("keyboardFrameForTest");
+        await cdp("Emulation.setDeviceMetricsOverride", { width, height: 900, deviceScaleFactor: 1, mobile: false });
+        await waitRenderedViewport("keyboardFrameForTest", previous, `the rendered ${width}-pixel desktop`);
+        for (const visible of [true, false]) {
+            const beforeBar = await renderedViewport("keyboardFrameForTest");
+            await click("#shell-workspace-mode");
+            await poll(`the ${visible ? "shown" : "hidden"} function bar at desktop width ${width}`, () => evaluate(`
+                document.querySelector("#shell-workspace-mode").getAttribute("aria-pressed") === ${JSON.stringify(String(visible))} &&
+                (getComputedStyle(document.querySelector("#keys")).display !== "none") === ${visible}
+            `));
+            await waitRenderedViewport("keyboardFrameForTest", beforeBar, "the rendered function-bar layout");
+            const layout = await evaluate(`(() => {
+                const bar = document.querySelector("#keys");
+                return {
+                    labels: [...bar.querySelectorAll("button")].map((item) => item.getAttribute("aria-label").split(" ")[0]),
+                    contained: [...bar.querySelectorAll("button")].every((item) => {
+                        const rect = item.getBoundingClientRect();
+                        return rect.width > 0 && rect.left >= 0 && rect.right <= innerWidth && rect.bottom <= innerHeight;
+                    }),
+                    fits: bar.scrollWidth <= bar.clientWidth + 1,
+                    pageFits: document.documentElement.scrollWidth <= innerWidth && document.body.scrollWidth <= innerWidth,
+                    menus: document.querySelector("#application-menu").getClientRects().length > 0,
+                    toolbar: document.querySelector(".editor-toolbar").getClientRects().length > 0,
+                    extensions: !bar.querySelectorAll("button")[10]?.disabled,
+                };
+            })()`);
+            assert.deepEqual(layout.labels, Array.from({ length: 12 }, (_, index) => `F${index + 1}`));
+            assert(layout.pageFits && layout.menus && layout.toolbar, JSON.stringify(layout));
+            if (visible) assert(layout.contained && layout.fits && layout.extensions, JSON.stringify(layout));
+            if (width === 1024) {
+                await evaluate('document.querySelector("#terminal").focus()');
+                assert.equal((await cdpKey("F5", "F5")).defaultPrevented, true);
+                await poll("F5 opens Goto independently of the function bar", async () => (await text("#dialog-title")) === "Goto");
+                await cdpKey("Escape", "Escape");
+                assert.equal((await cdpKey("k", "KeyK", 2)).defaultPrevented, true);
+                await poll("Ctrl+K opens Calculator independently of the function bar", async () => (await text("#dialog-title")) === "Calculator");
+                await cdpKey("Escape", "Escape");
+                await runMenuAction("Navigate", "navigate.open-goto");
+                await poll("Navigate menu uses the same Goto", async () => (await text("#dialog-title")) === "Goto");
+                await cdpKey("Escape", "Escape");
+            }
+        }
+    }
+    const beforeDesktopRestore = await renderedViewport("keyboardFrameForTest");
+    await cdp("Emulation.clearDeviceMetricsOverride");
+    await poll("the restored desktop viewport after function-bar layout checks", () => evaluate(`innerWidth === ${initialDesktopWidth}`));
+    await waitRenderedViewport("keyboardFrameForTest", beforeDesktopRestore, "the exact restored desktop WASM frame");
+    console.log("PASS: Chromium kept all six application menus and the toolbar visible, fit F1–F12 at desktop widths 1024/1440, and routed F5/Ctrl+K identically with the bar hidden or shown.");
     const keyboardOriginalRow = await text("#viewport .row");
     await assertBrowserReserved();
     await assertInactiveSearch("Undo", "edit.undo", false);
     await evaluate('document.querySelector("#shell-palette").focus()');
-    await openActions(2);
+    await openActions();
     await searchActions("Begin editing");
     assert.equal(await evaluate(`document.querySelector(${JSON.stringify(actionButton("edit.begin"))}).disabled`), false);
     await cdpKey("Enter", "Enter", 0, "\r");
@@ -840,9 +954,13 @@ try {
     })`);
     assert.match(beforeInterfaceSwitch.position, /EDITMODE \*/);
     for (const preference of ["terminal", "browser"]) {
+        const beforeBar = await renderedViewport("keyboardFrameForTest");
         await click("#shell-workspace-mode");
-        await poll(`the ${preference} interface preference`, () => evaluate(
+        await poll(`the ${preference === "terminal" ? "shown" : "hidden"} function bar preference`, () => evaluate(
             `document.body.dataset.workspaceMode === ${JSON.stringify(preference)}`));
+        await waitRenderedViewport("keyboardFrameForTest", beforeBar, "the acknowledged dirty function-bar layout");
+        assert.equal(await evaluate('document.querySelector("#application-menu").getClientRects().length > 0'), true);
+        assert.equal(await evaluate('document.querySelector(".editor-toolbar").getClientRects().length > 0'), true);
         assert.deepEqual(await evaluate(`({
             position: document.querySelector("#position").textContent,
             row: document.querySelector("#viewport .row").textContent,
@@ -890,9 +1008,10 @@ try {
         !(await text("#position")).includes("EDITMODE") && (await text("#viewport .row")) === keyboardOriginalRow);
     console.log("PASS: Chromium activated browser action buttons with Enter/Space, left text-field Command shortcuts uncanceled, and downloaded exact Command-saved bytes.");
 
-    // The existing suite exercises the explicit terminal-compatibility mode.
+    // The existing scenarios use the visible function bar; its preference
+    // changes only visibility, never bindings or the transaction's semantics.
     await click("#shell-workspace-mode");
-    await poll("Terminal compatibility enabled for legacy scenarios", () => evaluate(
+    await poll("function keys shown for legacy scenarios", () => evaluate(
         'document.body.dataset.workspaceMode === "terminal" && getComputedStyle(document.querySelector("#keys")).display !== "none"'));
     await evaluate('document.querySelector("#terminal").focus()');
     const terminalPosition = await text("#position");
@@ -987,7 +1106,7 @@ try {
     const sampleExpected = Buffer.from(sampleOriginal);
     sampleExpected[0] = 0x7e;
     assert.deepEqual(await downloadBytes("hello-x86_64.elf.patched", 512), sampleExpected);
-    await key("Escape");
+    await discardEdits();
     await poll("the unmodified sample after discard", async () =>
         !(await text("#position")).includes("EDITMODE") &&
         (await text("#viewport .row")).includes("7F 45 4C 46"));
@@ -1026,13 +1145,33 @@ try {
     await writeFile(duplicateOne, duplicateOneBytes);
     await writeFile(duplicateTwo, duplicateTwoBytes);
     await writeFile(unicodeSession, Buffer.from([0x33, 0x34, 0x35, 0x36]));
+    await evaluate(`(() => {
+        const post = Worker.prototype.postMessage;
+        globalThis.menuWorkersForTest = [];
+        Worker.prototype.postMessage = function(message, ...options) {
+            if (message?.kind === "open" && ["same.bin", "данные.bin"].includes(message.file?.name)
+                && !menuWorkersForTest.some((record) => record.worker === this)) {
+                const record = { worker: this, name: message.file.name, frame: null };
+                menuWorkersForTest.push(record);
+                // Distinguish the two same-name inputs independently of the
+                // order in which their real workers finish startup.
+                message.file.slice(0, 1).arrayBuffer().then((bytes) => { record.tag = new Uint8Array(bytes)[0]; });
+                this.addEventListener("message", ({ data }) => {
+                    if (data.kind === "frame") record.frame = data;
+                    if (data.kind === "frame" && data.requestId === 900001) record.menuResizeAck = data;
+                });
+                if (menuWorkersForTest.length === 3) Worker.prototype.postMessage = post;
+            }
+            return Reflect.apply(post, this, [message, ...options]);
+        };
+    })()`);
     await setFileInput("#file", [duplicateOne, duplicateTwo, unicodeSession]);
     const firstDuplicate = await poll("the first duplicate-name session", async () => {
         const name = await text("#filename");
         const active = await text("#position");
         return name.startsWith("same.bin [") && active ? name : false;
     });
-    await key("h", true);
+    await runMenuAction("File", "file.history");
     await poll("the three-file session list", async () => (await text("#dialog-title")) === "File sessions");
     const sessionLabels = await poll("all three file sessions", () => evaluate(`(() => {
         const labels = [...document.querySelectorAll("#dialog-form button")]
@@ -1042,6 +1181,35 @@ try {
     })()`));
     assert.equal(sessionLabels.filter((label) => label.includes("same.bin [")).length, 2);
     assert(sessionLabels.some((label) => label.includes("данные.bin")));
+    await key("Escape");
+
+    // Keep the immediate File-menu scenario above. Once all sessions have
+    // published a frame, reproduce a later inactive-worker update exactly.
+    await poll("all three observed file workers", () => evaluate('menuWorkersForTest.length === 3 && menuWorkersForTest.every((record) => record.frame && record.tag !== undefined)'));
+    const activeMenuState = () => evaluate(`(() => {
+        const reply = menuWorkersForTest.find((record) => record.tag === 0x91).frame;
+        return { frameId: reply.frameId, cursor: reply.frame.cursor, mode: reply.frame.mode,
+            generation: reply.frame.generation, dirty: reply.frame.dirty,
+            filename: document.querySelector("#filename").textContent,
+            position: document.querySelector("#position").textContent,
+            row: document.querySelector("#viewport .row").innerHTML };
+    })()`);
+    const beforeInactiveFrame = await activeMenuState();
+    await openApplicationMenu("File");
+    await evaluate(`(() => {
+        const inactive = menuWorkersForTest.find((record) => record.name === "данные.bin");
+        inactive.worker.postMessage({ kind: "command", requestId: 900001,
+            command: { action: "resize", columns: inactive.frame.frame.columns, rows: inactive.frame.frame.lines.length } });
+    })()`);
+    await poll("the real inactive-worker resize acknowledgement", () => evaluate('menuWorkersForTest.find((record) => record.name === "данные.bin").menuResizeAck?.requestId === 900001'));
+    assert.equal(await menuVisible("application-dropdown-menu"), true);
+    assert.equal(await evaluate('document.querySelector("#application-menu [data-menu-group=File]").getAttribute("aria-expanded")'), "true");
+    assert.deepEqual(await activeMenuState(), beforeInactiveFrame);
+    assert.equal(await evaluate(`document.querySelector(${JSON.stringify(menuAction("file.history"))}).getAttribute("aria-disabled")`), "false");
+    await click(menuAction("file.history"));
+    await poll("Switch file still works after the inactive frame", async () => (await text("#dialog-title")) === "File sessions");
+    assert.equal(await text("#filename"), firstDuplicate);
+    assert.deepEqual(await readFile(duplicateOne), duplicateOneBytes);
     await key("Escape");
 
     await mode("Hex");
@@ -1119,20 +1287,20 @@ try {
     await poll("the dirty downloaded session", async () =>
         (await text("#filename")) === firstDuplicate && (await text("#position")).includes("EDITMODE *"));
 
-    await key("h", true);
+    await runMenuAction("File", "file.history");
     await clickFormButton("Reload current File");
     await poll("dirty reload protection", async () => (await text("#dialog-title")).includes("reload file"));
     await clickFormButton("Cancel");
     assert.equal(await text("#filename"), firstDuplicate);
     assert((await text("#position")).includes("EDITMODE *"));
-    await key("h", true);
+    await runMenuAction("File", "file.history");
     await clickFormButton("Reload current File");
     await poll("reopened dirty reload protection", async () => (await text("#dialog-title")).includes("reload file"));
     await clickFormButton("Discard edits");
     await poll("the reloaded original bytes", async () =>
         (await text("#filename")) === firstDuplicate && !(await text("#position")).includes("EDITMODE") &&
         !await evaluate('document.querySelector("#viewport .row .changed")'));
-    await key("h", true);
+    await runMenuAction("File", "file.history");
     await clickFormButton("Close current session");
     await poll("the first duplicate session closed", async () => (await text("#filename")) === "same.bin");
 
@@ -1142,23 +1310,23 @@ try {
     await key("C");
     await poll("the dirty second session", async () =>
         (await text("#position")).includes("EDITMODE *"));
-    await key("h", true);
+    await runMenuAction("File", "file.history");
     await clickFormButton("Close current session");
     await poll("dirty close protection", async () => (await text("#dialog-title")).includes("close file"));
     await clickFormButton("Cancel");
     assert.equal(await text("#filename"), "same.bin");
     assert((await text("#position")).includes("EDITMODE *"));
-    await key("h", true);
+    await runMenuAction("File", "file.history");
     await clickFormButton("Close current session");
     await poll("reopened dirty close protection", async () => (await text("#dialog-title")).includes("close file"));
     await clickFormButton("Keep current session");
     assert.equal(await text("#filename"), "same.bin");
     assert((await text("#position")).includes("EDITMODE *"));
-    await key("h", true);
+    await runMenuAction("File", "file.history");
     await clickFormButton("Close current session");
     await clickFormButton("Discard edits");
     await poll("the Unicode session after close", async () => (await text("#filename")) === "данные.bin");
-    await key("h", true);
+    await runMenuAction("File", "file.history");
     await clickFormButton("Close current session");
     await poll("all temporary sessions closed", async () =>
         (await text("#filename")) === "hiewbie" && !(await text("#position")));
@@ -1196,7 +1364,7 @@ try {
     await waitStatus(`Match at ${secondCp866Hit.toString(16).toUpperCase().padStart(16, "0")}`);
     await key("F7", false, true);
     await waitStatus("Search direction: Backward");
-    await key("r", true);
+    await runMenuAction("Navigate", "search.repeat");
     await waitStatus(`Match at ${firstCp866Hit.toString(16).toUpperCase().padStart(16, "0")}`);
     await clickLabel("F2 Unwrap");
     await goto(longLineOffset.toString(16));
@@ -1347,7 +1515,7 @@ try {
     assert.deepEqual(await downloadBytes("low-nibble.bin.patched", lowNibbleInput.length),
         Buffer.from([0x92, 0x40, 0x41]));
     assert.deepEqual(await readFile(lowNibbleFixture), lowNibbleInput);
-    await key("Escape");
+    await discardEdits();
     await poll("the independent low-nibble edit was discarded", async () =>
         !(await text("#position")).includes("EDITMODE"));
     console.log("PASS: Chromium committed and downloaded an independent low-nibble overwrite, and Calculator preserved nested state, pending bytes, checked errors, and data-only paste.");
@@ -1430,7 +1598,7 @@ try {
     viewportExpected[0] = 0xa5;
     assert.deepEqual(await downloadBytes("viewport.bin.patched", viewportExpected.length), viewportExpected);
     assert.deepEqual(await readFile(viewportFixture), viewportInput);
-    await key("Escape");
+    await discardEdits();
     await poll("the viewport edit was discarded", async () => !(await text("#position")).includes("EDITMODE"));
     await selectFile("#file", join(downloads, "viewport.bin.patched"));
     await mode("Hex");
@@ -1454,7 +1622,7 @@ try {
         type, ...where, button, buttons, clickCount: 1,
     });
     const press = async (where, button = "left") => {
-        await mouse("mousePressed", where, button, button === "left" ? 1 : 4);
+        await mouse("mousePressed", where, button, { left: 1, right: 2, middle: 4 }[button]);
         await mouse("mouseReleased", where, button);
     };
     const byteThree = await cellPoint(9);
@@ -1489,9 +1657,319 @@ try {
     await click("#download");
     assert.deepEqual(await downloadBytes("pointer.bin.patched", 4), Buffer.from([0x41, 0x4A, 0x43, 0x44]));
     assert.deepEqual(await readFile(pointerFixture), pointerOriginal);
-    await key("Escape");
+    await discardEdits();
     await poll("pointer edit discarded", async () => !(await text("#position")).includes("EDITMODE"));
     console.log("PASS: Chromium selected rendered Hex bytes, marked a reversed block, returned by middle-click, isolated Help, and edited only the pointed low digit.");
+
+    // Desktop context menus are additive to the shared actions. Observe real
+    // worker frames so opening/dismissing cannot silently move a block or byte.
+    const contextFixture = join(directory, "context-menu.bin");
+    const contextOriginal = Buffer.from(Array.from({ length: 4096 }, (_, index) => 0x41 + index % 26));
+    await writeFile(contextFixture, contextOriginal);
+    await evaluate(`(() => {
+        const post = Worker.prototype.postMessage;
+        Worker.prototype.postMessage = function(message, ...options) {
+            if (message?.kind === "open" && message.file?.name === "context-menu.bin") {
+                globalThis.contextWorkerForTest = this;
+                globalThis.contextRepliesForTest = [];
+                this.addEventListener("message", ({ data }) => {
+                    if (data.kind === "frame") globalThis.contextFrameForTest = data;
+                    if (data.requestId !== undefined) globalThis.contextRepliesForTest.push(data);
+                });
+                Worker.prototype.postMessage = post;
+            }
+            return Reflect.apply(post, this, [message, ...options]);
+        };
+    })()`);
+    await selectFile("#file", contextFixture);
+    await mode("Hex");
+    await waitRenderedViewport("contextFrameForTest", null, "the rendered context fixture");
+    const contextItem = (id) => `#editor-context-menu [role="menuitem"][data-context-action="${id}"]`;
+    const contextSnapshot = () => evaluate(`(() => {
+        const frame = globalThis.contextFrameForTest.frame;
+        return { cursor: frame.cursor, mode: frame.mode, editing: frame.editing, dirty: frame.dirty,
+            generation: frame.generation, block: [frame.block_marked, frame.block_offset, frame.block_length],
+            position: document.querySelector("#position").textContent,
+            row: document.querySelector("#viewport .row").innerHTML };
+    })()`);
+    const openContext = async (point) => {
+        await press(point, "right");
+        await poll("the desktop editor context menu", () => menuVisible("editor-context-menu"));
+    };
+    const invokeContext = async (id) => {
+        assert.equal(await evaluate(`document.querySelector(${JSON.stringify(contextItem(id))}).getAttribute("aria-disabled")`), "false");
+        await click(contextItem(id));
+    };
+    const contextGoto = async (offset) => {
+        const previous = await evaluate('contextFrameForTest.frameId');
+        await goto(offset);
+        await poll("the acknowledged context fixture navigation", () => evaluate(`contextFrameForTest.frameId > ${previous}`));
+    };
+    let beforeContextResize = await renderedViewport("contextFrameForTest");
+    await click("#shell-workspace-mode");
+    await poll("the hidden function bar for context scenarios", () => evaluate('document.body.dataset.workspaceMode === "browser"'));
+    await waitRenderedViewport("contextFrameForTest", beforeContextResize, "the rendered hidden function bar");
+    await runNamed("block.select-file-range", '{"offset":1,"length":2}');
+    await contextGoto("0");
+    const selectedContext = await contextSnapshot();
+    assert.equal(selectedContext.block[0], true);
+    await openContext(await cellPoint(7));
+    assert.deepEqual(await contextSnapshot(), selectedContext);
+    assert.equal(await evaluate(`document.querySelector(${JSON.stringify(contextItem("block.copy"))}).getAttribute("aria-disabled")`), "false");
+    assert.equal(await evaluate(`document.querySelector(${JSON.stringify(contextItem("edit.undo"))}).getAttribute("aria-disabled")`), "true");
+    await evaluate(`document.querySelector(${JSON.stringify(contextItem("edit.undo"))}).focus()`);
+    assert.equal(await evaluate('document.activeElement.dataset.contextAction'), "edit.undo");
+    await cdpKey("Enter", "Enter", 0, "\r");
+    assert.equal(await menuVisible("editor-context-menu"), true);
+    assert.deepEqual(await contextSnapshot(), selectedContext);
+    await invokeContext("block.copy");
+    await poll("context Copy block uses the existing selection", async () => (await text("#dialog-title")) === "Copy block");
+    assert.deepEqual(await contextSnapshot(), selectedContext);
+    await cdpKey("Escape", "Escape");
+    await runNamed("block.clear");
+    await contextGoto("0");
+    const unselectedContext = await contextSnapshot();
+    await openContext(await cellPoint(9));
+    assert.deepEqual(await contextSnapshot(), unselectedContext);
+    await invokeContext("navigate.context-target");
+    await waitPosition("0000000000000003");
+    assert.deepEqual(await readFile(contextFixture), contextOriginal);
+    console.log("PASS: Chromium right-clicked real bytes without moving the cursor or completed block, kept unavailable Undo focusable and inert, and moved only through explicit Go to this byte.");
+
+    // Marking is a viewing command. The completed block then remains part of
+    // the real edit transaction and must survive its menus and wide layouts.
+    assert.equal(await runNamed("block.select-file-range", '{"offset":1,"length":3}'), "completed");
+    await poll("the completed block before context editing", () => evaluate('contextFrameForTest.frame.block_marked && !contextFrameForTest.frame.editing'));
+    await openContext(await cellPoint(5, 0.25));
+    await invokeContext("edit.begin");
+    await poll("context Begin editing targets the chosen byte", async () =>
+        (await text("#position")).includes("EDITMODE") && (await text("#position")).includes("0000000000000001"));
+    await cdpKey("a", "KeyA", 0, "a");
+    await cdpKey("5", "Digit5", 0, "5");
+    await waitPosition("0000000000000002");
+    await poll("the context byte edit", async () => /41[ -]A5[ -]43/.test(await text("#viewport .row")));
+    const beforeMenuTyping = await contextSnapshot();
+    await evaluate('document.querySelector("#application-menu [data-menu-group=File]").focus()');
+    await cdpKey("e", "KeyE", 0, "e");
+    assert.equal(await evaluate('document.activeElement.dataset.menuGroup'), "Edit");
+    assert.equal(await menuVisible("application-dropdown-menu"), false);
+    assert.deepEqual(await contextSnapshot(), beforeMenuTyping);
+    await cdpKey("Enter", "Enter", 0, "\r");
+    await poll("the keyboard-opened Edit menu", () => menuVisible("application-dropdown-menu"));
+    assert.equal(await evaluate(`document.querySelector(${JSON.stringify(menuAction("block.select-all"))}).getAttribute("aria-disabled")`), "true");
+    await cdpKey("U", "KeyU", 8, "U");
+    assert.equal(await menuVisible("application-dropdown-menu"), true);
+    assert.equal(await evaluate('document.activeElement.dataset.contextAction'), "edit.undo");
+    assert.deepEqual(await contextSnapshot(), beforeMenuTyping);
+    await cdpKey("Enter", "Enter", 0, "\r");
+    await poll("main-menu Undo updates the pending byte", async () => /41[ -]A2[ -]43/.test(await text("#viewport .row")));
+    assert.equal(await evaluate('document.activeElement.id'), "terminal");
+    await runMenuAction("Edit", "edit.redo");
+    await poll("main-menu Redo restores the pending byte", async () => /41[ -]A5[ -]43/.test(await text("#viewport .row")));
+    for (const visible of [false, true]) {
+        if (visible) {
+            beforeContextResize = await renderedViewport("contextFrameForTest");
+            await click("#shell-workspace-mode");
+            await waitRenderedViewport("contextFrameForTest", beforeContextResize, "the rendered visible function bar");
+        }
+        await evaluate('document.querySelector("#terminal").focus()');
+        const pending = await contextSnapshot();
+        assert.match(pending.position, /EDITMODE \*/);
+        assert.equal((await cdpKey("ContextMenu", "ContextMenu")).defaultPrevented, true);
+        await poll("the keyboard context menu at the current cursor", () => menuVisible("editor-context-menu"));
+        await cdpKey("Escape", "Escape");
+        assert.equal(await evaluate('document.activeElement.id'), "terminal");
+        assert.deepEqual(await contextSnapshot(), pending);
+        assert.equal((await cdpKey("F10", "F10", 8)).defaultPrevented, true);
+        await poll("Shift+F10 context menu independently of the function bar", () => menuVisible("editor-context-menu"));
+        const itemIds = await evaluate('[...document.querySelectorAll("#editor-context-menu [role=menuitem]")].map((item) => item.dataset.contextAction)');
+        await cdpKey("Home", "Home");
+        assert.equal(await evaluate('document.activeElement.dataset.contextAction'), itemIds[0]);
+        await cdpKey("ArrowUp", "ArrowUp");
+        assert.equal(await evaluate('document.activeElement.dataset.contextAction'), itemIds.at(-1));
+        await cdpKey("ArrowDown", "ArrowDown");
+        assert.equal(await evaluate('document.activeElement.dataset.contextAction'), itemIds[0]);
+        await cdpKey("End", "End");
+        assert.equal(await evaluate('document.activeElement.dataset.contextAction'), itemIds.at(-1));
+        await cdpKey("u", "KeyU", 0, "u");
+        assert.equal(await evaluate('document.activeElement.dataset.contextAction'), "edit.undo");
+        await cdpKey(" ", "Space", 0, " ");
+        await poll("Space activates context Undo", async () => /41[ -]A2[ -]43/.test(await text("#viewport .row")));
+        await openContext(await cellPoint(3));
+        await evaluate(`document.querySelector(${JSON.stringify(contextItem("edit.redo"))}).focus()`);
+        await cdpKey("Enter", "Enter", 0, "\r");
+        await poll("Enter activates context Redo", async () => /41[ -]A5[ -]43/.test(await text("#viewport .row")));
+        const beforeTab = await contextSnapshot();
+        await cdpKey("ContextMenu", "ContextMenu");
+        await poll("the context menu before Tab", () => menuVisible("editor-context-menu"));
+        assert.equal((await cdpKey("Tab", "Tab")).defaultPrevented, false);
+        assert.equal(await menuVisible("editor-context-menu"), false);
+        assert.equal(await evaluate('Boolean(document.activeElement.closest("#editor-context-menu"))'), false);
+        assert.deepEqual(await contextSnapshot(), beforeTab);
+        await openContext(await cellPoint(3));
+        const outside = await evaluate(`(() => {
+            const rect = document.querySelector(".engine-status").getBoundingClientRect();
+            return { x: rect.x + rect.width / 2, y: rect.y + rect.height / 2 };
+        })()`);
+        await press(outside);
+        assert.equal(await menuVisible("editor-context-menu"), false);
+        assert.deepEqual(await contextSnapshot(), beforeTab);
+    }
+    await poll("the marked dirty ultrawide fixture", () => evaluate('contextFrameForTest.frame.block_marked && contextFrameForTest.frame.dirty'));
+    const wideState = () => evaluate(`(() => {
+        const frame = contextFrameForTest.frame;
+        return { cursor: frame.cursor, mode: frame.mode, editing: frame.editing, dirty: frame.dirty,
+            generation: frame.generation, block: [frame.block_marked, frame.block_offset, frame.block_length] };
+    })()`);
+    const beforeWide = await wideState();
+    const ordinaryHexBytes = await evaluate('new Set(contextFrameForTest.frame.lines[0].filter((cell) => cell.hit).map((cell) => cell.hit.offset)).size');
+    assert(ordinaryHexBytes < 32, "ordinary desktop Hex starts with fewer than 32 bytes per row");
+    for (const width of [2560, 3440]) {
+        const previous = await renderedViewport("contextFrameForTest");
+        await cdp("Emulation.setDeviceMetricsOverride", { width, height: 1440, deviceScaleFactor: 1, mobile: false });
+        // Once the centered workspace reaches its width bound, a wider window
+        // may not resize the editor or produce another worker frame at all.
+        await waitRenderedViewport("contextFrameForTest", previous, `the acknowledged ${width}-pixel desktop layout`);
+        assert.equal(await evaluate("innerWidth"), width);
+        const wide = await evaluate(`(() => {
+            const frame = contextFrameForTest.frame;
+            const viewport = document.querySelector("#viewport");
+            const workspace = document.querySelector(".workspace-layout").getBoundingClientRect();
+            const keys = [...document.querySelectorAll("#keys button")];
+            return {
+                columns: frame.columns, rows: frame.lines.length,
+                bytes: new Set(frame.lines[0].filter((cell) => cell.hit).map((cell) => cell.hit.offset)).size,
+                workspaceWidth: workspace.width, left: workspace.left, rightGap: innerWidth - workspace.right,
+                pageFits: document.documentElement.scrollWidth <= innerWidth && document.body.scrollWidth <= innerWidth,
+                bytesFit: viewport.scrollWidth <= viewport.clientWidth + 1,
+                keyCount: keys.length, keysFit: keys.every((item) => {
+                    const rect = item.getBoundingClientRect();
+                    return rect.width > 0 && rect.left >= 0 && rect.right <= innerWidth && rect.bottom <= innerHeight;
+                }),
+                menuCount: document.querySelectorAll("#application-menu [data-menu-group]").length,
+            };
+        })()`);
+        assert.equal(wide.bytes, 32, JSON.stringify(wide));
+        assert.equal(wide.columns, 240, JSON.stringify(wide));
+        assert(wide.rows > 0 && wide.rows <= 80, JSON.stringify(wide));
+        assert(wide.workspaceWidth <= 2400 && Math.abs(wide.left - wide.rightGap) <= 1, JSON.stringify(wide));
+        assert(wide.pageFits && wide.bytesFit && wide.keysFit, JSON.stringify(wide));
+        assert.equal(wide.keyCount, 12);
+        assert.equal(wide.menuCount, 6);
+        assert.deepEqual(await wideState(), beforeWide);
+        assert.deepEqual(await readFile(contextFixture), contextOriginal);
+    }
+    beforeContextResize = await renderedViewport("contextFrameForTest");
+    await cdp("Emulation.clearDeviceMetricsOverride");
+    await waitRenderedViewport("contextFrameForTest", beforeContextResize, "the ordinary desktop frame restored after ultrawide layouts");
+    assert.equal(await evaluate("innerWidth"), initialDesktopWidth);
+    assert.equal(await evaluate('new Set(contextFrameForTest.frame.lines[0].filter((cell) => cell.hit).map((cell) => cell.hit.offset)).size'), ordinaryHexBytes);
+    assert.deepEqual(await wideState(), beforeWide);
+    await runNamed("block.clear");
+    console.log("PASS: Chromium used bounded 32-byte Hex rows and 240 columns at desktop widths 2560/3440, centered the workspace without overflow, retained all 12 function keys, and preserved the cursor, marked block and pending edit through resizing.");
+
+    await openContext(await cellPoint(3));
+    await invokeContext("file.save-copy");
+    await waitStatus("Patched copy ready");
+    await click("#download");
+    const contextExpected = Buffer.from(contextOriginal);
+    contextExpected[1] = 0xa5;
+    assert.deepEqual(await downloadBytes("context-menu.bin.patched", contextExpected.length), contextExpected);
+    assert.deepEqual(await readFile(contextFixture), contextOriginal);
+    await discardEdits();
+    await poll("the explicit context test discard", async () => !(await text("#position")).includes("EDITMODE"));
+    console.log("PASS: Chromium kept shifted menu type-ahead out of dirty bytes, supported ContextMenu/Shift+F10/navigation/Enter/Space/Tab with either function-bar setting, and downloaded the exact one-byte edit without changing its source.");
+
+    beforeContextResize = await renderedViewport("contextFrameForTest");
+    await cdp("Emulation.setDeviceMetricsOverride", { width: 1024, height: 640, deviceScaleFactor: 1, mobile: false });
+    await waitRenderedViewport("contextFrameForTest", beforeContextResize, "the resized desktop context fixture");
+    const edgePoint = await evaluate(`(() => {
+        const points = [];
+        const viewport = document.querySelector("#viewport").getBoundingClientRect();
+        for (const [y, cells] of contextFrameForTest.frame.lines.entries()) {
+            for (const [x, cell] of cells.entries()) {
+                if (!cell.hit) continue;
+                const rect = document.querySelector("#viewport").children[y]?.children[x]?.getBoundingClientRect();
+                if (rect && rect.width && rect.top >= viewport.top && rect.bottom <= viewport.bottom
+                    && rect.right <= viewport.right && rect.right <= innerWidth) {
+                    points.push({ x: rect.x + rect.width / 2, y: rect.y + rect.height / 2 });
+                }
+            }
+        }
+        return points.sort((a, b) => b.y - a.y || b.x - a.x)[0];
+    })()`);
+    assert(edgePoint, "a real byte is visible at the lower desktop edge");
+    await openContext(edgePoint);
+    const bounds = await evaluate(`(() => {
+        const rect = document.querySelector("#editor-context-menu").getBoundingClientRect();
+        return { left: rect.left, top: rect.top, right: rect.right, bottom: rect.bottom,
+            width: rect.width, height: rect.height, viewWidth: innerWidth, viewHeight: innerHeight };
+    })()`);
+    assert(bounds.left >= 0 && bounds.top >= 0 && bounds.right <= bounds.viewWidth && bounds.bottom <= bounds.viewHeight, JSON.stringify(bounds));
+    assert(edgePoint.y + bounds.height > bounds.viewHeight, "the lower-edge menu actually needs vertical repositioning");
+    await cdpKey("Escape", "Escape");
+    beforeContextResize = await renderedViewport("contextFrameForTest");
+    await cdp("Emulation.clearDeviceMetricsOverride");
+    await waitRenderedViewport("contextFrameForTest", beforeContextResize, "the restored desktop context layout");
+    await runMenuAction("Navigate", "navigate.open-goto");
+    await poll("the native Goto input", async () => (await text("#dialog-title")) === "Goto");
+    const fieldPoint = await evaluate(`(() => {
+        const field = document.querySelector('#dialog-form input[type="text"]');
+        field.value = "0x123";
+        field.focus();
+        field.addEventListener("contextmenu", (event) => {
+            setTimeout(() => { globalThis.nativeContextForTest = { trusted: event.isTrusted, prevented: event.defaultPrevented }; }, 0);
+        }, { once: true });
+        const rect = field.getBoundingClientRect();
+        return { x: rect.x + rect.width / 2, y: rect.y + rect.height / 2 };
+    })()`);
+    await press(fieldPoint, "right");
+    const nativeContext = await poll("the trusted native input context event", () => evaluate('globalThis.nativeContextForTest'));
+    assert.deepEqual(nativeContext, { trusted: true, prevented: false });
+    assert.equal(await menuVisible("editor-context-menu"), false);
+    assert.equal(await evaluate('document.querySelector("#dialog-form input").value'), "0x123");
+    // A native browser menu may own Escape outside page dispatch. Send the
+    // dismissal through CDP without claiming the page receives this key.
+    await cdp("Input.dispatchKeyEvent", { type: "rawKeyDown", key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 });
+    await cdp("Input.dispatchKeyEvent", { type: "keyUp", key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 });
+    await dismissPanels();
+    console.log("PASS: Chromium clamped a real desktop lower-edge context menu to the viewport and left the trusted native text-field context menu uncanceled.");
+
+    await contextGoto("0");
+    await openContext(await cellPoint(7));
+    await evaluate(`(() => {
+        const post = Worker.prototype.postMessage;
+        globalThis.contextSentForTest = [];
+        globalThis.restoreContextPostForTest = () => { Worker.prototype.postMessage = post; };
+        Worker.prototype.postMessage = function(message, ...options) {
+            if (this === contextWorkerForTest) {
+                contextSentForTest.push(message);
+                if (message.kind === "pointer" && message.requestId !== undefined && !globalThis.heldContextPointerForTest) {
+                    globalThis.heldContextPointerForTest = message;
+                    globalThis.releaseContextPointerForTest = () => Reflect.apply(post, this, [message, ...options]);
+                    return;
+                }
+            }
+            return Reflect.apply(post, this, [message, ...options]);
+        };
+    })()`);
+    try {
+        await invokeContext("edit.begin");
+        const held = await poll("the pending context target acknowledgement", () => evaluate('globalThis.heldContextPointerForTest'));
+        await click('[data-shell-mode="decode"]');
+        await poll("a newer ordinary Code frame before the held target", async () => (await text("#position")).includes(" Decode "));
+        const newer = await contextSnapshot();
+        await evaluate('globalThis.releaseContextPointerForTest()');
+        const rejected = await poll("the exact stale pointer request rejection", () => evaluate(`
+            contextRepliesForTest.find((reply) => reply.requestId === ${held.requestId})
+        `));
+        assert.equal(rejected.kind, "error");
+        assert.match(rejected.text, /view changed/i);
+        assert.deepEqual(await contextSnapshot(), newer);
+        assert.equal(await evaluate('contextSentForTest.some((message) => message.command?.action === "begin" || message.command?.id === "edit.begin")'), false);
+        assert.deepEqual(await readFile(contextFixture), contextOriginal);
+    } finally { await evaluate('globalThis.restoreContextPostForTest()'); }
+    console.log("PASS: Chromium rejected an intentionally delayed context target acknowledgement after a real view change and never applied its stale Begin editing action.");
 
     const structuralInput = Buffer.from("ABCDEF");
     const structuralExpected = Buffer.from("ABCDXABEF");
@@ -1535,7 +2013,7 @@ try {
     })()`);
     await clickFormButton("Delete bytes");
     await poll("the staged structural deletion", () => evaluate('document.querySelector("#popup").hidden'));
-    await key("u", true);
+    await runMenuAction("Edit", "patch.review");
     await poll("the browser pending-patch review", async () =>
         (await text("#dialog-title")) === "Pending patches" &&
         (await text("#dialog-form")).includes("source 6"));
@@ -1555,7 +2033,7 @@ try {
     assert.deepEqual(await downloadBytes("structural.bin.patched", structuralExpected.length),
         structuralExpected);
     assert.deepEqual(await readFile(structuralFixture), structuralInput);
-    await key("Escape");
+    await discardEdits();
     await poll("the structural edit was discarded", async () =>
         !(await text("#position")).includes("EDITMODE"));
     console.log("PASS: Chromium inserted and deleted bytes, copied a checked block as one undoable edit, exported an independently verified portable patch, and downloaded exact structural bytes without changing the source.");
@@ -1587,7 +2065,7 @@ try {
     await waitStatus("Replayed 3 commands");
     await waitPosition("0000000000000001");
     assert((await text("#position")).includes("EDITMODE *"));
-    await key("Escape");
+    await discardEdits();
     await poll("the structural macro was discarded", async () =>
         !(await text("#position")).includes("EDITMODE"));
 
@@ -1612,28 +2090,12 @@ try {
     await click("#download");
     const macroOutput = await downloadBytes("macro.bin.patched", macroInput.length);
     assert.deepEqual(macroOutput, Buffer.from([0x41, 0xfe, 0x43, 0x44]));
-    await evaluate(`(() => {
-        window.escapeProbe = {};
-        document.querySelector("#terminal").addEventListener("keydown", (event) => {
-            window.escapeProbe = {
-                key: event.key,
-                target: event.target.id || event.target.tagName,
-                active: document.activeElement.id || document.activeElement.tagName,
-                status: document.querySelector("#status").textContent,
-                position: document.querySelector("#position").textContent,
-            };
-            queueMicrotask(() => { window.escapeProbe.defaultPrevented = event.defaultPrevented; });
-        }, { capture: true, once: true });
-    })()`);
+    const macroBeforeEscape = [await text("#position"), await text("#viewport .row")];
     await key("Escape");
-    await poll("the macro transaction was discarded", async () => !(await text("#position")).includes("EDITMODE"))
-        .catch(async (error) => {
-            throw new Error(`${error.message}: ${JSON.stringify(await evaluate(`({
-                probe: window.escapeProbe,
-                status: document.querySelector("#status").textContent,
-                position: document.querySelector("#position").textContent,
-            })`))}`);
-        });
+    assert.deepEqual([await text("#position"), await text("#viewport .row")], macroBeforeEscape);
+    assert.match(await text("#position"), /EDITMODE \*/);
+    await discardEdits();
+    await poll("the macro transaction was explicitly discarded", async () => !(await text("#position")).includes("EDITMODE"));
 
     const original = Buffer.from([0xeb, 0x03, 0x90, 0x90, 0x90, 0xc3, 0x41, 0x42, 0, 0x80]);
     const fixture = join(directory, "tiny.bin");
@@ -1690,7 +2152,7 @@ try {
     assert(!(await text("#position")).includes("EDITMODE *"));
     await clickFormButton("Apply");
     await poll("portable assembler changed the file", async () => (await text("#position")).includes("EDITMODE *"));
-    await key("Escape");
+    await discardEdits();
     await poll("discarded assembly", async () => !(await text("#position")).includes("EDITMODE"));
     await goto("0000000000000000");
     await mode("Text");
@@ -1702,7 +2164,7 @@ try {
             const meter = document.createElement("canvas").getContext("2d");
             meter.font = style.fontSize + " " + style.fontFamily;
             return {
-                columns: Math.min(180, Math.max(28, Math.floor(viewport.clientWidth / meter.measureText("0").width))),
+                columns: Math.min(240, Math.max(28, Math.floor(viewport.clientWidth / meter.measureText("0").width))),
                 rows: viewport.querySelectorAll(".row").length,
             };
         })()
@@ -1835,7 +2297,7 @@ try {
     assert.deepEqual(await readFile(fixture), original);
     assert.equal(requests.length, localRequestsBeforeExport);
     assert((await text("#position")).includes("EDITMODE"));
-    await key("Escape");
+    await discardEdits();
     await poll("discarded edit", async () => !(await text("#position")).includes("EDITMODE"));
     assert.equal(await evaluate('document.querySelector("#download").hidden'), true);
 
@@ -1886,7 +2348,7 @@ try {
     transformed[7] ^= 0xff;
     assert.deepEqual(Buffer.from(extensionBytes), transformed);
     assert.deepEqual(await readFile(fixture), original);
-    await key("Escape");
+    await discardEdits();
     await poll("discarded extension", async () => !(await text("#position")).includes("EDITMODE"));
 
     const assemblyFixture = join(directory, "asm-review.bin");
@@ -1960,7 +2422,7 @@ try {
     assert.deepEqual(await downloadBytes("asm-review.bin.patched", assemblyOriginal.length),
         Buffer.from([0x0f, 0x1f, 0x00, 0x90, 0x90, 0xc3]));
     assert.deepEqual(await readFile(assemblyFixture), assemblyOriginal);
-    await key("Escape");
+    await discardEdits();
     await poll("discarded reviewed patch", async () => !(await text("#position")).includes("EDITMODE"));
     console.log("PASS: Chromium reviewed alternate encodings, protected widening and padding, exact undo/redo, and the patched download.");
 
@@ -2034,7 +2496,7 @@ try {
     const updatedMemory = Buffer.from(relativeOriginal);
     Buffer.from("8B83FCFFFFFF", "hex").copy(updatedMemory, 0x0F);
     assert.deepEqual(await downloadBytes("asm-rip.bin.patched", updatedMemory.length), updatedMemory);
-    await key("Escape");
+    await discardEdits();
     await poll("memory edit closed", async () => !(await text("#position")).includes("EDITMODE"));
     assert.deepEqual(await readFile(relativeFixture), relativeOriginal);
     console.log("PASS: Chromium selected a full-width memory displacement, undid and redid the patch, and downloaded the exact bytes.");
@@ -2081,7 +2543,7 @@ try {
         await waitPosition(next);
         assert(!(await text("#position")).includes("EDITMODE *"));
     }
-    await key("Escape");
+    await discardEdits();
     await poll("VEX edit closed", async () => !(await text("#position")).includes("EDITMODE"));
     assert.deepEqual(await readFile(vexSeedFixture), vexSeedOriginal);
     console.log("PASS: Chromium prefilled VEX operands and predicates from the stored bytes and kept the edits clean.");
@@ -2109,7 +2571,7 @@ try {
     await waitStatus("Recorded assembly span bytes have changed");
     await waitPosition("0000000000000000");
     assert(!(await text("#position")).includes("EDITMODE *"));
-    await key("Escape");
+    await discardEdits();
     await poll("discarded failed assembly playback", async () => !(await text("#position")).includes("EDITMODE"));
 
     await writeFile(recordedFixture, assemblyOriginal);
@@ -2127,7 +2589,7 @@ try {
     assert.deepEqual(await downloadBytes("asm-replay.bin.patched", assemblyOriginal.length),
         Buffer.from([0x0f, 0x1f, 0x00, 0x90, 0x90, 0xc3]));
     assert.deepEqual(await readFile(recordedFixture), assemblyOriginal);
-    await key("Escape");
+    await discardEdits();
     await poll("discarded the recorded patch", async () => !(await text("#position")).includes("EDITMODE"));
     console.log("PASS: Chromium rejected changed bytes and replayed the recorded encoding as one undoable overwrite.");
 
@@ -2322,7 +2784,7 @@ try {
     assert.deepEqual(await downloadBytes("arm64-asm-review.bin.patched", aarch64Original.length),
         Buffer.from("020000141F2003D5E0873FC8E397FF68FFE71F7C", "hex"));
     assert.deepEqual(await readFile(aarch64PatchFixture), aarch64Original);
-    await key("Escape");
+    await discardEdits();
     await poll("discarded the AArch64 patch", async () => !(await text("#position")).includes("EDITMODE"));
     console.log("PASS: Chromium round-tripped CSSC and SIMD byte seeds, previewed and canceled FP, system, atomic, and SIMD patches, rejected invalid operands and padding, and downloaded the exact AArch64 patch.");
 
@@ -2340,7 +2802,7 @@ try {
     await poll("the semantic search fixture", async () => (await text("#filename")) === "semantic-search.bin");
     await runNamed("analysis.set-architecture", '{"mode":"x86-32"}');
     await mode("Hex");
-    await key("r", true);
+    await runMenuAction("Navigate", "search.repeat");
     await waitStatus("No previous search");
     const searchInstructions = async (input) => {
         await clickLabel("F7 Search");
@@ -5096,7 +5558,7 @@ try {
     await selectFile("#file", stringsFixture);
     await mode("Hex");
     await runNamed("analysis.set-architecture", '{"mode":"x86-64"}');
-    await key("w", true);
+    await runMenuAction("Analyze", "tools.strings");
     await poll("the bounded Strings collection", async () =>
         (await text("#dialog-title")) === "Strings" &&
         (await text("#dialog-form")).includes("Collection complete"));
@@ -5228,7 +5690,7 @@ try {
     await key("z", true);
     await poll("the single-step PE CheckSum undo", async () =>
         (await text("#position")).includes("EDITMODE") && !(await text("#position")).includes("EDITMODE *"));
-    await key("Escape");
+    await discardEdits();
     await poll("the clean PE CheckSum edit exit", async () => !(await text("#position")).includes("EDITMODE"));
     console.log("PASS: Chromium reviewed, nested Help over, canceled, staged, and undid a ticket-bound PE CheckSum update.");
     await clickLabel("F8 Header");
@@ -5403,6 +5865,7 @@ try {
     await poll("the decoded ELF logical page", async () =>
         (await text("#dialog-title")) === "Read-only logical view" &&
         (await text(".logical-rows")).includes("45 4C 46 20 44 41 54 41"));
+    assert.equal(await evaluate('document.activeElement === document.querySelector(".logical-rows")'), true);
     assert.match(await text("#dialog-form"), /ZLIB logical bytes.*35h bytes.*53 decoded bytes/s);
     assert.equal(await evaluate(`[...document.querySelectorAll("#dialog-form button")]
         .find((button) => button.textContent === "Open stored payload").disabled`), false);
@@ -5413,10 +5876,20 @@ try {
         (await text("#dialog-title")) === "Executable inspection");
     assert.equal(await evaluate('document.querySelector(\'select[aria-label="Executable records"]\').value'),
         elfLogicalRecord.value);
+    assert.equal(await evaluate('document.activeElement === document.querySelector("#dialog-form .analysis-summary")'), true);
+    const inspectionPosition = await text("#position");
+    await evaluate('document.querySelector(\'select[aria-label="Decode architecture"]\').focus()');
+    assert.equal((await cdpKey("d", "KeyD", 0, "d")).defaultPrevented, false);
+    assert.equal(await text("#dialog-title"), "Executable inspection");
+    assert.equal(await evaluate('document.activeElement === document.querySelector(\'select[aria-label="Decode architecture"]\')'), true);
+    assert.equal(await evaluate('document.querySelector(\'select[aria-label="Executable records"]\').value'), elfLogicalRecord.value);
+    assert.equal(await text("#position"), inspectionPosition);
+    await evaluate('document.querySelector("#dialog-form .analysis-summary").focus()');
     await key("d");
     await poll("the keyboard-opened ELF logical page", async () =>
         (await text("#dialog-title")) === "Read-only logical view" &&
         (await text(".logical-rows")).includes("45 4C 46 20 44 41 54 41"));
+    assert.equal(await evaluate('document.activeElement === document.querySelector(".logical-rows")'), true);
     await clickFormButton("Esc");
     await poll("the ELF inspection restored after logical cancel", async () =>
         (await text("#dialog-title")) === "Executable inspection");
@@ -5434,6 +5907,7 @@ try {
         /NE/i.test(await text(".analysis-summary")));
     const neLogicalRecord = await selectLogicalRecord();
     assert(neLogicalRecord, "iterated NE segment exposes a logical view");
+    assert.equal(await evaluate('document.activeElement === document.querySelector("#dialog-form .analysis-summary")'), true);
     await key("d");
     await poll("the expanded NE logical segment", async () =>
         (await text("#dialog-title")) === "Read-only logical view" &&
@@ -5495,6 +5969,14 @@ try {
         (await text("#dialog-form")).includes("LE/LX logical range"));
     const lxPageCount = Number((await text("#dialog-form")).match(/Page 1 of (\d+)/)?.[1]);
     assert(lxPageCount > 1, "mixed LX range spans multiple browser pages");
+    assert.equal(await evaluate('document.activeElement === document.querySelector(".logical-rows")'), true);
+    const logicalBeforeNativeKey = [await text("#position"), await text(".logical-rows")];
+    await evaluate('document.querySelector(\'select[aria-label="Logical range provenance"]\').focus()');
+    assert.equal((await cdpKey("r", "KeyR", 0, "r")).defaultPrevented, false);
+    assert.equal(await text("#dialog-title"), "Read-only logical view");
+    assert.equal(await evaluate('document.activeElement === document.querySelector(\'select[aria-label="Logical range provenance"]\')'), true);
+    assert.deepEqual([await text("#position"), await text(".logical-rows")], logicalBeforeNativeKey);
+    await evaluate('document.querySelector(".logical-rows").focus()');
     const lxProvenance = [];
     for (let page = 0; page < lxPageCount; page++) {
         const options = await evaluate(`[...document.querySelector(
@@ -5502,7 +5984,9 @@ try {
             .map((option) => ({ value: option.value, text: option.textContent }))`);
         for (const option of options) lxProvenance.push({ page, ...option });
         if (page + 1 < lxPageCount) {
-            await clickFormButton("Next page");
+            if (page === 0) {
+                assert.equal((await cdpKey("PageDown", "PageDown")).defaultPrevented, true);
+            } else await clickFormButton("Next page");
             await poll(`LX logical page ${page + 2}`, async () =>
                 (await text("#dialog-form")).includes(`Page ${page + 2} of ${lxPageCount}`));
         }
@@ -5935,7 +6419,7 @@ try {
 
     await runNamed("navigate.goto", '{"offset":9}');
     await waitPosition("0000000000000009");
-    await key("t", true);
+    await runMenuAction("Edit", "edit.open-integer");
     await clickFormButton("Qword value");
     await poll("the qword field", async () =>
         (await text("#dialog-form")).includes("0000000000000009–0000000000000010 · 64 bits · LE"));
@@ -5957,7 +6441,7 @@ try {
     numericExpected.fill(0xff, 9, 17);
     assert.deepEqual(await downloadBytes("numeric-editor.bin.patched", numericBytes.length), numericExpected);
     assert.deepEqual(await readFile(numericFixture), numericBytes);
-    await key("Escape");
+    await discardEdits();
     await poll("discarded the numeric transaction", async () =>
         !(await text("#position")).includes("EDITMODE"));
     console.log("PASS: Chromium edited bits and signed values, preserved the pending nibble on cancel, and downloaded exact endian-sensitive bytes.");
@@ -6123,7 +6607,7 @@ try {
     await poll("named undo invalidated the previous patched download", () =>
         evaluate('document.querySelector("#download").hidden'));
     await poll("named undo returned to a clean transaction", async () => !(await text("#position")).includes("*"));
-    await key("Escape");
+    await discardEdits();
     await poll("discarded high-offset edit", async () => !(await text("#position")).includes("EDITMODE"));
     await goto("0000000000000000");
     await clickLabel("F7 Search");

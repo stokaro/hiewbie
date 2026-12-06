@@ -30,7 +30,7 @@ async function visit(directory) {
 }
 await visit(site);
 assert.ok(paths.length <= 20_000);
-for (const name of ["index.html", "terminal.css", "terminal.mjs", "shell.mjs", "actions.mjs", "worker.mjs", "LICENSE", "THIRD_PARTY_NOTICES.md", "notices/dependencies.txt"]) {
+for (const name of ["index.html", "terminal.css", "terminal.mjs", "shell.mjs", "actions.mjs", "context-menu.mjs", "worker.mjs", "LICENSE", "THIRD_PARTY_NOTICES.md", "notices/dependencies.txt"]) {
     assert.ok((await stat(join(site, name))).isFile(), `Missing packaged asset: ${name}`);
 }
 const html = await readFile(join(site, "index.html"), "utf8");
@@ -88,7 +88,7 @@ assert.equal(binary.headers.get("X-Robots-Tag"), null);
 security(binary);
 assert.deepEqual(Buffer.from(await binary.arrayBuffer()), wasm);
 
-for (const modulePath of ["/worker.mjs", "/shell.mjs", "/actions.mjs"]) {
+for (const modulePath of ["/worker.mjs", "/shell.mjs", "/actions.mjs", "/context-menu.mjs"]) {
     const browserModule = await serve(modulePath);
     assert.equal(browserModule.status, 200);
     assert.equal(browserModule.headers.get("Content-Type"), "text/javascript; charset=utf-8");
