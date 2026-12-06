@@ -49,7 +49,7 @@ pub(super) struct PatchBrowser {
     before: String,
     after: String,
     message: Option<String>,
-    signature: Option<String>,
+    signature: Vec<String>,
     export: Option<ExportPrompt>,
     progress: Option<String>,
     pub(super) help: Option<Help>,
@@ -83,15 +83,11 @@ impl<S: ByteSource> Ui<S> {
         }
         match PatchPlan::new(self.editor.document()) {
             Ok(plan) => {
-                let selected_slice = self
-                    .editor
-                    .executable()
-                    .and_then(|image| image.selected_slice);
-                let signature =
-                    match plan.signature_impact(self.editor.document_mut(), selected_slice) {
-                        Ok(impact) => impact.map(|value| value.to_string()),
-                        Err(_) => Some("Signature impact is unavailable for the source.".into()),
-                    };
+                let signature = match plan.signature_assessment(self.editor.document_mut()) {
+                    Ok(Some(assessment)) => assessment.lines(),
+                    Ok(None) => Vec::new(),
+                    Err(_) => vec!["Signature impact is unavailable for the source.".into()],
+                };
                 let mut browser = PatchBrowser {
                     plan,
                     selected: 0,
@@ -501,7 +497,11 @@ impl PatchBrowser {
                 row(body, 1),
             );
         }
-        let advisory = u16::from(self.signature.is_some() && body.height >= 8);
+        let advisory = self
+            .signature
+            .len()
+            .min(usize::from(body.height.saturating_sub(7)))
+            .min(5) as u16;
         self.rows = usize::from(body.height.saturating_sub(7 + advisory)).max(1);
         self.first = self.first.min(self.selected);
         self.first = self.first.max(self.selected.saturating_sub(self.rows - 1));
@@ -536,13 +536,23 @@ impl PatchBrowser {
                 row(body, 2),
             );
         }
-        if advisory != 0
-            && let Some(signature) = &self.signature
-        {
-            frame.render_widget(
-                Paragraph::new(signature.as_str()).style(PANEL),
-                row(body, body.height - 5),
-            );
+        if advisory != 0 {
+            let first = body.height - 4 - advisory;
+            let shown = usize::from(advisory);
+            for index in 0..shown {
+                let text = if index + 1 == shown && self.signature.len() > shown {
+                    format!(
+                        "... {} more signature outcomes",
+                        self.signature.len() - shown + 1
+                    )
+                } else {
+                    self.signature[index].clone()
+                };
+                frame.render_widget(
+                    Paragraph::new(text).style(PANEL),
+                    row(body, first + index as u16),
+                );
+            }
         }
         if body.height >= 7 {
             for (line, text) in [

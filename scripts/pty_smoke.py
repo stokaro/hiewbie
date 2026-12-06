@@ -4500,6 +4500,92 @@ def patch_review_export(binary: Path, directory: Path, *, record: bool) -> list[
         return sanitized_events(session.events, str(directory.resolve()))
 
 
+def signed_macho_fixture(machine: int) -> bytes:
+    """Generated Mach-O64 member with a bounded embedded CodeDirectory."""
+    data = bytearray(0x500)
+    data[0:4] = bytes.fromhex("CF FA ED FE")
+    for offset, value in [
+        (4, machine),
+        (12, 2),
+        (16, 1),
+        (20, 16),
+        (32, 0x1D),
+        (36, 16),
+        (40, 0x400),
+        (44, 0x80),
+    ]:
+        data[offset:offset + 4] = value.to_bytes(4, "little")
+    for offset, value in [
+        (0x400, 0xFADE0CC0),
+        (0x404, 100),
+        (0x408, 1),
+        (0x410, 20),
+        (0x414, 0xFADE0C02),
+        (0x418, 80),
+        (0x41C, 0x20100),
+        (0x424, 48),
+        (0x430, 1),
+        (0x434, 0x380),
+    ]:
+        data[offset:offset + 4] = value.to_bytes(4, "big")
+    data[0x438] = 32
+    data[0x43B] = 12
+    return bytes(data)
+
+
+def signed_fat_macho_fixture() -> bytes:
+    """Generated fat32 container with independently signed AArch64 and x86-64 members."""
+    arm = signed_macho_fixture(0x0100000C)
+    x64 = signed_macho_fixture(0x01000007)
+    data = bytearray(0x2500)
+    for offset, value in [
+        (0, 0xCAFEBABE),
+        (4, 2),
+        (8, 0x0100000C),
+        (16, 0x1000),
+        (20, 0x500),
+        (24, 12),
+        (28, 0x01000007),
+        (36, 0x2000),
+        (40, 0x500),
+        (44, 12),
+    ]:
+        data[offset:offset + 4] = value.to_bytes(4, "big")
+    data[0x1000:0x1500] = arm
+    data[0x2000:0x2500] = x64
+    return bytes(data)
+
+
+def universal_signature_review(binary: Path, directory: Path, *, record: bool) -> list[list]:
+    """Review persisted signature ranges independently of selected universal member."""
+    directory.mkdir()
+    path = directory / "signed-fat.macho"
+    original = signed_fat_macho_fixture()
+    expected = bytearray(original)
+    expected[0x1200] = 0xA1
+    path.write_bytes(original)
+    with PtySession(binary, path, "universal Mach-O signature review", record=record) as session:
+        session.send(F4 + F2, "Open Hex mode")
+        session.send(F5 + b"1200\r", "Go to covered bytes in the AArch64 member")
+        session.send(F3 + b"A1", "Stage one covered-byte edit")
+        session.send(b"\x15", "Review every affected universal member", expect_output=b"Member 0 AArch64")
+        if b"covered code" not in session.output:
+            session.fail("the patch review omitted the covered-code signature outcome")
+        session.send(ESC, "Return to the unchanged edit transaction")
+        session.send(F9, "Save the ordinary byte edit", commit_path=path)
+        session.expect_file(bytes(expected))
+        session.send(ESC, "Exit the saved file", expect_exit=True)
+        session.finish()
+        events = sanitized_events(session.events, str(directory.resolve()))
+
+    with PtySession(binary, path, "reopen universal Mach-O signature edit") as session:
+        session.send(F4 + F2 + F5 + b"1200\r", "Reopen the exact saved covered byte", expect_output=b"A1")
+        session.send(F10, "Exit the reopened file", expect_exit=True)
+        session.finish()
+        session.expect_file(bytes(expected))
+    return events
+
+
 def discard_resize(binary: Path, directory: Path) -> None:
     path, mtime_ns = fixture(directory)
     with PtySession(binary, path, "discard and resize") as session:
@@ -6104,6 +6190,11 @@ def main() -> int:
     parser.add_argument("--record-files", type=Path, help="record startup Files, filtering, selection, F9 cancellation, and save")
     parser.add_argument("--record-screen", type=Path, help="record screen export before resize, cancel, and replacement")
     parser.add_argument("--record-patches", type=Path, help="record patch review, cancel, export, independent replay, and separate save")
+    parser.add_argument(
+        "--record-universal-signature",
+        type=Path,
+        help="record all-member universal Mach-O signature review and exact save/reopen",
+    )
     parser.add_argument("--record-cursor", type=Path, help="record native editing and search focus, Help, and mode selection")
     parser.add_argument("--record-calculator", type=Path, help="record calculator focus, evaluation, errors, and return to Hex editing")
     parser.add_argument("--record-assembly", type=Path, help="record the assembler, encoding choice, undo, and save")
@@ -6239,6 +6330,12 @@ def main() -> int:
             print("PASS: Goto, Search, Calculator and mask fields protect histories and pasted data")
             patch_events = patch_review_export(binary, root / "patches", record=options.record_patches is not None)
             print("PASS: patch review, pending nibble, cancellation, independent byte/structural replay, and separate save")
+            universal_signature_events = universal_signature_review(
+                binary,
+                root / "universal-signature",
+                record=options.record_universal_signature is not None,
+            )
+            print("PASS: universal Mach-O all-member signature review and exact save/reopen")
             unicode_text_lines(binary, root / "unicode-text")
             utf16_text_lines(binary, root / "utf16-text")
             print("PASS: UTF-16LE/BE Text, BOM, surrogate pair, row movement, and unchanged files")
@@ -6561,6 +6658,14 @@ def main() -> int:
                 filename="patch.bin",
             )
             print(f"Patch recording: {options.record_patches}")
+        if options.record_universal_signature is not None:
+            write_recording(
+                options.record_universal_signature,
+                universal_signature_events,
+                title="hiewbie universal Mach-O signature review: all affected members",
+                filename="signed-fat.macho",
+            )
+            print(f"Universal signature recording: {options.record_universal_signature}")
         if options.record_cursor is not None:
             write_recording(
                 options.record_cursor,

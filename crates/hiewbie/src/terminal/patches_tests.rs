@@ -22,6 +22,65 @@ fn changed_ui() -> Ui<MemorySource> {
     ui
 }
 
+fn signed_fat_fixture() -> Vec<u8> {
+    let mut arm = macho_signature::signed_macho(0);
+    arm[4..8].copy_from_slice(&0x0100_000c_u32.to_le_bytes());
+    let mut x64 = macho_signature::signed_macho(0);
+    x64[4..8].copy_from_slice(&0x0100_0007_u32.to_le_bytes());
+    let mut bytes = vec![0; 0x2500];
+    for (offset, word) in [
+        (0, 0xcafe_babe_u32),
+        (4, 2),
+        (8, 0x0100_000c),
+        (16, 0x1000),
+        (20, 0x500),
+        (24, 12),
+        (28, 0x0100_0007),
+        (36, 0x2000),
+        (40, 0x500),
+        (44, 12),
+    ] {
+        bytes[offset..offset + 4].copy_from_slice(&word.to_be_bytes());
+    }
+    bytes[0x1000..0x1500].copy_from_slice(&arm);
+    bytes[0x2000..0x2500].copy_from_slice(&x64);
+    bytes
+}
+
+#[test]
+fn universal_signature_review_is_complete_and_independent_of_selected_member() {
+    let mut ui = ui(&signed_fat_fixture());
+    ui.editor.dispatch(Command::BeginEdit).unwrap();
+    ui.editor
+        .document_mut()
+        .overwrite(FileOffset::new(0x1200), &[0xa1])
+        .unwrap();
+    ui.editor
+        .document_mut()
+        .overwrite(FileOffset::new(0x2390), &[0xb2])
+        .unwrap();
+    ui.editor.dispatch(Command::SelectSlice(1)).unwrap();
+    let cursor = ui.editor.cursor();
+    let generation = ui.editor.document().generation();
+    let history = bytes(&mut ui);
+
+    open(&mut ui);
+    let output = screen(&mut ui, 80, 25);
+    assert!(output.contains("Member 0 AArch64 @1000+500: covered code"));
+    assert!(output.contains("Member 1 x86-64 @2000+500"));
+    assert!(output.contains("coverage unchanged"));
+    key(&mut ui, KeyCode::Esc);
+    assert_eq!(ui.editor.cursor(), cursor);
+    assert_eq!(ui.editor.document().generation(), generation);
+    assert_eq!(bytes(&mut ui), history);
+
+    ui.editor.dispatch(Command::SelectSlice(0)).unwrap();
+    open(&mut ui);
+    let changed_selection = screen(&mut ui, 80, 25);
+    assert!(changed_selection.contains("Member 0 AArch64 @1000+500: covered code"));
+    assert!(changed_selection.contains("Member 1 x86-64 @2000+500"));
+}
+
 #[test]
 fn review_shows_exact_ranges_and_preserves_edits_undo_and_redo() {
     let mut ui = changed_ui();

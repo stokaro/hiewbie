@@ -14,6 +14,8 @@ use super::*;
 
 #[path = "../../../../tests/fixtures/aarch64_images.rs"]
 mod aarch64_images;
+#[path = "../../../../tests/fixtures/macho_signature.rs"]
+mod macho_signature;
 #[path = "../../../../tests/fixtures/pe_navigation.rs"]
 mod pe_navigation;
 

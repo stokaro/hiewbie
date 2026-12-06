@@ -556,6 +556,15 @@ impl fmt::Display for AddressError {
 impl error::Error for AddressError {}
 
 impl Executable {
+    /// Checked universal directory in complete-file coordinates.
+    ///
+    /// Patch review uses the persisted directory rather than the current
+    /// selected member so changes to member descriptors cannot hide their
+    /// signature consequences.
+    pub(crate) fn universal_directory(&self) -> Option<FileRange> {
+        self.fat_container.map(|container| container.directory)
+    }
+
     pub fn header_field_count(&self) -> usize {
         self.fields.len() + self.raw_header_fields.len()
     }
