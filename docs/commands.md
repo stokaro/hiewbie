@@ -703,6 +703,9 @@ While editing, clicks in the Hex or ASCII column choose the entry column.
 Selecting the low Hex digit of an existing byte allows changing just
 that digit in overwrite mode. Clicks in unused cells and clicks behind an open
 dialog leave the document and editor focus unchanged.
+Exact Text clicks are a Hiewbie-specific addition: the measured HIEW 8.63 Text
+click was inert. Opcode-byte and instruction-start clicks match the measured
+Decode behavior.
 
 In the F4 mode chooser, click a row or use the wheel to move the highlight.
 Two complete clicks on the same cell select the mode, just like Enter. In
@@ -721,19 +724,28 @@ Unix sessions request xterm button-event tracking (1002) with SGR coordinates
 modes are released or restored through the terminal guard.
 
 In Hex and Decode view, two complete left clicks on the same visible byte or
-instruction invoke `*`. Double-click to start tracking at the current byte,
+instruction invoke `*`. HIEW 8.63 recognized the Decode gesture only over an
+opcode cell; accepting instruction text as its instruction start is a
+Hiewbie-specific extension. Double-click to start tracking at the current byte,
 double-click at the other end to fix the inclusive block, then double-click to
 clear it. The cursor still follows single clicks while tracking. A single
 left-button drag between two rendered targets is the additive direct gesture
 for fixing the same inclusive range. Leaving the viewport or resizing before
 release cancels the gesture. Ctrl+left-drag shifts the Hex or Text viewport:
-horizontal motion uses the existing column shift and vertical motion uses the
-existing bounded row navigation. It is unavailable during editing.
+Hiewbie maps horizontal motion to the existing column shift and vertical motion
+to the existing bounded row navigation without first retargeting the cursor.
+The measured HIEW runtime shifted one rendered row for a vertical motion and
+selected the press target before that shift; its single measured horizontal
+motion did not shift the viewport. Ctrl-drag is unavailable during editing.
 
 Function-bar commands run only after button release over the same rendered
 slot. Dragging, a key press, a modal overlay, or a resize retires the press, so
 an old coordinate cannot save, discard, or quit. All pointer actions continue
 to resolve through the keyboard command path.
+
+The generated-fixture [HIEW 8.63 mouse observation](evidence/hiew-8.63-windows-mouse.json)
+records the reference events, exact offsets, additive Hiewbie interactions, and
+the synthetic-input limit of the `Mouse = Off` capture.
 
 The browser editor carries a checked file offset and input column on each
 rendered byte cell. A click selects that exact byte, a drag fixes an inclusive

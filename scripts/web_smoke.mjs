@@ -178,11 +178,13 @@ try {
         document.querySelector("#dialog-form").requestSubmit();
     `);
     const mode = async (name) => {
+        await dismissPanels();
         await clickLabel("F4 Mode");
         await poll("mode selector", () => evaluate('!document.querySelector("#popup").hidden'));
         await evaluate(`[...document.querySelectorAll("#dialog-form button")]
             .find((button) => button.textContent === ${JSON.stringify(name)}).click()`);
         await poll(name, async () => (await text("#position")).includes(` ${name} `));
+        await poll("closed mode selector", () => evaluate('document.querySelector("#popup").hidden'));
     };
     const openGoto = async () => {
         await clickLabel("F5 Goto");
