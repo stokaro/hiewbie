@@ -106,6 +106,7 @@ pub(super) enum HelpTopic {
     BlockRead,
     BlockReadReview,
     BlockWrite,
+    PrintBlock,
     BlockWriteFormat,
     BlockWriteReplace,
     Extensions,
@@ -173,6 +174,7 @@ impl HelpTopic {
             Self::BlockRead => "[Read block]",
             Self::BlockReadReview => "[Review block import]",
             Self::BlockWrite => "[Write block]",
+            Self::PrintBlock => "[Print block]",
             Self::BlockWriteFormat => "[Block output format]",
             Self::BlockWriteReplace => "[Update export file]",
             Self::Extensions => "[Extensions]",
@@ -241,6 +243,7 @@ impl HelpTopic {
             Self::BlockRead => [BLOCK_READ, &[], &[]],
             Self::BlockReadReview => [BLOCK_READ_REVIEW, &[], &[]],
             Self::BlockWrite => [BLOCK_WRITE, &[], &[]],
+            Self::PrintBlock => [PRINT_BLOCK, &[], &[]],
             Self::BlockWriteFormat => [BLOCK_WRITE_FORMAT, &[], &[]],
             Self::BlockWriteReplace => [BLOCK_WRITE_REPLACE, &[], &[]],
             Self::Extensions => [EXTENSION_LIST, &[], &[]],
@@ -829,7 +832,7 @@ const HEX: &[Entry] = &[
     function(
         "Shift-F4",
         "PrtBlk",
-        "Export a text dump of the block (planned)",
+        "Export the marked block as a text dump",
     ),
 ];
 
@@ -1197,6 +1200,7 @@ const CLIPBOARD_HELP: Entry = Entry::Text("Use terminal paste to insert text wit
 const BLOCK_READ: &[Entry] = &[
     key("Tab / Shift-Tab", "Move among the path, offset, and length"),
     key("Enter", "Advance or review the requested source range"),
+    key("F2", "Review the captured mark from the previous file"),
     key("Escape", "Cancel the import"),
     key(
         "Insert / Ctrl-B",
@@ -1225,6 +1229,16 @@ const BLOCK_WRITE: &[Entry] = &[
     key("PgDn", "Recall a successful field value"),
     INSERT_MODE,
     key("Ctrl-End / Alt-X", "Erase from the caret to the end"),
+    CLIPBOARD_HELP,
+];
+
+const PRINT_BLOCK: &[Entry] = &[
+    key(
+        "Enter",
+        "Write the marked range as text to the entered path",
+    ),
+    key("Escape", "Cancel the text export"),
+    key("PgDn", "Recall a successful destination"),
     CLIPBOARD_HELP,
 ];
 

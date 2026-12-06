@@ -1,4 +1,4 @@
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use hiewbie_core::{BlockPlacement, ByteSource, FileOffset, formats::FileRange, parse_goto};
 use ratatui::Frame;
@@ -10,15 +10,28 @@ use ratatui::widgets::Paragraph;
 use super::field::{History, TextField};
 use super::modal_keys::{Binding, HELP_KEYS};
 use super::render::{PANEL, dialog_surface, row};
-use super::{Dialog, Help, HelpTopic, Ui, UiAction, escaped_text, is_control_char};
+use super::{
+    Dialog, Help, HelpTopic, Ui, UiAction, escaped_native_name, escaped_text, is_control_char,
+};
 
 #[derive(Debug, Eq, PartialEq)]
 pub(super) struct ImportRequest {
-    pub path: PathBuf,
-    pub start: FileOffset,
-    pub len: Option<u64>,
+    pub source: ImportSource,
     pub placement: BlockPlacement,
 }
+
+#[derive(Debug, Eq, PartialEq)]
+pub(super) enum ImportSource {
+    Path {
+        path: PathBuf,
+        start: FileOffset,
+        len: Option<u64>,
+    },
+    Previous,
+}
+
+const PREVIOUS_BLOCK_KEYS: &[Binding<()>] =
+    &[Binding::new(1, "Help", ()), Binding::new(2, "PrevBlk", ())];
 
 pub(super) struct BlockRead {
     fields: [TextField; 3],
@@ -26,12 +39,14 @@ pub(super) struct BlockRead {
     placement: BlockPlacement,
     destination: FileOffset,
     reviewed: Option<(FileRange, u64)>,
+    previous_label: Option<(String, String)>,
+    using_previous: bool,
     error: Option<String>,
     pub(super) help: Option<Help>,
 }
 
 impl BlockRead {
-    pub(super) fn new(destination: FileOffset, insert: bool) -> Self {
+    pub(super) fn new(destination: FileOffset, insert: bool, previous: Option<&Path>) -> Self {
         Self {
             fields: [TextField::path(), TextField::number(), TextField::number()],
             focus: 0,
@@ -42,6 +57,14 @@ impl BlockRead {
             },
             destination,
             reviewed: None,
+            previous_label: previous.map(|path| {
+                let filename = escaped_native_name(path.file_name().unwrap_or(path.as_os_str()));
+                (
+                    format!("  Previous file: {filename}"),
+                    escaped_native_name(path.as_os_str()),
+                )
+            }),
+            using_previous: false,
             error: None,
             help: None,
         }
@@ -57,18 +80,22 @@ impl BlockRead {
             return Err("Enter the input file path".into());
         }
         Ok(ImportRequest {
-            path: PathBuf::from(path.text()),
-            start: number(&offset.text())?.map_or(FileOffset::new(0), FileOffset::new),
-            len: number(&len.text())?,
+            source: ImportSource::Path {
+                path: PathBuf::from(path.text()),
+                start: number(&offset.text())?.map_or(FileOffset::new(0), FileOffset::new),
+                len: number(&len.text())?,
+            },
             placement: self.placement,
         })
     }
 
     pub(super) fn functions(&self) -> &'static [Binding<()>] {
-        if self.help.is_none() && !self.fields[self.focus].browsing_history() {
-            HELP_KEYS
-        } else {
+        if self.help.is_some() || self.fields[self.focus].browsing_history() {
             &[]
+        } else if self.previous_label.is_some() && !self.reviewing() {
+            PREVIOUS_BLOCK_KEYS
+        } else {
+            HELP_KEYS
         }
     }
 
@@ -125,14 +152,24 @@ impl BlockRead {
                 "  Ins/Ctrl+B placement | Ctrl+T typing mode | Tab field",
             )
         };
+        let source_lines = match &self.previous_label {
+            Some((name, path)) if self.using_previous => [name.as_str(), path.as_str(), ""],
+            _ => ["        File:", "      Offset:", "      Length:"],
+        };
+        let previous_hint = if self.previous_label.is_some() && !self.reviewing() {
+            "  F2 reviews the marked block from the previous file"
+        } else {
+            ""
+        };
         for (index, label) in [
             destination.as_str(),
-            "        File:",
-            "      Offset:",
-            "      Length:",
+            source_lines[0],
+            source_lines[1],
+            source_lines[2],
             &summary,
             hint,
             progress.or(self.error.as_deref()).unwrap_or(""),
+            previous_hint,
         ]
         .into_iter()
         .take(usize::from(content.height))
@@ -142,6 +179,9 @@ impl BlockRead {
                 Paragraph::new(label).style(PANEL),
                 row(content, index as u16),
             );
+        }
+        if self.using_previous {
+            return;
         }
         for (index, input) in self.fields.iter().enumerate() {
             if content.height <= index as u16 + 1 || content.width <= 14 {
@@ -189,7 +229,7 @@ impl<S: ByteSource> Ui<S> {
             self.dialog = Some(Dialog::BlockRead(form));
             return UiAction::Continue;
         }
-        if super::modal_keys::action(form.functions(), key).is_some() {
+        if super::modal_keys::action(HELP_KEYS, key).is_some() {
             let topic = if form.reviewing() {
                 HelpTopic::BlockReadReview
             } else {
@@ -211,6 +251,18 @@ impl<S: ByteSource> Ui<S> {
         } else {
             form.error = None;
             match (key.code, key.modifiers) {
+                (KeyCode::F(2), KeyModifiers::NONE) => {
+                    if form.previous_label.is_some() {
+                        form.using_previous = true;
+                        let placement = form.placement;
+                        self.dialog = Some(Dialog::BlockRead(form));
+                        return UiAction::ReviewBlockImport(ImportRequest {
+                            source: ImportSource::Previous,
+                            placement,
+                        });
+                    }
+                    form.error = Some("No completed mark from the previous file".into());
+                }
                 (KeyCode::Enter, KeyModifiers::NONE) if form.focus == 2 => match form.request() {
                     Ok(request) => {
                         self.dialog = Some(Dialog::BlockRead(form));
@@ -266,6 +318,7 @@ impl<S: ByteSource> Ui<S> {
         self.import_in_progress = false;
         if let Some(Dialog::BlockRead(form)) = &mut self.dialog {
             form.reviewed = None;
+            form.using_previous = false;
             form.error = Some(escaped_text(error.as_ref()));
         }
     }
@@ -296,7 +349,9 @@ impl Ui<hiewbie::file::FileSource> {
             return;
         }
         self.import_in_progress = false;
-        if let Some(Dialog::BlockRead(form)) = self.dialog.take() {
+        if let Some(Dialog::BlockRead(form)) = self.dialog.take()
+            && !form.using_previous
+        {
             for (field, history) in form.fields.iter().zip(&mut self.block_read_histories) {
                 field.remember(history);
             }

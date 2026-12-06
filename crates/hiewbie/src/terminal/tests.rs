@@ -8598,12 +8598,18 @@ fn block_import_help_restores_the_active_field_and_cannot_stage_a_review() {
     let UiAction::ReviewBlockImport(request) = key(&mut ui, KeyCode::Enter) else {
         panic!("the active field and caret should be restored");
     };
-    assert_eq!(request.start.get(), 0x10);
-    assert_eq!(request.len, Some(2));
+    assert_eq!(
+        request.source,
+        ImportSource::Path {
+            path: PathBuf::from("source.bin"),
+            start: FileOffset::new(0x10),
+            len: Some(2),
+        },
+    );
 
     ui.review_block_import(
         FileRange {
-            offset: request.start,
+            offset: FileOffset::new(0x10),
             len: 2,
         },
         0x20,

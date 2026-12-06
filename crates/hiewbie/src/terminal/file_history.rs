@@ -4,7 +4,7 @@ use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 use std::time::Instant;
 
-use hiewbie::file::FileSource;
+use hiewbie::file::{FileSource, PreviousBlockSource};
 use hiewbie_core::{Command, FileNavigation, FileOffset, ViewMode};
 use ratatui::crossterm::event::{Event, KeyCode, KeyEvent, KeyEventKind, KeyModifiers, MouseEvent};
 use ratatui::layout::{Margin, Rect};
@@ -379,6 +379,16 @@ impl FileSession {
         let switched_path = path != active_path(ui);
         if switched_path {
             self.activation = self.activation.saturating_add(1);
+            next.previous_block = ui
+                .editor
+                .block_selection()
+                .filter(|selection| !selection.is_marking)
+                .and_then(|selection| {
+                    PreviousBlockSource::capture(ui.editor.document().source(), selection.range)
+                        .ok()
+                });
+        } else {
+            next.previous_block = ui.previous_block.take();
         }
         if let Some(index) = argument {
             self.argument_index = Some(index);

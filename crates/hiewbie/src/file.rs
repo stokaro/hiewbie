@@ -17,7 +17,7 @@ mod screen_export;
 mod transform;
 
 pub use block_export::{BlockExport, ExportFormat, ExportOffset, ExportProgress};
-pub use block_import::{BlockImport, ImportBudget, PreparedBlockImport};
+pub use block_import::{BlockImport, ImportBudget, PreparedBlockImport, PreviousBlockSource};
 pub use patch_export::PatchExport;
 pub use publication::{Publication, PublicationPhase};
 pub use recovery::{Recovery, RecoveryState, recovery_pending};

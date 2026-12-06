@@ -219,6 +219,7 @@ class PtySession:
         inherited_private_modes: tuple[int, ...] = (),
         wait_for_startup: bool = True,
         editor_environment: dict[str, str] | None = None,
+        session_seconds: float = SESSION_SECONDS,
     ) -> None:
         self.binary = binary
         self.fixture = fixture
@@ -256,7 +257,7 @@ class PtySession:
         self.steps: list[str] = []
         self.decoder = codecs.getincrementaldecoder("utf-8")("replace")
         self.started = time.monotonic()
-        self.deadline = self.started + SESSION_SECONDS
+        self.deadline = self.started + session_seconds
 
     def __enter__(self) -> PtySession:
         try:
@@ -416,6 +417,7 @@ class PtySession:
         commit: tuple[Path, os.stat_result | None, int] | None = None,
         output_marker: tuple[int, bytes] | None = None,
         wait_for_quiet: bool = True,
+        action_seconds: float = ACTION_SECONDS,
     ) -> None:
         """Drain responses to a batch, including delayed bare-Esc decoding.
 
@@ -428,7 +430,7 @@ class PtySession:
         An active operation can return on its marker to allow input during redraws.
         """
         started = time.monotonic()
-        deadline = min(self.deadline, started + ACTION_SECONDS)
+        deadline = min(self.deadline, started + action_seconds)
         last_output = started
         received = False
         while time.monotonic() < deadline:
@@ -486,6 +488,7 @@ class PtySession:
         commit_path: Path | None = None,
         expect_output: bytes | None = None,
         wait_for_quiet: bool = True,
+        action_seconds: float = ACTION_SECONDS,
     ) -> None:
         self.steps.append(label)
         self.event("m", label)
@@ -499,7 +502,7 @@ class PtySession:
             # Wait for the view bar even when no intermediate progress was rendered.
             expect_output = b"Quit"
         output_marker = None if expect_output is None else (len(self.output), expect_output)
-        deadline = min(self.deadline, time.monotonic() + ACTION_SECONDS)
+        deadline = min(self.deadline, time.monotonic() + action_seconds)
         pending = memoryview(data)
         while pending:
             if time.monotonic() >= deadline:
@@ -517,6 +520,7 @@ class PtySession:
             commit=commit,
             output_marker=output_marker,
             wait_for_quiet=wait_for_quiet,
+            action_seconds=action_seconds,
         )
 
     def save_hex_patch(self, digits: bytes, label: str, path: Path) -> None:
@@ -1585,6 +1589,64 @@ def structural_edit(binary: Path, directory: Path, *, record: bool) -> list[list
         session.send(ESC, "Exit Hex view", expect_exit=True)
         session.finish()
         return sanitized_events(session.events, str(path.parent.resolve()))
+
+
+def structural_confirmation_matrix(binary: Path, directory: Path) -> None:
+    directory.mkdir()
+    original = bytes.fromhex("90 91 92 93 94 95 96 97")
+    insert = b"\x1b[1;2R"
+    delete = b"\x1b[1;2Q"
+    for mode in ("hex", "decode"):
+        for width, height in ((80, 25), (100, 30)):
+            path = directory / f"{mode}-{width}.bin"
+            path.write_bytes(original)
+            mtime = path.stat().st_mtime_ns
+            options = ("--mode", mode, "--arch", "x86-64", "--raw")
+            with PtySession(binary, path, f"structural {mode} at {width}x{height}",
+                            editor_options=options, session_seconds=35) as session:
+                if (width, height) != (WIDTH, HEIGHT):
+                    session.resize(width, height)
+                session.send(F5 + b"2\r" + insert, "Open Insert at offset two",
+                             expect_output=b"Hex count and optional fill byte")
+                session.send(b"2 A5" + ESC, "Discard the count and fill draft")
+                session.expect_file(original, mtime_ns=mtime)
+                session.send(insert + b"2 A5\r", "Confirm a filled run", expect_output=b"Length")
+                session.expect_file(original, mtime_ns=mtime)
+                session.send(ESC, "Discard the pending run")
+                session.expect_file(original, mtime_ns=mtime)
+                session.send(F5 + b"4\r*" + F5 + b"2\r*", "Fix a reversed mark from offsets two through four")
+                session.send(delete, "Review the inclusive deletion", expect_output=b"Delete 3h bytes at 2h?")
+                session.send(ESC, "Cancel the deletion")
+                session.send(delete, "Check that cancel retains the same mark", expect_output=b"Delete 3h bytes at 2h?")
+                session.send(b"\r", "Stage the deletion")
+                session.expect_file(original, mtime_ns=mtime)
+                session.send(ESC, "Discard the pending deletion")
+                session.send(F5 + b"0\r" + F3 + F10, "Review truncate at zero", expect_output=b"Shorten to 0h bytes?")
+                session.send(ESC, "Keep editing after cancel")
+                session.send(b"A5", "Stage a complete first-byte overwrite")
+                session.send(RIGHT * 2 + F10, "Review truncate with a pending overwrite", expect_output=b"Shorten to 2h bytes?")
+                session.send(b"\r", "Stage truncate over the pending overwrite")
+                session.expect_file(original, mtime_ns=mtime)
+                session.send(b"\x1a\x19", "Undo and redo only the truncation")
+                session.send(F9, "Save the remaining bytes", commit_path=path)
+                session.expect_file(bytes.fromhex("A5 91"))
+                if mode == "hex":
+                    session.send(F3 + b"\x02\x1b[1;5F" + F10,
+                                 "Review truncation at the Hex insertion EOF", expect_output=b"Shorten to 2h bytes?")
+                    session.send(b"\r", "Confirm the no-op truncation at EOF")
+                    session.expect_file(bytes.fromhex("A5 91"))
+                    session.send(ESC, "Leave the empty edit transaction")
+                session.send(F10, "Exit the view", expect_exit=True)
+                session.finish()
+
+            with PtySession(binary, path, f"read-only structural {mode} at {width}x{height}",
+                            editor_options=options, read_only=True) as session:
+                if (width, height) != (WIDTH, HEIGHT):
+                    session.resize(width, height)
+                session.send(F3, "Refuse edit mode for the read-only input", expect_output=b"read-only")
+                session.send(F10, "Quit from the read-only view", expect_exit=True)
+                session.finish()
+                session.expect_file(bytes.fromhex("A5 91"))
 
 
 def structural_restore(binary: Path, directory: Path) -> None:
@@ -2660,6 +2722,172 @@ def block_transfer(binary: Path, directory: Path, *, record: bool) -> list[list]
     return copy_events
 
 
+def decode_block_transfers(binary: Path, directory: Path) -> None:
+    directory.mkdir()
+    original = bytes.fromhex("90 91 92 93 94 95 96 97 6A 2A C3 90")
+    source = original[2:5]
+    cases = [
+        ("copy", b"\x1b[15;2~", 3, "overwrite", original[:3] + source + original[6:]),
+        ("move", b"\x1b[17;2~", 8, "insert", original[:2] + original[5:8] + source + original[8:]),
+        ("no-op move", b"\x1b[17;2~", 3, "insert", None),
+    ]
+    for width, height in ((80, 25), (100, 30)):
+        for action, transfer, offset, placement, expected in cases:
+            path = directory / f"{action}-{width}.bin"
+            path.write_bytes(original)
+            mtime = path.stat().st_mtime_ns
+            with PtySession(
+                binary, path, f"Decode {action} at {width}x{height}",
+                editor_options=("--mode", "decode", "--arch", "x86-64", "--raw"),
+                session_seconds=35,
+            ) as session:
+                if (width, height) != (WIDTH, HEIGHT):
+                    session.resize(width, height)
+                session.send(F5 + b"4\r*", "Mark the higher instruction address")
+                session.send(F5 + b"2\r*", "Fix a reversed inclusive range")
+                session.send(F5 + f"{offset:X}\r".encode(), "Go to a checked instruction boundary")
+                if placement == "insert":
+                    session.send(b"\x1b[2~", "Choose insertion placement")
+                verb = "Copy" if action == "copy" else "Move"
+                prompt = f"{verb} and {placement} block".encode()
+                session.send(transfer, "Open the Decode transfer confirmation", expect_output=prompt)
+                session.send(F1, "Open the transfer Help", expect_output=b"[Block transfer]")
+                session.send(ESC, "Close Help and keep placement", expect_output=prompt)
+                session.send(b"n", "Cancel the transfer")
+                session.expect_file(original, mtime_ns=mtime)
+                session.send(transfer, "Retry the transfer with the same mark", expect_output=prompt)
+                session.send(b"y", "Confirm the checked transfer")
+                session.expect_file(original, mtime_ns=mtime)
+                if expected is not None:
+                    session.send(b"\x1a", "Undo one transfer")
+                    session.send(b"\x19", "Redo one transfer")
+                    session.expect_file(original, mtime_ns=mtime)
+                    session.send(F9, "Persist the transfer", commit_path=path)
+                    session.expect_file(expected)
+                session.send(F10, "Exit the Decode view", expect_exit=True)
+                session.finish()
+
+
+def save_high_offset_block_transfers(binary: Path, directory: Path) -> None:
+    directory.mkdir()
+    source = (1 << 32) - 4096
+    block_size = 16 * 1024 * 1024
+    destination = source + block_size + 8192
+    tail = destination + block_size + 8192
+    original_size = tail + 4096
+    source_window = b"BLOCKSRC" + bytes(range(8, 256))
+    chunk = source_window * 4096
+    guards = {
+        source - 16: b"before-source",
+        source + block_size: b"after-source",
+        destination - 16: b"before-target",
+        destination: b"previous-target",
+        tail: b"end-guard",
+    }
+
+    def check_file(session: PtySession, size: int, windows: dict[int, bytes]) -> None:
+        if session.fixture.stat().st_size != size:
+            session.fail(f"unexpected file length, expected {size:X}h")
+        with session.fixture.open("rb") as file:
+            for offset, expected in windows.items():
+                file.seek(offset)
+                if file.read(len(expected)) != expected:
+                    session.fail(f"unexpected file bytes at {offset:X}h")
+
+    for action, key, placement in [
+        ("copy", b"\x1b[15;2~", "insert"),
+        ("move", b"\x1b[17;2~", "overwrite"),
+    ]:
+        path = directory / f"sparse-{action}.bin"
+        with path.open("wb") as file:
+            for offset, guard in guards.items():
+                file.seek(offset)
+                file.write(guard)
+            file.seek(source)
+            for _ in range(block_size // len(chunk)):
+                file.write(chunk)
+            file.truncate(original_size)
+        original = path.stat()
+        if original.st_blocks * 512 > 4 * block_size:
+            raise SmokeFailure("successful high-offset transfers require a sparse filesystem")
+
+        moved_start = destination - block_size if action == "move" else destination
+        if action == "copy":
+            expected_size = original_size + block_size
+            expected_windows = {
+                source - 16: guards[source - 16],
+                source: source_window,
+                source + block_size: guards[source + block_size],
+                destination - 16: guards[destination - 16],
+                destination + block_size: guards[destination],
+                tail + block_size: guards[tail],
+            }
+        else:
+            expected_size = original_size - block_size
+            expected_windows = {
+                source - 16: guards[source - 16],
+                source: guards[source + block_size],
+                moved_start - 16: guards[destination - 16],
+                tail - block_size: guards[tail],
+            }
+
+        def pending_length(session: PtySession, expected: int) -> None:
+            # Insert placement lets Ctrl+End select logical EOF. A redraw
+            # then exposes the exact offset without relying on an ANSI diff.
+            session.send(b"\x1b[1;5F", "Go to the logical EOF", require_output=False)
+            frame = len(session.output)
+            session.resize(WIDTH + 1, HEIGHT)
+            address = f"{expected >> 32:08X}`{expected & 0xFFFF_FFFF:08X}".encode()
+            if address not in session.output[frame:]:
+                session.fail(f"the logical EOF differs from {expected:X}h")
+            session.resize(WIDTH, HEIGHT)
+
+        started = time.monotonic()
+        with PtySession(
+            binary, path, f"save sparse block {action} across 4 GiB", session_seconds=120,
+        ) as session:
+            session.send(F5 + f"{source + block_size - 1:X}\r*".encode(), "Mark the last source byte")
+            session.send(F5 + f"{source:X}\r*".encode(), "Fix the reversed inclusive source range")
+            session.send(F5 + f"{destination:X}\r".encode(), "Select the raw destination offset")
+            if placement == "insert":
+                session.send(b"\x1b[2~", "Select insertion placement")
+            session.send(key, f"Review sparse {action}", expect_output=f"{action.title()} and {placement} block".encode())
+            session.send(b"y", f"Stage one {action}", expect_output=b"F9 saves | Esc discards")
+            if placement == "overwrite":
+                session.send(b"\x1b[2~", "Enable the logical EOF position in Hex edit")
+            pending_length(session, expected_size)
+            check_file(session, original_size, {**guards, source: source_window})
+            session.send(b"\x1a", f"Undo the entire {action}")
+            pending_length(session, original_size)
+            session.send(b"\x19", f"Redo the entire {action}")
+            pending_length(session, expected_size)
+            check_file(session, original_size, {**guards, source: source_window})
+            if path.stat().st_mtime_ns != original.st_mtime_ns:
+                session.fail("the pending transaction touched the file before F9")
+            session.send(F9, f"Save the {action}", commit_path=path, action_seconds=90)
+            session.send(F10, "Exit the editor after adoption", expect_exit=True)
+            session.finish()
+
+        with PtySession(
+            binary, path, f"reopen sparse block {action}", read_only=True,
+            editor_options=(f"/Oh={moved_start:X}",),
+        ) as reopened:
+            check_file(reopened, expected_size, expected_windows)
+            if b"BLOCKSRC" not in reopened.output:
+                reopened.fail(f"Hex did not display the block at {moved_start:X}h")
+            with path.open("rb") as file:
+                file.seek(moved_start)
+                for _ in range(block_size // len(chunk)):
+                    if file.read(len(chunk)) != chunk:
+                        reopened.fail("the saved block differs from the original 16 MiB fixture")
+            if path.stat().st_blocks * 512 > 5 * block_size:
+                reopened.fail("sparse save materialized bytes outside the transfer")
+            reopened.send(F10, "Exit the reopened read-only document", expect_exit=True)
+            reopened.finish()
+        elapsed = time.monotonic() - started
+        print(f"PASS: one {action}, Undo/Redo, save, and reopen across 4 GiB ({elapsed:.3f}s)")
+
+
 def cancel_large_block_edits(binary: Path, directory: Path) -> None:
     directory.mkdir()
     path = directory / "sparse-block.bin"
@@ -2779,6 +3007,42 @@ def block_import(binary: Path, directory: Path) -> None:
         session.send(ESC, "Exit", expect_exit=True)
         session.finish()
         session.expect_file(b"aXYXYd")
+
+
+def previous_block_and_print(binary: Path, directory: Path) -> None:
+    directory.mkdir()
+    source = directory / "prior.bin"
+    destination = directory / "current.bin"
+    dump = directory / "printed.txt"
+    original = b"@ABCDEFGHIJKLMNO"
+    source.write_bytes(original)
+    destination.write_bytes(b"01234567")
+    source_time = source.stat().st_mtime_ns
+    with PtySession(binary, source, "print and import the previous file's marked block",
+                    additional_files=(destination.name,)) as session:
+        session.send(F4 + F2, "Open the previous file in Hex")
+        session.send(RIGHT * 5 + b"*" + LEFT * 3 + b"*", "Fix a reversed mark from offsets two through five")
+        session.send(b"\x1b[1;2S", "Open Shift+F4 PrtBlk", expect_output=b"Print Hex block")
+        session.send(b"printed.txt\r", "Save the marked block as a text dump", commit_path=dump)
+        assert dump.read_bytes() == (
+            b" 00000000:        42 43-44 45      -           -               BCDE          \r\n"
+        )
+        session.send(b"\x1b[24;5~", "Open the second argument", expect_output=b"current.bin")
+        session.send(F4 + F2, "Select Hex on the second file")
+        session.send(RIGHT + b"\x1b[1;5Q", "Open Read block at offset one", expect_output=b"Read block")
+        session.send(b"\x02" + F2, "Review the captured source in insertion mode", expect_output=b"prior.bin")
+        session.send(F1, "Open Help during the previous-file review", expect_output=b"[Review block import]")
+        session.send(b"\r", "Close Help without confirming the import")
+        assert destination.read_bytes() == b"01234567"
+        session.send(b"\r", "Stage the exact marked bytes", expect_output=b"4 imported bytes")
+        session.send(b"\x1a\x19", "Undo and redo the single import")
+        assert destination.read_bytes() == b"01234567"
+        session.send(F9, "Save the imported range", commit_path=destination)
+        assert destination.read_bytes() == b"0BCDE1234567"
+        session.send(ESC, "Exit", expect_exit=True)
+        session.finish()
+    assert source.read_bytes() == original
+    assert source.stat().st_mtime_ns == source_time
 
 
 def mouse_block_marking(binary: Path, directory: Path) -> None:
@@ -5582,6 +5846,10 @@ def write_recording(
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--binary", type=Path, required=True, help="built native hiewbie executable")
+    parser.add_argument(
+        "--high-offset-transfers", action="store_true",
+        help="only run successful sparse block transfers above 4 GiB using a release binary",
+    )
     parser.add_argument("--record", type=Path, help="write a successful asciicast v2 recording")
     parser.add_argument("--record-pe-goto", type=Path, help="record PE section-local and absolute goto")
     parser.add_argument("--record-structural", type=Path, help="record insert, truncate, block deletion, discard, and save")
@@ -5623,6 +5891,13 @@ def main() -> int:
         # keeps the Unicode basename visible in the initial 80-column frame.
         with tempfile.TemporaryDirectory(prefix="hiewbie-pty-", dir="/tmp") as temporary:
             root = Path(temporary)
+            if options.high_offset_transfers:
+                save_high_offset_block_transfers(binary, root / "block-transfer-high-offset")
+                import resource
+                peak = resource.getrusage(resource.RUSAGE_CHILDREN).ru_maxrss
+                peak_bytes = peak if sys.platform == "darwin" else peak * 1024
+                print(f"Peak resident memory across the editor and its PTY supervisor: {peak_bytes} bytes")
+                return 0
             events = edit_save(binary, root / "save", record=options.record is not None)
             print("PASS: F4 mode menu, F3/Backspace restore, F9 save, Ctrl fallbacks, paste rejection")
             quit_with_saved_timestamp(binary, root / "quit-timestamp")
@@ -5655,6 +5930,7 @@ def main() -> int:
             print("PASS: RestoreMtime On and Off preserve exact bytes and choose the Escape timestamp policy")
             structural_events = structural_edit(binary, root / "structural", record=options.record_structural is not None)
             print("PASS: explicit insert mode, truncation confirmation, block deletion/discard, and exact EOF append")
+            structural_confirmation_matrix(binary, root / "structural-matrix")
             structural_restore(binary, root / "structural-restore")
             print("PASS: F3/Backspace distinguish a pending insertion from a saved source byte")
             cancel_staged_save(binary, root / "save-cancel")
@@ -5691,8 +5967,11 @@ def main() -> int:
             print("PASS: Other shows logical EOF for a zero-byte miss and keeps the editor open")
             block_transfer_events = block_transfer(binary, root / "block-transfer", record=options.record_block_transfer is not None)
             print("PASS: block overwrite copy, reverse insertion move, cancellation, undo/redo, and exact saves")
+            decode_block_transfers(binary, root / "decode-block-transfer")
+            print("PASS: Decode copy and move, nested Help, cancellation and no-op at two sizes")
             cancel_large_block_edits(binary, root / "block-edit-cancel")
             block_import(binary, root / "block-import")
+            previous_block_and_print(binary, root / "previous-block-and-print")
             print("PASS: block import review, insert and overwrite, undo/redo, cancellation, and exact saves")
             block_events = block_workflow(binary, root / "block", record=options.record_block is not None)
             print("PASS: reverse block, range-limited search, cancel, exact export and append")

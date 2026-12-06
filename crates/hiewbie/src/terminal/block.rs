@@ -5,7 +5,7 @@ use hiewbie::file::{ExportFormat, ExportOffset};
 use hiewbie_core::formats::FileRange;
 use hiewbie_core::strings::StringEncoding;
 use hiewbie_core::translation::TranslationTable;
-use hiewbie_core::{ByteSource, FileOffset, parse_goto};
+use hiewbie_core::{ByteSource, FileOffset, ViewMode, parse_goto};
 use ratatui::Frame;
 use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyModifiers, MouseEvent};
 use ratatui::layout::{Margin, Rect};
@@ -54,6 +54,7 @@ pub(super) struct BlockWrite {
     confirming: bool,
     pub(super) help: Option<Help>,
     pub(super) resource_origin: Option<Box<AnalysisDialog>>,
+    print_view: Option<ViewMode>,
 }
 
 const OUTPUT_KEYS: &[Binding<()>] = &[
@@ -71,7 +72,7 @@ impl BlockWrite {
                 .is_some_and(|(input, _)| input.browsing_history())
         {
             &[]
-        } else if self.focus == BlockField::File && self.resource_origin.is_none() {
+        } else if self.focus == BlockField::File && !self.path_only() {
             OUTPUT_KEYS
         } else {
             HELP_KEYS
@@ -102,6 +103,7 @@ impl BlockWrite {
             confirming: false,
             help: None,
             resource_origin: None,
+            print_view: None,
         }
     }
 
@@ -112,6 +114,16 @@ impl BlockWrite {
         }
         dialog.resource_origin = Some(Box::new(origin));
         dialog
+    }
+
+    pub(super) fn for_print(range: FileRange, mode: ViewMode) -> Self {
+        let mut dialog = Self::new(range, Ok(Arc::default()), None);
+        dialog.print_view = Some(mode);
+        dialog
+    }
+
+    fn path_only(&self) -> bool {
+        self.resource_origin.is_some() || self.print_view.is_some()
     }
 
     fn choosing_table(&self) -> bool {
@@ -189,13 +201,18 @@ impl BlockWrite {
         area: Rect,
         histories: &[History<String>; 2],
     ) {
-        if self.resource_origin.is_some() {
+        if self.path_only() {
+            let title = match self.print_view {
+                Some(ViewMode::Code) => " Print Decode block ",
+                Some(_) => " Print Hex block ",
+                None => " Store resource ",
+            };
             let surface = dialog_surface_with_tinted_shadow(
                 frame,
                 area,
                 70,
                 7,
-                Line::from(" Store resource ").centered(),
+                Line::from(title).centered(),
                 PANEL,
             );
             let content = surface.content;
@@ -355,7 +372,12 @@ impl BlockWrite {
             path: PathBuf::from(self.file.text()),
             offset: self.parse_offset()?,
             replace_existing: self.confirming,
-            format: if self.selected == self.utf8_row() {
+            format: if let Some(view) = self.print_view {
+                match view {
+                    ViewMode::Code => ExportFormat::PrintCode,
+                    _ => ExportFormat::PrintHex,
+                }
+            } else if self.selected == self.utf8_row() {
                 let encoding = self
                     .text_encoding
                     .clone()
@@ -386,7 +408,7 @@ impl BlockWrite {
     }
 
     fn change_field(&mut self, backward: bool) {
-        if self.resource_origin.is_some() {
+        if self.path_only() {
             return;
         }
         self.focus = match (self.focus, backward) {
@@ -397,7 +419,7 @@ impl BlockWrite {
     }
 
     fn confirm_field(&mut self) -> Result<Option<BlockExportRequest>, String> {
-        if self.resource_origin.is_some() {
+        if self.path_only() {
             return self.request().map(Some);
         }
         match self.focus {
@@ -458,6 +480,8 @@ impl<S: ByteSource> Ui<S> {
                 Ok(()) => {
                     let topic = if dialog.confirming {
                         HelpTopic::BlockWriteReplace
+                    } else if dialog.print_view.is_some() {
+                        HelpTopic::PrintBlock
                     } else if dialog.choosing_table() {
                         HelpTopic::BlockWriteFormat
                     } else {

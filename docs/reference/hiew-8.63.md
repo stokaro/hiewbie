@@ -576,6 +576,31 @@ source range and destination placement before staging one edit. The original
 form's exact fields, default range, and visual geometry still need a native
 comparison.
 
+### Printed blocks and previous-file imports
+
+The [print-block reference observation](../evidence/hiew-8.63-windows-print-block.json)
+used a Windows Server 2022 reference console and generated 64-byte flat inputs
+at 80×25 and 100×30. A reversed mark of offsets two through five printed a
+single Hex row starting at physical offset zero. The unselected cells were
+blank and the selected ASCII column contained `BCDE`. Both console sizes
+produced the same 79-byte CRLF output. In Decode, four selected one-byte
+instructions printed on separate CRLF rows with offsets, opcode bytes, and
+mnemonics. The reference source remained unchanged in both views.
+
+Hiewbie's [block export tests](../../crates/hiewbie/tests/block_export.rs)
+check the Hex row exactly and separately check Decode output where a mark
+ends inside an instruction. Its previous-file workflow captures a finished
+mark and file identity on a successful file switch. F2 in Read block opens a
+review of that capture. The [native replay](../../scripts/pty_smoke.py) uses a
+reversed mark, reuses it across two generated files, visits review Help, and
+asserts exact bytes before and after the explicit save. HIEW's `[BlockRead]`
+Help names F2 `PrevBlk` for the previous completed block. The registered
+Ctrl+F2 capture at 80×25 and 100×30 reached the GetBlk command layer but did
+not synthesize the separate modifier transition needed to enter that form.
+Hiewbie therefore documents F2 inside Read block as its explicit interaction:
+it shows the captured source identity and inclusive range before any bytes are
+read, and rejects a replaced or changed source.
+
 ### Copy and move a marked block
 
 On the 80 by 25 Windows console, Shift+F5 and Shift+F6 read the destination
@@ -586,8 +611,23 @@ An insertion move into the block left the bytes alone. See the [console
 observation](../evidence/hiew-8.63-windows-block-transfer.json).
 
 The original wrote on Yes. Hiewbie stages the transfer in one undoable edit
-and uses F9 for persistence. Code uses the same transfer rules. Its original
-Code transfer screens remain unmeasured in this observation.
+and uses F9 for persistence.
+
+The [Decode transfer reference observation](../evidence/hiew-8.63-windows-decode-block-transfer.json)
+used flat x86 at 80×25 and 100×30 on Windows Server 2022.
+The 64-byte fixture alternated `90` and `91` with distinct bytes at odd
+offsets one through nine. The reversed mark selected raw offsets two through
+five. An overlapping overwrite at offset three left 64 bytes and began
+`90 91 90 90 93 90 95 97 90 99`. An insertion move to offset nine left
+64 bytes and began `90 91 90 97 90 90 93 90 95 99`. An insertion move to
+offset three left the fixture unchanged. The original opened a Yes/No
+confirmation for each action. After Yes it retained Decode view and the
+shown destination offset. The hiewbie Decode replay uses a separately
+generated input and independently computed byte outcomes. Its Help round
+trip and cancellation preserve the chosen placement and mark, and its
+Undo/Redo and save exercise the transaction explicitly. The native Windows
+console replay repeats the overlapping Decode copy and the insertion no-op,
+including exact saved bytes and terminal restoration.
 
 ### H14 Crypt programs
 
@@ -640,6 +680,35 @@ Hiewbie keeps inserted bytes in the undoable transaction until F9. F3 and
 Backspace report an absent source value on a pending insertion. Once F9
 saves it, the inserted byte becomes part of the source baseline. The
 native PTY scenario checks both restore keys before and after reopening.
+
+### Structural edit confirmations
+
+The [structural reference observation](../evidence/hiew-8.63-windows-structural-edits.json)
+used registered HIEW 8.63 runs with generated 64-byte flat files at 80×25 and
+100×30. Shift+F3 in both Hex and Decode opened a centered `Insert 1 byte(s)`
+field at the selected raw offset. Escape left the cursor, length, bytes, and
+completed mark unchanged. Shift+F2 over a reversed mark of offsets two through
+five opened `Delete block` with `(Y)es or (N)o ?`; Escape returned to the same
+cursor and mark without changing the file. The same labels and initial values
+were present at both terminal sizes.
+
+Edit-mode F10 opened `Truncate file` with the same Yes/No control in Hex at
+offset zero, offset two, and the selectable empty position at offset 64, and
+in Decode at offset two. A prior overwrite remained visible behind the
+confirmation. Escape kept that overwrite in the edit session and left the
+disk bytes unchanged. Yes at offset two immediately reduced either original
+file to its first two bytes and left the displayed cursor at raw offset two.
+The original has no separate staged state or Undo/Redo boundary for these
+structural writes. Hiewbie deliberately keeps Insert, DelBlk, and Trunc in one
+reversible transaction until F9, while preserving the measured raw offsets,
+inclusive mark, confirmation labels, and cancel result. Its native Windows
+console replay stages and discards a filled insertion, cancels and then saves a
+reversed block deletion, and verifies the exact bytes around Undo and Redo.
+
+The supplied executable opened as `FRO` in the registered read-only control.
+It did not offer edit mode, so none of the three structural confirmations was
+reachable. Hiewbie likewise refuses the edit transaction before any Insert,
+DelBlk, or Trunc draft can be created.
 
 ### Calculator
 

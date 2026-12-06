@@ -11,6 +11,39 @@ use super::*;
 
 const MAX_IMPORT_BYTES: usize = 256 * 1024 * 1024;
 
+/// The exact marked range and checked file identity retained on a file switch.
+#[derive(Debug)]
+pub struct PreviousBlockSource {
+    source: FileSource,
+    range: FileRange,
+}
+
+impl PreviousBlockSource {
+    pub fn capture(source: &FileSource, range: FileRange) -> Result<Self, SaveError> {
+        if range.len == 0 || range.end().map_or(true, |end| end.get() > source.len()) {
+            return Err(SaveError::Unsupported(
+                "The previous block is outside its source file",
+            ));
+        }
+        Ok(Self {
+            source: save_io("capturing the previous block source", Self::reopen(source))?,
+            range,
+        })
+    }
+
+    #[must_use]
+    pub fn path(&self) -> &Path {
+        self.source.path()
+    }
+
+    fn reopen(source: &FileSource) -> io::Result<FileSource> {
+        source.check_unchanged()?;
+        let copy = source.reread()?;
+        source.check_unchanged()?;
+        Ok(copy)
+    }
+}
+
 /// Bounds the temporary disk space retained by live imports and their history.
 #[derive(Debug, Default)]
 pub struct ImportBudget(Arc<AtomicUsize>);
@@ -108,12 +141,43 @@ impl BlockImport {
         if editor.is_read_only() {
             return Err(hiewbie_core::Error::ReadOnly.into());
         }
+        let source = save_io("opening the import source", FileSource::open(path))?;
+        Self::prepare_source(editor, source, start, len, placement)
+    }
+
+    pub fn prepare_previous(
+        editor: &Editor<FileSource>,
+        previous: &PreviousBlockSource,
+        placement: BlockPlacement,
+    ) -> Result<Self, SaveError> {
+        if editor.is_read_only() {
+            return Err(hiewbie_core::Error::ReadOnly.into());
+        }
+        let source = save_io(
+            "checking the captured previous block source",
+            PreviousBlockSource::reopen(&previous.source),
+        )?;
+        Self::prepare_source(
+            editor,
+            source,
+            previous.range.offset,
+            Some(previous.range.len),
+            placement,
+        )
+    }
+
+    fn prepare_source(
+        editor: &Editor<FileSource>,
+        source: FileSource,
+        start: FileOffset,
+        len: Option<u64>,
+        placement: BlockPlacement,
+    ) -> Result<Self, SaveError> {
         let destination = editor.document().source();
         save_io(
             "checking the destination before reviewing the import",
             destination.check_unchanged(),
         )?;
-        let source = save_io("opening the import source", FileSource::open(path))?;
         if source.handle == destination.handle {
             return Err(SaveError::Unsupported(
                 "Choose an import file distinct from the open document",

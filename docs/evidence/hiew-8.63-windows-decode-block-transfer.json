@@ -1,0 +1,38 @@
+{
+  "schema": 1,
+  "reference_version": "8.63",
+  "environment": "Native x64 Windows Console in isolated Windows Server Core",
+  "console_sizes": [
+    "80 by 25",
+    "100 by 30"
+  ],
+  "fixture": "Generated 64-byte flat x86 input with distinct one-byte instructions around offsets 2 through 9",
+  "source": {
+    "first_inclusive": 2,
+    "last_inclusive": 5,
+    "selection_order": "reversed"
+  },
+  "cases": [
+    {
+      "operation": "copy overwrite",
+      "destination": 3,
+      "result_length": 64,
+      "first_ten_bytes_hex": "90 91 90 90 93 90 95 97 90 99"
+    },
+    {
+      "operation": "move insert",
+      "destination": 9,
+      "result_length": 64,
+      "first_ten_bytes_hex": "90 91 90 97 90 90 93 90 95 99"
+    },
+    {
+      "operation": "move insert",
+      "destination": 3,
+      "result_length": 64,
+      "result": "unchanged"
+    }
+  ],
+  "confirmation": "Each operation opened a Yes/No confirmation and retained Decode view and the shown destination after Yes.",
+  "reference_write_timing": "Confirmation with Y changed the reference file immediately.",
+  "candidate_policy": "Hiewbie uses independently generated inputs and expected bytes, stages one Undo/Redo step, and writes only on F9."
+}

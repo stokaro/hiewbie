@@ -246,3 +246,68 @@ fn prepared_import_adopts_only_the_checked_document_revision() {
     assert_eq!(logical(&mut editor, 0, 4), b"CDAB");
     assert_eq!(fs::read(destination).unwrap(), b"AB");
 }
+
+#[test]
+fn previous_block_retains_exact_range_and_rejects_replaced_sources_and_aliases() {
+    use hiewbie::file::PreviousBlockSource;
+    use hiewbie_core::formats::FileRange;
+
+    let directory = tempfile::tempdir().unwrap();
+    let source = directory.path().join("prior.bin");
+    let alias = directory.path().join("alias.bin");
+    let destination = directory.path().join("current.bin");
+    fs::write(&source, b"wXYZt").unwrap();
+    fs::hard_link(&source, &alias).unwrap();
+    fs::write(&destination, b"abcd").unwrap();
+    let old_visit = FileSource::open(&source).unwrap();
+    let range = FileRange {
+        offset: offset(1),
+        len: 3,
+    };
+    let previous = PreviousBlockSource::capture(&old_visit, range).unwrap();
+    drop(old_visit);
+
+    let for_path =
+        |path, read_only| Editor::new(Document::new(FileSource::open(path).unwrap()), read_only);
+    let alias_editor = for_path(&alias, false);
+    assert!(matches!(
+        BlockImport::prepare_previous(&alias_editor, &previous, BlockPlacement::Insert),
+        Err(hiewbie::file::SaveError::Unsupported(_))
+    ));
+    let read_only = for_path(&destination, true);
+    assert!(matches!(
+        BlockImport::prepare_previous(&read_only, &previous, BlockPlacement::Insert),
+        Err(hiewbie::file::SaveError::Document(
+            hiewbie_core::Error::ReadOnly
+        ))
+    ));
+    let mut editor = for_path(&destination, false);
+    editor.dispatch(Command::Goto(offset(2))).unwrap();
+    let budget = ImportBudget::default();
+    let mut operation =
+        BlockImport::prepare_previous(&editor, &previous, BlockPlacement::Insert).unwrap();
+    assert_eq!(operation.source_range(), range);
+    assert_eq!(operation.source_len(), 5);
+    assert_eq!(operation.destination(), offset(2));
+    operation.start(&budget).unwrap();
+    while !operation.step(&mut editor).unwrap() {}
+    assert_eq!(logical(&mut editor, 0, 7), b"abXYZcd");
+    assert_eq!(fs::read(&destination).unwrap(), b"abcd");
+    editor.dispatch(Command::Undo).unwrap();
+    assert_eq!(logical(&mut editor, 0, 4), b"abcd");
+    assert!(!editor.document().is_dirty());
+
+    let mut editor = for_path(&destination, false);
+    editor.dispatch(Command::Goto(offset(2))).unwrap();
+    let mut raced =
+        BlockImport::prepare_previous(&editor, &previous, BlockPlacement::Insert).unwrap();
+    raced.start(&budget).unwrap();
+    assert!(!raced.step(&mut editor).unwrap());
+    fs::rename(&source, directory.path().join("old.bin")).unwrap();
+    fs::write(&source, b"pABCq").unwrap();
+    assert!(raced.step(&mut editor).is_err());
+    assert!(BlockImport::prepare_previous(&editor, &previous, BlockPlacement::Insert).is_err());
+    assert_eq!(logical(&mut editor, 0, 4), b"abcd");
+    assert!(!editor.document().is_dirty());
+    assert_eq!(fs::read(&destination).unwrap(), b"abcd");
+}

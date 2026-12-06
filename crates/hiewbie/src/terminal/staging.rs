@@ -64,7 +64,7 @@ impl Job<'_> {
                 Ok(Some(self.progress()))
             }
             Self::Block(job) if job.is_staged() => Ok(None),
-            Self::Block(job) => match job.step(editor.document_mut())? {
+            Self::Block(job) => match job.step_with_editor(editor)? {
                 ExportProgress::Staging { done, total } => Ok(Some(Progress::Block(done, total))),
                 ExportProgress::Complete { .. } => unreachable!("already checked staged export"),
             },
