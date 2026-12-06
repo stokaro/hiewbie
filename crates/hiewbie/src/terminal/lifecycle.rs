@@ -73,7 +73,9 @@ impl Mode {
             #[cfg(windows)]
             (Self::Mouse, false) => execute!(io::stdout(), DisableMouseCapture),
             #[cfg(unix)]
-            (Self::Mouse, enable) => xterm_mode(1000, enable),
+            // Button-event tracking includes presses, releases, and motion while
+            // a button is held. Normal tracking (1000) cannot deliver drags.
+            (Self::Mouse, enable) => xterm_mode(1002, enable),
             #[cfg(unix)]
             (Self::MouseCoordinates, enable) => xterm_mode(1006, enable),
             #[cfg(unix)]
@@ -410,7 +412,7 @@ impl TerminalGuard {
             Mode::Alternate => &[1049, 1047, 47],
             Mode::BracketedPaste => &[2004],
             Mode::FocusEvents => &[1004],
-            Mode::Mouse => &[1000],
+            Mode::Mouse => &[1002],
             Mode::MouseCoordinates => &[1006],
             _ => return false,
         };
@@ -430,7 +432,7 @@ impl TerminalGuard {
             // xterm tracks one mouse reporting mode and one coordinate encoding.
             // Acquiring ours can replace the corresponding inherited setting.
             let alternatives: &[u16] = match mode {
-                Mode::Mouse => &[9, 1001, 1002, 1003],
+                Mode::Mouse => &[9, 1000, 1001, 1003],
                 Mode::MouseCoordinates => &[1005, 1015, 1016],
                 _ => &[],
             };
