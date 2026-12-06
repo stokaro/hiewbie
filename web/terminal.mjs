@@ -1467,8 +1467,16 @@ function showResourceStrings(request = true) {
     if (!owner || !data || !data.total) return;
     if (request) {
         owner.resources.disabled = true;
+        // The inspection frame already carries the bounded resource page. Open it
+        // synchronously so a delayed worker acknowledgement cannot make the
+        // button appear unresponsive on a busy browser or CI runner.
+        showResourceStrings(false);
         send("inspect_resources", { visible: true }).then((next) => {
             if (next && !next.request_failed) return;
+            if (resourceStringsPanel) {
+                resourceStringsPanel = null;
+                closePanel();
+            }
             if (analysisPanel !== owner) return;
             owner.resources.disabled = false;
             if (next?.request_failed) {
