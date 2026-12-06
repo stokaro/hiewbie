@@ -1390,7 +1390,7 @@ impl<S: ByteSource> Session<S> {
                 command
             }
             Request::Resize { columns, rows } => {
-                self.columns = usize::from(columns).clamp(28, 180);
+                self.columns = usize::from(columns).clamp(28, 240);
                 self.rows = usize::from(rows).clamp(1, 80);
                 return Ok(());
             }
@@ -3726,7 +3726,8 @@ impl<S: ByteSource> Session<S> {
             .into();
         } else if matches!(command, Command::RunExtension(_)) && self.editor.is_editing() {
             self.ascii_input = false;
-            self.status = "Block staged · F9 prepares a download · Esc discards".into();
+            self.status =
+                "Block staged · F9 prepares a download · Edit > Discard changes discards".into();
         } else if self.editor.is_searching() {
             self.status = "Searching · Esc cancels".into();
         }
@@ -3735,14 +3736,54 @@ impl<S: ByteSource> Session<S> {
 
     fn bytes_per_row(&self) -> usize {
         if self.editor.mode() == ViewMode::Text {
-            self.columns.saturating_sub(2)
-        } else if self.columns >= 78 {
-            16
-        } else if self.columns >= 46 {
-            8
-        } else {
-            4
+            return self.columns.saturating_sub(2);
         }
+        let address_width = self.hex_address_width();
+        let length = self.editor.document().len();
+        [32, 16, 8, 4, 2, 1]
+            .into_iter()
+            .find(|&width| {
+                // One edge cell, the address and its spacing, three cells per
+                // hexadecimal byte, and one ASCII cell per byte must all fit.
+                let fixed = 6 + 4 * width;
+                if address_width + fixed > self.columns {
+                    return false;
+                }
+                let top = self.first_hex_offset(width);
+                (0..self.rows).all(|row| {
+                    let Some(offset) = top.checked_add((row * width) as u64) else {
+                        return true;
+                    };
+                    if offset >= length {
+                        return true;
+                    }
+                    let (address, _) = self.editor.presentation_address(FileOffset::new(offset));
+                    format_address(address, address_width).len() + fixed <= self.columns
+                })
+            })
+            .unwrap_or(1)
+    }
+
+    fn hex_address_width(&self) -> usize {
+        if self.editor.document().len() > u64::from(u32::MAX) {
+            16
+        } else {
+            8
+        }
+    }
+
+    fn first_hex_offset(&self, width: usize) -> u64 {
+        let width = width as u64;
+        let row = self.editor.cursor().get() / width;
+        let current_top = self.top / width;
+        let first_row = if row < current_top {
+            row
+        } else if row - current_top >= self.rows as u64 {
+            row - (self.rows as u64 - 1)
+        } else {
+            current_top
+        };
+        first_row * width
     }
 
     pub(crate) fn frame(&mut self) -> Frame {
@@ -3940,38 +3981,24 @@ impl<S: ByteSource> Session<S> {
     }
 
     fn byte_lines(&mut self) -> Result<Vec<Vec<Cell>>, hiewbie_core::Error> {
-        let width = self.bytes_per_row() as u64;
-        let cursor = self.editor.cursor().get();
-        let row = cursor / width;
-        let current_top = self.top / width;
-        let first_row = if row < current_top {
-            row
-        } else if row - current_top >= self.rows as u64 {
-            row - (self.rows as u64 - 1)
-        } else {
-            current_top
-        };
-        self.top = first_row * width;
-        let mut bytes = vec![0; self.rows * width as usize];
+        let width = self.bytes_per_row();
+        self.top = self.first_hex_offset(width);
+        let address_width = self.hex_address_width();
+        let mut bytes = vec![0; self.rows * width];
         let count = self
             .editor
             .document_mut()
             .read_at(FileOffset::new(self.top), &mut bytes)?;
         Ok(bytes[..count]
-            .chunks(width as usize)
+            .chunks(width)
             .enumerate()
             .map(|(row, bytes)| {
-                let offset = self.top + row as u64 * width;
-                let address_width = if self.editor.document().len() > u64::from(u32::MAX) {
-                    16
-                } else {
-                    8
-                };
+                let offset = self.top + (row * width) as u64;
                 let (address, mapped) = self.editor.presentation_address(FileOffset::new(offset));
                 let address = format_address(address, address_width);
                 let marker = if mapped { '`' } else { ':' };
                 let mut cells = vec![cell(format!(" {address}{marker}  "), Style::Plain)];
-                for index in 0..width as usize {
+                for index in 0..width {
                     let style = self.byte_style(offset + index as u64, false);
                     if let Some(&byte) = bytes.get(index) {
                         let at = offset + index as u64;
@@ -4004,7 +4031,7 @@ impl<S: ByteSource> Session<S> {
                         cells.push(cell("  ", Style::Plain));
                     }
                     cells.push(cell(
-                        if (index + 1) % 4 == 0 && index + 1 < width as usize {
+                        if (index + 1) % 4 == 0 && index + 1 < width {
                             "-"
                         } else {
                             " "
@@ -4770,6 +4797,212 @@ mod tests {
         );
         assert_eq!(session.editor.cursor().get(), 2);
         assert!(!session.low_nibble);
+    }
+
+    fn assert_hex_frame_fits(frame: &Frame, row_bytes: usize) {
+        assert!(!frame.request_failed, "{}", frame.status);
+        assert_eq!(
+            frame.lines[0]
+                .iter()
+                .filter_map(|cell| cell.hit)
+                .filter(|hit| hit.column == PointerColumn::Ascii)
+                .count(),
+            row_bytes
+        );
+        for line in &frame.lines {
+            let width: usize = line.iter().map(|cell| cell.text.chars().count()).sum();
+            assert!(width <= frame.columns, "{width} > {}", frame.columns);
+        }
+    }
+
+    #[test]
+    fn browser_hex_rows_use_bounded_power_of_two_widths() {
+        let mut session = Session::new(MemorySource::new(vec![b'A'; 256]));
+        for (columns, row_bytes) in [
+            (28, 2),
+            (29, 2),
+            (30, 4),
+            (45, 4),
+            (46, 8),
+            (77, 8),
+            (78, 16),
+            (141, 16),
+            (142, 32),
+            (240, 32),
+            (u16::MAX, 32),
+        ] {
+            session.request(Request::Resize { columns, rows: 3 });
+            let frame = session.frame();
+            assert_eq!(frame.columns, usize::from(columns.min(240)));
+            assert_hex_frame_fits(&frame, row_bytes);
+        }
+    }
+
+    #[test]
+    fn browser_hex_rows_fit_mapped_and_signed_display_addresses() {
+        let mut bytes = pe_checksum_fixture::sample(0x8664);
+        bytes[0x98 + 24..0x98 + 32].copy_from_slice(&0x1_4000_0000_u64.to_le_bytes());
+        let mut mapped = Session::new(MemorySource::new(bytes));
+        mapped.editor.refresh_analysis();
+        mapped
+            .editor
+            .dispatch(Command::GotoFileTarget(FileOffset::new(0x200)))
+            .unwrap();
+        for (columns, row_bytes) in [(142, 16), (143, 32)] {
+            mapped.request(Request::Resize { columns, rows: 3 });
+            let frame = mapped.frame();
+            assert_hex_frame_fits(&frame, row_bytes);
+            assert!(
+                frame
+                    .lines
+                    .iter()
+                    .flatten()
+                    .any(|cell| cell.text.contains("140001000`"))
+            );
+        }
+
+        let mut signed = Session::new(MemorySource::new(vec![0; 256]));
+        signed
+            .editor
+            .dispatch(Command::SetDisplayBase(DisplayBaseRequest::Subtract(
+                0x1000,
+            )))
+            .unwrap();
+        for (columns, row_bytes) in [(142, 16), (143, 32)] {
+            signed.request(Request::Resize { columns, rows: 3 });
+            let frame = signed.frame();
+            assert_hex_frame_fits(&frame, row_bytes);
+            assert!(
+                frame.lines[0]
+                    .iter()
+                    .any(|cell| cell.text.contains("-00001000:"))
+            );
+        }
+
+        signed
+            .editor
+            .dispatch(Command::SetDisplayBase(DisplayBaseRequest::Add(u64::MAX)))
+            .unwrap();
+        // The second row crosses into a 17-digit display address even though
+        // the first row still has 16 digits. Check every rendered row's width.
+        for (columns, row_bytes) in [(150, 16), (151, 32)] {
+            signed.request(Request::Resize { columns, rows: 3 });
+            assert_hex_frame_fits(&signed.frame(), row_bytes);
+        }
+    }
+
+    #[test]
+    fn browser_hex_rows_fit_sixteen_digit_offsets_above_four_gib() {
+        const TARGET: u64 = 1 << 32;
+        struct Sparse;
+        impl ByteSource for Sparse {
+            fn len(&self) -> u64 {
+                TARGET + 256
+            }
+
+            fn read_at(&mut self, offset: FileOffset, output: &mut [u8]) -> std::io::Result<usize> {
+                let remaining = self.len().checked_sub(offset.get()).ok_or_else(|| {
+                    std::io::Error::new(std::io::ErrorKind::InvalidInput, "offset exceeds length")
+                })?;
+                let count = usize::try_from(remaining.min(output.len() as u64)).unwrap();
+                for (index, byte) in output[..count].iter_mut().enumerate() {
+                    *byte = (offset.get() + index as u64) as u8;
+                }
+                Ok(count)
+            }
+        }
+        let mut session = Session::new(Sparse);
+        session
+            .editor
+            .dispatch(Command::GotoFileTarget(FileOffset::new(TARGET + 33)))
+            .unwrap();
+        for (columns, row_bytes) in [
+            (28, 1),
+            (30, 2),
+            (38, 4),
+            (54, 8),
+            (85, 8),
+            (86, 16),
+            (149, 16),
+            (150, 32),
+            (240, 32),
+        ] {
+            session.request(Request::Resize { columns, rows: 3 });
+            let frame = session.frame();
+            assert_hex_frame_fits(&frame, row_bytes);
+            assert_eq!(frame.cursor, "0000000100000021");
+            assert!(
+                frame
+                    .lines
+                    .iter()
+                    .flatten()
+                    .filter_map(|cell| cell.hit)
+                    .any(|hit| hit.offset >= TARGET)
+            );
+        }
+    }
+
+    #[test]
+    fn browser_hex_resize_preserves_selection_pending_nibble_and_export_bytes() {
+        let original: Vec<u8> = (0..512).map(|offset| offset as u8).collect();
+        let mut session = Session::new(MemorySource::new(original.clone()));
+        session.request(Request::Point {
+            hit: PointerHit {
+                offset: 63,
+                column: PointerColumn::High,
+            },
+            anchor: Some(17),
+        });
+        let selected = session.frame();
+        for (columns, row_bytes) in [(78, 16), (142, 32), (240, 32), (46, 8)] {
+            session.request(Request::Resize { columns, rows: 4 });
+            let frame = session.frame();
+            assert_hex_frame_fits(&frame, row_bytes);
+            assert_eq!(frame.cursor, selected.cursor);
+            assert_eq!(frame.block_offset, selected.block_offset);
+            assert_eq!(frame.block_length, selected.block_length);
+            assert_eq!(frame.generation, selected.generation);
+            assert!(!frame.dirty);
+        }
+        session.request(Request::Begin);
+        session.request(Request::Point {
+            hit: PointerHit {
+                offset: 31,
+                column: PointerColumn::High,
+            },
+            anchor: None,
+        });
+        session.request(Request::Key { input: 'A' });
+        let edited = session.frame();
+        assert!(edited.low_nibble && edited.dirty && edited.editing);
+        let mut expected = original.clone();
+        expected[31] = 0xaf;
+        for (columns, row_bytes) in [(141, 16), (142, 32), (240, 32), (78, 16), (28, 2)] {
+            session.request(Request::Resize { columns, rows: 4 });
+            let frame = session.frame();
+            assert_hex_frame_fits(&frame, row_bytes);
+            assert_eq!(frame.cursor, edited.cursor);
+            assert_eq!(frame.block_offset, edited.block_offset);
+            assert_eq!(frame.block_length, edited.block_length);
+            assert_eq!(frame.generation, edited.generation);
+            assert!(frame.low_nibble && frame.dirty && frame.editing);
+            assert_eq!(current_bytes(&mut session), expected);
+        }
+
+        assert_eq!(session.start_copy_export().unwrap(), expected.len() as u64);
+        let mut exported = Vec::new();
+        loop {
+            match session.step_copy_export().unwrap() {
+                CopyChunk::Source(range) => exported.extend_from_slice(
+                    &original
+                        [range.offset.get() as usize..(range.offset.get() + range.len) as usize],
+                ),
+                CopyChunk::Bytes(bytes) => exported.extend_from_slice(&bytes),
+                CopyChunk::Complete => break,
+            }
+        }
+        assert_eq!(exported, expected);
+        assert_eq!(session.editor.document().source().as_slice(), original);
     }
 
     #[test]

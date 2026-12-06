@@ -268,9 +268,12 @@ self.onmessage = async ({ data: message }) => {
             break;
         }
         case "pointer":
-            if (message.frameId !== frameId) return;
+            if (message.frameId !== frameId) {
+                if (message.requestId !== undefined) throw new Error("The view changed. Open the context menu again.");
+                return;
+            }
             request(message.command);
-            publish();
+            publish(message.requestId);
             break;
         case "command":
             request(message.command);

@@ -802,18 +802,29 @@ after layout or font changes. The online deployment identifies its source commit
 and currently follows `main`; this is development-build evidence, not release
 qualification.
 
-The browser's default workspace uses named toolbar actions and a searchable
-action palette grouped by task. Its descriptors carry labels, availability,
+The online workspace is centered and capped at 2400 CSS pixels. Browser frames
+accept at most 240 character columns and 80 rows. Hex chooses a power-of-two row
+width up to 32 bytes that fits both value columns and the actual rendered
+address. Wide file offsets and mapped addresses reduce the available data
+width instead of clipping the character column. Resize changes viewport
+geometry without changing cursor, selection, or the document transaction.
+These browser layout choices do not change the native terminal's layout.
+
+The browser workspace exposes File, Edit, View, Navigate, Analyze, and Tools
+menus, named toolbar actions, a contextual pointer menu, and an optional
+searchable action palette. Its descriptors carry labels, availability,
 and a reason when unavailable; executing an action rechecks the current context
 before calling the existing handler. A separate advanced catalog retains raw
-command IDs and argument entry. Optional Terminal mode reveals the classic
-function-key bar, legacy modifier bindings, and hints without reopening files
-or changing transactions. Browser mode preserves ordinary browser tab/window,
-refresh, history, and source-view chords. Palette and workspace mode are
-interface preferences; neither stores document state. Browser mode requires
-the named Discard changes action to discard an edit transaction; bare Escape
-keeps pending edits while still closing dialogs or canceling active work.
-Terminal mode retains its classic Escape-to-discard behavior. Browser
+command IDs and argument entry. Menus, mouse input, function keys, and supported
+modifier bindings are active together. The Function keys preference controls
+only visibility of the bottom F1–F12 buttons; all twelve slots are rendered,
+including disabled unavailable actions. It does not hide application menus or
+change keyboard routing, files, or transactions. The palette and bar visibility
+are interface preferences; neither stores document state. The browser preserves
+ordinary tab/window, refresh, history, and source-view chords. Ctrl+K retains
+Calculator and Cmd+K opens the search palette. The browser requires the named
+Discard changes action to discard an edit transaction; bare Escape keeps
+pending edits while closing dialogs, menus, or canceling active work. Browser
 function-key routing resolves the exact Normal, Shift, Ctrl, or Alt layer
 against the active document state; an unsupported modified key cannot fall
 through to its unmodified action. Page-level command routing preserves native
@@ -826,6 +837,19 @@ Explicit Command aliases cover supported browser actions without mapping all
 Control shortcuts to macOS application and window commands. The visible
 action palette and toolbar provide alternate routes when the
 browser or operating system does not deliver a chord to the page.
+
+Opening a context menu captures the active worker, frame, and rendered
+byte/instruction target without changing cursor, selection, or pending edits.
+Block and transaction actions retain their original scope. Targeted actions use
+the existing checked pointer command and await its request acknowledgement
+before invoking the shared handler; an outdated frame returns an explicit
+failure instead of silently adopting a newer target. A changed session,
+rendered frame, modal, or worker failure invalidates the menu snapshot.
+Menus own keyboard focus while open, provide arrow/type-ahead navigation, and
+restore the invoker on Escape without dispatching Escape to the editor.
+Native input and link context menus remain browser-owned. Touch has a bounded
+hold gesture with movement/cancellation guards, but the menu acceptance
+evidence is desktop Chromium only; mobile device qualification is not claimed.
 
 Each worker supplies bounded synchronous reads to the portable core. There is one WASM
 host import for range reads. It receives an exact `u64` offset as BigInt and a
@@ -868,6 +892,10 @@ Executable inspection frames carry the document generation, selected universal
 member, and decoder overrides in a token. Record and target navigation rechecks
 that token before changing cursor or history. PE resource strings use the same
 token for separate raw-record and decoded-value navigation.
+Read-only inspection and logical panels initially focus their summary or byte
+content, keeping contextual shortcuts available without intercepting native
+input/select editing. These content regions participate in the modal Tab loop;
+explicitly focused form controls retain their own keyboard behavior.
 
 Browser logical views do not duplicate decompression or packed-page codecs.
 The worker starts and advances the shared compressed-section or linear-range
