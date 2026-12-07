@@ -362,6 +362,11 @@ same full `identity` object):
 | Runtime | `identity`, `baseline_id`, `environment`, completed `checks`, `verified_capabilities`, `minimum_runtime_tested`, `log_ref`, `passed` |
 | Runtime environment | `class` (`native`, `virtual-machine`, `emulated`, `browser`), `system`, `machine`, numeric `versions`, exercised `features`, descriptive runner/VM/emulator/browser details |
 
+`devices.raw` is eligible for artifact evidence on Linux, macOS, Windows,
+and FreeBSD because the native frontend provides those adapters. Browser
+artifacts cannot claim it. The Windows producer records it as verified after
+the native physical-disk and locked-volume replays pass.
+
 `state` is one of `proposed`, `built`, `inspected`, `runtime-verified`. Each
 successive state requires its corresponding successful results; absence of a
 result never becomes success. A newer-runner result can be attached while the

@@ -282,7 +282,16 @@ fn validate_capabilities(manifest: &Manifest, target: &Target, ids: &[String]) -
         if !unique.insert(id) {
             return Err(format!("duplicate capability evidence {id:?}").into());
         }
-        if registry.require(id).is_err() || profile.unavailable_on_target.contains(id) {
+        // Raw-device adapters belong to the native frontend. The portable
+        // capability registry has no access to the selected target's adapter.
+        let native_device = id == "devices.raw"
+            && matches!(
+                target.runtime.system,
+                System::Linux | System::Macos | System::Windows | System::Freebsd
+            );
+        if (!native_device && registry.require(id).is_err())
+            || profile.unavailable_on_target.contains(id)
+        {
             return Err(format!(
                 "unsupported capability cannot be claimed compiled/verified: {id}"
             )

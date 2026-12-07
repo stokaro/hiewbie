@@ -279,8 +279,11 @@ jobs:
           $compiledCapabilities = @($capabilityRecord.capabilities |
             Where-Object { $_.status -ne 'unavailable' -and $profile.required -contains $_.id } |
             ForEach-Object { $_.id })
+          if ($compiledCapabilities -notcontains 'devices.raw') {
+            throw 'The Windows binary did not report its raw-device adapter.'
+          }
           $verifiedCapabilities = @('raw.read', 'raw.overwrite', 'format.raw', 'decode.x86-32',
-            'decode.aarch64', 'assemble.x86-32', 'assemble.aarch64') |
+            'decode.aarch64', 'assemble.x86-32', 'assemble.aarch64', 'devices.raw') |
             Where-Object { $compiledCapabilities -contains $_ }
           $logRef = "$env:GITHUB_SERVER_URL/$env:GITHUB_REPOSITORY/actions/runs/$env:GITHUB_RUN_ID"
           $artifactEvidence = [ordered]@{
