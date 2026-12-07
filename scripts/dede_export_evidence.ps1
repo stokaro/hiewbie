@@ -74,7 +74,9 @@ public static class DeDeControls
         EnumWindows((window, ignored) => {
             uint owner;
             GetWindowThreadProcessId(window, out owner);
-            if (owner == pid && (includeHidden || IsWindowVisible(window)) && (className == null || ClassName(window) == className)) matches.Add(window);
+            // Windows PowerShell can coerce a null argument to an empty string.
+            if (owner == pid && (includeHidden || IsWindowVisible(window)) &&
+                (String.IsNullOrEmpty(className) || ClassName(window) == className)) matches.Add(window);
             return true;
         }, IntPtr.Zero);
         return matches.ToArray();
@@ -346,6 +348,9 @@ try {
     if ($main.Count -ne 1) { throw 'DeDe did not create exactly one visible main window' }
     $root = $main[0]
     $mainThread = [DeDeControls]::OwnerThread($root)
+    if ($root -notin [DeDeControls]::Windows([uint32]$app.Id, $null, $true)) {
+        throw 'Unfiltered DeDe window enumeration omitted the known main window'
+    }
     Write-Output ('DeDe window ' + [DeDeControls]::Caption($root))
     $process = [DeDeControls]::Child($root, 'TButton', 'Process')
     if ($process -eq [IntPtr]::Zero) { throw 'DeDe did not expose the Process control' }
