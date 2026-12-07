@@ -1280,9 +1280,12 @@ try {
         await waitRenderedViewport("sampleFrameForTest", previous, "the resized desktop beneath an open modal");
         const beforeScroll = await modalGeometry();
         assert(beforeScroll.scrollHeight > beforeScroll.clientHeight, JSON.stringify(beforeScroll));
-        await cdp("Input.dispatchMouseEvent", { type: "mouseWheel",
-            x: beforeScroll.content.left + beforeScroll.content.width / 2,
-            y: beforeScroll.content.top + beforeScroll.content.height / 2,
+        // Hit the scroll pane's padding so the records list cannot consume
+        // the wheel event at a viewport-dependent position.
+        const wheelPoint = { x: beforeScroll.content.left + 1, y: beforeScroll.content.top + 1 };
+        assert(await evaluate(`document.elementFromPoint(${wheelPoint.x}, ${wheelPoint.y})
+            === document.querySelector("#dialog-form > .dialog-content")`));
+        await cdp("Input.dispatchMouseEvent", { type: "mouseWheel", ...wheelPoint,
             deltaY: 2000, deltaX: 0 });
         await poll("the modal's internal content scroll", () => evaluate(
             'document.querySelector("#dialog-form > .dialog-content").scrollTop > 0'));
