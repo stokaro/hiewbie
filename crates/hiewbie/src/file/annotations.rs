@@ -6,7 +6,7 @@ use std::{
     path::{Path, PathBuf},
 };
 
-use hiewbie_core::{Bookmarks, ByteSource, annotations::Annotations};
+use hiewbie_core::{Bookmarks, ByteSource, annotations::Annotations, encoding::EncodingId};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
@@ -64,12 +64,38 @@ pub struct TextProfile {
     pub mode: u8,
     pub odd: bool,
     pub code_page: u16,
+    /// Stable native mapping identity, independent of picker/table ordering.
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        serialize_with = "serialize_native_encoding",
+        deserialize_with = "deserialize_native_encoding"
+    )]
+    pub native_encoding: Option<EncodingId>,
 }
 
 impl TextProfile {
     fn valid(self) -> bool {
         self.mode <= 6 && self.code_page != 0
     }
+}
+
+fn serialize_native_encoding<S: serde::Serializer>(
+    encoding: &Option<EncodingId>,
+    serializer: S,
+) -> Result<S::Ok, S::Error> {
+    encoding.map(EncodingId::as_str).serialize(serializer)
+}
+
+fn deserialize_native_encoding<'de, D: serde::Deserializer<'de>>(
+    deserializer: D,
+) -> Result<Option<EncodingId>, D::Error> {
+    Option::<String>::deserialize(deserializer)?
+        .map(|name| {
+            EncodingId::resolve(&name)
+                .ok_or_else(|| serde::de::Error::custom("unknown native text encoding"))
+        })
+        .transpose()
 }
 
 #[derive(Debug, Default, Deserialize, Serialize)]
@@ -316,8 +342,65 @@ mod tests {
                 mode: 3,
                 odd: false,
                 code_page: 1,
+                native_encoding: None,
             }),
         }
+    }
+
+    #[test]
+    fn text_profiles_accept_old_sidecars_and_persist_only_canonical_native_names() {
+        let old = r#"{"mode":4,"odd":true,"code_page":866}"#;
+        let legacy: TextProfile = serde_json::from_str(old).unwrap();
+        assert_eq!(legacy.native_encoding, None);
+        assert!(legacy.valid());
+        assert_eq!(serde_json::to_string(&legacy).unwrap(), old);
+
+        let native: TextProfile = serde_json::from_str(
+            r#"{"mode":0,"odd":false,"code_page":1,"native_encoding":"CP-1251"}"#,
+        )
+        .unwrap();
+        assert_eq!(
+            native.native_encoding,
+            hiewbie_core::encoding::resolve("windows-1251")
+        );
+        let stored = serde_json::to_value(native).unwrap();
+        assert_eq!(stored["native_encoding"], "windows-1251");
+        assert!(stored["native_encoding"].is_string());
+        assert!(
+            serde_json::from_str::<TextProfile>(
+                r#"{"mode":0,"odd":false,"code_page":1,"native_encoding":"unknown-page"}"#
+            )
+            .is_err()
+        );
+    }
+
+    #[test]
+    fn native_text_profile_sidecar_round_trip_preserves_source_bytes_and_mtime() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("native.bin");
+        fs::write(&path, b"XYZ").unwrap();
+        let modified = fs::metadata(&path).unwrap().modified().unwrap();
+        let source = FileSource::open(&path).unwrap();
+        let mut data = metadata(FileSource::open(&path).unwrap(), "Native view");
+        data.text_profile = Some(TextProfile {
+            mode: 0,
+            odd: false,
+            code_page: 1,
+            native_encoding: Some(EncodingId::UTF32LE),
+        });
+        save(&source, &SidecarStamp::default(), revision(&source), &data).unwrap();
+        let bytes = fs::read(sidecar_path(&path)).unwrap();
+        let stored: serde_json::Value = serde_json::from_slice(&bytes).unwrap();
+        assert_eq!(
+            stored["metadata"]["text_profile"]["native_encoding"],
+            "utf-32le"
+        );
+        assert_eq!(stored["metadata"]["text_profile"]["mode"], 0);
+        let loaded = load(&source, &|| false).unwrap().unwrap();
+        assert!(!loaded.stale);
+        assert_eq!(loaded.metadata.text_profile, data.text_profile);
+        assert_eq!(fs::read(&path).unwrap(), b"XYZ");
+        assert_eq!(fs::metadata(&path).unwrap().modified().unwrap(), modified);
     }
 
     #[test]

@@ -55,6 +55,7 @@ mod symbols;
 #[cfg(test)]
 mod tests;
 mod text_encoding;
+mod text_native;
 mod text_view;
 mod transform;
 mod wildcard_filter;

@@ -175,12 +175,17 @@ discard, or download-first choice. Download-first continues only after the
 download link is activated. Reload reopens the same selected `File` object;
 page refresh clears all browser sessions, so select the files again.
 
-Text mode offers Auto, CP437, CP866, UTF-8, UTF-16LE, and UTF-16BE profiles,
-configurable CR/LF handling, tab expansion, wrapping, and horizontal movement
-when unwrapped. Auto recognizes UTF byte-order marks and otherwise selects a
-bounded UTF-8 or CP437 interpretation. Malformed input remains visible with its
-exact source-byte span. User XLT tables and host code-page discovery remain
-native-only; the browser profiles above are fixed and explicit.
+Text mode keeps its Auto, CP437, CP866, UTF-8 and UTF-16 quick choices and adds
+the shared native catalog, including UTF-32, exact single-byte maps and CJK
+variants. F8 filters names, aliases, families and code-page numbers. It also
+configures CR/LF handling, tab expansion, wrapping and horizontal movement
+when unwrapped. Auto checks UTF-32 BOMs before UTF-16, then uses conservative
+Unicode evidence and a CP437 fallback. Generic UTF-16/32 use a BOM or default
+to big endian; explicit endian selections remain authoritative. Malformed
+input retains its exact source-byte span. User XLT tables remain native-only.
+Changing a view profile preserves bytes and edit history. Native-engine
+capabilities do not imply browser Text character editing, which remains
+unavailable; use the browser's raw Hex editing controls.
 
 F5 jumps to a file offset or an address supported by the portable core. F7
 starts a text, hex, or slash-separated instruction search. Instruction search
@@ -193,7 +198,8 @@ block scopes, forward/backward direction, exact hit highlighting, and searches
 that cross worker pages use the same core matcher.
 
 **Analyze → Find strings**, or Alt+F6, opens bounded Strings collection without copying the complete file into
-WebAssembly memory. Choose ASCII, CP437, CP866, UTF-8, UTF-16LE, or UTF-16BE;
+WebAssembly memory. Choose the inherited native Text profile or another
+encoding from the shared catalog;
 File, a completed selection, or the selected executable image; Printable or
 Alphanumeric characters; a minimum length; and an optional `*`/`?` filter.
 Results retain exact 64-bit byte spans and page at 512 rows. **Open byte span**

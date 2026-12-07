@@ -137,6 +137,16 @@ pub extern "C" fn hx_command_catalog() -> u32 {
 
 #[allow(unsafe_code)]
 #[unsafe(no_mangle)]
+pub extern "C" fn hx_encoding_catalog() -> u32 {
+    let Ok(bytes) = serde_json::to_vec(&hiewbie_core::encoding::support_matrix()) else {
+        return 0;
+    };
+    OUTPUT.with_borrow_mut(|output| *output = bytes);
+    1
+}
+
+#[allow(unsafe_code)]
+#[unsafe(no_mangle)]
 pub extern "C" fn hx_frame() -> u32 {
     with_session(|session| {
         let frame = session.frame();

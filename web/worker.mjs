@@ -335,7 +335,9 @@ self.onmessage = async ({ data: message }) => {
 ready.then(() => {
     if (!wasm.hx_command_catalog()) throw new Error("Could not load the command catalog.");
     const catalog = JSON.parse(decoder.decode(output()));
-    postMessage({ kind: "ready", catalog });
+    if (!wasm.hx_encoding_catalog()) throw new Error("Could not load the native encoding catalog.");
+    const encodings = JSON.parse(decoder.decode(output()));
+    postMessage({ kind: "ready", catalog, encodings });
 }).catch((error) => {
     postMessage({ kind: "error", text: String(error.message ?? error) });
 });

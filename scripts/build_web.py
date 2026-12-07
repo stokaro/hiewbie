@@ -46,6 +46,14 @@ def build_wasm() -> pathlib.Path:
     return wasm
 
 
+def encoding_data_notices() -> dict[str, bytes]:
+    """Generated mapping data is outside Cargo's registry dependency graph."""
+    return {
+        f"notices/native-encodings/{name}": (ROOT / "data/encodings" / name).read_bytes()
+        for name in ("ICU-LICENSE.txt", "source-notices.txt", "manifest.json")
+    }
+
+
 def dependency_notices() -> dict[str, bytes]:
     # Use the locked, filtered graph so the archive can be rebuilt offline
     # from the same Cargo cache. Include notices for resolved build tools too.
@@ -57,7 +65,7 @@ def dependency_notices() -> dict[str, bytes]:
     dependencies = {node["id"]: node["dependencies"] for node in metadata["resolve"]["nodes"]}
     pending = [next(key for key, package in packages.items() if package["name"] == "hiewbie-web")]
     seen = set()
-    notices = {}
+    notices = encoding_data_notices()
     inventory = []
     while pending:
         package_id = pending.pop()

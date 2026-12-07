@@ -659,6 +659,32 @@ Explicit UTF-8 block exports capture the same Text profile and convert the
 selected range in bounded chunks. The native writer stages the converted
 bytes before publication and preserves existing destination bytes outside the
 emitted span.
+
+Native text profiles now share `hiewbie-core::encoding`: a versioned registry,
+strict encoders, inline decoded text with exact `u64` source spans, and a
+cloneable streaming decoder. Unicode primitives handle UTF-8/16/32; generated
+pinned ICU tables cover exact SBCS and stateless CJK variants; pinned
+`encoding_rs` supplies explicitly named WHATWG mappings and ISO-2022-JP.
+The [generated matrix](encoding-support.md) exposes per-operation support.
+Aliases and BOM negotiation modes are separate from distinct decoder counts.
+
+Malformed, incomplete, conflicting-BOM, and nonprinting state-transition spans
+remain explicit. Native encode never invokes the old Windows best-fit maps.
+Raw/OEM presentation and optional XLT input/output/case maps remain independent.
+Generic UTF-16/32 negotiate a file BOM and otherwise use big endian; explicit
+profiles never switch byte order. Decoding and display selection do not mutate
+the document. UTF-8 export preserves a decoded BOM and rejects malformed or
+split boundary characters before the staged output is published.
+
+`decoder_at` reconstructs source context within 64 KiB, retaining a pending
+character that starts before an arbitrary cursor. Native viewport checkpoints
+are generation-aware. A missing state or ambiguous multibyte origin is an
+explicit error, with raw bytes still available. Exact CJK search validates
+candidate boundaries through the same decoder and yields after each rejected
+candidate. Unicode searches respect code-unit alignment; ASCII case folding
+uses scalar meaning for EBCDIC and single-byte tables. ISO-2022-JP search/edit,
+full Unicode case folding, a persistent sparse checkpoint index, and statistical
+legacy identification remain separate incomplete capabilities.
 File lifecycle commands require a clean view. The native adapter opens a fresh
 checked source before replacing the current visit. Reread also requires the
 same file identity. Reload explicitly follows the current path. Leave uses the

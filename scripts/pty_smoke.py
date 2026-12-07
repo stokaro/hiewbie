@@ -3265,6 +3265,38 @@ def encoded_text_edit(binary: Path, directory: Path, *, record: bool = False) ->
         return sanitized_events(session.events, str(directory.resolve()))
 
 
+def native_encoding_catalog(binary: Path, directory: Path, *, record: bool = False) -> list[list]:
+    """Generated UTF-32 fixture; picker changes and discarded edits never write it."""
+    directory.mkdir()
+    path = directory / "native-encodings.bin"
+    original = "\ufeffA😀B\r\nC".encode("utf-32le")
+    path.write_bytes(original)
+    mtime_ns = path.stat().st_mtime_ns
+    with PtySession(binary, path, "native encoding catalog and UTF-32", record=record) as session:
+        session.send(F4 + F1, "Select Text with UTF-32 BOM detection", expect_output="😀".encode())
+        session.send(F8 + F2, "Open the searchable native catalog", expect_output=b"Native encodings")
+        session.send(b"1251", "Filter by numeric Windows code page")
+        session.expect_current_frame(b"windows-1251", "numeric filter did not select Windows-1251")
+        session.expect_file(original, mtime_ns=mtime_ns)
+        session.send(ESC, "Cancel the preview without changing the view", expect_output="😀".encode())
+        session.expect_file(original, mtime_ns=mtime_ns)
+        session.send(F8 + F2, "Reopen native encodings", expect_output=b"Native encodings")
+        session.send(b"utf-32le", "Select explicit UTF-32LE")
+        session.expect_current_frame(b"utf-32le", "name filter did not select UTF-32LE")
+        session.send(b"\r", "Apply only the view setting", expect_output="😀".encode())
+        session.expect_file(original, mtime_ns=mtime_ns)
+        session.send(CTRL_E, "Begin a reversible native text transaction", expect_output=b"TEXT ENTRY")
+        session.send(F5 + b"8\r", "Go to the source byte of the non-BMP character")
+        session.send("Ж".encode(), "Stage a strict UTF-32 scalar replacement")
+        session.expect_file(original, mtime_ns=mtime_ns)
+        session.send(ESC, "Discard the staged native edit")
+        session.expect_file(original, mtime_ns=mtime_ns)
+        session.send(ESC, "Exit with the source unchanged", expect_exit=True)
+        session.finish()
+        session.expect_file(original, mtime_ns=mtime_ns)
+        return sanitized_events(session.events, str(directory.resolve()))
+
+
 def text_translation_table(binary: Path, directory: Path) -> None:
     directory.mkdir()
     path = directory / "legacy.txt"
@@ -6288,6 +6320,8 @@ def main() -> int:
         action="store_true",
         help="only run universal Mach-O all-member signature review and exact save/reopen",
     )
+    parser.add_argument("--only-native-encodings", action="store_true", help="only run the native encoding catalog, UTF-32, and discard checks")
+    parser.add_argument("--record-native-encodings", type=Path, help="record native catalog filtering, preview, UTF-32 selection and reversible editing")
     parser.add_argument("--record", type=Path, help="write a successful asciicast v2 recording")
     parser.add_argument("--record-pe-goto", type=Path, help="record PE section-local and absolute goto")
     parser.add_argument("--record-structural", type=Path, help="record insert, truncate, block deletion, discard, and save")
@@ -6349,6 +6383,12 @@ def main() -> int:
                 peak = resource.getrusage(resource.RUSAGE_CHILDREN).ru_maxrss
                 peak_bytes = peak if sys.platform == "darwin" else peak * 1024
                 print(f"Peak resident memory across the editor and its PTY supervisor: {peak_bytes} bytes")
+                return 0
+            if options.only_native_encodings:
+                native_events = native_encoding_catalog(binary, root / "native-encodings", record=options.record_native_encodings is not None)
+                print("PASS: native catalog filtering, preview/cancel, UTF-32 source offsets and unchanged bytes/mtime")
+                if options.record_native_encodings is not None:
+                    write_recording(options.record_native_encodings, native_events, title="hiewbie native encodings: preview, UTF-32 and discard", filename="native-encodings.bin")
                 return 0
             if options.only_universal_signature:
                 universal_signature_events = universal_signature_review(
@@ -6488,6 +6528,8 @@ def main() -> int:
             print("PASS: UTF-16LE/BE Text, BOM, surrogate pair, row movement, and unchanged files")
             encoded_text_edit(binary, root / "encoded-text-edit")
             print("PASS: native Text replaces and inserts characters with exact save and discard")
+            native_events = native_encoding_catalog(binary, root / "native-encodings", record=options.record_native_encodings is not None)
+            print("PASS: native encoding catalog preview, UTF-32 selection and unchanged source bytes/mtime")
             text_translation_table(binary, root / "text-translation-table")
             print("PASS: XLT display, search, exact translated export, and unchanged source file")
             text_code_page(binary, root / "text-code-page")
@@ -6807,6 +6849,8 @@ def main() -> int:
                 filename="patch.bin",
             )
             print(f"Patch recording: {options.record_patches}")
+        if options.record_native_encodings is not None:
+            write_recording(options.record_native_encodings, native_events, title="hiewbie native encodings: preview, UTF-32 and discard", filename="native-encodings.bin")
         if options.record_universal_signature is not None:
             write_recording(
                 options.record_universal_signature,

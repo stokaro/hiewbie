@@ -317,3 +317,57 @@ The sysroot and guest image are build and test inputs. The portable archive
 contains the application, documentation, checksums, and notices. Full target
 coverage, distribution-wide inventory, and release acceptance remain tracked in
 #97 and #98.
+
+## Native character encodings (2026-12-07)
+
+The shared native registry uses one exact-pinned Rust codec dependency and
+checked-in generated mapping data. [`ADR 0009`](adr/0009-native-encodings.md)
+records the source and variant decisions, byte provenance, strict inverse
+contract, and bounded seeking limitations. The generated
+[support matrix](encoding-support.md) and [source manifest](../data/encodings/manifest.json)
+are the authoritative catalog inventory.
+
+| Component | Exact source | Runtime role | License and provenance |
+| --- | --- | --- | --- |
+| `encoding_rs` | `=0.8.44`, crate VCS revision `8e8556af3cf976392b993a9dbe07456a5ef58469` | Explicit WHATWG Shift_JIS, EUC-JP, ISO-2022-JP, Big5-HKSCS, EUC-KR/UHC, and GB18030-2022 adapters | `(MIT OR Apache-2.0) AND BSD-3-Clause`; inspected archive manifest, `COPYRIGHT`, `LICENSE-MIT`, `LICENSE-APACHE`, `LICENSE-WHATWG` |
+| ICU UCM data | `unicode-org/icu-data` revision `6eac2f4d349d9f4a0825103bb41845d8e5ab7add` | Generated 85 single-byte maps and 10 stateless multibyte maps with strict `|0` inverses and explicit `|3` decode-only records | Unicode-3.0; original per-file headers, full upstream license, source SHA-256, and generator schema retained |
+| Unicode codecs | Original hiewbie Rust code using scalar/UTF primitives | Strict ASCII, UTF-8, UTF-16LE/BE, UTF-32LE/BE, and explicit BOM-negotiating modes | MIT; no third-party implementation copied |
+
+`encoding_rs` enables its default `alloc` feature; optional speed/size tradeoff
+features and the separate `std` feature are not enabled. No native
+ICU/iconv/WinAPI runtime, JavaScript codec, Python runtime, or host-locale lookup
+enters the core. The actual transitive and build dependencies are listed below. The exact
+crate manifests, shipped notice files, and `.cargo_vcs_info.json` revisions were
+reviewed together with the main, WASM-fuzz, and libFuzzer lockfiles; all three
+lockfiles select identical versions and archive checksums for this backend.
+
+| Package | Source revision | Role / target scope | License and inspected files |
+| --- | --- | --- | --- |
+| `cfg-if 1.0.5` | [`8b0a2b0fc1fa3b3741b9e72895f390cf499fe36f`](https://github.com/rust-lang/cfg-if/tree/8b0a2b0fc1fa3b3741b9e72895f390cf499fe36f) | Conditional compilation; all targets | MIT OR Apache-2.0; `LICENSE-MIT`, `LICENSE-APACHE` |
+| `multiversion_no_op 1.0.0` | [`5463f2d9272305f21eed5111eaf221a195abf2f4`](https://github.com/hsivonen/multiversion_no_op/tree/5463f2d9272305f21eed5111eaf221a195abf2f4) | Portable compilation helper; all targets | Apache-2.0 OR MIT; `COPYRIGHT`, `LICENSE-MIT`, `LICENSE-APACHE` |
+| `rustversion 1.0.23` | [`3a7c76605450b9a7299c6502a421909de9126a59`](https://github.com/dtolnay/rustversion/tree/3a7c76605450b9a7299c6502a421909de9126a59) | Compiler version gates; build dependency | MIT OR Apache-2.0; `LICENSE-MIT`, `LICENSE-APACHE` |
+| `scopeguard 1.2.0` | [`bb988222848d39b0b9037b29da3a3a1eb05ebf4b`](https://github.com/bluss/scopeguard/tree/bb988222848d39b0b9037b29da3a3a1eb05ebf4b) | Scoped cleanup; all targets, defaults disabled | MIT OR Apache-2.0; `LICENSE-MIT`, `LICENSE-APACHE` |
+| `core_detect 1.0.0` | [`a0f957776563806e7d20978471676e0db72892ba`](https://github.com/thomcc/core_detect/tree/a0f957776563806e7d20978471676e0db72892ba) | x86/x64 CPU feature detection | MIT OR Apache-2.0; `LICENSE-MIT`, `LICENSE-APACHE`; Rust Project Developers notice |
+| `simdutf8 0.1.5` | [`87ee8d9d20b849eae1974a82b248ee6fe7491bcc`](https://github.com/rusticstuff/simdutf8/tree/87ee8d9d20b849eae1974a82b248ee6fe7491bcc) | UTF-8 validation on x86/x64, AArch64, and WASM only with `simd128`; defaults disabled | MIT OR Apache-2.0; `LICENSE-MIT`, `LICENSE-Apache` |
+
+The ordinary `wasm32-unknown-unknown` build excludes `core_detect` and `simdutf8`
+through the upstream target predicates. The packaged Web notice inventory was
+inspected for the five applicable packages including encoding_rs; its original
+license files are retained. Native collection follows every non-development
+edge, including build dependencies, and includes the target-specific packages
+and their shipped license files. These helpers do not add another codec engine.
+
+There is no statistical detector dependency: the current Auto path reports
+bounded structural evidence or ambiguity, and never invents probabilities for
+unsupported legacy guesses.
+
+The [`generate_native_encodings.py`](../scripts/generate_native_encodings.py)
+source inventory pins each individual UCM checksum before generated output can
+be accepted. Independent CPython strict-codec comparisons cover every mapped
+sequence, every standalone byte, and every strict inverse scalar for the
+available oracle profiles. Known Windows/IBM/Mac version differences are
+recorded rather than silently normalized. Retained `glibc-*.ucm` files contain
+IBM-authored conversion observations; no LGPL glibc implementation is copied.
+Native and browser package notice collectors explicitly retain the UCM data
+license, source headers, and provenance manifest in addition to Cargo's normal
+registry notices.

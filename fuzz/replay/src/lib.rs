@@ -7,6 +7,7 @@ mod crypt;
 mod decoder;
 mod edits;
 mod formats;
+mod native_encoding;
 mod search;
 mod source;
 

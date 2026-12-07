@@ -1,6 +1,7 @@
 //! Incremental, byte-addressed string collection over one logical document generation.
 
 use crate::codepage::{LegacyCodePage, cp437, cp866, pc_glyph};
+use crate::encoding::{DecodeStatus, Decoder, EncodingId};
 use crate::formats::{Endian, FileRange};
 use crate::translation::TranslationTable;
 use crate::{ByteSource, Document, Error, FileOffset, MAX_READ_BYTES};
@@ -22,6 +23,8 @@ pub enum StringEncoding {
     Utf8,
     Utf16Le,
     Utf16Be,
+    /// An exact, versioned native codec shared by every frontend.
+    Native(EncodingId),
     /// The active Text profile pairs code units by absolute file offset.
     AlignedUtf16 {
         endian: Endian,
@@ -51,6 +54,7 @@ impl fmt::Display for StringEncoding {
             Self::Utf8 => "UTF-8",
             Self::Utf16Le => "UTF-16LE",
             Self::Utf16Be => "UTF-16BE",
+            Self::Native(id) => id.profile().name,
             Self::AlignedUtf16 {
                 endian,
                 odd,
@@ -300,7 +304,7 @@ impl StringScan {
         self.page_start = PageStart {
             next: self.next,
             run: self.run.clone(),
-            pending: self.pending,
+            pending: self.pending.clone(),
         };
         self.hits.clear();
         self.page += 1;
@@ -315,7 +319,7 @@ impl StringScan {
         self.page_start = start;
         self.next = self.page_start.next;
         self.run = self.page_start.run.clone();
-        self.pending = self.page_start.pending;
+        self.pending = self.page_start.pending.clone();
         self.hits.clear();
         self.page -= 1;
         self.progress = StringProgress::Scanning;
@@ -330,6 +334,11 @@ impl StringScan {
         self.check_generation(document.generation())?;
         if self.progress != StringProgress::Scanning {
             return Ok(self.progress);
+        }
+        if self.pending.native.is_none()
+            && let StringEncoding::Native(id) = self.encoding
+        {
+            self.pending.native = Some(crate::encoding::decoder_at(document, id, self.next)?);
         }
         let len = (self.end - self.next).min(budget.min(MAX_READ_BYTES) as u64) as usize;
         let mut bytes = vec![0; len];
@@ -349,7 +358,7 @@ impl StringScan {
             self.next += 1;
             for unit in self
                 .pending
-                .decode(&self.encoding, byte, at)
+                .units(&self.encoding, byte, at)?
                 .into_iter()
                 .flatten()
             {
@@ -365,6 +374,9 @@ impl StringScan {
             }
         }
         if self.next == self.end {
+            for unit in self.pending.finish_native()?.into_iter().flatten() {
+                self.collect(unit);
+            }
             // Pending partial UTF code units are unclassified at EOF. The run
             // ends at the last complete printable scalar, before those bytes.
             self.finish_run();
@@ -374,6 +386,13 @@ impl StringScan {
     }
 
     fn collect(&mut self, unit: Unit) {
+        if unit.start < self.range.offset.get() || unit.end > self.end {
+            self.finish_run();
+            return;
+        }
+        if unit.control {
+            return;
+        }
         let Some(character) = unit.character else {
             self.finish_run();
             return;
@@ -478,6 +497,7 @@ pub struct TextUtf8Decoder {
     pending: Pending,
     next: u64,
     end: u64,
+    start: u64,
 }
 
 impl TextUtf8Decoder {
@@ -501,7 +521,36 @@ impl TextUtf8Decoder {
             pending: Pending::default(),
             next: start,
             end,
+            start,
         })
+    }
+
+    /// Capture the source context before a marked range. Stateful and multibyte
+    /// selections cannot invent a new character boundary at the selection start.
+    pub fn from_document<S: ByteSource>(
+        encoding: StringEncoding,
+        range: FileRange,
+        document: &mut Document<S>,
+    ) -> Result<Self, Error> {
+        let mut result = Self::new(encoding, range)?;
+        result.prepare_source(document)?;
+        Ok(result)
+    }
+
+    /// Initialize source context during the first bounded export step.
+    pub fn prepare_source<S: ByteSource>(
+        &mut self,
+        document: &mut Document<S>,
+    ) -> Result<(), Error> {
+        if self.next != self.start {
+            return Err(Error::InvalidPattern(
+                "text export has already consumed source bytes",
+            ));
+        }
+        if let StringEncoding::Native(id) = self.encoding {
+            self.pending.native = Some(crate::encoding::decoder_at(document, id, self.start)?);
+        }
+        Ok(())
     }
 
     /// Append UTF-8 for the next chunk. The caller must discard staged output on error.
@@ -522,10 +571,13 @@ impl TextUtf8Decoder {
             self.next += 1;
             for unit in self
                 .pending
-                .decode(&self.encoding, byte, at)
+                .units(&self.encoding, byte, at)?
                 .into_iter()
                 .flatten()
             {
+                if !self.check_export_unit(unit)? {
+                    continue;
+                }
                 let Some(character) = unit.character else {
                     return Err(Error::InvalidPattern(
                         "invalid text in the selected encoding; choose As Is for raw bytes",
@@ -546,10 +598,44 @@ impl TextUtf8Decoder {
                 }
             }
         }
+        if self.next == self.end {
+            for unit in self.pending.finish_native()?.into_iter().flatten() {
+                if !self.check_export_unit(unit)? {
+                    continue;
+                }
+                let Some(character) = unit.character else {
+                    return Err(Error::InvalidPattern(
+                        "incomplete native text at the block boundary",
+                    ));
+                };
+                push_utf8(output, character);
+            }
+        }
         Ok(())
     }
 
+    fn check_export_unit(&self, unit: Unit) -> Result<bool, Error> {
+        // A retained designation can belong entirely to the source context
+        // before the selection. A designation crossing the selection boundary
+        // must still be rejected, even though it produces no Unicode scalar.
+        if unit.control && unit.end <= self.start {
+            return Ok(false);
+        }
+        if unit.start < self.start || unit.end > self.end {
+            return Err(Error::InvalidPattern("the block splits a native character"));
+        }
+        Ok(!unit.control)
+    }
+
     pub fn finish(&self) -> Result<(), Error> {
+        let mut pending = self.pending.clone();
+        for unit in pending.finish_native()?.into_iter().flatten() {
+            if self.check_export_unit(unit)? && unit.character.is_none() {
+                return Err(Error::InvalidPattern(
+                    "incomplete native text at the block boundary",
+                ));
+            }
+        }
         if self.next != self.end
             || self.pending.utf8_len != 0
             || self.pending.first_byte.is_some()
@@ -572,19 +658,92 @@ struct Unit {
     start: u64,
     end: u64,
     character: Option<char>,
+    control: bool,
 }
 
-#[derive(Clone, Copy, Debug, Default)]
+#[derive(Clone, Debug, Default)]
 struct Pending {
     utf8: [u8; 4],
     utf8_len: usize,
     first_byte: Option<u8>,
     high: Option<u16>,
+    native: Option<Decoder>,
 }
 
 impl Pending {
+    fn units(
+        &mut self,
+        encoding: &StringEncoding,
+        byte: u8,
+        at: u64,
+    ) -> Result<[Option<Unit>; 8], Error> {
+        if let StringEncoding::Native(id) = encoding {
+            let decoder = self.native.get_or_insert_with(|| Decoder::new(*id, at));
+            return Self::native_units(decoder, &[byte], false);
+        }
+        let mut units = [None; 8];
+        units[..2].copy_from_slice(&self.decode(encoding, byte, at));
+        Ok(units)
+    }
+
+    fn finish_native(&mut self) -> Result<[Option<Unit>; 8], Error> {
+        match self.native.as_mut() {
+            Some(decoder) if decoder.finished() => Ok([None; 8]),
+            Some(decoder) => Self::native_units(decoder, &[], true),
+            None => Ok([None; 8]),
+        }
+    }
+
+    fn native_units(
+        decoder: &mut Decoder,
+        bytes: &[u8],
+        last: bool,
+    ) -> Result<[Option<Unit>; 8], Error> {
+        let mut units = [None; 8];
+        let mut used = 0;
+        let mut overflow = false;
+        let progress = decoder
+            .feed_with(bytes, last, 4, |decoded| {
+                // Preserve state transitions until consumers have checked their
+                // source spans. Export may begin inside a scalar-free escape.
+                let control = decoded.status == DecodeStatus::Control;
+                let mut append = |character| {
+                    if let Some(slot) = units.get_mut(used) {
+                        *slot = Some(Unit {
+                            start: decoded.source.start,
+                            end: decoded.source.end,
+                            character,
+                            control,
+                        });
+                        used += 1;
+                    } else {
+                        overflow = true;
+                    }
+                };
+                if control {
+                    append(None);
+                } else if decoded.status.is_valid() {
+                    for character in decoded.text.chars() {
+                        append(Some(character));
+                    }
+                } else {
+                    append(None);
+                }
+            })
+            .map_err(|error| Error::Analysis(error.to_string()))?;
+        if overflow || progress.consumed != bytes.len() {
+            return Err(Error::InvalidPattern(
+                "native string decoder exceeded its scalar budget",
+            ));
+        }
+        Ok(units)
+    }
+
     fn decode(&mut self, encoding: &StringEncoding, byte: u8, at: u64) -> [Option<Unit>; 2] {
         let scalar = match encoding {
+            StringEncoding::Native(_) => {
+                unreachable!("native codecs use the bounded shared decoder")
+            }
             StringEncoding::Ascii => byte.is_ascii().then_some(char::from(byte)),
             StringEncoding::Cp437 => Some(cp437(byte)),
             StringEncoding::Cp866 => Some(cp866(byte)),
@@ -617,6 +776,7 @@ impl Pending {
                 start: at,
                 end: at + 1,
                 character: scalar,
+                control: false,
             }),
             None,
         ]
@@ -634,6 +794,7 @@ impl Pending {
                         start,
                         end: at + 1,
                         character: text.chars().next(),
+                        control: false,
                     }),
                     None,
                 ]
@@ -646,6 +807,7 @@ impl Pending {
                     start,
                     end: start + len as u64,
                     character: None,
+                    control: false,
                 });
                 let retry_last = len < self.utf8_len;
                 self.utf8_len = 0;
@@ -682,6 +844,7 @@ impl Pending {
                     start: at - 3,
                     end: at + 1,
                     character: char::from_u32(value),
+                    control: false,
                 }),
                 None,
             ];
@@ -690,6 +853,7 @@ impl Pending {
             start: at - 3,
             end: at - 1,
             character: None,
+            control: false,
         });
         if (0xd800..=0xdbff).contains(&word) {
             self.high = Some(word);
@@ -701,6 +865,7 @@ impl Pending {
                     start: at - 1,
                     end: at + 1,
                     character: char::from_u32(u32::from(word)),
+                    control: false,
                 }),
             ]
         }

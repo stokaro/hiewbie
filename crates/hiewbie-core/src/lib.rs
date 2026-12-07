@@ -18,6 +18,7 @@ pub mod codepage;
 mod command;
 mod display_base;
 mod document;
+pub mod encoding;
 mod error;
 pub mod extensions;
 pub mod formats;

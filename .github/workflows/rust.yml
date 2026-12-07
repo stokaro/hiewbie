@@ -309,6 +309,8 @@ jobs:
           retention-days: 14
       - name: Verify portable patch reconstruction and malformed inputs
         run: python3 -m unittest discover -s scripts -p 'test_patch_verify.py' -v
+      - name: Verify native encoding generation and source notices
+        run: python3 -m unittest discover -s scripts -p 'test_native_encoding*.py' -v
       - name: Test Unix PTY supervision and failure detection
         if: ${{ matrix.pty }}
         run: python3 -m unittest discover -s scripts -p 'test_pty_smoke.py' -v

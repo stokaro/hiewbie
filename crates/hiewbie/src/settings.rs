@@ -119,25 +119,54 @@ pub(crate) enum Newline {
     Null,
 }
 
-#[derive(Clone, Copy, Debug, Default, Deserialize, Eq, PartialEq, Serialize)]
-#[serde(rename_all = "kebab-case")]
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub(crate) enum Encoding {
     #[default]
     Auto,
     Cp437,
     Cp866,
-    #[serde(rename = "utf-8")]
     Utf8,
-    #[serde(rename = "utf-16le")]
     Utf16Le,
-    #[serde(rename = "utf-16be")]
     Utf16Be,
+    Native(hiewbie_core::encoding::EncodingId),
+}
+
+impl Serialize for Encoding {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        serializer.serialize_str(match self {
+            Self::Auto => "auto",
+            Self::Cp437 => "cp437",
+            Self::Cp866 => "cp866",
+            Self::Utf8 => "utf-8",
+            Self::Utf16Le => "utf-16le",
+            Self::Utf16Be => "utf-16be",
+            Self::Native(id) => id.as_str(),
+        })
+    }
+}
+
+impl<'de> Deserialize<'de> for Encoding {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        let name = String::deserialize(deserializer)?;
+        Ok(match name.as_str() {
+            "auto" => Self::Auto,
+            "cp437" => Self::Cp437,
+            "cp866" => Self::Cp866,
+            "utf-8" => Self::Utf8,
+            "utf-16le" => Self::Utf16Le,
+            "utf-16be" => Self::Utf16Be,
+            _ => Self::Native(hiewbie_core::encoding::resolve(&name).ok_or_else(|| {
+                serde::de::Error::custom(format!("unknown native text encoding: {name}"))
+            })?),
+        })
+    }
 }
 
 #[derive(Clone, Copy, Debug, Default, Deserialize, Eq, PartialEq, Serialize)]
 #[serde(default, deny_unknown_fields)]
 pub(crate) struct Text {
     pub(crate) encoding: Encoding,
+    pub(crate) xlt_code_page: Option<u16>,
     pub(crate) newline: Newline,
     pub(crate) wrap: Option<bool>,
     pub(crate) tabs: Option<bool>,
@@ -280,6 +309,19 @@ impl Profile {
     }
 
     fn keys(&self) -> Result<(JumpTable, Vec<Alias>), String> {
+        if let Some(number) = self.text.xlt_code_page {
+            let valid = hiewbie_core::encoding::resolve(&number.to_string()).is_some_and(|id| {
+                matches!(
+                    id.profile().backend,
+                    hiewbie_core::encoding::CodecBackend::SingleByte(_)
+                )
+            });
+            if !valid {
+                return Err(format!(
+                    "XLT console code page {number} is not a native single-byte mapping"
+                ));
+            }
+        }
         let table = self
             .jump_table
             .parse()

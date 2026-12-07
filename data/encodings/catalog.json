@@ -1,0 +1,1154 @@
+{
+  "schema_version": 1,
+  "source_revision": "6eac2f4d349d9f4a0825103bb41845d8e5ab7add",
+  "profiles": [
+    {
+      "id": "iso-8859-1",
+      "name": "ISO-8859-1",
+      "aliases": [
+        "iso8859-1",
+        "latin1",
+        "28591"
+      ],
+      "family": "Western",
+      "source": "iso-8859_1-1998.ucm",
+      "oracle": "iso8859_1",
+      "source_sha256": "d9332f119f4312eb6e9fde630f458ba6a318b3488467cfdafcd5253117638a98"
+    },
+    {
+      "id": "iso-8859-2",
+      "name": "ISO-8859-2",
+      "aliases": [
+        "iso8859-2",
+        "latin2",
+        "28592"
+      ],
+      "family": "CentralEuropean",
+      "source": "iso-8859_2-1999.ucm",
+      "oracle": "iso8859_2",
+      "source_sha256": "26177dbf4effa5cd0c67a629885cae16895c4e2df80f8c12375dcf924e9cc178"
+    },
+    {
+      "id": "iso-8859-3",
+      "name": "ISO-8859-3",
+      "aliases": [
+        "iso8859-3",
+        "latin3",
+        "28593"
+      ],
+      "family": "Western",
+      "source": "iso-8859_3-1999.ucm",
+      "oracle": "iso8859_3",
+      "source_sha256": "36a1856035fb6b0f3178b46d71e9814fafc860fb3f68961c20c9ef1d984eb4b7"
+    },
+    {
+      "id": "iso-8859-4",
+      "name": "ISO-8859-4",
+      "aliases": [
+        "iso8859-4",
+        "latin4",
+        "28594"
+      ],
+      "family": "CentralEuropean",
+      "source": "iso-8859_4-1998.ucm",
+      "oracle": "iso8859_4",
+      "source_sha256": "79dcecede906b3ec60aa2fb23c8e7a467a2fda5e02298807c69f6b5cb0db6d40"
+    },
+    {
+      "id": "iso-8859-5",
+      "name": "ISO-8859-5",
+      "aliases": [
+        "iso8859-5",
+        "28595"
+      ],
+      "family": "Cyrillic",
+      "source": "iso-8859_5-1999.ucm",
+      "oracle": "iso8859_5",
+      "source_sha256": "6937f66f23188093590e07e2732b35c3a21efddabe61232497bd31c6b5336698"
+    },
+    {
+      "id": "iso-8859-6",
+      "name": "ISO-8859-6",
+      "aliases": [
+        "iso8859-6",
+        "28596"
+      ],
+      "family": "Other",
+      "source": "iso-8859_6-1999.ucm",
+      "oracle": "iso8859_6",
+      "source_sha256": "6887e3f416fb760b425e79e18b4f6bf5a33b9d38869a479dc62ec5e1d72d025b"
+    },
+    {
+      "id": "iso-8859-7",
+      "name": "ISO-8859-7",
+      "aliases": [
+        "iso8859-7",
+        "28597"
+      ],
+      "family": "Other",
+      "source": "iso-8859_7-2003.ucm",
+      "oracle": "iso8859_7",
+      "source_sha256": "7dd8bcecbf981d51e5021a32355251509be78e1745593791176b8c83a6dcb334"
+    },
+    {
+      "id": "iso-8859-8",
+      "name": "ISO-8859-8",
+      "aliases": [
+        "iso8859-8",
+        "28598"
+      ],
+      "family": "Other",
+      "source": "iso-8859_8-1999.ucm",
+      "oracle": "iso8859_8",
+      "source_sha256": "dd3742ee73f1008863e9a8fae0153ae7c4d3fb37f81cb6741386fea5a816c897"
+    },
+    {
+      "id": "iso-8859-9",
+      "name": "ISO-8859-9",
+      "aliases": [
+        "iso8859-9",
+        "latin5",
+        "28599"
+      ],
+      "family": "Western",
+      "source": "iso-8859_9-1999.ucm",
+      "oracle": "iso8859_9",
+      "source_sha256": "7e77231e8705e2bedcbdb4275837db99c60df71372a09874bdd98e5bed900299"
+    },
+    {
+      "id": "iso-8859-10",
+      "name": "ISO-8859-10",
+      "aliases": [
+        "iso8859-10",
+        "latin6"
+      ],
+      "family": "CentralEuropean",
+      "source": "iso-8859_10-1998.ucm",
+      "oracle": "iso8859_10",
+      "source_sha256": "250e2dce7c6fa061dbe67a631941f4cf0dd7b24b933e72c353a79d1676f7a2f9"
+    },
+    {
+      "id": "iso-8859-11",
+      "name": "ISO-8859-11",
+      "aliases": [
+        "iso8859-11"
+      ],
+      "family": "Other",
+      "source": "iso-8859_11-2001.ucm",
+      "oracle": "iso8859_11",
+      "source_sha256": "be72dc47bec3a2edc24835507300792d81abb90acefd4fe1d1aeb86908ddfc5f"
+    },
+    {
+      "id": "iso-8859-13",
+      "name": "ISO-8859-13",
+      "aliases": [
+        "iso8859-13",
+        "latin7"
+      ],
+      "family": "CentralEuropean",
+      "source": "iso-8859_13-1998.ucm",
+      "oracle": "iso8859_13",
+      "source_sha256": "d2106909aec31d361398339b5cc66a03053957ffaec891e228affe32782a6a88"
+    },
+    {
+      "id": "iso-8859-14",
+      "name": "ISO-8859-14",
+      "aliases": [
+        "iso8859-14",
+        "latin8"
+      ],
+      "family": "Western",
+      "source": "iso-8859_14-1998.ucm",
+      "oracle": "iso8859_14",
+      "source_sha256": "1b6367b421fa71166ea80702dd982de1e876f4dd23b8accfcf3656b3d60f64a6"
+    },
+    {
+      "id": "iso-8859-15",
+      "name": "ISO-8859-15",
+      "aliases": [
+        "iso8859-15",
+        "latin9"
+      ],
+      "family": "Western",
+      "source": "iso-8859_15-1999.ucm",
+      "oracle": "iso8859_15",
+      "source_sha256": "d4a9c6d0cb9093552f3c98cdb1a6de360d940381bbafbbdd7ee83b7495e9dceb"
+    },
+    {
+      "id": "iso-8859-16",
+      "name": "ISO-8859-16",
+      "aliases": [
+        "iso8859-16",
+        "latin10"
+      ],
+      "family": "CentralEuropean",
+      "source": "iso-8859_16-2001.ucm",
+      "oracle": "iso8859_16",
+      "source_sha256": "4cfa3ea0a3cda43ca70b562046f7a0d0a368dd336ee4a2d9aea73e37b9614299"
+    },
+    {
+      "id": "windows-1250",
+      "name": "Windows-1250 (Central European)",
+      "aliases": [
+        "cp1250",
+        "1250"
+      ],
+      "family": "CentralEuropean",
+      "source": "windows-1250-2000.ucm",
+      "oracle": "cp1250",
+      "source_sha256": "7e61c617753cc92f403e49e4479a59bc56181c08200aca2f74a54f827f9b6c67"
+    },
+    {
+      "id": "windows-1251",
+      "name": "Windows-1251 (Cyrillic)",
+      "aliases": [
+        "cp1251",
+        "1251"
+      ],
+      "family": "Cyrillic",
+      "source": "windows-1251-2000.ucm",
+      "oracle": "cp1251",
+      "source_sha256": "f240847de0aed527e7ddb26a28d1eb47f3368af98dd564fa7a061453709ddc96"
+    },
+    {
+      "id": "windows-1252",
+      "name": "Windows-1252 (Western European)",
+      "aliases": [
+        "cp1252",
+        "1252"
+      ],
+      "family": "Western",
+      "source": "windows-1252-2000.ucm",
+      "oracle": "cp1252",
+      "source_sha256": "52811f2f3aee5876a968229f2d714a7d6bc9983227bebf5a8b5f3eec409b131c"
+    },
+    {
+      "id": "windows-1253",
+      "name": "Windows-1253 (Greek)",
+      "aliases": [
+        "cp1253",
+        "1253"
+      ],
+      "family": "Other",
+      "source": "windows-1253-2000.ucm",
+      "oracle": "cp1253",
+      "source_sha256": "aa479331d3c2b09776d2d5d88d94f0f24b6c44340bedeea20a322eb1638396de"
+    },
+    {
+      "id": "windows-1254",
+      "name": "Windows-1254 (Turkish)",
+      "aliases": [
+        "cp1254",
+        "1254"
+      ],
+      "family": "Western",
+      "source": "windows-1254-2000.ucm",
+      "oracle": "cp1254",
+      "source_sha256": "db2603bbb1d766ca37f0d1df2aea254c044558822eae656944c5f16fa400b83b"
+    },
+    {
+      "id": "windows-1255",
+      "name": "Windows-1255 (Hebrew)",
+      "aliases": [
+        "cp1255",
+        "1255"
+      ],
+      "family": "Other",
+      "source": "windows-1255-2000.ucm",
+      "oracle": "cp1255",
+      "source_sha256": "4dd7875dd80feb33856cd48ce2aea3b0ba6cccd419cb6d0363a65a98b46b5662"
+    },
+    {
+      "id": "windows-1256",
+      "name": "Windows-1256 (Arabic)",
+      "aliases": [
+        "cp1256",
+        "1256"
+      ],
+      "family": "Other",
+      "source": "windows-1256-2000.ucm",
+      "oracle": "cp1256",
+      "source_sha256": "0e25c4be5548416e3b0694d505cd73a6c40fa1e5c38db96c23d72d52a6bbfe36"
+    },
+    {
+      "id": "windows-1257",
+      "name": "Windows-1257 (Baltic)",
+      "aliases": [
+        "cp1257",
+        "1257"
+      ],
+      "family": "CentralEuropean",
+      "source": "windows-1257-2000.ucm",
+      "oracle": "cp1257",
+      "source_sha256": "92e460a07757e2cdf0929febf64fb2983c0b694a0dc45f7221e88e52cab2dbc3"
+    },
+    {
+      "id": "windows-1258",
+      "name": "Windows-1258 (Vietnamese)",
+      "aliases": [
+        "cp1258",
+        "1258"
+      ],
+      "family": "Other",
+      "source": "windows-1258-2000.ucm",
+      "oracle": "cp1258",
+      "source_sha256": "fc07037c029bfbb24bbfd410ed0369d23023e372716e798785f2c9cc5ec37460"
+    },
+    {
+      "id": "cp437",
+      "name": "CP437 (DOS / OEM)",
+      "aliases": [
+        "437",
+        "ibm437",
+        "windows-437"
+      ],
+      "family": "DosOem",
+      "source": "windows-437-2000.ucm",
+      "oracle": "cp437",
+      "source_sha256": "68233e1c80d5657cb5b54b2e257d1d46a54f4c7973aa8eeb3f2515d02742c887"
+    },
+    {
+      "id": "cp720",
+      "name": "CP720 (DOS / OEM)",
+      "aliases": [
+        "720",
+        "ibm720",
+        "windows-720"
+      ],
+      "family": "DosOem",
+      "source": "windows-720-2000.ucm",
+      "oracle": "cp720",
+      "source_sha256": "6750f3069cc228e7c3ad1850f974e041cd4efd2d3c9bea3ea32a4587dbd0e150"
+    },
+    {
+      "id": "cp737",
+      "name": "CP737 (DOS / OEM)",
+      "aliases": [
+        "737",
+        "ibm737",
+        "windows-737"
+      ],
+      "family": "DosOem",
+      "source": "windows-737-2000.ucm",
+      "oracle": "cp737",
+      "source_sha256": "a7922dd7c63817b72de5283d59ef928f21f1932c8391b8e99033e7490b90c719"
+    },
+    {
+      "id": "cp775",
+      "name": "CP775 (DOS / OEM)",
+      "aliases": [
+        "775",
+        "ibm775",
+        "windows-775"
+      ],
+      "family": "DosOem",
+      "source": "windows-775-2000.ucm",
+      "oracle": "cp775",
+      "source_sha256": "94f3194638fc8c14c563275c4e792c35f23cfd5efe4558cca014fd7e369d6e50"
+    },
+    {
+      "id": "cp850",
+      "name": "CP850 (DOS / OEM)",
+      "aliases": [
+        "850",
+        "ibm850",
+        "windows-850"
+      ],
+      "family": "DosOem",
+      "source": "windows-850-2000.ucm",
+      "oracle": "cp850",
+      "source_sha256": "db7d8167563a994d4b80f4521bd2a6b065cc51bf82c9d64015165ab696f78ba5"
+    },
+    {
+      "id": "cp852",
+      "name": "CP852 (DOS / OEM)",
+      "aliases": [
+        "852",
+        "ibm852",
+        "windows-852"
+      ],
+      "family": "DosOem",
+      "source": "windows-852-2000.ucm",
+      "oracle": "cp852",
+      "source_sha256": "afc5aa92debc5c98926cb417385e213bfa46bbef95d7d27ffd78544a066b77d6"
+    },
+    {
+      "id": "cp855",
+      "name": "CP855 (DOS / OEM)",
+      "aliases": [
+        "855",
+        "ibm855",
+        "windows-855"
+      ],
+      "family": "DosOem",
+      "source": "windows-855-2000.ucm",
+      "oracle": "cp855",
+      "source_sha256": "21fb001f2f99f499308b0c30567d86a10fef6fa104bbbffa728cd2a68af97b75"
+    },
+    {
+      "id": "cp857",
+      "name": "CP857 (DOS / OEM)",
+      "aliases": [
+        "857",
+        "ibm857"
+      ],
+      "family": "DosOem",
+      "source": "glibc-IBM857-2.1.2.ucm",
+      "oracle": "cp857",
+      "source_sha256": "cbdff608424ebc9cb2d7d7991323330810a92113823b195e55fdd114ba7f9185"
+    },
+    {
+      "id": "cp858",
+      "name": "CP858 (DOS / OEM)",
+      "aliases": [
+        "858",
+        "ibm858",
+        "windows-858"
+      ],
+      "family": "DosOem",
+      "source": "windows-858-2000.ucm",
+      "oracle": "cp858",
+      "source_sha256": "fa6d98fba06cb6ef5eae6b78052b562e256c513bd224d64b5345085d3314db36"
+    },
+    {
+      "id": "cp860",
+      "name": "CP860 (DOS / OEM)",
+      "aliases": [
+        "860",
+        "ibm860",
+        "windows-860"
+      ],
+      "family": "DosOem",
+      "source": "windows-860-2000.ucm",
+      "oracle": "cp860",
+      "source_sha256": "a503d7fd411919fc1d524f5194b913f6810c9b79cce83b1096cff5593777666a"
+    },
+    {
+      "id": "cp861",
+      "name": "CP861 (DOS / OEM)",
+      "aliases": [
+        "861",
+        "ibm861",
+        "windows-861"
+      ],
+      "family": "DosOem",
+      "source": "windows-861-2000.ucm",
+      "oracle": "cp861",
+      "source_sha256": "9778d6e3a76a38593ef5c704ee11d06e5e135c36e80cc533b7bf28128e54dd1d"
+    },
+    {
+      "id": "cp862",
+      "name": "CP862 (DOS / OEM)",
+      "aliases": [
+        "862",
+        "ibm862",
+        "windows-862"
+      ],
+      "family": "DosOem",
+      "source": "windows-862-2000.ucm",
+      "oracle": "cp862",
+      "source_sha256": "c4a5fe6e29fad8962cf6d7928d96e757309d154571faf484a9a3c850a8468d70"
+    },
+    {
+      "id": "cp863",
+      "name": "CP863 (DOS / OEM)",
+      "aliases": [
+        "863",
+        "ibm863",
+        "windows-863"
+      ],
+      "family": "DosOem",
+      "source": "windows-863-2000.ucm",
+      "oracle": "cp863",
+      "source_sha256": "a8581571677b3c22a2e48b5fcc6b007d97d2642b71f13ae9b0470db1045a297d"
+    },
+    {
+      "id": "cp864",
+      "name": "CP864 (DOS / OEM)",
+      "aliases": [
+        "864",
+        "ibm864"
+      ],
+      "family": "DosOem",
+      "source": "glibc-IBM864-2.3.3.ucm",
+      "oracle": "cp864",
+      "source_sha256": "f911f748306f712a65e09110e55c4e09eae73bd5b28a05e73294d805a9bfb0db"
+    },
+    {
+      "id": "cp865",
+      "name": "CP865 (DOS / OEM)",
+      "aliases": [
+        "865",
+        "ibm865",
+        "windows-865"
+      ],
+      "family": "DosOem",
+      "source": "windows-865-2000.ucm",
+      "oracle": "cp865",
+      "source_sha256": "8e5c01cd648319cd44c38da22346e23567745973b06e6fd7443154a931e88483"
+    },
+    {
+      "id": "cp866",
+      "name": "CP866 (DOS / OEM)",
+      "aliases": [
+        "866",
+        "ibm866",
+        "windows-866"
+      ],
+      "family": "DosOem",
+      "source": "windows-866-2000.ucm",
+      "oracle": "cp866",
+      "source_sha256": "7bb438fb998bab6929c95aaf164a2c4abc003ea042f505cacf4f9388f8e60e3e"
+    },
+    {
+      "id": "cp869",
+      "name": "CP869 (DOS / OEM)",
+      "aliases": [
+        "869",
+        "ibm869"
+      ],
+      "family": "DosOem",
+      "source": "glibc-IBM869-2.1.2.ucm",
+      "oracle": "cp869",
+      "source_sha256": "b599f73c4cf9bdcee32c0f918d7125a936d3179a2ddf167121e101f2e35efc04"
+    },
+    {
+      "id": "koi8-r",
+      "name": "KOI8-R",
+      "aliases": [
+        "20866",
+        "cskoi8r"
+      ],
+      "family": "Cyrillic",
+      "source": "windows-20866-2000.ucm",
+      "oracle": "koi8_r",
+      "source_sha256": "565fcc28a8c527e3da51a7ac48ba48d3a77d0ef8efafb7ddb8ee496b0446af7f"
+    },
+    {
+      "id": "koi8-u",
+      "name": "KOI8-U",
+      "aliases": [],
+      "family": "Cyrillic",
+      "source": "glibc-KOI8_U-2.3.3.ucm",
+      "oracle": "koi8_u",
+      "source_sha256": "eaf630746f1374d6868b7ef40d331fdb29839607d34de40031be21c182aa936a"
+    },
+    {
+      "id": "koi8-t",
+      "name": "KOI8-T",
+      "aliases": [],
+      "family": "Cyrillic",
+      "source": "glibc-KOI8_T-2.3.3.ucm",
+      "oracle": "koi8_t",
+      "source_sha256": "171d77bcba2343f7e3fecba7bec4da625b079c5f27f24c4e54aae15a66e96802"
+    },
+    {
+      "id": "tis-620",
+      "name": "TIS-620",
+      "aliases": [],
+      "family": "Other",
+      "source": "glibc-TIS_620-2.1.2.ucm",
+      "oracle": "tis_620",
+      "source_sha256": "01e0ae206d38565d886968b51cae18d81d468602d3311414136e3c90d6a9780d"
+    },
+    {
+      "id": "windows-874",
+      "name": "Windows-874 (Thai)",
+      "aliases": [
+        "cp874",
+        "874"
+      ],
+      "family": "Other",
+      "source": "windows-874-2000.ucm",
+      "oracle": "cp874",
+      "source_sha256": "f764365a7a7ccc6b77b610f4de678c24d28046272db3e7baa5efe85de872ddec"
+    },
+    {
+      "id": "mac-roman",
+      "name": "MacRoman",
+      "aliases": [
+        "macintosh",
+        "macroman",
+        "10000"
+      ],
+      "family": "Western",
+      "source": "macos-0_2-10.2.ucm",
+      "oracle": "mac_roman",
+      "source_sha256": "bae9cc6e18c6e8e803a8d1a39fa2b3418138b4a95aeefaf57ecfc6e7e2235be0"
+    },
+    {
+      "id": "mac-cyrillic",
+      "name": "MacCyrillic (Euro)",
+      "aliases": [
+        "x-mac-cyrillic",
+        "maccyrillic"
+      ],
+      "family": "Cyrillic",
+      "source": "macos-7_3-10.2.ucm",
+      "oracle": "mac_cyrillic",
+      "source_sha256": "b91243acd21c02ebeaaf3843e9728f0a9942d8e8782d83e7e4319aa7b494dd11"
+    },
+    {
+      "id": "mac-cyrillic-legacy",
+      "name": "MacCyrillic (pre-Euro)",
+      "aliases": [
+        "10007"
+      ],
+      "family": "Cyrillic",
+      "source": "macos-7_1-10.2.ucm",
+      "oracle": null,
+      "source_sha256": "dcafd6cc07590325332fbee4d00432b23fd8512e66dce0ff25265a95b3f9268a"
+    },
+    {
+      "id": "mac-ukrainian",
+      "name": "MacUkrainian",
+      "aliases": [
+        "x-mac-ukrainian",
+        "10017"
+      ],
+      "family": "Cyrillic",
+      "source": "macos-7_2-10.2.ucm",
+      "oracle": null,
+      "source_sha256": "a44ce0233a158995d7d7453b91fdc3c8e2fbbe228a9a4e162f3b0319b640e40e"
+    },
+    {
+      "id": "mac-greek",
+      "name": "MacGreek",
+      "aliases": [
+        "x-mac-greek",
+        "10006"
+      ],
+      "family": "Other",
+      "source": "macos-6-10.2.ucm",
+      "oracle": "mac_greek",
+      "source_sha256": "3c057e066f82b7d8167a27193fc85e720792d7850f4a82ce708d4d0d55fb819d"
+    },
+    {
+      "id": "mac-centraleurope",
+      "name": "Mac Central European",
+      "aliases": [
+        "mac-latin2",
+        "10029"
+      ],
+      "family": "CentralEuropean",
+      "source": "macos-29-10.2.ucm",
+      "oracle": "mac_latin2",
+      "source_sha256": "b2a911310f9822d47e03ab641ea14b8ac11b5559ae55cf77199e9923639ec39e"
+    },
+    {
+      "id": "mac-turkish",
+      "name": "Mac Turkish",
+      "aliases": [
+        "10081"
+      ],
+      "family": "Western",
+      "source": "macos-35-10.2.ucm",
+      "oracle": "mac_turkish",
+      "source_sha256": "30d39fe211297557036ef94f744f374d8974854e29516dc4af79034dc6f68d81"
+    },
+    {
+      "id": "mac-croatian",
+      "name": "Mac Croatian",
+      "aliases": [
+        "10082"
+      ],
+      "family": "CentralEuropean",
+      "source": "macos-36_2-10.2.ucm",
+      "oracle": "mac_croatian",
+      "source_sha256": "78dbca301a441febd259b4bef618d37a91deb004431166462eca6244b8f1fdf4"
+    },
+    {
+      "id": "mac-icelandic",
+      "name": "Mac Icelandic",
+      "aliases": [
+        "10079"
+      ],
+      "family": "Western",
+      "source": "macos-37_5-10.2.ucm",
+      "oracle": "mac_iceland",
+      "source_sha256": "28f1658765137824d10bd3d998fe71fc403cf61aaf2598c83f23310c22538f80"
+    },
+    {
+      "id": "mac-romanian",
+      "name": "Mac Romanian",
+      "aliases": [
+        "10010"
+      ],
+      "family": "CentralEuropean",
+      "source": "macos-38_2-10.2.ucm",
+      "oracle": "mac_romanian",
+      "source_sha256": "ae60317506aa32e442af3e725a0e14ae6e358dc27b8cb28b2661287b0e0dd206"
+    },
+    {
+      "id": "ibm037",
+      "name": "IBM037 (EBCDIC)",
+      "aliases": [
+        "cp37",
+        "37",
+        "cp037",
+        "037",
+        "ebcdic-cp-us"
+      ],
+      "family": "Other",
+      "source": "ibm-37_P100-1999.ucm",
+      "oracle": "cp037",
+      "source_sha256": "8ec1b7019dfdab88bc1b607486d928f2de0ace9fa7b5726056fe46c0ce167e15"
+    },
+    {
+      "id": "ibm273",
+      "name": "IBM273 (EBCDIC)",
+      "aliases": [
+        "cp273",
+        "273"
+      ],
+      "family": "Other",
+      "source": "ibm-273_P100-1999.ucm",
+      "oracle": "cp273",
+      "source_sha256": "0a8fb7cc194d50daccc4b5b73af0892341854233865574d0f53b09567a56be49"
+    },
+    {
+      "id": "ibm277",
+      "name": "IBM277 (EBCDIC)",
+      "aliases": [
+        "cp277",
+        "277"
+      ],
+      "family": "Other",
+      "source": "ibm-277_P100-1999.ucm",
+      "oracle": null,
+      "source_sha256": "8f212969d38fa5a685a85daffb2187f27dc82d10872d79908a0eadc7a5021db3"
+    },
+    {
+      "id": "ibm278",
+      "name": "IBM278 (EBCDIC)",
+      "aliases": [
+        "cp278",
+        "278"
+      ],
+      "family": "Other",
+      "source": "ibm-278_P100-1999.ucm",
+      "oracle": null,
+      "source_sha256": "17ca20985ba3e18bf71c392cbbf44ec5412b54d319b1f4ae8378c6a6b3dae9dd"
+    },
+    {
+      "id": "ibm280",
+      "name": "IBM280 (EBCDIC)",
+      "aliases": [
+        "cp280",
+        "280"
+      ],
+      "family": "Other",
+      "source": "ibm-280_P100-1999.ucm",
+      "oracle": null,
+      "source_sha256": "88d76b3adaf20abcb45b1b66d41bb43d3eeee7126284102afd3aefb7851376fc"
+    },
+    {
+      "id": "ibm284",
+      "name": "IBM284 (EBCDIC)",
+      "aliases": [
+        "cp284",
+        "284"
+      ],
+      "family": "Other",
+      "source": "ibm-284_P100-1999.ucm",
+      "oracle": null,
+      "source_sha256": "a19fc6ff58a98ad4f656312384ef99f6c4bd9792a4b26b6496aa9c711a41c5dd"
+    },
+    {
+      "id": "ibm285",
+      "name": "IBM285 (EBCDIC)",
+      "aliases": [
+        "cp285",
+        "285"
+      ],
+      "family": "Other",
+      "source": "ibm-285_P100-1999.ucm",
+      "oracle": null,
+      "source_sha256": "823ae6a766081b952757823367aee64c2376650e9d3160e19513745eac6e82fe"
+    },
+    {
+      "id": "ibm297",
+      "name": "IBM297 (EBCDIC)",
+      "aliases": [
+        "cp297",
+        "297"
+      ],
+      "family": "Other",
+      "source": "ibm-297_P100-1999.ucm",
+      "oracle": null,
+      "source_sha256": "b597986b401c21cf7365a4d3801f6bb31894a4e67396a74bb17d67512e519c80"
+    },
+    {
+      "id": "ibm424",
+      "name": "IBM424 (EBCDIC)",
+      "aliases": [
+        "cp424",
+        "424"
+      ],
+      "family": "Other",
+      "source": "ibm-424_P100-1995.ucm",
+      "oracle": "cp424",
+      "source_sha256": "7813d646109b201edce7629f0026b53e0091bc4ffa7147ab81afa760afd0b237"
+    },
+    {
+      "id": "ibm500",
+      "name": "IBM500 (EBCDIC)",
+      "aliases": [
+        "cp500",
+        "500"
+      ],
+      "family": "Other",
+      "source": "ibm-500_P100-1999.ucm",
+      "oracle": "cp500",
+      "source_sha256": "1370a76b4a7f6e1d85e404e1bc29be49367312c6bc5eea5d707a9dfe3626c0df"
+    },
+    {
+      "id": "ibm870",
+      "name": "IBM870 (EBCDIC)",
+      "aliases": [
+        "cp870",
+        "870"
+      ],
+      "family": "Other",
+      "source": "ibm-870_P100-1999.ucm",
+      "oracle": null,
+      "source_sha256": "b75f0ab1f64ce37d69d51d62fdf357116b1b1f6ae67d164f5ff4af3bba86adc5"
+    },
+    {
+      "id": "ibm871",
+      "name": "IBM871 (EBCDIC)",
+      "aliases": [
+        "cp871",
+        "871"
+      ],
+      "family": "Other",
+      "source": "ibm-871_P100-1999.ucm",
+      "oracle": null,
+      "source_sha256": "05ac7ae91ac8e3edcb4877d17ab0d1e2cb9a2ca4f30575ba1db951b01e4ac095"
+    },
+    {
+      "id": "ibm875",
+      "name": "IBM875 (EBCDIC)",
+      "aliases": [
+        "cp875",
+        "875"
+      ],
+      "family": "Other",
+      "source": "ibm-875_P100-1995.ucm",
+      "oracle": "cp875",
+      "source_sha256": "c77699ab4daffc76b16f7201c2204b64703180073d0efcf2dab696fb8a3b4a3d"
+    },
+    {
+      "id": "ibm1026",
+      "name": "IBM1026 (EBCDIC)",
+      "aliases": [
+        "cp1026",
+        "1026"
+      ],
+      "family": "Other",
+      "source": "ibm-1026_P100-1995.ucm",
+      "oracle": "cp1026",
+      "source_sha256": "290c24d7bc732e678de673d4e305fc72dc687805cd00e6ac18d6b912c7e3f4b9"
+    },
+    {
+      "id": "ibm1047",
+      "name": "IBM1047 (EBCDIC)",
+      "aliases": [
+        "cp1047",
+        "1047"
+      ],
+      "family": "Other",
+      "source": "ibm-1047_P100-1995.ucm",
+      "oracle": null,
+      "source_sha256": "f6de10bcf4f3316a05e9bba055999c1062a0a0c1968d937a724ed0a72e0f1e55"
+    },
+    {
+      "id": "ibm1140",
+      "name": "IBM1140 (EBCDIC)",
+      "aliases": [
+        "cp1140",
+        "1140"
+      ],
+      "family": "Other",
+      "source": "ibm-1140_P100-1997.ucm",
+      "oracle": "cp1140",
+      "source_sha256": "8f95b217dc6eec1bf0c694b29e952098922e09184a8956d35b3d2061f9e82e24"
+    },
+    {
+      "id": "ibm1141",
+      "name": "IBM1141 (EBCDIC)",
+      "aliases": [
+        "cp1141",
+        "1141"
+      ],
+      "family": "Other",
+      "source": "ibm-1141_P100-1997.ucm",
+      "oracle": null,
+      "source_sha256": "20f4a0d39aac9d4533b63e01d7cb3c8a2745415218a11008cb65e21dafcb29db"
+    },
+    {
+      "id": "ibm1142",
+      "name": "IBM1142 (EBCDIC)",
+      "aliases": [
+        "cp1142",
+        "1142"
+      ],
+      "family": "Other",
+      "source": "ibm-1142_P100-1997.ucm",
+      "oracle": null,
+      "source_sha256": "7cc8cb357d427480d20e02995013bae08501fd1f88cc9d6a17c26ad1c3a35ccc"
+    },
+    {
+      "id": "ibm1143",
+      "name": "IBM1143 (EBCDIC)",
+      "aliases": [
+        "cp1143",
+        "1143"
+      ],
+      "family": "Other",
+      "source": "ibm-1143_P100-1997.ucm",
+      "oracle": null,
+      "source_sha256": "15f34e47ba48e5037e65077bae4d894c7032ff2ff9667e5390bf1dd3d239c9c6"
+    },
+    {
+      "id": "ibm1144",
+      "name": "IBM1144 (EBCDIC)",
+      "aliases": [
+        "cp1144",
+        "1144"
+      ],
+      "family": "Other",
+      "source": "ibm-1144_P100-1997.ucm",
+      "oracle": null,
+      "source_sha256": "05f90508a3ef58d322ce0f723b6b6d55b004ea4ffdb920e765fb267b93b3c811"
+    },
+    {
+      "id": "ibm1145",
+      "name": "IBM1145 (EBCDIC)",
+      "aliases": [
+        "cp1145",
+        "1145"
+      ],
+      "family": "Other",
+      "source": "ibm-1145_P100-1997.ucm",
+      "oracle": null,
+      "source_sha256": "19214813c8cda58eb02d17b3d33a9c3681265ec33be0d3f0fb884019f6ab34ca"
+    },
+    {
+      "id": "ibm1146",
+      "name": "IBM1146 (EBCDIC)",
+      "aliases": [
+        "cp1146",
+        "1146"
+      ],
+      "family": "Other",
+      "source": "ibm-1146_P100-1997.ucm",
+      "oracle": null,
+      "source_sha256": "47cdab6c14ff793a3d0b611c78a5298ed9bf9b79431ad2a4086b9537a1775fe3"
+    },
+    {
+      "id": "ibm1147",
+      "name": "IBM1147 (EBCDIC)",
+      "aliases": [
+        "cp1147",
+        "1147"
+      ],
+      "family": "Other",
+      "source": "ibm-1147_P100-1997.ucm",
+      "oracle": null,
+      "source_sha256": "a0ff0dc559e6ccc00fa1c461be3eb458b4fe23a6c2d66a13ac62eeaaeb9f54d0"
+    },
+    {
+      "id": "ibm1148",
+      "name": "IBM1148 (EBCDIC)",
+      "aliases": [
+        "cp1148",
+        "1148"
+      ],
+      "family": "Other",
+      "source": "ibm-1148_P100-1997.ucm",
+      "oracle": null,
+      "source_sha256": "f0f393fa3274ce5e1a966a3ccfb7416051427b98194f19bbb5efc79938007e9e"
+    },
+    {
+      "id": "ibm1149",
+      "name": "IBM1149 (EBCDIC)",
+      "aliases": [
+        "cp1149",
+        "1149"
+      ],
+      "family": "Other",
+      "source": "ibm-1149_P100-1997.ucm",
+      "oracle": null,
+      "source_sha256": "a9cd03b4d79ef568c8674d2dd24c7920cd33e06cb27bd84a950c9136ae460448"
+    },
+    {
+      "id": "ibm1160",
+      "name": "IBM1160 (EBCDIC)",
+      "aliases": [
+        "cp1160",
+        "1160"
+      ],
+      "family": "Other",
+      "source": "ibm-1160_P100-1999.ucm",
+      "oracle": null,
+      "source_sha256": "0cc25072a5c990899944e0d523fb6ba67854d89a58e6caecb73deb8e9f7bd251"
+    },
+    {
+      "id": "cp1006",
+      "name": "CP1006",
+      "aliases": [
+        "1006",
+        "ibm1006"
+      ],
+      "family": "DosOem",
+      "source": "ibm-1006_P100-1995.ucm",
+      "oracle": "cp1006",
+      "source_sha256": "30d13ba0bbf36b58d04e7f8883621363023699650348a85e6d05c9f9b4d40506"
+    },
+    {
+      "id": "cp1125",
+      "name": "CP1125",
+      "aliases": [
+        "1125",
+        "ibm1125"
+      ],
+      "family": "DosOem",
+      "source": "ibm-1125_P100-1997.ucm",
+      "oracle": "cp1125",
+      "source_sha256": "a9124af6cf210045d3ed26e83da53ca8a2633273062ccfa7bb8789b871777782"
+    },
+    {
+      "id": "cp1133",
+      "name": "CP1133",
+      "aliases": [
+        "1133",
+        "ibm1133"
+      ],
+      "family": "DosOem",
+      "source": "ibm-1133_P100-1997.ucm",
+      "oracle": null,
+      "source_sha256": "8ad2bd7f6a15988cb1bb58fbaa21141b0dd0ae716cd4119400d7dcc4560ec6a9"
+    },
+    {
+      "id": "shift-jis",
+      "name": "Shift_JIS (JIS X 0208 / Roman)",
+      "aliases": [
+        "sjis",
+        "shift_jis"
+      ],
+      "family": "EastAsian",
+      "source": "glibc-SJIS-2.3.3.ucm",
+      "oracle": "shift_jis",
+      "multibyte": true,
+      "source_sha256": "b8dd61f61165db9f6fe6d8ee11bd7969ac918336d356da6dac06191e90ad537d"
+    },
+    {
+      "id": "windows-932",
+      "name": "Windows-31J / CP932",
+      "aliases": [
+        "windows-31j",
+        "cp932",
+        "932"
+      ],
+      "family": "EastAsian",
+      "source": "windows-932-2000.ucm",
+      "oracle": "cp932",
+      "multibyte": true,
+      "source_sha256": "b7621da11329ad22ed35bf0996568b714d5543597fb04de9f16b3b848898aeea"
+    },
+    {
+      "id": "euc-jp",
+      "name": "EUC-JP (JIS X 0208 / 0212)",
+      "aliases": [],
+      "family": "EastAsian",
+      "source": "glibc-EUC_JP-2.3.3.ucm",
+      "oracle": "euc_jp",
+      "multibyte": true,
+      "source_sha256": "65365fb1ca77f575bafaa0dcdcbf1a43174f9ac044f653ae17a7fd2cd03c3112"
+    },
+    {
+      "id": "euc-kr",
+      "name": "EUC-KR (KS X 1001)",
+      "aliases": [],
+      "family": "EastAsian",
+      "source": "glibc-EUC_KR-2.3.3.ucm",
+      "oracle": "euc_kr",
+      "multibyte": true,
+      "source_sha256": "41e1d8f4eab5f0d60ee112a033b3c001a298648f407f5070b72fa0c3d85e7115"
+    },
+    {
+      "id": "windows-949",
+      "name": "Windows-949 (UHC)",
+      "aliases": [
+        "cp949",
+        "949",
+        "uhc"
+      ],
+      "family": "EastAsian",
+      "source": "windows-949-2000.ucm",
+      "oracle": "cp949",
+      "multibyte": true,
+      "source_sha256": "3c4321e805b8756866cf3f11c53760f89af21a9eab52826142c425db87f26005"
+    },
+    {
+      "id": "big5",
+      "name": "Big5",
+      "aliases": [],
+      "family": "EastAsian",
+      "source": "glibc-BIG5-2.3.3.ucm",
+      "oracle": "big5",
+      "multibyte": true,
+      "source_sha256": "32d0ab5f69723022609c0ecaaee0e1fb615cebe983c737ba835425327d3250d4"
+    },
+    {
+      "id": "windows-950",
+      "name": "Windows-950 (Big5)",
+      "aliases": [
+        "cp950",
+        "950"
+      ],
+      "family": "EastAsian",
+      "source": "windows-950-2000.ucm",
+      "oracle": "cp950",
+      "multibyte": true,
+      "source_sha256": "cca26164c553d44d111a202fa424917b8385a6ea5ae397c400b138079d08981c"
+    },
+    {
+      "id": "gbk",
+      "name": "GBK (GB 13000.1)",
+      "aliases": [],
+      "family": "EastAsian",
+      "source": "glibc-GBK-2.3.3.ucm",
+      "oracle": "gbk",
+      "multibyte": true,
+      "source_sha256": "06e888b8fb34efa251a12f6e6bb79f1fe82417fbe7431b20e7fe6464acdaae5a"
+    },
+    {
+      "id": "windows-936",
+      "name": "Windows-936 (GBK)",
+      "aliases": [
+        "cp936",
+        "936"
+      ],
+      "family": "EastAsian",
+      "source": "windows-936-2000.ucm",
+      "oracle": "gbk",
+      "multibyte": true,
+      "source_sha256": "ebb4d4265bccadf30564c27cd0d9d1cc72595f0f4f258c6d0fe0970f7d85382a"
+    },
+    {
+      "id": "johab",
+      "name": "Johab / Windows-1361",
+      "aliases": [
+        "cp1361",
+        "1361"
+      ],
+      "family": "EastAsian",
+      "source": "windows-1361-2000.ucm",
+      "oracle": "johab",
+      "multibyte": true,
+      "source_sha256": "8aa6ba409ef870b4328aad7e48778c7c206f0c24afc459f27bc1967ff0ab1511"
+    }
+  ]
+}

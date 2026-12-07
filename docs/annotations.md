@@ -39,7 +39,7 @@ switching arguments. F3 in Names opts the current file into snapshots. Save
 explicitly with F2 in Names or Ctrl+F10. A matching reopen restores the
 numbered slots, active slot, cursor, viewport, and saved Decode bitness.
 A bookmark saved for a selected container member also selects that member
-on recall. The snapshot can retain built-in Text encoding settings. The
+on recall. The snapshot can retain historical and native Text encoding settings. The
 ordinary History state file remains independently configurable.
 
 ## Sidecar contract
@@ -52,9 +52,14 @@ ordinary History state file remains independently configurable.
   explicit reconciliation. Digest verification reads the checked source in
   bounded chunks and can be canceled with Escape.
 - Version 1 accepts annotations only. Version 2 adds optional bookmark
-  snapshots and a built-in Text profile. A successful save upgrades version 1
-  to version 2. A profile stores the built-in mode index, code page, and odd
-  alignment. Annotations always use UTF-8. Unknown versions, invalid JSON,
+  snapshots and a Text profile. A successful save upgrades version 1
+  to version 2. A profile stores the historical built-in mode index, code page,
+  and odd alignment. Native selections additionally store the optional
+  `native_encoding` canonical ID, such as `windows-1251` or `utf-32le`.
+  Known aliases are accepted on input; unknown native IDs are rejected.
+  Old profiles without this field retain their previous interpretation.
+  Registry positions and loaded XLT-table positions are never persisted as
+  native encoding identity. Annotations always use UTF-8. Unknown versions, invalid JSON,
   conflicting paths, and sidecars over 1 MiB are reported while raw file
   access remains available. Invalid sidecar content is retained.
 - Annotations have positive numeric IDs, a typed anchor with a physical
