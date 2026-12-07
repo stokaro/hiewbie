@@ -3359,6 +3359,9 @@ function getBrowserActions() {
             "Choose an encoding, line endings, wrapping, and tab expansion."),
         action("extensions.open", "Local extensions", "Tools", showExtensions,
             viewing, viewReason, "Open the portable extension catalog."),
+        action("browser.native-capabilities", "Browser and native capabilities", "Tools", showNativeCapabilities,
+            ready && !busy, waiting,
+            "Explain local-file support and unavailable raw-device or Windows HEM integrations.", "", ["device", "disk", "HEM", "DLL"]),
         action("macro.play", "Replay a macro", "Tools", showMacro,
             viewing, viewReason, "Preflight and replay a local portable command recording."),
         action("view.help", "Help and shortcuts", "Tools", showHelp,
@@ -3595,6 +3598,35 @@ function showMacro() {
         invalidateDownload();
         worker.postMessage({ kind: "macro", file });
     };
+}
+
+function showNativeCapabilities() {
+    const summary = document.createElement("div");
+    summary.className = "context-help";
+    for (const [name, state, detail] of [
+        ["Local regular files", "Available", "Open one or more files with the browser picker. Bytes stay on this device."],
+        ["Portable extensions", "Limited", "The current data-only manifest catalog runs the built-in portable operations."],
+        ["Raw disks and devices", "Unavailable", "Browser security does not expose native raw-device handles. Use a native hiewbie build when an OS adapter becomes available."],
+        ["Original Windows HEM DLLs", "Unavailable", "The browser cannot load native Windows DLLs. Portable extensions remain a separate local workflow."],
+    ]) {
+        const row = document.createElement("p");
+        const heading = document.createElement("strong");
+        heading.textContent = `${name}: ${state}. `;
+        row.append(heading, detail);
+        summary.append(row);
+    }
+    openPanel("Browser and native capabilities", [
+        summary,
+        button("Open local files", () => {
+            closePanelStack();
+            chooseFile();
+        }),
+        button("Portable extensions", () => {
+            closePanelStack();
+            showExtensions();
+        }),
+        button("Esc", closePanelStack),
+    ]);
 }
 
 function showHelp() {

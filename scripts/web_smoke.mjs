@@ -1012,6 +1012,21 @@ try {
     }
     console.log("PASS: Chromium discovered browser actions, explained disabled Undo, searched and keyboard-activated exact Undo/Redo, and preserved edits across interface preferences.");
 
+    await runMenuAction("Tools", "browser.native-capabilities");
+    await poll("the browser capability diagnostic", async () =>
+        (await text("#dialog-title")) === "Browser and native capabilities");
+    const capabilityDiagnostic = await text("#dialog-form");
+    assert.match(capabilityDiagnostic, /Local regular files: Available/);
+    assert.match(capabilityDiagnostic, /Portable extensions: Limited/);
+    assert.match(capabilityDiagnostic, /Raw disks and devices: Unavailable/);
+    assert.match(capabilityDiagnostic, /Original Windows HEM DLLs: Unavailable/);
+    assert.equal(await evaluate(`document.querySelectorAll("#dialog-form .dialog-actions button").length`), 3);
+    await cdpKey("Escape", "Escape");
+    await waitDialogClosed();
+    assert.equal(await text("#position"), beforeInterfaceSwitch.position);
+    assert.equal(await text("#viewport .row"), keyboardEditedRow);
+    console.log("PASS: Chromium reported raw-device and Windows HEM limits while keeping local-file and portable-extension routes available.");
+
     for (const [activation, code, character] of [["Enter", "Enter", "\r"], [" ", "Space", " "]]) {
         await openActions();
         await searchActions("Go to offset");
