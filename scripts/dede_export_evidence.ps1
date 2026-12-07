@@ -185,6 +185,19 @@ function Test-TargetReady([uint32] $AppId) {
 }
 
 function Acknowledge-Dialogs([uint32] $AppId) {
+    foreach ($window in [DeDeControls]::Windows($AppId, $null, $true)) {
+        if ([DeDeControls]::Caption($window) -notmatch '^DeDe Extended Anal[yi]s[iy]s') { continue }
+        if (-not [DeDeControls]::IsWindowEnabled($window)) { continue }
+        foreach ($class in @('TButton', 'TBitBtn', 'Button')) {
+            foreach ($caption in @('No', '&No')) {
+                $no = [DeDeControls]::Child($window, $class, $caption)
+                if ($no -eq [IntPtr]::Zero) { continue }
+                [DeDeControls]::Click($no)
+                Write-Output 'Declined the optional DeDe extended analysis and kept the initial analysis'
+                return
+            }
+        }
+    }
     $dialogs = @([DeDeControls]::Windows($AppId, '#32770')) + @([DeDeControls]::Windows($AppId, 'TMessageForm'))
     foreach ($dialog in $dialogs) {
         $button = [DeDeControls]::Child($dialog, 'TButton', 'OK')
@@ -210,12 +223,10 @@ function Write-LoaderState([uint32] $AppId) {
             Write-Output ('DeDe child window ' + [DeDeControls]::DescribeWindow($window).Replace($ApplicationRoot, '[work directory]'))
         }
     }
-    foreach ($class in @('#32770', 'TMessageForm')) {
-        foreach ($window in [DeDeControls]::Windows($AppId, $class, $true)) {
-            Write-Output ('DeDe modal window ' + [DeDeControls]::DescribeWindow($window).Replace($ApplicationRoot, '[work directory]'))
-            foreach ($message in [DeDeControls]::DialogText($window)) {
-                Write-Output ('DeDe modal text ' + $message.Replace($ApplicationRoot, '[work directory]'))
-            }
+    foreach ($window in [DeDeControls]::Windows($AppId, $null, $true)) {
+        $caption = [DeDeControls]::Caption($window)
+        if ($caption) {
+            Write-Output ('DeDe top-level window ' + [DeDeControls]::DescribeWindow($window).Replace($ApplicationRoot, '[work directory]'))
         }
     }
 }
