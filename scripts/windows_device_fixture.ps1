@@ -1,5 +1,7 @@
 # Sourced by the native Windows console replay. The only disks altered here
 # are fixed VHD images created in the replay's private temporary directory.
+# Keep the ordinary file names passed to Exercise short enough for its
+# startup assertion to find the whole name in an 80-column Hex header.
 
 function New-DeviceFixtureImage([string] $Name) {
     $image = Join-Path $root "$Name.vhd"
@@ -126,12 +128,12 @@ function Exercise-WindowsDevices {
         $target = '\\.\PhysicalDrive{0}' -f $disk.Number
         $original = [byte[]](Read-FixtureWindow $target $offset)
         if ($original[0] -ne 0x11) { throw 'Generated physical VHD marker is missing.' }
-        Exercise-FixturePatch 'physical-cancel.bin' $target $offset 'Physical' $patch $false
+        Exercise-FixturePatch 'dev-cancel.bin' $target $offset 'Physical' $patch $false
         $afterCancel = [byte[]](Read-FixtureWindow $target $offset)
         if ([Convert]::ToBase64String($original) -ne [Convert]::ToBase64String($afterCancel)) {
             throw 'Cancel changed the physical VHD.'
         }
-        Exercise-FixturePatch 'physical-write.bin' $target $offset 'Physical' $patch $true
+        Exercise-FixturePatch 'dev-write.bin' $target $offset 'Physical' $patch $true
         $original[0] = $patch
         $reopened = [byte[]](Read-FixtureWindow $target $offset)
         if ([Convert]::ToBase64String($original) -ne [Convert]::ToBase64String($reopened)) {
@@ -161,7 +163,7 @@ function Exercise-WindowsDevices {
         [IO.File]::WriteAllBytes($busyPath, [byte[]](11, 13, 17))
         $busy = [IO.File]::OpenRead($busyPath)
         try {
-            Exercise 'volume-busy.bin' ([byte[]](3, 5, 7)) {
+            Exercise 'vol-busy.bin' ([byte[]](3, 5, 7)) {
                 Select-FixtureDevice $target
                 Expect-Screen 'denied' 'write enabled'
                 Send-Key Escape
@@ -170,7 +172,7 @@ function Exercise-WindowsDevices {
         } finally { $busy.Dispose() }
         $original = [byte[]](Read-FixtureWindow $target $offset)
         $patch = $original[0] -bxor 0xA5
-        Exercise-FixturePatch 'volume-write.bin' $target $offset 'Logical' $patch $true
+        Exercise-FixturePatch 'vol-write.bin' $target $offset 'Logical' $patch $true
         $original[0] = $patch
         $reopened = [byte[]](Read-FixtureWindow $target $offset)
         if ([Convert]::ToBase64String($original) -ne [Convert]::ToBase64String($reopened)) {
