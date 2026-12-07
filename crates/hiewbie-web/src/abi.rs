@@ -129,7 +129,7 @@ pub extern "C" fn hx_dirty() -> u32 {
 #[allow(unsafe_code)]
 #[unsafe(no_mangle)]
 pub extern "C" fn hx_complete_save(length: u64) -> u32 {
-    if length > MAX_FILE_BYTES {
+    if length > MAX_BROWSER_FILE_BYTES {
         return 0;
     }
     with_session(|session| {
