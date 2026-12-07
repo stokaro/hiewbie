@@ -255,7 +255,7 @@ export function createWorkbench(api) {
     function update(state) {
         current = state;
         const { frame, file, ready, error, exporting, modal } = state;
-        const operationActive = Boolean(exporting || frame?.searching || frame?.replaying || [frame?.checksum_review, frame?.strings, frame?.logical, frame?.block_transfer].some((item) => item?.state === "scanning"));
+        const operationActive = Boolean(exporting || frame?.searching || frame?.replaying || frame?.block_fill || [frame?.checksum_review, frame?.strings, frame?.logical, frame?.block_transfer].some((item) => item?.state === "scanning"));
         const busy = !ready || Boolean(error) || operationActive;
         workspaceModeButton.disabled = Boolean(busy || modal);
         document.body.classList.toggle("has-document", Boolean(frame));

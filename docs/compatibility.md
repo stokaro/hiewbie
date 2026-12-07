@@ -380,7 +380,11 @@ each capability requires independent fixtures and acceptance evidence.
 - **SEARCH-003**: Support strings browsing and navigation from results.
   Inherit the active Text encoding for collection from Text and retain physical
   file spans through alignment, display conversion, filtering, and navigation.
-- **SEARCH-004**: Track multi-file search/replacement as an explicit parity requirement [S1].
+- **SEARCH-004**: Support reviewed multi-file search and replacement [S1].
+  Native file search reviews the argument list, visit history, or a filename
+  mask before scanning. The results preserve exact raw file ranges and return
+  to the original visit. Batch replacement has its own preview and validated
+  per-file persistence requirements.
 - **META-001**: Persist names, comments, bookmarks, and colored ranges separately from file bytes.
   Preserve the documented eight screen-state bookmarks per mode, separately
   from navigation return history. Preserve occupied slots when all eight are full

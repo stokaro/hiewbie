@@ -863,7 +863,7 @@ def file_history(binary: Path, directory: Path, *, record: bool) -> list[list]:
         expect_input(F9, "Switch from Files to History", b"00000200")
         session.send(ESC, "Close the file overlays")
         session.send(F1 + b"\t" + RIGHT, "Open the Ctrl function menu without a modified key")
-        session.send(DOWN * 7, "Select the previous command-line file", expect_output=b"F11 PrvFil")
+        session.send(DOWN * 8, "Select the previous command-line file", expect_output=b"F11 PrvFil")
         expect_input(b"\r", "Wrap backward through the command menu", b"third")
         expect_input(b"\x1b[24;5~", "Reopen the first argument with the shortcut", FIXTURE_NAME.encode())
         session.send(F1, "Check that the reopened argument starts in Text", expect_output=b"[Text]")
@@ -2137,6 +2137,161 @@ def integer_edit(binary: Path, directory: Path, *, record: bool) -> list[list]:
         session.send(ESC, "Exit Hex view", expect_exit=True)
         session.finish()
         return sanitized_events(session.events, str(path.parent.resolve()))
+
+
+def multi_file_search(binary: Path, directory: Path) -> None:
+    from terminal_screen import TerminalScreen
+
+    def expect_frame(session: PtySession, marker: str) -> None:
+        screen = TerminalScreen(WIDTH, HEIGHT)
+        screen.feed(session.output)
+        if not any(marker in line for line in screen.lines()):
+            session.fail(f"missing {marker!r} in the rendered search panel")
+
+    first, _ = fixture(directory)
+    second = directory / "second.bin"
+    second.write_bytes(b"0magic1magic2")
+    with PtySession(
+        binary, first, "file-set search with a pending edit",
+        additional_files=(second.name,), editor_options=("--mode", "hex"),
+    ) as session:
+        session.send(F7, "Open the ordinary search panel")
+        session.send(F10, "Switch to the explicit file-set panel", expect_output=b"Find in files")
+        session.send(ESC, "Return from setup without opening any other file")
+        session.send(F3 + b"A5", "Stage one byte in the original visit")
+        session.send(F1 + b"/search.files\r", "Open multi-file search from the live edit",
+                     expect_output=b"Find in files")
+        session.send(F3, "Choose UTF-8 search")
+        session.send(b"magic\r", "Prepare the argument set", expect_output=b"Review 2 files")
+        session.send(b"\r", "Scan both reviewed files", expect_output=b"Complete: 2/2 files")
+        session.send(b"\r", "Inspect the first matching offset", expect_output=b"Search result is read-only")
+        session.expect_file(FIXTURE_BYTES)
+        if second.read_bytes() != b"0magic1magic2":
+            session.fail("opening a result changed the matched file")
+        session.send(ESC, "Return to the same results", expect_output=b"Find in files")
+        second.write_bytes(b"0magic1XXXXX2")
+        session.send(DOWN, "Select the other hit from the original scan")
+        session.send(b"\r", "Reject the changed target")
+        expect_frame(session, "File changed after the file set was reviewed")
+        session.send(ESC, "Return to the original pending transaction")
+        session.expect_file(FIXTURE_BYTES)
+        session.send(F9, "Save the preserved original edit", commit_path=first)
+        session.expect_file(bytes([0xA5]) + FIXTURE_BYTES[1:])
+        if second.read_bytes() != b"0magic1XXXXX2":
+            session.fail("saving the original visit changed the matched file")
+        session.send(ESC, "Exit Hex view", expect_exit=True)
+        session.finish()
+
+    first.write_bytes(FIXTURE_BYTES)
+    sparse = directory / "sparse.bin"
+    with sparse.open("wb") as stream:
+        stream.truncate(128 * 1024 * 1024)
+    with PtySession(
+        binary, first, "cancel a running file-set scan",
+        additional_files=(sparse.name,), editor_options=("--mode", "hex"),
+    ) as session:
+        session.send(F7, "Open the ordinary search panel")
+        session.send(F10, "Switch to the explicit file-set panel", expect_output=b"Find in files")
+        session.send(b"DE AD BE EF\r", "Prepare the sparse search", expect_output=b"Review 2 files")
+        session.send(b"\r", "Start scanning")
+        expect_frame(session, "Running:")
+        session.send(ESC, "Cancel before the sparse scan finishes")
+        expect_frame(session, "Canceled:")
+        session.expect_file(FIXTURE_BYTES)
+        if sparse.stat().st_size != 128 * 1024 * 1024:
+            session.fail("cancellation changed the sparse source length")
+        session.send(ESC, "Close the canceled result panel")
+        session.send(ESC, "Exit Hex view", expect_exit=True)
+        session.finish()
+
+
+def native_replacement(binary: Path, directory: Path) -> None:
+    from terminal_screen import TerminalScreen
+
+    directory.mkdir()
+    first = directory / "first.bin"
+    second = directory / "second.bin"
+    original = b"ababa-aba"
+    first.write_bytes(original)
+    second.write_bytes(original)
+    ctrl_f3 = b"\x1b[1;5R"
+
+    def expect_frame(session: PtySession, marker: str) -> None:
+        screen = TerminalScreen(WIDTH, HEIGHT)
+        screen.feed(session.output)
+        if not any(marker in line for line in screen.lines()):
+            session.fail(f"missing {marker!r} in the rendered replacement workflow")
+
+    with PtySession(binary, first, "Ctrl-F3 single-file replacement") as session:
+        session.send(ctrl_f3, "Open Replace in the current file")
+        expect_frame(session, "Replace in current file")
+        session.send(F6, "Use backward search to find the overlap")
+        session.send(b"61 62 61\r", "Review the current file as the only target")
+        expect_frame(session, "Review 1 files")
+        session.send(b"\r", "Scan the current file and open replacement input")
+        expect_frame(session, "Review replacements")
+        session.send(b"58\r", "Preview replacing three bytes with one byte")
+        expect_frame(session, "overlaps earlier hit")
+        session.send(F9, "Request confirmation")
+        session.send(ESC, "Cancel before applying")
+        session.expect_file(original)
+        if (directory / ".first.bin.hiewbie-replace-backup").exists():
+            session.fail("a canceled preview wrote a backup")
+        session.send(F9 + b"\r", "Confirm the same reviewed plan", commit_path=first)
+        expect_frame(session, "Applied")
+        session.expect_file(b"Xba-X")
+        if (directory / ".first.bin.hiewbie-replace-backup").read_bytes() != original:
+            session.fail("the recovery copy did not preserve the original bytes")
+        session.send(ESC, "Return to the search results")
+        session.send(ESC, "Return to the updated file")
+        session.send(ESC, "Exit Hex view", expect_exit=True)
+        session.finish()
+
+    with PtySession(binary, second, "Ctrl-F3 read-only preview", read_only=True) as session:
+        session.send(ctrl_f3, "Open the same Replace entry point read-only")
+        session.send(b"61 62 61\r", "Review the active file")
+        session.send(b"\r", "Run the same search")
+        session.send(b"58\r", "Preview the blocked write")
+        expect_frame(session, "editor was opened read-only")
+        session.send(F9, "The read-only preview offers no apply", require_output=False)
+        session.expect_file(original)
+        session.send(ESC, "Return to the read-only search results")
+        session.send(ESC, "Return to the read-only file")
+        session.send(ESC, "Exit the read-only editor", expect_exit=True)
+        session.finish()
+
+
+    left = directory / "left.bin"
+    right = directory / "right.bin"
+    left.write_bytes(b"a_a")
+    right.write_bytes(b"a")
+    with PtySession(
+        binary, left, "multi-file replacement exclusions",
+        additional_files=(right.name,), editor_options=("--mode", "hex"),
+    ) as session:
+        session.send(F7 + F10, "Open Find in files")
+        session.send(b"61\r", "Review both argument files")
+        expect_frame(session, "Review 2 files")
+        session.send(b"\r", "Find all matching bytes")
+        expect_frame(session, "Complete: 2/2 files")
+        session.send(F9, "Open replacement from the completed file set")
+        session.send(b"62 62\r", "Preview a longer replacement")
+        expect_frame(session, "Not started")
+        session.send(b" ", "Exclude the first hit in the left file")
+        session.send(PAGE_DOWN, "Move to the right file")
+        session.send(F4, "Exclude the entire right file")
+        expect_frame(session, "Excluded")
+        session.send(F9 + b"\r", "Apply the remaining selected hit", commit_path=left)
+        expect_frame(session, "Applied")
+        session.expect_file(b"a_bb")
+        if right.read_bytes() != b"a" or (directory / ".right.bin.hiewbie-replace-backup").exists():
+            session.fail("the excluded file or its recovery path changed")
+        if (directory / ".left.bin.hiewbie-replace-backup").read_bytes() != b"a_a":
+            session.fail("the recovery copy did not preserve the source bytes")
+        session.send(ESC, "Return to the file-set results")
+        session.send(ESC, "Return to the updated file")
+        session.send(ESC, "Exit Hex view", expect_exit=True)
+        session.finish()
 
 
 def names_transfer(binary: Path, directory: Path) -> None:
@@ -4101,7 +4256,9 @@ def native_cursor(binary: Path, directory: Path, *, record: bool) -> list[list]:
     with PtySession(binary, path, "native edit and search carets", record=record) as session:
         def expect_input(data: bytes, label: str, *codes: bytes) -> None:
             before = len(session.output)
-            session.send(data, label)
+            # Caret shape and visibility can arrive in separate writes.
+            # Wait for the final expected control before checking the whole action.
+            session.send(data, label, expect_output=codes[-1])
             output = session.output[before:]
             for code in codes:
                 if code not in output:
@@ -6373,6 +6530,8 @@ def write_recording(
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--only-replacement", action="store_true", help="run the native replacement scenario only")
+    parser.add_argument("--only-multi-file-search", action="store_true", help="run the file-set search scenario only")
     parser.add_argument("--only-name-transfer", action="store_true", help="run the native HIEW Names text-transfer scenario only")
     parser.add_argument("--only-annotations", action="store_true", help="run revision-bound annotation scenarios only")
     parser.add_argument("--binary", type=Path, required=True, help="built native hiewbie executable")
@@ -6441,6 +6600,14 @@ def main() -> int:
         # keeps the Unicode basename visible in the initial 80-column frame.
         with tempfile.TemporaryDirectory(prefix="hiewbie-pty-", dir="/tmp") as temporary:
             root = Path(temporary)
+            if options.only_replacement:
+                native_replacement(binary, root / "replacement")
+                print("PASS: Ctrl-F3 and file-set replacement, exclusions, cancel, exact bytes, backups and read-only")
+                return 0
+            if options.only_multi_file_search:
+                multi_file_search(binary, root / "multi-file-search")
+                print("PASS: file-set review, exact hit visit, stale error, edit preservation, and cancellation")
+                return 0
             if options.only_name_transfer:
                 names_transfer(binary, root / "name-transfer")
                 print("PASS: Names preview, cancel, conflict, exact NAMET and COFF export, and sidecar reopen")
@@ -6529,6 +6696,8 @@ def main() -> int:
             linked_save_copy(binary, root / "save-links")
             integer_events = integer_edit(binary, root / "integers", record=options.record_integers is not None)
             print("PASS: bit and typed integer edits, nested Help, rejection, undo/redo, and exact saves")
+            multi_file_search(binary, root / "multi-file-search")
+            native_replacement(binary, root / "replacement")
             names_transfer(binary, root / "name-transfer")
             search_events = search_repeat(binary, root / "search", record=options.record_search is not None)
             print("PASS: backward Shift+F7 resumes from the last match after movement and Goto")
