@@ -1332,17 +1332,27 @@ try {
         const previous = await renderedViewport("sampleFrameForTest");
         await cdp("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 1, mobile: false });
         await waitRenderedViewport("sampleFrameForTest", previous, "the resized desktop beneath an open modal");
+        // Start each gesture at the top after resize. Allow the renderer to
+        // commit the new hit-test geometry before sending compositor input.
+        await evaluate(`new Promise((resolve) => {
+            document.querySelector("#dialog-form > .dialog-content").scrollTop = 0;
+            requestAnimationFrame(() => requestAnimationFrame(() => resolve(true)));
+        })`);
         const beforeScroll = await modalGeometry();
         assert(beforeScroll.scrollHeight > beforeScroll.clientHeight, JSON.stringify(beforeScroll));
-        // Hit the scroll pane's padding so the records list cannot consume
-        // the wheel event at a viewport-dependent position.
-        const wheelPoint = { x: beforeScroll.content.left + 1, y: beforeScroll.content.top + 1 };
+        assert.equal(beforeScroll.scrollTop, 0, JSON.stringify(beforeScroll));
+        // Target integer coordinates inside the pane's padding. A complete
+        // mouse gesture provides its own scroll begin and end after resize.
+        const wheelPoint = {
+            x: Math.floor(beforeScroll.content.left) + 2,
+            y: Math.floor(beforeScroll.content.top) + 2,
+        };
         assert(await evaluate(`document.elementFromPoint(${wheelPoint.x}, ${wheelPoint.y})
             === document.querySelector("#dialog-form > .dialog-content")`));
-        await cdp("Input.dispatchMouseEvent", { type: "mouseWheel", ...wheelPoint,
-            deltaY: 2000, deltaX: 0 });
-        await poll("the modal's internal content scroll", () => evaluate(
-            'document.querySelector("#dialog-form > .dialog-content").scrollTop > 0'));
+        await cdp("Input.synthesizeScrollGesture", { ...wheelPoint,
+            yDistance: -150, speed: 800, gestureSourceType: "mouse", preventFling: true });
+        await poll(`internal modal scrolling at ${width}×${height}`, () => evaluate(
+            `document.querySelector("#dialog-form > .dialog-content").scrollTop > ${beforeScroll.scrollTop}`));
         const afterScroll = await modalGeometry();
         assert(Math.abs(afterScroll.actions.top - beforeScroll.actions.top) <= 1, JSON.stringify({ beforeScroll, afterScroll }));
         assert(Math.abs(afterScroll.title.top - beforeScroll.title.top) <= 1, JSON.stringify({ beforeScroll, afterScroll }));
@@ -7484,7 +7494,30 @@ try {
     await writeFile(fileSetC, fileSetCOriginal);
     await writeFile(fileSetCancel, Buffer.alloc(0));
     await truncate(fileSetCancel, 32 * 1024 * 1024);
+    // The active tab can render before background file workers are eligible
+    // for the selection dialog. Wait for each requested file's opening frame.
+    const fileSetNames = [fileSetA, fileSetB, fileSetC, fileSetCancel].map((path) => basename(path));
+    await evaluate(`(() => {
+        const remaining = new Set(${JSON.stringify(fileSetNames)});
+        const post = Worker.prototype.postMessage;
+        const observe = function(message, ...options) {
+            const name = message?.kind === "open" && message.file?.name;
+            if (remaining.has(name)) {
+                this.addEventListener("message", function onOpeningFrame({ data }) {
+                    if (data.kind !== "frame" || data.name !== name) return;
+                    this.removeEventListener("message", onOpeningFrame);
+                    remaining.delete(name);
+                    if (!remaining.size) Worker.prototype.postMessage = post;
+                });
+            }
+            return Reflect.apply(post, this, [message, ...options]);
+        };
+        globalThis.fileSetOpeningFramesForTest = remaining;
+        Worker.prototype.postMessage = observe;
+    })()`);
     await setFileInput("#file", [fileSetA, fileSetB, fileSetC, fileSetCancel]);
+    await poll("all selected file-set opening frames", () => evaluate("fileSetOpeningFramesForTest.size === 0"));
+    await evaluate("delete globalThis.fileSetOpeningFramesForTest");
     await poll("the first reviewed file-set session", async () =>
         (await text("#filename")) === "file-set-a.bin" && (await text("#position")).length > 0);
 
