@@ -1422,8 +1422,8 @@ const FIND_EDIT_KEYS: &[Entry] = &[
     INSERT_MODE,
     key("Ctrl-End, Alt-X", "Trim the rest of the field"),
     CLIPBOARD_HELP,
-    SCREEN,
     key("F10", "Review an explicit set of files to search"),
+    SCREEN,
 ];
 
 const RESIZE_CONFIRMATION: &[Entry] = &[
