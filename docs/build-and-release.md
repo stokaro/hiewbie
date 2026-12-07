@@ -136,14 +136,18 @@ opening a fixture, navigation, editing a copy, saving and reopening the saved re
 Automate terminal interactions using PTYs on Unix and appropriate Windows console
 support. Test resize, Unicode paths, keyboard modifiers and restoration after errors.
 Test both macOS architectures, rather than treating `lipo -info` as a runtime test.
-The Intel macOS CI job has a 30-minute limit for the full native build and
-PTY suite. A cold run reached the previous 20-minute limit after printing
-the last terminal-restoration result. The PTY step alone took more than
-seven minutes. CI prints each Unix PTY result as the scenario finishes.
+The Intel macOS and x86_64 Linux CI jobs have 30-minute limits for the full
+native build and PTY suite. A cold Intel macOS run reached the previous
+20-minute limit after printing the last terminal-restoration result. The PTY
+step alone took more than seven minutes. An x86_64 Linux run reached the
+previous 15-minute job limit while the complete PTY replay was still running,
+after every preceding qualification step had passed. CI prints each Unix PTY
+result as the scenario finishes.
 Startup assertions wait for their observable editor frame when cooperative
 metadata analysis outlives the first quiet terminal interval; silence alone is
 not evidence that startup analysis has finished.
 [Measured Intel macOS run](https://github.com/stokaro/hiewbie/actions/runs/47107283473/job/144256396385).
+[Measured x86_64 Linux run](https://github.com/stokaro/hiewbie/actions/runs/47846712566/job/146724670552).
 
 Cross-built RISC-V and FreeBSD artifacts need explicit runtime validation
 on suitable hardware, VMs, or emulators. Each job records its actual runtime
