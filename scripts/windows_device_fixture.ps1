@@ -95,9 +95,9 @@ function Exercise-FixturePatch([string] $Name, [string] $Target, [string] $Offse
         Send-Key F3
         Expect-Screen 'EDITMODE'
         foreach ($digit in $Value.ToString('X2').ToCharArray()) {
-            $number = [int] $digit
-            if ($digit -ge '0' -and $digit -le '9') { $digit = "D$digit" }
-            Send-Key ([ConsoleKey] $digit) $number
+            # ConsoleKey values for 0-9 and A-F match the ASCII code points.
+            $keyCode = [int] $digit
+            Send-Key ([ConsoleKey] $keyCode) $keyCode
         }
         Send-Key F9
         Expect-Screen 'Y writes | Esc cancels'
