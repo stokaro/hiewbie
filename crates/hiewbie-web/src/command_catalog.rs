@@ -24,6 +24,7 @@ pub(crate) enum Support {
     RepeatSearch,
     ReverseSearch,
     Calculator,
+    Crypt,
     TextOptions,
     Analysis,
     OffsetTable,
@@ -53,9 +54,7 @@ pub(crate) fn support(id: &str) -> Support {
             Unsupported("This editing workflow is not available in the browser.")
         }
         "block.fill" => Unsupported("Direct block fill is unavailable in the browser."),
-        "crypt.block" | "crypt.value" | "crypt.settings" => {
-            Unsupported("Crypt forms use the native terminal editor.")
-        }
+        "crypt.block" | "crypt.value" | "crypt.settings" => Crypt,
         "tools.strings" => Strings,
         "navigate.string" | "analysis.string-references" => Editor,
         "block.export" | "block.print" => {

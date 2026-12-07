@@ -15,6 +15,7 @@ let checksumActive = false;
 let stringsActive = false;
 let logicalActive = false;
 let blockTransferActive = false;
+let cryptActive = false;
 let exportTask;
 let frameId = 0;
 
@@ -97,17 +98,21 @@ function publish(requestId) {
     stringsActive = stringsScanning;
     logicalActive = logicalScanning;
     blockTransferActive = blockTransferScanning;
+    cryptActive = frame.crypt?.state === "scanning";
     if ((frame.searching || referencesScanning || checksumScanning || stringsScanning || logicalScanning ||
-        blockTransferScanning || macroActive) &&
+        blockTransferScanning || cryptActive || macroActive) &&
         operationTimer === undefined) {
         const action = macroActive ? "macro_step"
+            : cryptActive ? "crypt_step"
             : checksumScanning ? "checksum_step"
             : stringsScanning ? "strings_step"
             : logicalScanning ? "logical_step"
             : blockTransferScanning ? "block_transfer_step"
             : referencesScanning ? "reference_step"
             : "search_step";
-        const command = checksumScanning
+        const command = cryptActive
+            ? { action, ticket: frame.crypt.ticket }
+            : checksumScanning
             ? { action, ticket: frame.checksum_review.ticket }
             : stringsScanning
                 ? { action, ticket: frame.strings.ticket }
@@ -354,6 +359,17 @@ self.onmessage = async ({ data: message }) => {
         case "annotations_transfer":
             await transferAnnotations(message.file);
             break;
+        case "crypt_preview":
+            if (!wasm.hx_crypt_preview(message.ticket)) {
+                postMessage({ kind: "crypt_export_error", ticket: message.ticket });
+                break;
+            }
+            postMessage({
+                kind: "crypt_preview_download",
+                ticket: message.ticket,
+                blob: new Blob([output()], { type: "application/octet-stream" }),
+            });
+            break;
         case "screen":
             if (message.frameId !== frameId || !wasm.hx_screen()) {
                 postMessage({ kind: "screen_unavailable", version: message.version });
@@ -371,6 +387,7 @@ self.onmessage = async ({ data: message }) => {
                 clearTimeout(operationTimer);
                 operationTimer = undefined;
                 request({ action: macroActive ? "macro_cancel"
+                    : cryptActive ? "crypt_cancel"
                     : checksumActive ? "checksum_cancel"
                     : stringsActive ? "strings_cancel"
                     : logicalActive ? "logical_cancel"
