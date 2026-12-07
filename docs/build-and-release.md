@@ -570,7 +570,12 @@ same-origin assets or local Blob downloads. The browser CI runs the same archive
 first on the runner's current Chrome and then on the SHA-256-pinned Chrome for
 Testing 120.0.6099.109. Each run retains a JSON record with the archive digest,
 source commit, browser version, host, locale, fixture digest, scenario outcomes,
-log digest, duration, and screenshot. The
+log digest, duration, and screenshot. The installed current Chrome keeps its
+default process sandbox. The unprivileged runner cannot install the SUID helper
+from the extracted Chrome for Testing archive, so only the pinned-minimum replay
+passes an explicit `--disable-browser-sandbox` qualification option and records
+that disposition in JSON. Runner isolation is the process-security boundary for
+that replay; browser web security and CSP enforcement remain enabled. The
 [browser version qualification record](evidence/browser-version-qualification.md)
 defines the shared native/browser comparison and unsupported environments.
 #294 tracks browser command reachability, and #98 tracks aggregation of this

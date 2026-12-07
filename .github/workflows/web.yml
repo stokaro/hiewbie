@@ -55,6 +55,7 @@ jobs:
             --archive dist/hiewbie-web.zip \
             --browser "$RUNNER_TEMP/chrome-120/chrome-linux64/chrome" \
             --expected-version 120.0.6099.109 \
+            --disable-browser-sandbox \
             --output dist/browser-minimum.json \
             --screenshot dist/browser-minimum.png
       - name: Verify the online hosting package
@@ -66,6 +67,7 @@ jobs:
           python3 scripts/test_build_online.py
           node scripts/check_online.mjs
       - name: Retain the tested archive and browser qualification
+        if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: hiewbie-browser-${{ github.sha }}

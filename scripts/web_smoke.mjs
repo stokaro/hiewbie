@@ -9,9 +9,12 @@ import { tmpdir } from "node:os";
 import { basename, join, resolve } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 
-const [archive, chrome = "google-chrome", screenshot] = process.argv.slice(2);
+const [archive, chrome = "google-chrome", screenshot, sandboxOption] = process.argv.slice(2);
 if (!archive) {
-    throw new Error("Usage: node scripts/web_smoke.mjs ARCHIVE [CHROME [SCREENSHOT]]");
+    throw new Error("Usage: node scripts/web_smoke.mjs ARCHIVE [CHROME [SCREENSHOT [--no-sandbox]]]");
+}
+if (sandboxOption !== undefined && sandboxOption !== "--no-sandbox") {
+    throw new Error(`Unsupported browser launch option: ${sandboxOption}`);
 }
 
 async function poll(label, predicate, timeout = 15_000) {
@@ -390,7 +393,8 @@ try {
     await once(server, "listening");
     const base = `http://127.0.0.1:${server.address().port}`;
     browser = spawn(chrome, [
-        "--headless", "--no-first-run", "--no-default-browser-check", "--disable-background-networking",
+        "--headless", ...(sandboxOption ? [sandboxOption] : []),
+        "--no-first-run", "--no-default-browser-check", "--disable-background-networking",
         // Keep full disassembly fixtures visible within the workbench chrome;
         // the compact viewport regression below supplies its own dimensions.
         "--remote-debugging-port=0", `--user-data-dir=${profile}`, "--window-size=1280,900", "about:blank",

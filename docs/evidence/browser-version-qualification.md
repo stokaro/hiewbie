@@ -16,7 +16,12 @@ local static HTTP and generated local files. They retain the ZIP, JSON result,
 complete log, and screenshot together. The JSON binds the archive digest and
 source commit to the browser version, host, locale, fixture digest, duration,
 and required scenario outcomes. A build or Node-only run is not browser
-qualification.
+qualification. The current installed Chrome keeps its default process sandbox.
+The unprivileged runner cannot install the SUID helper from the extracted Chrome
+for Testing archive, so the pinned-minimum invocation explicitly disables only
+that process sandbox and records the disposition in its JSON report. Runner
+isolation remains the process-security boundary; browser web security and CSP
+enforcement remain enabled.
 
 ## Shared native and browser scenario comparison
 
@@ -87,6 +92,7 @@ python3 scripts/qualify_browser_archive.py \
   --archive dist/hiewbie-web.zip \
   --browser /path/to/chrome-120 \
   --expected-version 120.0.6099.109 \
+  --disable-browser-sandbox \
   --output dist/browser-minimum.json \
   --screenshot dist/browser-minimum.png
 ```

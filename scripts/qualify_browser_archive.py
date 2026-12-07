@@ -161,6 +161,11 @@ def qualify(options: argparse.Namespace) -> dict:
             "version": version,
             "reported": raw_version,
             "executable": pathlib.Path(options.browser).name,
+            "process_sandbox": (
+                "disabled-for-unprivileged-runner"
+                if options.disable_browser_sandbox
+                else "browser-default"
+            ),
         }
         report["environment"]["node"] = node_version
         command = [
@@ -170,6 +175,8 @@ def qualify(options: argparse.Namespace) -> dict:
             str(options.browser),
             str(options.screenshot),
         ]
+        if options.disable_browser_sandbox:
+            command.append("--no-sandbox")
         environment = dict(os.environ)
         environment.update({"LANG": "C.UTF-8", "LC_ALL": "C.UTF-8"})
         replay = subprocess.run(
@@ -227,6 +234,14 @@ def main() -> None:
     parser.add_argument("--expected-family", default="Google Chrome")
     parser.add_argument("--expected-version")
     parser.add_argument("--minimum-version", default="120.0.6099.109")
+    parser.add_argument(
+        "--disable-browser-sandbox",
+        action="store_true",
+        help=(
+            "Disable Chrome's process sandbox when an unprivileged runner cannot "
+            "install the Chrome for Testing SUID helper."
+        ),
+    )
     parser.add_argument("--require-channel", default="release-candidate")
     parser.add_argument("--timeout", default=900, type=int)
     options = parser.parse_args()

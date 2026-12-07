@@ -83,6 +83,7 @@ class BrowserCandidateTests(unittest.TestCase):
             expected_family="Google Chrome",
             expected_version="120.0.6099.109",
             minimum_version="120.0.6099.109",
+            disable_browser_sandbox=False,
             require_channel="release-candidate",
             timeout=1,
         )
