@@ -659,6 +659,10 @@ Builds operations. The deployment workflow has only these entry points:
 | `workflow_dispatch` selected on `main` | Build and test the exact `main` checkout in GitHub, then ask Cloudflare to build and deploy that exact commit with the production trigger. |
 | Push or merge to `main`, unlabeled PR, fork PR, or manual dispatch from another ref | No deployment. |
 
+Concurrency is scoped to the jobs that can deploy. The Preview job groups
+requests by PR number. The production job has its own group, so an automatic
+browser completion cannot supersede a manual production deployment.
+
 GitHub's public-repository policy blocks `pull_request_target` by default. The
 Preview path therefore uses privilege separation: a `pull_request` run performs
 the browser build and Chromium smoke test without deployment credentials, then

@@ -32,6 +32,25 @@ class WasmDeployWorkflowTests(unittest.TestCase):
         self.assertIn("github.event.workflow_run.conclusion == 'success'", self.workflow)
         self.assertIn("scripts/select_wasm_preview.py", self.workflow)
 
+    def test_preview_and_production_do_not_share_workflow_concurrency(self) -> None:
+        header, jobs = self.workflow.split("\njobs:\n", 1)
+        preview, jobs = jobs.split("  production:\n", 1)
+        production, rejected = jobs.split("  reject-non-main:\n", 1)
+        self.assertNotIn("\nconcurrency:", header)
+        self.assertIn(
+            "    concurrency:\n"
+            "      group: wasm-deploy-preview-${{ github.event.workflow_run.pull_requests[0].number }}\n"
+            "      cancel-in-progress: true\n",
+            preview,
+        )
+        self.assertIn(
+            "    concurrency:\n"
+            "      group: wasm-deploy-production\n"
+            "      cancel-in-progress: true\n",
+            production,
+        )
+        self.assertNotIn("    concurrency:", rejected)
+
     def test_wasm_label_requests_a_fresh_unprivileged_browser_gate(self) -> None:
         self.assertIn(
             "types: [opened, synchronize, reopened, labeled]", self.web_workflow
