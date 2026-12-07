@@ -11,9 +11,12 @@ pub(crate) enum Support {
     DownloadCopy,
     DownloadScreen,
     Assembler,
+    Annotations,
     Integer,
     Structural,
     BlockTransfer,
+    BlockImport,
+    BlockExport,
     Patches,
     Checksum,
     Strings,
@@ -23,6 +26,7 @@ pub(crate) enum Support {
     RepeatSearch,
     ReverseSearch,
     Calculator,
+    Crypt,
     TextOptions,
     Analysis,
     OffsetTable,
@@ -48,24 +52,20 @@ pub(crate) fn support(id: &str) -> Support {
         "edit.toggle-insert" | "edit.insert-fill" | "edit.delete-bytes" => Editor,
         "edit.open-insert" | "edit.truncate" | "block.delete" => Structural,
         "block.copy" | "block.move" => BlockTransfer,
-        "edit.write-character" | "block.import" => {
+        "edit.write-character" => {
             Unsupported("This editing workflow is not available in the browser.")
         }
-        "block.fill" => Unsupported("Direct block fill is unavailable in the browser."),
-        "crypt.block" | "crypt.value" | "crypt.settings" => {
-            Unsupported("Crypt forms use the native terminal editor.")
-        }
+        "block.fill" => Editor,
+        "block.import" => BlockImport,
+        "crypt.block" | "crypt.value" | "crypt.settings" => Crypt,
         "tools.strings" => Strings,
         "navigate.string" | "analysis.string-references" => Editor,
-        "block.export" | "block.print" => {
-            Unsupported("Block export and printing remain native file workflows.")
-        }
+        "block.export" => BlockExport,
+        "block.print" => Unsupported("Formatted block printing uses the native editor."),
         "patch.review" | "patch.export" => Patches,
         "repair.pe-checksum" => Checksum,
         "view.open-display-base" => DisplayBase,
-        "annotations.open" | "annotations.open-text" | "annotations.open-color" => {
-            Unsupported("Annotation dialogs use the native terminal editor.")
-        }
+        "annotations.open" | "annotations.open-text" | "annotations.open-color" => Annotations,
         "annotations.set-text"
         | "annotations.set-color"
         | "annotations.remove"
@@ -84,6 +84,7 @@ pub(crate) fn support(id: &str) -> Support {
         "search.files" => {
             Unsupported("Directory and argument file-set search uses the native editor.")
         }
+        "search.replace" => Unsupported("Reviewed replacement uses the native editor."),
         "search.repeat" => RepeatSearch,
         "search.reverse-direction" => ReverseSearch,
         "search.different-byte" => Unsupported("Different-byte search needs the native editor."),

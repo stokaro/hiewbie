@@ -64,6 +64,15 @@ impl FileId {
     }
 }
 
+impl From<FileId> for hiewbie_core::annotations::sidecar::FileIdentity {
+    fn from(id: FileId) -> Self {
+        Self {
+            volume: id.volume,
+            index: id.index,
+        }
+    }
+}
+
 #[derive(Debug, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 struct Revision {
@@ -222,7 +231,7 @@ impl Drop for RecordLock {
     }
 }
 
-fn sync_directory(path: &Path) -> io::Result<()> {
+pub(super) fn sync_directory(path: &Path) -> io::Result<()> {
     #[cfg(unix)]
     if let Some(parent) = path.parent() {
         File::open(parent)?.sync_all()?;

@@ -262,7 +262,9 @@ impl FileSession {
             super::multi_search::Scope::History => {
                 self.recent.iter().map(|file| file.path.clone()).collect()
             }
-            super::multi_search::Scope::Directory => Vec::new(),
+            super::multi_search::Scope::Directory | super::multi_search::Scope::Current => {
+                Vec::new()
+            }
         }
     }
 

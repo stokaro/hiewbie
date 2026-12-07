@@ -1016,6 +1016,7 @@ fn command_registry_contains_every_stable_command_once() {
         Command::ViewControl(ViewControl::Goto),
         Command::ViewControl(ViewControl::Search),
         Command::ViewControl(ViewControl::SearchFiles),
+        Command::ViewControl(ViewControl::ReplaceCurrent),
         Command::ViewControl(ViewControl::RepeatSearch),
         Command::ViewControl(ViewControl::Crypt(crate::TransformAction::Block)),
         Command::ViewControl(ViewControl::Crypt(crate::TransformAction::Value)),

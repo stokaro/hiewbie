@@ -296,6 +296,7 @@ pub enum Command {
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum ViewControl {
     SearchFiles,
+    ReplaceCurrent,
     Help,
     Mode,
     Goto,

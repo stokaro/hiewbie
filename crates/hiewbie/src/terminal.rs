@@ -33,6 +33,7 @@ mod macros;
 mod mode_view;
 mod mouse;
 mod multi_search;
+mod name_transfer;
 mod ne_header;
 mod netware_header;
 mod ordinal_names;
@@ -45,6 +46,7 @@ mod pe_imports;
 mod pe_resources;
 mod references;
 mod render;
+mod replacement;
 mod save;
 mod scan_io;
 mod screen_export;
@@ -529,6 +531,17 @@ fn run_session(
             multi_search::advance(&mut ui, &mut terminal, &mut guard)?;
             continue 'draw;
         }
+        let start_replacement = match &mut ui.dialog {
+            Some(Dialog::MultiSearch(panel)) => panel.start_current_replacement(),
+            _ => false,
+        };
+        if start_replacement {
+            ui.open_replacement_from_results();
+        }
+        if matches!(&ui.dialog, Some(Dialog::Replacement(panel)) if panel.working.is_some()) {
+            replacement::advance(&mut ui, &mut terminal, &mut guard)?;
+            continue 'draw;
+        }
         if let Some(scan) = ready_to_scan(&ui, &deferred_keys, &scan_events) {
             scan.advance(
                 &mut ui,
@@ -736,7 +749,11 @@ fn run_session(
                 let Some(Dialog::MultiSearch(panel)) = &ui.dialog else {
                     continue 'draw;
                 };
-                let paths = files.search_paths(panel.scope());
+                let paths = if matches!(panel.scope(), multi_search::Scope::Current) {
+                    vec![ui.editor.document().source().path().to_path_buf()]
+                } else {
+                    files.search_paths(panel.scope())
+                };
                 let selection = panel.directory();
                 let query = panel.query();
                 match query {
@@ -753,6 +770,31 @@ fn run_session(
                         if let Some(Dialog::MultiSearch(panel)) = &mut ui.dialog {
                             panel.error(error);
                         }
+                    }
+                }
+            }
+            UiAction::OpenReplace => ui.open_replacement_from_results(),
+            UiAction::ReviewReplacement => {
+                if let Some(Dialog::Replacement(panel)) = &ui.dialog {
+                    let result = prepare_file(
+                        &mut terminal,
+                        &mut guard,
+                        FilePreparation::Replacements,
+                        None,
+                        || {
+                            let active =
+                                if ui.editor.is_editing() || ui.editor.document().is_dirty() {
+                                    Some(hiewbie::file::multi_search::SourceStamp::capture(
+                                        ui.editor.document().source(),
+                                    )?)
+                                } else {
+                                    None
+                                };
+                            panel.prepare(active.as_ref(), ui.editor.is_read_only())
+                        },
+                    )?;
+                    if let Some(Dialog::Replacement(panel)) = &mut ui.dialog {
+                        panel.reviewed(result);
                     }
                 }
             }
@@ -1028,6 +1070,84 @@ fn run_session(
                 patch_export = None;
                 ui.report_patch_export("Patch export canceled; source unchanged");
             }
+            UiAction::NamesFile(name_transfer::Direction::Import, path) => {
+                let read = prepare_file(
+                    &mut terminal,
+                    &mut guard,
+                    FilePreparation::Names,
+                    None,
+                    || hiewbie::file::name_transfer::read_names(&path),
+                )?;
+                let result = read
+                    .map_err(|error| error.to_string())
+                    .and_then(|imported| {
+                        ui.editor
+                            .document()
+                            .source()
+                            .display_metadata()
+                            .map_err(|error| error.to_string())?;
+                        ui.editor.preview_name_transfer(imported)
+                    });
+                if let Some(Dialog::NameTransfer(panel)) = &mut ui.dialog {
+                    match result {
+                        Ok(preview) => panel.reviewed(preview),
+                        Err(error) => panel.error(error),
+                    }
+                }
+            }
+            UiAction::NamesFile(name_transfer::Direction::Export, path) => {
+                let result = (|| {
+                    let format = hiewbie::file::name_transfer::names_file_format(&path)
+                        .map_err(|error| error.to_string())?;
+                    let bytes = ui.editor.export_names(format)?;
+                    hiewbie::file::name_transfer::write_names(
+                        ui.editor.document().source(),
+                        &path,
+                        &bytes,
+                    )
+                    .map_err(|error| error.to_string())
+                })();
+                match result {
+                    Ok(()) => {
+                        ui.dialog = Some(Dialog::Annotations(annotations::Panel::list(
+                            0,
+                            "Names exported",
+                        )))
+                    }
+                    Err(error) => {
+                        if let Some(Dialog::NameTransfer(panel)) = &mut ui.dialog {
+                            panel.error(error);
+                        }
+                    }
+                }
+            }
+            UiAction::ApplyNames(choice) => {
+                if let Some(Dialog::NameTransfer(panel)) = &mut ui.dialog
+                    && let Some(preview) = panel.apply_preview()
+                {
+                    let result = ui
+                        .editor
+                        .document()
+                        .source()
+                        .display_metadata()
+                        .map_err(|error| error.to_string())
+                        .and_then(|_| {
+                            ui.editor
+                                .apply_name_transfer(preview, choice)
+                                .map_err(|error| error.to_string())
+                        });
+                    match result {
+                        Ok(changed) => {
+                            ui.annotation_visit.dirty |= changed;
+                            ui.dialog = Some(Dialog::Annotations(annotations::Panel::list(
+                                0,
+                                "Names import reviewed. F2 saves the sidecar.",
+                            )));
+                        }
+                        Err(error) => panel.error(error),
+                    }
+                }
+            }
             UiAction::CryptFile(transform::FileOperation::Load, path) => {
                 let result = prepare_file(
                     &mut terminal,
@@ -1298,9 +1418,13 @@ enum UiAction {
     Continue,
     BrowseFiles,
     ReviewMultiFiles,
+    OpenReplace,
+    ReviewReplacement,
     OpenMultiSearchHit(usize),
     FileInformation,
     NavigateFile(FileNavigation),
+    NamesFile(name_transfer::Direction, std::path::PathBuf),
+    ApplyNames(hiewbie_core::annotations::name_transfer::ImportChoice),
     SaveAnnotations,
     SaveAnnotationsAndLeave(Box<UiAction>),
     DiscardAnnotations(Box<UiAction>),
@@ -1428,11 +1552,13 @@ impl BlockTransferConfirmation {
 
 enum Dialog {
     Annotations(annotations::Panel),
+    NameTransfer(Box<name_transfer::Panel>),
     Input(InputDialog),
     Base(base::BaseDialog),
     Resize(ResizeConfirmation),
     Search(SearchDialog),
     MultiSearch(Box<multi_search::Panel>),
+    Replacement(Box<replacement::Panel>),
     Fill(fill::FillInput),
     Crypt(Box<transform::Panel>),
     Strings(Box<strings::StringBrowser>),
@@ -2129,6 +2255,7 @@ impl<S: ByteSource> Ui<S> {
                 Some(Dialog::Base(base)) if base.help.is_none() => Some(PROMPT_LIMIT),
                 Some(Dialog::Search(prompt)) if prompt.has_caret() => Some(prompt.paste_limit()),
                 Some(Dialog::MultiSearch(panel)) => panel.paste_limit(),
+                Some(Dialog::Replacement(panel)) => panel.paste_limit(),
                 Some(Dialog::Calculator) if self.calculator.has_caret() => {
                     Some(hiewbie_core::calculator::MAX_EXPRESSION_BYTES)
                 }
@@ -2216,6 +2343,7 @@ impl<S: ByteSource> Ui<S> {
                     .err()
                     .map(str::to_owned);
             }
+            Some(Dialog::NameTransfer(panel)) => panel.paste(data),
             Some(Dialog::Annotations(annotations::Panel::Text { input, error, .. })) => {
                 *error = data
                     .and_then(|text| {
@@ -2274,6 +2402,7 @@ impl<S: ByteSource> Ui<S> {
             }
             Some(Dialog::Search(prompt)) if prompt.has_caret() => prompt.paste(data),
             Some(Dialog::MultiSearch(panel)) => panel.paste(data),
+            Some(Dialog::Replacement(panel)) => panel.paste(data),
             Some(Dialog::Calculator) if self.calculator.has_caret() => self.calculator.paste(data),
             Some(Dialog::Input(_) | Dialog::Search(_) | Dialog::Calculator) => {}
             _ => self.reject_paste(),
@@ -2725,11 +2854,13 @@ impl<S: ByteSource> Ui<S> {
         }
         match self.dialog.as_ref() {
             Some(Dialog::Annotations(panel)) => panel.has_caret(),
+            Some(Dialog::NameTransfer(panel)) => panel.has_caret(),
             Some(Dialog::Fill(input)) => input.has_caret(),
             Some(Dialog::Input(prompt)) => prompt.help.is_none() && prompt.history.is_none(),
             Some(Dialog::Base(base)) => base.has_caret(),
             Some(Dialog::Search(search)) => search.has_caret(),
             Some(Dialog::MultiSearch(panel)) => panel.has_input(),
+            Some(Dialog::Replacement(panel)) => panel.has_caret(),
             Some(Dialog::TextEncoding(picker)) => picker.has_caret(),
             Some(Dialog::Strings(strings)) => strings.has_caret(),
             Some(Dialog::Patches(patches)) => patches.has_caret(),
@@ -3301,6 +3432,7 @@ impl<S: ByteSource> Ui<S> {
         }
         match dialog {
             Dialog::Annotations(panel) => self.annotation_key(panel, key),
+            Dialog::NameTransfer(panel) => self.name_transfer_key(*panel, key),
             Dialog::Calculator => {
                 self.calculator_key(key);
                 UiAction::Continue
@@ -3316,6 +3448,7 @@ impl<S: ByteSource> Ui<S> {
                 self.assembly_key(input, key);
                 UiAction::Continue
             }
+            Dialog::Replacement(panel) => self.replacement_key(*panel, key),
             Dialog::MultiSearch(mut panel) => {
                 let action = panel.key(key);
                 if action.is_some() {
