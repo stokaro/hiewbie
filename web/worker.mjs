@@ -1,6 +1,7 @@
 const PAGE_BYTES = 64 * 1024;
 const CACHE_PAGES = 8;
 const MAX_MACRO_BYTES = 512 * 1024;
+const MAX_SIDECAR_BYTES = 1024 * 1024;
 const MAX_FILE_BYTES = BigInt(Number.MAX_SAFE_INTEGER);
 const encoder = new TextEncoder();
 const decoder = new TextDecoder();
@@ -240,6 +241,57 @@ async function preparePatchDownload(ticket) {
     }
 }
 
+async function transferAnnotations(file) {
+    if (!source) throw new Error("Open a local file first.");
+    const importing = file != null;
+    if (importing) {
+        if (!(file instanceof File) || file.size > MAX_SIDECAR_BYTES) {
+            throw new Error("Choose an annotation sidecar of at most 1 MiB.");
+        }
+        const bytes = new Uint8Array(reader.readAsArrayBuffer(file));
+        const pointer = wasm.hx_reserve_annotations(bytes.length) >>> 0;
+        if (!pointer) throw new Error("The annotation sidecar exceeds the input limit.");
+        new Uint8Array(wasm.memory.buffer, pointer, bytes.length).set(bytes);
+    }
+    cache.clear();
+    if (!wasm.hx_annotations_start(importing)) {
+        postMessage({ kind: "annotations_finished" });
+        publish();
+        return;
+    }
+    const task = { canceled: false };
+    exportTask = task;
+    try {
+        for (;;) {
+            await new Promise((resolve) => setTimeout(resolve, 0));
+            if (task.canceled) {
+                wasm.hx_annotations_cancel();
+                postMessage({ kind: "annotations_finished" });
+                publish();
+                return;
+            }
+            let result = 1;
+            for (let step = 0; step < 8 && result === 1; step++) {
+                result = wasm.hx_annotations_step();
+            }
+            if (result === 1) continue;
+            if (result === 2 && !importing) {
+                postMessage({
+                    kind: "annotations_download",
+                    blob: new Blob([output()], { type: "application/json" }),
+                    name: source.name + ".hiewbie-meta.json",
+                });
+            } else {
+                postMessage({ kind: "annotations_finished" });
+            }
+            publish();
+            return;
+        }
+    } finally {
+        exportTask = undefined;
+    }
+}
+
 self.onmessage = async ({ data: message }) => {
     try {
         await ready;
@@ -298,6 +350,9 @@ self.onmessage = async ({ data: message }) => {
             break;
         case "patch_export":
             await preparePatchDownload(message.ticket);
+            break;
+        case "annotations_transfer":
+            await transferAnnotations(message.file);
             break;
         case "screen":
             if (message.frameId !== frameId || !wasm.hx_screen()) {

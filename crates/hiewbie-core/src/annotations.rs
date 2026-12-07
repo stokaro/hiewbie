@@ -1,5 +1,7 @@
 //! Revision-local analysis metadata. Sidecar I/O is owned by the adapter.
 
+pub mod sidecar;
+
 use std::ops::Range;
 
 use serde::{Deserialize, Serialize};

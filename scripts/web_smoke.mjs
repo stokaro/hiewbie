@@ -2429,6 +2429,87 @@ try {
     assert(!(await text("#position")).includes("EDITMODE"));
     assert.deepEqual(await readFile(macroFixture), macroInput);
 
+    const annotationInput = Buffer.alloc(70 * 1024, 0x41);
+    const annotationFixture = join(directory, "annotations.bin");
+    await writeFile(annotationFixture, annotationInput);
+    await selectFile("#file", annotationFixture);
+    const enterAnnotation = async (label, value) => {
+        await poll("the annotation editor", () => evaluate(
+            "document.querySelector('#dialog-form input[aria-label=" + JSON.stringify(label) + "]') !== null",
+        ));
+        await evaluate("document.querySelector('#dialog-form input[aria-label=" + JSON.stringify(label)
+            + "]').value = " + JSON.stringify(value));
+        await clickFormButton("Apply");
+    };
+    const openNames = async () => {
+        await clickLabel("F12 Names");
+        await poll("the Names panel", async () => (await text("#dialog-title")) === "Names and annotations");
+    };
+    const namesRows = () => evaluate(
+        "Array.from(document.querySelectorAll('#dialog-form select[aria-label=Annotations] option'), option => option.textContent)",
+    );
+    await runNamed("view.set-mode", '{"mode":"hex"}');
+    await goto("1");
+    await openNames();
+    await clickFormButton("Add name");
+    await enterAnnotation("Name", "Entry α");
+    await poll("the new name in the list", async () => (await namesRows()).some((row) => row.includes("Entry α")));
+    await clickFormButton("Add comment");
+    await enterAnnotation("Comment", "Fixture comment");
+    await poll("the new comment in the list", async () => (await namesRows()).some((row) => row.includes("Fixture comment")));
+    await clickFormButton("Mark color");
+    await poll("the color form", async () => (await text("#dialog-title")) === "Mark color");
+    await clickFormButton("Apply");
+    await poll("the color entry", async () => (await namesRows()).some((row) => row.includes("color")));
+    await evaluate("document.querySelector('#dialog-form input[type=checkbox]').click()");
+    await clickFormButton("Export sidecar");
+    await waitStatus("Annotations ready to download");
+    await click("#download");
+    const sidecarName = "annotations.bin.hiewbie-meta.json";
+    const sidecarBytes = await poll("downloaded annotation sidecar", async () => {
+        try {
+            return await readFile(join(downloads, sidecarName));
+        } catch (error) {
+            if (error.code !== "ENOENT") throw error;
+            return false;
+        }
+    });
+    const sidecar = JSON.parse(sidecarBytes);
+    assert.equal(sidecar.version, 3);
+    assert.deepEqual(sidecar.source.sha256, [...createHash("sha256").update(annotationInput).digest()]);
+    assert.equal(sidecar.source.len, annotationInput.length);
+    assert.equal(sidecar.metadata.annotations.length, 3);
+    assert(sidecar.metadata.bookmarks);
+    assert.deepEqual(await readFile(annotationFixture), annotationInput);
+
+    // Reopen the original File as a new document and import the sidecar.
+    await selectFile("#file", annotationFixture);
+    await runNamed("view.set-mode", '{"mode":"hex"}');
+    await openNames();
+    assert.deepEqual(await namesRows(), []);
+    await setFileInput("#dialog-form input[type=file]", [join(downloads, sidecarName)]);
+    await waitStatus("Annotations imported");
+    await openNames();
+    assert((await namesRows()).some((row) => row.includes("FO 1 · name · Entry α")));
+    await clickFormButton("Go to");
+    await waitPosition("0000000000000001");
+    await goto("0");
+    assert(await evaluate("Boolean(document.querySelector('#viewport .annotation_yellow'))"));
+    assert.deepEqual(await readFile(annotationFixture), annotationInput);
+
+    // Equal length with different bytes must fail revision verification.
+    const wrongAnnotationFixture = join(directory, "annotations-wrong.bin");
+    await writeFile(wrongAnnotationFixture, Buffer.alloc(annotationInput.length, 0x42));
+    await selectFile("#file", wrongAnnotationFixture);
+    await runNamed("view.set-mode", '{"mode":"hex"}');
+    await openNames();
+    await setFileInput("#dialog-form input[type=file]", [join(downloads, sidecarName)]);
+    await waitStatus("Annotations belong to a different file revision");
+    await openNames();
+    assert.deepEqual(await namesRows(), []);
+    await clickFormButton("Close");
+    console.log("PASS: Chromium transferred names, comments, color marks and opt-in bookmarks through an exact-content sidecar, rejected a different revision, and preserved file bytes.");
+
     const original = Buffer.from([0xeb, 0x03, 0x90, 0x90, 0x90, 0xc3, 0x41, 0x42, 0, 0x80]);
     const fixture = join(directory, "tiny.bin");
     await writeFile(fixture, original);

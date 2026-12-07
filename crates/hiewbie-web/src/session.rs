@@ -1,3 +1,5 @@
+mod annotations;
+
 use std::sync::Arc;
 
 use hiewbie_core::codepage::{LegacyCodePage, encode_cp437, pc_glyph};
@@ -27,6 +29,8 @@ use serde_json::{Map, Value};
 
 use crate::command_catalog::{Support, support};
 use crate::text::{LineFeed, TextEncoding, TextOptions};
+use annotations::{AnnotationFrame, AnnotationTransfer};
+use hiewbie_core::annotations::sidecar::TextProfile;
 
 #[derive(Deserialize)]
 #[serde(tag = "action", rename_all = "snake_case")]
@@ -35,6 +39,10 @@ pub(crate) enum Request {
         id: String,
         #[serde(default)]
         arguments: Map<String, Value>,
+    },
+    AnnotationHide,
+    AnnotationBookmarks {
+        enabled: bool,
     },
     Resize {
         columns: u16,
@@ -267,6 +275,10 @@ pub(crate) enum Request {
 #[serde(rename_all = "snake_case")]
 enum Style {
     Plain,
+    AnnotationYellow,
+    AnnotationCyan,
+    AnnotationGreen,
+    AnnotationMagenta,
     Edge,
     Selected,
     Changed,
@@ -927,6 +939,8 @@ pub(crate) struct Frame {
     analysis: Option<AnalysisFrame>,
     offset_table: Option<OffsetTableFrame>,
     bookmarks: [char; 8],
+    #[serde(skip_serializing_if = "Option::is_none")]
+    annotations: Option<AnnotationFrame>,
     status: String,
     request_failed: bool,
     extensions: Vec<String>,
@@ -983,6 +997,9 @@ pub(crate) struct Session<S: ByteSource> {
     analysis_resource_page: usize,
     analysis_resource_return: bool,
     offsets_visible: bool,
+    annotations_visible: bool,
+    annotation_transfer: Option<AnnotationTransfer>,
+    annotation_text_profile: Option<TextProfile>,
 }
 
 impl<S: ByteSource> Session<S> {
@@ -1023,6 +1040,9 @@ impl<S: ByteSource> Session<S> {
             analysis_resource_page: 0,
             analysis_resource_return: false,
             offsets_visible: false,
+            annotations_visible: false,
+            annotation_transfer: None,
+            annotation_text_profile: None,
         }
     }
 
@@ -1376,7 +1396,7 @@ impl<S: ByteSource> Session<S> {
                 let command = resolve_command(&id, &arguments)
                     .map_err(|error| hiewbie_core::Error::Analysis(error.to_string()))?;
                 match support(command.id()) {
-                    Support::Editor | Support::Structural => {}
+                    Support::Editor | Support::Structural | Support::Annotations => {}
                     Support::Unsupported(reason) => {
                         return Err(hiewbie_core::Error::Analysis(reason.into()));
                     }
@@ -1389,6 +1409,11 @@ impl<S: ByteSource> Session<S> {
                 }
                 command
             }
+            Request::AnnotationHide => {
+                self.annotations_visible = false;
+                return Ok(());
+            }
+            Request::AnnotationBookmarks { enabled } => return self.annotation_bookmarks(enabled),
             Request::Resize { columns, rows } => {
                 self.columns = usize::from(columns).clamp(28, 240);
                 self.rows = usize::from(rows).clamp(1, 80);
@@ -3664,6 +3689,7 @@ impl<S: ByteSource> Session<S> {
         }
         let origin = (self.editor.cursor(), self.editor.mode());
         match self.editor.dispatch(command)? {
+            Effect::OpenAnnotations(_) => self.annotations_visible = true,
             Effect::OpenReferenceList => {
                 self.reference_visible = true;
                 self.reference_return = None;
@@ -3888,6 +3914,7 @@ impl<S: ByteSource> Session<S> {
             analysis,
             offset_table,
             bookmarks,
+            annotations: self.annotation_frame(),
             status: self.status.clone(),
             request_failed: self.request_failed,
             extensions: (0..self.extensions.len())
@@ -4073,7 +4100,8 @@ impl<S: ByteSource> Session<S> {
         {
             Style::Changed
         } else {
-            Style::Plain
+            self.annotation_style(FileOffset::new(offset))
+                .unwrap_or(Style::Plain)
         }
     }
 
@@ -4156,7 +4184,7 @@ impl<S: ByteSource> Session<S> {
                 } else if self.is_marked(row.offset.get()) {
                     Style::Marked
                 } else {
-                    Style::Plain
+                    self.annotation_style(row.offset).unwrap_or(Style::Plain)
                 };
                 let context = if row.thumb_it_unknown { "IT? " } else { "" };
                 vec![

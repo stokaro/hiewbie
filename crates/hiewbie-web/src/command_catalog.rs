@@ -11,6 +11,7 @@ pub(crate) enum Support {
     DownloadCopy,
     DownloadScreen,
     Assembler,
+    Annotations,
     Integer,
     Structural,
     BlockTransfer,
@@ -63,9 +64,7 @@ pub(crate) fn support(id: &str) -> Support {
         "patch.review" | "patch.export" => Patches,
         "repair.pe-checksum" => Checksum,
         "view.open-display-base" => DisplayBase,
-        "annotations.open" | "annotations.open-text" | "annotations.open-color" => {
-            Unsupported("Annotation dialogs use the native terminal editor.")
-        }
+        "annotations.open" | "annotations.open-text" | "annotations.open-color" => Annotations,
         "annotations.set-text"
         | "annotations.set-color"
         | "annotations.remove"
