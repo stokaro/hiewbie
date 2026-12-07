@@ -13,7 +13,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        fixture: [delphi5, dede-control]
+        fixture: [delphi5, winscp382]
     steps:
       - name: Check the hosted Windows desktop
         shell: powershell
@@ -102,9 +102,16 @@ jobs:
                   Expand-Archive -LiteralPath $fixtureArchive -DestinationPath $fixtureRoot
                   $fixture = Join-Path $fixtureRoot 'PETutNo2.exe'
               }
-              'dede-control' {
-                  $fixture = Join-Path $fixtureRoot 'DeDe.exe'
-                  Copy-Item -LiteralPath $exe -Destination $fixture
+              'winscp382' {
+                  $packed = Join-Path $fixtureRoot 'winscp382-packed.exe'
+                  $fixture = Join-Path $fixtureRoot 'winscp382-unpacked.exe'
+                  Get-VerifiedArchive 'https://downloads.sourceforge.net/project/winscp/WinSCP/3.8.2/winscp382.exe' $packed '9617b27bf07f43dfd004b5440068e36ec5f88bc157fa501529c063841c9af58b'
+                  $upxArchive = Join-Path $root 'upx.zip'
+                  Get-VerifiedArchive 'https://github.com/upx/upx/releases/download/v5.3.1/upx-5.3.1-win64.zip' $upxArchive '9ff51d1646153b33e8c595b02a4f042fe76be6e7f0abcb752918373ac1f9af04'
+                  Expand-Archive -LiteralPath $upxArchive -DestinationPath $root
+                  $upx = Join-Path $root 'upx-5.3.1-win64\upx.exe'
+                  & $upx -d -q -o $fixture $packed
+                  if ($LASTEXITCODE -ne 0) { throw 'WinSCP reference unpacking failed' }
               }
               default { throw 'Unknown DeDe fixture' }
           }
