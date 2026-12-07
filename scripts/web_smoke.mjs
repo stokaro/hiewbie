@@ -3538,7 +3538,7 @@ try {
     await selectFile("#file", otherLarge);
     await mode("Hex");
     await runMenuAction("Navigate", "search.different-byte");
-    await waitStatus("Searching for a different byte");
+    await waitStatus("Esc cancels");
     await key("Escape");
     await waitStatus("Search canceled");
     await waitPosition("0000000000000000");
