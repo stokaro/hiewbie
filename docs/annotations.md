@@ -135,7 +135,7 @@ Names writes the revision-bound sidecar. Escape cancels the import preview.
 | Binary HIEW Names | Export NAMET from HIEW first. Convert other code pages to CP437. |
 | Other encodings for NAMET | Convert UTF-8, Windows encodings, and other OEM code pages to CP437 before import. Export reports unrepresentable annotations by ID. |
 | Borland ILINK32 5.00 for x86 PE32 | Import the ASCII segment table and public-symbol lists. Export a public-symbol report as `.borland.map`. Review alternate names for the same address before applying. |
-| DeDe maps | Convert backed addresses to dotted NAMET records. |
+| DeDe 3.11 IDA MAP for x86 PE32 | Import and export the ASCII dialect documented by the archived exporter. The first PE code section and entry point must agree with the image. Use `.dede.map` for export. |
 
 NAMET text uses CP437, including its ASCII subset. NAMET has no encoding
 label. Convert text in another encoding before import and review the decoded
@@ -187,6 +187,17 @@ Use `.borland.map` for an ASCII ILINK32-style report containing initialized
 sections and public names in both sort orders. Names may contain spaces.
 The report includes neither comments nor linker module layout. Use NAMET to
 export comments.
+
+DeDe IDA MAP uses one CODE segment. Its start and entry-point footer are flat
+virtual addresses, and symbol offsets are relative to the CODE start. The
+archived 3.11 exporter marks handler names with `<-` and references with `*`
+or `->`. The Names review presents handler names and reference comments as
+separate kinds. At one address, choose a name and a reference independently
+when more than one candidate shares the same kind. Reference comments keep
+their prefixes and any `<+>` suffix. The `.dede.map` export writes names and
+marked reference comments backed by the first code section. Use NAMET for
+ordinary comments. Non-ASCII names require an explicitly qualified Windows
+code page before they can be transferred through this dialect.
 
 A plain `.map` export writes a COFF public-symbol table with CRLF line endings and the
 image's preferred base. A file-offset name becomes a VA name for the same
@@ -241,6 +252,12 @@ for some backed addresses. The Core regression covers the address rules,
 explicit alias choices, section-bound export, and contradictory rows. The
 HIEW LoadMapEx reference and external Borland export reader remain unverified.
 [ILINK command-line options](https://docwiki.embarcadero.com/RADStudio/Sydney/en/Using_ILINK32_and_ILINK64_on_the_Command_Line) · [Qualification](https://github.com/stokaro/hiewbie/issues/306)
+
+The DeDe tests use original labels and generated PE32 inputs following the
+archived 3.11 exporter. They cover the exact CODE and entry-point fields,
+duplicate references, explicit choices, and byte-exact re-export. Qualification
+with an installed DeDe exporter and HIEW LoadMapEx remains open. [DeDe source
+archive](https://storage.googleapis.com/google-code-archive-source/v2/code.google.com/dedex/source-archive.zip?generation=1458693790160000) · [Qualification](https://github.com/stokaro/hiewbie/issues/306)
 
 [GNU ld map output](https://sourceware.org/binutils/docs/ld/Options.html) · [LLD 22.1.8 hierarchy and RVA fields](https://github.com/llvm/llvm-project/blob/llvmorg-22.1.8/lld/COFF/LLDMapFile.cpp)
 

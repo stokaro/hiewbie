@@ -405,6 +405,9 @@ single marker byte at the repeated hit. The [registered Windows replay](referenc
 Borland ILINK32 5.00 x86 PE32 has a checked import and export path with
 public-symbol alias review. The HIEW LoadMapEx reference and external Borland
 export reader remain open in [#306](https://github.com/stokaro/hiewbie/issues/306).
+The archived DeDe 3.11 ASCII dialect has a checked x86 PE32 import and export
+path for handler names and marked references. Installed exporter and HIEW
+LoadMapEx qualification remain open in #306.
 
 ## CALC
 

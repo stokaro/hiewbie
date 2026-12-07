@@ -180,8 +180,13 @@ impl Panel {
                             } else {
                                 "[ ]"
                             };
+                            let kind = if row.is_comment() {
+                                "Reference"
+                            } else {
+                                "Alias"
+                            };
                             Line::raw(format!(
-                                "{mark} Alias {:08X} · {}",
+                                "{mark} {kind} {:08X} · {}",
                                 address,
                                 escaped_text(&row.name)
                             ))
@@ -210,7 +215,7 @@ impl Panel {
             let help = match self.direction {
                 Direction::Import => "CP437 .namet or PE .map/.lldmap · Enter Review · Esc Cancel",
                 Direction::Export => {
-                    ".namet, .map, .gnu.map, .borland.map, .lldmap · Enter Write · Esc Cancel"
+                    ".namet .map .gnu.map .borland.map .dede.map .lldmap · Enter Write"
                 }
             };
             lines.push(Line::raw(help));

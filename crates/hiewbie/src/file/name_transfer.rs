@@ -18,12 +18,13 @@ pub fn names_file_format(path: &Path) -> Result<NameFormat, SaveError> {
                 Some(suffix) if suffix.eq_ignore_ascii_case("borland") => {
                     Ok(NameFormat::BorlandMap)
                 }
+                Some(suffix) if suffix.eq_ignore_ascii_case("dede") => Ok(NameFormat::DeDeMap),
                 _ => Ok(NameFormat::CoffMap),
             }
         }
         Some(value) if value.eq_ignore_ascii_case("lldmap") => Ok(NameFormat::LldMap),
         _ => Err(SaveError::Unsupported(
-            "Choose a .namet, .map, .gnu.map, .borland.map, or .lldmap file",
+            "Choose a .namet, .map, .gnu.map, .borland.map, .dede.map, or .lldmap file",
         )),
     }
 }
@@ -39,9 +40,11 @@ pub fn read_names(path: &Path) -> Result<ImportedNames, SaveError> {
     )?;
     match format {
         NameFormat::Namet => parse(&buffer, format),
-        NameFormat::CoffMap | NameFormat::GnuMap | NameFormat::LldMap | NameFormat::BorlandMap => {
-            parse_linker_map(&buffer)
-        }
+        NameFormat::CoffMap
+        | NameFormat::GnuMap
+        | NameFormat::LldMap
+        | NameFormat::BorlandMap
+        | NameFormat::DeDeMap => parse_linker_map(&buffer),
     }
     .map_err(|error| io::Error::new(io::ErrorKind::InvalidData, error).into())
 }
@@ -98,6 +101,10 @@ mod tests {
         assert_eq!(
             names_file_format(&directory.path().join("generated.BORLAND.MAP")).unwrap(),
             NameFormat::BorlandMap,
+        );
+        assert_eq!(
+            names_file_format(&directory.path().join("generated.DEDE.MAP")).unwrap(),
+            NameFormat::DeDeMap,
         );
         assert_eq!(
             names_file_format(&directory.path().join("coff.map")).unwrap(),
