@@ -32,6 +32,7 @@ mod logical_section;
 mod macros;
 mod mode_view;
 mod mouse;
+mod name_transfer;
 mod ne_header;
 mod netware_header;
 mod ordinal_names;
@@ -948,6 +949,81 @@ fn run_session(
                 patch_export = None;
                 ui.report_patch_export("Patch export canceled; source unchanged");
             }
+            UiAction::NamesFile(name_transfer::Direction::Import, path) => {
+                let read = prepare_file(
+                    &mut terminal,
+                    &mut guard,
+                    FilePreparation::Names,
+                    None,
+                    || hiewbie::file::name_transfer::read_names(&path),
+                )?;
+                let result = read
+                    .map_err(|error| error.to_string())
+                    .and_then(|imported| {
+                        ui.editor
+                            .document()
+                            .source()
+                            .display_metadata()
+                            .map_err(|error| error.to_string())?;
+                        ui.editor.preview_name_transfer(imported)
+                    });
+                if let Some(Dialog::NameTransfer(panel)) = &mut ui.dialog {
+                    match result {
+                        Ok(preview) => panel.reviewed(preview),
+                        Err(error) => panel.error(error),
+                    }
+                }
+            }
+            UiAction::NamesFile(name_transfer::Direction::Export, path) => {
+                let result = ui.editor.export_namet().and_then(|bytes| {
+                    hiewbie::file::name_transfer::write_names(
+                        ui.editor.document().source(),
+                        &path,
+                        &bytes,
+                    )
+                    .map_err(|error| error.to_string())
+                });
+                match result {
+                    Ok(()) => {
+                        ui.dialog = Some(Dialog::Annotations(annotations::Panel::list(
+                            0,
+                            "Names exported",
+                        )))
+                    }
+                    Err(error) => {
+                        if let Some(Dialog::NameTransfer(panel)) = &mut ui.dialog {
+                            panel.error(error);
+                        }
+                    }
+                }
+            }
+            UiAction::ApplyNames(choice) => {
+                if let Some(Dialog::NameTransfer(panel)) = &mut ui.dialog
+                    && let Some(preview) = panel.apply_preview()
+                {
+                    let result = ui
+                        .editor
+                        .document()
+                        .source()
+                        .display_metadata()
+                        .map_err(|error| error.to_string())
+                        .and_then(|_| {
+                            ui.editor
+                                .apply_name_transfer(preview, choice)
+                                .map_err(|error| error.to_string())
+                        });
+                    match result {
+                        Ok(changed) => {
+                            ui.annotation_visit.dirty |= changed;
+                            ui.dialog = Some(Dialog::Annotations(annotations::Panel::list(
+                                0,
+                                "Names import reviewed. F2 saves the sidecar.",
+                            )));
+                        }
+                        Err(error) => panel.error(error),
+                    }
+                }
+            }
             UiAction::CryptFile(transform::FileOperation::Load, path) => {
                 let result = prepare_file(
                     &mut terminal,
@@ -1219,6 +1295,8 @@ enum UiAction {
     BrowseFiles,
     FileInformation,
     NavigateFile(FileNavigation),
+    NamesFile(name_transfer::Direction, std::path::PathBuf),
+    ApplyNames(hiewbie_core::annotations::name_transfer::ImportChoice),
     SaveAnnotations,
     SaveAnnotationsAndLeave(Box<UiAction>),
     DiscardAnnotations(Box<UiAction>),
@@ -1346,6 +1424,7 @@ impl BlockTransferConfirmation {
 
 enum Dialog {
     Annotations(annotations::Panel),
+    NameTransfer(Box<name_transfer::Panel>),
     Input(InputDialog),
     Base(base::BaseDialog),
     Resize(ResizeConfirmation),
@@ -2132,6 +2211,7 @@ impl<S: ByteSource> Ui<S> {
                     .err()
                     .map(str::to_owned);
             }
+            Some(Dialog::NameTransfer(panel)) => panel.paste(data),
             Some(Dialog::Annotations(annotations::Panel::Text { input, error, .. })) => {
                 *error = data
                     .and_then(|text| {
@@ -2640,6 +2720,7 @@ impl<S: ByteSource> Ui<S> {
         }
         match self.dialog.as_ref() {
             Some(Dialog::Annotations(panel)) => panel.has_caret(),
+            Some(Dialog::NameTransfer(panel)) => panel.has_caret(),
             Some(Dialog::Fill(input)) => input.has_caret(),
             Some(Dialog::Input(prompt)) => prompt.help.is_none() && prompt.history.is_none(),
             Some(Dialog::Base(base)) => base.has_caret(),
@@ -3215,6 +3296,7 @@ impl<S: ByteSource> Ui<S> {
         }
         match dialog {
             Dialog::Annotations(panel) => self.annotation_key(panel, key),
+            Dialog::NameTransfer(panel) => self.name_transfer_key(*panel, key),
             Dialog::Calculator => {
                 self.calculator_key(key);
                 UiAction::Continue

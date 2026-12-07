@@ -50,7 +50,7 @@ pub(super) enum Panel {
 }
 
 impl Panel {
-    fn list(selected: usize, message: impl Into<String>) -> Self {
+    pub(super) fn list(selected: usize, message: impl Into<String>) -> Self {
         Self::List {
             selected,
             message: message.into(),
@@ -129,6 +129,22 @@ impl<S: ByteSource> Ui<S> {
                     }
                     (KeyCode::Home, KeyModifiers::NONE) => *selected = 0,
                     (KeyCode::End, KeyModifiers::NONE) => *selected = last,
+                    (KeyCode::F(12), KeyModifiers::NONE | KeyModifiers::SHIFT) => {
+                        if self.annotation_visit.is_stale() {
+                            *message =
+                                "Reconcile the current sidecar before transferring names".into();
+                        } else {
+                            let direction = if plain {
+                                super::name_transfer::Direction::Import
+                            } else {
+                                super::name_transfer::Direction::Export
+                            };
+                            self.dialog = Some(Dialog::NameTransfer(Box::new(
+                                super::name_transfer::Panel::new(direction),
+                            )));
+                            return UiAction::Continue;
+                        }
+                    }
                     (KeyCode::F(2), KeyModifiers::NONE) => {
                         self.dialog = Some(Dialog::Annotations(panel));
                         return UiAction::SaveAnnotations;
@@ -394,7 +410,7 @@ impl<S: ByteSource> Ui<S> {
                 line(
                     frame,
                     last.saturating_add(2),
-                    "F2 Save sidecar  F3 Bookmark policy  Esc Close",
+                    "F2 Save  F3 Bookmarks  F12 Import  Shift+F12 Export  Esc Close",
                     PANEL,
                 );
             }

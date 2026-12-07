@@ -1,0 +1,608 @@
+//! Text metadata interchange with HIEW Names and COFF linker maps.
+
+use std::{collections::BTreeMap, fmt, fmt::Write};
+
+use super::{
+    AnnotationAnchor, AnnotationDomain, AnnotationText, AnnotationValue, Annotations,
+    MAX_ANNOTATIONS,
+};
+use crate::{
+    ByteSource, DocumentRevision, Editor, Error, FileOffset,
+    formats::{BinaryFormat, Executable, FileRange, VirtualAddress},
+};
+
+pub const MAX_NAME_TRANSFER_BYTES: usize = 1024 * 1024;
+const MAX_LINE_BYTES: usize = 1024;
+
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub enum NameFormat {
+    #[default]
+    Namet,
+    CoffMap,
+}
+
+#[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
+enum Address {
+    File(u64),
+    Virtual(u64),
+}
+
+impl Address {
+    fn number(self) -> u64 {
+        match self {
+            Self::File(number) | Self::Virtual(number) => number,
+        }
+    }
+
+    fn from_namet(token: &str) -> Option<Self> {
+        if let Some(hex) = token.strip_prefix('.') {
+            address_number(hex).map(Self::Virtual)
+        } else {
+            address_number(token).map(Self::File)
+        }
+    }
+}
+
+fn address_number(token: &str) -> Option<u64> {
+    let parse = |text: &str| {
+        (!text.is_empty() && text.len() <= 16 && text.bytes().all(|byte| byte.is_ascii_hexdigit()))
+            .then(|| u64::from_str_radix(text, 16).ok())
+            .flatten()
+    };
+    if let Some((high, low)) = token.split_once('`') {
+        if (1..=8).contains(&high.len()) && low.len() == 8 {
+            return Some((parse(high)? << 32) | parse(low)?);
+        }
+        None
+    } else {
+        parse(token)
+    }
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct TransferError {
+    line: Option<usize>,
+    message: &'static str,
+}
+
+impl fmt::Display for TransferError {
+    fn fmt(&self, out: &mut fmt::Formatter<'_>) -> fmt::Result {
+        if let Some(line) = self.line {
+            write!(out, "Line {line}: ")?;
+        }
+        out.write_str(self.message)
+    }
+}
+
+impl std::error::Error for TransferError {}
+
+fn failure(line: usize, message: &'static str) -> TransferError {
+    TransferError {
+        line: (line != 0).then_some(line),
+        message,
+    }
+}
+
+#[derive(Clone, Debug)]
+struct Record {
+    line: usize,
+    address: Address,
+    value: AnnotationValue,
+}
+
+/// Parsed records with source line numbers and distinct address domains.
+#[derive(Debug)]
+pub struct ImportedNames {
+    entries: Vec<Record>,
+    preferred_base: Option<u64>,
+    pub omitted_map_rows: usize,
+}
+
+type Records = BTreeMap<(Address, bool), Record>;
+
+pub fn parse(input: &[u8], format: NameFormat) -> Result<ImportedNames, TransferError> {
+    if input.len() > MAX_NAME_TRANSFER_BYTES {
+        return Err(failure(0, "Names input exceeds 1 MiB"));
+    }
+    if !input.is_ascii() {
+        return Err(failure(0, "Select a plain ASCII Names or COFF /MAP file"));
+    }
+    let input = std::str::from_utf8(input).expect("ASCII input");
+    let mut records = Records::new();
+    let mut map = MapHeader::default();
+    for (index, line) in input.lines().enumerate() {
+        let line_number = index + 1;
+        if line.len() > MAX_LINE_BYTES {
+            return Err(failure(line_number, "Names record exceeds 1024 bytes"));
+        }
+        if line
+            .bytes()
+            .any(|byte| byte.is_ascii_control() && byte != b'\t')
+        {
+            return Err(failure(line_number, "Unexpected control character"));
+        }
+        let line = line.trim_start_matches([' ', '\t']);
+        if line.is_empty() {
+            continue;
+        }
+        match format {
+            NameFormat::Namet => {
+                let (address, value) = line
+                    .split_once([' ', '\t'])
+                    .ok_or_else(|| failure(line_number, "Expected an address and text"))?;
+                let address = Address::from_namet(address)
+                    .ok_or_else(|| failure(line_number, "Invalid HIEW hexadecimal address"))?;
+                let value = value.trim_start_matches([' ', '\t']);
+                let (comment, value) = value
+                    .strip_prefix('*')
+                    .map_or((false, value), |comment| (true, comment));
+                add_record(&mut records, line_number, address, value, comment)?;
+            }
+            NameFormat::CoffMap => map.parse(&mut records, line_number, line)?,
+        }
+    }
+
+    if format == NameFormat::CoffMap && (!map.saw_publics || map.preferred_base.is_none()) {
+        return Err(failure(
+            0,
+            "Expected a PE COFF /MAP with a preferred base and public symbols table",
+        ));
+    }
+    if records.is_empty() {
+        return Err(failure(0, "No supported name or comment records"));
+    }
+    Ok(ImportedNames {
+        entries: records.into_values().collect(),
+        preferred_base: map.preferred_base,
+        omitted_map_rows: map.omitted_rows,
+    })
+}
+
+fn add_record(
+    records: &mut Records,
+    line: usize,
+    address: Address,
+    text: &str,
+    comment: bool,
+) -> Result<(), TransferError> {
+    if text.trim().is_empty() || AnnotationText::new(text).is_none() {
+        return Err(failure(
+            line,
+            "Text is empty, oversized, or contains controls",
+        ));
+    }
+    let value = if comment {
+        AnnotationValue::Comment(text.to_owned())
+    } else {
+        AnnotationValue::Name(text.to_owned())
+    };
+    if let Some(previous) = records.get(&(address, comment)) {
+        if previous.value != value {
+            return Err(failure(
+                line,
+                "Conflicting records occupy the same address and kind",
+            ));
+        }
+        return Ok(());
+    }
+    if records.len() == MAX_ANNOTATIONS {
+        return Err(failure(line, "Names input exceeds 1024 entries"));
+    }
+    records.insert(
+        (address, comment),
+        Record {
+            line,
+            address,
+            value,
+        },
+    );
+    Ok(())
+}
+
+#[derive(Default)]
+struct MapHeader {
+    preferred_base: Option<u64>,
+    saw_publics: bool,
+    in_publics: bool,
+    omitted_rows: usize,
+}
+
+impl MapHeader {
+    fn parse(
+        &mut self,
+        records: &mut Records,
+        number: usize,
+        line: &str,
+    ) -> Result<(), TransferError> {
+        if let Some(base) = line.strip_prefix("Preferred load address is ") {
+            let base = address_number(base.trim())
+                .ok_or_else(|| failure(number, "Invalid COFF map image base"))?;
+            if self.preferred_base.replace(base).is_some() {
+                return Err(failure(number, "Repeated COFF map image base"));
+            }
+            return Ok(());
+        }
+        let mut words = line.split_ascii_whitespace();
+        let first = words.next().unwrap_or_default();
+        if first == "Address"
+            && words
+                .clone()
+                .take(4)
+                .eq(["Publics", "by", "Value", "Rva+Base"])
+        {
+            if self.saw_publics {
+                return Err(failure(number, "Repeated COFF map public symbols table"));
+            }
+            self.saw_publics = true;
+            self.in_publics = true;
+            return Ok(());
+        }
+        if line.starts_with("entry point at") || line.starts_with("Static symbols") {
+            self.in_publics = false;
+        }
+        if !self.in_publics {
+            self.omitted_rows += 1;
+            return Ok(());
+        }
+        let (section, offset) = first
+            .split_once(':')
+            .ok_or_else(|| failure(number, "Expected a COFF symbol section and offset"))?;
+        let section = address_number(section)
+            .filter(|value| *value <= u64::from(u16::MAX))
+            .ok_or_else(|| failure(number, "Invalid COFF symbol section"))?;
+        address_number(offset)
+            .filter(|value| *value <= u64::from(u32::MAX))
+            .ok_or_else(|| failure(number, "Invalid COFF symbol section offset"))?;
+        let name = words
+            .next()
+            .ok_or_else(|| failure(number, "Missing COFF symbol name"))?;
+        let address = words
+            .next()
+            .and_then(address_number)
+            .ok_or_else(|| failure(number, "Invalid COFF flat symbol address"))?;
+        if section == 0 {
+            self.omitted_rows += 1;
+            return Ok(());
+        }
+        add_record(records, number, Address::Virtual(address), name, false)
+    }
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum ImportChoice {
+    Merge,
+    Replace,
+}
+
+/// Resolve the whole import against one selected image and one annotation revision.
+#[derive(Debug)]
+pub struct NamePreview {
+    document: DocumentRevision,
+    before: Annotations,
+    slice: Option<usize>,
+    records: Vec<(AnnotationAnchor, AnnotationValue)>,
+    pub omitted_map_rows: usize,
+}
+
+impl NamePreview {
+    pub fn rows(&self) -> impl ExactSizeIterator<Item = (&AnnotationAnchor, &AnnotationValue)> {
+        self.records.iter().map(|(anchor, value)| (anchor, value))
+    }
+
+    pub fn replaced_text_count(&self) -> usize {
+        self.before
+            .entries()
+            .iter()
+            .filter(|entry| entry.value.text().is_some())
+            .count()
+    }
+}
+
+impl<S: ByteSource> Editor<S> {
+    pub fn preview_name_transfer(
+        &mut self,
+        imported: ImportedNames,
+    ) -> Result<NamePreview, String> {
+        let revision = self
+            .document()
+            .revision()
+            .map_err(|error| error.to_string())?;
+        if self.is_editing() || self.document().is_dirty() {
+            return Err(Error::EditingInProgress.to_string());
+        }
+        self.refresh_analysis();
+        let image = self.executable();
+        if let Some(base) = imported.preferred_base
+            && !image.is_some_and(|image| {
+                matches!(image.format, BinaryFormat::Pe32 | BinaryFormat::Pe64)
+                    && image.image_base == Some(VirtualAddress::new(base))
+            })
+        {
+            return Err(
+                "The COFF map's preferred base does not match the selected PE image".into(),
+            );
+        }
+        let records = imported
+            .entries
+            .into_iter()
+            .map(|record| {
+                resolve(record.address, self.document().len(), image)
+                    .map(|anchor| (anchor, record.value))
+                    .map_err(|message| failure(record.line, message).to_string())
+            })
+            .collect::<Result<Vec<_>, _>>()?;
+        Ok(NamePreview {
+            document: revision,
+            before: self.annotations().clone(),
+            slice: image.and_then(|image| image.selected_slice),
+            records,
+            omitted_map_rows: imported.omitted_map_rows,
+        })
+    }
+
+    pub fn apply_name_transfer(
+        &mut self,
+        preview: &NamePreview,
+        choice: ImportChoice,
+    ) -> Result<bool, Error> {
+        self.refresh_analysis();
+        if !preview.document.matches(self.document())
+            || preview.before != *self.annotations()
+            || preview.slice != self.executable().and_then(|image| image.selected_slice)
+        {
+            return Err(Error::Unavailable(
+                "Names preview changed. Review the import again",
+            ));
+        }
+        let mut next = preview.before.clone();
+        if choice == ImportChoice::Replace {
+            next.0.retain(|entry| entry.value.text().is_none());
+        }
+        for (anchor, value) in &preview.records {
+            next.put(None, *anchor, value.clone())?;
+        }
+        if next == preview.before {
+            return Ok(false);
+        }
+        self.replace_annotations(next)?;
+        Ok(true)
+    }
+
+    /// Export current text metadata. Unsupported or stale entries stop the
+    /// export so the caller can reconcile the data before writing anything.
+    pub fn export_namet(&mut self) -> Result<Vec<u8>, String> {
+        if self.is_editing() || self.document().is_dirty() {
+            return Err(Error::EditingInProgress.to_string());
+        }
+        self.refresh_analysis();
+        let mut records = Records::new();
+        for entry in self.annotations().entries() {
+            let Some(text) = entry.value.text() else {
+                continue;
+            };
+            let fail = |reason| format!("Annotation {}: {reason}", entry.id);
+            let range = entry
+                .anchor
+                .resolve(self.document().len(), self.executable())
+                .ok_or_else(|| fail("The anchor is stale or outside the selected image"))?;
+            let address = match entry.anchor.domain {
+                AnnotationDomain::File => Address::File(range.offset.get()),
+                AnnotationDomain::Virtual => Address::Virtual(entry.anchor.address),
+                AnnotationDomain::Slice => {
+                    let mapped = self
+                        .executable()
+                        .and_then(|image| image.unique_file_to_va(range.offset).ok())
+                        .ok_or_else(|| fail("The slice offset has no unique virtual address"))?;
+                    Address::Virtual(mapped.get())
+                }
+            };
+            let comment = matches!(entry.value, AnnotationValue::Comment(_));
+            if !text.is_ascii() || (!comment && (text.starts_with('*') || text.starts_with(' '))) {
+                return Err(fail("Text cannot be represented in the ASCII NAMET format"));
+            }
+            add_record(&mut records, 0, address, text, comment)
+                .map_err(|error| error.to_string())?;
+        }
+        if records.is_empty() {
+            return Err("There are no names or comments to export".into());
+        }
+        let mut output = String::new();
+        for ((address, comment), record) in records {
+            let prefix = if matches!(address, Address::Virtual(_)) {
+                '.'
+            } else {
+                ' '
+            };
+            let marker = if comment { '*' } else { ' ' };
+            let number = address.number();
+            if number <= u64::from(u32::MAX) {
+                write!(output, "{prefix}{number:08X}").expect("write to string");
+            } else {
+                write!(output, "{prefix}{:08X}`{:08X}", number >> 32, number as u32)
+                    .expect("write to string");
+            }
+            write!(
+                output,
+                " {marker}{}\r\n",
+                record.value.text().expect("text record")
+            )
+            .expect("write to string");
+        }
+        Ok(output.into_bytes())
+    }
+}
+
+fn resolve(
+    address: Address,
+    len: u64,
+    image: Option<&Executable>,
+) -> Result<AnnotationAnchor, &'static str> {
+    let (offset, domain) = match address {
+        Address::File(offset) => (FileOffset::new(offset), AnnotationDomain::File),
+        Address::Virtual(address) => {
+            let offset = image
+                .and_then(|image| image.unique_va_to_file(VirtualAddress::new(address)).ok())
+                .ok_or("Virtual address has no unique backed byte in the selected image")?;
+            (offset, AnnotationDomain::Virtual)
+        }
+    };
+    if offset.get() >= len {
+        return Err("Address is outside the backed file");
+    }
+    AnnotationAnchor::at(FileRange { offset, len: 1 }, domain, image)
+        .map_err(|_| "Address changed during mapping")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::annotations::MarkColor;
+    use crate::{Command, Document, MemorySource, symbol_fixtures::pe64};
+
+    // Generated from two deliberately placed annotations and equivalent
+    // raw and VA examples. No reference executable is a test dependency.
+    const NAMET: &[u8] = b" 00000204  raw_point\r\n 00000204 *raw_note\r\n.00000001`40001000  virtual_point\r\n.00000001`40001000 *virtual_note\r\n";
+    const MAP: &[u8] = b" generated\r\n Preferred load address is 0000000140000000\r\n\r\n Start Length Name Class\r\n 0001:00000000 00000008H .text CODE\r\n\r\n Address Publics by Value Rva+Base Lib:Object\r\n 0000:00000000 absolute 0000000140000000 <absolute>\r\n 0001:00000000 virtual_point 0000000140001000 f sample.obj\r\n entry point at 0001:00000000\r\n";
+
+    fn editor() -> Editor<MemorySource> {
+        Editor::new(Document::new(MemorySource::new(pe64())), false)
+    }
+
+    #[test]
+    fn golden_namet_round_trip_retains_names_comments_and_domains() {
+        let mut editor = editor();
+        let preview = editor
+            .preview_name_transfer(parse(NAMET, NameFormat::Namet).unwrap())
+            .unwrap();
+        assert_eq!(
+            preview
+                .rows()
+                .map(|(anchor, _)| (anchor.domain, anchor.address, anchor.offset))
+                .collect::<Vec<_>>(),
+            [
+                (AnnotationDomain::File, 0x204, 0x204),
+                (AnnotationDomain::File, 0x204, 0x204),
+                (AnnotationDomain::Virtual, 0x1_4000_1000, 0x200),
+                (AnnotationDomain::Virtual, 0x1_4000_1000, 0x200),
+            ],
+        );
+        assert!(editor.annotations().entries().is_empty());
+        assert!(
+            editor
+                .apply_name_transfer(&preview, ImportChoice::Merge)
+                .unwrap()
+        );
+        assert_eq!(editor.export_namet().unwrap(), NAMET);
+        assert!(
+            editor
+                .apply_name_transfer(&preview, ImportChoice::Replace)
+                .is_err()
+        );
+    }
+
+    #[test]
+    fn map_uses_flat_addresses_and_checks_preferred_image_base() {
+        let mut editor = editor();
+        let preview = editor
+            .preview_name_transfer(parse(MAP, NameFormat::CoffMap).unwrap())
+            .unwrap();
+        assert!(preview.omitted_map_rows >= 3);
+        let [(anchor, value)] = preview.rows().collect::<Vec<_>>()[..] else {
+            panic!("expected one backed public symbol");
+        };
+        assert_eq!(anchor.domain, AnnotationDomain::Virtual);
+        assert_eq!(anchor.address, 0x1_4000_1000);
+        assert_eq!(anchor.offset, 0x200);
+        assert_eq!(value.text(), Some("virtual_point"));
+
+        let incorrect =
+            String::from_utf8_lossy(MAP).replace("is 0000000140000000", "is 0000000040000000");
+        assert!(
+            editor
+                .preview_name_transfer(parse(incorrect.as_bytes(), NameFormat::CoffMap).unwrap())
+                .unwrap_err()
+                .contains("preferred base")
+        );
+        let mut raw = Editor::new(Document::new(MemorySource::new(vec![0; 16])), false);
+        assert!(
+            raw.preview_name_transfer(parse(b".4 name\r\n", NameFormat::Namet).unwrap())
+                .unwrap_err()
+                .contains("no unique backed byte")
+        );
+    }
+
+    #[test]
+    fn rejects_bad_encodings_controls_addresses_conflicts_and_limits() {
+        for bytes in [
+            &b"0001 valid\r\n0002 \xFF"[..],
+            b"0002 \x1b[2J",
+            b".00000001`4000100 short",
+            b"10000000000000000 overflow",
+            b"0001 one\n0001 two",
+            b"0001",
+            b"0001 \x00",
+        ] {
+            assert!(parse(bytes, NameFormat::Namet).is_err(), "{bytes:?}");
+        }
+        let line = format!("0000 {}", "a".repeat(1024));
+        assert!(parse(line.as_bytes(), NameFormat::Namet).is_err());
+        let big = vec![b' '; MAX_NAME_TRANSFER_BYTES + 1];
+        assert!(parse(&big, NameFormat::Namet).is_err());
+        assert!(parse(b"0001 one\r\n0001 one\n", NameFormat::Namet).is_ok());
+        assert!(
+            parse(
+                b"Linker script and memory map\n0x1000 label",
+                NameFormat::CoffMap
+            )
+            .is_err()
+        );
+        let mut editor = editor();
+        assert!(
+            editor
+                .preview_name_transfer(
+                    parse(b"0204 valid\r\nFFFFFFFF outside\r\n", NameFormat::Namet).unwrap()
+                )
+                .is_err()
+        );
+        assert!(editor.annotations().entries().is_empty());
+    }
+
+    #[test]
+    fn replace_preserves_colors_and_merge_preserves_distinct_anchors() {
+        let mut editor = editor();
+        editor
+            .dispatch(Command::SetAnnotationColor(MarkColor::Cyan))
+            .unwrap();
+        let first = editor
+            .preview_name_transfer(parse(b"0001 existing\n", NameFormat::Namet).unwrap())
+            .unwrap();
+        assert!(
+            editor
+                .apply_name_transfer(&first, ImportChoice::Merge)
+                .unwrap()
+        );
+        let second = editor
+            .preview_name_transfer(parse(b"0002 next\n", NameFormat::Namet).unwrap())
+            .unwrap();
+        assert!(
+            editor
+                .apply_name_transfer(&second, ImportChoice::Merge)
+                .unwrap()
+        );
+        assert_eq!(editor.annotations().entries().len(), 3);
+        let replace = editor
+            .preview_name_transfer(parse(b"0002 next\n", NameFormat::Namet).unwrap())
+            .unwrap();
+        assert!(
+            editor
+                .apply_name_transfer(&replace, ImportChoice::Replace)
+                .unwrap()
+        );
+        assert_eq!(editor.annotations().entries().len(), 2);
+        assert_eq!(
+            editor.annotation_color(FileOffset::new(0)),
+            Some(MarkColor::Cyan)
+        );
+        assert_eq!(editor.export_namet().unwrap(), b" 00000002  next\r\n");
+    }
+}
