@@ -30,6 +30,27 @@ local File ──> per-file Worker ──> shared Editor<Document>
 | #230 | The browser function bar, contextual Help, and searchable command catalog use the same availability policy and shared command dispatcher. Goto, Search, Calculator, assembler, and catalog prompts preserve exact drafts, options, selection, and focus across nested Help; Escape removes one layer. Rejected requests stay correctable and do not enter history. Paste is bounded data only: controls, oversized input, and field-invalid syntax leave the draft and editor unchanged. Responses are tied to the originating form and session. | `command_catalog::tests::every_shared_command_has_a_browser_policy`; named-command validation and assembly-review session tests; packaged Chromium nested Help/Commands/Goto/Search/Calculator/assembler flows, correction, focus restoration, keyboard alternatives, resize, cancel, and paste rejection scenarios. |
 | #231 | Hex overwrite commits either high or low nibble immediately. Arrow keys select the nibble, Tab selects ASCII, Backspace restores an incomplete current byte or the previous complete byte, and position zero is a no-op. Undo, redo, discard, download, reopen, EOF, empty/short files, resize, and files above 4 GiB preserve exact bytes and transaction state. Main-thread rendering reuses existing rows and cells, so edits do not blank or remount the viewport. Display base, mapped/file-offset mode, offset table, bookmarks, Goto/Search/reference return, and per-file session restoration keep 64-bit positions. | `session::tests::hex_digits_commit_either_nibble_without_waiting_for_a_pair`; `hex_backspace_restores_a_pending_high_nibble_or_the_previous_byte`; `hex_nibble_input_is_bounded_for_empty_and_one_byte_documents`; bookmark/offset frame tests; packaged Chromium DOM-identity observer, independent nibble/Backspace/undo/redo/resize/exact-download/reopen, bookmarks, and high-offset session scenarios. |
 
+## Browser routes for metadata, blocks, and Crypt
+
+The menus and the Commands palette remain available when a browser reserves a
+function key. The packaged Chromium replay exercises the command outcomes on
+the [#304 integration tree](https://github.com/stokaro/hiewbie/pull/304/checks).
+
+| Capability | Browser route and context | Shared evidence |
+| --- | --- | --- |
+| Names, comments, and color ranges | **Navigate → Names and annotations** or **F12 Names** in Hex and Decode. Use the same dialog to add metadata, navigate, and import or export a revision-bound sidecar. | Packaged Chromium checks an exact sidecar and unchanged input. The [browser and native handoff](https://github.com/stokaro/hiewbie/pull/296) checks V3 and V2 sidecars, replacement refusal, canceled import, and pending edit preservation. |
+| Bookmarks | **Navigate → Bookmarks** in a document view. Enable **Include view bookmarks in sidecar** in the annotation workflow to transfer slots. | The [browser and native handoff](https://github.com/stokaro/hiewbie/pull/296) restores a slot at its saved position. |
+| Raw block import | **Edit → Import block** or **Ctrl+F2 GetBlk** in Hex or Decode. Pick a local source and review an insert or overwrite range. | The [high-offset Chromium and native replay](https://github.com/stokaro/hiewbie/pull/299) confirms a 16 MiB transfer above 4 GiB, quota refusal, and exact bytes. |
+| Pattern fill and raw block export | Mark a range in Hex or Decode view. Use **Edit → Fill selected block** or **Alt+F2 Fill**, and **File → Download raw block** or **F2 PutBlk**. | Packaged Chromium verifies raw and filled downloads independently and leaves the input unchanged. The native editor handles formatted printing and user XLT output. |
+| Bounded Crypt | **Edit → Transform selected block** or **Alt+F3** in Hex or Decode view with a completed mark. In edit mode, use **Edit → Transform value at cursor** or **F7** and **Edit → Crypt settings** or **Ctrl+F7**. | The [Chromium and native replays](https://github.com/stokaro/hiewbie/pull/298) verify exact preview/download, limits, cancellation, read-only refusal, and one undoable application. |
+
+Open browser workflows include [character writing](https://github.com/stokaro/hiewbie/issues/316),
+[different-byte search](https://github.com/stokaro/hiewbie/issues/315),
+[file-set search](https://github.com/stokaro/hiewbie/issues/314), and
+[reviewed replacement](https://github.com/stokaro/hiewbie/issues/317).
+The scoped Wasm plugin runtime remains tracked in
+[#82](https://github.com/stokaro/hiewbie/issues/82).
+
 ## Reproducible gates
 
 Run the focused adapter suite and the packaged browser replay with the pinned

@@ -1139,13 +1139,14 @@ const BUILT_INS: &[Capability<'static>] = &[
         byte_orders: &["little"],
         limitations: &[
             "Register and immediate operands, with 64 KiB input/output and bounded instructions.",
-            "The interactive Crypt forms are available in the native frontend.",
+            "The native and browser frontends expose block, value, and settings forms.",
         ],
         evidence: &[
             "docs/crypt.md",
             "crates/hiewbie-core/src/transform/tests.rs",
             "fuzz/replay/src/crypt.rs",
             "scripts/pty_smoke.py",
+            "scripts/web_smoke.mjs",
         ],
     },
 ];
