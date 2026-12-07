@@ -402,13 +402,13 @@ single marker byte at the repeated hit. The [registered Windows replay](referenc
 | META-002 | Implemented | [Annotation sidecar](annotations.md): native file ID, length and SHA-256; bounded UTF-8 metadata; explicit reconciliation. Core and native tests cover upgrade, rename/replacement/truncation, stale mappings, structural rebasing and simultaneous sessions. Browser sidecar transfer uses exact content verification and supports rebinding to native identity. |
 | META-003 | Partial | [Names transfer](annotations.md#hiew-names-text-transfer) covers HIEW 8.63 binary Names and CP437 NAMET with reference evidence, plus checked PE COFF, GNU ld, LLD `/LLDMAP`, Borland ILINK32, and DeDe IDA MAP routes. Other binary Names versions and external application qualification remain open. |
 
-Borland ILINK32 5.00 x86 PE32 has a checked import and export path with
-public-symbol alias review. The HIEW LoadMapEx reference and external Borland
-export reader remain open in [#306](https://github.com/stokaro/hiewbie/issues/306).
-The archived DeDe 3.11 ASCII dialect has a checked x86 PE32 import and export
-path for handler names and marked references. An installed DeDe exporter and
-HIEW LoadMapEx still need to be exercised in #306. Third-party GNU and LLD
-export qualification also remains open.
+Independent readers verified GNU and LLD PE export coordinates and Borland
+ILINK32 5.00 public-symbol exports. The archived DeDe 3.11 ASCII dialect has a
+checked x86 PE32 import and export path for handler names and marked references.
+The installed DeDe 3.50.02 exporter reproduced the CODE and entry fields on a
+PE32 fixture with an empty public table. Populated DeDe output and HIEW
+LoadMapEx qualification remain open.
+[LLD reader](https://github.com/stokaro/hiewbie/issues/337) · [Borland readers](https://github.com/stokaro/hiewbie/issues/338) · [DeDe exporter](https://github.com/stokaro/hiewbie/issues/335) · [HIEW LoadMapEx](https://github.com/stokaro/hiewbie/issues/336)
 
 ## CALC
 

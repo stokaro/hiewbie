@@ -242,16 +242,32 @@ independent `lld-link` output for the same PE32 and PE32+ images, and
 `llvm-readobj` confirmed their section RVAs and backing offsets. The Chromium
 Supersize ELF reader recognized the lowercase section rows in both LLD reports.
 Its symbol reader expects nonzero symbol sizes and omits the zero-sized names
-emitted by `lld-link` and hiewbie. External LLD COFF symbol import remains
-unverified.
+emitted by `lld-link` and hiewbie. Linker Map Viewer recovered the four
+zero-sized symbol rows from the original reports and both hiewbie exports.
+[Independent LLD COFF replay](https://github.com/stokaro/hiewbie/issues/337)
 
 Borland C++ 5.5.1 and ILINK32 5.00 generated independent short and detailed
 maps from an original C program. In both maps the logical BSS starts inside
 PE `.data` and TLS begins at zero. The public lists contain alternate names
 for some backed addresses. The Core regression covers the address rules,
-explicit alias choices, section-bound export, and contradictory rows. The
-HIEW LoadMapEx reference and external Borland export reader remain unverified.
-[ILINK command-line options](https://docwiki.embarcadero.com/RADStudio/Sydney/en/Using_ILINK32_and_ILINK64_on_the_Command_Line) · [Qualification](https://github.com/stokaro/hiewbie/issues/306)
+explicit alias choices, section-bound export, and contradictory rows. An
+independent reader recovered the selected names and VAs from both original
+linker reports and both hiewbie exports. Windows Map2Dbg retained names with
+spaces and exact coordinates in its binary debug output. HIEW LoadMapEx
+qualification remains open.
+[ILINK command-line options](https://docwiki.embarcadero.com/RADStudio/Sydney/en/Using_ILINK32_and_ILINK64_on_the_Command_Line) · [Independent Borland replays](https://github.com/stokaro/hiewbie/issues/338)
+
+The DeDe tests use original labels and generated PE32 inputs following the
+archived 3.11 exporter. They cover the exact CODE and entry-point fields,
+duplicate references, explicit choices, and byte-exact re-export.
+
+DeDe 3.50.02 Build 1619 exported a 195-byte ASCII report from a Delphi 5 PE32
+fixture on an interactive Windows Server 2022 desktop. The report's CODE
+start, virtual size, and entry VA matched the independently inspected PE
+header and the archived 3.11 layout. The public-symbol table was empty. Native
+Names diagnosed the empty table and preserved the input file and annotations.
+Populated DeDe output and HIEW LoadMapEx remain open.
+[DeDe source archive](https://storage.googleapis.com/google-code-archive-source/v2/code.google.com/dedex/source-archive.zip?generation=1458693790160000) · [DeDe reference replay](https://github.com/stokaro/hiewbie/issues/335) · [HIEW LoadMapEx](https://github.com/stokaro/hiewbie/issues/336)
 
 The DeDe tests use original labels and generated PE32 inputs following the
 archived 3.11 exporter. They cover the exact CODE and entry-point fields,
