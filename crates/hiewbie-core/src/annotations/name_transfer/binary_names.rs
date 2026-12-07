@@ -143,17 +143,15 @@ pub(super) fn write(records: Records) -> Result<Vec<u8>, String> {
 /// HIEW folds the trailing bytes into the initial value and then combines
 /// little-endian words in file order using wrapping arithmetic.
 fn checksum(decoded: &[u8]) -> u32 {
-    let words = decoded.chunks_exact(size_of::<u32>());
-    let seed = words
-        .remainder()
-        .iter()
-        .enumerate()
-        .fold(0, |value, (index, &byte)| {
-            value | (u32::from(byte) << (3 + 9 * index))
-        });
-    words.fold(seed, |value, word| {
-        let word = u32::from_le_bytes(word.try_into().expect("exact checksum word"));
-        value.rotate_left(1).wrapping_add(value).wrapping_add(word)
+    let (words, tail) = decoded.as_chunks::<4>();
+    let seed = tail.iter().enumerate().fold(0, |value, (index, &byte)| {
+        value | (u32::from(byte) << (3 + 9 * index))
+    });
+    words.iter().fold(seed, |value, &word| {
+        value
+            .rotate_left(1)
+            .wrapping_add(value)
+            .wrapping_add(u32::from_le_bytes(word))
     })
 }
 
