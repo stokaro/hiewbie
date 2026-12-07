@@ -29,21 +29,32 @@ class WasmDeployWorkflowTests(unittest.TestCase):
         self.assertIn("github.event.label.name == 'wasm-deploy'", self.workflow)
         self.assertIn("github.event.pull_request.head.repo.full_name == github.repository", self.workflow)
 
-    def test_untrusted_build_cannot_read_deployment_credentials(self) -> None:
-        preview_package = self.workflow.split("  preview-package:", 1)[1].split("  preview-deploy:", 1)[0]
-        self.assertIn("without deployment credentials", preview_package)
-        self.assertNotIn("secrets.", preview_package)
-        self.assertIn("persist-credentials: false", preview_package)
-        self.assertIn("npm run check:online", preview_package)
+    def test_preview_never_executes_or_transfers_untrusted_code(self) -> None:
+        preview = self.workflow.split("  preview:", 1)[1].split("  production:", 1)[0]
+        self.assertIn("ref: ${{ github.event.pull_request.base.sha }}", preview)
+        self.assertNotIn("actions/upload-artifact", preview)
+        self.assertNotIn("actions/download-artifact", preview)
+        self.assertNotIn("npm ", preview)
+        self.assertNotIn("ref: ${{ github.event.pull_request.head.sha }}", preview)
+        self.assertIn("scripts/trigger_cloudflare_build.py", preview)
+        self.assertIn("secrets.CLOUDFLARE_PREVIEW_TRIGGER_ID", preview)
 
-    def test_deployments_recheck_before_credentials_are_exposed(self) -> None:
-        preview_deploy = self.workflow.split("  preview-deploy:", 1)[1].split("  production:", 1)[0]
+    def test_production_checks_before_triggering_cloudflare(self) -> None:
         production = self.workflow.split("  production:", 1)[1].split("  reject-non-main:", 1)[0]
-        self.assertLess(preview_deploy.index("npm run check:online"), preview_deploy.index("secrets.CLOUDFLARE_API_TOKEN"))
         self.assertLess(production.index("npm run check:online"), production.index("secrets.CLOUDFLARE_API_TOKEN"))
-        for job in (preview_deploy, production):
-            self.assertIn("secrets.CLOUDFLARE_ACCOUNT_ID", job)
-            self.assertIn("secrets.CLOUDFLARE_API_TOKEN", job)
+        self.assertIn("scripts/trigger_cloudflare_build.py", production)
+        self.assertIn("secrets.CLOUDFLARE_PRODUCTION_TRIGGER_ID", production)
+
+    def test_trigger_ids_are_not_interpolated_into_shell_source(self) -> None:
+        self.assertIn(
+            "CLOUDFLARE_BUILD_TRIGGER_ID: ${{ secrets.CLOUDFLARE_PREVIEW_TRIGGER_ID }}",
+            self.workflow,
+        )
+        self.assertIn(
+            "CLOUDFLARE_BUILD_TRIGGER_ID: ${{ secrets.CLOUDFLARE_PRODUCTION_TRIGGER_ID }}",
+            self.workflow,
+        )
+        self.assertNotIn("--trigger ${{", self.workflow)
 
 
 if __name__ == "__main__":

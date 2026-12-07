@@ -334,11 +334,13 @@ same-repository pull request receives a Cloudflare Preview only after a
 maintainer adds `wasm-deploy`; later pushes update it while the label remains.
 Forks and unlabeled pull requests never receive deployment credentials.
 
-The Cloudflare Git connection stays disabled so it cannot start an independent
-build for every push. GitHub stores the account-scoped `CLOUDFLARE_API_TOKEN`
-and `CLOUDFLARE_ACCOUNT_ID`; Wrangler receives them only in the final Preview or
-production step, after the static payload has passed the trusted checks. See the
-[build and deployment contract](../docs/build-and-release.md#hosted-development-editor).
+The Cloudflare Git connection remains the source provider, while its automatic
+branch triggers stay disabled. GitHub stores the account-scoped
+`CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`, and the separate Preview and
+production trigger IDs. A trusted workflow calls the Workers Builds API with an
+exact branch and commit; it never executes or transfers pull-request content in
+the credentialed job. See the [build and deployment
+contract](../docs/build-and-release.md#hosted-development-editor).
 
 The Hem button opens the portable extension catalog. Mark a block in Hex or
 Decode by pressing `*` at both endpoints. The bundled entries can jump to its

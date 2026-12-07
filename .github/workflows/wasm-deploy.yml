@@ -13,8 +13,8 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  preview-package:
-    name: Build labeled WASM preview
+  preview:
+    name: Trigger labeled WASM preview
     if: >-
       github.event_name == 'pull_request_target' &&
       github.event.pull_request.base.ref == 'main' &&
@@ -22,68 +22,24 @@ jobs:
       contains(github.event.pull_request.labels.*.name, 'wasm-deploy') &&
       (github.event.action != 'labeled' || github.event.label.name == 'wasm-deploy')
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 5
     steps:
-      - name: Check out the exact pull request head without credentials
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          ref: ${{ github.event.pull_request.head.sha }}
-          persist-credentials: false
-      - uses: actions/setup-node@53b83947a5a98c8d113130e565377fae1a50d02f # v6.3.0
-        with:
-          node-version: 24
-          cache: npm
-      - name: Build and verify the untrusted preview without deployment credentials
-        env:
-          HIEWBIE_PREVIEW_BRANCH: ${{ github.event.pull_request.head.ref }}
-          HIEWBIE_PREVIEW_COMMIT: ${{ github.event.pull_request.head.sha }}
-        run: |
-          git branch --force -- "$HIEWBIE_PREVIEW_BRANCH" "$HIEWBIE_PREVIEW_COMMIT"
-          npm ci
-          WORKERS_CI_BRANCH="$HIEWBIE_PREVIEW_BRANCH" \
-            WORKERS_CI_COMMIT_SHA="$HIEWBIE_PREVIEW_COMMIT" \
-            npm run build:online
-          npm run check:online
-      - name: Retain the credential-free deployment payload
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: hiewbie-wasm-preview-${{ github.event.pull_request.number }}-${{ github.event.pull_request.head.sha }}
-          path: dist/online
-          if-no-files-found: error
-          retention-days: 1
-
-  preview-deploy:
-    name: Deploy labeled WASM preview
-    needs: preview-package
-    runs-on: ubuntu-24.04
-    timeout-minutes: 15
-    steps:
-      - name: Check out the trusted deployment definition
+      - name: Check out the trusted trigger client
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.event.pull_request.base.sha }}
           persist-credentials: false
-      - uses: actions/setup-node@53b83947a5a98c8d113130e565377fae1a50d02f # v6.3.0
-        with:
-          node-version: 24
-          cache: npm
-      - name: Install the trusted deployment tool
-        run: npm ci
-      - name: Download the verified static payload
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: hiewbie-wasm-preview-${{ github.event.pull_request.number }}-${{ github.event.pull_request.head.sha }}
-          path: dist/online
-      - name: Recheck the payload with trusted scripts
-        run: npm run check:online
-      - name: Deploy the isolated Cloudflare preview
+      - name: Trigger the isolated Cloudflare preview build
         env:
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-        run: >-
-          npx wrangler preview
-          --name "pr-${{ github.event.pull_request.number }}"
-          --message "PR #${{ github.event.pull_request.number }} at ${{ github.event.pull_request.head.sha }}"
+          CLOUDFLARE_BUILD_TRIGGER_ID: ${{ secrets.CLOUDFLARE_PREVIEW_TRIGGER_ID }}
+          HIEWBIE_BUILD_BRANCH: ${{ github.event.pull_request.head.ref }}
+          HIEWBIE_BUILD_COMMIT: ${{ github.event.pull_request.head.sha }}
+        run: |
+          python3 scripts/trigger_cloudflare_build.py \
+            --branch "$HIEWBIE_BUILD_BRANCH" \
+            --commit "$HIEWBIE_BUILD_COMMIT"
 
   production:
     name: Manually deploy WASM production
@@ -104,11 +60,17 @@ jobs:
           npm ci
           npm run build:online
           npm run check:online
-      - name: Deploy the verified production payload
+      - name: Trigger the verified production build
         env:
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-        run: npm run deploy:online
+          CLOUDFLARE_BUILD_TRIGGER_ID: ${{ secrets.CLOUDFLARE_PRODUCTION_TRIGGER_ID }}
+          HIEWBIE_BUILD_BRANCH: ${{ github.ref_name }}
+          HIEWBIE_BUILD_COMMIT: ${{ github.sha }}
+        run: |
+          python3 scripts/trigger_cloudflare_build.py \
+            --branch "$HIEWBIE_BUILD_BRANCH" \
+            --commit "$HIEWBIE_BUILD_COMMIT"
 
   reject-non-main:
     name: Reject a non-main production request

@@ -592,31 +592,38 @@ temporary launcher adds only the container sandbox and shared-memory flags;
 browser web security and CSP enforcement remain enabled. The ordinary
 `Packaged editor in Chromium` GitHub job continues using its installed Chrome.
 
-Cloudflare's Git connection must be disconnected after the manual workflow is
-enabled. Otherwise Cloudflare Workers Builds still starts on every push before a
-GitHub workflow can inspect labels. Repository secrets `CLOUDFLARE_API_TOKEN`
-and `CLOUDFLARE_ACCOUNT_ID` authorize the pinned Wrangler client. The token is
-limited to the account that owns `hiewbie-online` and to Worker deployment and
-Preview operations. The deployment workflow has only these entry points:
+Cloudflare's Git connection supplies source to Workers Builds, but its automatic
+production and Preview branch triggers must be disabled after this workflow is
+enabled. GitHub calls the authenticated Workers Builds API only for an accepted
+event and pins both the branch and exact commit. Repository secrets
+`CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` authorize that narrow API
+call. `CLOUDFLARE_PREVIEW_TRIGGER_ID` and
+`CLOUDFLARE_PRODUCTION_TRIGGER_ID` select separately configured Cloudflare
+triggers whose commands create a Preview or deploy production, respectively.
+The token is limited to the account that owns `hiewbie-online` and to Workers
+Builds operations. The deployment workflow has only these entry points:
 
 | Event | Result |
 | --- | --- |
-| Same-repository PR targeting `main` gains `wasm-deploy` | Build and test without deployment credentials, revalidate the retained payload from trusted `main` scripts, then update `pr-N` with `wrangler preview`. |
-| A labeled PR is synchronized or reopened | Rebuild and update that Preview while the label remains. |
-| `workflow_dispatch` selected on `main` | Build, test, and deploy production with `wrangler deploy`. |
+| Same-repository PR targeting `main` gains `wasm-deploy` | The trusted base workflow asks Cloudflare to build the exact PR branch and commit with the Preview trigger. |
+| A labeled PR is synchronized or reopened | Trigger a new Preview build for that exact branch and commit while the label remains. |
+| `workflow_dispatch` selected on `main` | Build and test the exact `main` checkout in GitHub, then ask Cloudflare to build and deploy that exact commit with the production trigger. |
 | Push or merge to `main`, unlabeled PR, fork PR, or manual dispatch from another ref | No deployment. |
 
-The untrusted PR build job cannot read deployment secrets and persists only
-`dist/online`. The deployment job checks that payload again before exposing the
-Cloudflare credentials to Wrangler. The `wasm-deploy` label therefore controls
-Preview cost without granting PR code access to credentials. Production remains
-an explicit operator action. GitHub's ordinary browser CI remains independent
-and continues to test every PR and `main` push.
+The privileged Preview job checks out only the trusted base commit. It never
+checks out, executes, caches, uploads, downloads, or otherwise transfers PR
+content; Cloudflare fetches the named commit through its repository connection.
+The `wasm-deploy` label therefore controls Preview cost without granting PR code
+access to credentials or crossing an artifact trust boundary. Production
+remains an explicit operator action. GitHub's ordinary browser CI remains
+independent and continues to test every PR and `main` push.
 
 Wrangler is pinned in `package.json` and `package-lock.json`; `wrangler.jsonc`
 owns the Worker name, assets binding, Preview configuration, and custom domain.
-Preview deployments use the same built and checked static payload and serve with
-`X-Robots-Tag: noindex`; a Preview does not replace production.
+The Cloudflare trigger configurations use the repository's pinned build,
+Preview, and deploy commands. Preview responses serve with
+`X-Robots-Tag: noindex`; a Preview does not replace production. The trigger API
+returns a build UUID, which the workflow records without printing credentials.
 
 The edge Worker redirects production HTTP to HTTPS and streams static files.
 The browser's dedicated `worker.mjs` runs WASM and reads the selected local File;
@@ -636,6 +643,7 @@ The original file must remain unchanged. Preserve that distinction between a
 hosted development build and a qualified browser release.
 
 Hosting references: [Workers Builds configuration][online-builds],
+[Workers Builds API][online-builds-api],
 [Worker Previews in GitHub Actions][online-preview-actions],
 [Wrangler Worker commands][online-wrangler], [build limits][online-build-limits],
 [static asset headers][online-headers], [platform limits][online-limits], and
@@ -644,6 +652,7 @@ separately when release distribution is implemented. Production is manual and
 does not follow a Git push.
 
 [online-builds]: https://developers.cloudflare.com/workers/ci-cd/builds/configuration/
+[online-builds-api]: https://developers.cloudflare.com/workers/ci-cd/builds/api-reference/
 [online-preview-actions]: https://developers.cloudflare.com/workers/previews/examples/#github-actions
 [online-wrangler]: https://developers.cloudflare.com/workers/wrangler/commands/workers/
 [online-build-limits]: https://developers.cloudflare.com/workers/ci-cd/builds/limits-and-pricing/

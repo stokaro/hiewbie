@@ -31,6 +31,7 @@ jobs:
       - name: Verify the online hosting package
         run: |
           python3 scripts/test_wasm_deploy_workflow.py
+          python3 scripts/test_trigger_cloudflare_build.py
           python3 scripts/build_online.py
           python3 scripts/test_build_online.py
           node scripts/check_online.mjs
