@@ -37,6 +37,16 @@ impl LinuxDevice {
     /// Open an explicit block-device path. Linux `O_EXCL` claims devices for
     /// writes and returns EBUSY for mounted or otherwise claimed devices.
     pub fn open(path: impl AsRef<Path>, access: DeviceAccess) -> io::Result<DeviceSource<Self>> {
+        let writable = match access {
+            DeviceAccess::ReadOnly => false,
+            DeviceAccess::ExclusiveWrite => true,
+            DeviceAccess::AdvisoryWrite => {
+                return Err(io::Error::new(
+                    io::ErrorKind::Unsupported,
+                    "Linux block device writes require an exclusive claim",
+                ));
+            }
+        };
         let selection = std::path::absolute(path)?;
         // Pin the node without opening it for I/O until its type is checked.
         // The procfs descriptor link opens exactly that node even if the
@@ -53,7 +63,6 @@ impl LinuxDevice {
             rustix::fs::minor(identity.number)
         ))?;
         let disk_sequence = disk_sequence(&sysfs)?;
-        let writable = access == DeviceAccess::ExclusiveWrite;
         if writable && disk_sequence.is_none() {
             return Err(io::Error::new(
                 io::ErrorKind::Unsupported,
@@ -208,6 +217,12 @@ mod tests {
                 io::ErrorKind::InvalidInput
             );
         }
+        assert_eq!(
+            LinuxDevice::open(file.path(), DeviceAccess::AdvisoryWrite)
+                .unwrap_err()
+                .kind(),
+            io::ErrorKind::Unsupported
+        );
         assert_eq!(fs::read(file.path()).unwrap(), b"ordinary file");
     }
 
