@@ -126,6 +126,17 @@ public static class DeDeControls
         Click(radio);
         Message(radio, 0x00F0, UIntPtr.Zero, IntPtr.Zero, 2, 1500, out result);
         if (result.ToUInt64() != 1) throw new InvalidOperationException("IDA MAP/SYM was not selected");
+        foreach (string caption in new[] { "Include control references", "Include event handlers" }) {
+            IntPtr option = Child(page, "TCheckBox", caption);
+            if (option == IntPtr.Zero || !IsWindowEnabled(option)) throw new InvalidOperationException(caption + " was not available");
+            Message(option, 0x00F0, UIntPtr.Zero, IntPtr.Zero, 2, 1500, out result);
+            if (result.ToUInt64() == 0) {
+                Click(option);
+                Thread.Sleep(150);
+            }
+            Message(option, 0x00F0, UIntPtr.Zero, IntPtr.Zero, 2, 1500, out result);
+            if (result.ToUInt64() != 1) throw new InvalidOperationException(caption + " was not selected");
+        }
     }
 
     public static void EnterFilename(IntPtr page, string path)
@@ -181,7 +192,7 @@ try {
     if ($process -eq [IntPtr]::Zero) { throw 'DeDe did not expose the Process control' }
     [DeDeControls]::ProcessFile($root)
     Start-Sleep -Seconds 1
-    $until = (Get-Date).AddSeconds(45)
+    $until = (Get-Date).AddSeconds(90)
     while ((Get-Date) -lt $until) {
         Acknowledge-Dialogs ([uint32]$app.Id)
         if ([DeDeControls]::IsWindowEnabled($root) -and [DeDeControls]::IsWindowEnabled($process)) { break }
@@ -194,7 +205,7 @@ try {
     [DeDeControls]::EnterFilename($page, $Report)
     [DeDeControls]::Click([DeDeControls]::Child($page, 'TButton', 'Create Export File'))
     Write-Output 'Activated File / Process and Exports / MAP/SYM File for IDA/SoftIce'
-    $until = (Get-Date).AddSeconds(25)
+    $until = (Get-Date).AddSeconds(60)
     while (-not (Test-Path -LiteralPath $Report) -and (Get-Date) -lt $until) {
         Acknowledge-Dialogs ([uint32]$app.Id)
         Start-Sleep -Milliseconds 400

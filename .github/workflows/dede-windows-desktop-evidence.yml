@@ -10,6 +10,10 @@ jobs:
   desktop:
     runs-on: windows-2022
     timeout-minutes: 8
+    strategy:
+      fail-fast: false
+      matrix:
+        fixture: [delphi5, dede-control]
     steps:
       - name: Check the hosted Windows desktop
         shell: powershell
@@ -62,6 +66,8 @@ jobs:
 
       - name: Export a MAP in the original DeDe
         shell: powershell
+        env:
+          DEDE_FIXTURE: ${{ matrix.fixture }}
         run: |
           $ErrorActionPreference = 'Stop'
           $root = Join-Path $env:RUNNER_TEMP 'dede-reference'
@@ -84,17 +90,25 @@ jobs:
           }
 
           $dedeArchive = Join-Path $root 'dede.rar'
-          $fixtureArchive = Join-Path $root 'fixture.zip'
           Get-VerifiedArchive 'https://files.softpaz.com/software/dede-dafixer/32/dede-dafixer.rar' $dedeArchive '7464e6926594d29081fd0855bdd39dc1916e8ca757bd86df290f2b50bbcf463e'
-          Get-VerifiedArchive 'https://www.sunshine2k.de/Files/PETutNo2.zip' $fixtureArchive 'a0380c82bd99d9723fbaa68d623b50e9b867fad464da17c6155fa58af3558f52'
           $sevenZip = Join-Path $env:ProgramFiles '7-Zip\7z.exe'
           & $sevenZip x $dedeArchive "-o$referenceRoot" -y -bso0 -bsp0
           if ($LASTEXITCODE -ne 0) { throw 'DeDe reference extraction failed' }
-          Expand-Archive -LiteralPath $fixtureArchive -DestinationPath $fixtureRoot
-
           $exe = Join-Path $referenceRoot 'DeDe.exe'
-          $fixture = Join-Path $fixtureRoot 'PETutNo2.exe'
-          $report = Join-Path $results 'delphi5-reference.map'
+          switch ($env:DEDE_FIXTURE) {
+              'delphi5' {
+                  $fixtureArchive = Join-Path $root 'fixture.zip'
+                  Get-VerifiedArchive 'https://www.sunshine2k.de/Files/PETutNo2.zip' $fixtureArchive 'a0380c82bd99d9723fbaa68d623b50e9b867fad464da17c6155fa58af3558f52'
+                  Expand-Archive -LiteralPath $fixtureArchive -DestinationPath $fixtureRoot
+                  $fixture = Join-Path $fixtureRoot 'PETutNo2.exe'
+              }
+              'dede-control' {
+                  $fixture = Join-Path $fixtureRoot 'DeDe.exe'
+                  Copy-Item -LiteralPath $exe -Destination $fixture
+              }
+              default { throw 'Unknown DeDe fixture' }
+          }
+          $report = Join-Path $results 'reference.map'
           if (-not (Test-Path -LiteralPath $exe) -or -not (Test-Path -LiteralPath $fixture)) {
               throw 'A public reference archive did not contain its expected executable'
           }
@@ -113,7 +127,7 @@ jobs:
       - name: Retain the DeDe MAP evidence
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: dede-35002-delphi5-map
-          path: ${{ runner.temp }}/dede-reference/results/delphi5-reference.map
+          name: dede-35002-${{ matrix.fixture }}-map
+          path: ${{ runner.temp }}/dede-reference/results/reference.map
           if-no-files-found: error
           retention-days: 7
