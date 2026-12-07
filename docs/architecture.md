@@ -183,6 +183,21 @@ written and uncertain ranges, preserve recovery information, and reconcile the
 actual backing data before retrying. Do not promise rollback that the backend
 cannot provide.
 
+The device storage boundary accepts a handle with fixed media geometry and
+explicit read-only or exclusive-write access. It adapts arbitrary document
+reads to the transfer alignment and stages only fixed-position overwrites.
+Before committing, it reads each touched transfer unit and keeps the original
+and intended bytes. It checks them again before the first write. The edit
+overlay is limited to 1 MiB and the touched transfer units to 8 MiB total.
+
+Cancellation ends immediately before the first in-place write. The transaction
+records acknowledged ranges, the uncertain part of a failed transfer, and
+whether the device flush succeeded. It verifies all intended bytes after
+flushing. On retry it rechecks the same medium and compares the entire
+touched spans to the two retained images before issuing any new writes.
+An unexpected byte, including one outside the patch but inside a touched
+transfer unit, prevents the retry.
+
 A scoped worker checks the native save path, reads metadata, and creates the
 private stage. The terminal accepts cancellation while those checks run.
 An F9 save to the original path holds the last editor frame and defers progress

@@ -16,6 +16,7 @@ pub mod calculator;
 pub mod capabilities;
 pub mod codepage;
 mod command;
+pub mod device;
 mod display_base;
 mod document;
 pub mod encoding;
