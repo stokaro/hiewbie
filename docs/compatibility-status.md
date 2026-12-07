@@ -309,6 +309,12 @@ shows the exact ranges and original bytes, allows exclusions per hit and per
 file, and requires F9 followed by Enter to apply. Read-only and excluded files
 remain visible with their status.
 
+A registered HIEW 8.63 session on Windows opened Replace with Ctrl+F3 in
+Hex and Text. Its form exposes separate ASCII and Hex fields for finding
+and replacing. Escape returned to the file. The hiewbie PTY verifies
+the same entry and cancellation through a file-bound preview, followed
+by a separate per-file publication.
+
 The lowest-offset hit wins when ranges overlap. The remaining selected ranges
 apply in descending file-offset order. Each file has at most 256 eligible
 ranges. Replacement input is limited to 4,096 bytes. A scan that reached a
