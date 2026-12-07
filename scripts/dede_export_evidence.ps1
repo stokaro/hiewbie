@@ -55,7 +55,7 @@ public static class DeDeControls
         EnumWindows((window, ignored) => {
             uint owner;
             GetWindowThreadProcessId(window, out owner);
-            if (owner == pid && IsWindowVisible(window) && ClassName(window) == className) matches.Add(window);
+            if (owner == pid && IsWindowVisible(window) && (className == null || ClassName(window) == className)) matches.Add(window);
             return true;
         }, IntPtr.Zero);
         return matches.ToArray();
@@ -192,10 +192,22 @@ try {
     if ($process -eq [IntPtr]::Zero) { throw 'DeDe did not expose the Process control' }
     [DeDeControls]::ProcessFile($root)
     Start-Sleep -Seconds 1
-    $until = (Get-Date).AddSeconds(90)
+    $until = (Get-Date).AddSeconds(165)
+    $nextObservation = (Get-Date).AddSeconds(15)
     while ((Get-Date) -lt $until) {
+        if ($app.HasExited) { throw 'DeDe exited during processing' }
         Acknowledge-Dialogs ([uint32]$app.Id)
+        $process = [DeDeControls]::Child($root, 'TButton', 'Process')
         if ([DeDeControls]::IsWindowEnabled($root) -and [DeDeControls]::IsWindowEnabled($process)) { break }
+        if ((Get-Date) -ge $nextObservation) {
+            $app.Refresh()
+            Write-Output ('DeDe processing CPU seconds ' + [Math]::Round($app.TotalProcessorTime.TotalSeconds, 2))
+            foreach ($window in [DeDeControls]::Windows([uint32]$app.Id, $null)) {
+                $caption = [DeDeControls]::Caption($window)
+                if ($window -ne $root -and $caption) { Write-Output ('DeDe visible window ' + $caption.Replace($ApplicationRoot, '[work directory]')) }
+            }
+            $nextObservation = (Get-Date).AddSeconds(15)
+        }
         Start-Sleep -Milliseconds 400
     }
     if (-not [DeDeControls]::IsWindowEnabled($process)) { throw 'DeDe processing did not finish' }
