@@ -1,4 +1,8 @@
 fixture	format	PE	name_in_map	section	RVA	VA	file_offset
+msvc-pe32/probe.map	Microsoft LINK /MAP	32	_sample_entry	.text	0x1000	0x401000	0x400
+msvc-pe32/probe.map	Microsoft LINK /MAP	32	_exported_counter	.data	0x3000	0x403000	0x800
+msvc-pe64/probe.map	Microsoft LINK /MAP	64	sample_entry	.text	0x1000	0x140001000	0x400
+msvc-pe64/probe.map	Microsoft LINK /MAP	64	exported_counter	.data	0x3000	0x140003000	0x800
 coff-pe32/probe.map	COFF /MAP	32	_sample_entry	.text	0x1000	0x401000	0x200
 coff-pe32/probe.map	COFF /MAP	32	_exported_counter	.data	0x2000	0x402000	0x400
 coff-pe64/probe.map	COFF /MAP	64	sample_entry	.text	0x1000	0x140001000	0x200
