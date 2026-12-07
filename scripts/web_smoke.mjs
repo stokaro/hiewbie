@@ -380,6 +380,7 @@ const server = createServer(async (request, response) => {
 
 let browser;
 let socket;
+let closeBrowser;
 let stderr = "";
 try {
     await mkdir(site);
@@ -447,6 +448,7 @@ try {
             }
         });
     }
+    closeBrowser = () => cdp("Browser.close");
     async function evaluate(expression) {
         const result = await cdp("Runtime.evaluate", {
             expression, awaitPromise: true, returnByValue: true, userGesture: true,
@@ -761,8 +763,31 @@ try {
         return Boolean(menu && !menu.hidden && menu.getClientRects().length);
     })()`);
     const openApplicationMenu = async (group) => {
-        await click(`#application-menu [data-menu-group="${group}"]`);
-        await poll(`the ${group} application menu`, () => menuVisible("application-dropdown-menu"));
+        const selector = `#application-menu [data-menu-group="${group}"]`;
+        await poll(`the ${group} application menu`, () => evaluate(`(() => {
+            const trigger = document.querySelector(${JSON.stringify(selector)});
+            const menu = document.getElementById("application-dropdown-menu");
+            const open = Boolean(trigger && menu && !menu.hidden && menu.getClientRects().length
+                && trigger.getAttribute("aria-expanded") === "true"
+                && menu.dataset.menuTitle === ${JSON.stringify(`${group} menu`)});
+            if (!open && trigger && !trigger.closest("[inert]")) trigger.click();
+            return open;
+        })()`), 30_000).catch(async (error) => {
+            throw new Error(`${error.message}: ${JSON.stringify(await evaluate(`(() => {
+                const trigger = document.querySelector(${JSON.stringify(selector)});
+                const menu = document.getElementById("application-dropdown-menu");
+                return {
+                    trigger: Boolean(trigger),
+                    inert: Boolean(trigger?.closest("[inert]")),
+                    expanded: trigger?.getAttribute("aria-expanded"),
+                    hidden: menu?.hidden,
+                    title: menu?.dataset.menuTitle,
+                    popup: document.querySelector("#dialog-title")?.textContent,
+                    status: document.querySelector("#status")?.textContent,
+                    position: document.querySelector("#position")?.textContent,
+                };
+            })()`))}`);
+        });
     };
     const runMenuAction = async (group, id) => {
         await openApplicationMenu(group);
@@ -1737,18 +1762,33 @@ try {
     await key("Escape");
     await poll("cancel preserves the staged character", async () =>
         await evaluate('document.querySelector("#popup").hidden') && (await text("#position")).includes("EDITMODE *"));
+    await discardEdits();
+    await poll("discard restores the original Text", async () =>
+        !(await text("#position")).includes("EDITMODE") && (await text("#viewport")).includes("AéB"));
+    await goto("1");
+    await key("e", true);
+    await poll("Ctrl+E opens the next Text transaction", async () => (await text("#position")).includes("EDITMODE"));
+    await key("🙂");
+    await poll("direct character entry", async () => (await text("#viewport")).includes("A🙂B"));
     await runMenuAction("Edit", "edit.toggle-insert");
     await key("End", true);
     await waitPosition("0000000000000006");
     await key("!");
     await poll("insertion at the end of Text", async () => (await text("#viewport")).includes("A🙂B!"));
+    await key("F9");
+    await waitStatus("Changes saved in this browser session");
+    assert(!(await text("#position")).includes("EDITMODE"));
+    assert(await evaluate('document.querySelector("#download").hidden'));
     await runMenuAction("File", "file.save-copy");
     await waitStatus("Patched copy ready");
     await click("#download");
     assert.deepEqual(await downloadBytes("text-character.bin.patched", characterExpected.length), characterExpected);
     assert.deepEqual(await readFile(characterFixture), characterOriginal);
-    await discardEdits();
-    await poll("discard restores the original Text", async () =>
+    await runMenuAction("File", "file.reload");
+    await poll("reload protects saved browser-session changes", async () =>
+        (await text("#dialog-title")).includes("reload file"));
+    await clickFormButton("Discard edits");
+    await poll("reload restores the original Text", async () =>
         !(await text("#position")).includes("EDITMODE") && (await text("#viewport")).includes("AéB"));
     console.log("PASS: Chromium edited Text at source character boundaries, preserved prior edits on dialog cancel, and verified UTF-8 resizing, undo/redo, EOF insertion, download, and discard.");
 
@@ -2512,16 +2552,25 @@ try {
     assert((await text("#position")).includes("EDITMODE *"));
     assert.deepEqual(await readFile(macroFixture), macroInput);
     await clickLabel("F9 Update");
+    await waitStatus("Modified in this browser session");
+    assert(!(await text("#position")).includes("EDITMODE"));
+    assert((await text("#position")).includes("*"));
+    assert.equal(await evaluate('document.querySelector("#download").hidden'), true);
+    assert.match(await text("#detail-changes"), /Modified.*download before closing/);
+    assert.equal(await evaluate('document.querySelector("#shell-download").disabled'), false);
+    assert.deepEqual(await readFile(macroFixture), macroInput);
+    await key("s", true);
     await waitStatus("Patched copy ready");
     await click("#download");
     const macroOutput = await downloadBytes("macro.bin.patched", macroInput.length);
     assert.deepEqual(macroOutput, Buffer.from([0x41, 0xfe, 0x43, 0x44]));
-    const macroBeforeEscape = [await text("#position"), await text("#viewport .row")];
-    await key("Escape");
-    await waitEditExit();
-    assert.notDeepEqual([await text("#position"), await text("#viewport .row")], macroBeforeEscape);
-    assert(!(await text("#position")).includes("EDITMODE"));
     assert.deepEqual(await readFile(macroFixture), macroInput);
+    await runAction("file.reload");
+    await poll("the saved-session reload guard", async () =>
+        (await text("#dialog-title")) === "Pending edits · reload file");
+    await clickFormButton("Discard edits");
+    await poll("the original macro source reload", async () =>
+        !(await text("#position")).includes("*") && (await text("#viewport")).includes("41 42 43 44"));
 
     const annotationInput = Buffer.alloc(70 * 1024, 0x41);
     const annotationFixture = join(directory, "annotations.bin");
@@ -2938,7 +2987,7 @@ try {
             document.activeElement.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true }));
         }
     `);
-    await waitStatus("Download preparation canceled");
+    await waitStatus("Browser-session save canceled");
     assert.equal(await evaluate('document.querySelector("#download").hidden'), true);
     assert((await text("#position")).includes("EDITMODE *"));
     await key("s", true);
@@ -2993,7 +3042,7 @@ try {
             };
         })()
     `);
-    await key("F9");
+    await key("s", true);
     await waitStatus("Patched copy ready");
     const extensionBytes = await evaluate(`extensionDownload.arrayBuffer()
         .then((buffer) => [...new Uint8Array(buffer)])`);
@@ -3539,6 +3588,66 @@ try {
     await waitStatus("Match at 0000000000000054");
     await waitPosition("0000000000000054");
     console.log("PASS: Chromium matched an AVX alias across ignored predicate bits, skipped the signaling form, and kept numeric searches exact.");
+
+    const otherBytes = Buffer.from("AAAABAAACCCAAA");
+    const otherFixture = join(directory, "different-byte.bin");
+    await writeFile(otherFixture, otherBytes);
+    await selectFile("#file", otherFixture);
+    await mode("Hex");
+    await goto("5");
+    await key("*");
+    await goto("7");
+    await key("*");
+    await goto("5");
+    await clickLabel("F7 Search");
+    await evaluate(`[...document.querySelectorAll("#dialog-form label")]
+        .find((label) => label.textContent === "Marked block only").querySelector("input").click()`);
+    await submit("41");
+    await waitStatus("Match at 0000000000000005");
+    await runMenuAction("Navigate", "search.different-byte");
+    await waitStatus("Different byte at 0000000000000008");
+    await waitPosition("0000000000000008");
+    await key("Backspace");
+    await waitPosition("0000000000000005");
+    await key("F7", false, false, true);
+    await waitStatus("Match at 0000000000000006");
+    await key("F7", false, true);
+    await waitStatus("Search direction: Backward");
+    await cdpKey("F7", "F7", 2);
+    await waitStatus("Different byte at 0000000000000004");
+    await goto("0");
+    await runNamed("search.different-byte", "{}");
+    await waitStatus("No different byte found");
+    await waitPosition("0000000000000000");
+    await clickLabel("F3 Edit");
+    await poll("Hex edit before Ctrl+F7", async () => (await text("#position")).includes("EDITMODE"));
+    await cdpKey("F7", "F7", 2);
+    await poll("CrySet retains Ctrl+F7 in edit mode", () => evaluate(
+        'document.querySelector("#dialog-title").textContent === "CrySet"',
+    ));
+    await key("Escape");
+    await poll("closed CrySet", () => evaluate('document.querySelector("#popup").hidden'));
+    await key("Escape");
+    await poll("Hex view after leaving the edit", async () => !(await text("#position")).includes("EDITMODE"));
+    assert.deepEqual(await readFile(otherFixture), otherBytes);
+
+    const otherLarge = join(directory, "different-byte-cancel.bin");
+    await writeFile(otherLarge, Buffer.alloc(0));
+    const otherLargeSize = 32 * 1024 * 1024;
+    await truncate(otherLarge, otherLargeSize);
+    await selectFile("#file", otherLarge);
+    await mode("Hex");
+    await runMenuAction("Navigate", "search.different-byte");
+    await waitStatus("Esc cancels");
+    await key("Escape");
+    await waitStatus("Search canceled");
+    await waitPosition("0000000000000000");
+    await goto((otherLargeSize - 1).toString(16));
+    await runMenuAction("Navigate", "search.different-byte");
+    await waitStatus("No different byte found · EOF 0000000002000000");
+    await waitPosition("0000000001FFFFFF");
+    assert.deepEqual(await readFile(otherLarge), Buffer.alloc(otherLargeSize));
+    console.log("PASS: Chromium found different bytes in both directions, retained the block-scoped query, preserved CrySet, and handled cancellation and EOF.");
 
     const sveFixture = join(directory, "sve-memory.bin");
     const sveBytes = Buffer.from(
@@ -7369,6 +7478,9 @@ try {
     process.stderr.write(stderr);
     throw error;
 } finally {
+    if (browser && browser.exitCode === null && browser.signalCode === null && closeBrowser) {
+        await Promise.race([closeBrowser().catch(() => undefined), delay(1000)]);
+    }
     socket?.close();
     if (browser && browser.exitCode === null && browser.signalCode === null) {
         browser.kill();

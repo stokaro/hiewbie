@@ -96,6 +96,10 @@ function navigateBoundary(end) {
     send("named", { id, arguments: id === "navigate.goto" ? { offset: end ? "0xffffffffffffffff" : "0" } : {} });
 }
 
+function hasSessionChanges(candidate = frame) {
+    return Boolean(candidate?.dirty || candidate?.session_modified);
+}
+
 function updateWorkbench() {
     menuBar?.update();
     workbench?.update({
@@ -104,7 +108,7 @@ function updateWorkbench() {
         error: activeSession?.error,
         sessions: sessions.filter((session) => session.file).map((session) => ({
             id: session.id, name: sessionLabel(session), size: session.file.size,
-            dirty: Boolean(session.frame?.dirty), active: session === activeSession,
+            dirty: hasSessionChanges(session.frame), active: session === activeSession,
         })),
     });
 }
@@ -253,9 +257,9 @@ function openFiles(files, discard = false) {
         updateWorkbench();
         return;
     }
-    if (frame?.dirty && !discard) {
+    if (hasSessionChanges() && !discard) {
         protectDirty("open another file", open, () => {
-            send("discard");
+            resetSessionToOriginal(activeSession);
             open();
         });
     } else open();
@@ -319,12 +323,22 @@ function protectDirty(action, keep, discard, keepLabel = "Keep edits", afterDown
     ]);
 }
 
+function resetSessionToOriginal(session) {
+    if (!session?.file) return;
+    session.frame = null;
+    session.worker.postMessage({ kind: "open", file: session.file, discard: true, viewport: size() });
+    if (session === activeSession) {
+        frame = null;
+        status.textContent = "Reloading the original selected file…";
+    }
+}
+
 function switchSession(target) {
     if (!target || target === activeSession) return;
     const activate = () => activateSession(target);
-    if (frame?.dirty) {
+    if (hasSessionChanges()) {
         protectDirty("switch file", activate, () => {
-            send("discard");
+            resetSessionToOriginal(activeSession);
             activate();
         });
     } else activate();
@@ -344,12 +358,9 @@ function reloadSession() {
     const session = activeSession;
     if (!session?.file || exporting) return;
     const reload = () => {
-        session.frame = null;
-        frame = null;
-        session.worker.postMessage({ kind: "open", file: session.file, discard: true, viewport: size() });
-        status.textContent = "Reloading the selected File object…";
+        resetSessionToOriginal(session);
     };
-    if (frame?.dirty) {
+    if (hasSessionChanges()) {
         protectDirty("reload file", () => {}, reload, "Keep current session", reload);
     } else reload();
 }
@@ -366,7 +377,7 @@ function closeSession() {
             ?? sessions[0] ?? createSession();
         activateSession(next);
     };
-    if (frame?.dirty) {
+    if (hasSessionChanges()) {
         protectDirty("close file", () => {}, close, "Keep current session", close);
     } else close();
 }
@@ -374,7 +385,7 @@ function closeSession() {
 function showFileSessions() {
     if (!ready) return;
     const entries = sessions.filter((session) => session.file).map((session) => {
-        const label = `${session === activeSession ? "▶" : " "} ${sessionLabel(session)}${session.frame?.dirty ? " *" : ""}`;
+        const label = `${session === activeSession ? "▶" : " "} ${sessionLabel(session)}${hasSessionChanges(session.frame) ? " *" : ""}`;
         const entry = button(label, () => {
             closePanel();
             switchSession(session);
@@ -469,9 +480,10 @@ function renderFrame(next, name, id) {
     frameId = id;
     filename.textContent = name;
     const { mode, profile, cursor, editing, dirty, ascii_input: asciiInput } = frame;
+    const changed = hasSessionChanges(frame);
     const access = editing ? "EDITMODE" : "--------";
     const inputMode = editing ? asciiInput && mode === "Hex" ? "ASCII" : frame.insert_mode ? "INS" : "OVR" : "";
-    position.textContent = `↓ ${editing ? "FWO" : "FRO"} ${access} ${dirty ? "*" : " "} ${inputMode} ${mode} ${mode === "Decode" ? profile : ""} ${cursor}│hiewbie`;
+    position.textContent = `↓ ${editing ? "FWO" : "FRO"} ${access} ${changed ? "*" : " "} ${inputMode} ${mode} ${mode === "Decode" ? profile : ""} ${cursor}│hiewbie`;
     renderReferencePanel(frame.reference_page);
     renderAssemblySeed(frame.assembly_seed);
     renderAssemblyReview(frame.assembly_review);
@@ -488,7 +500,9 @@ function renderFrame(next, name, id) {
     if (!exporting && (download.hidden || downloadKind === "screen")) {
         status.textContent = frame.block_fill
             ? "Checking block fill · " + frame.block_fill.checked + " / " + frame.block_fill.total + " bytes · Esc cancels"
-            : frame.status;
+            : frame.status || (frame.session_modified
+                ? "Modified in this browser session; download a copy before closing"
+                : "");
     }
     updateKeys();
 }
@@ -556,6 +570,14 @@ function handleWorkerMessage(session, data) {
             updateKeys();
         }
         break;
+    case "committing":
+        session.exporting = true;
+        if (session === activeSession) {
+            exporting = true;
+            if (!session.exportCanceled) status.textContent = "Saving changes in this browser session · Esc cancels";
+            updateKeys();
+        }
+        break;
     case "patch_exporting":
         session.exporting = true;
         if (session === activeSession) {
@@ -571,6 +593,7 @@ function handleWorkerMessage(session, data) {
         break;
     case "block_import_canceled":
     case "export_canceled":
+    case "commit_canceled":
     case "patch_export_canceled":
         session.exporting = false;
         session.exportCanceled = false;
@@ -578,19 +601,35 @@ function handleWorkerMessage(session, data) {
             exporting = false;
             exportCanceled = false;
             pendingAfterDownload = undefined;
-            status.textContent = data.kind === "block_import_canceled" ? "Block import canceled" : "Download preparation canceled";
+            status.textContent = data.kind === "commit_canceled"
+                ? "Browser-session save canceled"
+                : data.kind === "block_import_canceled"
+                    ? "Block import canceled"
+                    : "Download preparation canceled";
             updateKeys();
         }
         break;
     case "annotations_finished":
     case "block_import_finished":
     case "export_failed":
+    case "commit_failed":
     case "patch_export_failed":
         session.exporting = false;
         if (session === activeSession) {
             exporting = false;
             pendingAfterDownload = undefined;
             updateKeys();
+        }
+        break;
+    case "committed":
+        session.exporting = false;
+        if (session === activeSession) {
+            exporting = false;
+            exportCanceled = false;
+            invalidateDownload();
+            status.textContent = "Modified in this browser session; download a copy before closing";
+            updateKeys();
+            focusEditor();
         }
         break;
     case "download":
@@ -1397,6 +1436,10 @@ function renderIntegerReview(review) {
 
 function reverseSearch() {
     if (frame && !frame.editing && !frame.searching) send("search_reverse");
+}
+
+function findDifferentByte() {
+    if (frame && !frame.editing && !operationBusy()) send("search_different_byte");
 }
 
 function assemble() {
@@ -3138,6 +3181,7 @@ const browserCommandActions = new Map([
     ["search", search],
     ["repeat-search", repeatSearch],
     ["reverse-search", reverseSearch],
+    ["different-byte-search", findDifferentByte],
     ["calculator", showCalculator],
     ["text-options", showTextOptions],
     ["analysis", showAnalysis],
@@ -3174,8 +3218,8 @@ function getBrowserActions() {
             liveSession && !exporting && !frame?.replaying, !liveSession ? waiting : "Finish or cancel the current operation first.",
             "Choose one or more files on this device.", "⌘O / Ctrl+O", ["open", "binary"]),
         action("file.save-copy", "Save a modified copy", "File", startExport,
-            editing && frame.dirty, !editing ? editReason : "Stage a change first.",
-            "Prepare a separate download with your pending changes.", "⌘S / Ctrl+S", ["download", "export"]),
+            available && hasSessionChanges(frame), !available ? waiting : "Stage or save a change first.",
+            "Prepare a separate download with the current browser-session bytes.", "⌘S / Ctrl+S", ["download", "export"]),
         action("file.history", "Switch file", "File", showFileSessions,
             liveSession && !busy, waiting, "Browse the files open in this session."),
         action("file.reload", "Reload current file", "File", reloadSession,
@@ -3246,6 +3290,8 @@ function getBrowserActions() {
             viewing, viewReason, "Continue the previous search."),
         action("search.reverse-direction", "Reverse search direction", "Navigate", reverseSearch,
             viewing, viewReason, "Continue the previous query in the opposite direction."),
+        action("search.different-byte", "Find different byte", "Navigate", findDifferentByte,
+            viewing, viewReason, "Find the next byte that differs from the cursor byte in the current direction.", "Ctrl+F7", ["other"]),
         action("navigate.open-goto", "Go to offset", "Navigate", goto,
             available, waiting, "Enter a file offset, relative offset, or mapped address.", "", ["goto", "jump", "address"]),
         action("navigate.first-byte", "Go to first byte", "Navigate", () => navigateBoundary(false),
@@ -3568,10 +3614,11 @@ function showHelp() {
         "Shift+F6 moves a completed block. Without a block it opens Reference query; Commands offers both actions by name.",
         "F7 Search · Text, hexadecimal bytes, or instructions",
         "Shift+F7 repeats the previous search. The Search dialog also offers Repeat previous search.",
+        "Ctrl+F7 Other in view mode finds a different byte in the current direction. Navigate > Find different byte also opens this action.",
         "Alt+F3 CryBlk previews a marked block. In edit mode, F7 Crypt runs at the cursor and Ctrl+F7 CrySet configures the program.",
         "F11 Hem · Portable extensions. Press * at each block endpoint in Hex or Decode.",
         "F12 Names manages names, comments, color marks and annotation sidecars. Ctrl+F11/F12 switches retained files.",
-        "F3 Edit · F9 prepares a download · Esc discards the edit transaction and leaves edit mode · Edit > Discard changes does the same",
+        "F3 Edit · F9 saves changes in the browser session · Esc discards the edit transaction and leaves edit mode · use Download copy before closing",
         "In Hex edit, Tab switches byte entry columns.",
         "In Text, Ctrl+E begins editing with the selected encoding. Type a character or use Edit > Write character. Insert switches between insertion and overwrite.",
         "In Decode, a branch label follows the target and 0 returns.",
@@ -3637,7 +3684,8 @@ function showHelp() {
 }
 
 function startExport() {
-    if (!activeSession?.ready || activeSession.error || !frame?.editing || frame.replaying || exporting) return;
+    if (!activeSession?.ready || activeSession.error || !frame || !hasSessionChanges(frame)
+        || frame.replaying || exporting) return;
     pendingEditExit = null;
     invalidateDownload(false);
     exporting = true;
@@ -3647,6 +3695,20 @@ function startExport() {
     status.textContent = "Preparing a patched copy · Esc cancels";
     updateKeys();
     worker.postMessage({ kind: "export" });
+}
+
+function saveBrowserSession() {
+    if (!activeSession?.ready || activeSession.error || !frame?.editing || !frame.dirty
+        || frame.replaying || exporting) return;
+    pendingEditExit = null;
+    invalidateDownload(false);
+    exporting = true;
+    exportCanceled = false;
+    activeSession.exporting = true;
+    activeSession.exportCanceled = false;
+    status.textContent = "Saving changes in this browser session · Esc cancels";
+    updateKeys();
+    worker.postMessage({ kind: "commit" });
 }
 
 function cancelOperation() {
@@ -3690,7 +3752,7 @@ function functionSlots(layer = "normal") {
             put(6, "Dword", binary && !code && (() => openInteger("dword-bits")));
             put(7, "Crypt", binary && (() => showCrypt("value")));
             put(8, "Xor", false);
-            put(9, "Update", startExport);
+            put(9, "Update", saveBrowserSession);
             put(10, "Trunc", binary && (() => confirmStructural("Confirm truncate",
                 `Set the document length to cursor ${frame.cursor}?`, "edit.truncate")));
         } else {
@@ -3731,7 +3793,8 @@ function functionSlots(layer = "normal") {
             encoding: frame.text.encoding, line_feed: frame.text.line_feed,
             wrap: frame.text.wrap, tabs: !frame.text.tabs,
         })) : (() => send("named", { id: "analysis.next-reference" }))));
-        put(7, "CrySet", editing && binary && (() => showCrypt("settings")));
+        put(7, editing ? "CrySet" : "Other", editing
+            ? binary && (() => showCrypt("settings")) : viewing && findDifferentByte);
         put(8, "Encode", viewing && text && showTextOptions);
         put(9, "FilArg", ready && showFileSessions);
     } else if (layer === "alt") {
@@ -4284,5 +4347,5 @@ updateKeys();
 terminal.focus();
 
 window.addEventListener("beforeunload", (event) => {
-    if (sessions.some((session) => session.frame?.dirty)) event.preventDefault();
+    if (sessions.some((session) => hasSessionChanges(session.frame))) event.preventDefault();
 });

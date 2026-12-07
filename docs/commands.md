@@ -1294,8 +1294,9 @@ browser delivers the shortcut. Type a character directly or open **Edit →
 Write character** (F2). The dialog accepts one Unicode scalar, including
 characters entered through the system input method. Cancel closes the dialog
 and preserves earlier staged edits. Choose **Edit → Switch to insertion** or
-press Insert to change placement. Use Hex for raw byte entry. **File → Save a
-modified copy** exports the staged bytes to a separate file.
+press Insert to change placement. Use Hex for raw byte entry. F9 saves to the
+browser session. **File → Save a modified copy** exports the current bytes to
+a separate file.
 
 ### Search
 
@@ -1406,6 +1407,11 @@ from a move made by Other. Ctrl+F7 runs Other in view mode. In edit mode it
 belongs to [CrySet](crypt.md). Alt+F3 opens CryBlk in Hex and Code view
 with a completed mark. In edit mode, F7 Crypt previews a transform starting
 at the cursor.
+
+In the browser, **Navigate → Find different byte** and the Commands palette
+provide Other when Ctrl+F7 is reserved. The browser reports the match or miss
+in the status line and includes the logical EOF offset for a zero-byte forward
+miss. Escape cancels the scan. Ctrl+F7 keeps the CrySet binding while editing.
 
 A new query scans from the cursor inclusive. Shift+F7, Ctrl+Enter, and Ctrl+R
 resume after the full match when searching forward in the terminal. Backward

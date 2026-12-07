@@ -605,18 +605,28 @@ Builds operations. The deployment workflow has only these entry points:
 
 | Event | Result |
 | --- | --- |
-| Same-repository PR targeting `main` gains `wasm-deploy` | The trusted base workflow asks Cloudflare to build the exact PR branch and commit with the Preview trigger. |
-| A labeled PR is synchronized or reopened | Trigger a new Preview build for that exact branch and commit while the label remains. |
+| Same-repository PR targeting `main` gains `wasm-deploy` | Run the ordinary unprivileged browser gate again; after it succeeds, the trusted default-branch workflow asks Cloudflare to build the exact tested PR branch and commit with the Preview trigger. |
+| A labeled PR is synchronized or reopened | Run the browser gate and, after success, trigger a new Preview build for that exact branch and commit while the label remains. |
 | `workflow_dispatch` selected on `main` | Build and test the exact `main` checkout in GitHub, then ask Cloudflare to build and deploy that exact commit with the production trigger. |
 | Push or merge to `main`, unlabeled PR, fork PR, or manual dispatch from another ref | No deployment. |
 
-The privileged Preview job checks out only the trusted base commit. It never
-checks out, executes, caches, uploads, downloads, or otherwise transfers PR
-content; Cloudflare fetches the named commit through its repository connection.
-The `wasm-deploy` label therefore controls Preview cost without granting PR code
-access to credentials or crossing an artifact trust boundary. Production
-remains an explicit operator action. GitHub's ordinary browser CI remains
-independent and continues to test every PR and `main` push.
+GitHub's public-repository policy blocks `pull_request_target` by default. The
+Preview path therefore uses privilege separation: a `pull_request` run performs
+the browser build and Chromium smoke test without deployment credentials, then
+a `workflow_run` job loaded from the default branch performs the narrow
+credentialed action. Adding `wasm-deploy` requests a fresh unprivileged browser
+run, so applying the label after an earlier run has finished still produces an
+eligible completion event.
+
+The privileged Preview job checks out only the trusted default branch and uses
+the GitHub API to require an open same-repository PR targeting `main`, the
+`wasm-deploy` label, and an exact match between the current PR head and the SHA
+tested by the completed browser run. It never checks out, executes, caches,
+uploads, downloads, or otherwise transfers PR content; Cloudflare fetches the
+named commit through its repository connection. The `wasm-deploy` label
+therefore controls Preview cost without granting PR code access to credentials
+or crossing an artifact trust boundary. Production remains an explicit operator
+action. GitHub's ordinary browser CI continues to test every PR and `main` push.
 
 Wrangler is pinned in `package.json` and `package-lock.json`; `wrangler.jsonc`
 owns the Worker name, assets binding, Preview configuration, and custom domain.

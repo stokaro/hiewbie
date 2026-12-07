@@ -48,6 +48,7 @@ WIDTH = 80
 HEIGHT = 25
 SESSION_SECONDS = 20.0
 ACTION_SECONDS = 2.0
+STARTUP_ANALYSIS_SECONDS = 10.0
 NATIVE_CANCEL_SECONDS = 1.0
 MAX_OUTPUT_BYTES = 512 * 1024
 FAILURE_TAIL_BYTES = 4096
@@ -948,6 +949,16 @@ def settings_profiles(binary: Path, directory: Path) -> None:
         expected = b"a64" if name.endswith(".exe") else b"a16"
         with PtySession(binary, fixture, "decoder profile keeps detected architecture",
                         editor_options=(config_option, "--mode=code", "--kbd-flush=off")) as session:
+            if expected not in session.output:
+                # Cooperative startup analysis may still own the viewport after
+                # terminal initialization, especially on the Intel macOS runner.
+                # Wait for the inferred profile itself instead of relying on the
+                # first quiet output window to mean that analysis has finished.
+                session.settle(
+                    require_output=False,
+                    output_marker=(0, expected),
+                    action_seconds=STARTUP_ANALYSIS_SECONDS,
+                )
             if expected not in session.output:
                 session.fail(f"expected decoder {expected!r} in the startup title")
             session.send(F10, "Exit the Decode view", expect_exit=True)

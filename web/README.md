@@ -128,7 +128,7 @@ The editor also supports these explicit Command aliases:
 | Ctrl+K | Open the calculator | Tools → Calculator |
 | Cmd+O | Open a local file | Open local file |
 | Cmd+F | Search the current file | Search |
-| Cmd+S | Prepare a separate patched copy while editing | Download copy |
+| Cmd+S | Download the current modified browser-session bytes | Download copy |
 | Cmd+Z | Undo a file edit | Commands → Undo |
 | Cmd+Shift+Z | Redo a file edit | Commands → Redo |
 | Cmd+Up / Cmd+Down | Go to the first / last byte | Go to |
@@ -191,8 +191,9 @@ encoding for the whole transaction. Overwrite replaces one complete character.
 Insert switches to insertion, including at the end of the file. The editor
 reports an invalid boundary or unrepresentable character before staging the
 edit. Switch to Hex for raw bytes. Undo and redo operate on one character edit
-at a time. **File → Save a modified copy** downloads the pending bytes, and
-Esc discards the transaction after any open dialog has closed.
+at a time. F9 saves to the browser session. **File → Save a modified copy**
+downloads the current bytes. Esc discards a pending transaction after any
+open dialog has closed.
 
 F5 jumps to a file offset or an address supported by the portable core. F7
 starts a text, hex, or slash-separated instruction search. Instruction search
@@ -203,6 +204,11 @@ preserves the previous query and position. Text queries use the selected Text
 encoding; Hex queries accept spaced bytes and nibble wildcards. File and marked
 block scopes, forward/backward direction, exact hit highlighting, and searches
 that cross worker pages use the same core matcher.
+
+**Navigate → Find different byte**, or Ctrl+F7 in view mode, scans the file
+in the current search direction for a byte that differs from the cursor byte.
+Use Backspace to return after a match. The previous pattern and its repeat
+position remain available. Ctrl+F7 opens Crypt settings in edit mode.
 
 **Analyze → Find strings**, or Alt+F6, opens bounded Strings collection without copying the complete file into
 WebAssembly memory. Choose the inherited native Text profile or another
@@ -231,13 +237,19 @@ a completed block with explicit Insert or Overwrite placement. Validation runs
 in bounded worker steps; Apply publishes one undoable edit, and Esc cancels
 without changing bytes or history.
 
-F9 prepares a patched download. Unchanged ranges remain slices of the selected
-`File`; the worker streams only current replacement bytes, so insertion,
-deletion, truncation, and block transfers can change the output length without
-copying the complete source through WebAssembly. The selected input and edit
-transaction stay available. **Edit → Discard changes** explicitly discards the edit;
-Escape performs the same immediate discard-and-leave action as the native editor. A download remains owned
-by its file session if the user switches sessions while preparation is pending.
+F9 saves the exact logical bytes into the current in-memory browser session and
+returns to view without starting a download. The selected input `File` remains
+unchanged, so the shell keeps a visible **Modified · download before closing**
+reminder until the original is reloaded or the session is closed. **Download
+copy** or Cmd/Ctrl+S prepares the current browser-session bytes as a separate
+file. Unchanged ranges remain Blob slices; the worker streams only current
+replacement bytes through WebAssembly, so insertion, deletion, truncation, and
+block transfers can change the output length without copying the complete
+source through WebAssembly. Later edits build on the saved in-memory bytes.
+**Edit → Discard changes** discards only the open edit transaction; Escape
+performs the same immediate discard-and-leave action as the native editor. A
+download remains owned by its file session if the user switches sessions while
+preparation is pending.
 
 **Edit → Review pending changes**, or Alt+J, opens **Pending patches**. It lists exact original and current
 ranges, lengths, previews, and recognized signature impact. **Go to range**
@@ -372,14 +384,16 @@ separate patched copy after a successful import or fill.
 The public development editor is not deployed by a merge. Run the **WASM
 deployment** workflow manually from `main` after the browser gates pass. A
 same-repository pull request receives a Cloudflare Preview only after a
-maintainer adds `wasm-deploy`; later pushes update it while the label remains.
+maintainer adds `wasm-deploy` and the resulting unprivileged browser gate passes;
+later pushes repeat that gate and update the Preview while the label remains.
 Forks and unlabeled pull requests never receive deployment credentials.
 
 The Cloudflare Git connection remains the source provider, while its automatic
 branch triggers stay disabled. GitHub stores the account-scoped
 `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`, and the separate Preview and
-production trigger IDs. A trusted workflow calls the Workers Builds API with an
-exact branch and commit; it never executes or transfers pull-request content in
+production trigger IDs. A trusted default-branch `workflow_run` validates the
+label and exact browser-tested PR head, then calls the Workers Builds API with
+that branch and commit; it never executes or transfers pull-request content in
 the credentialed job. See the [build and deployment
 contract](../docs/build-and-release.md#hosted-development-editor).
 
@@ -393,5 +407,5 @@ transformation shares the worker's edit transaction and patched-copy export.
 To replay a portable hiewbie macro, open the local target and choose **F1 →
 Play macro**. The worker reads the JSON file locally and validates each step
 against the shared schema and the browser's supported commands. Use Esc to
-stop playback. Completed edits stay pending until you discard them or prepare
-a separate patched download with F9.
+stop playback. Completed edits stay pending until you discard them or save them
+into the browser session with F9. Use **Download copy** before closing the page.

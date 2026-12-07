@@ -269,6 +269,7 @@ pub(crate) enum Request {
     },
     SearchRepeat,
     SearchReverse,
+    SearchDifferentByte,
     SearchStep,
     ReferenceOpen {
         scope: String,
@@ -1140,6 +1141,20 @@ impl<S: ByteSource> Session<S> {
 
     pub(crate) fn dirty(&self) -> bool {
         self.editor.document().is_dirty()
+    }
+
+    /// Finish the current edit transaction after the browser has materialized
+    /// the exact logical bytes into its new in-memory source.
+    pub(crate) fn complete_save(&mut self, source: S) {
+        self.editor.complete_save(source);
+        self.text_edit_encoding = None;
+        self.text_character_target = None;
+        self.low_nibble = false;
+        self.ascii_input = false;
+        self.copy_export = None;
+        self.patch_review = None;
+        self.status =
+            "Changes saved in this browser session; download a copy before closing".into();
     }
 
     /// Legacy fixed-length overwrite snapshot retained for focused tests.
@@ -2157,7 +2172,7 @@ impl<S: ByteSource> Session<S> {
                         review.view.applied = true;
                         review.view.error = None;
                         self.status = if applied {
-                            "PE checksum staged · F9 prepares a download"
+                            "PE checksum staged · F9 saves the browser session"
                         } else {
                             "PE checksum is already current"
                         }
@@ -2652,8 +2667,24 @@ impl<S: ByteSource> Session<S> {
                 );
                 return Ok(());
             }
+            Request::SearchDifferentByte => {
+                if self.editor.is_searching() {
+                    return Err(hiewbie_core::Error::Unavailable(
+                        "Finish the current search first",
+                    ));
+                }
+                self.capture_viewport();
+                self.status = if self.editor.start_different_byte_search()? {
+                    "Searching for a different byte · Esc cancels"
+                } else {
+                    "No different byte found"
+                }
+                .into();
+                return Ok(());
+            }
             Request::SearchStep => {
                 let references = self.editor.is_searching_references();
+                let different_byte = self.editor.is_searching_different_byte();
                 self.status = match self.editor.step_search(MAX_READ_BYTES)? {
                     Some(SearchProgress::Pending { next }) => {
                         if let Some(bytes) = self.editor.instruction_search_preparation_bytes_read()
@@ -2678,7 +2709,9 @@ impl<S: ByteSource> Session<S> {
                         if references && let Some(origin) = &mut self.strings_return {
                             origin.reference_order = self.editor.navigation_order();
                         }
-                        if references
+                        if different_byte {
+                            format!("Different byte at {:016X}", hit.get())
+                        } else if references
                             && let Some(reference) = self.editor.reference_hit()
                             && let Some(record) = reference.kind.relocation_record()
                         {
@@ -2692,8 +2725,15 @@ impl<S: ByteSource> Session<S> {
                             format!("Match at {:016X}", hit.get())
                         }
                     }
+                    Some(SearchProgress::NotFound) if different_byte => {
+                        self.position_search_hit(self.editor.cursor())?;
+                        "No different byte found".into()
+                    }
                     Some(SearchProgress::NotFound) => "Target not found".into(),
-                    Some(SearchProgress::DifferentByteMiss { .. }) => {
+                    Some(SearchProgress::DifferentByteMiss {
+                        boundary: Some(boundary),
+                    }) => format!("No different byte found · EOF {:016X}", boundary.get()),
+                    Some(SearchProgress::DifferentByteMiss { boundary: None }) => {
                         "No different byte found".into()
                     }
                     None => return Ok(()),
@@ -4001,7 +4041,8 @@ impl<S: ByteSource> Session<S> {
         } else if matches!(command, Command::RunExtension(_)) && self.editor.is_editing() {
             self.ascii_input = false;
             self.status =
-                "Block staged · F9 prepares a download · Edit > Discard changes discards".into();
+                "Block staged · F9 saves the browser session · Edit > Discard changes discards"
+                    .into();
         } else if self.editor.is_searching() {
             self.status = "Searching · Esc cancels".into();
         }
@@ -6139,6 +6180,83 @@ mod tests {
     }
 
     #[test]
+    fn browser_other_keeps_scoped_repeat_and_cancel_preserves_search_state() {
+        let bytes = b"AAAABAAACCCAAA";
+        let mut session = Session::new(MemorySource::new(bytes.to_vec()));
+        request(&mut session, r#"{"action":"mode","mode":"hex"}"#);
+        session.dispatch(Command::Goto(FileOffset::new(5))).unwrap();
+        session.dispatch(Command::ToggleBlock).unwrap();
+        session.dispatch(Command::Goto(FileOffset::new(7))).unwrap();
+        session.dispatch(Command::ToggleBlock).unwrap();
+        session.dispatch(Command::Goto(FileOffset::new(5))).unwrap();
+        request(
+            &mut session,
+            r#"{"action":"search","input":"41","hex":true,"backward":false,"block":true}"#,
+        );
+        request(&mut session, r#"{"action":"search_step"}"#);
+        let pattern = session.editor.highlighted_search_match();
+        let origin = session.frame().cursor;
+        request(&mut session, r#"{"action":"search_different_byte"}"#);
+        assert!(session.frame().searching);
+        request(&mut session, r#"{"action":"search_cancel"}"#);
+        assert_eq!(session.frame().cursor, origin);
+        assert_eq!(session.editor.highlighted_search_match(), pattern);
+
+        assert!(pattern.is_some());
+        request(&mut session, r#"{"action":"search_different_byte"}"#);
+        request(&mut session, r#"{"action":"search_step"}"#);
+        assert_eq!(session.frame().status, "Different byte at 0000000000000008");
+        assert!(session.editor.search_uses_block());
+        assert!(session.editor.highlighted_search_match().is_none());
+        request(&mut session, r#"{"action":"named","id":"navigate.return"}"#);
+        assert_eq!(session.frame().cursor, origin);
+        request(&mut session, r#"{"action":"search_repeat"}"#);
+        request(&mut session, r#"{"action":"search_step"}"#);
+        assert_eq!(session.frame().status, "Match at 0000000000000006");
+        request(&mut session, r#"{"action":"search_reverse"}"#);
+        request(&mut session, r#"{"action":"search_different_byte"}"#);
+        request(&mut session, r#"{"action":"search_step"}"#);
+        assert_eq!(session.frame().status, "Different byte at 0000000000000004");
+        assert!(!session.frame().dirty);
+    }
+
+    #[test]
+    fn browser_other_reports_boundaries_without_moving_from_a_zero_miss() {
+        let mut session = Session::new(MemorySource::new(b"A\0\0\0".to_vec()));
+        request(&mut session, r#"{"action":"mode","mode":"hex"}"#);
+        session.dispatch(Command::Goto(FileOffset::new(2))).unwrap();
+        let origin = session.frame().cursor;
+        request(&mut session, r#"{"action":"search_different_byte"}"#);
+        request(&mut session, r#"{"action":"search_step"}"#);
+        assert_eq!(
+            session.frame().status,
+            "No different byte found · EOF 0000000000000004"
+        );
+        assert_eq!(session.frame().cursor, origin);
+
+        request(&mut session, r#"{"action":"search_reverse"}"#);
+        session.dispatch(Command::Goto(FileOffset::new(0))).unwrap();
+        request(&mut session, r#"{"action":"search_different_byte"}"#);
+        request(&mut session, r#"{"action":"search_step"}"#);
+        assert_eq!(session.frame().status, "No different byte found");
+        assert_eq!(session.frame().cursor, "0000000000000000");
+        request(&mut session, r#"{"action":"begin"}"#);
+        request(&mut session, r#"{"action":"search_different_byte"}"#);
+        assert!(session.frame().request_failed);
+        assert!(session.frame().editing);
+        assert!(!session.frame().dirty);
+        assert!(!session.frame().searching);
+
+        let mut text = Session::new(MemorySource::new(b"AAAA".to_vec()));
+        request(&mut text, r#"{"action":"mode","mode":"text"}"#);
+        text.dispatch(Command::Goto(FileOffset::new(1))).unwrap();
+        request(&mut text, r#"{"action":"search_different_byte"}"#);
+        request(&mut text, r#"{"action":"search_step"}"#);
+        assert_eq!(text.frame().status, "No different byte found");
+        assert_eq!(text.frame().cursor, "0000000000000004");
+    }
+
+    #[test]
     fn hex_digits_commit_either_nibble_without_waiting_for_a_pair() {
         let mut session = Session::new(MemorySource::new(vec![0x91, 0x91]));
         request(&mut session, r#"{"action":"begin"}"#);
@@ -7237,6 +7355,32 @@ mod tests {
         assert_eq!(session.start_copy_export().unwrap(), expected.len() as u64);
         session.cancel_copy_export();
         assert!(session.step_copy_export().is_err());
+    }
+
+    #[test]
+    fn browser_save_rebases_later_edits_on_materialized_session_bytes() {
+        let mut session = Session::new(MemorySource::new(b"ABCD".to_vec()));
+        request(&mut session, r#"{"action":"begin"}"#);
+        request(
+            &mut session,
+            r#"{"action":"named","id":"edit.write-byte","arguments":{"byte":88}}"#,
+        );
+        let saved = current_bytes(&mut session);
+        assert_eq!(saved, b"XBCD");
+
+        session.complete_save(MemorySource::new(saved));
+        let frame = session.frame();
+        assert!(!frame.editing);
+        assert!(!frame.dirty);
+        assert!(frame.status.contains("download a copy before closing"));
+
+        request(&mut session, r#"{"action":"begin"}"#);
+        request(&mut session, r#"{"action":"goto","input":"1"}"#);
+        request(
+            &mut session,
+            r#"{"action":"named","id":"edit.write-byte","arguments":{"byte":89}}"#,
+        );
+        assert_eq!(current_bytes(&mut session), b"XYCD");
     }
 
     #[test]

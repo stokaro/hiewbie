@@ -191,4 +191,13 @@ fn windows_editor_restores_console_after_frame_input_and_replacement_failures() 
     for scenario in [Scenario::Frame, Scenario::Input, Scenario::Replacement] {
         exercise(scenario);
     }
+    if let Some(path) = std::env::var_os("HIEWBIE_TEST_LIFECYCLE_REPORT") {
+        fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(path)
+            .unwrap()
+            .write_all(b"passed\n")
+            .unwrap();
+    }
 }

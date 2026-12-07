@@ -228,13 +228,13 @@ export function createWorkbench(api) {
             control.type = "button";
             control.className = "session-entry";
             control.setAttribute("aria-current", String(session.active));
-            control.title = `${session.name} · ${session.size.toLocaleString("en-US")} bytes${session.dirty ? " · pending edits" : ""}`;
+            control.title = `${session.name} · ${session.size.toLocaleString("en-US")} bytes${session.dirty ? " · modified in this browser session" : ""}`;
             const text = document.createElement("span");
             text.className = "session-name";
             text.textContent = session.name;
             const detail = document.createElement("span");
             detail.className = "session-size";
-            detail.textContent = session.dirty ? "Pending edits" : formatSize(session.size);
+            detail.textContent = session.dirty ? "Modified session" : formatSize(session.size);
             const content = document.createElement("span");
             content.className = "session-description";
             content.append(text, detail);
@@ -242,7 +242,7 @@ export function createWorkbench(api) {
             if (session.dirty) {
                 const marker = document.createElement("span");
                 marker.className = "dirty-dot";
-                marker.setAttribute("aria-label", "Pending edits");
+                marker.setAttribute("aria-label", "Modified browser session");
                 control.append(marker);
             }
             control.addEventListener("click", () => { if (!current?.modal) api.session(session.id); });
@@ -259,7 +259,8 @@ export function createWorkbench(api) {
         const busy = !ready || Boolean(error) || operationActive;
         workspaceModeButton.disabled = Boolean(busy || modal);
         document.body.classList.toggle("has-document", Boolean(frame));
-        document.body.classList.toggle("has-pending-edits", Boolean(frame?.dirty));
+        const changed = Boolean(frame?.dirty || frame?.session_modified);
+        document.body.classList.toggle("has-pending-edits", changed);
         document.body.classList.toggle("editor-busy", Boolean(busy));
         byId("welcome").hidden = Boolean(frame);
         byId("welcome-loading").hidden = Boolean(error || (ready && !file));
@@ -268,16 +269,17 @@ export function createWorkbench(api) {
         byId("welcome-error-text").textContent = error || "";
         byId("engine-light").className = `engine-light${error ? " failed" : !ready ? " loading" : ""}`;
         byId("engine-status").textContent = error ? "Editor needs attention" : !ready ? "Starting WebAssembly" : busy ? "Working locally" : "WebAssembly ready";
-        byId("edit-state").textContent = !frame ? "NO FILE OPEN" : frame.dirty ? "PENDING EDITS" : frame.editing ? "EDITING" : "VIEWING";
-        byId("edit-state").classList.toggle("dirty", Boolean(frame?.dirty));
+        byId("edit-state").textContent = !frame ? "NO FILE OPEN" : frame.dirty ? "PENDING EDITS"
+            : frame.session_modified ? "MODIFIED" : frame.editing ? "EDITING" : "VIEWING";
+        byId("edit-state").classList.toggle("dirty", changed);
         byId("edit-label").textContent = frame?.editing ? "Editing" : "Edit";
         byId("shell-edit").hidden = Boolean(frame?.editing || operationActive);
         byId("shell-edit-actions").hidden = !frame?.editing || operationActive;
         byId("shell-cancel-operation").hidden = !operationActive || modal;
         byId("shell-download").querySelector("span").textContent = exporting ? "Preparing…" : "Download copy";
-        byId("shell-download").title = frame?.dirty
-            ? "Prepare a separate edited copy (F9 or Ctrl+S)"
-            : "Stage an edit before preparing a separate copy";
+        byId("shell-download").title = changed
+            ? "Download the current browser-session bytes (Ctrl+S)"
+            : "Stage or save an edit before preparing a separate copy";
         byId("shell-shortcuts").title = "Keyboard shortcuts and commands (F1)";
         byId("shell-search").title = "Search bytes, text, or instructions (F7)";
         byId("shell-goto").title = "Go to a file offset or address (F5)";
@@ -292,8 +294,10 @@ export function createWorkbench(api) {
         byId("detail-mode").textContent = frame?.mode === "Decode" ? "Code" : frame?.mode || "—";
         byId("detail-profile").textContent = frame?.profile || "—";
         byId("detail-offset").textContent = frame ? `0x${frame.cursor}` : "—";
-        byId("detail-changes").textContent = !frame ? "No file open" : frame.dirty ? "Unsaved changes" : frame.editing ? "Edit transaction open" : "Original unchanged";
-        byId("detail-changes").classList.toggle("pending", Boolean(frame?.dirty));
+        byId("detail-changes").textContent = !frame ? "No file open" : frame.dirty ? "Pending edit transaction"
+            : frame.session_modified ? "Modified · download before closing"
+                : frame.editing ? "Edit transaction open" : "Original unchanged";
+        byId("detail-changes").classList.toggle("pending", changed);
         byId("workspace-hint").textContent = frame?.editing
             ? "Edit menu for Undo, Redo & Discard · Original unchanged"
             : "Right-click for actions · Files stay on this device";
@@ -307,7 +311,7 @@ export function createWorkbench(api) {
         disable("cancel", !ready || !operationActive || modal);
         disable("edit", !frame || (frame.mode === "Text" && !frame.text.can_edit)
             || frame.editing || busy || modal);
-        disable("download", !frame?.editing || !frame.dirty || busy || modal);
+        disable("download", !changed || busy || modal);
         disable("patches", !frame?.editing || !frame.dirty || busy || modal);
         disable("retry", !error || Boolean(frame));
         for (const control of modeButtons) {
