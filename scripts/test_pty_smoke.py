@@ -12,7 +12,6 @@ import sys
 import tempfile
 import time
 import unittest
-from unittest import mock
 
 if os.name == "posix":
     import pty
@@ -264,11 +263,11 @@ class PtyLifecycleTests(unittest.TestCase):
         destination = self.directory / "extract.bin"
         destination.write_bytes(b"ABCD")
         with self.session() as session:
-            with mock.patch.object(pty_smoke, "ACTION_SECONDS", 0.35):
-                with self.assertRaisesRegex(
-                    pty_smoke.SmokeFailure, "waiting for the committed file"
-                ):
-                    session.send(b"w", "stage without committing", commit_path=destination)
+            with self.assertRaisesRegex(
+                pty_smoke.SmokeFailure, "waiting for the committed file"
+            ):
+                session.send(b"w", "stage without committing",
+                             commit_path=destination, action_seconds=0.35)
             self.assertEqual(destination.read_bytes(), b"ABCD")
             session.send(b"q", "exit after failed commit wait", expect_exit=True)
             session.finish()
@@ -303,8 +302,7 @@ class PtyLifecycleTests(unittest.TestCase):
         with self.assertRaisesRegex(pty_smoke.SmokeFailure, "action deadline expired"):
             with session:
                 child = self.process_info()
-                with mock.patch.object(pty_smoke, "ACTION_SECONDS", 0.25):
-                    session.send(b"s", "stall while ignoring SIGTERM")
+                session.send(b"s", "stall while ignoring SIGTERM", action_seconds=0.25)
         self.assertLess(time.monotonic() - started, 5.0)
         self.assertIsNotNone(session.process.poll())
         with self.assertRaises(ProcessLookupError):
