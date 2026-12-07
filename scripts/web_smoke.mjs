@@ -522,7 +522,7 @@ try {
                 : /^F(?:[1-9]|1[0-2])$/.test(code) ? 111 + Number(code.slice(1))
                     : ({ Backspace: 8, Tab: 9, Enter: 13, Space: 32, Escape: 27, Equal: 187,
                         PageUp: 33, PageDown: 34, Home: 36, End: 35, ContextMenu: 93,
-                        ArrowUp: 38, ArrowDown: 40, ArrowRight: 39 })[code];
+                        ArrowUp: 38, ArrowDown: 40, ArrowLeft: 37, ArrowRight: 39 })[code];
         assert(windowsVirtualKeyCode, `Known virtual key for ${code}`);
         await evaluate("globalThis.keyboardEventsForTest = []");
         try {
@@ -769,9 +769,9 @@ try {
         await click(menuAction(id));
     };
     const discardEdits = () => runMenuAction("Edit", "edit.discard");
-    const waitEditExitPrompt = () => poll("the guarded edit-exit dialog", () => evaluate(`
-        !document.querySelector("#popup").hidden &&
-        document.querySelector("#dialog-title").textContent === "Leave edit mode?"
+    const waitEditExit = () => poll("the closed edit transaction", () => evaluate(`
+        !keyboardFrameForTest.frame.editing && !keyboardFrameForTest.frame.dirty &&
+        document.querySelector("#popup").hidden
     `));
     const assertInactiveSearch = async (query, id, enabled, group = "All") => {
         const before = [await text("#position"), await text("#viewport .row")];
@@ -949,11 +949,14 @@ try {
     await assertInactiveSearch("return", "navigate.return", false);
     await assertInactiveSearch("return", "edit.discard", true, "Edit");
     assert.equal((await cdpKey("Escape", "Escape")).defaultPrevented, true);
-    await waitEditExitPrompt();
-    assert.match(await text("#position"), /EDITMODE \*/);
-    assert.equal(await text("#viewport .row"), keyboardEditedRow);
-    await cdpKey("Escape", "Escape");
-    await poll("Escape keeps the browser edit transaction", () => evaluate('document.querySelector("#popup").hidden'));
+    await waitEditExit();
+    assert.equal(await text("#viewport .row"), keyboardOriginalRow);
+    await goto("0");
+    await cdpKey("F3", "F3");
+    await poll("the edit transaction for interface preferences", () => evaluate('keyboardFrameForTest.frame.editing'));
+    await cdpKey("5", "Digit5", 0, "5");
+    await cdpKey("a", "KeyA", 0, "a");
+    await waitPosition("0000000000000001");
     const beforeInterfaceSwitch = await evaluate(`({
         position: document.querySelector("#position").textContent,
         row: document.querySelector("#viewport .row").textContent,
@@ -985,6 +988,14 @@ try {
         await poll("native action-button activation opens Goto", async () => (await text("#dialog-title")) === "Goto");
         assert.equal(await text("#position"), beforeInterfaceSwitch.position);
         assert.equal(await text("#viewport .row"), keyboardEditedRow);
+        await evaluate('document.querySelector("#dialog-form [type=submit]").focus()');
+        for (const [arrow, label] of [
+            ["ArrowRight", "Esc"], ["ArrowDown", "Enter"],
+            ["ArrowLeft", "Esc"], ["ArrowUp", "Enter"],
+        ]) {
+            assert.equal((await cdpKey(arrow, arrow)).defaultPrevented, true);
+            assert.equal(await evaluate('document.activeElement.textContent'), label);
+        }
         if (activation === "Enter") {
             await evaluate(`(() => {
                 const field = document.querySelector('#dialog-form input[type="text"]');
@@ -1024,10 +1035,6 @@ try {
             position: document.querySelector("#position").textContent,
             rows: [...document.querySelectorAll("#viewport .row")].map((row) => row.textContent) };
     })()`);
-    const waitEditExit = () => poll("the closed edit transaction", () => evaluate(`
-        !keyboardFrameForTest.frame.editing && !keyboardFrameForTest.frame.dirty &&
-        document.querySelector("#popup").hidden
-    `));
     const setExitFunctionBar = async (visible) => {
         if (await evaluate('(getComputedStyle(document.querySelector("#keys")).display !== "none")') === visible) return;
         const previous = await renderedViewport("keyboardFrameForTest");
@@ -1062,29 +1069,12 @@ try {
         assert.equal(await evaluate('document.querySelector("#popup").hidden'), true);
         assert.deepEqual(await editExitSnapshot(), changed);
         await cdpKey("F1", "F1");
-        await poll("Help before guarded edit exit", async () => (await text("#dialog-title")) === "Help");
+        await poll("Help before edit exit", async () => (await text("#dialog-title")) === "Help");
         await cdpKey("Escape", "Escape");
         assert.equal(await evaluate('document.querySelector("#popup").hidden'), true);
         assert.deepEqual(await editExitSnapshot(), changed);
 
-        for (const keep of ["Keep editing", "Escape", "backdrop"]) {
-            assert.equal((await cdpKey("Escape", "Escape")).defaultPrevented, true);
-            await waitEditExitPrompt();
-            assert.equal(await evaluate('document.activeElement.textContent'), "Keep editing");
-            assert.deepEqual(await editExitSnapshot(), changed);
-            if (keep === "Keep editing") await clickFormButton("Keep editing");
-            else if (keep === "Escape") await cdpKey("Escape", "Escape");
-            else {
-                assert.equal(await evaluate('document.elementFromPoint(4, 4)?.id'), "dialog-backdrop");
-                await cdp("Input.dispatchMouseEvent", { type: "mousePressed", x: 4, y: 4, button: "left", buttons: 1, clickCount: 1 });
-                await cdp("Input.dispatchMouseEvent", { type: "mouseReleased", x: 4, y: 4, button: "left", buttons: 0, clickCount: 1 });
-            }
-            await poll(`${keep} preserves the pending edit`, () => evaluate('document.querySelector("#popup").hidden'));
-            assert.deepEqual(await editExitSnapshot(), changed);
-        }
-        await cdpKey("Escape", "Escape");
-        await waitEditExitPrompt();
-        await clickFormButton("Discard changes and exit");
+        assert.equal((await cdpKey("Escape", "Escape")).defaultPrevented, true);
         await waitEditExit();
         assert.equal(await text("#viewport .row"), keyboardOriginalRow);
         assert.deepEqual(await readFile(keyboardFixture), keyboardOriginal);
@@ -1153,21 +1143,11 @@ try {
     assert.equal(digitEscapeRace.before, false);
     assert.equal(digitEscapeRace.during, false);
     assert.deepEqual(digitEscapeRace.prevented, [true, true]);
-    await waitEditExitPrompt();
-    const queuedDigit = await editExitSnapshot();
-    assert(queuedDigit.editing && queuedDigit.dirty);
-    assert.match(queuedDigit.rows[0], /51[ -]42[ -]43[ -]44[ -]45[ -]46/);
-    await clickFormButton("Keep editing");
-    await poll("the retained queued digit", () => evaluate('document.querySelector("#popup").hidden'));
-    assert.deepEqual(await editExitSnapshot(), queuedDigit);
-    await cdpKey("Escape", "Escape");
-    await waitEditExitPrompt();
-    await clickFormButton("Discard changes and exit");
     await waitEditExit();
     assert.equal(await text("#viewport .row"), keyboardOriginalRow);
     assert.deepEqual(await readFile(keyboardFixture), keyboardOriginal);
     await setExitFunctionBar(editExitBarVisible);
-    console.log("PASS: Chromium exited clean Hex edits with Escape, guarded pending bytes through Keep/Escape/backdrop and nested menus/Help, cleared closed-transaction redo, and ordered fast begin/digit-to-Escape transitions without silent discard with either function-bar setting.");
+    console.log("PASS: Chromium matched native one-key Escape discard for clean and dirty Hex edits, preserved pending bytes while nested menus/Help were open, cleared closed-transaction redo, and ordered fast begin/digit-to-Escape transitions with either function-bar setting.");
 
     // The existing scenarios use the visible function bar; its preference
     // changes only visibility, never bindings or the transaction's semantics.
@@ -1376,6 +1356,14 @@ try {
         await modalBackdropClick();
         await poll("confirmation before discarding a changed dialog draft", confirmationVisible);
         assert.match(await text(".dialog-dismiss-confirmation"), /Discard dialog changes\?/);
+        assert.equal(await evaluate('document.activeElement.textContent'), "Keep editing");
+        for (const [arrow, label] of [
+            ["ArrowRight", "Discard draft"], ["ArrowDown", "Keep editing"],
+            ["ArrowLeft", "Discard draft"], ["ArrowUp", "Keep editing"],
+        ]) {
+            assert.equal((await cdpKey(arrow, arrow)).defaultPrevented, true);
+            assert.equal(await evaluate('document.activeElement.textContent'), label);
+        }
         if (choice === "Escape") await cdpKey("Escape", "Escape");
         else await evaluate('[...document.querySelectorAll(".dialog-dismiss-confirmation button")].find((button) => button.textContent === "Keep editing").click()');
         await poll("the retained dialog draft", async () => !(await confirmationVisible()));
@@ -2436,13 +2424,10 @@ try {
     assert.deepEqual(macroOutput, Buffer.from([0x41, 0xfe, 0x43, 0x44]));
     const macroBeforeEscape = [await text("#position"), await text("#viewport .row")];
     await key("Escape");
-    await waitEditExitPrompt();
-    assert.deepEqual([await text("#position"), await text("#viewport .row")], macroBeforeEscape);
-    assert.match(await text("#position"), /EDITMODE \*/);
-    await key("Escape");
-    await poll("the downloaded macro edit remains open", () => evaluate('document.querySelector("#popup").hidden'));
-    await discardEdits();
-    await poll("the macro transaction was explicitly discarded", async () => !(await text("#position")).includes("EDITMODE"));
+    await waitEditExit();
+    assert.notDeepEqual([await text("#position"), await text("#viewport .row")], macroBeforeEscape);
+    assert(!(await text("#position")).includes("EDITMODE"));
+    assert.deepEqual(await readFile(macroFixture), macroInput);
 
     const original = Buffer.from([0xeb, 0x03, 0x90, 0x90, 0x90, 0xc3, 0x41, 0x42, 0, 0x80]);
     const fixture = join(directory, "tiny.bin");

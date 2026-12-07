@@ -1,0 +1,83 @@
+name: WASM deployment
+
+on:
+  pull_request_target:
+    types: [labeled, synchronize, reopened]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: wasm-deploy-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  preview:
+    name: Trigger labeled WASM preview
+    if: >-
+      github.event_name == 'pull_request_target' &&
+      github.event.pull_request.base.ref == 'main' &&
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      contains(github.event.pull_request.labels.*.name, 'wasm-deploy') &&
+      (github.event.action != 'labeled' || github.event.label.name == 'wasm-deploy')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Check out the trusted trigger client
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          persist-credentials: false
+      - name: Trigger the isolated Cloudflare preview build
+        env:
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_BUILD_TRIGGER_ID: ${{ secrets.CLOUDFLARE_PREVIEW_TRIGGER_ID }}
+          HIEWBIE_BUILD_BRANCH: ${{ github.event.pull_request.head.ref }}
+          HIEWBIE_BUILD_COMMIT: ${{ github.event.pull_request.head.sha }}
+        run: |
+          python3 scripts/trigger_cloudflare_build.py \
+            --branch "$HIEWBIE_BUILD_BRANCH" \
+            --commit "$HIEWBIE_BUILD_COMMIT"
+
+  production:
+    name: Manually deploy WASM production
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - name: Check out the selected main commit without credentials
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@53b83947a5a98c8d113130e565377fae1a50d02f # v6.3.0
+        with:
+          node-version: 24
+          cache: npm
+      - name: Build and verify the production payload
+        run: |
+          npm ci
+          npm run build:online
+          npm run check:online
+      - name: Trigger the verified production build
+        env:
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_BUILD_TRIGGER_ID: ${{ secrets.CLOUDFLARE_PRODUCTION_TRIGGER_ID }}
+          HIEWBIE_BUILD_BRANCH: ${{ github.ref_name }}
+          HIEWBIE_BUILD_COMMIT: ${{ github.sha }}
+        run: |
+          python3 scripts/trigger_cloudflare_build.py \
+            --branch "$HIEWBIE_BUILD_BRANCH" \
+            --commit "$HIEWBIE_BUILD_COMMIT"
+
+  reject-non-main:
+    name: Reject a non-main production request
+    if: github.event_name == 'workflow_dispatch' && github.ref != 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Require the production branch
+        run: |
+          echo 'Run the WASM deployment workflow from main.' >&2
+          exit 1
