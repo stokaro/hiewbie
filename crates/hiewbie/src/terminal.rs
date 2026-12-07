@@ -32,6 +32,7 @@ mod logical_section;
 mod macros;
 mod mode_view;
 mod mouse;
+mod multi_search;
 mod name_transfer;
 mod ne_header;
 mod netware_header;
@@ -45,6 +46,7 @@ mod pe_imports;
 mod pe_resources;
 mod references;
 mod render;
+mod replacement;
 mod save;
 mod scan_io;
 mod screen_export;
@@ -325,6 +327,7 @@ fn run_session(
     let mut save_feedback: Option<SaveFeedback> = None;
     let mut deferred_keys = VecDeque::new();
     let mut scan_events = VecDeque::new();
+    let mut file_search_return: Option<Ui<FileSource>> = None;
     let mut scan_background = None;
 
     'draw: loop {
@@ -522,6 +525,23 @@ fn run_session(
             }
             continue 'draw;
         }
+        if matches!(&ui.dialog, Some(Dialog::MultiSearch(panel))
+            if panel.scan().is_some_and(|scan| scan.state() == hiewbie::file::multi_search::ScanState::Running))
+        {
+            multi_search::advance(&mut ui, &mut terminal, &mut guard)?;
+            continue 'draw;
+        }
+        let start_replacement = match &mut ui.dialog {
+            Some(Dialog::MultiSearch(panel)) => panel.start_current_replacement(),
+            _ => false,
+        };
+        if start_replacement {
+            ui.open_replacement_from_results();
+        }
+        if matches!(&ui.dialog, Some(Dialog::Replacement(panel)) if panel.working.is_some()) {
+            replacement::advance(&mut ui, &mut terminal, &mut guard)?;
+            continue 'draw;
+        }
         if let Some(scan) = ready_to_scan(&ui, &deferred_keys, &scan_events) {
             scan.advance(
                 &mut ui,
@@ -688,6 +708,29 @@ fn run_session(
             ))));
             continue 'draw;
         }
+        if file_search_return.is_some() {
+            if matches!(
+                action,
+                UiAction::Exit
+                    | UiAction::ExitKeepTimestamp
+                    | UiAction::NavigateFile(FileNavigation::Close)
+            ) {
+                if let Some(origin) = file_search_return.take() {
+                    ui = origin;
+                }
+                continue 'draw;
+            }
+            if !matches!(
+                action,
+                UiAction::Continue
+                    | UiAction::FileInformation
+                    | UiAction::CaptureScreen
+                    | UiAction::SaveScreen
+            ) {
+                ui.notice("Search result is read-only. Esc returns to the preserved visit.");
+                continue 'draw;
+            }
+        }
         match action {
             UiAction::Exit => {
                 if !settings.profile.restore_mtime || ui.reopen_required || ui.editor.is_read_only()
@@ -702,6 +745,84 @@ fn run_session(
                 }
             }
             UiAction::ExitKeepTimestamp => break,
+            UiAction::ReviewMultiFiles => {
+                let Some(Dialog::MultiSearch(panel)) = &ui.dialog else {
+                    continue 'draw;
+                };
+                let paths = if matches!(panel.scope(), multi_search::Scope::Current) {
+                    vec![ui.editor.document().source().path().to_path_buf()]
+                } else {
+                    files.search_paths(panel.scope())
+                };
+                let selection = panel.directory();
+                let query = panel.query();
+                match query {
+                    Ok(query) => multi_search::review(
+                        &mut ui,
+                        &mut terminal,
+                        &mut guard,
+                        &mut deferred_keys,
+                        paths,
+                        selection,
+                        query,
+                    )?,
+                    Err(error) => {
+                        if let Some(Dialog::MultiSearch(panel)) = &mut ui.dialog {
+                            panel.error(error);
+                        }
+                    }
+                }
+            }
+            UiAction::OpenReplace => ui.open_replacement_from_results(),
+            UiAction::ReviewReplacement => {
+                if let Some(Dialog::Replacement(panel)) = &ui.dialog {
+                    let result = prepare_file(
+                        &mut terminal,
+                        &mut guard,
+                        FilePreparation::Replacements,
+                        None,
+                        || {
+                            let active =
+                                if ui.editor.is_editing() || ui.editor.document().is_dirty() {
+                                    Some(hiewbie::file::multi_search::SourceStamp::capture(
+                                        ui.editor.document().source(),
+                                    )?)
+                                } else {
+                                    None
+                                };
+                            panel.prepare(active.as_ref(), ui.editor.is_read_only())
+                        },
+                    )?;
+                    if let Some(Dialog::Replacement(panel)) = &mut ui.dialog {
+                        panel.reviewed(result);
+                    }
+                }
+            }
+            UiAction::OpenMultiSearchHit(index) => {
+                let hit = match &ui.dialog {
+                    Some(Dialog::MultiSearch(panel)) => {
+                        panel.scan().map(|scan| scan.open_hit(index))
+                    }
+                    _ => None,
+                };
+                match hit {
+                    Some(Ok((source, offset))) => {
+                        let mut result = ui_for_picked_file(source, true);
+                        result.theme = ui.theme;
+                        result.code_colors = ui.code_colors;
+                        result.dispatch(Command::SetMode(ViewMode::Hex));
+                        result.dispatch(Command::Goto(offset));
+                        result.notice("Search result is read-only. Esc returns to the results.");
+                        file_search_return = Some(std::mem::replace(&mut ui, result));
+                    }
+                    Some(Err(error)) => {
+                        if let Some(Dialog::MultiSearch(panel)) = &mut ui.dialog {
+                            panel.error(error);
+                        }
+                    }
+                    None => {}
+                }
+            }
             UiAction::FileInformation => ui.open_file_information(),
             UiAction::BrowseFiles => {
                 ui.clear_held_modifiers();
@@ -1296,6 +1417,10 @@ fn ui_for_picked_file(source: FileSource, read_only: bool) -> Ui<FileSource> {
 enum UiAction {
     Continue,
     BrowseFiles,
+    ReviewMultiFiles,
+    OpenReplace,
+    ReviewReplacement,
+    OpenMultiSearchHit(usize),
     FileInformation,
     NavigateFile(FileNavigation),
     NamesFile(name_transfer::Direction, std::path::PathBuf),
@@ -1432,6 +1557,8 @@ enum Dialog {
     Base(base::BaseDialog),
     Resize(ResizeConfirmation),
     Search(SearchDialog),
+    MultiSearch(Box<multi_search::Panel>),
+    Replacement(Box<replacement::Panel>),
     Fill(fill::FillInput),
     Crypt(Box<transform::Panel>),
     Strings(Box<strings::StringBrowser>),
@@ -2127,6 +2254,8 @@ impl<S: ByteSource> Ui<S> {
                 }
                 Some(Dialog::Base(base)) if base.help.is_none() => Some(PROMPT_LIMIT),
                 Some(Dialog::Search(prompt)) if prompt.has_caret() => Some(prompt.paste_limit()),
+                Some(Dialog::MultiSearch(panel)) => panel.paste_limit(),
+                Some(Dialog::Replacement(panel)) => panel.paste_limit(),
                 Some(Dialog::Calculator) if self.calculator.has_caret() => {
                     Some(hiewbie_core::calculator::MAX_EXPRESSION_BYTES)
                 }
@@ -2272,6 +2401,8 @@ impl<S: ByteSource> Ui<S> {
                 }
             }
             Some(Dialog::Search(prompt)) if prompt.has_caret() => prompt.paste(data),
+            Some(Dialog::MultiSearch(panel)) => panel.paste(data),
+            Some(Dialog::Replacement(panel)) => panel.paste(data),
             Some(Dialog::Calculator) if self.calculator.has_caret() => self.calculator.paste(data),
             Some(Dialog::Input(_) | Dialog::Search(_) | Dialog::Calculator) => {}
             _ => self.reject_paste(),
@@ -2728,6 +2859,8 @@ impl<S: ByteSource> Ui<S> {
             Some(Dialog::Input(prompt)) => prompt.help.is_none() && prompt.history.is_none(),
             Some(Dialog::Base(base)) => base.has_caret(),
             Some(Dialog::Search(search)) => search.has_caret(),
+            Some(Dialog::MultiSearch(panel)) => panel.has_input(),
+            Some(Dialog::Replacement(panel)) => panel.has_caret(),
             Some(Dialog::TextEncoding(picker)) => picker.has_caret(),
             Some(Dialog::Strings(strings)) => strings.has_caret(),
             Some(Dialog::Patches(patches)) => patches.has_caret(),
@@ -3314,6 +3447,14 @@ impl<S: ByteSource> Ui<S> {
             Dialog::Assembly(input) => {
                 self.assembly_key(input, key);
                 UiAction::Continue
+            }
+            Dialog::Replacement(panel) => self.replacement_key(*panel, key),
+            Dialog::MultiSearch(mut panel) => {
+                let action = panel.key(key);
+                if action.is_some() {
+                    self.dialog = Some(Dialog::MultiSearch(panel));
+                }
+                action.unwrap_or(UiAction::Continue)
             }
             Dialog::Search(search) => {
                 self.search_key(search, key);
