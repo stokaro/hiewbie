@@ -289,7 +289,7 @@ single marker byte at the repeated hit. The [registered Windows replay](referenc
 | --- | --- | --- |
 | META-001 | Partial | [A], [T], [Bookmark observation], [Bookmark replay]: in-memory screen bookmarks are separate from navigation return. The [annotation sidecar](annotations.md) persists names, comments, and color ranges without writing source bytes or timestamps. Per-file bookmark snapshots are opt-in. The generated native PTY scenario covers keys, reopen, navigation, and stale reconciliation. Paired HIEW name/comment/color screens and browser UI remain open. |
 | META-002 | Implemented | [Annotation sidecar](annotations.md): native file ID, length and SHA-256; bounded UTF-8 metadata; explicit reconciliation. Core and native tests cover upgrade, rename/replacement/truncation, stale mappings, structural rebasing and simultaneous sessions. |
-| META-003 | Partial | [Names transfer](annotations.md#hiew-names-text-transfer) covers native ASCII NAMET import/export with HIEW 8.63 reference evidence, and checked PE COFF public-symbol import/export. Binary Names and other linker-map dialects remain unavailable. |
+| META-003 | Partial | [Names transfer](annotations.md#hiew-names-text-transfer) covers native CP437 NAMET import/export with HIEW 8.63 reference evidence, and checked PE COFF public-symbol import/export. Binary Names and other linker-map dialects remain unavailable. |
 
 ## CALC
 

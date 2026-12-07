@@ -2147,7 +2147,7 @@ def names_transfer(binary: Path, directory: Path) -> None:
     initial = pe_fixture_bytes()
     source.write_bytes(initial)
     namet = (
-        b" 00000204  raw_point\r\n 00000204 *raw_note\r\n"
+        b" 00000204  raw_point\r\n 00000204 *Caf\x82 and Greek \xE9\r\n"
         b".00000001`40001000  virtual_point\r\n.00000001`40001000 *virtual_note\r\n"
     )
     (directory / "source.namet").write_bytes(namet)
@@ -2155,6 +2155,7 @@ def names_transfer(binary: Path, directory: Path) -> None:
         b" 00000204  raw_point\r\n.00000001`40001000  virtual_point\r\n"
     )
     (directory / "broken.namet").write_bytes(b"0204 first\n0204 ambiguous\n")
+    (directory / "utf8.namet").write_bytes(b"\xEF\xBB\xBF 00000204  Caf\xC3\xA9\r\n")
     target = directory / "export.namet"
     map_path = directory / "public.map"
     sidecar = directory / "fixture.exe.hiewbie-meta.json"
@@ -2178,17 +2179,21 @@ def names_transfer(binary: Path, directory: Path) -> None:
         session.send(b"source.namet\r", "Review names and comments at file and virtual addresses")
         expect_frame(session, "4 records")
         expect_frame(session, "VA 0000000140001000")
+        expect_frame(session, "Café and Greek Θ")
         session.send(ESC, "Cancel without applying annotations")
         expect_frame(session, "No annotations")
         if sidecar.exists():
             session.fail("canceling a preview wrote a sidecar")
+        session.send(f12 + b"utf8.namet\r", "Reject a UTF-8 byte order mark")
+        expect_frame(session, "Convert UTF-8 NAMET to CP437")
+        session.send(ESC, "Return from the unsupported encoding")
         session.send(f12 + b"broken.namet\r", "Reject conflicting entries")
         expect_frame(session, "Conflicting records")
         session.send(ESC, "Return from the rejected import")
         session.send(f12 + b"source.namet\r", "Return to the same valid preview")
         expect_frame(session, "4 records")
         session.send(F2, "Merge the reviewed annotation set into the current visit")
-        expect_frame(session, "raw_point")
+        expect_frame(session, "Café and Greek Θ")
         expect_frame(session, "virtual_point")
         session.send(shift_f12 + b"export.namet\r", "Write a new NAMET file")
         if not target.is_file() or target.read_bytes() != namet:
@@ -2202,7 +2207,7 @@ def names_transfer(binary: Path, directory: Path) -> None:
     saved_names = sidecar.read_bytes()
     with PtySession(binary, source, "reopen transferred names", read_only=True) as session:
         session.send(f12, "Open the restored sidecar")
-        expect_frame(session, "raw_point")
+        expect_frame(session, "Café and Greek Θ")
         expect_frame(session, "virtual_point")
         session.send(shift_f12 + b"public.map\r", "Reject MAP export when comments would be lost")
         expect_frame(session, "Use NAMET for comments")
