@@ -81,6 +81,31 @@ class TriggerCloudflareBuildTests(unittest.TestCase):
         clear=True,
     )
     @mock.patch.object(urllib.request, "urlopen")
+    def test_environment_check_never_contacts_cloudflare(self, urlopen: mock.Mock) -> None:
+        with mock.patch(
+            "sys.argv",
+            [
+                "trigger_cloudflare_build.py",
+                "--branch",
+                "main",
+                "--commit",
+                "d" * 40,
+                "--check-environment",
+            ],
+        ):
+            self.assertEqual(trigger_cloudflare_build.main(), 0)
+        urlopen.assert_not_called()
+
+    @mock.patch.dict(
+        os.environ,
+        {
+            "CLOUDFLARE_ACCOUNT_ID": "account",
+            "CLOUDFLARE_API_TOKEN": "token",
+            "CLOUDFLARE_BUILD_TRIGGER_ID": "trigger",
+        },
+        clear=True,
+    )
+    @mock.patch.object(urllib.request, "urlopen")
     def test_requires_a_successful_build_identifier(self, urlopen: mock.Mock) -> None:
         urlopen.return_value = Response({"success": True, "result": {}})
         with self.assertRaisesRegex(RuntimeError, "omitted build_uuid"):

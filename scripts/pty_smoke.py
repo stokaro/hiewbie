@@ -937,6 +937,16 @@ def settings_profiles(binary: Path, directory: Path) -> None:
     with PtySession(binary, raw, "CLI position and decoder have precedence",
                     editor_options=(config_option, "--state=" + str(state), "--mode=code",
                                     "--offset=1", "--arch=auto", "--kbd-flush=off")) as session:
+        if b"a32" not in session.output:
+            # The first quiet startup frame can still be the cooperative
+            # analysis overlay on slower Intel macOS runners. Wait for the
+            # requested Decode view instead of treating output silence as
+            # completion of the background analysis.
+            session.settle(
+                require_output=False,
+                output_marker=(0, b"a32"),
+                action_seconds=STARTUP_ANALYSIS_SECONDS,
+            )
         if b"a32" not in session.output or b"00000001" not in session.output:
             session.fail("explicit --arch=auto, --mode, or --offset lost precedence")
         session.send(F10, "Keep the explicit startup position", expect_exit=True)
