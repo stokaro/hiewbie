@@ -151,6 +151,15 @@ public static class DeDeControls
         if (edit == IntPtr.Zero || SendText(edit, 0x000C, UIntPtr.Zero, path, 2, 1500, out result) == IntPtr.Zero || Caption(edit) != path)
             throw new InvalidOperationException("The MAP destination was not accepted");
     }
+
+    public static void EnterInput(IntPtr root, string path)
+    {
+        IntPtr edit = Child(root, "TFilenameEdit", null);
+        if (edit == IntPtr.Zero || !IsWindowVisible(edit)) throw new InvalidOperationException("The input filename field was not visible");
+        UIntPtr result;
+        if (SendText(edit, 0x000C, UIntPtr.Zero, path, 2, 1500, out result) == IntPtr.Zero || Caption(edit) != path)
+            throw new InvalidOperationException("The input filename was not accepted");
+    }
 }
 '@
 
@@ -209,7 +218,6 @@ function Write-LoaderState([uint32] $AppId) {
 $sourceHash = (Get-FileHash -LiteralPath $Fixture).Hash
 $startup = [Diagnostics.ProcessStartInfo]::new((Join-Path $ApplicationRoot 'DeDe.exe'))
 $startup.WorkingDirectory = $ApplicationRoot
-$startup.Arguments = '"' + $Fixture + '"'
 $startup.UseShellExecute = $false
 $startup.WindowStyle = [Diagnostics.ProcessWindowStyle]::Normal
 $startup.EnvironmentVariables.Clear()
@@ -233,7 +241,17 @@ try {
     Write-Output ('DeDe window ' + [DeDeControls]::Caption($root))
     $process = [DeDeControls]::Child($root, 'TButton', 'Process')
     if ($process -eq [IntPtr]::Zero) { throw 'DeDe did not expose the Process control' }
-    [DeDeControls]::ProcessFile($root)
+    if (@(Get-CimInstance -ClassName Win32_Process -Filter "ParentProcessId = $($app.Id)").Count -ne 0) {
+        throw 'DeDe already had a child before an input was selected'
+    }
+    [DeDeControls]::EnterInput($root, $Fixture)
+    Start-Sleep -Milliseconds 400
+    if ([DeDeControls]::IsWindowEnabled($root) -and [DeDeControls]::IsWindowEnabled($process)) {
+        [DeDeControls]::ProcessFile($root)
+        Write-Output 'Activated File / Process once after entering the input filename'
+    } else {
+        Write-Output 'DeDe started processing when the input filename was entered'
+    }
     Start-Sleep -Seconds 1
     $until = (Get-Date).AddSeconds(165)
     $nextObservation = (Get-Date).AddSeconds(15)
