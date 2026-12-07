@@ -22,7 +22,7 @@ impl Revision {
         source.check_unchanged()?;
         let mut reader = open_regular(source.path())?;
         let id = FileId::read(&reader)?;
-        if id != FileId::read(source.handle.as_file())? {
+        if id != FileId::read(source.regular()?.handle.as_file())? {
             return Err(invalid("the annotated source was replaced"));
         }
         let len = source.len();
@@ -156,7 +156,7 @@ fn read_sidecar(path: &Path, source: &FileSource) -> io::Result<Option<Vec<u8>>>
         return Ok(None);
     }
     let file = open_regular(path)?;
-    if FileId::read(&file)? == FileId::read(source.handle.as_file())? {
+    if FileId::read(&file)? == FileId::read(source.regular()?.handle.as_file())? {
         return Err(invalid("the annotation sidecar aliases the source file"));
     }
     let mut bytes = Vec::new();

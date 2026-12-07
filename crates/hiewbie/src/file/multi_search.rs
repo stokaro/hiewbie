@@ -62,6 +62,7 @@ pub struct SourceStamp {
 impl SourceStamp {
     pub fn capture(source: &FileSource) -> io::Result<Self> {
         source.check_unchanged()?;
+        let source = source.regular()?;
         Ok(Self {
             id: FileId::read(source.handle.as_file())?,
             fingerprint: source.fingerprint.clone(),

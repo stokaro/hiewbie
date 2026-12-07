@@ -160,7 +160,7 @@ impl BlockExport {
                     "opening the existing output",
                     FileSource::open(&destination),
                 )?;
-                if output.handle == document.source().handle {
+                if output.regular()?.handle == document.source().regular()?.handle {
                     return Err(SaveError::Unsupported(
                         "choose an output file distinct from the open document",
                     ));

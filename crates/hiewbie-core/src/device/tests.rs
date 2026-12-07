@@ -1,7 +1,7 @@
 use std::io;
 
 use super::*;
-use crate::{Document, Patch};
+use crate::{Document, Error, Patch};
 
 const SECTOR: usize = 512;
 const ORIGIN: u64 = 1 << 32;
@@ -151,6 +151,31 @@ fn document_reads_and_edits_cross_aligned_transfers_above_four_gib() {
         1
     );
     assert_eq!(actual[0], 0x11);
+}
+
+#[test]
+fn rejected_device_size_changes_preserve_pending_bytes_and_history() {
+    let mut document = Document::new(source(DeviceAccess::ExclusiveWrite));
+    let offset = FileOffset::new(ORIGIN);
+    document.overwrite(offset, &[0x21]).unwrap();
+    let revision = document.generation();
+    let length = document.len();
+    for rejected in [
+        document.insert(offset, &[0x22]),
+        document.insert_fill(offset, 512, 0x22),
+        document.delete(offset, 1),
+    ] {
+        assert!(matches!(rejected, Err(Error::Unavailable(_))));
+    }
+    assert_eq!(document.generation(), revision);
+    assert_eq!(document.len(), length);
+    assert_eq!(document.patches(), [patch(0, &[0x21])]);
+    assert!(document.undo().unwrap());
+    assert!(document.patches().is_empty());
+    assert!(!document.undo().unwrap());
+    assert!(document.redo().unwrap());
+    assert_eq!(document.patches(), [patch(0, &[0x21])]);
+    assert_eq!(document.source().io.bytes, vec![0x11; 2 * SECTOR]);
 }
 
 #[test]

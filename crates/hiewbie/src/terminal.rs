@@ -274,9 +274,10 @@ fn run_session(
             ui.report_open_file_constraints(recovery_pending);
             (ui, startup)
         }
-        None => match file_picker::browse(&mut terminal, &mut guard, &mut picker, None)? {
+        None => match file_picker::browse(&mut terminal, &mut guard, &mut picker, None, read_only)?
+        {
             BrowseOutcome::Open(source) => {
-                let mut ui = ui_for_picked_file(source, read_only);
+                let mut ui = ui_for_picked_file(*source, read_only);
                 let mut startup = FileStartup::default();
                 startup.apply_profile(&settings.profile);
                 startup
@@ -408,7 +409,13 @@ fn run_session(
                         .take()
                         .ok_or(SaveError::Unsupported("no staged save"))?
                         .commit_with_publication(document, publication, || {})
+                        .map(Box::new)
                         .map(CompletedWrite::Save),
+                    FileWrite::Device { retry } => {
+                        FileSource::save_device(document, retry, publication)
+                            .map(Box::new)
+                            .map(CompletedWrite::Save)
+                    }
                     FileWrite::Block => export
                         .take()
                         .ok_or(SaveError::Unsupported("no staged block export"))?
@@ -641,7 +648,9 @@ fn run_session(
                 };
                 if matches!(
                     action,
-                    UiAction::Save | UiAction::SaveDense(SaveDestination::Original)
+                    UiAction::Save
+                        | UiAction::SaveDense(SaveDestination::Original)
+                        | UiAction::SaveDevice { .. }
                 ) {
                     save_feedback = Some(SaveFeedback {
                         background: completed.buffer.clone(),
@@ -902,14 +911,30 @@ fn run_session(
             }
             UiAction::Save => {
                 ui.clear_held_modifiers();
-                save = prepare_save(
-                    &mut ui,
-                    &mut terminal,
-                    &mut guard,
-                    SaveDestination::Original,
-                    false,
-                    save_feedback.as_ref(),
-                )?;
+                let document = ui.editor.document();
+                if document.source().device_capabilities().is_some() {
+                    match document.revision() {
+                        Ok(revision) => {
+                            ui.save_display = Some(SaveDisplay::DeviceChoice {
+                                target: escaped_native_name(document.source().path().as_os_str()),
+                                revision,
+                            });
+                        }
+                        Err(error) => ui.notice(error.to_string()),
+                    }
+                } else {
+                    save = prepare_save(
+                        &mut ui,
+                        &mut terminal,
+                        &mut guard,
+                        SaveDestination::Original,
+                        false,
+                        save_feedback.as_ref(),
+                    )?;
+                }
+            }
+            UiAction::SaveDevice { retry } => {
+                ui.save_display = Some(SaveDisplay::Finishing(FileWrite::Device { retry }));
             }
             UiAction::SaveCopy(path) => {
                 ui.clear_held_modifiers();
@@ -1348,11 +1373,11 @@ fn choose_file(
                 Selection::Files => None,
             }
         } else {
-            match file_picker::browse(terminal, guard, picker, Some(ui))? {
+            match file_picker::browse(terminal, guard, picker, Some(ui), files.is_read_only())? {
                 BrowseOutcome::Close => return Ok(()),
                 BrowseOutcome::History => Some(ListKind::Recent),
                 BrowseOutcome::Open(source) => {
-                    if let Err(error) = files.open_source(ui, source) {
+                    if let Err(error) = files.open_source(ui, *source) {
                         ui.notice(error);
                     }
                     return Ok(());
@@ -1363,6 +1388,13 @@ fn choose_file(
 }
 
 pub(crate) fn open_document(source: FileSource, read_only: bool) -> (Editor<FileSource>, bool) {
+    if let Some(device) = source.device_capabilities() {
+        let write_granted = device.access == hiewbie_core::device::DeviceAccess::ExclusiveWrite;
+        return (
+            Editor::new(Document::new(source), read_only || !write_granted),
+            false,
+        );
+    }
     let pending = hiewbie::file::recovery_pending(source.path()).unwrap_or(false);
     (
         Editor::new(Document::new(source), read_only || pending),
@@ -1372,6 +1404,29 @@ pub(crate) fn open_document(source: FileSource, read_only: bool) -> (Editor<File
 
 impl Ui<FileSource> {
     fn report_open_file_constraints(&mut self, pending: bool) {
+        if let Some(device) = self.editor.document().source().device_capabilities() {
+            self.annotation_visit.checked = true;
+            self.device_label = Some(if self.editor.is_read_only() {
+                "Device RO"
+            } else {
+                "Device RW"
+            });
+            let kind = match device.kind {
+                hiewbie_core::device::DeviceKind::Physical => "Physical device",
+                hiewbie_core::device::DeviceKind::Logical => "Logical device",
+            };
+            let access = if self.editor.is_read_only() {
+                "read-only"
+            } else {
+                "write enabled"
+            };
+            self.notice(format!(
+                "{kind} ({access}) | {} bytes | {}-byte alignment",
+                device.geometry.length(),
+                device.geometry.transfer_alignment(),
+            ));
+            return;
+        }
         self.recovery_on_open = pending;
         self.replacement_notice = match self.editor.document().source().replacement_restriction() {
             Ok(Some(hiewbie::file::ReplacementRestriction::SymbolicLink)) => {
@@ -1429,6 +1484,7 @@ enum UiAction {
     SaveAnnotationsAndLeave(Box<UiAction>),
     DiscardAnnotations(Box<UiAction>),
     Save,
+    SaveDevice { retry: bool },
     SaveCopy(std::path::PathBuf),
     SaveDense(SaveDestination),
     CancelSave,
@@ -1607,6 +1663,7 @@ struct Ui<S: ByteSource> {
     editor: Editor<S>,
     label: String,
     short_label: String,
+    device_label: Option<&'static str>,
     top: u64,
     hex_unaligned: bool,
     mode_viewports: mode_view::ModeViewports,
@@ -1711,6 +1768,7 @@ impl<S: ByteSource> Ui<S> {
             editor,
             label: escaped_native_name(&label),
             short_label: escaped_native_name(short_label),
+            device_label: None,
             top: 0,
             hex_unaligned: false,
             mode_viewports: mode_view::ModeViewports::default(),

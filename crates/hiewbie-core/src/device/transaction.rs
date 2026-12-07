@@ -18,7 +18,7 @@ pub enum DeviceWritePhase {
 /// What the device reported during the most recent attempt. Until a flush
 /// succeeds, acknowledged writes have unknown durability. The uncertain
 /// range, when present, may have been partly or fully changed.
-#[derive(Debug)]
+#[derive(Clone, Debug)]
 pub struct DeviceRecovery {
     pub phase: DeviceWritePhase,
     pub acknowledged: Vec<Range<u64>>,

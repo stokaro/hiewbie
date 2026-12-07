@@ -39,6 +39,7 @@ impl SaveDestination {
 #[derive(Clone, Copy)]
 pub(super) enum FileWrite {
     Replace,
+    Device { retry: bool },
     Copy,
     Block,
     Patch,
@@ -46,7 +47,7 @@ pub(super) enum FileWrite {
 }
 
 pub(super) enum CompletedWrite {
-    Save(SaveCommit),
+    Save(Box<SaveCommit>),
     Block(u64),
     Patch,
     Screen,
@@ -76,6 +77,15 @@ impl CopyPrompt {
 
 pub(super) enum SaveDisplay {
     CopyPath(Box<CopyPrompt>),
+    DeviceChoice {
+        target: String,
+        revision: DocumentRevision,
+    },
+    DeviceRecovery {
+        summary: String,
+        report: Box<hiewbie_core::device::DeviceRecovery>,
+        range: usize,
+    },
     DenseChoice {
         bytes: u64,
         revision: DocumentRevision,
@@ -128,6 +138,49 @@ impl<S: ByteSource> Ui<S> {
             return UiAction::Continue;
         }
         match self.save_display.as_ref() {
+            Some(SaveDisplay::DeviceChoice { .. }) if cancel => {
+                self.save_display = None;
+                self.notice("Device write canceled. Pending edits retained.");
+                UiAction::Continue
+            }
+            Some(SaveDisplay::DeviceChoice { revision, .. })
+                if matches!(key.code, KeyCode::Char('y' | 'Y'))
+                    && matches!(key.modifiers, KeyModifiers::NONE | KeyModifiers::SHIFT) =>
+            {
+                let current = revision.matches(self.editor.document());
+                self.save_display = None;
+                if current {
+                    UiAction::SaveDevice { retry: false }
+                } else {
+                    self.notice("The device edit changed. Review it and press F9 again.");
+                    UiAction::Continue
+                }
+            }
+            Some(SaveDisplay::DeviceRecovery { .. }) => {
+                if key.modifiers.is_empty() {
+                    match key.code {
+                        KeyCode::F(9) => return UiAction::SaveDevice { retry: true },
+                        KeyCode::Char('q') => return UiAction::ExitKeepTimestamp,
+                        KeyCode::Left | KeyCode::Right => {
+                            if let Some(SaveDisplay::DeviceRecovery { report, range, .. }) =
+                                self.save_display.as_mut()
+                            {
+                                *range = if key.code == KeyCode::Left {
+                                    range.saturating_sub(1)
+                                } else {
+                                    (*range + 1).min(
+                                        (report.acknowledged.len()
+                                            + report.observed_intended.len())
+                                        .saturating_sub(1),
+                                    )
+                                };
+                            }
+                        }
+                        _ => {}
+                    }
+                }
+                UiAction::Continue
+            }
             Some(SaveDisplay::Checkpoint { .. } | SaveDisplay::Staging { .. }) if cancel => {
                 UiAction::CancelSave
             }
@@ -281,7 +334,8 @@ impl Ui<FileSource> {
     pub(super) fn finish_save(&mut self, result: Result<SaveCommit, SaveError>) {
         self.save_display = None;
         match result {
-            Ok(SaveCommit::Replacement(source)) => {
+            Ok(SaveCommit::Replacement(source) | SaveCommit::Device(source)) => {
+                let device = source.device_capabilities().is_some();
                 let keep_hex_eof = self.editor.mode() == ViewMode::Hex
                     && self.editor.cursor().get() == self.editor.document().len()
                     && self.editor.document().len() == source.len();
@@ -300,7 +354,11 @@ impl Ui<FileSource> {
                 if keep_hex_eof {
                     self.dispatch(Command::GotoHexEof);
                 }
-                self.hint("Saved; edit transaction completed");
+                self.hint(if device {
+                    "Device write flushed and verified"
+                } else {
+                    "Saved; edit transaction completed"
+                });
             }
             Ok(SaveCommit::Copy(path)) => {
                 if let Some(prompt) = self.pending_copy_prompt.take() {
@@ -323,7 +381,7 @@ impl Ui<FileSource> {
     ) {
         self.save_display = None;
         match result {
-            Ok(CompletedWrite::Save(saved)) => self.finish_save(Ok(saved)),
+            Ok(CompletedWrite::Save(saved)) => self.finish_save(Ok(*saved)),
             Ok(CompletedWrite::Block(bytes)) => self.report_export_success(bytes),
             Ok(CompletedWrite::Patch) => self.complete_patch_export(),
             Ok(CompletedWrite::Screen) => {
@@ -332,7 +390,7 @@ impl Ui<FileSource> {
                 }
             }
             Err(SaveError::Canceled) => match write {
-                FileWrite::Replace | FileWrite::Copy => {
+                FileWrite::Replace | FileWrite::Copy | FileWrite::Device { .. } => {
                     self.pending_copy_prompt = None;
                     self.notice("Save canceled. Pending edits retained.");
                 }
@@ -343,8 +401,19 @@ impl Ui<FileSource> {
                     self.notice("Screen export canceled");
                 }
             },
+            Err(error @ SaveError::DeviceWrite { .. }) => {
+                let summary = error.to_string();
+                if let SaveError::DeviceWrite { recovery, .. } = error {
+                    self.save_display = Some(SaveDisplay::DeviceRecovery {
+                        summary: super::escaped_text(&summary),
+                        report: Box::new(recovery),
+                        range: 0,
+                    });
+                }
+            }
             Err(error) => match write {
                 FileWrite::Replace | FileWrite::Copy => self.finish_save(Err(error)),
+                FileWrite::Device { .. } => self.notice(error.to_string()),
                 FileWrite::Block => self.report_export_failure(error.to_string()),
                 FileWrite::Patch => self.patch_export_failed(error),
                 FileWrite::Screen => {

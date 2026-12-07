@@ -198,6 +198,23 @@ touched spans to the two retained images before issuing any new writes.
 An unexpected byte, including one outside the patch but inside a touched
 transfer unit, prevents the retry.
 
+On Linux, use the Devices prompt from Files or pass one explicit block-device
+path with `--device`. The prompt shows geometry and access before adoption.
+`--device-write` or the prompt's F3 requests exclusive editing. The same
+open device handle is used for preview, edits, verification, and
+reconciliation. F9 and Y confirm an in-place write. If a partial write occurs,
+the editor shows acknowledged and uncertain ranges and keeps the originating
+session available for reconciliation. A device path stays out of regular-file
+history, and device bytes do not use ordinary-file replacement or checkpoint
+recovery.
+
+On Windows, the same prompt accepts an explicit physical drive, drive-letter
+volume, or volume GUID path. Unbuffered transfers use sector-aligned offsets,
+lengths, and buffer addresses. Device writes require identified fixed media.
+Physical writes require an offline disk opened without sharing. Logical
+writes require a volume lock that stays with the open handle. Opening a
+device never changes its online status or dismounts a mounted volume.
+
 A scoped worker checks the native save path, reads metadata, and creates the
 private stage. The terminal accepts cancellation while those checks run.
 An F9 save to the original path holds the last editor frame and defers progress

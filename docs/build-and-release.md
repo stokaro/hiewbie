@@ -136,13 +136,15 @@ opening a fixture, navigation, editing a copy, saving and reopening the saved re
 Automate terminal interactions using PTYs on Unix and appropriate Windows console
 support. Test resize, Unicode paths, keyboard modifiers and restoration after errors.
 Test both macOS architectures, rather than treating `lipo -info` as a runtime test.
-The Intel macOS and x86_64 Linux CI jobs have 30-minute limits for the full
-native build and PTY suite. A cold Intel macOS run reached the previous
+The native Intel macOS, x86_64 Linux, and Windows CI jobs have 30-minute limits
+for the build and PTY or ConPTY suite. A cold Intel macOS run reached the previous
 20-minute limit after printing the last terminal-restoration result. The PTY
 step alone took more than seven minutes. An x86_64 Linux run reached the
 previous 15-minute job limit while the complete PTY replay was still running,
 after every preceding qualification step had passed. CI prints each Unix PTY
 result as the scenario finishes.
+An x86_64 Windows job reached the previous 15-minute limit during ConPTY after
+the preceding tests and build passed. Its per-scenario deadline remains 90 seconds.
 Startup assertions wait for their observable editor frame when cooperative
 metadata analysis outlives the first quiet terminal interval; silence alone is
 not evidence that startup analysis has finished.

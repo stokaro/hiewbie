@@ -35,6 +35,11 @@ pub trait ByteSource {
 
     fn read_at(&mut self, offset: FileOffset, out: &mut [u8]) -> io::Result<usize>;
 
+    /// Whether this source can adopt a new piece layout after saving.
+    fn supports_structural_edits(&self) -> bool {
+        true
+    }
+
     fn is_empty(&self) -> bool {
         self.len() == 0
     }
@@ -856,6 +861,11 @@ impl<S: ByteSource> Document<S> {
     }
 
     fn commit_edit(&mut self, edit: Edit) -> Result<(), Error> {
+        if edit.changes_layout() && !self.source.supports_structural_edits() {
+            return Err(Error::Unavailable(
+                "This source supports in-place overwrites only",
+            ));
+        }
         let retained_history_bytes =
             self.history_bytes - self.redo.iter().map(Edit::payload_bytes).sum::<usize>();
         let history_bytes = retained_history_bytes + edit.payload_bytes();

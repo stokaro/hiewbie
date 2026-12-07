@@ -30,7 +30,11 @@ impl ScreenDestination {
                     "opening the existing screen output",
                     FileSource::open(&path),
                 )?;
-                if output.handle == source.handle {
+                let output_handle = &output.regular()?.handle;
+                if source
+                    .regular()
+                    .is_ok_and(|regular| *output_handle == regular.handle)
+                {
                     return Err(SaveError::Unsupported(
                         "choose an output file distinct from the open document",
                     ));

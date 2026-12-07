@@ -25,7 +25,7 @@ pub(super) struct Snapshot {
 
 impl Snapshot {
     pub(super) fn read(source: &FileSource) -> io::Result<Self> {
-        let base = source.handle.as_file();
+        let base = source.regular()?.handle.as_file();
         let inventory = streams(base.as_handle())?;
         let change_time = if inventory.is_empty() {
             None
@@ -65,7 +65,7 @@ impl Snapshot {
     }
 
     pub(super) fn verify_source(&self, source: &FileSource) -> io::Result<()> {
-        let base = source.handle.as_file();
+        let base = source.regular()?.handle.as_file();
         self.verify_source_metadata(base)?;
         let mut buffer = [0; MAX_READ_BYTES];
         for entry in &self.entries {

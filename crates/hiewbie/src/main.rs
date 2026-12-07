@@ -20,6 +20,7 @@ use std::path::PathBuf;
 use std::process::ExitCode;
 
 use hiewbie::file::{FileSource, Recovery, RecoveryState};
+use hiewbie_core::device::DeviceAccess;
 use hiewbie_core::formats::Endian;
 use hiewbie_core::instructions::DecodeMode;
 use hiewbie_core::instructions::{AddressOperand, ArmRevision};
@@ -34,6 +35,8 @@ Usage: hiewbie [OPTIONS] [FILE ...]
 
 Options:
   -r, --read-only      Inspect without allowing an edit transaction
+      --device        Explicitly open one native device for inspection
+      --device-write  Explicitly open one native device for interactive editing
       --dump          Print at most 16 hex rows without requiring a terminal
       --headers       Print bounded executable fields, load mappings, and slices
       --structures    Print a page of format records and checked target ranges
@@ -171,6 +174,7 @@ struct Options {
     path: PathBuf,
     additional_paths: Vec<PathBuf>,
     read_only: bool,
+    device_access: Option<DeviceAccess>,
     output: OutputMode,
     startup: FileStartup,
     structure_page: usize,
@@ -253,6 +257,7 @@ fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<Invocation, St
     }
     let mut paths = Vec::new();
     let mut read_only = false;
+    let mut device_access = None;
     let mut output = None;
     let mut recovery = None;
     let mut offset = None;
@@ -315,6 +320,17 @@ fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<Invocation, St
                 }
                 Some("--read-only" | "-r") => {
                     read_only = true;
+                    continue;
+                }
+                Some("--device" | "--device-write") => {
+                    let access = if arg == "--device" {
+                        DeviceAccess::ReadOnly
+                    } else {
+                        DeviceAccess::ExclusiveWrite
+                    };
+                    if device_access.replace(access).is_some() {
+                        return Err("select either --device or --device-write once".into());
+                    }
                     continue;
                 }
                 Some("--assemble") => {
@@ -683,6 +699,18 @@ fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<Invocation, St
     }
     let mode_requested = mode.is_some() || legacy_start.is_some();
     let position_requested = entry || end || offset.is_some() || legacy_start.is_some();
+    if let Some(access) = device_access {
+        if paths.len() != 1 || recovery.is_some() || report.is_some() || preferences.write.is_some()
+        {
+            return Err("device access requires exactly one explicit device path".into());
+        }
+        if access == DeviceAccess::ExclusiveWrite && (read_only || output.is_some()) {
+            return Err("--device-write requires interactive write access".into());
+        }
+        if startup_macro.is_some() {
+            return Err("device access cannot be combined with a startup macro".into());
+        }
+    }
     if let Some(action) = recovery {
         if read_only
             || output.is_some()
@@ -883,6 +911,7 @@ fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<Invocation, St
         path,
         additional_paths: paths.collect(),
         read_only,
+        device_access,
         output: output.unwrap_or(OutputMode::Interactive),
         startup: FileStartup {
             mode,
@@ -1018,6 +1047,11 @@ fn run_recovery(action: RecoveryAction, source: &std::path::Path) -> Result<(), 
 }
 
 fn run(options: Options) -> Result<(), String> {
+    if options.device_access == Some(DeviceAccess::ExclusiveWrite)
+        && (!io::stdin().is_terminal() || !io::stdout().is_terminal())
+    {
+        return Err("--device-write requires terminal input and output".into());
+    }
     let startup_macro = options
         .startup_macro
         .as_deref()
@@ -1028,7 +1062,11 @@ fn run(options: Options) -> Result<(), String> {
             .prepare()
             .map_err(|error| format!("startup macro: {error}"))?;
     }
-    let source = FileSource::open(&options.path).map_err(|error| {
+    let source = match options.device_access {
+        Some(access) => FileSource::open_device(&options.path, access),
+        None => FileSource::open(&options.path),
+    }
+    .map_err(|error| {
         format!(
             "cannot open {}: {error}",
             terminal::escaped_text(&options.path.to_string_lossy())
@@ -1037,7 +1075,13 @@ fn run(options: Options) -> Result<(), String> {
     let (mut editor, recovery_pending) = if options.output == OutputMode::Interactive {
         terminal::open_document(source, options.read_only)
     } else {
-        (Editor::new(Document::new(source), options.read_only), false)
+        (
+            Editor::new(
+                Document::new(source),
+                options.read_only || options.device_access.is_some(),
+            ),
+            false,
+        )
     };
     if options.output != OutputMode::Interactive {
         options.startup.apply(&mut editor)?;
@@ -1736,6 +1780,7 @@ mod tests {
                 path: PathBuf::from("-a b.bin"),
                 additional_paths: Vec::new(),
                 read_only: true,
+                device_access: None,
                 output: OutputMode::Dump,
                 startup: FileStartup {
                     position: InitialPosition::Offset("256t".into()),

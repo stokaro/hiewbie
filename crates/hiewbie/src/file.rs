@@ -38,8 +38,13 @@ use std::{
     time::{SystemTime, UNIX_EPOCH},
 };
 
-use hiewbie_core::{ByteSource, Document, FileOffset, MAX_READ_BYTES};
+use hiewbie_core::{
+    ByteSource, Document, FileOffset, MAX_READ_BYTES,
+    device::{DeviceAccess, DeviceCapabilities, DeviceRecovery},
+};
 use same_file::Handle;
+
+use crate::device::OpenDevice;
 
 #[cfg(unix)]
 use std::os::unix::fs::{MetadataExt, OpenOptionsExt};
@@ -164,10 +169,21 @@ impl ReplacementRestriction {
     }
 }
 
-/// A read-only byte adapter with a fixed length and external-change checks.
+/// A selected native byte source with fixed baseline length and identity checks.
 #[derive(Debug)]
 pub struct FileSource {
     path: PathBuf,
+    backing: Backing,
+}
+
+#[derive(Debug)]
+enum Backing {
+    Regular(RegularBacking),
+    Device(OpenDevice),
+}
+
+#[derive(Debug)]
+struct RegularBacking {
     handle: Handle,
     fingerprint: Fingerprint,
     restore_modified: Option<SystemTime>,
@@ -182,6 +198,66 @@ impl FileSource {
         let path = std::path::absolute(path)?;
         let file = open_regular(&path)?;
         Self::from_file(path, file)
+    }
+
+    /// Open a native device only through the explicit device selection route.
+    pub fn open_device(path: impl AsRef<Path>, access: DeviceAccess) -> io::Result<Self> {
+        let path = std::path::absolute(path)?;
+        let device = OpenDevice::open(&path, access)?;
+        Ok(Self {
+            path,
+            backing: Backing::Device(device),
+        })
+    }
+
+    pub fn device_capabilities(&self) -> Option<DeviceCapabilities> {
+        match &self.backing {
+            Backing::Regular(_) => None,
+            Backing::Device(device) => Some(device.capabilities()),
+        }
+    }
+
+    /// Save a fixed-size edit through the original device handle. The returned
+    /// source is adopted only after readback and retains the same access grant.
+    pub fn save_device(
+        document: &Document<Self>,
+        retry: bool,
+        publication: &Publication,
+    ) -> Result<SaveCommit, SaveError> {
+        let source = document.source();
+        let Backing::Device(device) = &source.backing else {
+            return Err(SaveError::Unsupported("no selected native device"));
+        };
+        if document.has_structural_edits() {
+            return Err(SaveError::Unsupported(
+                "device saves require in-place overwrites",
+            ));
+        }
+        device.commit(&document.patches(), retry, publication)?;
+        Ok(SaveCommit::Device(Self {
+            path: source.path.clone(),
+            backing: Backing::Device(device.clone()),
+        }))
+    }
+
+    fn regular(&self) -> io::Result<&RegularBacking> {
+        match &self.backing {
+            Backing::Regular(regular) => Ok(regular),
+            Backing::Device(_) => Err(io::Error::new(
+                io::ErrorKind::Unsupported,
+                "this operation requires an ordinary file",
+            )),
+        }
+    }
+
+    fn regular_mut(&mut self) -> io::Result<&mut RegularBacking> {
+        match &mut self.backing {
+            Backing::Regular(regular) => Ok(regular),
+            Backing::Device(_) => Err(io::Error::new(
+                io::ErrorKind::Unsupported,
+                "this operation requires an ordinary file",
+            )),
+        }
     }
 
     fn from_file(path: PathBuf, file: File) -> io::Result<Self> {
@@ -201,13 +277,15 @@ impl FileSource {
         };
         let source = Self {
             path,
-            handle,
-            fingerprint,
-            restore_modified: None,
-            #[cfg(windows)]
-            change_time,
-            #[cfg(target_os = "freebsd")]
-            ufs_watch,
+            backing: Backing::Regular(RegularBacking {
+                handle,
+                fingerprint,
+                restore_modified: None,
+                #[cfg(windows)]
+                change_time,
+                #[cfg(target_os = "freebsd")]
+                ufs_watch,
+            }),
         };
         source.check_unchanged()?;
         Ok(source)
@@ -221,8 +299,9 @@ impl FileSource {
     /// Reopen the current file object with a fresh metadata snapshot. Require
     /// explicit reload when the path points to a different object.
     pub fn reread(&self) -> io::Result<Self> {
+        let regular = self.regular()?;
         let source = Self::open(&self.path)?;
-        if source.handle != self.handle {
+        if source.regular()?.handle != regular.handle {
             return Err(io::Error::other(
                 "The path names a replacement file. Use Alt+F4 to reload.",
             ));
@@ -233,7 +312,7 @@ impl FileSource {
     /// Return checked metadata for the open file and its displayed directory entry.
     pub fn display_metadata(&self) -> io::Result<(Metadata, Metadata)> {
         self.check_unchanged()?;
-        let file = self.handle.as_file().metadata()?;
+        let file = self.regular()?.handle.as_file().metadata()?;
         #[cfg(unix)]
         let entry = fs::symlink_metadata(&self.path)?;
         #[cfg(windows)]
@@ -246,14 +325,17 @@ impl FileSource {
     /// A clean visit has no timestamp to restore. This operation closes the
     /// visit because changing mtime invalidates this source's fingerprint.
     pub fn restore_modified_on_close(&self) -> Result<(), SaveError> {
-        let Some(modified) = self.restore_modified else {
+        let Backing::Regular(regular) = &self.backing else {
+            return Ok(());
+        };
+        let Some(modified) = regular.restore_modified else {
             return Ok(());
         };
         #[cfg(windows)]
         let writer = {
             use std::os::windows::io::AsHandle;
 
-            if self.change_time.is_none() {
+            if regular.change_time.is_none() {
                 return Err(SaveError::Unsupported(
                     "the Windows filesystem did not report a source change time",
                 ));
@@ -261,12 +343,12 @@ impl FileSource {
             save_io(
                 "opening the saved file for a timestamp update",
                 hiewbie_windows_metadata::open_for_timestamp_update(
-                    self.handle.as_file().as_handle(),
+                    regular.handle.as_file().as_handle(),
                 ),
             )?
         };
         #[cfg(not(windows))]
-        let writer = self.handle.as_file();
+        let writer = regular.handle.as_file();
 
         self.check_save_policy()?;
         save_io(
@@ -277,7 +359,8 @@ impl FileSource {
         drop(writer);
         let recorded = save_io(
             "reading the restored modification time",
-            self.handle
+            regular
+                .handle
                 .as_file()
                 .metadata()
                 .and_then(|metadata| metadata.modified()),
@@ -292,13 +375,14 @@ impl FileSource {
 
     /// Check both the open handle and the file currently named by the path.
     fn check_unchanged(&self) -> io::Result<()> {
+        let regular = self.regular()?;
         let current = Handle::from_file(open_regular(&self.path)?)?;
-        let change = if current != self.handle {
+        let change = if current != regular.handle {
             Some("path identity")
         } else {
-            let opened = Fingerprint::read(&self.handle.as_file().metadata()?)?;
+            let opened = Fingerprint::read(&regular.handle.as_file().metadata()?)?;
             let named = Fingerprint::read(&current.as_file().metadata()?)?;
-            self.observed_change(&opened, &named)?
+            regular.observed_change(&opened, &named)?
         };
         if let Some(field) = change {
             return Err(io::Error::other(format!(
@@ -308,6 +392,65 @@ impl FileSource {
         Ok(())
     }
 
+    /// Report the reason a replacement save would be refused.
+    pub fn replacement_restriction(&self) -> Result<Option<ReplacementRestriction>, SaveError> {
+        self.inspect_save_target()
+            .map(|(_, restriction)| restriction)
+    }
+
+    fn inspect_save_target(&self) -> Result<(Metadata, Option<ReplacementRestriction>), SaveError> {
+        let regular = self.regular()?;
+        save_io(
+            "checking source identity and metadata",
+            self.check_unchanged(),
+        )?;
+        let metadata = save_io(
+            "reading source permissions",
+            regular.handle.as_file().metadata(),
+        )?;
+        let entry = save_io(
+            "checking the source directory entry",
+            fs::symlink_metadata(&self.path),
+        )?;
+        if entry.file_type().is_symlink() {
+            return Ok((metadata, Some(ReplacementRestriction::SymbolicLink)));
+        }
+        if metadata.permissions().readonly() {
+            return Ok((metadata, Some(ReplacementRestriction::ReadOnly)));
+        }
+        #[cfg(unix)]
+        let links = metadata.nlink();
+        #[cfg(windows)]
+        let links = save_io(
+            "checking the source hard-link count",
+            winapi_util::file::information(regular.handle.as_file()),
+        )?
+        .number_of_links();
+        #[cfg(any(unix, windows))]
+        if links != 1 {
+            return Ok((metadata, Some(ReplacementRestriction::HardLinked)));
+        }
+        Ok((metadata, None))
+    }
+
+    fn check_save_policy(&self) -> Result<Metadata, SaveError> {
+        let (metadata, restriction) = self.inspect_save_target()?;
+        if let Some(restriction) = restriction {
+            return Err(SaveError::Unsupported(restriction.refusal()));
+        }
+        #[cfg(windows)]
+        {
+            let regular = self.regular()?;
+            save_io(
+                "checking the Windows source change time",
+                verify_windows_change_time(regular.handle.as_file(), regular.change_time),
+            )?;
+        }
+        Ok(metadata)
+    }
+}
+
+impl RegularBacking {
     fn observed_change(
         &self,
         opened: &Fingerprint,
@@ -331,59 +474,6 @@ impl FileSource {
         }
         Ok(opened.or(named))
     }
-
-    /// Report the reason a replacement save would be refused.
-    pub fn replacement_restriction(&self) -> Result<Option<ReplacementRestriction>, SaveError> {
-        self.inspect_save_target()
-            .map(|(_, restriction)| restriction)
-    }
-
-    fn inspect_save_target(&self) -> Result<(Metadata, Option<ReplacementRestriction>), SaveError> {
-        save_io(
-            "checking source identity and metadata",
-            self.check_unchanged(),
-        )?;
-        let metadata = save_io(
-            "reading source permissions",
-            self.handle.as_file().metadata(),
-        )?;
-        let entry = save_io(
-            "checking the source directory entry",
-            fs::symlink_metadata(&self.path),
-        )?;
-        if entry.file_type().is_symlink() {
-            return Ok((metadata, Some(ReplacementRestriction::SymbolicLink)));
-        }
-        if metadata.permissions().readonly() {
-            return Ok((metadata, Some(ReplacementRestriction::ReadOnly)));
-        }
-        #[cfg(unix)]
-        let links = metadata.nlink();
-        #[cfg(windows)]
-        let links = save_io(
-            "checking the source hard-link count",
-            winapi_util::file::information(self.handle.as_file()),
-        )?
-        .number_of_links();
-        #[cfg(any(unix, windows))]
-        if links != 1 {
-            return Ok((metadata, Some(ReplacementRestriction::HardLinked)));
-        }
-        Ok((metadata, None))
-    }
-
-    fn check_save_policy(&self) -> Result<Metadata, SaveError> {
-        let (metadata, restriction) = self.inspect_save_target()?;
-        if let Some(restriction) = restriction {
-            return Err(SaveError::Unsupported(restriction.refusal()));
-        }
-        #[cfg(windows)]
-        save_io(
-            "checking the Windows source change time",
-            verify_windows_change_time(self.handle.as_file(), self.change_time),
-        )?;
-        Ok(metadata)
-    }
 }
 
 #[cfg(windows)]
@@ -400,15 +490,29 @@ fn verify_windows_change_time(file: &File, expected: Option<i64>) -> io::Result<
 
 impl ByteSource for FileSource {
     fn len(&self) -> u64 {
-        self.fingerprint.len
+        match &self.backing {
+            Backing::Regular(regular) => regular.fingerprint.len,
+            Backing::Device(device) => device.len(),
+        }
     }
 
     fn read_at(&mut self, offset: FileOffset, out: &mut [u8]) -> io::Result<usize> {
+        if let Backing::Device(device) = &mut self.backing {
+            return device.read_at(offset, out);
+        }
         let count = checked_file_read_len(self.len(), offset, out)?;
         self.check_unchanged()?;
-        let read = read_file_at(self.handle.as_file_mut(), offset, &mut out[..count])?;
+        let read = read_file_at(
+            self.regular_mut()?.handle.as_file_mut(),
+            offset,
+            &mut out[..count],
+        )?;
         self.check_unchanged()?;
         Ok(read)
+    }
+
+    fn supports_structural_edits(&self) -> bool {
+        matches!(&self.backing, Backing::Regular(_))
     }
 }
 
@@ -442,11 +546,17 @@ pub enum SaveError {
     Io(io::Error),
     Document(hiewbie_core::Error),
     Unsupported(&'static str),
-    SparseUnavailable { dense_bytes: u64 },
+    SparseUnavailable {
+        dense_bytes: u64,
+    },
     RecoveryRetained(Box<SaveError>),
     ReplacedButRefreshFailed(io::Error),
     ReplacedButRecoveryCleanupFailed(io::Error),
     CopyPublishedButRefreshFailed(io::Error),
+    DeviceWrite {
+        error: io::Error,
+        recovery: DeviceRecovery,
+    },
 }
 
 impl fmt::Display for SaveError {
@@ -476,6 +586,10 @@ impl fmt::Display for SaveError {
                 formatter,
                 "file was replaced, but its new state could not be verified; reopen it: {error}"
             ),
+            Self::DeviceWrite { error, .. } => write!(
+                formatter,
+                "in-place device write needs reconciliation. The medium may have changed: {error}"
+            ),
         }
     }
 }
@@ -488,6 +602,7 @@ impl std::error::Error for SaveError {
             | Self::ReplacedButRecoveryCleanupFailed(error)
             | Self::CopyPublishedButRefreshFailed(error) => Some(error),
             Self::Document(error) => Some(error),
+            Self::DeviceWrite { error, .. } => Some(error),
             Self::RecoveryRetained(error) => Some(error.as_ref()),
             Self::Canceled | Self::Unsupported(_) | Self::SparseUnavailable { .. } => None,
         }
@@ -556,7 +671,9 @@ pub fn save_document(document: &mut Document<FileSource>) -> Result<FileSource, 
     }
     match job.commit(document)? {
         SaveCommit::Replacement(source) => Ok(source),
-        SaveCommit::Copy(_) => Err(SaveError::Unsupported("expected replacement output")),
+        SaveCommit::Copy(_) | SaveCommit::Device(_) => {
+            Err(SaveError::Unsupported("expected replacement output"))
+        }
     }
 }
 

@@ -146,6 +146,10 @@ impl<I: DeviceIo> ByteSource for DeviceSource<I> {
         self.capabilities.geometry.length
     }
 
+    fn supports_structural_edits(&self) -> bool {
+        false
+    }
+
     fn read_at(&mut self, offset: FileOffset, out: &mut [u8]) -> io::Result<usize> {
         let geometry = self.capabilities.geometry;
         let remaining = geometry

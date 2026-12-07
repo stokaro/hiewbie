@@ -129,6 +129,10 @@ pub(super) struct FileSession {
 }
 
 impl FileSession {
+    pub(super) fn is_read_only(&self) -> bool {
+        self.read_only
+    }
+
     pub(super) fn new(
         ui: &Ui<FileSource>,
         first_argument: Option<&Path>,
@@ -136,7 +140,13 @@ impl FileSession {
         read_only: bool,
         startup: FileStartup,
     ) -> Self {
-        let current = active_path(ui).to_path_buf();
+        let is_device = ui
+            .editor
+            .document()
+            .source()
+            .device_capabilities()
+            .is_some();
+        let first_argument = first_argument.filter(|_| !is_device);
         let arguments: Vec<_> = first_argument
             .into_iter()
             .chain(additional.iter().map(PathBuf::as_path))
@@ -146,15 +156,18 @@ impl FileSession {
             width.max(Line::raw(entry.label.as_str()).width())
         });
         Self {
-            recent: vec![Visit {
-                path: current,
-                position: Position::save(ui),
-                marked: false,
-                startup_applied: first_argument.is_some(),
-                from_disk: false,
-                activation: 0,
-            }],
-            argument_index: (!arguments.is_empty()).then_some(0),
+            recent: (!is_device)
+                .then(|| Visit {
+                    path: active_path(ui).to_path_buf(),
+                    position: Position::save(ui),
+                    marked: false,
+                    startup_applied: first_argument.is_some(),
+                    from_disk: false,
+                    activation: 0,
+                })
+                .into_iter()
+                .collect(),
+            argument_index: (!is_device && !arguments.is_empty()).then_some(0),
             argument_width: u16::try_from(argument_width).unwrap_or(u16::MAX),
             arguments,
             activation: 0,
@@ -176,7 +189,9 @@ impl FileSession {
         }
         let current = active_path(ui).to_path_buf();
         self.activation = saved.len() as u64;
-        self.recent[0].activation = self.activation;
+        if let Some(visit) = self.recent.first_mut() {
+            visit.activation = self.activation;
+        }
         for (index, entry) in saved.into_iter().enumerate() {
             let position = Position {
                 mode: entry.mode.into(),
@@ -188,12 +203,14 @@ impl FileSession {
                 text_viewport: None,
             };
             if entry.path == current {
-                self.recent[0].marked = entry.marked;
-                if self.startup.restore_from_state
-                    && position.offset.get() <= ui.editor.document().len()
-                {
-                    position.restore(ui);
-                    self.recent[0].position = Position::save(ui);
+                if let Some(visit) = self.recent.first_mut() {
+                    visit.marked = entry.marked;
+                    if self.startup.restore_from_state
+                        && position.offset.get() <= ui.editor.document().len()
+                    {
+                        position.restore(ui);
+                        visit.position = Position::save(ui);
+                    }
                 }
             } else if self.recent.len() < MAX_RECENT {
                 self.recent.push(Visit {
@@ -247,7 +264,14 @@ impl FileSession {
     }
 
     fn update(&mut self, ui: &Ui<FileSource>) {
-        if let Some(index) = self.visit_index(active_path(ui)) {
+        if ui
+            .editor
+            .document()
+            .source()
+            .device_capabilities()
+            .is_none()
+            && let Some(index) = self.visit_index(active_path(ui))
+        {
             self.recent[index].position = Position::save(ui);
         }
     }
@@ -369,7 +393,8 @@ impl FileSession {
             );
         }
         let path = source.path().to_path_buf();
-        let previous = self.visit_index(&path);
+        let is_device = source.device_capabilities().is_some();
+        let previous = self.visit_index(&path).filter(|_| !is_device);
         let startup_applied = previous.is_some_and(|index| self.recent[index].startup_applied);
         let apply_startup = self.requires_argument_startup(previous, argument);
         let mut next = ui_for_picked_file(source, self.read_only);
@@ -392,27 +417,38 @@ impl FileSession {
             )
         })?;
         self.update(ui);
-        let switched_path = path != active_path(ui);
+        let current_is_device = ui
+            .editor
+            .document()
+            .source()
+            .device_capabilities()
+            .is_some();
+        let switched_path = path != active_path(ui) || is_device != current_is_device;
         if switched_path {
             self.activation = self.activation.saturating_add(1);
-            next.previous_block = ui
-                .editor
-                .block_selection()
-                .filter(|selection| !selection.is_marking)
-                .and_then(|selection| {
-                    PreviousBlockSource::capture(ui.editor.document().source(), selection.range)
-                        .ok()
-                });
+            if !current_is_device {
+                next.previous_block = ui
+                    .editor
+                    .block_selection()
+                    .filter(|selection| !selection.is_marking)
+                    .and_then(|selection| {
+                        PreviousBlockSource::capture(ui.editor.document().source(), selection.range)
+                            .ok()
+                    });
+            }
         } else {
             next.previous_block = ui.previous_block.take();
         }
         if let Some(index) = argument {
             self.argument_index = Some(index);
         } else if switched_path {
-            self.argument_index = self
-                .arguments
-                .iter()
-                .position(|argument| argument.path == path);
+            self.argument_index = (!is_device)
+                .then(|| {
+                    self.arguments
+                        .iter()
+                        .position(|argument| argument.path == path)
+                })
+                .flatten();
         }
         next.editor.set_jump_table(ui.editor.jump_table());
         next.code_colors = ui.code_colors;
@@ -460,7 +496,7 @@ impl FileSession {
                 let visit = self.recent.remove(index);
                 self.recent.insert(0, visit);
             }
-        } else {
+        } else if !is_device {
             self.recent.insert(
                 0,
                 Visit {

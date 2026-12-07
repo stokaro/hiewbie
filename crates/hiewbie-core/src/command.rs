@@ -2301,6 +2301,11 @@ impl<S: ByteSource> Editor<S> {
                 }
             }
             Command::ToggleInsert => {
+                if !self.document.source().supports_structural_edits() {
+                    return Err(Error::Unavailable(
+                        "This source supports in-place overwrites only",
+                    ));
+                }
                 if self.mode == ViewMode::Text {
                     self.require_editing()?;
                 } else {
@@ -2998,6 +3003,11 @@ impl<S: ByteSource> Editor<S> {
     fn require_resize(&self) -> Result<(), Error> {
         if self.read_only {
             return Err(Error::ReadOnly);
+        }
+        if !self.document.source().supports_structural_edits() {
+            return Err(Error::Unavailable(
+                "This source supports in-place overwrites only",
+            ));
         }
         if self.mode == ViewMode::Text {
             return Err(Error::Analysis(

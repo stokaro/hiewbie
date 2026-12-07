@@ -279,7 +279,9 @@ fn apply(
     }
     match job.commit_with_publication(&staged, publication, || {})? {
         SaveCommit::Replacement(saved) => Ok(Some(Applied { staged, saved })),
-        SaveCommit::Copy(_) => Err(SaveError::Unsupported("A replacement save returned a copy")),
+        SaveCommit::Copy(_) | SaveCommit::Device(_) => {
+            Err(SaveError::Unsupported("expected a file replacement"))
+        }
     }
 }
 

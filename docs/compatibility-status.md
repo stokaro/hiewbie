@@ -469,11 +469,11 @@ hiewbie's checked readers.
 
 | Requirement | Status | Evidence and remaining difference |
 | --- | --- | --- |
-| DEV-001 | Planned | No implementation or test evidence yet; the full specification entry remains required. |
-| DEV-002 | Planned | No implementation or test evidence yet; the full specification entry remains required. |
-| DEV-003 | Planned | No implementation or test evidence yet; the full specification entry remains required. |
+| DEV-001 | Partial | Linux and Windows native adapters and the shared Files device prompt are implemented. The disposable-device runtime matrix and macOS and FreeBSD adapters remain open. |
+| DEV-002 | Partial | The editor retains the native handle and uses a separate in-place storage adapter. macOS and FreeBSD adapters remain open. [Storage architecture](architecture.md). |
+| DEV-003 | Partial | Alignment, access, locking, flush, and partial-write behavior are documented for Linux and Windows. Runtime qualification and remaining platforms are open. [Storage architecture](architecture.md), [Capabilities]. |
 | DEV-004 | Implemented | [N], [P]: ordinary file access needs no device adapter or device privileges. |
-| DEV-005 | Planned | No implementation or test evidence yet; the full specification entry remains required. |
+| DEV-005 | Partial | The prompt requires an explicit path and shows geometry and access before adoption. Write-enabled opening and F9 confirmation are separate. The native select, edit, and reopen runtime matrix is open. |
 | DEV-006 | Implemented | [Capabilities], [Capability tests], [Runtime], [browser file-set acceptance](evidence/browser-file-set-parity-acceptance.md): native text/JSON output and the packaged browser capability panel expose unavailable devices, portable extensions, and the HEM adapter. Browser-local picker/download equivalents remain usable while raw-device and Windows HEM routes produce explicit diagnostics. All host targets retain baseline, pending evidence, and blocker metadata. |
 
 ## EXT

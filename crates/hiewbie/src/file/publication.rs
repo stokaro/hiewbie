@@ -1,4 +1,4 @@
-//! One cancellation boundary for an atomic native filesystem publication.
+//! One cancellation boundary for native file or device publication.
 
 use std::io;
 use std::sync::atomic::{AtomicU8, Ordering};
@@ -65,7 +65,7 @@ impl Publication {
         }
     }
 
-    pub(super) fn begin_rename(&self) -> io::Result<()> {
+    pub(crate) fn begin_write(&self) -> io::Result<()> {
         self.begin().map_err(|error| {
             if matches!(error, SaveError::Canceled) {
                 io::Error::new(io::ErrorKind::Interrupted, error)
@@ -75,7 +75,7 @@ impl Publication {
         })
     }
 
-    pub(super) fn mark_published(&self) {
+    pub(crate) fn mark_published(&self) {
         self.0
             .store(PublicationPhase::Published as u8, Ordering::Release);
     }
