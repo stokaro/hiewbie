@@ -15,7 +15,7 @@ from web_build_info import ROOT, source_identity
 MAX_ASSET_BYTES = 25 * 1024 * 1024
 MAX_ASSETS = 20_000
 REQUIRED = {
-    "index.html", "terminal.css", "terminal.mjs", "worker.mjs", "hiewbie_web.wasm",
+    "index.html", "terminal.css", "terminal.mjs", "worker.mjs", "edit-spool.mjs", "hiewbie_web.wasm",
     "LICENSE", "README.md", "THIRD_PARTY_NOTICES.md", "notices/dependencies.txt", "build-info.json",
     "shell.mjs", "actions.mjs", "context-menu.mjs", "assets/favicon.svg", "assets/instrument-sans-var-latin.woff2",
     "assets/ibm-plex-mono-400-latin.woff2", "assets/ibm-plex-mono-400-symbols.woff2",

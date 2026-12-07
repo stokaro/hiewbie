@@ -417,6 +417,35 @@ Insertion gives the new bytes no source origin. Move preserves the origin
 of the moved bytes. Copy creates fresh logical bytes. Save establishes a
 new baseline and releases the old edit snapshots.
 
+## Browser block storage
+
+The browser stages a reviewed import range in a worker-owned origin-private
+file, reading and writing at most 64 KiB per chunk. A browser file picker
+supplies no native device, inode, or path identity. The browser uses its
+selected File snapshot while copying and publishes only after the staging file
+has the verified length. The original source and destination Files are never
+opened for writes.
+
+Review rejects unsupported lengths and insertions beyond JavaScript's exact
+integer limit. A worker retains up to 256 MiB and 64 staged snapshots across
+current pieces and undo/redo history. It checks the origin's available quota
+before copying and treats short or quota-failed writes as a failed operation.
+The preflight estimate is advisory and the actual writes are checked. OPFS and
+Web Locks require a secure context. The packaged archive supports localhost
+HTTP and HTTPS static hosting.
+
+Each snapshot holds an origin-scoped lock. Dropping its last Rust reference
+closes and deletes its backing file. Closing a file session drains the owned
+snapshots. A later bounded sweep reclaims abandoned files after a worker or tab
+stops holding its locks. A canceled or stale import releases its staging file
+and leaves the live edit unchanged.
+
+Block fill retains a repeating pattern piece after the shared bounded scan.
+Raw block export in view mode uses a checked slice of the selected source File.
+The download leaves the input in place. Browser block export uses raw bytes.
+Native formatted block printing, destination append/overwrite, and user XLT
+tables retain their terminal adapters.
+
 ## Modification time on close
 
 The source returned by each native replacement keeps the opening modification

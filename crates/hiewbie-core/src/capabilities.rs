@@ -993,6 +993,27 @@ const BUILT_INS: &[Capability<'static>] = &[
         ],
     },
     Capability {
+        id: "symbols.coff-map",
+        category: Category::Symbols,
+        status: Status::Limited,
+        backend: Some(Backend {
+            name: "hiewbie Names",
+            version: env!("CARGO_PKG_VERSION"),
+        }),
+        modes: &[
+            "import",
+            "export",
+            "PE32",
+            "PE32+",
+            "COFF /MAP public symbols",
+        ],
+        byte_orders: &[],
+        limitations: &[
+            "Public symbols require matching PE preferred base, section, offset, and flat address. Export requires single-token ASCII names at uniquely backed PE section addresses. Use NAMET for CP437 comments, spaced names, or raw offsets.",
+        ],
+        evidence: &["docs/annotations.md#hiew-names-text-transfer"],
+    },
+    Capability {
         id: "symbols.elf",
         category: Category::Symbols,
         status: Status::Limited,
@@ -1008,6 +1029,39 @@ const BUILT_INS: &[Capability<'static>] = &[
         ],
     },
     Capability {
+        id: "symbols.hiew-binary-names",
+        category: Category::Symbols,
+        status: Status::Unavailable,
+        backend: None,
+        modes: &[],
+        byte_orders: &[],
+        limitations: &[
+            "Open the file with its Names data in HIEW and export CP437 NAMET with Shift+F12 inside Names.",
+        ],
+        evidence: &["docs/annotations.md#hiew-names-text-transfer"],
+    },
+    Capability {
+        id: "symbols.hiew-namet",
+        category: Category::Symbols,
+        status: Status::Available,
+        backend: Some(Backend {
+            name: "hiewbie Names",
+            version: env!("CARGO_PKG_VERSION"),
+        }),
+        modes: &[
+            "import",
+            "export",
+            "CP437",
+            "file offsets",
+            "virtual addresses",
+        ],
+        byte_orders: &[],
+        limitations: &[
+            "The native Names dialog owns file transfer. Virtual addresses require one uniquely backed byte in the selected image. Convert UTF-8 and other code pages to CP437 before importing.",
+        ],
+        evidence: &["docs/annotations.md#hiew-names-text-transfer"],
+    },
+    Capability {
         id: "symbols.macho",
         category: Category::Symbols,
         status: Status::Limited,
@@ -1021,6 +1075,18 @@ const BUILT_INS: &[Capability<'static>] = &[
             "crates/hiewbie-core/src/symbols",
             "docs/adr/0005-symbol-navigation.md",
         ],
+    },
+    Capability {
+        id: "symbols.other-linker-maps",
+        category: Category::Symbols,
+        status: Status::Unavailable,
+        backend: None,
+        modes: &[],
+        byte_orders: &[],
+        limitations: &[
+            "Convert GNU, Borland, DeDe, and /LLDMAP reports to CP437 NAMET with explicit backed virtual addresses.",
+        ],
+        evidence: &["docs/annotations.md#hiew-names-text-transfer"],
     },
     Capability {
         id: "symbols.pe",

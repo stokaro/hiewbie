@@ -1,3 +1,5 @@
+mod annotations;
+pub(crate) mod blocks;
 mod crypt;
 
 use std::sync::Arc;
@@ -29,7 +31,10 @@ use serde_json::{Map, Value};
 
 use crate::command_catalog::{Support, support};
 use crate::text::{LineFeed, TextEncoding, TextOptions};
+use annotations::{AnnotationFrame, AnnotationTransfer};
+use blocks::{BlockImportFrame, BlockImportReview, FillProgress};
 use crypt::{CryptDraft, CryptFrame, CryptPanel};
+use hiewbie_core::annotations::sidecar::TextProfile;
 use hiewbie_core::transform::TransformSource;
 
 #[derive(Deserialize)]
@@ -39,6 +44,10 @@ pub(crate) enum Request {
         id: String,
         #[serde(default)]
         arguments: Map<String, Value>,
+    },
+    AnnotationHide,
+    AnnotationBookmarks {
+        enabled: bool,
     },
     CryptOpen {
         ticket: u32,
@@ -77,6 +86,16 @@ pub(crate) enum Request {
         #[serde(default)]
         close: bool,
     },
+    BlockFillStep,
+    BlockFillCancel,
+    BlockImportReview {
+        ticket: u32,
+        size: u64,
+        offset: String,
+        length: String,
+        insertion: bool,
+    },
+    BlockImportCancel,
     Resize {
         columns: u16,
         rows: u16,
@@ -308,6 +327,10 @@ pub(crate) enum Request {
 #[serde(rename_all = "snake_case")]
 enum Style {
     Plain,
+    AnnotationYellow,
+    AnnotationCyan,
+    AnnotationGreen,
+    AnnotationMagenta,
     Edge,
     Selected,
     Changed,
@@ -959,6 +982,10 @@ pub(crate) struct Frame {
     #[serde(skip_serializing_if = "Option::is_none")]
     integer_review: Option<IntegerFrame>,
     block_transfer: Option<BlockTransferFrame>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    block_fill: Option<FillProgress>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    block_import: Option<BlockImportFrame>,
     patch_review: Option<PatchReviewFrame>,
     checksum_review: Option<ChecksumFrame>,
     strings: Option<StringsFrame>,
@@ -970,6 +997,8 @@ pub(crate) struct Frame {
     analysis: Option<AnalysisFrame>,
     offset_table: Option<OffsetTableFrame>,
     bookmarks: [char; 8],
+    #[serde(skip_serializing_if = "Option::is_none")]
+    annotations: Option<AnnotationFrame>,
     status: String,
     request_failed: bool,
     extensions: Vec<String>,
@@ -1010,6 +1039,7 @@ pub(crate) struct Session<S: ByteSource> {
     assembly_review: Option<AssemblyReview>,
     integer_review: Option<IntegerReview>,
     block_transfer_review: Option<BlockTransferReview>,
+    block_import: Option<BlockImportReview>,
     patch_review: Option<PatchReview>,
     patch_export: Option<PatchExport>,
     copy_export: Option<CopyExport>,
@@ -1029,6 +1059,9 @@ pub(crate) struct Session<S: ByteSource> {
     analysis_resource_page: usize,
     analysis_resource_return: bool,
     offsets_visible: bool,
+    annotations_visible: bool,
+    annotation_transfer: Option<AnnotationTransfer>,
+    annotation_text_profile: Option<TextProfile>,
 }
 
 impl<S: ByteSource> Session<S> {
@@ -1053,6 +1086,7 @@ impl<S: ByteSource> Session<S> {
             assembly_review: None,
             integer_review: None,
             block_transfer_review: None,
+            block_import: None,
             patch_review: None,
             patch_export: None,
             copy_export: None,
@@ -1072,6 +1106,9 @@ impl<S: ByteSource> Session<S> {
             analysis_resource_page: 0,
             analysis_resource_return: false,
             offsets_visible: false,
+            annotations_visible: false,
+            annotation_transfer: None,
+            annotation_text_profile: None,
         }
     }
 
@@ -1315,6 +1352,7 @@ impl<S: ByteSource> Session<S> {
             Request::SearchStep
                 | Request::ReferenceStep
                 | Request::BlockTransferStep { .. }
+                | Request::BlockFillStep
                 | Request::ChecksumStep { .. }
                 | Request::CryptStep { .. }
                 | Request::StringsStep { .. }
@@ -1426,7 +1464,7 @@ impl<S: ByteSource> Session<S> {
                 let command = resolve_command(&id, &arguments)
                     .map_err(|error| hiewbie_core::Error::Analysis(error.to_string()))?;
                 match support(command.id()) {
-                    Support::Editor | Support::Structural => {}
+                    Support::Editor | Support::Structural | Support::Annotations => {}
                     Support::Unsupported(reason) => {
                         return Err(hiewbie_core::Error::Analysis(reason.into()));
                     }
@@ -1439,6 +1477,11 @@ impl<S: ByteSource> Session<S> {
                 }
                 command
             }
+            Request::AnnotationHide => {
+                self.annotations_visible = false;
+                return Ok(());
+            }
+            Request::AnnotationBookmarks { enabled } => return self.annotation_bookmarks(enabled),
             Request::CryptOpen {
                 ticket,
                 kind,
@@ -1460,6 +1503,25 @@ impl<S: ByteSource> Session<S> {
             Request::CryptApply { ticket } => return self.crypt_apply(ticket),
             Request::CryptCancel { close } => {
                 self.crypt_cancel(close);
+                return Ok(());
+            }
+            Request::BlockFillStep => return self.block_fill_step(),
+            Request::BlockFillCancel => {
+                self.editor.cancel_block_fill();
+                self.status = "Block fill canceled".into();
+                return Ok(());
+            }
+            Request::BlockImportReview {
+                ticket,
+                size,
+                offset,
+                length,
+                insertion,
+            } => {
+                return self.block_import_review(ticket, size, &offset, &length, insertion);
+            }
+            Request::BlockImportCancel => {
+                self.block_import = None;
                 return Ok(());
             }
             Request::Resize { columns, rows } => {
@@ -3737,6 +3799,7 @@ impl<S: ByteSource> Session<S> {
         }
         let origin = (self.editor.cursor(), self.editor.mode());
         match self.editor.dispatch(command)? {
+            Effect::OpenAnnotations(_) => self.annotations_visible = true,
             Effect::OpenReferenceList => {
                 self.reference_visible = true;
                 self.reference_return = None;
@@ -3949,6 +4012,8 @@ impl<S: ByteSource> Session<S> {
                 .block_transfer_review
                 .as_ref()
                 .map(|review| review.view.clone()),
+            block_fill: self.block_fill_frame(),
+            block_import: self.block_import_frame(),
             patch_review,
             checksum_review: self
                 .checksum_review
@@ -3962,6 +4027,7 @@ impl<S: ByteSource> Session<S> {
             analysis,
             offset_table,
             bookmarks,
+            annotations: self.annotation_frame(),
             status: self.status.clone(),
             request_failed: self.request_failed,
             extensions: (0..self.extensions.len())
@@ -4147,7 +4213,8 @@ impl<S: ByteSource> Session<S> {
         {
             Style::Changed
         } else {
-            Style::Plain
+            self.annotation_style(FileOffset::new(offset))
+                .unwrap_or(Style::Plain)
         }
     }
 
@@ -4230,7 +4297,7 @@ impl<S: ByteSource> Session<S> {
                 } else if self.is_marked(row.offset.get()) {
                     Style::Marked
                 } else {
-                    Style::Plain
+                    self.annotation_style(row.offset).unwrap_or(Style::Plain)
                 };
                 let context = if row.thumb_it_unknown { "IT? " } else { "" };
                 vec![
