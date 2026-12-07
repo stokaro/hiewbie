@@ -32,7 +32,18 @@ static bool check_rows(const char* cursor, const char* end) {
             return false;
         }
         if (!in_publics) {
-            in_publics = MapFile::recognizeSectionStart(line, length) == MapFile::BCCL_VAL_MAP;
+            const auto section = MapFile::recognizeSectionStart(line, length);
+            if (section == MapFile::NO_SECTION) {
+                continue;
+            }
+            // The upstream prefix check labels this short Borland header MSVC_MAP.
+            // The plugin calls parseMsSymbolLine for both classifications.
+            if (section != MapFile::MSVC_MAP) {
+                std::fprintf(stderr, "Unexpected public table classification: %d\n", section);
+                return false;
+            }
+            std::puts("TABLE Address Publics by Value, reader route MSVC_MAP");
+            in_publics = true;
             continue;
         }
 
@@ -44,6 +55,7 @@ static bool check_rows(const char* cursor, const char* end) {
         if (result != MapFile::SYMBOL_LINE || count >= expected_count ||
             symbol.seg != 0 || symbol.addr != expected[count].offset ||
             std::strcmp(symbol.name, expected[count].name) != 0) {
+            std::fprintf(stderr, "Unexpected reader result %d for row %zu\n", result, count + 1);
             return false;
         }
         std::printf("ROW segment_index=%lu offset=0x%08lX va=0x%08lX name=%s\n",
@@ -69,6 +81,6 @@ int main(int argc, char** argv) {
         std::fputs("The reader did not return all four expected rows\n", stderr);
         return 1;
     }
-    std::puts("PASS: Borland Publics by Value, four expected rows, three marker forms");
+    std::puts("PASS: four expected rows, three marker forms");
     return 0;
 }
