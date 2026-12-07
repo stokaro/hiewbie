@@ -1158,50 +1158,23 @@ impl<S: ByteSource> Ui<S> {
         }
 
         if let TextDecoder::Native(id) = decoder {
-            let document = self.editor.document_mut();
-            let mut native = match encoding::decoder_at(document, id, position) {
-                Ok(native) => native,
+            let replaced = match encoding::character_edit_span(
+                self.editor.document_mut(),
+                id,
+                FileOffset::new(position),
+                inserting,
+            ) {
+                Ok(replaced) => replaced,
+                Err(Error::Unavailable(_)) => {
+                    self.notice(
+                        "Move to a valid source character boundary or use Tab for raw Hex input",
+                    );
+                    return UiAction::Continue;
+                }
                 Err(error) => {
                     self.notice(error.to_string());
                     return UiAction::Continue;
                 }
-            };
-            let mut bytes = [0; 8];
-            let count = match document.read_at(FileOffset::new(native.offset()), &mut bytes) {
-                Ok(count) => count,
-                Err(error) => {
-                    self.notice(error.to_string());
-                    return UiAction::Continue;
-                }
-            };
-            let eof = native.offset().saturating_add(count as u64) == document.len();
-            let batch = match native.feed(&bytes[..count], eof, 8) {
-                Ok(batch) => batch,
-                Err(error) => {
-                    self.notice(error.to_string());
-                    return UiAction::Continue;
-                }
-            };
-            let at_cursor = batch.units.iter().find(|unit| unit.source.end > position);
-            let boundary = at_cursor.is_some_and(|unit| {
-                unit.source.start == position
-                    && matches!(unit.status, DecodeStatus::Valid | DecodeStatus::Bom)
-            });
-            let clean_eof = position == document.len()
-                && batch
-                    .units
-                    .iter()
-                    .all(|unit| unit.source.end <= position && unit.status.is_valid());
-            if !(boundary || inserting && clean_eof) {
-                self.notice(
-                    "Move to a valid source character boundary or use Tab for raw Hex input",
-                );
-                return UiAction::Continue;
-            }
-            let replaced = if inserting {
-                0
-            } else {
-                at_cursor.map_or(0, |unit| (unit.source.end - unit.source.start) as u8)
             };
             self.hint("Character staged. F9 saves and Esc discards");
             return self.dispatch(Command::WriteCharacter { encoded, replaced });

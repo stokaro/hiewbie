@@ -177,8 +177,7 @@ fn escaped_native_name(name: &OsStr) -> String {
 }
 
 fn unsafe_terminal_character(character: char) -> bool {
-    character.is_control()
-        || matches!(character, '\u{061c}' | '\u{200e}' | '\u{200f}' | '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}')
+    hiewbie_core::encoding::is_character_entry_control(character)
 }
 
 pub(crate) struct OpenedArgument<'a> {

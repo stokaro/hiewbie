@@ -433,6 +433,8 @@ let blockTransferTicket = 0;
 let blockImportTicket = 0;
 let patchPanel = null;
 let cryptPanel = null;
+let characterPanel = null;
+let textCharacterTicket = 0;
 let cryptTicket = 0;
 let cryptDraft = null;
 let patchTicket = 0;
@@ -904,6 +906,13 @@ function closePanel(options = {}) {
     clearDialogDismissConfirmation(false);
     closeIntegerReview();
     pendingAssemblySeed = null;
+    if (characterPanel && (!panelStack.length || dialogForm.contains(characterPanel.field))) {
+        const { session, version, ticket } = characterPanel;
+        characterPanel = null;
+        if (session === activeSession && version === documentVersion) {
+            send("text_character_cancel", { ticket });
+        }
+    }
     const previous = panelStack.pop();
     if (previous) {
         dialogTitle.textContent = previous.title;
@@ -1228,6 +1237,27 @@ function inputPanel(title, label, initial, action, options = [], validatePaste =
         closePanel();
     };
     return entry.field;
+}
+
+async function showTextCharacter() {
+    if (!popup.hidden || !frame?.editing || frame.mode !== "Text" || !frame.text.can_edit || operationBusy()) return;
+    const session = activeSession;
+    const version = documentVersion;
+    textCharacterTicket = (textCharacterTicket + 1) >>> 0;
+    const ticket = textCharacterTicket;
+    const opened = await send("text_character_open", { ticket });
+    if (!opened || opened.request_failed || session !== activeSession || version !== documentVersion
+        || ticket !== textCharacterTicket || !popup.hidden) return;
+    const panel = { session, version, ticket };
+    panel.field = inputPanel("Write character", "Character", "", async (input) => {
+        if (characterPanel !== panel || session !== activeSession || version !== documentVersion) return null;
+        if ([...input].length !== 1) return { request_failed: true, status: "Enter one character." };
+        const result = await send("text_character_apply", { ticket, input });
+        if (characterPanel === panel && result && !result.request_failed) characterPanel = null;
+        return result;
+    }, [], (_pasted, value) => [...value].length <= 1);
+    panel.field.maxLength = 2;
+    characterPanel = panel;
 }
 
 function goto() {
@@ -3138,6 +3168,7 @@ const browserCommandActions = new Map([
     ["download-screen", saveScreen],
     ["assembler", assemble],
     ["integer", chooseInteger],
+    ["character", showTextCharacter],
     ["structural", showStructural],
     ["block-transfer", showBlockOperations],
     ["block-import", showBlockImport],
@@ -3199,7 +3230,12 @@ function getBrowserActions() {
             available, waiting, "Prepare a text copy of the visible bytes or instructions.", "", ["screen", "text", "save"]),
 
         action("edit.begin", "Begin editing", "Edit", () => { send("begin"); focusEditor(); },
-            viewing && binary, binaryReason, "Stage byte changes in an undoable transaction."),
+            viewing && (binary || frame.text.can_edit),
+            viewing ? "Choose an editable Text encoding or switch to Hex." : viewReason,
+            "Stage changes in an undoable transaction.", frame?.mode === "Text" ? "Ctrl+E" : "F3"),
+        action("edit.write-character", "Write character", "Edit", showTextCharacter,
+            editing && !binary && frame.text.can_edit, !available ? waiting : "Begin editing in Text first.",
+            "Write one character using the selected Text encoding.", "F2"),
         action("edit.undo", "Undo", "Edit", () => send("undo"),
             editing, editReason, "Undo the previous change.", "⌘Z / Ctrl+Z"),
         action("edit.redo", "Redo", "Edit", () => send("redo"),
@@ -3216,8 +3252,9 @@ function getBrowserActions() {
             editing && frame.mode === "Decode", !available ? waiting : "Begin editing in Code mode first.",
             "Stage no-operation bytes covering the current instruction."),
         action("edit.toggle-insert", frame?.insert_mode ? "Switch to overwrite" : "Switch to insertion", "Edit",
-            () => send("named", { id: "edit.toggle-insert" }), editing && frame.mode === "Hex",
-            !available ? waiting : "Begin editing in Hex mode first.", "Choose how the next byte edits affect the document.", "", ["insert", "overwrite"]),
+            () => send("named", { id: "edit.toggle-insert" }), editing && frame.mode !== "Decode",
+            !available ? waiting : "Begin editing in Text or Hex first.",
+            "Choose whether the next edit inserts new bytes or replaces existing bytes.", "Insert", ["insert", "overwrite"]),
         action("edit.structure", "Insert or remove bytes", "Edit", showStructural,
             available && binary, binaryReason, "Insert bytes, delete a range, or review truncation.", "", ["insert", "delete", "truncate"]),
         action("block.fill", "Fill selected block", "Edit", showBlockFill,
@@ -3380,6 +3417,12 @@ function commandRestriction(command) {
         return "The assembler requires Decode edit mode.";
     }
     if (command.browser === "integer" && !canEditInteger()) return "Enter Hex edit mode first.";
+    if (command.browser === "character" && (!frame.editing || frame.mode !== "Text" || !frame.text.can_edit)) {
+        return "Begin editing in Text first.";
+    }
+    if (command.id === "edit.begin" && frame.mode === "Text" && !frame.text.can_edit) {
+        return "Choose an editable Text encoding or switch to Hex.";
+    }
     if (command.browser === "structural" && frame.mode === "Text") return "Use Hex or Decode mode.";
     if (command.browser === "block-transfer" && !frame.block_marked) return "Complete the marked block first.";
     if (command.browser === "patches" && (!frame.editing || !frame.dirty)) return "Stage an edit first.";
@@ -3447,7 +3490,8 @@ function showCommands() {
         selected = commandCatalog.find((command) => command.id === selector.value);
         const restriction = commandRestriction(selected);
         description.textContent = selected.description;
-        argumentInfo.replaceChildren(...selected.arguments.map((argument) => {
+        const describedArguments = selected.browser === "character" ? [] : selected.arguments;
+        argumentInfo.replaceChildren(...describedArguments.map((argument) => {
             const line = document.createElement("div");
             line.textContent = [
                 argument.name,
@@ -3576,6 +3620,7 @@ function showHelp() {
         "F12 Names manages names, comments, color marks and annotation sidecars. Ctrl+F11/F12 switches retained files.",
         "F3 Edit · F9 saves changes in the browser session · Esc discards the edit transaction and leaves edit mode · use Download copy before closing",
         "In Hex edit, Tab switches byte entry columns.",
+        "In Text, Ctrl+E begins editing with the selected encoding. Type a character or use Edit > Write character. Insert switches between insertion and overwrite.",
         "In Decode, a branch label follows the target and 0 returns.",
         "In Decode, Shift+branch label opens its checked pointer slot. Ctrl+B lists both actions.",
         "Ctrl+O opens one or more files. File > Switch file lists sessions; Ctrl+F11/F12 cycles them.",
@@ -3700,16 +3745,16 @@ function functionSlots(layer = "normal") {
     if (layer === "normal") {
         put(1, "Help", ready && showHelp);
         if (editing) {
-            put(2, code ? "Asm" : "", code && assemble);
-            put(3, "Undo", () => send("begin"));
-            put(4, "Byte", !code && (() => openInteger("byte-bits")));
-            put(5, "Word", !code && (() => openInteger("word-bits")));
-            put(6, "Dword", !code && (() => openInteger("dword-bits")));
+            put(2, text ? "Char" : code ? "Asm" : "", text ? showTextCharacter : code && assemble);
+            put(3, "Undo", () => send(text ? "undo" : "begin"));
+            put(4, "Byte", binary && !code && (() => openInteger("byte-bits")));
+            put(5, "Word", binary && !code && (() => openInteger("word-bits")));
+            put(6, "Dword", binary && !code && (() => openInteger("dword-bits")));
             put(7, "Crypt", binary && (() => showCrypt("value")));
             put(8, "Xor", false);
             put(9, "Update", saveBrowserSession);
-            put(10, "Trunc", () => confirmStructural("Confirm truncate",
-                `Set the document length to cursor ${frame.cursor}?`, "edit.truncate"));
+            put(10, "Trunc", binary && (() => confirmStructural("Confirm truncate",
+                `Set the document length to cursor ${frame.cursor}?`, "edit.truncate")));
         } else {
             put(2, text ? (frame.text.wrap ? "Unwrap" : "Wrap") : "PutBlk", opened && (text ? toggleTextWrap : block && startRawBlockExport));
             put(3, text ? "" : "Edit", binary && (() => send("begin")));
@@ -3844,7 +3889,8 @@ function contextActions() {
         ? "Go to this instruction" : "Go to this byte", targeted: true, shortcut: "",
         description: "Move the cursor here without changing the selected block or file bytes." });
     if (frame.editing) {
-        add(frame.mode === "Decode" ? "edit.open-assembly" : "edit.open-integer", true);
+        const editor = { Decode: "edit.open-assembly", Hex: "edit.open-integer", Text: "edit.write-character" };
+        add(editor[frame.mode], true);
         if (frame.mode === "Decode") add("edit.nop-instruction", true);
         add("edit.undo");
         add("edit.redo");
@@ -4065,6 +4111,8 @@ document.addEventListener("keydown", (event) => {
                 id = key === "ArrowUp" ? "navigate.first-byte" : "navigate.last-byte";
             } else if (event.ctrlKey && ["Home", "End"].includes(key)) {
                 id = key === "Home" ? "navigate.first-byte" : "navigate.last-byte";
+            } else if (event.ctrlKey && lower === "e" && frame?.mode === "Text") {
+                id = "edit.begin";
             }
         }
         if (lower === "k" && !event.shiftKey) {
@@ -4207,7 +4255,9 @@ document.addEventListener("keydown", (event) => {
             action = () => send("move", { direction, row: ["ArrowUp", "ArrowDown"].includes(key), page: key.startsWith("Page") });
         } else if (!event.ctrlKey && frame.editing) {
             if (key === "Insert") action = () => send("named", { id: "edit.toggle-insert" });
-            else if (key === "Delete") action = () => send("named", { id: "edit.delete-bytes", arguments: { length: "1" } });
+            else if (frame.mode === "Text") {
+                if ([...key].length === 1) action = () => send("key", { input: key });
+            } else if (key === "Delete") action = () => send("named", { id: "edit.delete-bytes", arguments: { length: "1" } });
             else if (key === "Backspace") action = () => send("restore_previous");
             else if (frame.mode === "Decode" && key === "Tab" && !event.shiftKey) action = assemble;
             else if (frame.mode === "Hex") {
@@ -4271,7 +4321,7 @@ workbench = createWorkbench({
     menu: (group) => menuBar?.open(group),
     cancel: cancelOperation, workspaceModeChanged: updateKeys,
     download: startExport, patches: showPatches, retry: retryEditor, focus: focusEditor,
-    edit: () => { send("begin"); focusEditor(); },
+    edit: () => executeBrowserAction("edit.begin"),
     mode: (mode) => { send("mode", { mode }); focusEditor(); },
     session: (id) => { switchSession(sessions.find((session) => session.id === id)); focusEditor(); },
     openFiles: (files) => { openFiles(files); focusEditor(); },

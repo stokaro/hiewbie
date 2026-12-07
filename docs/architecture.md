@@ -78,11 +78,14 @@ A step does at most 65,536 word updates and yields after at most 1,024 input
 bytes at that width. The same document generation, range, and repeat rules
 apply to both matchers.
 
-The native Text adapter encodes one character using the active source profile
-and checks the cursor against a bounded byte window. The shared
+The Text adapters encode one character using the active source profile and
+check the cursor against a bounded byte window. The shared
 `edit.write-character` command carries the encoded bytes and the replacement
-length, so script replay applies the same byte mutation. The document stages
-one overwrite or piece-table change per character.
+length. The document stages one overwrite or piece-table change per character.
+The browser pins the resolved encoding for the edit transaction. Its character
+dialog also binds the input to the current document revision and rejects a
+ticket invalidated by navigation or a session change. Native macro replay
+uses the recorded byte payload.
 
 ## 3. Document and storage contracts
 

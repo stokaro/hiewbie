@@ -2,10 +2,44 @@
 //! cache `Decoder::checkpoint()` with its document generation for sequential
 //! scrolling; this fallback never scans an entire large file.
 
-use super::{CodecBackend, DecodeError, Decoder, EncodingId, MAX_DECODE_UNITS, multibyte};
+use super::{
+    CodecBackend, DecodeError, DecodeStatus, Decoder, EncodingId, MAX_DECODE_UNITS, multibyte,
+};
 use crate::{ByteSource, Document, Error, FileOffset};
 
 pub const MAX_SEEK_BYTES: usize = 65_536;
+
+/// Verify that the cursor starts a complete, editable source character.
+/// Return its byte width for overwrite, or zero for insertion.
+pub fn character_edit_span<S: ByteSource>(
+    document: &mut Document<S>,
+    id: EncodingId,
+    cursor: FileOffset,
+    inserting: bool,
+) -> Result<u8, Error> {
+    let position = cursor.get();
+    let mut decoder = decoder_at(document, id, position)?;
+    let mut bytes = [0; 8];
+    let count = document.read_at(FileOffset::new(decoder.offset()), &mut bytes)?;
+    let eof = decoder.offset().saturating_add(count as u64) == document.len();
+    let batch = decoder.feed(&bytes[..count], eof, 8).map_err(analysis)?;
+    if let Some(unit) = batch.units.iter().find(|unit| unit.source.end > position)
+        && unit.source.start == position
+        && matches!(unit.status, DecodeStatus::Valid | DecodeStatus::Bom)
+        && let Ok(width @ 1..=4) = u8::try_from(unit.source.end - position)
+    {
+        return Ok(if inserting { 0 } else { width });
+    }
+    if inserting
+        && position == document.len()
+        && batch.units.iter().all(super::DecodedUnit::is_valid)
+    {
+        return Ok(0);
+    }
+    Err(Error::Unavailable(
+        "Move to a valid source character boundary",
+    ))
+}
 
 /// Reconstruct the decoder immediately before `offset`. Any incomplete source
 /// unit beginning before it remains in the decoder and is emitted with its

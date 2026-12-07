@@ -22,7 +22,7 @@ pub use catalog::{
 pub use decoder::{DecodeBatch, DecodeProgress, Decoder, decode, decode_first};
 pub use detection::{Detection, DetectionEvidence, detect};
 pub use report::{EncodingSupport, EncodingSupportMatrix, support_matrix};
-pub use seek::{MAX_SEEK_BYTES, decoder_at, decoder_at_with_cancel};
+pub use seek::{MAX_SEEK_BYTES, character_edit_span, decoder_at, decoder_at_with_cancel};
 pub use single_byte::{decode_byte, encode_char, is_roundtrip};
 
 use std::{fmt, ops::Deref, ops::Range};
@@ -291,4 +291,14 @@ pub fn is_display_control(character: char) -> bool {
         '\u{2028}'..='\u{202e}' | '\u{2060}'..='\u{206f}' | '\u{feff}' |
         '\u{fdd0}'..='\u{fdef}' | '\u{e0000}'..='\u{e007f}')
         || u32::from(character) & 0xffff >= 0xfffe
+}
+
+/// Input handled by editor commands or unsafe to insert through character entry.
+#[must_use]
+pub fn is_character_entry_control(character: char) -> bool {
+    character.is_control()
+        || matches!(
+            character,
+            '\u{061c}' | '\u{200e}' | '\u{200f}' | '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}'
+        )
 }

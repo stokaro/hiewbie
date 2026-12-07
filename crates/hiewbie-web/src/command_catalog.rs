@@ -11,6 +11,7 @@ pub(crate) enum Support {
     DownloadCopy,
     DownloadScreen,
     Assembler,
+    Character,
     Annotations,
     Integer,
     Structural,
@@ -53,9 +54,7 @@ pub(crate) fn support(id: &str) -> Support {
         "edit.toggle-insert" | "edit.insert-fill" | "edit.delete-bytes" => Editor,
         "edit.open-insert" | "edit.truncate" | "block.delete" => Structural,
         "block.copy" | "block.move" => BlockTransfer,
-        "edit.write-character" => {
-            Unsupported("This editing workflow is not available in the browser.")
-        }
+        "edit.write-character" => Character,
         "block.fill" => Editor,
         "block.import" => BlockImport,
         "crypt.block" | "crypt.value" | "crypt.settings" => Crypt,
