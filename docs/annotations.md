@@ -134,7 +134,8 @@ Names writes the revision-bound sidecar. Escape cancels the import preview.
 | LLD `/LLDMAP` for PE | Import and export ASCII symbol rows. Import accepts `.map` or `.lldmap`. The selected PE supplies the preferred base. Output section names, RVAs, and sizes must match the image. |
 | Binary HIEW Names | Export NAMET from HIEW first. Convert other code pages to CP437. |
 | Other encodings for NAMET | Convert UTF-8, Windows encodings, and other OEM code pages to CP437 before import. Export reports unrepresentable annotations by ID. |
-| Borland and DeDe maps | Convert backed addresses to dotted NAMET records. |
+| Borland ILINK32 5.00 for x86 PE32 | Import the ASCII segment table and public-symbol lists. Export a public-symbol report as `.borland.map`. Review alternate names for the same address before applying. |
+| DeDe maps | Convert backed addresses to dotted NAMET records. |
 
 NAMET text uses CP437, including its ASCII subset. NAMET has no encoding
 label. Convert text in another encoding before import and review the decoded
@@ -163,6 +164,16 @@ sections. The importer checks those ranges before mapping any symbols.
 Symbols without a uniquely backed byte stop the review. The review counts
 linker metadata rows separately from names.
 
+Borland ILINK32 lists flat virtual starts for its logical segments. Each
+public-symbol address contains a logical segment number and an offset within
+that segment. The two public lists must agree, and the logical ranges must
+fit code or data in the selected x86 PE32 image. Publics in BSS and TLS appear
+in the review with their reason for exclusion. If multiple names share an
+address, scroll an alias to the first row and press Space to select it.
+Selecting another alias at the same address replaces the choice. Merge and
+Replace use the selected names and the unambiguous records. An alias-only
+import requires at least one choice before it can apply.
+
 The output filename selects the format. Use `.namet` for NAMET, `.map` for
 COFF, `.gnu.map` for GNU ld style, or `.lldmap` for LLD style. Exported linker
 maps report selected-image addresses, sections, and annotation names. The LLD
@@ -171,6 +182,11 @@ GNU output uses flat addresses and ASCII names without spaces. LLD output uses
 lowercase hexadecimal RVAs and sizes, matching `lld-link`. It allows spaces
 inside an ASCII name. Use NAMET for comments and CP437 text. Formats report
 unsupported names before creating the destination.
+
+Use `.borland.map` for an ASCII ILINK32-style report containing initialized
+sections and public names in both sort orders. Names may contain spaces.
+The report includes neither comments nor linker module layout. Use NAMET to
+export comments.
 
 A plain `.map` export writes a COFF public-symbol table with CRLF line endings and the
 image's preferred base. A file-offset name becomes a VA name for the same
@@ -217,6 +233,14 @@ Supersize ELF reader recognized the lowercase section rows in both LLD reports.
 Its symbol reader expects nonzero symbol sizes and omits the zero-sized names
 emitted by `lld-link` and hiewbie. External LLD COFF symbol import remains
 unverified.
+
+Borland C++ 5.5.1 and ILINK32 5.00 generated independent short and detailed
+maps from an original C program. In both maps the logical BSS starts inside
+PE `.data` and TLS begins at zero. The public lists contain alternate names
+for some backed addresses. The Core regression covers the address rules,
+explicit alias choices, section-bound export, and contradictory rows. The
+HIEW LoadMapEx reference and external Borland export reader remain unverified.
+[ILINK command-line options](https://docwiki.embarcadero.com/RADStudio/Sydney/en/Using_ILINK32_and_ILINK64_on_the_Command_Line) · [Qualification](https://github.com/stokaro/hiewbie/issues/306)
 
 [GNU ld map output](https://sourceware.org/binutils/docs/ld/Options.html) · [LLD 22.1.8 hierarchy and RVA fields](https://github.com/llvm/llvm-project/blob/llvmorg-22.1.8/lld/COFF/LLDMapFile.cpp)
 

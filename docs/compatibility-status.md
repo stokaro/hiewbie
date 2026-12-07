@@ -402,6 +402,10 @@ single marker byte at the repeated hit. The [registered Windows replay](referenc
 | META-002 | Implemented | [Annotation sidecar](annotations.md): native file ID, length and SHA-256; bounded UTF-8 metadata; explicit reconciliation. Core and native tests cover upgrade, rename/replacement/truncation, stale mappings, structural rebasing and simultaneous sessions. Browser sidecar transfer uses exact content verification and supports rebinding to native identity. |
 | META-003 | Partial | [Names transfer](annotations.md#hiew-names-text-transfer) covers native CP437 NAMET import/export with HIEW 8.63 reference evidence, checked PE COFF public-symbol import/export, and reviewed GNU ld and LLD `/LLDMAP` PE imports and exports. Binary Names, Borland and DeDe dialects, and third-party GNU and LLD export qualification remain open. |
 
+Borland ILINK32 5.00 x86 PE32 has a checked import and export path with
+public-symbol alias review. The HIEW LoadMapEx reference and external Borland
+export reader remain open in [#306](https://github.com/stokaro/hiewbie/issues/306).
+
 ## CALC
 
 | Requirement | Status | Evidence and remaining difference |

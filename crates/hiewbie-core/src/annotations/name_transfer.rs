@@ -1,5 +1,6 @@
 //! Text metadata interchange with HIEW Names and PE linker maps.
 
+mod borland_map;
 mod linker_maps;
 mod map_export;
 
@@ -27,6 +28,7 @@ pub enum NameFormat {
     CoffMap,
     GnuMap,
     LldMap,
+    BorlandMap,
 }
 
 #[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
@@ -108,7 +110,7 @@ struct MapSection {
     size: u64,
 }
 
-#[derive(Clone, Copy, Debug)]
+#[derive(Debug)]
 enum MapImage {
     Coff(u64),
     Gnu {
@@ -117,6 +119,7 @@ enum MapImage {
         base: u64,
     },
     Lld,
+    Borland(Vec<borland_map::Segment>),
 }
 
 impl MapImage {
@@ -146,6 +149,7 @@ impl MapImage {
             Self::Lld if pe.is_none() => {
                 Err("LLD map import requires a selected PE image with a preferred base")
             }
+            Self::Borland(segments) => borland_map::validate_image(pe, &segments),
             _ => Ok(()),
         }
     }
@@ -165,6 +169,7 @@ pub struct ImportedNames {
     entries: Vec<Record>,
     map_image: Option<MapImage>,
     pub omitted_map_rows: usize,
+    skipped_map_names: Vec<SkippedMapName>,
 }
 
 impl ImportedNames {
@@ -180,8 +185,18 @@ impl ImportedNames {
             entries: records.into_values().collect(),
             map_image,
             omitted_map_rows,
+            skipped_map_names: Vec::new(),
         })
     }
+}
+
+/// A checked map symbol that needs a choice or cannot be applied.
+#[derive(Debug)]
+pub struct SkippedMapName {
+    pub line: usize,
+    pub name: String,
+    pub reason: &'static str,
+    pub alias_address: Option<u64>,
 }
 
 type Records = BTreeMap<(Address, bool), Record>;
@@ -212,6 +227,7 @@ pub fn parse(input: &[u8], format: NameFormat) -> Result<ImportedNames, Transfer
         NameFormat::CoffMap => parse_namet_or_coff(input, true),
         NameFormat::GnuMap => linker_maps::parse_gnu(linker_maps::ascii_text(input)?),
         NameFormat::LldMap => linker_maps::parse_lld(linker_maps::ascii_text(input)?),
+        NameFormat::BorlandMap => borland_map::parse(linker_maps::ascii_text(input)?),
     }
 }
 
@@ -406,11 +422,46 @@ pub struct NamePreview {
     slice: Option<usize>,
     records: Vec<(AnnotationAnchor, AnnotationValue)>,
     pub omitted_map_rows: usize,
+    skipped_map_names: Vec<SkippedMapName>,
+    alias_anchors: BTreeMap<u64, AnnotationAnchor>,
+    selected_aliases: BTreeMap<u64, usize>,
 }
 
 impl NamePreview {
     pub fn rows(&self) -> impl ExactSizeIterator<Item = (&AnnotationAnchor, &AnnotationValue)> {
         self.records.iter().map(|(anchor, value)| (anchor, value))
+    }
+
+    pub fn skipped_map_names(&self) -> &[SkippedMapName] {
+        &self.skipped_map_names
+    }
+
+    pub fn selected_alias_count(&self) -> usize {
+        self.selected_aliases.len()
+    }
+
+    pub fn alias_is_selected(&self, index: usize) -> bool {
+        self.skipped_map_names
+            .get(index)
+            .and_then(|name| name.alias_address)
+            .and_then(|address| self.selected_aliases.get(&address))
+            == Some(&index)
+    }
+
+    /// Select one candidate for an address or clear the current choice.
+    pub fn toggle_map_alias(&mut self, index: usize) {
+        let Some(address) = self
+            .skipped_map_names
+            .get(index)
+            .and_then(|name| name.alias_address)
+        else {
+            return;
+        };
+        if self.alias_is_selected(index) {
+            self.selected_aliases.remove(&address);
+        } else {
+            self.selected_aliases.insert(address, index);
+        }
     }
 
     pub fn replaced_text_count(&self) -> usize {
@@ -443,17 +494,41 @@ impl<S: ByteSource> Editor<S> {
             .entries
             .into_iter()
             .map(|record| {
-                resolve(&record, self.document().len(), image)
-                    .map(|anchor| (anchor, record.value))
-                    .map_err(|message| failure(record.line, message).to_string())
+                resolve(
+                    record.address,
+                    record.section.as_ref(),
+                    self.document().len(),
+                    image,
+                )
+                .map(|anchor| (anchor, record.value))
+                .map_err(|message| failure(record.line, message).to_string())
             })
             .collect::<Result<Vec<_>, _>>()?;
+        let mut alias_anchors = BTreeMap::new();
+        for candidate in &imported.skipped_map_names {
+            if let Some(address) = candidate.alias_address
+                && let std::collections::btree_map::Entry::Vacant(slot) =
+                    alias_anchors.entry(address)
+            {
+                let anchor = resolve(
+                    Address::Virtual(address),
+                    None,
+                    self.document().len(),
+                    image,
+                )
+                .map_err(|message| failure(candidate.line, message).to_string())?;
+                slot.insert(anchor);
+            }
+        }
         Ok(NamePreview {
             document: revision,
             before: self.annotations().clone(),
             slice: image.and_then(|image| image.selected_slice),
             records,
             omitted_map_rows: imported.omitted_map_rows,
+            skipped_map_names: imported.skipped_map_names,
+            alias_anchors,
+            selected_aliases: BTreeMap::new(),
         })
     }
 
@@ -471,12 +546,26 @@ impl<S: ByteSource> Editor<S> {
                 "Names preview changed. Review the import again",
             ));
         }
+        if preview.records.is_empty() && preview.selected_aliases.is_empty() {
+            return Err(Error::Unavailable("Choose a map alias before applying"));
+        }
         let mut next = preview.before.clone();
         if choice == ImportChoice::Replace {
             next.0.retain(|entry| entry.value.text().is_none());
         }
         for (anchor, value) in &preview.records {
             next.put(None, *anchor, value.clone())?;
+        }
+        for (address, index) in &preview.selected_aliases {
+            let anchor = preview
+                .alias_anchors
+                .get(address)
+                .ok_or(Error::Unavailable("Map alias has no backed address"))?;
+            let candidate = preview
+                .skipped_map_names
+                .get(*index)
+                .ok_or(Error::Unavailable("Map alias is unavailable"))?;
+            next.put(None, *anchor, AnnotationValue::Name(candidate.name.clone()))?;
         }
         if next == preview.before {
             return Ok(false);
@@ -517,7 +606,7 @@ impl<S: ByteSource> Editor<S> {
                 .ok_or_else(|| fail("The anchor is stale or outside the selected image"))?;
             let comment = matches!(entry.value, AnnotationValue::Comment(_));
             let address = if let Some((image, _)) = map_image {
-                if format == NameFormat::LldMap {
+                if matches!(format, NameFormat::LldMap | NameFormat::BorlandMap) {
                     if comment || text.trim_ascii() != text {
                         return Err(fail(
                             "Use NAMET for comments or names with surrounding spaces",
@@ -625,16 +714,17 @@ fn coff_section_offset(
 }
 
 fn resolve(
-    record: &Record,
+    address: Address,
+    section: Option<&MapSection>,
     len: u64,
     image: Option<&Executable>,
 ) -> Result<AnnotationAnchor, &'static str> {
-    let (offset, domain) = if let Address::File(offset) = record.address {
+    let (offset, domain) = if let Address::File(offset) = address {
         (FileOffset::new(offset), AnnotationDomain::File)
     } else {
         let image =
             image.ok_or("Virtual address has no unique backed byte in the selected image")?;
-        let relative = matches!(record.address, Address::Rva(_));
+        let relative = matches!(address, Address::Rva(_));
         let flat = |number| {
             if relative {
                 image
@@ -645,7 +735,7 @@ fn resolve(
                 Ok(number)
             }
         };
-        let va = VirtualAddress::new(flat(record.address.number())?);
+        let va = VirtualAddress::new(flat(address.number())?);
         let offset = image
             .unique_va_to_file(va)
             .map_err(|_| "Virtual address has no unique backed byte in the selected image")?;
@@ -653,12 +743,12 @@ fn resolve(
             section,
             offset: expected,
             ..
-        } = record.address
+        } = address
             && coff_section_offset(image, usize::from(section - 1), offset, va) != Some(expected)
         {
             return Err("COFF symbol section and offset disagree with its flat address");
         }
-        if let Some(section) = &record.section {
+        if let Some(section) = section {
             let start = flat(section.start)?;
             let base = image
                 .image_base

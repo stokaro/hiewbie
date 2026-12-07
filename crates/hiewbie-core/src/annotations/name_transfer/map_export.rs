@@ -2,7 +2,7 @@ use std::{collections::BTreeMap, fmt::Write};
 
 use crate::formats::{BinaryFormat, Executable, Machine, PeSection, VirtualAddress};
 
-use super::{Address, NameFormat, Records, linker_maps::GNU_HEADER};
+use super::{Address, NameFormat, Records, borland_map, linker_maps::GNU_HEADER};
 
 pub(super) fn validate_section(
     format: NameFormat,
@@ -18,9 +18,10 @@ pub(super) fn validate_section(
     else {
         return Err("Map output requires a backed PE section");
     };
+    let index = section_index(section)?;
     let section = image
         .pe_sections()
-        .get(section_index(section)?)
+        .get(index)
         .ok_or("Map output requires a backed PE section")?;
     if section.name.is_empty() || !section.name.bytes().all(|byte| byte.is_ascii_graphic()) {
         return Err("PE section name cannot be represented in this linker map");
@@ -28,7 +29,14 @@ pub(super) fn validate_section(
     let size = match format {
         NameFormat::GnuMap => section.raw_size,
         NameFormat::LldMap => section.virtual_size,
-        _ => return Err("Expected GNU or LLD map output"),
+        NameFormat::BorlandMap => {
+            let region = image
+                .pe_section_region_index(index)
+                .map(|i| &image.regions[i])
+                .ok_or("Borland MAP output requires a backed PE section")?;
+            region.file.len.min(region.memory_size)
+        }
+        _ => return Err("Expected GNU, LLD, or Borland map output"),
     };
     if u64::from(offset) >= size {
         return Err("The symbol lies outside its linker map section range");
@@ -46,6 +54,9 @@ pub(super) fn write(
     if format == NameFormat::CoffMap {
         write_coff(&mut output, base, &records)?;
         return Ok(output.into_bytes());
+    }
+    if format == NameFormat::BorlandMap {
+        return borland_map::write(image, &records).map_err(str::to_owned);
     }
 
     let sections = group_symbols(image, &records)?;
