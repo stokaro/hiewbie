@@ -125,7 +125,7 @@ impl Panel {
             ));
             if preview.omitted_map_rows != 0 {
                 lines.push(Line::raw(format!(
-                    "COFF headers and unsupported rows omitted: {}",
+                    "Linker headers and unsupported rows omitted: {}",
                     preview.omitted_map_rows,
                 )));
             }
@@ -158,7 +158,7 @@ impl Panel {
             );
         } else {
             let help = match self.direction {
-                Direction::Import => "CP437 .namet or PE COFF .map · Enter Review · Esc Cancel",
+                Direction::Import => "CP437 .namet or PE .map/.lldmap · Enter Review · Esc Cancel",
                 Direction::Export => "New CP437 .namet or PE COFF .map · Enter Write · Esc Cancel",
             };
             lines.push(Line::raw(help));

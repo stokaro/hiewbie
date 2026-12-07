@@ -1,6 +1,6 @@
 use super::*;
 use hiewbie_core::annotations::name_transfer::{
-    ImportedNames, MAX_NAME_TRANSFER_BYTES, NameFormat, parse,
+    ImportedNames, MAX_NAME_TRANSFER_BYTES, NameFormat, parse, parse_linker_map,
 };
 
 pub fn names_file_format(path: &Path) -> Result<NameFormat, SaveError> {
@@ -9,13 +9,21 @@ pub fn names_file_format(path: &Path) -> Result<NameFormat, SaveError> {
         Some(value) if value.eq_ignore_ascii_case("namet") => Ok(NameFormat::Namet),
         Some(value) if value.eq_ignore_ascii_case("map") => Ok(NameFormat::CoffMap),
         _ => Err(SaveError::Unsupported(
-            "Choose a CP437 .namet or PE COFF .map file",
+            "Choose a CP437 .namet or PE linker .map file",
         )),
     }
 }
 
 pub fn read_names(path: &Path) -> Result<ImportedNames, SaveError> {
-    let format = names_file_format(path)?;
+    let format = if path
+        .extension()
+        .and_then(|value| value.to_str())
+        .is_some_and(|value| value.eq_ignore_ascii_case("lldmap"))
+    {
+        NameFormat::CoffMap
+    } else {
+        names_file_format(path)?
+    };
     let file = save_io("opening the Names input", open_regular(path))?;
     let mut buffer = Vec::new();
     save_io(
@@ -23,7 +31,11 @@ pub fn read_names(path: &Path) -> Result<ImportedNames, SaveError> {
         file.take(MAX_NAME_TRANSFER_BYTES as u64 + 1)
             .read_to_end(&mut buffer),
     )?;
-    parse(&buffer, format).map_err(|error| io::Error::new(io::ErrorKind::InvalidData, error).into())
+    match format {
+        NameFormat::Namet => parse(&buffer, format),
+        NameFormat::CoffMap => parse_linker_map(&buffer),
+    }
+    .map_err(|error| io::Error::new(io::ErrorKind::InvalidData, error).into())
 }
 
 pub fn write_names(source: &FileSource, path: &Path, bytes: &[u8]) -> Result<(), SaveError> {
@@ -54,4 +66,26 @@ pub fn write_names(source: &FileSource, path: &Path, bytes: &[u8]) -> Result<(),
             .map_err(|error| error.error),
     )?;
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn lldmap_extension_is_readable_without_changing_map_export_format() {
+        let directory = tempfile::tempdir().unwrap();
+        let path = directory.path().join("example.LLDMAP");
+        fs::write(
+            &path,
+            b"Address  Size     Align Out     In      Symbol\n00001000 00000008  4096 .text\n00001000 00000008    16         test.obj:(.text)\n00001000 00000000     0                 entry\n",
+        )
+        .unwrap();
+        assert_eq!(read_names(&path).unwrap().omitted_map_rows, 3);
+        assert!(names_file_format(&path).is_err());
+        assert_eq!(
+            names_file_format(&directory.path().join("coff.map")).unwrap(),
+            NameFormat::CoffMap,
+        );
+    }
 }
