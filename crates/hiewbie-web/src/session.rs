@@ -127,6 +127,16 @@ pub(crate) enum Request {
         hit: PointerHit,
         anchor: Option<u64>,
     },
+    PointerEdit {
+        hit: PointerHit,
+    },
+    PointerSeek {
+        row: usize,
+    },
+    PointerScroll {
+        hit: PointerHit,
+        direction: i8,
+    },
     PointerReturn,
     Begin,
     Discard,
@@ -1698,6 +1708,23 @@ impl<S: ByteSource> Session<S> {
                 return Ok(());
             }
             Request::Point { hit, anchor } => return self.point(hit, anchor),
+            Request::PointerEdit { hit } => {
+                if self.editor.mode() != ViewMode::Hex
+                    || self.editor.is_editing()
+                    || hit.offset >= self.editor.document().len()
+                    || self.assembly_review.is_some()
+                    || self.reference_visible
+                {
+                    return Ok(());
+                }
+                self.point(hit, None)?;
+                self.dispatch(Command::BeginEdit)?;
+                return self.point(hit, None);
+            }
+            Request::PointerSeek { row } => return self.pointer_seek(row),
+            Request::PointerScroll { hit, direction } => {
+                return self.pointer_scroll(hit, direction);
+            }
             Request::PointerReturn if !self.editor.is_editing() => Command::ReturnNavigation,
             Request::PointerReturn => return Ok(()),
             Request::Move {
@@ -4280,10 +4307,16 @@ impl<S: ByteSource> Session<S> {
             self.dispatch(Command::GotoFileTarget(offset))?;
         }
         if let Some(anchor) = anchor {
+            let start = hit.offset.min(anchor);
             self.dispatch(Command::SelectFileBlock(FileRange {
-                offset: FileOffset::new(hit.offset.min(anchor)),
+                offset: FileOffset::new(start),
                 len: hit.offset.abs_diff(anchor) + 1,
             }))?;
+            // A scrolled drag can start above the visible rows. Leave the
+            // cursor at the visible endpoint instead of jumping to the start.
+            if self.editor.mode() == ViewMode::Hex && start < self.top {
+                self.editor.dispatch(Command::Goto(offset))?;
+            }
             return Ok(());
         }
         if self.editor.is_editing() && self.editor.mode() == ViewMode::Hex {
@@ -4292,6 +4325,39 @@ impl<S: ByteSource> Session<S> {
             self.low_nibble = hit.column == PointerColumn::Low;
         }
         Ok(())
+    }
+
+    fn pointer_seek(&mut self, row: usize) -> Result<(), hiewbie_core::Error> {
+        let length = self.editor.document().len();
+        if self.editor.is_editing()
+            || length == 0
+            || !(1..self.rows.saturating_sub(1)).contains(&row)
+        {
+            return Ok(());
+        }
+        let track = self.rows.saturating_sub(3).max(1);
+        let offset = u128::from(length - 1) * (row - 1) as u128 / track as u128;
+        self.dispatch(Command::GotoFileTarget(FileOffset::new(offset as u64)))
+    }
+
+    fn pointer_scroll(
+        &mut self,
+        hit: PointerHit,
+        direction: i8,
+    ) -> Result<(), hiewbie_core::Error> {
+        let length = self.editor.document().len();
+        if self.editor.is_editing() || self.editor.mode() != ViewMode::Hex || hit.offset >= length {
+            return Ok(());
+        }
+        let width = self.bytes_per_row() as u64;
+        let offset = match direction {
+            -1 if hit.offset >= width => hit.offset - width,
+            1 if hit.offset / width < (length - 1) / width => {
+                hit.offset.saturating_add(width).min(length - 1)
+            }
+            _ => return Ok(()),
+        };
+        self.dispatch(Command::Goto(FileOffset::new(offset)))
     }
 
     fn capture_viewport(&mut self) {
@@ -4744,11 +4810,19 @@ impl<S: ByteSource> Session<S> {
             lines,
         };
         frame.lines.resize_with(self.rows, Vec::new);
+        let length = self.editor.document().len();
+        let track = self.rows.saturating_sub(3);
+        let thumb = (length > 0).then(|| {
+            1 + (u128::from(cursor.min(length - 1)) * track as u128
+                / u128::from((length - 1).max(1))) as usize
+        });
         for (index, line) in frame.lines.iter_mut().enumerate() {
             let indicator = if index == 0 {
                 "↑"
             } else if index + 1 == self.rows {
                 "↓"
+            } else if thumb == Some(index) {
+                "▓"
             } else {
                 "░"
             };

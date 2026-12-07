@@ -1007,10 +1007,18 @@ action palette and toolbar provide alternate routes when the
 browser or operating system does not deliver a chord to the page.
 
 Byte and instruction cells own pointer input across their full row height.
-Dragging in the editor canvas marks a file block in Hex and Decode without also
-selecting browser text. Ordinary pointer gestures carry the worker's layout
-revision, which survives cursor-only repaints and changes with hit geometry,
-file revision, or edit mode.
+Each half of a Hex separator targets the nearest real digit for primary and
+context clicks. A double-click enters Hex editing at that digit or in the ASCII
+column. The left scrollbar uses row movement and physical file offsets.
+Dragging marks a file block in Hex and Decode. Hex shows the proposed block
+in both columns during the drag. At the vertical edges the browser advances
+one row at a time through the worker and keeps the original physical anchor.
+The worker commits the range on release. Shift-drag allows browser text
+selection for copying.
+
+Ordinary pointer gestures carry the worker's layout revision, which survives
+cursor-only repaints and changes with hit geometry, file revision, or edit
+mode. A held drag accepts a layout change from its own scroll request.
 
 Opening a context menu captures the active worker, frame, and rendered
 byte/instruction target without changing cursor, selection, or pending edits.

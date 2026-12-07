@@ -2085,8 +2085,8 @@ try {
         const y = ${rowBottom} ? cell.parentElement.getBoundingClientRect().bottom - 0.8 : rect.y + rect.height / 2;
         return { x: rect.x + rect.width * ${fraction}, y };
     })()`);
-    const mouse = (type, where, button = "left", buttons = 0, clickCount = 1) => cdp("Input.dispatchMouseEvent", {
-        type, ...where, button, buttons, clickCount,
+    const mouse = (type, where, button = "left", buttons = 0, clickCount = 1, modifiers = 0) => cdp("Input.dispatchMouseEvent", {
+        type, ...where, button, buttons, clickCount, modifiers,
     });
     const press = async (where, button = "left") => {
         await mouse("mousePressed", where, button, { left: 1, right: 2, middle: 4 }[button]);
@@ -2130,9 +2130,11 @@ try {
     await poll("Text replacing the pointed Hex layout", async () => (await text("#position")).includes(" Text "));
     await mode("Hex");
     await waitPosition("0000000000000000");
-    const separator = await cellPoint(4);
-    await press(separator);
+    await press(await cellPoint(4, 0.2));
     await waitPosition("0000000000000000");
+    const separator = await cellPoint(4, 0.8);
+    await press(separator);
+    await waitPosition("0000000000000001");
     await mouse("mousePressed", byteThree, "left", 1);
     await mouse("mouseMoved", byteOne, "left", 1);
     await mouse("mouseReleased", byteOne);
@@ -2152,12 +2154,12 @@ try {
     await mouse("mousePressed", separator, "left", 1, 2);
     await mouse("mouseMoved", byteThree, "left", 1);
     await mouse("mouseReleased", byteThree, "left", 0, 2);
-    assert.deepEqual(await evaluate(`[...document.querySelectorAll("#viewport .marked")].map((cell) => cell.textContent)`),
-        ["43", "44", "C", "D"]);
+    await poll("the block selected from the separator", () => evaluate(`
+        String([...document.querySelectorAll("#viewport .marked")].map((cell) => cell.textContent)) === "43,44,C,D"`));
     assert.equal(await evaluate("getSelection().toString()"), "");
     await press(await cellPoint(7));
     await waitPosition("0000000000000002");
-    await press(await cellPoint(8));
+    await press(await cellPoint(8, 0.2));
     await waitPosition("0000000000000002");
     await cdp("Input.dispatchMouseEvent", { type: "mouseWheel", ...byteOne, deltaY: 120, deltaX: 0 });
     await waitPosition("0000000000000003");
@@ -2169,18 +2171,21 @@ try {
     await goto("1");
     await key("F3");
     await poll("pointer Hex edit", async () => (await text("#position")).includes("EDITMODE"));
-    await press(await cellPoint(6));
+    await press(await cellPoint(6, 0.2));
     await waitPosition("0000000000000001");
     await key("a");
     await waitPosition("0000000000000002");
+    await press(await cellPoint(6, 0.8));
+    await key("b");
+    await press(await cellPoint(10));
     await key("s", true);
     await waitStatus("Patched copy ready");
     await click("#download");
-    assert.deepEqual(await downloadBytes("pointer.bin.patched", 4), Buffer.from([0x41, 0x4A, 0x43, 0x44]));
+    assert.deepEqual(await downloadBytes("pointer.bin.patched", 4), Buffer.from([0x41, 0x4A, 0xB3, 0x44]));
     assert.deepEqual(await readFile(pointerFixture), pointerOriginal);
     await discardEdits();
     await poll("pointer edit discarded", async () => !(await text("#position")).includes("EDITMODE"));
-    console.log("PASS: Chromium hit the full Hex cell, preserved clicks across cursor-only frames, marked only the editor block, returned by middle-click, isolated Help, and edited only the pointed low digit.");
+    console.log("PASS: Chromium hit the full Hex cell and both separator halves, preserved clicks across cursor-only frames, isolated Help, and edited only the targeted high and low digits.");
 
     // The canvas owns right-click even where no byte action is available.
     // Use this short fixture so both row padding and rows beyond EOF are real.
@@ -2196,8 +2201,9 @@ try {
         };
         const blank = [...row.children].find((cell) => /^[- ]+$/.test(cell.textContent));
         return [
-            { name: "Hex address", ...center(row.children[1]), menu: true },
-            { name: "byte separator", ...center(blank), menu: false },
+            { name: "Hex address", ...center(row.children[1]), menu: true, offset: 0 },
+            { name: "separator left half", x: center(blank).x - 2, y: center(blank).y, menu: true, offset: 0 },
+            { name: "separator right half", x: center(blank).x + 2, y: center(blank).y, menu: true, offset: 1 },
             { name: "empty row tail", x: rect.right - 4, y: center(row).y, menu: false },
             { name: "empty rows beyond EOF", x: rect.x + rect.width / 2, y: rect.bottom - 4, menu: false },
             { name: "editor padding", x: stage.x + 3, y: stage.y + 3, menu: false },
@@ -2221,7 +2227,7 @@ try {
         await ownedContext({ x: point.x, y: point.y });
         assert.equal(await menuVisible("editor-context-menu"), point.menu, point.name);
         if (point.menu) {
-            assert.match(await text("#editor-context-menu .workspace-menu-heading"), /Byte at 0x0/);
+            assert.equal(await text("#editor-context-menu .workspace-menu-heading strong"), "Byte at 0x" + point.offset);
             const itemPoint = await evaluate(`(() => {
                 const rect = document.querySelector('#editor-context-menu [role="menuitem"]').getBoundingClientRect();
                 return { x: rect.x + rect.width / 2, y: rect.y + rect.height / 2 };
@@ -2260,8 +2266,8 @@ try {
 
     // Both Hex columns must mark the same inclusive range across a row
     // boundary, even when the browser would select text from a separator.
-    const firstRowByte = await cellPoint(11);
-    const secondRowByte = await cellPoint(11, 0.5, 2);
+    const firstRowByte = await cellPoint(10, 0.8);
+    const secondRowByte = await cellPoint(12, 0.2, 2);
     const rowWidth = await evaluate(`contextFrameForTest.frame.lines[0]
         .filter((cell) => cell.hit?.column === "high").length`);
     const blockIsRendered = () => evaluate(`(() => {
@@ -2279,22 +2285,105 @@ try {
             && String(offsets("high")) === String(expected)
             && String(offsets("ascii")) === String(expected);
     })()`);
-    for (const [start, end] of [[firstRowByte, secondRowByte], [secondRowByte, firstRowByte]]) {
+    const liveBlock = () => evaluate(`(() => {
+        const { block_marked, lines } = contextFrameForTest.frame;
+        const viewport = document.querySelector("#viewport");
+        const hex = [], ascii = [];
+        for (const [y, line] of lines.entries()) {
+            for (const [x, cell] of line.entries()) {
+                if (!viewport.children[y]?.children[x]?.hasAttribute("data-block-preview")) continue;
+                (cell.hit.column === "ascii" ? ascii : hex).push(cell.hit.offset);
+            }
+        }
+        return { hex, ascii, block_marked };
+    })()`);
+    const expectedDrag = Array.from({ length: rowWidth + 1 }, (_, index) => index + 4);
+    for (const [start, end, anchor] of [[firstRowByte, secondRowByte, 4], [secondRowByte, firstRowByte, rowWidth + 4]]) {
         await mouse("mousePressed", start, "left", 1);
+        await mouse("mouseMoved", end, "left", 1);
+        assert.deepEqual(await liveBlock(), { hex: expectedDrag, ascii: expectedDrag, block_marked: false });
+        await mouse("mouseMoved", start, "left", 1);
+        assert.deepEqual(await liveBlock(), { hex: [anchor], ascii: [anchor], block_marked: false });
         await mouse("mouseMoved", end, "left", 1);
         await mouse("mouseReleased", end);
         await poll("the matching marked bytes in both Hex columns", blockIsRendered);
-        const gap = await cellPoint(4);
-        await press(gap);
-        await mouse("mousePressed", gap, "left", 1, 2);
-        await mouse("mouseMoved", secondRowByte, "left", 1);
-        await mouse("mouseReleased", secondRowByte, "left", 0, 2);
-        assert(await blockIsRendered());
+        assert.equal((await liveBlock()).hex.length, 0);
         assert.equal(await evaluate("getSelection().toString()"), "");
         await runNamed("block.clear");
         await poll("the cleared Hex block", () => evaluate("!contextFrameForTest.frame.block_marked"));
     }
-    console.log("PASS: Chromium marked the same inclusive block across Hex rows in both directions with no browser text highlight.");
+    const edges = await evaluate(`(() => {
+        const viewport = document.querySelector("#viewport");
+        const { top, bottom } = viewport.getBoundingClientRect();
+        return { top: top - 4, bottom: Math.min(innerHeight - 2, bottom + 4), rows: viewport.children.length };
+    })()`);
+    assert(edges.rows >= 4, "the desktop viewport contains scrollbar arrows and a track");
+    const above = { ...firstRowByte, y: edges.top };
+    const below = { ...firstRowByte, y: edges.bottom };
+    const renderedStart = () => evaluate("contextFrameForTest.frame.lines[0].find((cell) => cell.hit)?.hit.offset");
+    const initialTop = await renderedStart();
+    await mouse("mousePressed", firstRowByte, "left", 1);
+    await mouse("mouseMoved", below, "left", 1);
+    await poll("multiple Hex rows auto-scrolled below the viewport", async () =>
+        (await renderedStart()) >= initialTop + 2 * rowWidth);
+    const belowPreview = await liveBlock();
+    assert.deepEqual(belowPreview.hex, belowPreview.ascii);
+    assert(!belowPreview.block_marked && belowPreview.hex[0] > initialTop);
+    await mouse("mouseReleased", below);
+    await poll("the block beyond the initial Hex viewport commits", () => evaluate(`
+        contextFrameForTest.frame.block_offset === "0000000000000004"
+        && parseInt(contextFrameForTest.frame.block_length, 16) > (${edges.rows} - 1) * ${rowWidth}`));
+    const blockBeforeCancel = await evaluate("contextFrameForTest.frame.block_length");
+    const scrolledTop = await renderedStart();
+    assert(scrolledTop > initialTop, "committing a block must keep the scrolled viewport");
+    await mouse("mousePressed", secondRowByte, "left", 1);
+    await mouse("mouseMoved", above, "left", 1);
+    await poll("Hex drag auto-scrolled upward", async () => (await renderedStart()) < scrolledTop);
+    await key("Escape");
+    await mouse("mouseReleased", above);
+    assert.equal((await liveBlock()).hex.length, 0);
+    assert.equal(await evaluate("contextFrameForTest.frame.block_length"), blockBeforeCancel);
+
+    const trackEnd = await cellPoint(1, 0.5, edges.rows - 1);
+    const trackStart = await cellPoint(1, 0.5, 2);
+    await press(trackEnd);
+    await waitPosition("0000000000000FFF");
+    assert.equal(await text(`#viewport .row:nth-child(${edges.rows - 1}) .edge`), "▓");
+    await mouse("mousePressed", trackEnd, "left", 1);
+    await mouse("mouseMoved", trackStart, "left", 1);
+    await mouse("mouseReleased", trackStart);
+    await waitPosition("0000000000000000");
+    await press(await cellPoint(1, 0.5, edges.rows));
+    await waitPosition(rowWidth.toString(16).toUpperCase().padStart(16, "0"));
+    await press(await cellPoint(1));
+    await waitPosition("0000000000000000");
+
+    const textStart = await cellPoint(3, 0.1);
+    const textEnd = await cellPoint(7, 0.9);
+    await mouse("mousePressed", textStart, "left", 1, 1, 8);
+    await mouse("mouseMoved", textEnd, "left", 1, 1, 8);
+    await mouse("mouseReleased", textEnd, "left", 0, 1, 8);
+    assert.match(await evaluate("getSelection().toString()"), /41 42 43/);
+    await evaluate(`document.addEventListener("copy", (event) => {
+        globalThis.hexCopyForTest = { trusted: event.isTrusted, text: getSelection().toString() };
+        event.preventDefault();
+    }, { once: true })`);
+    // Headless Chromium leaves application-level clipboard shortcuts to its
+    // host. Verify both chords are passed through, then invoke native copy.
+    for (const modifier of ["metaKey", "ctrlKey"]) {
+        assert(await evaluate(`document.querySelector("#terminal").dispatchEvent(new KeyboardEvent("keydown", {
+            key: "c", code: "KeyC", ${modifier}: true, bubbles: true, cancelable: true,
+        }))`));
+    }
+    assert(await evaluate("document.execCommand('copy')"));
+    const copied = await evaluate("globalThis.hexCopyForTest");
+    assert(copied.trusted && /41 42 43/.test(copied.text));
+    assert.equal(await evaluate("contextFrameForTest.frame.block_length"), blockBeforeCancel);
+    await press(textStart);
+    assert.equal(await evaluate("getSelection().toString()"), "");
+    await runNamed("block.clear");
+    await poll("the cleared scrolled Hex block", () => evaluate("!contextFrameForTest.frame.block_marked"));
+    console.log("PASS: Chromium previewed Hex blocks during both drag directions, shrank to one byte, auto-scrolled past the viewport, canceled cleanly, used the left scrollbar, and selected screen text only with Shift.");
 
     const contextItem = (id) => `#editor-context-menu [role="menuitem"][data-context-action="${id}"]`;
     const contextSnapshot = () => evaluate(`(() => {
@@ -2346,7 +2435,24 @@ try {
     await invokeContext("navigate.context-target");
     await waitPosition("0000000000000003");
     assert.deepEqual(await readFile(contextFixture), contextOriginal);
-    console.log("PASS: Chromium right-clicked real bytes without moving the cursor or completed block, kept unavailable Undo focusable and inert, and moved only through explicit Go to this byte.");
+    await openContext(await cellPoint(10, 0.8));
+    await invokeContext("context.mark-byte");
+    await poll("one physical byte marked from the Hex context menu", () => evaluate(`
+        contextFrameForTest.frame.block_offset === "0000000000000004"
+        && contextFrameForTest.frame.block_length === "1"`));
+    const editDigit = await cellPoint(10, 0.2);
+    await press(editDigit);
+    await mouse("mousePressed", editDigit, "left", 1, 2);
+    await mouse("mouseReleased", editDigit, "left", 0, 2);
+    await poll("a double-click enters Hex editing at the pointed low digit", () => evaluate(`
+        contextFrameForTest.frame.editing && contextFrameForTest.frame.low_nibble
+        && contextFrameForTest.frame.cursor === "0000000000000003"`));
+    await key("a");
+    await poll("double-click editing only changed the pointed low digit", async () =>
+        /41 42 43 4A/.test(await text("#viewport .row")));
+    await discardEdits();
+    await poll("double-click editing discarded", () => evaluate("!contextFrameForTest.frame.editing"));
+    console.log("PASS: Chromium kept context clicks inert until an action was chosen, marked one byte from the menu, and opened Hex editing by double-click at the exact low digit.");
 
     // Marking is a viewing command. The completed block then remains part of
     // the real edit transaction and must survive its menus and wide layouts.

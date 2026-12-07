@@ -106,14 +106,14 @@ function request(command) {
 
 function samePointerRow(previous, row) {
     let index = 0;
-    for (const { hit, text } of row) {
+    for (const { hit, text, style } of row) {
         // Hex editing splits the active byte into digit spans as the caret
         // moves. It still covers the same two cells and targets the same byte.
         if (hit?.column === "low") continue;
         if (previous[index]?.hit?.column === "low") index++;
         const cell = previous[index++];
         if (!cell || hit?.offset !== cell.hit?.offset || hit?.column !== cell.hit?.column
-            || (hit?.column !== "high" && text !== cell.text)) return false;
+            || (style !== "edge" && hit?.column !== "high" && text !== cell.text)) return false;
     }
     return index === previous.length;
 }
@@ -509,9 +509,14 @@ self.onmessage = async ({ data: message }) => {
             publish(message.requestId);
             break;
         case "gesture":
-            if (message.pointerView !== pointerView) return;
+            if (message.pointerView !== pointerView) {
+                if (message.requestId !== undefined) {
+                    postMessage({ kind: "gesture_canceled", requestId: message.requestId });
+                }
+                return;
+            }
             request(message.command);
-            publish();
+            publish(message.requestId);
             break;
         case "command":
             request(message.command);
