@@ -121,7 +121,9 @@ comment as separate records. It imported an independently generated text
 fixture with two raw annotations at file offset `0x204` and two mapped
 annotations at VA `0x1_4000_1000` after confirming zero shift. Hiewbie tests
 resolve the mapped rows to `0x200` and verify byte-for-byte export against the
-generated text fixture. The reference evidence covers ASCII NAMET.
+generated text fixture. The reference evidence covers ASCII NAMET. A separate Linux PTY replay
+imported a generated LLD 22.1.8 COFF `/MAP`, resolved two public symbols to
+their independently inspected section offsets, and exported exact NAMET.
 
 [HIEW Names commands](https://taviso.github.io/hiewdocs/index.htm),
 [Microsoft COFF /MAP fields](https://learn.microsoft.com/en-us/cpp/build/reference/map-generate-mapfile),
