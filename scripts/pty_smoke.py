@@ -2294,6 +2294,66 @@ def native_replacement(binary: Path, directory: Path) -> None:
         session.finish()
 
 
+def names_transfer(binary: Path, directory: Path) -> None:
+    from terminal_screen import TerminalScreen
+
+    directory.mkdir()
+    source = directory / "fixture.exe"
+    initial = pe_fixture_bytes()
+    source.write_bytes(initial)
+    namet = (
+        b" 00000204  raw_point\r\n 00000204 *raw_note\r\n"
+        b".00000001`40001000  virtual_point\r\n.00000001`40001000 *virtual_note\r\n"
+    )
+    (directory / "source.namet").write_bytes(namet)
+    (directory / "broken.namet").write_bytes(b"0204 first\n0204 ambiguous\n")
+    target = directory / "export.namet"
+    sidecar = directory / "fixture.exe.hiewbie-meta.json"
+    f12 = b"\x1b[24~"
+    shift_f12 = b"\x1b[24;2~"
+
+    def expect_frame(session: PtySession, marker: str) -> None:
+        screen = TerminalScreen(WIDTH, HEIGHT)
+        screen.feed(session.output)
+        if not any(marker in line for line in screen.lines()):
+            session.fail(f"missing {marker!r} in the rendered names workflow")
+
+    with PtySession(binary, source, "HIEW Names text transfer", read_only=True) as session:
+        session.send(f12, "Open Names")
+        session.send(f12, "Open the NAMET path prompt")
+        session.send(b"source.namet\r", "Review names and comments at file and virtual addresses")
+        expect_frame(session, "4 records")
+        expect_frame(session, "VA 0000000140001000")
+        session.send(ESC, "Cancel without applying annotations")
+        expect_frame(session, "No annotations")
+        if sidecar.exists():
+            session.fail("canceling a preview wrote a sidecar")
+        session.send(f12 + b"broken.namet\r", "Reject conflicting entries")
+        expect_frame(session, "Conflicting records")
+        session.send(ESC, "Return from the rejected import")
+        session.send(f12 + b"source.namet\r", "Return to the same valid preview")
+        expect_frame(session, "4 records")
+        session.send(F2, "Merge the reviewed annotation set into the current visit")
+        expect_frame(session, "raw_point")
+        expect_frame(session, "virtual_point")
+        session.send(shift_f12 + b"export.namet\r", "Write a new NAMET file")
+        if not target.is_file() or target.read_bytes() != namet:
+            session.fail("the exported text did not match the independent NAMET fixture")
+        session.send(F2, "Save the normal revision-bound sidecar", commit_path=sidecar)
+        session.expect_file(initial)
+        session.send(ESC, "Close Names")
+        session.send(ESC, "Exit the read-only editor", expect_exit=True)
+        session.finish()
+
+    with PtySession(binary, source, "reopen transferred names", read_only=True) as session:
+        session.send(f12, "Open the restored sidecar")
+        expect_frame(session, "raw_point")
+        expect_frame(session, "virtual_point")
+        session.send(ESC, "Close Names")
+        session.send(ESC, "Exit the read-only editor", expect_exit=True)
+        session.finish()
+
+
 def search_repeat(binary: Path, directory: Path, *, record: bool) -> list[list]:
     path, mtime_ns = fixture(directory)
     with PtySession(binary, path, "backward Shift+F7 search repeat", record=record) as session:
@@ -6429,6 +6489,7 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--only-replacement", action="store_true", help="run the native replacement scenario only")
     parser.add_argument("--only-multi-file-search", action="store_true", help="run the file-set search scenario only")
+    parser.add_argument("--only-name-transfer", action="store_true", help="run the native HIEW Names text-transfer scenario only")
     parser.add_argument("--only-annotations", action="store_true", help="run revision-bound annotation scenarios only")
     parser.add_argument("--binary", type=Path, required=True, help="built native hiewbie executable")
     parser.add_argument(
@@ -6503,6 +6564,10 @@ def main() -> int:
             if options.only_multi_file_search:
                 multi_file_search(binary, root / "multi-file-search")
                 print("PASS: file-set review, exact hit visit, stale error, edit preservation, and cancellation")
+                return 0
+            if options.only_name_transfer:
+                names_transfer(binary, root / "name-transfer")
+                print("PASS: HIEW Names preview, cancel, conflict, exact export and sidecar reopen")
                 return 0
             if options.only_annotations:
                 revision_bound_annotations(binary, root / "annotations")
@@ -6590,6 +6655,7 @@ def main() -> int:
             print("PASS: bit and typed integer edits, nested Help, rejection, undo/redo, and exact saves")
             multi_file_search(binary, root / "multi-file-search")
             native_replacement(binary, root / "replacement")
+            names_transfer(binary, root / "name-transfer")
             search_events = search_repeat(binary, root / "search", record=options.record_search is not None)
             print("PASS: backward Shift+F7 resumes from the last match after movement and Goto")
             search_masks(binary, root / "search-masks")

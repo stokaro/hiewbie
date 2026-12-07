@@ -993,6 +993,21 @@ const BUILT_INS: &[Capability<'static>] = &[
         ],
     },
     Capability {
+        id: "symbols.coff-map",
+        category: Category::Symbols,
+        status: Status::Limited,
+        backend: Some(Backend {
+            name: "hiewbie Names",
+            version: env!("CARGO_PKG_VERSION"),
+        }),
+        modes: &["import", "PE32", "PE32+", "COFF /MAP public symbols"],
+        byte_orders: &[],
+        limitations: &[
+            "Requires the PE image's preferred base and the public symbol table. Export annotations as NAMET.",
+        ],
+        evidence: &["docs/annotations.md#hiew-names-text-transfer"],
+    },
+    Capability {
         id: "symbols.elf",
         category: Category::Symbols,
         status: Status::Limited,
@@ -1008,6 +1023,39 @@ const BUILT_INS: &[Capability<'static>] = &[
         ],
     },
     Capability {
+        id: "symbols.hiew-binary-names",
+        category: Category::Symbols,
+        status: Status::Unavailable,
+        backend: None,
+        modes: &[],
+        byte_orders: &[],
+        limitations: &[
+            "Open the file with its Names data in HIEW and export ASCII NAMET with Shift+F12 inside Names.",
+        ],
+        evidence: &["docs/annotations.md#hiew-names-text-transfer"],
+    },
+    Capability {
+        id: "symbols.hiew-namet",
+        category: Category::Symbols,
+        status: Status::Available,
+        backend: Some(Backend {
+            name: "hiewbie Names",
+            version: env!("CARGO_PKG_VERSION"),
+        }),
+        modes: &[
+            "import",
+            "export",
+            "ASCII",
+            "file offsets",
+            "virtual addresses",
+        ],
+        byte_orders: &[],
+        limitations: &[
+            "The native Names dialog owns file transfer. Virtual addresses require one uniquely backed byte in the selected image.",
+        ],
+        evidence: &["docs/annotations.md#hiew-names-text-transfer"],
+    },
+    Capability {
         id: "symbols.macho",
         category: Category::Symbols,
         status: Status::Limited,
@@ -1021,6 +1069,18 @@ const BUILT_INS: &[Capability<'static>] = &[
             "crates/hiewbie-core/src/symbols",
             "docs/adr/0005-symbol-navigation.md",
         ],
+    },
+    Capability {
+        id: "symbols.other-linker-maps",
+        category: Category::Symbols,
+        status: Status::Unavailable,
+        backend: None,
+        modes: &[],
+        byte_orders: &[],
+        limitations: &[
+            "Convert GNU, Borland, DeDe, and /LLDMAP reports to ASCII NAMET with explicit backed virtual addresses.",
+        ],
+        evidence: &["docs/annotations.md#hiew-names-text-transfer"],
     },
     Capability {
         id: "symbols.pe",

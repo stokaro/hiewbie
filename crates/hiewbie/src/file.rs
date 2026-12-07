@@ -10,6 +10,7 @@ pub mod annotations;
 mod block_export;
 mod block_import;
 pub mod multi_search;
+pub mod name_transfer;
 mod patch_export;
 mod publication;
 mod recovery;

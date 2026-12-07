@@ -111,8 +111,51 @@ both the native file ID and digest checks in the native editor. A native Text
 profile carried by an imported sidecar survives browser re-export. The browser
 uses its own display settings.
 
-Original HIEW name/map interchange is tracked in #55. The portable editor
-commands share address validation and mutation rules with headless replay.
+The native terminal owns sidecar publication and the bookmark opt-in UI.
+
+## HIEW Names text transfer
+
+Inside Names, F12 opens import and Shift+F12 opens export. Enter reviews
+every imported name and comment at its checked file and address coordinates.
+F2 merges records into the current visit. F3 replaces all names and comments.
+Color marks and bookmarks remain available in either case. A separate F2 in
+Names writes the revision-bound sidecar. Escape cancels the import preview.
+
+| Input or output | Support and action |
+| --- | --- |
+| HIEW ASCII `.namet` | Import and export in native Names. Raw hexadecimal addresses retain file offsets. A leading dot marks a virtual address. A backtick between two hex parts permits a 64-bit address. An asterisk before text marks a comment. Export uses CRLF. |
+| Microsoft COFF `/MAP` for PE | Import public symbols with backed flat addresses. The preferred image base must match. Headers, absolute symbols and other tables are counted in the review. Export through NAMET. |
+| Binary HIEW Names | Export ASCII NAMET from HIEW first. |
+| OEM/Unicode NAMET text | Convert to plain ASCII before import. Export reports unrepresentable annotations by ID. |
+| GNU, Borland, DeDe, and `/LLDMAP` maps | Convert backed addresses to dotted NAMET records. |
+
+Import has a 1 MiB file limit, 1,024 records of up to 1,024 bytes each, and
+the sidecar's 160-byte limit per name or comment. Duplicate identical rows
+collapse. Conflicting rows for the same address domain, address, and kind
+reject the entire plan and identify the conflicting line. Merge replaces
+text at the same live anchor and kind. Replace clears names and comments,
+including stale text. Reconcile a stale sidecar before either action. Output
+must be a new path. Unsupported and stale entries are reported before export
+writes any bytes.
+
+Mapped addresses use the selected image and its declared base. A virtual
+record must map uniquely to a backed byte. A slice annotation exports through
+its unique virtual address when that mapping exists. Import and export use
+zero relocation. If the file moved to a different base, translate addresses
+before reviewing the import.
+
+The Windows HIEW 8.63 reference exported a generated file-offset name and
+comment as separate records. It imported an independently generated text
+fixture with two raw annotations at file offset `0x204` and two mapped
+annotations at VA `0x1_4000_1000` after confirming zero shift. Hiewbie tests
+resolve the mapped rows to `0x200` and verify byte-for-byte export against the
+generated text fixture. The reference evidence covers ASCII NAMET. A separate Linux PTY replay
+imported a generated LLD 22.1.8 COFF `/MAP`, resolved two public symbols to
+their independently inspected section offsets, and exported exact NAMET.
+
+[HIEW Names commands](https://taviso.github.io/hiewdocs/index.htm),
+[Microsoft COFF /MAP fields](https://learn.microsoft.com/en-us/cpp/build/reference/map-generate-mapfile),
+[HIEW map extensions](https://www.hiew.ru/hem.html).
 
 ## Verification
 
