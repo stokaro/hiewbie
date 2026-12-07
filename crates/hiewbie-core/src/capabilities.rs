@@ -993,6 +993,18 @@ const BUILT_INS: &[Capability<'static>] = &[
         ],
     },
     Capability {
+        id: "symbols.borland-map",
+        category: Category::Symbols,
+        status: Status::Limited,
+        backend: Some(CORE),
+        modes: &["import", "export", "x86 PE32", "ILINK32 5.00"],
+        byte_orders: &[],
+        limitations: &[
+            "The native Names dialog verifies logical segment ranges for ASCII Borland maps and presents alternate names for explicit selection. BSS and TLS symbols are omitted with reasons. Export a public-symbol report with a .borland.map path.",
+        ],
+        evidence: &["docs/annotations.md#hiew-names-text-transfer"],
+    },
+    Capability {
         id: "symbols.coff-map",
         category: Category::Symbols,
         status: Status::Limited,
@@ -1115,7 +1127,7 @@ const BUILT_INS: &[Capability<'static>] = &[
         modes: &[],
         byte_orders: &[],
         limitations: &[
-            "Convert Borland, DeDe, and other unsupported reports to CP437 NAMET with explicit backed virtual addresses.",
+            "Convert DeDe and unsupported linker variants to CP437 NAMET with explicit backed virtual addresses.",
         ],
         evidence: &["docs/annotations.md#hiew-names-text-transfer"],
     },

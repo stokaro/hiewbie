@@ -2,7 +2,7 @@ use crate::formats::{BinaryFormat, Machine};
 
 use super::{
     Address, ImportedNames, MapImage, MapSection, NameFormat, Records, TransferError, add_record,
-    check_input_size, check_line, failure, hex_number, parse,
+    borland_map, check_input_size, check_line, failure, hex_number, parse,
 };
 
 pub(super) const GNU_HEADER: &str = "Linker script and memory map";
@@ -24,6 +24,8 @@ pub fn parse_linker_map(input: &[u8]) -> Result<ImportedNames, TransferError> {
         })
     {
         parse_gnu(text)
+    } else if borland_map::has_headers(text) {
+        borland_map::parse(text)
     } else {
         parse(input, NameFormat::CoffMap)
     }

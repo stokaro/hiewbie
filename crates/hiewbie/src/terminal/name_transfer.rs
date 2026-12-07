@@ -11,7 +11,7 @@ use ratatui::{
     Frame,
     crossterm::event::{KeyCode, KeyEvent, KeyModifiers},
     layout::Rect,
-    text::Line,
+    text::{Line, Span},
     widgets::Paragraph,
 };
 
@@ -75,8 +75,9 @@ impl Panel {
             return None;
         }
         let plain = key.modifiers == KeyModifiers::NONE;
-        if let Some(preview) = &self.preview {
-            let last = preview.rows().len().saturating_sub(1);
+        if let Some(preview) = &mut self.preview {
+            let count = preview.rows().len();
+            let last = (count + preview.skipped_map_names().len()).saturating_sub(1);
             if plain {
                 match key.code {
                     KeyCode::F(2) => return Some(UiAction::ApplyNames(ImportChoice::Merge)),
@@ -85,6 +86,11 @@ impl Panel {
                     KeyCode::PageDown => self.first = (self.first + 8).min(last),
                     KeyCode::Up => self.first = self.first.saturating_sub(1),
                     KeyCode::Down => self.first = (self.first + 1).min(last),
+                    KeyCode::Char(' ') => {
+                        if let Some(index) = self.first.checked_sub(count) {
+                            preview.toggle_map_alias(index);
+                        }
+                    }
                     _ => {}
                 }
             }
@@ -129,38 +135,82 @@ impl Panel {
                     preview.omitted_map_rows,
                 )));
             }
+            let skipped = preview.skipped_map_names();
+            if skipped.iter().any(|name| name.alias_address.is_some()) {
+                lines.push(Line::raw(format!(
+                    "{} flagged symbols · {} aliases chosen · Space picks first row",
+                    skipped.len(),
+                    preview.selected_alias_count(),
+                )));
+            } else if !skipped.is_empty() {
+                lines.push(Line::raw(format!(
+                    "{} public symbols skipped. Scroll for details.",
+                    skipped.len()
+                )));
+            }
+            let rows = preview.rows().map(|(anchor, value)| {
+                let domain = match anchor.domain {
+                    AnnotationDomain::File => "FO",
+                    AnnotationDomain::Virtual => "VA",
+                    AnnotationDomain::Slice => "SL",
+                };
+                let marker = if matches!(
+                    value,
+                    hiewbie_core::annotations::AnnotationValue::Comment(_)
+                ) {
+                    "*"
+                } else {
+                    ""
+                };
+                Line::raw(format!(
+                    "{domain} {:016X} · file {:X} · {marker}{}",
+                    anchor.address,
+                    anchor.offset,
+                    escaped_text(value.text().unwrap_or_default()),
+                ))
+            });
+            let skipped_rows =
+                skipped
+                    .iter()
+                    .enumerate()
+                    .map(|(index, row)| match row.alias_address {
+                        Some(address) => {
+                            let mark = if preview.alias_is_selected(index) {
+                                "[x]"
+                            } else {
+                                "[ ]"
+                            };
+                            Line::raw(format!(
+                                "{mark} Alias {:08X} · {}",
+                                address,
+                                escaped_text(&row.name)
+                            ))
+                        }
+                        None => Line::raw(format!(
+                            "Skipped line {}: {} · {}",
+                            row.line,
+                            row.reason,
+                            escaped_text(&row.name)
+                        )),
+                    });
             lines.extend(
-                preview
-                    .rows()
+                rows.chain(skipped_rows)
                     .skip(self.first)
                     .take(8)
-                    .map(|(anchor, value)| {
-                        let domain = match anchor.domain {
-                            AnnotationDomain::File => "FO",
-                            AnnotationDomain::Virtual => "VA",
-                            AnnotationDomain::Slice => "SL",
-                        };
-                        let marker = if matches!(
-                            value,
-                            hiewbie_core::annotations::AnnotationValue::Comment(_)
-                        ) {
-                            "*"
-                        } else {
-                            ""
-                        };
-                        Line::raw(format!(
-                            "{domain} {:016X} · file {:X} · {marker}{}",
-                            anchor.address,
-                            anchor.offset,
-                            escaped_text(value.text().unwrap_or_default()),
-                        ))
+                    .enumerate()
+                    .map(|(row, mut line)| {
+                        if !skipped.is_empty() {
+                            line.spans
+                                .insert(0, Span::raw(if row == 0 { "> " } else { "  " }));
+                        }
+                        line
                     }),
             );
         } else {
             let help = match self.direction {
                 Direction::Import => ".names, .namet, .map, .lldmap · Enter Review · Esc Cancel",
                 Direction::Export => {
-                    "New .names, .namet, .map, .gnu.map, .lldmap · Enter Write · Esc Cancel"
+                    "New .names, .namet, .map, .gnu.map, .borland.map, .lldmap · Enter Write · Esc Cancel"
                 }
             };
             lines.push(Line::raw(help));

@@ -2,7 +2,7 @@ use std::{collections::BTreeMap, fmt::Write};
 
 use crate::formats::{BinaryFormat, Executable, Machine, PeSection, VirtualAddress};
 
-use super::{Address, NameFormat, Records, linker_maps::GNU_HEADER};
+use super::{Address, NameFormat, Records, borland_map, linker_maps::GNU_HEADER};
 
 pub(super) fn validate_section(
     format: NameFormat,
@@ -18,9 +18,10 @@ pub(super) fn validate_section(
     else {
         return Err("Map output requires a backed PE section");
     };
+    let index = section_index(section)?;
     let section = image
         .pe_sections()
-        .get(section_index(section)?)
+        .get(index)
         .ok_or("Map output requires a backed PE section")?;
     if section.name.is_empty() || !section.name.bytes().all(|byte| byte.is_ascii_graphic()) {
         return Err("PE section name cannot be represented in this linker map");
@@ -28,7 +29,14 @@ pub(super) fn validate_section(
     let size = match format {
         NameFormat::GnuMap => section.raw_size,
         NameFormat::LldMap => section.virtual_size,
-        _ => return Err("Expected GNU or LLD map output"),
+        NameFormat::BorlandMap => {
+            let region = image
+                .pe_section_region_index(index)
+                .map(|i| &image.regions[i])
+                .ok_or("Borland MAP output requires a backed PE section")?;
+            region.file.len.min(region.memory_size)
+        }
+        _ => return Err("Expected GNU, LLD, or Borland map output"),
     };
     if u64::from(offset) >= size {
         return Err("The symbol lies outside its linker map section range");
@@ -46,6 +54,9 @@ pub(super) fn write(
     if format == NameFormat::CoffMap {
         write_coff(&mut output, base, &records)?;
         return Ok(output.into_bytes());
+    }
+    if format == NameFormat::BorlandMap {
+        return borland_map::write(image, &records).map_err(str::to_owned);
     }
 
     let sections = group_symbols(image, &records)?;
@@ -176,7 +187,7 @@ fn write_lld(output: &mut String, sections: Vec<SectionSymbols<'_>>) -> Result<(
         let name = &section.name;
         write!(
             output,
-            "{start:08X} {size:08X}     1 {name}\r\n{start:08X} {size:08X}     1         hiewbie:({name})\r\n"
+            "{start:08x} {size:08x}     1 {name}\r\n{start:08x} {size:08x}     1         hiewbie:({name})\r\n"
         )
         .expect("write to string");
         for (offset, name) in group.entries {
@@ -185,7 +196,7 @@ fn write_lld(output: &mut String, sections: Vec<SectionSymbols<'_>>) -> Result<(
                 .ok_or("LLD map symbol RVA exceeds the PE address space")?;
             write!(
                 output,
-                "{rva:08X} 00000000     0                 {name}\r\n"
+                "{rva:08x} 00000000     0                 {name}\r\n"
             )
             .expect("write to string");
         }
@@ -204,31 +215,43 @@ mod tests {
     use super::super::{ImportChoice, parse, parse_linker_map};
     use super::*;
     use crate::{
-        Document, Editor, MemorySource, annotations::AnnotationDomain, symbol_fixtures::pe64,
+        Document, Editor, MemorySource,
+        annotations::AnnotationDomain,
+        symbol_fixtures::{pe64, put32},
     };
 
-    const INPUT: &[u8] = b"00000200 entry\n.00000001`40001040 __image_base__\n";
+    const INPUT: &[u8] = b"00000200 entry\n.00000001`4000104A __image_base__\n";
     const GNU: &[u8] = concat!(
         "hiewbie annotations\r\n\r\n",
         "Linker script and memory map\r\n\r\n",
         "                0x140000000 __image_base__ = 0x140000000\r\n\r\n",
         ".text 0x140001000 0x600\r\n",
         "                0x140001000 entry\r\n",
-        "                0x140001040 __image_base__\r\n\r\n",
+        "                0x14000104A __image_base__\r\n\r\n",
         "OUTPUT(hiewbie-annotations.exe pei-x86-64)\r\n",
     )
     .as_bytes();
     const LLD: &[u8] = concat!(
         "Address  Size     Align Out     In      Symbol\r\n",
-        "00001000 00000600     1 .text\r\n",
-        "00001000 00000600     1         hiewbie:(.text)\r\n",
+        "00001000 000005fa     1 .text\r\n",
+        "00001000 000005fa     1         hiewbie:(.text)\r\n",
         "00001000 00000000     0                 entry\r\n",
-        "00001040 00000000     0                 __image_base__\r\n",
+        "0000104a 00000000     0                 __image_base__\r\n",
     )
     .as_bytes();
 
+    fn image_with_hex_section_size() -> Vec<u8> {
+        let mut bytes = pe64();
+        // Set the .text VirtualSize so that its map field contains hex letters.
+        put32(&mut bytes, 0x190, 0x5fa);
+        bytes
+    }
+
     fn editor_with_names(input: &[u8]) -> Editor<MemorySource> {
-        let mut editor = Editor::new(Document::new(MemorySource::new(pe64())), false);
+        let mut editor = Editor::new(
+            Document::new(MemorySource::new(image_with_hex_section_size())),
+            false,
+        );
         let preview = editor
             .preview_name_transfer(parse(input, NameFormat::Namet).unwrap())
             .unwrap();
@@ -244,7 +267,10 @@ mod tests {
         for (format, expected) in [(NameFormat::GnuMap, GNU), (NameFormat::LldMap, LLD)] {
             let bytes = source.export_names(format).unwrap();
             assert_eq!(bytes, expected, "{format:?}");
-            let mut reopened = Editor::new(Document::new(MemorySource::new(pe64())), false);
+            let mut reopened = Editor::new(
+                Document::new(MemorySource::new(image_with_hex_section_size())),
+                false,
+            );
             let preview = reopened
                 .preview_name_transfer(parse_linker_map(&bytes).unwrap())
                 .unwrap();
@@ -262,8 +288,8 @@ mod tests {
                     (AnnotationDomain::Virtual, 0x1_4000_1000, 0x200, "entry"),
                     (
                         AnnotationDomain::Virtual,
-                        0x1_4000_1040,
-                        0x240,
+                        0x1_4000_104a,
+                        0x24a,
                         "__image_base__"
                     ),
                 ],
