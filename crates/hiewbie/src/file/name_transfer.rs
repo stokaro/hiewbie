@@ -8,20 +8,22 @@ pub fn names_file_format(path: &Path) -> Result<NameFormat, SaveError> {
     match extension {
         Some(value) if value.eq_ignore_ascii_case("namet") => Ok(NameFormat::Namet),
         Some(value) if value.eq_ignore_ascii_case("map") => {
-            let gnu = path
+            let dialect = path
                 .file_stem()
                 .and_then(|value| value.to_str())
                 .and_then(|stem| stem.rsplit_once('.'))
-                .is_some_and(|(_, suffix)| suffix.eq_ignore_ascii_case("gnu"));
-            Ok(if gnu {
-                NameFormat::GnuMap
-            } else {
-                NameFormat::CoffMap
-            })
+                .map(|(_, suffix)| suffix);
+            match dialect {
+                Some(suffix) if suffix.eq_ignore_ascii_case("gnu") => Ok(NameFormat::GnuMap),
+                Some(suffix) if suffix.eq_ignore_ascii_case("borland") => {
+                    Ok(NameFormat::BorlandMap)
+                }
+                _ => Ok(NameFormat::CoffMap),
+            }
         }
         Some(value) if value.eq_ignore_ascii_case("lldmap") => Ok(NameFormat::LldMap),
         _ => Err(SaveError::Unsupported(
-            "Choose a .namet, .map, .gnu.map, or .lldmap file",
+            "Choose a .namet, .map, .gnu.map, .borland.map, or .lldmap file",
         )),
     }
 }
@@ -37,7 +39,9 @@ pub fn read_names(path: &Path) -> Result<ImportedNames, SaveError> {
     )?;
     match format {
         NameFormat::Namet => parse(&buffer, format),
-        NameFormat::CoffMap | NameFormat::GnuMap | NameFormat::LldMap => parse_linker_map(&buffer),
+        NameFormat::CoffMap | NameFormat::GnuMap | NameFormat::LldMap | NameFormat::BorlandMap => {
+            parse_linker_map(&buffer)
+        }
     }
     .map_err(|error| io::Error::new(io::ErrorKind::InvalidData, error).into())
 }
@@ -90,6 +94,10 @@ mod tests {
         assert_eq!(
             names_file_format(&directory.path().join("generated.GNU.MAP")).unwrap(),
             NameFormat::GnuMap,
+        );
+        assert_eq!(
+            names_file_format(&directory.path().join("generated.BORLAND.MAP")).unwrap(),
+            NameFormat::BorlandMap,
         );
         assert_eq!(
             names_file_format(&directory.path().join("coff.map")).unwrap(),
