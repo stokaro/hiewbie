@@ -2446,7 +2446,11 @@ try {
     };
     const openNames = async () => {
         await clickLabel("F12 Names");
-        await poll("the Names panel", async () => (await text("#dialog-title")) === "Names and annotations");
+        await poll("the visible Names panel", () => evaluate(`
+            !document.querySelector("#popup").hidden &&
+            document.querySelector("#dialog-title").textContent === "Names and annotations" &&
+            Boolean(document.querySelector('#dialog-form select[aria-label="Annotations"]'))
+        `));
     };
     const namesRows = () => evaluate(
         "Array.from(document.querySelectorAll('#dialog-form select[aria-label=Annotations] option'), option => option.textContent)",
