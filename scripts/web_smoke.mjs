@@ -1332,17 +1332,27 @@ try {
         const previous = await renderedViewport("sampleFrameForTest");
         await cdp("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 1, mobile: false });
         await waitRenderedViewport("sampleFrameForTest", previous, "the resized desktop beneath an open modal");
+        // Start each gesture at the top after resize. Allow the renderer to
+        // commit the new hit-test geometry before sending compositor input.
+        await evaluate(`new Promise((resolve) => {
+            document.querySelector("#dialog-form > .dialog-content").scrollTop = 0;
+            requestAnimationFrame(() => requestAnimationFrame(() => resolve(true)));
+        })`);
         const beforeScroll = await modalGeometry();
         assert(beforeScroll.scrollHeight > beforeScroll.clientHeight, JSON.stringify(beforeScroll));
-        // Hit the scroll pane's padding so the records list cannot consume
-        // the wheel event at a viewport-dependent position.
-        const wheelPoint = { x: beforeScroll.content.left + 1, y: beforeScroll.content.top + 1 };
+        assert.equal(beforeScroll.scrollTop, 0, JSON.stringify(beforeScroll));
+        // Target integer coordinates inside the pane's padding. A complete
+        // mouse gesture provides its own scroll begin and end after resize.
+        const wheelPoint = {
+            x: Math.floor(beforeScroll.content.left) + 2,
+            y: Math.floor(beforeScroll.content.top) + 2,
+        };
         assert(await evaluate(`document.elementFromPoint(${wheelPoint.x}, ${wheelPoint.y})
             === document.querySelector("#dialog-form > .dialog-content")`));
-        await cdp("Input.dispatchMouseEvent", { type: "mouseWheel", ...wheelPoint,
-            deltaY: 2000, deltaX: 0 });
-        await poll("the modal's internal content scroll", () => evaluate(
-            'document.querySelector("#dialog-form > .dialog-content").scrollTop > 0'));
+        await cdp("Input.synthesizeScrollGesture", { ...wheelPoint,
+            yDistance: -150, speed: 800, gestureSourceType: "mouse", preventFling: true });
+        await poll(`internal modal scrolling at ${width}×${height}`, () => evaluate(
+            `document.querySelector("#dialog-form > .dialog-content").scrollTop > ${beforeScroll.scrollTop}`));
         const afterScroll = await modalGeometry();
         assert(Math.abs(afterScroll.actions.top - beforeScroll.actions.top) <= 1, JSON.stringify({ beforeScroll, afterScroll }));
         assert(Math.abs(afterScroll.title.top - beforeScroll.title.top) <= 1, JSON.stringify({ beforeScroll, afterScroll }));
