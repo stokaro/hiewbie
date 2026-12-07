@@ -118,10 +118,13 @@ jobs:
               throw 'A public reference archive did not contain its expected executable'
           }
           $ini = Join-Path $referenceRoot 'DEDE.ini'
-          if ((Get-Item -LiteralPath $ini).Length -ne 0) {
-              throw 'The packaged DeDe configuration was expected to be empty'
+          $encoding = [Text.Encoding]::GetEncoding(28591)
+          $preferences = [IO.File]::ReadAllText($ini, $encoding)
+          $setting = '(?m)^ObjPropRef=1(?=\r?$)'
+          if ([regex]::Matches($preferences, $setting).Count -ne 1) {
+              throw 'The packaged DeDe configuration did not expose one enabled ObjPropRef setting'
           }
-          [IO.File]::WriteAllText($ini, "[Common]`r`nObjPropRef=0`r`n", [Text.Encoding]::ASCII)
+          [IO.File]::WriteAllText($ini, ($preferences -replace $setting, 'ObjPropRef=0'), $encoding)
           Write-Output 'Disabled target memory reads through the DeDe ObjPropRef option'
 
           $rules = @()
