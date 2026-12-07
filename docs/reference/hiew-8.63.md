@@ -626,10 +626,14 @@ both built-in Unicode export formats, the output file chooser, and cross-file
 block history remain open.
 
 The author documentation assigns Ctrl+F2 to importing a block at the current
-position in Hex and Decode. Hiewbie's Read block form reviews a specific
-source range and destination placement before staging one edit. The original
-form's exact fields, default range, and visual geometry still need a native
-comparison.
+position in Hex and Decode. In the [paired Windows Hex replay](../evidence/hiew-8.63-windows-assembly-block-prompts.json),
+Ctrl+F2 opened File, Offset, and Table fields in HIEW. The form displayed the
+active mark at offsets zero through one while the cursor was at offset one.
+Confirming As Is wrote the two imported bytes immediately at offsets zero
+through one. Hiewbie showed File, Offset, and Length, then reviewed the source
+range before staging the overwrite at cursor offset one. Escape discarded
+that staged change and preserved the original file. The replay covers one
+marked Hex overwrite and one input format.
 
 ### Printed blocks and previous-file imports
 
@@ -649,12 +653,12 @@ mark and file identity on a successful file switch. F2 in Read block opens a
 review of that capture. The [native replay](../../scripts/pty_smoke.py) uses a
 reversed mark, reuses it across two generated files, visits review Help, and
 asserts exact bytes before and after the explicit save. HIEW's `[BlockRead]`
-Help names F2 `PrevBlk` for the previous completed block. The registered
-Ctrl+F2 capture at 80×25 and 100×30 reached the GetBlk command layer but did
-not synthesize the separate modifier transition needed to enter that form.
-Hiewbie therefore documents F2 inside Read block as its explicit interaction:
-it shows the captured source identity and inclusive range before any bytes are
-read, and rejects a replaced or changed source.
+Help names F2 `PrevBlk` for the previous completed block. An earlier Ctrl+F2
+capture at 80×25 and 100×30 reached the GetBlk command layer. The later
+paired replay opened the reference form with Win32 key records at 80×25.
+F2 inside that reference form remains unmeasured. Hiewbie shows the captured
+source identity and inclusive range before reading bytes and rejects a
+replaced or changed source.
 
 ### Copy and move a marked block
 
@@ -1689,17 +1693,34 @@ replay also checks that rejected paste leaves the draft, caret, and previous
 result or filter intact. The original clipboard behavior was outside this
 comparison.
 
-Hiewbie also applies its field-editing and safe-paste rules to the Code
-assembler, the fill assembler, and the block fill pattern. The H20 and
-block-fill observations establish their initial fields and confirmation
-workflow. Original history, trim, and paste behavior in those fields
-remains unmeasured.
+The [paired assembly and block prompt replay](../evidence/hiew-8.63-windows-assembly-block-prompts.json)
+compared the Code assembler and the Write block and Read block filenames at
+80×25 on Windows ConPTY. Alt+X and Ctrl+End trimmed the assembler and Write
+block fields at the caret. Shift+Insert
+inserted clipboard text in both editors. Ctrl+V left a cleared field empty
+in HIEW and inserted the clipboard text in hiewbie. Page Down in the original
+assembler showed `No history exists` after staging two instructions.
+Hiewbie keeps successfully staged instructions in session history. In Write
+block, both editors recalled the published filename into the draft without
+writing a file. Esc from history restored the prior draft and caret, and
+canceling the export left the source and the published file's bytes and
+modification time intact.
 
-The native Save Copy As, Read block, Write block, and Export patch fields
-also use hiewbie's field editing and history. The HIEW block observation
-establishes selected export transitions. Recovery copies and patch exports
-are hiewbie workflows. HIEW import field editing and file-field history
-remain unmeasured.
+In Read block, Alt+X trimmed the draft filename and Shift+Insert pasted a
+filename in both editors. Ctrl+V left a cleared filename empty in HIEW and
+inserted the clipboard text in hiewbie. Before any import, HIEW's Read block
+history already contained the filename published by Write block. After an
+import, it listed the new input filename first. Hiewbie's separate Read block
+history started empty. Canceling the input prompt preserved the source bytes
+in both editors.
+
+The fill assembler and block fill pattern also use the candidate's field
+editing and safe-paste rules. The block-fill observations establish their
+initial fields and confirmation workflow. Their original history, trim,
+and paste behavior remain unmeasured.
+
+Save Copy As and Export patch also use hiewbie's field editing and history.
+Recovery copies and patch exports are hiewbie workflows.
 
 CodePg, the extracted-strings filter, the extension manifest path, and typed
 integer values also use the shared native field editor. The CodePg observation

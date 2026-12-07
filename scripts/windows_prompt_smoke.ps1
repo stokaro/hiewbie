@@ -963,6 +963,106 @@ try {
         Expect-Screen '0F1F00' 'EDITMODE'
     } ([byte[]](0x0f,0x1f,0,3,4,0xcc,0xc3,0x5a)) -HexOptions '--arch x86-32 --raw'
 
+    Exercise 'asm-hist.bin' ([byte[]](0x90,0x90,0x90,0x90)) {
+        Send-Key Enter 13; Send-Key F3; Send-Key Tab 9
+        Expect-Screen 'CommandSelect: Off'
+        Send-Key PageUp
+        [PromptConsole]::Clipboard('int3')
+        Send-Key Insert 0 (0x100 -bor $shift)
+        Expect-Screen 'int3'
+        Send-Key X 120; Send-Key LeftArrow
+        Expect-Screen 'int3x'
+        Send-Key X 120 $alt
+        Expect-Screen 'int3' 'int3x'
+        Reject-ControlPaste
+        Send-Key Escape 27
+        Expect-Screen 'int3' 'Paste contains control characters'
+        Assert-Unchanged
+        Send-Key Enter 13
+        Expect-Screen '00000000: CC'
+
+        Send-Key PageDown
+        Expect-Screen ' History '
+        Send-Key Escape 27
+        Expect-Screen 'CommandSelect: Off' ' History '
+        Send-Key PageDown; Send-Key Enter 13
+        Expect-Screen 'CommandSelect: Off' ' History '
+        Expect-Screen '00000001: 90'
+        Send-Key Enter 13
+        Expect-Screen '00000000: CCCC'
+        Assert-Unchanged
+        Send-Key Escape 27; Send-Key Escape 27
+        Expect-Screen '00000000: 90' 'EDITMODE'
+    } -HexOptions '--arch x86-32 --raw'
+
+    Exercise 'wb-hist.bin' ([byte[]](65,66,67,68)) {
+        $output = Join-Path $root 'history-export.bin'
+        $draft = Join-Path $root 'discarded.bin'
+        Send-Key Multiply 42; Send-Key RightArrow 0 0x100; Send-Key Multiply 42
+        Send-Key F2
+        Expect-Screen 'Write block'
+        [PromptConsole]::Clipboard('history-export.bin')
+        Send-Key Insert 0 (0x100 -bor $shift)
+        Expect-Screen 'history-export.bin'
+        Reject-ControlPaste
+        if ([IO.File]::Exists($output)) { throw 'Pasting an output path published a block.' }
+        Send-Key Enter 13; Send-Key Enter 13; Send-Key Enter 13
+        Expect-Screen 'Exported 2 block bytes'
+        if ([BitConverter]::ToString([IO.File]::ReadAllBytes($output)) -ne '41-42') {
+            throw 'Write block did not publish the exact selected bytes.'
+        }
+        $exportStamp = [IO.File]::GetLastWriteTimeUtc($output)
+
+        Send-Key F2; Send-Key PageUp
+        [PromptConsole]::Clipboard('discarded.binxx')
+        Send-Key V 22 $control
+        Expect-Screen 'discarded.binxx'
+        Send-Key LeftArrow; Send-Key LeftArrow; Send-Key End 0 (0x100 -bor $control)
+        Expect-Screen 'discarded.bin' 'discarded.binxx'
+        Send-Key PageDown
+        Expect-Screen ' History '
+        Send-Key Escape 27
+        Expect-Screen 'discarded.bin' ' History '
+        Send-Key PageDown; Send-Key Enter 13
+        Expect-Screen 'history-export.bin' ' History '
+        Expect-Screen 'Write block'
+        Send-Key Escape 27
+        Expect-Screen 'Block export dialog canceled'
+        Send-Key F2 0 $control
+        Expect-Screen 'Read block'
+        [PromptConsole]::Clipboard('history-export.bin')
+        Send-Key Insert 0 (0x100 -bor $shift)
+        Expect-Screen 'history-export.bin'
+        Reject-ControlPaste
+        Send-Key Escape 27
+        Expect-Screen 'wb-hist.bin' 'Read block'
+        $incoming = Join-Path $root 'incoming.bin'
+        [IO.File]::WriteAllBytes($incoming, [byte[]](88,89))
+        $incomingStamp = [IO.File]::GetLastWriteTimeUtc($incoming)
+        Send-Key F2 0 $control
+        Expect-Screen 'Read block'
+        [PromptConsole]::Clipboard('incoming.bin')
+        Send-Key Insert 0 (0x100 -bor $shift)
+        Expect-Screen 'incoming.bin'
+        Send-Key Enter 13; Send-Key Enter 13; Send-Key Enter 13
+        Expect-Screen 'Enter stages the import'
+        Assert-Unchanged
+        Send-Key Enter 13
+        Expect-Screen '2 imported bytes'
+        Expect-Screen '41 58 59 44'
+        Assert-Unchanged
+        Send-Key Escape 27
+        Expect-Screen '41 42 43 44' 'EDITMODE'
+        Assert-Unchanged
+        if ([BitConverter]::ToString([IO.File]::ReadAllBytes($incoming)) -ne '58-59' -or
+            [IO.File]::GetLastWriteTimeUtc($incoming) -ne $incomingStamp) {
+            throw 'Staging and canceling a block import changed its source.'
+        }
+        if ([IO.File]::Exists($draft) -or [IO.File]::GetLastWriteTimeUtc($output) -ne $exportStamp) {
+            throw 'Recalling or canceling a block path changed the published files.'
+        }
+    }
+
     Exercise 'asm-mem.bin' ([byte[]](0x0f,0x1f,0,0xcc,0xc3)) {
         Send-Key Enter 13; Send-Key F3; Send-Key Tab 9
         Expect-Screen 'nop [eax]'

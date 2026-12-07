@@ -3441,6 +3441,8 @@ def cancel_large_block_edits(binary: Path, directory: Path) -> None:
 
 
 def block_import(binary: Path, directory: Path) -> None:
+    from terminal_screen import TerminalScreen
+
     directory.mkdir()
     destination = directory / "destination.bin"
     source = directory / "source.bin"
@@ -3451,9 +3453,19 @@ def block_import(binary: Path, directory: Path) -> None:
     get_block = b"\x1b[1;5Q"
     with PtySession(binary, destination, "Ctrl+F2 reviewed block import") as session:
         session.send(F4 + F2, "Select Hex")
-        session.send(RIGHT, "Select the destination at offset 1")
+        session.send(b"*" + RIGHT + b"*", "Mark offsets 0–1 with the destination cursor at 1")
         session.send(get_block, "Open GetBlk", expect_output=b"Read block")
-        session.send(b"source.bin\r1\r2\r", "Review the source range", expect_output=b"00000002")
+        session.send(bracketed_paste(b"source.binzz") + LEFT * 2 + b"\x1bx", "Trim the pasted path")
+        screen = TerminalScreen(WIDTH, HEIGHT)
+        screen.feed(session.output)
+        caret = screen.cursor()
+        consumed = len(session.output)
+        session.send(bracketed_paste(b"\r" + F10), "Reject pasted commands in the import path")
+        screen.feed(session.output[consumed:])
+        if (not screen.contains("Paste contains control characters")
+                or not screen.contains("source.bin░") or screen.cursor() != caret):
+            session.fail("the rejected paste changed the import path or caret")
+        session.send(b"\r1\r2\r", "Review the trimmed source path and range", expect_output=b"00000002")
         session.expect_file(b"abcd", mtime_ns=original_time)
         session.send(ESC, "Cancel the reviewed import")
         session.expect_file(b"abcd", mtime_ns=original_time)
@@ -3467,6 +3479,10 @@ def block_import(binary: Path, directory: Path) -> None:
         session.expect_file(b"abcd", mtime_ns=original_time)
         session.send(b"\r", "Stage the overwrite", expect_output=b"2 imported bytes")
         session.expect_file(b"abcd", mtime_ns=original_time)
+        screen = TerminalScreen(WIDTH, HEIGHT)
+        screen.feed(session.output)
+        if not screen.contains("61 58 59 64"):
+            session.fail("the imported bytes did not begin at the cursor inside the marked range")
         session.send(b"\x1a", "Undo the whole import")
         session.send(b"\x19", "Redo the whole import")
         session.send(F9, "Save the reviewed overwrite", commit_path=destination)
@@ -4343,7 +4359,12 @@ def tab_assembly(binary: Path, directory: Path) -> None:
     ) as session:
         session.send(F3, "Begin Decode editing")
         session.send(b"\t", "Tab opens the assembler", expect_output=b"CommandSelect: Off")
-        session.send(b"\x15int3\r", "Replace NOP with INT3")
+        session.send(PAGE_UP + bracketed_paste(b"int3x") + LEFT + b"\x1bx", "Trim a pasted instruction")
+        session.send(bracketed_paste(b"\r" + F10), "Reject pasted commands in the assembler",
+                     expect_output=b"control characters")
+        session.expect_file(original)
+        session.send(ESC, "Dismiss the clipboard error")
+        session.send(b"\r", "Stage INT3", expect_output=b"CC")
         session.send(ESC, "Leave the assembler")
         session.expect_file(original)
         session.send(F9, "Save the assembled byte", commit_path=path)

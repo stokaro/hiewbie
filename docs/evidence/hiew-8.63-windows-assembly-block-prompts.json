@@ -1,0 +1,76 @@
+{
+  "schema_version": 1,
+  "scenario": "H10",
+  "windows": {
+    "os": "Windows Server 2022",
+    "build": 20348,
+    "architecture": "x86_64",
+    "terminal": "ConPTY with Win32 console key records",
+    "dimensions": [80, 25]
+  },
+  "reference": "licensed HIEW 8.63",
+  "candidate": {
+    "source_commit": "945b0c1a61237229b1eea9505c5b22358dfba6dc",
+    "target": "x86_64-pc-windows-msvc"
+  },
+  "fixture": {
+    "code.bin": {"repeat_hex_byte": "90", "count": 128},
+    "block.bin": "ABCDEFGHIJKLMNOP",
+    "incoming.bin": "XY"
+  },
+  "caret_coordinates": "zero-based column, row",
+  "assembler": {
+    "staged_instructions": [
+      {"source": "clc", "byte": "F8"},
+      {"source": "stc", "byte": "F9"}
+    ],
+    "alt_x_and_control_end": {"before": "nopzz", "after": "nop", "caret": [11, 12]},
+    "page_down": {
+      "reference": "No history exists",
+      "candidate": ["stc", "clc"]
+    },
+    "draft_after_history_escape": {"source": "nop", "caret": [11, 12]},
+    "shift_insert": {"clipboard": "int3", "draft": "int3", "caret": [12, 12]},
+    "control_v_in_empty_field": {"clipboard": "clc", "reference": "", "candidate": "clc"},
+    "source_unchanged_after_discard": true
+  },
+  "write_block": {
+    "selected_file_offsets": [0, 1],
+    "published_file": "accepted.bin",
+    "published_bytes_hex": "41 42",
+    "output_absent_before_format_confirmation": true,
+    "published_bytes_and_timestamp_unchanged_after_recall_and_cancel": true,
+    "alt_x_and_control_end": {"before": "holdzz", "after": "hold", "caret": [21, 12]},
+    "draft_after_history_escape": {"path": "hold", "caret": [21, 12]},
+    "path_after_history_enter": {"path": "accepted.bin", "caret": [29, 12]},
+    "shift_insert": {"clipboard": "paste.bin", "draft": "paste.bin", "caret": [26, 12]},
+    "control_v_in_empty_field": {"clipboard": "other.bin", "reference": "", "candidate": "other.bin"},
+    "source_unchanged": true,
+    "additional_outputs_after_cancel": []
+  },
+  "read_block": {
+    "entry_key": "Ctrl+F2",
+    "reference_displayed_block": {"offsets": [0, 1], "length": 2, "table": "As Is"},
+    "candidate_displayed_destination": {"offset": 1, "placement": "Overwrite"},
+    "shift_insert": {
+      "clipboard": "accepted.bin",
+      "draft_in_both_editors": "accepted.bin",
+      "reference_caret": [29, 12],
+      "candidate_caret": [34, 9]
+    },
+    "control_v_in_empty_field": {"clipboard": "accepted.bin", "reference": "", "candidate": "accepted.bin"},
+    "alt_x": {"before": "incoming.binzz", "after": "incoming.bin"},
+    "reference_history_before_import": ["accepted.bin"],
+    "reference_history_after_import": ["incoming.bin", "accepted.bin"],
+    "candidate_history_before_import": [],
+    "source_unchanged_after_canceling_path_prompt": true,
+    "completed_import": {
+      "input_hex": "58 59",
+      "reference_file_prefix_hex_after_confirm": "58 59 43 44",
+      "candidate_view_prefix_hex_after_review_confirmation": "41 58 59 44",
+      "candidate_disk_prefix_hex_after_review_confirmation": "41 42 43 44",
+      "candidate_disk_prefix_hex_after_discard": "41 42 43 44"
+    }
+  },
+  "scope": "Visible field state, caret, selected instruction bytes, exact export bytes, and one marked Hex import. Read block PrevBlk and fill assembly were outside this comparison."
+}
