@@ -3841,6 +3841,61 @@ def unicode_text_lines(binary: Path, directory: Path) -> None:
         session.expect_file(original, mtime_ns=mtime)
 
 
+def backward_text_at_tab(binary: Path, directory: Path) -> None:
+    from terminal_screen import TerminalScreen
+
+    directory.mkdir()
+    path = directory / "long-tabbed-line.txt"
+    origin = 0x3000
+    content = "".join(f"{index:04X}:abcdefghijklmnopqrstuvwxyz!" for index in range(1024))
+    data = bytearray(b"Header\r\n" + content.encode("ascii") + b"\r\nEnd\r\n")
+    data[origin - 43] = 0x09
+    original = bytes(data)
+    path.write_bytes(original)
+    mtime = path.stat().st_mtime_ns
+
+    # The origin lies beyond the bounded backward scan from the preceding
+    # CRLF. Up measures five cells for the tab, and display uses eight-column
+    # stops. Record the next rendered row independently of the backward step.
+    cases = (
+        (80, 25, False, 11780, 12286, 14),
+        (100, 35, False, 11780, 12286, 27),
+        (80, 25, True, 12213, 12285, 8),
+        (100, 35, True, 12193, 12289, 14),
+    )
+    for width, height, wrap, previous, next_row, filled in cases:
+        policy = "wrapped" if wrap else "unwrapped"
+        with PtySession(binary, path, f"backward {policy} tab at {width}x{height}",
+                        editor_options=("--mode", "text", "--offset", f"{origin:X}")) as session:
+            redraw = 0
+            if (width, height) != (WIDTH, HEIGHT):
+                redraw = len(session.output)
+                session.resize(width, height)
+            if wrap:
+                session.send(F2, "Wrap Text at the viewport margin")
+            screen = TerminalScreen(width, height)
+            screen.feed(session.output[redraw:])
+            if f"{origin:08X}" not in screen.lines()[0]:
+                session.fail(f"the mid-line startup offset {origin:X} was not retained")
+
+            before = len(session.output)
+            session.send(UP, "Move backward across the tab beyond the read window")
+            screen.feed(session.output[before:])
+            rows = screen.lines()
+            if f"{previous:08X}" not in rows[0]:
+                session.fail(f"Up did not reach the expected raw offset {previous:X}")
+            first = original[previous:next_row].decode("ascii").expandtabs(8)
+            second = original[next_row:next_row + width - 1].decode("ascii")
+            if (rows[1][1:], rows[2][1:]) != (first[:width - 1], second):
+                session.fail("the previous row or its successor lost the tab alignment")
+            track = "".join(row[0] for row in rows[1:-1])
+            if track != "↑" + "▓" * filled + "░" * (height - 5 - filled) + "↓▼":
+                session.fail(f"unexpected PercentBar after Up: {track}")
+            session.send(ESC, "Exit the unmodified file", expect_exit=True)
+            session.finish()
+            session.expect_file(original, mtime_ns=mtime)
+
+
 def modifier_help(binary: Path, directory: Path) -> None:
     path, mtime_ns = fixture(directory)
     with PtySession(binary, path, "legacy input modifier layers and license") as session:
@@ -4180,6 +4235,84 @@ def hex_backspace_pending_digit(binary: Path, directory: Path) -> None:
         session.expect_file(original[:2] + b"\xf2" + original[3:])
         session.send(F10, "Exit the view", expect_exit=True)
         session.finish()
+
+
+def hex_pending_digit_at_row_boundary(binary: Path, directory: Path) -> None:
+    from terminal_screen import TerminalScreen
+
+    source_directory = directory / "source"
+    source_directory.mkdir(parents=True)
+    path = source_directory / "boundary.bin"
+    held = directory / "held"
+    other = directory / "replacement"
+    original = b"\x93" * 64
+    replacement = b"separate file at the original path"
+    path.write_bytes(original)
+    mtime = path.stat().st_mtime_ns
+    with PtySession(binary, path, "retain a Hex nibble across a row and failed save",
+                    editor_options=("--mode", "hex")) as session:
+        screen = TerminalScreen(WIDTH, HEIGHT)
+        consumed = 0
+
+        def verify_bytes(tail: str, next_byte: str) -> None:
+            nonlocal consumed
+            screen.feed(session.output[consumed:])
+            consumed = len(session.output)
+            rows = screen.lines()
+            if rows[1][55:60] != tail or rows[2][13:15] != next_byte:
+                session.fail(f"unexpected contents across the Hex row boundary: {rows[1:3]!r}")
+
+        session.send(F5 + b"E\r" + F3 + b"81A", "Stage a byte and the high digit at the end of the row",
+                     expect_output=b"\x1b[2;60H")
+        verify_bytes("81 A3", "93")
+        session.send(F1, "Open Help over the last digit of the row")
+        session.send(ESC, "Cancel Help and return to the same digit", expect_output=b"\x1b[2;60H")
+        verify_bytes("81 A3", "93")
+        session.send(RIGHT, "Cross to the high digit at the start of the next row",
+                     expect_output=b"\x1b[3;14H")
+        verify_bytes("81 A3", "93")
+        session.send(LEFT, "Return to the edited low digit", expect_output=b"\x1b[2;60H")
+        session.send(F3, "Restore the byte from the source and move to the next row",
+                     expect_output=b"\x1b[3;14H")
+        verify_bytes("81 93", "93")
+        session.send(b"B", "Stage only the high digit on the next row", expect_output=b"\x1b[3;15H")
+        verify_bytes("81 93", "B3")
+        session.expect_file(original, mtime_ns=mtime)
+
+        # Move the containing directory so restoring the path leaves the
+        # original file's change time and revision fingerprint intact.
+        source_directory.rename(held)
+        source_directory.mkdir()
+        path.write_bytes(replacement)
+        replacement_mtime = path.stat().st_mtime_ns
+        session.send(F9, "Refuse to complete the pending edit against a replacement",
+                     expect_output=b"the source file changed or was replaced")
+        screen.feed(session.output[consumed:])
+        if not screen.contains("<bytes unavailable>") or not screen.contains("EDITMODE"):
+            session.fail("the source read failure did not leave the transaction open")
+        session.expect_file(replacement, mtime_ns=replacement_mtime)
+        held_file = held / path.name
+        if held_file.read_bytes() != original or held_file.stat().st_mtime_ns != mtime:
+            session.fail("the refused save changed the original file")
+
+        source_directory.rename(other)
+        held.rename(source_directory)
+        session.resize(WIDTH + 1, HEIGHT)
+        consumed = len(session.output)
+        session.resize(WIDTH, HEIGHT)
+        screen = TerminalScreen(WIDTH, HEIGHT)
+        if b"\x1b[3;15H" not in session.output[consumed:]:
+            session.fail("the failed read lost the pending low-digit caret")
+        verify_bytes("81 93", "B3")
+        session.expect_file(original, mtime_ns=mtime)
+        session.send(ESC, "Discard the retained transaction")
+        verify_bytes("93 93", "93")
+        session.send(F10, "Exit the unmodified source", expect_exit=True)
+        session.finish()
+        session.expect_file(original, mtime_ns=mtime)
+        other_file = other / path.name
+        if other_file.read_bytes() != replacement or other_file.stat().st_mtime_ns != replacement_mtime:
+            session.fail("discard changed the replacement file")
 
 
 def search_single_digit(binary: Path, directory: Path) -> None:
@@ -6812,6 +6945,8 @@ def main() -> int:
             overwrite_nibbles(binary, root / "overwrite-nibbles")
             hex_eof_append_and_reedit(binary, root / "hex-eof-append")
             hex_backspace_pending_digit(binary, root / "backspace-nibble")
+            hex_pending_digit_at_row_boundary(binary, root / "hex-row-nibble")
+            print("PASS: pending Hex digit across a row, Help, source restore, and a refused save")
             search_single_digit(binary, root / "search-digit")
             print("PASS: individual nibble saves, EOF append and re-edit, Backspace restore, and a single Hex Search digit")
             tab_assembly(binary, root / "tab-assembly")
@@ -6902,6 +7037,8 @@ def main() -> int:
             )
             print("PASS: universal Mach-O all-member signature review and exact save/reopen")
             unicode_text_lines(binary, root / "unicode-text")
+            backward_text_at_tab(binary, root / "backward-text-at-tab")
+            print("PASS: backward Text offsets, tabbed rows, and PercentBar at both viewport sizes")
             utf16_text_lines(binary, root / "utf16-text")
             print("PASS: UTF-16LE/BE Text, BOM, surrogate pair, row movement, and unchanged files")
             encoded_text_edit(binary, root / "encoded-text-edit")

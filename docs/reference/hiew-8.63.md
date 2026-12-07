@@ -543,6 +543,13 @@ The caret returned to the low digit of byte one. Hiewbie applies both changes
 as one undoable command after checking that the preceding source byte can be
 restored.
 
+The [native PTY replay](../../scripts/pty_smoke.py) checks a pending digit
+at the end of a Hex row. It preserves the preview through Help, crosses the
+row boundary, and restores the original byte with F3. F9 refuses to complete
+a pending edit after the source path names a replacement. Restoring the
+original path reveals the staged bytes and the same low-digit caret. Discard
+leaves both files' bytes and timestamps intact.
+
 A registered Windows replay entered a single high digit and then a letter
 outside A–F or a space. In Hex and Decode the caret stayed on the low digit,
 the byte preview remained visible, and F9 saved `F0` at offset `40h` without
@@ -955,6 +962,13 @@ places the view at `2CCh`. Goto one byte later at `8D8h` starts at `32Fh`.
 Up from `32Fh` returns to `2CCh`, where a tab at the reverse row boundary
 includes the preceding byte. Both fixtures retained the source bytes and
 modification time.
+
+The [native PTY replay](../../scripts/pty_smoke.py) separately checks Up from
+offset `3000h` inside a generated long line. The preceding CRLF lies outside
+the backward read window. At 80×25 and after resize to 100×35, the replay
+checks the exact raw offset, both leading display rows, the complete
+PercentBar track, and unchanged source bytes and timestamp with wrap on
+and off.
 
 For generated single-byte CR/LF files, a model matched all 119 demo Goto
 origins at these two sizes. It first completes CR/LF when the requested byte
