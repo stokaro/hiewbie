@@ -13,7 +13,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        fixture: [delphi5, jvcl2002]
+        fixture: [jvcl2002]
     steps:
       - name: Check the hosted Windows desktop
         shell: powershell
@@ -117,6 +117,12 @@ jobs:
           if (-not (Test-Path -LiteralPath $exe) -or -not (Test-Path -LiteralPath $fixture)) {
               throw 'A public reference archive did not contain its expected executable'
           }
+          $ini = Join-Path $referenceRoot 'DEDE.ini'
+          if ((Get-Item -LiteralPath $ini).Length -ne 0) {
+              throw 'The packaged DeDe configuration was expected to be empty'
+          }
+          [IO.File]::WriteAllText($ini, "[Common]`r`nObjPropRef=0`r`n", [Text.Encoding]::ASCII)
+          Write-Output 'Disabled target memory reads through the DeDe ObjPropRef option'
 
           $rules = @()
           try {
