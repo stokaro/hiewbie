@@ -533,7 +533,7 @@
         "The release-wide feature, artifact, signing, and publication gates remain under #94 and #98."
       ],
       "runtime": {
-        "id": "x86_64-unknown-freebsd-baseline-v1",
+        "id": "x86_64-unknown-freebsd-baseline-v2",
         "minimum_versions": {
           "os": "14.5"
         },
@@ -605,7 +605,7 @@
         "The release-wide feature, artifact, signing, and publication gates remain under #94 and #98."
       ],
       "runtime": {
-        "id": "aarch64-unknown-freebsd-baseline-v1",
+        "id": "aarch64-unknown-freebsd-baseline-v2",
         "minimum_versions": {
           "os": "14.5"
         },
