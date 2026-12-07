@@ -1,0 +1,99 @@
+{
+  "schema_version": 1,
+  "scenario": "H10",
+  "fixture": {
+    "encoding": "ASCII",
+    "content": "ABCDEF--ABCDZF--ABCDZEF--ABS--ABSC"
+  },
+  "environment": {
+    "os": "Windows Server 2022",
+    "build": 20348,
+    "architecture": "x86_64",
+    "runtime": "Hyper-V isolated container",
+    "terminal": "ConPTY with Win32 console key records",
+    "dimensions": [
+      80,
+      25
+    ],
+    "coordinate_order": "column, row",
+    "coordinate_origin": 0
+  },
+  "reference": {
+    "version": "licensed HIEW 8.63",
+    "f1": "missing Help companion notice"
+  },
+  "candidate": {
+    "target": "x86_64-pc-windows-msvc",
+    "source_commit": "945b0c1a61237229b1eea9505c5b22358dfba6dc",
+    "f1": "contextual Search Help"
+  },
+  "cases": [
+    {
+      "field": "ascii",
+      "keys": [
+        "F7",
+        "Tab",
+        "ABCDEF",
+        "Left",
+        "Left",
+        "Z",
+        "F1",
+        "Escape",
+        "Enter",
+        "F10"
+      ],
+      "draft": {
+        "ascii": "ABCDEF",
+        "hex": "41 42 43 44 45 46",
+        "caret": [
+          17,
+          11
+        ]
+      },
+      "overwrite": {
+        "ascii": "ABCDZF",
+        "hex": "41 42 43 44 5A 46",
+        "caret": [
+          18,
+          11
+        ]
+      },
+      "escape_restores_overwrite": true,
+      "matched_raw_offset": 8,
+      "source_unchanged": true
+    },
+    {
+      "field": "hex",
+      "keys": [
+        "F7",
+        "414243",
+        "Left",
+        "Left",
+        "5",
+        "F1",
+        "Escape",
+        "Enter",
+        "F10"
+      ],
+      "draft": {
+        "ascii": "ABC",
+        "hex": "41 42 43",
+        "caret": [
+          19,
+          13
+        ]
+      },
+      "overwrite": {
+        "ascii": "ABS",
+        "hex": "41 42 53",
+        "caret": [
+          20,
+          13
+        ]
+      },
+      "escape_restores_overwrite": true,
+      "matched_raw_offset": 25,
+      "source_unchanged": true
+    }
+  ]
+}

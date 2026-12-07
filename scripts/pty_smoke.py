@@ -4864,41 +4864,46 @@ def search_overwrite_and_help(binary: Path, directory: Path) -> None:
 
     directory.mkdir()
     path = directory / "search-overwrite.bin"
-    original = b"ABCDEF--ABCDZF--ABCDZEF"
+    original = b"ABCDEF--ABCDZF--ABCDZEF--ABS--ABSC"
     path.write_bytes(original)
     mtime = path.stat().st_mtime_ns
-    with PtySession(binary, path, "default Search overwrite and nested Help",
-                    editor_options=("--mode", "hex")) as session:
-        screen = TerminalScreen(WIDTH, HEIGHT)
-        session.send(F7 + b"\tABCDEF" + LEFT * 2, "Place the Search caret on E in the ASCII field")
-        before = len(session.output)
-        session.send(b"Z", "Replace E without toggling Insert")
-        screen.feed(session.output)
-        query = [row for row in screen.lines() if "ASCII:" in row or "Hex:" in row]
-        if not (len(query) == 2 and "ABCDZF░" in query[0] and "41 42 43 44 5A 46 ░" in query[1]):
-            session.fail(f"Search did not overwrite and mirror the byte: {query!r}")
-        cursor_moves = re.findall(rb"\x1b\[\d+;\d+H", session.output[before:])
-        if not cursor_moves:
-            session.fail("Search did not display a caret after overwriting")
-        caret = cursor_moves[-1]
+    cases = (
+        ("ASCII", b"\tABCDEF", b"Z", "ABCDZF", "41 42 43 44 5A 46", 0x08),
+        ("Hex", b"414243", b"5", "ABS", "41 42 53", 0x19),
+    )
+    for field, initial, replacement, ascii_query, hex_query, match in cases:
+        with PtySession(binary, path, f"default {field} Search overwrite and nested Help",
+                        editor_options=("--mode", "hex")) as session:
+            screen = TerminalScreen(WIDTH, HEIGHT)
+            session.send(F7 + initial + LEFT * 2, f"Move the {field} caret two cells left")
+            before = len(session.output)
+            session.send(replacement, "Replace the selected value without toggling Insert")
+            screen.feed(session.output)
+            query = [row for row in screen.lines() if "ASCII:" in row or "Hex:" in row]
+            if not (len(query) == 2 and f"{ascii_query}░" in query[0] and f"{hex_query} ░" in query[1]):
+                session.fail(f"Search did not overwrite and mirror the byte: {query!r}")
+            cursor_moves = re.findall(rb"\x1b\[\d+;\d+H", session.output[before:])
+            if not cursor_moves:
+                session.fail("Search did not display a caret after overwriting")
+            caret = cursor_moves[-1]
 
-        before = len(session.output)
-        session.send(F1, "Open Help above the edited Search field")
-        session.send(ESC, "Cancel Help and return to the same draft", expect_output=caret)
-        screen.feed(session.output[before:])
-        restored = [row for row in screen.lines() if "ASCII:" in row or "Hex:" in row]
-        if restored != query:
-            session.fail("Help cancellation changed the Search draft")
-        session.expect_file(original, mtime_ns=mtime)
+            before = len(session.output)
+            session.send(F1, "Open Help above the edited Search field", expect_output=b"[FindEdit]")
+            session.send(ESC, "Cancel Help and return to the same draft", expect_output=caret)
+            screen.feed(session.output[before:])
+            restored = [row for row in screen.lines() if "ASCII:" in row or "Hex:" in row]
+            if restored != query:
+                session.fail("Help cancellation changed the Search draft")
+            session.expect_file(original, mtime_ns=mtime)
 
-        before = len(session.output)
-        session.send(b"\r", "Run the overwritten query")
-        screen.feed(session.output[before:])
-        if "00000008" not in screen.lines()[0]:
-            session.fail("Search did not select the unique overwritten query at offset 8")
-        session.send(ESC, "Exit the unmodified file", expect_exit=True)
-        session.finish()
-        session.expect_file(original, mtime_ns=mtime)
+            before = len(session.output)
+            session.send(b"\r", "Run the overwritten query")
+            screen.feed(session.output[before:])
+            if f"{match:08X}" not in screen.lines()[0]:
+                session.fail(f"Search did not select the unique overwritten query at offset {match:X}")
+            session.send(ESC, "Exit the unmodified file", expect_exit=True)
+            session.finish()
+            session.expect_file(original, mtime_ns=mtime)
 
 
 def screen_export(binary: Path, directory: Path, *, record: bool) -> list[list]:

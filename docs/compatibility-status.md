@@ -89,6 +89,12 @@ replay][Web test] checks viewport row identity, the unchanged address cell,
 and keyboard focus through Hex edits and undo/redo. It also checks the
 selected offset and exact patched download after resizing.
 
+For `UI-012`, the [paired Windows Search overwrite replay](evidence/hiew-8.63-windows-search-overwrite.json)
+checks default editing in both fields, the mirrored query, the exact caret
+after returning from F1, and byte offsets `08h` and `19h`. The reference run
+showed a missing Help companion notice. Hiewbie also replays contextual Help
+with [native PTY input][P].
+
 The native Files panel has separate [Windows observations][Files observation]
 and a [PTY replay][Files replay] of the startup and F9 workflow. For issue
 [#33](https://github.com/stokaro/hiewbie/issues/33), [Files cells] and a

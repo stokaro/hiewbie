@@ -1665,14 +1665,17 @@ Tab moved to ASCII. Typing `ABCDEF` populated both representations. Moving two c
 Insert, and typing `Z` produced `ABCDZEF` with matching hex bytes.
 Alt+X truncated the suffix at the caret in both representations. These
 captures establish the selected insertion and trim actions. Clipboard
-delivery, history selection in other prompts, and Search overwrite
-without toggling Insert remain separate scenarios.
+delivery and history selection in other prompts remain separate scenarios.
 
-The [native PTY replay](../../scripts/pty_smoke.py) checks hiewbie's Search
-overwrite before Insert is toggled. Replacing `E` in `ABCDEF` produces
-`ABCDZF` and `41 42 43 44 5A 46`. Closing Help restores the same field and
-caret. Enter finds the exact query at byte eight and leaves the source
-unchanged. The paired Windows reference replay for overwrite remains open.
+At 80×25, the [paired Windows overwrite replay](../evidence/hiew-8.63-windows-search-overwrite.json)
+compared the default edit mode in both Search fields. Replacing `E` in
+`ABCDEF` produced `ABCDZF` and `41 42 43 44 5A 46` and matched at `08h`.
+Replacing the high digit of `43` with `5` produced `41 42 53` and `ABS` and
+matched at `19h`. Draft, edited cells, caret, match offsets, and unchanged
+source bytes agreed in both applications. F1 in HIEW reported the absent
+Help companion. F1 in hiewbie opened Search Help. Escape restored the edited
+query and caret in both cases. The [native PTY replay](../../scripts/pty_smoke.py)
+also checks hiewbie's contextual Help in both fields.
 
 Hiewbie also applies its field-editing and safe-paste rules to the Code
 assembler, the fill assembler, and the block fill pattern. The H20 and
