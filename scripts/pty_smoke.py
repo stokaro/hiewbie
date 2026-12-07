@@ -2368,7 +2368,7 @@ def names_transfer(binary: Path, directory: Path) -> None:
         session.send(F2, "Merge the reviewed annotation set into the current visit")
         expect_frame(session, "Café and Greek Θ")
         expect_frame(session, "virtual_point")
-        session.send(shift_f12 + b"export.namet\r", "Write a new NAMET file")
+        session.send(shift_f12 + b"export.namet\r", "Write a new NAMET file", commit_path=target)
         if not target.is_file() or target.read_bytes() != namet:
             session.fail("the exported text did not match the independent NAMET fixture")
         session.send(shift_f12 + b"export.names\r", "Write binary Names", commit_path=binary_names)
