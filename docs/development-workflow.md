@@ -157,6 +157,20 @@ and terminal discipline after exit. The JSON report identifies the executable,
 terminal version, architecture, and measured viewport sizes. Physical keys and
 OS shortcut interception require their own observations.
 
+Run the transport replay in a disposable Linux container with Python, tmux,
+and the OpenSSH client and server installed. Provide the editor built for the
+container architecture. OpenSSH needs its normal `/run/sshd` runtime directory.
+
+```sh
+python3 scripts/ssh_tmux_smoke.py --binary target/debug/hiewbie \
+  --commit "$(git rev-parse HEAD)"
+```
+
+The test uses temporary keys, a listener bound to loopback, and private tmux
+sockets. It also works with external container networking disabled. The same
+fixture runs through tmux, SSH, and SSH into tmux. Keep the JSON result with
+its editor revision, runtime versions, and architecture.
+
 To record the generated universal Mach-O signature-review scenario separately,
 use:
 

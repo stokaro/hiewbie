@@ -268,6 +268,15 @@ the outer terminal. The replay checked equality for both PTYs and preserved
 the generated four-byte fixture and its modification time. Broader terminal
 and multiplexer coverage remains open.
 
+The [transport replay](../../scripts/ssh_tmux_smoke.py) ran the Linux x64 build
+at `21b17a506e07191185e2d86092774f9bb5c01d21` in a Debian 12 container with
+glibc 2.36, tmux 3.3a, and OpenSSH 9.2p1. The fixture used 80×25 terminals for
+tmux, loopback SSH, and SSH into tmux. F7 and Shift+F7 selected the exact
+second byte match. Alt+P opened screen export and bare Escape dismissed it.
+F9 saved only the intended byte in the file with a Unicode name. All three
+paths restored the inner and outer terminal settings, and the outer shell
+answered after editor exit.
+
 Use Ctrl+T to switch typing between insertion and overwrite in native text and
 pattern fields when the keyboard lacks Insert. This is a field command. In
 Read block, Ctrl+B or Insert selects how the accepted source range is placed
