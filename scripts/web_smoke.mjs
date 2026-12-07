@@ -1023,7 +1023,7 @@ try {
     assert.equal(await evaluate(`document.querySelectorAll("#dialog-form .dialog-actions button").length`), 3);
     await cdpKey("Escape", "Escape");
     await poll("the browser capability diagnostic to close", () => evaluate(
-        'document.querySelector("#dialog").hidden'));
+        'document.querySelector("#popup").hidden'));
     assert.equal(await text("#position"), beforeInterfaceSwitch.position);
     assert.equal(await text("#viewport .row"), keyboardEditedRow);
     console.log("PASS: Chromium reported raw-device and Windows HEM limits while keeping local-file and portable-extension routes available.");
