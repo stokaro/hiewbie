@@ -1,0 +1,77 @@
+{
+  "schema_version": 1,
+  "scenario": "H24",
+  "windows": {
+    "os": "Windows Server 2022",
+    "build": 20348,
+    "architecture": "x86_64",
+    "terminal": "ConPTY with Win32 console key records",
+    "dimensions": [
+      80,
+      25
+    ],
+    "system_oem_code_page": 437
+  },
+  "reference": "licensed HIEW 8.63",
+  "candidate": {
+    "source_commit": "945b0c1a61237229b1eea9505c5b22358dfba6dc",
+    "target": "x86_64-pc-windows-msvc"
+  },
+  "fixture": {
+    "generated_byte_values_in_order": [
+      0,
+      255
+    ],
+    "replaced_with_ascii_space": [
+      10,
+      13
+    ],
+    "preexisting_destination": "ASCII text"
+  },
+  "console_input_and_output_code_pages": [
+    437,
+    866
+  ],
+  "overwrite": {
+    "reference_confirmation": "Select Overwrite in the existing-file menu, then press Enter",
+    "candidate_confirmation": "Y",
+    "destination_bytes_and_timestamp_unchanged_before_confirmation": true,
+    "existing_payload_replaced": true
+  },
+  "clipboard": {
+    "activation": "Alt+P, *, Enter",
+    "first_format": "CF_OEMTEXT",
+    "same_bytes_as_file_with_a_trailing_nul": true
+  },
+  "body": {
+    "rows": 23,
+    "bytes_per_row_before_line_end": 79,
+    "line_end": "CRLF",
+    "trailing_spaces_preserved": true
+  },
+  "source_bytes_and_timestamp_unchanged": true,
+  "results": [
+    {
+      "mode": "text",
+      "file_bytes": 1863,
+      "high_byte_cells": 128,
+      "file_and_clipboard_match_across_both_editors_and_console_pages": true,
+      "export_matches_independent_cp437_encoding_of_each_visible_body": true
+    },
+    {
+      "mode": "hex",
+      "file_bytes": 1863,
+      "high_byte_cells": 128,
+      "file_and_clipboard_match_across_both_editors_and_console_pages": true,
+      "export_matches_independent_cp437_encoding_of_each_visible_body": true
+    },
+    {
+      "mode": "decode",
+      "file_bytes": 1863,
+      "high_byte_cells": 0,
+      "file_and_clipboard_match_across_both_editors_and_console_pages": true,
+      "export_matches_independent_cp437_encoding_of_each_visible_body": true
+    }
+  ],
+  "scope": "Both console input and output pages were changed for each run. The Windows system OEM code page stayed at 437."
+}

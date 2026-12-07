@@ -119,6 +119,10 @@ catalog produces the same dirty Hex frame as Alt+P, including a pending digit. [
 screen download and Help fallback. The [older screen replay][Screen replay]
 records the former UTF-8 default. The Windows ConPTY replay compares the
 OEM clipboard payload against the file export of the same frozen frame.
+The [paired console-code-page replay](evidence/hiew-8.63-windows-screen-export-code-pages.json)
+confirms exact Text, Hex, and Decode exports, guarded overwrite, and the OEM
+clipboard payload at console CP437 and CP866 on a Windows system using OEM
+CP437. A different system OEM locale remains unverified.
 It also checks Unicode full-frame copy and exact subsequent Hex save.
 Other Windows OEM settings remain unmeasured.
 

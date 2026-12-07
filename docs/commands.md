@@ -991,8 +991,9 @@ edits, and any underlying dialog. On Windows, enter `*` and press Enter
 to copy the captured screen. HIEW format puts the same body bytes as a file
 export on the clipboard as OEM text. Full-frame format publishes Unicode
 text. Copying leaves path history intact. On Unix, enter a file destination.
-Other Windows OEM configurations remain unmeasured in the
-[HIEW reference run](reference/hiew-8.63.md#h24-screen-export).
+A [paired Windows replay](evidence/hiew-8.63-windows-screen-export-code-pages.json)
+matched file and clipboard bytes with the console set to CP437 and CP866.
+The replay used Windows system OEM CP437.
 
 The browser's Alt+P or Help's **Save screen** action offers a separate
 `.screen.txt` download containing the displayed document body. It leaves

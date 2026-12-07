@@ -102,6 +102,10 @@ public static class PromptConsole {
         IntPtr security, uint disposition, uint flags, IntPtr template);
     [DllImport("kernel32.dll", SetLastError = true)]
     static extern bool GetConsoleMode(SafeFileHandle handle, out uint mode);
+    [DllImport("kernel32.dll")] public static extern uint GetConsoleCP();
+    [DllImport("kernel32.dll")] public static extern uint GetConsoleOutputCP();
+    [DllImport("kernel32.dll")] public static extern bool SetConsoleCP(uint codePage);
+    [DllImport("kernel32.dll")] public static extern bool SetConsoleOutputCP(uint codePage);
     [DllImport("kernel32.dll", SetLastError = true)]
     static extern bool GetConsoleScreenBufferInfo(SafeFileHandle output, out BufferInfo info);
     [DllImport("kernel32.dll", SetLastError = true)]
@@ -1583,6 +1587,57 @@ try {
             throw 'The OEM clipboard text differs from the HIEW file export.'
         }
         Assert-Unchanged
+
+        Send-Key G 103 # Clear the clipboard notice while retaining the pending Hex digit.
+        Expect-Screen 'EDITMODE' 'Screen copied to the clipboard'
+        $inputPage = [PromptConsole]::GetConsoleCP()
+        $outputPage = [PromptConsole]::GetConsoleOutputCP()
+        try {
+            if (![PromptConsole]::SetConsoleCP(866) -or ![PromptConsole]::SetConsoleOutputCP(866)) {
+                throw 'Could not set the alternate console code page.'
+            }
+            $sentinel = 'previous screen'
+            [IO.File]::WriteAllText($capture, $sentinel, [Text.Encoding]::ASCII)
+            $captureStamp = [IO.File]::GetLastWriteTimeUtc($capture)
+            Send-Key P 112 $alt
+            Expect-Screen 'Save screen (HIEW)'
+            [PromptConsole]::Clipboard('capture.txt')
+            Send-Key V 22 $control; Send-Key Enter 13
+            Expect-Screen 'File exists. Y replaces it'
+            if ([IO.File]::ReadAllText($capture) -cne $sentinel -or
+                [IO.File]::GetLastWriteTimeUtc($capture) -ne $captureStamp) {
+                throw 'The output changed before accepting overwrite.'
+            }
+            Send-Key Y 121
+            $deadline = [Diagnostics.Stopwatch]::StartNew()
+            do {
+                Start-Sleep -Milliseconds 40
+                $alternate = [IO.File]::ReadAllBytes($capture)
+            } until ($alternate.Length -eq $expected.Length -or $deadline.Elapsed.TotalSeconds -ge 5)
+            Expect-Screen 'EDITMODE' 'Save screen (HIEW)'
+            if ([Convert]::ToBase64String($alternate) -cne [Convert]::ToBase64String($expected)) {
+                $difference = 0
+                while ($difference -lt [Math]::Min($alternate.Length, $expected.Length) -and
+                    $alternate[$difference] -eq $expected[$difference]) { $difference++ }
+                throw "The alternate export has $($alternate.Length) bytes (expected $($expected.Length)); first difference at byte $difference."
+            }
+            Send-Key P 112 $alt
+            Expect-Screen 'Save screen (HIEW)'
+            Send-Key D8 42 $shift; Send-Key Enter 13
+            Expect-Screen 'Screen copied to the clipboard' 'Save screen (HIEW)'
+            $alternateClipboard = [PromptConsole]::ClipboardBytes(7)
+            if ([PromptConsole]::FirstClipboardFormat() -ne 7 -or
+                $alternateClipboard.Length -le $expected.Length -or $alternateClipboard[$expected.Length] -ne 0 -or
+                [Convert]::ToBase64String([byte[]]$alternateClipboard[0..($expected.Length - 1)]) -cne
+                [Convert]::ToBase64String($expected)) {
+                throw 'The alternate console code page changed the OEM clipboard payload.'
+            }
+            Assert-Unchanged
+        } finally {
+            $inputRestored = [PromptConsole]::SetConsoleCP($inputPage)
+            $outputRestored = [PromptConsole]::SetConsoleOutputCP($outputPage)
+            if (!$inputRestored -or !$outputRestored) { throw 'Failed to restore the console code pages.' }
+        }
 
         Send-Key P 112 $alt
         Expect-Screen 'Save screen (HIEW)'

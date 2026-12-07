@@ -2372,8 +2372,22 @@ Alt-P also opened the prompt in Hex Edit and over Search. In Hex Edit, typing
 the high nibble A over byte 0x41 and saving the screen produced A1 in the
 snapshot. Discarding the edit left the source file unchanged. Esc from the
 save prompt over Search restored the Search dialog. Choosing an existing file
-opened an overwrite dialog, and Esc left the existing bytes intact. Other
-Windows OEM settings and accepting overwrite remain unmeasured.
+opened an overwrite dialog, and Esc left the existing bytes intact.
+
+A [paired Windows replay](../evidence/hiew-8.63-windows-screen-export-code-pages.json)
+accepted overwrite in Text, Hex, and Decode at 80×25. HIEW offered Append,
+Overwrite, and Cancel. Selecting Overwrite and pressing Enter replaced the
+destination. Hiewbie confirmed replacement with Y. In both editors, opening
+the confirmation preserved the prior destination bytes and modification time.
+The source bytes and modification time were preserved throughout.
+
+The replay set both console input and output code pages to 437 and 866.
+Windows reported system OEM CP437 throughout. For each view, the two editors
+produced identical 1,863-byte exports at both console settings. Each output
+matched an independent CP437 encoding of the pre-prompt body, including trailing
+spaces and final CRLF. Clipboard export announced `CF_OEMTEXT` first and
+returned the same bytes followed by a NUL. Export on a system whose OEM page
+differs from CP437 remains unmeasured.
 
 A Windows Server Core ConPTY observation saved the Search overlay at 80×25
 from a generated Text fixture with `CARRY` in the ASCII field. All 1,863
