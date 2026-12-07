@@ -3354,7 +3354,9 @@ impl<S: ByteSource> Session<S> {
                 ));
             }
             return digits
-                .chunks_exact(2)
+                .as_chunks::<2>()
+                .0
+                .iter()
                 .map(|pair| {
                     let high = pair[0]
                         .to_digit(16)

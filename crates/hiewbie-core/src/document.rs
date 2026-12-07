@@ -559,9 +559,7 @@ impl<S: ByteSource> Document<S> {
                 .iter()
                 .fold(0, |total, edit| total.saturating_add(edit.payload_bytes())),
         );
-        let history_bytes = retained_history_bytes
-            .checked_add(batch.payload_bytes())
-            .unwrap_or(usize::MAX);
+        let history_bytes = retained_history_bytes.saturating_add(batch.payload_bytes());
         if history_bytes > MAX_HISTORY_BYTES {
             self.undo.push(batch);
             self.rollback_batch(

@@ -107,7 +107,7 @@ fn measure(length: u64) -> Result<Value, Box<dyn std::error::Error>> {
     }))
 }
 
-fn metric<'a>(value: &'a Value, section: &str, name: &str) -> u64 {
+fn metric(value: &Value, section: &str, name: &str) -> u64 {
     value[section][name]
         .as_u64()
         .unwrap_or_else(|| panic!("missing numeric {section}.{name}"))
