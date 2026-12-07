@@ -125,8 +125,8 @@ Names writes the revision-bound sidecar. Escape cancels the import preview.
 | --- | --- |
 | HIEW CP437 `.namet` | Import and export in native Names. Raw hexadecimal addresses retain file offsets. A leading dot marks a virtual address. A backtick between two hex parts permits a 64-bit address. An asterisk before text marks a comment. Export uses CRLF. |
 | Microsoft COFF `/MAP` for PE | Import and export the public-symbol table. The preferred base and the symbol's section, offset, and flat address must agree with the selected PE. Headers, absolute symbols, and other tables are counted in the review. |
-| GNU ld `-Map` for PE | Import ASCII symbol rows for `pei-i386` and `pei-x86-64`. The output target and declared image base must match the selected PE. Named output sections and backed flat virtual addresses are checked. |
-| LLD `/LLDMAP` for PE | Import ASCII symbol rows from `.map` or `.lldmap`. The selected PE supplies the preferred base. Output section names, RVAs, and sizes must match the image. |
+| GNU ld `-Map` for PE | Import and export ASCII symbol rows for `pei-i386` and `pei-x86-64`. The output target and declared image base must match the selected PE. Named output sections and backed flat virtual addresses are checked. |
+| LLD `/LLDMAP` for PE | Import and export ASCII symbol rows. Import accepts `.map` or `.lldmap`. The selected PE supplies the preferred base. Output section names, RVAs, and sizes must match the image. |
 | Binary HIEW Names | Export NAMET from HIEW first. Convert other code pages to CP437. |
 | Other encodings for NAMET | Convert UTF-8, Windows encodings, and other OEM code pages to CP437 before import. Export reports unrepresentable annotations by ID. |
 | Borland and DeDe maps | Convert backed addresses to dotted NAMET records. |
@@ -156,10 +156,17 @@ virtual addresses. Its script assignments and input-section summaries are
 counted as omitted rows. LLD `/LLDMAP` emits RVAs underneath output and input
 sections. The importer checks those ranges before mapping any symbols.
 Symbols without a uniquely backed byte stop the review. The review counts
-linker metadata rows separately from names. Use NAMET or COFF `/MAP` for
-export.
+linker metadata rows separately from names.
 
-A `.map` export writes a COFF public-symbol table with CRLF line endings and the
+The output filename selects the format. Use `.namet` for NAMET, `.map` for
+COFF, `.gnu.map` for GNU ld style, or `.lldmap` for LLD style. Exported linker
+maps report selected-image addresses, sections, and annotation names. The LLD
+report groups names under a synthetic input section labeled `hiewbie`.
+GNU output uses flat addresses and ASCII names without spaces. LLD output uses
+RVAs and allows spaces inside an ASCII name. Use NAMET for comments and CP437
+text. Formats report unsupported names before creating the destination.
+
+A plain `.map` export writes a COFF public-symbol table with CRLF line endings and the
 image's preferred base. A file-offset name becomes a VA name for the same
 byte when both coordinates resolve uniquely inside a backed PE section. The
 export rejects comments, names with spaces, non-ASCII text, and addresses
@@ -188,9 +195,10 @@ generated PE32 and PE32+ images imported real LLD 22.1.8 public symbols,
 exported the tables, and reopened both at the same virtual and file offsets.
 `llvm-readobj` independently verified the section offsets in both images.
 
-The GNU and LLD map readers were verified with PE32 and PE32+ artifacts built
-by GNU ld 2.42 and LLD 22.1.8. The tests verify linker name and address records
-against the PE section mappings. HIEW 8.63 with NamesPeMap 1.30 also imported
+The GNU and LLD map readers and writers were verified with PE32 and PE32+
+artifacts built by GNU ld 2.42 and LLD 22.1.8. The tests verify linker name and
+address records against the PE section mappings and reopen each format emitted
+by hiewbie. HIEW 8.63 with NamesPeMap 1.30 also imported
 the hiewbie and LLD COFF `/MAP` fixtures on both widths. NamesPeMap removed the
 leading underscores from the two observed PE32 symbols. The GNU LoadMapEx
 reference replay stopped before exporting any names.

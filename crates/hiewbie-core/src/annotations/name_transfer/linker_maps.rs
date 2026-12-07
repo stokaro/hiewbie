@@ -5,16 +5,12 @@ use super::{
     check_input_size, check_line, failure, hex_number, parse,
 };
 
-const GNU_HEADER: &str = "Linker script and memory map";
+pub(super) const GNU_HEADER: &str = "Linker script and memory map";
 const LLD_HEADER: [&str; 6] = ["Address", "Size", "Align", "Out", "In", "Symbol"];
 
 /// Read a PE linker map without requiring a distinct extension for each linker.
 pub fn parse_linker_map(input: &[u8]) -> Result<ImportedNames, TransferError> {
-    check_input_size(input)?;
-    if !input.is_ascii() {
-        return Err(failure(0, "Select a plain ASCII PE linker map"));
-    }
-    let text = std::str::from_utf8(input).expect("ASCII map");
+    let text = ascii_text(input)?;
     if text
         .lines()
         .find(|line| !line.trim_ascii().is_empty())
@@ -31,6 +27,14 @@ pub fn parse_linker_map(input: &[u8]) -> Result<ImportedNames, TransferError> {
     } else {
         parse(input, NameFormat::CoffMap)
     }
+}
+
+pub(super) fn ascii_text(input: &[u8]) -> Result<&str, TransferError> {
+    check_input_size(input)?;
+    if !input.is_ascii() {
+        return Err(failure(0, "Select a plain ASCII PE linker map"));
+    }
+    Ok(std::str::from_utf8(input).expect("ASCII map"))
 }
 
 fn section(name: &str, start: u64, size: u64, line: usize) -> Result<MapSection, TransferError> {
@@ -65,7 +69,7 @@ fn insert_symbol(
     add_record(records, line, address, name, false, Some(section.clone()))
 }
 
-fn parse_lld(text: &str) -> Result<ImportedNames, TransferError> {
+pub(super) fn parse_lld(text: &str) -> Result<ImportedNames, TransferError> {
     let mut records = Records::new();
     let mut output = None;
     let mut input_range = None;
@@ -146,7 +150,7 @@ struct GnuMap {
     omitted: usize,
 }
 
-fn parse_gnu(text: &str) -> Result<ImportedNames, TransferError> {
+pub(super) fn parse_gnu(text: &str) -> Result<ImportedNames, TransferError> {
     let mut records = Records::new();
     let mut map = GnuMap::default();
     for (index, line) in text.lines().enumerate() {
@@ -230,7 +234,7 @@ impl GnuMap {
             };
             return Ok(false);
         }
-        if second == "__image_base__" {
+        if second == "__image_base__" && (self.output.is_none() || words.clone().next().is_some()) {
             let base =
                 gnu_hex(first).ok_or_else(|| failure(number, "Invalid GNU map image base"))?;
             if words.next() != Some("=")

@@ -7,23 +7,27 @@ pub fn names_file_format(path: &Path) -> Result<NameFormat, SaveError> {
     let extension = path.extension().and_then(|value| value.to_str());
     match extension {
         Some(value) if value.eq_ignore_ascii_case("namet") => Ok(NameFormat::Namet),
-        Some(value) if value.eq_ignore_ascii_case("map") => Ok(NameFormat::CoffMap),
+        Some(value) if value.eq_ignore_ascii_case("map") => {
+            let gnu = path
+                .file_stem()
+                .and_then(|value| value.to_str())
+                .and_then(|stem| stem.rsplit_once('.'))
+                .is_some_and(|(_, suffix)| suffix.eq_ignore_ascii_case("gnu"));
+            Ok(if gnu {
+                NameFormat::GnuMap
+            } else {
+                NameFormat::CoffMap
+            })
+        }
+        Some(value) if value.eq_ignore_ascii_case("lldmap") => Ok(NameFormat::LldMap),
         _ => Err(SaveError::Unsupported(
-            "Choose a CP437 .namet or PE linker .map file",
+            "Choose a .namet, .map, .gnu.map, or .lldmap file",
         )),
     }
 }
 
 pub fn read_names(path: &Path) -> Result<ImportedNames, SaveError> {
-    let format = if path
-        .extension()
-        .and_then(|value| value.to_str())
-        .is_some_and(|value| value.eq_ignore_ascii_case("lldmap"))
-    {
-        NameFormat::CoffMap
-    } else {
-        names_file_format(path)?
-    };
+    let format = names_file_format(path)?;
     let file = save_io("opening the Names input", open_regular(path))?;
     let mut buffer = Vec::new();
     save_io(
@@ -33,7 +37,7 @@ pub fn read_names(path: &Path) -> Result<ImportedNames, SaveError> {
     )?;
     match format {
         NameFormat::Namet => parse(&buffer, format),
-        NameFormat::CoffMap => parse_linker_map(&buffer),
+        NameFormat::CoffMap | NameFormat::GnuMap | NameFormat::LldMap => parse_linker_map(&buffer),
     }
     .map_err(|error| io::Error::new(io::ErrorKind::InvalidData, error).into())
 }
@@ -73,7 +77,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn lldmap_extension_is_readable_without_changing_map_export_format() {
+    fn linker_map_suffixes_select_export_format() {
         let directory = tempfile::tempdir().unwrap();
         let path = directory.path().join("example.LLDMAP");
         fs::write(
@@ -82,7 +86,11 @@ mod tests {
         )
         .unwrap();
         assert_eq!(read_names(&path).unwrap().omitted_map_rows, 3);
-        assert!(names_file_format(&path).is_err());
+        assert_eq!(names_file_format(&path).unwrap(), NameFormat::LldMap);
+        assert_eq!(
+            names_file_format(&directory.path().join("generated.GNU.MAP")).unwrap(),
+            NameFormat::GnuMap,
+        );
         assert_eq!(
             names_file_format(&directory.path().join("coff.map")).unwrap(),
             NameFormat::CoffMap,

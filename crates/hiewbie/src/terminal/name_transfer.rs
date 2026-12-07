@@ -159,7 +159,9 @@ impl Panel {
         } else {
             let help = match self.direction {
                 Direction::Import => "CP437 .namet or PE .map/.lldmap · Enter Review · Esc Cancel",
-                Direction::Export => "New CP437 .namet or PE COFF .map · Enter Write · Esc Cancel",
+                Direction::Export => {
+                    "New .namet, .map, .gnu.map or .lldmap · Enter Write · Esc Cancel"
+                }
             };
             lines.push(Line::raw(help));
             lines.push(Line::default());
