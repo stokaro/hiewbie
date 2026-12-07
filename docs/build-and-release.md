@@ -221,6 +221,9 @@ and PTY tests run as the unprivileged guest user. The workflow retains the exact
 tarball, locked notices, SHA-256, and build, ELF, and runtime reports. The
 coverage is emulated x64 and ARM64 on UFS. Hardware, other filesystems, and physical
 terminal combinations remain outside this evidence.
+After the runtime marker, the driver requests an orderly guest poweroff and
+still requires QEMU to exit successfully. The bounded shutdown grace is 30
+seconds for x64 and 90 seconds for the slower full-system ARM64 TCG guest.
 
 ## 6. FreeBSD ARM64 target toolchain
 

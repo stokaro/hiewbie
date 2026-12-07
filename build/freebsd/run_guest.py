@@ -15,6 +15,12 @@ from terminal_screen import TerminalScreen
 MAX_CONSOLE_BYTES = 2 * 1024 * 1024
 TERM_RESTORED = rb"HIEWBIE_TERM_RESTORED"
 GUEST_FAILURE = rb"(?:^|\n)HIEWBIE_GUEST_FAILED=([0-9]+)\r?\n"
+SHUTDOWN_TIMEOUT_SECONDS = {
+    "amd64": 30,
+    # Full-system AArch64 TCG can take more than 30 seconds to finish an
+    # orderly FreeBSD poweroff after all runtime evidence has been emitted.
+    "arm64": 90,
+}
 
 
 class Console:
@@ -87,7 +93,7 @@ def expect_restoration(machine):
             raise RuntimeError(f"guest editor failed to restore {name}")
 
 
-def qualify(machine):
+def qualify(machine, shutdown_timeout):
     machine.expect(rb"login: ", timeout=120)
     machine.send(b"root\r")
     machine.expect(rb"root@[^\r\n]*# ", timeout=20)
@@ -131,7 +137,7 @@ def qualify(machine):
     expect_restoration(machine)
     machine.expect(rb"\r?\nHIEWBIE_RUNTIME_JSON=\{[^\r\n]+\}\r?\n")
     machine.send(b"poweroff\r")
-    machine.process.wait(timeout=30)
+    machine.process.wait(timeout=shutdown_timeout)
     if machine.process.returncode:
         raise RuntimeError(f"QEMU returned {machine.process.returncode}")
 
@@ -161,7 +167,7 @@ def main():
         )
         machine = Console(process, evidence)
         try:
-            qualify(machine)
+            qualify(machine, SHUTDOWN_TIMEOUT_SECONDS[guest])
         finally:
             machine.close()
 
