@@ -1416,7 +1416,6 @@ const UNICODE_FIND: &[Entry] = &[
 ];
 
 const FIND_EDIT_KEYS: &[Entry] = &[
-    key("F10", "Review an explicit set of files to search"),
     key("Escape", "Close the search prompt"),
     key("Ctrl-U", "Clear the active field"),
     key("PgDn", "Browse recent patterns"),
@@ -1424,6 +1423,7 @@ const FIND_EDIT_KEYS: &[Entry] = &[
     key("Ctrl-End, Alt-X", "Trim the rest of the field"),
     CLIPBOARD_HELP,
     SCREEN,
+    key("F10", "Review an explicit set of files to search"),
 ];
 
 const RESIZE_CONFIRMATION: &[Entry] = &[
