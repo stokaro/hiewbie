@@ -1,15 +1,16 @@
 # LoadMapEx reference fixtures
 
-This kit contains six generated PE files and eight original linker reports for
+This kit contains eight generated PE files and ten original linker reports for
 [hiewbie issue #336](https://github.com/stokaro/hiewbie/issues/336). The PE files
-only serve as inputs to a file viewer. Open a fresh copy without running it.
+serve as file viewer inputs. Open a fresh copy for each inspection.
 `expected-records.tsv` lists the authored symbols, preferred virtual addresses,
 and raw file offsets checked independently from the PE section headers and
 the corresponding linker reports.
 
 | Directory | Original report | Purpose |
 | --- | --- | --- |
-| `coff-pe32`, `coff-pe64` | `probe.map` | Standard COFF `/MAP` for the NamesPeMap and LoadMapEx controls |
+| `msvc-pe32`, `msvc-pe64` | `probe.map` | Microsoft LINK `/MAP` for the documented Visual C++ case |
+| `coff-pe32`, `coff-pe64` | `probe.map` | LLD COFF `/MAP` for the known NamesPeMap control |
 | `coff-pe32`, `coff-pe64` | `probe.lldmap` | LLD COFF `/LLDMAP` for a separate compatibility check |
 | `gnu-pe32`, `gnu-pe64` | `probe.map` | GNU PE MAP using flat virtual addresses |
 | `borland-basic` | `probe.map` | Original ILINK32 segment and public tables |
@@ -29,7 +30,7 @@ the same address. The data marker contains the little-endian integer 41.
 The optional native replay uses a local hiewbie build on macOS or Linux.
 The detailed Borland case reproduces [#340](https://github.com/stokaro/hiewbie/issues/340)
 on hiewbie `fd85bdc4`. Use a build with that fix for a passing replay of all
-eight reports.
+ten reports.
 
 ```sh
 python3 replay_hiewbie.py --project /path/to/hiewbie --binary /path/to/hiewbie-binary
@@ -38,7 +39,8 @@ python3 replay_hiewbie.py --project /path/to/hiewbie --binary /path/to/hiewbie-b
 ## Use on an interactive Windows installation
 
 Open `coff-pe32/probe.exe` and test `probe.map` in NamesPeMap and LoadMapEx in
-separate clean visits. Run the other cases with LoadMapEx, recording the exact
+separate clean visits. Run the Microsoft LINK control in `msvc-pe32` next, then
+the other cases with LoadMapEx. Record the exact
 input directory, map file, installed version, and success or diagnostic for each
 attempt. Export NAMET from each successful visit. Use the virtual address when
 it is present. If an address is stored as a raw file offset, compare it with the
@@ -52,6 +54,19 @@ The kit contains the project-owned inputs and reports. The registered HIEW progr
 modules, and external toolchain packages belong in the Windows test environment.
 
 ## Rebuild the fixture reports
+
+Microsoft C/C++ 19.44.35230 and LINK 14.44.35230.0 generated the two original
+Microsoft reports on Windows Server 2022. Open the x86 or x64 Developer Command
+Prompt for the matching case and copy `src/msvc-probe.c` to `probe.c` in an
+empty directory. Run the matching linker command after compilation.
+
+```text
+cl /c /O2 /GS- /Zl /Foprobe.obj probe.c
+link /NODEFAULTLIB /SUBSYSTEM:CONSOLE /ENTRY:sample_entry /MACHINE:X86 /BASE:0x400000 /INCREMENTAL:NO /BREPRO /OUT:probe.exe /MAP:probe.map probe.obj
+link /NODEFAULTLIB /SUBSYSTEM:CONSOLE /ENTRY:sample_entry /MACHINE:X64 /BASE:0x140000000 /INCREMENTAL:NO /BREPRO /OUT:probe.exe /MAP:probe.map probe.obj
+```
+
+[Original Windows build](https://github.com/stokaro/hiewbie/actions/runs/47812710208) · [Microsoft LINK map documentation](https://learn.microsoft.com/en-us/cpp/build/reference/map-generate-mapfile?view=msvc-170)
 
 Compile `src/probe.c` to two COFF objects with clang 23.1.6.
 
