@@ -1006,6 +1006,12 @@ Control shortcuts to macOS application and window commands. The visible
 action palette and toolbar provide alternate routes when the
 browser or operating system does not deliver a chord to the page.
 
+Byte and instruction cells own pointer input across their full row height.
+Dragging in the editor canvas marks a file block in Hex and Decode without also
+selecting browser text. Ordinary pointer gestures carry the worker's layout
+revision, which survives cursor-only repaints and changes with hit geometry,
+file revision, or edit mode.
+
 Opening a context menu captures the active worker, frame, and rendered
 byte/instruction target without changing cursor, selection, or pending edits.
 Block and transaction actions retain their original scope. Targeted actions use

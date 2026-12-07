@@ -2079,13 +2079,14 @@ try {
     await selectFile("#file", pointerFixture);
     await poll("the pointer fixture", async () => (await text("#filename")) === "pointer.bin");
     await mode("Hex");
-    const cellPoint = (index, fraction = 0.5, row = 1) => evaluate(`(() => {
-        const rect = document.querySelector("#viewport .row:nth-child(${row}) span:nth-child(${index})")
-            .getBoundingClientRect();
-        return { x: rect.x + rect.width * ${fraction}, y: rect.y + rect.height / 2 };
+    const cellPoint = (index, fraction = 0.5, row = 1, rowBottom = false) => evaluate(`(() => {
+        const cell = document.querySelector("#viewport .row:nth-child(${row}) span:nth-child(${index})");
+        const rect = cell.getBoundingClientRect();
+        const y = ${rowBottom} ? cell.parentElement.getBoundingClientRect().bottom - 0.8 : rect.y + rect.height / 2;
+        return { x: rect.x + rect.width * ${fraction}, y };
     })()`);
-    const mouse = (type, where, button = "left", buttons = 0) => cdp("Input.dispatchMouseEvent", {
-        type, ...where, button, buttons, clickCount: 1,
+    const mouse = (type, where, button = "left", buttons = 0, clickCount = 1) => cdp("Input.dispatchMouseEvent", {
+        type, ...where, button, buttons, clickCount,
     });
     const press = async (where, button = "left") => {
         await mouse("mousePressed", where, button, { left: 1, right: 2, middle: 4 }[button]);
@@ -2093,13 +2094,64 @@ try {
     };
     const byteThree = await cellPoint(9);
     const byteOne = await cellPoint(5);
+    await press(await cellPoint(7, 0.5, 1, true));
+    await waitPosition("0000000000000002");
+    await mouse("mousePressed", byteOne, "left", 1);
+    await key("ArrowRight");
+    await waitPosition("0000000000000003");
+    await mouse("mouseReleased", byteOne);
+    await waitPosition("0000000000000001");
+    // Interleave a cursor-only worker frame ahead of the click, before the
+    // corresponding repaint can be processed by the page.
+    await evaluate(`(() => {
+        const post = Worker.prototype.postMessage;
+        Worker.prototype.postMessage = function(message, ...rest) {
+            if (message.kind === "gesture" && message.command.action === "point") {
+                Worker.prototype.postMessage = post;
+                post.call(this, { kind: "command", command: { action: "move", direction: 1 } });
+            }
+            return post.call(this, message, ...rest);
+        };
+    })()`);
+    await press(await cellPoint(3));
+    await waitPosition("0000000000000000");
+    // A real mode change invalidates a gesture queued from the former layout.
+    await evaluate(`(() => {
+        const post = Worker.prototype.postMessage;
+        Worker.prototype.postMessage = function(message, ...rest) {
+            if (message.kind === "gesture" && message.command.action === "point") {
+                Worker.prototype.postMessage = post;
+                post.call(this, { kind: "command", command: { action: "mode", mode: "text" } });
+            }
+            return post.call(this, message, ...rest);
+        };
+    })()`);
+    await press(byteThree);
+    await poll("Text replacing the pointed Hex layout", async () => (await text("#position")).includes(" Text "));
+    await mode("Hex");
+    await waitPosition("0000000000000000");
+    const separator = await cellPoint(4);
+    await press(separator);
+    await mouse("mousePressed", separator, "left", 1, 2);
+    await mouse("mouseMoved", byteThree, "left", 1);
+    await mouse("mouseReleased", byteThree, "left", 0, 2);
+    assert.equal(await evaluate("getSelection().toString()"), "");
     await mouse("mousePressed", byteThree, "left", 1);
     await mouse("mouseMoved", byteOne, "left", 1);
     await mouse("mouseReleased", byteOne);
     await waitStatus("Block marked");
     await waitPosition("0000000000000001");
+    assert.equal(await evaluate("getSelection().toString()"), "");
     await press(byteOne, "middle");
     await waitPosition("0000000000000000");
+    await mouse("mousePressed", byteOne, "left", 1);
+    await mouse("mouseMoved", byteThree, "left", 1);
+    await mouse("mouseReleased", byteThree);
+    await waitStatus("Block marked");
+    await waitPosition("0000000000000001");
+    assert.deepEqual(await evaluate(`[...document.querySelectorAll("#viewport .marked")].map((cell) => cell.textContent)`),
+        ["43", "44", "C", "D"]);
+    assert.equal(await evaluate("getSelection().toString()"), "");
     await press(await cellPoint(7));
     await waitPosition("0000000000000002");
     await press(await cellPoint(8));
@@ -2125,7 +2177,7 @@ try {
     assert.deepEqual(await readFile(pointerFixture), pointerOriginal);
     await discardEdits();
     await poll("pointer edit discarded", async () => !(await text("#position")).includes("EDITMODE"));
-    console.log("PASS: Chromium selected rendered Hex bytes, marked a reversed block, returned by middle-click, isolated Help, and edited only the pointed low digit.");
+    console.log("PASS: Chromium hit the full Hex cell, preserved clicks across cursor-only frames, marked only the editor block, returned by middle-click, isolated Help, and edited only the pointed low digit.");
 
     // The canvas owns right-click even where no byte action is available.
     // Use this short fixture so both row padding and rows beyond EOF are real.

@@ -22,6 +22,8 @@ let blockFillActive = false;
 let blockImportReview;
 let exportTask;
 let frameId = 0;
+let pointerView = 0;
+let pointerFrame;
 let sessionModified = false;
 
 function readLocalFile(offset, destination, length) {
@@ -102,10 +104,37 @@ function request(command) {
     if (!wasm.hx_request()) throw new Error("Open a local file first.");
 }
 
+function samePointerRow(previous, row) {
+    let index = 0;
+    for (const { hit, text } of row) {
+        // Hex editing splits the active byte into digit spans as the caret
+        // moves. It still covers the same two cells and targets the same byte.
+        if (hit?.column === "low") continue;
+        if (previous[index]?.hit?.column === "low") index++;
+        const cell = previous[index++];
+        if (!cell || hit?.offset !== cell.hit?.offset || hit?.column !== cell.hit?.column
+            || (hit?.column !== "high" && text !== cell.text)) return false;
+    }
+    return index === previous.length;
+}
+
+function samePointerLayout(previous, frame) {
+    return previous && previous.generation === frame.generation && previous.mode === frame.mode
+        && previous.editing === frame.editing && previous.insert_mode === frame.insert_mode
+        && previous.profile === frame.profile && previous.file_offsets === frame.file_offsets
+        && previous.display_base === frame.display_base && previous.columns === frame.columns
+        && previous.searching === frame.searching && previous.replaying === frame.replaying
+        && previous.lines.length === frame.lines.length
+        && frame.lines.every((row, index) => samePointerRow(previous.lines[index], row));
+}
+
 function publish(requestId) {
     if (!wasm.hx_frame()) return;
     const frame = JSON.parse(decoder.decode(output()));
     frame.session_modified = sessionModified;
+    if (!samePointerLayout(pointerFrame, frame)) pointerView++;
+    pointerFrame = frame;
+    frame.pointer_view = pointerView;
     postMessage({ kind: "frame", frame, name: source.name, frameId: ++frameId, requestId });
     macroActive = frame.replaying;
     const referencesScanning = frame.reference_page?.state === "scanning";
@@ -462,6 +491,7 @@ self.onmessage = async ({ data: message }) => {
             clearTimeout(operationTimer);
             operationTimer = undefined;
             source = file;
+            pointerFrame = undefined;
             sessionModified = false;
             cache.clear();
             postMessage({ kind: "opened" });
@@ -477,6 +507,11 @@ self.onmessage = async ({ data: message }) => {
             }
             request(message.command);
             publish(message.requestId);
+            break;
+        case "gesture":
+            if (message.pointerView !== pointerView) return;
+            request(message.command);
+            publish();
             break;
         case "command":
             request(message.command);

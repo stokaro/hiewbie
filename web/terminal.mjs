@@ -153,6 +153,7 @@ function openSessionFile(session, file = session.file, discard = true, startupMo
 function activateSession(session) {
     pendingEditExit = null;
     pendingContextTarget = null;
+    pointerPress = undefined;
     contextMenu?.close({ restoreFocus: false });
     menuBar?.close();
     while (!popup.hidden) closePanel();
@@ -569,6 +570,7 @@ function handleWorkerMessage(session, data) {
     case "opened":
         if (session === activeSession) {
             documentVersion++;
+            pointerPress = undefined;
             invalidateDownload();
         }
         break;
@@ -894,6 +896,7 @@ dialogBackdrop.addEventListener("contextmenu", (event) => event.preventDefault()
 
 function openPanel(title, controls, mode = false) {
     pendingEditExit = null;
+    pointerPress = undefined;
     clearDialogDismissConfirmation();
     pendingContextTarget = null;
     contextMenu?.close({ restoreFocus: false });
@@ -4408,7 +4411,7 @@ function requestContextMenu(event, { keyboard = false } = {}) {
 }
 
 function pointerAvailable(event) {
-    return frame && popup.hidden && !exporting && !frame.searching && !frame.replaying
+    return frame && activeSession.ready && !activeSession.error && popup.hidden && !operationBusy()
         && !event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey;
 }
 
@@ -4422,7 +4425,7 @@ function pointerHit(event) {
 function sendPointer(action, args = {}) {
     pendingEditExit = null;
     pendingContextTarget = null;
-    worker.postMessage({ kind: "pointer", frameId, command: { action, ...args } });
+    worker.postMessage({ kind: "gesture", pointerView: frame.pointer_view, command: { action, ...args } });
 }
 
 viewport.addEventListener("pointerdown", (event) => {
@@ -4436,17 +4439,18 @@ viewport.addEventListener("pointerdown", (event) => {
     if (event.button !== 0 || !hit) return;
     event.preventDefault();
     terminal.focus({ preventScroll: true });
-    pointerPress = { id: event.pointerId, frameId, hit };
+    pointerPress = { id: event.pointerId, view: frame.pointer_view, hit };
 });
 
 viewport.addEventListener("pointerup", (event) => {
     const press = pointerPress;
     pointerPress = undefined;
-    if (!pointerAvailable(event) || !press || press.id !== event.pointerId || press.frameId !== frameId) return;
+    if (!pointerAvailable(event) || !press || press.id !== event.pointerId || press.view !== frame.pointer_view) return;
     const hit = pointerHit(event);
     if (event.button !== 0 || !hit) return;
-    if (press.hit.offset === hit.offset && press.hit.column === hit.column) {
-        sendPointer("point", { hit });
+    if (press.hit.offset === hit.offset && (press.hit.column === hit.column
+        || frame.mode === "Hex" && press.hit.column !== "ascii" && hit.column !== "ascii")) {
+        sendPointer("point", { hit: press.hit });
     } else if (press.hit.offset !== hit.offset && !frame.editing && frame.mode !== "Text") {
         sendPointer("point", { hit, anchor: press.hit.offset });
     }
