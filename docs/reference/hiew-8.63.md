@@ -2163,6 +2163,15 @@ describes the marked-block default, a length floor of four, and wildcard
 filtering over the first 1,000 characters. These command facts do not
 establish the shape of the original list or its coding filter.
 
+### Follow-up ownership for edit, search, and navigation
+
+| Scenario | Recorded behavior | Remaining case and owner |
+| --- | --- | --- |
+| `H03` and `H25` | Incomplete nibbles, offset-zero Backspace, source-byte restore, and a rejected second digit have dedicated observations or candidate regressions. | Track row and read-window boundaries, retained digit and caret, and retry after a failed read or save under [#213](https://github.com/stokaro/hiewbie/issues/213). |
+| `H05` | The NTFS fixture records single-visit save and exit timestamps. The structural fixture records confirmation and cancellation. Hiewbie stages a confirmed truncation until F9. | Keep mixed file visits and timestamp continuity under [#213](https://github.com/stokaro/hiewbie/issues/213). Keep native persistence, cancellation, and recovery after the confirmed write under [#215](https://github.com/stokaro/hiewbie/issues/215). |
+| `H07` | The Search evidence records repeat direction and exact offsets. Hiewbie also tests retained query state after movement, cancellation, and explicit boundary resets. | Check the combinations of movement, Goto, and Ctrl+Home/End against the named original and retain the result for Text and Hex under [#213](https://github.com/stokaro/hiewbie/issues/213). |
+| `H16` | PE32 and PE32+ observations distinguish header RVA, section RVA, and full VA. Hiewbie tests explicit current-section offsets with `..` independently. | Pair the documented original alignment rule with cursor positions in different backed sections, and record any difference from the explicit hiewbie route under [#213](https://github.com/stokaro/hiewbie/issues/213). |
+
 ## Repeatable reference capture
 
 Run the original locally on Windows or another environment that actually starts

@@ -93,10 +93,10 @@ uses the recorded byte payload.
   bounded buffer that has already passed size checks.
 - Distinguish file offset, RVA, virtual address, and slice-relative offset.
   Translation returns a result that can represent unmapped or ambiguous ranges.
-- The shared Goto handler classifies dotted PE input using the current logical
-  header's `SectionAlignment`. A smaller value uses the current backed
-  section and checks both directions for ambiguous mappings before moving.
-  Larger or equal values use absolute address translation.
+- The shared Goto handler resolves a single-dot PE expression as a full VA
+  or a checked RVA. A double dot requests a current-section offset below
+  the logical header's `SectionAlignment`. That route checks the current
+  backed section and rejects ambiguous mappings in either direction.
 - The interactive Goto prompt inverts the active display-base displacement for
   unsigned input and validates the resulting physical offset. Relative and
   explicit mapped expressions use the shared address handlers.
