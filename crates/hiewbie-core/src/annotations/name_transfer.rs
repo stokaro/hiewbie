@@ -1,6 +1,7 @@
 //! Text metadata interchange with HIEW Names and PE linker maps.
 
 mod linker_maps;
+mod map_export;
 
 pub use linker_maps::parse_linker_map;
 
@@ -24,6 +25,8 @@ pub enum NameFormat {
     #[default]
     Namet,
     CoffMap,
+    GnuMap,
+    LldMap,
 }
 
 #[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
@@ -204,11 +207,20 @@ fn check_line(line: &[u8], line_number: usize) -> Result<(), TransferError> {
 }
 
 pub fn parse(input: &[u8], format: NameFormat) -> Result<ImportedNames, TransferError> {
+    match format {
+        NameFormat::Namet => parse_namet_or_coff(input, false),
+        NameFormat::CoffMap => parse_namet_or_coff(input, true),
+        NameFormat::GnuMap => linker_maps::parse_gnu(linker_maps::ascii_text(input)?),
+        NameFormat::LldMap => linker_maps::parse_lld(linker_maps::ascii_text(input)?),
+    }
+}
+
+fn parse_namet_or_coff(input: &[u8], coff: bool) -> Result<ImportedNames, TransferError> {
     check_input_size(input)?;
-    if format == NameFormat::CoffMap && !input.is_ascii() {
+    if coff && !input.is_ascii() {
         return Err(failure(0, "Select a plain ASCII PE COFF /MAP file"));
     }
-    if format == NameFormat::Namet && input.starts_with(b"\xEF\xBB\xBF") {
+    if !coff && input.starts_with(b"\xEF\xBB\xBF") {
         return Err(failure(1, "Convert UTF-8 NAMET to CP437 before importing"));
     }
     let mut records = Records::new();
@@ -228,24 +240,23 @@ pub fn parse(input: &[u8], format: NameFormat) -> Result<ImportedNames, Transfer
         if line.is_empty() {
             continue;
         }
-        match format {
-            NameFormat::Namet => {
-                let (address, value) = line
-                    .split_once([' ', '\t'])
-                    .ok_or_else(|| failure(line_number, "Expected an address and text"))?;
-                let address = Address::from_namet(address)
-                    .ok_or_else(|| failure(line_number, "Invalid HIEW hexadecimal address"))?;
-                let value = value.trim_start_matches([' ', '\t']);
-                let (comment, value) = value
-                    .strip_prefix('*')
-                    .map_or((false, value), |comment| (true, comment));
-                add_record(&mut records, line_number, address, value, comment, None)?;
-            }
-            NameFormat::CoffMap => map.parse(&mut records, line_number, line)?,
+        if coff {
+            map.parse(&mut records, line_number, line)?;
+        } else {
+            let (address, value) = line
+                .split_once([' ', '\t'])
+                .ok_or_else(|| failure(line_number, "Expected an address and text"))?;
+            let address = Address::from_namet(address)
+                .ok_or_else(|| failure(line_number, "Invalid HIEW hexadecimal address"))?;
+            let value = value.trim_start_matches([' ', '\t']);
+            let (comment, value) = value
+                .strip_prefix('*')
+                .map_or((false, value), |comment| (true, comment));
+            add_record(&mut records, line_number, address, value, comment, None)?;
         }
     }
 
-    if format == NameFormat::CoffMap && (!map.saw_publics || map.preferred_base.is_none()) {
+    if coff && (!map.saw_publics || map.preferred_base.is_none()) {
         return Err(failure(
             0,
             "Expected a PE COFF /MAP with a preferred base and public symbols table",
@@ -482,14 +493,17 @@ impl<S: ByteSource> Editor<S> {
         }
         self.refresh_analysis();
         let image = self.executable();
-        let map_image = match format {
-            NameFormat::Namet => None,
-            NameFormat::CoffMap => Some(
+        let map_image = if format == NameFormat::Namet {
+            None
+        } else {
+            Some(
                 image
                     .filter(|image| matches!(image.format, BinaryFormat::Pe32 | BinaryFormat::Pe64))
                     .and_then(|image| image.image_base.map(|base| (image, base)))
-                    .ok_or("COFF map output requires a selected PE image with a preferred base")?,
-            ),
+                    .ok_or(
+                        "Linker map output requires a selected PE image with a preferred base",
+                    )?,
+            )
         };
         let mut records = Records::new();
         for entry in self.annotations().entries() {
@@ -503,13 +517,21 @@ impl<S: ByteSource> Editor<S> {
                 .ok_or_else(|| fail("The anchor is stale or outside the selected image"))?;
             let comment = matches!(entry.value, AnnotationValue::Comment(_));
             let address = if let Some((image, _)) = map_image {
-                if comment || text.bytes().any(|byte| byte.is_ascii_whitespace()) {
+                if format == NameFormat::LldMap {
+                    if comment || text.trim_ascii() != text {
+                        return Err(fail(
+                            "Use NAMET for comments or names with surrounding spaces",
+                        ));
+                    }
+                } else if comment || text.bytes().any(|byte| byte.is_ascii_whitespace()) {
                     return Err(fail("Use NAMET for comments or names with spaces"));
                 }
                 if !text.is_ascii() {
-                    return Err(fail("COFF maps require ASCII names"));
+                    return Err(fail("Linker maps require ASCII names"));
                 }
-                coff_address(image, range.offset).map_err(fail)?
+                let address = coff_address(image, range.offset).map_err(fail)?;
+                map_export::validate_section(format, image, address).map_err(fail)?;
+                address
             } else {
                 if (!comment && text.starts_with(['*', ' ']))
                     || !text
@@ -537,29 +559,13 @@ impl<S: ByteSource> Editor<S> {
         if records.is_empty() {
             return Err("There are no names or comments to export".into());
         }
-        let mut output = String::new();
-        if let Some((_, base)) = map_image {
-            write!(
-                output,
-                " hiewbie annotations\r\n\r\n Preferred load address is {:016X}\r\n\r\n Address Publics by Value Rva+Base Lib:Object\r\n\r\n",
-                base.get(),
-            ).expect("write to string");
+        if let Some((image, base)) = map_image {
+            return map_export::write(format, image, base, records);
         }
+
+        let mut output = String::new();
         for ((address, comment), record) in records {
             let text = record.value.text().expect("text record");
-            if let Address::Coff {
-                flat,
-                section,
-                offset,
-            } = address
-            {
-                write!(
-                    output,
-                    " {section:04X}:{offset:08X} {text} {flat:016X} hiewbie:annotations\r\n"
-                )
-                .expect("write to string");
-                continue;
-            }
             let prefix = if matches!(address, Address::Virtual(_)) {
                 '.'
             } else {
@@ -575,14 +581,11 @@ impl<S: ByteSource> Editor<S> {
             }
             write!(output, " {marker}{text}\r\n").expect("write to string");
         }
-        match format {
-            NameFormat::Namet => output
-                .chars()
-                .map(encode_cp437)
-                .collect::<Option<Vec<_>>>()
-                .ok_or_else(|| "Text cannot be represented in the CP437 NAMET format".into()),
-            NameFormat::CoffMap => Ok(output.into_bytes()),
-        }
+        output
+            .chars()
+            .map(encode_cp437)
+            .collect::<Option<Vec<_>>>()
+            .ok_or_else(|| "Text cannot be represented in the CP437 NAMET format".into())
     }
 }
 
