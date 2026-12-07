@@ -2589,7 +2589,11 @@ try {
         (await text("#dialog-title")) === "Pending edits · reload file");
     await clickFormButton("Discard edits");
     await poll("the original macro source reload", async () =>
-        !(await text("#position")).includes("*") && (await text("#viewport")).includes("41 42 43 44"));
+        !(await text("#position")).includes("*") &&
+        (await text("#position")).includes(" Text ") &&
+        (await text("#position")).includes("0000000000000000"));
+    await mode("Hex");
+    assert((await text("#viewport")).includes("41 42 43 44"));
 
     const annotationInput = Buffer.alloc(70 * 1024, 0x41);
     const annotationFixture = join(directory, "annotations.bin");
