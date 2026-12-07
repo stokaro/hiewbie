@@ -1,4 +1,8 @@
-//! Text metadata interchange with HIEW Names and COFF linker maps.
+//! Text metadata interchange with HIEW Names and PE linker maps.
+
+mod linker_maps;
+
+pub use linker_maps::parse_linker_map;
 
 use std::{borrow::Cow, collections::BTreeMap, fmt, fmt::Write};
 
@@ -9,7 +13,7 @@ use super::{
 use crate::{
     ByteSource, DocumentRevision, Editor, Error, FileOffset,
     codepage::{cp437, encode_cp437},
-    formats::{BinaryFormat, Executable, FileRange, VirtualAddress},
+    formats::{BinaryFormat, Executable, FileRange, Machine, VirtualAddress},
 };
 
 pub const MAX_NAME_TRANSFER_BYTES: usize = 1024 * 1024;
@@ -26,6 +30,7 @@ pub enum NameFormat {
 enum Address {
     File(u64),
     Virtual(u64),
+    Rva(u64),
     Coff {
         flat: u64,
         section: u16,
@@ -36,7 +41,10 @@ enum Address {
 impl Address {
     fn number(self) -> u64 {
         match self {
-            Self::File(number) | Self::Virtual(number) | Self::Coff { flat: number, .. } => number,
+            Self::File(number)
+            | Self::Virtual(number)
+            | Self::Rva(number)
+            | Self::Coff { flat: number, .. } => number,
         }
     }
 
@@ -49,19 +57,20 @@ impl Address {
     }
 }
 
+fn hex_number(text: &str) -> Option<u64> {
+    (!text.is_empty() && text.len() <= 16 && text.bytes().all(|byte| byte.is_ascii_hexdigit()))
+        .then(|| u64::from_str_radix(text, 16).ok())
+        .flatten()
+}
+
 fn address_number(token: &str) -> Option<u64> {
-    let parse = |text: &str| {
-        (!text.is_empty() && text.len() <= 16 && text.bytes().all(|byte| byte.is_ascii_hexdigit()))
-            .then(|| u64::from_str_radix(text, 16).ok())
-            .flatten()
-    };
     if let Some((high, low)) = token.split_once('`') {
         if (1..=8).contains(&high.len()) && low.len() == 8 {
-            return Some((parse(high)? << 32) | parse(low)?);
+            return Some((hex_number(high)? << 32) | hex_number(low)?);
         }
         None
     } else {
-        parse(token)
+        hex_number(token)
     }
 }
 
@@ -89,27 +98,113 @@ fn failure(line: usize, message: &'static str) -> TransferError {
     }
 }
 
+#[derive(Clone, Debug, Eq, PartialEq)]
+struct MapSection {
+    name: String,
+    start: u64,
+    size: u64,
+}
+
+#[derive(Clone, Copy, Debug)]
+enum MapImage {
+    Coff(u64),
+    Gnu {
+        format: BinaryFormat,
+        machine: Machine,
+        base: u64,
+    },
+    Lld,
+}
+
+impl MapImage {
+    fn validate(self, image: Option<&Executable>) -> Result<(), &'static str> {
+        let pe = image.filter(|image| {
+            matches!(image.format, BinaryFormat::Pe32 | BinaryFormat::Pe64)
+                && image.image_base.is_some()
+        });
+        match self {
+            Self::Coff(base)
+                if !pe.is_some_and(|pe| pe.image_base == Some(VirtualAddress::new(base))) =>
+            {
+                Err("The COFF map's preferred base does not match the selected PE image")
+            }
+            Self::Gnu {
+                format,
+                machine,
+                base,
+            } if !pe.is_some_and(|pe| {
+                pe.format == format
+                    && pe.machine == machine
+                    && pe.image_base == Some(VirtualAddress::new(base))
+            }) =>
+            {
+                Err("The GNU map's PE format or image base does not match the selected image")
+            }
+            Self::Lld if pe.is_none() => {
+                Err("LLD map import requires a selected PE image with a preferred base")
+            }
+            _ => Ok(()),
+        }
+    }
+}
+
 #[derive(Clone, Debug)]
 struct Record {
     line: usize,
     address: Address,
     value: AnnotationValue,
+    section: Option<MapSection>,
 }
 
 /// Parsed records with source line numbers and distinct address domains.
 #[derive(Debug)]
 pub struct ImportedNames {
     entries: Vec<Record>,
-    preferred_base: Option<u64>,
+    map_image: Option<MapImage>,
     pub omitted_map_rows: usize,
+}
+
+impl ImportedNames {
+    fn from_records(
+        records: Records,
+        map_image: Option<MapImage>,
+        omitted_map_rows: usize,
+    ) -> Result<Self, TransferError> {
+        if records.is_empty() {
+            return Err(failure(0, "No supported name or comment records"));
+        }
+        Ok(Self {
+            entries: records.into_values().collect(),
+            map_image,
+            omitted_map_rows,
+        })
+    }
 }
 
 type Records = BTreeMap<(Address, bool), Record>;
 
-pub fn parse(input: &[u8], format: NameFormat) -> Result<ImportedNames, TransferError> {
+fn check_input_size(input: &[u8]) -> Result<(), TransferError> {
     if input.len() > MAX_NAME_TRANSFER_BYTES {
         return Err(failure(0, "Names input exceeds 1 MiB"));
     }
+    Ok(())
+}
+
+fn check_line(line: &[u8], line_number: usize) -> Result<(), TransferError> {
+    if line.len() > MAX_LINE_BYTES {
+        return Err(failure(line_number, "Names record exceeds 1024 bytes"));
+    }
+    if line
+        .iter()
+        .any(|&byte| byte.is_ascii_control() && byte != b'\t')
+    {
+        return Err(failure(line_number, "Unexpected control character"));
+    }
+    Ok(())
+}
+
+pub fn parse(input: &[u8], format: NameFormat) -> Result<ImportedNames, TransferError> {
+    check_input_size(input)?;
     if format == NameFormat::CoffMap && !input.is_ascii() {
         return Err(failure(0, "Select a plain ASCII PE COFF /MAP file"));
     }
@@ -123,15 +218,7 @@ pub fn parse(input: &[u8], format: NameFormat) -> Result<ImportedNames, Transfer
         let line = line
             .strip_suffix(b"\n")
             .map_or(line, |line| line.strip_suffix(b"\r").unwrap_or(line));
-        if line.len() > MAX_LINE_BYTES {
-            return Err(failure(line_number, "Names record exceeds 1024 bytes"));
-        }
-        if line
-            .iter()
-            .any(|&byte| byte.is_ascii_control() && byte != b'\t')
-        {
-            return Err(failure(line_number, "Unexpected control character"));
-        }
+        check_line(line, line_number)?;
         let line = if line.is_ascii() {
             Cow::Borrowed(std::str::from_utf8(line).expect("ASCII record"))
         } else {
@@ -152,7 +239,7 @@ pub fn parse(input: &[u8], format: NameFormat) -> Result<ImportedNames, Transfer
                 let (comment, value) = value
                     .strip_prefix('*')
                     .map_or((false, value), |comment| (true, comment));
-                add_record(&mut records, line_number, address, value, comment)?;
+                add_record(&mut records, line_number, address, value, comment, None)?;
             }
             NameFormat::CoffMap => map.parse(&mut records, line_number, line)?,
         }
@@ -164,14 +251,11 @@ pub fn parse(input: &[u8], format: NameFormat) -> Result<ImportedNames, Transfer
             "Expected a PE COFF /MAP with a preferred base and public symbols table",
         ));
     }
-    if records.is_empty() {
-        return Err(failure(0, "No supported name or comment records"));
-    }
-    Ok(ImportedNames {
-        entries: records.into_values().collect(),
-        preferred_base: map.preferred_base,
-        omitted_map_rows: map.omitted_rows,
-    })
+    ImportedNames::from_records(
+        records,
+        map.preferred_base.map(MapImage::Coff),
+        map.omitted_rows,
+    )
 }
 
 fn add_record(
@@ -180,6 +264,7 @@ fn add_record(
     address: Address,
     text: &str,
     comment: bool,
+    section: Option<MapSection>,
 ) -> Result<(), TransferError> {
     if text.trim().is_empty() || AnnotationText::new(text).is_none() {
         return Err(failure(
@@ -193,7 +278,7 @@ fn add_record(
         AnnotationValue::Name(text.to_owned())
     };
     if let Some(previous) = records.get(&(address, comment)) {
-        if previous.value != value {
+        if previous.value != value || previous.section != section {
             return Err(failure(
                 line,
                 "Conflicting records occupy the same address and kind",
@@ -210,6 +295,7 @@ fn add_record(
             line,
             address,
             value,
+            section,
         },
     );
     Ok(())
@@ -290,6 +376,7 @@ impl MapHeader {
             },
             name,
             false,
+            None,
         )
     }
 }
@@ -338,21 +425,14 @@ impl<S: ByteSource> Editor<S> {
         }
         self.refresh_analysis();
         let image = self.executable();
-        if let Some(base) = imported.preferred_base
-            && !image.is_some_and(|image| {
-                matches!(image.format, BinaryFormat::Pe32 | BinaryFormat::Pe64)
-                    && image.image_base == Some(VirtualAddress::new(base))
-            })
-        {
-            return Err(
-                "The COFF map's preferred base does not match the selected PE image".into(),
-            );
+        if let Some(requirement) = imported.map_image {
+            requirement.validate(image)?;
         }
         let records = imported
             .entries
             .into_iter()
             .map(|record| {
-                resolve(record.address, self.document().len(), image)
+                resolve(&record, self.document().len(), image)
                     .map(|anchor| (anchor, record.value))
                     .map_err(|message| failure(record.line, message).to_string())
             })
@@ -451,7 +531,7 @@ impl<S: ByteSource> Editor<S> {
                     }
                 }
             };
-            add_record(&mut records, 0, address, text, comment)
+            add_record(&mut records, 0, address, text, comment, None)
                 .map_err(|error| error.to_string())?;
         }
         if records.is_empty() {
@@ -542,30 +622,60 @@ fn coff_section_offset(
 }
 
 fn resolve(
-    address: Address,
+    record: &Record,
     len: u64,
     image: Option<&Executable>,
 ) -> Result<AnnotationAnchor, &'static str> {
-    let (offset, domain) = match address {
-        Address::File(offset) => (FileOffset::new(offset), AnnotationDomain::File),
-        Address::Virtual(flat) | Address::Coff { flat, .. } => {
-            let va = VirtualAddress::new(flat);
-            let offset = image
-                .and_then(|image| image.unique_va_to_file(va).ok())
-                .ok_or("Virtual address has no unique backed byte in the selected image")?;
-            if let Address::Coff {
-                section,
-                offset: expected,
-                ..
-            } = address
-                && image.and_then(|image| {
-                    coff_section_offset(image, usize::from(section - 1), offset, va)
-                }) != Some(expected)
-            {
-                return Err("COFF symbol section and offset disagree with its flat address");
+    let (offset, domain) = if let Address::File(offset) = record.address {
+        (FileOffset::new(offset), AnnotationDomain::File)
+    } else {
+        let image =
+            image.ok_or("Virtual address has no unique backed byte in the selected image")?;
+        let relative = matches!(record.address, Address::Rva(_));
+        let flat = |number| {
+            if relative {
+                image
+                    .image_base
+                    .and_then(|base| base.get().checked_add(number))
+                    .ok_or("LLD map RVA cannot be added to the selected image base")
+            } else {
+                Ok(number)
             }
-            (offset, AnnotationDomain::Virtual)
+        };
+        let va = VirtualAddress::new(flat(record.address.number())?);
+        let offset = image
+            .unique_va_to_file(va)
+            .map_err(|_| "Virtual address has no unique backed byte in the selected image")?;
+        if let Address::Coff {
+            section,
+            offset: expected,
+            ..
+        } = record.address
+            && coff_section_offset(image, usize::from(section - 1), offset, va) != Some(expected)
+        {
+            return Err("COFF symbol section and offset disagree with its flat address");
         }
+        if let Some(section) = &record.section {
+            let start = flat(section.start)?;
+            let base = image
+                .image_base
+                .ok_or("Map import requires a selected PE image base")?
+                .get();
+            let matches = image
+                .pe_sections()
+                .iter()
+                .enumerate()
+                .any(|(index, candidate)| {
+                    candidate.name == section.name
+                        && base.checked_add(candidate.rva.get()) == Some(start)
+                        && (!relative || candidate.virtual_size == section.size)
+                        && coff_section_offset(image, index, offset, va).is_some()
+                });
+            if !matches {
+                return Err("Map symbol section disagrees with the selected PE image");
+            }
+        }
+        (offset, AnnotationDomain::Virtual)
     };
     if offset.get() >= len {
         return Err("Address is outside the backed file");

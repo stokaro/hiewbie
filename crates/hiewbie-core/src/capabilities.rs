@@ -1029,6 +1029,18 @@ const BUILT_INS: &[Capability<'static>] = &[
         ],
     },
     Capability {
+        id: "symbols.gnu-pe-map",
+        category: Category::Symbols,
+        status: Status::Limited,
+        backend: Some(CORE),
+        modes: &["import", "PE32 x86", "PE32+ x86-64", "GNU ld"],
+        byte_orders: &[],
+        limitations: &[
+            "Imports single-token ASCII symbol rows in backed output sections. The GNU PE target and declared base must match the selected image. Use NAMET or PE COFF /MAP for export.",
+        ],
+        evidence: &["docs/annotations.md#hiew-names-text-transfer"],
+    },
+    Capability {
         id: "symbols.hiew-binary-names",
         category: Category::Symbols,
         status: Status::Unavailable,
@@ -1062,6 +1074,18 @@ const BUILT_INS: &[Capability<'static>] = &[
         evidence: &["docs/annotations.md#hiew-names-text-transfer"],
     },
     Capability {
+        id: "symbols.lld-map",
+        category: Category::Symbols,
+        status: Status::Limited,
+        backend: Some(CORE),
+        modes: &["import", "PE32", "PE32+", "LLD /LLDMAP"],
+        byte_orders: &[],
+        limitations: &[
+            "Imports ASCII symbol rows under matching PE output sections. Resolve RVAs using the selected image's preferred base. Use NAMET or PE COFF /MAP for export.",
+        ],
+        evidence: &["docs/annotations.md#hiew-names-text-transfer"],
+    },
+    Capability {
         id: "symbols.macho",
         category: Category::Symbols,
         status: Status::Limited,
@@ -1084,7 +1108,7 @@ const BUILT_INS: &[Capability<'static>] = &[
         modes: &[],
         byte_orders: &[],
         limitations: &[
-            "Convert GNU, Borland, DeDe, and /LLDMAP reports to CP437 NAMET with explicit backed virtual addresses.",
+            "Convert Borland, DeDe, and other unsupported reports to CP437 NAMET with explicit backed virtual addresses.",
         ],
         evidence: &["docs/annotations.md#hiew-names-text-transfer"],
     },
