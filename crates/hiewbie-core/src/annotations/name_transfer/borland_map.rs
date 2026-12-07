@@ -231,11 +231,12 @@ fn check_detail(
         .next()
         .and_then(hex_number)
         .ok_or_else(|| failure(number, "Invalid Borland detailed segment length"))?;
+    // ILINK32 can report object-module offsets and lengths beyond the linked
+    // summary range. Public symbols use the separately checked logical ranges.
     let end = u64::from(offset).checked_add(length);
     if !fields.next().is_some_and(|field| field.starts_with("C="))
-        || !segments
-            .get(&id)
-            .is_some_and(|s| end.is_some_and(|end| end <= s.length))
+        || !segments.contains_key(&id)
+        || end.is_none_or(|end| end > u64::from(u32::MAX) + 1)
     {
         return Err(failure(
             number,

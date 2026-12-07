@@ -144,6 +144,47 @@ fn applies_only_the_chosen_alias_and_refuses_an_empty_replace() {
 }
 
 #[test]
+fn grouped_detailed_rows_use_logical_public_addresses() {
+    // ILINK32 5.00 reported these DGROUP coordinates for an OMF object.
+    let report = concat!(
+        " Start Length Name Class\r\n",
+        " 0001:00501000 000000009H _TEXT CODE\r\n",
+        " 0002:00502000 000000008H _DATA DATA\r\n",
+        " 0003:00502008 000000000H _BSS BSS\r\n",
+        "\r\nDetailed map of segments\r\n",
+        " 0001:00000000 00000009 C=CODE S=_TEXT G=(none) M=fixture.obj ACBP=A9\r\n",
+        " 0002:00000008 00000008 C=DATA S=_DATA G=DGROUP M=fixture.obj ACBP=A9\r\n",
+        " 0003:00000000 00000008 C=BSS S=_BSS G=DGROUP M=fixture.obj ACBP=A9\r\n",
+        "\r\n Address Publics by Name\r\n",
+        " 0001:00000006 AliasA\r\n 0001:00000006 AliasZ\r\n 0001:00000000 Entry\r\n",
+        "\r\n Address Publics by Value\r\n",
+        " 0001:00000000 Entry\r\n 0001:00000006 AliasZ\r\n 0001:00000006 AliasA\r\n",
+    );
+    let mut image = pe();
+    image::put32(&mut image, image::OPTIONAL + 28, 0x500000);
+    let mut editor = editor(image.clone());
+    let mut preview = editor
+        .preview_name_transfer(parse_linker_map(report.as_bytes()).unwrap())
+        .unwrap();
+    assert_eq!(
+        preview
+            .rows()
+            .map(|(anchor, _)| (anchor.address, anchor.offset))
+            .collect::<Vec<_>>(),
+        [(0x501000, 0x200)]
+    );
+    preview.toggle_map_alias(1);
+    editor
+        .apply_name_transfer(&preview, ImportChoice::Merge)
+        .unwrap();
+    assert_eq!(
+        editor.export_names(NameFormat::Namet).unwrap(),
+        b".00501000  Entry\r\n.00501006  AliasZ\r\n"
+    );
+    assert_eq!(editor.document().source().as_slice(), image);
+}
+
+#[test]
 fn exports_checked_segment_starts_and_two_public_sort_orders() {
     let mut source = editor(pe());
     let import = parse(
@@ -187,7 +228,16 @@ fn rejects_conflicting_borland_tables_and_incompatible_images_before_apply() {
             "0002:00000100",
             "outside its logical segment",
         ),
-        ("00000180 C=", "00000181 C=", "detailed row disagrees"),
+        (
+            "0001:00000000 00000180 C=",
+            "0005:00000000 00000180 C=",
+            "detailed row disagrees",
+        ),
+        (
+            "0001:00000000 00000180 C=",
+            "0001:FFFFFFFF 00000180 C=",
+            "detailed row disagrees",
+        ),
         ("00402200", "00402020", "segments overlap"),
     ] {
         let changed = MAP.replacen(from, to, 1);
