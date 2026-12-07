@@ -68,10 +68,32 @@ pub(crate) fn check(data: &[u8]) {
     if expected.iter().all(DecodedUnit::is_valid) {
         let text: String = expected.iter().map(|unit| unit.text.as_str()).collect();
         if let Ok(encoded) = encode(profile.id, &text) {
-            let decoded = decode(profile.id, &encoded, 0).unwrap();
+            // Only document-start bytes are interpreted as a BOM. An interior
+            // fragment must be decoded in the same position after encoding.
+            let decoded = decode(profile.id, &encoded, offset).unwrap();
             assert!(decoded.iter().all(DecodedUnit::is_valid));
             let again: String = decoded.iter().map(|unit| unit.text.as_str()).collect();
             assert_eq!(again, text);
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use hiewbie_core::encoding::EncodingId;
+
+    #[test]
+    fn round_trips_utf16_fragments_in_their_source_context() {
+        for id in [EncodingId::UTF16BE, EncodingId::UTF16LE] {
+            let profile = profiles()
+                .iter()
+                .position(|profile| profile.id == id)
+                .unwrap();
+            let mut input = vec![u8::try_from(profile).unwrap(), 1];
+            input.extend_from_slice(&32_u64.to_le_bytes());
+            input.extend_from_slice(&encode(id, "\u{fffe}A").unwrap());
+            check(&input);
         }
     }
 }
