@@ -1121,6 +1121,18 @@ impl<S: ByteSource> Session<S> {
         self.editor.document().is_dirty()
     }
 
+    /// Finish the current edit transaction after the browser has materialized
+    /// the exact logical bytes into its new in-memory source.
+    pub(crate) fn complete_save(&mut self, source: S) {
+        self.editor.complete_save(source);
+        self.low_nibble = false;
+        self.ascii_input = false;
+        self.copy_export = None;
+        self.patch_review = None;
+        self.status =
+            "Changes saved in this browser session; download a copy before closing".into();
+    }
+
     /// Legacy fixed-length overwrite snapshot retained for focused tests.
     /// Browser downloads use the structural copy stream below.
     pub(crate) fn export(&mut self) -> Result<Vec<u8>, hiewbie_core::Error> {
@@ -2081,7 +2093,7 @@ impl<S: ByteSource> Session<S> {
                         review.view.applied = true;
                         review.view.error = None;
                         self.status = if applied {
-                            "PE checksum staged · F9 prepares a download"
+                            "PE checksum staged · F9 saves the browser session"
                         } else {
                             "PE checksum is already current"
                         }
@@ -3862,7 +3874,8 @@ impl<S: ByteSource> Session<S> {
         } else if matches!(command, Command::RunExtension(_)) && self.editor.is_editing() {
             self.ascii_input = false;
             self.status =
-                "Block staged · F9 prepares a download · Edit > Discard changes discards".into();
+                "Block staged · F9 saves the browser session · Edit > Discard changes discards"
+                    .into();
         } else if self.editor.is_searching() {
             self.status = "Searching · Esc cancels".into();
         }
@@ -6924,6 +6937,32 @@ mod tests {
         assert_eq!(session.start_copy_export().unwrap(), expected.len() as u64);
         session.cancel_copy_export();
         assert!(session.step_copy_export().is_err());
+    }
+
+    #[test]
+    fn browser_save_rebases_later_edits_on_materialized_session_bytes() {
+        let mut session = Session::new(MemorySource::new(b"ABCD".to_vec()));
+        request(&mut session, r#"{"action":"begin"}"#);
+        request(
+            &mut session,
+            r#"{"action":"named","id":"edit.write-byte","arguments":{"byte":88}}"#,
+        );
+        let saved = current_bytes(&mut session);
+        assert_eq!(saved, b"XBCD");
+
+        session.complete_save(MemorySource::new(saved));
+        let frame = session.frame();
+        assert!(!frame.editing);
+        assert!(!frame.dirty);
+        assert!(frame.status.contains("download a copy before closing"));
+
+        request(&mut session, r#"{"action":"begin"}"#);
+        request(&mut session, r#"{"action":"goto","input":"1"}"#);
+        request(
+            &mut session,
+            r#"{"action":"named","id":"edit.write-byte","arguments":{"byte":89}}"#,
+        );
+        assert_eq!(current_bytes(&mut session), b"XYCD");
     }
 
     #[test]

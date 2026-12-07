@@ -380,6 +380,7 @@ const server = createServer(async (request, response) => {
 
 let browser;
 let socket;
+let closeBrowser;
 let stderr = "";
 try {
     await mkdir(site);
@@ -447,6 +448,7 @@ try {
             }
         });
     }
+    closeBrowser = () => cdp("Browser.close");
     async function evaluate(expression) {
         const result = await cdp("Runtime.evaluate", {
             expression, awaitPromise: true, returnByValue: true, userGesture: true,
@@ -761,8 +763,31 @@ try {
         return Boolean(menu && !menu.hidden && menu.getClientRects().length);
     })()`);
     const openApplicationMenu = async (group) => {
-        await click(`#application-menu [data-menu-group="${group}"]`);
-        await poll(`the ${group} application menu`, () => menuVisible("application-dropdown-menu"));
+        const selector = `#application-menu [data-menu-group="${group}"]`;
+        await poll(`the ${group} application menu`, () => evaluate(`(() => {
+            const trigger = document.querySelector(${JSON.stringify(selector)});
+            const menu = document.getElementById("application-dropdown-menu");
+            const open = Boolean(trigger && menu && !menu.hidden && menu.getClientRects().length
+                && trigger.getAttribute("aria-expanded") === "true"
+                && menu.dataset.menuTitle === ${JSON.stringify(`${group} menu`)});
+            if (!open && trigger && !trigger.closest("[inert]")) trigger.click();
+            return open;
+        })()`), 30_000).catch(async (error) => {
+            throw new Error(`${error.message}: ${JSON.stringify(await evaluate(`(() => {
+                const trigger = document.querySelector(${JSON.stringify(selector)});
+                const menu = document.getElementById("application-dropdown-menu");
+                return {
+                    trigger: Boolean(trigger),
+                    inert: Boolean(trigger?.closest("[inert]")),
+                    expanded: trigger?.getAttribute("aria-expanded"),
+                    hidden: menu?.hidden,
+                    title: menu?.dataset.menuTitle,
+                    popup: document.querySelector("#dialog-title")?.textContent,
+                    status: document.querySelector("#status")?.textContent,
+                    position: document.querySelector("#position")?.textContent,
+                };
+            })()`))}`);
+        });
     };
     const runMenuAction = async (group, id) => {
         await openApplicationMenu(group);
@@ -2461,16 +2486,25 @@ try {
     assert((await text("#position")).includes("EDITMODE *"));
     assert.deepEqual(await readFile(macroFixture), macroInput);
     await clickLabel("F9 Update");
+    await waitStatus("Modified in this browser session");
+    assert(!(await text("#position")).includes("EDITMODE"));
+    assert((await text("#position")).includes("*"));
+    assert.equal(await evaluate('document.querySelector("#download").hidden'), true);
+    assert.match(await text("#detail-changes"), /Modified.*download before closing/);
+    assert.equal(await evaluate('document.querySelector("#shell-download").disabled'), false);
+    assert.deepEqual(await readFile(macroFixture), macroInput);
+    await key("s", true);
     await waitStatus("Patched copy ready");
     await click("#download");
     const macroOutput = await downloadBytes("macro.bin.patched", macroInput.length);
     assert.deepEqual(macroOutput, Buffer.from([0x41, 0xfe, 0x43, 0x44]));
-    const macroBeforeEscape = [await text("#position"), await text("#viewport .row")];
-    await key("Escape");
-    await waitEditExit();
-    assert.notDeepEqual([await text("#position"), await text("#viewport .row")], macroBeforeEscape);
-    assert(!(await text("#position")).includes("EDITMODE"));
     assert.deepEqual(await readFile(macroFixture), macroInput);
+    await runAction("file.reload");
+    await poll("the saved-session reload guard", async () =>
+        (await text("#dialog-title")) === "Pending edits · reload file");
+    await clickFormButton("Discard edits");
+    await poll("the original macro source reload", async () =>
+        !(await text("#position")).includes("*") && (await text("#viewport")).includes("41 42 43 44"));
 
     const annotationInput = Buffer.alloc(70 * 1024, 0x41);
     const annotationFixture = join(directory, "annotations.bin");
@@ -2887,7 +2921,7 @@ try {
             document.activeElement.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true }));
         }
     `);
-    await waitStatus("Download preparation canceled");
+    await waitStatus("Browser-session save canceled");
     assert.equal(await evaluate('document.querySelector("#download").hidden'), true);
     assert((await text("#position")).includes("EDITMODE *"));
     await key("s", true);
@@ -2942,7 +2976,7 @@ try {
             };
         })()
     `);
-    await key("F9");
+    await key("s", true);
     await waitStatus("Patched copy ready");
     const extensionBytes = await evaluate(`extensionDownload.arrayBuffer()
         .then((buffer) => [...new Uint8Array(buffer)])`);
@@ -7318,6 +7352,9 @@ try {
     process.stderr.write(stderr);
     throw error;
 } finally {
+    if (browser && browser.exitCode === null && browser.signalCode === null && closeBrowser) {
+        await Promise.race([closeBrowser().catch(() => undefined), delay(1000)]);
+    }
     socket?.close();
     if (browser && browser.exitCode === null && browser.signalCode === null) {
         browser.kill();

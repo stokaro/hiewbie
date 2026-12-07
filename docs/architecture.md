@@ -846,10 +846,22 @@ Web Worker per retained local file. The main thread keeps at most 16 selected
 document, cursor, viewport, search, analysis, and transaction state. Session
 switching changes only the rendered worker; a late frame or request response is
 associated with its originating session and cannot update the active one.
-Dirty switch, reload, and close transitions require an explicit keep, discard,
-or download-first decision. The download-first continuation is claimed only by
-activation of the prepared link. Reload reopens the retained `File`; a page
-refresh deliberately discards the in-memory session set.
+Dirty or browser-saved switch, reload, and close transitions require an explicit
+keep, discard, or download-first decision. The download-first continuation is
+claimed only by activation of the prepared link. Reload reopens the retained
+original `File`; a page refresh deliberately discards the in-memory session set.
+
+Browser F9 materializes the current `PatchPlan` as a Blob assembled from checked
+source slices and bounded replacement chunks. The worker promotes that Blob to
+its new source and calls the core save-completion boundary, which rebases the
+document, clears the edit transaction, and preserves the current view. This does
+not mutate or download the user-selected `File`. The worker therefore retains a
+separate browser-saved marker until the original is reloaded or the session is
+closed. Later edits read from the promoted source, and the explicit Download
+copy action exports either that source directly or a newly materialized dirty
+transaction. The shell, session list, destructive-transition guards, and page
+leave guard treat either an open dirty transaction or that browser-saved marker
+as modified state.
 
 The browser workbench adds a welcome screen, local-file session list, and
 explicit toolbar actions around this terminal adapter. These controls call the
@@ -858,13 +870,16 @@ semantics remain unchanged. Modern and Classic palettes change presentation
 only. The bundled demonstration is a deterministic, locally generated ELF
 `File` opened through the ordinary session path. Neither the demonstration nor
 user-selected files are uploaded. The shell reflects the active worker's dirty
-state and uses the same guarded switch, reload, close, and patched-copy download
-flows. Terminal rows and columns are measured from the actual monospaced viewport
+and browser-saved states and uses the same guarded switch, reload, close, and
+patched-copy download flows. Terminal rows and columns are measured from the
+actual monospaced viewport
 after layout or font changes. The online deployment identifies its source commit.
 Production accepts only an explicitly dispatched `main` build; a
 same-repository pull request receives a Cloudflare Preview only while it carries
-the `wasm-deploy` label. This is development-build evidence, not release
-qualification.
+the `wasm-deploy` label and after the unprivileged browser gate succeeds for its
+exact current head. A trusted default-branch `workflow_run` validates that
+identity and label without loading PR code before calling Cloudflare. This is
+development-build evidence, not release qualification.
 
 The online workspace is centered and capped at 2400 CSS pixels. Browser frames
 accept at most 240 character columns and 80 rows. Hex chooses a power-of-two row

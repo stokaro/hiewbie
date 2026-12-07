@@ -1,41 +1,53 @@
 name: WASM deployment
 
 on:
-  pull_request_target:
-    types: [labeled, synchronize, reopened]
+  workflow_run:
+    workflows: [Browser editor]
+    types: [completed]
   workflow_dispatch:
 
 permissions:
+  actions: read
   contents: read
+  pull-requests: read
 
 concurrency:
-  group: wasm-deploy-${{ github.event.pull_request.number || github.ref }}
+  group: wasm-deploy-${{ github.event.workflow_run.pull_requests[0].number || github.ref }}
   cancel-in-progress: true
 
 jobs:
   preview:
     name: Trigger labeled WASM preview
     if: >-
-      github.event_name == 'pull_request_target' &&
-      github.event.pull_request.base.ref == 'main' &&
-      github.event.pull_request.head.repo.full_name == github.repository &&
-      contains(github.event.pull_request.labels.*.name, 'wasm-deploy') &&
-      (github.event.action != 'labeled' || github.event.label.name == 'wasm-deploy')
+      github.event_name == 'workflow_run' &&
+      github.event.workflow_run.event == 'pull_request' &&
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.pull_requests[0].number != null
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
       - name: Check out the trusted trigger client
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ github.event.pull_request.base.sha }}
+          ref: ${{ github.event.repository.default_branch }}
           persist-credentials: false
+      - name: Select a tested labeled preview
+        id: preview
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          HIEWBIE_BROWSER_RUN_ID: ${{ github.event.workflow_run.id }}
+          HIEWBIE_PR_NUMBER: ${{ github.event.workflow_run.pull_requests[0].number }}
+          HIEWBIE_REPOSITORY: ${{ github.repository }}
+          HIEWBIE_TESTED_COMMIT: ${{ github.event.workflow_run.head_sha }}
+        run: python3 scripts/select_wasm_preview.py
       - name: Trigger the isolated Cloudflare preview build
+        if: steps.preview.outputs.eligible == 'true'
         env:
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_BUILD_TRIGGER_ID: ${{ secrets.CLOUDFLARE_PREVIEW_TRIGGER_ID }}
-          HIEWBIE_BUILD_BRANCH: ${{ github.event.pull_request.head.ref }}
-          HIEWBIE_BUILD_COMMIT: ${{ github.event.pull_request.head.sha }}
+          HIEWBIE_BUILD_BRANCH: ${{ steps.preview.outputs.branch }}
+          HIEWBIE_BUILD_COMMIT: ${{ steps.preview.outputs.commit }}
         run: |
           python3 scripts/trigger_cloudflare_build.py \
             --branch "$HIEWBIE_BUILD_BRANCH" \
