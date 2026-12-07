@@ -124,6 +124,36 @@ fn utf8_text_export_crosses_input_chunks_and_preserves_the_output_suffix() {
 }
 
 #[test]
+fn native_stateful_export_rejects_partial_designation_before_publication() {
+    let directory = tempfile::tempdir().unwrap();
+    let source = directory.path().join("stateful.bin");
+    let output = directory.path().join("existing.txt");
+    let original = b"\x1b$B$\x22\x1b(B";
+    fs::write(&source, original).unwrap();
+    fs::write(&output, b"unchanged").unwrap();
+    let mtime = fs::metadata(&source).unwrap().modified().unwrap();
+    let mut document = Document::new(FileSource::open(&source).unwrap());
+    let id = hiewbie_core::encoding::resolve("iso-2022-jp").unwrap();
+    let mut operation = BlockExport::begin_with_format(
+        &document,
+        range(1, 2),
+        &output,
+        absolute(0),
+        true,
+        ExportFormat::Utf8Text(StringEncoding::Native(id)),
+    )
+    .unwrap()
+    .unwrap();
+    assert!(operation.step(&mut document).is_err());
+    assert!(!operation.is_staged());
+    assert_eq!(fs::read(&output).unwrap(), b"unchanged");
+    assert_eq!(fs::read(&source).unwrap(), original);
+    assert_eq!(fs::metadata(&source).unwrap().modified().unwrap(), mtime);
+    assert!(!document.is_dirty());
+    assert_eq!(document.generation(), 0);
+}
+
+#[test]
 fn invalid_text_export_leaves_existing_output_and_allows_exact_raw_export() {
     let directory = tempfile::tempdir().unwrap();
     let source = directory.path().join("source.bin");

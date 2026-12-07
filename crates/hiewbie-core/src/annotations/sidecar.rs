@@ -5,7 +5,7 @@ use std::io;
 use serde::{Deserialize, Serialize};
 
 use super::Annotations;
-use crate::Bookmarks;
+use crate::{Bookmarks, encoding::EncodingId};
 
 const FORMAT: &str = "hiewbie-annotations";
 const NATIVE_VERSION: u32 = 2;
@@ -40,13 +40,45 @@ impl SourceRevision {
     }
 }
 
-/// Optional native built-in Text profile, independent of the JSON encoding.
+/// Optional text view settings, independent from the sidecar's UTF-8 encoding.
 #[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct TextProfile {
     pub mode: u8,
     pub odd: bool,
     pub code_page: u16,
+    /// Stable native mapping identity, independent of picker/table ordering.
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        serialize_with = "serialize_native_encoding",
+        deserialize_with = "deserialize_native_encoding"
+    )]
+    pub native_encoding: Option<EncodingId>,
+}
+
+impl TextProfile {
+    fn valid(self) -> bool {
+        self.mode <= 6 && self.code_page != 0
+    }
+}
+
+fn serialize_native_encoding<S: serde::Serializer>(
+    encoding: &Option<EncodingId>,
+    serializer: S,
+) -> Result<S::Ok, S::Error> {
+    encoding.map(EncodingId::as_str).serialize(serializer)
+}
+
+fn deserialize_native_encoding<'de, D: serde::Deserializer<'de>>(
+    deserializer: D,
+) -> Result<Option<EncodingId>, D::Error> {
+    Option::<String>::deserialize(deserializer)?
+        .map(|name| {
+            EncodingId::resolve(&name)
+                .ok_or_else(|| serde::de::Error::custom("unknown native text encoding"))
+        })
+        .transpose()
 }
 
 #[derive(Debug, Default, Deserialize, Serialize)]
@@ -132,7 +164,7 @@ fn validate(metadata: &Metadata, len: u64) -> io::Result<()> {
             .is_some_and(|bookmarks| !bookmarks.validate(len))
         || metadata
             .text_profile
-            .is_some_and(|profile| profile.mode > 6 || profile.code_page == 0)
+            .is_some_and(|profile| !profile.valid())
     {
         return Err(invalid("invalid annotation, bookmark, or encoding data"));
     }
@@ -141,4 +173,36 @@ fn validate(metadata: &Metadata, len: u64) -> io::Result<()> {
 
 fn invalid(error: impl std::fmt::Display) -> io::Error {
     io::Error::new(io::ErrorKind::InvalidData, error.to_string())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn text_profiles_accept_old_sidecars_and_persist_only_canonical_native_names() {
+        let old = r#"{"mode":4,"odd":true,"code_page":866}"#;
+        let legacy: TextProfile = serde_json::from_str(old).unwrap();
+        assert_eq!(legacy.native_encoding, None);
+        assert!(legacy.valid());
+        assert_eq!(serde_json::to_string(&legacy).unwrap(), old);
+
+        let native: TextProfile = serde_json::from_str(
+            r#"{"mode":0,"odd":false,"code_page":1,"native_encoding":"CP-1251"}"#,
+        )
+        .unwrap();
+        assert_eq!(
+            native.native_encoding,
+            crate::encoding::resolve("windows-1251")
+        );
+        let stored = serde_json::to_value(native).unwrap();
+        assert_eq!(stored["native_encoding"], "windows-1251");
+        assert!(stored["native_encoding"].is_string());
+        assert!(
+            serde_json::from_str::<TextProfile>(
+                r#"{"mode":0,"odd":false,"code_page":1,"native_encoding":"unknown-page"}"#
+            )
+            .is_err()
+        );
+    }
 }

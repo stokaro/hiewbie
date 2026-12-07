@@ -4,7 +4,7 @@ mod crypt;
 
 use std::sync::Arc;
 
-use hiewbie_core::codepage::{LegacyCodePage, encode_cp437, pc_glyph};
+use hiewbie_core::codepage::{encode_cp437, pc_glyph};
 use hiewbie_core::extensions::Catalog;
 use hiewbie_core::formats::compressed::{DecodeSection, DecodedSection, LogicalOffset};
 use hiewbie_core::formats::{
@@ -2114,11 +2114,9 @@ impl<S: ByteSource> Session<S> {
                     "utf8" => StringEncoding::Utf8,
                     "utf16le" => StringEncoding::Utf16Le,
                     "utf16be" => StringEncoding::Utf16Be,
-                    _ => {
-                        return Err(hiewbie_core::Error::InvalidPattern(
-                            "choose a supported string encoding",
-                        ));
-                    }
+                    _ => StringEncoding::Native(hiewbie_core::encoding::resolve(&encoding).ok_or(
+                        hiewbie_core::Error::InvalidPattern("choose a supported string encoding"),
+                    )?),
                 };
                 let scope = match scope.as_str() {
                     "file" => StringScope::File,
@@ -2678,6 +2676,11 @@ impl<S: ByteSource> Session<S> {
                 wrap,
                 tabs,
             } => {
+                if self.editor.is_searching() {
+                    return Err(hiewbie_core::Error::Unavailable(
+                        "Finish or cancel the active search before changing Text presentation",
+                    ));
+                }
                 if self.editor.mode() != ViewMode::Text || self.editor.is_editing() {
                     return Err(hiewbie_core::Error::Unavailable("Available in Text view"));
                 }
@@ -2884,6 +2887,11 @@ impl<S: ByteSource> Session<S> {
         };
         match encoding {
             TextEncoding::Auto => unreachable!("resolved text encoding cannot be automatic"),
+            TextEncoding::Native(id) => {
+                let id = hiewbie_core::encoding::decoder_at(self.editor.document_mut(), id, 0)?
+                    .resolved_encoding();
+                SearchRequest::encoded(input.to_owned(), id, case)
+            }
             TextEncoding::Utf8 => SearchRequest::utf8(input.to_owned(), case),
             TextEncoding::Utf16Le | TextEncoding::Utf16Be => {
                 let order = if encoding == TextEncoding::Utf16Le {
@@ -2912,19 +2920,10 @@ impl<S: ByteSource> Session<S> {
                 encoded_search_request(bytes, insensitive)
             }
             TextEncoding::Cp866 => {
-                let page = LegacyCodePage::from_number(866)
+                let id = hiewbie_core::encoding::resolve("cp866")
                     .ok_or(hiewbie_core::Error::InvalidPattern("CP866 is unavailable"))?;
-                let mut bytes = Vec::with_capacity(input.len());
-                let mut buffer = [0; 4];
-                for character in input.chars() {
-                    let encoded = page.encode(character, &mut buffer);
-                    if encoded == b"?" && character != '?' {
-                        return Err(hiewbie_core::Error::InvalidPattern(
-                            "the query contains a character outside CP866",
-                        ));
-                    }
-                    bytes.extend_from_slice(encoded);
-                }
+                let bytes = hiewbie_core::encoding::encode(id, input)
+                    .map_err(|error| hiewbie_core::Error::Analysis(error.to_string()))?;
                 encoded_search_request(bytes, insensitive)
             }
         }
@@ -6099,6 +6098,48 @@ mod tests {
                 .iter()
                 .any(|cell| cell.text == "Ж" && matches!(cell.style, Style::Search))
         );
+    }
+
+    #[test]
+    fn cp866_query_rejects_best_fit_punctuation_without_moving_or_editing() {
+        let mut session = Session::new(MemorySource::new(b"before-after".to_vec()));
+        session.text_options.encoding = TextEncoding::Cp866;
+        let cursor = session.editor.cursor();
+        assert!(session.text_search_request("—", false).is_err());
+        assert!(session.text_search_request("€", false).is_err());
+        assert_eq!(session.editor.cursor(), cursor);
+        assert!(!session.dirty());
+    }
+
+    #[test]
+    fn native_text_options_preserve_a_running_search_until_explicit_cancellation() {
+        let mut session = Session::new(MemorySource::new(b"sample".to_vec()));
+        request(&mut session, r#"{"action":"mode","mode":"text"}"#);
+        request(
+            &mut session,
+            r#"{"action":"search","input":"absent","hex":false,"backward":false,"insensitive":false,"block":false}"#,
+        );
+        assert!(session.editor.is_searching());
+        let selection = session.text_options.encoding;
+        let cursor = session.editor.cursor();
+        let options = r#"{"action":"text_options","encoding":"utf-32le","line_feed":"null","wrap":false,"tabs":false}"#;
+        request(&mut session, options);
+        assert!(session.request_failed);
+        assert!(session.status.contains("cancel the active search"));
+        assert!(session.editor.is_searching());
+        assert_eq!(session.text_options.encoding, selection);
+        assert_eq!(session.editor.cursor(), cursor);
+        assert!(session.text_options.wrap);
+        assert!(session.text_options.tabs);
+        request(&mut session, r#"{"action":"search_cancel"}"#);
+        request(&mut session, options);
+        assert!(!session.request_failed);
+        assert_eq!(
+            session.text_options.encoding,
+            TextEncoding::Native(hiewbie_core::encoding::EncodingId::UTF32LE)
+        );
+        assert_eq!(session.editor.document().generation(), 0);
+        assert!(!session.dirty());
     }
 
     #[test]

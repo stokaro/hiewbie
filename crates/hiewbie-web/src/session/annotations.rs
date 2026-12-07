@@ -176,7 +176,9 @@ fn annotation_error(error: std::io::Error) -> Error {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use hiewbie_core::annotations::sidecar::{FileIdentity, TextProfile};
     use hiewbie_core::annotations::{AnnotationText, TextAnnotation};
+    use hiewbie_core::encoding::EncodingId;
     use hiewbie_core::{BookmarkCommand, BookmarkViewport, MemorySource, ViewMode};
 
     fn finish(session: &mut Session<MemorySource>) -> Result<Vec<u8>, Error> {
@@ -185,6 +187,56 @@ mod tests {
                 return Ok(bytes);
             }
         }
+    }
+
+    #[test]
+    fn browser_annotation_transfer_preserves_native_encoding_in_portable_exports() {
+        let original = [0xCF, 0xF0, 0xE8, 0xE2, 0xE5, 0xF2];
+        let profile = TextProfile {
+            mode: 0,
+            odd: false,
+            code_page: 1,
+            native_encoding: EncodingId::resolve("CP-1251"),
+        };
+        let source = SourceRevision {
+            id: Some(FileIdentity {
+                volume: 1,
+                index: 2,
+            }),
+            len: original.len() as u64,
+            sha256: Sha256::digest(original).into(),
+        };
+        let bytes = Sidecar::encode(
+            source,
+            &Metadata {
+                text_profile: Some(profile),
+                ..Metadata::default()
+            },
+        )
+        .unwrap();
+        let mut session = Session::new(MemorySource::new(original.to_vec()));
+        session.start_annotation_transfer(Some(&bytes)).unwrap();
+        assert!(finish(&mut session).unwrap().is_empty());
+        session.start_annotation_transfer(None).unwrap();
+        let exported = finish(&mut session).unwrap();
+        let portable = Sidecar::decode(&exported).unwrap();
+        assert_eq!(portable.source.id, None);
+        assert!(portable.source.matches_content(source));
+        assert_eq!(portable.metadata.text_profile, Some(profile));
+        let json: serde_json::Value = serde_json::from_slice(&exported).unwrap();
+        assert_eq!(json["version"], 3);
+        assert_eq!(
+            json["metadata"]["text_profile"]["native_encoding"],
+            "windows-1251"
+        );
+        let mut unchanged = [0; 6];
+        session
+            .editor
+            .document_mut()
+            .read_at(FileOffset::new(0), &mut unchanged)
+            .unwrap();
+        assert_eq!(unchanged, original);
+        assert!(!session.dirty());
     }
 
     #[test]

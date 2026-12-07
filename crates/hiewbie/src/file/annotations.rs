@@ -206,6 +206,7 @@ fn invalid(error: impl std::fmt::Display) -> io::Error {
 mod tests {
     use super::*;
     use hiewbie_core::annotations::{AnnotationDomain, AnnotationText, TextAnnotation};
+    use hiewbie_core::encoding::EncodingId;
     use hiewbie_core::{BookmarkCommand, BookmarkViewport, Command, Document, Editor, FileOffset};
 
     fn revision(source: &FileSource) -> Revision {
@@ -236,8 +237,38 @@ mod tests {
                 mode: 3,
                 odd: false,
                 code_page: 1,
+                native_encoding: None,
             }),
         }
+    }
+
+    #[test]
+    fn native_text_profile_sidecar_round_trip_preserves_source_bytes_and_mtime() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("native.bin");
+        fs::write(&path, b"XYZ").unwrap();
+        let modified = fs::metadata(&path).unwrap().modified().unwrap();
+        let source = FileSource::open(&path).unwrap();
+        let mut data = metadata(FileSource::open(&path).unwrap(), "Native view");
+        data.text_profile = Some(TextProfile {
+            mode: 0,
+            odd: false,
+            code_page: 1,
+            native_encoding: Some(EncodingId::UTF32LE),
+        });
+        save(&source, &SidecarStamp::default(), revision(&source), &data).unwrap();
+        let bytes = fs::read(sidecar_path(&path)).unwrap();
+        let stored: serde_json::Value = serde_json::from_slice(&bytes).unwrap();
+        assert_eq!(
+            stored["metadata"]["text_profile"]["native_encoding"],
+            "utf-32le"
+        );
+        assert_eq!(stored["metadata"]["text_profile"]["mode"], 0);
+        let loaded = load(&source, &|| false).unwrap().unwrap();
+        assert!(!loaded.stale);
+        assert_eq!(loaded.metadata.text_profile, data.text_profile);
+        assert_eq!(fs::read(&path).unwrap(), b"XYZ");
+        assert_eq!(fs::metadata(&path).unwrap().modified().unwrap(), modified);
     }
 
     #[test]
@@ -383,17 +414,20 @@ mod tests {
         let sidecar = sidecar_path(&path);
         let mut portable = revision(&source).0;
         portable.id = None;
-        let metadata = metadata(FileSource::open(&path).unwrap(), "Browser entry");
+        let mut metadata = metadata(FileSource::open(&path).unwrap(), "Browser entry");
+        metadata.text_profile.as_mut().unwrap().native_encoding = Some(EncodingId::UTF32LE);
         fs::write(&sidecar, Sidecar::encode(portable, &metadata).unwrap()).unwrap();
 
         let loaded = load(&source, &|| false).unwrap().unwrap();
         assert!(!loaded.stale);
         assert_eq!(loaded.metadata.annotations, metadata.annotations);
         assert_eq!(loaded.metadata.bookmarks, metadata.bookmarks);
+        assert_eq!(loaded.metadata.text_profile, metadata.text_profile);
         save(&source, &loaded.stamp, revision(&source), &loaded.metadata).unwrap();
         let native = Sidecar::decode(&fs::read(&sidecar).unwrap()).unwrap();
         assert_eq!(native.source.id, revision(&source).0.id);
         assert_eq!(native.metadata.annotations, metadata.annotations);
+        assert_eq!(native.metadata.text_profile, metadata.text_profile);
         assert_eq!(fs::read(&path).unwrap(), b"XYZ");
 
         portable.sha256 = Sha256::digest(b"XYW").into();

@@ -31,6 +31,7 @@ let frame;
 let frameId;
 let ready = false;
 let commandCatalog = [];
+let encodingCatalog = [];
 let exporting = false;
 let exportCanceled = false;
 let modes = [];
@@ -501,6 +502,9 @@ function handleWorkerMessage(session, data) {
         }
         if (!commandCatalog.length) {
             commandCatalog = data.catalog.commands.slice().sort((left, right) => left.id.localeCompare(right.id));
+        }
+        if (data.encodings?.schema_version === 1 && Array.isArray(data.encodings.profiles)) {
+            encodingCatalog = data.encodings.profiles;
         }
         session.ready = true;
         session.error = null;
@@ -1470,6 +1474,23 @@ function closeAssemblyReview() {
     send("assembly_cancel");
 }
 
+function appendNativeEncodings(select, query = "") {
+    const groups = new Map();
+    const term = query.trim().toLowerCase();
+    for (const profile of encodingCatalog) {
+        if (!profile.decode || ![profile.id, profile.name, profile.family, ...profile.aliases]
+            .some((value) => value.toLowerCase().includes(term))) continue;
+        let group = groups.get(profile.family);
+        if (!group) {
+            group = document.createElement("optgroup");
+            group.label = profile.family;
+            groups.set(profile.family, group);
+            select.append(group);
+        }
+        group.append(new Option(`${profile.name}${profile.edit ? "" : " (view only)"}`, profile.id));
+    }
+}
+
 function showTextOptions() {
     if (!frame || frame.mode !== "Text" || frame.editing || frame.searching) return;
     const encoding = document.createElement("select");
@@ -1477,7 +1498,19 @@ function showTextOptions() {
         ["auto", "Auto"], ["cp437", "CP437"], ["cp866", "CP866"],
         ["utf8", "UTF-8"], ["utf16-le", "UTF-16LE"], ["utf16-be", "UTF-16BE"],
     ]) encoding.append(new Option(label, value));
+    appendNativeEncodings(encoding);
     encoding.value = frame.text.encoding;
+    const query = document.createElement("input");
+    query.type = "search";
+    query.placeholder = "Name, alias, family or code page";
+    query.setAttribute("aria-label", "Filter encodings");
+    query.oninput = () => {
+        const selected = encoding.value;
+        encoding.replaceChildren();
+        if (!query.value.trim()) encoding.append(new Option("Auto", "auto"), new Option("As Is / CP437", "cp437"));
+        appendNativeEncodings(encoding, query.value);
+        if ([...encoding.options].some((option) => option.value === selected)) encoding.value = selected;
+    };
     const lineFeed = document.createElement("select");
     for (const [value, label] of [
         ["auto", "Auto"], ["cr-lf", "CR/LF"], ["cr", "CR"], ["lf", "LF"], ["null", "NULL"],
@@ -1491,10 +1524,11 @@ function showTextOptions() {
     const tabs = option("Expand tabs", frame.text.tabs);
     const detected = document.createElement("div");
     detected.textContent = `Resolved: ${frame.text.resolved_encoding}`;
-    openPanel("Text presentation", [encodingLabel, lineFeedLabel, wrap.wrapper, tabs.wrapper,
+    openPanel("Text presentation", [query, encodingLabel, lineFeedLabel, wrap.wrapper, tabs.wrapper,
         detected, button("Apply", null, "submit"), button("Esc", closePanel)]);
     dialogForm.onsubmit = (event) => {
         event.preventDefault();
+        if (!encoding.value) return;
         send("text_options", {
             encoding: encoding.value,
             line_feed: lineFeed.value,
@@ -1654,6 +1688,7 @@ function showStrings(start = true, current = null) {
         ["ascii", "ASCII"], ["cp437", "CP437"], ["cp866", "CP866"],
         ["utf8", "UTF-8"], ["utf16le", "UTF-16LE"], ["utf16be", "UTF-16BE"],
     ]) encoding.append(new Option(label, value));
+    appendNativeEncodings(encoding);
     const encodingLabel = document.createElement("label");
     encodingLabel.append("Encoding", encoding);
     const scope = document.createElement("select");
@@ -1709,13 +1744,15 @@ function showStrings(start = true, current = null) {
         version: documentVersion, seen: Boolean(current), page: null,
     };
     if (current) {
-        encoding.value = current.encoding.toLowerCase().replaceAll("-", "");
+        const native = encodingCatalog.find((profile) => profile.name === current.encoding || profile.id === current.encoding);
+        encoding.value = native?.id ?? current.encoding.toLowerCase().replaceAll("-", "");
         scope.value = current.scope.toLowerCase();
         policy.value = current.policy.toLowerCase();
     } else {
-        const resolved = frame.text?.resolved_encoding?.replaceAll("-", "");
-        encoding.value = ["cp437", "cp866", "utf8", "utf16le", "utf16be"].includes(resolved)
-            ? resolved : "ascii";
+        const resolved = frame.text?.resolved_encoding;
+        const legacy = resolved?.replaceAll("-", "");
+        encoding.value = encodingCatalog.some((profile) => profile.id === resolved) ? resolved
+            : ["cp437", "cp866", "utf8", "utf16le", "utf16be"].includes(legacy) ? legacy : "ascii";
         scope.value = frame.block_marked ? "selection" : "file";
     }
     openPanel("Strings", [encodingLabel, scopeLabel, policyLabel, minimum.wrapper, filter.wrapper,

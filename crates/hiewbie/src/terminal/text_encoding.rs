@@ -3,9 +3,10 @@ use super::modal_keys::{self, Bar, Binding};
 use std::sync::Arc;
 
 use hiewbie_core::codepage::{LegacyCodePage, cp437, cp866, encode_cp437, pc_glyph};
+use hiewbie_core::encoding::{self, CodecBackend, DecodeStatus, EncodingId};
 use hiewbie_core::formats::Endian;
 use hiewbie_core::strings::StringEncoding;
-use hiewbie_core::translation::TranslationTable;
+use hiewbie_core::translation::{TranslationTable, XltConsolePage};
 use hiewbie_core::{ByteSource, Command, EncodedCharacter, FileOffset};
 use ratatui::Frame;
 use ratatui::crossterm::event::{
@@ -20,7 +21,7 @@ use super::help::{Help, HelpTopic};
 use super::mouse::{ListGesture, ListPointer};
 use super::render::{
     ACTIVE_SEARCH_FIELD, ERROR_PANEL, FOCUSED_ROW, HEADER, PANEL, byte_chart_surface,
-    lower_center_dialog_with_dimmed_shadow, row, text_table_surface,
+    dialog_surface_layout, lower_center_dialog_with_dimmed_shadow, row, text_table_surface,
 };
 use super::{Dialog, Ui, UiAction, is_control_char};
 use crate::hiew_xlt::TextTables;
@@ -42,6 +43,7 @@ pub(super) struct EncodingSelection {
     index: usize,
     odd: bool,
     page: u16,
+    xlt_target: Option<EncodingId>,
 }
 
 impl Default for EncodingSelection {
@@ -50,6 +52,7 @@ impl Default for EncodingSelection {
             index: 0,
             odd: false,
             page: OEM_PAGE,
+            xlt_target: None,
         }
     }
 }
@@ -82,12 +85,17 @@ pub(super) enum DetectedEncoding {
     Cp437,
     Utf8,
     Utf16(Endian),
+    Utf32(Endian),
+    Utf16Heuristic(Endian),
+    Utf32Heuristic(Endian),
 }
 
 pub(super) struct TextEncoding {
     tables: TextTables,
     selection: EncodingSelection,
     chart_color: u8,
+    recent: Vec<EncodingId>,
+    favorites: Vec<EncodingId>,
 }
 
 impl Default for TextEncoding {
@@ -96,6 +104,8 @@ impl Default for TextEncoding {
             tables: Ok(Arc::default()),
             selection: EncodingSelection::default(),
             chart_color: DEFAULT_CHART_COLOR,
+            recent: Vec::new(),
+            favorites: Vec::new(),
         }
     }
 }
@@ -125,6 +135,14 @@ impl TextEncoding {
                 index: 6,
                 ..EncodingSelection::default()
             },
+            Encoding::Native(id) => EncodingSelection {
+                index: self.native_start()
+                    + encoding::profiles()
+                        .iter()
+                        .position(|profile| profile.id == id)
+                        .unwrap_or(0),
+                ..EncodingSelection::default()
+            },
         };
     }
 
@@ -140,6 +158,9 @@ impl TextEncoding {
     pub(super) fn copy_tables_from(&mut self, other: &Self) {
         self.set_tables(other.tables.clone());
         self.chart_color = other.chart_color;
+        self.selection.xlt_target = other.selection.xlt_target;
+        self.recent.clone_from(&other.recent);
+        self.favorites.clone_from(&other.favorites);
     }
 
     pub(super) fn selection(&self) -> EncodingSelection {
@@ -155,6 +176,7 @@ impl TextEncoding {
                 .unwrap_or(0),
             code_page: selection.page,
             odd: selection.odd,
+            native_encoding: self.native_id(selection.index),
         }
     }
 
@@ -162,10 +184,21 @@ impl TextEncoding {
         &mut self,
         profile: hiewbie::file::annotations::TextProfile,
     ) {
+        let index = profile
+            .native_encoding
+            .and_then(|id| {
+                encoding::profiles()
+                    .iter()
+                    .position(|profile| profile.id == id)
+            })
+            .map_or(usize::from(profile.mode), |index| {
+                self.native_start() + index
+            });
         self.select(EncodingSelection {
-            index: usize::from(profile.mode),
+            index,
             page: profile.code_page,
             odd: profile.odd,
+            xlt_target: self.selection.xlt_target,
         });
     }
 
@@ -174,6 +207,19 @@ impl TextEncoding {
     }
 
     pub(super) fn select(&mut self, selection: EncodingSelection) {
+        if selection.xlt_target != self.selection.xlt_target
+            && let Some(target) = selection.xlt_target
+            && let Ok(tables) = &mut self.tables
+        {
+            for table in Arc::make_mut(tables) {
+                table.set_console_page(XltConsolePage::Native(target));
+            }
+        }
+        if let Some(id) = self.native_id(selection.index) {
+            self.recent.retain(|entry| *entry != id);
+            self.recent.insert(0, id);
+            self.recent.truncate(8);
+        }
         self.selection = EncodingSelection {
             index: selection.index.min(self.count() - 1),
             ..selection
@@ -184,11 +230,40 @@ impl TextEncoding {
         self.tables.as_deref().unwrap_or_default()
     }
 
-    fn count(&self) -> usize {
+    fn native_start(&self) -> usize {
         BUILT_IN.len() + self.tables().len()
     }
 
+    fn native_id(&self, index: usize) -> Option<EncodingId> {
+        encoding::profiles()
+            .get(index.checked_sub(self.native_start())?)
+            .map(|profile| profile.id)
+    }
+
+    fn count(&self) -> usize {
+        self.native_start() + encoding::profiles().len()
+    }
+
+    fn is_xlt(&self, index: usize) -> bool {
+        (BUILT_IN.len()..self.native_start()).contains(&index)
+    }
+
+    pub(super) fn set_xlt_code_page(&mut self, number: Option<u16>) {
+        let Some(id) = number.and_then(|number| encoding::resolve(&number.to_string())) else {
+            return;
+        };
+        if matches!(id.profile().backend, CodecBackend::SingleByte(_)) {
+            self.select(EncodingSelection {
+                xlt_target: Some(id),
+                ..self.selection
+            });
+        }
+    }
+
     fn name(&self, index: usize) -> &str {
+        if let Some(id) = self.native_id(index) {
+            return id.profile().name;
+        }
         BUILT_IN
             .get(index)
             .copied()
@@ -211,11 +286,33 @@ impl TextEncoding {
                 page,
             })
         };
+        if let Some(id) = self.native_id(selection.index) {
+            // Resolve BOM policies once from the document prefix. Viewport decoding
+            // never infers host endianness or treats a mid-file marker as a BOM.
+            let id = match (id, detected) {
+                (EncodingId::UTF16, DetectedEncoding::Utf16(Endian::Little)) => EncodingId::UTF16LE,
+                (EncodingId::UTF16, _) => EncodingId::UTF16BE,
+                (EncodingId::UTF32, DetectedEncoding::Utf32(Endian::Little)) => EncodingId::UTF32LE,
+                (EncodingId::UTF32, _) => EncodingId::UTF32BE,
+                _ => id,
+            };
+            return TextDecoder::Native(id);
+        }
         match selection.index {
             0 => match detected {
                 DetectedEncoding::Cp437 => TextDecoder::Cp437,
                 DetectedEncoding::Utf8 => TextDecoder::Utf8,
-                DetectedEncoding::Utf16(endian) => utf16(endian, None),
+                DetectedEncoding::Utf16(endian) | DetectedEncoding::Utf16Heuristic(endian) => {
+                    utf16(endian, None)
+                }
+                DetectedEncoding::Utf32(Endian::Little)
+                | DetectedEncoding::Utf32Heuristic(Endian::Little) => {
+                    TextDecoder::Native(EncodingId::UTF32LE)
+                }
+                DetectedEncoding::Utf32(Endian::Big)
+                | DetectedEncoding::Utf32Heuristic(Endian::Big) => {
+                    TextDecoder::Native(EncodingId::UTF32BE)
+                }
             },
             AS_IS => TextDecoder::Cp437,
             2 => TextDecoder::Cp866,
@@ -235,6 +332,7 @@ pub(super) enum TextDecoder<'a> {
     Utf8,
     Utf16(Utf16Decoder),
     Table(&'a TranslationTable),
+    Native(EncodingId),
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -243,11 +341,20 @@ pub(super) enum TextByteEncoding {
     Cp866,
     Utf8,
     Utf16(Endian),
+    Native(EncodingId),
 }
 
 impl TextByteEncoding {
     pub(super) fn encode(self, character: char) -> Option<EncodedCharacter> {
         let byte = match self {
+            Self::Native(id) => {
+                if !id.profile().capabilities.encode {
+                    return None;
+                }
+                let mut utf8 = [0; 4];
+                let bytes = encoding::encode(id, character.encode_utf8(&mut utf8)).ok()?;
+                return EncodedCharacter::new(&bytes);
+            }
             Self::Utf8 => {
                 return EncodedCharacter::new(character.encode_utf8(&mut [0; 4]).as_bytes());
             }
@@ -276,11 +383,29 @@ impl TextByteEncoding {
             Self::Cp437 | Self::Cp866 => 1,
             Self::Utf8 => character.len_utf8(),
             Self::Utf16(_) => character.len_utf16() * 2,
+            Self::Native(_) => self
+                .encode(character)
+                .map_or(1, |encoded| encoded.bytes().len()),
         }
     }
 
     pub(super) fn decode(self, bytes: &[u8]) -> Option<String> {
         match self {
+            Self::Native(id) => {
+                let units = encoding::decode(id, bytes, 0).ok()?;
+                if units.iter().any(|unit| {
+                    !matches!(
+                        unit.status,
+                        DecodeStatus::Valid | DecodeStatus::Bom | DecodeStatus::Control
+                    )
+                }) {
+                    return None;
+                }
+                Some(units.into_iter().fold(String::new(), |mut text, unit| {
+                    text.push_str(&unit.text);
+                    text
+                }))
+            }
             Self::Cp437 => Some(bytes.iter().copied().map(cp437).collect()),
             Self::Cp866 => Some(bytes.iter().copied().map(cp866).collect()),
             Self::Utf8 => std::str::from_utf8(bytes).ok().map(str::to_owned),
@@ -316,6 +441,7 @@ impl TextDecoder<'_> {
                 output_page: decoder.page,
             },
             Self::Table(table) => StringEncoding::Xlt(Arc::new(table.clone())),
+            Self::Native(id) => StringEncoding::Native(id),
         }
     }
 
@@ -326,24 +452,50 @@ impl TextDecoder<'_> {
             Self::Utf8 => TextByteEncoding::Utf8,
             Self::Utf16(utf16) => TextByteEncoding::Utf16(utf16.endian),
             Self::Table(_) => return None,
+            Self::Native(id) => TextByteEncoding::Native(id),
         })
     }
 
     pub(super) fn encode(self, character: char) -> Option<EncodedCharacter> {
+        if matches!(self, Self::Native(id) if !id.profile().capabilities.edit) {
+            return None;
+        }
         if let Self::Table(table) = self {
             return EncodedCharacter::new(&[table.encode(character)?]);
         }
         self.byte_encoding()?.encode(character)
     }
 
+    pub(super) fn is_byte_table(self) -> bool {
+        match self {
+            Self::Cp437 | Self::Cp866 | Self::Table(_) => true,
+            Self::Native(id) => matches!(id.profile().backend, CodecBackend::SingleByte(_)),
+            _ => false,
+        }
+    }
+
+    pub(super) fn unit_alignment(self) -> u64 {
+        match self {
+            Self::Utf16(_) => 2,
+            Self::Native(EncodingId::UTF16LE | EncodingId::UTF16BE | EncodingId::UTF16) => 2,
+            Self::Native(EncodingId::UTF32LE | EncodingId::UTF32BE | EncodingId::UTF32) => 4,
+            _ => 1,
+        }
+    }
+
     pub(super) fn is_unicode(self) -> bool {
-        matches!(self, Self::Utf8 | Self::Utf16(_))
+        matches!(self, Self::Utf8 | Self::Utf16(_) | Self::Native(_))
     }
 
     pub(super) fn glyph(self, byte: u8) -> char {
         match self {
             Self::Table(table) => table.glyph(byte),
             Self::Cp866 if byte >= 0x80 => cp866(byte),
+            Self::Native(id) => encoding::decode_first(id, &[byte], 0)
+                .filter(|unit| unit.status == DecodeStatus::Valid)
+                .and_then(|unit| unit.text.chars().next())
+                .filter(|character| !super::unsafe_terminal_character(*character))
+                .unwrap_or('�'),
             _ => pc_glyph(byte),
         }
     }
@@ -379,9 +531,17 @@ fn utf16_word(endian: Endian, pair: [u8; 2]) -> u16 {
 pub(super) struct EncodingPicker {
     selected: EncodingSelection,
     choices: Vec<usize>,
+    all_choices: Vec<usize>,
+    filter: TextField,
+    preview: Vec<u8>,
+    preview_offset: u64,
+    filter_favorites: bool,
+    filter_recent: bool,
+    refilter_pending: bool,
     initial: usize,
     first: usize,
     extended: bool,
+    catalog: bool,
     pointer: ListPointer,
     help: Option<Help>,
     chart: Option<ByteChart>,
@@ -391,19 +551,25 @@ pub(super) struct EncodingPicker {
 struct CodePageInput {
     field: TextField,
     error: Option<&'static str>,
+    xlt: bool,
 }
 
 impl CodePageInput {
-    fn new(number: u16) -> Self {
+    fn new(number: u16, xlt: bool) -> Self {
         Self {
             field: TextField::code_page(number),
             error: None,
+            xlt,
         }
     }
 
     fn render(&self, frame: &mut Frame<'_>, area: Rect, has_caret: bool) {
         let display = lower_center_dialog_with_dimmed_shadow(frame, area, 31, PANEL);
-        let label = "  Unicode codepage:";
+        let label = if self.xlt {
+            "  XLT console page:"
+        } else {
+            "  Unicode codepage:"
+        };
         if display.height != 0 && display.width >= (label.len() + CODE_PAGE_DIGITS + 1) as u16 {
             let content = format!("{:░<CODE_PAGE_DIGITS$}", self.field.text());
             frame.render_widget(
@@ -446,24 +612,84 @@ impl EncodingPicker {
 
     pub(super) fn has_caret(&self) -> bool {
         self.help.is_none()
+            && self.chart.is_none()
             && self
                 .code_page
                 .as_ref()
-                .is_some_and(|input| input.error.is_none())
+                .map_or(self.catalog, |input| input.error.is_none())
+    }
+
+    fn refilter(&mut self, encoding: &TextEncoding) {
+        let query = self.filter.text().to_ascii_lowercase();
+        let exact = encoding::resolve(&query);
+        self.choices = self
+            .all_choices
+            .iter()
+            .copied()
+            .filter(|&index| {
+                let id = encoding.native_id(index);
+                if self.filter_favorites && !id.is_some_and(|id| encoding.favorites.contains(&id)) {
+                    return false;
+                }
+                if self.filter_recent && !id.is_some_and(|id| encoding.recent.contains(&id)) {
+                    return false;
+                }
+                if query.is_empty() {
+                    return true;
+                }
+                if let Some(exact) = exact {
+                    return id == Some(exact);
+                }
+                if let Some(id) = id {
+                    let profile = id.profile();
+                    id.as_str().contains(&query)
+                        || profile.name.to_ascii_lowercase().contains(&query)
+                        || profile
+                            .aliases
+                            .iter()
+                            .any(|alias| alias.to_ascii_lowercase().contains(&query))
+                        || family_name(profile.family)
+                            .to_ascii_lowercase()
+                            .contains(&query)
+                } else {
+                    encoding.name(index).to_ascii_lowercase().contains(&query)
+                }
+            })
+            .collect();
+        if self.filter_recent {
+            self.choices.sort_by_key(|&index| {
+                encoding
+                    .native_id(index)
+                    .and_then(|id| encoding.recent.iter().position(|entry| *entry == id))
+                    .unwrap_or(usize::MAX)
+            });
+        }
+        if !self.choices.contains(&self.selected.index)
+            && let Some(&index) = self.choices.first()
+        {
+            self.selected.index = index;
+        }
+        self.first = 0;
+        self.refilter_pending = false;
     }
 
     pub(super) fn paste_limit(&self) -> Option<usize> {
-        self.code_page
-            .as_ref()
-            .filter(|_| self.has_caret())
-            .map(|input| input.field.limit())
+        self.has_caret().then(|| {
+            self.code_page
+                .as_ref()
+                .map_or_else(|| self.filter.limit(), |input| input.field.limit())
+        })
     }
 
     pub(super) fn paste(&mut self, data: Result<&str, &'static str>) {
-        if self.has_caret()
-            && let Some(input) = &mut self.code_page
-        {
+        if !self.has_caret() {
+            return;
+        }
+        if let Some(input) = &mut self.code_page {
             input.error = input.field.paste(data).err();
+        } else if self.catalog {
+            let _ = self.filter.paste(data);
+            self.refilter_pending = true;
         }
     }
 
@@ -482,6 +708,10 @@ impl EncodingPicker {
 #[derive(Clone, Copy)]
 pub(super) enum PickerFunction {
     Help,
+    Native,
+    Favorite,
+    Favorites,
+    Recent,
     CodePage,
     Alignment,
     Next,
@@ -492,29 +722,67 @@ const CHART_KEYS: &[Binding<PickerFunction>] = &[Binding::new(1, "Help", PickerF
 
 impl<S: ByteSource> Ui<S> {
     pub(super) fn open_text_encoding(&mut self, extended: bool) {
+        let catalog = self
+            .text
+            .encoding
+            .native_id(self.text.encoding.selection.index)
+            .is_some();
+        self.open_encoding_picker(extended || catalog, catalog);
+    }
+
+    fn open_encoding_picker(&mut self, extended: bool, catalog: bool) {
         if let Err(error) = &self.text.encoding.tables {
             self.notice(Arc::clone(error));
         }
-        let choices: Vec<_> = if extended {
+        let mut choices: Vec<_> = if catalog {
+            (0..self.text.encoding.count()).collect()
+        } else if extended {
             EXTENDED_PROFILES.to_vec()
         } else {
             std::iter::once(AS_IS)
-                .chain(BUILT_IN.len()..self.text.encoding.count())
+                .chain(BUILT_IN.len()..self.text.encoding.native_start())
                 .chain([LEGACY_UNICODE, UTF8])
                 .collect()
         };
+        if catalog {
+            choices[self.text.encoding.native_start()..].sort_by_key(|&index| {
+                let id = self
+                    .text
+                    .encoding
+                    .native_id(index)
+                    .expect("native catalog index");
+                (family_order(id.profile().family), id.profile().name)
+            });
+        }
         let mut selected = self.text.encoding.selection();
         let initial = choices
             .iter()
             .position(|&index| index == selected.index)
             .unwrap_or(0);
         selected.index = choices[initial];
+        self.prepare_text_options();
+        let preview_offset = self.editor.cursor().get();
+        let mut preview = vec![0; 48];
+        let count = self
+            .editor
+            .document_mut()
+            .read_at(FileOffset::new(preview_offset), &mut preview)
+            .unwrap_or(0);
+        preview.truncate(count);
         self.dialog = Some(Dialog::TextEncoding(EncodingPicker {
             selected,
+            all_choices: choices.clone(),
             choices,
+            filter: TextField::command_filter(),
+            preview,
+            preview_offset,
+            filter_favorites: false,
+            filter_recent: false,
+            refilter_pending: false,
             initial,
             first: 0,
             extended,
+            catalog,
             pointer: ListPointer::default(),
             help: None,
             chart: None,
@@ -541,15 +809,21 @@ impl<S: ByteSource> Ui<S> {
             } else if (key.code, key.modifiers) == (KeyCode::F(1), KeyModifiers::NONE) {
                 picker.help = Some(Help::new(HelpTopic::CodePage));
             } else if (key.code, key.modifiers) == (KeyCode::Enter, KeyModifiers::NONE) {
-                match input
-                    .field
-                    .text()
-                    .parse::<u16>()
-                    .ok()
-                    .filter(|&number| code_page(number).is_some())
-                {
+                match input.field.text().parse::<u16>().ok().filter(|&number| {
+                    if input.xlt {
+                        encoding::resolve(&number.to_string()).is_some_and(|id| {
+                            matches!(id.profile().backend, CodecBackend::SingleByte(_))
+                        })
+                    } else {
+                        code_page(number).is_some()
+                    }
+                }) {
                     Some(number) => {
-                        picker.selected.page = number;
+                        if input.xlt {
+                            picker.selected.xlt_target = encoding::resolve(&number.to_string());
+                        } else {
+                            picker.selected.page = number;
+                        }
                         picker.code_page = None;
                     }
                     None => input.error = Some("Invalid codepage"),
@@ -567,7 +841,7 @@ impl<S: ByteSource> Ui<S> {
                 let detected = self.text.detected_encoding();
                 let encoding = &mut self.text.encoding;
                 let is_byte_table = |&index: &usize| {
-                    !encoding
+                    encoding
                         .decoder_for(
                             EncodingSelection {
                                 index,
@@ -575,7 +849,7 @@ impl<S: ByteSource> Ui<S> {
                             },
                             detected,
                         )
-                        .is_unicode()
+                        .is_byte_table()
                 };
                 let row = chart.selected;
                 match key.code {
@@ -603,9 +877,23 @@ impl<S: ByteSource> Ui<S> {
         if cancel {
             return;
         }
+        if picker.catalog
+            && matches!(
+                key.code,
+                KeyCode::Char(_) | KeyCode::Backspace | KeyCode::Delete
+            )
+            && (key.modifiers.is_empty()
+                || key.modifiers == KeyModifiers::SHIFT
+                || is_control_char(key, 'u'))
+        {
+            let _ = picker.filter.edit(key);
+            picker.refilter(&self.text.encoding);
+            self.dialog = Some(Dialog::TextEncoding(picker));
+            return;
+        }
         if key.modifiers.is_empty() {
             let row = picker.selected_row();
-            let last = picker.choices.len() - 1;
+            let last = picker.choices.len().saturating_sub(1);
             let mut highlighted = row;
             let functions = self.text_encoding_functions(&picker);
             match modal_keys::action(&functions, key) {
@@ -620,12 +908,45 @@ impl<S: ByteSource> Ui<S> {
                             .with_function_rows(functions.iter().filter_map(Binding::help)),
                     );
                 }
+                Some(Ok(PickerFunction::Native)) => {
+                    self.open_encoding_picker(true, true);
+                    return;
+                }
+                Some(Ok(PickerFunction::Favorite)) => {
+                    if let Some(id) = self.text.encoding.native_id(picker.selected.index) {
+                        let favorites = &mut self.text.encoding.favorites;
+                        if let Some(at) = favorites.iter().position(|entry| *entry == id) {
+                            favorites.remove(at);
+                        } else {
+                            favorites.push(id);
+                        }
+                        picker.refilter(&self.text.encoding);
+                    }
+                }
+                Some(Ok(PickerFunction::Favorites)) => {
+                    picker.filter_favorites = !picker.filter_favorites;
+                    picker.filter_recent = false;
+                    picker.refilter(&self.text.encoding);
+                }
+                Some(Ok(PickerFunction::Recent)) => {
+                    picker.filter_recent = !picker.filter_recent;
+                    picker.filter_favorites = false;
+                    picker.refilter(&self.text.encoding);
+                }
                 Some(Ok(PickerFunction::CodePage)) => {
-                    picker.code_page = Some(CodePageInput::new(picker.selected.page));
+                    let xlt = self.text.encoding.is_xlt(picker.selected.index);
+                    picker.code_page = Some(CodePageInput::new(
+                        if xlt { 437 } else { picker.selected.page },
+                        xlt,
+                    ));
                 }
                 Some(Ok(PickerFunction::Alignment)) => picker.selected.odd = !picker.selected.odd,
                 Some(Ok(PickerFunction::Next)) => {
-                    picker.selected.index = picker.choices[(picker.initial + 1) % (last + 1)];
+                    let Some(&next) = picker.choices.get((picker.initial + 1) % (last + 1)) else {
+                        self.dialog = Some(Dialog::TextEncoding(picker));
+                        return;
+                    };
+                    picker.selected.index = next;
                     self.apply_text_encoding(&picker);
                     return;
                 }
@@ -641,14 +962,16 @@ impl<S: ByteSource> Ui<S> {
                     KeyCode::Down => highlighted = (row + 1).min(last),
                     KeyCode::PageUp | KeyCode::Home => highlighted = 0,
                     KeyCode::PageDown | KeyCode::End => highlighted = last,
-                    KeyCode::Enter => {
+                    KeyCode::Enter if !picker.choices.is_empty() => {
                         self.apply_text_encoding(&picker);
                         return;
                     }
                     _ => {}
                 },
             }
-            picker.selected.index = picker.choices[highlighted];
+            if let Some(&index) = picker.choices.get(highlighted) {
+                picker.selected.index = index;
+            }
         }
         self.dialog = Some(Dialog::TextEncoding(picker));
     }
@@ -708,18 +1031,22 @@ impl<S: ByteSource> Ui<S> {
             .decoder_for(picker.selected, self.text.detected_encoding())
     }
 
-    fn text_encoding_functions(&self, picker: &EncodingPicker) -> [Binding<PickerFunction>; 5] {
+    fn text_encoding_functions(&self, picker: &EncodingPicker) -> Vec<Binding<PickerFunction>> {
         use PickerFunction::*;
 
         let decoder = self.picker_decoder(picker);
         let legacy = picker.selected.index == LEGACY_UNICODE;
+        let xlt = self.text.encoding.is_xlt(picker.selected.index);
         let utf16 = matches!(decoder, TextDecoder::Utf16(_));
         let alignment = if picker.selected.odd { "Even" } else { "Odd" };
-        [
+        let mut bindings = vec![
             Binding::new(1, "Help", Help),
             Binding::new(4, if picker.extended { "" } else { "CodePg" }, CodePage)
                 .documented("Edit the Unicode output code page")
-                .disabled_if(!legacy, "Code page is available for Unicode OEM"),
+                .disabled_if(
+                    !legacy && !xlt,
+                    "Code page is available for Unicode OEM and user XLT",
+                ),
             Binding::new(
                 6,
                 if picker.extended && !utf16 {
@@ -731,14 +1058,26 @@ impl<S: ByteSource> Ui<S> {
             )
             .documented("Set Unicode byte alignment")
             .disabled_if(!utf16, "Alignment is available for UTF-16"),
-            Binding::new(8, "Next", Next).documented(if picker.extended {
-                "Apply the encoding after the current one"
+            Binding::new(
+                2,
+                if picker.catalog { "Star" } else { "Native" },
+                if picker.catalog { Favorite } else { Native },
+            )
+            .documented(if picker.catalog {
+                "Toggle favorite for the selected native encoding"
             } else {
-                "Apply the table after the current one"
+                "Browse the native encoding catalog"
             }),
+            Binding::new(8, "Next", Next)
+                .disabled_if(picker.choices.is_empty(), "No matching encoding")
+                .documented(if picker.extended {
+                    "Apply the encoding after the current one"
+                } else {
+                    "Apply the table after the current one"
+                }),
             Binding::new(
                 9,
-                if picker.extended && decoder.is_unicode() {
+                if picker.extended && !decoder.is_byte_table() {
                     ""
                 } else {
                     "Table"
@@ -747,10 +1086,18 @@ impl<S: ByteSource> Ui<S> {
             )
             .documented("Inspect a single-byte table")
             .disabled_if(
-                decoder.is_unicode(),
+                !decoder.is_byte_table() || picker.choices.is_empty(),
                 "The byte chart requires a single-byte table",
             ),
-        ]
+        ];
+        if picker.catalog {
+            bindings.push(
+                Binding::new(3, "Stars", Favorites).documented("Show favorites from this session"),
+            );
+            bindings
+                .push(Binding::new(5, "Recent", Recent).documented("Show recent native encodings"));
+        }
+        bindings
     }
 
     pub(super) fn render_text_encoding_bar(
@@ -778,6 +1125,9 @@ impl<S: ByteSource> Ui<S> {
             return;
         };
         let encoding = &self.text.encoding;
+        if picker.refilter_pending {
+            picker.refilter(encoding);
+        }
         if let Some(chart) = &mut picker.chart {
             let selection = EncodingSelection {
                 index: picker.choices[chart.selected],
@@ -790,6 +1140,10 @@ impl<S: ByteSource> Ui<S> {
                 encoding.decoder_for(selection, self.text.detected_encoding()),
                 encoding.chart_color,
             );
+            return;
+        }
+        if picker.catalog {
+            render_native_picker(frame, area, picker, encoding, self.text.detected_encoding());
             return;
         }
         let title = if picker.extended {
@@ -839,6 +1193,10 @@ impl<S: ByteSource> Ui<S> {
                     picker.selected.page_label(),
                     picker.selected.alignment_label()
                 )
+            } else if encoding.is_xlt(index)
+                && let Some(target) = picker.selected.xlt_target
+            {
+                format!("{} / {}", encoding.name(index), target.as_str())
             } else {
                 encoding.name(index).to_owned()
             };
@@ -897,4 +1255,206 @@ fn adjust_chart_color(color: u8, key: KeyCode) -> u8 {
         KeyCode::Down => color.wrapping_add(0x10),
         _ => color,
     }
+}
+
+fn family_name(family: encoding::EncodingFamily) -> &'static str {
+    family.label()
+}
+
+fn family_order(family: encoding::EncodingFamily) -> encoding::EncodingFamily {
+    family
+}
+
+fn render_native_picker(
+    frame: &mut Frame<'_>,
+    area: Rect,
+    picker: &mut EncodingPicker,
+    encoding: &TextEncoding,
+    detected: DetectedEncoding,
+) {
+    let surface = dialog_surface_layout(frame, area, 76, 22, " Native encodings ", PANEL);
+    let content = surface.content;
+    if content.is_empty() {
+        return;
+    }
+    let filter = row(content, 0);
+    let label_width = 8.min(filter.width);
+    frame.render_widget(Paragraph::new("Search: ").style(PANEL), filter);
+    picker.filter.render(
+        frame,
+        Rect::new(
+            filter.x + label_width,
+            filter.y,
+            filter.width - label_width,
+            filter.height,
+        ),
+        picker.has_caret(),
+        false,
+    );
+    if content.height < 2 {
+        return;
+    }
+    let mode = if picker.filter_favorites {
+        "favorites"
+    } else if picker.filter_recent {
+        "recent"
+    } else {
+        "catalog"
+    };
+    frame.render_widget(
+        Paragraph::new(format!(
+            "{} matches · {mode} · aliases / numeric code pages",
+            picker.choices.len()
+        ))
+        .style(PANEL),
+        row(content, 1),
+    );
+    let height = content.height.saturating_sub(6);
+    let list = Rect::new(content.x, content.y + 2, content.width, height);
+    let visible = usize::from(height).max(1);
+    let selected = picker.selected_row();
+    picker.first = picker
+        .first
+        .clamp(selected.saturating_sub(visible - 1), selected)
+        .min(picker.choices.len().saturating_sub(visible));
+    picker
+        .pointer
+        .frame(list, picker.first, picker.choices.len(), surface.close);
+    if picker.choices.is_empty() {
+        frame.render_widget(
+            Paragraph::new("No matching encodings; Ctrl+U clears the filter").style(PANEL),
+            row(list, 0),
+        );
+        return;
+    }
+    for (row_index, &index) in picker
+        .choices
+        .iter()
+        .skip(picker.first)
+        .take(usize::from(height))
+        .enumerate()
+    {
+        let id = encoding.native_id(index);
+        let label = match id {
+            Some(id) => format!(
+                "{} {:<16} {}",
+                if encoding.favorites.contains(&id) {
+                    '*'
+                } else {
+                    ' '
+                },
+                family_name(id.profile().family),
+                id.profile().name
+            ),
+            None if encoding.is_xlt(index) => {
+                format!("  User XLT         {}", encoding.name(index))
+            }
+            None => format!("  Quick choice     {}", encoding.name(index)),
+        };
+        let style = if index == picker.selected.index {
+            FOCUSED_ROW
+        } else {
+            PANEL
+        };
+        frame.render_widget(
+            Paragraph::new(label).style(style),
+            row(list, row_index as u16),
+        );
+    }
+    let decoder = encoding.decoder_for(picker.selected, detected);
+    let id = if let TextDecoder::Native(id) = decoder {
+        Some(id)
+    } else {
+        None
+    };
+    let footer = row(content, content.height.saturating_sub(4));
+    let capabilities = id.map_or_else(
+        || "Legacy view profile · Enter applies · Esc cancels".to_owned(),
+        |id| {
+            let caps = id.profile().capabilities;
+            format!(
+                "{} · decode {} encode {} search {} edit {} export {}",
+                id.as_str(),
+                yes(caps.decode),
+                yes(caps.encode),
+                yes(caps.search),
+                yes(caps.edit),
+                yes(caps.export)
+            )
+        },
+    );
+    frame.render_widget(Paragraph::new(capabilities).style(PANEL), footer);
+    let hex = picker
+        .preview
+        .iter()
+        .take(16)
+        .map(|byte| format!("{byte:02X}"))
+        .collect::<Vec<_>>()
+        .join(" ");
+    frame.render_widget(
+        Paragraph::new(format!("@{:X}: {hex}", picker.preview_offset)).style(PANEL),
+        row(content, content.height.saturating_sub(3)),
+    );
+    let (preview, warning) = if let Some(id) = id {
+        match encoding::decode(id, &picker.preview, picker.preview_offset) {
+            Ok(units) => {
+                let warning = units.iter().any(|unit| {
+                    !matches!(
+                        unit.status,
+                        DecodeStatus::Valid | DecodeStatus::Bom | DecodeStatus::Control
+                    )
+                });
+                let text = units.into_iter().fold(String::new(), |mut text, unit| {
+                    text.push_str(&unit.text);
+                    text
+                });
+                (super::escaped_text(&text), warning)
+            }
+            Err(error) => (super::escaped_text(&error.to_string()), true),
+        }
+    } else {
+        (
+            super::escaped_text(
+                &picker
+                    .preview
+                    .iter()
+                    .copied()
+                    .map(|byte| decoder.glyph(byte))
+                    .collect::<String>(),
+            ),
+            false,
+        )
+    };
+    frame.render_widget(
+        Paragraph::new(format!("Preview: {preview}")).style(PANEL),
+        row(content, content.height.saturating_sub(2)),
+    );
+    let rationale = if warning {
+        "Malformed, conflicting BOM, or truncated preview; source bytes are unchanged"
+    } else if picker.selected.index == 0 {
+        match detected {
+            DetectedEncoding::Utf32(_) => "Auto: UTF-32 BOM at file start",
+            DetectedEncoding::Utf16(_) => "Auto: UTF-16 BOM at file start",
+            DetectedEncoding::Utf8 => "Auto: valid UTF-8 sample; ASCII-only text is ambiguous",
+            DetectedEncoding::Utf16Heuristic(_) => {
+                "Auto: likely UTF-16 from byte-position structure; heuristic, no BOM"
+            }
+            DetectedEncoding::Utf32Heuristic(_) => {
+                "Auto: likely UTF-32 from byte-position structure; heuristic, no BOM"
+            }
+            DetectedEncoding::Cp437 => {
+                "Auto: unknown legacy encoding; CP437 fallback, manual override available"
+            }
+        }
+    } else {
+        "Manual view selection · source bytes and undo history stay unchanged"
+    };
+    frame.render_widget(
+        Paragraph::new(rationale).style(PANEL),
+        row(content, content.height.saturating_sub(1)),
+    );
+}
+
+fn yes(enabled: bool) -> &'static str {
+    if enabled { "+" } else { "-" }
 }

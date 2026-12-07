@@ -1,0 +1,380 @@
+//! Generated fixtures; no HIEW table data is used.
+use super::*;
+use hiewbie_core::encoding::{self, EncodingId};
+
+fn choose_native(ui: &mut Ui<MemorySource>, name: &str) {
+    key(ui, KeyCode::F(8));
+    // Reopening an existing native selection already opens the catalog.
+    if !screen(ui, 80, 25).contains("Native encodings") {
+        key(ui, KeyCode::F(2));
+    }
+    type_text(ui, name);
+    key(ui, KeyCode::Enter);
+    assert!(ui.dialog.is_none());
+}
+
+fn utf32_le(text: &str) -> Vec<u8> {
+    text.chars()
+        .flat_map(|ch| u32::from(ch).to_le_bytes())
+        .collect()
+}
+
+#[test]
+fn native_picker_filters_aliases_previews_and_cancels_without_mutation() {
+    let source = b"\xcf\xf0\xe8\xe2\xe5\xf2\r\n";
+    let mut ui = ui(source);
+    ui.dispatch(Command::SetMode(ViewMode::Text));
+    let original = screen(&mut ui, 80, 25);
+    let cursor = ui.editor.cursor();
+    key(&mut ui, KeyCode::F(8));
+    key(&mut ui, KeyCode::F(2));
+    type_text(&mut ui, "1251");
+    let preview = screen(&mut ui, 80, 25);
+    assert!(preview.contains("windows-1251"), "{preview}");
+    assert!(preview.contains("Привет"), "{preview}");
+    key(&mut ui, KeyCode::Esc);
+    assert_eq!(screen(&mut ui, 80, 25), original);
+    assert_eq!(ui.editor.cursor(), cursor);
+    assert_eq!(ui.editor.document().generation(), 0);
+    assert_eq!(bytes(&mut ui), source);
+    assert!(!ui.editor.document().is_dirty());
+    choose_native(&mut ui, "1251");
+    assert!(screen(&mut ui, 80, 25).contains("Привет"));
+    assert_eq!(
+        ui.current_text_profile(),
+        hiewbie_core::strings::StringEncoding::Native(encoding::resolve("1251").unwrap())
+    );
+    assert_eq!(ui.editor.document().generation(), 0);
+}
+
+#[test]
+fn native_picker_empty_filter_and_resize_never_apply_a_stale_row() {
+    let source = b"abc";
+    let mut ui = ui(source);
+    ui.dispatch(Command::SetMode(ViewMode::Text));
+    key(&mut ui, KeyCode::F(8));
+    key(&mut ui, KeyCode::F(2));
+    type_text(&mut ui, "does-not-exist");
+    assert!(screen(&mut ui, 80, 25).contains("No matching encodings"));
+    for (width, height) in [(12, 4), (30, 8), (120, 45)] {
+        screen(&mut ui, width, height);
+    }
+    key(&mut ui, KeyCode::Enter);
+    assert!(matches!(ui.dialog, Some(Dialog::TextEncoding(_))));
+    control(&mut ui, KeyCode::Char('u'));
+    type_text(&mut ui, "utf-32le");
+    key(&mut ui, KeyCode::Enter);
+    assert_eq!(
+        ui.current_text_profile(),
+        hiewbie_core::strings::StringEncoding::Native(EncodingId::UTF32LE)
+    );
+    assert_eq!(bytes(&mut ui), source);
+    assert!(!ui.editor.document().is_dirty());
+}
+
+#[test]
+fn utf32_auto_recognizes_longest_bom_and_keeps_source_offsets_in_edit_and_search() {
+    let source = utf32_le("\u{feff}A😀B\r\nC");
+    let mut ui = ui(&source);
+    ui.dispatch(Command::SetMode(ViewMode::Text));
+    let view = screen(&mut ui, 80, 25);
+    assert!(view.contains("A😀 B"), "{view}");
+    assert_eq!(
+        ui.current_text_profile(),
+        hiewbie_core::strings::StringEncoding::Native(EncodingId::UTF32LE)
+    );
+    ui.dispatch(Command::Goto(FileOffset::new(8)));
+    ui.dispatch(Command::BeginEdit);
+    ui.enter_text_character('Ж');
+    let mut expected = source.clone();
+    expected[8..12].copy_from_slice(&u32::from('Ж').to_le_bytes());
+    assert_eq!(bytes(&mut ui), expected);
+    ui.dispatch(Command::Undo);
+    assert_eq!(bytes(&mut ui), source);
+    ui.dispatch(Command::DiscardEdit);
+    ui.dispatch(Command::Goto(FileOffset::new(0)));
+    key(&mut ui, KeyCode::F(7));
+    type_text(&mut ui, "😀");
+    key(&mut ui, KeyCode::Enter);
+    ui.advance_search();
+    assert_eq!(ui.editor.cursor(), FileOffset::new(8));
+    assert_eq!(bytes(&mut ui), source);
+}
+
+#[test]
+fn native_legacy_strict_edit_rejects_unrepresentable_text_and_undo_keeps_bytes() {
+    let source = b"A\xe9B";
+    let mut ui = ui(source);
+    ui.dispatch(Command::SetMode(ViewMode::Text));
+    choose_native(&mut ui, "iso-8859-1");
+    ui.dispatch(Command::Goto(FileOffset::new(1)));
+    ui.dispatch(Command::BeginEdit);
+    ui.enter_text_character('€');
+    assert_eq!(bytes(&mut ui), source);
+    assert!(!ui.editor.document().is_dirty());
+    ui.enter_text_character('ñ');
+    assert_eq!(bytes(&mut ui), b"A\xf1B");
+    ui.dispatch(Command::Undo);
+    assert_eq!(bytes(&mut ui), source);
+}
+
+#[test]
+fn native_utf32_refuses_unaligned_edit_without_changing_transaction() {
+    let source = utf32_le("AB");
+    let mut ui = ui(&source);
+    ui.dispatch(Command::SetMode(ViewMode::Text));
+    choose_native(&mut ui, "utf-32le");
+    ui.dispatch(Command::Goto(FileOffset::new(1)));
+    ui.dispatch(Command::BeginEdit);
+    ui.enter_text_character('C');
+    assert_eq!(bytes(&mut ui), source);
+    assert!(!ui.editor.document().is_dirty());
+    assert_eq!(ui.editor.cursor(), FileOffset::new(1));
+}
+
+#[test]
+fn native_multibyte_edit_rejects_trail_byte_cursor_and_keeps_adjacent_sequences() {
+    // CP932: Japanese HIRAGANA LETTER A = 82 A0, I = 82 A2.
+    let source = b"!\x82\xa0\x82\xa2!";
+    let mut ui = ui(source);
+    ui.dispatch(Command::SetMode(ViewMode::Text));
+    choose_native(&mut ui, "932");
+    assert!(screen(&mut ui, 80, 25).contains("あ い"));
+    ui.dispatch(Command::Goto(FileOffset::new(2)));
+    ui.dispatch(Command::BeginEdit);
+    ui.enter_text_character('う');
+    assert_eq!(bytes(&mut ui), source);
+    assert!(!ui.editor.document().is_dirty());
+    ui.dispatch(Command::Goto(FileOffset::new(1)));
+    ui.enter_text_character('う');
+    assert_eq!(bytes(&mut ui), b"!\x82\xa4\x82\xa2!");
+    ui.dispatch(Command::Undo);
+    assert_eq!(bytes(&mut ui), source);
+}
+
+#[test]
+fn native_iso2022_view_recovers_state_at_goto_and_over_line_boundaries() {
+    // Generated JIS X 0208 designations and scalar pairs for あ / い.
+    let source = b"\x1b$B$\x22$\x24\x1b(B\r\n\x1b$B$\x22\x1b(B\r\n";
+    let mut ui = ui(source);
+    ui.dispatch(Command::SetMode(ViewMode::Text));
+    choose_native(&mut ui, "iso-2022-jp");
+    let shown = screen(&mut ui, 80, 25);
+    assert!(shown.contains("あ い"), "{shown}");
+    assert!(
+        shown.lines().filter(|line| line.contains('あ')).count() >= 2,
+        "{shown}"
+    );
+    ui.dispatch(Command::Goto(FileOffset::new(5)));
+    assert!(screen(&mut ui, 80, 25).contains('い'));
+    key(&mut ui, KeyCode::Down);
+    assert!(screen(&mut ui, 80, 25).contains('あ'));
+    assert_eq!(bytes(&mut ui), source);
+    assert!(!ui.editor.document().is_dirty());
+}
+
+#[test]
+fn native_stateful_goto_is_bounded_and_reports_missing_checkpoint() {
+    let largest = Rc::new(Cell::new(0));
+    let source = LargeSource {
+        len: 1 << 40,
+        largest_read: Rc::clone(&largest),
+    };
+    let mut ui = Ui::new(
+        Editor::new(Document::new(source), false),
+        "synthetic.iso2022".into(),
+    );
+    ui.dispatch(Command::SetMode(ViewMode::Text));
+    key(&mut ui, KeyCode::F(8));
+    key(&mut ui, KeyCode::F(2));
+    type_text(&mut ui, "iso-2022-jp");
+    key(&mut ui, KeyCode::Enter);
+    ui.dispatch(Command::Goto(FileOffset::new((1 << 40) - 1024)));
+    let shown = screen(&mut ui, 80, 25);
+    assert!(shown.contains("checkpoint"), "{shown}");
+    assert!(largest.get() <= 65536, "read {}", largest.get());
+    assert!(!ui.editor.document().is_dirty());
+}
+
+#[test]
+fn native_view_only_profile_reports_unsupported_operations_and_keeps_raw_search() {
+    let source = b"\x1b$B$\x22\x1b(B";
+    let mut ui = ui(source);
+    ui.dispatch(Command::SetMode(ViewMode::Text));
+    choose_native(&mut ui, "iso-2022-jp");
+    ui.dispatch(Command::BeginEdit);
+    ui.enter_text_character('あ');
+    assert!(ui.message.contains("Text editing is unavailable"));
+    assert_eq!(bytes(&mut ui), source);
+    ui.dispatch(Command::DiscardEdit);
+    key(&mut ui, KeyCode::F(7));
+    type_text(&mut ui, "あ");
+    assert!(screen(&mut ui, 100, 25).contains("Text search is unavailable"));
+    key(&mut ui, KeyCode::Tab);
+    type_text(&mut ui, "1B");
+    key(&mut ui, KeyCode::Enter);
+    assert!(ui.dialog.is_none());
+    ui.advance_search();
+    assert_eq!(ui.editor.cursor(), FileOffset::new(0));
+    assert_eq!(bytes(&mut ui), source);
+    assert_eq!(ui.editor.document().generation(), 0);
+    assert!(!ui.editor.document().is_dirty());
+}
+
+#[test]
+fn native_picker_favorites_recent_and_paste_are_bounded_session_preferences() {
+    let mut ui = ui(b"Hello");
+    ui.dispatch(Command::SetMode(ViewMode::Text));
+    key(&mut ui, KeyCode::F(8));
+    key(&mut ui, KeyCode::F(2));
+    ui.paste("windows-1252");
+    assert!(screen(&mut ui, 80, 25).contains("windows-1252"));
+    key(&mut ui, KeyCode::F(2));
+    key(&mut ui, KeyCode::F(3));
+    let favorites = screen(&mut ui, 80, 25);
+    assert!(
+        favorites.contains("1 matches") && favorites.contains("favorites"),
+        "{favorites}"
+    );
+    key(&mut ui, KeyCode::Enter);
+    key(&mut ui, KeyCode::F(8));
+    key(&mut ui, KeyCode::F(5));
+    let recent = screen(&mut ui, 80, 25);
+    assert!(
+        recent.contains("1 matches") && recent.contains("recent"),
+        "{recent}"
+    );
+    key(&mut ui, KeyCode::Esc);
+    assert_eq!(ui.editor.document().generation(), 0);
+}
+
+#[test]
+fn native_encoding_settings_accept_registry_aliases_and_configure_xlt_console() {
+    let profile: crate::settings::Text =
+        serde_json::from_str(r#"{"encoding":"CP-1251","xlt_code_page":866}"#).unwrap();
+    let mut ui = ui(b"\xcf\xf0\xe8\xe2\xe5\xf2");
+    ui.text.set_profile(profile);
+    ui.dispatch(Command::SetMode(ViewMode::Text));
+    assert!(screen(&mut ui, 80, 25).contains("Привет"));
+    let encoded = serde_json::to_string(&profile).unwrap();
+    assert!(encoded.contains("windows-1251"), "{encoded}");
+    assert!(
+        serde_json::from_str::<crate::settings::Text>(r#"{"encoding":"host-default"}"#).is_err()
+    );
+}
+
+#[test]
+fn annotation_native_encoding_restores_by_identity_after_xlt_table_count_changes() {
+    let source = b"\xcf\xf0\xe8\xe2\xe5\xf2";
+    let mut original = ui(source);
+    original.dispatch(Command::SetMode(ViewMode::Text));
+    choose_native(&mut original, "1251");
+    let profile = original.text.encoding.annotation_profile();
+    assert_eq!(profile.mode, 0);
+    assert_eq!(profile.native_encoding, encoding::resolve("1251"));
+    let stored = serde_json::to_string(&profile).unwrap();
+    assert!(stored.contains(r#""native_encoding":"windows-1251""#));
+
+    let mut xlt = vec![0; 16 + 2 * 784];
+    xlt[..9].copy_from_slice(b"HiewXlat\0");
+    xlt[14..16].copy_from_slice(&[5, 0x40]);
+    for record in xlt[16..].as_chunks_mut::<784>().0 {
+        for map in record[16..].as_chunks_mut::<256>().0 {
+            for (byte, value) in map.iter_mut().enumerate() {
+                *value = byte as u8;
+            }
+        }
+    }
+    let mut restored = ui(source);
+    restored
+        .text
+        .encoding
+        .set_tables(Ok(hiewbie_core::translation::parse_xlt(&xlt)
+            .unwrap()
+            .into()));
+    restored.text.encoding.set_xlt_code_page(Some(866));
+    restored
+        .text
+        .encoding
+        .restore_annotation_profile(serde_json::from_str(&stored).unwrap());
+    restored.dispatch(Command::SetMode(ViewMode::Text));
+    assert_eq!(
+        restored.current_text_profile(),
+        hiewbie_core::strings::StringEncoding::Native(encoding::resolve("1251").unwrap())
+    );
+    assert!(screen(&mut restored, 80, 25).contains("Привет"));
+    assert_eq!(
+        restored.text.encoding.loaded_tables().unwrap()[0].glyph(0x86),
+        'Ж'
+    );
+    assert_eq!(restored.text.encoding.annotation_profile(), profile);
+    assert_eq!(bytes(&mut restored), source);
+    assert_eq!(restored.editor.document().generation(), 0);
+
+    let legacy = serde_json::from_str(r#"{"mode":4,"odd":true,"code_page":866}"#).unwrap();
+    restored.text.encoding.restore_annotation_profile(legacy);
+    assert_eq!(restored.text.encoding.annotation_profile(), legacy);
+    assert!(!restored.editor.document().is_dirty());
+}
+
+#[test]
+fn native_generic_unicode_modes_use_bom_only_and_ignore_auto_heuristics() {
+    let text = "ABCDEFGHabcdefgh\r\n";
+    for (name, no_bom, bom, little, big) in [
+        (
+            "utf-16",
+            utf16_fixture(text, Endian::Little),
+            vec![0xff, 0xfe],
+            EncodingId::UTF16LE,
+            EncodingId::UTF16BE,
+        ),
+        (
+            "utf-32",
+            utf32_le(text),
+            vec![0xff, 0xfe, 0, 0],
+            EncodingId::UTF32LE,
+            EncodingId::UTF32BE,
+        ),
+    ] {
+        let mut automatic = ui(&no_bom);
+        automatic.dispatch(Command::SetMode(ViewMode::Text));
+        assert!(screen(&mut automatic, 80, 25).contains("ABCDEFGHabcdefgh"));
+        choose_native(&mut automatic, name);
+        assert_eq!(
+            automatic.current_text_profile(),
+            hiewbie_core::strings::StringEncoding::Native(big)
+        );
+        let mut source = bom;
+        source.extend_from_slice(&no_bom);
+        let mut marked = ui(&source);
+        marked.dispatch(Command::SetMode(ViewMode::Text));
+        choose_native(&mut marked, name);
+        assert_eq!(
+            marked.current_text_profile(),
+            hiewbie_core::strings::StringEncoding::Native(little)
+        );
+        assert_eq!(bytes(&mut marked), source);
+        assert!(!marked.editor.document().is_dirty());
+    }
+}
+
+#[test]
+fn quick_cp866_edit_and_search_never_best_fit_an_em_dash() {
+    let source = b"A\x86B";
+    let mut ui = ui(source);
+    ui.dispatch(Command::SetMode(ViewMode::Text));
+    control(&mut ui, KeyCode::F(8));
+    key(&mut ui, KeyCode::Down);
+    key(&mut ui, KeyCode::Enter);
+    ui.dispatch(Command::Goto(FileOffset::new(1)));
+    ui.dispatch(Command::BeginEdit);
+    ui.enter_text_character('—');
+    assert_eq!(bytes(&mut ui), source);
+    assert!(!ui.editor.document().is_dirty());
+    ui.dispatch(Command::DiscardEdit);
+    key(&mut ui, KeyCode::F(7));
+    type_text(&mut ui, "—");
+    assert!(screen(&mut ui, 100, 25).contains("Character is unavailable"));
+    assert_eq!(bytes(&mut ui), source);
+    assert_eq!(ui.editor.document().generation(), 0);
+}

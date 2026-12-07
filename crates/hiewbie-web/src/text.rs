@@ -1,4 +1,5 @@
 use hiewbie_core::codepage::{cp437, cp866, pc_glyph};
+use hiewbie_core::encoding::{self, CodecBackend, DecodeStatus, DecodedUnit, EncodingId};
 use hiewbie_core::{ByteSource, Document, Error, FileOffset, MAX_READ_BYTES};
 use serde::{Deserialize, Serialize};
 
@@ -7,8 +8,7 @@ const UNWRAPPED_COLUMNS: usize = 512;
 const SAMPLE_BYTES: usize = 4096;
 const ROW_LOOKAHEAD: usize = 4;
 
-#[derive(Clone, Copy, Debug, Default, Deserialize, Eq, PartialEq, Serialize)]
-#[serde(rename_all = "kebab-case")]
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub(crate) enum TextEncoding {
     #[default]
     Auto,
@@ -17,10 +17,11 @@ pub(crate) enum TextEncoding {
     Utf8,
     Utf16Le,
     Utf16Be,
+    Native(EncodingId),
 }
 
 impl TextEncoding {
-    pub(crate) const fn label(self) -> &'static str {
+    pub(crate) fn label(self) -> &'static str {
         match self {
             Self::Auto => "Auto",
             Self::Cp437 => "CP437",
@@ -28,7 +29,40 @@ impl TextEncoding {
             Self::Utf8 => "UTF-8",
             Self::Utf16Le => "UTF-16LE",
             Self::Utf16Be => "UTF-16BE",
+            Self::Native(id) => id.profile().name,
         }
+    }
+}
+
+impl Serialize for TextEncoding {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        serializer.serialize_str(match self {
+            Self::Auto => "auto",
+            Self::Cp437 => "cp437",
+            Self::Cp866 => "cp866",
+            Self::Utf8 => "utf8",
+            Self::Utf16Le => "utf16-le",
+            Self::Utf16Be => "utf16-be",
+            Self::Native(id) => id.as_str(),
+        })
+    }
+}
+
+impl<'de> Deserialize<'de> for TextEncoding {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        let name = String::deserialize(deserializer)?;
+        Ok(match name.as_str() {
+            "auto" => Self::Auto,
+            "cp437" => Self::Cp437,
+            "cp866" => Self::Cp866,
+            "utf8" => Self::Utf8,
+            "utf16-le" => Self::Utf16Le,
+            "utf16-be" => Self::Utf16Be,
+            _ => Self::Native(
+                encoding::resolve(&name)
+                    .ok_or_else(|| serde::de::Error::custom("unknown native encoding"))?,
+            ),
+        })
     }
 }
 
@@ -101,21 +135,20 @@ pub(crate) fn detected_encoding<S: ByteSource>(
     let mut sample = vec![0; usize::try_from(document.len().min(SAMPLE_BYTES as u64)).unwrap_or(0)];
     let count = document.read_at(FileOffset::new(0), &mut sample)?;
     sample.truncate(count);
-    if sample.starts_with(&[0xff, 0xfe]) {
-        return Ok(TextEncoding::Utf16Le);
+    if document.is_empty() {
+        // Empty input has no detection evidence; retain the existing UTF-8
+        // presentation default for a newly created document.
+        return Ok(TextEncoding::Utf8);
     }
-    if sample.starts_with(&[0xfe, 0xff]) {
-        return Ok(TextEncoding::Utf16Be);
-    }
-    let valid_utf8 = std::str::from_utf8(&sample).is_ok_and(|text| {
-        text.chars()
-            .all(|character| matches!(character, '\t' | '\r' | '\n') || !character.is_control())
-    });
-    Ok(if valid_utf8 {
-        TextEncoding::Utf8
-    } else {
-        TextEncoding::Cp437
-    })
+    Ok(
+        match encoding::detect(&sample, count as u64 == document.len()).encoding {
+            Some(EncodingId::UTF8) => TextEncoding::Utf8,
+            Some(EncodingId::UTF16LE) => TextEncoding::Utf16Le,
+            Some(EncodingId::UTF16BE) => TextEncoding::Utf16Be,
+            Some(id) => TextEncoding::Native(id),
+            None => TextEncoding::Cp437,
+        },
+    )
 }
 
 pub(crate) fn resolved_encoding<S: ByteSource>(
@@ -124,6 +157,16 @@ pub(crate) fn resolved_encoding<S: ByteSource>(
 ) -> Result<TextEncoding, Error> {
     match options.encoding {
         TextEncoding::Auto => detected_encoding(document),
+        TextEncoding::Native(id)
+            if matches!(
+                id.profile().backend,
+                CodecBackend::Utf16Bom | CodecBackend::Utf32Bom
+            ) =>
+        {
+            Ok(TextEncoding::Native(
+                encoding::decoder_at(document, id, 0)?.resolved_encoding(),
+            ))
+        }
         encoding => Ok(encoding),
     }
 }
@@ -142,6 +185,19 @@ pub(crate) fn render<S: ByteSource>(
     let mut bytes = vec![0; capacity];
     let count = document.read_at(FileOffset::new(top), &mut bytes)?;
     bytes.truncate(count);
+    let native_units = if let TextEncoding::Native(id) = encoding {
+        let mut decoder = encoding::decoder_at(document, id, top)?;
+        decoder
+            .feed(
+                &bytes,
+                count as u64 == available,
+                encoding::MAX_DECODE_UNITS,
+            )
+            .map_err(|error| Error::Analysis(error.to_string()))?
+            .units
+    } else {
+        Vec::new()
+    };
 
     let mut rows = Vec::with_capacity(row_count);
     let mut starts = Vec::with_capacity(row_count);
@@ -158,6 +214,7 @@ pub(crate) fn render<S: ByteSource>(
             horizontal,
             options,
             encoding,
+            &native_units,
         );
         if consumed == 0 {
             break;
@@ -243,6 +300,7 @@ fn consume_row(
     horizontal: usize,
     options: TextOptions,
     encoding: TextEncoding,
+    native_units: &[DecodedUnit],
 ) -> (Vec<TextCell>, usize) {
     let mut cells = Vec::new();
     let mut index = 0;
@@ -253,19 +311,34 @@ fn consume_row(
         UNWRAPPED_COLUMNS
     };
     while index < bytes.len() && logical_column < limit {
-        let unit = decode_unit(&bytes[index..], absolute + index as u64, encoding);
+        let unit = decode_unit_from(
+            &bytes[index..],
+            absolute + index as u64,
+            encoding,
+            native_units,
+        );
         let delimiter = delimiter_len(
             unit.character,
             &bytes[index + unit.len..],
             absolute + index as u64 + unit.len as u64,
             options.line_feed,
             encoding,
+            native_units,
         );
         if let Some(following) = delimiter {
             index += unit.len + following;
             break;
         }
-        if unit.character == '\u{feff}' && !unit.malformed {
+        let invisible = if matches!(encoding, TextEncoding::Native(_)) {
+            native_unit_at(native_units, absolute + index as u64).is_some_and(|decoded| {
+                decoded.source.start == absolute + index as u64
+                    && (decoded.status == DecodeStatus::Bom
+                        || (decoded.status == DecodeStatus::Control && decoded.text.is_empty()))
+            })
+        } else {
+            unit.character == '\u{feff}' && !unit.malformed
+        };
+        if invisible {
             index += unit.len;
             continue;
         }
@@ -287,7 +360,25 @@ fn consume_row(
                     text: if unit.character == '\t' && options.tabs {
                         " ".into()
                     } else {
-                        display_character(unit, &bytes[index..])
+                        if let Some(decoded) = native_unit_at(native_units, absolute + index as u64)
+                            .filter(|decoded| decoded.source.start == absolute + index as u64)
+                            && decoded.is_valid()
+                            && !unit.character.is_control()
+                        {
+                            decoded
+                                .text
+                                .chars()
+                                .map(|character| {
+                                    if encoding::is_display_control(character) {
+                                        '·'
+                                    } else {
+                                        character
+                                    }
+                                })
+                                .collect()
+                        } else {
+                            display_character(unit, &bytes[index..])
+                        }
                     },
                     offset: absolute + index as u64,
                     len: unit.len as u64,
@@ -309,9 +400,10 @@ fn delimiter_len(
     following_offset: u64,
     line_feed: LineFeed,
     encoding: TextEncoding,
+    native_units: &[DecodedUnit],
 ) -> Option<usize> {
-    let following =
-        (!following.is_empty()).then(|| decode_unit(following, following_offset, encoding));
+    let following = (!following.is_empty())
+        .then(|| decode_unit_from(following, following_offset, encoding, native_units));
     match line_feed {
         LineFeed::Auto if character == '\r' => Some(
             following
@@ -329,10 +421,44 @@ fn delimiter_len(
     }
 }
 
+fn decode_unit_from(
+    bytes: &[u8],
+    offset: u64,
+    encoding: TextEncoding,
+    native_units: &[DecodedUnit],
+) -> Unit {
+    if let Some(unit) =
+        native_unit_at(native_units, offset).filter(|unit| unit.source.start <= offset)
+    {
+        return Unit {
+            character: unit.text.chars().next().unwrap_or('\u{feff}'),
+            len: (unit.source.end - offset) as usize,
+            malformed: !unit.is_valid() || unit.source.start != offset,
+        };
+    }
+    decode_unit(bytes, offset, encoding)
+}
+
+fn native_unit_at(units: &[DecodedUnit], offset: u64) -> Option<&DecodedUnit> {
+    units.get(units.partition_point(|unit| unit.source.end <= offset))
+}
+
 fn decode_unit(bytes: &[u8], offset: u64, encoding: TextEncoding) -> Unit {
     let raw = *bytes.first().unwrap_or(&0);
     match encoding {
         TextEncoding::Auto => unreachable!("auto encoding must be resolved"),
+        TextEncoding::Native(id) => encoding::decode_first(id, bytes, offset).map_or(
+            Unit {
+                character: pc_glyph(raw),
+                len: 1,
+                malformed: true,
+            },
+            |unit| Unit {
+                character: unit.text.chars().next().unwrap_or('\u{feff}'),
+                len: (unit.source.end - unit.source.start) as usize,
+                malformed: !unit.is_valid(),
+            },
+        ),
         TextEncoding::Cp437 => Unit {
             character: cp437(raw),
             len: 1,
@@ -429,6 +555,7 @@ fn display_character(unit: Unit, raw: &[u8]) -> String {
     }
     match unit.character {
         character if character.is_control() => pc_glyph(raw[0]).to_string(),
+        character if encoding::is_display_control(character) => "·".into(),
         character => character.to_string(),
     }
 }
@@ -437,6 +564,145 @@ fn display_character(unit: Unit, raw: &[u8]) -> String {
 mod tests {
     use super::*;
     use hiewbie_core::MemorySource;
+
+    #[test]
+    fn native_registry_renders_exact_utf32_and_cyrillic_source_ranges() {
+        for (name, bytes, expected, length) in [
+            ("utf-32le", vec![0x42, 0xf6, 1, 0, 0x41, 0, 0, 0], "🙂", 4),
+            (
+                "windows-1251",
+                vec![0xcf, 0xf0, 0xe8, 0xe2, 0xe5, 0xf2],
+                "П",
+                1,
+            ),
+        ] {
+            let mut document = Document::new(MemorySource::new(bytes));
+            let options = TextOptions {
+                encoding: TextEncoding::Native(encoding::resolve(name).unwrap()),
+                ..TextOptions::default()
+            };
+            let rows = render(&mut document, 0, 20, 2, 0, options).unwrap();
+            assert_eq!(rows.rows[0][0].text, expected);
+            assert_eq!((rows.rows[0][0].offset, rows.rows[0][0].len), (0, length));
+            assert!(!document.is_dirty());
+            assert_eq!(document.generation(), 0);
+        }
+    }
+
+    #[test]
+    fn native_stateful_view_restores_designation_before_a_midfile_row() {
+        let mut document = Document::new(MemorySource::new(
+            b"prefix\0\x1b$B$\x22$\x24$\x26$\x28\x1b(B\0".to_vec(),
+        ));
+        let options = TextOptions {
+            encoding: TextEncoding::Native(encoding::resolve("iso-2022-jp").unwrap()),
+            ..TextOptions::default()
+        };
+        let rows = render(&mut document, 12, 20, 2, 0, options).unwrap();
+        assert_eq!(rows.rows[0][0].text, "い");
+        assert_eq!((rows.rows[0][0].offset, rows.rows[0][0].len), (12, 2));
+    }
+
+    #[test]
+    fn auto_checks_utf32_bom_before_utf16_and_never_mutates_source() {
+        let mut document = Document::new(MemorySource::new(vec![0xff, 0xfe, 0, 0, 0x41, 0, 0, 0]));
+        assert_eq!(
+            detected_encoding(&mut document).unwrap(),
+            TextEncoding::Native(EncodingId::UTF32LE)
+        );
+        let rows = render(&mut document, 0, 20, 2, 0, TextOptions::default()).unwrap();
+        assert_eq!(rows.rows[0][0].text, "A");
+        assert_eq!((rows.rows[0][0].offset, rows.rows[0][0].len), (4, 4));
+        assert!(!document.is_dirty());
+    }
+
+    #[test]
+    fn generic_native_unicode_reports_bom_endian_and_defaults_to_big_endian() {
+        for (id, little, big, marker, scalar) in [
+            (
+                EncodingId::UTF16,
+                EncodingId::UTF16LE,
+                EncodingId::UTF16BE,
+                vec![0xff, 0xfe],
+                vec![0x41, 0],
+            ),
+            (
+                EncodingId::UTF32,
+                EncodingId::UTF32LE,
+                EncodingId::UTF32BE,
+                vec![0xff, 0xfe, 0, 0],
+                vec![0x41, 0, 0, 0],
+            ),
+        ] {
+            let options = TextOptions {
+                encoding: TextEncoding::Native(id),
+                ..TextOptions::default()
+            };
+            let mut plain = Document::new(MemorySource::new(scalar.clone()));
+            assert_eq!(
+                resolved_encoding(options, &mut plain).unwrap(),
+                TextEncoding::Native(big)
+            );
+            let mut source = marker.clone();
+            source.extend_from_slice(&scalar);
+            let mut marked = Document::new(MemorySource::new(source));
+            assert_eq!(
+                resolved_encoding(options, &mut marked).unwrap(),
+                TextEncoding::Native(little)
+            );
+            let rows = render(&mut marked, 0, 20, 2, 0, options).unwrap();
+            assert_eq!(rows.rows[0][0].text, "A");
+            assert_eq!(rows.rows[0][0].offset, marker.len() as u64);
+            assert_eq!(marked.generation(), 0);
+        }
+    }
+
+    #[test]
+    fn native_text_hides_only_a_leading_bom_and_preserves_midfile_feff_source_span() {
+        for (id, bytes, scalar_bytes) in [
+            (
+                EncodingId::UTF8,
+                vec![0xef, 0xbb, 0xbf, b'A', 0xef, 0xbb, 0xbf, b'B'],
+                1,
+            ),
+            (
+                EncodingId::UTF16LE,
+                vec![0xff, 0xfe, b'A', 0, 0xff, 0xfe, b'B', 0],
+                2,
+            ),
+            (
+                EncodingId::UTF32LE,
+                vec![
+                    0xff, 0xfe, 0, 0, b'A', 0, 0, 0, 0xff, 0xfe, 0, 0, b'B', 0, 0, 0,
+                ],
+                4,
+            ),
+        ] {
+            let options = TextOptions {
+                encoding: TextEncoding::Native(id),
+                ..TextOptions::default()
+            };
+            let marker_bytes = if id == EncodingId::UTF8 {
+                3
+            } else {
+                scalar_bytes
+            };
+            let mut document = Document::new(MemorySource::new(bytes));
+            let rows = render(&mut document, 0, 20, 2, 0, options).unwrap();
+            let cells = &rows.rows[0];
+            assert_eq!(
+                cells
+                    .iter()
+                    .map(|cell| cell.text.as_str())
+                    .collect::<String>(),
+                "A·B"
+            );
+            assert_eq!(cells[1].offset, marker_bytes + scalar_bytes);
+            assert_eq!(cells[1].len, marker_bytes);
+            assert_eq!(document.generation(), 0);
+            assert!(!document.is_dirty());
+        }
+    }
 
     #[test]
     fn renders_selected_encodings_and_preserves_malformed_source_spans() {

@@ -1,0 +1,3490 @@
+{
+  "oracle": "CPython standard-library codecs; strict errors; generated differences against pinned source variants",
+  "policy": "Differences are explicit source-variant facts, not permission to change source mappings silently.",
+  "comparison": "Every mapped byte sequence, every standalone byte, and every strict inverse scalar; hashes cover all differences; examples are capped at16.",
+  "profiles": [
+    {
+      "id": "iso-8859-1",
+      "oracle": "iso8859_1",
+      "decode": {
+        "count": 0,
+        "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "examples": []
+      },
+      "encode": {
+        "count": 0,
+        "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "examples": []
+      }
+    },
+    {
+      "id": "iso-8859-2",
+      "oracle": "iso8859_2",
+      "decode": {
+        "count": 0,
+        "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "examples": []
+      },
+      "encode": {
+        "count": 0,
+        "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "examples": []
+      }
+    },
+    {
+      "id": "iso-8859-3",
+      "oracle": "iso8859_3",
+      "decode": {
+        "count": 0,
+        "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "examples": []
+      },
+      "encode": {
+        "count": 0,
+        "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "examples": []
+      }
+    },
+    {
+      "id": "iso-8859-4",
+      "oracle": "iso8859_4",
+      "decode": {
+        "count": 0,
+        "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "examples": []
+      },
+      "encode": {
+        "count": 0,
+        "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "examples": []
+      }
+    },
+    {
+      "id": "iso-8859-5",
+      "oracle": "iso8859_5",
+      "decode": {
+        "count": 0,
+        "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "examples": []
+      },
+      "encode": {
+        "count": 0,
+        "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "examples": []
+      }
+    },
+    {
+      "id": "iso-8859-6",
+      "oracle": "iso8859_6",
+      "decode": {
+        "count": 0,
+        "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "examples": []
+      },
+      "encode": {
+        "count": 0,
+        "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "examples": []
+      }
+    },
+    {
+      "id": "iso-8859-7",
+      "oracle": "iso8859_7",
+      "decode": {
+        "count": 0,
+        "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "examples": []
+      },
+      "encode": {
+        "count": 0,
+        "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "examples": []
+      }
+    },
+    {
+      "id": "iso-8859-8",
+      "oracle": "iso8859_8",
+      "decode": {
+        "count": 0,
+        "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "examples": []
+      },
+      "encode": {
+        "count": 0,
+        "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "examples": []
+      }
+    },
+    {
+      "id": "iso-8859-9",
+      "oracle": "iso8859_9",
+      "decode": {
+        "count": 0,
+        "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "examples": []
+      },
+      "encode": {
+        "count": 0,
+        "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "examples": []
+      }
+    },
+    {
+      "id": "iso-8859-10",
+      "oracle": "iso8859_10",
+      "decode": {
+        "count": 0,
+        "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "examples": []
+      },
+      "encode": {
+        "count": 0,
+        "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "examples": []
+      }
+    },
+    {
+      "id": "iso-8859-11",
+      "oracle": "iso8859_11",
+      "decode": {
+        "count": 0,
+        "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "examples": []
+      },
+      "encode": {
+        "count": 0,
+        "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "examples": []
+      }
+    },
+    {
+      "id": "iso-8859-13",
+      "oracle": "iso8859_13",
+      "decode": {
+        "count": 0,
+        "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "examples": []
+      },
+      "encode": {
+        "count": 0,
+        "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "examples": []
+      }
+    },
+    {
+      "id": "iso-8859-14",
+      "oracle": "iso8859_14",
+      "decode": {
+        "count": 0,
+        "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "examples": []
+      },
+      "encode": {
+        "count": 0,
+        "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "examples": []
+      }
+    },
+    {
+      "id": "iso-8859-15",
+      "oracle": "iso8859_15",
+      "decode": {
+        "count": 0,
+        "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "examples": []
+      },
+      "encode": {
+        "count": 0,
+        "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "examples": []
+      }
+    },
+    {
+      "id": "iso-8859-16",
+      "oracle": "iso8859_16",
+      "decode": {
+        "count": 0,
+        "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "examples": []
+      },
+      "encode": {
+        "count": 0,
+        "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "examples": []
+      }
+    },
+    {
+      "id": "windows-1250",
+      "oracle": "cp1250",
+      "decode": {
+        "count": 5,
+        "sha256": "43af145447ec924956eaf0f626d769a1d2cbd758f7519f8496afa72ca11c966d",
+        "examples": [
+          {
+            "bytes": "81",
+            "ucm": "\u0081",
+            "python": null
+          },
+          {
+            "bytes": "83",
+            "ucm": "\u0083",
+            "python": null
+          },
+          {
+            "bytes": "88",
+            "ucm": "\u0088",
+            "python": null
+          },
+          {
+            "bytes": "90",
+            "ucm": "\u0090",
+            "python": null
+          },
+          {
+            "bytes": "98",
+            "ucm": "\u0098",
+            "python": null
+          }
+        ]
+      },
+      "encode": {
+        "count": 5,
+        "sha256": "9e60abe93277f644559137781d5528e77aa3017b4b5aefa94e8321a34c8140a1",
+        "examples": [
+          {
+            "scalar": "U+0081",
+            "ucm": "81",
+            "python": null
+          },
+          {
+            "scalar": "U+0083",
+            "ucm": "83",
+            "python": null
+          },
+          {
+            "scalar": "U+0088",
+            "ucm": "88",
+            "python": null
+          },
+          {
+            "scalar": "U+0090",
+            "ucm": "90",
+            "python": null
+          },
+          {
+            "scalar": "U+0098",
+            "ucm": "98",
+            "python": null
+          }
+        ]
+      }
+    },
+    {
+      "id": "windows-1251",
+      "oracle": "cp1251",
+      "decode": {
+        "count": 1,
+        "sha256": "6f27060e1ee107036665c5cc8ee68e605e47932c2b674c248b3c7ad774d1bb27",
+        "examples": [
+          {
+            "bytes": "98",
+            "ucm": "\u0098",
+            "python": null
+          }
+        ]
+      },
+      "encode": {
+        "count": 1,
+        "sha256": "c8b4159bf18cd96bb912a15fd0a7941631cb729bc69be44f37f7388c56441d52",
+        "examples": [
+          {
+            "scalar": "U+0098",
+            "ucm": "98",
+            "python": null
+          }
+        ]
+      }
+    },
+    {
+      "id": "windows-1252",
+      "oracle": "cp1252",
+      "decode": {
+        "count": 5,
+        "sha256": "2427ba8307ff2297256435681a90c1bba85dc62225ab2f89f0c08910dd74416b",
+        "examples": [
+          {
+            "bytes": "81",
+            "ucm": "\u0081",
+            "python": null
+          },
+          {
+            "bytes": "8d",
+            "ucm": "\u008d",
+            "python": null
+          },
+          {
+            "bytes": "8f",
+            "ucm": "\u008f",
+            "python": null
+          },
+          {
+            "bytes": "90",
+            "ucm": "\u0090",
+            "python": null
+          },
+          {
+            "bytes": "9d",
+            "ucm": "\u009d",
+            "python": null
+          }
+        ]
+      },
+      "encode": {
+        "count": 5,
+        "sha256": "e70d974e5eca01d322c62d62f2994868418efbde797a4c9de48f1e194790c7a6",
+        "examples": [
+          {
+            "scalar": "U+0081",
+            "ucm": "81",
+            "python": null
+          },
+          {
+            "scalar": "U+008D",
+            "ucm": "8d",
+            "python": null
+          },
+          {
+            "scalar": "U+008F",
+            "ucm": "8f",
+            "python": null
+          },
+          {
+            "scalar": "U+0090",
+            "ucm": "90",
+            "python": null
+          },
+          {
+            "scalar": "U+009D",
+            "ucm": "9d",
+            "python": null
+          }
+        ]
+      }
+    },
+    {
+      "id": "windows-1253",
+      "oracle": "cp1253",
+      "decode": {
+        "count": 17,
+        "sha256": "b26240d9e55df38b25059fcc262fa56ce3e6126ade2ae682e410936b05ce87f8",
+        "examples": [
+          {
+            "bytes": "81",
+            "ucm": "\u0081",
+            "python": null
+          },
+          {
+            "bytes": "88",
+            "ucm": "\u0088",
+            "python": null
+          },
+          {
+            "bytes": "8a",
+            "ucm": "\u008a",
+            "python": null
+          },
+          {
+            "bytes": "8c",
+            "ucm": "\u008c",
+            "python": null
+          },
+          {
+            "bytes": "8d",
+            "ucm": "\u008d",
+            "python": null
+          },
+          {
+            "bytes": "8e",
+            "ucm": "\u008e",
+            "python": null
+          },
+          {
+            "bytes": "8f",
+            "ucm": "\u008f",
+            "python": null
+          },
+          {
+            "bytes": "90",
+            "ucm": "\u0090",
+            "python": null
+          },
+          {
+            "bytes": "98",
+            "ucm": "\u0098",
+            "python": null
+          },
+          {
+            "bytes": "9a",
+            "ucm": "\u009a",
+            "python": null
+          },
+          {
+            "bytes": "9c",
+            "ucm": "\u009c",
+            "python": null
+          },
+          {
+            "bytes": "9d",
+            "ucm": "\u009d",
+            "python": null
+          },
+          {
+            "bytes": "9e",
+            "ucm": "\u009e",
+            "python": null
+          },
+          {
+            "bytes": "9f",
+            "ucm": "\u009f",
+            "python": null
+          },
+          {
+            "bytes": "aa",
+            "ucm": "\uf8f9",
+            "python": null
+          },
+          {
+            "bytes": "d2",
+            "ucm": "\uf8fa",
+            "python": null
+          }
+        ]
+      },
+      "encode": {
+        "count": 17,
+        "sha256": "50d4deddd39bef753da88c2a413f4195d7620a7691d221c95230628b18a1591d",
+        "examples": [
+          {
+            "scalar": "U+0081",
+            "ucm": "81",
+            "python": null
+          },
+          {
+            "scalar": "U+0088",
+            "ucm": "88",
+            "python": null
+          },
+          {
+            "scalar": "U+008A",
+            "ucm": "8a",
+            "python": null
+          },
+          {
+            "scalar": "U+008C",
+            "ucm": "8c",
+            "python": null
+          },
+          {
+            "scalar": "U+008D",
+            "ucm": "8d",
+            "python": null
+          },
+          {
+            "scalar": "U+008E",
+            "ucm": "8e",
+            "python": null
+          },
+          {
+            "scalar": "U+008F",
+            "ucm": "8f",
+            "python": null
+          },
+          {
+            "scalar": "U+0090",
+            "ucm": "90",
+            "python": null
+          },
+          {
+            "scalar": "U+0098",
+            "ucm": "98",
+            "python": null
+          },
+          {
+            "scalar": "U+009A",
+            "ucm": "9a",
+            "python": null
+          },
+          {
+            "scalar": "U+009C",
+            "ucm": "9c",
+            "python": null
+          },
+          {
+            "scalar": "U+009D",
+            "ucm": "9d",
+            "python": null
+          },
+          {
+            "scalar": "U+009E",
+            "ucm": "9e",
+            "python": null
+          },
+          {
+            "scalar": "U+009F",
+            "ucm": "9f",
+            "python": null
+          },
+          {
+            "scalar": "U+F8F9",
+            "ucm": "aa",
+            "python": null
+          },
+          {
+            "scalar": "U+F8FA",
+            "ucm": "d2",
+            "python": null
+          }
+        ]
+      }
+    },
+    {
+      "id": "windows-1254",
+      "oracle": "cp1254",
+      "decode": {
+        "count": 7,
+        "sha256": "5fc76a669d7962e43736c89f8aab9a47a6e99d15ef917c7fa18ba2074fd100c5",
+        "examples": [
+          {
+            "bytes": "81",
+            "ucm": "\u0081",
+            "python": null
+          },
+          {
+            "bytes": "8d",
+            "ucm": "\u008d",
+            "python": null
+          },
+          {
+            "bytes": "8e",
+            "ucm": "\u008e",
+            "python": null
+          },
+          {
+            "bytes": "8f",
+            "ucm": "\u008f",
+            "python": null
+          },
+          {
+            "bytes": "90",
+            "ucm": "\u0090",
+            "python": null
+          },
+          {
+            "bytes": "9d",
+            "ucm": "\u009d",
+            "python": null
+          },
+          {
+            "bytes": "9e",
+            "ucm": "\u009e",
+            "python": null
+          }
+        ]
+      },
+      "encode": {
+        "count": 7,
+        "sha256": "76ac8a9a29d44e468d80da4255d36faed3ed729abb75b07fde9ee6c711a39bf7",
+        "examples": [
+          {
+            "scalar": "U+0081",
+            "ucm": "81",
+            "python": null
+          },
+          {
+            "scalar": "U+008D",
+            "ucm": "8d",
+            "python": null
+          },
+          {
+            "scalar": "U+008E",
+            "ucm": "8e",
+            "python": null
+          },
+          {
+            "scalar": "U+008F",
+            "ucm": "8f",
+            "python": null
+          },
+          {
+            "scalar": "U+0090",
+            "ucm": "90",
+            "python": null
+          },
+          {
+            "scalar": "U+009D",
+            "ucm": "9d",
+            "python": null
+          },
+          {
+            "scalar": "U+009E",
+            "ucm": "9e",
+            "python": null
+          }
+        ]
+      }
+    },
+    {
+      "id": "windows-1255",
+      "oracle": "cp1255",
+      "decode": {
+        "count": 23,
+        "sha256": "b8f78d7a9d628685cc418f531da309b7156e6f252d8df9674591aa8ec54fc53b",
+        "examples": [
+          {
+            "bytes": "81",
+            "ucm": "\u0081",
+            "python": null
+          },
+          {
+            "bytes": "8a",
+            "ucm": "\u008a",
+            "python": null
+          },
+          {
+            "bytes": "8c",
+            "ucm": "\u008c",
+            "python": null
+          },
+          {
+            "bytes": "8d",
+            "ucm": "\u008d",
+            "python": null
+          },
+          {
+            "bytes": "8e",
+            "ucm": "\u008e",
+            "python": null
+          },
+          {
+            "bytes": "8f",
+            "ucm": "\u008f",
+            "python": null
+          },
+          {
+            "bytes": "90",
+            "ucm": "\u0090",
+            "python": null
+          },
+          {
+            "bytes": "9a",
+            "ucm": "\u009a",
+            "python": null
+          },
+          {
+            "bytes": "9c",
+            "ucm": "\u009c",
+            "python": null
+          },
+          {
+            "bytes": "9d",
+            "ucm": "\u009d",
+            "python": null
+          },
+          {
+            "bytes": "9e",
+            "ucm": "\u009e",
+            "python": null
+          },
+          {
+            "bytes": "9f",
+            "ucm": "\u009f",
+            "python": null
+          },
+          {
+            "bytes": "ca",
+            "ucm": "\u05ba",
+            "python": null
+          },
+          {
+            "bytes": "d9",
+            "ucm": "\uf88d",
+            "python": null
+          },
+          {
+            "bytes": "da",
+            "ucm": "\uf88e",
+            "python": null
+          },
+          {
+            "bytes": "db",
+            "ucm": "\uf88f",
+            "python": null
+          }
+        ]
+      },
+      "encode": {
+        "count": 23,
+        "sha256": "1c7b03930d7e83118c334b91b7b9be0ba27cd8b78a3ab7c36b988693f5c76cb1",
+        "examples": [
+          {
+            "scalar": "U+0081",
+            "ucm": "81",
+            "python": null
+          },
+          {
+            "scalar": "U+008A",
+            "ucm": "8a",
+            "python": null
+          },
+          {
+            "scalar": "U+008C",
+            "ucm": "8c",
+            "python": null
+          },
+          {
+            "scalar": "U+008D",
+            "ucm": "8d",
+            "python": null
+          },
+          {
+            "scalar": "U+008E",
+            "ucm": "8e",
+            "python": null
+          },
+          {
+            "scalar": "U+008F",
+            "ucm": "8f",
+            "python": null
+          },
+          {
+            "scalar": "U+0090",
+            "ucm": "90",
+            "python": null
+          },
+          {
+            "scalar": "U+009A",
+            "ucm": "9a",
+            "python": null
+          },
+          {
+            "scalar": "U+009C",
+            "ucm": "9c",
+            "python": null
+          },
+          {
+            "scalar": "U+009D",
+            "ucm": "9d",
+            "python": null
+          },
+          {
+            "scalar": "U+009E",
+            "ucm": "9e",
+            "python": null
+          },
+          {
+            "scalar": "U+009F",
+            "ucm": "9f",
+            "python": null
+          },
+          {
+            "scalar": "U+05BA",
+            "ucm": "ca",
+            "python": null
+          },
+          {
+            "scalar": "U+F88D",
+            "ucm": "d9",
+            "python": null
+          },
+          {
+            "scalar": "U+F88E",
+            "ucm": "da",
+            "python": null
+          },
+          {
+            "scalar": "U+F88F",
+            "ucm": "db",
+            "python": null
+          }
+        ]
+      }
+    },
+    {
+      "id": "windows-1256",
+      "oracle": "cp1256",
+      "decode": {
+        "count": 0,
+        "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "examples": []
+      },
+      "encode": {
+        "count": 0,
+        "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "examples": []
+      }
+    },
+    {
+      "id": "windows-1257",
+      "oracle": "cp1257",
+      "decode": {
+        "count": 12,
+        "sha256": "351494f98464aa85cd97e0bb716fde4529ac48461e31fb7eb79492e3f8f4512c",
+        "examples": [
+          {
+            "bytes": "81",
+            "ucm": "\u0081",
+            "python": null
+          },
+          {
+            "bytes": "83",
+            "ucm": "\u0083",
+            "python": null
+          },
+          {
+            "bytes": "88",
+            "ucm": "\u0088",
+            "python": null
+          },
+          {
+            "bytes": "8a",
+            "ucm": "\u008a",
+            "python": null
+          },
+          {
+            "bytes": "8c",
+            "ucm": "\u008c",
+            "python": null
+          },
+          {
+            "bytes": "90",
+            "ucm": "\u0090",
+            "python": null
+          },
+          {
+            "bytes": "98",
+            "ucm": "\u0098",
+            "python": null
+          },
+          {
+            "bytes": "9a",
+            "ucm": "\u009a",
+            "python": null
+          },
+          {
+            "bytes": "9c",
+            "ucm": "\u009c",
+            "python": null
+          },
+          {
+            "bytes": "9f",
+            "ucm": "\u009f",
+            "python": null
+          },
+          {
+            "bytes": "a1",
+            "ucm": "\uf8fc",
+            "python": null
+          },
+          {
+            "bytes": "a5",
+            "ucm": "\uf8fd",
+            "python": null
+          }
+        ]
+      },
+      "encode": {
+        "count": 12,
+        "sha256": "9de9dea82964a619f4cc19951c40b131aa58ac8f7e13e0248a1bd1a215541d52",
+        "examples": [
+          {
+            "scalar": "U+0081",
+            "ucm": "81",
+            "python": null
+          },
+          {
+            "scalar": "U+0083",
+            "ucm": "83",
+            "python": null
+          },
+          {
+            "scalar": "U+0088",
+            "ucm": "88",
+            "python": null
+          },
+          {
+            "scalar": "U+008A",
+            "ucm": "8a",
+            "python": null
+          },
+          {
+            "scalar": "U+008C",
+            "ucm": "8c",
+            "python": null
+          },
+          {
+            "scalar": "U+0090",
+            "ucm": "90",
+            "python": null
+          },
+          {
+            "scalar": "U+0098",
+            "ucm": "98",
+            "python": null
+          },
+          {
+            "scalar": "U+009A",
+            "ucm": "9a",
+            "python": null
+          },
+          {
+            "scalar": "U+009C",
+            "ucm": "9c",
+            "python": null
+          },
+          {
+            "scalar": "U+009F",
+            "ucm": "9f",
+            "python": null
+          },
+          {
+            "scalar": "U+F8FC",
+            "ucm": "a1",
+            "python": null
+          },
+          {
+            "scalar": "U+F8FD",
+            "ucm": "a5",
+            "python": null
+          }
+        ]
+      }
+    },
+    {
+      "id": "windows-1258",
+      "oracle": "cp1258",
+      "decode": {
+        "count": 9,
+        "sha256": "01d46fef47ac1f6e8f04b0d1a19ee8932c3e04603f15fc42683199dbb5357495",
+        "examples": [
+          {
+            "bytes": "81",
+            "ucm": "\u0081",
+            "python": null
+          },
+          {
+            "bytes": "8a",
+            "ucm": "\u008a",
+            "python": null
+          },
+          {
+            "bytes": "8d",
+            "ucm": "\u008d",
+            "python": null
+          },
+          {
+            "bytes": "8e",
+            "ucm": "\u008e",
+            "python": null
+          },
+          {
+            "bytes": "8f",
+            "ucm": "\u008f",
+            "python": null
+          },
+          {
+            "bytes": "90",
+            "ucm": "\u0090",
+            "python": null
+          },
+          {
+            "bytes": "9a",
+            "ucm": "\u009a",
+            "python": null
+          },
+          {
+            "bytes": "9d",
+            "ucm": "\u009d",
+            "python": null
+          },
+          {
+            "bytes": "9e",
+            "ucm": "\u009e",
+            "python": null
+          }
+        ]
+      },
+      "encode": {
+        "count": 9,
+        "sha256": "a0bfcf02a75b960ee6ba538a264ee53912bb5a1b120176ab7b60ea87b2c2f998",
+        "examples": [
+          {
+            "scalar": "U+0081",
+            "ucm": "81",
+            "python": null
+          },
+          {
+            "scalar": "U+008A",
+            "ucm": "8a",
+            "python": null
+          },
+          {
+            "scalar": "U+008D",
+            "ucm": "8d",
+            "python": null
+          },
+          {
+            "scalar": "U+008E",
+            "ucm": "8e",
+            "python": null
+          },
+          {
+            "scalar": "U+008F",
+            "ucm": "8f",
+            "python": null
+          },
+          {
+            "scalar": "U+0090",
+            "ucm": "90",
+            "python": null
+          },
+          {
+            "scalar": "U+009A",
+            "ucm": "9a",
+            "python": null
+          },
+          {
+            "scalar": "U+009D",
+            "ucm": "9d",
+            "python": null
+          },
+          {
+            "scalar": "U+009E",
+            "ucm": "9e",
+            "python": null
+          }
+        ]
+      }
+    },
+    {
+      "id": "cp437",
+      "oracle": "cp437",
+      "decode": {
+        "count": 0,
+        "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "examples": []
+      },
+      "encode": {
+        "count": 0,
+        "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "examples": []
+      }
+    },
+    {
+      "id": "cp720",
+      "oracle": "cp720",
+      "decode": {
+        "count": 0,
+        "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "examples": []
+      },
+      "encode": {
+        "count": 0,
+        "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "examples": []
+      }
+    },
+    {
+      "id": "cp737",
+      "oracle": "cp737",
+      "decode": {
+        "count": 0,
+        "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "examples": []
+      },
+      "encode": {
+        "count": 0,
+        "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "examples": []
+      }
+    },
+    {
+      "id": "cp775",
+      "oracle": "cp775",
+      "decode": {
+        "count": 0,
+        "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "examples": []
+      },
+      "encode": {
+        "count": 0,
+        "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "examples": []
+      }
+    },
+    {
+      "id": "cp850",
+      "oracle": "cp850",
+      "decode": {
+        "count": 0,
+        "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "examples": []
+      },
+      "encode": {
+        "count": 0,
+        "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "examples": []
+      }
+    },
+    {
+      "id": "cp852",
+      "oracle": "cp852",
+      "decode": {
+        "count": 0,
+        "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "examples": []
+      },
+      "encode": {
+        "count": 0,
+        "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "examples": []
+      }
+    },
+    {
+      "id": "cp855",
+      "oracle": "cp855",
+      "decode": {
+        "count": 0,
+        "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "examples": []
+      },
+      "encode": {
+        "count": 0,
+        "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "examples": []
+      }
+    },
+    {
+      "id": "cp857",
+      "oracle": "cp857",
+      "decode": {
+        "count": 0,
+        "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "examples": []
+      },
+      "encode": {
+        "count": 0,
+        "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "examples": []
+      }
+    },
+    {
+      "id": "cp858",
+      "oracle": "cp858",
+      "decode": {
+        "count": 0,
+        "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "examples": []
+      },
+      "encode": {
+        "count": 0,
+        "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "examples": []
+      }
+    },
+    {
+      "id": "cp860",
+      "oracle": "cp860",
+      "decode": {
+        "count": 0,
+        "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "examples": []
+      },
+      "encode": {
+        "count": 0,
+        "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "examples": []
+      }
+    },
+    {
+      "id": "cp861",
+      "oracle": "cp861",
+      "decode": {
+        "count": 0,
+        "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "examples": []
+      },
+      "encode": {
+        "count": 0,
+        "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "examples": []
+      }
+    },
+    {
+      "id": "cp862",
+      "oracle": "cp862",
+      "decode": {
+        "count": 0,
+        "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "examples": []
+      },
+      "encode": {
+        "count": 0,
+        "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "examples": []
+      }
+    },
+    {
+      "id": "cp863",
+      "oracle": "cp863",
+      "decode": {
+        "count": 0,
+        "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "examples": []
+      },
+      "encode": {
+        "count": 0,
+        "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "examples": []
+      }
+    },
+    {
+      "id": "cp864",
+      "oracle": "cp864",
+      "decode": {
+        "count": 0,
+        "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "examples": []
+      },
+      "encode": {
+        "count": 0,
+        "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "examples": []
+      }
+    },
+    {
+      "id": "cp865",
+      "oracle": "cp865",
+      "decode": {
+        "count": 0,
+        "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "examples": []
+      },
+      "encode": {
+        "count": 0,
+        "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "examples": []
+      }
+    },
+    {
+      "id": "cp866",
+      "oracle": "cp866",
+      "decode": {
+        "count": 0,
+        "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "examples": []
+      },
+      "encode": {
+        "count": 0,
+        "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "examples": []
+      }
+    },
+    {
+      "id": "cp869",
+      "oracle": "cp869",
+      "decode": {
+        "count": 0,
+        "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "examples": []
+      },
+      "encode": {
+        "count": 0,
+        "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "examples": []
+      }
+    },
+    {
+      "id": "koi8-r",
+      "oracle": "koi8_r",
+      "decode": {
+        "count": 0,
+        "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "examples": []
+      },
+      "encode": {
+        "count": 0,
+        "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "examples": []
+      }
+    },
+    {
+      "id": "koi8-u",
+      "oracle": "koi8_u",
+      "decode": {
+        "count": 0,
+        "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "examples": []
+      },
+      "encode": {
+        "count": 0,
+        "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "examples": []
+      }
+    },
+    {
+      "id": "koi8-t",
+      "oracle": "koi8_t",
+      "decode": {
+        "count": 0,
+        "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "examples": []
+      },
+      "encode": {
+        "count": 0,
+        "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "examples": []
+      }
+    },
+    {
+      "id": "tis-620",
+      "oracle": "tis_620",
+      "decode": {
+        "count": 32,
+        "sha256": "649f61fb15be47b608495e652f5fe4a3c85f515d6b29a129f18fe6498aa1cf4b",
+        "examples": [
+          {
+            "bytes": "80",
+            "ucm": null,
+            "python": "\u0080"
+          },
+          {
+            "bytes": "81",
+            "ucm": null,
+            "python": "\u0081"
+          },
+          {
+            "bytes": "82",
+            "ucm": null,
+            "python": "\u0082"
+          },
+          {
+            "bytes": "83",
+            "ucm": null,
+            "python": "\u0083"
+          },
+          {
+            "bytes": "84",
+            "ucm": null,
+            "python": "\u0084"
+          },
+          {
+            "bytes": "85",
+            "ucm": null,
+            "python": "\u0085"
+          },
+          {
+            "bytes": "86",
+            "ucm": null,
+            "python": "\u0086"
+          },
+          {
+            "bytes": "87",
+            "ucm": null,
+            "python": "\u0087"
+          },
+          {
+            "bytes": "88",
+            "ucm": null,
+            "python": "\u0088"
+          },
+          {
+            "bytes": "89",
+            "ucm": null,
+            "python": "\u0089"
+          },
+          {
+            "bytes": "8a",
+            "ucm": null,
+            "python": "\u008a"
+          },
+          {
+            "bytes": "8b",
+            "ucm": null,
+            "python": "\u008b"
+          },
+          {
+            "bytes": "8c",
+            "ucm": null,
+            "python": "\u008c"
+          },
+          {
+            "bytes": "8d",
+            "ucm": null,
+            "python": "\u008d"
+          },
+          {
+            "bytes": "8e",
+            "ucm": null,
+            "python": "\u008e"
+          },
+          {
+            "bytes": "8f",
+            "ucm": null,
+            "python": "\u008f"
+          }
+        ]
+      },
+      "encode": {
+        "count": 0,
+        "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "examples": []
+      }
+    },
+    {
+      "id": "windows-874",
+      "oracle": "cp874",
+      "decode": {
+        "count": 31,
+        "sha256": "53dd880b2415a996e0b9a4f16934a3cd7bbe58017e7e7a4d3f999d06b48ab694",
+        "examples": [
+          {
+            "bytes": "81",
+            "ucm": "\u0081",
+            "python": null
+          },
+          {
+            "bytes": "82",
+            "ucm": "\u0082",
+            "python": null
+          },
+          {
+            "bytes": "83",
+            "ucm": "\u0083",
+            "python": null
+          },
+          {
+            "bytes": "84",
+            "ucm": "\u0084",
+            "python": null
+          },
+          {
+            "bytes": "86",
+            "ucm": "\u0086",
+            "python": null
+          },
+          {
+            "bytes": "87",
+            "ucm": "\u0087",
+            "python": null
+          },
+          {
+            "bytes": "88",
+            "ucm": "\u0088",
+            "python": null
+          },
+          {
+            "bytes": "89",
+            "ucm": "\u0089",
+            "python": null
+          },
+          {
+            "bytes": "8a",
+            "ucm": "\u008a",
+            "python": null
+          },
+          {
+            "bytes": "8b",
+            "ucm": "\u008b",
+            "python": null
+          },
+          {
+            "bytes": "8c",
+            "ucm": "\u008c",
+            "python": null
+          },
+          {
+            "bytes": "8d",
+            "ucm": "\u008d",
+            "python": null
+          },
+          {
+            "bytes": "8e",
+            "ucm": "\u008e",
+            "python": null
+          },
+          {
+            "bytes": "8f",
+            "ucm": "\u008f",
+            "python": null
+          },
+          {
+            "bytes": "90",
+            "ucm": "\u0090",
+            "python": null
+          },
+          {
+            "bytes": "98",
+            "ucm": "\u0098",
+            "python": null
+          }
+        ]
+      },
+      "encode": {
+        "count": 31,
+        "sha256": "b946bea59a3c1fb00657cb9574c1096f994e80358c7ef450e4d2511bf988954e",
+        "examples": [
+          {
+            "scalar": "U+0081",
+            "ucm": "81",
+            "python": null
+          },
+          {
+            "scalar": "U+0082",
+            "ucm": "82",
+            "python": null
+          },
+          {
+            "scalar": "U+0083",
+            "ucm": "83",
+            "python": null
+          },
+          {
+            "scalar": "U+0084",
+            "ucm": "84",
+            "python": null
+          },
+          {
+            "scalar": "U+0086",
+            "ucm": "86",
+            "python": null
+          },
+          {
+            "scalar": "U+0087",
+            "ucm": "87",
+            "python": null
+          },
+          {
+            "scalar": "U+0088",
+            "ucm": "88",
+            "python": null
+          },
+          {
+            "scalar": "U+0089",
+            "ucm": "89",
+            "python": null
+          },
+          {
+            "scalar": "U+008A",
+            "ucm": "8a",
+            "python": null
+          },
+          {
+            "scalar": "U+008B",
+            "ucm": "8b",
+            "python": null
+          },
+          {
+            "scalar": "U+008C",
+            "ucm": "8c",
+            "python": null
+          },
+          {
+            "scalar": "U+008D",
+            "ucm": "8d",
+            "python": null
+          },
+          {
+            "scalar": "U+008E",
+            "ucm": "8e",
+            "python": null
+          },
+          {
+            "scalar": "U+008F",
+            "ucm": "8f",
+            "python": null
+          },
+          {
+            "scalar": "U+0090",
+            "ucm": "90",
+            "python": null
+          },
+          {
+            "scalar": "U+0098",
+            "ucm": "98",
+            "python": null
+          }
+        ]
+      }
+    },
+    {
+      "id": "mac-roman",
+      "oracle": "mac_roman",
+      "decode": {
+        "count": 0,
+        "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "examples": []
+      },
+      "encode": {
+        "count": 0,
+        "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "examples": []
+      }
+    },
+    {
+      "id": "mac-cyrillic",
+      "oracle": "mac_cyrillic",
+      "decode": {
+        "count": 0,
+        "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "examples": []
+      },
+      "encode": {
+        "count": 0,
+        "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "examples": []
+      }
+    },
+    {
+      "id": "mac-greek",
+      "oracle": "mac_greek",
+      "decode": {
+        "count": 2,
+        "sha256": "024987b6100572d99540f64bdfb311247a747f8a23ddb8129a0115984bc52e93",
+        "examples": [
+          {
+            "bytes": "9c",
+            "ucm": "\u00ad",
+            "python": "\u20ac"
+          },
+          {
+            "bytes": "ff",
+            "ucm": "\uf8a0",
+            "python": "\u00ad"
+          }
+        ]
+      },
+      "encode": {
+        "count": 2,
+        "sha256": "6497ce04f50962da40171d18ed388e6248567f4f4b93e863d75ff304bd7464ae",
+        "examples": [
+          {
+            "scalar": "U+00AD",
+            "ucm": "9c",
+            "python": "ff"
+          },
+          {
+            "scalar": "U+F8A0",
+            "ucm": "ff",
+            "python": null
+          }
+        ]
+      }
+    },
+    {
+      "id": "mac-centraleurope",
+      "oracle": "mac_latin2",
+      "decode": {
+        "count": 0,
+        "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "examples": []
+      },
+      "encode": {
+        "count": 0,
+        "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "examples": []
+      }
+    },
+    {
+      "id": "mac-turkish",
+      "oracle": "mac_turkish",
+      "decode": {
+        "count": 0,
+        "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "examples": []
+      },
+      "encode": {
+        "count": 0,
+        "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "examples": []
+      }
+    },
+    {
+      "id": "mac-croatian",
+      "oracle": "mac_croatian",
+      "decode": {
+        "count": 0,
+        "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "examples": []
+      },
+      "encode": {
+        "count": 0,
+        "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "examples": []
+      }
+    },
+    {
+      "id": "mac-icelandic",
+      "oracle": "mac_iceland",
+      "decode": {
+        "count": 2,
+        "sha256": "12b1de83436bc8a59689dc1f309a7d302e596a3440d7cf36e21bc45cf19f4b28",
+        "examples": [
+          {
+            "bytes": "bb",
+            "ucm": "\ufb01",
+            "python": "\u00aa"
+          },
+          {
+            "bytes": "bc",
+            "ucm": "\ufb02",
+            "python": "\u00ba"
+          }
+        ]
+      },
+      "encode": {
+        "count": 2,
+        "sha256": "01272cbf21a958b659f3aa6375c4c265341f0bd97c7fa1ece4dd880a19ada582",
+        "examples": [
+          {
+            "scalar": "U+FB01",
+            "ucm": "bb",
+            "python": null
+          },
+          {
+            "scalar": "U+FB02",
+            "ucm": "bc",
+            "python": null
+          }
+        ]
+      }
+    },
+    {
+      "id": "mac-romanian",
+      "oracle": "mac_romanian",
+      "decode": {
+        "count": 0,
+        "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "examples": []
+      },
+      "encode": {
+        "count": 0,
+        "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "examples": []
+      }
+    },
+    {
+      "id": "ibm037",
+      "oracle": "cp037",
+      "decode": {
+        "count": 0,
+        "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "examples": []
+      },
+      "encode": {
+        "count": 0,
+        "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "examples": []
+      }
+    },
+    {
+      "id": "ibm273",
+      "oracle": "cp273",
+      "decode": {
+        "count": 1,
+        "sha256": "2fd76d95f2ff2e0141484560006f63c9f9ae68909a989f68f1c82dcf292dbb98",
+        "examples": [
+          {
+            "bytes": "bc",
+            "ucm": "\u00af",
+            "python": "\u203e"
+          }
+        ]
+      },
+      "encode": {
+        "count": 1,
+        "sha256": "dcfacd21ef7f530100f9ee479055904839014e3e02381176d5504eaa9f0cc943",
+        "examples": [
+          {
+            "scalar": "U+00AF",
+            "ucm": "bc",
+            "python": null
+          }
+        ]
+      }
+    },
+    {
+      "id": "ibm424",
+      "oracle": "cp424",
+      "decode": {
+        "count": 2,
+        "sha256": "866331590ba04956b7b74595fafdcc0b68a5625c77013647864104a387993d79",
+        "examples": [
+          {
+            "bytes": "b3",
+            "ucm": "\u2022",
+            "python": "\u00b7"
+          },
+          {
+            "bytes": "bc",
+            "ucm": "\u203e",
+            "python": "\u00af"
+          }
+        ]
+      },
+      "encode": {
+        "count": 2,
+        "sha256": "610fc21e2cd08363da0346236853a70f628422ee855a3e8b8ae754ecf00aad4f",
+        "examples": [
+          {
+            "scalar": "U+2022",
+            "ucm": "b3",
+            "python": null
+          },
+          {
+            "scalar": "U+203E",
+            "ucm": "bc",
+            "python": null
+          }
+        ]
+      }
+    },
+    {
+      "id": "ibm500",
+      "oracle": "cp500",
+      "decode": {
+        "count": 0,
+        "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "examples": []
+      },
+      "encode": {
+        "count": 0,
+        "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "examples": []
+      }
+    },
+    {
+      "id": "ibm875",
+      "oracle": "cp875",
+      "decode": {
+        "count": 6,
+        "sha256": "90a3919f52166c01866590a43a1a10e9df2cbeb72fae0def9ebe344e721d57e0",
+        "examples": [
+          {
+            "bytes": "dc",
+            "ucm": null,
+            "python": "\u001a"
+          },
+          {
+            "bytes": "e1",
+            "ucm": null,
+            "python": "\u001a"
+          },
+          {
+            "bytes": "ec",
+            "ucm": null,
+            "python": "\u001a"
+          },
+          {
+            "bytes": "ed",
+            "ucm": null,
+            "python": "\u001a"
+          },
+          {
+            "bytes": "fc",
+            "ucm": null,
+            "python": "\u001a"
+          },
+          {
+            "bytes": "fd",
+            "ucm": null,
+            "python": "\u001a"
+          }
+        ]
+      },
+      "encode": {
+        "count": 1,
+        "sha256": "3375739b76ada86bf51280033fe80cbee951b835d9f01a3c082fd5c72cdda458",
+        "examples": [
+          {
+            "scalar": "U+001A",
+            "ucm": "3f",
+            "python": "fd"
+          }
+        ]
+      }
+    },
+    {
+      "id": "ibm1026",
+      "oracle": "cp1026",
+      "decode": {
+        "count": 1,
+        "sha256": "24752e765bdc50cf69823ac6f76bf3ba219044efaa8ecce0218440125dcccab5",
+        "examples": [
+          {
+            "bytes": "9a",
+            "ucm": "\u20ba",
+            "python": "\u00aa"
+          }
+        ]
+      },
+      "encode": {
+        "count": 1,
+        "sha256": "22e95b5180238e772d0ea7c43f42044016a2e416d08f6231b50c4fa38130f2cf",
+        "examples": [
+          {
+            "scalar": "U+20BA",
+            "ucm": "9a",
+            "python": null
+          }
+        ]
+      }
+    },
+    {
+      "id": "ibm1140",
+      "oracle": "cp1140",
+      "decode": {
+        "count": 0,
+        "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "examples": []
+      },
+      "encode": {
+        "count": 0,
+        "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "examples": []
+      }
+    },
+    {
+      "id": "cp1006",
+      "oracle": "cp1006",
+      "decode": {
+        "count": 8,
+        "sha256": "faa0265fd3ca4c40bddd67afa9e30e003b9265b1a10a352713b51c61cfef814f",
+        "examples": [
+          {
+            "bytes": "b2",
+            "ucm": "\uf8fb",
+            "python": "\ufe8e"
+          },
+          {
+            "bytes": "c7",
+            "ucm": "\ufb88",
+            "python": "\ufb84"
+          },
+          {
+            "bytes": "d5",
+            "ucm": "\ufec3",
+            "python": "\ufec1"
+          },
+          {
+            "bytes": "d6",
+            "ucm": "\ufec7",
+            "python": "\ufec5"
+          },
+          {
+            "bytes": "e3",
+            "ucm": "\ufb8e",
+            "python": "\ufed9"
+          },
+          {
+            "bytes": "f9",
+            "ucm": "\ufbfc",
+            "python": "\ufef1"
+          },
+          {
+            "bytes": "fa",
+            "ucm": "\ufbfd",
+            "python": "\ufef2"
+          },
+          {
+            "bytes": "fb",
+            "ucm": "\ufbfe",
+            "python": "\ufef3"
+          }
+        ]
+      },
+      "encode": {
+        "count": 9,
+        "sha256": "831ec770cbd93f9822b0f797da2f8c71d97ab12e71922b096e1a13c37336560e",
+        "examples": [
+          {
+            "scalar": "U+F8FB",
+            "ucm": "b2",
+            "python": null
+          },
+          {
+            "scalar": "U+FB88",
+            "ucm": "c7",
+            "python": null
+          },
+          {
+            "scalar": "U+FB8E",
+            "ucm": "e3",
+            "python": null
+          },
+          {
+            "scalar": "U+FBFC",
+            "ucm": "f9",
+            "python": null
+          },
+          {
+            "scalar": "U+FBFD",
+            "ucm": "fa",
+            "python": null
+          },
+          {
+            "scalar": "U+FBFE",
+            "ucm": "fb",
+            "python": null
+          },
+          {
+            "scalar": "U+FE8E",
+            "ucm": "b1",
+            "python": "b2"
+          },
+          {
+            "scalar": "U+FEC3",
+            "ucm": "d5",
+            "python": null
+          },
+          {
+            "scalar": "U+FEC7",
+            "ucm": "d6",
+            "python": null
+          }
+        ]
+      }
+    },
+    {
+      "id": "cp1125",
+      "oracle": "cp1125",
+      "decode": {
+        "count": 5,
+        "sha256": "af1f5b40646d95acdada36a2ee63a5277726213af4692ce70e50154671924fd8",
+        "examples": [
+          {
+            "bytes": "1a",
+            "ucm": "\u001c",
+            "python": "\u001a"
+          },
+          {
+            "bytes": "1c",
+            "ucm": "\u007f",
+            "python": "\u001c"
+          },
+          {
+            "bytes": "7f",
+            "ucm": "\u001a",
+            "python": "\u007f"
+          },
+          {
+            "bytes": "fa",
+            "ucm": "\u00f7",
+            "python": "\u00b7"
+          },
+          {
+            "bytes": "fb",
+            "ucm": "\u00b1",
+            "python": "\u221a"
+          }
+        ]
+      },
+      "encode": {
+        "count": 5,
+        "sha256": "0dd234693b91982e09aa802e55e0a8f65e06693de4be580fdfa361c983b7156f",
+        "examples": [
+          {
+            "scalar": "U+001A",
+            "ucm": "7f",
+            "python": "1a"
+          },
+          {
+            "scalar": "U+001C",
+            "ucm": "1a",
+            "python": "1c"
+          },
+          {
+            "scalar": "U+007F",
+            "ucm": "1c",
+            "python": "7f"
+          },
+          {
+            "scalar": "U+00B1",
+            "ucm": "fb",
+            "python": null
+          },
+          {
+            "scalar": "U+00F7",
+            "ucm": "fa",
+            "python": null
+          }
+        ]
+      }
+    },
+    {
+      "id": "shift-jis",
+      "oracle": "shift_jis",
+      "decode": {
+        "count": 2,
+        "sha256": "e849dfb0509e126de4ba600ad1157ec39bd30c6af946292ed616d1f104189744",
+        "examples": [
+          {
+            "bytes": "5c",
+            "ucm": "\u00a5",
+            "python": "\\"
+          },
+          {
+            "bytes": "7e",
+            "ucm": "\u203e",
+            "python": "~"
+          }
+        ]
+      },
+      "encode": {
+        "count": 0,
+        "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "examples": []
+      }
+    },
+    {
+      "id": "windows-932",
+      "oracle": "cp932",
+      "decode": {
+        "count": 0,
+        "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "examples": []
+      },
+      "encode": {
+        "count": 373,
+        "sha256": "b41825481b6044ce2ca8f9da3c8699b10673eed8de637c2b2935cf042d528959",
+        "examples": [
+          {
+            "scalar": "U+2170",
+            "ucm": "fa40",
+            "python": "eeef"
+          },
+          {
+            "scalar": "U+2171",
+            "ucm": "fa41",
+            "python": "eef0"
+          },
+          {
+            "scalar": "U+2172",
+            "ucm": "fa42",
+            "python": "eef1"
+          },
+          {
+            "scalar": "U+2173",
+            "ucm": "fa43",
+            "python": "eef2"
+          },
+          {
+            "scalar": "U+2174",
+            "ucm": "fa44",
+            "python": "eef3"
+          },
+          {
+            "scalar": "U+2175",
+            "ucm": "fa45",
+            "python": "eef4"
+          },
+          {
+            "scalar": "U+2176",
+            "ucm": "fa46",
+            "python": "eef5"
+          },
+          {
+            "scalar": "U+2177",
+            "ucm": "fa47",
+            "python": "eef6"
+          },
+          {
+            "scalar": "U+2178",
+            "ucm": "fa48",
+            "python": "eef7"
+          },
+          {
+            "scalar": "U+2179",
+            "ucm": "fa49",
+            "python": "eef8"
+          },
+          {
+            "scalar": "U+4E28",
+            "ucm": "fa68",
+            "python": "ed4c"
+          },
+          {
+            "scalar": "U+4EE1",
+            "ucm": "fa69",
+            "python": "ed4d"
+          },
+          {
+            "scalar": "U+4EFC",
+            "ucm": "fa6a",
+            "python": "ed4e"
+          },
+          {
+            "scalar": "U+4F00",
+            "ucm": "fa6b",
+            "python": "ed4f"
+          },
+          {
+            "scalar": "U+4F03",
+            "ucm": "fa6c",
+            "python": "ed50"
+          },
+          {
+            "scalar": "U+4F39",
+            "ucm": "fa6d",
+            "python": "ed51"
+          }
+        ]
+      }
+    },
+    {
+      "id": "euc-jp",
+      "oracle": "euc_jp",
+      "decode": {
+        "count": 31,
+        "sha256": "72f3099fd93aa60698377d0f9870e3c2e3e31fefec78d865f0ac39a1718ab431",
+        "examples": [
+          {
+            "bytes": "80",
+            "ucm": "\u0080",
+            "python": null
+          },
+          {
+            "bytes": "81",
+            "ucm": "\u0081",
+            "python": null
+          },
+          {
+            "bytes": "82",
+            "ucm": "\u0082",
+            "python": null
+          },
+          {
+            "bytes": "83",
+            "ucm": "\u0083",
+            "python": null
+          },
+          {
+            "bytes": "84",
+            "ucm": "\u0084",
+            "python": null
+          },
+          {
+            "bytes": "85",
+            "ucm": "\u0085",
+            "python": null
+          },
+          {
+            "bytes": "86",
+            "ucm": "\u0086",
+            "python": null
+          },
+          {
+            "bytes": "87",
+            "ucm": "\u0087",
+            "python": null
+          },
+          {
+            "bytes": "88",
+            "ucm": "\u0088",
+            "python": null
+          },
+          {
+            "bytes": "89",
+            "ucm": "\u0089",
+            "python": null
+          },
+          {
+            "bytes": "8a",
+            "ucm": "\u008a",
+            "python": null
+          },
+          {
+            "bytes": "8b",
+            "ucm": "\u008b",
+            "python": null
+          },
+          {
+            "bytes": "8c",
+            "ucm": "\u008c",
+            "python": null
+          },
+          {
+            "bytes": "8d",
+            "ucm": "\u008d",
+            "python": null
+          },
+          {
+            "bytes": "8fa2b7",
+            "ucm": "\uff5e",
+            "python": "~"
+          },
+          {
+            "bytes": "90",
+            "ucm": "\u0090",
+            "python": null
+          }
+        ]
+      },
+      "encode": {
+        "count": 31,
+        "sha256": "ae4c7c8b2acc0cef66f635821609526c4aa06f8e52da9b29725aada1cb2dce62",
+        "examples": [
+          {
+            "scalar": "U+0080",
+            "ucm": "80",
+            "python": null
+          },
+          {
+            "scalar": "U+0081",
+            "ucm": "81",
+            "python": null
+          },
+          {
+            "scalar": "U+0082",
+            "ucm": "82",
+            "python": null
+          },
+          {
+            "scalar": "U+0083",
+            "ucm": "83",
+            "python": null
+          },
+          {
+            "scalar": "U+0084",
+            "ucm": "84",
+            "python": null
+          },
+          {
+            "scalar": "U+0085",
+            "ucm": "85",
+            "python": null
+          },
+          {
+            "scalar": "U+0086",
+            "ucm": "86",
+            "python": null
+          },
+          {
+            "scalar": "U+0087",
+            "ucm": "87",
+            "python": null
+          },
+          {
+            "scalar": "U+0088",
+            "ucm": "88",
+            "python": null
+          },
+          {
+            "scalar": "U+0089",
+            "ucm": "89",
+            "python": null
+          },
+          {
+            "scalar": "U+008A",
+            "ucm": "8a",
+            "python": null
+          },
+          {
+            "scalar": "U+008B",
+            "ucm": "8b",
+            "python": null
+          },
+          {
+            "scalar": "U+008C",
+            "ucm": "8c",
+            "python": null
+          },
+          {
+            "scalar": "U+008D",
+            "ucm": "8d",
+            "python": null
+          },
+          {
+            "scalar": "U+0090",
+            "ucm": "90",
+            "python": null
+          },
+          {
+            "scalar": "U+0091",
+            "ucm": "91",
+            "python": null
+          }
+        ]
+      }
+    },
+    {
+      "id": "euc-kr",
+      "oracle": "euc_kr",
+      "decode": {
+        "count": 33,
+        "sha256": "4f73f9eb337a8256176db790ed3cef7ff840794fce36e354c119bb9ba46e5376",
+        "examples": [
+          {
+            "bytes": "80",
+            "ucm": "\u0080",
+            "python": null
+          },
+          {
+            "bytes": "81",
+            "ucm": "\u0081",
+            "python": null
+          },
+          {
+            "bytes": "82",
+            "ucm": "\u0082",
+            "python": null
+          },
+          {
+            "bytes": "83",
+            "ucm": "\u0083",
+            "python": null
+          },
+          {
+            "bytes": "84",
+            "ucm": "\u0084",
+            "python": null
+          },
+          {
+            "bytes": "85",
+            "ucm": "\u0085",
+            "python": null
+          },
+          {
+            "bytes": "86",
+            "ucm": "\u0086",
+            "python": null
+          },
+          {
+            "bytes": "87",
+            "ucm": "\u0087",
+            "python": null
+          },
+          {
+            "bytes": "88",
+            "ucm": "\u0088",
+            "python": null
+          },
+          {
+            "bytes": "89",
+            "ucm": "\u0089",
+            "python": null
+          },
+          {
+            "bytes": "8a",
+            "ucm": "\u008a",
+            "python": null
+          },
+          {
+            "bytes": "8b",
+            "ucm": "\u008b",
+            "python": null
+          },
+          {
+            "bytes": "8c",
+            "ucm": "\u008c",
+            "python": null
+          },
+          {
+            "bytes": "8d",
+            "ucm": "\u008d",
+            "python": null
+          },
+          {
+            "bytes": "8e",
+            "ucm": "\u008e",
+            "python": null
+          },
+          {
+            "bytes": "8f",
+            "ucm": "\u008f",
+            "python": null
+          }
+        ]
+      },
+      "encode": {
+        "count": 32,
+        "sha256": "c6ce19d95dbf497a50161b845ffafc4b16ec3c74f407fda6e39ee9f6c9cacb74",
+        "examples": [
+          {
+            "scalar": "U+0080",
+            "ucm": "80",
+            "python": null
+          },
+          {
+            "scalar": "U+0081",
+            "ucm": "81",
+            "python": null
+          },
+          {
+            "scalar": "U+0082",
+            "ucm": "82",
+            "python": null
+          },
+          {
+            "scalar": "U+0083",
+            "ucm": "83",
+            "python": null
+          },
+          {
+            "scalar": "U+0084",
+            "ucm": "84",
+            "python": null
+          },
+          {
+            "scalar": "U+0085",
+            "ucm": "85",
+            "python": null
+          },
+          {
+            "scalar": "U+0086",
+            "ucm": "86",
+            "python": null
+          },
+          {
+            "scalar": "U+0087",
+            "ucm": "87",
+            "python": null
+          },
+          {
+            "scalar": "U+0088",
+            "ucm": "88",
+            "python": null
+          },
+          {
+            "scalar": "U+0089",
+            "ucm": "89",
+            "python": null
+          },
+          {
+            "scalar": "U+008A",
+            "ucm": "8a",
+            "python": null
+          },
+          {
+            "scalar": "U+008B",
+            "ucm": "8b",
+            "python": null
+          },
+          {
+            "scalar": "U+008C",
+            "ucm": "8c",
+            "python": null
+          },
+          {
+            "scalar": "U+008D",
+            "ucm": "8d",
+            "python": null
+          },
+          {
+            "scalar": "U+008E",
+            "ucm": "8e",
+            "python": null
+          },
+          {
+            "scalar": "U+008F",
+            "ucm": "8f",
+            "python": null
+          }
+        ]
+      }
+    },
+    {
+      "id": "windows-949",
+      "oracle": "cp949",
+      "decode": {
+        "count": 190,
+        "sha256": "72337502e99468ad269dcc7be1154a344d36bd3f3f8c681ba8e772156682036d",
+        "examples": [
+          {
+            "bytes": "80",
+            "ucm": "\u0080",
+            "python": null
+          },
+          {
+            "bytes": "c9a1",
+            "ucm": "\ue000",
+            "python": null
+          },
+          {
+            "bytes": "c9a2",
+            "ucm": "\ue001",
+            "python": null
+          },
+          {
+            "bytes": "c9a3",
+            "ucm": "\ue002",
+            "python": null
+          },
+          {
+            "bytes": "c9a4",
+            "ucm": "\ue003",
+            "python": null
+          },
+          {
+            "bytes": "c9a5",
+            "ucm": "\ue004",
+            "python": null
+          },
+          {
+            "bytes": "c9a6",
+            "ucm": "\ue005",
+            "python": null
+          },
+          {
+            "bytes": "c9a7",
+            "ucm": "\ue006",
+            "python": null
+          },
+          {
+            "bytes": "c9a8",
+            "ucm": "\ue007",
+            "python": null
+          },
+          {
+            "bytes": "c9a9",
+            "ucm": "\ue008",
+            "python": null
+          },
+          {
+            "bytes": "c9aa",
+            "ucm": "\ue009",
+            "python": null
+          },
+          {
+            "bytes": "c9ab",
+            "ucm": "\ue00a",
+            "python": null
+          },
+          {
+            "bytes": "c9ac",
+            "ucm": "\ue00b",
+            "python": null
+          },
+          {
+            "bytes": "c9ad",
+            "ucm": "\ue00c",
+            "python": null
+          },
+          {
+            "bytes": "c9ae",
+            "ucm": "\ue00d",
+            "python": null
+          },
+          {
+            "bytes": "c9af",
+            "ucm": "\ue00e",
+            "python": null
+          }
+        ]
+      },
+      "encode": {
+        "count": 190,
+        "sha256": "300463038c46284f1aab6071a53f51561441520a0c39a0ddb140bbc810ca9dd6",
+        "examples": [
+          {
+            "scalar": "U+0080",
+            "ucm": "80",
+            "python": null
+          },
+          {
+            "scalar": "U+E000",
+            "ucm": "c9a1",
+            "python": null
+          },
+          {
+            "scalar": "U+E001",
+            "ucm": "c9a2",
+            "python": null
+          },
+          {
+            "scalar": "U+E002",
+            "ucm": "c9a3",
+            "python": null
+          },
+          {
+            "scalar": "U+E003",
+            "ucm": "c9a4",
+            "python": null
+          },
+          {
+            "scalar": "U+E004",
+            "ucm": "c9a5",
+            "python": null
+          },
+          {
+            "scalar": "U+E005",
+            "ucm": "c9a6",
+            "python": null
+          },
+          {
+            "scalar": "U+E006",
+            "ucm": "c9a7",
+            "python": null
+          },
+          {
+            "scalar": "U+E007",
+            "ucm": "c9a8",
+            "python": null
+          },
+          {
+            "scalar": "U+E008",
+            "ucm": "c9a9",
+            "python": null
+          },
+          {
+            "scalar": "U+E009",
+            "ucm": "c9aa",
+            "python": null
+          },
+          {
+            "scalar": "U+E00A",
+            "ucm": "c9ab",
+            "python": null
+          },
+          {
+            "scalar": "U+E00B",
+            "ucm": "c9ac",
+            "python": null
+          },
+          {
+            "scalar": "U+E00C",
+            "ucm": "c9ad",
+            "python": null
+          },
+          {
+            "scalar": "U+E00D",
+            "ucm": "c9ae",
+            "python": null
+          },
+          {
+            "scalar": "U+E00E",
+            "ucm": "c9af",
+            "python": null
+          }
+        ]
+      }
+    },
+    {
+      "id": "big5",
+      "oracle": "big5",
+      "decode": {
+        "count": 462,
+        "sha256": "720d5d525981096b157063cdd7d987f12951407b4f7827048df1dbccf4a7e768",
+        "examples": [
+          {
+            "bytes": "80",
+            "ucm": "\u0080",
+            "python": null
+          },
+          {
+            "bytes": "a145",
+            "ucm": "\u2027",
+            "python": "\u2022"
+          },
+          {
+            "bytes": "a14e",
+            "ucm": "\ufe51",
+            "python": "\uff64"
+          },
+          {
+            "bytes": "a1c2",
+            "ucm": "\u00af",
+            "python": "\u203e"
+          },
+          {
+            "bytes": "a1e3",
+            "ucm": "\uff5e",
+            "python": "\u223c"
+          },
+          {
+            "bytes": "a1f2",
+            "ucm": "\u2295",
+            "python": "\u2641"
+          },
+          {
+            "bytes": "a1f3",
+            "ucm": "\u2299",
+            "python": "\u2609"
+          },
+          {
+            "bytes": "a241",
+            "ucm": "\u2215",
+            "python": "\uff0f"
+          },
+          {
+            "bytes": "a242",
+            "ucm": "\ufe68",
+            "python": "\uff3c"
+          },
+          {
+            "bytes": "a244",
+            "ucm": "\uffe5",
+            "python": "\u00a5"
+          },
+          {
+            "bytes": "a246",
+            "ucm": "\uffe0",
+            "python": "\u00a2"
+          },
+          {
+            "bytes": "a247",
+            "ucm": "\uffe1",
+            "python": "\u00a3"
+          },
+          {
+            "bytes": "a3e1",
+            "ucm": "\u20ac",
+            "python": null
+          },
+          {
+            "bytes": "c6a1",
+            "ucm": "\uf6b1",
+            "python": "\u30fe"
+          },
+          {
+            "bytes": "c6a2",
+            "ucm": "\uf6b2",
+            "python": "\u309d"
+          },
+          {
+            "bytes": "c6a3",
+            "ucm": "\uf6b3",
+            "python": "\u309e"
+          }
+        ]
+      },
+      "encode": {
+        "count": 456,
+        "sha256": "656d5f20a79d76bf4a752c10dab6fb4c7661f4f939941e2df4e0214670372e4e",
+        "examples": [
+          {
+            "scalar": "U+0080",
+            "ucm": "80",
+            "python": null
+          },
+          {
+            "scalar": "U+00AF",
+            "ucm": "a1c2",
+            "python": null
+          },
+          {
+            "scalar": "U+2027",
+            "ucm": "a145",
+            "python": null
+          },
+          {
+            "scalar": "U+20AC",
+            "ucm": "a3e1",
+            "python": null
+          },
+          {
+            "scalar": "U+2215",
+            "ucm": "a241",
+            "python": null
+          },
+          {
+            "scalar": "U+2295",
+            "ucm": "a1f2",
+            "python": null
+          },
+          {
+            "scalar": "U+2299",
+            "ucm": "a1f3",
+            "python": null
+          },
+          {
+            "scalar": "U+2551",
+            "ucm": "f9f8",
+            "python": null
+          },
+          {
+            "scalar": "U+2552",
+            "ucm": "f9e6",
+            "python": null
+          },
+          {
+            "scalar": "U+2553",
+            "ucm": "f9ef",
+            "python": null
+          },
+          {
+            "scalar": "U+2554",
+            "ucm": "f9dd",
+            "python": null
+          },
+          {
+            "scalar": "U+2555",
+            "ucm": "f9e8",
+            "python": null
+          },
+          {
+            "scalar": "U+2556",
+            "ucm": "f9f1",
+            "python": null
+          },
+          {
+            "scalar": "U+2557",
+            "ucm": "f9df",
+            "python": null
+          },
+          {
+            "scalar": "U+2558",
+            "ucm": "f9ec",
+            "python": null
+          },
+          {
+            "scalar": "U+2559",
+            "ucm": "f9f5",
+            "python": null
+          }
+        ]
+      }
+    },
+    {
+      "id": "windows-950",
+      "oracle": "cp950",
+      "decode": {
+        "count": 6219,
+        "sha256": "d3c44d638d9efc3f269e3391e92c7ad94fd81eff9d1312feffbcf1a262aedb2b",
+        "examples": [
+          {
+            "bytes": "80",
+            "ucm": "\u0080",
+            "python": null
+          },
+          {
+            "bytes": "8140",
+            "ucm": "\ueeb8",
+            "python": null
+          },
+          {
+            "bytes": "8141",
+            "ucm": "\ueeb9",
+            "python": null
+          },
+          {
+            "bytes": "8142",
+            "ucm": "\ueeba",
+            "python": null
+          },
+          {
+            "bytes": "8143",
+            "ucm": "\ueebb",
+            "python": null
+          },
+          {
+            "bytes": "8144",
+            "ucm": "\ueebc",
+            "python": null
+          },
+          {
+            "bytes": "8145",
+            "ucm": "\ueebd",
+            "python": null
+          },
+          {
+            "bytes": "8146",
+            "ucm": "\ueebe",
+            "python": null
+          },
+          {
+            "bytes": "8147",
+            "ucm": "\ueebf",
+            "python": null
+          },
+          {
+            "bytes": "8148",
+            "ucm": "\ueec0",
+            "python": null
+          },
+          {
+            "bytes": "8149",
+            "ucm": "\ueec1",
+            "python": null
+          },
+          {
+            "bytes": "814a",
+            "ucm": "\ueec2",
+            "python": null
+          },
+          {
+            "bytes": "814b",
+            "ucm": "\ueec3",
+            "python": null
+          },
+          {
+            "bytes": "814c",
+            "ucm": "\ueec4",
+            "python": null
+          },
+          {
+            "bytes": "814d",
+            "ucm": "\ueec5",
+            "python": null
+          },
+          {
+            "bytes": "814e",
+            "ucm": "\ueec6",
+            "python": null
+          }
+        ]
+      },
+      "encode": {
+        "count": 6223,
+        "sha256": "a681e228b14129344c57b7861380d89c596027f5be9fd165c14077c9492645b0",
+        "examples": [
+          {
+            "scalar": "U+0080",
+            "ucm": "80",
+            "python": null
+          },
+          {
+            "scalar": "U+2550",
+            "ucm": "f9f9",
+            "python": "a2a4"
+          },
+          {
+            "scalar": "U+255E",
+            "ucm": "f9e9",
+            "python": "a2a5"
+          },
+          {
+            "scalar": "U+2561",
+            "ucm": "f9eb",
+            "python": "a2a7"
+          },
+          {
+            "scalar": "U+256A",
+            "ucm": "f9ea",
+            "python": "a2a6"
+          },
+          {
+            "scalar": "U+E000",
+            "ucm": "fa40",
+            "python": null
+          },
+          {
+            "scalar": "U+E001",
+            "ucm": "fa41",
+            "python": null
+          },
+          {
+            "scalar": "U+E002",
+            "ucm": "fa42",
+            "python": null
+          },
+          {
+            "scalar": "U+E003",
+            "ucm": "fa43",
+            "python": null
+          },
+          {
+            "scalar": "U+E004",
+            "ucm": "fa44",
+            "python": null
+          },
+          {
+            "scalar": "U+E005",
+            "ucm": "fa45",
+            "python": null
+          },
+          {
+            "scalar": "U+E006",
+            "ucm": "fa46",
+            "python": null
+          },
+          {
+            "scalar": "U+E007",
+            "ucm": "fa47",
+            "python": null
+          },
+          {
+            "scalar": "U+E008",
+            "ucm": "fa48",
+            "python": null
+          },
+          {
+            "scalar": "U+E009",
+            "ucm": "fa49",
+            "python": null
+          },
+          {
+            "scalar": "U+E00A",
+            "ucm": "fa4a",
+            "python": null
+          }
+        ]
+      }
+    },
+    {
+      "id": "gbk",
+      "oracle": "gbk",
+      "decode": {
+        "count": 0,
+        "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "examples": []
+      },
+      "encode": {
+        "count": 0,
+        "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "examples": []
+      }
+    },
+    {
+      "id": "windows-936",
+      "oracle": "gbk",
+      "decode": {
+        "count": 2151,
+        "sha256": "b77a008a4ecc6c280268f63b438824f2c959bbe2f4b938012820ec6189acaa41",
+        "examples": [
+          {
+            "bytes": "80",
+            "ucm": "\u20ac",
+            "python": null
+          },
+          {
+            "bytes": "a140",
+            "ucm": "\ue4c6",
+            "python": null
+          },
+          {
+            "bytes": "a141",
+            "ucm": "\ue4c7",
+            "python": null
+          },
+          {
+            "bytes": "a142",
+            "ucm": "\ue4c8",
+            "python": null
+          },
+          {
+            "bytes": "a143",
+            "ucm": "\ue4c9",
+            "python": null
+          },
+          {
+            "bytes": "a144",
+            "ucm": "\ue4ca",
+            "python": null
+          },
+          {
+            "bytes": "a145",
+            "ucm": "\ue4cb",
+            "python": null
+          },
+          {
+            "bytes": "a146",
+            "ucm": "\ue4cc",
+            "python": null
+          },
+          {
+            "bytes": "a147",
+            "ucm": "\ue4cd",
+            "python": null
+          },
+          {
+            "bytes": "a148",
+            "ucm": "\ue4ce",
+            "python": null
+          },
+          {
+            "bytes": "a149",
+            "ucm": "\ue4cf",
+            "python": null
+          },
+          {
+            "bytes": "a14a",
+            "ucm": "\ue4d0",
+            "python": null
+          },
+          {
+            "bytes": "a14b",
+            "ucm": "\ue4d1",
+            "python": null
+          },
+          {
+            "bytes": "a14c",
+            "ucm": "\ue4d2",
+            "python": null
+          },
+          {
+            "bytes": "a14d",
+            "ucm": "\ue4d3",
+            "python": null
+          },
+          {
+            "bytes": "a14e",
+            "ucm": "\ue4d4",
+            "python": null
+          }
+        ]
+      },
+      "encode": {
+        "count": 2151,
+        "sha256": "9a4402f7174acb8a00073ac5a98c3a7772cab46b6552ddd87264453ae06a162d",
+        "examples": [
+          {
+            "scalar": "U+20AC",
+            "ucm": "80",
+            "python": null
+          },
+          {
+            "scalar": "U+E000",
+            "ucm": "aaa1",
+            "python": null
+          },
+          {
+            "scalar": "U+E001",
+            "ucm": "aaa2",
+            "python": null
+          },
+          {
+            "scalar": "U+E002",
+            "ucm": "aaa3",
+            "python": null
+          },
+          {
+            "scalar": "U+E003",
+            "ucm": "aaa4",
+            "python": null
+          },
+          {
+            "scalar": "U+E004",
+            "ucm": "aaa5",
+            "python": null
+          },
+          {
+            "scalar": "U+E005",
+            "ucm": "aaa6",
+            "python": null
+          },
+          {
+            "scalar": "U+E006",
+            "ucm": "aaa7",
+            "python": null
+          },
+          {
+            "scalar": "U+E007",
+            "ucm": "aaa8",
+            "python": null
+          },
+          {
+            "scalar": "U+E008",
+            "ucm": "aaa9",
+            "python": null
+          },
+          {
+            "scalar": "U+E009",
+            "ucm": "aaaa",
+            "python": null
+          },
+          {
+            "scalar": "U+E00A",
+            "ucm": "aaab",
+            "python": null
+          },
+          {
+            "scalar": "U+E00B",
+            "ucm": "aaac",
+            "python": null
+          },
+          {
+            "scalar": "U+E00C",
+            "ucm": "aaad",
+            "python": null
+          },
+          {
+            "scalar": "U+E00D",
+            "ucm": "aaae",
+            "python": null
+          },
+          {
+            "scalar": "U+E00E",
+            "ucm": "aaaf",
+            "python": null
+          }
+        ]
+      }
+    },
+    {
+      "id": "johab",
+      "oracle": "johab",
+      "decode": {
+        "count": 313,
+        "sha256": "6e6114a664f3e2e5b08907f86bd619cf9c79a39a7243c621faf874b0a92ec0c8",
+        "examples": [
+          {
+            "bytes": "80",
+            "ucm": "\u0080",
+            "python": null
+          },
+          {
+            "bytes": "81",
+            "ucm": "\u0081",
+            "python": null
+          },
+          {
+            "bytes": "82",
+            "ucm": "\u0082",
+            "python": null
+          },
+          {
+            "bytes": "83",
+            "ucm": "\u0083",
+            "python": null
+          },
+          {
+            "bytes": "8442",
+            "ucm": "\u11a8",
+            "python": "\u3131"
+          },
+          {
+            "bytes": "8443",
+            "ucm": "\u11a9",
+            "python": "\u3132"
+          },
+          {
+            "bytes": "8444",
+            "ucm": "\u11aa",
+            "python": "\u3133"
+          },
+          {
+            "bytes": "8445",
+            "ucm": "\u11ab",
+            "python": "\u3134"
+          },
+          {
+            "bytes": "8446",
+            "ucm": "\u11ac",
+            "python": "\u3135"
+          },
+          {
+            "bytes": "8447",
+            "ucm": "\u11ad",
+            "python": "\u3136"
+          },
+          {
+            "bytes": "8448",
+            "ucm": "\u11ae",
+            "python": "\u3137"
+          },
+          {
+            "bytes": "8449",
+            "ucm": "\u11af",
+            "python": "\u3139"
+          },
+          {
+            "bytes": "844a",
+            "ucm": "\u11b0",
+            "python": "\u313a"
+          },
+          {
+            "bytes": "844b",
+            "ucm": "\u11b1",
+            "python": "\u313b"
+          },
+          {
+            "bytes": "844c",
+            "ucm": "\u11b2",
+            "python": "\u313c"
+          },
+          {
+            "bytes": "844d",
+            "ucm": "\u11b3",
+            "python": "\u313d"
+          }
+        ]
+      },
+      "encode": {
+        "count": 313,
+        "sha256": "c8c43fd459ea6bde90e7b758a1132ccbaa29bcd4093e5930dd4b8d6997082e58",
+        "examples": [
+          {
+            "scalar": "U+0080",
+            "ucm": "80",
+            "python": null
+          },
+          {
+            "scalar": "U+0081",
+            "ucm": "81",
+            "python": null
+          },
+          {
+            "scalar": "U+0082",
+            "ucm": "82",
+            "python": null
+          },
+          {
+            "scalar": "U+0083",
+            "ucm": "83",
+            "python": null
+          },
+          {
+            "scalar": "U+1100",
+            "ucm": "8841",
+            "python": null
+          },
+          {
+            "scalar": "U+1101",
+            "ucm": "8c41",
+            "python": null
+          },
+          {
+            "scalar": "U+1102",
+            "ucm": "9041",
+            "python": null
+          },
+          {
+            "scalar": "U+1103",
+            "ucm": "9441",
+            "python": null
+          },
+          {
+            "scalar": "U+1104",
+            "ucm": "9841",
+            "python": null
+          },
+          {
+            "scalar": "U+1105",
+            "ucm": "9c41",
+            "python": null
+          },
+          {
+            "scalar": "U+1106",
+            "ucm": "a041",
+            "python": null
+          },
+          {
+            "scalar": "U+1107",
+            "ucm": "a441",
+            "python": null
+          },
+          {
+            "scalar": "U+1108",
+            "ucm": "a841",
+            "python": null
+          },
+          {
+            "scalar": "U+1109",
+            "ucm": "ac41",
+            "python": null
+          },
+          {
+            "scalar": "U+110A",
+            "ucm": "b041",
+            "python": null
+          },
+          {
+            "scalar": "U+110B",
+            "ucm": "b441",
+            "python": null
+          }
+        ]
+      }
+    }
+  ]
+}

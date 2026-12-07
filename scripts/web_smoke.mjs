@@ -1701,6 +1701,45 @@ try {
     await waitStatus("Match at 0000000000000006");
     console.log("PASS: Chromium rendered CP437, CP866, UTF-8, UTF-16LE, and UTF-16BE Text profiles with line feeds, exact search spans, centering, repeat/reverse, and horizontal scrolling.");
 
+    const nativeTextFixture = join(directory, "native-utf32.bin");
+    const nativeTextBytes = Buffer.concat(Array.from("\uFEFFA🙂БC\r\n", (character) => {
+        const unit = Buffer.alloc(4);
+        unit.writeUInt32LE(character.codePointAt(0));
+        return unit;
+    }));
+    await writeFile(nativeTextFixture, nativeTextBytes);
+    await selectFile("#file", nativeTextFixture);
+    await mode("Text");
+    await configureText({ encoding: "auto" });
+    await poll("UTF-32 BOM detection and native glyphs", async () =>
+        (await text("#viewport")).includes("A🙂БC"));
+    await clickLabel("F8 Table");
+    await poll("the searchable native encoding catalog", async () =>
+        (await text("#dialog-title")) === "Text presentation");
+    assert((await evaluate('document.querySelector("#dialog-form select").options.length')) >= 80);
+    await evaluate(`(() => {
+        const field = document.querySelector('input[aria-label="Filter encodings"]');
+        field.value = "1251";
+        field.dispatchEvent(new Event("input", {bubbles:true}));
+    })()`);
+    assert.deepEqual(await evaluate('[...document.querySelector("#dialog-form select").options].map(option => option.value)'), ["windows-1251"]);
+    await key("Escape");
+    assert((await text("#viewport")).includes("A🙂БC"));
+    await configureText({ encoding: "utf-32le" });
+    await clickLabel("F7 Search");
+    await submit("БC");
+    await waitStatus("Match at 000000000000000C");
+    await runMenuAction("Analyze", "tools.strings");
+    await poll("native UTF-32 Strings collection", async () =>
+        (await text("#dialog-title")) === "Strings" &&
+        (await text("#dialog-form")).includes("Collection complete"));
+    const nativeStringRows = await evaluate(`[...document.querySelector('select[aria-label="Collected strings"]').options].map(option=>option.textContent)`);
+    assert(nativeStringRows.some(row => /0000000000000004\+10.*A🙂БC/.test(row)));
+    await key("Escape");
+    assert(!(await text("#position")).includes("EDITMODE"));
+    assert.deepEqual(await readFile(nativeTextFixture), nativeTextBytes);
+    console.log("PASS: Chromium used the shared 80+ native catalog, canceled alias filtering without mutation, and kept UTF-32 search/Strings byte offsets.");
+
     const lowNibbleInput = Buffer.from([0x91, 0x40, 0x41]);
     const lowNibbleFixture = join(directory, "low-nibble.bin");
     await writeFile(lowNibbleFixture, lowNibbleInput);
@@ -6177,8 +6216,9 @@ try {
         rows: [...document.querySelector('select[aria-label="Collected strings"]').options]
             .map((option) => option.textContent),
     }))()`);
-    assert.deepEqual(stringsControls.encodings,
+    assert.deepEqual(stringsControls.encodings.slice(0, 6),
         ["ASCII", "CP437", "CP866", "UTF-8", "UTF-16LE", "UTF-16BE"]);
+    assert(stringsControls.encodings.length >= 86);
     assert.deepEqual(stringsControls.scopes, ["File", "Completed selection", "Selected image"]);
     assert.deepEqual(stringsControls.policies, ["Printable", "Alphanumeric"]);
     assert(stringsControls.rows.some((row) => /0000000000000020\+5.*Alpha/.test(row)));

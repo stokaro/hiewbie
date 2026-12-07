@@ -212,6 +212,14 @@ failure with the independent oracle before changing production semantics.
 
 ## Portable WASM replay
 
+The decoder handler also exercises all native encoding profiles, including
+Unicode, exact UCM mappings and explicitly named WHATWG codecs. The same
+source-generated seeds check chunk partitions, contiguous original byte spans,
+malformed/truncated inputs and strict-encode round trips in native and WASM
+runs. These invariants supplement the independently authored golden fixtures
+in `crates/hiewbie-core/tests/native_encoding.rs`; they do not establish
+statistical detection accuracy or frontend behavior.
+
 The decoder target includes the native test suite's known-answer checks for
 the portable x86 corpus. Both runtimes check exact bytes, lengths, mnemonic
 and operand text, truncated and mode-invalid status, and wrapped branch

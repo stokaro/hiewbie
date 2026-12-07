@@ -150,6 +150,39 @@ Other Windows OEM settings remain unmeasured.
 | EDIT-021 | Implemented | [Storage], [F], [Structural tests]: structural transactions operate on raw byte ranges without applying relocations or rewriting stored headers, checksums, or addresses. |
 | EDIT-022 | Implemented | [T], [CLI], [D], [P]: Native Text renders CP437, CP866, UTF-8, UTF-16LE/BE, or a user-supplied XLT display map without changing the document. F8 chooser tests cover the reference frame, bar colors, table order, Next, Help, mouse focus, resize, and byte preservation. F4 CodePg tests cover a staged numeric legacy conversion, invalid input, code-unit alignment and source offsets. F9 chart tests cover all 256 CP437 cells, frame geometry, color preview, Help, and table paging. UTF-16 also has BOM, surrogate, malformed-byte, alignment, and page-boundary tests. Code retains undecodable raw bytes. The [registered XLT replay](reference/hiew-8.63.md#preserve-contextual-and-version-specific-scope) checks independent output, input, and case maps with two generated tables. A native Windows console test uses the same generated XLT under CP437 and CP866 and verifies both output glyphs. Native Ctrl+E stages encoding-aware character edits with exact-byte undo, redo, save, and discard coverage. [Text entry replay] verifies UTF-8 resizing and explicit persistence. The edit grid shows raw byte offsets. Text search, Strings, and explicit UTF-8 block export inherit the selected source profile. The native raw block export replay preserves malformed UTF-8 and UTF-16, NULs, and incomplete trailing bytes, including from a read-only Text view. Native tests exercise raw edits and exact-width Unicode cell offsets with no encoding-induced mutation. |
 
+### Native encoding engine (#169)
+
+The [native support matrix](encoding-support.md) and runtime
+`--encodings --json` report the complete offline catalog, strict encoding,
+and separate search/edit/export capabilities. All explicit P0 families now
+have native mappings. UTF-32 and BOM negotiation use the same byte-span engine
+as exact SBCS, distinct CJK variants, and stateful decoding. F8 → F2, browser
+Text/Strings, settings, and configurable XLT target pages consume that registry.
+
+Evidence: [core streaming and seek corpus](../crates/hiewbie-core/tests/native_encoding.rs),
+[consumer regressions](../crates/hiewbie-core/tests/native_encoding_consumers.rs),
+[native UI regressions](../crates/hiewbie/src/terminal/native_encoding_tests.rs),
+[encoded search](../crates/hiewbie-core/src/search/encoded.rs), and the shared
+native/WASM [fuzz handler](../fuzz/replay/src/native_encoding.rs). The mapping
+generator validates pinned source checksums, UCM precision, strict inverses,
+distinct mappings, and independent CPython differences.
+
+This extends UI-014, EDIT-022, IO-002/003/005/006, SEARCH-001/003, and TERM-010;
+it does not promote the broader partial requirements or close #169. Remaining
+items are state-aware ISO-2022 text search/patching
+([#288](https://github.com/stokaro/hiewbie/issues/288)), a shared sparse
+checkpoint index for arbitrarily long ambiguous runs
+([#289](https://github.com/stokaro/hiewbie/issues/289)), statistical detector
+evaluation/calibration ([#290](https://github.com/stokaro/hiewbie/issues/290)),
+and full target-specific qualification. Case-insensitive
+native search is explicitly ASCII-only; CJK queries use exact case. Decoder
+availability and standalone strict encode do not imply every editor operation.
+Browser Text character editing remains part of #31; the browser currently
+exposes native decoding, search and Strings, while text patches run in the
+native terminal.
+Host compilation, unit tests, PTY replay, WASM execution, and original HIEW
+runtime evidence remain distinct.
+
 ## ADDR
 
 | Requirement | Status | Evidence and remaining difference |

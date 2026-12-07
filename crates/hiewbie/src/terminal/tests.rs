@@ -4186,6 +4186,7 @@ fn table_help_runs_available_functions_in_the_existing_rows() {
     }
     let original_picker = screen(&mut direct, 80, 25);
     key(&mut fallback, KeyCode::F(1));
+    key(&mut fallback, KeyCode::Down); // F2 Native precedes the legacy F4 row.
     let blocked = screen(&mut fallback, 100, 25);
     assert!(blocked.contains("Code page is available for Unicode OEM"));
     assert!(blocked.contains("Alignment is available for UTF-16"));
@@ -4203,11 +4204,13 @@ fn table_help_runs_available_functions_in_the_existing_rows() {
 
     key(&mut fallback, KeyCode::F(1));
     key(&mut fallback, KeyCode::Down);
+    key(&mut fallback, KeyCode::Down);
     assert!(screen(&mut fallback, 100, 25).contains("F6       - Odd"));
     key(&mut fallback, KeyCode::Char(' '));
     key(&mut direct, KeyCode::F(6));
     assert_eq!(screen(&mut fallback, 80, 25), screen(&mut direct, 80, 25));
     key(&mut fallback, KeyCode::F(1));
+    key(&mut fallback, KeyCode::Down);
     key(&mut fallback, KeyCode::Char(' '));
     key(&mut direct, KeyCode::F(4));
     for editor in [&mut direct, &mut fallback] {
@@ -9230,6 +9233,9 @@ mod assembly_tests;
 
 #[path = "strings_tests.rs"]
 mod strings_tests;
+
+#[path = "native_encoding_tests.rs"]
+mod native_encoding_tests;
 
 #[path = "patches_tests.rs"]
 mod patches_tests;

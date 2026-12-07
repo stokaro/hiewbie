@@ -93,8 +93,13 @@ self-contained. Omitted fields use classic defaults. Profile names have up to
   accepts `text`, `hex`, `code`, or `null` for standard startup behavior.
 - `raw_decoder` accepts `auto`, `x86-16`, `x86-32`, `x86-64`, `arm`,
   `thumb`, or `aarch64`.
-- Text `encoding` accepts `auto`, `cp437`, `cp866`, `utf-8`, `utf-16le`,
-  or `utf-16be`. `newline` accepts `auto`, `crlf`, `cr`, `lf`, or
+- Text `encoding` accepts every canonical ID and explicit alias from the
+  [native catalog](encoding-support.md), including UTF-32 and all documented
+  legacy families. The existing values `auto`, `cp437`, `cp866`, `utf-8`,
+  `utf-16le`, and `utf-16be` retain their meaning. Optional `text.xlt_code_page`
+  selects an explicit native single-byte target for imported XLT output bytes
+  (for example `866`); unsupported or multibyte targets are rejected.
+  `newline` accepts `auto`, `crlf`, `cr`, `lf`, or
   `null` as a string for NUL. Boolean `wrap` and `tabs` accept JSON
   `null` to use detection. Text's ordinary in-session controls still work.
 - `mouse`, `autoload_ordinals`, and `restore_mtime` are booleans. Optional

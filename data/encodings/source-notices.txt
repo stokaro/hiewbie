@@ -1,0 +1,3068 @@
+===== iso-8859_1-1998.ucm =====
+# Copyright (C) 2015 and later: Unicode, Inc. and others.
+# License & terms of use: http://www.unicode.org/copyright.html
+#
+#	Name:             ISO/IEC 8859-1:1998 to Unicode
+#	Unicode version:  3.0
+#	Table version:    2.0
+#	Table format:     Format A
+#	Date:             1999 July 27 (header updated: 2015 December 02)
+#	Authors:          Ken Whistler <ken@unicode.org>
+#
+#	General notes:
+#
+#	This table contains the data the Unicode Consortium has on how
+#       ISO/IEC 8859-1:1998 characters map into Unicode.
+#
+#	Format:  The ICU UCM format
+#
+#	Version history
+#   1.0 version: updates 0.1 version by adding mappings for all
+#       control characters.
+#   2.0 version: updates to copyright notice and terms of use; no
+#       changes to character mappings
+#
+#	Updated versions of this file may be found in:
+#		http://www.unicode.org/Public/MAPPINGS/
+#
+#	Any comments or problems, contact us at:
+#       http://www.unicode.org/reporting.html
+#
+<code_set_name>               "iso-8859_1-1998"
+<mb_cur_max>                  1
+<mb_cur_min>                  1
+<uconv_class>                 "SBCS"
+<subchar>                     \x1A
+
+===== iso-8859_2-1999.ucm =====
+# Copyright (C) 2015 and later: Unicode, Inc. and others.
+# License & terms of use: http://www.unicode.org/copyright.html
+#
+#	Name:             ISO 8859-2:1999 to Unicode
+#	Unicode version:  3.0
+#	Table version:    2.0
+#	Table format:     Format A
+#	Date:             1999 July 27 (header updated: 2015 December 02)
+#	Authors:          Ken Whistler <ken@unicode.org>
+#
+#	General notes:
+#
+#	This table contains the data the Unicode Consortium has on how
+#       ISO/IEC 8859-2:1999 characters map into Unicode.
+#
+#	Format:  The ICU UCM format
+#
+#	Version history
+#   1.0 version: updates 0.1 version by adding mappings for all
+#       control characters.
+#   2.0 version: updates to copyright notice and terms of use; no
+#       changes to character mappings
+#
+#	Updated versions of this file may be found in:
+#		http://www.unicode.org/Public/MAPPINGS/
+#
+#	Any comments or problems, contact us at:
+#       http://www.unicode.org/reporting.html
+#
+<code_set_name>               "iso-8859_2-1999"
+<mb_cur_max>                  1
+<mb_cur_min>                  1
+<uconv_class>                 "SBCS"
+<subchar>                     \x1A
+
+===== iso-8859_3-1999.ucm =====
+# Copyright (C) 2015 and later: Unicode, Inc. and others.
+# License & terms of use: http://www.unicode.org/copyright.html
+#
+#	Name:             ISO/IEC 8859-3:1999 to Unicode
+#	Unicode version:  3.0
+#	Table version:    2.0
+#	Table format:     Format A
+#	Date:             1999 July 27 (header updated: 2015 December 02)
+#	Authors:          Ken Whistler <ken@unicode.org>
+#
+#	General notes:
+#
+#	This table contains the data the Unicode Consortium has on how
+#       ISO/IEC 8859-3:1999 characters map into Unicode.
+#
+#	Format:  The ICU UCM format
+#
+#	Version history
+#   1.0 version: updates 0.1 version by adding mappings for all
+#       control characters.
+#   2.0 version: updates to copyright notice and terms of use; no
+#       changes to character mappings
+#
+#	Updated versions of this file may be found in:
+#		http://www.unicode.org/Public/MAPPINGS/
+#
+#	Any comments or problems, contact us at:
+#       http://www.unicode.org/reporting.html
+#
+<code_set_name>               "iso-8859_3-1999"
+<mb_cur_max>                  1
+<mb_cur_min>                  1
+<uconv_class>                 "SBCS"
+<subchar>                     \x1A
+
+===== iso-8859_4-1998.ucm =====
+# Copyright (C) 2015 and later: Unicode, Inc. and others.
+# License & terms of use: http://www.unicode.org/copyright.html
+#
+#	Name:             ISO/IEC 8859-4:1998 to Unicode
+#	Unicode version:  3.0
+#	Table version:    2.0
+#	Table format:     Format A
+#	Date:             1999 July 27 (header updated: 2015 December 02)
+#	Authors:          Ken Whistler <ken@unicode.org>
+#
+#	General notes:
+#
+#	This table contains the data the Unicode Consortium has on how
+#       ISO/IEC 8859-4:1998 characters map into Unicode.
+#
+#	Format:  The ICU UCM format
+#
+#	Version history
+#   1.0 version: updates 0.1 version by adding mappings for all
+#       control characters.
+#   2.0 version: updates to copyright notice and terms of use; no
+#       changes to character mappings
+#
+#	Updated versions of this file may be found in:
+#		http://www.unicode.org/Public/MAPPINGS/
+#
+#	Any comments or problems, contact us at:
+#       http://www.unicode.org/reporting.html
+#
+<code_set_name>               "iso-8859_4-1998"
+<mb_cur_max>                  1
+<mb_cur_min>                  1
+<uconv_class>                 "SBCS"
+<subchar>                     \x1A
+
+===== iso-8859_5-1999.ucm =====
+# Copyright (C) 2015 and later: Unicode, Inc. and others.
+# License & terms of use: http://www.unicode.org/copyright.html
+#
+#	Name:             ISO 8859-5:1999 to Unicode
+#	Unicode version:  3.0
+#	Table version:    2.0
+#	Table format:     Format A
+#	Date:             1999 July 27 (header updated: 2015 December 02)
+#	Authors:          Ken Whistler <ken@unicode.org>
+#
+#	General notes:
+#
+#	This table contains the data the Unicode Consortium has on how
+#       ISO/IEC 8859-5:1999 characters map into Unicode.
+#
+#	Format:  The ICU UCM format
+#
+#	Version history
+#   1.0 version: updates 0.1 version by adding mappings for all
+#       control characters.
+#   2.0 version: updates to copyright notice and terms of use; no
+#       changes to character mappings
+#
+#	Updated versions of this file may be found in:
+#		http://www.unicode.org/Public/MAPPINGS/
+#
+#	Any comments or problems, contact us at:
+#       http://www.unicode.org/reporting.html
+#
+<code_set_name>               "iso-8859_5-1999"
+<mb_cur_max>                  1
+<mb_cur_min>                  1
+<uconv_class>                 "SBCS"
+<subchar>                     \x1A
+
+===== iso-8859_6-1999.ucm =====
+# Copyright (C) 2015 and later: Unicode, Inc. and others.
+# License & terms of use: http://www.unicode.org/copyright.html
+#
+#	Name:             ISO 8859-6:1999 to Unicode
+#	Unicode version:  3.0
+#	Table version:    2.0
+#	Table format:     Format A
+#	Date:             1999 July 27 (header updated: 2015 December 02)
+#	Authors:          Ken Whistler <ken@unicode.org>
+#
+#	General notes:
+#
+#	This table contains the data the Unicode Consortium has on how
+#       ISO/IEC 8859-6:1999 characters map into Unicode.
+#
+#	Format:  The ICU UCM format
+#
+#	Version history
+#   1.0 version: updates 0.1 version by adding mappings for all
+#       control characters.
+#       0x30..0x39 remapped to the ASCII digits (U+0030..U+0039) instead
+#       of the Arabic digits (U+0660..U+0669).
+#   2.0 version: updates to copyright notice and terms of use; no
+#       changes to character mappings
+#
+#	Updated versions of this file may be found in:
+#		http://www.unicode.org/Public/MAPPINGS/
+#
+#	Any comments or problems, contact us at:
+#       http://www.unicode.org/reporting.html
+#
+<code_set_name>               "iso-8859_6-1999"
+<mb_cur_max>                  1
+<mb_cur_min>                  1
+<uconv_class>                 "SBCS"
+<subchar>                     \x1A
+
+===== iso-8859_7-2003.ucm =====
+# Copyright (C) 2015 and later: Unicode, Inc. and others.
+# License & terms of use: http://www.unicode.org/copyright.html
+#
+#	Name:             ISO 8859-7:2003 to Unicode
+#	Unicode version:  4.0
+#	Table version:    3.0
+#	Table format:     Format A
+#	Date:             2003-Nov-12 (header updated: 2015 December 02)
+#	Authors:          Ken Whistler <ken@unicode.org>
+#
+#	General notes:
+#
+#	This table contains the data the Unicode Consortium has on how
+#       ISO 8859-7:2003 characters map into Unicode.
+#
+#	ISO 8859-7:1987 is equivalent to ISO-IR-126, ELOT 928,
+#	and ECMA 118. ISO 8859-7:2003 adds two currency signs 
+#	and one other character not in the earlier standard.
+#
+#	Format:  The ICU UCM format
+#
+#	Version history
+#	1.0 version updates 0.1 version by adding mappings for all
+#	control characters.
+#	Remap 0xA1 to U+2018 (instead of 0x02BD) to match text of 8859-7
+#	Remap 0xA2 to U+2019 (instead of 0x02BC) to match text of 8859-7
+#
+#	2.0 version updates 1.0 version by adding mappings for the
+#	three newly added characters 0xA4, 0xA5, 0xAA.
+#
+#   3.0 version: updates to copyright notice and terms of use; no
+#       changes to character mappings
+#
+#	Updated versions of this file may be found in:
+#		http://www.unicode.org/Public/MAPPINGS/
+#
+#	Any comments or problems, contact us at:
+#       http://www.unicode.org/reporting.html
+#
+<code_set_name>               "iso-8859_7-2003"
+<mb_cur_max>                  1
+<mb_cur_min>                  1
+<uconv_class>                 "SBCS"
+<subchar>                     \x1A
+
+===== iso-8859_8-1999.ucm =====
+# Copyright (C) 2015 and later: Unicode, Inc. and others.
+# License & terms of use: http://www.unicode.org/copyright.html
+#
+#	Name:             ISO/IEC 8859-8:1999 to Unicode
+#	Unicode version:  3.0
+#	Table version:    2.0
+#	Table format:     Format A
+#	Date:             2000-Jan-03 (header updated: 2015 December 02)
+#	Authors:          Ken Whistler <ken@unicode.org>
+#
+#	General notes:
+#
+#	This table contains the data the Unicode Consortium has on how
+#       ISO/IEC 8859-8:1999 characters map into Unicode.
+#
+#	Format:  The ICU UCM format
+#
+#	Version history
+#	1.0 version updates 0.1 version by adding mappings for all
+#	control characters.
+#   1.1 version updates to the published 8859-8:1999, correcting
+#          the mapping of 0xAF and adding mappings for LRM and RLM.
+#   2.0 version: updates to copyright notice and terms of use; no
+#       changes to character mappings
+#
+#	Updated versions of this file may be found in:
+#		http://www.unicode.org/Public/MAPPINGS/
+#
+#	Any comments or problems, contact us at:
+#       http://www.unicode.org/reporting.html
+#
+<code_set_name>               "iso-8859_8-1999"
+<mb_cur_max>                  1
+<mb_cur_min>                  1
+<uconv_class>                 "SBCS"
+<subchar>                     \x1A
+
+===== iso-8859_9-1999.ucm =====
+# Copyright (C) 2015 and later: Unicode, Inc. and others.
+# License & terms of use: http://www.unicode.org/copyright.html
+#
+#	Name:             ISO/IEC 8859-9:1999 to Unicode
+#	Unicode version:  3.0
+#	Table version:    2.0
+#	Table format:     Format A
+#	Date:             1999 July 27 (header updated: 2015 December 02)
+#	Authors:          Ken Whistler <ken@unicode.org>
+#
+#	General notes:
+#
+#	This table contains the data the Unicode Consortium has on how
+#       ISO/IEC 8859-9:1999 characters map into Unicode.
+#
+#	Format:  The ICU UCM format
+#
+#	ISO/IEC 8859-9 is also equivalent to ISO-IR-148.
+#
+#	Version history
+#   1.0 version: updates 0.1 version by adding mappings for all
+#       control characters.
+#   2.0 version: updates to copyright notice and terms of use; no
+#       changes to character mappings
+#
+#	Updated versions of this file may be found in:
+#		http://www.unicode.org/Public/MAPPINGS/
+#
+#	Any comments or problems, contact us at:
+#       http://www.unicode.org/reporting.html
+#
+<code_set_name>               "iso-8859_9-1999"
+<mb_cur_max>                  1
+<mb_cur_min>                  1
+<uconv_class>                 "SBCS"
+<subchar>                     \x1A
+
+===== iso-8859_10-1998.ucm =====
+# Copyright (C) 2015 and later: Unicode, Inc. and others.
+# License & terms of use: http://www.unicode.org/copyright.html
+#
+#	Name:             ISO/IEC 8859-10:1998 to Unicode
+#	Unicode version:  3.0
+#	Table version:    2.0
+#	Table format:     Format A
+#	Date:             1999 October 11 (header updated: 2015 December 02)
+#	Authors:          Ken Whistler <ken@unicode.org>
+#
+#	General notes:
+#
+#	This table contains the data the Unicode Consortium has on how
+#       ISO/IEC 8859-10:1998 characters map into Unicode.
+#
+#	Format:  The ICU UCM format
+#
+#	Version history
+#	1.0 version new.
+#   1.1 corrected mistake in mapping of 0xA4
+#   2.0 version: updates to copyright notice and terms of use; no
+#       changes to character mappings
+#
+#	Updated versions of this file may be found in:
+#		http://www.unicode.org/Public/MAPPINGS/
+#
+#	Any comments or problems, contact us at:
+#       http://www.unicode.org/reporting.html
+#
+<code_set_name>               "iso-8859_10-1998"
+<mb_cur_max>                  1
+<mb_cur_min>                  1
+<uconv_class>                 "SBCS"
+<subchar>                     \x1A
+
+===== iso-8859_11-2001.ucm =====
+# Copyright (C) 2015 and later: Unicode, Inc. and others.
+# License & terms of use: http://www.unicode.org/copyright.html
+#
+#	Name:             ISO/IEC 8859-11:2001 to Unicode
+#	Unicode version:  3.2
+#	Table version:    2.0
+#	Table format:     Format A
+#	Date:             2002 October 7 (header updated: 2015 December 02)
+#	Authors:          Ken Whistler <ken@unicode.org>
+#
+#	General notes:
+#
+#	This table contains the data the Unicode Consortium has on how
+#       ISO/IEC 8859-11:2001 characters map into Unicode.
+#
+#	ISO/IEC 8859-11:2001 is equivalent to TIS 620-2533 (1990) with
+#	the addition of 0xA0 NO-BREAK SPACE.
+#
+#	Format:  The ICU UCM format
+#
+#	Version history:
+#		2002 October 7  Created
+#   2.0 version: updates to copyright notice and terms of use; no
+#       changes to character mappings
+#
+#	Updated versions of this file may be found in:
+#		http://www.unicode.org/Public/MAPPINGS/
+#
+#	Any comments or problems, contact us at:
+#       http://www.unicode.org/reporting.html
+#
+<code_set_name>               "iso-8859_11-2001"
+<mb_cur_max>                  1
+<mb_cur_min>                  1
+<uconv_class>                 "SBCS"
+<subchar>                     \x1A
+
+===== iso-8859_13-1998.ucm =====
+# Copyright (C) 2015 and later: Unicode, Inc. and others.
+# License & terms of use: http://www.unicode.org/copyright.html
+#
+#	Name:             ISO/IEC 8859-13:1998  to Unicode
+#	Unicode version:  3.0
+#	Table version:    2.0
+#	Table format:     Format A
+#	Date:             1999 July 27 (header updated: 2015 December 02)
+#	Authors:          Ken Whistler <ken@unicode.org>
+#
+#	General notes:
+#
+#	This table contains the data the Unicode Consortium has on how
+#       ISO/IEC 8859-13:1998 characters map into Unicode.
+#
+#	Format:  The ICU UCM format
+#
+#	Version history
+#   1.0 version: created
+#   2.0 version: updates to copyright notice and terms of use; no
+#       changes to character mappings
+#
+#	Updated versions of this file may be found in:
+#		http://www.unicode.org/Public/MAPPINGS/
+#
+#	Any comments or problems, contact us at:
+#       http://www.unicode.org/reporting.html
+#
+<code_set_name>               "iso-8859_13-1998"
+<mb_cur_max>                  1
+<mb_cur_min>                  1
+<uconv_class>                 "SBCS"
+<subchar>                     \x1A
+
+===== iso-8859_14-1998.ucm =====
+# Copyright (C) 2015 and later: Unicode, Inc. and others.
+# License & terms of use: http://www.unicode.org/copyright.html
+#
+#	Name:             ISO/IEC 8859-14:1998 to Unicode
+#	Unicode version:  3.0
+#	Table version:    2.0
+#	Table format:     Format A
+#	Date:             1999 July 27 (header updated: 2015 December 02)
+#	Authors:          Markus Kuhn <http://www.cl.cam.ac.uk/~mgk25/>
+#			  Ken Whistler <ken@unicode.org>
+#
+#	General notes:
+#
+#	This table contains the data the Unicode Consortium has on how
+#       ISO/IEC 8859-14:1998 characters map into Unicode.
+#
+#	Format:  The ICU UCM format
+#
+#	Version history
+#   1.0 version: created
+#   2.0 version: updates to copyright notice and terms of use; no
+#       changes to character mappings
+#
+#	Updated versions of this file may be found in:
+#		http://www.unicode.org/Public/MAPPINGS/
+#
+#	Any comments or problems, contact us at:
+#       http://www.unicode.org/reporting.html
+#
+<code_set_name>               "iso-8859_14-1998"
+<mb_cur_max>                  1
+<mb_cur_min>                  1
+<uconv_class>                 "SBCS"
+<subchar>                     \x1A
+
+===== iso-8859_15-1999.ucm =====
+# Copyright (C) 2015 and later: Unicode, Inc. and others.
+# License & terms of use: http://www.unicode.org/copyright.html
+#
+#	Name:             ISO/IEC 8859-15:1999 to Unicode
+#	Unicode version:  3.0
+#	Table version:    2.0
+#	Table format:     Format A
+#	Date:             1999 July 27 (header updated: 2015 December 02)
+#	Authors:          Markus Kuhn <http://www.cl.cam.ac.uk/~mgk25/>
+#			  Ken Whistler <ken@unicode.org>
+#
+#	General notes:
+#
+#	This table contains the data the Unicode Consortium has on how
+#       ISO/IEC 8859-15:1999 characters map into Unicode.
+#
+#	Format:  The ICU UCM format
+#
+#	Version history
+#   1.0 version: created
+#   2.0 version: updates to copyright notice and terms of use; no
+#       changes to character mappings
+#
+#	Updated versions of this file may be found in:
+#		http://www.unicode.org/Public/MAPPINGS/
+#
+#	Any comments or problems, contact us at:
+#       http://www.unicode.org/reporting.html
+#
+<code_set_name>               "iso-8859_15-1999"
+<mb_cur_max>                  1
+<mb_cur_min>                  1
+<uconv_class>                 "SBCS"
+<subchar>                     \x1A
+
+===== iso-8859_16-2001.ucm =====
+# Copyright (C) 2015 and later: Unicode, Inc. and others.
+# License & terms of use: http://www.unicode.org/copyright.html
+#
+#	Name:             ISO/IEC 8859-16:2001 to Unicode
+#	Unicode version:  3.0
+#	Table version:    2.0
+#	Table format:     Format A
+#	Date:             2001 July 26 (header updated: 2015 December 02)
+#	Authors:          Markus Kuhn <http://www.cl.cam.ac.uk/~mgk25/>
+#
+#	Copyright (c) 1999-2001 Unicode, Inc.  All Rights reserved.
+#
+#	General notes:
+#
+#	This table contains the data the Unicode Consortium has on how
+#       ISO/IEC 8859-16:2001 characters map into Unicode.
+#
+#	Format:  The ICU UCM format
+#
+#	Version history
+#   1.0 version: created
+#   2.0 version: updates to copyright notice and terms of use; no
+#       changes to character mappings
+#
+#	Updated versions of this file may be found in:
+#		http://www.unicode.org/Public/MAPPINGS/
+#
+#	Any comments or problems, contact us at:
+#       http://www.unicode.org/reporting.html
+#
+<code_set_name>               "iso-8859_16-2001"
+<mb_cur_max>                  1
+<mb_cur_min>                  1
+<uconv_class>                 "SBCS"
+<subchar>                     \x1A
+
+===== windows-1250-2000.ucm =====
+# ***************************************************************************
+# *
+# *   Copyright (C) 2001-2002, International Business Machines
+# *   Corporation and others.  All Rights Reserved.
+# *
+# ***************************************************************************
+#
+# File created on Dec 03 13:48 Pacific Standard Time 2002
+#
+# File created by genmucm tool.
+# from windows 2000 using IMultiLanguage 5.50.4522.1800
+#
+# Table Version : 1.0
+# The 1st column is the Unicode scalar value.
+# The 2nd column is the codepage byte sequence.
+# The 3rd column is the fallback indicator.
+# The fallback indicator can have one of the following values:
+#   |0 for exact 1-1 roundtrip mapping
+#   |1 for the best fallback codepage byte sequence.
+#   |2 for the substitution character
+#   |3 for the best reverse fallback Unicode scaler value
+#
+# Encoding description: Central European (Windows)
+# Encoding name: windows-1250
+#
+<code_set_name>               "windows-1250-2000"
+<mb_cur_max>                  1
+<mb_cur_min>                  1
+<uconv_class>                 "SBCS"
+<subchar>                     \x3F
+<icu:charsetFamily>           "ASCII"
+# Suggested ICU specific alias information
+#<icu:alias>                  "windows-1250_STD"
+
+#
+
+===== windows-1251-2000.ucm =====
+# ***************************************************************************
+# *
+# *   Copyright (C) 2001-2002, International Business Machines
+# *   Corporation and others.  All Rights Reserved.
+# *
+# ***************************************************************************
+#
+# File created on Dec 03 13:49 Pacific Standard Time 2002
+#
+# File created by genmucm tool.
+# from windows 2000 using IMultiLanguage 5.50.4522.1800
+#
+# Table Version : 1.0
+# The 1st column is the Unicode scalar value.
+# The 2nd column is the codepage byte sequence.
+# The 3rd column is the fallback indicator.
+# The fallback indicator can have one of the following values:
+#   |0 for exact 1-1 roundtrip mapping
+#   |1 for the best fallback codepage byte sequence.
+#   |2 for the substitution character
+#   |3 for the best reverse fallback Unicode scaler value
+#
+# Encoding description: Cyrillic (Windows)
+# Encoding name: windows-1251
+#
+<code_set_name>               "windows-1251-2000"
+<mb_cur_max>                  1
+<mb_cur_min>                  1
+<uconv_class>                 "SBCS"
+<subchar>                     \x3F
+<icu:charsetFamily>           "ASCII"
+# Suggested ICU specific alias information
+#<icu:alias>                  "windows-1251_STD"
+
+#
+
+===== windows-1252-2000.ucm =====
+# ***************************************************************************
+# *
+# *   Copyright (C) 2001-2002, International Business Machines
+# *   Corporation and others.  All Rights Reserved.
+# *
+# ***************************************************************************
+#
+# File created on Dec 03 13:49 Pacific Standard Time 2002
+#
+# File created by genmucm tool.
+# from windows 2000 using IMultiLanguage 5.50.4522.1800
+#
+# Table Version : 1.0
+# The 1st column is the Unicode scalar value.
+# The 2nd column is the codepage byte sequence.
+# The 3rd column is the fallback indicator.
+# The fallback indicator can have one of the following values:
+#   |0 for exact 1-1 roundtrip mapping
+#   |1 for the best fallback codepage byte sequence.
+#   |2 for the substitution character
+#   |3 for the best reverse fallback Unicode scaler value
+#
+# Encoding description: Western European (Windows)
+# Encoding name: Windows-1252
+#
+<code_set_name>               "windows-1252-2000"
+<mb_cur_max>                  1
+<mb_cur_min>                  1
+<uconv_class>                 "SBCS"
+<subchar>                     \x3F
+<icu:charsetFamily>           "ASCII"
+# Suggested ICU specific alias information
+#<icu:alias>                  "windows-1252_STD"
+
+#
+
+===== windows-1253-2000.ucm =====
+# ***************************************************************************
+# *
+# *   Copyright (C) 2001-2002, International Business Machines
+# *   Corporation and others.  All Rights Reserved.
+# *
+# ***************************************************************************
+#
+# File created on Dec 03 13:49 Pacific Standard Time 2002
+#
+# File created by genmucm tool.
+# from windows 2000 using IMultiLanguage 5.50.4522.1800
+#
+# Table Version : 1.0
+# The 1st column is the Unicode scalar value.
+# The 2nd column is the codepage byte sequence.
+# The 3rd column is the fallback indicator.
+# The fallback indicator can have one of the following values:
+#   |0 for exact 1-1 roundtrip mapping
+#   |1 for the best fallback codepage byte sequence.
+#   |2 for the substitution character
+#   |3 for the best reverse fallback Unicode scaler value
+#
+# Encoding description: Greek (Windows)
+# Encoding name: windows-1253
+#
+<code_set_name>               "windows-1253-2000"
+<mb_cur_max>                  1
+<mb_cur_min>                  1
+<uconv_class>                 "SBCS"
+<subchar>                     \x3F
+<icu:charsetFamily>           "ASCII"
+# Suggested ICU specific alias information
+#<icu:alias>                  "windows-1253_VPUA"
+
+#
+
+===== windows-1254-2000.ucm =====
+# ***************************************************************************
+# *
+# *   Copyright (C) 2001-2002, International Business Machines
+# *   Corporation and others.  All Rights Reserved.
+# *
+# ***************************************************************************
+#
+# File created on Dec 03 13:49 Pacific Standard Time 2002
+#
+# File created by genmucm tool.
+# from windows 2000 using IMultiLanguage 5.50.4522.1800
+#
+# Table Version : 1.0
+# The 1st column is the Unicode scalar value.
+# The 2nd column is the codepage byte sequence.
+# The 3rd column is the fallback indicator.
+# The fallback indicator can have one of the following values:
+#   |0 for exact 1-1 roundtrip mapping
+#   |1 for the best fallback codepage byte sequence.
+#   |2 for the substitution character
+#   |3 for the best reverse fallback Unicode scaler value
+#
+# Encoding description: Turkish (Windows)
+# Encoding name: windows-1254
+#
+<code_set_name>               "windows-1254-2000"
+<mb_cur_max>                  1
+<mb_cur_min>                  1
+<uconv_class>                 "SBCS"
+<subchar>                     \x3F
+<icu:charsetFamily>           "ASCII"
+# Suggested ICU specific alias information
+#<icu:alias>                  "windows-1254_STD"
+
+#
+
+===== windows-1255-2000.ucm =====
+# ***************************************************************************
+# *
+# *   Copyright (C) 2001-2002, International Business Machines
+# *   Corporation and others.  All Rights Reserved.
+# *
+# ***************************************************************************
+#
+# File created on Dec 03 13:49 Pacific Standard Time 2002
+#
+# File created by genmucm tool.
+# from windows 2000 using IMultiLanguage 5.50.4522.1800
+#
+# Table Version : 1.0
+# The 1st column is the Unicode scalar value.
+# The 2nd column is the codepage byte sequence.
+# The 3rd column is the fallback indicator.
+# The fallback indicator can have one of the following values:
+#   |0 for exact 1-1 roundtrip mapping
+#   |1 for the best fallback codepage byte sequence.
+#   |2 for the substitution character
+#   |3 for the best reverse fallback Unicode scaler value
+#
+# Encoding description: Hebrew (Windows)
+# Encoding name: windows-1255
+#
+<code_set_name>               "windows-1255-2000"
+<mb_cur_max>                  1
+<mb_cur_min>                  1
+<uconv_class>                 "SBCS"
+<subchar>                     \x3F
+<icu:charsetFamily>           "ASCII"
+# Suggested ICU specific alias information
+#<icu:alias>                  "windows-1255_VPUA"
+
+#
+
+===== windows-1256-2000.ucm =====
+# ***************************************************************************
+# *
+# *   Copyright (C) 2001-2002, International Business Machines
+# *   Corporation and others.  All Rights Reserved.
+# *
+# ***************************************************************************
+#
+# File created on Dec 03 13:48 Pacific Standard Time 2002
+#
+# File created by genmucm tool.
+# from windows 2000 using IMultiLanguage 5.50.4522.1800
+#
+# Table Version : 1.0
+# The 1st column is the Unicode scalar value.
+# The 2nd column is the codepage byte sequence.
+# The 3rd column is the fallback indicator.
+# The fallback indicator can have one of the following values:
+#   |0 for exact 1-1 roundtrip mapping
+#   |1 for the best fallback codepage byte sequence.
+#   |2 for the substitution character
+#   |3 for the best reverse fallback Unicode scaler value
+#
+# Encoding description: Arabic (Windows)
+# Encoding name: windows-1256
+#
+<code_set_name>               "windows-1256-2000"
+<mb_cur_max>                  1
+<mb_cur_min>                  1
+<uconv_class>                 "SBCS"
+<subchar>                     \x3F
+<icu:charsetFamily>           "ASCII"
+# Suggested ICU specific alias information
+#<icu:alias>                  "windows-1256_STD"
+
+#
+
+===== windows-1257-2000.ucm =====
+# ***************************************************************************
+# *
+# *   Copyright (C) 2001-2002, International Business Machines
+# *   Corporation and others.  All Rights Reserved.
+# *
+# ***************************************************************************
+#
+# File created on Dec 03 13:48 Pacific Standard Time 2002
+#
+# File created by genmucm tool.
+# from windows 2000 using IMultiLanguage 5.50.4522.1800
+#
+# Table Version : 1.0
+# The 1st column is the Unicode scalar value.
+# The 2nd column is the codepage byte sequence.
+# The 3rd column is the fallback indicator.
+# The fallback indicator can have one of the following values:
+#   |0 for exact 1-1 roundtrip mapping
+#   |1 for the best fallback codepage byte sequence.
+#   |2 for the substitution character
+#   |3 for the best reverse fallback Unicode scaler value
+#
+# Encoding description: Baltic (Windows)
+# Encoding name: windows-1257
+#
+<code_set_name>               "windows-1257-2000"
+<mb_cur_max>                  1
+<mb_cur_min>                  1
+<uconv_class>                 "SBCS"
+<subchar>                     \x3F
+<icu:charsetFamily>           "ASCII"
+# Suggested ICU specific alias information
+#<icu:alias>                  "windows-1257_VPUA"
+
+#
+
+===== windows-1258-2000.ucm =====
+# ***************************************************************************
+# *
+# *   Copyright (C) 2001-2002, International Business Machines
+# *   Corporation and others.  All Rights Reserved.
+# *
+# ***************************************************************************
+#
+# File created on Dec 03 13:49 Pacific Standard Time 2002
+#
+# File created by genmucm tool.
+# from windows 2000 using IMultiLanguage 5.50.4522.1800
+#
+# Table Version : 1.0
+# The 1st column is the Unicode scalar value.
+# The 2nd column is the codepage byte sequence.
+# The 3rd column is the fallback indicator.
+# The fallback indicator can have one of the following values:
+#   |0 for exact 1-1 roundtrip mapping
+#   |1 for the best fallback codepage byte sequence.
+#   |2 for the substitution character
+#   |3 for the best reverse fallback Unicode scaler value
+#
+# Encoding description: Vietnamese (Windows)
+# Encoding name: windows-1258
+#
+<code_set_name>               "windows-1258-2000"
+<mb_cur_max>                  1
+<mb_cur_min>                  1
+<uconv_class>                 "SBCS"
+<subchar>                     \x3F
+<icu:charsetFamily>           "ASCII"
+# Suggested ICU specific alias information
+#<icu:alias>                  "windows-1258_STD"
+
+#
+
+===== windows-437-2000.ucm =====
+# ***************************************************************************
+# *
+# *   Copyright (C) 2001-2002, International Business Machines
+# *   Corporation and others.  All Rights Reserved.
+# *
+# ***************************************************************************
+#
+# File created on Dec 03 13:49 Pacific Standard Time 2002
+#
+# File created by genmucm tool.
+# from windows 2000 using IMultiLanguage 5.50.4522.1800
+#
+# Table Version : 1.0
+# The 1st column is the Unicode scalar value.
+# The 2nd column is the codepage byte sequence.
+# The 3rd column is the fallback indicator.
+# The fallback indicator can have one of the following values:
+#   |0 for exact 1-1 roundtrip mapping
+#   |1 for the best fallback codepage byte sequence.
+#   |2 for the substitution character
+#   |3 for the best reverse fallback Unicode scaler value
+#
+# Encoding description: OEM United States
+# Encoding name: IBM437
+#
+<code_set_name>               "windows-437-2000"
+<mb_cur_max>                  1
+<mb_cur_min>                  1
+<uconv_class>                 "SBCS"
+<subchar>                     \x3F
+<icu:charsetFamily>           "ASCII"
+# Suggested ICU specific alias information
+#<icu:alias>                  "windows-437_STD"
+
+#
+
+===== windows-720-2000.ucm =====
+# ***************************************************************************
+# *
+# *   Copyright (C) 2001-2002, International Business Machines
+# *   Corporation and others.  All Rights Reserved.
+# *
+# ***************************************************************************
+#
+# File created on Dec 03 13:48 Pacific Standard Time 2002
+#
+# File created by genmucm tool.
+# from windows 2000 using IMultiLanguage 5.50.4522.1800
+#
+# Table Version : 1.0
+# The 1st column is the Unicode scalar value.
+# The 2nd column is the codepage byte sequence.
+# The 3rd column is the fallback indicator.
+# The fallback indicator can have one of the following values:
+#   |0 for exact 1-1 roundtrip mapping
+#   |1 for the best fallback codepage byte sequence.
+#   |2 for the substitution character
+#   |3 for the best reverse fallback Unicode scaler value
+#
+# Encoding description: Arabic (DOS)
+# Encoding name: DOS-720
+#
+<code_set_name>               "windows-720-2000"
+<mb_cur_max>                  1
+<mb_cur_min>                  1
+<uconv_class>                 "SBCS"
+<subchar>                     \x3F
+<icu:charsetFamily>           "ASCII"
+# Suggested ICU specific alias information
+#<icu:alias>                  "windows-720_STD"
+
+#
+
+===== windows-737-2000.ucm =====
+# ***************************************************************************
+# *
+# *   Copyright (C) 2001-2002, International Business Machines
+# *   Corporation and others.  All Rights Reserved.
+# *
+# ***************************************************************************
+#
+# File created on Dec 03 13:49 Pacific Standard Time 2002
+#
+# File created by genmucm tool.
+# from windows 2000 using IMultiLanguage 5.50.4522.1800
+#
+# Table Version : 1.0
+# The 1st column is the Unicode scalar value.
+# The 2nd column is the codepage byte sequence.
+# The 3rd column is the fallback indicator.
+# The fallback indicator can have one of the following values:
+#   |0 for exact 1-1 roundtrip mapping
+#   |1 for the best fallback codepage byte sequence.
+#   |2 for the substitution character
+#   |3 for the best reverse fallback Unicode scaler value
+#
+# Encoding description: Greek (DOS)
+# Encoding name: ibm737
+#
+<code_set_name>               "windows-737-2000"
+<mb_cur_max>                  1
+<mb_cur_min>                  1
+<uconv_class>                 "SBCS"
+<subchar>                     \x3F
+<icu:charsetFamily>           "ASCII"
+# Suggested ICU specific alias information
+#<icu:alias>                  "windows-737_STD"
+
+#
+
+===== windows-775-2000.ucm =====
+# ***************************************************************************
+# *
+# *   Copyright (C) 2001-2002, International Business Machines
+# *   Corporation and others.  All Rights Reserved.
+# *
+# ***************************************************************************
+#
+# File created on Dec 03 13:48 Pacific Standard Time 2002
+#
+# File created by genmucm tool.
+# from windows 2000 using IMultiLanguage 5.50.4522.1800
+#
+# Table Version : 1.0
+# The 1st column is the Unicode scalar value.
+# The 2nd column is the codepage byte sequence.
+# The 3rd column is the fallback indicator.
+# The fallback indicator can have one of the following values:
+#   |0 for exact 1-1 roundtrip mapping
+#   |1 for the best fallback codepage byte sequence.
+#   |2 for the substitution character
+#   |3 for the best reverse fallback Unicode scaler value
+#
+# Encoding description: Baltic (DOS)
+# Encoding name: ibm775
+#
+<code_set_name>               "windows-775-2000"
+<mb_cur_max>                  1
+<mb_cur_min>                  1
+<uconv_class>                 "SBCS"
+<subchar>                     \x3F
+<icu:charsetFamily>           "ASCII"
+# Suggested ICU specific alias information
+#<icu:alias>                  "windows-775_STD"
+
+#
+
+===== windows-850-2000.ucm =====
+# ***************************************************************************
+# *
+# *   Copyright (C) 2001-2002, International Business Machines
+# *   Corporation and others.  All Rights Reserved.
+# *
+# ***************************************************************************
+#
+# File created on Dec 03 13:49 Pacific Standard Time 2002
+#
+# File created by genmucm tool.
+# from windows 2000 using IMultiLanguage 5.50.4522.1800
+#
+# Table Version : 1.0
+# The 1st column is the Unicode scalar value.
+# The 2nd column is the codepage byte sequence.
+# The 3rd column is the fallback indicator.
+# The fallback indicator can have one of the following values:
+#   |0 for exact 1-1 roundtrip mapping
+#   |1 for the best fallback codepage byte sequence.
+#   |2 for the substitution character
+#   |3 for the best reverse fallback Unicode scaler value
+#
+# Encoding description: Western European (DOS)
+# Encoding name: ibm850
+#
+<code_set_name>               "windows-850-2000"
+<mb_cur_max>                  1
+<mb_cur_min>                  1
+<uconv_class>                 "SBCS"
+<subchar>                     \x3F
+<icu:charsetFamily>           "ASCII"
+# Suggested ICU specific alias information
+#<icu:alias>                  "windows-850_STD"
+
+#
+
+===== windows-852-2000.ucm =====
+# ***************************************************************************
+# *
+# *   Copyright (C) 2001-2002, International Business Machines
+# *   Corporation and others.  All Rights Reserved.
+# *
+# ***************************************************************************
+#
+# File created on Dec 03 13:48 Pacific Standard Time 2002
+#
+# File created by genmucm tool.
+# from windows 2000 using IMultiLanguage 5.50.4522.1800
+#
+# Table Version : 1.0
+# The 1st column is the Unicode scalar value.
+# The 2nd column is the codepage byte sequence.
+# The 3rd column is the fallback indicator.
+# The fallback indicator can have one of the following values:
+#   |0 for exact 1-1 roundtrip mapping
+#   |1 for the best fallback codepage byte sequence.
+#   |2 for the substitution character
+#   |3 for the best reverse fallback Unicode scaler value
+#
+# Encoding description: Central European (DOS)
+# Encoding name: ibm852
+#
+<code_set_name>               "windows-852-2000"
+<mb_cur_max>                  1
+<mb_cur_min>                  1
+<uconv_class>                 "SBCS"
+<subchar>                     \x3F
+<icu:charsetFamily>           "ASCII"
+# Suggested ICU specific alias information
+#<icu:alias>                  "windows-852_STD"
+
+#
+
+===== windows-855-2000.ucm =====
+# ***************************************************************************
+# *
+# *   Copyright (C) 2001-2002, International Business Machines
+# *   Corporation and others.  All Rights Reserved.
+# *
+# ***************************************************************************
+#
+# File created on Dec 03 13:49 Pacific Standard Time 2002
+#
+# File created by genmucm tool.
+# from windows 2000 using IMultiLanguage 5.50.4522.1800
+#
+# Table Version : 1.0
+# The 1st column is the Unicode scalar value.
+# The 2nd column is the codepage byte sequence.
+# The 3rd column is the fallback indicator.
+# The fallback indicator can have one of the following values:
+#   |0 for exact 1-1 roundtrip mapping
+#   |1 for the best fallback codepage byte sequence.
+#   |2 for the substitution character
+#   |3 for the best reverse fallback Unicode scaler value
+#
+# Encoding description: IBM Cyrillic (primarily Russian)
+# Encoding name: 
+#
+<code_set_name>               "windows-855-2000"
+<mb_cur_max>                  1
+<mb_cur_min>                  1
+<uconv_class>                 "SBCS"
+<subchar>                     \x3F
+<icu:charsetFamily>           "ASCII"
+# Suggested ICU specific alias information
+#<icu:alias>                  "windows-855_STD"
+
+#
+
+===== glibc-IBM857-2.1.2.ucm =====
+#________________________________________________________________________
+#
+# (C) COPYRIGHT International Business Machines Corp. 2001
+#     All Rights Reserved
+#
+#________________________________________________________________________
+#
+# File created on Thu Apr 05 09:38:51 PDT 2001
+#
+# File created by CharConv tool.
+# Platform: Linux redhat2 2.2.12-20 #1 Mon Sep 27 10:40:35 EDT 1999 i686 unkglibc-
+#
+# Table Version : 1.0
+# The 1st column is the Unicode scalar value.
+# The 2nd column is the codepage byte sequence.
+# The 3rd column is the fallback indicator.
+# The fallback indicator can have one of the following values:
+#   |0 for exact 1-1 roundtrip mapping
+#   |1 for the best fallback codepage byte sequence.
+#   |2 for the substitution character
+#   |3 for the best reverse fallback Unicode scaler value
+#
+<code_set_name>               "IBM857"
+<mb_cur_max>                  1
+<mb_cur_min>                  1
+<uconv_class>                 "SBCS"
+<subchar>                     \x1A
+#
+
+===== windows-858-2000.ucm =====
+# ***************************************************************************
+# *
+# *   Copyright (C) 2001-2002, International Business Machines
+# *   Corporation and others.  All Rights Reserved.
+# *
+# ***************************************************************************
+#
+# File created on Dec 03 13:49 Pacific Standard Time 2002
+#
+# File created by genmucm tool.
+# from windows 2000 using IMultiLanguage 5.50.4522.1800
+#
+# Table Version : 1.0
+# The 1st column is the Unicode scalar value.
+# The 2nd column is the codepage byte sequence.
+# The 3rd column is the fallback indicator.
+# The fallback indicator can have one of the following values:
+#   |0 for exact 1-1 roundtrip mapping
+#   |1 for the best fallback codepage byte sequence.
+#   |2 for the substitution character
+#   |3 for the best reverse fallback Unicode scaler value
+#
+# Encoding description: OEM - Multilingual Latin 1 + Euro
+# Encoding name: 
+#
+<code_set_name>               "windows-858-2000"
+<mb_cur_max>                  1
+<mb_cur_min>                  1
+<uconv_class>                 "SBCS"
+<subchar>                     \x3F
+<icu:charsetFamily>           "ASCII"
+# Suggested ICU specific alias information
+#<icu:alias>                  "windows-858_STD"
+
+#
+
+===== windows-860-2000.ucm =====
+# ***************************************************************************
+# *
+# *   Copyright (C) 2001-2002, International Business Machines
+# *   Corporation and others.  All Rights Reserved.
+# *
+# ***************************************************************************
+#
+# File created on Dec 03 13:49 Pacific Standard Time 2002
+#
+# File created by genmucm tool.
+# from windows 2000 using IMultiLanguage 5.50.4522.1800
+#
+# Table Version : 1.0
+# The 1st column is the Unicode scalar value.
+# The 2nd column is the codepage byte sequence.
+# The 3rd column is the fallback indicator.
+# The fallback indicator can have one of the following values:
+#   |0 for exact 1-1 roundtrip mapping
+#   |1 for the best fallback codepage byte sequence.
+#   |2 for the substitution character
+#   |3 for the best reverse fallback Unicode scaler value
+#
+# Encoding description: Portuguese (DOS)
+# Encoding name: 
+#
+<code_set_name>               "windows-860-2000"
+<mb_cur_max>                  1
+<mb_cur_min>                  1
+<uconv_class>                 "SBCS"
+<subchar>                     \x3F
+<icu:charsetFamily>           "ASCII"
+# Suggested ICU specific alias information
+#<icu:alias>                  "windows-860_STD"
+
+#
+
+===== windows-861-2000.ucm =====
+# ***************************************************************************
+# *
+# *   Copyright (C) 2001-2002, International Business Machines
+# *   Corporation and others.  All Rights Reserved.
+# *
+# ***************************************************************************
+#
+# File created on Dec 03 13:49 Pacific Standard Time 2002
+#
+# File created by genmucm tool.
+# from windows 2000 using IMultiLanguage 5.50.4522.1800
+#
+# Table Version : 1.0
+# The 1st column is the Unicode scalar value.
+# The 2nd column is the codepage byte sequence.
+# The 3rd column is the fallback indicator.
+# The fallback indicator can have one of the following values:
+#   |0 for exact 1-1 roundtrip mapping
+#   |1 for the best fallback codepage byte sequence.
+#   |2 for the substitution character
+#   |3 for the best reverse fallback Unicode scaler value
+#
+# Encoding description: Icelandic (DOS)
+# Encoding name: ibm861
+#
+<code_set_name>               "windows-861-2000"
+<mb_cur_max>                  1
+<mb_cur_min>                  1
+<uconv_class>                 "SBCS"
+<subchar>                     \x3F
+<icu:charsetFamily>           "ASCII"
+# Suggested ICU specific alias information
+#<icu:alias>                  "windows-861_STD"
+
+#
+
+===== windows-862-2000.ucm =====
+# ***************************************************************************
+# *
+# *   Copyright (C) 2001-2002, International Business Machines
+# *   Corporation and others.  All Rights Reserved.
+# *
+# ***************************************************************************
+#
+# File created on Dec 03 13:49 Pacific Standard Time 2002
+#
+# File created by genmucm tool.
+# from windows 2000 using IMultiLanguage 5.50.4522.1800
+#
+# Table Version : 1.0
+# The 1st column is the Unicode scalar value.
+# The 2nd column is the codepage byte sequence.
+# The 3rd column is the fallback indicator.
+# The fallback indicator can have one of the following values:
+#   |0 for exact 1-1 roundtrip mapping
+#   |1 for the best fallback codepage byte sequence.
+#   |2 for the substitution character
+#   |3 for the best reverse fallback Unicode scaler value
+#
+# Encoding description: Hebrew (DOS)
+# Encoding name: DOS-862
+#
+<code_set_name>               "windows-862-2000"
+<mb_cur_max>                  1
+<mb_cur_min>                  1
+<uconv_class>                 "SBCS"
+<subchar>                     \x3F
+<icu:charsetFamily>           "ASCII"
+# Suggested ICU specific alias information
+#<icu:alias>                  "windows-862_STD"
+
+#
+
+===== windows-863-2000.ucm =====
+# ***************************************************************************
+# *
+# *   Copyright (C) 2001-2002, International Business Machines
+# *   Corporation and others.  All Rights Reserved.
+# *
+# ***************************************************************************
+#
+# File created on Dec 03 13:49 Pacific Standard Time 2002
+#
+# File created by genmucm tool.
+# from windows 2000 using IMultiLanguage 5.50.4522.1800
+#
+# Table Version : 1.0
+# The 1st column is the Unicode scalar value.
+# The 2nd column is the codepage byte sequence.
+# The 3rd column is the fallback indicator.
+# The fallback indicator can have one of the following values:
+#   |0 for exact 1-1 roundtrip mapping
+#   |1 for the best fallback codepage byte sequence.
+#   |2 for the substitution character
+#   |3 for the best reverse fallback Unicode scaler value
+#
+# Encoding description: French Canadian (DOS)
+# Encoding name: 
+#
+<code_set_name>               "windows-863-2000"
+<mb_cur_max>                  1
+<mb_cur_min>                  1
+<uconv_class>                 "SBCS"
+<subchar>                     \x3F
+<icu:charsetFamily>           "ASCII"
+# Suggested ICU specific alias information
+#<icu:alias>                  "windows-863_STD"
+
+#
+
+===== glibc-IBM864-2.3.3.ucm =====
+# ***************************************************************************
+# *
+# *   Copyright (C) 2001-2005, International Business Machines
+# *   Corporation and others.  All Rights Reserved.
+# *
+# ***************************************************************************
+#
+# File created on Aug 10 10:04 PDT 2005
+#
+# File created by genucm tool.
+# from glibc 2.3.3 using Linux with glibc 2.3.3
+#
+# Table Version : 1.0
+# The 1st column is the Unicode scalar value.
+# The 2nd column is the codepage byte sequence.
+# The 3rd column is the fallback indicator.
+# The fallback indicator can have one of the following values:
+#   |0 for exact 1-1 roundtrip mapping
+#   |1 for the best fallback codepage byte sequence.
+#   |2 for the substitution character
+#   |3 for the best reverse fallback Unicode scaler value
+#
+# Encoding description: 
+# Encoding name: IBM864
+#
+<code_set_name>               "glibc-IBM864-2.3.3"
+<mb_cur_max>                  1
+<mb_cur_min>                  1
+<uconv_class>                 "SBCS"
+<subchar>                     \x1A
+<icu:charsetFamily>           "ASCII"
+# Suggested ICU specific alias information
+#<icu:alias>                  "glibc-IBM864_VASCII"
+
+#
+
+===== windows-865-2000.ucm =====
+# ***************************************************************************
+# *
+# *   Copyright (C) 2001-2002, International Business Machines
+# *   Corporation and others.  All Rights Reserved.
+# *
+# ***************************************************************************
+#
+# File created on Dec 03 13:49 Pacific Standard Time 2002
+#
+# File created by genmucm tool.
+# from windows 2000 using IMultiLanguage 5.50.4522.1800
+#
+# Table Version : 1.0
+# The 1st column is the Unicode scalar value.
+# The 2nd column is the codepage byte sequence.
+# The 3rd column is the fallback indicator.
+# The fallback indicator can have one of the following values:
+#   |0 for exact 1-1 roundtrip mapping
+#   |1 for the best fallback codepage byte sequence.
+#   |2 for the substitution character
+#   |3 for the best reverse fallback Unicode scaler value
+#
+# Encoding description: Nordic (DOS)
+# Encoding name: 
+#
+<code_set_name>               "windows-865-2000"
+<mb_cur_max>                  1
+<mb_cur_min>                  1
+<uconv_class>                 "SBCS"
+<subchar>                     \x3F
+<icu:charsetFamily>           "ASCII"
+# Suggested ICU specific alias information
+#<icu:alias>                  "windows-865_STD"
+
+#
+
+===== windows-866-2000.ucm =====
+# ***************************************************************************
+# *
+# *   Copyright (C) 2001-2002, International Business Machines
+# *   Corporation and others.  All Rights Reserved.
+# *
+# ***************************************************************************
+#
+# File created on Dec 03 13:48 Pacific Standard Time 2002
+#
+# File created by genmucm tool.
+# from windows 2000 using IMultiLanguage 5.50.4522.1800
+#
+# Table Version : 1.0
+# The 1st column is the Unicode scalar value.
+# The 2nd column is the codepage byte sequence.
+# The 3rd column is the fallback indicator.
+# The fallback indicator can have one of the following values:
+#   |0 for exact 1-1 roundtrip mapping
+#   |1 for the best fallback codepage byte sequence.
+#   |2 for the substitution character
+#   |3 for the best reverse fallback Unicode scaler value
+#
+# Encoding description: Cyrillic (DOS)
+# Encoding name: cp866
+#
+<code_set_name>               "windows-866-2000"
+<mb_cur_max>                  1
+<mb_cur_min>                  1
+<uconv_class>                 "SBCS"
+<subchar>                     \x3F
+<icu:charsetFamily>           "ASCII"
+# Suggested ICU specific alias information
+#<icu:alias>                  "windows-866_STD"
+
+#
+
+===== glibc-IBM869-2.1.2.ucm =====
+#________________________________________________________________________
+#
+# (C) COPYRIGHT International Business Machines Corp. 2001
+#     All Rights Reserved
+#
+#________________________________________________________________________
+#
+# File created on Thu Apr 05 09:38:51 PDT 2001
+#
+# File created by CharConv tool.
+# Platform: Linux redhat2 2.2.12-20 #1 Mon Sep 27 10:40:35 EDT 1999 i686 unkglibc-
+#
+# Table Version : 1.0
+# The 1st column is the Unicode scalar value.
+# The 2nd column is the codepage byte sequence.
+# The 3rd column is the fallback indicator.
+# The fallback indicator can have one of the following values:
+#   |0 for exact 1-1 roundtrip mapping
+#   |1 for the best fallback codepage byte sequence.
+#   |2 for the substitution character
+#   |3 for the best reverse fallback Unicode scaler value
+#
+<code_set_name>               "IBM869"
+<mb_cur_max>                  1
+<mb_cur_min>                  1
+<uconv_class>                 "SBCS"
+<subchar>                     \x1A
+#
+
+===== windows-20866-2000.ucm =====
+# ***************************************************************************
+# *
+# *   Copyright (C) 2001-2002, International Business Machines
+# *   Corporation and others.  All Rights Reserved.
+# *
+# ***************************************************************************
+#
+# File created on Dec 03 13:48 Pacific Standard Time 2002
+#
+# File created by genmucm tool.
+# from windows 2000 using IMultiLanguage 5.50.4522.1800
+#
+# Table Version : 1.0
+# The 1st column is the Unicode scalar value.
+# The 2nd column is the codepage byte sequence.
+# The 3rd column is the fallback indicator.
+# The fallback indicator can have one of the following values:
+#   |0 for exact 1-1 roundtrip mapping
+#   |1 for the best fallback codepage byte sequence.
+#   |2 for the substitution character
+#   |3 for the best reverse fallback Unicode scaler value
+#
+# Encoding description: Cyrillic (KOI8-R)
+# Encoding name: koi8-r
+#
+<code_set_name>               "windows-20866-2000"
+<mb_cur_max>                  1
+<mb_cur_min>                  1
+<uconv_class>                 "SBCS"
+<subchar>                     \x3F
+<icu:charsetFamily>           "ASCII"
+# Suggested ICU specific alias information
+#<icu:alias>                  "windows-20866_STD"
+
+#
+
+===== glibc-KOI8_U-2.3.3.ucm =====
+# ***************************************************************************
+# *
+# *   Copyright (C) 2001-2005, International Business Machines
+# *   Corporation and others.  All Rights Reserved.
+# *
+# ***************************************************************************
+#
+# File created on Aug 10 10:04 PDT 2005
+#
+# File created by genucm tool.
+# from glibc 2.3.3 using Linux with glibc 2.3.3
+#
+# Table Version : 1.0
+# The 1st column is the Unicode scalar value.
+# The 2nd column is the codepage byte sequence.
+# The 3rd column is the fallback indicator.
+# The fallback indicator can have one of the following values:
+#   |0 for exact 1-1 roundtrip mapping
+#   |1 for the best fallback codepage byte sequence.
+#   |2 for the substitution character
+#   |3 for the best reverse fallback Unicode scaler value
+#
+# Encoding description: 
+# Encoding name: KOI8-U
+#
+<code_set_name>               "glibc-KOI8_U-2.3.3"
+<mb_cur_max>                  1
+<mb_cur_min>                  1
+<uconv_class>                 "SBCS"
+<subchar>                     \x1A
+<icu:charsetFamily>           "ASCII"
+# Suggested ICU specific alias information
+#<icu:alias>                  "glibc-KOI8-U_STD"
+
+#
+
+===== glibc-KOI8_T-2.3.3.ucm =====
+# ***************************************************************************
+# *
+# *   Copyright (C) 2001-2005, International Business Machines
+# *   Corporation and others.  All Rights Reserved.
+# *
+# ***************************************************************************
+#
+# File created on Aug 10 10:04 PDT 2005
+#
+# File created by genucm tool.
+# from glibc 2.3.3 using Linux with glibc 2.3.3
+#
+# Table Version : 1.0
+# The 1st column is the Unicode scalar value.
+# The 2nd column is the codepage byte sequence.
+# The 3rd column is the fallback indicator.
+# The fallback indicator can have one of the following values:
+#   |0 for exact 1-1 roundtrip mapping
+#   |1 for the best fallback codepage byte sequence.
+#   |2 for the substitution character
+#   |3 for the best reverse fallback Unicode scaler value
+#
+# Encoding description: 
+# Encoding name: KOI8-T
+#
+<code_set_name>               "glibc-KOI8_T-2.3.3"
+<mb_cur_max>                  1
+<mb_cur_min>                  1
+<uconv_class>                 "SBCS"
+<subchar>                     \x1A
+<icu:charsetFamily>           "ASCII"
+# Suggested ICU specific alias information
+#<icu:alias>                  "glibc-KOI8-T_STD"
+
+#
+
+===== glibc-TIS_620-2.1.2.ucm =====
+#________________________________________________________________________
+#
+# (C) COPYRIGHT International Business Machines Corp. 2001
+#     All Rights Reserved
+#
+#________________________________________________________________________
+#
+# File created on Thu Apr 05 09:39:05 PDT 2001
+#
+# File created by CharConv tool.
+# Platform: Linux redhat2 2.2.12-20 #1 Mon Sep 27 10:40:35 EDT 1999 i686 unkglibc-
+#
+# Table Version : 1.0
+# The 1st column is the Unicode scalar value.
+# The 2nd column is the codepage byte sequence.
+# The 3rd column is the fallback indicator.
+# The fallback indicator can have one of the following values:
+#   |0 for exact 1-1 roundtrip mapping
+#   |1 for the best fallback codepage byte sequence.
+#   |2 for the substitution character
+#   |3 for the best reverse fallback Unicode scaler value
+#
+<code_set_name>               "TIS_620"
+<mb_cur_max>                  1
+<mb_cur_min>                  1
+<uconv_class>                 "SBCS"
+<subchar>                     \x1A
+#
+
+===== windows-874-2000.ucm =====
+# ***************************************************************************
+# *
+# *   Copyright (C) 2001-2002, International Business Machines
+# *   Corporation and others.  All Rights Reserved.
+# *
+# ***************************************************************************
+#
+# File created on Dec 03 13:49 Pacific Standard Time 2002
+#
+# File created by genmucm tool.
+# from windows 2000 using IMultiLanguage 5.50.4522.1800
+#
+# Table Version : 1.0
+# The 1st column is the Unicode scalar value.
+# The 2nd column is the codepage byte sequence.
+# The 3rd column is the fallback indicator.
+# The fallback indicator can have one of the following values:
+#   |0 for exact 1-1 roundtrip mapping
+#   |1 for the best fallback codepage byte sequence.
+#   |2 for the substitution character
+#   |3 for the best reverse fallback Unicode scaler value
+#
+# Encoding description: Thai (Windows)
+# Encoding name: windows-874
+#
+<code_set_name>               "windows-874-2000"
+<mb_cur_max>                  1
+<mb_cur_min>                  1
+<uconv_class>                 "SBCS"
+<subchar>                     \x3F
+<icu:charsetFamily>           "ASCII"
+# Suggested ICU specific alias information
+#<icu:alias>                  "windows-874_VPUA"
+
+#
+
+===== macos-0_2-10.2.ucm =====
+# ***************************************************************************
+# *
+# *   Copyright (C) 2001-2003, International Business Machines
+# *   Corporation and others.  All Rights Reserved.
+# *
+# ***************************************************************************
+#
+# File created on Feb 20 19:59 PST 2003
+#
+# File created by genmucm tool.
+# from macos 10.2 using TECCreateConverter
+#
+# Table Version : 1.0
+# The 1st column is the Unicode scalar value.
+# The 2nd column is the codepage byte sequence.
+# The 3rd column is the fallback indicator.
+# The fallback indicator can have one of the following values:
+#   |0 for exact 1-1 roundtrip mapping
+#   |1 for the best fallback codepage byte sequence.
+#   |2 for the substitution character
+#   |3 for the best reverse fallback Unicode scaler value
+#
+# Encoding description: 
+# Encoding name: macintosh
+#
+<code_set_name>               "macos-0_2-10.2"
+<mb_cur_max>                  1
+<mb_cur_min>                  1
+<uconv_class>                 "SBCS"
+<subchar>                     \x3F
+<icu:charsetFamily>           "ASCII"
+# Suggested ICU specific alias information
+#<icu:alias>                  "macos-0_2_VPUA"
+
+#
+
+===== macos-7_3-10.2.ucm =====
+# ***************************************************************************
+# *
+# *   Copyright (C) 2001-2003, International Business Machines
+# *   Corporation and others.  All Rights Reserved.
+# *
+# ***************************************************************************
+#
+# File created on Feb 21 13:52 PST 2003
+#
+# File created by genmucm tool.
+# from macos 10.2 using TECCreateConverter
+#
+# Table Version : 1.0
+# The 1st column is the Unicode scalar value.
+# The 2nd column is the codepage byte sequence.
+# The 3rd column is the fallback indicator.
+# The fallback indicator can have one of the following values:
+#   |0 for exact 1-1 roundtrip mapping
+#   |1 for the best fallback codepage byte sequence.
+#   |2 for the substitution character
+#   |3 for the best reverse fallback Unicode scaler value
+#
+# Encoding description: 
+# Encoding name: X-MAC-CYRILLIC
+#
+<code_set_name>               "macos-7_3-10.2"
+<mb_cur_max>                  1
+<mb_cur_min>                  1
+<uconv_class>                 "SBCS"
+<subchar>                     \x3F
+<icu:charsetFamily>           "ASCII"
+# Suggested ICU specific alias information
+#<icu:alias>                  "macos-7_3_VPUA"
+
+#
+
+===== macos-7_1-10.2.ucm =====
+# ***************************************************************************
+# *
+# *   Copyright (C) 2001-2003, International Business Machines
+# *   Corporation and others.  All Rights Reserved.
+# *
+# ***************************************************************************
+#
+# File created on Feb 21 13:53 PST 2003
+#
+# File created by genmucm tool.
+# from macos 10.2 using TECCreateConverter
+#
+# Table Version : 1.0
+# The 1st column is the Unicode scalar value.
+# The 2nd column is the codepage byte sequence.
+# The 3rd column is the fallback indicator.
+# The fallback indicator can have one of the following values:
+#   |0 for exact 1-1 roundtrip mapping
+#   |1 for the best fallback codepage byte sequence.
+#   |2 for the substitution character
+#   |3 for the best reverse fallback Unicode scaler value
+#
+# Encoding description: 
+# Encoding name: X-MAC-CYRILLIC
+#
+<code_set_name>               "macos-7_1-10.2"
+<mb_cur_max>                  1
+<mb_cur_min>                  1
+<uconv_class>                 "SBCS"
+<subchar>                     \x3F
+<icu:charsetFamily>           "ASCII"
+# Suggested ICU specific alias information
+#<icu:alias>                  "macos-7_1_VPUA"
+
+#
+
+===== macos-7_2-10.2.ucm =====
+# ***************************************************************************
+# *
+# *   Copyright (C) 2001-2003, International Business Machines
+# *   Corporation and others.  All Rights Reserved.
+# *
+# ***************************************************************************
+#
+# File created on Feb 21 13:54 PST 2003
+#
+# File created by genmucm tool.
+# from macos 10.2 using TECCreateConverter
+#
+# Table Version : 1.0
+# The 1st column is the Unicode scalar value.
+# The 2nd column is the codepage byte sequence.
+# The 3rd column is the fallback indicator.
+# The fallback indicator can have one of the following values:
+#   |0 for exact 1-1 roundtrip mapping
+#   |1 for the best fallback codepage byte sequence.
+#   |2 for the substitution character
+#   |3 for the best reverse fallback Unicode scaler value
+#
+# Encoding description: 
+# Encoding name: X-MAC-UKRAINIAN
+#
+<code_set_name>               "macos-7_2-10.2"
+<mb_cur_max>                  1
+<mb_cur_min>                  1
+<uconv_class>                 "SBCS"
+<subchar>                     \x3F
+<icu:charsetFamily>           "ASCII"
+# Suggested ICU specific alias information
+#<icu:alias>                  "macos-7_2_VPUA"
+
+#
+
+===== macos-6-10.2.ucm =====
+# ***************************************************************************
+# *
+# *   Copyright (C) 2001-2003, International Business Machines
+# *   Corporation and others.  All Rights Reserved.
+# *
+# ***************************************************************************
+#
+# File created on Feb 21 13:55 PST 2003
+#
+# File created by genmucm tool.
+# from macos 10.2 using TECCreateConverter
+#
+# Table Version : 1.0
+# The 1st column is the Unicode scalar value.
+# The 2nd column is the codepage byte sequence.
+# The 3rd column is the fallback indicator.
+# The fallback indicator can have one of the following values:
+#   |0 for exact 1-1 roundtrip mapping
+#   |1 for the best fallback codepage byte sequence.
+#   |2 for the substitution character
+#   |3 for the best reverse fallback Unicode scaler value
+#
+# Encoding description: 
+# Encoding name: X-MAC-GREEK
+#
+<code_set_name>               "macos-6-10.2"
+<mb_cur_max>                  1
+<mb_cur_min>                  1
+<uconv_class>                 "SBCS"
+<subchar>                     \x3F
+<icu:charsetFamily>           "ASCII"
+# Suggested ICU specific alias information
+#<icu:alias>                  "macos-6_VPUA"
+
+#
+
+===== macos-29-10.2.ucm =====
+# ***************************************************************************
+# *
+# *   Copyright (C) 2001-2003, International Business Machines
+# *   Corporation and others.  All Rights Reserved.
+# *
+# ***************************************************************************
+#
+# File created on Feb 20 17:43 PST 2003
+#
+# File created by genmucm tool.
+# from macos 10.2 using TECCreateConverter
+#
+# Table Version : 1.0
+# The 1st column is the Unicode scalar value.
+# The 2nd column is the codepage byte sequence.
+# The 3rd column is the fallback indicator.
+# The fallback indicator can have one of the following values:
+#   |0 for exact 1-1 roundtrip mapping
+#   |1 for the best fallback codepage byte sequence.
+#   |2 for the substitution character
+#   |3 for the best reverse fallback Unicode scaler value
+#
+# Encoding description: 
+# Encoding name: X-MAC-CENTRALEURROMAN
+#
+<code_set_name>               "macos-29-10.2"
+<mb_cur_max>                  1
+<mb_cur_min>                  1
+<uconv_class>                 "SBCS"
+<subchar>                     \x3F
+<icu:charsetFamily>           "ASCII"
+# Suggested ICU specific alias information
+#<icu:alias>                  "macos-29_VPUA"
+
+#
+
+===== macos-35-10.2.ucm =====
+# ***************************************************************************
+# *
+# *   Copyright (C) 2001-2003, International Business Machines
+# *   Corporation and others.  All Rights Reserved.
+# *
+# ***************************************************************************
+#
+# File created on Feb 20 19:36 PST 2003
+#
+# File created by genmucm tool.
+# from macos 10.2 using TECCreateConverter
+#
+# Table Version : 1.0
+# The 1st column is the Unicode scalar value.
+# The 2nd column is the codepage byte sequence.
+# The 3rd column is the fallback indicator.
+# The fallback indicator can have one of the following values:
+#   |0 for exact 1-1 roundtrip mapping
+#   |1 for the best fallback codepage byte sequence.
+#   |2 for the substitution character
+#   |3 for the best reverse fallback Unicode scaler value
+#
+# Encoding description: 
+# Encoding name: X-MAC-TURKISH
+#
+<code_set_name>               "macos-35-10.2"
+<mb_cur_max>                  1
+<mb_cur_min>                  1
+<uconv_class>                 "SBCS"
+<subchar>                     \x3F
+<icu:charsetFamily>           "ASCII"
+# Suggested ICU specific alias information
+#<icu:alias>                  "macos-35_VPUA"
+
+#
+
+===== macos-36_2-10.2.ucm =====
+# ***************************************************************************
+# *
+# *   Copyright (C) 2001-2003, International Business Machines
+# *   Corporation and others.  All Rights Reserved.
+# *
+# ***************************************************************************
+#
+# File created on Feb 20 19:34 PST 2003
+#
+# File created by genmucm tool.
+# from macos 10.2 using TECCreateConverter
+#
+# Table Version : 1.0
+# The 1st column is the Unicode scalar value.
+# The 2nd column is the codepage byte sequence.
+# The 3rd column is the fallback indicator.
+# The fallback indicator can have one of the following values:
+#   |0 for exact 1-1 roundtrip mapping
+#   |1 for the best fallback codepage byte sequence.
+#   |2 for the substitution character
+#   |3 for the best reverse fallback Unicode scaler value
+#
+# Encoding description: 
+# Encoding name: X-MAC-CROATIAN
+#
+<code_set_name>               "macos-36_2-10.2"
+<mb_cur_max>                  1
+<mb_cur_min>                  1
+<uconv_class>                 "SBCS"
+<subchar>                     \x3F
+<icu:charsetFamily>           "ASCII"
+# Suggested ICU specific alias information
+#<icu:alias>                  "macos-36_2_VPUA"
+
+#
+
+===== macos-37_5-10.2.ucm =====
+# ***************************************************************************
+# *
+# *   Copyright (C) 2001-2003, International Business Machines
+# *   Corporation and others.  All Rights Reserved.
+# *
+# ***************************************************************************
+#
+# File created on Feb 20 19:31 PST 2003
+#
+# File created by genmucm tool.
+# from macos 10.2 using TECCreateConverter
+#
+# Table Version : 1.0
+# The 1st column is the Unicode scalar value.
+# The 2nd column is the codepage byte sequence.
+# The 3rd column is the fallback indicator.
+# The fallback indicator can have one of the following values:
+#   |0 for exact 1-1 roundtrip mapping
+#   |1 for the best fallback codepage byte sequence.
+#   |2 for the substitution character
+#   |3 for the best reverse fallback Unicode scaler value
+#
+# Encoding description: 
+# Encoding name: X-MAC-ICELANDIC
+#
+<code_set_name>               "macos-37_5-10.2"
+<mb_cur_max>                  1
+<mb_cur_min>                  1
+<uconv_class>                 "SBCS"
+<subchar>                     \x3F
+<icu:charsetFamily>           "ASCII"
+# Suggested ICU specific alias information
+#<icu:alias>                  "macos-37_5_VPUA"
+
+#
+
+===== macos-38_2-10.2.ucm =====
+# ***************************************************************************
+# *
+# *   Copyright (C) 2001-2003, International Business Machines
+# *   Corporation and others.  All Rights Reserved.
+# *
+# ***************************************************************************
+#
+# File created on Feb 20 19:29 PST 2003
+#
+# File created by genmucm tool.
+# from macos 10.2 using TECCreateConverter
+#
+# Table Version : 1.0
+# The 1st column is the Unicode scalar value.
+# The 2nd column is the codepage byte sequence.
+# The 3rd column is the fallback indicator.
+# The fallback indicator can have one of the following values:
+#   |0 for exact 1-1 roundtrip mapping
+#   |1 for the best fallback codepage byte sequence.
+#   |2 for the substitution character
+#   |3 for the best reverse fallback Unicode scaler value
+#
+# Encoding description: 
+# Encoding name: X-MAC-ROMANIAN
+#
+<code_set_name>               "macos-38_2-10.2"
+<mb_cur_max>                  1
+<mb_cur_min>                  1
+<uconv_class>                 "SBCS"
+<subchar>                     \x3F
+<icu:charsetFamily>           "ASCII"
+# Suggested ICU specific alias information
+#<icu:alias>                  "macos-38_2_VPUA"
+
+#
+
+===== ibm-37_P100-1999.ucm =====
+# ***************************************************************************
+# *
+# *   Copyright (C) 1995-2007, International Business Machines
+# *   Corporation and others.  All Rights Reserved.
+# *
+# ***************************************************************************
+#
+# File created by rptp2ucm (compiled on Jan 23 2007)
+# from source files 34B00025.RPMAP100 and 002534B0.TPMAP100
+#
+<code_set_name>               "ibm-37_P100-1999"
+<char_name_mask>              "AXXXX"
+<mb_cur_max>                  1
+<mb_cur_min>                  1
+<uconv_class>                 "SBCS"
+<subchar>                     \x3F
+<icu:charsetFamily>           "EBCDIC"
+<icu:alias>                   "ibm-37_STD"
+
+===== ibm-273_P100-1999.ucm =====
+# ***************************************************************************
+# *
+# *   Copyright (C) 1995-2007, International Business Machines
+# *   Corporation and others.  All Rights Reserved.
+# *
+# ***************************************************************************
+#
+# File created by rptp2ucm (compiled on Jan 23 2007)
+# from source files 34B00111.RPMAP100 and 011134B0.TPMAP100
+#
+<code_set_name>               "ibm-273_P100-1999"
+<char_name_mask>              "AXXXX"
+<mb_cur_max>                  1
+<mb_cur_min>                  1
+<uconv_class>                 "SBCS"
+<subchar>                     \x3F
+<icu:charsetFamily>           "EBCDIC"
+<icu:alias>                   "ibm-273_STD"
+
+===== ibm-277_P100-1999.ucm =====
+# ***************************************************************************
+# *
+# *   Copyright (C) 1995-2007, International Business Machines
+# *   Corporation and others.  All Rights Reserved.
+# *
+# ***************************************************************************
+#
+# File created by rptp2ucm (compiled on Jan 23 2007)
+# from source files 34B00115.RPMAP100 and 011534B0.TPMAP100
+#
+<code_set_name>               "ibm-277_P100-1999"
+<char_name_mask>              "AXXXX"
+<mb_cur_max>                  1
+<mb_cur_min>                  1
+<uconv_class>                 "SBCS"
+<subchar>                     \x3F
+<icu:charsetFamily>           "EBCDIC"
+<icu:alias>                   "ibm-277_STD"
+
+===== ibm-278_P100-1999.ucm =====
+# ***************************************************************************
+# *
+# *   Copyright (C) 1995-2007, International Business Machines
+# *   Corporation and others.  All Rights Reserved.
+# *
+# ***************************************************************************
+#
+# File created by rptp2ucm (compiled on Jan 23 2007)
+# from source files 34B00116.RPMAP100 and 011634B0.TPMAP100
+#
+<code_set_name>               "ibm-278_P100-1999"
+<char_name_mask>              "AXXXX"
+<mb_cur_max>                  1
+<mb_cur_min>                  1
+<uconv_class>                 "SBCS"
+<subchar>                     \x3F
+<icu:charsetFamily>           "EBCDIC"
+<icu:alias>                   "ibm-278_STD"
+
+===== ibm-280_P100-1999.ucm =====
+# ***************************************************************************
+# *
+# *   Copyright (C) 1995-2007, International Business Machines
+# *   Corporation and others.  All Rights Reserved.
+# *
+# ***************************************************************************
+#
+# File created by rptp2ucm (compiled on Jan 23 2007)
+# from source files 34B00118.RPMAP100 and 011834B0.TPMAP100
+#
+<code_set_name>               "ibm-280_P100-1999"
+<char_name_mask>              "AXXXX"
+<mb_cur_max>                  1
+<mb_cur_min>                  1
+<uconv_class>                 "SBCS"
+<subchar>                     \x3F
+<icu:charsetFamily>           "EBCDIC"
+<icu:alias>                   "ibm-280_STD"
+
+===== ibm-284_P100-1999.ucm =====
+# ***************************************************************************
+# *
+# *   Copyright (C) 1995-2007, International Business Machines
+# *   Corporation and others.  All Rights Reserved.
+# *
+# ***************************************************************************
+#
+# File created by rptp2ucm (compiled on Jan 23 2007)
+# from source files 34B0011C.RPMAP100 and 011C34B0.TPMAP100
+#
+<code_set_name>               "ibm-284_P100-1999"
+<char_name_mask>              "AXXXX"
+<mb_cur_max>                  1
+<mb_cur_min>                  1
+<uconv_class>                 "SBCS"
+<subchar>                     \x3F
+<icu:charsetFamily>           "EBCDIC"
+<icu:alias>                   "ibm-284_STD"
+
+===== ibm-285_P100-1999.ucm =====
+# ***************************************************************************
+# *
+# *   Copyright (C) 1995-2007, International Business Machines
+# *   Corporation and others.  All Rights Reserved.
+# *
+# ***************************************************************************
+#
+# File created by rptp2ucm (compiled on Jan 23 2007)
+# from source files 34B0011D.RPMAP100 and 011D34B0.TPMAP100
+#
+<code_set_name>               "ibm-285_P100-1999"
+<char_name_mask>              "AXXXX"
+<mb_cur_max>                  1
+<mb_cur_min>                  1
+<uconv_class>                 "SBCS"
+<subchar>                     \x3F
+<icu:charsetFamily>           "EBCDIC"
+<icu:alias>                   "ibm-285_STD"
+
+===== ibm-297_P100-1999.ucm =====
+# ***************************************************************************
+# *
+# *   Copyright (C) 1995-2007, International Business Machines
+# *   Corporation and others.  All Rights Reserved.
+# *
+# ***************************************************************************
+#
+# File created by rptp2ucm (compiled on Jan 23 2007)
+# from source files 34B00129.RPMAP100 and 012934B0.TPMAP100
+#
+<code_set_name>               "ibm-297_P100-1999"
+<char_name_mask>              "AXXXX"
+<mb_cur_max>                  1
+<mb_cur_min>                  1
+<uconv_class>                 "SBCS"
+<subchar>                     \x3F
+<icu:charsetFamily>           "EBCDIC"
+<icu:alias>                   "ibm-297_STD"
+
+===== ibm-424_P100-1995.ucm =====
+# ***************************************************************************
+# *
+# *   Copyright (C) 1995-2002, International Business Machines
+# *   Corporation and others.  All Rights Reserved.
+# *
+# ***************************************************************************
+#
+# File created by rptp2ucm (compiled on Dec  3 2002)
+# from source files 34B001A8.RPMAP100 and 01A834B0.TPMAP100
+#
+<code_set_name>               "ibm-424_P100-1995"
+<char_name_mask>              "AXXXX"
+<mb_cur_max>                  1
+<mb_cur_min>                  1
+<uconv_class>                 "SBCS"
+<subchar>                     \x3F
+<icu:charsetFamily>           "EBCDIC"
+<icu:alias>                   "ibm-424_STD"
+
+===== ibm-500_P100-1999.ucm =====
+# ***************************************************************************
+# *
+# *   Copyright (C) 1995-2007, International Business Machines
+# *   Corporation and others.  All Rights Reserved.
+# *
+# ***************************************************************************
+#
+# File created by rptp2ucm (compiled on Jan 23 2007)
+# from source files 34B001F4.RPMAP100 and 01F434B0.TPMAP100
+#
+<code_set_name>               "ibm-500_P100-1999"
+<char_name_mask>              "AXXXX"
+<mb_cur_max>                  1
+<mb_cur_min>                  1
+<uconv_class>                 "SBCS"
+<subchar>                     \x3F
+<icu:charsetFamily>           "EBCDIC"
+<icu:alias>                   "ibm-500_STD"
+
+===== ibm-870_P100-1999.ucm =====
+# ***************************************************************************
+# *
+# *   Copyright (C) 1995-2007, International Business Machines
+# *   Corporation and others.  All Rights Reserved.
+# *
+# ***************************************************************************
+#
+# File created by rptp2ucm (compiled on Jan 23 2007)
+# from source files 34B00366.RPMAP100 and 036634B0.TPMAP100
+#
+<code_set_name>               "ibm-870_P100-1999"
+<char_name_mask>              "AXXXX"
+<mb_cur_max>                  1
+<mb_cur_min>                  1
+<uconv_class>                 "SBCS"
+<subchar>                     \x3F
+<icu:charsetFamily>           "EBCDIC"
+<icu:alias>                   "ibm-870_STD"
+
+===== ibm-871_P100-1999.ucm =====
+# ***************************************************************************
+# *
+# *   Copyright (C) 1995-2007, International Business Machines
+# *   Corporation and others.  All Rights Reserved.
+# *
+# ***************************************************************************
+#
+# File created by rptp2ucm (compiled on Jan 23 2007)
+# from source files 34B00367.RPMAP100 and 036734B0.TPMAP100
+#
+<code_set_name>               "ibm-871_P100-1999"
+<char_name_mask>              "AXXXX"
+<mb_cur_max>                  1
+<mb_cur_min>                  1
+<uconv_class>                 "SBCS"
+<subchar>                     \x3F
+<icu:charsetFamily>           "EBCDIC"
+<icu:alias>                   "ibm-871_STD"
+
+===== ibm-875_P100-1995.ucm =====
+# ***************************************************************************
+# *
+# *   Copyright (C) 1995-2002, International Business Machines
+# *   Corporation and others.  All Rights Reserved.
+# *
+# ***************************************************************************
+#
+# File created by rptp2ucm (compiled on Dec  3 2002)
+# from source files 34B0036B.RPMAP100 and 036B34B0.TPMAP100
+#
+<code_set_name>               "ibm-875_P100-1995"
+<char_name_mask>              "AXXXX"
+<mb_cur_max>                  1
+<mb_cur_min>                  1
+<uconv_class>                 "SBCS"
+<subchar>                     \x3F
+<icu:charsetFamily>           "EBCDIC"
+<icu:alias>                   "ibm-875_STD"
+
+===== ibm-1026_P100-1995.ucm =====
+# ***************************************************************************
+# *
+# *   Copyright (C) 1995-2012, International Business Machines
+# *   Corporation and others.  All Rights Reserved.
+# *
+# ***************************************************************************
+#
+# File created by rptp2ucm (compiled on Dec  3 2002)
+# from source files 34B00402.RPMAP100 and 040234B0.TPMAP100
+#
+<code_set_name>               "ibm-1026_P100-1995"
+<char_name_mask>              "AXXXX"
+<mb_cur_max>                  1
+<mb_cur_min>                  1
+<uconv_class>                 "SBCS"
+<subchar>                     \x3F
+<icu:charsetFamily>           "EBCDIC"
+<icu:alias>                   "ibm-1026_STD"
+
+===== ibm-1047_P100-1995.ucm =====
+# ***************************************************************************
+# *
+# *   Copyright (C) 1995-2002, International Business Machines
+# *   Corporation and others.  All Rights Reserved.
+# *
+# ***************************************************************************
+#
+# File created by rptp2ucm (compiled on Dec  3 2002)
+# from source files 34B00417.RPMAP100 and 041734B0.TPMAP100
+#
+<code_set_name>               "ibm-1047_P100-1995"
+<char_name_mask>              "AXXXX"
+<mb_cur_max>                  1
+<mb_cur_min>                  1
+<uconv_class>                 "SBCS"
+<subchar>                     \x3F
+<icu:charsetFamily>           "EBCDIC"
+<icu:alias>                   "ibm-1047_STD"
+
+===== ibm-1140_P100-1997.ucm =====
+# ***************************************************************************
+# *
+# *   Copyright (C) 1995-2002, International Business Machines
+# *   Corporation and others.  All Rights Reserved.
+# *
+# ***************************************************************************
+#
+# File created by rptp2ucm (compiled on Dec  3 2002)
+# from source files 44B00474.RPMAP100 and 047444B0.TPMAP100
+#
+<code_set_name>               "ibm-1140_P100-1997"
+<char_name_mask>              "AXXXX"
+<mb_cur_max>                  1
+<mb_cur_min>                  1
+<uconv_class>                 "SBCS"
+<subchar>                     \x3F
+<icu:charsetFamily>           "EBCDIC"
+<icu:alias>                   "ibm-1140_STD"
+
+===== ibm-1141_P100-1997.ucm =====
+# ***************************************************************************
+# *
+# *   Copyright (C) 1995-2002, International Business Machines
+# *   Corporation and others.  All Rights Reserved.
+# *
+# ***************************************************************************
+#
+# File created by rptp2ucm (compiled on Dec  3 2002)
+# from source files 44B00475.RPMAP100 and 047544B0.TPMAP100
+#
+<code_set_name>               "ibm-1141_P100-1997"
+<char_name_mask>              "AXXXX"
+<mb_cur_max>                  1
+<mb_cur_min>                  1
+<uconv_class>                 "SBCS"
+<subchar>                     \x3F
+<icu:charsetFamily>           "EBCDIC"
+<icu:alias>                   "ibm-1141_STD"
+
+===== ibm-1142_P100-1997.ucm =====
+# ***************************************************************************
+# *
+# *   Copyright (C) 1995-2002, International Business Machines
+# *   Corporation and others.  All Rights Reserved.
+# *
+# ***************************************************************************
+#
+# File created by rptp2ucm (compiled on Dec  3 2002)
+# from source files 44B00476.RPMAP100 and 047644B0.TPMAP100
+#
+<code_set_name>               "ibm-1142_P100-1997"
+<char_name_mask>              "AXXXX"
+<mb_cur_max>                  1
+<mb_cur_min>                  1
+<uconv_class>                 "SBCS"
+<subchar>                     \x3F
+<icu:charsetFamily>           "EBCDIC"
+<icu:alias>                   "ibm-1142_STD"
+
+===== ibm-1143_P100-1997.ucm =====
+# ***************************************************************************
+# *
+# *   Copyright (C) 1995-2002, International Business Machines
+# *   Corporation and others.  All Rights Reserved.
+# *
+# ***************************************************************************
+#
+# File created by rptp2ucm (compiled on Dec  3 2002)
+# from source files 44B00477.RPMAP100 and 047744B0.TPMAP100
+#
+<code_set_name>               "ibm-1143_P100-1997"
+<char_name_mask>              "AXXXX"
+<mb_cur_max>                  1
+<mb_cur_min>                  1
+<uconv_class>                 "SBCS"
+<subchar>                     \x3F
+<icu:charsetFamily>           "EBCDIC"
+<icu:alias>                   "ibm-1143_STD"
+
+===== ibm-1144_P100-1997.ucm =====
+# ***************************************************************************
+# *
+# *   Copyright (C) 1995-2002, International Business Machines
+# *   Corporation and others.  All Rights Reserved.
+# *
+# ***************************************************************************
+#
+# File created by rptp2ucm (compiled on Dec  3 2002)
+# from source files 44B00478.RPMAP100 and 047844B0.TPMAP100
+#
+<code_set_name>               "ibm-1144_P100-1997"
+<char_name_mask>              "AXXXX"
+<mb_cur_max>                  1
+<mb_cur_min>                  1
+<uconv_class>                 "SBCS"
+<subchar>                     \x3F
+<icu:charsetFamily>           "EBCDIC"
+<icu:alias>                   "ibm-1144_STD"
+
+===== ibm-1145_P100-1997.ucm =====
+# ***************************************************************************
+# *
+# *   Copyright (C) 1995-2002, International Business Machines
+# *   Corporation and others.  All Rights Reserved.
+# *
+# ***************************************************************************
+#
+# File created by rptp2ucm (compiled on Dec  3 2002)
+# from source files 44B00479.RPMAP100 and 047944B0.TPMAP100
+#
+<code_set_name>               "ibm-1145_P100-1997"
+<char_name_mask>              "AXXXX"
+<mb_cur_max>                  1
+<mb_cur_min>                  1
+<uconv_class>                 "SBCS"
+<subchar>                     \x3F
+<icu:charsetFamily>           "EBCDIC"
+<icu:alias>                   "ibm-1145_STD"
+
+===== ibm-1146_P100-1997.ucm =====
+# ***************************************************************************
+# *
+# *   Copyright (C) 1995-2002, International Business Machines
+# *   Corporation and others.  All Rights Reserved.
+# *
+# ***************************************************************************
+#
+# File created by rptp2ucm (compiled on Dec  3 2002)
+# from source files 44B0047A.RPMAP100 and 047A44B0.TPMAP100
+#
+<code_set_name>               "ibm-1146_P100-1997"
+<char_name_mask>              "AXXXX"
+<mb_cur_max>                  1
+<mb_cur_min>                  1
+<uconv_class>                 "SBCS"
+<subchar>                     \x3F
+<icu:charsetFamily>           "EBCDIC"
+<icu:alias>                   "ibm-1146_STD"
+
+===== ibm-1147_P100-1997.ucm =====
+# ***************************************************************************
+# *
+# *   Copyright (C) 1995-2002, International Business Machines
+# *   Corporation and others.  All Rights Reserved.
+# *
+# ***************************************************************************
+#
+# File created by rptp2ucm (compiled on Dec  3 2002)
+# from source files 44B0047B.RPMAP100 and 047B44B0.TPMAP100
+#
+<code_set_name>               "ibm-1147_P100-1997"
+<char_name_mask>              "AXXXX"
+<mb_cur_max>                  1
+<mb_cur_min>                  1
+<uconv_class>                 "SBCS"
+<subchar>                     \x3F
+<icu:charsetFamily>           "EBCDIC"
+<icu:alias>                   "ibm-1147_STD"
+
+===== ibm-1148_P100-1997.ucm =====
+# ***************************************************************************
+# *
+# *   Copyright (C) 1995-2002, International Business Machines
+# *   Corporation and others.  All Rights Reserved.
+# *
+# ***************************************************************************
+#
+# File created by rptp2ucm (compiled on Dec  3 2002)
+# from source files 44B0047C.RPMAP100 and 047C44B0.TPMAP100
+#
+<code_set_name>               "ibm-1148_P100-1997"
+<char_name_mask>              "AXXXX"
+<mb_cur_max>                  1
+<mb_cur_min>                  1
+<uconv_class>                 "SBCS"
+<subchar>                     \x3F
+<icu:charsetFamily>           "EBCDIC"
+<icu:alias>                   "ibm-1148_STD"
+
+===== ibm-1149_P100-1997.ucm =====
+# ***************************************************************************
+# *
+# *   Copyright (C) 1995-2002, International Business Machines
+# *   Corporation and others.  All Rights Reserved.
+# *
+# ***************************************************************************
+#
+# File created by rptp2ucm (compiled on Dec  3 2002)
+# from source files 44B0047D.RPMAP100 and 047D44B0.TPMAP100
+#
+<code_set_name>               "ibm-1149_P100-1997"
+<char_name_mask>              "AXXXX"
+<mb_cur_max>                  1
+<mb_cur_min>                  1
+<uconv_class>                 "SBCS"
+<subchar>                     \x3F
+<icu:charsetFamily>           "EBCDIC"
+<icu:alias>                   "ibm-1149_STD"
+
+===== ibm-1160_P100-1999.ucm =====
+# ***************************************************************************
+# *
+# *   Copyright (C) 1995-2002, International Business Machines
+# *   Corporation and others.  All Rights Reserved.
+# *
+# ***************************************************************************
+#
+# File created by rptp2ucm (compiled on Dec  3 2002)
+# from source files 44B00488.RPMAP100 and 048844B0.TPMAP100
+#
+<code_set_name>               "ibm-1160_P100-1999"
+<char_name_mask>              "AXXXX"
+<mb_cur_max>                  1
+<mb_cur_min>                  1
+<uconv_class>                 "SBCS"
+<subchar>                     \x3F
+<icu:charsetFamily>           "EBCDIC"
+<icu:alias>                   "ibm-1160_STD"
+
+===== ibm-1006_P100-1995.ucm =====
+# ***************************************************************************
+# *
+# *   Copyright (C) 1995-2002, International Business Machines
+# *   Corporation and others.  All Rights Reserved.
+# *
+# ***************************************************************************
+#
+# File created by rptp2ucm (compiled on Dec  3 2002)
+# from source files 34B003EE.RPMAP100 and 03EE34B0.TPMAP100
+#
+<code_set_name>               "ibm-1006_P100-1995"
+<char_name_mask>              "AXXXX"
+<mb_cur_max>                  1
+<mb_cur_min>                  1
+<uconv_class>                 "SBCS"
+<subchar>                     \x1A
+<icu:charsetFamily>           "ASCII"
+<icu:alias>                   "ibm-1006_VPUA"
+
+===== ibm-1125_P100-1997.ucm =====
+# ***************************************************************************
+# *
+# *   Copyright (C) 1995-2002, International Business Machines
+# *   Corporation and others.  All Rights Reserved.
+# *
+# ***************************************************************************
+#
+# File created by rptp2ucm (compiled on Dec  3 2002)
+# from source files 34B00465.RPMAP100 and 046534B0.TPMAP100
+#
+<code_set_name>               "ibm-1125_P100-1997"
+<char_name_mask>              "AXXXX"
+<mb_cur_max>                  1
+<mb_cur_min>                  1
+<uconv_class>                 "SBCS"
+<subchar>                     \x7F
+<icu:charsetFamily>           "ASCII"
+<icu:alias>                   "ibm-1125_VSUB"
+
+===== ibm-1133_P100-1997.ucm =====
+# ***************************************************************************
+# *
+# *   Copyright (C) 1995-2002, International Business Machines
+# *   Corporation and others.  All Rights Reserved.
+# *
+# ***************************************************************************
+#
+# File created by rptp2ucm (compiled on Dec  3 2002)
+# from source files 34B0046D.RPMAP100 and 046D34B0.TPMAP100
+#
+<code_set_name>               "ibm-1133_P100-1997"
+<char_name_mask>              "AXXXX"
+<mb_cur_max>                  1
+<mb_cur_min>                  1
+<uconv_class>                 "SBCS"
+<subchar>                     \x1A
+<icu:charsetFamily>           "ASCII"
+<icu:alias>                   "ibm-1133_STD"
+
+===== glibc-SJIS-2.3.3.ucm =====
+# ***************************************************************************
+# *
+# *   Copyright (C) 2001-2005, International Business Machines
+# *   Corporation and others.  All Rights Reserved.
+# *
+# ***************************************************************************
+#
+# File created on Aug 10 10:04 PDT 2005
+#
+# File created by genucm tool.
+# from glibc 2.3.3 using Linux with glibc 2.3.3
+#
+# Table Version : 1.0
+# The 1st column is the Unicode scalar value.
+# The 2nd column is the codepage byte sequence.
+# The 3rd column is the fallback indicator.
+# The fallback indicator can have one of the following values:
+#   |0 for exact 1-1 roundtrip mapping
+#   |1 for the best fallback codepage byte sequence.
+#   |2 for the substitution character
+#   |3 for the best reverse fallback Unicode scaler value
+#
+# Encoding description: 
+# Encoding name: SJIS
+#
+<code_set_name>               "glibc-SJIS-2.3.3"
+<mb_cur_max>                  2
+<mb_cur_min>                  1
+<uconv_class>                 "MBCS"
+<subchar>                     \x1A
+<icu:charsetFamily>           "ASCII"
+# Suggested ICU specific alias information
+#<icu:alias>                  "glibc-SJIS_STD"
+
+
+# The following was the generated state table.
+# This does not account for unassigned characters
+# WARNING! This is a multistate encoding, and the generated table probably merged some states incorrectly.
+#<icu:state>                  0-7f, 81-84:1, 88-9f:1, a1-df, e0-ea:1
+#<icu:state>                  40-7e, 80-fc
+#
+
+===== windows-932-2000.ucm =====
+# ***************************************************************************
+# *
+# *   Copyright (C) 2001-2002, International Business Machines
+# *   Corporation and others.  All Rights Reserved.
+# *
+# ***************************************************************************
+#
+# File created on Dec 03 13:49 Pacific Standard Time 2002
+#
+# File created by genmucm tool.
+# from windows 2000 using IMultiLanguage 5.50.4522.1800
+#
+# Table Version : 1.0
+# The 1st column is the Unicode scalar value.
+# The 2nd column is the codepage byte sequence.
+# The 3rd column is the fallback indicator.
+# The fallback indicator can have one of the following values:
+#   |0 for exact 1-1 roundtrip mapping
+#   |1 for the best fallback codepage byte sequence.
+#   |2 for the substitution character
+#   |3 for the best reverse fallback Unicode scaler value
+#
+# Encoding description: Japanese (Shift-JIS)
+# Encoding name: shift_jis
+#
+<code_set_name>               "windows-932-2000"
+<mb_cur_max>                  2
+<mb_cur_min>                  1
+<uconv_class>                 "MBCS"
+<subchar>                     \x3F
+<icu:charsetFamily>           "ASCII"
+# Suggested ICU specific alias information
+#<icu:alias>                  "windows-932_VPUA"
+
+<icu:state>                   0-80, 81-9f:1, a0-df, e0-fc:1, fd-ff
+<icu:state>                   40-7e, 80-fc
+
+# The following was the generated state table.
+# This does not account for unassigned characters
+#<icu:state>                  0-80, 81-84:1, 87-9f:1, a0-df, e0-ea:1, ed-ee:1, f0-fc:1, fd-ff
+#<icu:state>                  40-7e, 80-fc
+#
+
+===== glibc-EUC_JP-2.3.3.ucm =====
+# ***************************************************************************
+# *
+# *   Copyright (C) 2001-2005, International Business Machines
+# *   Corporation and others.  All Rights Reserved.
+# *
+# ***************************************************************************
+#
+# File created on Aug 10 10:03 PDT 2005
+#
+# File created by genucm tool.
+# from glibc 2.3.3 using Linux with glibc 2.3.3
+#
+# Table Version : 1.0
+# The 1st column is the Unicode scalar value.
+# The 2nd column is the codepage byte sequence.
+# The 3rd column is the fallback indicator.
+# The fallback indicator can have one of the following values:
+#   |0 for exact 1-1 roundtrip mapping
+#   |1 for the best fallback codepage byte sequence.
+#   |2 for the substitution character
+#   |3 for the best reverse fallback Unicode scaler value
+#
+# Encoding description: 
+# Encoding name: EUC-JP
+#
+<code_set_name>               "glibc-EUC_JP-2.3.3"
+<mb_cur_max>                  3
+<mb_cur_min>                  1
+<uconv_class>                 "MBCS"
+<subchar>                     \x1A
+<icu:charsetFamily>           "ASCII"
+# Suggested ICU specific alias information
+#<icu:alias>                  "glibc-EUC-JP_STD"
+
+
+# The following was the generated state table.
+# This does not account for unassigned characters
+# WARNING! This is a multistate encoding, and the generated table probably merged some states incorrectly.
+#<icu:state>                  0-8d, 8e-8f:1, 90-9f, a1-a8:1, b0-f4:1
+#<icu:state>                  a1, a2:2, a3-a5, a6-a7:2, a8, a9-ab:2, ac-af, b0-ed:2, ee-fe
+#<icu:state>                  a1-fe
+#
+
+===== glibc-EUC_KR-2.3.3.ucm =====
+# ***************************************************************************
+# *
+# *   Copyright (C) 2001-2005, International Business Machines
+# *   Corporation and others.  All Rights Reserved.
+# *
+# ***************************************************************************
+#
+# File created on Aug 10 10:03 PDT 2005
+#
+# File created by genucm tool.
+# from glibc 2.3.3 using Linux with glibc 2.3.3
+#
+# Table Version : 1.0
+# The 1st column is the Unicode scalar value.
+# The 2nd column is the codepage byte sequence.
+# The 3rd column is the fallback indicator.
+# The fallback indicator can have one of the following values:
+#   |0 for exact 1-1 roundtrip mapping
+#   |1 for the best fallback codepage byte sequence.
+#   |2 for the substitution character
+#   |3 for the best reverse fallback Unicode scaler value
+#
+# Encoding description: 
+# Encoding name: EUC-KR
+#
+<code_set_name>               "glibc-EUC_KR-2.3.3"
+<mb_cur_max>                  2
+<mb_cur_min>                  1
+<uconv_class>                 "MBCS"
+<subchar>                     \x1A
+<icu:charsetFamily>           "ASCII"
+# Suggested ICU specific alias information
+#<icu:alias>                  "glibc-EUC-KR_STD"
+
+
+# The following was the generated state table.
+# This does not account for unassigned characters
+# WARNING! This is a multistate encoding, and the generated table probably merged some states incorrectly.
+#<icu:state>                  0-9f, a1-ac:1, b0-c8:1, ca-fd:1
+#<icu:state>                  a1-fe
+#
+
+===== windows-949-2000.ucm =====
+# ***************************************************************************
+# *
+# *   Copyright (C) 2001-2002, International Business Machines
+# *   Corporation and others.  All Rights Reserved.
+# *
+# ***************************************************************************
+#
+# File created on Dec 03 13:49 Pacific Standard Time 2002
+#
+# File created by genmucm tool.
+# from windows 2000 using IMultiLanguage 5.50.4522.1800
+#
+# Table Version : 1.0
+# The 1st column is the Unicode scalar value.
+# The 2nd column is the codepage byte sequence.
+# The 3rd column is the fallback indicator.
+# The fallback indicator can have one of the following values:
+#   |0 for exact 1-1 roundtrip mapping
+#   |1 for the best fallback codepage byte sequence.
+#   |2 for the substitution character
+#   |3 for the best reverse fallback Unicode scaler value
+#
+# Encoding description: Korean
+# Encoding name: ks_c_5601-1987
+#
+<code_set_name>               "windows-949-2000"
+<mb_cur_max>                  2
+<mb_cur_min>                  1
+<uconv_class>                 "MBCS"
+<subchar>                     \x3F
+<icu:charsetFamily>           "ASCII"
+# Suggested ICU specific alias information
+#<icu:alias>                  "windows-949_VPUA"
+
+<icu:state>                   0-80, 81-fe:1, ff
+<icu:state>                   40-7e, 80-fe
+
+# The following was the generated state table.
+# This does not account for unassigned characters
+#<icu:state>                  0-80, 81-fe:1, ff
+#<icu:state>                  41-5a, 61-7a, 81-fe
+#
+
+===== glibc-BIG5-2.3.3.ucm =====
+# ***************************************************************************
+# *
+# *   Copyright (C) 2001-2005, International Business Machines
+# *   Corporation and others.  All Rights Reserved.
+# *
+# ***************************************************************************
+#
+# File created on Aug 10 10:03 PDT 2005
+#
+# File created by genucm tool.
+# from glibc 2.3.3 using Linux with glibc 2.3.3
+#
+# Table Version : 1.0
+# The 1st column is the Unicode scalar value.
+# The 2nd column is the codepage byte sequence.
+# The 3rd column is the fallback indicator.
+# The fallback indicator can have one of the following values:
+#   |0 for exact 1-1 roundtrip mapping
+#   |1 for the best fallback codepage byte sequence.
+#   |2 for the substitution character
+#   |3 for the best reverse fallback Unicode scaler value
+#
+# Encoding description: 
+# Encoding name: BIG5
+#
+<code_set_name>               "glibc-BIG5-2.3.3"
+<mb_cur_max>                  2
+<mb_cur_min>                  1
+<uconv_class>                 "MBCS"
+<subchar>                     \x1A
+<icu:charsetFamily>           "ASCII"
+# Suggested ICU specific alias information
+#<icu:alias>                  "glibc-BIG5_VPUA"
+
+
+# The following was the generated state table.
+# This does not account for unassigned characters
+#<icu:state>                  0-80, a1-f9:1
+#<icu:state>                  40-7e, a1-fe
+#
+
+===== windows-950-2000.ucm =====
+# ***************************************************************************
+# *
+# *   Copyright (C) 2001-2002, International Business Machines
+# *   Corporation and others.  All Rights Reserved.
+# *
+# ***************************************************************************
+#
+# File created on Dec 03 13:48 Pacific Standard Time 2002
+#
+# File created by genmucm tool.
+# from windows 2000 using IMultiLanguage 5.50.4522.1800
+#
+# Table Version : 1.0
+# The 1st column is the Unicode scalar value.
+# The 2nd column is the codepage byte sequence.
+# The 3rd column is the fallback indicator.
+# The fallback indicator can have one of the following values:
+#   |0 for exact 1-1 roundtrip mapping
+#   |1 for the best fallback codepage byte sequence.
+#   |2 for the substitution character
+#   |3 for the best reverse fallback Unicode scaler value
+#
+# Encoding description: Chinese Traditional (Big5)
+# Encoding name: big5
+#
+<code_set_name>               "windows-950-2000"
+<mb_cur_max>                  2
+<mb_cur_min>                  1
+<uconv_class>                 "MBCS"
+<subchar>                     \x3F
+<icu:charsetFamily>           "ASCII"
+# Suggested ICU specific alias information
+#<icu:alias>                  "windows-950_VPUA"
+
+<icu:state>                   0-80, 81-fe:1, ff
+<icu:state>                   40-7e, 80-fe
+
+# The following was the generated state table.
+# This does not account for unassigned characters
+#<icu:state>                  0-80, 81-fe:1, ff
+#<icu:state>                  40-7e, a1-fe
+#
+
+===== glibc-GBK-2.3.3.ucm =====
+# ***************************************************************************
+# *
+# *   Copyright (C) 2001-2005, International Business Machines
+# *   Corporation and others.  All Rights Reserved.
+# *
+# ***************************************************************************
+#
+# File created on Aug 10 10:03 PDT 2005
+#
+# File created by genucm tool.
+# from glibc 2.3.3 using Linux with glibc 2.3.3
+#
+# Table Version : 1.0
+# The 1st column is the Unicode scalar value.
+# The 2nd column is the codepage byte sequence.
+# The 3rd column is the fallback indicator.
+# The fallback indicator can have one of the following values:
+#   |0 for exact 1-1 roundtrip mapping
+#   |1 for the best fallback codepage byte sequence.
+#   |2 for the substitution character
+#   |3 for the best reverse fallback Unicode scaler value
+#
+# Encoding description: 
+# Encoding name: GBK
+#
+<code_set_name>               "glibc-GBK-2.3.3"
+<mb_cur_max>                  2
+<mb_cur_min>                  1
+<uconv_class>                 "MBCS"
+<subchar>                     \x1A
+<icu:charsetFamily>           "ASCII"
+# Suggested ICU specific alias information
+#<icu:alias>                  "glibc-GBK_STD"
+
+
+# The following was the generated state table.
+# This does not account for unassigned characters
+# WARNING! This is a multistate encoding, and the generated table probably merged some states incorrectly.
+#<icu:state>                  0-7f, 81-fe:1
+#<icu:state>                  40-7e, 80-fe
+#
+
+===== windows-936-2000.ucm =====
+# ***************************************************************************
+# *
+# *   Copyright (C) 2001-2002, International Business Machines
+# *   Corporation and others.  All Rights Reserved.
+# *
+# ***************************************************************************
+#
+# File created on Dec 03 13:48 Pacific Standard Time 2002
+#
+# File created by genmucm tool.
+# from windows 2000 using IMultiLanguage 5.50.4522.1800
+#
+# Table Version : 1.0
+# The 1st column is the Unicode scalar value.
+# The 2nd column is the codepage byte sequence.
+# The 3rd column is the fallback indicator.
+# The fallback indicator can have one of the following values:
+#   |0 for exact 1-1 roundtrip mapping
+#   |1 for the best fallback codepage byte sequence.
+#   |2 for the substitution character
+#   |3 for the best reverse fallback Unicode scaler value
+#
+# Encoding description: Chinese Simplified (GB2312)
+# Encoding name: gb2312
+#
+<code_set_name>               "windows-936-2000"
+<mb_cur_max>                  2
+<mb_cur_min>                  1
+<uconv_class>                 "MBCS"
+<subchar>                     \x3F
+<icu:charsetFamily>           "ASCII"
+# Suggested ICU specific alias information
+#<icu:alias>                  "windows-936_VPUA"
+
+<icu:state>                   0-80, 81-fe:1, ff
+<icu:state>                   40-7e, 80-fe
+
+# The following was the generated state table.
+# This does not account for unassigned characters
+#<icu:state>                  0-80, 81-fe:1, ff
+#<icu:state>                  40-7e, 80-fe
+#
+
+===== windows-1361-2000.ucm =====
+# ***************************************************************************
+# *
+# *   Copyright (C) 2001-2002, International Business Machines
+# *   Corporation and others.  All Rights Reserved.
+# *
+# ***************************************************************************
+#
+# File created on Dec 03 13:49 Pacific Standard Time 2002
+#
+# File created by genmucm tool.
+# from windows 2000 using IMultiLanguage 5.50.4522.1800
+#
+# Table Version : 1.0
+# The 1st column is the Unicode scalar value.
+# The 2nd column is the codepage byte sequence.
+# The 3rd column is the fallback indicator.
+# The fallback indicator can have one of the following values:
+#   |0 for exact 1-1 roundtrip mapping
+#   |1 for the best fallback codepage byte sequence.
+#   |2 for the substitution character
+#   |3 for the best reverse fallback Unicode scaler value
+#
+# Encoding description: Korean (Johab)
+# Encoding name: Johab
+#
+<code_set_name>               "windows-1361-2000"
+<mb_cur_max>                  2
+<mb_cur_min>                  1
+<uconv_class>                 "MBCS"
+<subchar>                     \x3F
+<icu:charsetFamily>           "ASCII"
+# Suggested ICU specific alias information
+#<icu:alias>                  "windows-1361_VPUA"
+
+<icu:state>                   0-83, 84-d3:1, d4-d7, d8-de:1, df, e0-f9:1, fa-ff
+<icu:state>                   31-7e, 81-fe
+
+# The following was the generated state table.
+# This does not account for unassigned characters
+#<icu:state>                  0-83, 84-d3:1, d4-d7, d8-de:1, df, e0-f9:1, fa-ff
+#<icu:state>                  31-7e, 81-fe
+#

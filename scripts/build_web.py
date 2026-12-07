@@ -8,8 +8,6 @@ import subprocess
 import tempfile
 import zipfile
 
-from web_build_info import source_identity
-
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 ASSETS = (
     "index.html", "terminal.css", "terminal.mjs", "worker.mjs", "edit-spool.mjs",
@@ -21,6 +19,14 @@ ASSETS = (
 UPSTREAM_NOTICES = {
     ("iced-x86", "1.22.0"): ROOT / "web/notices/iced-x86-1.22.0-LICENSE.txt",
 }
+
+
+def source_identity(*, require_commit: bool = False) -> dict:
+    # Notice collection also runs on Python 3.10, without tomllib. Import the
+    # source metadata helper only when building the browser package needs it.
+    from web_build_info import source_identity as read_source_identity
+
+    return read_source_identity(require_commit=require_commit)
 
 
 def build_wasm() -> pathlib.Path:
@@ -47,6 +53,14 @@ def build_wasm() -> pathlib.Path:
     return wasm
 
 
+def encoding_data_notices() -> dict[str, bytes]:
+    """Generated mapping data is outside Cargo's registry dependency graph."""
+    return {
+        f"notices/native-encodings/{name}": (ROOT / "data/encodings" / name).read_bytes()
+        for name in ("ICU-LICENSE.txt", "source-notices.txt", "manifest.json")
+    }
+
+
 def dependency_notices() -> dict[str, bytes]:
     # Use the locked, filtered graph so the archive can be rebuilt offline
     # from the same Cargo cache. Include notices for resolved build tools too.
@@ -58,7 +72,7 @@ def dependency_notices() -> dict[str, bytes]:
     dependencies = {node["id"]: node["dependencies"] for node in metadata["resolve"]["nodes"]}
     pending = [next(key for key, package in packages.items() if package["name"] == "hiewbie-web")]
     seen = set()
-    notices = {}
+    notices = encoding_data_notices()
     inventory = []
     while pending:
         package_id = pending.pop()

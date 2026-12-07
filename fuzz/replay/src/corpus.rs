@@ -180,6 +180,21 @@ pub fn seeds() -> Vec<Seed> {
         add(target, "zeroes", vec![0; 64]);
         add(target, "ones", vec![0xff; 96]);
     }
+    // Every native codec is exercised by the existing Decoder target in the
+    // stable, libFuzzer and WASM replay. These fixtures are independently
+    // constructed text/byte sequences, not imported HIEW data.
+    for (index, profile) in hiewbie_core::encoding::profiles().iter().enumerate() {
+        let mut bytes = vec![0; 10];
+        bytes[0] = u8::try_from(index).expect("bounded encoding catalog");
+        bytes[1] = 3;
+        bytes.extend(hiewbie_core::encoding::encode(profile.id, "Native text 123\n").unwrap());
+        bytes.extend_from_slice(b"\x1b$B\x1b(B\xff\xfe\0\0");
+        add(
+            Target::Decoder,
+            &format!("native-encoding-{}", profile.id),
+            bytes,
+        );
+    }
     for (name, bytes) in [
         (
             "crypt-loop",

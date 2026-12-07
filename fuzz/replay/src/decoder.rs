@@ -7,6 +7,7 @@ use hiewbie_core::{
 use crate::word;
 
 pub(crate) fn check(data: &[u8]) {
+    crate::native_encoding::check(data);
     let modes = [
         DecodeMode::X86_16,
         DecodeMode::X86_32,

@@ -134,6 +134,9 @@ impl SearchTextProfile {
             let literal: Vec<_> = run.iter().copied().flatten().collect();
             let text = self.encoding.decode(&literal).ok_or(match self.encoding {
                 TextByteEncoding::Utf16(_) => "Hex query is not valid UTF-16; Ctrl+U clears it",
+                TextByteEncoding::Native(_) => {
+                    "Hex query is not valid in the selected native encoding; Ctrl+U clears it"
+                }
                 _ => "Hex query is not valid UTF-8; Ctrl+U clears it",
             })?;
             if text.chars().any(unsafe_terminal_character) {
@@ -150,8 +153,15 @@ impl SearchTextProfile {
     fn request(self, text: &[Option<char>]) -> Result<SearchRequest, String> {
         use TextByteEncoding::*;
 
+        if matches!(self.encoding, Native(id) if !id.profile().capabilities.search) {
+            return Err(UNSUPPORTED_NATIVE_SEARCH.into());
+        }
         let bytes = self.encode(text)?;
         let case_map = match (self.encoding, self.case) {
+            (Native(id), case) => {
+                return SearchRequest::native_units(&bytes, id, case)
+                    .map_err(|error| error.to_string());
+            }
             (Utf16(endian), case) => {
                 let bytes = bytes
                     .into_iter()
@@ -172,6 +182,8 @@ impl SearchTextProfile {
 }
 
 const UNENCODABLE: &str = "Character is unavailable in the selected Text encoding; use Hex bytes";
+const UNSUPPORTED_NATIVE_SEARCH: &str =
+    "Text search is unavailable for this native encoding; use Hex";
 const UTF16_MASK: &str = "Single-byte wildcards require the Hex field for UTF-16";
 
 fn legacy_case_map(encoding: TextByteEncoding, decode: fn(u8) -> char) -> Arc<[u8; 256]> {
@@ -320,8 +332,14 @@ impl SearchDialog {
                 ),
         );
         if self.field == SearchField::Text && !self.legacy_unicode && self.translated.is_none() {
-            bindings
-                .push(Binding::new(3, "Case", Case).documented("Toggle character case comparison"));
+            bindings.push(
+                Binding::new(3, "Case", Case)
+                    .documented("Toggle character case comparison")
+                    .disabled_if(
+                        self.exact_native_case(),
+                        "This multibyte native profile uses exact case search",
+                    ),
+            );
         }
         bindings
     }
@@ -330,7 +348,15 @@ impl SearchDialog {
         self.legacy_unicode
     }
 
+    fn exact_native_case(&self) -> bool {
+        matches!(self.text_profile.encoding, TextByteEncoding::Native(id) if matches!(id.profile().backend,
+            hiewbie_core::encoding::CodecBackend::MultiByte(_) | hiewbie_core::encoding::CodecBackend::EncodingRs(_)))
+    }
+
     fn toggle_case(&mut self) {
+        if self.exact_native_case() {
+            return;
+        }
         self.text_profile.case = match self.text_profile.case {
             SearchCase::Exact => SearchCase::AsciiInsensitive,
             SearchCase::AsciiInsensitive => SearchCase::Exact,
@@ -340,6 +366,11 @@ impl SearchDialog {
 
     pub(super) fn case_label(&self) -> &'static str {
         match (self.field, self.text_profile.case) {
+            (SearchField::Text, SearchCase::AsciiInsensitive)
+                if matches!(self.text_profile.encoding, TextByteEncoding::Native(_)) =>
+            {
+                "ASCII "
+            }
             (SearchField::Text, SearchCase::AsciiInsensitive) => "noCase",
             _ => "Case  ",
         }
@@ -648,6 +679,10 @@ impl SearchDialog {
             }
             (SearchField::Text, None) => {
                 let encoding = self.text_profile.encoding;
+                if matches!(encoding, TextByteEncoding::Native(id) if !id.profile().capabilities.search)
+                {
+                    return Err(UNSUPPORTED_NATIVE_SEARCH);
+                }
                 let characters = text
                     .chars()
                     .map(|ch| encoding.encode(ch).map(|_| Some(ch)).ok_or(UNENCODABLE))
@@ -832,6 +867,11 @@ impl<S: ByteSource> Ui<S> {
                     }
                     if let TextDecoder::Utf16(utf16) = decoder {
                         text_profile.odd = utf16.aligned(1);
+                    }
+                    if matches!(decoder, TextDecoder::Native(id) if matches!(id.profile().backend,
+                        hiewbie_core::encoding::CodecBackend::MultiByte(_) | hiewbie_core::encoding::CodecBackend::EncodingRs(_)))
+                    {
+                        text_profile.case = SearchCase::Exact;
                     }
                     None
                 }

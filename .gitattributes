@@ -1,0 +1,8 @@
+# Preserve checksum-bearing data and original upstream notice bytes on every host.
+data/encodings/** -text
+crates/hiewbie-core/src/encoding/*.bin -text
+crates/hiewbie-core/src/encoding/catalog_data.rs text eol=lf
+docs/encoding-support.md text eol=lf
+
+# Verbatim UCM headers retain upstream CRLF and trailing spaces.
+data/encodings/source-notices.txt -whitespace
