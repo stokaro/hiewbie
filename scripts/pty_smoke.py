@@ -4215,7 +4215,9 @@ def native_cursor(binary: Path, directory: Path, *, record: bool) -> list[list]:
     with PtySession(binary, path, "native edit and search carets", record=record) as session:
         def expect_input(data: bytes, label: str, *codes: bytes) -> None:
             before = len(session.output)
-            session.send(data, label)
+            # Caret shape and visibility can arrive in separate writes.
+            # Wait for the final expected control before checking the whole action.
+            session.send(data, label, expect_output=codes[-1])
             output = session.output[before:]
             for code in codes:
                 if code not in output:
