@@ -1,0 +1,61 @@
+name: DeDe Windows desktop evidence
+
+on:
+  push:
+    branches: [evidence/dede335-windows-desktop]
+
+permissions: {}
+
+jobs:
+  desktop:
+    runs-on: windows-2022
+    timeout-minutes: 5
+    steps:
+      - name: Check the hosted Windows desktop
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          Add-Type -TypeDefinition @'
+          using System;
+          using System.Runtime.InteropServices;
+
+          public static class DesktopControl
+          {
+              [DllImport("user32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+              public static extern IntPtr CreateWindowEx(uint exStyle, string name, string title, uint style, int x, int y, int width, int height, IntPtr parent, IntPtr menu, IntPtr instance, IntPtr data);
+
+              [DllImport("user32.dll")]
+              public static extern bool ShowWindow(IntPtr window, int command);
+
+              [DllImport("user32.dll")]
+              public static extern bool IsWindowVisible(IntPtr window);
+
+              [DllImport("user32.dll")]
+              public static extern bool DestroyWindow(IntPtr window);
+          }
+          '@
+
+          $interactive = [Environment]::UserInteractive
+          $sessionZero = (Get-Process -Id $PID).SessionId -eq 0
+          $window = [DesktopControl]::CreateWindowEx(0, 'STATIC', 'Desktop test control', 0x10cf0000, 20, 20, 400, 200, [IntPtr]::Zero, [IntPtr]::Zero, [IntPtr]::Zero, [IntPtr]::Zero)
+          $visible = $false
+          if ($window -ne [IntPtr]::Zero) {
+              try {
+                  [void][DesktopControl]::ShowWindow($window, 5)
+                  $visible = [DesktopControl]::IsWindowVisible($window)
+              } finally {
+                  [void][DesktopControl]::DestroyWindow($window)
+              }
+          }
+
+          [ordered]@{
+              windowsVersion = [Environment]::OSVersion.Version.ToString()
+              architecture = [Runtime.InteropServices.RuntimeInformation]::OSArchitecture.ToString()
+              interactive = $interactive
+              sessionZero = $sessionZero
+              visibleControl = $visible
+          } | ConvertTo-Json -Compress
+
+          if (-not $interactive -or $sessionZero -or -not $visible) {
+              throw 'The hosted runner did not expose a visible interactive desktop'
+          }
