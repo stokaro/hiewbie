@@ -8,6 +8,10 @@ use hiewbie::file::{
 };
 use hiewbie_core::{ByteSource, Document, FileOffset, MAX_READ_BYTES};
 
+#[cfg(target_os = "freebsd")]
+#[path = "fixtures/freebsd_device.rs"]
+mod freebsd_device;
+
 fn fixture(bytes: &[u8]) -> (tempfile::TempDir, std::path::PathBuf, Document<FileSource>) {
     let directory = tempfile::tempdir().unwrap();
     let path = directory.path().join("данные-試験.bin");

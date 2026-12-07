@@ -32,6 +32,7 @@ hiewbie-unix-device = { path = "../hiewbie-unix-device" }
 [target.'cfg(target_os = "freebsd")'.dependencies]
 hiewbie-freebsd-metadata = { path = "../hiewbie-freebsd-metadata" }
 hiewbie-freebsd-watch = { path = "../hiewbie-freebsd-watch" }
+hiewbie-unix-device = { path = "../hiewbie-unix-device" }
 
 [target.'cfg(windows)'.dependencies]
 hiewbie-windows-input = { path = "../hiewbie-windows-input" }

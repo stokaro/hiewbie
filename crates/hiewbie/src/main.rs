@@ -19,8 +19,7 @@ use std::io::{self, IsTerminal, Write};
 use std::path::PathBuf;
 use std::process::ExitCode;
 
-use hiewbie::file::{FileSource, Recovery, RecoveryState};
-use hiewbie_core::device::DeviceAccess;
+use hiewbie::file::{DeviceOpenMode, FileSource, Recovery, RecoveryState};
 use hiewbie_core::formats::Endian;
 use hiewbie_core::instructions::DecodeMode;
 use hiewbie_core::instructions::{AddressOperand, ArmRevision};
@@ -174,7 +173,7 @@ struct Options {
     path: PathBuf,
     additional_paths: Vec<PathBuf>,
     read_only: bool,
-    device_access: Option<DeviceAccess>,
+    device_access: Option<DeviceOpenMode>,
     output: OutputMode,
     startup: FileStartup,
     structure_page: usize,
@@ -324,9 +323,9 @@ fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<Invocation, St
                 }
                 Some("--device" | "--device-write") => {
                     let access = if arg == "--device" {
-                        DeviceAccess::ReadOnly
+                        DeviceOpenMode::ReadOnly
                     } else {
-                        DeviceAccess::ExclusiveWrite
+                        DeviceOpenMode::Write
                     };
                     if device_access.replace(access).is_some() {
                         return Err("select either --device or --device-write once".into());
@@ -704,7 +703,7 @@ fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<Invocation, St
         {
             return Err("device access requires exactly one explicit device path".into());
         }
-        if access == DeviceAccess::ExclusiveWrite && (read_only || output.is_some()) {
+        if access == DeviceOpenMode::Write && (read_only || output.is_some()) {
             return Err("--device-write requires interactive write access".into());
         }
         if startup_macro.is_some() {
@@ -1047,7 +1046,7 @@ fn run_recovery(action: RecoveryAction, source: &std::path::Path) -> Result<(), 
 }
 
 fn run(options: Options) -> Result<(), String> {
-    if options.device_access == Some(DeviceAccess::ExclusiveWrite)
+    if options.device_access == Some(DeviceOpenMode::Write)
         && (!io::stdin().is_terminal() || !io::stdout().is_terminal())
     {
         return Err("--device-write requires terminal input and output".into());

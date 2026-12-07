@@ -130,10 +130,38 @@ const NATIVE_DEVICE: Capability<'static> = Capability {
     ],
 };
 
+#[cfg(target_os = "freebsd")]
+const NATIVE_DEVICE: Capability<'static> = Capability {
+    id: "devices.raw",
+    category: Category::Devices,
+    status: Status::Limited,
+    backend: Some(Backend {
+        name: "FreeBSD GEOM providers",
+        version: env!("CARGO_PKG_VERSION"),
+    }),
+    modes: &[],
+    byte_orders: &[],
+    limitations: &[
+        "Open a canonical provider under /dev in the disk-backed GEOM topology.",
+        "Write access is advisory and limited to DISK, MD, and PART. Active writers and exclusive consumers prevent access.",
+        "Device persistence is in place. A failed transfer can partially change the medium.",
+    ],
+    evidence: &[
+        "crates/hiewbie/src/device/freebsd.rs",
+        "crates/hiewbie-unix-device/src/freebsd.rs",
+        "docs/architecture.md",
+    ],
+};
+
 pub(super) fn write(json: bool, output: &mut impl Write) -> io::Result<()> {
     let mut registry = Registry::new();
     for capability in capabilities::current().capabilities {
-        #[cfg(any(target_os = "linux", target_os = "macos", windows))]
+        #[cfg(any(
+            target_os = "linux",
+            target_os = "macos",
+            target_os = "freebsd",
+            windows
+        ))]
         let capability = if capability.id == NATIVE_DEVICE.id {
             &NATIVE_DEVICE
         } else {

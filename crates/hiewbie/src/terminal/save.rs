@@ -80,6 +80,7 @@ pub(super) enum SaveDisplay {
     DeviceChoice {
         target: String,
         revision: DocumentRevision,
+        advisory: bool,
     },
     DeviceRecovery {
         summary: String,

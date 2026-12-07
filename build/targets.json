@@ -556,7 +556,10 @@
           "save",
           "reopen",
           "cancel",
-          "terminal-cleanup"
+          "terminal-cleanup",
+          "geom-device-selection",
+          "geom-device-advisory-access",
+          "geom-device-edit-flush-reopen"
         ],
         "sources": [
           "https://github.com/rust-lang/rust/blob/1.100.1/src/doc/rustc/src/platform-support.md",
@@ -625,7 +628,10 @@
           "save",
           "reopen",
           "cancel",
-          "terminal-cleanup"
+          "terminal-cleanup",
+          "geom-device-selection",
+          "geom-device-advisory-access",
+          "geom-device-edit-flush-reopen"
         ],
         "sources": [
           "https://github.com/rust-lang/rust/blob/1.100.1/src/doc/rustc/src/platform-support.md",

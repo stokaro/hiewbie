@@ -744,9 +744,15 @@ impl<S: ByteSource> Ui<S> {
                     Line::raw(format!("A dense copy may need {bytes} bytes.")),
                     Line::raw("Y saves a dense copy | Esc cancels"),
                 ],
-                SaveDisplay::DeviceChoice { target, .. } => vec![
+                SaveDisplay::DeviceChoice {
+                    target, advisory, ..
+                } => vec![
                     Line::raw(target.as_str()),
-                    Line::raw("Write sectors in place."),
+                    Line::raw(if *advisory {
+                        "Write sectors in place with an advisory lock."
+                    } else {
+                        "Write sectors in place."
+                    }),
                     Line::raw("An interrupted write can change the medium."),
                     Line::raw("Y writes | Esc cancels"),
                 ],

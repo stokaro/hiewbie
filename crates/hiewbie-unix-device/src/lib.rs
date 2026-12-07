@@ -5,6 +5,10 @@
 #[allow(unsafe_code)]
 mod darwin;
 
+#[cfg(target_os = "freebsd")]
+#[allow(unsafe_code)]
+pub mod freebsd;
+
 #[cfg(target_os = "macos")]
 pub use darwin::{disk_is_virtual, disk_is_writable, probe_disk, synchronize_disk_cache};
 

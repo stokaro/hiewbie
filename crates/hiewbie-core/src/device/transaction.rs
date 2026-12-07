@@ -2,7 +2,7 @@ use std::{io, ops::Range};
 
 use crate::{FileOffset, MAX_PENDING_BYTES, Patch};
 
-use super::{DeviceAccess, DeviceCapabilities, DeviceIo, DeviceSource, invalid};
+use super::{DeviceCapabilities, DeviceIo, DeviceSource, invalid};
 
 // Each touched transfer unit retains its original and intended contents.
 const MAX_TOUCHED_BYTES: usize = 8 * 1024 * 1024;
@@ -65,7 +65,7 @@ impl<I: DeviceIo> DeviceSource<I> {
             ));
         }
         let capabilities = self.capabilities;
-        if capabilities.access != DeviceAccess::ExclusiveWrite {
+        if !capabilities.access.writable() {
             return Err(io::Error::new(
                 io::ErrorKind::PermissionDenied,
                 "device is read-only",
@@ -113,6 +113,7 @@ impl<I: DeviceIo> DeviceSource<I> {
             checkpoint,
         );
         let already_intended = match preflight.and_then(|sectors| {
+            self.io.validate_write_access()?;
             checkpoint(DeviceWritePhase::Writing)?;
             Ok(sectors)
         }) {

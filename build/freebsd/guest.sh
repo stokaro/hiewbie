@@ -3,7 +3,59 @@
 set -eu
 
 export LANG=C.UTF-8 TERM=xterm-256color
+
+run_in_pty() {
+    printf '\nHIEWBIE_%s\n' "$1"
+    shift
+    # stty inspects the same FreeBSD PTY slave as the editor.
+    # shellcheck disable=SC2016
+    script -q /dev/null /bin/sh -euc '
+        stty rows 25 cols 80
+        before=$(stty -g)
+        "$@"
+        test "$(stty -g)" = "$before"
+        printf "\nHIEWBIE_TERM_RESTORED\n"
+    ' editor "$binary" --kbd-flush off --mode hex -- "$@"
+}
+
+run_device_fixture() (
+    work=$(mktemp -d)
+    cd "$work"
+    trap 'cd /; if [ -n "${md-}" ]; then mdconfig -d -u "${md#md}"; fi; rm -rf -- "$work"' EXIT
+    tar -xzf /mnt/release.tar.gz
+    set -- "$PWD"/hiewbie-*/hiewbie
+    test "$#" -eq 1
+    binary=$1
+    read -r version digest machine </mnt/identity
+    test "$(sha256 -q "$binary")" = "$digest"
+    test "$(freebsd-version -k)" = 14.5-RELEASE
+    test "$(freebsd-version -u)" = 14.5-RELEASE
+    printf HIEWBIE >fixture.raw
+    truncate -s 1048576 fixture.raw
+    cp fixture.raw expected.raw
+    printf '\245' | dd of=expected.raw bs=1 conv=notrunc status=none
+    printf 'regular file' >regular.bin
+    md=$(mdconfig -a -t vnode -S 512 -f "$work/fixture.raw")
+    HIEWBIE_FREEBSD_DEVICE_FIXTURE=/dev/$md
+    export HIEWBIE_FREEBSD_DEVICE_FIXTURE
+    "$binary" --device --dump -- "$HIEWBIE_FREEBSD_DEVICE_FIXTURE" | grep -q '48 49 45 57 42 49 45'
+    "$binary" --capabilities --json | grep -q 'FreeBSD GEOM providers'
+    /mnt/persistence-tests --ignored --exact freebsd_device::memory_disk_geometry_and_advisory_access
+    chmod 444 "$HIEWBIE_FREEBSD_DEVICE_FIXTURE"
+    SHELL=/bin/sh su -m nobody -c 'exec /mnt/persistence-tests --ignored --exact freebsd_device::memory_disk_write_denied_before_edit'
+    chmod 600 "$HIEWBIE_FREEBSD_DEVICE_FIXTURE"
+    printf 'HIEWBIE_GEOM_NODE=%s\n' "$HIEWBIE_FREEBSD_DEVICE_FIXTURE"
+    run_in_pty GEOM_CANCEL regular.bin
+    "$binary" --device --dump -- "$HIEWBIE_FREEBSD_DEVICE_FIXTURE" | grep -q '48 49 45 57 42 49 45'
+    run_in_pty GEOM_WRITE regular.bin
+    "$binary" --device --dump -- "$HIEWBIE_FREEBSD_DEVICE_FIXTURE" | grep -q 'A5 49 45 57 42 49 45'
+    mdconfig -d -u "${md#md}"
+    md=
+    cmp fixture.raw expected.raw
+)
+
 if [ "${1-}" = prepare ]; then
+    run_device_fixture
     work=$(mktemp -d)
     HIEWBIE_FREEBSD_POSIX_FIXTURE=$work/posix-acl
     HIEWBIE_FREEBSD_NFS4_FIXTURE=$work/nfsv4-acl
@@ -73,21 +125,6 @@ printf '\037\040\003\325\300\003\137\326' >arm64.bin
 grep -qw nop arm64.txt
 grep -qw ret arm64.txt
 
-run_in_pty() {
-    printf '\nHIEWBIE_%s\n' "$1"
-    shift
-    # stty runs on the same FreeBSD PTY slave as the editor.
-    # The nested shell expands its own positional arguments and stty state.
-    # shellcheck disable=SC2016
-    script -q /dev/null /bin/sh -euc '
-        stty rows 25 cols 80
-        before=$(stty -g)
-        "$@"
-        test "$(stty -g)" = "$before"
-        printf "\nHIEWBIE_TERM_RESTORED\n"
-    ' editor "$binary" --mode hex -- "$@"
-}
-
 printf '\353\000\303\000' >branches.bin
 run_in_pty DECODE branches.bin
 
@@ -115,4 +152,4 @@ printf 'Sparse logical bytes %s, allocated bytes %s\n' "$(stat -f %z sparse.bin)
 run_in_pty SPARSE sparse.bin
 test "$(stat -f %z sparse.bin)" -eq "$((offset + ${#marker}))"
 
-printf '%s\n' "HIEWBIE_RUNTIME_JSON={\"sha256\":\"$digest\",\"machine\":\"$machine\",\"versions\":{\"os\":\"14.5\"},\"features\":[\"FreeBSD ELF ABI\"],\"checks\":[\"startup\",\"version\",\"help\",\"open\",\"navigation\",\"edit\",\"save\",\"reopen\",\"cancel\",\"terminal-cleanup\",\"cross-isa\",\"archive-extract\",\"sparse-4g\",\"file-identity-permissions\",\"core-fixtures\"],\"verified_capabilities\":[\"decode.aarch64\",\"decode.x86-32\"]}"
+printf '%s\n' "HIEWBIE_RUNTIME_JSON={\"sha256\":\"$digest\",\"machine\":\"$machine\",\"versions\":{\"os\":\"14.5\"},\"features\":[\"FreeBSD ELF ABI\"],\"checks\":[\"startup\",\"version\",\"help\",\"open\",\"navigation\",\"edit\",\"save\",\"reopen\",\"cancel\",\"terminal-cleanup\",\"cross-isa\",\"archive-extract\",\"sparse-4g\",\"file-identity-permissions\",\"core-fixtures\",\"geom-device-selection\",\"geom-device-advisory-access\",\"geom-device-edit-flush-reopen\"],\"verified_capabilities\":[\"decode.aarch64\",\"decode.x86-32\",\"devices.raw\"]}"

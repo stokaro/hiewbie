@@ -184,7 +184,7 @@ actual backing data before retrying. Do not promise rollback that the backend
 cannot provide.
 
 The device storage boundary accepts a handle with fixed media geometry and
-explicit read-only or exclusive-write access. It adapts arbitrary document
+explicit read-only, exclusive-write, or advisory-write access. It adapts arbitrary document
 reads to the transfer alignment and stages only fixed-position overwrites.
 Before committing, it reads each touched transfer unit and keeps the original
 and intended bytes. It checks them again before the first write. The edit
@@ -222,6 +222,20 @@ with `O_EXLOCK`. Transfer offsets and lengths follow the logical sector
 size. Buffered writes sync the block handle before the adapter asks the disk
 driver to flush its cache. A failed claim or flush is reported without
 silently switching the selected device.
+
+On FreeBSD, select a canonical character-device path in the disk-backed GEOM
+topology. Whole-disk providers are physical targets. Memory disks, partitions,
+and layered providers are logical targets. The adapter reports the logical
+sector size and reports the physical sector size as unknown. Write access is
+limited to DISK, MD, and PART. The prompt reports the advisory claim because
+the kernel's raw GEOM device open does not enforce `O_EXCL`. Hiewbie holds a
+devfs advisory lock and checks GEOM access counts at open and immediately
+before the first write. It refuses to write when the GEOM sharing checks are
+disabled. Other raw users can ignore the advisory lock, so the operator must
+keep the provider inactive throughout the edit. The original handle supplies
+sector-aligned I/O, identity and geometry checks, and `DIOCGFLUSH`. A changed
+provider or a failed flush uses the same error and recovery paths as other
+native devices.
 
 A scoped worker checks the native save path, reads metadata, and creates the
 private stage. The terminal accepts cancellation while those checks run.

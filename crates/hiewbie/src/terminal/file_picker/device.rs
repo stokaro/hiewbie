@@ -1,4 +1,4 @@
-use hiewbie::file::FileSource;
+use hiewbie::file::{DeviceOpenMode, FileSource};
 use hiewbie_core::device::{DeviceAccess, DeviceKind};
 use ratatui::crossterm::event::{KeyCode, KeyEvent};
 use ratatui::text::{Line, Span};
@@ -57,9 +57,9 @@ impl Prompt {
                 self.error = Some("This session is read-only".into());
             } else {
                 let access = if write {
-                    DeviceAccess::ExclusiveWrite
+                    DeviceOpenMode::Write
                 } else {
-                    DeviceAccess::ReadOnly
+                    DeviceOpenMode::ReadOnly
                 };
                 match FileSource::open_device(self.path.text(), access) {
                     Ok(source) => {
@@ -105,6 +105,7 @@ impl Prompt {
             let access = match device.access {
                 DeviceAccess::ReadOnly => "read-only",
                 DeviceAccess::ExclusiveWrite => "write enabled",
+                DeviceAccess::AdvisoryWrite => "write enabled (advisory lock)",
             };
             let physical = device
                 .geometry

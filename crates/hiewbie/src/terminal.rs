@@ -912,12 +912,14 @@ fn run_session(
             UiAction::Save => {
                 ui.clear_held_modifiers();
                 let document = ui.editor.document();
-                if document.source().device_capabilities().is_some() {
+                if let Some(device) = document.source().device_capabilities() {
                     match document.revision() {
                         Ok(revision) => {
                             ui.save_display = Some(SaveDisplay::DeviceChoice {
                                 target: escaped_native_name(document.source().path().as_os_str()),
                                 revision,
+                                advisory: device.access
+                                    == hiewbie_core::device::DeviceAccess::AdvisoryWrite,
                             });
                         }
                         Err(error) => ui.notice(error.to_string()),
@@ -1389,7 +1391,7 @@ fn choose_file(
 
 pub(crate) fn open_document(source: FileSource, read_only: bool) -> (Editor<FileSource>, bool) {
     if let Some(device) = source.device_capabilities() {
-        let write_granted = device.access == hiewbie_core::device::DeviceAccess::ExclusiveWrite;
+        let write_granted = device.access.writable();
         return (
             Editor::new(Document::new(source), read_only || !write_granted),
             false,
@@ -1408,6 +1410,8 @@ impl Ui<FileSource> {
             self.annotation_visit.checked = true;
             self.device_label = Some(if self.editor.is_read_only() {
                 "Device RO"
+            } else if device.access == hiewbie_core::device::DeviceAccess::AdvisoryWrite {
+                "Device RW shared"
             } else {
                 "Device RW"
             });
@@ -1415,10 +1419,12 @@ impl Ui<FileSource> {
                 hiewbie_core::device::DeviceKind::Physical => "Physical device",
                 hiewbie_core::device::DeviceKind::Logical => "Logical device",
             };
-            let access = if self.editor.is_read_only() {
-                "read-only"
-            } else {
-                "write enabled"
+            let access = match (self.editor.is_read_only(), device.access) {
+                (true, _) | (_, hiewbie_core::device::DeviceAccess::ReadOnly) => "read-only",
+                (_, hiewbie_core::device::DeviceAccess::ExclusiveWrite) => "write enabled",
+                (_, hiewbie_core::device::DeviceAccess::AdvisoryWrite) => {
+                    "write enabled (advisory lock)"
+                }
             };
             self.notice(format!(
                 "{kind} ({access}) | {} bytes | {}-byte alignment",

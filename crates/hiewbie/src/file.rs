@@ -40,10 +40,11 @@ use std::{
 
 use hiewbie_core::{
     ByteSource, Document, FileOffset, MAX_READ_BYTES,
-    device::{DeviceAccess, DeviceCapabilities, DeviceRecovery},
+    device::{DeviceCapabilities, DeviceRecovery},
 };
 use same_file::Handle;
 
+pub use crate::device::DeviceOpenMode;
 use crate::device::OpenDevice;
 
 #[cfg(unix)]
@@ -201,9 +202,9 @@ impl FileSource {
     }
 
     /// Open a native device only through the explicit device selection route.
-    pub fn open_device(path: impl AsRef<Path>, access: DeviceAccess) -> io::Result<Self> {
+    pub fn open_device(path: impl AsRef<Path>, mode: DeviceOpenMode) -> io::Result<Self> {
         let path = std::path::absolute(path)?;
-        let device = OpenDevice::open(&path, access)?;
+        let device = OpenDevice::open(&path, mode)?;
         Ok(Self {
             path,
             backing: Backing::Device(device),

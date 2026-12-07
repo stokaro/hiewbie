@@ -21,7 +21,7 @@ def inspected(out: Path) -> dict:
         "builder_package_inventory_sha256": hashlib.sha256(
             (out / "builder-packages.txt").read_bytes()
         ).hexdigest(),
-    }, ["decode.aarch64", "decode.x86-32"])
+    }, ["decode.aarch64", "decode.x86-32", "devices.raw"])
 
 
 if __name__ == "__main__":

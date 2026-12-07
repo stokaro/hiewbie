@@ -6,13 +6,20 @@ use std::{
     sync::{Arc, Mutex},
 };
 
-#[cfg(any(target_os = "linux", target_os = "macos", windows))]
+#[cfg(any(
+    target_os = "linux",
+    target_os = "macos",
+    target_os = "freebsd",
+    windows
+))]
 use hiewbie_core::device::{DeviceIo, DeviceSource};
 use hiewbie_core::{
     ByteSource, FileOffset, Patch,
-    device::{DeviceAccess, DeviceCapabilities, DeviceRecovery, DeviceWritePhase},
+    device::{DeviceCapabilities, DeviceRecovery, DeviceWritePhase},
 };
 
+#[cfg(target_os = "freebsd")]
+mod freebsd;
 #[cfg(target_os = "linux")]
 mod linux;
 #[cfg(target_os = "linux")]
@@ -21,6 +28,13 @@ pub use linux::LinuxDevice;
 mod macos;
 #[cfg(windows)]
 mod windows;
+
+/// Requested opening mode. The device reports the access actually available.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum DeviceOpenMode {
+    ReadOnly,
+    Write,
+}
 
 /// One selected medium. Clones retain its original handle and access grant.
 #[derive(Clone)]
@@ -39,7 +53,12 @@ trait DeviceStorage: ByteSource + Send {
     ) -> io::Result<()>;
 }
 
-#[cfg(any(target_os = "linux", target_os = "macos", windows))]
+#[cfg(any(
+    target_os = "linux",
+    target_os = "macos",
+    target_os = "freebsd",
+    windows
+))]
 impl<I: DeviceIo + Send> DeviceStorage for DeviceSource<I> {
     fn recovery(&self) -> Option<&DeviceRecovery> {
         DeviceSource::recovery(self)
@@ -60,7 +79,12 @@ impl<I: DeviceIo + Send> DeviceStorage for DeviceSource<I> {
 }
 
 impl OpenDevice {
-    pub(crate) fn open(path: &Path, access: DeviceAccess) -> io::Result<Self> {
+    pub(crate) fn open(path: &Path, mode: DeviceOpenMode) -> io::Result<Self> {
+        #[cfg(any(target_os = "linux", target_os = "macos", windows))]
+        let access = match mode {
+            DeviceOpenMode::ReadOnly => hiewbie_core::device::DeviceAccess::ReadOnly,
+            DeviceOpenMode::Write => hiewbie_core::device::DeviceAccess::ExclusiveWrite,
+        };
         #[cfg(target_os = "linux")]
         {
             LinuxDevice::open(path, access).map(Self::from_source)
@@ -73,9 +97,18 @@ impl OpenDevice {
         {
             macos::MacDevice::open(path, access).map(Self::from_source)
         }
-        #[cfg(not(any(target_os = "linux", target_os = "macos", windows)))]
+        #[cfg(target_os = "freebsd")]
         {
-            let _ = (path, access);
+            freebsd::FreeBsdDevice::open(path, mode).map(Self::from_source)
+        }
+        #[cfg(not(any(
+            target_os = "linux",
+            target_os = "macos",
+            target_os = "freebsd",
+            windows
+        )))]
+        {
+            let _ = (path, mode);
             Err(io::Error::new(
                 io::ErrorKind::Unsupported,
                 "native device access is unavailable on this platform",
@@ -83,7 +116,12 @@ impl OpenDevice {
         }
     }
 
-    #[cfg(any(target_os = "linux", target_os = "macos", windows))]
+    #[cfg(any(
+        target_os = "linux",
+        target_os = "macos",
+        target_os = "freebsd",
+        windows
+    ))]
     fn from_source<I: DeviceIo + Send + 'static>(source: DeviceSource<I>) -> Self {
         Self {
             capabilities: source.capabilities(),

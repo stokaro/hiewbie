@@ -20,6 +20,14 @@ pub enum DeviceKind {
 pub enum DeviceAccess {
     ReadOnly,
     ExclusiveWrite,
+    AdvisoryWrite,
+}
+
+impl DeviceAccess {
+    #[must_use]
+    pub const fn writable(self) -> bool {
+        !matches!(self, Self::ReadOnly)
+    }
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -101,6 +109,11 @@ pub trait DeviceIo {
     /// Revalidate the open medium's identity, geometry and requested access.
     /// An implementation must never reopen a different object for a retry.
     fn validate(&mut self, expected: DeviceCapabilities) -> io::Result<()>;
+
+    /// Check any platform-specific write claim before crossing the commit boundary.
+    fn validate_write_access(&mut self) -> io::Result<()> {
+        Ok(())
+    }
 
     /// Read an aligned span. A short read is an error, including on removal.
     fn read_aligned(&mut self, offset: FileOffset, out: &mut [u8]) -> io::Result<()>;
