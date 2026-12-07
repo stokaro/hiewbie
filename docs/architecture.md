@@ -214,6 +214,10 @@ lengths, and buffer addresses. Device writes require identified fixed media.
 Physical writes require an offline disk opened without sharing. Logical
 writes require a volume lock that stays with the open handle. Opening a
 device never changes its online status or dismounts a mounted volume.
+The [Windows device fixture](../scripts/windows_device_fixture.ps1) runs inside
+the native ConPTY replay with generated fixed VHD images and checks an offline
+physical disk and a locked logical volume. It checks cancel, a busy volume,
+exact overwrite, and reopen through the same device picker.
 
 On macOS, the adapter accepts explicit BSD block and raw disk nodes.
 It reads sector sizes and media length through disk ioctls and reports virtual

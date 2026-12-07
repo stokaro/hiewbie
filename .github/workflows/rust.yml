@@ -193,8 +193,9 @@ jobs:
               '-NoLogo', '-NoProfile', '-File', $prompt, '-Binary', $editor, '-IsolatedConsole',
               '-ExpectedTarget', $env:EXPECTED_HOST, '-ExpectedMachine', $machine, '-Commit', $commit,
               '-Inspection', $inspection, '-Report', $report, '-TerminalBackend', 'RawConPTY',
+              '-DeviceFixtures',
               '-VtInputDirectory', $vtInputs.FullName, '-ResizeRequestDirectory', $resizeRequests.FullName
-            ) -InputFiles $inputFiles -ResizeRequests $resizeFiles -TimeoutSeconds 90 `
+            ) -InputFiles $inputFiles -ResizeRequests $resizeFiles -TimeoutSeconds 150 `
               -Trace (Join-Path $evidence.FullName 'prompt.vt') `
               -RequireText 'WINDOWS PROMPT SMOKE PASSED' -RejectTerminalQueries
             if ($LASTEXITCODE -ne 0) { throw 'Windows prompt regression failed.' }
@@ -241,6 +242,9 @@ jobs:
           }
 
           $run = Get-Content -LiteralPath $report -Raw | ConvertFrom-Json
+          if (!($run.scenarios | Where-Object {
+            $_.name -eq 'disposable-windows-device-fixtures' -and $_.status -eq 'passed'
+          })) { throw 'The Windows device fixture did not report passing.' }
           $inspectionRecord = Get-Content -LiteralPath $inspection -Raw | ConvertFrom-Json
           $capabilityRecord = Get-Content -LiteralPath target/evidence/compiled-capabilities.json -Raw | ConvertFrom-Json
           $manifest = Get-Content -LiteralPath build/targets.json -Raw | ConvertFrom-Json
