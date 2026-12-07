@@ -17,9 +17,9 @@ options are rejected instead of being silently ignored. `--json` is scoped to
 `--capabilities`. The native CLI starts with the full portable catalog from
 [`hiewbie_core::capabilities::current()`](../crates/hiewbie-core/src/capabilities.rs)
 and registers the native adapter entries. `raw.native-save` reports compiled replacement,
-timestamp, and host metadata policy. On Linux, macOS, and Windows, `devices.raw`
-describes the native adapter and its in-place write limits. The portable catalog remains available
-to headless and browser adapters.
+timestamp, and host metadata policy. On Linux, macOS, Windows, and FreeBSD,
+`devices.raw` describes the native adapter and its in-place write limits. The
+portable catalog remains available to headless and browser adapters.
 
 The same ordinary Rust API is available when the core is compiled for WASM.
 The initial [browser editor](../web/README.md) is verified through a separate
@@ -96,7 +96,7 @@ additional IDs and fields while rejecting unknown required schema versions.
 | Mach-O symbols | hiewbie-core | Nlist, export tries, classic dyld streams, legacy ARM64e threaded binding, indirect symbols, and supported chained fixups including 32-bit firmware and four-byte-stride ARM64e layouts, with bounded zlib name inspection and checked shared-cache and kernel-cache slots. Firmware sections support file and virtual offsets | Cache destinations require external bases. Unknown pointer or name encodings remain raw. The pinned Apple loader rejects the zlib marker |
 | Portable extensions | hiewbie-core and the native/browser catalogs | Limited version 1 manifests select two built-in block operations | Executable API, permissions, isolation, lifecycle, and remaining extension points in #82 |
 | Original Windows HEM binaries | None | Unavailable | The investigation in #84 deferred the adapter. A compatible Windows host and gateway remain a goal. |
-| Raw devices | Native Linux, macOS, and Windows adapters | Explicit read-only inspection and opt-in same-length writes | FreeBSD coverage and the remaining physical/logical device matrix in #85, #86, #87, #88 and #90 |
+| Raw devices | Native Linux, macOS, Windows, and FreeBSD adapters | Explicit read-only inspection and reviewed, same-length in-place writes on supported devices | Access depends on the platform and device class. FreeBSD write access is advisory and limited to DISK, MD, and PART providers. [Device workflow](commands.md#native-devices) · [Storage contract](architecture.md#4-persistence-and-editing) |
 
 [PE/COFF and ELF loader inspection evidence](evidence/pe-elf-loader-acceptance.md)
 records checked navigation, backing bytes, and replay coverage.

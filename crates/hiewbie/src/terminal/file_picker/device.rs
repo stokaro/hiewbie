@@ -6,7 +6,7 @@ use ratatui::{Frame, layout::Position, widgets::Paragraph};
 
 use super::{Action, BODY, HEADER};
 use crate::terminal::{
-    escaped_text, field::TextField, is_control_char, render::dialog_surface_layout,
+    clipboard, escaped_text, field::TextField, is_control_char, render::dialog_surface_layout,
 };
 
 pub(super) struct Prompt {
@@ -35,7 +35,12 @@ impl Prompt {
     }
 
     /// Return the next browser action and whether to retain this prompt.
-    pub(super) fn key(&mut self, key: KeyEvent, read_only: bool) -> (Action, bool) {
+    pub(super) fn key(
+        &mut self,
+        key: KeyEvent,
+        read_only: bool,
+        read_clipboard: impl FnOnce(usize) -> Result<String, &'static str>,
+    ) -> (Action, bool) {
         if key.code == KeyCode::Esc || is_control_char(key, 'c') {
             return (Action::Continue, false);
         }
@@ -47,6 +52,10 @@ impl Prompt {
             if key.code == KeyCode::Backspace && key.modifiers.is_empty() {
                 self.reviewed = None;
             }
+            return (Action::Continue, true);
+        }
+        if let Some(result) = clipboard::request(key, Some(self.path.limit()), read_clipboard) {
+            self.paste(result.as_deref().map_err(|&error| error));
             return (Action::Continue, true);
         }
         let write = key.code == KeyCode::F(3) && key.modifiers.is_empty();
@@ -149,5 +158,31 @@ impl Prompt {
                 as u16;
             frame.set_cursor_position(Position::new(surface.content.x + x, surface.content.y));
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use ratatui::crossterm::event::KeyModifiers;
+
+    #[test]
+    fn clipboard_is_bounded_path_data_without_submitting_the_device() {
+        let mut prompt = Prompt::new();
+        let paste = KeyEvent::new(KeyCode::Char('v'), KeyModifiers::CONTROL);
+        let path = r"\\.\PhysicalDrive2";
+        let (action, keep_open) = prompt.key(paste, false, |limit| {
+            assert_eq!(limit, TextField::path().limit());
+            Ok(path.into())
+        });
+        assert!(matches!(action, Action::Continue));
+        assert!(keep_open && prompt.has_caret());
+        assert_eq!(prompt.path.text(), path);
+
+        let (action, keep_open) = prompt.key(paste, false, |_| Ok("\rY".into()));
+        assert!(matches!(action, Action::Continue));
+        assert!(keep_open && prompt.has_caret());
+        assert_eq!(prompt.path.text(), path);
+        assert!(prompt.error.is_some());
     }
 }

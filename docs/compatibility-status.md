@@ -469,12 +469,18 @@ hiewbie's checked readers.
 
 | Requirement | Status | Evidence and remaining difference |
 | --- | --- | --- |
-| DEV-001 | Partial | Linux, macOS, Windows, and FreeBSD native adapters use the shared Files device prompt. [The disposable-image replay](../scripts/macos_device_fixture.py) passed locally on Apple Silicon macOS 27.2.1. It checked the raw and block views, exclusive access, cancellation, exact saved bytes, and reopening. The [FreeBSD qualifier] passed on both x64 and ARM64 FreeBSD 14.5 guests under QEMU full-system emulation at `8f54253fdd2ec4ffd98b01d3e0ec139569b6a7c2`. Both legs selected a generated GEOM memory disk, showed advisory access, canceled a write, flushed an exact byte patch, and reopened the device. Check the candidate revision's results for the full platform matrix. |
+| DEV-001 | Partial | Linux, macOS, Windows, and FreeBSD native adapters use the shared Files device prompt. The device evidence below records the actual host or guest and tested revision. |
 | DEV-002 | Partial | The editor retains the native handle and uses a separate in-place storage adapter on Linux, macOS, Windows, and FreeBSD. Runtime qualification across all required hosts remains open. [Storage architecture](architecture.md). |
 | DEV-003 | Partial | Alignment, access, locking, flush, and partial-write behavior are documented for all four adapters. The FreeBSD adapter explicitly reports advisory writes. Runtime qualification across all required hosts remains open. [Storage architecture](architecture.md), [Capabilities]. |
 | DEV-004 | Implemented | [N], [P]: ordinary file access needs no device adapter or device privileges. |
 | DEV-005 | Partial | The prompt requires an explicit path and shows geometry and access before adoption. Write-enabled opening and F9 confirmation are separate. The native select, edit, and reopen runtime matrix is open. |
 | DEV-006 | Implemented | [Capabilities], [Capability tests], [Runtime], [browser file-set acceptance](evidence/browser-file-set-parity-acceptance.md): native text/JSON output and the packaged browser capability panel expose unavailable devices, portable extensions, and the HEM adapter. Browser-local picker/download equivalents remain usable while raw-device and Windows HEM routes produce explicit diagnostics. All host targets retain baseline, pending evidence, and blocker metadata. |
+
+| Device replay | Environment and revision | Observed result |
+| --- | --- | --- |
+| [Linux loop image](../scripts/linux_device_fixture.py) | GitHub x64 Linux runner at `334cf253`. [Native Linux job](https://github.com/stokaro/hiewbie/actions/runs/47917781669/job/146972649481) | Competing writer denied, cross-sector overwrite exact, Files device selection, canceled write retained, confirmed one-byte patch preserved the other bytes, and read-only reopen displayed the patch. Independently replayed in Ubuntu 24.04 x64 under QEMU full-system emulation with editor and Rust fixture from `7c75e4a3` and screen replay from `12771344`. |
+| [macOS disposable disk](../scripts/macos_device_fixture.py) | Native Intel macOS 15.7.9 and Apple Silicon macOS 15.8.2 at `93c062f9a3c09312f00aac5c61bf811687c72c52`. [Native device reports](https://github.com/stokaro/hiewbie/actions/runs/47914241805) | Raw and block nodes read and reopened, competing access denied, canceled write left the backing image intact, confirmed exact patch, and ejected the generated disk. |
+| [FreeBSD qualifier] | FreeBSD 14.5 x64 and ARM64 under QEMU full-system emulation at `8f54253fdd2ec4ffd98b01d3e0ec139569b6a7c2`. | Generated GEOM memory disk selected in Files, advisory access shown, canceled write left the backing image intact, and confirmed patch flushed and reopened. Both release-baseline scenario sets passed. |
 
 ## EXT
 

@@ -835,7 +835,8 @@ Escape path.
 ### Native devices
 
 Press F9 to open Files, then Alt+F3 to open **Open Device**. Enter a single
-device path. Enter checks read access and F3 checks write access. The review
+device path. Use terminal paste or Ctrl+V on Windows to fill the path field.
+Enter checks read access and F3 checks write access. The review
 shows the device kind, access grant, byte length, logical sector size, physical
 sector size when available, and transfer alignment. Press Enter again to adopt
 the reviewed device.

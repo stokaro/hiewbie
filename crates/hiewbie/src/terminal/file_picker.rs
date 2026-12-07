@@ -537,7 +537,7 @@ impl FilePicker {
         }
         self.pointer.reset();
         if let Some(mut prompt) = self.device.take() {
-            let (action, retain) = prompt.key(key, self.read_only);
+            let (action, retain) = prompt.key(key, self.read_only, super::clipboard::read);
             if retain {
                 self.device = Some(prompt);
             }
