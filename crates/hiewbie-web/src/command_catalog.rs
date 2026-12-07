@@ -15,6 +15,8 @@ pub(crate) enum Support {
     Integer,
     Structural,
     BlockTransfer,
+    BlockImport,
+    BlockExport,
     Patches,
     Checksum,
     Strings,
@@ -50,16 +52,16 @@ pub(crate) fn support(id: &str) -> Support {
         "edit.toggle-insert" | "edit.insert-fill" | "edit.delete-bytes" => Editor,
         "edit.open-insert" | "edit.truncate" | "block.delete" => Structural,
         "block.copy" | "block.move" => BlockTransfer,
-        "edit.write-character" | "block.import" => {
+        "edit.write-character" => {
             Unsupported("This editing workflow is not available in the browser.")
         }
-        "block.fill" => Unsupported("Direct block fill is unavailable in the browser."),
+        "block.fill" => Editor,
+        "block.import" => BlockImport,
         "crypt.block" | "crypt.value" | "crypt.settings" => Crypt,
         "tools.strings" => Strings,
         "navigate.string" | "analysis.string-references" => Editor,
-        "block.export" | "block.print" => {
-            Unsupported("Block export and printing remain native file workflows.")
-        }
+        "block.export" => BlockExport,
+        "block.print" => Unsupported("Formatted block printing uses the native editor."),
         "patch.review" | "patch.export" => Patches,
         "repair.pe-checksum" => Checksum,
         "view.open-display-base" => DisplayBase,

@@ -1,3 +1,5 @@
+import { readSnapshot, releaseAllSnapshots, releaseSnapshot, stageSnapshot } from "./edit-spool.mjs";
+
 const PAGE_BYTES = 64 * 1024;
 const CACHE_PAGES = 8;
 const MAX_MACRO_BYTES = 512 * 1024;
@@ -16,6 +18,8 @@ let stringsActive = false;
 let logicalActive = false;
 let blockTransferActive = false;
 let cryptActive = false;
+let blockFillActive = false;
+let blockImportReview;
 let exportTask;
 let frameId = 0;
 
@@ -61,7 +65,20 @@ const ready = (async () => {
     const response = await fetch("./hiewbie_web.wasm");
     if (!response.ok) throw new Error("Could not load the hiewbie editor module.");
     const module = await WebAssembly.instantiate(await response.arrayBuffer(), {
-        hiewbie: { read_local_file: readLocalFile },
+        hiewbie: {
+            read_local_file: readLocalFile,
+            read_edit_snapshot(id, offset, destination, length) {
+                try {
+                    const start = destination >>> 0;
+                    const memory = wasm.memory.buffer;
+                    if (length < 0 || length > PAGE_BYTES || start + length > memory.byteLength) return -1;
+                    return readSnapshot(id >>> 0, offset, new Uint8Array(memory, start, length));
+                } catch {
+                    return -1;
+                }
+            },
+            release_edit_snapshot(id) { void releaseSnapshot(id >>> 0); },
+        },
     });
     wasm = module.instance.exports;
 })();
@@ -94,13 +111,15 @@ function publish(requestId) {
     const stringsScanning = frame.strings?.state === "scanning";
     const logicalScanning = frame.logical?.state === "scanning";
     const blockTransferScanning = frame.block_transfer?.state === "scanning";
+    blockFillActive = Boolean(frame.block_fill);
+    blockImportReview = frame.block_import;
     checksumActive = checksumScanning;
     stringsActive = stringsScanning;
     logicalActive = logicalScanning;
     blockTransferActive = blockTransferScanning;
     cryptActive = frame.crypt?.state === "scanning";
     if ((frame.searching || referencesScanning || checksumScanning || stringsScanning || logicalScanning ||
-        blockTransferScanning || cryptActive || macroActive) &&
+        blockTransferScanning || cryptActive || blockFillActive || macroActive) &&
         operationTimer === undefined) {
         const action = macroActive ? "macro_step"
             : cryptActive ? "crypt_step"
@@ -108,6 +127,7 @@ function publish(requestId) {
             : stringsScanning ? "strings_step"
             : logicalScanning ? "logical_step"
             : blockTransferScanning ? "block_transfer_step"
+            : blockFillActive ? "block_fill_step"
             : referencesScanning ? "reference_step"
             : "search_step";
         const command = cryptActive
@@ -297,6 +317,54 @@ async function transferAnnotations(file) {
     }
 }
 
+async function importBlock(file, ticket) {
+    const review = blockImportReview;
+    if (!source || !(file instanceof File) || file === source || review?.ticket !== ticket) {
+        throw new Error("The block import review or file selection changed.");
+    }
+    const { source_offset: offset, length } = review;
+    if (!Number.isSafeInteger(file.size) || offset + length > file.size) {
+        throw new Error("The selected import file is shorter than the reviewed range.");
+    }
+    const task = { canceled: false };
+    exportTask = task;
+    let id;
+    try {
+        id = await stageSnapshot(file, offset, length, task, (checked, total) => {
+            postMessage({ kind: "block_import_progress", checked, total });
+        });
+        if (id == null || task.canceled) {
+            if (id != null) await releaseSnapshot(id);
+            request({ action: "block_import_cancel" });
+            postMessage({ kind: "block_import_canceled" });
+        } else if (wasm.hx_import_block(ticket, id, BigInt(length))) {
+            postMessage({ kind: "block_import_finished" });
+        } else {
+            await releaseSnapshot(id);
+            postMessage({ kind: "block_import_finished" });
+        }
+        publish();
+    } finally {
+        exportTask = undefined;
+    }
+}
+
+function exportRawBlock() {
+    if (!source || !wasm.hx_raw_block()) {
+        postMessage({ kind: "export_failed" });
+        publish();
+        return;
+    }
+    const header = output();
+    if (header.length !== 16) throw new Error("Invalid raw block header.");
+    const view = new DataView(header.buffer, header.byteOffset, header.byteLength);
+    const start = view.getBigUint64(0, true);
+    const end = start + view.getBigUint64(8, true);
+    if (end > BigInt(source.size)) throw new Error("The marked block exceeds the local source File.");
+    const blob = source.slice(Number(start), Number(end), "application/octet-stream");
+    postMessage({ kind: "raw_block_download", blob, name: source.name + ".block.bin" });
+}
+
 self.onmessage = async ({ data: message }) => {
     try {
         await ready;
@@ -370,6 +438,18 @@ self.onmessage = async ({ data: message }) => {
                 blob: new Blob([output()], { type: "application/octet-stream" }),
             });
             break;
+        case "block_import":
+            await importBlock(message.file, message.ticket);
+            break;
+        case "raw_block":
+            exportRawBlock();
+            break;
+        case "dispose":
+            clearTimeout(operationTimer);
+            operationTimer = undefined;
+            await releaseAllSnapshots();
+            self.close();
+            break;
         case "screen":
             if (message.frameId !== frameId || !wasm.hx_screen()) {
                 postMessage({ kind: "screen_unavailable", version: message.version });
@@ -392,6 +472,7 @@ self.onmessage = async ({ data: message }) => {
                     : stringsActive ? "strings_cancel"
                     : logicalActive ? "logical_cancel"
                     : blockTransferActive ? "block_transfer_cancel"
+                    : blockFillActive ? "block_fill_cancel"
                     : "search_cancel" });
                 publish();
             }
