@@ -2132,10 +2132,7 @@ try {
     await waitPosition("0000000000000000");
     const separator = await cellPoint(4);
     await press(separator);
-    await mouse("mousePressed", separator, "left", 1, 2);
-    await mouse("mouseMoved", byteThree, "left", 1);
-    await mouse("mouseReleased", byteThree, "left", 0, 2);
-    assert.equal(await evaluate("getSelection().toString()"), "");
+    await waitPosition("0000000000000000");
     await mouse("mousePressed", byteThree, "left", 1);
     await mouse("mouseMoved", byteOne, "left", 1);
     await mouse("mouseReleased", byteOne);
@@ -2149,6 +2146,12 @@ try {
     await mouse("mouseReleased", byteThree);
     await waitStatus("Block marked");
     await waitPosition("0000000000000001");
+    // Double-click and drag from a separator with an existing block on screen.
+    // The browser must not paint its text selection over the byte selection.
+    await press(separator);
+    await mouse("mousePressed", separator, "left", 1, 2);
+    await mouse("mouseMoved", byteThree, "left", 1);
+    await mouse("mouseReleased", byteThree, "left", 0, 2);
     assert.deepEqual(await evaluate(`[...document.querySelectorAll("#viewport .marked")].map((cell) => cell.textContent)`),
         ["43", "44", "C", "D"]);
     assert.equal(await evaluate("getSelection().toString()"), "");
