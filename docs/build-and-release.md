@@ -140,6 +140,9 @@ The Intel macOS CI job has a 30-minute limit for the full native build and
 PTY suite. A cold run reached the previous 20-minute limit after printing
 the last terminal-restoration result. The PTY step alone took more than
 seven minutes. CI prints each Unix PTY result as the scenario finishes.
+Startup assertions wait for their observable editor frame when cooperative
+metadata analysis outlives the first quiet terminal interval; silence alone is
+not evidence that startup analysis has finished.
 [Measured Intel macOS run](https://github.com/stokaro/hiewbie/actions/runs/47107283473/job/144256396385).
 
 Cross-built RISC-V and FreeBSD artifacts need explicit runtime validation
@@ -218,6 +221,9 @@ and PTY tests run as the unprivileged guest user. The workflow retains the exact
 tarball, locked notices, SHA-256, and build, ELF, and runtime reports. The
 coverage is emulated x64 and ARM64 on UFS. Hardware, other filesystems, and physical
 terminal combinations remain outside this evidence.
+After the runtime marker, the driver requests an orderly guest poweroff and
+still requires QEMU to exit successfully. The bounded shutdown grace is 30
+seconds for x64 and 90 seconds for the slower full-system ARM64 TCG guest.
 
 ## 6. FreeBSD ARM64 target toolchain
 
@@ -592,6 +598,9 @@ archive, including local-file import, editing, and exact patched downloads.
 temporary launcher adds only the container sandbox and shared-memory flags;
 browser web security and CSP enforcement remain enabled. The ordinary
 `Packaged editor in Chromium` GitHub job continues using its installed Chrome.
+The manual production workflow validates that all three deployment credentials
+are present before installing Node dependencies or building the payload. This
+preflight performs no Cloudflare request and never prints credential values.
 
 Cloudflare's Git connection supplies source to Workers Builds, but its automatic
 production and Preview branch triggers must be disabled after this workflow is
@@ -628,6 +637,9 @@ named commit through its repository connection. The `wasm-deploy` label
 therefore controls Preview cost without granting PR code access to credentials
 or crossing an artifact trust boundary. Production remains an explicit operator
 action. GitHub's ordinary browser CI continues to test every PR and `main` push.
+It cancels a superseded run for the same PR or branch; only a terminal run for
+the exact current head counts as evidence. A canceled superseded SHA is not a
+pass for that SHA.
 
 Wrangler is pinned in `package.json` and `package-lock.json`; `wrangler.jsonc`
 owns the Worker name, assets binding, Preview configuration, and custom domain.

@@ -42,6 +42,14 @@ class WasmDeployWorkflowTests(unittest.TestCase):
             self.web_workflow,
         )
 
+    def test_browser_gate_cancels_only_a_superseded_ref(self) -> None:
+        self.assertIn("concurrency:", self.web_workflow)
+        self.assertIn(
+            "group: browser-editor-${{ github.event.pull_request.number || github.ref }}",
+            self.web_workflow,
+        )
+        self.assertIn("cancel-in-progress: true", self.web_workflow)
+
     def test_preview_never_executes_or_transfers_untrusted_code(self) -> None:
         preview = self.workflow.split("  preview:", 1)[1].split("  production:", 1)[0]
         self.assertIn("ref: ${{ github.event.repository.default_branch }}", preview)
@@ -66,7 +74,13 @@ class WasmDeployWorkflowTests(unittest.TestCase):
 
     def test_production_checks_before_triggering_cloudflare(self) -> None:
         production = self.workflow.split("  production:", 1)[1].split("  reject-non-main:", 1)[0]
-        self.assertLess(production.index("npm run check:online"), production.index("secrets.CLOUDFLARE_API_TOKEN"))
+        preflight = production.index("Require production deployment credentials")
+        setup = production.index("actions/setup-node")
+        checks = production.index("npm run check:online")
+        trigger = production.index("Trigger the verified production build")
+        self.assertLess(preflight, setup)
+        self.assertLess(checks, trigger)
+        self.assertIn("--check-environment", production[preflight:setup])
         self.assertIn("scripts/trigger_cloudflare_build.py", production)
         self.assertIn("secrets.CLOUDFLARE_PRODUCTION_TRIGGER_ID", production)
 

@@ -428,10 +428,14 @@ self.onmessage = async ({ data: message }) => {
         case "open": {
             if (macroActive) throw new Error("Finish or cancel the macro before opening another file.");
             const file = message.file;
+            const mode = message.mode;
+            if (mode !== "text" && mode !== "hex") {
+                throw new Error("The browser startup mode must be Text or Hex.");
+            }
             if (!(file instanceof File) || !Number.isSafeInteger(file.size) ||
                 BigInt(file.size) > MAX_FILE_BYTES) throw new Error("The local file exceeds the browser offset limit.");
             if (source && wasm.hx_dirty() && !message.discard) {
-                postMessage({ kind: "confirm_open", file });
+                postMessage({ kind: "confirm_open", file, mode });
                 return;
             }
             if (!wasm.hx_open(BigInt(file.size))) throw new Error("The editor could not open the local file.");
@@ -441,6 +445,7 @@ self.onmessage = async ({ data: message }) => {
             sessionModified = false;
             cache.clear();
             postMessage({ kind: "opened" });
+            request({ action: "mode", mode });
             request({ action: "resize", ...message.viewport });
             publish();
             break;

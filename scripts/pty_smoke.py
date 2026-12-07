@@ -937,6 +937,16 @@ def settings_profiles(binary: Path, directory: Path) -> None:
     with PtySession(binary, raw, "CLI position and decoder have precedence",
                     editor_options=(config_option, "--state=" + str(state), "--mode=code",
                                     "--offset=1", "--arch=auto", "--kbd-flush=off")) as session:
+        if b"a32" not in session.output:
+            # The first quiet startup frame can still be the cooperative
+            # analysis overlay on slower Intel macOS runners. Wait for the
+            # requested Decode view instead of treating output silence as
+            # completion of the background analysis.
+            session.settle(
+                require_output=False,
+                output_marker=(0, b"a32"),
+                action_seconds=STARTUP_ANALYSIS_SECONDS,
+            )
         if b"a32" not in session.output or b"00000001" not in session.output:
             session.fail("explicit --arch=auto, --mode, or --offset lost precedence")
         session.send(F10, "Keep the explicit startup position", expect_exit=True)
@@ -2313,9 +2323,12 @@ def native_replacement(binary: Path, directory: Path) -> None:
 def names_transfer(binary: Path, directory: Path) -> None:
     from terminal_screen import TerminalScreen
 
+    reference = Path(__file__).resolve().parents[1] / "tests/fixtures/hiew_names"
     directory.mkdir()
     source = directory / "fixture.exe"
     initial = pe_fixture_bytes()
+    if initial != (reference / "reverse-pe.bin").read_bytes():
+        raise AssertionError("the generated PE differs from the Windows HIEW reference input")
     source.write_bytes(initial)
     namet = (
         b" 00000204  raw_point\r\n 00000204 *Caf\x82 and Greek \xE9\r\n"
@@ -2328,6 +2341,8 @@ def names_transfer(binary: Path, directory: Path) -> None:
     (directory / "broken.namet").write_bytes(b"0204 first\n0204 ambiguous\n")
     (directory / "utf8.namet").write_bytes(b"\xEF\xBB\xBF 00000204  Caf\xC3\xA9\r\n")
     target = directory / "export.namet"
+    binary_names = directory / "export.names"
+    malformed_binary = directory / "malformed.names"
     map_path = directory / "public.map"
     sidecar = directory / "fixture.exe.hiewbie-meta.json"
     f12 = b"\x1b[24~"
@@ -2344,7 +2359,7 @@ def names_transfer(binary: Path, directory: Path) -> None:
                 session.fail(f"missing {marker!r} in the rendered names workflow")
             session.read_available(0.025)
 
-    with PtySession(binary, source, "HIEW Names text transfer", read_only=True) as session:
+    with PtySession(binary, source, "HIEW Names transfer", read_only=True) as session:
         session.send(f12, "Open Names")
         session.send(f12, "Open the NAMET path prompt")
         session.send(b"source.namet\r", "Review names and comments at file and virtual addresses")
@@ -2366,9 +2381,26 @@ def names_transfer(binary: Path, directory: Path) -> None:
         session.send(F2, "Merge the reviewed annotation set into the current visit")
         expect_frame(session, "Café and Greek Θ")
         expect_frame(session, "virtual_point")
-        session.send(shift_f12 + b"export.namet\r", "Write a new NAMET file")
+        session.send(shift_f12 + b"export.namet\r", "Write a new NAMET file", commit_path=target)
         if not target.is_file() or target.read_bytes() != namet:
             session.fail("the exported text did not match the independent NAMET fixture")
+        session.send(shift_f12 + b"export.names\r", "Write binary Names", commit_path=binary_names)
+        binary_bytes = binary_names.read_bytes()
+        if binary_bytes != (reference / "reverse-pe.names").read_bytes():
+            session.fail("the binary output differs from the file verified in Windows HIEW 8.63")
+        damaged = bytearray(binary_bytes)
+        damaged[28] ^= 1
+        malformed_binary.write_bytes(damaged)
+        session.send(f12 + b"malformed.names\r", "Reject a changed binary Names checksum")
+        expect_frame(session, "HIEW binary Names checksum does not match")
+        session.send(ESC, "Return to the existing annotations")
+        session.send(f12 + b"export.names\r", "Review binary names and comments")
+        expect_frame(session, "4 records")
+        expect_frame(session, "VA 0000000140001000")
+        expect_frame(session, "Café and Greek Θ")
+        session.send(ESC, "Cancel the binary round-trip preview")
+        if sidecar.exists():
+            session.fail("a rejected or canceled binary Names import wrote a sidecar")
         session.send(F2, "Save the normal revision-bound sidecar", commit_path=sidecar)
         session.expect_file(initial)
         session.send(ESC, "Close Names")
@@ -6580,7 +6612,7 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--only-replacement", action="store_true", help="run the native replacement scenario only")
     parser.add_argument("--only-multi-file-search", action="store_true", help="run the file-set search scenario only")
-    parser.add_argument("--only-name-transfer", action="store_true", help="run the native HIEW Names text-transfer scenario only")
+    parser.add_argument("--only-name-transfer", action="store_true", help="run only the native HIEW Names transfer scenario")
     parser.add_argument("--only-annotations", action="store_true", help="run revision-bound annotation scenarios only")
     parser.add_argument("--binary", type=Path, required=True, help="built native hiewbie executable")
     parser.add_argument(
@@ -6660,7 +6692,7 @@ def main() -> int:
                 return 0
             if options.only_name_transfer:
                 names_transfer(binary, root / "name-transfer")
-                print("PASS: Names preview, cancel, conflict, exact NAMET and COFF export, and sidecar reopen")
+                print("PASS: binary Names checksum and preview, exact NAMET and COFF export, cancel, conflicts, and sidecar reopen")
                 return 0
             if options.only_annotations:
                 revision_bound_annotations(binary, root / "annotations")

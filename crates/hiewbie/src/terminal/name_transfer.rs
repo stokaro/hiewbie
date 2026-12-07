@@ -212,14 +212,16 @@ impl Panel {
                     }),
             );
         } else {
-            let help = match self.direction {
-                Direction::Import => "CP437 .namet or PE .map/.lldmap · Enter Review · Esc Cancel",
-                Direction::Export => {
-                    ".namet .map .gnu.map .borland.map .dede.map .lldmap · Enter Write"
-                }
-            };
-            lines.push(Line::raw(help));
-            lines.push(Line::default());
+            match self.direction {
+                Direction::Import => lines.extend([
+                    Line::raw(".names, .namet, .map, .lldmap · Enter Review · Esc Cancel"),
+                    Line::default(),
+                ]),
+                Direction::Export => lines.extend([
+                    Line::raw(".names .namet .map .gnu.map .borland.map .dede.map .lldmap"),
+                    Line::raw("Enter Write · Esc Cancel"),
+                ]),
+            }
         }
         if !self.error.is_empty() {
             lines.push(Line::raw(escaped_text(&self.error)));
