@@ -14,7 +14,7 @@ jobs:
     runs-on: windows-2022
     timeout-minutes: 8
     steps:
-      - name: Build the documented HEM callback probe
+      - name: Build the HEM registration probe
         shell: powershell
         run: |
           $ErrorActionPreference = 'Stop'
@@ -35,10 +35,8 @@ jobs:
               throw 'The vendor package differed from the pinned input'
           }
           Fetch "https://raw.githubusercontent.com/stokaro/hiewbie/$env:GITHUB_SHA/docs/evidence/loadmapex-336/hem-probe.c" hem-probe.c
-          Fetch 'https://raw.githubusercontent.com/stokaro/hiewbie/df50a07e07794fd48797def4c9ee61aa5c7710d0/docs/evidence/loadmapex-336/fixture-kit.zip' fixtures.zip
           Expand-Archive -LiteralPath sdk.zip -DestinationPath sdk
           Expand-Archive -LiteralPath module.zip -DestinationPath module
-          Expand-Archive -LiteralPath fixtures.zip -DestinationPath cases
           $vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio\Installer\vswhere.exe'
           $vs = & $vswhere -latest -products '*' -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
           if ($LASTEXITCODE -ne 0 -or -not $vs) { throw 'The MSVC compiler and linker were unavailable' }
@@ -52,47 +50,33 @@ jobs:
           '@
           [IO.File]::WriteAllText((Join-Path $root 'build.cmd'), $script, [Text.Encoding]::ASCII)
           & cmd.exe /d /c build.cmd
-          if ($LASTEXITCODE -ne 0) { throw 'The documented HEM callback probe did not build' }
+          if ($LASTEXITCODE -ne 0) { throw 'The HEM registration probe did not build' }
 
-      - name: Observe the public LoadMapEx module
+      - name: Verify the original module registration
         shell: powershell
         run: |
           $ErrorActionPreference = 'Stop'
           $root = Join-Path $env:RUNNER_TEMP 'loadmapex-hem'
           $program = Join-Path $root 'hem-probe.exe'
           $module = Join-Path $root 'module\LoadMapEx.hem'
-          $fixtures = Join-Path $root 'cases\loadmapex-336\fixtures'
           $rule = New-NetFirewallRule -DisplayName 'LoadMapEx evidence outbound block' -Program $program -Direction Outbound -Action Block
           try {
-              foreach ($case in @('msvc-pe32', 'msvc-pe64', 'gnu-pe32', 'borland-detailed')) {
-                  $bits = if ($case.EndsWith('64')) { 64 } else { 32 }
-                  Write-Output "Fixture $case"
-                  $startup = [Diagnostics.ProcessStartInfo]::new($program)
-                  $startup.WorkingDirectory = Join-Path $fixtures $case
-                  $startup.Arguments = '"' + $module + '" ' + $bits
-                  $startup.UseShellExecute = $false
-                  $startup.RedirectStandardOutput = $true
-                  $startup.RedirectStandardError = $true
-                  $startup.EnvironmentVariables.Clear()
-                  $startup.EnvironmentVariables['SystemRoot'] = $env:SystemRoot
-                  $startup.EnvironmentVariables['PATH'] = Join-Path $env:SystemRoot 'System32'
-                  $startup.EnvironmentVariables['TEMP'] = $root
-                  $startup.EnvironmentVariables['TMP'] = $root
-                  $process = [Diagnostics.Process]::Start($startup)
-                  try {
-                      $output = $process.StandardOutput.ReadToEndAsync()
-                      $errors = $process.StandardError.ReadToEndAsync()
-                      if (-not $process.WaitForExit(15000)) { throw "The module probe timed out on $case" }
-                      if (-not $output.Wait(2000) -or -not $errors.Wait(2000)) {
-                          throw "The module probe did not close its output on $case"
-                      }
-                      Write-Output $output.Result
-                      if ($errors.Result) { Write-Output $errors.Result }
-                      Write-Output "Probe exit code $($process.ExitCode)"
-                  } finally {
-                      if (-not $process.HasExited) { $process.Kill() }
-                      $process.Dispose()
-                  }
+              $startup = [Diagnostics.ProcessStartInfo]::new($program)
+              $startup.WorkingDirectory = $root
+              $startup.Arguments = '"' + $module + '"'
+              $startup.UseShellExecute = $false
+              $startup.EnvironmentVariables.Clear()
+              $startup.EnvironmentVariables['SystemRoot'] = $env:SystemRoot
+              $startup.EnvironmentVariables['PATH'] = Join-Path $env:SystemRoot 'System32'
+              $startup.EnvironmentVariables['TEMP'] = $root
+              $startup.EnvironmentVariables['TMP'] = $root
+              $process = [Diagnostics.Process]::Start($startup)
+              try {
+                  if (-not $process.WaitForExit(15000)) { throw 'The registration probe timed out' }
+                  if ($process.ExitCode -ne 0) { throw "The original module registration did not match the probe: $($process.ExitCode)" }
+              } finally {
+                  if (-not $process.HasExited) { $process.Kill() }
+                  $process.Dispose()
               }
           } finally {
               Remove-NetFirewallRule -Name $rule.Name
