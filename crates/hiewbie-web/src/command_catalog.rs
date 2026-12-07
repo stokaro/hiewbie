@@ -81,6 +81,10 @@ pub(crate) fn support(id: &str) -> Support {
         "view.choose-mode" => Unsupported("Use the browser mode control or view.set-mode."),
         "navigate.open-goto" => Unsupported("Use the browser Goto control or navigate.goto."),
         "search.open" => Search,
+        "search.files" => {
+            Unsupported("Directory and argument file-set search uses the native editor.")
+        }
+        "search.replace" => Unsupported("Reviewed replacement uses the native editor."),
         "search.repeat" => RepeatSearch,
         "search.reverse-direction" => ReverseSearch,
         "search.different-byte" => Unsupported("Different-byte search needs the native editor."),
