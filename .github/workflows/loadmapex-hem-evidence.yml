@@ -1,0 +1,99 @@
+name: Public LoadMapEx module evidence
+
+on:
+  push:
+    branches: [evidence/loadmapex-336-fixtures]
+    paths:
+      - .github/workflows/loadmapex-hem-evidence.yml
+      - docs/evidence/loadmapex-336/hem-probe.c
+
+permissions: {}
+
+jobs:
+  documented-abi:
+    runs-on: windows-2022
+    timeout-minutes: 8
+    steps:
+      - name: Build the documented HEM callback probe
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          if ($env:GITHUB_REPOSITORY -ne 'stokaro/hiewbie' -or $env:GITHUB_SHA -notmatch '^[0-9a-f]{40}$') {
+              throw 'This evidence job requires a public, commit-pinned hiewbie source ref'
+          }
+          $root = Join-Path $env:RUNNER_TEMP 'loadmapex-hem'
+          New-Item -ItemType Directory -Path $root | Out-Null
+          Set-Location -LiteralPath $root
+          function Fetch($url, $destination) {
+              & curl.exe --fail --silent --show-error --location --retry 2 --max-time 40 --output $destination $url
+              if ($LASTEXITCODE -ne 0) { throw "Download failed for $destination" }
+          }
+          Fetch 'https://www.hiew.ru/files/HemSdk054.zip' sdk.zip
+          Fetch 'https://www.hiew.ru/files/LoadMapEx100.zip' module.zip
+          if ((Get-FileHash sdk.zip).Hash -ne '749900EF350477D444A5AFB47E576570D7E5E2478CABC8A0798F60465CC113BC' -or
+              (Get-FileHash module.zip).Hash -ne '5E1A564282BEDBFE42B47DF838098A34EF249A4CCA454DC1531E0203E5E53575') {
+              throw 'The vendor package differed from the pinned input'
+          }
+          Fetch "https://raw.githubusercontent.com/stokaro/hiewbie/$env:GITHUB_SHA/docs/evidence/loadmapex-336/hem-probe.c" hem-probe.c
+          Fetch 'https://raw.githubusercontent.com/stokaro/hiewbie/df50a07e07794fd48797def4c9ee61aa5c7710d0/docs/evidence/loadmapex-336/fixture-kit.zip' fixtures.zip
+          Expand-Archive -LiteralPath sdk.zip -DestinationPath sdk
+          Expand-Archive -LiteralPath module.zip -DestinationPath module
+          Expand-Archive -LiteralPath fixtures.zip -DestinationPath cases
+          $vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio\Installer\vswhere.exe'
+          $vs = & $vswhere -latest -products '*' -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+          if ($LASTEXITCODE -ne 0 -or -not $vs) { throw 'The MSVC compiler and linker were unavailable' }
+          $env:PROBE_VCVARS = Join-Path $vs 'VC\Auxiliary\Build\vcvarsall.bat'
+          $script = @'
+          @echo off
+          call "%PROBE_VCVARS%" x86 >nul
+          if errorlevel 1 exit /b 1
+          cl.exe /nologo /W3 /O2 /I sdk /Fehem-probe.exe hem-probe.c
+          exit /b %errorlevel%
+          '@
+          [IO.File]::WriteAllText((Join-Path $root 'build.cmd'), $script, [Text.Encoding]::ASCII)
+          & cmd.exe /d /c build.cmd
+          if ($LASTEXITCODE -ne 0) { throw 'The documented HEM callback probe did not build' }
+
+      - name: Observe the public LoadMapEx module
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $root = Join-Path $env:RUNNER_TEMP 'loadmapex-hem'
+          $program = Join-Path $root 'hem-probe.exe'
+          $module = Join-Path $root 'module\LoadMapEx.hem'
+          $fixtures = Join-Path $root 'cases\loadmapex-336\fixtures'
+          $rule = New-NetFirewallRule -DisplayName 'LoadMapEx evidence outbound block' -Program $program -Direction Outbound -Action Block
+          try {
+              foreach ($case in @('msvc-pe32', 'msvc-pe64', 'gnu-pe32', 'borland-detailed')) {
+                  $bits = if ($case.EndsWith('64')) { 64 } else { 32 }
+                  Write-Output "Fixture $case"
+                  $startup = [Diagnostics.ProcessStartInfo]::new($program)
+                  $startup.WorkingDirectory = Join-Path $fixtures $case
+                  $startup.Arguments = '"' + $module + '" ' + $bits
+                  $startup.UseShellExecute = $false
+                  $startup.RedirectStandardOutput = $true
+                  $startup.RedirectStandardError = $true
+                  $startup.EnvironmentVariables.Clear()
+                  $startup.EnvironmentVariables['SystemRoot'] = $env:SystemRoot
+                  $startup.EnvironmentVariables['PATH'] = Join-Path $env:SystemRoot 'System32'
+                  $startup.EnvironmentVariables['TEMP'] = $root
+                  $startup.EnvironmentVariables['TMP'] = $root
+                  $process = [Diagnostics.Process]::Start($startup)
+                  try {
+                      $output = $process.StandardOutput.ReadToEndAsync()
+                      $errors = $process.StandardError.ReadToEndAsync()
+                      if (-not $process.WaitForExit(15000)) { throw "The module probe timed out on $case" }
+                      if (-not $output.Wait(2000) -or -not $errors.Wait(2000)) {
+                          throw "The module probe did not close its output on $case"
+                      }
+                      Write-Output $output.Result
+                      if ($errors.Result) { Write-Output $errors.Result }
+                      Write-Output "Probe exit code $($process.ExitCode)"
+                  } finally {
+                      if (-not $process.HasExited) { $process.Kill() }
+                      $process.Dispose()
+                  }
+              }
+          } finally {
+              Remove-NetFirewallRule -Name $rule.Name
+          }
