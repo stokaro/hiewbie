@@ -229,6 +229,59 @@
       "decision": "Partial: drops a same-address reference and does not preserve all handler/reference kinds"
     },
     {
+      "id": "dede-original-populated",
+      "fixture": "../dede-335/original-3.50.02-antloupe.map",
+      "image": "PE32",
+      "route": "DeDe decompiler",
+      "parse_dialog": "Map file was parsed successfully!",
+      "post_confirm": {
+        "status": "recovered",
+        "diagnostic": "Hem error: Exception code C0000005",
+        "instruction_pointer": "0x7799576B"
+      },
+      "responsive_after_confirm": true,
+      "namet": {
+        "path": "observed/dede-original-populated.namet",
+        "bytes": 3298,
+        "line_ending": "CRLF"
+      },
+      "comparison": null,
+      "population_comparison": {
+        "source_records": 145,
+        "retained_records": 67,
+        "dropped_records": 78,
+        "extra_records": 0,
+        "by_marker": {
+          "<-": {
+            "source": 14,
+            "retained": 14,
+            "dropped": 0
+          },
+          "->": {
+            "source": 73,
+            "retained": 38,
+            "dropped": 35
+          },
+          "*": {
+            "source": 58,
+            "retained": 15,
+            "dropped": 43
+          }
+        },
+        "same_address_case": {
+          "address": "0x46F9F4",
+          "source": [
+            "<-TMainForm@ToolBar2Resize",
+            "*ToolBar2:TToolBar"
+          ],
+          "retained": [
+            "<-TMainForm@ToolBar2Resize"
+          ]
+        }
+      },
+      "decision": "Partial: retains all 14 handlers but only 38 of 73 methods and 15 of 58 controls; the same-address handler wins over the control; reports a recoverable module exception"
+    },
+    {
       "id": "msvc-pe64",
       "fixture": "msvc-pe64/probe.map",
       "image": "PE32+",

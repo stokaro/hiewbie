@@ -52,9 +52,12 @@ aliases. The PE32 COFF rows use C symbol decoration, while the GNU PE32 report
 spells the authored names without the initial underscore. Each Borland map has
 two authored names at the same address.
 
-DeDe's populated reference remains tracked in [#335](https://github.com/stokaro/hiewbie/issues/335).
-The kit contains the project-owned inputs and reports. The registered HIEW program,
-modules, and external toolchain packages belong in the Windows test environment.
+DeDe's populated original reference and native Names replay are retained in
+[#335](https://github.com/stokaro/hiewbie/issues/335) and its
+[evidence directory](../dede-335/README.md#original-dede-35002-populated-export).
+The kit contains the project-owned inputs and reports. The registered HIEW
+program, modules, and external toolchain packages belong in the Windows test
+environment.
 
 ## HIEW 8.63 and LoadMapEx 1.00 results
 
@@ -75,17 +78,21 @@ flags. NamesPeMap 1.30 remained the known-working COFF control from
 | ILINK32 detailed MAP | Preserved `alias_a` at `0x501006`, dropped `alias_z`, and replaced `fixture_entry` with `c1_0` at `0x501000`. HIEW recovered after `C0000005`. |
 | Original DeDe 3.50.02 empty MAP | Parsed the independently observed envelope and empty public table, then reported `C0000005`. |
 | Populated DeDe-style MAP | Kept three of four rows, dropped the same-address `->Notify` row, and did not retain every handler/reference kind. HIEW recovered after `C0000005`. |
+| Original DeDe 3.50.02 populated MAP | Kept 67 of 145 rows: all 14 handlers, 38 of 73 methods, and 15 of 58 controls. At `0x46F9F4`, it retained the handler and dropped the control at the same address. HIEW recovered after `C0000005`. |
 | All PE32+ reports | LoadMapEx was unavailable because the module does not register for PE32+. |
 
 The exact CP437 NAMET outputs are in [`observed`](observed). The sanitized
 [observation matrix](hiew-8.63-observations.json) records the prompts,
 diagnostics, responsiveness, expected-record comparison, and compatibility
-decision for all 12 cases. `verify_observations.py` checks the five retained
+decision for all 13 cases. `verify_observations.py` checks the six retained
 NAMET files byte for byte, including CRLF endings, and recomputes their relation
-to `expected-records.tsv`. The original DeDe empty MAP came from
+to `expected-records.tsv` and the populated original DeDe report. The original DeDe empty MAP came from
 [the pinned interactive exporter run](https://github.com/stokaro/hiewbie/actions/runs/47795139052).
-The populated DeDe-style input was produced by native Names and independently
-read by the pinned parser in the [DeDe reader evidence](../dede-335/README.md).
+The populated original came from the pinned interactive exporter run documented
+in the [DeDe reader evidence](../dede-335/README.md); native Names retains and
+round-trips all 145 records, including the same-address handler and control.
+The smaller populated DeDe-style input was produced by native Names and
+independently read by the pinned parser in the same evidence directory.
 
 No HIEW executable, license file, HEM binary, local path, or proprietary-file
 fingerprint is retained. The committed observations contain only generated or

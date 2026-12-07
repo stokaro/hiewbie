@@ -15,6 +15,8 @@ OBSERVATIONS = ROOT / "hiew-8.63-observations.json"
 EXPECTED = ROOT / "expected-records.tsv"
 DEDE_ARCHIVE = ROOT.parent / "dede-335" / "dede-fixture.zip"
 DEDE_FIXTURE = "../dede-335/dede-fixture.zip:probe.dede.map"
+ORIGINAL_DEDE = ROOT.parent / "dede-335" / "original-3.50.02-antloupe.map"
+ORIGINAL_DEDE_FIXTURE = "../dede-335/original-3.50.02-antloupe.map"
 
 
 def key(address: int, text: str) -> str:
@@ -62,6 +64,32 @@ def read_namet(path: Path, declared_bytes: int) -> set[str]:
     return records
 
 
+def read_original_dede() -> tuple[set[str], dict[str, int]]:
+    raw = ORIGINAL_DEDE.read_bytes()
+    if not raw.endswith(b"\r\n") or b"\n" in raw.replace(b"\r\n", b""):
+        raise ValueError(f"{ORIGINAL_DEDE}: expected only CRLF line endings")
+    source = raw.decode("ascii")
+    segment = re.search(
+        r"^\s*[0-9A-F]{4}:([0-9A-F]{8})\s+[0-9A-F]+H\s+CODE\s+CODE$",
+        source,
+        re.M,
+    )
+    if segment is None:
+        raise ValueError("original DeDe fixture has no CODE segment")
+    base = int(segment.group(1), 16)
+    records: set[str] = set()
+    markers = {"<-": 0, "->": 0, "*": 0}
+    for offset, text in re.findall(
+        r"^\s*[0-9A-F]{4}:([0-9A-F]{8})\s+((?:<-|->|\*)[^\r\n]+)\r?$",
+        source,
+        re.M,
+    ):
+        records.add(key(base + int(offset, 16), text))
+        marker = next(prefix for prefix in markers if text.startswith(prefix))
+        markers[marker] += 1
+    return records, markers
+
+
 def main() -> None:
     document = json.loads(OBSERVATIONS.read_text(encoding="utf-8"))
     if document.get("schema_version") != 1:
@@ -69,8 +97,8 @@ def main() -> None:
 
     expected = read_expected()
     cases = document.get("cases")
-    if not isinstance(cases, list) or len(cases) != 12:
-        raise ValueError("expected the complete 12-case qualification matrix")
+    if not isinstance(cases, list) or len(cases) != 13:
+        raise ValueError("expected the complete 13-case qualification matrix")
     ids = [case["id"] for case in cases]
     if len(ids) != len(set(ids)):
         raise ValueError("duplicate observation case")
@@ -104,10 +132,53 @@ def main() -> None:
             if matched != source_expected & observed:
                 raise ValueError(f"{case['id']}: matched records are not the intersection")
 
+        population = case.get("population_comparison")
+        if population is not None:
+            if fixture != ORIGINAL_DEDE_FIXTURE:
+                raise ValueError(f"{case['id']}: unexpected populated DeDe fixture")
+            source_records, source_markers = read_original_dede()
+            matched_records = source_records & observed
+            extra_records = observed - source_records
+            if (
+                len(source_records) != population["source_records"]
+                or len(matched_records) != population["retained_records"]
+                or len(source_records - observed) != population["dropped_records"]
+                or len(extra_records) != population["extra_records"]
+            ):
+                raise ValueError(f"{case['id']}: populated record counts disagree")
+            for marker, counts in population["by_marker"].items():
+                retained = sum(
+                    record.split("|", 1)[1].startswith(marker)
+                    for record in matched_records
+                )
+                if (
+                    source_markers[marker] != counts["source"]
+                    or retained != counts["retained"]
+                    or source_markers[marker] - retained != counts["dropped"]
+                ):
+                    raise ValueError(f"{case['id']}: {marker} counts disagree")
+
+            collision = population["same_address_case"]
+            address = int(collision["address"], 16)
+            source_at_address = {
+                record.split("|", 1)[1]
+                for record in source_records
+                if record.startswith(f"0x{address:X}|")
+            }
+            observed_at_address = {
+                record.split("|", 1)[1]
+                for record in observed
+                if record.startswith(f"0x{address:X}|")
+            }
+            if source_at_address != set(collision["source"]):
+                raise ValueError(f"{case['id']}: source collision rows disagree")
+            if observed_at_address != set(collision["retained"]):
+                raise ValueError(f"{case['id']}: retained collision rows disagree")
+
     pe64 = {case["id"] for case in cases if case["image"] == "PE32+"}
     if pe64 != {"msvc-pe64", "coff-pe64", "gnu-pe64", "lld-pe64"}:
         raise ValueError("incomplete PE32+ registration matrix")
-    print("PASS: verified 12 LoadMapEx cases and 5 exact NAMET observations")
+    print("PASS: verified 13 LoadMapEx cases and 6 exact NAMET observations")
 
 
 if __name__ == "__main__":

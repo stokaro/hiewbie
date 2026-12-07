@@ -405,17 +405,21 @@ single marker byte at the repeated hit. The [registered Windows replay](referenc
 Independent readers verified GNU and LLD PE export coordinates and Borland
 ILINK32 5.00 public-symbol exports. The archived DeDe 3.11 ASCII dialect has a
 checked x86 PE32 import and export path for handler names and marked references.
-The installed DeDe 3.50.02 exporter reproduced the CODE and entry fields on a
-PE32 fixture with an empty public table. An independent Windows reader also
-verified four handler and reference rows from a populated hiewbie export.
+The installed DeDe 3.50.02 exporter reproduced the CODE and entry fields on an
+empty PE32 control and emitted 145 populated rows from a public GPL-2.0 PE32
+fixture. Native Names retained every backed address, both annotation kinds at
+the shared address, and exact NAMET and DeDe MAP bytes. An independent Windows
+reader also verified four handler and reference rows from a populated hiewbie
+export.
 Native Names recovered exact PE32 and PE32+ symbol addresses from original
 Microsoft LINK maps. Registered HIEW 8.63 and LoadMapEx 1.00 recovered exact
 PE32 names from Microsoft LINK, LLD COFF `/MAP`, and GNU reports. The module is
 not registered for PE32+. Its LLD `/LLDMAP` route produced a false success with
 an empty NAMET; the ILINK32 routes blocked or lost names and aliases; and the
-DeDe route lost a same-address reference and some record-kind semantics. These
-reference limitations do not constrain hiewbie's checked readers. A populated
-report from the original DeDe remains open.
+original populated DeDe route kept 67 of 145 rows, including all 14 handlers
+but only 38 of 73 methods and 15 of 58 controls. It lost the control that shared
+an address with a handler. These reference limitations do not constrain
+hiewbie's checked readers.
 [LLD reader](https://github.com/stokaro/hiewbie/issues/337) · [Borland readers](https://github.com/stokaro/hiewbie/issues/338) · [DeDe reference replay](https://github.com/stokaro/hiewbie/issues/335) · [LoadMapEx matrix](evidence/loadmapex-336/hiew-8.63-observations.json)
 
 ## CALC
