@@ -1,0 +1,274 @@
+use hiewbie_core::annotations::sidecar::{Metadata, Sidecar, SourceRevision};
+use hiewbie_core::annotations::{AnnotationDialog, AnnotationDomain, AnnotationValue, MarkColor};
+use hiewbie_core::{ByteSource, Command, Error, FileOffset, MAX_READ_BYTES};
+use serde::Serialize;
+use sha2::{Digest, Sha256};
+
+use super::{Session, Style};
+
+#[derive(Serialize, Debug)]
+pub(super) struct AnnotationRow {
+    id: String,
+    domain: AnnotationDomain,
+    address: String,
+    length: String,
+    value: AnnotationValue,
+    resolved: bool,
+}
+
+#[derive(Serialize, Debug)]
+pub(super) struct AnnotationFrame {
+    bookmarks: bool,
+    rows: Vec<AnnotationRow>,
+}
+
+pub(super) struct AnnotationTransfer {
+    input: Option<Sidecar>,
+    offset: u64,
+    length: u64,
+    hash: Sha256,
+    buffer: Vec<u8>,
+}
+
+impl<S: ByteSource> Session<S> {
+    pub(super) fn annotation_frame(&self) -> Option<AnnotationFrame> {
+        self.annotations_visible.then(|| AnnotationFrame {
+            bookmarks: self.editor.persistent_bookmarks().is_some(),
+            rows: self
+                .editor
+                .annotations()
+                .entries()
+                .iter()
+                .map(|entry| AnnotationRow {
+                    id: entry.id.to_string(),
+                    domain: entry.anchor.domain,
+                    address: format!("{:X}", entry.anchor.address),
+                    length: entry.anchor.length.to_string(),
+                    value: entry.value.clone(),
+                    resolved: self.editor.annotation_range(entry.id).is_some(),
+                })
+                .collect(),
+        })
+    }
+
+    pub(super) fn annotation_style(&self, offset: FileOffset) -> Option<Style> {
+        self.editor
+            .annotation_color(offset)
+            .map(|color| match color {
+                MarkColor::Yellow => Style::AnnotationYellow,
+                MarkColor::Cyan => Style::AnnotationCyan,
+                MarkColor::Green => Style::AnnotationGreen,
+                MarkColor::Magenta => Style::AnnotationMagenta,
+            })
+    }
+
+    pub(super) fn annotation_bookmarks(&mut self, enabled: bool) -> Result<(), Error> {
+        self.editor
+            .dispatch(Command::OpenAnnotations(AnnotationDialog::List))?;
+        self.editor.set_bookmark_persistence(enabled);
+        Ok(())
+    }
+
+    pub(crate) fn start_annotation_transfer(&mut self, bytes: Option<&[u8]>) -> Result<(), Error> {
+        if self.annotation_transfer.is_some() || self.replay.is_some() || self.editor.is_searching()
+        {
+            return Err(Error::Unavailable(
+                "Finish or cancel the current operation first",
+            ));
+        }
+        self.editor
+            .dispatch(Command::OpenAnnotations(AnnotationDialog::List))?;
+        let length = self.editor.document().source().len();
+        let input = bytes
+            .map(Sidecar::decode)
+            .transpose()
+            .map_err(annotation_error)?;
+        if input
+            .as_ref()
+            .is_some_and(|sidecar| sidecar.source.len != length)
+        {
+            return Err(Error::Unavailable(
+                "Annotations belong to a different file revision",
+            ));
+        }
+        self.annotation_transfer = Some(AnnotationTransfer {
+            input,
+            offset: 0,
+            length,
+            hash: Sha256::new(),
+            buffer: vec![0; MAX_READ_BYTES],
+        });
+        self.request_failed = false;
+        self.status = "Verifying annotation source · Esc cancels".into();
+        Ok(())
+    }
+
+    /// The worker yields between steps. No metadata changes before the entire
+    /// selected source has been verified and the editor still accepts metadata.
+    pub(crate) fn step_annotation_transfer(&mut self) -> Result<Option<Vec<u8>>, Error> {
+        let mut job = self
+            .annotation_transfer
+            .take()
+            .ok_or(Error::Unavailable("No annotation transfer is active"))?;
+        let count = self
+            .editor
+            .document_mut()
+            .read_source_at(FileOffset::new(job.offset), &mut job.buffer)?;
+        job.hash.update(&job.buffer[..count]);
+        job.offset += count as u64;
+        if job.offset < job.length {
+            self.annotation_transfer = Some(job);
+            return Ok(None);
+        }
+
+        self.editor
+            .dispatch(Command::OpenAnnotations(AnnotationDialog::List))?;
+        let source = SourceRevision {
+            id: None,
+            len: job.length,
+            sha256: job.hash.finalize().into(),
+        };
+        if let Some(sidecar) = job.input {
+            if !sidecar.source.matches_content(source) {
+                return Err(Error::Unavailable(
+                    "Annotations belong to a different file revision",
+                ));
+            }
+            let Metadata {
+                annotations,
+                bookmarks,
+                text_profile,
+            } = sidecar.metadata;
+            self.editor.replace_annotations(annotations)?;
+            if let Some(bookmarks) = bookmarks {
+                self.editor.restore_bookmarks(bookmarks)?;
+            } else {
+                self.editor.set_bookmark_persistence(false);
+            }
+            // Preserve a native profile when transferring a sidecar back to
+            // the terminal. The browser has separate Text display preferences.
+            self.annotation_text_profile = text_profile;
+            self.status = "Annotations imported".into();
+            Ok(Some(Vec::new()))
+        } else {
+            let metadata = Metadata {
+                annotations: self.editor.annotations().clone(),
+                bookmarks: self.editor.persistent_bookmarks().cloned(),
+                text_profile: self.annotation_text_profile,
+            };
+            let bytes = Sidecar::encode(source, &metadata).map_err(annotation_error)?;
+            self.status = "Annotations ready to download".into();
+            Ok(Some(bytes))
+        }
+    }
+
+    pub(crate) fn cancel_annotation_transfer(&mut self) {
+        if self.annotation_transfer.take().is_some() {
+            self.status = "Annotation transfer canceled".into();
+        }
+    }
+}
+
+fn annotation_error(error: std::io::Error) -> Error {
+    Error::Analysis(error.to_string())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use hiewbie_core::annotations::{AnnotationText, TextAnnotation};
+    use hiewbie_core::{BookmarkCommand, BookmarkViewport, MemorySource, ViewMode};
+
+    fn finish(session: &mut Session<MemorySource>) -> Result<Vec<u8>, Error> {
+        loop {
+            if let Some(bytes) = session.step_annotation_transfer()? {
+                return Ok(bytes);
+            }
+        }
+    }
+
+    #[test]
+    fn browser_annotation_transfer_verifies_content_before_replacing_metadata() {
+        let original = vec![0x51; MAX_READ_BYTES + 5];
+        let mut source = Session::new(MemorySource::new(original.clone()));
+        source
+            .editor
+            .dispatch(Command::SetMode(ViewMode::Hex))
+            .unwrap();
+        source
+            .editor
+            .dispatch(Command::Goto(FileOffset::new(1)))
+            .unwrap();
+        source
+            .editor
+            .dispatch(Command::SetAnnotationText {
+                kind: TextAnnotation::Name,
+                domain: AnnotationDomain::File,
+                text: AnnotationText::new("Entry α").unwrap(),
+                id: None,
+            })
+            .unwrap();
+        source
+            .editor
+            .dispatch(Command::SetAnnotationColor(MarkColor::Cyan))
+            .unwrap();
+        source.annotation_bookmarks(true).unwrap();
+        source
+            .editor
+            .dispatch(Command::Bookmark(BookmarkCommand::Store(
+                BookmarkViewport::default(),
+            )))
+            .unwrap();
+        source.start_annotation_transfer(None).unwrap();
+        assert!(source.step_annotation_transfer().unwrap().is_none());
+        let bytes = finish(&mut source).unwrap();
+        let sidecar = Sidecar::decode(&bytes).unwrap();
+        assert_eq!(sidecar.source.id, None);
+        assert_eq!(
+            sidecar.source.sha256,
+            <[u8; 32]>::from(Sha256::digest(&original))
+        );
+        assert_eq!(sidecar.metadata.annotations, *source.editor.annotations());
+        assert_eq!(
+            sidecar.metadata.bookmarks.as_ref(),
+            source.editor.persistent_bookmarks()
+        );
+
+        let mut same = Session::new(MemorySource::new(original.clone()));
+        same.start_annotation_transfer(Some(&bytes)).unwrap();
+        assert!(same.step_annotation_transfer().unwrap().is_none());
+        assert!(same.editor.annotations().entries().is_empty());
+        same.cancel_annotation_transfer();
+        assert!(same.step_annotation_transfer().is_err());
+        assert!(same.editor.annotations().entries().is_empty());
+        same.start_annotation_transfer(Some(&bytes)).unwrap();
+        assert!(finish(&mut same).unwrap().is_empty());
+        assert_eq!(same.editor.annotations(), source.editor.annotations());
+        assert_eq!(
+            same.editor.persistent_bookmarks(),
+            source.editor.persistent_bookmarks()
+        );
+        assert!(!same.dirty());
+
+        let mut wrong = Session::new(MemorySource::new(vec![0x50; original.len()]));
+        wrong.start_annotation_transfer(Some(&bytes)).unwrap();
+        assert!(finish(&mut wrong).is_err());
+        assert!(wrong.editor.annotations().entries().is_empty());
+        assert!(wrong.start_annotation_transfer(Some(b"{}")).is_err());
+        wrong
+            .editor
+            .dispatch(Command::SetMode(ViewMode::Hex))
+            .unwrap();
+        wrong.editor.dispatch(Command::BeginEdit).unwrap();
+        wrong.editor.dispatch(Command::WriteByte(0x77)).unwrap();
+        assert!(wrong.start_annotation_transfer(Some(&bytes)).is_err());
+        let mut pending = [0];
+        wrong
+            .editor
+            .document_mut()
+            .read_at(FileOffset::new(0), &mut pending)
+            .unwrap();
+        assert_eq!(pending, [0x77]);
+        assert!(wrong.dirty());
+    }
+}
