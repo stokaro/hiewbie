@@ -168,8 +168,9 @@ COFF, `.gnu.map` for GNU ld style, or `.lldmap` for LLD style. Exported linker
 maps report selected-image addresses, sections, and annotation names. The LLD
 report groups names under a synthetic input section labeled `hiewbie`.
 GNU output uses flat addresses and ASCII names without spaces. LLD output uses
-RVAs and allows spaces inside an ASCII name. Use NAMET for comments and CP437
-text. Formats report unsupported names before creating the destination.
+lowercase hexadecimal RVAs and sizes, matching `lld-link`. It allows spaces
+inside an ASCII name. Use NAMET for comments and CP437 text. Formats report
+unsupported names before creating the destination.
 
 A plain `.map` export writes a COFF public-symbol table with CRLF line endings and the
 image's preferred base. A file-offset name becomes a VA name for the same
@@ -208,7 +209,18 @@ the hiewbie and LLD COFF `/MAP` fixtures on both widths. NamesPeMap removed the
 leading underscores from the two observed PE32 symbols. The GNU LoadMapEx
 reference replay stopped before exporting any names.
 
+GCC Map Analyzer read GNU exports for both PE widths and recovered two names
+and flat addresses per image. The LLD COFF exports were compared with
+independent `lld-link` output for the same PE32 and PE32+ images, and
+`llvm-readobj` confirmed their section RVAs and backing offsets. The Chromium
+Supersize ELF reader recognized the lowercase section rows in both LLD reports.
+Its symbol reader expects nonzero symbol sizes and omits the zero-sized names
+emitted by `lld-link` and hiewbie. External LLD COFF symbol import remains
+unverified.
+
 [GNU ld map output](https://sourceware.org/binutils/docs/ld/Options.html) · [LLD 22.1.8 hierarchy and RVA fields](https://github.com/llvm/llvm-project/blob/llvmorg-22.1.8/lld/COFF/LLDMapFile.cpp)
+
+[GCC Map Analyzer revision](https://github.com/gabor-budai/GCCMapAnalyzer/tree/8a9031b4dff13edcdf77b6c244f5bab3c6c0b1c2) · [Chromium Supersize parser revision](https://chromium.googlesource.com/chromium/src/+/9b98a25a5d7df1f1b2b1f40bf20294ede0f18dbd/tools/binary_size/libsupersize/linker_map_parser.py)
 
 [HIEW Names commands](https://taviso.github.io/hiewdocs/index.htm),
 [Microsoft COFF /MAP fields](https://learn.microsoft.com/en-us/cpp/build/reference/map-generate-mapfile),
