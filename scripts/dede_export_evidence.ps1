@@ -21,6 +21,8 @@ public static class DeDeControls
     [DllImport("user32.dll")] private static extern bool EnumChildWindows(IntPtr window, Visitor callback, IntPtr data);
     [DllImport("user32.dll")] private static extern uint GetWindowThreadProcessId(IntPtr window, out uint pid);
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern int GetClassName(IntPtr window, StringBuilder name, int capacity);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern int GetWindowText(IntPtr window, StringBuilder title, int capacity);
+    [DllImport("user32.dll")] private static extern bool IsHungAppWindow(IntPtr window);
     [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr window);
     [DllImport("user32.dll")] public static extern bool IsWindowEnabled(IntPtr window);
     [DllImport("user32.dll")] private static extern IntPtr GetMenu(IntPtr window);
@@ -33,6 +35,22 @@ public static class DeDeControls
     [DllImport("user32.dll", EntryPoint = "SendMessageTimeoutW")] private static extern IntPtr Message(IntPtr window, uint message, UIntPtr wparam, IntPtr lparam, uint flags, uint timeout, out UIntPtr result);
     [DllImport("user32.dll", CharSet = CharSet.Unicode, EntryPoint = "SendMessageTimeoutW")] private static extern IntPtr ReadText(IntPtr window, uint message, UIntPtr wparam, StringBuilder lparam, uint flags, uint timeout, out UIntPtr result);
     [DllImport("user32.dll", CharSet = CharSet.Unicode, EntryPoint = "SendMessageTimeoutW")] private static extern IntPtr SendText(IntPtr window, uint message, UIntPtr wparam, string lparam, uint flags, uint timeout, out UIntPtr result);
+
+    private enum WaitType { CriticalSection = 1, SendMessage, Mutex, Alpc, Com, ThreadWait, ProcessWait, Thread, ComActivation, Unknown, SocketIo, SmbIo }
+    private enum WaitStatus { NoAccess = 1, Running, Blocked, PidOnly, PidOnlyRpcss, Owned, NotOwned, Abandoned, Unknown, Error }
+
+    // WAITCHAIN_NODE_INFO also holds a 128-character lock name, which is not read.
+    [StructLayout(LayoutKind.Explicit, Size = 280)]
+    private struct WaitNode
+    {
+        [FieldOffset(0)] public WaitType Type;
+        [FieldOffset(4)] public WaitStatus Status;
+        [FieldOffset(8)] public uint ThreadProcessId;
+    }
+
+    [DllImport("advapi32.dll", SetLastError = true)] private static extern IntPtr OpenThreadWaitChainSession(uint flags, IntPtr callback);
+    [DllImport("advapi32.dll")] private static extern void CloseThreadWaitChainSession(IntPtr session);
+    [DllImport("advapi32.dll", SetLastError = true)] private static extern bool GetThreadWaitChain(IntPtr session, UIntPtr context, uint flags, uint threadId, ref uint count, [Out] WaitNode[] nodes, out bool cycle);
 
     private static string ClassName(IntPtr window)
     {
@@ -63,7 +81,43 @@ public static class DeDeControls
 
     public static string DescribeWindow(IntPtr window)
     {
-        return ClassName(window) + " visible=" + IsWindowVisible(window) + " enabled=" + IsWindowEnabled(window) + " " + Caption(window);
+        return ClassName(window) + " visible=" + IsWindowVisible(window) + " enabled=" + IsWindowEnabled(window) + " hung=" + IsHungAppWindow(window) + " " + Title(window);
+    }
+
+    public static string Title(IntPtr window)
+    {
+        var buffer = new StringBuilder(200);
+        GetWindowText(window, buffer, buffer.Capacity);
+        return buffer.ToString();
+    }
+
+    public static uint OwnerThread(IntPtr window)
+    {
+        uint pid;
+        return GetWindowThreadProcessId(window, out pid);
+    }
+
+    public static string WaitChain(uint thread, uint appId)
+    {
+        IntPtr session = OpenThreadWaitChainSession(0, IntPtr.Zero);
+        if (session == IntPtr.Zero) return "session error=" + Marshal.GetLastWin32Error();
+        try {
+            var nodes = new WaitNode[16];
+            uint count = (uint)nodes.Length;
+            bool cycle;
+            if (!GetThreadWaitChain(session, UIntPtr.Zero, 0, thread, ref count, nodes, out cycle)) {
+                return "query error=" + Marshal.GetLastWin32Error();
+            }
+            var chain = new List<string>();
+            for (int i = 0; i < count; ++i) {
+                WaitNode node = nodes[i];
+                string owner = node.Type == WaitType.Thread ? (node.ThreadProcessId == appId ? "(DeDe)" : "(external)") : "";
+                chain.Add(node.Type + "/" + node.Status + owner);
+            }
+            return "cycle=" + cycle + " " + String.Join(" -> ", chain.ToArray());
+        } finally {
+            CloseThreadWaitChainSession(session);
+        }
     }
 
     public static IntPtr Child(IntPtr root, string className, string caption)
@@ -186,7 +240,7 @@ function Test-TargetReady([uint32] $AppId) {
 
 function Acknowledge-Dialogs([uint32] $AppId) {
     foreach ($window in [DeDeControls]::Windows($AppId, $null, $true)) {
-        if ([DeDeControls]::Caption($window) -notmatch '^DeDe Extended Anal[yi]s[iy]s') { continue }
+        if ([DeDeControls]::Title($window) -notmatch '^DeDe Extended Anal[yi]s[iy]s') { continue }
         if (-not [DeDeControls]::IsWindowEnabled($window)) { continue }
         foreach ($class in @('TButton', 'TBitBtn', 'Button')) {
             foreach ($caption in @('No', '&No')) {
@@ -216,7 +270,9 @@ function Acknowledge-Dialogs([uint32] $AppId) {
     }
 }
 
-function Write-LoaderState([uint32] $AppId) {
+function Write-LoaderState([Diagnostics.Process] $App, [uint32] $MainThread) {
+    $App.Refresh()
+    $appId = [uint32]$App.Id
     foreach ($child in (Get-CimInstance -ClassName Win32_Process -Filter "ParentProcessId = $AppId")) {
         Write-Output ('DeDe child process ' + $child.Name)
         foreach ($window in [DeDeControls]::Windows([uint32]$child.ProcessId, $null, $true)) {
@@ -224,9 +280,17 @@ function Write-LoaderState([uint32] $AppId) {
         }
     }
     foreach ($window in [DeDeControls]::Windows($AppId, $null, $true)) {
-        $caption = [DeDeControls]::Caption($window)
-        if ($caption) {
-            Write-Output ('DeDe top-level window ' + [DeDeControls]::DescribeWindow($window).Replace($ApplicationRoot, '[work directory]'))
+        Write-Output ('DeDe top-level window ' + [DeDeControls]::DescribeWindow($window).Replace($ApplicationRoot, '[work directory]'))
+    }
+    Write-Output ('DeDe main window thread wait chain ' + [DeDeControls]::WaitChain($MainThread, $AppId))
+    foreach ($thread in $App.Threads) {
+        try {
+            $role = if ($thread.Id -eq $MainThread) { 'window owner' } else { 'other' }
+            $state = $thread.ThreadState
+            $reason = if ($state -eq [Diagnostics.ThreadState]::Wait) { $thread.WaitReason } else { 'none' }
+            Write-Output "DeDe process thread $role state=$state reason=$reason"
+        } catch [InvalidOperationException] {
+            Write-Output 'DeDe process thread changed state during observation'
         }
     }
 }
@@ -279,6 +343,7 @@ try {
     } while ((Get-Date) -lt $until)
     if ($main.Count -ne 1) { throw 'DeDe did not create exactly one visible main window' }
     $root = $main[0]
+    $mainThread = [DeDeControls]::OwnerThread($root)
     Write-Output ('DeDe window ' + [DeDeControls]::Caption($root))
     $process = [DeDeControls]::Child($root, 'TButton', 'Process')
     if ($process -eq [IntPtr]::Zero) { throw 'DeDe did not expose the Process control' }
@@ -294,7 +359,7 @@ try {
         Write-Output 'DeDe started processing when the input filename was entered'
     }
     Start-Sleep -Seconds 1
-    $until = (Get-Date).AddSeconds(165)
+    $until = (Get-Date).AddSeconds(90)
     $nextObservation = (Get-Date).AddSeconds(15)
     $loaderStateRecorded = $false
     while ((Get-Date) -lt $until) {
@@ -306,11 +371,11 @@ try {
             $app.Refresh()
             Write-Output ('DeDe processing CPU seconds ' + [Math]::Round($app.TotalProcessorTime.TotalSeconds, 2))
             foreach ($window in [DeDeControls]::Windows([uint32]$app.Id, $null)) {
-                $caption = [DeDeControls]::Caption($window)
+                $caption = [DeDeControls]::Title($window)
                 if ($window -ne $root -and $caption) { Write-Output ('DeDe visible window ' + $caption.Replace($ApplicationRoot, '[work directory]')) }
             }
             if (-not $loaderStateRecorded) {
-                Write-LoaderState ([uint32]$app.Id)
+                Write-LoaderState $app $mainThread
                 $loaderStateRecorded = $true
             }
             $nextObservation = (Get-Date).AddSeconds(15)
@@ -318,7 +383,7 @@ try {
         Start-Sleep -Milliseconds 400
     }
     if (-not [DeDeControls]::IsWindowEnabled($process)) {
-        Write-LoaderState ([uint32]$app.Id)
+        Write-LoaderState $app $mainThread
         throw 'DeDe processing did not finish'
     }
 
