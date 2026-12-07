@@ -3,12 +3,14 @@
 
 use std::{cell::RefCell, io, sync::Arc};
 
+use hiewbie_core::annotations::sidecar::MAX_SIDECAR_BYTES;
 use hiewbie_core::{ByteSource, EditSnapshot, FileOffset, MAX_READ_BYTES, MAX_SCRIPT_BYTES};
 
+use crate::session::blocks::MAX_BROWSER_FILE_BYTES;
 use crate::session::{CopyChunk, Frame, Request, Session};
 
-const MAX_REQUEST_BYTES: usize = 16 * 1024;
-use crate::session::blocks::MAX_BROWSER_FILE_BYTES;
+// Crypt source is limited to 16 KiB before JSON escaping.
+const MAX_REQUEST_BYTES: usize = hiewbie_core::transform::MAX_TRANSFORM_SOURCE * 6 + 512;
 
 #[allow(unsafe_code)]
 #[link(wasm_import_module = "hiewbie")]
@@ -135,6 +137,53 @@ pub extern "C" fn hx_reserve(length: usize) -> *mut u8 {
 #[unsafe(no_mangle)]
 pub extern "C" fn hx_reserve_macro(length: usize) -> *mut u8 {
     reserve(length, MAX_SCRIPT_BYTES)
+}
+
+#[allow(unsafe_code)]
+#[unsafe(no_mangle)]
+pub extern "C" fn hx_reserve_annotations(length: usize) -> *mut u8 {
+    reserve(length, MAX_SIDECAR_BYTES)
+}
+
+#[allow(unsafe_code)]
+#[unsafe(no_mangle)]
+pub extern "C" fn hx_annotations_start(import: bool) -> u32 {
+    with_session(|session| {
+        let start = INPUT.with_borrow(|input| {
+            session.start_annotation_transfer(import.then_some(input.as_slice()))
+        });
+        if let Err(error) = start {
+            session.error(error);
+            return 0;
+        }
+        1
+    })
+}
+
+/// Return 1 while hashing, 2 after verified import or export, and 0 on error.
+#[allow(unsafe_code)]
+#[unsafe(no_mangle)]
+pub extern "C" fn hx_annotations_step() -> u32 {
+    with_session(|session| match session.step_annotation_transfer() {
+        Ok(None) => 1,
+        Ok(Some(bytes)) => {
+            OUTPUT.with_borrow_mut(|output| *output = bytes);
+            2
+        }
+        Err(error) => {
+            session.error(error);
+            0
+        }
+    })
+}
+
+#[allow(unsafe_code)]
+#[unsafe(no_mangle)]
+pub extern "C" fn hx_annotations_cancel() {
+    with_session(|session| {
+        session.cancel_annotation_transfer();
+        1
+    });
 }
 
 fn reserve(length: usize, limit: usize) -> *mut u8 {
@@ -298,6 +347,21 @@ pub extern "C" fn hx_patch_start(ticket: u32) -> u32 {
             session.error(error);
             0
         }
+    })
+}
+
+#[allow(unsafe_code)]
+#[unsafe(no_mangle)]
+pub extern "C" fn hx_crypt_preview(ticket: u32) -> u32 {
+    with_session(|session| {
+        let Some(bytes) = session.crypt_output(ticket) else {
+            return 0;
+        };
+        OUTPUT.with_borrow_mut(|output| {
+            output.clear();
+            output.extend_from_slice(bytes);
+        });
+        1
     })
 }
 

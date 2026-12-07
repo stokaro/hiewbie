@@ -90,7 +90,7 @@ pub(super) fn fail_at(point: Fault) -> io::Result<()> {
     })
 }
 
-fn with_fault<T>(point: Fault, f: impl FnOnce() -> T) -> T {
+pub(super) fn with_fault<T>(point: Fault, f: impl FnOnce() -> T) -> T {
     NEXT_FAULT.with(|next| {
         assert_eq!(next.replace(Some(point)), None);
         let value = f();

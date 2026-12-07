@@ -445,6 +445,7 @@ impl<S: ByteSource> Ui<S> {
             }
             (Control, 1) if !editing => self.view_binding("OpSize", ViewControl::Bitness),
             (Control, 2) => Binding::command("GetBlk", Command::OpenBlockImport),
+            (Control, 3) if !editing => self.view_binding("Replce", ViewControl::ReplaceCurrent),
             (Control, 4) => {
                 Binding::command("ReRead", Command::FileNavigation(FileNavigation::Reread))
             }
@@ -609,6 +610,16 @@ impl<S: ByteSource> Ui<S> {
         use ViewControl::*;
 
         match control {
+            ViewControl::ReplaceCurrent => {
+                self.dialog = Some(super::Dialog::MultiSearch(Box::new(
+                    super::multi_search::Panel::replace_current(),
+                )));
+            }
+            ViewControl::SearchFiles => {
+                self.dialog = Some(super::Dialog::MultiSearch(Box::new(
+                    super::multi_search::Panel::new(),
+                )));
+            }
             Help => {
                 if self.text_navigation() {
                     self.prepare_text_options();

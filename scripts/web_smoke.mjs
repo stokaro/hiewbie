@@ -1281,9 +1281,12 @@ try {
         await waitRenderedViewport("sampleFrameForTest", previous, "the resized desktop beneath an open modal");
         const beforeScroll = await modalGeometry();
         assert(beforeScroll.scrollHeight > beforeScroll.clientHeight, JSON.stringify(beforeScroll));
-        await cdp("Input.dispatchMouseEvent", { type: "mouseWheel",
-            x: beforeScroll.content.left + beforeScroll.content.width / 2,
-            y: beforeScroll.content.top + beforeScroll.content.height / 2,
+        // Hit the scroll pane's padding so the records list cannot consume
+        // the wheel event at a viewport-dependent position.
+        const wheelPoint = { x: beforeScroll.content.left + 1, y: beforeScroll.content.top + 1 };
+        assert(await evaluate(`document.elementFromPoint(${wheelPoint.x}, ${wheelPoint.y})
+            === document.querySelector("#dialog-form > .dialog-content")`));
+        await cdp("Input.dispatchMouseEvent", { type: "mouseWheel", ...wheelPoint,
             deltaY: 2000, deltaX: 0 });
         await poll("the modal's internal content scroll", () => evaluate(
             'document.querySelector("#dialog-form > .dialog-content").scrollTop > 0'));
@@ -2429,6 +2432,151 @@ try {
     assert.notDeepEqual([await text("#position"), await text("#viewport .row")], macroBeforeEscape);
     assert(!(await text("#position")).includes("EDITMODE"));
     assert.deepEqual(await readFile(macroFixture), macroInput);
+
+    const annotationInput = Buffer.alloc(70 * 1024, 0x41);
+    const annotationFixture = join(directory, "annotations.bin");
+    await writeFile(annotationFixture, annotationInput);
+    await selectFile("#file", annotationFixture);
+    const enterAnnotation = async (label, value) => {
+        await poll("the annotation editor", () => evaluate(
+            "document.querySelector('#dialog-form input[aria-label=" + JSON.stringify(label) + "]') !== null",
+        ));
+        await evaluate("document.querySelector('#dialog-form input[aria-label=" + JSON.stringify(label)
+            + "]').value = " + JSON.stringify(value));
+        await clickFormButton("Apply");
+    };
+    const openNames = async () => {
+        await clickLabel("F12 Names");
+        await poll("the visible Names panel", () => evaluate(`
+            !document.querySelector("#popup").hidden &&
+            document.querySelector("#dialog-title").textContent === "Names and annotations" &&
+            Boolean(document.querySelector('#dialog-form select[aria-label="Annotations"]'))
+        `));
+    };
+    const namesRows = () => evaluate(
+        "Array.from(document.querySelectorAll('#dialog-form select[aria-label=Annotations] option'), option => option.textContent)",
+    );
+    await runNamed("view.set-mode", '{"mode":"hex"}');
+    await goto("1");
+    await openNames();
+    await clickFormButton("Add name");
+    await enterAnnotation("Name", "Entry α");
+    await poll("the new name in the list", async () => (await namesRows()).some((row) => row.includes("Entry α")));
+    await clickFormButton("Add comment");
+    await enterAnnotation("Comment", "Fixture comment");
+    await poll("the new comment in the list", async () => (await namesRows()).some((row) => row.includes("Fixture comment")));
+    await clickFormButton("Mark color");
+    await poll("the color form", async () => (await text("#dialog-title")) === "Mark color");
+    await clickFormButton("Apply");
+    await poll("the color entry", async () => (await namesRows()).some((row) => row.includes("color")));
+    await evaluate("document.querySelector('#dialog-form input[type=checkbox]').click()");
+    await clickFormButton("Export sidecar");
+    await waitStatus("Annotations ready to download");
+    await click("#download");
+    const sidecarName = "annotations.bin.hiewbie-meta.json";
+    const sidecarBytes = await poll("downloaded annotation sidecar", async () => {
+        try {
+            return await readFile(join(downloads, sidecarName));
+        } catch (error) {
+            if (error.code !== "ENOENT") throw error;
+            return false;
+        }
+    });
+    const sidecar = JSON.parse(sidecarBytes);
+    assert.equal(sidecar.version, 3);
+    assert.deepEqual(sidecar.source.sha256, [...createHash("sha256").update(annotationInput).digest()]);
+    assert.equal(sidecar.source.len, annotationInput.length);
+    assert.equal(sidecar.metadata.annotations.length, 3);
+    assert(sidecar.metadata.bookmarks);
+    assert.deepEqual(await readFile(annotationFixture), annotationInput);
+
+    // Reopen the original File as a new document and import the sidecar.
+    await selectFile("#file", annotationFixture);
+    await runNamed("view.set-mode", '{"mode":"hex"}');
+    await openNames();
+    assert.deepEqual(await namesRows(), []);
+    await setFileInput("#dialog-form input[type=file]", [join(downloads, sidecarName)]);
+    await waitStatus("Annotations imported");
+    await openNames();
+    assert((await namesRows()).some((row) => row.includes("FO 1 · name · Entry α")));
+    await clickFormButton("Go to");
+    await waitPosition("0000000000000001");
+    await goto("0");
+    assert(await evaluate("Boolean(document.querySelector('#viewport .annotation_yellow'))"));
+    assert.deepEqual(await readFile(annotationFixture), annotationInput);
+
+    // Equal length with different bytes must fail revision verification.
+    const wrongAnnotationFixture = join(directory, "annotations-wrong.bin");
+    await writeFile(wrongAnnotationFixture, Buffer.alloc(annotationInput.length, 0x42));
+    await selectFile("#file", wrongAnnotationFixture);
+    await runNamed("view.set-mode", '{"mode":"hex"}');
+    await openNames();
+    await setFileInput("#dialog-form input[type=file]", [join(downloads, sidecarName)]);
+    await waitStatus("Annotations belong to a different file revision");
+    await openNames();
+    assert.deepEqual(await namesRows(), []);
+    await clickFormButton("Close");
+    console.log("PASS: Chromium transferred names, comments, color marks and opt-in bookmarks through an exact-content sidecar, rejected a different revision, and preserved file bytes.");
+    const cryptInput = Buffer.from([0x00, 0x55, 0xAA, 0x15]);
+    const cryptFixture = join(directory, "crypt.bin");
+    await writeFile(cryptFixture, cryptInput);
+    await selectFile("#file", cryptFixture);
+    await runNamed("view.set-mode", '{"mode":"hex"}');
+    await goto("0");
+    await key("*");
+    await goto("3");
+    await key("*");
+    await runNamed("crypt.block", "{}");
+    await poll("CryBlk", async () => (await text("#dialog-title")) === "CryBlk");
+    const crySource = "XOR AL,55\nROL AL,1\nADD AL,10\nLOOP 1";
+    await evaluate("document.querySelector('#dialog-form textarea').value = " + JSON.stringify(crySource));
+    await clickFormButton("Prepare program download");
+    await poll("Crypt program download", () => evaluate("Boolean(document.querySelector('#dialog-form a[download]:not([hidden])'))"));
+    await click("#dialog-form a[download]");
+    const cryProgram = "[HiewCrypt 7.40]\r\n.Byte\r\n.Forward\r\n" + crySource.replaceAll("\n", "\r\n") + "\r\n";
+    assert.equal((await downloadBytes("hiewbie.cry", cryProgram.length)).toString(), cryProgram);
+    await clickFormButton("Preview");
+    await poll("Crypt golden preview", async () => (await text("#dialog-form pre")) === "BA 10 0F 90");
+    await clickFormButton("Prepare preview download");
+    await poll("Crypt preview download", () => evaluate(
+        "document.querySelector('#dialog-form a[download]').download === 'crypt.bin.crypt.bin'",
+    ));
+    await click("#dialog-form a[download]");
+    const expectedCrypt = Buffer.from([0xBA, 0x10, 0x0F, 0x90]);
+    assert.deepEqual(await downloadBytes("crypt.bin.crypt.bin", 4), expectedCrypt);
+    await clickFormButton("Cancel");
+    await poll("the returned Crypt draft", () => evaluate("!document.querySelector('#dialog-form textarea').parentElement.hidden"));
+    assert.deepEqual(await readFile(cryptFixture), cryptInput);
+    assert(!(await text("#position")).includes("EDITMODE"));
+    await clickFormButton("Preview");
+    await poll("the repeated Crypt preview", async () => (await text("#dialog-form pre")) === "BA 10 0F 90");
+    await clickFormButton("Apply");
+    await poll("Crypt pending bytes", async () => (await text("#position")).includes("EDITMODE *"));
+    await key("z", true);
+    await poll("undo of the whole Crypt apply", async () => !(await text("#position")).includes("EDITMODE *"));
+    await key("y", true);
+    await poll("redo of the whole Crypt apply", async () => (await text("#position")).includes("EDITMODE *"));
+    await clickLabel("F9 Update");
+    await waitStatus("Patched copy ready");
+    await click("#download");
+    assert.deepEqual(await downloadBytes("crypt.bin.patched", 4), expectedCrypt);
+    await runNamed("crypt.settings", "{}");
+    await poll("CrySet", async () => (await text("#dialog-title")) === "CrySet");
+    await evaluate("document.querySelector('#dialog-form textarea').value = 'NEG AL'");
+    await setFileInput("#dialog-form input[type=file]", [join(downloads, "hiewbie.cry")]);
+    await poll("loaded Crypt settings", async () => (await evaluate("document.querySelector('#dialog-form textarea').value")) === crySource);
+    await clickFormButton("Save settings");
+    await poll("saved Crypt settings", () => evaluate("document.querySelector('#popup').hidden"));
+    await runNamed("navigate.goto", '{"offset":"0"}');
+    await waitPosition("0000000000000000");
+    await clickLabel("F7 Crypt");
+    await poll("the configured value-mode Crypt preview", async () => (await text("#dialog-form pre")) === "EF");
+    await clickFormButton("Cancel");
+    await clickFormButton("Cancel");
+    await runNamed("edit.discard", "{}");
+    await poll("the closed Crypt edit", async () => !(await text("#position")).includes("EDITMODE"));
+    assert.deepEqual(await readFile(cryptFixture), cryptInput);
+    console.log("PASS: Chromium loaded and stored a Crypt program, previewed a shared byte vector, exported exact preview bytes, applied one undoable edit, and reused settings in value mode.");
 
     const importInput = Buffer.alloc(16 * 1024 * 1024 + 3, 0x73);
     importInput[0] = 0x11;

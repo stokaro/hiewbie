@@ -1,4 +1,6 @@
+mod annotations;
 pub(crate) mod blocks;
+mod crypt;
 
 use std::sync::Arc;
 
@@ -29,7 +31,11 @@ use serde_json::{Map, Value};
 
 use crate::command_catalog::{Support, support};
 use crate::text::{LineFeed, TextEncoding, TextOptions};
+use annotations::{AnnotationFrame, AnnotationTransfer};
 use blocks::{BlockImportFrame, BlockImportReview, FillProgress};
+use crypt::{CryptDraft, CryptFrame, CryptPanel};
+use hiewbie_core::annotations::sidecar::TextProfile;
+use hiewbie_core::transform::TransformSource;
 
 #[derive(Deserialize)]
 #[serde(tag = "action", rename_all = "snake_case")]
@@ -38,6 +44,47 @@ pub(crate) enum Request {
         id: String,
         #[serde(default)]
         arguments: Map<String, Value>,
+    },
+    AnnotationHide,
+    AnnotationBookmarks {
+        enabled: bool,
+    },
+    CryptOpen {
+        ticket: u32,
+        kind: String,
+        draft: Option<CryptDraft>,
+    },
+    CryptRun {
+        ticket: u32,
+        draft: CryptDraft,
+        offset: String,
+        length: String,
+    },
+    CryptLoad {
+        ticket: u32,
+        input: String,
+    },
+    CryptStore {
+        ticket: u32,
+        draft: CryptDraft,
+    },
+    CryptSaveSettings {
+        ticket: u32,
+        draft: CryptDraft,
+    },
+    CryptClear {
+        ticket: u32,
+        program: bool,
+    },
+    CryptStep {
+        ticket: u32,
+    },
+    CryptApply {
+        ticket: u32,
+    },
+    CryptCancel {
+        #[serde(default)]
+        close: bool,
     },
     BlockFillStep,
     BlockFillCancel,
@@ -280,6 +327,10 @@ pub(crate) enum Request {
 #[serde(rename_all = "snake_case")]
 enum Style {
     Plain,
+    AnnotationYellow,
+    AnnotationCyan,
+    AnnotationGreen,
+    AnnotationMagenta,
     Edge,
     Selected,
     Changed,
@@ -940,10 +991,14 @@ pub(crate) struct Frame {
     strings: Option<StringsFrame>,
     logical: Option<LogicalFrame>,
     calculator: Option<CalculatorFrame>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    crypt: Option<CryptFrame>,
     text: TextFrame,
     analysis: Option<AnalysisFrame>,
     offset_table: Option<OffsetTableFrame>,
     bookmarks: [char; 8],
+    #[serde(skip_serializing_if = "Option::is_none")]
+    annotations: Option<AnnotationFrame>,
     status: String,
     request_failed: bool,
     extensions: Vec<String>,
@@ -993,6 +1048,9 @@ pub(crate) struct Session<S: ByteSource> {
     strings_return: Option<StringsReturn>,
     logical_review: Option<LogicalReview>,
     calculator: Option<CalculatorFrame>,
+    crypt_panel: Option<CryptPanel>,
+    crypt_settings: TransformSource,
+    crypt_changed_draft: bool,
     analysis_visible: bool,
     analysis_record_page: usize,
     analysis_selected: usize,
@@ -1001,6 +1059,9 @@ pub(crate) struct Session<S: ByteSource> {
     analysis_resource_page: usize,
     analysis_resource_return: bool,
     offsets_visible: bool,
+    annotations_visible: bool,
+    annotation_transfer: Option<AnnotationTransfer>,
+    annotation_text_profile: Option<TextProfile>,
 }
 
 impl<S: ByteSource> Session<S> {
@@ -1034,6 +1095,9 @@ impl<S: ByteSource> Session<S> {
             strings_return: None,
             logical_review: None,
             calculator: None,
+            crypt_panel: None,
+            crypt_settings: TransformSource::default(),
+            crypt_changed_draft: false,
             analysis_visible: false,
             analysis_record_page: 0,
             analysis_selected: 0,
@@ -1042,6 +1106,9 @@ impl<S: ByteSource> Session<S> {
             analysis_resource_page: 0,
             analysis_resource_return: false,
             offsets_visible: false,
+            annotations_visible: false,
+            annotation_transfer: None,
+            annotation_text_profile: None,
         }
     }
 
@@ -1287,6 +1354,7 @@ impl<S: ByteSource> Session<S> {
                 | Request::BlockTransferStep { .. }
                 | Request::BlockFillStep
                 | Request::ChecksumStep { .. }
+                | Request::CryptStep { .. }
                 | Request::StringsStep { .. }
                 | Request::MacroStep
                 | Request::Resize { .. }
@@ -1396,7 +1464,7 @@ impl<S: ByteSource> Session<S> {
                 let command = resolve_command(&id, &arguments)
                     .map_err(|error| hiewbie_core::Error::Analysis(error.to_string()))?;
                 match support(command.id()) {
-                    Support::Editor | Support::Structural => {}
+                    Support::Editor | Support::Structural | Support::Annotations => {}
                     Support::Unsupported(reason) => {
                         return Err(hiewbie_core::Error::Analysis(reason.into()));
                     }
@@ -1408,6 +1476,34 @@ impl<S: ByteSource> Session<S> {
                     }
                 }
                 command
+            }
+            Request::AnnotationHide => {
+                self.annotations_visible = false;
+                return Ok(());
+            }
+            Request::AnnotationBookmarks { enabled } => return self.annotation_bookmarks(enabled),
+            Request::CryptOpen {
+                ticket,
+                kind,
+                draft,
+            } => return self.crypt_open(ticket, &kind, draft),
+            Request::CryptRun {
+                ticket,
+                draft,
+                offset,
+                length,
+            } => return self.crypt_run(ticket, draft, &offset, &length),
+            Request::CryptLoad { ticket, input } => return self.crypt_load(ticket, &input),
+            Request::CryptStore { ticket, draft } => return self.crypt_store(ticket, draft),
+            Request::CryptSaveSettings { ticket, draft } => {
+                return self.crypt_save_settings(ticket, draft);
+            }
+            Request::CryptClear { ticket, program } => return self.crypt_clear(ticket, program),
+            Request::CryptStep { ticket } => return self.crypt_step(ticket),
+            Request::CryptApply { ticket } => return self.crypt_apply(ticket),
+            Request::CryptCancel { close } => {
+                self.crypt_cancel(close);
+                return Ok(());
             }
             Request::BlockFillStep => return self.block_fill_step(),
             Request::BlockFillCancel => {
@@ -3703,6 +3799,7 @@ impl<S: ByteSource> Session<S> {
         }
         let origin = (self.editor.cursor(), self.editor.mode());
         match self.editor.dispatch(command)? {
+            Effect::OpenAnnotations(_) => self.annotations_visible = true,
             Effect::OpenReferenceList => {
                 self.reference_visible = true;
                 self.reference_return = None;
@@ -3925,10 +4022,12 @@ impl<S: ByteSource> Session<S> {
             strings,
             logical,
             calculator: self.calculator.clone(),
+            crypt: self.crypt_frame(),
             text,
             analysis,
             offset_table,
             bookmarks,
+            annotations: self.annotation_frame(),
             status: self.status.clone(),
             request_failed: self.request_failed,
             extensions: (0..self.extensions.len())
@@ -4114,7 +4213,8 @@ impl<S: ByteSource> Session<S> {
         {
             Style::Changed
         } else {
-            Style::Plain
+            self.annotation_style(FileOffset::new(offset))
+                .unwrap_or(Style::Plain)
         }
     }
 
@@ -4197,7 +4297,7 @@ impl<S: ByteSource> Session<S> {
                 } else if self.is_marked(row.offset.get()) {
                     Style::Marked
                 } else {
-                    Style::Plain
+                    self.annotation_style(row.offset).unwrap_or(Style::Plain)
                 };
                 let context = if row.thumb_it_unknown { "IT? " } else { "" };
                 vec![

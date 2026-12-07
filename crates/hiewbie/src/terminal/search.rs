@@ -889,6 +889,9 @@ impl<S: ByteSource> Ui<S> {
         {
             self.hint("Search dialog canceled");
             return;
+        } else if key.code == KeyCode::F(10) && key.modifiers.is_empty() {
+            self.dispatch(Command::ViewControl(hiewbie_core::ViewControl::SearchFiles));
+            return;
         } else if let Some(action) = modal_keys::action(
             &dialog.functions(last_hit.is_some(), self.search_assembly_available()),
             key,

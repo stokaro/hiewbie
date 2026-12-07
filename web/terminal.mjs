@@ -60,7 +60,7 @@ function emptyStatus() {
 
 function operationBusy() {
     return exporting || frame?.searching || frame?.replaying || Boolean(frame?.block_fill)
-        || [frame?.checksum_review, frame?.strings, frame?.logical, frame?.block_transfer]
+        || [frame?.checksum_review, frame?.strings, frame?.logical, frame?.block_transfer, frame?.crypt]
             .some((operation) => operation?.state === "scanning");
 }
 
@@ -420,6 +420,9 @@ let blockTransferPanel = null;
 let blockTransferTicket = 0;
 let blockImportTicket = 0;
 let patchPanel = null;
+let cryptPanel = null;
+let cryptTicket = 0;
+let cryptDraft = null;
 let patchTicket = 0;
 
 const integerEditors = [
@@ -475,6 +478,7 @@ function renderFrame(next, name, id) {
     renderLogical(frame.logical);
     renderBlockTransfer(frame.block_transfer);
     renderPatchReview(frame.patch_review);
+    renderCrypt(frame.crypt);
     renderCalculator(frame.calculator);
     renderAnalysis(frame.analysis);
     renderOffsetTable(frame.offset_table);
@@ -572,6 +576,7 @@ function handleWorkerMessage(session, data) {
             updateKeys();
         }
         break;
+    case "annotations_finished":
     case "block_import_finished":
     case "export_failed":
     case "patch_export_failed":
@@ -583,12 +588,14 @@ function handleWorkerMessage(session, data) {
         }
         break;
     case "download":
+    case "annotations_download":
     case "raw_block_download":
     case "patch_download": {
         const portable = data.kind === "patch_download";
+        const annotations = data.kind === "annotations_download";
         const rawBlock = data.kind === "raw_block_download";
-        const kind = portable ? "portable-patch" : rawBlock ? "raw-block" : "copy";
-        const name = portable || rawBlock ? data.name : data.name + ".patched";
+        const kind = portable ? "portable-patch" : annotations ? "annotations" : rawBlock ? "raw-block" : "copy";
+        const name = portable || annotations || rawBlock ? data.name : data.name + ".patched";
         session.exporting = false;
         if (session.exportCanceled) {
             session.exportCanceled = false;
@@ -611,6 +618,14 @@ function handleWorkerMessage(session, data) {
         updateKeys();
         break;
     }
+    case "crypt_preview_download":
+    case "crypt_export_error":
+        if (cryptPanel?.session === session && session === activeSession
+            && data.ticket === cryptPanel.ticket && frame?.crypt?.state === "ready") {
+            if (data.kind === "crypt_export_error") cryptPanel.error.textContent = "The Crypt preview is unavailable.";
+            else offerCryptDownload(data.blob, session.file.name + ".crypt.bin");
+        }
+        break;
     case "screen_download":
         if (session === activeSession && data.version === documentVersion && !exporting) {
             invalidateDownload();
@@ -842,7 +857,7 @@ function openPanel(title, controls, mode = false) {
     updateWorkbench();
 }
 
-function closePanel() {
+function closePanel(options = {}) {
     clearDialogDismissConfirmation(false);
     closeIntegerReview();
     pendingAssemblySeed = null;
@@ -867,6 +882,14 @@ function closePanel() {
         return;
     }
     closeAssemblyReview();
+    if (cryptPanel) {
+        const panel = cryptPanel;
+        cryptPanel = null;
+        if (panel.url) URL.revokeObjectURL(panel.url);
+        if (panel.session === activeSession && frame?.crypt?.ticket === panel.ticket) {
+            send("crypt_cancel", { close: true });
+        }
+    }
     popup.hidden = true;
     dialogBackdrop.hidden = true;
     dialogState = undefined;
@@ -875,13 +898,14 @@ function closePanel() {
     extensionMenu.inert = false;
     keys.inert = false;
     download.inert = false;
+    if (frame?.annotations && !exporting && !options.keepAnnotations) send("annotation_hide");
     terminal.focus();
     updateWorkbench();
 }
 
-function closePanelStack() {
+function closePanelStack(options) {
     panelStack.length = 0;
-    closePanel();
+    closePanel(options);
 }
 
 function closeReferences() {
@@ -2281,6 +2305,319 @@ function showDisplayBase() {
     [], (text) => /^[ -~]*$/.test(text));
 }
 
+async function showAnnotations(kind = "list") {
+    if (!frame || frame.editing || operationBusy()) return;
+    const session = activeSession;
+    const version = documentVersion;
+    const id = kind === "list" ? "annotations.open" : kind === "color" ? "annotations.open-color" : "annotations.open-text";
+    const next = await send("named", { id, arguments: kind === "name" || kind === "comment" ? { kind } : {} });
+    if (!next?.annotations || next.request_failed || session !== activeSession || version !== documentVersion || !popup.hidden) return;
+    if (kind === "list") showAnnotationList(next.annotations);
+    else showAnnotationEditor(kind);
+}
+
+function showAnnotationList(data) {
+    const rows = document.createElement("select");
+    rows.size = 9;
+    rows.setAttribute("aria-label", "Annotations");
+    const error = document.createElement("p");
+    error.setAttribute("role", "alert");
+    const snapshot = document.createElement("input");
+    snapshot.type = "checkbox";
+    snapshot.dataset.dialogImmediate = "";
+    const snapshotLabel = document.createElement("label");
+    snapshotLabel.append(snapshot, " Include view bookmarks in sidecar");
+    const input = document.createElement("input");
+    input.type = "file";
+    input.accept = ".json,application/json";
+    input.hidden = true;
+    const owner = () => dialogForm.contains(rows);
+    const selected = () => data.rows.find((row) => row.id === rows.value);
+    const updateButtons = () => {
+        const row = selected();
+        follow.disabled = !row?.resolved;
+        edit.disabled = !row || row.value.kind === "color";
+        remove.disabled = retarget.disabled = !row;
+    };
+    const refresh = (next) => {
+        if (!next?.annotations) return;
+        const id = rows.value;
+        data = next.annotations;
+        snapshot.checked = data.bookmarks;
+        const labels = { file: "FO", virtual: "VA", slice: "SL" };
+        rows.replaceChildren(...data.rows.map((row) => new Option(
+            labels[row.domain] + " " + row.address + " · " + row.value.kind + " · " + row.value.value
+            + (row.value.kind === "color" ? " · " + row.length + " bytes" : "")
+            + (row.resolved ? "" : " · Unresolved"), row.id,
+        )));
+        const retained = data.rows.findIndex((row) => row.id === id);
+        rows.selectedIndex = retained >= 0 ? retained : data.rows.length ? 0 : -1;
+        updateButtons();
+    };
+    const applyRow = async (command) => {
+        const row = selected();
+        if (!row) return;
+        const next = await send("named", { id: command, arguments: { id: row.id } });
+        if (!owner() || !next) return;
+        error.textContent = next.request_failed ? next.status : "";
+        if (!next.request_failed && command === "annotations.goto") closePanel();
+        else refresh(next);
+    };
+    const follow = button("Go to", () => applyRow("annotations.goto"));
+    const edit = button("Edit text", () => {
+        const row = selected();
+        if (row && row.value.kind !== "color") showAnnotationEditor(row.value.kind, row, refresh);
+    });
+    const remove = button("Delete", () => applyRow("annotations.remove"));
+    const retarget = button("Reattach", () => applyRow("annotations.retarget"));
+    rows.addEventListener("change", updateButtons);
+    rows.addEventListener("dblclick", () => follow.click());
+    rows.addEventListener("keydown", (event) => {
+        if (event.key === "Enter" && !event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey) {
+            event.preventDefault();
+            follow.click();
+        }
+    });
+    snapshot.addEventListener("change", async () => {
+        const next = await send("annotation_bookmarks", { enabled: snapshot.checked });
+        if (owner() && next) refresh(next);
+    });
+    input.addEventListener("change", () => {
+        const file = input.files[0];
+        if (owner() && file) startAnnotationTransfer(file);
+    });
+    refresh({ annotations: data });
+    openPanel("Names and annotations", [rows, snapshotLabel, input, error, follow, edit, retarget, remove,
+        button("Add name", () => showAnnotationEditor("name", null, refresh)),
+        button("Add comment", () => showAnnotationEditor("comment", null, refresh)),
+        button("Mark color", () => showAnnotationEditor("color", null, refresh)),
+        button("Import and replace", () => input.click()),
+        button("Export sidecar", () => startAnnotationTransfer()),
+        button("Close", closePanel)]);
+    rows.focus();
+}
+
+function showAnnotationEditor(kind, row, refresh = () => {}) {
+    const color = kind === "color";
+    const field = document.createElement(color ? "select" : "input");
+    field.setAttribute("aria-label", color ? "Color" : kind === "name" ? "Name" : "Comment");
+    if (color) {
+        field.replaceChildren(...["Yellow", "Cyan", "Green", "Magenta"].map((name) => new Option(name, name.toLowerCase())));
+    } else {
+        field.type = "text";
+        field.maxLength = 160;
+        field.value = row?.value.value ?? "";
+    }
+    const domain = document.createElement("select");
+    domain.setAttribute("aria-label", "Address domain");
+    domain.replaceChildren(new Option("File offset", "file"), new Option("Virtual address", "virtual"),
+        new Option("Slice offset", "slice"));
+    domain.value = row?.domain ?? "file";
+    domain.disabled = Boolean(row);
+    const note = document.createElement("p");
+    note.setAttribute("role", "alert");
+    if (!color) bindDataOnlyPaste(field, note);
+    const save = button("Apply", null, "submit");
+    openPanel(color ? "Mark color" : kind === "name" ? "Name" : "Comment",
+        [field, ...(!color && !row ? [domain] : []), note, save, button("Cancel", closePanel)]);
+    dialogForm.onsubmit = async (event) => {
+        event.preventDefault();
+        if (save.disabled) return;
+        save.disabled = true;
+        const next = await send("named", color
+            ? { id: "annotations.set-color", arguments: { color: field.value } }
+            : { id: "annotations.set-text", arguments: { kind, domain: domain.value, text: field.value, id: row?.id ?? null } });
+        if (!dialogForm.contains(save)) return;
+        save.disabled = false;
+        if (!next || next.request_failed) {
+            note.textContent = next?.status ?? "The annotation request was interrupted.";
+            note.hidden = false;
+            field.focus();
+            return;
+        }
+        closePanel();
+        refresh(next);
+    };
+    field.focus();
+}
+
+function startAnnotationTransfer(file) {
+    if (!activeSession || frame?.editing || operationBusy()) return;
+    closePanelStack();
+    invalidateDownload(false);
+    exporting = activeSession.exporting = true;
+    exportCanceled = activeSession.exportCanceled = false;
+    status.textContent = "Verifying annotation source · Esc cancels";
+    updateKeys();
+    worker.postMessage({ kind: "annotations_transfer", file });
+}
+
+function cryptKind(id) {
+    return id === "crypt.block" ? "block" : id === "crypt.settings" ? "settings" : "value";
+}
+
+async function showCrypt(kind) {
+    if (!frame || operationBusy()) return;
+    const session = activeSession;
+    const version = documentVersion;
+    const ticket = ++cryptTicket;
+    const next = await send("crypt_open", { ticket, kind, draft: cryptDraft });
+    if (session !== activeSession || version !== documentVersion || !popup.hidden || next?.crypt?.ticket !== ticket) return;
+
+    const source = document.createElement("textarea");
+    source.maxLength = 16 * 1024;
+    source.rows = 7;
+    source.spellcheck = false;
+    const sourceLabel = document.createElement("label");
+    sourceLabel.append("Program", source);
+    const width = document.createElement("select");
+    const widthLabel = document.createElement("label");
+    widthLabel.append("Value width", width);
+    width.replaceChildren(...[[1, "Byte"], [2, "Word"], [4, "Dword"], [8, "Qword"]]
+        .map(([bytes, name]) => new Option(name, bytes)));
+    const direction = document.createElement("select");
+    const directionLabel = document.createElement("label");
+    directionLabel.append("Direction", direction);
+    direction.replaceChildren(new Option("Forward", "forward"), new Option("Backward", "backward"));
+    const offset = input("File offset", next.crypt.offset ?? "");
+    const length = input("Byte length", next.crypt.length ?? "");
+    const preview = document.createElement("pre");
+    preview.setAttribute("aria-label", "Crypt preview bytes");
+    const note = document.createElement("p");
+    note.setAttribute("role", "status");
+    const error = document.createElement("p");
+    error.setAttribute("role", "alert");
+    const file = document.createElement("input");
+    file.type = "file";
+    file.accept = ".cry,text/plain";
+    file.hidden = true;
+    const link = document.createElement("a");
+    link.hidden = true;
+    const draft = () => ({ source: source.value, width: Number(width.value), backward: direction.value === "backward" });
+    const panel = { ticket, session, kind, source, width, direction, offset, length, preview, note, error, link, draft };
+    cryptPanel = panel;
+
+    const sendDraft = async (action, extra = {}) => {
+        if (cryptPanel !== panel) return;
+        panel.error.textContent = "";
+        const settings = draft();
+        const result = await send(action, { ticket, draft: settings, ...extra });
+        if (cryptPanel !== panel || !result) return;
+        if (result.request_failed) {
+            panel.error.textContent = result.status;
+        } else {
+            cryptDraft = settings;
+            if (action === "crypt_save_settings") closePanel();
+        }
+    };
+    const run = button(kind === "settings" ? "Save settings" : "Preview", null, "submit");
+    const apply = button("Apply", async () => {
+        const result = await send("crypt_apply", { ticket });
+        if (cryptPanel !== panel || !result) return;
+        if (result.request_failed) panel.error.textContent = result.status;
+        else closePanel();
+    });
+    const cancel = button("Cancel", () => {
+        if (frame?.crypt?.state === "scanning") cancelOperation();
+        else if (frame?.crypt?.state === "ready") send("crypt_cancel");
+        else closePanel();
+    });
+    const clear = button("Clear program", () => send("crypt_clear", { ticket, program: true }));
+    const reset = button("Clear registers", () => send("crypt_clear", { ticket, program: false }));
+    const load = button("Load program", () => file.click());
+    const store = button("Prepare program download", () => sendDraft("crypt_store"));
+    const exportPreview = button("Prepare preview download", () => worker.postMessage({ kind: "crypt_preview", ticket }));
+    const draftControls = [sourceLabel, widthLabel, directionLabel, run, clear, reset, load, store];
+    if (kind !== "settings") draftControls.push(offset.wrapper, length.wrapper);
+    Object.assign(panel, { apply, cancel, run, clear, reset, load, store, exportPreview, draftControls });
+    width.addEventListener("change", () => {
+        if (kind === "value" && length.field.dataset.edited !== "true") {
+            length.field.value = width.value;
+            acceptInitializedDialogField(length.field);
+        }
+    });
+    length.field.addEventListener("input", () => { length.field.dataset.edited = "true"; });
+    file.addEventListener("change", async () => {
+        const selected = file.files[0];
+        file.value = "";
+        if (!selected || cryptPanel !== panel) return;
+        if (selected.size > 16 * 1024) {
+            error.textContent = "Choose a Crypt program of at most 16 KiB.";
+            return;
+        }
+        try {
+            const input = new TextDecoder("utf-8", { fatal: true }).decode(await selected.arrayBuffer());
+            if (cryptPanel !== panel) return;
+            error.textContent = "";
+            const result = await send("crypt_load", { ticket, input });
+            if (cryptPanel === panel && result?.request_failed) error.textContent = result.status;
+        } catch {
+            if (cryptPanel === panel) error.textContent = "Could not read the Crypt program as UTF-8.";
+        }
+    });
+    openPanel(next.crypt.title, [sourceLabel, widthLabel, directionLabel,
+        ...kind === "settings" ? [] : [offset.wrapper, length.wrapper],
+        preview, note, error, file, link, run, apply, exportPreview, load, store, clear, reset, cancel]);
+    dialogForm.onsubmit = (event) => {
+        event.preventDefault();
+        if (run.hidden || cryptPanel !== panel) return;
+        if (kind === "settings") sendDraft("crypt_save_settings");
+        else sendDraft("crypt_run", { offset: offset.field.value, length: length.field.value });
+    };
+    const initial = frame.crypt?.ticket === ticket ? frame.crypt : next.crypt;
+    renderCrypt(initial.changed_draft ? initial : { ...initial, changed_draft: next.crypt.changed_draft });
+    if (next.request_failed) error.textContent = next.status;
+    if (initial.state === "draft") source.focus();
+}
+
+function offerCryptDownload(blob, name) {
+    if (!cryptPanel) return;
+    if (cryptPanel.url) URL.revokeObjectURL(cryptPanel.url);
+    const url = URL.createObjectURL(blob);
+    cryptPanel.url = url;
+    cryptPanel.link.href = url;
+    cryptPanel.link.download = name;
+    cryptPanel.link.textContent = "Download " + name;
+    cryptPanel.link.hidden = false;
+}
+
+function renderCrypt(data) {
+    const panel = cryptPanel;
+    if (!panel || data?.ticket !== panel.ticket) return;
+    if (data.changed_draft) {
+        const { source, width, backward } = data.changed_draft;
+        panel.source.value = source;
+        panel.width.value = width;
+        panel.direction.value = backward ? "backward" : "forward";
+        if (panel.kind === "value" && panel.length.field.dataset.edited !== "true") {
+            panel.length.field.value = width;
+            acceptInitializedDialogField(panel.length.field);
+        }
+        for (const field of [panel.source, panel.width, panel.direction]) acceptInitializedDialogField(field);
+        cryptDraft = data.changed_draft;
+    }
+    if (data.program_file) {
+        offerCryptDownload(new Blob([data.program_file], { type: "text/plain;charset=utf-8" }), "hiewbie.cry");
+    }
+    const drafting = data.state === "draft";
+    const ready = data.state === "ready";
+    for (const control of panel.draftControls) control.hidden = !drafting;
+    panel.preview.hidden = panel.apply.hidden = panel.exportPreview.hidden = !ready;
+    panel.apply.disabled = data.read_only;
+    panel.preview.textContent = data.output_preview + (data.input_bytes > 24 ? " …" : "");
+    panel.note.textContent = ready ? data.input_bytes + " output bytes" + (data.read_only ? " · Read-only" : "")
+        : drafting ? "" : "Processed " + data.processed + " / " + data.input_bytes + " bytes";
+    if (panel.state === "scanning" && drafting) {
+        panel.error.textContent = frame.status === "Crypt preview canceled" ? "" : frame.status;
+        if (dialogForm.contains(panel.source)) panel.source.focus();
+    }
+    if (!drafting && panel.state !== data.state && dialogForm.contains(panel.source)) {
+        const focus = ready && !data.read_only ? panel.apply : panel.cancel;
+        focus.focus();
+    }
+    panel.state = data.state;
+}
+
 function showBookmarks() {
     if (!frame || frame.searching || frame.replaying || exporting) return;
     const slots = document.createElement("select");
@@ -2700,9 +3037,11 @@ function offerDownload(blob, name, kind) {
     download.hidden = false;
     download.textContent = kind === "screen" ? "Download screen"
         : kind === "portable-patch" ? "Download portable patch"
+        : kind === "annotations" ? "Download annotations"
         : kind === "raw-block" ? "Download raw block" : "Download patched copy";
     status.textContent = kind === "screen" ? "Screen ready to download"
         : kind === "portable-patch" ? "Portable patch ready to download"
+        : kind === "annotations" ? "Annotations ready to download"
         : kind === "raw-block" ? "Raw block ready to download" : "Patched copy ready to download";
 }
 
@@ -2817,6 +3156,12 @@ function getBrowserActions() {
             viewing && binary, binaryReason, "Mark the whole document for block operations."),
         action("block.clear", "Clear block selection", "Edit", () => send("named", { id: "block.clear" }),
             available && binary, binaryReason, "Remove the current block mark without changing bytes."),
+        action("crypt.block", "Transform selected block", "Edit", () => showCrypt("block"),
+            viewing && binary && selected, blockReason, "Run a bounded Crypt preview over the marked bytes.", "Alt+F3"),
+        action("crypt.value", "Transform value at cursor", "Edit", () => showCrypt("value"),
+            editing && binary, editReason, "Preview the current Crypt program on one value.", "F7"),
+        action("crypt.settings", "Crypt settings", "Edit", () => showCrypt("settings"),
+            editing && binary, editReason, "Edit or load a Crypt program and choose width and direction.", "Ctrl+F7"),
         action("patch.review", "Review pending changes", "Edit", showPatches,
             editing && frame.dirty, !editing ? editReason : "Stage a change first.",
             "Inspect changed ranges or export a portable patch.", "", ["patches", "diff", "hbp"]),
@@ -2843,6 +3188,16 @@ function getBrowserActions() {
             mode === "decode" ? "Disassemble with the selected architecture." : `Inspect the document in ${mode === "hex" ? "hexadecimal" : "text"} form.`)),
         action("bookmark.open", "Bookmarks", "Navigate", showBookmarks,
             available, waiting, "Store and recall positions in the current view."),
+        action("annotations.open", "Names and annotations", "Navigate", () => showAnnotations(),
+            viewing, viewReason, "Manage annotations, import a sidecar, or download annotations.", "F12", ["bookmarks"]),
+        action("annotations.name", "Add a name", "Navigate", () => showAnnotations("name"),
+            viewing && binary, binaryReason, "Name the current byte or instruction.", "Alt+F12"),
+        action("annotations.comment", "Add a comment", "Navigate", () => showAnnotations("comment"),
+            viewing && binary, binaryReason, "Comment at the current byte or instruction.", ";"),
+        action("annotations.open-color", "Color a byte range", "Navigate", () => showAnnotations("color"),
+            viewing && binary, binaryReason, "Mark the selected block or current byte with a color.", "Alt+M"),
+        action("annotations.next-color", "Go to next color mark", "Navigate", () => send("named", { id: "annotations.next-color" }),
+            viewing && binary, binaryReason, "Navigate to the next active color range.", "Alt+N"),
 
         action("analysis.open-header", "Executable headers", "Analyze", showAnalysis,
             viewing, viewReason, "Inspect format records and choose the decoding architecture.", "", ["profile", "architecture", "sections", "ELF", "PE", "Mach-O"]),
@@ -2952,6 +3307,13 @@ function commandRestriction(command) {
         return "Finish the active edit or operation first.";
     }
     if (command.browser === "extensions" && frame.editing) return "Leave edit mode before opening Extensions.";
+    if (command.browser === "annotations" && frame.editing) return "Leave edit mode before opening annotations.";
+    if (command.browser === "crypt") {
+        const kind = cryptKind(command.id);
+        if (frame.mode === "Text") return "Switch to Hex or Code first.";
+        if (kind === "block" && (frame.editing || !frame.block_marked)) return "Mark a block in view mode.";
+        if (kind !== "block" && !frame.editing) return "Begin editing first.";
+    }
     if (["next-session", "previous-session"].includes(command.browser)
         && sessions.filter((session) => session.file).length < 2) return "Open another local file first.";
     if (["reload-file", "close-file"].includes(command.browser) && !activeSession?.file) {
@@ -3012,9 +3374,9 @@ function showCommands() {
             ].filter(Boolean).join(" ");
             return line;
         }));
-        const acceptsArguments = selected.browser === "editor" && selected.arguments.length > 0;
+        const acceptsArguments = ["editor", "annotations"].includes(selected.browser) && selected.arguments.length > 0;
         argumentsInput.wrapper.hidden = !acceptsArguments;
-        argumentsInput.field.value = "{}";
+        argumentsInput.field.value = selected.id === "annotations.open-text" ? '{"kind":"name"}' : "{}";
         note.textContent = restriction;
         note.hidden = !restriction;
         run.disabled = Boolean(restriction);
@@ -3032,7 +3394,8 @@ function showCommands() {
             note.hidden = false;
             return;
         }
-        if (selected.browser === "editor") {
+        if (["editor", "annotations"].includes(selected.browser)) {
+            const command = selected;
             let args = {};
             if (!argumentsInput.wrapper.hidden) {
                 try {
@@ -3060,12 +3423,19 @@ function showCommands() {
                 argumentsInput.field.focus();
                 return;
             }
-            closePanelStack();
+            closePanelStack({ keepAnnotations: command.browser === "annotations" });
+            if (command.browser === "annotations" && next?.annotations) {
+                if (command.id === "annotations.open") showAnnotationList(next.annotations);
+                else showAnnotationEditor(command.id === "annotations.open-color" ? "color" : args.kind);
+            }
         } else {
             const action = browserCommandActions.get(selected.browser);
             if (action) {
                 closePanelStack();
                 action();
+            } else if (selected.browser === "crypt") {
+                closePanelStack();
+                showCrypt(cryptKind(selected.id));
             }
         }
     };
@@ -3117,8 +3487,9 @@ function showHelp() {
         "Shift+F6 moves a completed block. Without a block it opens Reference query; Commands offers both actions by name.",
         "F7 Search · Text, hexadecimal bytes, or instructions",
         "Shift+F7 repeats the previous search. The Search dialog also offers Repeat previous search.",
+        "Alt+F3 CryBlk previews a marked block. In edit mode, F7 Crypt runs at the cursor and Ctrl+F7 CrySet configures the program.",
         "F11 Hem · Portable extensions. Press * at each block endpoint in Hex or Decode.",
-        "F12 Names is displayed but unavailable: the names manager is not implemented. Ctrl+F11/F12 switches retained files.",
+        "F12 Names manages names, comments, color marks and annotation sidecars. Ctrl+F11/F12 switches retained files.",
         "F3 Edit · F9 prepares a download · Esc discards the edit transaction and leaves edit mode · Edit > Discard changes does the same",
         "In Hex edit, Tab switches byte entry columns.",
         "In Decode, a branch label follows the target and 0 returns.",
@@ -3235,7 +3606,7 @@ function functionSlots(layer = "normal") {
             put(4, "Byte", !code && (() => openInteger("byte-bits")));
             put(5, "Word", !code && (() => openInteger("word-bits")));
             put(6, "Dword", !code && (() => openInteger("dword-bits")));
-            put(7, "Crypt", false);
+            put(7, "Crypt", binary && (() => showCrypt("value")));
             put(8, "Xor", false);
             put(9, "Update", startExport);
             put(10, "Trunc", () => confirmStructural("Confirm truncate",
@@ -3255,7 +3626,7 @@ function functionSlots(layer = "normal") {
             put(10, "Quit", false);
         }
         put(11, "Hem", viewing && showExtensions);
-        if (!text) put(12, "Names", false);
+        if (!text) put(12, "Names", viewing && (() => showAnnotations()));
     } else if (layer === "shift") {
         put(1, "Profil", viewing && showAnalysis);
         put(2, "DelBlk", block && deleteBlock);
@@ -3268,6 +3639,7 @@ function functionSlots(layer = "normal") {
             : viewing && binary && showReferenceQuery);
         put(7, "NextSr", viewing && repeatSearch);
         put(9, "OffTbl", viewing && binary && showOffsetTable);
+        if (!code && !text) put(12, "AddNam", viewing && (() => showAnnotations("name")));
     } else if (layer === "ctrl") {
         put(1, "OpSize", false);
         put(2, "GetBlk", viewing && binary && showBlockImport);
@@ -3277,19 +3649,22 @@ function functionSlots(layer = "normal") {
             encoding: frame.text.encoding, line_feed: frame.text.line_feed,
             wrap: frame.text.wrap, tabs: !frame.text.tabs,
         })) : (() => send("named", { id: "analysis.next-reference" }))));
+        put(7, "CrySet", editing && binary && (() => showCrypt("settings")));
         put(8, "Encode", viewing && text && showTextOptions);
         put(9, "FilArg", ready && showFileSessions);
     } else if (layer === "alt") {
         put(1, "Global", viewing && binary && (() => send("named", { id: "view.toggle-file-offsets" })));
         put(2, editing && code ? "Nop" : "FilBlk", editing && code
             ? (() => send("named", { id: "edit.nop-instruction" })) : viewing && block && showBlockFill);
-        put(3, editing && !code ? "Dword" : "CryBlk", editing && !code && (() => openInteger("dword-value")));
+        put(3, editing && !code ? "Dword" : "CryBlk", editing && !code
+            ? (() => openInteger("dword-value")) : viewing && block && (() => showCrypt("block")));
         put(4, editing && !code ? "Qword" : "ReLoad", editing && !code
             ? (() => openInteger("qword-value")) : viewing && reloadSession);
         put(6, "String", viewing && showStrings);
         put(7, "Direct", viewing && reverseSearch);
         put(9, "Cmd/1b", viewing && code && (() => send("named", { id: "analysis.toggle-reference-alignment" })));
         put(10, "Leave", viewing && closeSession);
+        if (!text) put(12, "AddNam", viewing && (() => showAnnotations("name")));
     }
     return slots;
 }
@@ -3307,8 +3682,7 @@ function updateKeys(syncWorkbench = true) {
         node.lastChild.textContent = label;
         node.disabled = !action;
         node.setAttribute("aria-label", `${prefix}F${index + 1} ${label}`);
-        node.title = label === "Names" ? "F12 Names — The names manager is not implemented."
-            : `${prefix}F${index + 1} ${label}${action ? "" : " — Unavailable in the current context."}`;
+        node.title = `${prefix}F${index + 1} ${label}${action ? "" : " — Unavailable in the current context."}`;
     });
     if (!frame && ready && !activeSession?.file && status.textContent.includes("Choose a local binary")) {
         status.textContent = emptyStatus();
@@ -3622,6 +3996,8 @@ document.addEventListener("keydown", (event) => {
         if (lower === "p") action = saveScreen;
         else if (key === "=") action = showCalculator;
         else if (lower === "k") action = showChecksum;
+        else if (lower === "m" && !frame.editing && frame.mode === "Hex") action = () => showAnnotations("color");
+        else if (lower === "n" && !frame.editing && frame.mode === "Hex") action = () => send("named", { id: "annotations.next-color" });
         else if (lower === "j" && frame.editing && frame.dirty) action = showPatches;
         if (action) { event.preventDefault(); action(); }
         return;
@@ -3630,6 +4006,24 @@ document.addEventListener("keydown", (event) => {
     if (!popup.hidden) {
         const navigate = dialogActionNavigation(event);
         if (navigate) action = navigate;
+        else if (cryptPanel && dialogForm.contains(cryptPanel.source) && layer === "normal" && key === "Escape") action = () => cryptPanel.cancel.click();
+        else if (cryptPanel && dialogForm.contains(cryptPanel.source) && layer === "normal" && cryptPanel.state === "draft") {
+            if (key === "F2") action = () => {
+                const width = cryptPanel.width;
+                width.selectedIndex = (width.selectedIndex + 1) % width.options.length;
+                width.dispatchEvent(new Event("change"));
+            };
+            else if (key === "F3") action = () => {
+                cryptPanel.direction.selectedIndex = 1 - cryptPanel.direction.selectedIndex;
+            };
+            else if (key === "F4") action = () => cryptPanel.clear.click();
+            else if (key === "F5") action = () => cryptPanel.reset.click();
+            else if (key === "F7") action = () => dialogForm.requestSubmit();
+            else if (key === "F9") action = () => cryptPanel.store.click();
+            else if (key === "F10") action = () => cryptPanel.load.click();
+            else if (key === "F1") action = showHelp;
+        }
+        else if (cryptPanel && dialogForm.contains(cryptPanel.source) && layer === "normal" && key === "F9" && cryptPanel.state === "ready") action = () => cryptPanel.exportPreview.click();
         else if (integerPanel && key === "F1" && layer === "normal") {
             action = () => {
                 if (integerPanel.help.open) {
@@ -3721,6 +4115,7 @@ document.addEventListener("keydown", (event) => {
                 else if (/^[ -~]$/.test(key)) action = () => send("key", { input: key });
             }
         } else if (!event.ctrlKey && key === "Backspace") action = () => send("named", { id: "navigate.return" });
+        else if (!event.ctrlKey && key === ";" && frame.mode !== "Text") action = () => showAnnotations("comment");
         else if (!event.ctrlKey && key === "*" && frame.mode !== "Text" && !event.repeat) action = () => send("mark_block");
         else if (!event.ctrlKey && frame.mode === "Decode" && branchKey(event)) {
             const label = branchKey(event);

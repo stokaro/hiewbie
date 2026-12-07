@@ -11,6 +11,7 @@ pub(crate) enum Support {
     DownloadCopy,
     DownloadScreen,
     Assembler,
+    Annotations,
     Integer,
     Structural,
     BlockTransfer,
@@ -25,6 +26,7 @@ pub(crate) enum Support {
     RepeatSearch,
     ReverseSearch,
     Calculator,
+    Crypt,
     TextOptions,
     Analysis,
     OffsetTable,
@@ -55,9 +57,7 @@ pub(crate) fn support(id: &str) -> Support {
         }
         "block.fill" => Editor,
         "block.import" => BlockImport,
-        "crypt.block" | "crypt.value" | "crypt.settings" => {
-            Unsupported("Crypt forms use the native terminal editor.")
-        }
+        "crypt.block" | "crypt.value" | "crypt.settings" => Crypt,
         "tools.strings" => Strings,
         "navigate.string" | "analysis.string-references" => Editor,
         "block.export" => BlockExport,
@@ -65,9 +65,7 @@ pub(crate) fn support(id: &str) -> Support {
         "patch.review" | "patch.export" => Patches,
         "repair.pe-checksum" => Checksum,
         "view.open-display-base" => DisplayBase,
-        "annotations.open" | "annotations.open-text" | "annotations.open-color" => {
-            Unsupported("Annotation dialogs use the native terminal editor.")
-        }
+        "annotations.open" | "annotations.open-text" | "annotations.open-color" => Annotations,
         "annotations.set-text"
         | "annotations.set-color"
         | "annotations.remove"
@@ -83,6 +81,10 @@ pub(crate) fn support(id: &str) -> Support {
         "view.choose-mode" => Unsupported("Use the browser mode control or view.set-mode."),
         "navigate.open-goto" => Unsupported("Use the browser Goto control or navigate.goto."),
         "search.open" => Search,
+        "search.files" => {
+            Unsupported("Directory and argument file-set search uses the native editor.")
+        }
+        "search.replace" => Unsupported("Reviewed replacement uses the native editor."),
         "search.repeat" => RepeatSearch,
         "search.reverse-direction" => ReverseSearch,
         "search.different-byte" => Unsupported("Different-byte search needs the native editor."),
