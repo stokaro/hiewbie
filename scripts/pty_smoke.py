@@ -2261,6 +2261,39 @@ def native_replacement(binary: Path, directory: Path) -> None:
         session.finish()
 
 
+    left = directory / "left.bin"
+    right = directory / "right.bin"
+    left.write_bytes(b"a_a")
+    right.write_bytes(b"a")
+    with PtySession(
+        binary, left, "multi-file replacement exclusions",
+        additional_files=(right.name,), editor_options=("--mode", "hex"),
+    ) as session:
+        session.send(F7 + F10, "Open Find in files")
+        session.send(b"61\r", "Review both argument files")
+        expect_frame(session, "Review 2 files")
+        session.send(b"\r", "Find all matching bytes")
+        expect_frame(session, "Complete: 2/2 files")
+        session.send(F9, "Open replacement from the completed file set")
+        session.send(b"62 62\r", "Preview a longer replacement")
+        expect_frame(session, "Not started")
+        session.send(b" ", "Exclude the first hit in the left file")
+        session.send(PAGE_DOWN, "Move to the right file")
+        session.send(F4, "Exclude the entire right file")
+        expect_frame(session, "Excluded")
+        session.send(F9 + b"\r", "Apply the remaining selected hit", commit_path=left)
+        expect_frame(session, "Applied")
+        session.expect_file(b"a_bb")
+        if right.read_bytes() != b"a" or (directory / ".right.bin.hiewbie-replace-backup").exists():
+            session.fail("the excluded file or its recovery path changed")
+        if (directory / ".left.bin.hiewbie-replace-backup").read_bytes() != b"a_a":
+            session.fail("the recovery copy did not preserve the source bytes")
+        session.send(ESC, "Return to the file-set results")
+        session.send(ESC, "Return to the updated file")
+        session.send(ESC, "Exit Hex view", expect_exit=True)
+        session.finish()
+
+
 def search_repeat(binary: Path, directory: Path, *, record: bool) -> list[list]:
     path, mtime_ns = fixture(directory)
     with PtySession(binary, path, "backward Shift+F7 search repeat", record=record) as session:
@@ -6465,7 +6498,7 @@ def main() -> int:
             root = Path(temporary)
             if options.only_replacement:
                 native_replacement(binary, root / "replacement")
-                print("PASS: Ctrl-F3 replacement, overlapping hits, cancel, exact bytes and read-only")
+                print("PASS: Ctrl-F3 and file-set replacement, exclusions, cancel, exact bytes, backups and read-only")
                 return 0
             if options.only_multi_file_search:
                 multi_file_search(binary, root / "multi-file-search")

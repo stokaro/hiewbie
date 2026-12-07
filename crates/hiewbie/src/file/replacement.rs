@@ -286,42 +286,26 @@ fn apply(
 fn make_backup(file: &mut Target, publication: &Publication) -> Result<(), SaveError> {
     if let Some(stamp) = &file.backup_stamp {
         stamp.check(&open_candidate(&file.backup_path)?)?;
-        return Ok(());
-    }
-
-    let source = check_target(&file.path, &file.stamp)?;
-    let mut original = Document::new(source);
-    let mut backup = SaveJob::begin_copy(&original, &file.backup_path, false)?;
-    while !backup.is_staged() {
+    } else {
+        let source = check_target(&file.path, &file.stamp)?;
+        let mut original = Document::new(source);
+        let mut backup = SaveJob::begin_copy(&original, &file.backup_path, false)?;
+        while !backup.is_staged() {
+            publication.check_canceled()?;
+            backup.step(&mut original)?;
+        }
         publication.check_canceled()?;
-        backup.step(&mut original)?;
+        let SaveCommit::Copy(path) = backup.commit(&original)? else {
+            return Err(SaveError::Unsupported(
+                "A backup save returned a replacement",
+            ));
+        };
+        file.backup_stamp = Some(SourceStamp::capture(&open_candidate(&path)?)?);
     }
-    publication.check_canceled()?;
-    let SaveCommit::Copy(path) = backup.commit(&original)? else {
-        return Err(SaveError::Unsupported(
-            "A backup save returned a replacement",
-        ));
-    };
     super::save_io(
         "syncing the recovery copy directory",
-        sync_backup_directory(&path),
-    )?;
-    file.backup_stamp = Some(SourceStamp::capture(&open_candidate(&path)?)?);
-    Ok(())
-}
-
-#[cfg(unix)]
-fn sync_backup_directory(path: &Path) -> io::Result<()> {
-    std::fs::File::open(
-        path.parent()
-            .ok_or_else(|| io::Error::other("Missing backup parent"))?,
-    )?
-    .sync_all()
-}
-
-#[cfg(not(unix))]
-fn sync_backup_directory(_: &Path) -> io::Result<()> {
-    Ok(())
+        super::recovery::sync_directory(&file.backup_path),
+    )
 }
 
 #[cfg(test)]
@@ -466,6 +450,32 @@ mod tests {
         assert!(matches!(batch.files[1].outcome, Outcome::Failed(_)));
         assert_eq!(std::fs::read(&paths[1]).unwrap(), b"a");
         assert!(batch.files[1].backup().is_none());
+    }
+
+    #[test]
+    fn cancellation_after_backup_preserves_prior_commits_and_reuses_the_backup_on_retry() {
+        let (_dir, paths, scan) = setup(&[b"a", b"a"], b"a", false);
+        let mut batch = ReplacementBatch::review(&scan, b"aa".to_vec(), None, false).unwrap();
+        assert!(batch.apply_file(0, &Publication::default()).is_some());
+
+        let publication = Publication::default();
+        assert!(
+            with_fault(Fault::CancelBeforeRename, || batch
+                .apply_file(1, &publication))
+            .is_none()
+        );
+        assert_eq!(batch.files[0].outcome, Outcome::Applied);
+        assert_eq!(batch.files[1].outcome, Outcome::Pending);
+        assert_eq!(std::fs::read(&paths[0]).unwrap(), b"aa");
+        assert_eq!(std::fs::read(&paths[1]).unwrap(), b"a");
+        let backup = batch.files[1].backup().unwrap().to_path_buf();
+        assert_eq!(std::fs::read(&backup).unwrap(), b"a");
+
+        assert_eq!(batch.next_file(0), Some(1));
+        assert!(batch.apply_file(1, &Publication::default()).is_some());
+        assert_eq!(std::fs::read(&backup).unwrap(), b"a");
+        assert_eq!(std::fs::read(&paths[1]).unwrap(), b"aa");
+        assert!(batch.next_file(0).is_none());
     }
 
     #[test]
