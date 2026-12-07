@@ -49,16 +49,21 @@ public static class DeDeControls
         return buffer.ToString();
     }
 
-    public static IntPtr[] Windows(uint pid, string className)
+    public static IntPtr[] Windows(uint pid, string className, bool includeHidden = false)
     {
         var matches = new List<IntPtr>();
         EnumWindows((window, ignored) => {
             uint owner;
             GetWindowThreadProcessId(window, out owner);
-            if (owner == pid && IsWindowVisible(window) && (className == null || ClassName(window) == className)) matches.Add(window);
+            if (owner == pid && (includeHidden || IsWindowVisible(window)) && (className == null || ClassName(window) == className)) matches.Add(window);
             return true;
         }, IntPtr.Zero);
         return matches.ToArray();
+    }
+
+    public static string DescribeWindow(IntPtr window)
+    {
+        return ClassName(window) + " visible=" + IsWindowVisible(window) + " enabled=" + IsWindowEnabled(window) + " " + Caption(window);
     }
 
     public static IntPtr Child(IntPtr root, string className, string caption)
@@ -163,6 +168,23 @@ function Acknowledge-Dialogs([uint32] $AppId) {
     }
 }
 
+function Write-LoaderState([uint32] $AppId) {
+    foreach ($child in (Get-CimInstance -ClassName Win32_Process -Filter "ParentProcessId = $AppId")) {
+        Write-Output ('DeDe child process ' + $child.Name)
+        foreach ($window in [DeDeControls]::Windows([uint32]$child.ProcessId, $null, $true)) {
+            Write-Output ('DeDe child window ' + [DeDeControls]::DescribeWindow($window).Replace($ApplicationRoot, '[work directory]'))
+        }
+    }
+    foreach ($class in @('#32770', 'TMessageForm')) {
+        foreach ($window in [DeDeControls]::Windows($AppId, $class, $true)) {
+            Write-Output ('DeDe modal window ' + [DeDeControls]::DescribeWindow($window).Replace($ApplicationRoot, '[work directory]'))
+            foreach ($message in [DeDeControls]::DialogText($window)) {
+                Write-Output ('DeDe modal text ' + $message.Replace($ApplicationRoot, '[work directory]'))
+            }
+        }
+    }
+}
+
 $sourceHash = (Get-FileHash -LiteralPath $Fixture).Hash
 $startup = [Diagnostics.ProcessStartInfo]::new((Join-Path $ApplicationRoot 'DeDe.exe'))
 $startup.WorkingDirectory = $ApplicationRoot
@@ -194,6 +216,7 @@ try {
     Start-Sleep -Seconds 1
     $until = (Get-Date).AddSeconds(165)
     $nextObservation = (Get-Date).AddSeconds(15)
+    $loaderStateRecorded = $false
     while ((Get-Date) -lt $until) {
         if ($app.HasExited) { throw 'DeDe exited during processing' }
         Acknowledge-Dialogs ([uint32]$app.Id)
@@ -206,11 +229,18 @@ try {
                 $caption = [DeDeControls]::Caption($window)
                 if ($window -ne $root -and $caption) { Write-Output ('DeDe visible window ' + $caption.Replace($ApplicationRoot, '[work directory]')) }
             }
+            if (-not $loaderStateRecorded) {
+                Write-LoaderState ([uint32]$app.Id)
+                $loaderStateRecorded = $true
+            }
             $nextObservation = (Get-Date).AddSeconds(15)
         }
         Start-Sleep -Milliseconds 400
     }
-    if (-not [DeDeControls]::IsWindowEnabled($process)) { throw 'DeDe processing did not finish' }
+    if (-not [DeDeControls]::IsWindowEnabled($process)) {
+        Write-LoaderState ([uint32]$app.Id)
+        throw 'DeDe processing did not finish'
+    }
 
     $page = [DeDeControls]::OpenExports($root)
     [DeDeControls]::SelectIda($page)
