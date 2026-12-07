@@ -1000,10 +1000,16 @@ const BUILT_INS: &[Capability<'static>] = &[
             name: "hiewbie Names",
             version: env!("CARGO_PKG_VERSION"),
         }),
-        modes: &["import", "PE32", "PE32+", "COFF /MAP public symbols"],
+        modes: &[
+            "import",
+            "export",
+            "PE32",
+            "PE32+",
+            "COFF /MAP public symbols",
+        ],
         byte_orders: &[],
         limitations: &[
-            "Requires the PE image's preferred base and the public symbol table. Export annotations as NAMET.",
+            "Public symbols require matching PE preferred base, section, offset, and flat address. Export requires single-token ASCII names at uniquely backed PE section addresses. Use NAMET for ASCII comments, spaced names, or raw offsets.",
         ],
         evidence: &["docs/annotations.md#hiew-names-text-transfer"],
     },

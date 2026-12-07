@@ -96,7 +96,7 @@ Names writes the revision-bound sidecar. Escape cancels the import preview.
 | Input or output | Support and action |
 | --- | --- |
 | HIEW ASCII `.namet` | Import and export in native Names. Raw hexadecimal addresses retain file offsets. A leading dot marks a virtual address. A backtick between two hex parts permits a 64-bit address. An asterisk before text marks a comment. Export uses CRLF. |
-| Microsoft COFF `/MAP` for PE | Import public symbols with backed flat addresses. The preferred image base must match. Headers, absolute symbols and other tables are counted in the review. Export through NAMET. |
+| Microsoft COFF `/MAP` for PE | Import and export the public-symbol table. The preferred base and the symbol's section, offset, and flat address must agree with the selected PE. Headers, absolute symbols, and other tables are counted in the review. |
 | Binary HIEW Names | Export ASCII NAMET from HIEW first. |
 | OEM/Unicode NAMET text | Convert to plain ASCII before import. Export reports unrepresentable annotations by ID. |
 | GNU, Borland, DeDe, and `/LLDMAP` maps | Convert backed addresses to dotted NAMET records. |
@@ -116,6 +116,15 @@ its unique virtual address when that mapping exists. Import and export use
 zero relocation. If the file moved to a different base, translate addresses
 before reviewing the import.
 
+A `.map` export writes a public-symbol table with CRLF line endings and the
+image's preferred base. A file-offset name becomes a VA name for the same
+byte when both coordinates resolve uniquely inside a backed PE section. The
+export rejects comments, names with spaces, non-ASCII text, and addresses
+outside backed sections before it creates a file. Use NAMET to preserve ASCII
+comments, names with spaces, and raw file offsets. The `.map` rows identify
+hiewbie annotations as their source. Linker metadata such as object filenames
+and group layout is outside this export.
+
 The Windows HIEW 8.63 reference exported a generated file-offset name and
 comment as separate records. It imported an independently generated text
 fixture with two raw annotations at file offset `0x204` and two mapped
@@ -124,6 +133,12 @@ resolve the mapped rows to `0x200` and verify byte-for-byte export against the
 generated text fixture. The reference evidence covers ASCII NAMET. A separate Linux PTY replay
 imported a generated LLD 22.1.8 COFF `/MAP`, resolved two public symbols to
 their independently inspected section offsets, and exported exact NAMET.
+The portable COFF export regression verifies exact public-table bytes, raw
+and mapped names over the same file byte, and rejection of conflicting
+symbol coordinates and unrepresentable annotations. A macOS PTY replay on
+generated PE32 and PE32+ images imported real LLD 22.1.8 public symbols,
+exported the tables, and reopened both at the same virtual and file offsets.
+`llvm-readobj` independently verified the section offsets in both images.
 
 [HIEW Names commands](https://taviso.github.io/hiewdocs/index.htm),
 [Microsoft COFF /MAP fields](https://learn.microsoft.com/en-us/cpp/build/reference/map-generate-mapfile),
