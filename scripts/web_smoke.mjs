@@ -1701,6 +1701,57 @@ try {
     await waitStatus("Match at 0000000000000006");
     console.log("PASS: Chromium rendered CP437, CP866, UTF-8, UTF-16LE, and UTF-16BE Text profiles with line feeds, exact search spans, centering, repeat/reverse, and horizontal scrolling.");
 
+    const characterFixture = join(directory, "text-character.bin");
+    const characterOriginal = Buffer.from("AéB", "utf8");
+    const characterExpected = Buffer.from("A🙂B!", "utf8");
+    await writeFile(characterFixture, characterOriginal);
+    await selectFile("#file", characterFixture);
+    await mode("Text");
+    await configureText({ encoding: "utf8" });
+    await goto("2");
+    await runMenuAction("Edit", "edit.begin");
+    await poll("the clean Text edit transaction", async () =>
+        (await text("#position")).includes("EDITMODE"));
+    await key("Z");
+    await waitStatus("Move to a valid source character boundary");
+    assert(!(await text("#position")).includes("EDITMODE *"));
+    assert((await text("#viewport")).includes("AéB"));
+    await key("ArrowLeft");
+    await waitPosition("0000000000000001");
+    await runMenuAction("Edit", "edit.write-character");
+    await poll("the character entry dialog", async () => (await text("#dialog-title")) === "Write character");
+    await submit("xy");
+    await poll("single character validation", async () => (await text("#dialog-form [role=alert]")).includes("Enter one character"));
+    await submit("🙂");
+    await poll("the UTF-8 replacement", async () =>
+        (await text("#position")).includes("EDITMODE *") && (await text("#viewport")).includes("A🙂B"));
+    await key("z", true);
+    await poll("one undo restores the old scalar", async () =>
+        !(await text("#position")).includes("EDITMODE *") && (await text("#viewport")).includes("AéB"));
+    await key("y", true);
+    await poll("redo restores the new scalar", async () =>
+        (await text("#position")).includes("EDITMODE *") && (await text("#viewport")).includes("A🙂B"));
+    await key("F2");
+    await poll("the keyboard character entry dialog", async () =>
+        (await text("#dialog-title")) === "Write character" && !await evaluate('document.querySelector("#popup").hidden'));
+    await key("Escape");
+    await poll("cancel preserves the staged character", async () =>
+        await evaluate('document.querySelector("#popup").hidden') && (await text("#position")).includes("EDITMODE *"));
+    await runMenuAction("Edit", "edit.toggle-insert");
+    await key("End", true);
+    await waitPosition("0000000000000006");
+    await key("!");
+    await poll("insertion at the end of Text", async () => (await text("#viewport")).includes("A🙂B!"));
+    await runMenuAction("File", "file.save-copy");
+    await waitStatus("Patched copy ready");
+    await click("#download");
+    assert.deepEqual(await downloadBytes("text-character.bin.patched", characterExpected.length), characterExpected);
+    assert.deepEqual(await readFile(characterFixture), characterOriginal);
+    await discardEdits();
+    await poll("discard restores the original Text", async () =>
+        !(await text("#position")).includes("EDITMODE") && (await text("#viewport")).includes("AéB"));
+    console.log("PASS: Chromium edited Text at source character boundaries, preserved prior edits on dialog cancel, and verified UTF-8 resizing, undo/redo, EOF insertion, download, and discard.");
+
     const nativeTextFixture = join(directory, "native-utf32.bin");
     const nativeTextBytes = Buffer.concat(Array.from("\uFEFFA🙂БC\r\n", (character) => {
         const unit = Buffer.alloc(4);

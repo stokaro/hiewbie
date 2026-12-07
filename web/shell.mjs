@@ -281,7 +281,9 @@ export function createWorkbench(api) {
         byId("shell-shortcuts").title = "Keyboard shortcuts and commands (F1)";
         byId("shell-search").title = "Search bytes, text, or instructions (F7)";
         byId("shell-goto").title = "Go to a file offset or address (F5)";
-        byId("shell-edit").title = "Begin an edit transaction (F3)";
+        byId("shell-edit").title = frame?.mode === "Text"
+            ? frame.text.can_edit ? "Begin Text editing (Ctrl+E)" : "Choose an editable Text encoding"
+            : "Begin an edit transaction (F3)";
         byId("extension-menu").textContent = "Extensions";
         byId("extension-menu").title = "Portable extensions (F11)";
         byId("session-count").textContent = `${state.sessions.length} / 16`;
@@ -303,7 +305,8 @@ export function createWorkbench(api) {
         disable("commands", busy || modal);
         disable("editActions", !frame?.editing || busy || modal);
         disable("cancel", !ready || !operationActive || modal);
-        disable("edit", !frame || frame.mode === "Text" || frame.editing || busy || modal);
+        disable("edit", !frame || (frame.mode === "Text" && !frame.text.can_edit)
+            || frame.editing || busy || modal);
         disable("download", !frame?.editing || !frame.dirty || busy || modal);
         disable("patches", !frame?.editing || !frame.dirty || busy || modal);
         disable("retry", !error || Boolean(frame));

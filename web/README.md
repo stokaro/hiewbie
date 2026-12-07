@@ -183,9 +183,16 @@ when unwrapped. Auto checks UTF-32 BOMs before UTF-16, then uses conservative
 Unicode evidence and a CP437 fallback. Generic UTF-16/32 use a BOM or default
 to big endian; explicit endian selections remain authoritative. Malformed
 input retains its exact source-byte span. User XLT tables remain native-only.
-Changing a view profile preserves bytes and edit history. Native-engine
-capabilities do not imply browser Text character editing, which remains
-unavailable; use the browser's raw Hex editing controls.
+Changing a view profile preserves bytes and edit history.
+
+In Text, choose **Edit → Begin editing** or press Ctrl+E. Type a character
+or choose **Edit → Write character** (F2). The editor uses the effective source
+encoding for the whole transaction. Overwrite replaces one complete character.
+Insert switches to insertion, including at the end of the file. The editor
+reports an invalid boundary or unrepresentable character before staging the
+edit. Switch to Hex for raw bytes. Undo and redo operate on one character edit
+at a time. **File → Save a modified copy** downloads the pending bytes, and
+Esc discards the transaction after any open dialog has closed.
 
 F5 jumps to a file offset or an address supported by the portable core. F7
 starts a text, hex, or slash-separated instruction search. Instruction search

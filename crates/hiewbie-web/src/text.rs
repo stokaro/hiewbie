@@ -21,6 +21,19 @@ pub(crate) enum TextEncoding {
 }
 
 impl TextEncoding {
+    pub(crate) fn edit_encoding(self) -> Option<EncodingId> {
+        let id = match self {
+            Self::Auto => return None,
+            Self::Cp437 => encoding::resolve("cp437")?,
+            Self::Cp866 => encoding::resolve("cp866")?,
+            Self::Utf8 => EncodingId::UTF8,
+            Self::Utf16Le => EncodingId::UTF16LE,
+            Self::Utf16Be => EncodingId::UTF16BE,
+            Self::Native(id) => id,
+        };
+        id.profile().capabilities.edit.then_some(id)
+    }
+
     pub(crate) fn label(self) -> &'static str {
         match self {
             Self::Auto => "Auto",

@@ -1289,6 +1289,14 @@ bytes, cursor, and history. Ctrl+Z and Ctrl+Y undo and redo one edit. F9 saves
 the transaction and Esc discards it. This editing workflow is a hiewbie
 addition.
 
+In the browser, use **Edit → Begin editing** in Text or press Ctrl+E when the
+browser delivers the shortcut. Type a character directly or open **Edit →
+Write character** (F2). The dialog accepts one Unicode scalar, including
+characters entered through the system input method. Cancel closes the dialog
+and preserves earlier staged edits. Choose **Edit → Switch to insertion** or
+press Insert to change placement. Use Hex for raw byte entry. **File → Save a
+modified copy** exports the staged bytes to a separate file.
+
 ### Search
 
 F7/Ctrl+F opens the search dialog. The ASCII field uses the current Text

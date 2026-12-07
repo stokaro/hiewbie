@@ -177,9 +177,11 @@ evaluation/calibration ([#290](https://github.com/stokaro/hiewbie/issues/290)),
 and full target-specific qualification. Case-insensitive
 native search is explicitly ASCII-only; CJK queries use exact case. Decoder
 availability and standalone strict encode do not imply every editor operation.
-Browser Text character editing remains part of #31; the browser currently
-exposes native decoding, search and Strings, while text patches run in the
-native terminal.
+Browser Text character editing uses the shared edit transaction and validates the
+source character boundary before writing. The [Chromium replay][Web test] checks
+exact UTF-8 bytes after a length-changing overwrite and an insertion at EOF.
+The [browser session tests](../crates/hiewbie-web/src/session.rs) cover CP437
+encoding failures, canceled or stale targets, and UTF-16LE edits with Auto.
 Host compilation, unit tests, PTY replay, WASM execution, and original HIEW
 runtime evidence remain distinct.
 

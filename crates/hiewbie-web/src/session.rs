@@ -5,6 +5,7 @@ mod crypt;
 use std::sync::Arc;
 
 use hiewbie_core::codepage::{encode_cp437, pc_glyph};
+use hiewbie_core::encoding;
 use hiewbie_core::extensions::Catalog;
 use hiewbie_core::formats::compressed::{DecodeSection, DecodedSection, LogicalOffset};
 use hiewbie_core::formats::{
@@ -19,12 +20,12 @@ use hiewbie_core::strings::{
 use hiewbie_core::{
     AssemblyPadding, AssemblyPatch, AssemblySpan, BRANCH_LABELS, BlockPlacement, BlockTransfer,
     BookmarkCommand, BookmarkMark, BookmarkViewport, ByteSource, Command, CommandScript,
-    CursorOffsetTarget, Document, DocumentRevision, Editor, Effect, FileOffset, HexSearchPattern,
-    InstructionSearchPart, InstructionSearchStep, IntegerTarget, IntegerWidth, MAX_READ_BYTES,
-    PatchEncoder, PatchPlan, PatchProgress, PatchStage, PeChecksumProgress, PeChecksumProposal,
-    PeChecksumRun, ReferenceDomain, ReferenceList, ReferenceListProgress, ReferenceScope,
-    ScriptPlayback, ScriptStep, SearchCase, SearchDirection, SearchProgress, SearchRepeat,
-    SearchRequest, ViewMode, resolve_command,
+    CursorOffsetTarget, Document, DocumentRevision, Editor, Effect, EncodedCharacter, FileOffset,
+    HexSearchPattern, InstructionSearchPart, InstructionSearchStep, IntegerTarget, IntegerWidth,
+    MAX_READ_BYTES, PatchEncoder, PatchPlan, PatchProgress, PatchStage, PeChecksumProgress,
+    PeChecksumProposal, PeChecksumRun, ReferenceDomain, ReferenceList, ReferenceListProgress,
+    ReferenceScope, ScriptPlayback, ScriptStep, SearchCase, SearchDirection, SearchProgress,
+    SearchRepeat, SearchRequest, ViewMode, resolve_command,
 };
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
@@ -44,6 +45,16 @@ pub(crate) enum Request {
         id: String,
         #[serde(default)]
         arguments: Map<String, Value>,
+    },
+    TextCharacterOpen {
+        ticket: u32,
+    },
+    TextCharacterApply {
+        ticket: u32,
+        input: char,
+    },
+    TextCharacterCancel {
+        ticket: u32,
     },
     AnnotationHide,
     AnnotationBookmarks {
@@ -782,12 +793,18 @@ struct CalculatorFrame {
 struct TextFrame {
     encoding: TextEncoding,
     resolved_encoding: TextEncoding,
+    can_edit: bool,
     encoding_label: &'static str,
     line_feed: LineFeed,
     line_feed_label: &'static str,
     wrap: bool,
     tabs: bool,
     horizontal: usize,
+}
+
+struct TextCharacterTarget {
+    ticket: u32,
+    revision: DocumentRevision,
 }
 
 #[derive(Debug, Serialize)]
@@ -1027,6 +1044,8 @@ pub(crate) struct Session<S: ByteSource> {
     low_nibble: bool,
     ascii_input: bool,
     text_options: TextOptions,
+    text_edit_encoding: Option<TextEncoding>,
+    text_character_target: Option<TextCharacterTarget>,
     text_horizontal: usize,
     status: String,
     request_failed: bool,
@@ -1074,6 +1093,8 @@ impl<S: ByteSource> Session<S> {
             low_nibble: false,
             ascii_input: false,
             text_options: TextOptions::default(),
+            text_edit_encoding: None,
+            text_character_target: None,
             text_horizontal: 0,
             status: String::new(),
             request_failed: false,
@@ -1335,6 +1356,14 @@ impl<S: ByteSource> Session<S> {
         self.assembly_seed = None;
         if !matches!(
             request,
+            Request::Resize { .. }
+                | Request::TextCharacterApply { .. }
+                | Request::TextCharacterCancel { .. }
+        ) {
+            self.text_character_target = None;
+        }
+        if !matches!(
+            request,
             Request::Resize { .. } | Request::IntegerApply { .. }
         ) {
             self.integer_review = None;
@@ -1389,7 +1418,12 @@ impl<S: ByteSource> Session<S> {
             return Err("This macro requires a read-only editor".into());
         }
         for (index, command) in commands.iter().enumerate() {
-            if let Support::Unsupported(reason) = support(command.id()) {
+            let unavailable = match support(command.id()) {
+                Support::Unsupported(reason) => Some(reason),
+                Support::Character => Some("Use the browser Write character dialog."),
+                _ => None,
+            };
+            if let Some(reason) = unavailable {
                 return Err(format!(
                     "command {} ({}): {reason}",
                     index + 1,
@@ -1564,16 +1598,21 @@ impl<S: ByteSource> Session<S> {
                 page,
             } => {
                 let direction = i64::from(direction.signum());
+                if self.editor.mode() == ViewMode::Text && self.editor.is_editing() && !row && !page
+                {
+                    return self.dispatch(Command::Move(direction));
+                }
                 if self.editor.mode() == ViewMode::Text {
                     let count = if page { self.rows } else { 1 };
                     let cursor = self.editor.cursor().get();
+                    let options = self.active_text_options();
                     let next = crate::text::move_rows(
                         self.editor.document_mut(),
                         cursor,
                         direction as i8,
                         count,
                         self.columns.saturating_sub(1),
-                        self.text_options,
+                        options,
                     )?;
                     self.editor.dispatch(Command::Goto(FileOffset::new(next)))?;
                     self.top = next;
@@ -1620,6 +1659,43 @@ impl<S: ByteSource> Session<S> {
                     self.low_nibble = low;
                 }
                 return Ok(());
+            }
+            Request::TextCharacterOpen { ticket } => {
+                if self.text_edit_encoding.is_none() {
+                    return Err(hiewbie_core::Error::Unavailable("Begin a Text edit first"));
+                }
+                self.text_character_target = Some(TextCharacterTarget {
+                    ticket,
+                    revision: self.editor.document().revision()?,
+                });
+                return Ok(());
+            }
+            Request::TextCharacterApply { ticket, input } => {
+                if !self.text_character_target.as_ref().is_some_and(|target| {
+                    target.ticket == ticket && target.revision.matches(self.editor.document())
+                }) {
+                    return Err(hiewbie_core::Error::Unavailable(
+                        "The character target changed. Open Write character again.",
+                    ));
+                }
+                self.write_text_character(input)?;
+                self.text_character_target = None;
+                return Ok(());
+            }
+            Request::TextCharacterCancel { ticket } => {
+                if self
+                    .text_character_target
+                    .as_ref()
+                    .is_some_and(|target| target.ticket == ticket)
+                {
+                    self.text_character_target = None;
+                }
+                return Ok(());
+            }
+            Request::Key { input }
+                if self.editor.is_editing() && self.editor.mode() == ViewMode::Text =>
+            {
+                return self.write_text_character(input);
             }
             Request::Key { input }
                 if self.editor.is_editing() && self.editor.mode() == ViewMode::Hex =>
@@ -2930,12 +3006,14 @@ impl<S: ByteSource> Session<S> {
     }
 
     fn text_frame(&mut self) -> TextFrame {
-        let resolved_encoding =
+        let resolved_encoding = self.text_edit_encoding.unwrap_or_else(|| {
             crate::text::resolved_encoding(self.text_options, self.editor.document_mut())
-                .unwrap_or(self.text_options.encoding);
+                .unwrap_or(self.text_options.encoding)
+        });
         TextFrame {
             encoding: self.text_options.encoding,
             resolved_encoding,
+            can_edit: resolved_encoding.edit_encoding().is_some(),
             encoding_label: self.text_options.encoding.label(),
             line_feed: self.text_options.line_feed,
             line_feed_label: self.text_options.line_feed.label(),
@@ -3732,15 +3810,71 @@ impl<S: ByteSource> Session<S> {
         Ok(())
     }
 
+    fn active_text_options(&self) -> TextOptions {
+        TextOptions {
+            encoding: self
+                .text_edit_encoding
+                .unwrap_or(self.text_options.encoding),
+            ..self.text_options
+        }
+    }
+
+    fn write_text_character(&mut self, input: char) -> Result<(), hiewbie_core::Error> {
+        let id = self
+            .text_edit_encoding
+            .and_then(TextEncoding::edit_encoding)
+            .ok_or(hiewbie_core::Error::Unavailable("Begin a Text edit first"))?;
+        if encoding::is_character_entry_control(input) {
+            return Err(hiewbie_core::Error::Unavailable(
+                "Use Hex to enter control or formatting bytes",
+            ));
+        }
+        let bytes = encoding::encode(id, input.encode_utf8(&mut [0; 4]))
+            .map_err(|error| hiewbie_core::Error::Analysis(error.to_string()))?;
+        let encoded = EncodedCharacter::new(&bytes).ok_or(hiewbie_core::Error::Unavailable(
+            "The selected Text encoding does not support this character",
+        ))?;
+        let cursor = self.editor.cursor();
+        let inserting = self.editor.is_inserting();
+        let replaced =
+            encoding::character_edit_span(self.editor.document_mut(), id, cursor, inserting)?;
+        self.dispatch(Command::WriteCharacter { encoded, replaced })
+    }
+
     fn dispatch(&mut self, command: Command) -> Result<(), hiewbie_core::Error> {
         if self.editor.is_searching() {
             return Err(hiewbie_core::Error::Analysis(
                 "Finish or cancel the active search first".into(),
             ));
         }
-        if command == Command::BeginEdit && self.editor.mode() == ViewMode::Text {
-            return Err(hiewbie_core::Error::Analysis(
-                "Switch to Hex or Decode to edit bytes".into(),
+        let begin_text_encoding = if command == Command::BeginEdit
+            && self.editor.mode() == ViewMode::Text
+            && !self.editor.is_editing()
+        {
+            let resolved =
+                crate::text::resolved_encoding(self.text_options, self.editor.document_mut())?;
+            if resolved.edit_encoding().is_none() {
+                return Err(hiewbie_core::Error::Unavailable(
+                    "The selected Text encoding is read-only. Switch to an editable profile or Hex.",
+                ));
+            }
+            Some(resolved)
+        } else {
+            None
+        };
+        if self.editor.mode() == ViewMode::Text
+            && matches!(
+                command,
+                Command::WriteByte(_)
+                    | Command::RestoreByte
+                    | Command::RestorePreviousByte
+                    | Command::InsertFill { .. }
+                    | Command::DeleteBytes(_)
+                    | Command::Truncate
+            )
+        {
+            return Err(hiewbie_core::Error::Unavailable(
+                "Switch to Hex for raw byte editing",
             ));
         }
         if command == Command::CycleMode && self.editor.is_editing() {
@@ -3815,6 +3949,11 @@ impl<S: ByteSource> Session<S> {
                     "This command returned an unsupported browser effect".into(),
                 ));
             }
+        }
+        if let Some(resolved) = begin_text_encoding {
+            self.text_edit_encoding = Some(resolved);
+        } else if !self.editor.is_editing() {
+            self.text_edit_encoding = None;
         }
         self.low_nibble = false;
         match command {
@@ -4056,13 +4195,11 @@ impl<S: ByteSource> Session<S> {
     fn text_lines(&mut self) -> Result<Vec<Vec<Cell>>, hiewbie_core::Error> {
         let columns = self.columns.saturating_sub(1);
         let cursor = self.editor.cursor().get();
+        let options = self.active_text_options();
+        let editing = self.editor.is_editing();
         if cursor < self.top {
-            self.top = crate::text::align_row(
-                self.editor.document_mut(),
-                cursor,
-                columns,
-                self.text_options,
-            )?;
+            self.top =
+                crate::text::align_row(self.editor.document_mut(), cursor, columns, options)?;
         }
         let mut rendered = crate::text::render(
             self.editor.document_mut(),
@@ -4070,22 +4207,17 @@ impl<S: ByteSource> Session<S> {
             columns,
             self.rows,
             self.text_horizontal,
-            self.text_options,
+            options,
         )?;
         if cursor >= rendered.end && rendered.rows.len() >= self.rows {
-            let row = crate::text::align_row(
-                self.editor.document_mut(),
-                cursor,
-                columns,
-                self.text_options,
-            )?;
+            let row = crate::text::align_row(self.editor.document_mut(), cursor, columns, options)?;
             self.top = crate::text::move_rows(
                 self.editor.document_mut(),
                 row,
                 -1,
                 self.rows.saturating_sub(1),
                 columns,
-                self.text_options,
+                options,
             )?;
             rendered = crate::text::render(
                 self.editor.document_mut(),
@@ -4093,7 +4225,7 @@ impl<S: ByteSource> Session<S> {
                 columns,
                 self.rows,
                 self.text_horizontal,
-                self.text_options,
+                options,
             )?;
         }
         Ok(rendered
@@ -4108,7 +4240,21 @@ impl<S: ByteSource> Session<S> {
                             .checked_sub(source.offset)
                             .is_some_and(|delta| delta < source.len)
                         {
-                            Style::Selected
+                            if editing {
+                                Style::Caret
+                            } else {
+                                Style::Selected
+                            }
+                        } else if editing
+                            && (source.offset..source.offset.saturating_add(source.len)).any(
+                                |offset| {
+                                    self.editor
+                                        .document()
+                                        .is_byte_modified(FileOffset::new(offset))
+                                },
+                            )
+                        {
+                            Style::Changed
                         } else {
                             Style::Plain
                         };
@@ -6098,6 +6244,173 @@ mod tests {
                 .iter()
                 .any(|cell| cell.text == "Ж" && matches!(cell.style, Style::Search))
         );
+    }
+
+    #[test]
+    fn browser_text_character_replaces_exact_utf8_span_and_can_be_undone() {
+        let original = "AéB".as_bytes();
+        let mut session = Session::new(MemorySource::new(original.to_vec()));
+        request(&mut session, r#"{"action":"mode","mode":"text"}"#);
+        session.text_options.encoding = TextEncoding::Utf8;
+        request(&mut session, r#"{"action":"begin"}"#);
+        assert!(session.editor.is_editing());
+
+        request(&mut session, r#"{"action":"goto","input":"2"}"#);
+        let generation = session.editor.document().generation();
+        request(&mut session, r#"{"action":"key","input":"Z"}"#);
+        assert!(session.request_failed);
+        assert!(session.status.contains("valid source character boundary"));
+        assert_eq!(session.editor.cursor(), FileOffset::new(2));
+        assert_eq!(session.editor.document().generation(), generation);
+        assert_eq!(current_bytes(&mut session), original);
+        assert!(!session.dirty());
+
+        request(
+            &mut session,
+            r#"{"action":"move","direction":-1,"row":false,"page":false}"#,
+        );
+        request(&mut session, r#"{"action":"key","input":"🙂"}"#);
+        assert!(!session.request_failed);
+        assert_eq!(session.editor.cursor(), FileOffset::new(5));
+        assert_eq!(current_bytes(&mut session), "A🙂B".as_bytes());
+        assert!(
+            session.frame().lines[0]
+                .iter()
+                .any(|cell| { cell.text == "🙂" && matches!(cell.style, Style::Changed) })
+        );
+        session.request(Request::Undo);
+        assert_eq!(current_bytes(&mut session), original);
+        assert!(!session.dirty());
+        session.request(Request::Redo);
+        assert_eq!(current_bytes(&mut session), "A🙂B".as_bytes());
+        session.request(Request::Discard);
+        assert_eq!(current_bytes(&mut session), original);
+        assert!(!session.editor.is_editing());
+    }
+
+    #[test]
+    fn browser_text_character_dialog_preserves_edits_on_error_cancel_or_stale_target() {
+        let mut session = Session::new(MemorySource::new(b"ABC".to_vec()));
+        request(&mut session, r#"{"action":"mode","mode":"text"}"#);
+        session.text_options.encoding = TextEncoding::Cp437;
+        session.request(Request::Begin);
+
+        session.request(Request::TextCharacterOpen { ticket: 1 });
+        session.request(Request::TextCharacterApply {
+            ticket: 1,
+            input: '🙂',
+        });
+        assert!(session.request_failed);
+        assert!(!session.dirty());
+        session.request(Request::Resize {
+            columns: 60,
+            rows: 20,
+        });
+        session.request(Request::TextCharacterApply {
+            ticket: 1,
+            input: 'é',
+        });
+        assert!(!session.request_failed);
+        assert_eq!(current_bytes(&mut session), b"\x82BC");
+        let generation = session.editor.document().generation();
+
+        session.request(Request::TextCharacterOpen { ticket: 2 });
+        session.request(Request::TextCharacterCancel { ticket: 2 });
+        session.request(Request::TextCharacterApply {
+            ticket: 2,
+            input: 'X',
+        });
+        assert!(session.request_failed);
+        session.request(Request::TextCharacterOpen { ticket: 3 });
+        request(&mut session, r#"{"action":"goto","input":"2"}"#);
+        session.request(Request::TextCharacterApply {
+            ticket: 3,
+            input: 'X',
+        });
+        assert!(session.request_failed);
+        assert_eq!(session.editor.document().generation(), generation);
+        assert_eq!(current_bytes(&mut session), b"\x82BC");
+        session.request(Request::Undo);
+        assert_eq!(current_bytes(&mut session), b"ABC");
+        assert!(!session.dirty());
+    }
+
+    #[test]
+    fn browser_text_character_pins_auto_endianness_and_appends_at_eof() {
+        let original = b"\xFF\xFEA\0";
+        let mut session = Session::new(MemorySource::new(original.to_vec()));
+        request(&mut session, r#"{"action":"mode","mode":"text"}"#);
+        session.text_options.encoding = TextEncoding::Auto;
+        session.request(Request::Begin);
+        assert_eq!(
+            session.frame().text.resolved_encoding,
+            TextEncoding::Utf16Le
+        );
+
+        // Overwriting the BOM changes the bytes used by Auto detection.
+        request(&mut session, r#"{"action":"key","input":"Ω"}"#);
+        assert_eq!(current_bytes(&mut session), b"\xA9\x03A\0");
+        assert_eq!(
+            session.frame().text.resolved_encoding,
+            TextEncoding::Utf16Le
+        );
+        request(
+            &mut session,
+            r#"{"action":"named","id":"edit.toggle-insert"}"#,
+        );
+        request(
+            &mut session,
+            r#"{"action":"named","id":"navigate.goto","arguments":{"offset":"0xffffffffffffffff"}}"#,
+        );
+        assert_eq!(session.editor.cursor(), FileOffset::new(4));
+        request(&mut session, r#"{"action":"key","input":"🙂"}"#);
+        assert!(!session.request_failed);
+        assert_eq!(current_bytes(&mut session), b"\xA9\x03A\0\x3D\xD8\x42\xDE");
+        session.request(Request::Discard);
+        assert_eq!(current_bytes(&mut session), original);
+    }
+
+    #[test]
+    fn browser_text_character_rejects_decode_only_profiles_and_raw_payloads() {
+        let mut session = Session::new(MemorySource::new(b"ABC".to_vec()));
+        request(&mut session, r#"{"action":"mode","mode":"text"}"#);
+        request(
+            &mut session,
+            r#"{"action":"text_options","encoding":"iso-2022-jp","line_feed":"auto","wrap":true,"tabs":true}"#,
+        );
+        assert!(!session.request_failed);
+        assert!(!session.frame().text.can_edit);
+        session.request(Request::Begin);
+        assert!(session.request_failed);
+        assert!(!session.editor.is_editing());
+
+        session.text_options.encoding = TextEncoding::Utf8;
+        session.request(Request::Begin);
+        request(
+            &mut session,
+            r#"{"action":"named","id":"edit.write-character","arguments":{"encoded":[65],"replaced":1}}"#,
+        );
+        assert!(session.request_failed);
+        assert!(session.status.contains("through the browser dialog"));
+        assert_eq!(current_bytes(&mut session), b"ABC");
+        assert!(!session.dirty());
+        session.request(Request::Discard);
+        session.start_macro(
+            br#"{
+            "schema_version":1,
+            "commands":[
+                {"id":"edit.begin"},
+                {"id":"edit.write-character","arguments":{"encoded":[65],"replaced":1}}
+            ]
+        }"#,
+        );
+        assert!(
+            session
+                .status
+                .contains("Use the browser Write character dialog")
+        );
+        assert!(!session.editor.is_editing());
+        assert!(!session.frame().replaying);
     }
 
     #[test]
