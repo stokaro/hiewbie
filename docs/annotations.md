@@ -167,9 +167,12 @@ linker metadata rows separately from names.
 Borland ILINK32 lists flat virtual starts for its logical segments. Each
 public-symbol address contains a logical segment number and an offset within
 that segment. The two public lists must agree, and the logical ranges must
-fit code or data in the selected x86 PE32 image. Publics in BSS and TLS appear
-in the review with their reason for exclusion. If multiple names share an
-address, scroll an alias to the first row and press Space to select it.
+fit code or data in the selected x86 PE32 image. Detailed module rows can
+retain object offsets and lengths outside the linked summary ranges. The
+logical segment summary and public tables supply the imported coordinates.
+Publics in BSS and TLS appear in the review with their reason for exclusion.
+If multiple names share an address, scroll an alias to the first row and
+press Space to select it.
 Selecting another alias at the same address replaces the choice. Merge and
 Replace use the selected names and the unambiguous records. An alias-only
 import requires at least one choice before it can apply.
