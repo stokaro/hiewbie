@@ -30,7 +30,7 @@ async function visit(directory) {
 }
 await visit(site);
 assert.ok(paths.length <= 20_000);
-for (const name of ["index.html", "terminal.css", "terminal.mjs", "shell.mjs", "actions.mjs", "context-menu.mjs", "worker.mjs", "LICENSE", "THIRD_PARTY_NOTICES.md", "notices/dependencies.txt"]) {
+for (const name of ["index.html", "terminal.css", "terminal.mjs", "shell.mjs", "actions.mjs", "context-menu.mjs", "worker.mjs", "edit-spool.mjs", "LICENSE", "THIRD_PARTY_NOTICES.md", "notices/dependencies.txt"]) {
     assert.ok((await stat(join(site, name))).isFile(), `Missing packaged asset: ${name}`);
 }
 const html = await readFile(join(site, "index.html"), "utf8");
@@ -51,7 +51,9 @@ for (const match of css.matchAll(/url\(\s*["']?([^\s"')]+)["']?\s*\)/g)) {
 const wasm = await readFile(join(site, "hiewbie_web.wasm"));
 assert.equal(createHash("sha256").update(wasm).digest("hex"), metadata.wasm_sha256);
 const module = await WebAssembly.compile(wasm);
-const instance = await WebAssembly.instantiate(module, { hiewbie: { read_local_file: () => -1 } });
+const instance = await WebAssembly.instantiate(module, {
+    hiewbie: { read_local_file: () => -1, read_edit_snapshot: () => -1, release_edit_snapshot: () => {} },
+});
 assert.equal(instance.exports.hx_command_catalog(), 1, "The compiled editor must expose its command catalog");
 const catalogBytes = new Uint8Array(instance.exports.memory.buffer, instance.exports.hx_output() >>> 0, instance.exports.hx_output_length());
 const catalog = JSON.parse(new TextDecoder().decode(catalogBytes));
@@ -88,7 +90,7 @@ assert.equal(binary.headers.get("X-Robots-Tag"), null);
 security(binary);
 assert.deepEqual(Buffer.from(await binary.arrayBuffer()), wasm);
 
-for (const modulePath of ["/worker.mjs", "/shell.mjs", "/actions.mjs", "/context-menu.mjs"]) {
+for (const modulePath of ["/worker.mjs", "/edit-spool.mjs", "/shell.mjs", "/actions.mjs", "/context-menu.mjs"]) {
     const browserModule = await serve(modulePath);
     assert.equal(browserModule.status, 200);
     assert.equal(browserModule.headers.get("Content-Type"), "text/javascript; charset=utf-8");

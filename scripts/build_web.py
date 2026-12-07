@@ -12,7 +12,8 @@ from web_build_info import source_identity
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 ASSETS = (
-    "index.html", "terminal.css", "terminal.mjs", "worker.mjs", "shell.mjs", "actions.mjs", "context-menu.mjs",
+    "index.html", "terminal.css", "terminal.mjs", "worker.mjs", "edit-spool.mjs",
+    "shell.mjs", "actions.mjs", "context-menu.mjs",
     "assets/favicon.svg", "assets/instrument-sans-var-latin.woff2",
     "assets/ibm-plex-mono-400-latin.woff2", "assets/ibm-plex-mono-400-symbols.woff2",
     "assets/OFL-Instrument-Sans.txt", "assets/OFL-IBM-Plex.txt",

@@ -326,6 +326,20 @@ copy/move. Export prepares a separate copy and keeps the selected `File`
 unchanged. Arbitrary filesystem paths, devices, user XLT tables, and native HEM
 DLLs require native integrations.
 
+## Block fill, import, and export
+
+Mark a block in Hex or Decode to use **Alt+F2 Fill** or **F2 PutBlk**.
+Fill checks the range and stages a repeated pattern as one undoable edit.
+PutBlk prepares a download of the selected raw bytes. Formatted block printing and user XLT output use the native editor.
+
+**Edit → Import block** or **Ctrl+F2 GetBlk** opens a local file range review.
+Choose Insert or Overwrite and confirm the exact byte count. Import stages
+through origin-private browser storage in a secure context, including local
+HTTP on localhost. A session can retain up to 256 MiB across 64 import
+snapshots. Insufficient quota or a failed read leaves the current edit intact.
+Esc cancels staging before it publishes. Use **F9 Update** to download a
+separate patched copy after a successful import or fill.
+
 ## Hosted deployment
 
 The public development editor is not deployed by a merge. Run the **WASM
