@@ -49,7 +49,6 @@ let menuBar;
 let pendingContextTarget;
 let pendingEditExit;
 let physicalKeyLayer = "normal";
-const sampleStarts = new WeakSet();
 
 function workspaceMode() {
     return document.body.dataset.workspaceMode === "terminal" ? "terminal" : "browser";
@@ -124,13 +123,14 @@ function retryEditor() {
     const previous = activeSession;
     previous.worker.terminate();
     sessions.splice(sessions.indexOf(previous), 1);
-    activateSession(createSession(previous.file));
+    activateSession(createSession(previous.file, previous.startupMode));
     updateWorkbench();
 }
 
-function createSession(file = null) {
+function createSession(file = null, startupMode = "text") {
     const session = {
         id: nextSessionId++, file, frame: null, frameId: 0, ready: false, error: null,
+        startupMode,
         callbacks: new Map(), searchDraft: null, exporting: false, exportCanceled: false,
         pendingDownload: null, analysisRecordSelection: null, resourceStringSelection: null,
         worker: new Worker("./worker.mjs", { type: "module" }),
@@ -139,6 +139,14 @@ function createSession(file = null) {
     session.worker.addEventListener("error", () => handleWorkerError(session));
     sessions.push(session);
     return session;
+}
+
+function openSessionFile(session, file = session.file, discard = true, startupMode = session.startupMode) {
+    session.file = file;
+    session.startupMode = startupMode;
+    session.worker.postMessage({
+        kind: "open", file, discard, mode: startupMode, viewport: size(),
+    });
 }
 
 function activateSession(session) {
@@ -179,17 +187,18 @@ function sessionLabel(session) {
     return duplicates.length > 1 ? `${session.file.name} [${session.id}]` : session.file.name;
 }
 
-function startSession(file, activate = true) {
+function startSession(file, activate = true, startupMode = "text") {
     const retained = sessions.filter((session) => session.file);
     if (retained.length >= MAX_SESSIONS) {
         status.textContent = `The browser retains at most ${MAX_SESSIONS} files. Close one first.`;
         return null;
     }
     const bootstrap = sessions.find((session) => !session.file && session.ready && !session.frame);
-    const session = bootstrap ?? createSession(file);
+    const session = bootstrap ?? createSession(file, startupMode);
     session.file = file;
+    session.startupMode = startupMode;
     if (activate) activateSession(session);
-    if (session.ready) session.worker.postMessage({ kind: "open", file, discard: true, viewport: size() });
+    if (session.ready) openSessionFile(session);
     return session;
 }
 
@@ -236,7 +245,7 @@ function send(action, args = {}) {
     return response;
 }
 
-function openFiles(files, discard = false) {
+function openFiles(files, discard = false, startupMode = "text") {
     files = [...files];
     if (!files.length) return;
     const retained = sessions.filter((session) => session.file).length;
@@ -245,14 +254,15 @@ function openFiles(files, discard = false) {
         return;
     }
     const open = () => {
-        const opened = files.map((file) => startSession(file, false));
+        const opened = files.map((file) => startSession(file, false, startupMode));
         activateSession(opened[0]);
     };
     if (!activeSession?.file) {
         const first = files.shift();
         activeSession.file = first;
-        if (activeSession.ready) activeSession.worker.postMessage({ kind: "open", file: first, discard: true, viewport: size() });
-        for (const file of files) startSession(file, false);
+        activeSession.startupMode = startupMode;
+        if (activeSession.ready) openSessionFile(activeSession);
+        for (const file of files) startSession(file, false, startupMode);
         status.textContent = "Opening the local file…";
         updateWorkbench();
         return;
@@ -326,7 +336,7 @@ function protectDirty(action, keep, discard, keepLabel = "Keep edits", afterDown
 function resetSessionToOriginal(session) {
     if (!session?.file) return;
     session.frame = null;
-    session.worker.postMessage({ kind: "open", file: session.file, discard: true, viewport: size() });
+    openSessionFile(session);
     if (session === activeSession) {
         frame = null;
         status.textContent = "Reloading the original selected file…";
@@ -526,7 +536,7 @@ function handleWorkerMessage(session, data) {
         session.error = null;
         ready = true;
         if (session.file && !session.frame) {
-            session.worker.postMessage({ kind: "open", file: session.file, discard: true, viewport: size() });
+            openSessionFile(session);
         } else if (session === activeSession) {
             status.textContent = emptyStatus();
             updateKeys();
@@ -547,19 +557,13 @@ function handleWorkerMessage(session, data) {
             session.callbacks.delete(data.requestId);
         }
         if (session === activeSession) renderFrame(data.frame, sessionLabel(session), data.frameId);
-        if (sampleStarts.has(session.file)) {
-            sampleStarts.delete(session.file);
-            // The explicit sample action supplies Hex startup. Ordinary user
-            // files keep their established Text-at-zero opening behavior.
-            session.worker.postMessage({ kind: "command", command: { action: "mode", mode: "hex" } });
-        }
         break;
     case "confirm_open":
         if (session !== activeSession) break;
         openPanel("Discard pending edits?", [button("Discard and open", () => {
             closePanel();
             invalidateDownload();
-            session.worker.postMessage({ kind: "open", file: data.file, discard: true, viewport: size() });
+            openSessionFile(session, data.file, true, data.mode);
         }), button("Cancel", closePanel)]);
         break;
     case "exporting":
@@ -4325,7 +4329,7 @@ workbench = createWorkbench({
     mode: (mode) => { send("mode", { mode }); focusEditor(); },
     session: (id) => { switchSession(sessions.find((session) => session.id === id)); focusEditor(); },
     openFiles: (files) => { openFiles(files); focusEditor(); },
-    sample: (file) => { sampleStarts.add(file); openFiles([file]); focusEditor(); },
+    sample: (file) => { openFiles([file], false, "hex"); focusEditor(); },
 });
 menuBar = createMenuBar(document.querySelector("#application-menu"), {
     getActions: getBrowserActions,

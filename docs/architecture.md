@@ -871,8 +871,12 @@ explicit toolbar actions around this terminal adapter. These controls call the
 existing handlers; the core modes, contextual function keys, and transaction
 semantics remain unchanged. Modern and Classic palettes change presentation
 only. The bundled demonstration is a deterministic, locally generated ELF
-`File` opened through the ordinary session path. Neither the demonstration nor
-user-selected files are uploaded. The shell reflects the active worker's dirty
+`File` opened through the ordinary session path with an explicit Hex-at-zero
+startup policy. User-selected files and reloads use Text at offset zero. The
+requested startup mode is applied in the worker before its first published
+frame, so the shell cannot expose a transient default mode. Neither the
+demonstration nor user-selected files are uploaded. The shell reflects the
+active worker's dirty
 and browser-saved states and uses the same guarded switch, reload, close, and
 patched-copy download flows. Terminal rows and columns are measured from the
 actual monospaced viewport

@@ -42,6 +42,8 @@ jobs:
         with:
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
           persist-credentials: false
+      - name: Test the bounded guest driver
+        run: python3 -m unittest discover -s build/freebsd -p 'test_*.py' -v
       - name: Build pinned x64 cross-toolchain image
         run: |
           compiler=$(python3 - <<'PY'

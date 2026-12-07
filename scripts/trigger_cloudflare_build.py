@@ -30,6 +30,11 @@ def parse_arguments() -> argparse.Namespace:
     parser = argparse.ArgumentParser()
     parser.add_argument("--branch", required=True)
     parser.add_argument("--commit", required=True)
+    parser.add_argument(
+        "--check-environment",
+        action="store_true",
+        help="validate the required credentials without contacting Cloudflare",
+    )
     return parser.parse_args()
 
 
@@ -40,11 +45,17 @@ def validate_target(branch: str, commit: str) -> None:
         raise ValueError("commit must be a lowercase 40-character SHA-1")
 
 
+def build_environment() -> tuple[str, str, str]:
+    return (
+        required_environment("CLOUDFLARE_ACCOUNT_ID"),
+        required_environment("CLOUDFLARE_API_TOKEN"),
+        required_environment("CLOUDFLARE_BUILD_TRIGGER_ID"),
+    )
+
+
 def trigger_build(branch: str, commit: str) -> str:
     validate_target(branch, commit)
-    account = required_environment("CLOUDFLARE_ACCOUNT_ID")
-    token = required_environment("CLOUDFLARE_API_TOKEN")
-    trigger = required_environment("CLOUDFLARE_BUILD_TRIGGER_ID")
+    account, token, trigger = build_environment()
     endpoint = (
         "https://api.cloudflare.com/client/v4/accounts/"
         f"{urllib.parse.quote(account, safe='')}/builds/triggers/"
@@ -80,6 +91,11 @@ def trigger_build(branch: str, commit: str) -> str:
 def main() -> int:
     arguments = parse_arguments()
     try:
+        validate_target(arguments.branch, arguments.commit)
+        if arguments.check_environment:
+            build_environment()
+            print("Cloudflare build credentials are configured.")
+            return 0
         build_uuid = trigger_build(arguments.branch, arguments.commit)
     except (OSError, ValueError, RuntimeError) as error:
         print(f"error: {error}", file=sys.stderr)
