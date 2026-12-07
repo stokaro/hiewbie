@@ -22,6 +22,7 @@ public static class DeDeControls
     [DllImport("user32.dll")] private static extern uint GetWindowThreadProcessId(IntPtr window, out uint pid);
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern int GetClassName(IntPtr window, StringBuilder name, int capacity);
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern int GetWindowText(IntPtr window, StringBuilder title, int capacity);
+    [DllImport("user32.dll")] private static extern bool IsWindow(IntPtr window);
     [DllImport("user32.dll")] private static extern bool IsHungAppWindow(IntPtr window);
     [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr window);
     [DllImport("user32.dll")] public static extern bool IsWindowEnabled(IntPtr window);
@@ -81,7 +82,7 @@ public static class DeDeControls
 
     public static string DescribeWindow(IntPtr window)
     {
-        return ClassName(window) + " visible=" + IsWindowVisible(window) + " enabled=" + IsWindowEnabled(window) + " hung=" + IsHungAppWindow(window) + " " + Title(window);
+        return ClassName(window) + " valid=" + IsWindow(window) + " visible=" + IsWindowVisible(window) + " enabled=" + IsWindowEnabled(window) + " hung=" + IsHungAppWindow(window) + " " + Title(window);
     }
 
     public static string Title(IntPtr window)
@@ -270,7 +271,7 @@ function Acknowledge-Dialogs([uint32] $AppId) {
     }
 }
 
-function Write-LoaderState([Diagnostics.Process] $App, [uint32] $MainThread) {
+function Write-LoaderState([Diagnostics.Process] $App, [IntPtr] $MainWindow, [uint32] $MainThread) {
     $App.Refresh()
     $appId = [uint32]$App.Id
     foreach ($child in (Get-CimInstance -ClassName Win32_Process -Filter "ParentProcessId = $AppId")) {
@@ -282,6 +283,7 @@ function Write-LoaderState([Diagnostics.Process] $App, [uint32] $MainThread) {
     foreach ($window in [DeDeControls]::Windows($AppId, $null, $true)) {
         Write-Output ('DeDe top-level window ' + [DeDeControls]::DescribeWindow($window).Replace($ApplicationRoot, '[work directory]'))
     }
+    Write-Output ('DeDe original window ' + [DeDeControls]::DescribeWindow($MainWindow).Replace($ApplicationRoot, '[work directory]'))
     Write-Output ('DeDe main window thread wait chain ' + [DeDeControls]::WaitChain($MainThread, $AppId))
     foreach ($thread in $App.Threads) {
         try {
@@ -375,7 +377,7 @@ try {
                 if ($window -ne $root -and $caption) { Write-Output ('DeDe visible window ' + $caption.Replace($ApplicationRoot, '[work directory]')) }
             }
             if (-not $loaderStateRecorded) {
-                Write-LoaderState $app $mainThread
+                Write-LoaderState $app $root $mainThread
                 $loaderStateRecorded = $true
             }
             $nextObservation = (Get-Date).AddSeconds(15)
@@ -383,7 +385,7 @@ try {
         Start-Sleep -Milliseconds 400
     }
     if (-not [DeDeControls]::IsWindowEnabled($process)) {
-        Write-LoaderState $app $mainThread
+        Write-LoaderState $app $root $mainThread
         throw 'DeDe processing did not finish'
     }
 
