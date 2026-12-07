@@ -243,6 +243,26 @@ async function prepareDownload() {
     }
 }
 
+async function prepareBatchDownload(requestId) {
+    if (!source) throw new Error("Open a local file first.");
+    if (!wasm.hx_dirty()) {
+        if (!sessionModified) throw new Error("Stage a change before exporting this file-set result.");
+        postMessage({ kind: "batch_download", blob: source, name: source.name + ".patched", requestId });
+        return;
+    }
+    const materialized = await materializeEditedSource("export");
+    if (!materialized) {
+        postMessage({ kind: "batch_export_failed", requestId });
+        return;
+    }
+    postMessage({
+        kind: "batch_download",
+        blob: materialized.blob,
+        name: materialized.input.name + ".patched",
+        requestId,
+    });
+}
+
 async function commitEdits() {
     if (!source) throw new Error("Open a local file first.");
     if (!wasm.hx_dirty()) throw new Error("Stage a change before saving the browser session.");
@@ -478,6 +498,9 @@ self.onmessage = async ({ data: message }) => {
         }
         case "export":
             await prepareDownload();
+            break;
+        case "batch_export":
+            await prepareBatchDownload(message.requestId);
             break;
         case "commit":
             await commitEdits();

@@ -20,6 +20,7 @@ dialogBackdrop.hidden = true;
 dialogBackdrop.setAttribute("aria-hidden", "true");
 document.body.append(dialogBackdrop);
 const MAX_SESSIONS = 16;
+const MAX_FILE_SET_HITS = 4096;
 const sessions = [];
 let worker;
 let activeSession;
@@ -228,20 +229,38 @@ download.addEventListener("click", () => {
     setTimeout(continuation, 0);
 });
 
+function sendToSession(session, action, args = {}) {
+    if (!session?.ready || session.error || !session.frame || session.exporting
+        || (session.frame.replaying && action !== "resize")) {
+        return Promise.resolve(null);
+    }
+    const requestId = nextRequestId++;
+    const response = new Promise((resolve) => session.callbacks.set(requestId, resolve));
+    session.worker.postMessage({ kind: "command", command: { action, ...args }, requestId });
+    return response;
+}
+
 function send(action, args = {}) {
     if (action !== "resize") pendingEditExit = null;
     pendingContextTarget = null;
     if (!activeSession?.ready || activeSession.error || !frame || exporting || (frame.replaying && action !== "resize")) {
         return Promise.resolve(null);
     }
-    if (["key", "undo", "redo", "restore", "restore_previous", "assembly", "assembly_apply", "discard", "begin", "run_extension"].includes(action)
+    if (["key", "undo", "redo", "restore", "restore_previous", "assembly", "assembly_apply", "discard", "begin", "run_extension", "file_set_replace"].includes(action)
         || action === "named" && args.id === "block.fill") {
         invalidateDownload();
+        activeSession.pendingDownload = null;
+    }
+    return sendToSession(activeSession, action, args);
+}
+
+function exportSessionCopy(session) {
+    if (!session?.ready || session.error || !session.frame || session.exporting) {
+        return Promise.resolve(null);
     }
     const requestId = nextRequestId++;
-    const session = activeSession;
     const response = new Promise((resolve) => session.callbacks.set(requestId, resolve));
-    worker.postMessage({ kind: "command", command: { action, ...args }, requestId });
+    session.worker.postMessage({ kind: "batch_export", requestId });
     return response;
 }
 
@@ -448,6 +467,10 @@ let textCharacterTicket = 0;
 let cryptTicket = 0;
 let cryptDraft = null;
 let patchTicket = 0;
+let fileSetTicket = 0;
+let fileSetPanel = null;
+let fileSetNavigationOrigin = null;
+const fileSetUrls = new Set();
 
 const integerEditors = [
     ["byte-bits", "Byte bits"],
@@ -634,6 +657,24 @@ function handleWorkerMessage(session, data) {
             status.textContent = "Modified in this browser session; download a copy before closing";
             updateKeys();
             focusEditor();
+        }
+        break;
+    case "batch_download":
+        session.exporting = false;
+        session.callbacks.get(data.requestId)?.({ blob: data.blob, name: data.name });
+        session.callbacks.delete(data.requestId);
+        if (session === activeSession) {
+            exporting = false;
+            updateKeys();
+        }
+        break;
+    case "batch_export_failed":
+        session.exporting = false;
+        session.callbacks.get(data.requestId)?.(null);
+        session.callbacks.delete(data.requestId);
+        if (session === activeSession) {
+            exporting = false;
+            updateKeys();
         }
         break;
     case "download":
@@ -1313,6 +1354,330 @@ function search() {
         closePanel();
         repeatSearch();
     }));
+}
+
+function closeFileSetPanel() {
+    const state = fileSetPanel;
+    if (state?.running || state?.applying) {
+        state.canceled = true;
+        if (state.running && state.current) {
+            void sendToSession(state.current, "file_set_search_cancel", { ticket: state.ticket });
+        }
+    }
+    fileSetPanel = null;
+    for (const url of fileSetUrls) URL.revokeObjectURL(url);
+    fileSetUrls.clear();
+    closePanelStack();
+}
+
+function fileSetReviewText(state) {
+    const selected = state.choices.filter((choice) => choice.field.checked);
+    const mode = state.hex.field.checked ? "Hex bytes" : "Text using each file's active encoding";
+    const lines = [
+        `Files (${selected.length}):`,
+        ...selected.map((choice) => `  ${sessionLabel(choice.session)} · ${choice.session.file.size} bytes`),
+        `Query: ${mode} · ${state.query.field.value || "(empty)"}`,
+        `Direction: ${state.backward.field.checked ? "Backward" : "Forward"}`,
+    ];
+    if (!state.hex.field.checked) {
+        lines.push(`Case: ${state.insensitive.field.checked ? "ASCII-insensitive" : "Exact"}`);
+    }
+    if (state.replace) {
+        lines.push(`Replacement: ${mode} · ${state.replacement.field.value || "(delete matches)"}`);
+    }
+    return lines.join("\n");
+}
+
+function updateFileSetProgress(state, message = "") {
+    if (fileSetPanel !== state || !state.progress?.isConnected) return;
+    const rows = state.results.map((result) =>
+        `${sessionLabel(result.session)}: ${result.status}${result.hits.length ? ` · ${result.hits.length} hits` : ""}`);
+    state.progress.textContent = [message, ...rows].filter(Boolean).join("\n");
+}
+
+async function scanReviewedFileSet(state) {
+    state.running = true;
+    state.scan.disabled = true;
+    state.cancel.textContent = "Cancel scan";
+    state.results = state.selected.map((session) => ({
+        session, generation: null, hits: [], status: "queued",
+    }));
+    for (let index = 0; index < state.results.length; index++) {
+        const result = state.results[index];
+        if (state.canceled || fileSetPanel !== state) {
+            result.status = "canceled before scan";
+            continue;
+        }
+        if (state.totalHits >= MAX_FILE_SET_HITS) {
+            result.status = "not scanned · shared result limit reached";
+            state.limitReached = true;
+            continue;
+        }
+        state.current = result.session;
+        result.status = "starting";
+        updateFileSetProgress(state, `Scanning ${index + 1} / ${state.results.length}`);
+        let next = await sendToSession(result.session, "file_set_search_start", {
+            ticket: state.ticket,
+            input: state.queryValue,
+            hex: state.hexValue,
+            backward: state.backwardValue,
+            insensitive: state.insensitiveValue,
+        });
+        if (!next || next.request_failed || !next.file_set_search) {
+            result.status = `failed · ${next?.status || "worker did not return a search frame"}`;
+            continue;
+        }
+        result.generation = next.file_set_search.generation;
+        result.status = "searching";
+        for (;;) {
+            if (state.canceled || fileSetPanel !== state) {
+                next = await sendToSession(result.session, "file_set_search_cancel", {
+                    ticket: state.ticket,
+                });
+                result.status = "canceled";
+                break;
+            }
+            if (state.totalHits >= MAX_FILE_SET_HITS) {
+                await sendToSession(result.session, "file_set_search_cancel", { ticket: state.ticket });
+                result.status = "partial · shared result limit reached";
+                state.limitReached = true;
+                break;
+            }
+            next = await sendToSession(result.session, "file_set_search_step", {
+                ticket: state.ticket,
+            });
+            const searchFrame = next?.file_set_search;
+            if (!next || next.request_failed || !searchFrame) {
+                result.status = `failed · ${next?.status || "worker did not return a search frame"}`;
+                break;
+            }
+            if (searchFrame.hit) {
+                result.hits.push({ ...searchFrame.hit, session: result.session, result });
+                state.totalHits++;
+            }
+            result.status = searchFrame.state === "match" ? "searching" : searchFrame.state;
+            updateFileSetProgress(state, `Scanning ${index + 1} / ${state.results.length}`);
+            if (["complete", "partial", "canceled", "failed"].includes(searchFrame.state)) break;
+        }
+    }
+    state.current = null;
+    state.running = false;
+    if (fileSetPanel !== state) return;
+    renderFileSetResults(state);
+}
+
+async function navigateFileSetHit(state, hit, error) {
+    const next = await sendToSession(hit.session, "file_set_navigate", {
+        ticket: state.ticket,
+        generation: hit.result.generation,
+        offset: hit.offset,
+        original: hit.original,
+    });
+    if (!next || next.request_failed) {
+        error.textContent = next?.status || "The file-set result is no longer available.";
+        error.hidden = false;
+        return;
+    }
+    const origin = state.origin;
+    fileSetPanel = null;
+    for (const url of fileSetUrls) URL.revokeObjectURL(url);
+    fileSetUrls.clear();
+    closePanelStack();
+    fileSetNavigationOrigin = sessions.includes(origin) && origin.file ? origin : null;
+    activateSession(hit.session);
+    status.textContent = `Opened reviewed match at ${hit.display_offset}`
+        + (fileSetNavigationOrigin ? " · use Return to file-set origin from Commands" : "");
+}
+
+function fileSetOutcomeText(state) {
+    return state.results.map((result) =>
+        `${sessionLabel(result.session)}: ${result.status}${result.hits.length ? ` · ${result.hits.length} hits` : ""}`)
+        .join("\n");
+}
+
+async function applyReviewedFileSet(state, selected, error) {
+    if (state.applying || state.applied) return;
+    const chosen = selected.filter((entry) => entry.field.checked);
+    if (!chosen.length) {
+        error.textContent = "Select at least one reviewed match.";
+        error.hidden = false;
+        return;
+    }
+    state.applying = true;
+    error.hidden = true;
+    const groups = new Map();
+    for (const entry of chosen) {
+        const rows = groups.get(entry.hit.result) ?? [];
+        rows.push(entry.hit);
+        groups.set(entry.hit.result, rows);
+    }
+    for (const [result, hits] of groups) result.status = `staged · ${hits.length} replacements`;
+    renderFileSetResults(state);
+    for (const [result, hits] of groups) {
+        if (state.canceled || fileSetPanel !== state) {
+            result.status = "canceled before apply";
+            continue;
+        }
+        result.session.pendingDownload = null;
+        if (result.session === activeSession) invalidateDownload();
+        const next = await sendToSession(result.session, "file_set_replace", {
+            ticket: state.ticket,
+            generation: result.generation,
+            replacement: state.replacementValue,
+            hex: state.hexValue,
+            replacements: hits.map((hit) => ({ offset: hit.offset, original: hit.original })),
+        });
+        if (!next || next.request_failed || !next.file_set_replace) {
+            result.status = `failed · ${next?.status || "worker rejected the replacement plan"}`;
+            continue;
+        }
+        result.status = next.file_set_replace.state === "unchanged"
+            ? "unchanged" : `applied · ${hits.length} replacements`;
+        if (next.file_set_replace.state === "unchanged") continue;
+        const exported = await exportSessionCopy(result.session);
+        if (!exported) {
+            result.status += " · export failed; edits remain pending";
+            continue;
+        }
+        const url = URL.createObjectURL(exported.blob);
+        fileSetUrls.add(url);
+        result.download = { url, name: exported.name };
+        result.status += " · patched copy ready";
+    }
+    state.applying = false;
+    state.applied = true;
+    if (fileSetPanel === state) renderFileSetResults(state);
+}
+
+function renderFileSetResults(state) {
+    const summary = document.createElement("pre");
+    summary.textContent = [
+        `Reviewed query: ${state.hexValue ? "Hex" : "Text"} ${state.queryValue}`,
+        state.replace ? `Reviewed replacement: ${state.replacementValue || "(delete matches)"}` : "",
+        `Outcome: ${state.totalHits} retained hits${state.limitReached ? ` (limited to ${MAX_FILE_SET_HITS})` : ""}`,
+        fileSetOutcomeText(state),
+    ].filter(Boolean).join("\n");
+    const error = document.createElement("div");
+    error.setAttribute("role", "alert");
+    error.hidden = true;
+    const controls = [summary, error];
+    const selected = [];
+    for (const result of state.results) {
+        for (const hit of result.hits) {
+            const description = `${sessionLabel(result.session)}  ${hit.display_offset}  `
+                + hit.original.map((byte) => byte.toString(16).padStart(2, "0").toUpperCase()).join(" ");
+            if (state.replace && !state.applied) {
+                const choice = option(description, true);
+                choice.wrapper.dataset.dialogContent = "";
+                selected.push({ field: choice.field, hit });
+                controls.push(choice.wrapper);
+            } else {
+                const row = button(description, () => navigateFileSetHit(state, hit, error));
+                row.dataset.dialogContent = "";
+                controls.push(row);
+            }
+        }
+        if (result.download) {
+            const link = document.createElement("a");
+            link.href = result.download.url;
+            link.download = result.download.name;
+            link.textContent = `Download ${result.download.name}`;
+            controls.push(link);
+        }
+    }
+    if (state.replace && !state.applied) {
+        controls.push(button(state.applying ? "Applying…" : "Apply reviewed replacements", () => {
+            void applyReviewedFileSet(state, selected, error);
+        }));
+    }
+    controls.push(button(state.applying ? "Cancel remaining files" : "Close", closeFileSetPanel));
+    openPanel(state.replace ? "Reviewed file-set replacement" : "File-set search results", controls);
+    panelStack.length = 0;
+    fileSetPanel = state;
+}
+
+function showFileSetSearch(replace = false) {
+    const eligible = sessions.filter((session) => session.file && session.ready && !session.error
+        && session.frame && !session.exporting && !session.frame.replaying);
+    if (!eligible.length || !popup.hidden) {
+        status.textContent = "Open at least one ready local file session first.";
+        return;
+    }
+    for (const url of fileSetUrls) URL.revokeObjectURL(url);
+    fileSetUrls.clear();
+    fileSetTicket = (fileSetTicket + 1) >>> 0;
+    const state = {
+        ticket: fileSetTicket, replace, origin: activeSession, canceled: false, running: false,
+        applying: false, applied: false, totalHits: 0, limitReached: false, results: [], current: null,
+    };
+    state.choices = eligible.map((session) => {
+        const choice = option(`${sessionLabel(session)} · ${session.file.size} bytes`, true);
+        choice.session = session;
+        choice.wrapper.dataset.dialogContent = "";
+        return choice;
+    });
+    state.query = input("Find", "");
+    state.hex = option("Hex bytes (? masks)", frame?.mode !== "Text");
+    state.backward = option("Backward", false);
+    state.insensitive = option("Ignore ASCII case", false);
+    state.replacement = input("Replace with", "");
+    const review = document.createElement("pre");
+    const error = document.createElement("div");
+    error.setAttribute("role", "alert");
+    error.hidden = true;
+    state.progress = document.createElement("pre");
+    state.scan = button("Scan reviewed files", null, "submit");
+    state.cancel = button("Cancel", closeFileSetPanel);
+    const updateReview = () => { review.textContent = fileSetReviewText(state); };
+    for (const field of [state.query.field, state.hex.field, state.backward.field,
+        state.insensitive.field, state.replacement.field, ...state.choices.map((choice) => choice.field)]) {
+        field.addEventListener("input", updateReview);
+        field.addEventListener("change", updateReview);
+    }
+    updateReview();
+    const controls = [
+        ...state.choices.map((choice) => choice.wrapper),
+        state.query.wrapper, state.hex.wrapper, state.backward.wrapper, state.insensitive.wrapper,
+        ...replace ? [state.replacement.wrapper] : [],
+        review, state.progress, error, state.scan, state.cancel,
+    ];
+    openPanel(replace ? "Replace in selected files" : "Search selected files", controls);
+    fileSetPanel = state;
+    dialogForm.onsubmit = (event) => {
+        event.preventDefault();
+        if (state.running) return;
+        state.selected = state.choices.filter((choice) => choice.field.checked)
+            .map((choice) => choice.session);
+        if (!state.selected.length) {
+            error.textContent = "Select at least one file.";
+            error.hidden = false;
+            return;
+        }
+        if (!state.query.field.value) {
+            error.textContent = "Enter a non-empty search query.";
+            error.hidden = false;
+            return;
+        }
+        state.queryValue = state.query.field.value;
+        state.hexValue = state.hex.field.checked;
+        state.backwardValue = state.backward.field.checked;
+        state.insensitiveValue = state.insensitive.field.checked;
+        state.replacementValue = state.replacement.field.value;
+        error.hidden = true;
+        void scanReviewedFileSet(state);
+    };
+    state.query.field.focus();
+}
+
+function returnFileSetOrigin() {
+    const origin = fileSetNavigationOrigin;
+    fileSetNavigationOrigin = null;
+    if (!origin || !sessions.includes(origin) || !origin.file) {
+        status.textContent = "The original file-set session is no longer open.";
+        return;
+    }
+    activateSession(origin);
+    status.textContent = "Returned to the original file-set session and pending edit state";
 }
 
 function repeatSearch() {
@@ -3183,6 +3548,8 @@ const browserCommandActions = new Map([
     ["extensions", showExtensions],
     ["help", showHelp],
     ["search", search],
+    ["file-set-search", () => showFileSetSearch(false)],
+    ["file-set-replace", () => showFileSetSearch(true)],
     ["repeat-search", repeatSearch],
     ["reverse-search", reverseSearch],
     ["different-byte-search", findDifferentByte],
@@ -3290,6 +3657,18 @@ function getBrowserActions() {
 
         action("search.open", "Find bytes or text", "Navigate", search,
             viewing, viewReason, "Search text, hexadecimal bytes, or instructions.", "⌘F / Ctrl+F", ["search"]),
+        action("search.files", "Search selected files", "Navigate", () => showFileSetSearch(false),
+            available, waiting,
+            "Review open local files, then scan their isolated current session bytes with bounded shared matching.",
+            "", ["file set", "multiple files", "batch search"]),
+        action("search.replace", "Replace in selected files", "Edit", () => showFileSetSearch(true),
+            available, waiting,
+            "Review file-set matches and exclusions, apply per-file transactions, and prepare separate patched copies.",
+            "", ["file set", "replace", "batch edit"]),
+        action("search.return-file-set", "Return to file-set origin", "Navigate", returnFileSetOrigin,
+            Boolean(fileSetNavigationOrigin && sessions.includes(fileSetNavigationOrigin)),
+            "Navigate from a file-set result first.",
+            "Return to the file session and pending edit state active before file-set navigation."),
         action("search.repeat", "Find next match", "Navigate", repeatSearch,
             viewing, viewReason, "Continue the previous search."),
         action("search.reverse-direction", "Reverse search direction", "Navigate", reverseSearch,
@@ -3605,6 +3984,7 @@ function showNativeCapabilities() {
     summary.className = "context-help";
     for (const [name, state, detail] of [
         ["Local regular files", "Available", "Open one or more files with the browser picker. Bytes stay on this device."],
+        ["Reviewed file sets", "Available", "Search explicitly selected open files, review matches and exclusions, and export separate patched copies. Original File objects stay unchanged."],
         ["Portable extensions", "Limited", "The current data-only manifest catalog runs the built-in portable operations."],
         ["Raw disks and devices", "Unavailable", "Browser security does not expose native raw-device handles. Use a native hiewbie build when an OS adapter becomes available."],
         ["Original Windows HEM DLLs", "Unavailable", "The browser cannot load native Windows DLLs. Portable extensions remain a separate local workflow."],

@@ -668,6 +668,82 @@ pub enum SearchProgress {
     },
 }
 
+/// A bounded stream of non-mutating matches over one document revision.
+///
+/// Unlike [`Editor`](crate::Editor) search, this helper never moves the cursor,
+/// changes navigation history, or publishes a highlighted match. It is used by
+/// file-set adapters that need the shared matcher while keeping each open file's
+/// interactive session untouched.
+#[derive(Debug)]
+pub struct SearchStream {
+    request: SearchRequest,
+    search: Option<Search>,
+    generation: u64,
+    width: u64,
+}
+
+impl SearchStream {
+    /// Start at the first possible match in the requested direction.
+    #[must_use]
+    pub fn new(request: SearchRequest, document_len: u64, generation: u64) -> Self {
+        let width = request.pattern.width() as u64;
+        let start = FileOffset::new(match request.direction {
+            SearchDirection::Forward => 0,
+            SearchDirection::Backward => document_len.saturating_sub(1),
+        });
+        let search = (document_len != 0).then(|| Search::from_request(&request, start, generation));
+        Self {
+            request,
+            search,
+            generation,
+            width,
+        }
+    }
+
+    /// Width of every match produced by this validated request.
+    #[must_use]
+    pub const fn match_len(&self) -> u64 {
+        self.width
+    }
+
+    /// Read at most `budget` source bytes and retain continuation state.
+    ///
+    /// A found match is returned before the next scan begins. A following call
+    /// resumes after that match according to the request's repeat semantics.
+    pub fn step<S: ByteSource>(
+        &mut self,
+        document: &mut Document<S>,
+        budget: usize,
+    ) -> Result<SearchProgress, Error> {
+        if document.generation() != self.generation {
+            return Err(Error::StaleSearch {
+                expected: self.generation,
+                actual: document.generation(),
+            });
+        }
+        let Some(search) = &mut self.search else {
+            return Ok(SearchProgress::NotFound);
+        };
+        let progress = search.step(document, budget)?;
+        if let SearchProgress::Found(hit) = progress {
+            self.search = self.request.repeat_after(hit).and_then(|next| {
+                (next.get() < document.len()).then(|| {
+                    let mut search = Search::from_request(&self.request, next, self.generation);
+                    if self.request.repeats_before_instruction()
+                        && let SearchMatcher::Instructions(matcher) = &mut search.matcher
+                    {
+                        matcher.exclude_start = true;
+                    }
+                    search
+                })
+            });
+        } else if !matches!(progress, SearchProgress::Pending { .. }) {
+            self.search = None;
+        }
+        Ok(progress)
+    }
+}
+
 /// Incremental search against one document generation.
 ///
 /// Matchers retain partial progress across chunks in either direction.

@@ -75,6 +75,85 @@ fn restoring_previous_byte_and_retaining_high_digit_is_one_undoable_change() {
 }
 
 #[test]
+fn reviewed_replacement_batch_is_one_atomic_undoable_change() {
+    let mut doc = Document::new(MemorySource::new(b"aba---aba".to_vec()));
+    let version = doc.generation();
+    assert!(
+        doc.replace_many_literal(&[
+            LiteralReplacement {
+                offset: at(0),
+                removed: 3,
+                bytes: b"X".to_vec(),
+            },
+            LiteralReplacement {
+                offset: at(6),
+                removed: 3,
+                bytes: b"LONG".to_vec(),
+            },
+        ])
+        .unwrap()
+    );
+    assert_eq!(doc.generation(), version + 1);
+    assert_eq!(contents(&mut doc), b"X---LONG");
+    assert!(doc.undo().unwrap());
+    assert_eq!(contents(&mut doc), b"aba---aba");
+    assert!(!doc.undo().unwrap());
+    assert!(doc.redo().unwrap());
+    assert_eq!(contents(&mut doc), b"X---LONG");
+}
+
+#[test]
+fn invalid_replacement_batch_preserves_revision_and_redo() {
+    let mut doc = Document::new(MemorySource::new(b"abcdef".to_vec()));
+    doc.overwrite(at(0), b"A").unwrap();
+    doc.undo().unwrap();
+    let version = doc.generation();
+    assert!(
+        doc.replace_many_literal(&[
+            LiteralReplacement {
+                offset: at(1),
+                removed: 3,
+                bytes: b"X".to_vec(),
+            },
+            LiteralReplacement {
+                offset: at(3),
+                removed: 1,
+                bytes: b"Y".to_vec(),
+            },
+        ])
+        .is_err()
+    );
+    assert_eq!(contents(&mut doc), b"abcdef");
+    assert_eq!(doc.generation(), version);
+    assert!(doc.redo().unwrap());
+    assert_eq!(contents(&mut doc), b"Abcdef");
+}
+
+#[test]
+fn replacement_batch_rejects_ambiguous_same_offset_insertions() {
+    let mut doc = Document::new(MemorySource::new(b"abcdef".to_vec()));
+    let version = doc.generation();
+    let error = doc
+        .replace_many_literal(&[
+            LiteralReplacement {
+                offset: at(3),
+                removed: 0,
+                bytes: b"X".to_vec(),
+            },
+            LiteralReplacement {
+                offset: at(3),
+                removed: 0,
+                bytes: b"Y".to_vec(),
+            },
+        ])
+        .unwrap_err();
+    assert!(matches!(error, Error::Analysis(_)));
+    assert_eq!(contents(&mut doc), b"abcdef");
+    assert_eq!(doc.generation(), version);
+    assert!(!doc.is_dirty());
+}
+
+#[test]
 fn undoing_a_structural_delete_recovers_the_removed_pending_overwrite() {
     let mut doc = Document::new(MemorySource::new(b"abcdef".to_vec()));
     doc.overwrite(at(2), b"XY").unwrap();

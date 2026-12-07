@@ -39,7 +39,9 @@ def _verify_cloudflare_source(commit: str | None, injected: str, branch: str | N
         raise ValueError("Cloudflare's source branch has no explicit local or origin reference.")
 
 
-def source_identity(*, require_commit: bool = False) -> dict:
+def source_identity(*, require_commit: bool = False, channel: str = "development") -> dict:
+    if channel not in {"development", "release-candidate"}:
+        raise ValueError(f"Unsupported browser build channel: {channel}")
     try:
         commit = subprocess.check_output(
             ["git", "rev-parse", "HEAD"], cwd=ROOT, text=True, stderr=subprocess.DEVNULL,
@@ -50,6 +52,16 @@ def source_identity(*, require_commit: bool = False) -> dict:
         raise ValueError("The browser build needs a complete Git commit SHA.")
     if require_commit and commit is None:
         raise ValueError("A hosted browser build requires an identified Git checkout.")
+    if channel == "release-candidate" and commit is not None:
+        dirty = subprocess.check_output(
+            ["git", "status", "--porcelain", "--untracked-files=normal"],
+            cwd=ROOT,
+            text=True,
+        )
+        if dirty:
+            raise ValueError(
+                "A browser release candidate requires a clean identified checkout."
+            )
     injected = os.environ.get("WORKERS_CI_COMMIT_SHA")
     branch = os.environ.get("WORKERS_CI_BRANCH")
     if injected:
@@ -61,7 +73,7 @@ def source_identity(*, require_commit: bool = False) -> dict:
     toolchain = tomllib.loads((ROOT / "rust-toolchain.toml").read_text())["toolchain"]["channel"]
     repository = "https://github.com/stokaro/hiewbie"
     return {
-        "channel": "development",
+        "channel": channel,
         "production_branch": "main",
         "branch": branch or "local",
         "commit": commit,

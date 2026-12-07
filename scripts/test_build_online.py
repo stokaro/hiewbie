@@ -98,6 +98,7 @@ class SourceIdentityTests(unittest.TestCase):
         self.root = pathlib.Path(temporary.name)
         (self.root / "rust-toolchain.toml").write_text('[toolchain]\nchannel = "1.100.1"\n')
         self.git("init", "--quiet", "--initial-branch=main")
+        self.git("add", "rust-toolchain.toml")
         for message in ("previous fixture", "current fixture"):
             self.git("-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid",
                      "-c", "commit.gpgsign=false", "-c", "core.hooksPath=/dev/null",
@@ -120,6 +121,19 @@ class SourceIdentityTests(unittest.TestCase):
         self.assertEqual(identity["commit"], self.commit)
         self.assertEqual(identity["branch"], "main")
         self.assertEqual(identity["source_url"], f"https://github.com/stokaro/hiewbie/commit/{self.commit}")
+
+    def test_release_candidate_channel_is_explicit_and_bounded(self):
+        identity = web_build_info.source_identity(
+            require_commit=True, channel="release-candidate"
+        )
+        self.assertEqual(identity["channel"], "release-candidate")
+        with self.assertRaisesRegex(ValueError, "Unsupported browser build channel"):
+            web_build_info.source_identity(channel="production")
+
+    def test_release_candidate_refuses_uncommitted_sources(self):
+        (self.root / "untracked.rs").write_text("uncommitted source")
+        with self.assertRaisesRegex(ValueError, "clean identified checkout"):
+            web_build_info.source_identity(channel="release-candidate")
 
     def test_full_sha_still_requires_exact_equality(self):
         os.environ["WORKERS_CI_COMMIT_SHA"] = self.commit

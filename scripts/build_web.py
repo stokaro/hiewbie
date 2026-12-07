@@ -21,12 +21,12 @@ UPSTREAM_NOTICES = {
 }
 
 
-def source_identity(*, require_commit: bool = False) -> dict:
+def source_identity(*, require_commit: bool = False, channel: str = "development") -> dict:
     # Notice collection also runs on Python 3.10, without tomllib. Import the
     # source metadata helper only when building the browser package needs it.
     from web_build_info import source_identity as read_source_identity
 
-    return read_source_identity(require_commit=require_commit)
+    return read_source_identity(require_commit=require_commit, channel=channel)
 
 
 def build_wasm() -> pathlib.Path:
@@ -106,8 +106,14 @@ def dependency_notices() -> dict[str, bytes]:
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--output", default=ROOT / "dist/hiewbie-web.zip", type=pathlib.Path)
+    parser.add_argument(
+        "--channel",
+        choices=("development", "release-candidate"),
+        default="development",
+        help="record whether the exact archive is a development build or a qualification candidate",
+    )
     options = parser.parse_args()
-    identity = source_identity()
+    identity = source_identity(channel=options.channel)
     wasm = build_wasm()
     options.output.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.NamedTemporaryFile(dir=options.output.parent, delete=False) as output:

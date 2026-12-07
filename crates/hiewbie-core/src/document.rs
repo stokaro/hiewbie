@@ -107,6 +107,16 @@ pub struct Patch {
     pub bytes: Vec<u8>,
 }
 
+/// One reviewed literal replacement in the coordinates of the current
+/// document. A batch applies ranges from the end of the document so lower
+/// offsets remain stable while byte lengths change.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct LiteralReplacement {
+    pub offset: FileOffset,
+    pub removed: u64,
+    pub bytes: Vec<u8>,
+}
+
 #[derive(Debug)]
 struct Overwrite {
     offset: u64,
@@ -146,6 +156,7 @@ enum Edit {
     Overwrite(Overwrite),
     Splice(Splice),
     Move(Box<[Splice; 2]>),
+    Batch(Box<[Edit]>),
 }
 
 impl Edit {
@@ -153,7 +164,20 @@ impl Edit {
         match self {
             Self::Overwrite(edit) => edit.payload_bytes(),
             Self::Splice(edit) => edit.payload_bytes(),
-            Self::Move(edits) => edits[0].payload_bytes() + edits[1].payload_bytes(),
+            Self::Move(edits) => edits[0]
+                .payload_bytes()
+                .saturating_add(edits[1].payload_bytes()),
+            Self::Batch(edits) => edits
+                .iter()
+                .fold(0, |total, edit| total.saturating_add(edit.payload_bytes())),
+        }
+    }
+
+    fn changes_layout(&self) -> bool {
+        match self {
+            Self::Overwrite(_) => false,
+            Self::Splice(_) | Self::Move(_) => true,
+            Self::Batch(edits) => edits.iter().any(Self::changes_layout),
         }
     }
 }
@@ -445,6 +469,120 @@ impl<S: ByteSource> Document<S> {
         )
     }
 
+    /// Atomically apply non-overlapping reviewed replacements as one undo/redo
+    /// command. Every range is validated against the same starting revision;
+    /// any source, allocation-policy, or history-limit error leaves the
+    /// document and its prior redo chain unchanged.
+    pub fn replace_many_literal(
+        &mut self,
+        replacements: &[LiteralReplacement],
+    ) -> Result<bool, Error> {
+        if replacements.is_empty() {
+            return Ok(false);
+        }
+        if self.undo.len() >= MAX_HISTORY_ENTRIES {
+            return Err(Error::LimitExceeded {
+                resource: "undo/redo command count",
+                limit: MAX_HISTORY_ENTRIES,
+            });
+        }
+        let next_generation = self.next_generation()?;
+        let mut order: Vec<_> = replacements.iter().collect();
+        order.sort_unstable_by_key(|replacement| replacement.offset);
+        let mut previous_start = None;
+        let mut previous_end = 0;
+        let mut final_len = self.len;
+        for replacement in &order {
+            self.check_range(replacement.offset, replacement.removed)?;
+            if replacement.bytes.len() > MAX_EDIT_BYTES {
+                return Err(Error::LimitExceeded {
+                    resource: "literal insertion span",
+                    limit: MAX_EDIT_BYTES,
+                });
+            }
+            let start = replacement.offset.get();
+            if previous_start == Some(start) || start < previous_end {
+                return Err(Error::Analysis(
+                    "reviewed replacement ranges overlap or share an offset".into(),
+                ));
+            }
+            previous_start = Some(start);
+            previous_end = start
+                .checked_add(replacement.removed)
+                .ok_or(Error::OutOfBounds {
+                    offset: start,
+                    length: replacement.removed,
+                    document_len: self.len,
+                })?;
+            final_len = final_len
+                .checked_sub(replacement.removed)
+                .and_then(|length| length.checked_add(replacement.bytes.len() as u64))
+                .ok_or(Error::OutOfBounds {
+                    offset: start,
+                    length: replacement.bytes.len() as u64,
+                    document_len: self.len,
+                })?;
+        }
+        let previous_undo = std::mem::take(&mut self.undo);
+        let previous_redo = std::mem::take(&mut self.redo);
+        let previous_history_bytes = self.history_bytes;
+        let previous_generation = self.generation;
+        self.history_bytes = 0;
+        // Intermediate revisions are private staging details. Reserving only
+        // the final generation lets a batch remain one observable command.
+        self.generation = 0;
+        for replacement in order.into_iter().rev() {
+            if let Err(error) =
+                self.replace_literal(replacement.offset, replacement.removed, &replacement.bytes)
+            {
+                self.rollback_batch(
+                    previous_undo,
+                    previous_redo,
+                    previous_history_bytes,
+                    previous_generation,
+                );
+                return Err(error);
+            }
+        }
+        if self.undo.is_empty() {
+            self.undo = previous_undo;
+            self.redo = previous_redo;
+            self.history_bytes = previous_history_bytes;
+            self.generation = previous_generation;
+            return Ok(false);
+        }
+        debug_assert_eq!(self.len, final_len);
+        let staged = std::mem::take(&mut self.undo).into_boxed_slice();
+        let batch = Edit::Batch(staged);
+        let retained_history_bytes = previous_history_bytes.saturating_sub(
+            previous_redo
+                .iter()
+                .fold(0, |total, edit| total.saturating_add(edit.payload_bytes())),
+        );
+        let history_bytes = retained_history_bytes
+            .checked_add(batch.payload_bytes())
+            .unwrap_or(usize::MAX);
+        if history_bytes > MAX_HISTORY_BYTES {
+            self.undo.push(batch);
+            self.rollback_batch(
+                previous_undo,
+                previous_redo,
+                previous_history_bytes,
+                previous_generation,
+            );
+            return Err(Error::LimitExceeded {
+                resource: "undo/redo payload bytes",
+                limit: MAX_HISTORY_BYTES,
+            });
+        }
+        self.undo = previous_undo;
+        self.undo.push(batch);
+        self.redo.clear();
+        self.history_bytes = history_bytes;
+        self.generation = next_generation;
+        Ok(true)
+    }
+
     /// Insert a run of indistinguishable bytes without allocating its length.
     pub fn insert_fill(&mut self, offset: FileOffset, length: u64, byte: u8) -> Result<(), Error> {
         self.splice(offset, 0, length, Origin::Fill(byte), 0)
@@ -653,7 +791,7 @@ impl<S: ByteSource> Document<S> {
 
     pub(crate) fn next_history_changes_layout(&self, redo: bool) -> bool {
         let history = if redo { &self.redo } else { &self.undo };
-        matches!(history.last(), Some(Edit::Splice(_) | Edit::Move(_)))
+        history.last().is_some_and(Edit::changes_layout)
     }
 
     /// Reapply one undone command. Returns false when redo history is empty.
@@ -847,7 +985,35 @@ impl<S: ByteSource> Document<S> {
                 self.apply_splice(&edits[first], forward);
                 self.apply_splice(&edits[second], forward);
             }
+            Edit::Batch(edits) => {
+                if forward {
+                    for edit in edits.iter() {
+                        self.apply_edit(edit, true);
+                    }
+                } else {
+                    for edit in edits.iter().rev() {
+                        self.apply_edit(edit, false);
+                    }
+                }
+            }
         }
+    }
+
+    fn rollback_batch(
+        &mut self,
+        previous_undo: Vec<Edit>,
+        previous_redo: Vec<Edit>,
+        previous_history_bytes: usize,
+        previous_generation: u64,
+    ) {
+        let staged = std::mem::take(&mut self.undo);
+        for edit in staged.iter().rev() {
+            self.apply_edit(edit, false);
+        }
+        self.undo = previous_undo;
+        self.redo = previous_redo;
+        self.history_bytes = previous_history_bytes;
+        self.generation = previous_generation;
     }
 
     fn apply_splice(&mut self, edit: &Splice, forward: bool) {

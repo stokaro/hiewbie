@@ -58,6 +58,27 @@ cargo build --package hiewbie --locked --release
 python3 scripts/pty_smoke.py --binary target/release/hiewbie --high-offset-transfers
 ```
 
+The separate `large-file-resources.yml` gate turns those checks into explicit
+latency, source-read, memory, cancellation, and sparse-allocation budgets. Pull
+requests and `main` run the fast 64 MiB dense / 4 GiB sparse tier; the weekly
+schedule runs the 512 MiB dense / 16 GiB sparse tier. Reproduce the fast tier
+and retain its machine-readable result with:
+
+```sh
+mkdir -p target/evidence
+cargo run --locked --release --package hiewbie-core \
+  --example large_file_resources > target/evidence/large-file-core.json
+python3 scripts/large_file_benchmark.py \
+  --binary target/release/hiewbie \
+  --core-report target/evidence/large-file-core.json \
+  --tier fast \
+  --output target/evidence/large-file-fast.json
+```
+
+The [budget contract](evidence/large-file-resource-budgets.md) lists the exact
+limits and evidence fields. Do not compare results across an unrecorded machine,
+operating system, filesystem, binary, or commit.
+
 The x64 Windows job also saves a sparse file beyond 4 GiB and checks its bytes
 and physical allocation. Run this fixture on an NTFS volume with:
 

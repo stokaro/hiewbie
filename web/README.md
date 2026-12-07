@@ -206,6 +206,23 @@ encoding; Hex queries accept spaced bytes and nibble wildcards. File and marked
 block scopes, forward/backward direction, exact hit highlighting, and searches
 that cross worker pages use the same core matcher.
 
+**Navigate -> Find in selected files** opens an explicit review of ready local
+file sessions and the query before scanning. Each file keeps its own worker,
+encoding, generation, offsets, and pending edits. Results are ordered by the
+reviewed file list and then by the selected search direction. Complete,
+partial, canceled, and failed files remain distinct. Opening a result
+revalidates its exact bytes and generation; **Return to file-set origin** in
+Commands restores the session that was active before navigation.
+
+**Edit -> Replace in selected files** scans the same reviewed set, then displays
+every exact range and original byte sequence with an exclusion checkbox. Apply
+creates one undoable transaction per included file and rejects stale or
+overlapping plans before changing that file. Each successful file receives its
+own `.patched` download. The browser never overwrites the selected `File`;
+discarding the session removes the pending replacement. Closing during a scan
+requests cancellation, while closing after application leaves the per-file
+transactions available for Undo, Redo, download, or discard.
+
 **Navigate → Find different byte**, or Ctrl+F7 in view mode, scans the file
 in the current search direction for a byte that differs from the cursor byte.
 Use Backspace to return after a match. The previous pattern and its repeat
@@ -344,13 +361,15 @@ An integration with the dedicated worker can use its `ready` message's
 `{ kind: "command", command: { action: "named", id, arguments } }` after
 opening a file. Browser dialogs and downloads use their dedicated controls.
 
-The browser baseline is Chromium. Browser-version qualification and remaining
-dialogs are tracked separately from this editor workflow. The browser uses the
-core's bounded edit transactions for fixed-length overwrites and supported
-structural operations, including insertion, deletion, truncation, and block
-copy/move. Export prepares a separate copy and keeps the selected `File`
-unchanged. Arbitrary filesystem paths, devices, user XLT tables, and native HEM
-DLLs require native integrations.
+The qualified browser baseline is Google Chrome 120.0.6099.109 or newer on
+Linux x64. Every candidate runs in that pinned minimum and the current runner
+Chrome; the retained report records the exact versions. Chromium derivatives,
+Firefox, Safari, mobile, and other host environments are not release-qualified.
+The browser uses the core's bounded edit transactions for fixed-length
+overwrites and supported structural operations, including insertion, deletion,
+truncation, and block copy/move. Export prepares a separate copy and keeps the
+selected `File` unchanged. Arbitrary filesystem paths, devices, user XLT tables,
+and native HEM DLLs require native integrations.
 
 ## Names and annotations
 

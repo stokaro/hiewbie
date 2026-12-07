@@ -19,7 +19,7 @@ jobs:
     name: Packaged editor in Chromium
     if: github.event.action != 'labeled' || github.event.label.name == 'wasm-deploy'
     runs-on: ubuntu-24.04
-    timeout-minutes: 12
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -29,11 +29,34 @@ jobs:
       - name: Check the browser module and package the local site
         run: |
           cargo clippy --locked --package hiewbie-web --target wasm32-unknown-unknown -- -D warnings
-          python3 scripts/build_web.py
-      - name: Exercise the packaged browser editor
+          python3 scripts/build_web.py --channel release-candidate
+      - name: Qualify the candidate on the runner browser
         run: |
           google-chrome --version
-          node scripts/web_smoke.mjs dist/hiewbie-web.zip google-chrome dist/browser-edit.png
+          python3 scripts/qualify_browser_archive.py \
+            --archive dist/hiewbie-web.zip \
+            --browser google-chrome \
+            --output dist/browser-current.json \
+            --screenshot dist/browser-current.png
+      - name: Install the declared minimum Chrome
+        env:
+          CHROME_FOR_TESTING_URL: https://storage.googleapis.com/chrome-for-testing-public/120.0.6099.109/linux64/chrome-linux64.zip
+          CHROME_FOR_TESTING_SHA256: bcb22c5242aabf184c6fadd86ee58b3ae35739177edac9de3938ed33791d4ddf
+        run: |
+          mkdir -p "$RUNNER_TEMP/chrome-120"
+          curl --fail --location --retry 3 \
+            --output "$RUNNER_TEMP/chrome-120/chrome-linux64.zip" \
+            "$CHROME_FOR_TESTING_URL"
+          echo "$CHROME_FOR_TESTING_SHA256  $RUNNER_TEMP/chrome-120/chrome-linux64.zip" | sha256sum --check --strict
+          unzip -q "$RUNNER_TEMP/chrome-120/chrome-linux64.zip" -d "$RUNNER_TEMP/chrome-120"
+      - name: Qualify the same candidate on Chrome 120
+        run: |
+          python3 scripts/qualify_browser_archive.py \
+            --archive dist/hiewbie-web.zip \
+            --browser "$RUNNER_TEMP/chrome-120/chrome-linux64/chrome" \
+            --expected-version 120.0.6099.109 \
+            --output dist/browser-minimum.json \
+            --screenshot dist/browser-minimum.png
       - name: Verify the online hosting package
         run: |
           python3 scripts/test_wasm_deploy_workflow.py
@@ -42,12 +65,17 @@ jobs:
           python3 scripts/build_online.py
           python3 scripts/test_build_online.py
           node scripts/check_online.mjs
-      - name: Retain the tested archive and edit frame
+      - name: Retain the tested archive and browser qualification
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: hiewbie-browser-${{ github.sha }}
           path: |
             dist/hiewbie-web.zip
-            dist/browser-edit.png
+            dist/browser-current.json
+            dist/browser-current.log
+            dist/browser-current.png
+            dist/browser-minimum.json
+            dist/browser-minimum.log
+            dist/browser-minimum.png
             dist/online/build-info.json
           if-no-files-found: error

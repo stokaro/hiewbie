@@ -44,10 +44,11 @@ the [#304 integration tree](https://github.com/stokaro/hiewbie/pull/304/checks).
 | Pattern fill and raw block export | Mark a range in Hex or Decode view. Use **Edit → Fill selected block** or **Alt+F2 Fill**, and **File → Download raw block** or **F2 PutBlk**. | Packaged Chromium verifies raw and filled downloads independently and leaves the input unchanged. The native editor handles formatted printing and user XLT output. |
 | Bounded Crypt | **Edit → Transform selected block** or **Alt+F3** in Hex or Decode view with a completed mark. In edit mode, use **Edit → Transform value at cursor** or **F7** and **Edit → Crypt settings** or **Ctrl+F7**. | The [Chromium and native replays](https://github.com/stokaro/hiewbie/pull/298) verify exact preview/download, limits, cancellation, read-only refusal, and one undoable application. |
 
-Open browser workflows include [character writing](https://github.com/stokaro/hiewbie/issues/316),
-[different-byte search](https://github.com/stokaro/hiewbie/issues/315),
-[file-set search](https://github.com/stokaro/hiewbie/issues/314), and
-[reviewed replacement](https://github.com/stokaro/hiewbie/issues/317).
+Open browser workflows include [character writing](https://github.com/stokaro/hiewbie/issues/316)
+and [different-byte search](https://github.com/stokaro/hiewbie/issues/315).
+The completed [browser file-set acceptance](browser-file-set-parity-acceptance.md)
+records search and reviewed replacement separately from native filesystem
+publication.
 The scoped Wasm plugin runtime remains tracked in
 [#82](https://github.com/stokaro/hiewbie/issues/82).
 
