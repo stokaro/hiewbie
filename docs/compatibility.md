@@ -175,11 +175,19 @@ All requirements in this section are proposed engineering contracts.
 - **EDIT-002**: Pending edits live in an overlay/transaction until an explicit save command.
 - **EDIT-003**: Cancelling an edit transaction restores its starting state.
 - **EDIT-004**: Distinguish pending transactions from previously saved changes.
+  In the browser, F9 rebases the document onto a worker-owned in-memory source,
+  returns to view without downloading, and retains a visible modified-session
+  reminder until the original is reloaded or the session is closed. Downloading
+  the current session is a separate command.
 - **EDIT-005**: Provide undo/redo, with defined boundaries for byte, block, and assembly edits.
 - **EDIT-006**: Implement overwrite, insert, delete, copy, move, fill, import, and export.
 - **EDIT-007**: Define overlapping copy/move behavior and cover it with independent fixtures.
 - **EDIT-008**: Reject out-of-range operations before any document or filesystem mutation.
 - **EDIT-009**: Make logical edit transactions atomic; define persistence guarantees per storage backend.
+  A browser save commits only after the complete checked logical byte stream has
+  been materialized. Cancellation or failure leaves the prior source and open
+  transaction intact. Browser persistence never mutates the selected `File`;
+  the user explicitly downloads a separate copy when required.
 - **EDIT-010**: Make insert/overwrite state visible; never infer it from clipboard length.
 - **EDIT-011**: Refresh affected disassembly, search results, and parsed structures after edits.
 - **EDIT-012**: Save preserves untouched bytes exactly, including unknown fields and overlays.

@@ -128,7 +128,7 @@ The editor also supports these explicit Command aliases:
 | Ctrl+K | Open the calculator | Tools → Calculator |
 | Cmd+O | Open a local file | Open local file |
 | Cmd+F | Search the current file | Search |
-| Cmd+S | Prepare a separate patched copy while editing | Download copy |
+| Cmd+S | Download the current modified browser-session bytes | Download copy |
 | Cmd+Z | Undo a file edit | Commands → Undo |
 | Cmd+Shift+Z | Redo a file edit | Commands → Redo |
 | Cmd+Up / Cmd+Down | Go to the first / last byte | Go to |
@@ -218,13 +218,19 @@ a completed block with explicit Insert or Overwrite placement. Validation runs
 in bounded worker steps; Apply publishes one undoable edit, and Esc cancels
 without changing bytes or history.
 
-F9 prepares a patched download. Unchanged ranges remain slices of the selected
-`File`; the worker streams only current replacement bytes, so insertion,
-deletion, truncation, and block transfers can change the output length without
-copying the complete source through WebAssembly. The selected input and edit
-transaction stay available. **Edit → Discard changes** explicitly discards the edit;
-Escape performs the same immediate discard-and-leave action as the native editor. A download remains owned
-by its file session if the user switches sessions while preparation is pending.
+F9 saves the exact logical bytes into the current in-memory browser session and
+returns to view without starting a download. The selected input `File` remains
+unchanged, so the shell keeps a visible **Modified · download before closing**
+reminder until the original is reloaded or the session is closed. **Download
+copy** or Cmd/Ctrl+S prepares the current browser-session bytes as a separate
+file. Unchanged ranges remain Blob slices; the worker streams only current
+replacement bytes through WebAssembly, so insertion, deletion, truncation, and
+block transfers can change the output length without copying the complete
+source through WebAssembly. Later edits build on the saved in-memory bytes.
+**Edit → Discard changes** discards only the open edit transaction; Escape
+performs the same immediate discard-and-leave action as the native editor. A
+download remains owned by its file session if the user switches sessions while
+preparation is pending.
 
 **Edit → Review pending changes**, or Alt+J, opens **Pending patches**. It lists exact original and current
 ranges, lengths, previews, and recognized signature impact. **Go to range**
@@ -352,5 +358,5 @@ transformation shares the worker's edit transaction and patched-copy export.
 To replay a portable hiewbie macro, open the local target and choose **F1 →
 Play macro**. The worker reads the JSON file locally and validates each step
 against the shared schema and the browser's supported commands. Use Esc to
-stop playback. Completed edits stay pending until you discard them or prepare
-a separate patched download with F9.
+stop playback. Completed edits stay pending until you discard them or save them
+into the browser session with F9. Use **Download copy** before closing the page.

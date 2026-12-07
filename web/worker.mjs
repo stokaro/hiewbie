@@ -16,6 +16,7 @@ let logicalActive = false;
 let blockTransferActive = false;
 let exportTask;
 let frameId = 0;
+let sessionModified = false;
 
 function readLocalFile(offset, destination, length) {
     try {
@@ -85,6 +86,7 @@ function request(command) {
 function publish(requestId) {
     if (!wasm.hx_frame()) return;
     const frame = JSON.parse(decoder.decode(output()));
+    frame.session_modified = sessionModified;
     postMessage({ kind: "frame", frame, name: source.name, frameId: ++frameId, requestId });
     macroActive = frame.replaying;
     const referencesScanning = frame.reference_page?.state === "scanning";
@@ -128,12 +130,12 @@ function publish(requestId) {
     }
 }
 
-async function prepareDownload() {
+async function materializeEditedSource(operation) {
     if (!source) throw new Error("Open a local file first.");
     if (!wasm.hx_copy_start()) {
-        postMessage({ kind: "export_failed" });
+        postMessage({ kind: `${operation}_failed` });
         publish();
-        return;
+        return null;
     }
     const input = source;
     const header = output().slice();
@@ -142,7 +144,8 @@ async function prepareDownload() {
         .getBigUint64(0, true);
     const task = { canceled: false };
     exportTask = task;
-    postMessage({ kind: "exporting" });
+    let keepTask = false;
+    postMessage({ kind: operation === "commit" ? "committing" : "exporting" });
     try {
         const parts = [];
         const batches = [];
@@ -153,14 +156,14 @@ async function prepareDownload() {
                 await new Promise((resolve) => setTimeout(resolve, 0));
                 if (task.canceled) {
                     wasm.hx_copy_cancel();
-                    return;
+                    return null;
                 }
             }
             const result = wasm.hx_copy_step();
             if (!result) {
-                postMessage({ kind: "export_failed" });
+                postMessage({ kind: `${operation}_failed` });
                 publish();
-                return;
+                return null;
             }
             if (result === 2) break;
             const record = output().slice();
@@ -189,12 +192,61 @@ async function prepareDownload() {
         }
         const blob = new Blob([...batches, ...parts], { type: "application/octet-stream" });
         if (emitted !== targetLength || BigInt(blob.size) !== targetLength) {
-            throw new Error("The download length differs from the edited document length.");
+            throw new Error("The materialized length differs from the edited document length.");
         }
-        postMessage({ kind: "download", blob, name: input.name });
+        if (operation === "commit") keepTask = true;
+        return { blob, input, task };
+    } finally {
+        if (!keepTask) {
+            exportTask = undefined;
+            if (task.canceled) postMessage({ kind: `${operation}_canceled` });
+        }
+    }
+}
+
+async function prepareDownload() {
+    if (!source) throw new Error("Open a local file first.");
+    if (!wasm.hx_dirty()) {
+        if (!sessionModified) throw new Error("Stage or save a change before downloading a copy.");
+        postMessage({ kind: "download", blob: source, name: source.name });
+        return;
+    }
+    const materialized = await materializeEditedSource("export");
+    if (materialized) {
+        postMessage({ kind: "download", blob: materialized.blob, name: materialized.input.name });
+    }
+}
+
+async function commitEdits() {
+    if (!source) throw new Error("Open a local file first.");
+    if (!wasm.hx_dirty()) throw new Error("Stage a change before saving the browser session.");
+    const materialized = await materializeEditedSource("commit");
+    if (!materialized) return;
+    try {
+        // Keep the task cancelable for one event-loop turn after the final
+        // copy record. A same-keystroke Escape must win even for tiny files,
+        // whose materialization otherwise finishes before the cancel message
+        // crosses the worker boundary.
+        await new Promise((resolve) => setTimeout(resolve, 16));
+        if (materialized.task.canceled) return;
+        const previous = source;
+        const next = new File([materialized.blob], previous.name, {
+            type: previous.type || "application/octet-stream",
+            lastModified: Date.now(),
+        });
+        source = next;
+        cache.clear();
+        if (!wasm.hx_complete_save(BigInt(next.size))) {
+            source = previous;
+            cache.clear();
+            throw new Error("The editor could not save the modified browser session.");
+        }
+        sessionModified = true;
+        publish();
+        postMessage({ kind: "committed" });
     } finally {
         exportTask = undefined;
-        if (task.canceled) postMessage({ kind: "export_canceled" });
+        if (materialized.task.canceled) postMessage({ kind: "commit_canceled" });
     }
 }
 
@@ -261,6 +313,7 @@ self.onmessage = async ({ data: message }) => {
             clearTimeout(operationTimer);
             operationTimer = undefined;
             source = file;
+            sessionModified = false;
             cache.clear();
             postMessage({ kind: "opened" });
             request({ action: "resize", ...message.viewport });
@@ -295,6 +348,9 @@ self.onmessage = async ({ data: message }) => {
         }
         case "export":
             await prepareDownload();
+            break;
+        case "commit":
+            await commitEdits();
             break;
         case "patch_export":
             await preparePatchDownload(message.ticket);

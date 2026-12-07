@@ -73,6 +73,18 @@ pub extern "C" fn hx_dirty() -> u32 {
     with_session(|session| u32::from(session.dirty()))
 }
 
+#[allow(unsafe_code)]
+#[unsafe(no_mangle)]
+pub extern "C" fn hx_complete_save(length: u64) -> u32 {
+    if length > MAX_FILE_BYTES {
+        return 0;
+    }
+    with_session(|session| {
+        session.complete_save(BrowserSource { length });
+        1
+    })
+}
+
 /// The returned input location is stable until the next reserve.
 #[allow(unsafe_code)]
 #[unsafe(no_mangle)]
