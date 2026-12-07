@@ -262,7 +262,7 @@ fn advisory_claim_is_rechecked_before_writing_and_before_retrying() {
     assert!(device.io.calls[calls..].iter().all(|&(op, _, _)| op == 'r'));
     assert_eq!(
         device.recovery().unwrap().acknowledged,
-        [ORIGIN..ORIGIN + 1]
+        std::slice::from_ref(&(ORIGIN..ORIGIN + 1))
     );
     assert_eq!(&device.io.bytes[..2], &[0x21, 0x11]);
 
