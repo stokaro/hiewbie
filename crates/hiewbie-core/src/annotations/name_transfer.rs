@@ -1,6 +1,6 @@
 //! Text metadata interchange with HIEW Names and COFF linker maps.
 
-use std::{collections::BTreeMap, fmt, fmt::Write};
+use std::{borrow::Cow, collections::BTreeMap, fmt, fmt::Write};
 
 use super::{
     AnnotationAnchor, AnnotationDomain, AnnotationText, AnnotationValue, Annotations,
@@ -8,6 +8,7 @@ use super::{
 };
 use crate::{
     ByteSource, DocumentRevision, Editor, Error, FileOffset,
+    codepage::{cp437, encode_cp437},
     formats::{BinaryFormat, Executable, FileRange, VirtualAddress},
 };
 
@@ -109,23 +110,33 @@ pub fn parse(input: &[u8], format: NameFormat) -> Result<ImportedNames, Transfer
     if input.len() > MAX_NAME_TRANSFER_BYTES {
         return Err(failure(0, "Names input exceeds 1 MiB"));
     }
-    if !input.is_ascii() {
-        return Err(failure(0, "Select a plain ASCII Names or COFF /MAP file"));
+    if format == NameFormat::CoffMap && !input.is_ascii() {
+        return Err(failure(0, "Select a plain ASCII PE COFF /MAP file"));
     }
-    let input = std::str::from_utf8(input).expect("ASCII input");
+    if format == NameFormat::Namet && input.starts_with(b"\xEF\xBB\xBF") {
+        return Err(failure(1, "Convert UTF-8 NAMET to CP437 before importing"));
+    }
     let mut records = Records::new();
     let mut map = MapHeader::default();
-    for (index, line) in input.lines().enumerate() {
+    for (index, line) in input.split_inclusive(|&byte| byte == b'\n').enumerate() {
         let line_number = index + 1;
+        let line = line
+            .strip_suffix(b"\n")
+            .map_or(line, |line| line.strip_suffix(b"\r").unwrap_or(line));
         if line.len() > MAX_LINE_BYTES {
             return Err(failure(line_number, "Names record exceeds 1024 bytes"));
         }
         if line
-            .bytes()
-            .any(|byte| byte.is_ascii_control() && byte != b'\t')
+            .iter()
+            .any(|&byte| byte.is_ascii_control() && byte != b'\t')
         {
             return Err(failure(line_number, "Unexpected control character"));
         }
+        let line = if line.is_ascii() {
+            Cow::Borrowed(std::str::from_utf8(line).expect("ASCII record"))
+        } else {
+            Cow::Owned(line.iter().copied().map(cp437).collect::<String>())
+        };
         let line = line.trim_start_matches([' ', '\t']);
         if line.is_empty() {
             continue;
@@ -420,10 +431,12 @@ impl<S: ByteSource> Editor<S> {
                 }
                 coff_address(image, range.offset).map_err(fail)?
             } else {
-                if !text.is_ascii()
-                    || (!comment && (text.starts_with('*') || text.starts_with(' ')))
+                if (!comment && text.starts_with(['*', ' ']))
+                    || !text
+                        .chars()
+                        .all(|character| encode_cp437(character).is_some())
                 {
-                    return Err(fail("Text cannot be represented in the ASCII NAMET format"));
+                    return Err(fail("Text cannot be represented in the CP437 NAMET format"));
                 }
                 match entry.anchor.domain {
                     AnnotationDomain::File => Address::File(range.offset.get()),
@@ -482,7 +495,14 @@ impl<S: ByteSource> Editor<S> {
             }
             write!(output, " {marker}{text}\r\n").expect("write to string");
         }
-        Ok(output.into_bytes())
+        match format {
+            NameFormat::Namet => output
+                .chars()
+                .map(encode_cp437)
+                .collect::<Option<Vec<_>>>()
+                .ok_or_else(|| "Text cannot be represented in the CP437 NAMET format".into()),
+            NameFormat::CoffMap => Ok(output.into_bytes()),
+        }
     }
 }
 
@@ -557,7 +577,7 @@ fn resolve(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::annotations::MarkColor;
+    use crate::annotations::{MarkColor, TextAnnotation};
     use crate::{Command, Document, MemorySource, symbol_fixtures::pe64};
 
     // Generated from two deliberately placed annotations and equivalent
@@ -711,6 +731,64 @@ mod tests {
             );
             assert!(source.export_names(NameFormat::Namet).is_ok());
         }
+    }
+
+    #[test]
+    fn namet_round_trips_cp437_names_and_comments_at_checked_addresses() {
+        let wire = b" 00000204  Caf\x82\r\n.00000001`40001000 *Greek \xE9\r\n";
+        let mut editor = editor();
+        let preview = editor
+            .preview_name_transfer(parse(wire, NameFormat::Namet).unwrap())
+            .unwrap();
+        let rows: Vec<_> = preview
+            .rows()
+            .map(|(anchor, value)| (anchor.domain, anchor.offset, value.clone()))
+            .collect();
+        assert_eq!(
+            rows,
+            [
+                (
+                    AnnotationDomain::File,
+                    0x204,
+                    AnnotationValue::Name("Café".into())
+                ),
+                (
+                    AnnotationDomain::Virtual,
+                    0x200,
+                    AnnotationValue::Comment("Greek Θ".into())
+                ),
+            ]
+        );
+        assert!(
+            editor
+                .apply_name_transfer(&preview, ImportChoice::Merge)
+                .unwrap()
+        );
+        assert_eq!(editor.export_names(NameFormat::Namet).unwrap(), wire);
+        assert!(editor.export_names(NameFormat::CoffMap).is_err());
+    }
+
+    #[test]
+    fn namet_rejects_unrepresentable_text_and_utf8_bom() {
+        let mut editor = editor();
+        editor
+            .dispatch(Command::SetAnnotationText {
+                kind: TextAnnotation::Name,
+                domain: AnnotationDomain::File,
+                text: AnnotationText::new("Žluťoučký").unwrap(),
+                id: None,
+            })
+            .unwrap();
+        let error = editor.export_names(NameFormat::Namet).unwrap_err();
+        assert!(error.starts_with("Annotation "));
+        assert!(error.contains("CP437 NAMET"));
+
+        let error =
+            parse(b"\xEF\xBB\xBF 00000204  Caf\xC3\xA9\r\n", NameFormat::Namet).unwrap_err();
+        assert_eq!(
+            error.to_string(),
+            "Line 1: Convert UTF-8 NAMET to CP437 before importing"
+        );
     }
 
     #[test]

@@ -9,7 +9,7 @@ pub fn names_file_format(path: &Path) -> Result<NameFormat, SaveError> {
         Some(value) if value.eq_ignore_ascii_case("namet") => Ok(NameFormat::Namet),
         Some(value) if value.eq_ignore_ascii_case("map") => Ok(NameFormat::CoffMap),
         _ => Err(SaveError::Unsupported(
-            "Choose an ASCII .namet or PE COFF .map file",
+            "Choose a CP437 .namet or PE COFF .map file",
         )),
     }
 }

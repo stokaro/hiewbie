@@ -1009,7 +1009,7 @@ const BUILT_INS: &[Capability<'static>] = &[
         ],
         byte_orders: &[],
         limitations: &[
-            "Public symbols require matching PE preferred base, section, offset, and flat address. Export requires single-token ASCII names at uniquely backed PE section addresses. Use NAMET for ASCII comments, spaced names, or raw offsets.",
+            "Public symbols require matching PE preferred base, section, offset, and flat address. Export requires single-token ASCII names at uniquely backed PE section addresses. Use NAMET for CP437 comments, spaced names, or raw offsets.",
         ],
         evidence: &["docs/annotations.md#hiew-names-text-transfer"],
     },
@@ -1036,7 +1036,7 @@ const BUILT_INS: &[Capability<'static>] = &[
         modes: &[],
         byte_orders: &[],
         limitations: &[
-            "Open the file with its Names data in HIEW and export ASCII NAMET with Shift+F12 inside Names.",
+            "Open the file with its Names data in HIEW and export CP437 NAMET with Shift+F12 inside Names.",
         ],
         evidence: &["docs/annotations.md#hiew-names-text-transfer"],
     },
@@ -1051,13 +1051,13 @@ const BUILT_INS: &[Capability<'static>] = &[
         modes: &[
             "import",
             "export",
-            "ASCII",
+            "CP437",
             "file offsets",
             "virtual addresses",
         ],
         byte_orders: &[],
         limitations: &[
-            "The native Names dialog owns file transfer. Virtual addresses require one uniquely backed byte in the selected image.",
+            "The native Names dialog owns file transfer. Virtual addresses require one uniquely backed byte in the selected image. Convert UTF-8 and other code pages to CP437 before importing.",
         ],
         evidence: &["docs/annotations.md#hiew-names-text-transfer"],
     },
@@ -1084,7 +1084,7 @@ const BUILT_INS: &[Capability<'static>] = &[
         modes: &[],
         byte_orders: &[],
         limitations: &[
-            "Convert GNU, Borland, DeDe, and /LLDMAP reports to ASCII NAMET with explicit backed virtual addresses.",
+            "Convert GNU, Borland, DeDe, and /LLDMAP reports to CP437 NAMET with explicit backed virtual addresses.",
         ],
         evidence: &["docs/annotations.md#hiew-names-text-transfer"],
     },
