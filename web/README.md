@@ -66,7 +66,9 @@ remain focusable so their requirements can be read.
 
 Click a Hex digit to move to its byte. Spaces and hyphens between bytes target
 the nearest digit. Double-click a Hex digit or ASCII cell to enter editing
-there. The left scrollbar arrows move one row, and clicking or dragging the
+there. F3 and **Begin editing** open the same edit mode at the cursor. Type
+immediately and press F9 to save the edited bytes in this browser session.
+The left scrollbar arrows move one row, and clicking or dragging the
 track jumps to the corresponding part of the file.
 
 Drag to mark a block in Hex. Both columns show the range as you drag.

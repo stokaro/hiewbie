@@ -294,7 +294,10 @@ async function prepareBatchDownload(requestId) {
 
 async function commitEdits() {
     if (!source) throw new Error("Open a local file first.");
-    if (!wasm.hx_dirty()) throw new Error("Stage a change before saving the browser session.");
+    if (!wasm.hx_dirty()) {
+        postMessage({ kind: "commit_canceled", unchanged: true });
+        return;
+    }
     const materialized = await materializeEditedSource("commit");
     if (!materialized) return;
     try {

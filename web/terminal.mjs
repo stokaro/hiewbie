@@ -234,14 +234,30 @@ download.addEventListener("click", () => {
     setTimeout(continuation, 0);
 });
 
+function requestSession(session, message) {
+    const requestId = nextRequestId++;
+    const response = new Promise((resolve) => session.callbacks.set(requestId, resolve));
+    session.worker.postMessage({ ...message, requestId });
+    return response;
+}
+
 function sendToSession(session, action, args = {}) {
     if (!session?.ready || session.error || !session.frame || session.exporting
         || (session.frame.replaying && action !== "resize")) {
         return Promise.resolve(null);
     }
-    const requestId = nextRequestId++;
-    const response = new Promise((resolve) => session.callbacks.set(requestId, resolve));
-    session.worker.postMessage({ kind: "command", command: { action, ...args }, requestId });
+    return requestSession(session, { kind: "command", command: { action, ...args } });
+}
+
+function startHexEdit(session, message) {
+    if (session.hexEditStart) return session.hexEditStart;
+    // The worker receives subsequent input after this request, even while the
+    // main thread is still displaying its last read-only frame.
+    const response = requestSession(session, message);
+    session.hexEditStart = response;
+    response.then(() => {
+        if (session.hexEditStart === response) session.hexEditStart = undefined;
+    });
     return response;
 }
 
@@ -255,6 +271,9 @@ function send(action, args = {}) {
         || action === "named" && args.id === "block.fill") {
         invalidateDownload();
         activeSession.pendingDownload = null;
+    }
+    if (action === "begin" && frame.mode === "Hex" && !frame.editing) {
+        return startHexEdit(activeSession, { kind: "command", command: { action } });
     }
     return sendToSession(activeSession, action, args);
 }
@@ -608,6 +627,8 @@ function handleWorkerMessage(session, data) {
         if (session === activeSession) renderFrame(data.frame, sessionLabel(session), data.frameId, data.requestId);
         break;
     case "gesture_canceled":
+        session.callbacks.get(data.requestId)?.(null);
+        session.callbacks.delete(data.requestId);
         if (session === activeSession && isPointerReply(data.requestId)) cancelPointerGesture();
         break;
     case "confirm_open":
@@ -658,7 +679,7 @@ function handleWorkerMessage(session, data) {
             exportCanceled = false;
             pendingAfterDownload = undefined;
             status.textContent = data.kind === "commit_canceled"
-                ? "Browser-session save canceled"
+                ? (data.unchanged ? "No changes to save" : "Browser-session save canceled")
                 : data.kind === "block_import_canceled"
                     ? "Block import canceled"
                     : "Download preparation canceled";
@@ -777,6 +798,8 @@ function handleWorkerMessage(session, data) {
 function handleWorkerError(session) {
     session.exporting = false;
     session.error = "The browser worker stopped. Your original file is unchanged.";
+    for (const resolve of session.callbacks.values()) resolve(null);
+    session.callbacks.clear();
     if (session !== activeSession) return;
     cancelPointerGesture();
     pendingEditExit = null;
@@ -4146,7 +4169,9 @@ function startExport() {
 }
 
 function saveBrowserSession() {
-    if (!activeSession?.ready || activeSession.error || !frame?.editing || !frame.dirty
+    const queuedHexEdit = frame?.mode === "Hex" && (frame.editing || activeSession?.hexEditStart)
+        && activeSession?.callbacks.size;
+    if (!activeSession?.ready || activeSession.error || !frame || (!(frame.editing && frame.dirty) && !queuedHexEdit)
         || frame.replaying || exporting) return;
     pendingEditExit = null;
     invalidateDownload(false);
@@ -4472,7 +4497,9 @@ function pointerHit(cell, x) {
 function sendPointer(action, args = {}, requestId) {
     pendingEditExit = null;
     pendingContextTarget = null;
-    worker.postMessage({ kind: "gesture", pointerView: frame.pointer_view, command: { action, ...args }, requestId });
+    const message = { kind: "gesture", pointerView: frame.pointer_view, command: { action, ...args } };
+    if (action === "pointer_edit") startHexEdit(activeSession, message);
+    else worker.postMessage({ ...message, requestId });
 }
 
 function isPointerReply(id) {
@@ -4788,7 +4815,8 @@ document.addEventListener("keydown", (event) => {
     // bindings with it hidden, and leave common browser/OS chords alone.
     if (event.metaKey || (event.ctrlKey && /^[wntruh]$/i.test(key))) return;
     if (fn && popup.hidden) {
-        const action = functionSlots(layer)[fn - 1][1];
+        const action = layer === "normal" && fn === 9 && activeSession?.hexEditStart && !operationBusy()
+            ? saveBrowserSession : functionSlots(layer)[fn - 1][1];
         if (action) {
             event.preventDefault();
             action();
@@ -4921,6 +4949,8 @@ document.addEventListener("keydown", (event) => {
                 if (key === "Tab" && !event.shiftKey) action = () => send("input_column");
                 else if (/^[ -~]$/.test(key)) action = () => send("key", { input: key });
             }
+        } else if (!event.ctrlKey && frame.mode === "Hex" && activeSession?.hexEditStart && /^[ -~]$/.test(key)) {
+            action = () => send("key", { input: key });
         } else if (!event.ctrlKey && key === "Backspace") action = () => send("named", { id: "navigate.return" });
         else if (!event.ctrlKey && key === ";" && frame.mode !== "Text") action = () => showAnnotations("comment");
         else if (!event.ctrlKey && key === "*" && frame.mode !== "Text" && !event.repeat) action = () => send("mark_block");

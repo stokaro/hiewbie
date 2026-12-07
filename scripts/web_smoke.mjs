@@ -1201,6 +1201,38 @@ try {
     await setExitFunctionBar(editExitBarVisible);
     console.log("PASS: Chromium matched native one-key Escape discard for clean and dirty Hex edits, preserved pending bytes while nested menus/Help were open, cleared closed-transaction redo, and ordered fast begin/digit-to-Escape transitions with either function-bar setting.");
 
+    await goto("0");
+    const fastHexInput = await evaluate(`(() => {
+        const editor = document.querySelector("#terminal");
+        editor.focus();
+        // All four events run before this page can receive a new worker frame.
+        const prevented = ["F3", "5", "a", "F9"].map((key) => {
+            const event = new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true });
+            editor.dispatchEvent(event);
+            editor.dispatchEvent(new KeyboardEvent("keyup", { key, bubbles: true }));
+            return event.defaultPrevented;
+        });
+        return { prevented, editing: keyboardFrameForTest.frame.editing };
+    })()`);
+    assert.deepEqual(fastHexInput, { prevented: [true, true, true, true], editing: false });
+    await waitStatus("Modified in this browser session");
+    assert(!(await text("#position")).includes("EDITMODE"));
+    assert.equal(await text("#viewport .row"), keyboardEditedRow);
+    assert(await evaluate('document.querySelector("#download").hidden'));
+    await rm(join(downloads, "keyboard.bin.patched"));
+    await runMenuAction("File", "file.save-copy");
+    await waitStatus("Patched copy ready");
+    await click("#download");
+    assert.deepEqual(await downloadBytes("keyboard.bin.patched", 6), Buffer.from("ZBCDEF"));
+    assert.deepEqual(await readFile(keyboardFixture), keyboardOriginal);
+    await runMenuAction("File", "file.reload");
+    await poll("reload protects the fast Hex save", async () => (await text("#dialog-title")).includes("reload file"));
+    await clickFormButton("Discard edits");
+    await poll("the original Text session after reload", async () => (await text("#position")).includes(" Text "));
+    await mode("Hex");
+    assert.equal(await text("#viewport .row"), keyboardOriginalRow);
+    console.log("PASS: Chromium queued F3, both Hex digits, and F9 before the edit frame, saved exact bytes in session, and retained the original file.");
+
     // The existing scenarios use the visible function bar; its preference
     // changes only visibility, never bindings or the transaction's semantics.
     await click("#shell-workspace-mode");

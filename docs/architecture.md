@@ -984,8 +984,12 @@ change keyboard routing, files, or transactions. The palette and bar visibility
 are interface preferences; neither stores document state. The browser preserves
 ordinary tab/window, refresh, history, and source-view chords. Ctrl+K retains
 Calculator and Cmd+K opens the search palette. Escape closes the active menu or
-dialog, or cancels active work before handling the document. In an idle editor,
-it matches the native command by discarding the complete current edit
+dialog, or cancels active work before handling the document. Hex accepts typed
+digits as soon as the user requests editing with F3, a menu action, or a
+double-click. The adapter sends those keys and a subsequent F9 to the same
+worker in order, even while the screen still shows the previous view. The
+worker checks the actual transaction before applying input or saving. In an
+idle editor, Escape matches the native command by discarding the complete edit
 transaction and returning to view mode without a confirmation. Before issuing
 that discard, the adapter drains pending command acknowledgements through an
 ordered resize request and rechecks the active session and view context. A byte
