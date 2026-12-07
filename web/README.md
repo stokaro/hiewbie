@@ -368,8 +368,9 @@ Choose Insert or Overwrite and confirm the exact byte count. Import stages
 through origin-private browser storage in a secure context, including local
 HTTP on localhost. A session can retain up to 256 MiB across 64 import
 snapshots. Insufficient quota or a failed read leaves the current edit intact.
-Esc cancels staging before it publishes. Use **F9 Update** to download a
-separate patched copy after a successful import or fill.
+Esc cancels staging before it publishes. Use **F9 Update** to save an import
+or fill to the browser session. **Download copy** exports the current bytes
+to a separate file.
 
 ## Hosted deployment
 
