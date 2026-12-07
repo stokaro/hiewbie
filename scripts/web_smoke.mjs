@@ -745,8 +745,11 @@ try {
         await waitActions();
     };
     const searchActions = async (query) => {
-        await evaluate('document.querySelector("#action-search").focus()');
-        await cdpKey("a", "KeyA", 2);
+        await evaluate(`(() => {
+            const field = document.querySelector("#action-search");
+            field.focus();
+            field.select();
+        })()`);
         await cdpKey("Backspace", "Backspace");
         if (query) await cdp("Input.insertText", { text: query });
         assert.equal(await evaluate('document.querySelector("#action-search").value'), query);
