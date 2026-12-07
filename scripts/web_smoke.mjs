@@ -3520,7 +3520,7 @@ try {
     await waitStatus("No different byte found");
     await waitPosition("0000000000000000");
     await clickLabel("F3 Edit");
-    await poll("Hex edit before Ctrl+F7", () => evaluate("keyboardFrameForTest.frame.editing"));
+    await poll("Hex edit before Ctrl+F7", async () => (await text("#position")).includes("EDITMODE"));
     await cdpKey("F7", "F7", 2);
     await poll("CrySet retains Ctrl+F7 in edit mode", () => evaluate(
         'document.querySelector("#dialog-title").textContent === "CrySet"',
@@ -3528,7 +3528,7 @@ try {
     await key("Escape");
     await poll("closed CrySet", () => evaluate('document.querySelector("#popup").hidden'));
     await key("Escape");
-    await waitEditExit();
+    await poll("Hex view after leaving the edit", async () => !(await text("#position")).includes("EDITMODE"));
     assert.deepEqual(await readFile(otherFixture), otherBytes);
 
     const otherLarge = join(directory, "different-byte-cancel.bin");
