@@ -144,6 +144,19 @@ python3 -m unittest discover -s scripts -p 'test_pty_smoke.py' -v
 python3 scripts/pty_smoke.py --binary target/debug/hiewbie
 ```
 
+Run the window-based replay on a desktop with Kitty and `kitten` installed:
+
+```sh
+python3 scripts/kitty_terminal_smoke.py --binary target/debug/hiewbie \
+  --commit "$(git rev-parse HEAD)"
+```
+
+The replay creates an isolated Kitty window with a private control socket. It
+asserts visible cells, synthetic key delivery through Kitty, exact saved bytes,
+and terminal discipline after exit. The JSON report identifies the executable,
+terminal version, architecture, and measured viewport sizes. Physical keys and
+OS shortcut interception require their own observations.
+
 To record the generated universal Mach-O signature-review scenario separately,
 use:
 
