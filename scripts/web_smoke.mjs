@@ -2532,6 +2532,7 @@ try {
     await writeFile(macroFixture, macroInput);
     await selectFile("#file", macroFixture);
     await poll("the macro target", async () => (await text("#filename")) === "macro.bin");
+    await mode("Hex");
     const legacyMacro = join(directory, "legacy.mac");
     await writeFile(legacyMacro, Buffer.from("HiewMacro\0"));
     await playMacro(legacyMacro);
