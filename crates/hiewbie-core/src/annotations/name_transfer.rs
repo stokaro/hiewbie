@@ -1,5 +1,6 @@
-//! Text metadata interchange with HIEW Names and PE linker maps.
+//! Metadata interchange with HIEW Names and PE linker maps.
 
+mod binary_names;
 mod borland_map;
 mod linker_maps;
 mod map_export;
@@ -25,6 +26,7 @@ const MAX_LINE_BYTES: usize = 1024;
 pub enum NameFormat {
     #[default]
     Namet,
+    BinaryNames,
     CoffMap,
     GnuMap,
     LldMap,
@@ -224,6 +226,7 @@ fn check_line(line: &[u8], line_number: usize) -> Result<(), TransferError> {
 pub fn parse(input: &[u8], format: NameFormat) -> Result<ImportedNames, TransferError> {
     match format {
         NameFormat::Namet => parse_namet_or_coff(input, false),
+        NameFormat::BinaryNames => binary_names::parse(input),
         NameFormat::CoffMap => parse_namet_or_coff(input, true),
         NameFormat::GnuMap => linker_maps::parse_gnu(linker_maps::ascii_text(input)?),
         NameFormat::LldMap => linker_maps::parse_lld(linker_maps::ascii_text(input)?),
@@ -582,7 +585,7 @@ impl<S: ByteSource> Editor<S> {
         }
         self.refresh_analysis();
         let image = self.executable();
-        let map_image = if format == NameFormat::Namet {
+        let map_image = if matches!(format, NameFormat::Namet | NameFormat::BinaryNames) {
             None
         } else {
             Some(
@@ -622,12 +625,18 @@ impl<S: ByteSource> Editor<S> {
                 map_export::validate_section(format, image, address).map_err(fail)?;
                 address
             } else {
-                if (!comment && text.starts_with(['*', ' ']))
-                    || !text
-                        .chars()
-                        .all(|character| encode_cp437(character).is_some())
-                {
+                if format == NameFormat::Namet && !comment && text.starts_with(['*', ' ']) {
                     return Err(fail("Text cannot be represented in the CP437 NAMET format"));
+                }
+                if !text
+                    .chars()
+                    .all(|character| encode_cp437(character).is_some())
+                {
+                    return Err(fail(if format == NameFormat::Namet {
+                        "Text cannot be represented in the CP437 NAMET format"
+                    } else {
+                        "Text cannot be represented in the CP437 HIEW Names format"
+                    }));
                 }
                 match entry.anchor.domain {
                     AnnotationDomain::File => Address::File(range.offset.get()),
@@ -650,6 +659,9 @@ impl<S: ByteSource> Editor<S> {
         }
         if let Some((image, base)) = map_image {
             return map_export::write(format, image, base, records);
+        }
+        if format == NameFormat::BinaryNames {
+            return binary_names::write(records);
         }
 
         let mut output = String::new();
@@ -822,6 +834,46 @@ mod tests {
                 .apply_name_transfer(&preview, ImportChoice::Replace)
                 .is_err()
         );
+    }
+
+    #[test]
+    fn binary_names_round_trip_retains_cp437_address_domains_and_existing_color() {
+        let fixture = b" 00000204  Caf\x82\r\n 00000204 *raw_note\r\n.00000001`40001000  virtual_point\r\n.00000001`40001000 *virtual_note\r\n";
+        let mut source = editor();
+        let initial = source
+            .preview_name_transfer(parse(fixture, NameFormat::Namet).unwrap())
+            .unwrap();
+        source
+            .apply_name_transfer(&initial, ImportChoice::Merge)
+            .unwrap();
+        let binary = source.export_names(NameFormat::BinaryNames).unwrap();
+
+        let mut target = editor();
+        target
+            .dispatch(Command::SetAnnotationColor(MarkColor::Cyan))
+            .unwrap();
+        let review = target
+            .preview_name_transfer(parse(&binary, NameFormat::BinaryNames).unwrap())
+            .unwrap();
+        assert_eq!(
+            review.rows().collect::<Vec<_>>(),
+            initial.rows().collect::<Vec<_>>()
+        );
+        assert_eq!(target.annotations().entries().len(), 1);
+        target
+            .apply_name_transfer(&review, ImportChoice::Replace)
+            .unwrap();
+        assert_eq!(target.export_names(NameFormat::Namet).unwrap(), fixture);
+        assert_eq!(
+            target.annotation_color(FileOffset::new(0)),
+            Some(MarkColor::Cyan)
+        );
+        assert!(
+            target
+                .apply_name_transfer(&review, ImportChoice::Merge)
+                .is_err()
+        );
+        assert_eq!(target.document().source().as_slice(), pe64());
     }
 
     #[test]

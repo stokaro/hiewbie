@@ -132,7 +132,7 @@ Names writes the revision-bound sidecar. Escape cancels the import preview.
 | Microsoft COFF `/MAP` for PE | Import and export the public-symbol table. The preferred base and the symbol's section, offset, and flat address must agree with the selected PE. Headers, absolute symbols, and other tables are counted in the review. |
 | GNU ld `-Map` for PE | Import and export ASCII symbol rows for `pei-i386` and `pei-x86-64`. The output target and declared image base must match the selected PE. Named output sections and backed flat virtual addresses are checked. |
 | LLD `/LLDMAP` for PE | Import and export ASCII symbol rows. Import accepts `.map` or `.lldmap`. The selected PE supplies the preferred base. Output section names, RVAs, and sizes must match the image. |
-| Binary HIEW Names | Export NAMET from HIEW first. Convert other code pages to CP437. |
+| HIEW 8.63 binary `.names` | Import and export CP437 names and comments at file offsets or uniquely backed virtual addresses. Review the decoded records before applying them. |
 | Other encodings for NAMET | Convert UTF-8, Windows encodings, and other OEM code pages to CP437 before import. Export reports unrepresentable annotations by ID. |
 | Borland ILINK32 5.00 for x86 PE32 | Import the ASCII segment table and public-symbol lists. Export a public-symbol report as `.borland.map`. Review alternate names for the same address before applying. |
 | DeDe maps | Convert backed addresses to dotted NAMET records. |
@@ -249,6 +249,49 @@ HIEW LoadMapEx reference and external Borland export reader remain unverified.
 [HIEW Names commands](https://taviso.github.io/hiewdocs/index.htm),
 [Microsoft COFF /MAP fields](https://learn.microsoft.com/en-us/cpp/build/reference/map-generate-mapfile),
 [HIEW map extensions](https://www.hiew.ru/hem.html).
+
+### HIEW 8.63 binary Names
+
+The native Names dialog reads and writes the binary format observed in
+HIEW 8.63. Binary records carry a checked little-endian 64-bit address and a
+name/comment flag. The address and flag are followed by NUL-terminated CP437
+text. The format preserves comments and the distinction between file offsets
+and virtual addresses. Color marks and bookmarks remain in the native or
+browser sidecar.
+
+The binary adapter validates the Names header, the version-1 BriefLZ envelope,
+exact packed and decoded lengths, and HIEW's decoded-data checksum before
+offering a preview. The shared 1,024-record and 160-byte UTF-8 annotation
+limits apply after decoding. The decoder also caps output at the maximum
+record count and wire record width. Unknown record flags, truncated records,
+and conflicting names at the same address fail the whole import. Export uses
+valid BriefLZ literal tokens and the native no-clobber publication path.
+
+The format was established using generated file-offset and PE32+ cases saved
+and reopened in registered Windows HIEW 8.63. A pinned
+[BriefLZ v1.3.0 decoder](https://github.com/jibsen/brieflz/tree/0ab07a51d838364064ff256b90b3cb7f48e5f15a)
+decoded the observed payloads independently. The repository retains the 19
+distinct binary exports from 22 HIEW runs and the exact NAMET exports from
+three of those runs. Tests open those files directly, including the four
+checksum tail lengths. Changing the stored checksum blocked HIEW from
+reopening the names. The decoder also accepts the independently reproduced
+BriefLZ terminal tag at a full tag-word boundary. HIEW's `Wire007` output
+ended after the last data token in the observed run.
+
+A separate literal-only writer produced a mixed PE32+ Names file that Windows
+HIEW reopened and exported as exact NAMET, including CP437 text and a
+comment. The native PTY test requires the same source and binary export
+bytes. Other binary Names versions remain unverified. [Reference fixtures
+and reproduction](../tests/fixtures/hiew_names/README.md) · [Format evidence
+and remaining work](https://github.com/stokaro/hiewbie/issues/305)
+
+Run the portable transfer tests and the native dialog replay with:
+
+```sh
+cargo test --locked -p hiewbie-core annotations::name_transfer
+cargo build --locked -p hiewbie
+python3 scripts/pty_smoke.py --binary target/debug/hiewbie --only-name-transfer
+```
 
 ## Verification
 

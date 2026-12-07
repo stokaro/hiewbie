@@ -208,9 +208,9 @@ impl Panel {
             );
         } else {
             let help = match self.direction {
-                Direction::Import => "CP437 .namet or PE .map/.lldmap · Enter Review · Esc Cancel",
+                Direction::Import => ".names, .namet, .map, .lldmap · Enter Review · Esc Cancel",
                 Direction::Export => {
-                    ".namet, .map, .gnu.map, .borland.map, .lldmap · Enter Write · Esc Cancel"
+                    "New .names, .namet, .map, .gnu.map, .borland.map, .lldmap · Enter Write · Esc Cancel"
                 }
             };
             lines.push(Line::raw(help));
