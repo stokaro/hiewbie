@@ -206,9 +206,11 @@ The original issue remains an umbrella for full platform qualification,
 context-preserving stateful editing/search ([#288](https://github.com/stokaro/hiewbie/issues/288)),
 shared sparse checkpoints ([#289](https://github.com/stokaro/hiewbie/issues/289)),
 statistical-detector evidence ([#290](https://github.com/stokaro/hiewbie/issues/290)),
-and measured allocation profiling. Browser Text character editing remains
-tracked by #31; catalog capabilities describe the native engine, not the set
-of controls already exposed by every frontend. Local portable
+and measured allocation profiling. The browser's Text character entry uses
+the shared edit transaction for editable source profiles
+([#316](https://github.com/stokaro/hiewbie/issues/316)). Catalog capabilities
+describe the engine. Frontend controls and evidence are recorded in the
+[compatibility ledger](../compatibility-status.md). Local portable
 core tests and a WASM build do not establish native macOS/Windows/FreeBSD runtime
 evidence. The support matrix and PR verification record must name checks actually
 run rather than promoting these remaining requirements to complete.
