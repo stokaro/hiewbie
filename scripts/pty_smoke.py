@@ -3388,9 +3388,9 @@ def text_code_page(binary: Path, directory: Path) -> None:
         session.send(F4 + b"\x1bOP", "Select Text", expect_output=b"LnFeed")
         session.send(F8 + DOWN, "Highlight legacy Unicode", expect_output=b"CodePg")
         session.send(F1, "Open the table's contextual Help", expect_output=b"XlatTable")
-        session.send(DOWN + b" ", "Stage odd alignment through Help", expect_output=b"Odd")
+        session.send(DOWN + DOWN + b" ", "Stage odd alignment through Help", expect_output=b"Odd")
         session.send(F1, "Reopen Help at the selected table", expect_output=b"XlatTable")
-        session.send(b" ", "Open the numeric code page through Help",
+        session.send(DOWN + b" ", "Open the numeric code page through Help",
                      expect_output=b"Unicode codepage:")
         session.send(b"99999\r", "Reject the unrecognized page", expect_output=b"Invalid codepage")
         session.send(b"\r", "Return to the input", expect_output=b"Unicode codepage:")
@@ -4468,7 +4468,7 @@ def screen_export(binary: Path, directory: Path, *, record: bool) -> list[list]:
         session.send(F7 + b"\t", "Open the ASCII search field", expect_output=b"Forward")
         session.send(b"\x1b[200~PROBE\x1b[201~", "Draft an ASCII search", expect_output=b"PROBE")
         session.send(F1, "Open Search Help", expect_output=b"[FindEdit]")
-        session.send(b"\x1b[F", "Find the screen export fallback in Search Help",
+        session.send(END + UP, "Select the screen export fallback above the native case note",
                      expect_output=b"Save the current screen to a file")
         session.send(ESC, "Return to the search draft", expect_output=b"PROBE")
         session.send(b"\x10", "Capture Search with Ctrl+P", expect_output=b"Enter saves / F2 format")

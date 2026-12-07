@@ -8,8 +8,6 @@ import subprocess
 import tempfile
 import zipfile
 
-from web_build_info import source_identity
-
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 ASSETS = (
     "index.html", "terminal.css", "terminal.mjs", "worker.mjs", "shell.mjs", "actions.mjs", "context-menu.mjs",
@@ -20,6 +18,14 @@ ASSETS = (
 UPSTREAM_NOTICES = {
     ("iced-x86", "1.22.0"): ROOT / "web/notices/iced-x86-1.22.0-LICENSE.txt",
 }
+
+
+def source_identity(*, require_commit: bool = False) -> dict:
+    # Notice collection also runs on Python 3.10, without tomllib. Import the
+    # source metadata helper only when building the browser package needs it.
+    from web_build_info import source_identity as read_source_identity
+
+    return read_source_identity(require_commit=require_commit)
 
 
 def build_wasm() -> pathlib.Path:

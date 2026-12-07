@@ -1332,10 +1332,11 @@ try {
         Send-Key F8; Send-Key DownArrow # F8, Down
         Expect-Screen 'CodePg'
         Send-Key F1; Expect-Screen '[XlatTable]'
-        Send-Key DownArrow; Send-Key Spacebar 32 # Stage odd alignment from Help.
+        # F2 Native precedes F4 CodePg and F6 Even/Odd in contextual Help.
+        Send-Key DownArrow; Send-Key DownArrow; Send-Key Spacebar 32 # Stage odd alignment.
         Expect-Screen 'Unicode OEM/Odd' '[XlatTable]'
         Send-Key F1; Expect-Screen '[XlatTable]'
-        Send-Key Spacebar 32 # Open CodePg from Help.
+        Send-Key DownArrow; Send-Key Spacebar 32 # Open CodePg from Help.
         Expect-Screen 'Unicode codepage:'
         [PromptConsole]::Clipboard('1251')
         Send-Key Insert 0 $shift
