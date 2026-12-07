@@ -2230,8 +2230,13 @@ def native_replacement(binary: Path, directory: Path) -> None:
     def expect_frame(session: PtySession, marker: str) -> None:
         screen = TerminalScreen(WIDTH, HEIGHT)
         screen.feed(session.output)
-        if not any(marker in line for line in screen.lines()):
-            session.fail(f"missing {marker!r} in the rendered replacement workflow")
+        deadline = min(session.deadline, time.monotonic() + ACTION_SECONDS)
+        while not any(marker in line for line in screen.lines()):
+            if time.monotonic() >= deadline:
+                session.fail(f"missing {marker!r} in the rendered replacement workflow")
+            before = len(session.output)
+            session.read_available(0.025)
+            screen.feed(session.output[before:])
 
     with PtySession(binary, first, "Ctrl-F3 single-file replacement") as session:
         session.send(ctrl_f3, "Open Replace in the current file")
@@ -2249,7 +2254,7 @@ def native_replacement(binary: Path, directory: Path) -> None:
         if (directory / ".first.bin.hiewbie-replace-backup").exists():
             session.fail("a canceled preview wrote a backup")
         session.send(F9 + b"\r", "Confirm the same reviewed plan", commit_path=first)
-        expect_frame(session, "Applied")
+        expect_frame(session, "Selected files finished.")
         session.expect_file(b"Xba-X")
         if (directory / ".first.bin.hiewbie-replace-backup").read_bytes() != original:
             session.fail("the recovery copy did not preserve the original bytes")
@@ -2293,7 +2298,7 @@ def native_replacement(binary: Path, directory: Path) -> None:
         session.send(F4, "Exclude the entire right file")
         expect_frame(session, "Excluded")
         session.send(F9 + b"\r", "Apply the remaining selected hit", commit_path=left)
-        expect_frame(session, "Applied")
+        expect_frame(session, "Selected files finished.")
         session.expect_file(b"a_bb")
         if right.read_bytes() != b"a" or (directory / ".right.bin.hiewbie-replace-backup").exists():
             session.fail("the excluded file or its recovery path changed")
