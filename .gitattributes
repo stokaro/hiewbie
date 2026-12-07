@@ -6,3 +6,6 @@ docs/encoding-support.md text eol=lf
 
 # Verbatim UCM headers retain upstream CRLF and trailing spaces.
 data/encodings/source-notices.txt -whitespace
+
+# Sanitized HIEW NAMET exports retain the observed CRLF bytes.
+docs/evidence/loadmapex-336/observed/*.namet -whitespace
