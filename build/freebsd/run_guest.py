@@ -9,7 +9,7 @@ import sys
 import time
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "scripts"))
-from pty_smoke import ESC, F3, F5, F9, TERMINAL_MODES
+from pty_smoke import ESC, F2, F3, F4, F5, F9, F10, TERMINAL_MODES
 from terminal_screen import TerminalScreen
 
 MAX_CONSOLE_BYTES = 2 * 1024 * 1024
@@ -93,6 +93,40 @@ def expect_restoration(machine):
             raise RuntimeError(f"guest editor failed to restore {name}")
 
 
+def exercise_geom_device(machine):
+    line = machine.expect(rb"HIEWBIE_GEOM_NODE=/dev/md[0-9]+\r?\n", timeout=120)
+    match = re.search(rb"HIEWBIE_GEOM_NODE=(/dev/md[0-9]+)", line)
+    node = match[1]
+    for action in (b"CANCEL", b"WRITE"):
+        machine.expect(rb"HIEWBIE_GEOM_" + action)
+        machine.expect_screen("regular.bin")
+        machine.send(F9)
+        machine.expect_screen("Files")
+        machine.send(b"\x1b[1;3R")
+        machine.expect_screen("F3 checks write access")
+        machine.send(node + F3)
+        machine.expect_screen("advisory lock")
+        machine.expect_screen("Sector  logical 512")
+        machine.send(b"\r")
+        machine.expect_screen("Device RW")
+        machine.send(F4 + F2)
+        machine.expect_screen("48 49 45 57")
+        machine.send(F3 + b"A5")
+        machine.expect_screen("EDITMODE")
+        machine.send(F9)
+        machine.expect_screen("Y writes | Esc cancels")
+        if action == b"CANCEL":
+            machine.send(ESC)
+            machine.expect_screen("Pending edits retained")
+            machine.send(ESC)
+        else:
+            machine.send(b"y")
+            machine.expect_screen("A5 49 45 57")
+        machine.expect_screen("Quit")
+        machine.send(F10)
+        expect_restoration(machine)
+
+
 def qualify(machine, shutdown_timeout):
     machine.expect(rb"login: ", timeout=120)
     machine.send(b"root\r")
@@ -102,6 +136,7 @@ def qualify(machine, shutdown_timeout):
         b"|| printf '\\nHIEWBIE_GUEST_FAILED=%s\\n' \"$?\"\r"
     )
 
+    exercise_geom_device(machine)
     machine.expect(rb"HIEWBIE_DECODE", timeout=120)
     machine.expect_screen("EB 00 C3")
     machine.send(b"\r")

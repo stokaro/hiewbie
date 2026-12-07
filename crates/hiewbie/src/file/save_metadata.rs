@@ -110,12 +110,12 @@ pub(super) struct ReplacementMetadata {
 impl ReplacementMetadata {
     pub(super) fn capture(source: &FileSource, metadata: &Metadata) -> Result<Self, SaveError> {
         #[cfg(target_os = "freebsd")]
-        check_freebsd_system_attributes(source.handle.as_file())?;
+        check_freebsd_system_attributes(source.regular()?.handle.as_file())?;
         #[cfg(target_os = "macos")]
         {
             let status = save_io(
                 "checking native compression flags",
-                rustix::fs::fstat(source.handle.as_file()).map_err(std::io::Error::from),
+                rustix::fs::fstat(source.regular()?.handle.as_file()).map_err(std::io::Error::from),
             )?;
             if status.st_flags & libc::UF_COMPRESSED != 0 {
                 return Err(SaveError::Unsupported(
@@ -124,11 +124,11 @@ impl ReplacementMetadata {
             }
         }
         #[cfg(any(target_os = "freebsd", target_os = "linux", target_os = "macos"))]
-        let xattrs = xattrs::Snapshot::read(source.handle.as_file())?;
+        let xattrs = xattrs::Snapshot::read(source.regular()?.handle.as_file())?;
         #[cfg(any(target_os = "freebsd", target_os = "macos"))]
         let acl = save_io(
             "reading the source ACL",
-            ExtendedAcl::read(source.handle.as_file().as_fd()),
+            ExtendedAcl::read(source.regular()?.handle.as_file().as_fd()),
         )?;
         #[cfg(windows)]
         let streams = save_io(
@@ -138,7 +138,7 @@ impl ReplacementMetadata {
         #[cfg(windows)]
         let security = save_io(
             "reading the source Windows access control",
-            SecuritySnapshot::read(source.handle.as_file().as_handle()),
+            SecuritySnapshot::read(source.regular()?.handle.as_file().as_handle()),
         )?;
         // Record a single source revision even if an attribute changed during
         // enumeration. Subsequent replacement checks protect the same revision.
@@ -199,7 +199,7 @@ impl ReplacementMetadata {
 
     pub(super) fn verify_source(&self, source: &FileSource) -> Result<(), SaveError> {
         #[cfg(target_os = "freebsd")]
-        check_freebsd_system_attributes(source.handle.as_file())?;
+        check_freebsd_system_attributes(source.regular()?.handle.as_file())?;
         #[cfg(windows)]
         save_io(
             "rechecking the source named streams",
@@ -208,7 +208,7 @@ impl ReplacementMetadata {
         #[cfg(windows)]
         if save_io(
             "rechecking the source Windows access control",
-            SecuritySnapshot::read(source.handle.as_file().as_handle()),
+            SecuritySnapshot::read(source.regular()?.handle.as_file().as_handle()),
         )? != self.security
         {
             return Err(SaveError::Unsupported(
@@ -216,7 +216,7 @@ impl ReplacementMetadata {
             ));
         }
         #[cfg(any(target_os = "freebsd", target_os = "linux", target_os = "macos"))]
-        if !self.xattrs.matches(source.handle.as_file())? {
+        if !self.xattrs.matches(source.regular()?.handle.as_file())? {
             return Err(SaveError::Unsupported(
                 "the source extended attributes changed during staging",
             ));
@@ -224,7 +224,7 @@ impl ReplacementMetadata {
         #[cfg(any(target_os = "freebsd", target_os = "macos"))]
         if save_io(
             "rechecking the source ACL",
-            ExtendedAcl::read(source.handle.as_file().as_fd()),
+            ExtendedAcl::read(source.regular()?.handle.as_file().as_fd()),
         )? != self.acl
         {
             return Err(SaveError::Unsupported(

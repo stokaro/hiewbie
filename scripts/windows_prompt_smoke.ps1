@@ -12,7 +12,8 @@ param(
     [ValidateSet('Full', 'Windows1809Minimum')]
     [string] $ScenarioProfile = 'Full',
     [string] $VtInputDirectory,
-    [string] $ResizeRequestDirectory
+    [string] $ResizeRequestDirectory,
+    [switch] $DeviceFixtures
 )
 $ErrorActionPreference = 'Stop'
 if (!$IsolatedConsole) { throw 'An isolated test console is required.' }
@@ -1506,6 +1507,10 @@ try {
     } $savedScreenBytes
     if ($VtInputDirectory) { Invoke-Check 'vt-key-report-redaction' { Check-KeyReport } }
     if ($TerminalBackend -eq 'WindowsTerminal') { Check-WindowsTerminalHostInput }
+    if ($DeviceFixtures) {
+        . (Join-Path $PSScriptRoot 'windows_device_fixture.ps1')
+        Invoke-Check 'disposable-windows-device-fixtures' { Exercise-WindowsDevices }
+    }
     $minimumScenarios = if ($TerminalBackend -eq 'WindowsTerminal') {
         35
     } elseif ($ScenarioProfile -eq 'Windows1809Minimum') {

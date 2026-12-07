@@ -2079,13 +2079,14 @@ try {
     await selectFile("#file", pointerFixture);
     await poll("the pointer fixture", async () => (await text("#filename")) === "pointer.bin");
     await mode("Hex");
-    const cellPoint = (index, fraction = 0.5, row = 1) => evaluate(`(() => {
-        const rect = document.querySelector("#viewport .row:nth-child(${row}) span:nth-child(${index})")
-            .getBoundingClientRect();
-        return { x: rect.x + rect.width * ${fraction}, y: rect.y + rect.height / 2 };
+    const cellPoint = (index, fraction = 0.5, row = 1, rowBottom = false) => evaluate(`(() => {
+        const cell = document.querySelector("#viewport .row:nth-child(${row}) span:nth-child(${index})");
+        const rect = cell.getBoundingClientRect();
+        const y = ${rowBottom} ? cell.parentElement.getBoundingClientRect().bottom - 0.8 : rect.y + rect.height / 2;
+        return { x: rect.x + rect.width * ${fraction}, y };
     })()`);
-    const mouse = (type, where, button = "left", buttons = 0) => cdp("Input.dispatchMouseEvent", {
-        type, ...where, button, buttons, clickCount: 1,
+    const mouse = (type, where, button = "left", buttons = 0, clickCount = 1) => cdp("Input.dispatchMouseEvent", {
+        type, ...where, button, buttons, clickCount,
     });
     const press = async (where, button = "left") => {
         await mouse("mousePressed", where, button, { left: 1, right: 2, middle: 4 }[button]);
@@ -2093,13 +2094,67 @@ try {
     };
     const byteThree = await cellPoint(9);
     const byteOne = await cellPoint(5);
+    await press(await cellPoint(7, 0.5, 1, true));
+    await waitPosition("0000000000000002");
+    await mouse("mousePressed", byteOne, "left", 1);
+    await key("ArrowRight");
+    await waitPosition("0000000000000003");
+    await mouse("mouseReleased", byteOne);
+    await waitPosition("0000000000000001");
+    // Interleave a cursor-only worker frame ahead of the click, before the
+    // corresponding repaint can be processed by the page.
+    await evaluate(`(() => {
+        const post = Worker.prototype.postMessage;
+        Worker.prototype.postMessage = function(message, ...rest) {
+            if (message.kind === "gesture" && message.command.action === "point") {
+                Worker.prototype.postMessage = post;
+                post.call(this, { kind: "command", command: { action: "move", direction: 1 } });
+            }
+            return post.call(this, message, ...rest);
+        };
+    })()`);
+    await press(await cellPoint(3));
+    await waitPosition("0000000000000000");
+    // A real mode change invalidates a gesture queued from the former layout.
+    await evaluate(`(() => {
+        const post = Worker.prototype.postMessage;
+        Worker.prototype.postMessage = function(message, ...rest) {
+            if (message.kind === "gesture" && message.command.action === "point") {
+                Worker.prototype.postMessage = post;
+                post.call(this, { kind: "command", command: { action: "mode", mode: "text" } });
+            }
+            return post.call(this, message, ...rest);
+        };
+    })()`);
+    await press(byteThree);
+    await poll("Text replacing the pointed Hex layout", async () => (await text("#position")).includes(" Text "));
+    await mode("Hex");
+    await waitPosition("0000000000000000");
+    const separator = await cellPoint(4);
+    await press(separator);
+    await waitPosition("0000000000000000");
     await mouse("mousePressed", byteThree, "left", 1);
     await mouse("mouseMoved", byteOne, "left", 1);
     await mouse("mouseReleased", byteOne);
     await waitStatus("Block marked");
     await waitPosition("0000000000000001");
+    assert.equal(await evaluate("getSelection().toString()"), "");
     await press(byteOne, "middle");
     await waitPosition("0000000000000000");
+    await mouse("mousePressed", byteOne, "left", 1);
+    await mouse("mouseMoved", byteThree, "left", 1);
+    await mouse("mouseReleased", byteThree);
+    await waitStatus("Block marked");
+    await waitPosition("0000000000000001");
+    // Double-click and drag from a separator with an existing block on screen.
+    // The browser must not paint its text selection over the byte selection.
+    await press(separator);
+    await mouse("mousePressed", separator, "left", 1, 2);
+    await mouse("mouseMoved", byteThree, "left", 1);
+    await mouse("mouseReleased", byteThree, "left", 0, 2);
+    assert.deepEqual(await evaluate(`[...document.querySelectorAll("#viewport .marked")].map((cell) => cell.textContent)`),
+        ["43", "44", "C", "D"]);
+    assert.equal(await evaluate("getSelection().toString()"), "");
     await press(await cellPoint(7));
     await waitPosition("0000000000000002");
     await press(await cellPoint(8));
@@ -2125,7 +2180,7 @@ try {
     assert.deepEqual(await readFile(pointerFixture), pointerOriginal);
     await discardEdits();
     await poll("pointer edit discarded", async () => !(await text("#position")).includes("EDITMODE"));
-    console.log("PASS: Chromium selected rendered Hex bytes, marked a reversed block, returned by middle-click, isolated Help, and edited only the pointed low digit.");
+    console.log("PASS: Chromium hit the full Hex cell, preserved clicks across cursor-only frames, marked only the editor block, returned by middle-click, isolated Help, and edited only the pointed low digit.");
 
     // The canvas owns right-click even where no byte action is available.
     // Use this short fixture so both row padding and rows beyond EOF are real.
@@ -2202,6 +2257,45 @@ try {
     await selectFile("#file", contextFixture);
     await mode("Hex");
     await waitRenderedViewport("contextFrameForTest", null, "the rendered context fixture");
+
+    // Both Hex columns must mark the same inclusive range across a row
+    // boundary, even when the browser would select text from a separator.
+    const firstRowByte = await cellPoint(11);
+    const secondRowByte = await cellPoint(11, 0.5, 2);
+    const rowWidth = await evaluate(`contextFrameForTest.frame.lines[0]
+        .filter((cell) => cell.hit?.column === "high").length`);
+    const blockIsRendered = () => evaluate(`(() => {
+        const { block_marked, block_offset, block_length, lines } = contextFrameForTest.frame;
+        const rows = document.querySelectorAll("#viewport .row");
+        const expected = Array.from({ length: ${rowWidth + 1} }, (_, index) => index + 4);
+        const offsets = (column) => lines.flatMap((line, y) => line.flatMap((cell, x) => {
+            const span = rows[y]?.children[x];
+            // The caret uses its own style at the first byte of this block.
+            return cell.hit?.column === column && span?.matches(".marked, .selected")
+                ? [Number(cell.hit.offset)] : [];
+        }));
+        return block_marked && BigInt("0x" + block_offset) === 4n
+            && BigInt("0x" + block_length) === BigInt(${rowWidth + 1})
+            && String(offsets("high")) === String(expected)
+            && String(offsets("ascii")) === String(expected);
+    })()`);
+    for (const [start, end] of [[firstRowByte, secondRowByte], [secondRowByte, firstRowByte]]) {
+        await mouse("mousePressed", start, "left", 1);
+        await mouse("mouseMoved", end, "left", 1);
+        await mouse("mouseReleased", end);
+        await poll("the matching marked bytes in both Hex columns", blockIsRendered);
+        const gap = await cellPoint(4);
+        await press(gap);
+        await mouse("mousePressed", gap, "left", 1, 2);
+        await mouse("mouseMoved", secondRowByte, "left", 1);
+        await mouse("mouseReleased", secondRowByte, "left", 0, 2);
+        assert(await blockIsRendered());
+        assert.equal(await evaluate("getSelection().toString()"), "");
+        await runNamed("block.clear");
+        await poll("the cleared Hex block", () => evaluate("!contextFrameForTest.frame.block_marked"));
+    }
+    console.log("PASS: Chromium marked the same inclusive block across Hex rows in both directions with no browser text highlight.");
+
     const contextItem = (id) => `#editor-context-menu [role="menuitem"][data-context-action="${id}"]`;
     const contextSnapshot = () => evaluate(`(() => {
         const frame = globalThis.contextFrameForTest.frame;

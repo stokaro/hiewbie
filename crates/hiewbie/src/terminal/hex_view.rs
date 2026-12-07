@@ -461,11 +461,16 @@ impl<S: ByteSource> Ui<S> {
             } else {
                 format!(" {address} {scope}{access} {state} {context}")
             };
+            let title = match self.device_label {
+                Some(device) => format!(" {device}{title}"),
+                None => title,
+            };
             frame.render_widget(Paragraph::new(title).style(render::PANEL), area);
         } else {
             const STATUS_WIDTH: u16 = 58;
             let start = area.right() - STATUS_WIDTH;
-            let caption = format!("hiewbie {}", env!("CARGO_PKG_VERSION"));
+            let version = concat!("hiewbie ", env!("CARGO_PKG_VERSION"));
+            let caption = self.device_label.unwrap_or(version);
             let direction = match self.editor.search_direction() {
                 hiewbie_core::SearchDirection::Forward => '↓',
                 hiewbie_core::SearchDirection::Backward => '↑',

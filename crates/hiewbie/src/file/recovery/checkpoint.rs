@@ -409,9 +409,10 @@ impl Checkpoint {
         } else {
             None
         };
-        let sparse_source = original
-            .as_ref()
-            .map_or(&self.lock.0, |source| source.handle.as_file());
+        let sparse_source = match &original {
+            Some(source) => source.regular()?.handle.as_file(),
+            None => &self.lock.0,
+        };
         let stage = self.stage_path();
         let (mut temporary, sparse) = super::open_recovery_output(
             output,
@@ -454,10 +455,13 @@ impl Checkpoint {
             if let Some(ref original) = original {
                 original.check_unchanged()?;
                 #[cfg(windows)]
-                crate::file::verify_windows_change_time(
-                    original.handle.as_file(),
-                    original.change_time,
-                )?;
+                {
+                    let regular = original.regular()?;
+                    crate::file::verify_windows_change_time(
+                        regular.handle.as_file(),
+                        regular.change_time,
+                    )?;
+                }
             }
             check_entry(&self.journal, &self.lock.0)?;
             Ok(RecoveryState::CheckpointReady)

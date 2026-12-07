@@ -118,6 +118,22 @@ fn capability_and_evidence_claims_require_known_contracts() {
 }
 
 #[test]
+fn freebsd_requires_the_explicit_device_scenarios() {
+    let mut manifest = fixture();
+    manifest.validate().unwrap();
+    let target = manifest
+        .targets
+        .iter_mut()
+        .find(|target| target.triple == "aarch64-unknown-freebsd")
+        .unwrap();
+    target
+        .runtime
+        .runtime_checks
+        .retain(|check| check != "geom-device-edit-flush-reopen");
+    assert!(manifest.validate().is_err());
+}
+
+#[test]
 fn build_environment_is_reviewed_and_native_host_is_exact() {
     let mut manifest = fixture();
     manifest.targets[0]

@@ -1,0 +1,98 @@
+#!/usr/bin/env python3
+"""Verify raw device selection and persistence with a generated macOS disk image."""
+
+import argparse
+from pathlib import Path
+import plistlib
+import re
+import subprocess
+import tempfile
+
+from pty_smoke import ESC, F2, F3, F4, F9, F10, PtySession
+
+
+ALT_F3 = b"\x1b[1;3R"
+
+
+def dump(editor, node, offset):
+    return subprocess.run(
+        [str(editor), "--device", "--dump", "--offset", f"0x{offset:X}", "--", node],
+        capture_output=True, text=True, timeout=15, check=False,
+    )
+
+
+def check_bytes(editor, node, data, offset):
+    result = dump(editor, node, offset)
+    result.check_returncode()
+    fields = result.stdout.splitlines()[0].split("|", 1)[0].split()
+    if int(fields[0], 16) != offset or bytes.fromhex(" ".join(fields[1:])) != data[offset:offset + 16]:
+        raise RuntimeError("The generated disk did not return the exact expected bytes")
+
+
+def edit_device(editor, regular, image, original, disk):
+    raw = disk.replace("/dev/disk", "/dev/rdisk", 1)
+    options = ("--kbd-flush", "off", "--state", str(regular.with_suffix(".state")))
+    with PtySession(editor, regular, "macOS native device picker", editor_options=options) as session:
+        session.send(F9, "Open Files")
+        session.send(ALT_F3, "Open the native device prompt", expect_output=b"F3 checks write access")
+        session.send(raw.encode(), "Enter the generated raw disk path")
+        session.send(F3, "Request exclusive write access", expect_output=b"write enabled")
+        session.expect_current_frame(b"Sector  logical 512", "missing macOS sector geometry")
+        session.send(b"\r", "Adopt the checked device", expect_output=b"Device RW")
+        for node in (disk, raw):
+            if dump(editor, node, 0).returncode == 0:
+                session.fail("another reader opened the medium while the writer held it")
+        session.send(F4 + F2, "Select Hex")
+        session.send(F3 + b"A5", "Stage one Hex byte", expect_output=b"EDITMODE")
+        session.send(F9, "Review the in-place write", expect_output=b"Y writes | Esc cancels")
+        if image.read_bytes() != original:
+            session.fail("the fixture changed before write confirmation")
+        session.send(ESC, "Cancel before writing", expect_output=b"Pending edits retained")
+        if image.read_bytes() != original:
+            session.fail("the canceled edit changed the backing image")
+        session.send(F9, "Review the retained edit", expect_output=b"Y writes | Esc cancels")
+        session.send(b"y", "Write, flush, and return to view mode", expect_output=b"Quit")
+        session.send(F10, "Exit the editor", expect_exit=True)
+        session.finish()
+    expected = b"\xa5" + original[1:]
+    check_bytes(editor, disk, expected, 0)
+    check_bytes(editor, raw, expected, 0)
+    return expected
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--editor", type=Path, required=True)
+    editor = parser.parse_args().editor.resolve(strict=True)
+    with tempfile.TemporaryDirectory(prefix="hiewbie-macos-disk-") as directory:
+        image = Path(directory, "fixture.raw")
+        regular = Path(directory, "regular.bin")
+        original = bytes(range(256)) * 8192
+        image.write_bytes(original)
+        regular.write_bytes(b"ordinary file")
+        result = subprocess.check_output(
+            ["hdiutil", "attach", "-nomount", "-readwrite", "-plist",
+             "-imagekey", "diskimage-class=CRawDiskImage", str(image)],
+            timeout=30,
+        )
+        devices = [
+            entry["dev-entry"] for entry in plistlib.loads(result)["system-entities"]
+            if re.fullmatch(r"/dev/disk[0-9]+", entry.get("dev-entry", ""))
+        ]
+        try:
+            if len(devices) != 1:
+                raise RuntimeError("expected exactly one generated whole disk")
+            disk = devices[0]
+            for node in (disk, disk.replace("/dev/disk", "/dev/rdisk", 1)):
+                check_bytes(editor, node, original, 0x1F8)
+            expected = edit_device(editor, regular, image, original, disk)
+        finally:
+            for disk in devices:
+                subprocess.run(["diskutil", "eject", disk], check=True, timeout=30)
+        if image.read_bytes() != expected or regular.read_bytes() != b"ordinary file":
+            raise RuntimeError("the device write did not preserve the unedited bytes and regular file")
+    print("PASS: macOS block and raw reads, native exclusive selection, canceled write, exact patch, and reopen")
+
+
+if __name__ == "__main__":
+    main()

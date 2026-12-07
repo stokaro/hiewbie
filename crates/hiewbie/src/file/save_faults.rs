@@ -270,7 +270,10 @@ fn cancellation_at_rename_drops_the_complete_record_and_keeps_undo() {
     assert_eq!(publication.phase(), PublicationPhase::Canceled);
     assert_eq!(fs::read(&path).unwrap(), SOURCE);
     assert_eq!(fs::metadata(&path).unwrap().modified().unwrap(), old_mtime);
-    assert_eq!(FileSource::open(&path).unwrap().handle, opened.handle);
+    assert_eq!(
+        FileSource::open(&path).unwrap().regular().unwrap().handle,
+        opened.regular().unwrap().handle,
+    );
     assert_eq!(fs::read_dir(directory.path()).unwrap().count(), 1);
     assert!(!recovery_pending(&path).unwrap());
     assert_logical(&mut document, TARGET);

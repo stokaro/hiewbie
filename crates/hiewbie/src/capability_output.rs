@@ -60,9 +60,113 @@ const NATIVE_ANNOTATIONS: Capability<'static> = Capability {
     ],
 };
 
+#[cfg(target_os = "linux")]
+const NATIVE_DEVICE: Capability<'static> = Capability {
+    id: "devices.raw",
+    category: Category::Devices,
+    status: Status::Limited,
+    backend: Some(Backend {
+        name: "Linux block devices",
+        version: env!("CARGO_PKG_VERSION"),
+    }),
+    modes: &[],
+    byte_orders: &[],
+    limitations: &[
+        "Open an explicit device path. Read access depends on node permissions.",
+        "Writes require an exclusive device claim and a kernel disk sequence identifier. Only fixed-size overwrites are supported.",
+        "Device persistence is in place. A failed transfer can partially change the medium.",
+    ],
+    evidence: &[
+        "crates/hiewbie/src/device/linux.rs",
+        "scripts/linux_device_fixture.py",
+        "docs/architecture.md",
+    ],
+};
+
+#[cfg(windows)]
+const NATIVE_DEVICE: Capability<'static> = Capability {
+    id: "devices.raw",
+    category: Category::Devices,
+    status: Status::Limited,
+    backend: Some(Backend {
+        name: "Windows disk and volume handles",
+        version: env!("CARGO_PKG_VERSION"),
+    }),
+    modes: &[],
+    byte_orders: &[],
+    limitations: &[
+        "Open an explicit physical disk or volume path. Direct access depends on Windows privileges.",
+        "Writes require fixed media with an identity, plus an offline physical disk with exclusive access or a locked volume.",
+        "Device persistence is in place. A failed transfer can partially change the medium.",
+    ],
+    evidence: &[
+        "crates/hiewbie/src/device/windows.rs",
+        "crates/hiewbie-windows-metadata/src/device.rs",
+        "docs/architecture.md",
+    ],
+};
+
+#[cfg(target_os = "macos")]
+const NATIVE_DEVICE: Capability<'static> = Capability {
+    id: "devices.raw",
+    category: Category::Devices,
+    status: Status::Limited,
+    backend: Some(Backend {
+        name: "macOS BSD disk devices",
+        version: env!("CARGO_PKG_VERSION"),
+    }),
+    modes: &[],
+    byte_orders: &[],
+    limitations: &[
+        "Open an explicit block or raw disk node. Access depends on macOS device permissions.",
+        "Writes require an exclusive I/O Kit storage lock and use fixed-size sector overwrites.",
+        "Device persistence is in place. A failed transfer can partially change the medium.",
+    ],
+    evidence: &[
+        "crates/hiewbie/src/device/macos.rs",
+        "crates/hiewbie-unix-device/src/darwin.rs",
+        "scripts/macos_device_fixture.py",
+        "docs/architecture.md",
+    ],
+};
+
+#[cfg(target_os = "freebsd")]
+const NATIVE_DEVICE: Capability<'static> = Capability {
+    id: "devices.raw",
+    category: Category::Devices,
+    status: Status::Limited,
+    backend: Some(Backend {
+        name: "FreeBSD GEOM providers",
+        version: env!("CARGO_PKG_VERSION"),
+    }),
+    modes: &[],
+    byte_orders: &[],
+    limitations: &[
+        "Open a canonical provider under /dev in the disk-backed GEOM topology.",
+        "Write access is advisory and limited to DISK, MD, and PART. Active writers and exclusive consumers prevent access.",
+        "Device persistence is in place. A failed transfer can partially change the medium.",
+    ],
+    evidence: &[
+        "crates/hiewbie/src/device/freebsd.rs",
+        "crates/hiewbie-unix-device/src/freebsd.rs",
+        "docs/architecture.md",
+    ],
+};
+
 pub(super) fn write(json: bool, output: &mut impl Write) -> io::Result<()> {
     let mut registry = Registry::new();
     for capability in capabilities::current().capabilities {
+        #[cfg(any(
+            target_os = "linux",
+            target_os = "macos",
+            target_os = "freebsd",
+            windows
+        ))]
+        let capability = if capability.id == NATIVE_DEVICE.id {
+            &NATIVE_DEVICE
+        } else {
+            capability
+        };
         registry.register(*capability).map_err(io::Error::other)?;
     }
     registry.register(NATIVE_SAVE).map_err(io::Error::other)?;

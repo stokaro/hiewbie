@@ -31,6 +31,7 @@ pub enum SaveStart {
 
 pub enum SaveCommit {
     Replacement(FileSource),
+    Device(FileSource),
     Copy(PathBuf),
 }
 
@@ -52,6 +53,7 @@ struct RecoveryBaseline {
 
 impl RecoveryBaseline {
     fn open(source: &FileSource) -> Result<(Self, Metadata), SaveError> {
+        let source = source.regular()?;
         let file = save_io(
             "opening a recovery reader for the original file",
             source.handle.as_file().try_clone(),
@@ -124,22 +126,23 @@ impl SaveJob {
         let source = document.source();
         let metadata = source.check_save_policy()?;
         let path = source.path().to_path_buf();
+        let regular = source.regular()?;
         if !document.is_dirty() {
             let mut refreshed = save_io(
                 "refreshing the clean edit session",
-                source
+                regular
                     .handle
                     .as_file()
                     .try_clone()
                     .and_then(|file| FileSource::from_file(path, file)),
             )?;
             save_io("verifying the refreshed source", source.check_unchanged())?;
-            refreshed.restore_modified = source.restore_modified;
+            refreshed.regular_mut()?.restore_modified = regular.restore_modified;
             #[cfg(windows)]
             {
                 // A clean edit cannot advance the revision authorized for
                 // restoring a timestamp, even if mtime did not change.
-                refreshed.change_time = source.change_time;
+                refreshed.regular_mut()?.change_time = regular.change_time;
             }
             return Ok(SaveStart::Unchanged(refreshed));
         }
@@ -147,7 +150,7 @@ impl SaveJob {
         let target = SaveTarget::Replacement {
             metadata: Box::new(ReplacementMetadata::capture(document.source(), &metadata)?),
             digest: Box::new(Sha256::new()),
-            opening_modified: match source.restore_modified {
+            opening_modified: match regular.restore_modified {
                 Some(original) => original,
                 None => save_io("reading the opening modification time", metadata.modified())?,
             },
@@ -433,7 +436,7 @@ impl SaveJob {
                                 if fail_at(Fault::CancelBeforeRename).is_err() {
                                     assert!(publication.cancel());
                                 }
-                                publication.begin_rename()?;
+                                publication.begin_write()?;
                                 fs::rename(from, to)
                             })
                         })
@@ -449,7 +452,7 @@ impl SaveJob {
                 publication.mark_published();
                 published();
                 let mut saved = pending.finish(path)?;
-                saved.restore_modified = Some(opening_modified);
+                saved.regular_mut()?.restore_modified = Some(opening_modified);
                 Ok(SaveCommit::Replacement(saved))
             }
             SaveTarget::Copy(baseline) => {

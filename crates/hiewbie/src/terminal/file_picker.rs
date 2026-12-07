@@ -1,4 +1,5 @@
 mod attributes;
+mod device;
 mod information;
 mod roots;
 mod timestamp;
@@ -39,6 +40,7 @@ pub(super) fn browse(
     guard: &mut TerminalGuard,
     state: &mut Option<FilePicker>,
     mut editor: Option<&mut Ui<FileSource>>,
+    read_only: bool,
 ) -> io::Result<BrowseOutcome> {
     if state.is_none() {
         let current_file = editor
@@ -58,6 +60,7 @@ pub(super) fn browse(
     }
     let picker = state.as_mut().expect("the browser has been initialized");
     picker.history_available = editor.is_some();
+    picker.read_only = read_only;
     picker.reset_pointer();
     if !picker.later_page {
         picker.reload();
@@ -65,10 +68,14 @@ pub(super) fn browse(
     loop {
         guard.set_input_caret(
             picker
-                .filter_input
+                .device
                 .as_ref()
-                .is_some_and(FilterInput::has_caret)
-                && picker.help.is_none(),
+                .is_some_and(device::Prompt::has_caret)
+                || picker
+                    .filter_input
+                    .as_ref()
+                    .is_some_and(FilterInput::has_caret)
+                    && picker.help.is_none(),
         )?;
         terminal.draw(|frame| {
             if let Some(ui) = editor.as_mut() {
@@ -82,6 +89,10 @@ pub(super) fn browse(
             match guard.wait_for_input()? {
                 InputEvent::Terminal(Event::Key(key)) => break picker.key(key),
                 InputEvent::Terminal(Event::Paste(text)) => {
+                    if let Some(prompt) = &mut picker.device {
+                        prompt.paste(Ok(&text));
+                        break Action::Continue;
+                    }
                     if let Some(input) = &mut picker.filter_input
                         && picker.help.is_none()
                         && input.has_caret()
@@ -92,6 +103,10 @@ pub(super) fn browse(
                 }
                 #[cfg(windows)]
                 InputEvent::PasteRejected(error) => {
+                    if let Some(prompt) = &mut picker.device {
+                        prompt.paste(Err(error));
+                        break Action::Continue;
+                    }
                     if let Some(input) = &mut picker.filter_input
                         && picker.help.is_none()
                         && input.has_caret()
@@ -122,6 +137,7 @@ pub(super) fn browse(
             Action::Continue => {}
             Action::Close => return Ok(BrowseOutcome::Close),
             Action::History => return Ok(BrowseOutcome::History),
+            Action::UseDevice(source) => return Ok(BrowseOutcome::Open(Box::new(source))),
             Action::Open(path) => {
                 if editor
                     .as_ref()
@@ -130,7 +146,7 @@ pub(super) fn browse(
                     return Ok(BrowseOutcome::Close);
                 }
                 match FileSource::open(&path) {
-                    Ok(source) => return Ok(BrowseOutcome::Open(source)),
+                    Ok(source) => return Ok(BrowseOutcome::Open(Box::new(source))),
                     Err(error) => picker.report_error(&path, &error),
                 }
             }
@@ -141,7 +157,7 @@ pub(super) fn browse(
 pub(super) enum BrowseOutcome {
     Close,
     History,
-    Open(FileSource),
+    Open(Box<FileSource>),
 }
 
 enum Action {
@@ -149,6 +165,7 @@ enum Action {
     History,
     Close,
     Open(PathBuf),
+    UseDevice(FileSource),
 }
 
 #[derive(Clone, Copy)]
@@ -162,6 +179,7 @@ enum FileCommand {
     Reload,
     NextPage,
     Roots,
+    Device,
     StorePath(usize),
     RecallPath(usize),
 }
@@ -251,12 +269,14 @@ pub(super) struct FilePicker {
     remaining: Option<Peekable<fs::ReadDir>>,
     later_page: bool,
     history_available: bool,
+    read_only: bool,
     filter: String,
     filter_input: Option<FilterInput>,
     filter_history: History<String>,
     error: Option<String>,
     help: Option<Help>,
     roots: Option<roots::Chooser>,
+    device: Option<device::Prompt>,
     stored_paths: [Option<StoredPath>; 4],
     pointer: ListPointer,
 }
@@ -283,12 +303,14 @@ impl FilePicker {
             remaining: None,
             later_page: false,
             history_available: false,
+            read_only: false,
             filter: "*".into(),
             filter_input: None,
             filter_history: History::default(),
             error: None,
             help: None,
             roots: None,
+            device: None,
             stored_paths: [None, None, None, None],
             pointer: ListPointer::default(),
         }
@@ -449,7 +471,7 @@ impl FilePicker {
         ]
     }
 
-    fn path_bindings(&self) -> [Binding<FileCommand>; 10] {
+    fn path_bindings(&self) -> [Binding<FileCommand>; 11] {
         use FileCommand::*;
         let root_label = if cfg!(windows) { "Drive" } else { "Root" };
         let root_action = if cfg!(windows) {
@@ -476,6 +498,9 @@ impl FilePicker {
         [
             root(1),
             root(2),
+            Binding::new(3, "Device", Device)
+                .modified(KeyModifiers::ALT)
+                .documented("Select an explicit native device"),
             store(0, "Store1"),
             recall(0, "Path1"),
             store(1, "Store2"),
@@ -511,6 +536,13 @@ impl FilePicker {
             return Action::Continue;
         }
         self.pointer.reset();
+        if let Some(mut prompt) = self.device.take() {
+            let (action, retain) = prompt.key(key, self.read_only, super::clipboard::read);
+            if retain {
+                self.device = Some(prompt);
+            }
+            return action;
+        }
         if let Some(chooser) = &mut self.roots {
             let selection = chooser.key(key);
             return self.root_selection(selection);
@@ -566,6 +598,7 @@ impl FilePicker {
                 Ok(Filter) => self.filter_input = Some(FilterInput::new(&self.filter)),
                 Ok(Reload) => self.reload(),
                 Ok(NextPage) => self.next_page(),
+                Ok(Device) => self.device = Some(device::Prompt::new()),
                 Ok(Roots) => match roots::Chooser::host(&self.directory) {
                     Ok(chooser) => self.roots = Some(chooser),
                     Err(error) => {
@@ -611,6 +644,9 @@ impl FilePicker {
     }
 
     fn mouse(&mut self, event: MouseEvent, now: Instant) -> Option<Action> {
+        if self.device.is_some() {
+            return None;
+        }
         if let Some(chooser) = &mut self.roots {
             let selection = chooser.mouse(event, now)?;
             return Some(self.root_selection(selection));
@@ -740,6 +776,11 @@ impl FilePicker {
             }
         }
         let bar = Rect::new(area.x, area.bottom() - 1, area.width, 1);
+        if let Some(device) = &self.device {
+            render_full_function_bar(frame, bar, &[""; 12], &[]);
+            device.render(frame, self.read_only);
+            return;
+        }
         if let Some(input) = &self.filter_input {
             let close = input.render(frame, area, self.help.is_none(), &self.filter_history);
             if self.help.is_none() && input.has_caret() {

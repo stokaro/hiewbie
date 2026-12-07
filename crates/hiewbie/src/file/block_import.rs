@@ -178,7 +178,8 @@ impl BlockImport {
             "checking the destination before reviewing the import",
             destination.check_unchanged(),
         )?;
-        if source.handle == destination.handle {
+        let destination = destination.regular()?;
+        if source.regular()?.handle == destination.handle {
             return Err(SaveError::Unsupported(
                 "Choose an import file distinct from the open document",
             ));
@@ -282,7 +283,7 @@ impl BlockImport {
     }
 
     fn check_destination(&self, editor: &Editor<FileSource>) -> Result<(), SaveError> {
-        let destination = editor.document().source();
+        let destination = editor.document().source().regular()?;
         if destination.handle != self.destination_handle
             || destination.fingerprint != self.destination_fingerprint
         {

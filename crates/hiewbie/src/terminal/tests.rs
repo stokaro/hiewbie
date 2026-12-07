@@ -899,7 +899,10 @@ fn escape_during_final_checks_aborts_publication_and_preserves_the_edit() {
     assert!(matches!(result, Err(SaveError::Canceled)));
     assert_eq!(displayed, [PublicationPhase::Canceled]);
     assert!(deferred.is_empty());
-    ui.finish_write(FileWrite::Replace, result.map(CompletedWrite::Save));
+    ui.finish_write(
+        FileWrite::Replace,
+        result.map(Box::new).map(CompletedWrite::Save),
+    );
     assert!(screen(&mut ui, 80, 25).contains("Pending edits retained"));
     assert_eq!(std::fs::read(&path).unwrap(), b"AB");
     assert_eq!(

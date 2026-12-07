@@ -481,10 +481,22 @@ impl Target {
                 "terminal-cleanup",
             ]
         };
+        let platform_checks: &[&str] = if system == System::Freebsd {
+            &[
+                "geom-device-selection",
+                "geom-device-advisory-access",
+                "geom-device-edit-flush-reopen",
+            ]
+        } else {
+            &[]
+        };
         let checks: HashSet<_> = runtime.runtime_checks.iter().map(String::as_str).collect();
         if checks.len() != runtime.runtime_checks.len()
-            || checks.len() != required_checks.len()
-            || required_checks.iter().any(|check| !checks.contains(check))
+            || checks.len() != required_checks.len() + platform_checks.len()
+            || required_checks
+                .iter()
+                .chain(platform_checks)
+                .any(|check| !checks.contains(check))
         {
             return Err("runtime scenarios must retain the complete named acceptance suite".into());
         }

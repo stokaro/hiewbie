@@ -1,0 +1,15 @@
+[package]
+name = "hiewbie-unix-device"
+description = "Native Unix storage device control operations"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[target.'cfg(any(target_os = "macos", target_os = "freebsd"))'.dependencies]
+libc = "=0.2.191"
+
+[lints.rust]
+unsafe_op_in_unsafe_fn = "deny"
+warnings = "deny"

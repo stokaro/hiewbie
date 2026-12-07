@@ -136,13 +136,15 @@ opening a fixture, navigation, editing a copy, saving and reopening the saved re
 Automate terminal interactions using PTYs on Unix and appropriate Windows console
 support. Test resize, Unicode paths, keyboard modifiers and restoration after errors.
 Test both macOS architectures, rather than treating `lipo -info` as a runtime test.
-The Intel macOS and x86_64 Linux CI jobs have 30-minute limits for the full
-native build and PTY suite. A cold Intel macOS run reached the previous
+The native Intel macOS, x86_64 Linux, and Windows CI jobs have 30-minute limits
+for the build and PTY or ConPTY suite. A cold Intel macOS run reached the previous
 20-minute limit after printing the last terminal-restoration result. The PTY
 step alone took more than seven minutes. An x86_64 Linux run reached the
 previous 15-minute job limit while the complete PTY replay was still running,
 after every preceding qualification step had passed. CI prints each Unix PTY
 result as the scenario finishes.
+An x86_64 Windows job reached the previous 15-minute limit during ConPTY after
+the preceding tests and build passed. Its per-scenario deadline remains 90 seconds.
 Startup assertions wait for their observable editor frame when cooperative
 metadata analysis outlives the first quiet terminal interval; silence alone is
 not evidence that startup analysis has finished.
@@ -220,8 +222,12 @@ persistence suites, decodes AArch64 code, and opens real FreeBSD PTYs for Code
 navigation, save, reopen, discard, and sparse-file navigation. It uses
 FreeBSD `stty -g` to check PTY restoration and verifies file bytes, ownership,
 mode, and stable inode/mtime after cancel. The single system-attribute
-regression runs during privileged fixture setup. The remaining persistence
-and PTY tests run as the unprivileged guest user. The workflow retains the exact
+regression runs during privileged fixture setup. Both guests also use a
+disposable vnode-backed GEOM memory disk for read access, advisory access,
+competing-writer refusal, Files device selection, canceled edits, and exact
+save and reopen. A read-only memory disk verifies write denial as an ordinary
+guest user. The remaining file persistence and PTY tests run as that user.
+The workflow retains the exact
 tarball, locked notices, SHA-256, and build, ELF, and runtime reports. The
 coverage is emulated x64 and ARM64 on UFS. Hardware, other filesystems, and physical
 terminal combinations remain outside this evidence.
@@ -355,6 +361,11 @@ same full `identity` object):
 | Inspection | The complete JSON object emitted by `xtask inspect`; do not reconstruct its parsed fields by hand |
 | Runtime | `identity`, `baseline_id`, `environment`, completed `checks`, `verified_capabilities`, `minimum_runtime_tested`, `log_ref`, `passed` |
 | Runtime environment | `class` (`native`, `virtual-machine`, `emulated`, `browser`), `system`, `machine`, numeric `versions`, exercised `features`, descriptive runner/VM/emulator/browser details |
+
+`devices.raw` is eligible for artifact evidence on Linux, macOS, Windows,
+and FreeBSD because the native frontend provides those adapters. Browser
+artifacts cannot claim it. The Windows producer records it as verified after
+the native physical-disk and locked-volume replays pass.
 
 `state` is one of `proposed`, `built`, `inspected`, `runtime-verified`. Each
 successive state requires its corresponding successful results; absence of a

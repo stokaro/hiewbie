@@ -86,7 +86,7 @@ jobs:
     # Allow for cold builds and PTY tests on both macOS runners and Linux x64,
     # the additional stable Rust check on Apple Silicon, and native ConPTY on
     # Windows ARM64.
-    timeout-minutes: ${{ (endsWith(matrix.target, '-apple-darwin') || matrix.target == 'x86_64-unknown-linux-gnu' || matrix.target == 'aarch64-pc-windows-msvc') && 30 || 15 }}
+    timeout-minutes: ${{ (endsWith(matrix.target, '-apple-darwin') || endsWith(matrix.target, '-pc-windows-msvc') || matrix.target == 'x86_64-unknown-linux-gnu') && 30 || 15 }}
     env:
       RUSTUP_TOOLCHAIN: ${{ needs.matrix.outputs.toolchain }}-${{ matrix.host }}
       EXPECTED_HOST: ${{ matrix.host }}
@@ -107,6 +107,16 @@ jobs:
           fi
       - name: Check formatting, Clippy, and workspace tests
         run: cargo xtask check
+      - name: Patch and reopen a disposable Linux loop device
+        if: ${{ matrix.target == 'x86_64-unknown-linux-gnu' }}
+        run: |
+          test_binary="$(cargo test --locked --package hiewbie --lib --no-run --message-format json |
+            jq -ser 'map(select(.reason == "compiler-artifact" and .target.kind == ["lib"] and .profile.test) | .executable) |
+              if length == 1 then .[0] else error("expected one hiewbie library test executable") end')"
+          editor="$(cargo build --locked --package hiewbie --bin hiewbie --message-format json |
+            jq -ser 'map(select(.reason == "compiler-artifact" and .target.kind == ["bin"] and .target.name == "hiewbie") | .executable) |
+              if length == 1 then .[0] else error("expected one hiewbie editor executable") end')"
+          sudo -- python3 scripts/linux_device_fixture.py --test-binary "$test_binary" --editor "$editor"
       - name: Scan a sparse PE file beyond 4 GiB
         if: ${{ matrix.target == 'x86_64-unknown-linux-gnu' }}
         run: cargo test --locked -p hiewbie --test pe_checksum -- --ignored
@@ -134,6 +144,19 @@ jobs:
           cargo run --quiet --package hiewbie --locked -- --help
           cargo run --quiet --package hiewbie --locked -- --version
           cargo run --quiet --package hiewbie --locked -- --capabilities
+      - name: Patch and reopen a disposable macOS disk image
+        id: macos_device
+        if: ${{ endsWith(matrix.target, '-apple-darwin') }}
+        run: |
+          mkdir -p target/evidence
+          {
+            git rev-parse HEAD
+            uname -sm
+            sw_vers -productVersion
+            file target/debug/hiewbie
+            shasum -a 256 target/debug/hiewbie
+            python3 scripts/macos_device_fixture.py --editor target/debug/hiewbie
+          } 2>&1 | tee target/evidence/macos-device.log
       - name: Inspect the exact native artifact and record compiled capabilities
         id: inspection
         run: |
@@ -182,8 +205,9 @@ jobs:
               '-NoLogo', '-NoProfile', '-File', $prompt, '-Binary', $editor, '-IsolatedConsole',
               '-ExpectedTarget', $env:EXPECTED_HOST, '-ExpectedMachine', $machine, '-Commit', $commit,
               '-Inspection', $inspection, '-Report', $report, '-TerminalBackend', 'RawConPTY',
+              '-DeviceFixtures',
               '-VtInputDirectory', $vtInputs.FullName, '-ResizeRequestDirectory', $resizeRequests.FullName
-            ) -InputFiles $inputFiles -ResizeRequests $resizeFiles -TimeoutSeconds 90 `
+            ) -InputFiles $inputFiles -ResizeRequests $resizeFiles -TimeoutSeconds 150 `
               -Trace (Join-Path $evidence.FullName 'prompt.vt') `
               -RequireText 'WINDOWS PROMPT SMOKE PASSED' -RejectTerminalQueries
             if ($LASTEXITCODE -ne 0) { throw 'Windows prompt regression failed.' }
@@ -230,6 +254,9 @@ jobs:
           }
 
           $run = Get-Content -LiteralPath $report -Raw | ConvertFrom-Json
+          if (!($run.scenarios | Where-Object {
+            $_.name -eq 'disposable-windows-device-fixtures' -and $_.status -eq 'passed'
+          })) { throw 'The Windows device fixture did not report passing.' }
           $inspectionRecord = Get-Content -LiteralPath $inspection -Raw | ConvertFrom-Json
           $capabilityRecord = Get-Content -LiteralPath target/evidence/compiled-capabilities.json -Raw | ConvertFrom-Json
           $manifest = Get-Content -LiteralPath build/targets.json -Raw | ConvertFrom-Json
@@ -252,8 +279,11 @@ jobs:
           $compiledCapabilities = @($capabilityRecord.capabilities |
             Where-Object { $_.status -ne 'unavailable' -and $profile.required -contains $_.id } |
             ForEach-Object { $_.id })
+          if ($compiledCapabilities -notcontains 'devices.raw') {
+            throw 'The Windows binary did not report its raw-device adapter.'
+          }
           $verifiedCapabilities = @('raw.read', 'raw.overwrite', 'format.raw', 'decode.x86-32',
-            'decode.aarch64', 'assemble.x86-32', 'assemble.aarch64') |
+            'decode.aarch64', 'assemble.x86-32', 'assemble.aarch64', 'devices.raw') |
             Where-Object { $compiledCapabilities -contains $_ }
           $logRef = "$env:GITHUB_SERVER_URL/$env:GITHUB_REPOSITORY/actions/runs/$env:GITHUB_RUN_ID"
           $artifactEvidence = [ordered]@{
@@ -307,11 +337,13 @@ jobs:
           if-no-files-found: error
           retention-days: 14
       - name: Retain artifact inspection metadata
-        if: ${{ always() && (steps.inspection.outcome == 'success' || steps.inspection.outcome == 'failure') }}
+        if: ${{ always() && (steps.inspection.outcome == 'success' || steps.inspection.outcome == 'failure' || steps.macos_device.outcome == 'failure') }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: native-inspection-${{ matrix.target }}
-          path: target/evidence/*.json
+          path: |
+            target/evidence/*.json
+            target/evidence/macos-device.log
           if-no-files-found: error
           retention-days: 14
       - name: Verify portable patch reconstruction and malformed inputs

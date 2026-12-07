@@ -183,6 +183,64 @@ written and uncertain ranges, preserve recovery information, and reconcile the
 actual backing data before retrying. Do not promise rollback that the backend
 cannot provide.
 
+The device storage boundary accepts a handle with fixed media geometry and
+explicit read-only, exclusive-write, or advisory-write access. It adapts arbitrary document
+reads to the transfer alignment and stages only fixed-position overwrites.
+Before committing, it reads each touched transfer unit and keeps the original
+and intended bytes. It checks them again before the first write. The edit
+overlay is limited to 1 MiB and the touched transfer units to 8 MiB total.
+
+Cancellation ends immediately before the first in-place write. The transaction
+records acknowledged ranges, the uncertain part of a failed transfer, and
+whether the device flush succeeded. It verifies all intended bytes after
+flushing. On retry it rechecks the same medium and compares the entire
+touched spans to the two retained images before issuing any new writes.
+An unexpected byte, including one outside the patch but inside a touched
+transfer unit, prevents the retry.
+
+On Linux, use the Devices prompt from Files or pass one explicit block-device
+path with `--device`. The prompt shows geometry and access before adoption.
+`--device-write` or the prompt's F3 requests exclusive editing. The same
+open device handle is used for preview, edits, verification, and
+reconciliation. F9 and Y confirm an in-place write. If a partial write occurs,
+the editor shows acknowledged and uncertain ranges and keeps the originating
+session available for reconciliation. A device path stays out of regular-file
+history, and device bytes do not use ordinary-file replacement or checkpoint
+recovery.
+
+On Windows, the same prompt accepts an explicit physical drive, drive-letter
+volume, or volume GUID path. Unbuffered transfers use sector-aligned offsets,
+lengths, and buffer addresses. Device writes require identified fixed media.
+Physical writes require an offline disk opened without sharing. Logical
+writes require a volume lock that stays with the open handle. Opening a
+device never changes its online status or dismounts a mounted volume.
+The [Windows device fixture](../scripts/windows_device_fixture.ps1) runs inside
+the native ConPTY replay with generated fixed VHD images and checks an offline
+physical disk and a locked logical volume. It checks cancel, a busy volume,
+exact overwrite, and reopen through the same device picker.
+
+On macOS, the adapter accepts explicit BSD block and raw disk nodes.
+It reads sector sizes and media length through disk ioctls and reports virtual
+media as logical. Writable opening requests Darwin's exclusive storage access
+with `O_EXLOCK`. Transfer offsets and lengths follow the logical sector
+size. Buffered writes sync the block handle before the adapter asks the disk
+driver to flush its cache. A failed claim or flush is reported without
+silently switching the selected device.
+
+On FreeBSD, select a canonical character-device path in the disk-backed GEOM
+topology. Whole-disk providers are physical targets. Memory disks, partitions,
+and layered providers are logical targets. The adapter reports the logical
+sector size and reports the physical sector size as unknown. Write access is
+limited to DISK, MD, and PART. The prompt reports the advisory claim because
+the kernel's raw GEOM device open does not enforce `O_EXCL`. Hiewbie holds a
+devfs advisory lock and checks GEOM access counts at open and immediately
+before the first write. It refuses to write when the GEOM sharing checks are
+disabled. Other raw users can ignore the advisory lock, so the operator must
+keep the provider inactive throughout the edit. The original handle supplies
+sector-aligned I/O, identity and geometry checks, and `DIOCGFLUSH`. A changed
+provider or a failed flush uses the same error and recovery paths as other
+native devices.
+
 A scoped worker checks the native save path, reads metadata, and creates the
 private stage. The terminal accepts cancellation while those checks run.
 An F9 save to the original path holds the last editor frame and defers progress
@@ -947,6 +1005,12 @@ Explicit Command aliases cover supported browser actions without mapping all
 Control shortcuts to macOS application and window commands. The visible
 action palette and toolbar provide alternate routes when the
 browser or operating system does not deliver a chord to the page.
+
+Byte and instruction cells own pointer input across their full row height.
+Dragging in the editor canvas marks a file block in Hex and Decode without also
+selecting browser text. Ordinary pointer gestures carry the worker's layout
+revision, which survives cursor-only repaints and changes with hit geometry,
+file revision, or edit mode.
 
 Opening a context menu captures the active worker, frame, and rendered
 byte/instruction target without changing cursor, selection, or pending edits.

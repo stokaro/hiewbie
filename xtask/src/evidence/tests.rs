@@ -59,6 +59,35 @@ fn complete_consistent_producer_evidence_and_json_roundtrip() {
 }
 
 #[test]
+fn raw_device_evidence_is_native_only() {
+    let (manifest, target, identity, mut report) = fixture();
+    let device = "devices.raw".to_owned();
+    report
+        .build
+        .as_mut()
+        .unwrap()
+        .compiled_capabilities
+        .push(device.clone());
+    report
+        .runtime
+        .as_mut()
+        .unwrap()
+        .verified_capabilities
+        .push(device.clone());
+    validate(&manifest, &target, &identity, &report).unwrap();
+
+    for target in &manifest.targets {
+        let accepted = validate_capabilities(&manifest, target, std::slice::from_ref(&device));
+        assert_eq!(
+            accepted.is_ok(),
+            target.runtime.system != System::Browser,
+            "{}: {accepted:?}",
+            target.triple
+        );
+    }
+}
+
+#[test]
 fn identity_mismatches_are_rejected_at_every_evidence_stage() {
     let (manifest, target, identity, original) = fixture();
     let mut wrong = original.clone();

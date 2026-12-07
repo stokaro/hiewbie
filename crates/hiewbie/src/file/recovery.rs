@@ -85,6 +85,7 @@ struct Revision {
 
 impl Revision {
     fn capture(source: &FileSource) -> io::Result<Self> {
+        let source = source.regular()?;
         Ok(Self {
             id: FileId::read(source.handle.as_file())?,
             fingerprint: source.fingerprint.clone(),
@@ -94,6 +95,7 @@ impl Revision {
     }
 
     fn matches(&self, source: &FileSource) -> io::Result<bool> {
+        let source = source.regular()?;
         // Older Windows recovery records lack change time. They still
         // authenticate the staged bytes, but cannot prove the named file
         // stayed unchanged when a writer restored its last-write time.
@@ -606,15 +608,16 @@ impl CompleteRecovery {
     fn payload(&self) -> Result<(bool, FileSource), SaveError> {
         check_entry(&self.journal, &self.record_file.0)?;
         if let Ok(source) = FileSource::open(&self.original)
-            && FileId::read(source.handle.as_file())? == self.record.staged_id
+            && FileId::read(source.regular()?.handle.as_file())? == self.record.staged_id
         {
-            check_entry(&self.original, source.handle.as_file())?;
+            check_entry(&self.original, source.regular()?.handle.as_file())?;
             return Ok((false, source));
         }
         let stage = self.journal.with_file_name(&self.record.staged_name);
         let source = save_io("opening the staged recovery data", FileSource::open(&stage))?;
-        check_entry(&stage, source.handle.as_file())?;
-        if FileId::read(source.handle.as_file())? != self.record.staged_id {
+        let file = source.regular()?.handle.as_file();
+        check_entry(&stage, file)?;
+        if FileId::read(file)? != self.record.staged_id {
             return Err(invalid("the staged recovery data has a different file identity").into());
         }
         Ok((true, source))
@@ -671,7 +674,7 @@ impl CompleteRecovery {
         let (mut temporary, sparse) = open_recovery_output(
             output,
             &[&self.original, &self.journal],
-            super::save::source_is_sparse(&payload.handle.as_file().metadata()?),
+            super::save::source_is_sparse(&payload.regular()?.handle.as_file().metadata()?),
             payload.len(),
         )?;
         self.verify_payload(&mut payload, |offset, bytes| {
@@ -690,7 +693,7 @@ impl CompleteRecovery {
         check_entry(&self.journal, &self.record_file.0)?;
         if staged {
             let stage = self.journal.with_file_name(&self.record.staged_name);
-            check_entry(&stage, payload.handle.as_file())?;
+            check_entry(&stage, payload.regular()?.handle.as_file())?;
             fs::remove_file(&self.journal)?;
             fs::remove_file(stage)?;
         } else {

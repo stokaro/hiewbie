@@ -258,6 +258,11 @@ fn render_finishing_feedback(
             "Finishing recovery copy",
             "Published recovery copy",
         ),
+        FileWrite::Device { .. } => (
+            " Device ",
+            "Checking and writing device sectors",
+            "Verified device write",
+        ),
         FileWrite::Block => (
             " Export ",
             "Finishing block export",
@@ -278,7 +283,7 @@ fn render_finishing_feedback(
         PublicationPhase::Preparing => [finishing, "Esc cancels"],
         PublicationPhase::Canceled => [
             match write {
-                FileWrite::Replace | FileWrite::Copy => "Canceling save",
+                FileWrite::Replace | FileWrite::Copy | FileWrite::Device { .. } => "Canceling save",
                 FileWrite::Block | FileWrite::Patch | FileWrite::Screen => "Canceling export",
             },
             "Waiting for pending file I/O",
@@ -288,6 +293,7 @@ fn render_finishing_feedback(
             after_publish,
             match write {
                 FileWrite::Replace | FileWrite::Copy => "Verifying saved file",
+                FileWrite::Device { .. } => "Readback complete",
                 FileWrite::Block | FileWrite::Patch | FileWrite::Screen => "Completing export",
             },
         ],
@@ -334,11 +340,16 @@ pub(super) fn render_write_notice(
     title: &'static str,
     lines: Vec<Line<'_>>,
 ) {
+    let height = lines
+        .len()
+        .saturating_add(4)
+        .max(7)
+        .min(usize::from(area.height)) as u16;
     let surface = draw_dialog(
         frame,
         area,
         54,
-        7,
+        height,
         Line::raw(title),
         PANEL,
         DialogFrame::WithoutClose,
@@ -733,6 +744,67 @@ impl<S: ByteSource> Ui<S> {
                     Line::raw(format!("A dense copy may need {bytes} bytes.")),
                     Line::raw("Y saves a dense copy | Esc cancels"),
                 ],
+                SaveDisplay::DeviceChoice {
+                    target, advisory, ..
+                } => vec![
+                    Line::raw(target.as_str()),
+                    Line::raw(if *advisory {
+                        "Write sectors in place with an advisory lock."
+                    } else {
+                        "Write sectors in place."
+                    }),
+                    Line::raw("An interrupted write can change the medium."),
+                    Line::raw("Y writes | Esc cancels"),
+                ],
+                SaveDisplay::DeviceRecovery {
+                    summary,
+                    report,
+                    range,
+                } => {
+                    let written = report.acknowledged.len();
+                    let observed = report.observed_intended.len();
+                    let total = written + observed;
+                    let mut lines = vec![
+                        Line::raw(summary.as_str()),
+                        Line::raw(format!(
+                            "{written} acknowledged, {observed} already matched | Flush {}",
+                            if report.flushed {
+                                "verified"
+                            } else {
+                                "unconfirmed"
+                            },
+                        )),
+                    ];
+                    let label = if *range < written {
+                        "Acknowledged"
+                    } else {
+                        "Already matched"
+                    };
+                    if let Some(span) = report
+                        .acknowledged
+                        .iter()
+                        .chain(&report.observed_intended)
+                        .nth(*range)
+                    {
+                        lines.push(Line::raw(format!(
+                            "{label} {}/{}: {:#X}..{:#X}",
+                            range + 1,
+                            total,
+                            span.start,
+                            span.end,
+                        )));
+                    }
+                    if let Some(span) = &report.uncertain {
+                        lines.push(Line::raw(format!(
+                            "Uncertain: {:#X}..{:#X}",
+                            span.start, span.end
+                        )));
+                    }
+                    lines.push(Line::raw(
+                        "Left/Right ranges | F9 reconciles | Q abandons recovery",
+                    ));
+                    lines
+                }
             };
             render_write_notice(frame, area, " Save ", lines);
             return;
