@@ -173,7 +173,8 @@ cursor, mode, viewport, search state, and pending edit transaction. Use
 Switching, reloading, or closing a dirty session requires an explicit keep,
 discard, or download-first choice. Download-first continues only after the
 download link is activated. Reload reopens the same selected `File` object;
-page refresh clears all browser sessions, so select the files again.
+it returns ordinary files to Text at offset zero and the explicit sample to Hex
+at offset zero. Page refresh clears all browser sessions, so select the files again.
 
 Text mode keeps its Auto, CP437, CP866, UTF-8 and UTF-16 quick choices and adds
 the shared native catalog, including UTF-32, exact single-byte maps and CJK

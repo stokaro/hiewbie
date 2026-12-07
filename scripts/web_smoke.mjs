@@ -1226,6 +1226,7 @@ try {
         Worker.prototype.postMessage = function(message, ...options) {
             if (message?.kind === "open" && message.file?.name === "hello-x86_64.elf") {
                 globalThis.sampleSourceForTest = message.file;
+                globalThis.sampleStartupModeForTest = message.mode;
                 this.addEventListener("message", ({ data }) => {
                     if (data.kind === "frame") globalThis.sampleFrameForTest = data;
                 });
@@ -1240,6 +1241,7 @@ try {
         document.querySelector("#position").textContent.includes(" Hex ") &&
         document.querySelector("#welcome").hidden
     `));
+    assert.equal(await evaluate("sampleStartupModeForTest"), "hex");
     const sampleOriginal = Buffer.from(await evaluate(`sampleSourceForTest.arrayBuffer()
         .then((bytes) => { delete globalThis.sampleSourceForTest; return [...new Uint8Array(bytes)]; })`));
     assert.equal(sampleOriginal.length, 512);
@@ -1460,7 +1462,7 @@ try {
         Worker.prototype.postMessage = function(message, ...options) {
             if (message?.kind === "open" && ["same.bin", "данные.bin"].includes(message.file?.name)
                 && !menuWorkersForTest.some((record) => record.worker === this)) {
-                const record = { worker: this, name: message.file.name, frame: null };
+                const record = { worker: this, name: message.file.name, startupMode: message.mode, frame: null };
                 menuWorkersForTest.push(record);
                 // Distinguish the two same-name inputs independently of the
                 // order in which their real workers finish startup.
@@ -1480,6 +1482,8 @@ try {
         const active = await text("#position");
         return name.startsWith("same.bin [") && active ? name : false;
     });
+    assert((await text("#position")).includes(" Text "));
+    assert((await text("#position")).includes("0000000000000000"));
     await runMenuAction("File", "file.history");
     await poll("the three-file session list", async () => (await text("#dialog-title")) === "File sessions");
     const sessionLabels = await poll("all three file sessions", () => evaluate(`(() => {
@@ -1495,6 +1499,7 @@ try {
     // Keep the immediate File-menu scenario above. Once all sessions have
     // published a frame, reproduce a later inactive-worker update exactly.
     await poll("all three observed file workers", () => evaluate('menuWorkersForTest.length === 3 && menuWorkersForTest.every((record) => record.frame && record.tag !== undefined)'));
+    assert.deepEqual(await evaluate("menuWorkersForTest.map((record) => record.startupMode)"), ["text", "text", "text"]);
     const activeMenuState = () => evaluate(`(() => {
         const reply = menuWorkersForTest.find((record) => record.tag === 0x91).frame;
         return { frameId: reply.frameId, cursor: reply.frame.cursor, mode: reply.frame.mode,
@@ -1608,6 +1613,8 @@ try {
     await clickFormButton("Discard edits");
     await poll("the reloaded original bytes", async () =>
         (await text("#filename")) === firstDuplicate && !(await text("#position")).includes("EDITMODE") &&
+        (await text("#position")).includes(" Text ") &&
+        (await text("#position")).includes("0000000000000000") &&
         !await evaluate('document.querySelector("#viewport .row .changed")'));
     await runMenuAction("File", "file.history");
     await clickFormButton("Close current session");
@@ -1731,7 +1738,8 @@ try {
     const characterExpected = Buffer.from("A🙂B!", "utf8");
     await writeFile(characterFixture, characterOriginal);
     await selectFile("#file", characterFixture);
-    await mode("Text");
+    assert((await text("#position")).includes(" Text "));
+    assert((await text("#position")).includes("0000000000000000"));
     await configureText({ encoding: "utf8" });
     await goto("2");
     await runMenuAction("Edit", "edit.begin");
@@ -1790,9 +1798,9 @@ try {
     await clickFormButton("Discard edits");
     await poll("reload opens a clean document", async () => {
         const position = await text("#position");
-        return position.includes("hiewbie") && !position.includes("EDITMODE") && !position.includes("*");
+        return position.includes("hiewbie") && position.includes(" Text ") &&
+            position.includes("0000000000000000") && !position.includes("EDITMODE") && !position.includes("*");
     });
-    await mode("Text");
     assert((await text("#viewport")).includes("AéB"));
     console.log("PASS: Chromium edited Text at source character boundaries and verified UTF-8 resizing, undo/redo, dialog cancel, EOF insertion, session save, exact download bytes, discard, and reload.");
 
