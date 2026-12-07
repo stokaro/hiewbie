@@ -7,6 +7,7 @@ pub fn names_file_format(path: &Path) -> Result<NameFormat, SaveError> {
     let extension = path.extension().and_then(|value| value.to_str());
     match extension {
         Some(value) if value.eq_ignore_ascii_case("namet") => Ok(NameFormat::Namet),
+        Some(value) if value.eq_ignore_ascii_case("names") => Ok(NameFormat::BinaryNames),
         Some(value) if value.eq_ignore_ascii_case("map") => {
             let gnu = path
                 .file_stem()
@@ -21,7 +22,7 @@ pub fn names_file_format(path: &Path) -> Result<NameFormat, SaveError> {
         }
         Some(value) if value.eq_ignore_ascii_case("lldmap") => Ok(NameFormat::LldMap),
         _ => Err(SaveError::Unsupported(
-            "Choose a .namet, .map, .gnu.map, or .lldmap file",
+            "Choose a .names, .namet, .map, .gnu.map, or .lldmap file",
         )),
     }
 }
@@ -36,7 +37,7 @@ pub fn read_names(path: &Path) -> Result<ImportedNames, SaveError> {
             .read_to_end(&mut buffer),
     )?;
     match format {
-        NameFormat::Namet => parse(&buffer, format),
+        NameFormat::Namet | NameFormat::BinaryNames => parse(&buffer, format),
         NameFormat::CoffMap | NameFormat::GnuMap | NameFormat::LldMap => parse_linker_map(&buffer),
     }
     .map_err(|error| io::Error::new(io::ErrorKind::InvalidData, error).into())
@@ -94,6 +95,10 @@ mod tests {
         assert_eq!(
             names_file_format(&directory.path().join("coff.map")).unwrap(),
             NameFormat::CoffMap,
+        );
+        assert_eq!(
+            names_file_format(&directory.path().join("example.NAMES")).unwrap(),
+            NameFormat::BinaryNames,
         );
     }
 }
