@@ -1,0 +1,55 @@
+{
+  "schema_version": 1,
+  "scenario": "H10",
+  "fixture": {
+    "case.bin": "Prompt history fixture",
+    "sample.txt": "Independent fixture"
+  },
+  "dimensions": [80, 25],
+  "caret_coordinates": "zero-based column, row",
+  "reference": {
+    "version": "licensed HIEW 8.63",
+    "os": "Windows Server 2022",
+    "build": 20348,
+    "architecture": "x86_64",
+    "terminal": "ConPTY with Win32 console key records"
+  },
+  "candidates": [
+    {
+      "source_commit": "945b0c1a61237229b1eea9505c5b22358dfba6dc",
+      "target": "x86_64-pc-windows-msvc",
+      "os": "Windows Server 2022",
+      "build": 20348,
+      "terminal": "ConPTY with Win32 console key records"
+    },
+    {
+      "source_commit": "00a5cd335d0b9fde4c5bf5a5eebce71d1dd5ddb7",
+      "target": "aarch64-apple-darwin",
+      "os": "macOS 27.2.1",
+      "terminal": "native PTY",
+      "regression": "scripts/pty_smoke.py::prompt_fields"
+    }
+  ],
+  "calculator": {
+    "evaluated": [
+      {"expression": "1+2", "signed_result": 3},
+      {"expression": "3+4", "signed_result": 7}
+    ],
+    "history_newest_first": ["3+4", "1+2"],
+    "draft_after_history_escape": {"expression": "9+2", "caret": [8, 10], "signed_result": 7},
+    "older_recall": {"expression": "1+2", "caret": [9, 10], "signed_result": 7},
+    "signed_result_after_explicit_enter": 3
+  },
+  "filename_mask": {
+    "applied": [
+      {"pattern": "*.bin", "matching_fixture_files": ["case.bin"]},
+      {"pattern": "*.txt", "matching_fixture_files": ["sample.txt"]}
+    ],
+    "history_newest_first": ["*.txt", "*.bin"],
+    "draft_after_history_escape": {"pattern": "*.bak", "caret": [24, 12], "applied_pattern": "*.txt"},
+    "older_recall": {"pattern": "*.bin", "caret": [25, 12], "applied_pattern": "*.txt"},
+    "matching_fixture_files_after_cancel": ["sample.txt"]
+  },
+  "source_bytes_unchanged": true,
+  "comparison_scope": "History population, selection, cancellation, active-field caret, signed result, and filename-mask application. Original clipboard paste and overlay rendering were not compared."
+}

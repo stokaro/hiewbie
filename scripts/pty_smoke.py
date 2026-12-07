@@ -4794,6 +4794,8 @@ def calculator(binary: Path, directory: Path, *, record: bool) -> list[list]:
 
 
 def prompt_fields(binary: Path, directory: Path) -> None:
+    from terminal_screen import TerminalScreen
+
     directory.mkdir()
     path = directory / "prompt.bin"
     original = b"--ABCDZ---" + b"\0" * 55
@@ -4807,6 +4809,15 @@ def prompt_fields(binary: Path, directory: Path) -> None:
         return b"\x1b[200~" + data + b"\x1b[201~"
 
     with PtySession(binary, path, "prompt editing, history and safe paste") as session:
+        screen = TerminalScreen(WIDTH, HEIGHT)
+        consumed = 0
+
+        def capture() -> tuple[tuple[str, ...], tuple[int, int]]:
+            nonlocal consumed
+            screen.feed(session.output[consumed:])
+            consumed = len(session.output)
+            return screen.lines(), screen.cursor()
+
         session.send(F4 + F2, "Select Hex")
         session.send(F5 + b"8\r", "Remember an accepted Goto")
         session.send(F5 + b"1234", "First typing replaces the remembered value")
@@ -4844,15 +4855,62 @@ def prompt_fields(binary: Path, directory: Path) -> None:
         session.send(b"\x1b=", "Open Calculator")
         session.send(paste(b"1+2"), "Paste the expression as data", expect_output=b"1+2")
         session.send(b"\r", "Evaluate explicitly")
-        session.send(page_down, "Recall a successful expression", expect_output=b"History")
+        if not any("Sig:3" in row for row in capture()[0]):
+            session.fail("Calculator did not show the first evaluated result")
+        session.send(PAGE_UP + b"3+4\r", "Evaluate a second result")
+        session.send(PAGE_UP + b"9+2" + LEFT, "Leave an unsubmitted expression at an interior caret")
+        calculator_draft = capture()
+        session.send(page_down, "Open Calculator History", expect_output=b"History")
+        entries = capture()[0]
+        if not any("3+4" in row for row in entries) or not any("1+2" in row for row in entries):
+            session.fail("Calculator History lost an accepted expression")
         session.send(ESC, "Cancel Calculator History")
+        if capture() != calculator_draft:
+            session.fail("Canceling Calculator History changed the draft, result, or caret")
+        session.send(paste(b"\r\x1b[21~"), "Reject commands in Calculator paste", expect_output=b"control")
+        session.send(paste("é".encode()), "Reject non-ASCII Calculator paste")
+        if not any("ASCII calculator input" in row for row in capture()[0]):
+            session.fail("Calculator did not explain why it refused non-ASCII input")
+        session.send(RIGHT + LEFT, "Clear the Calculator error and restore the same caret")
+        if capture() != calculator_draft:
+            session.fail("A rejected Calculator paste changed the draft, result, or caret")
+        session.send(page_down + DOWN + b"\r", "Recall the older expression without evaluating it")
+        rows, (row, column) = capture()
+        if not rows[row][:column].endswith("1+2") or not any("Sig:7" in line for line in rows):
+            session.fail("Calculator History did not recall the old expression independently of the result")
+        session.send(b"\r", "Evaluate the recalled expression explicitly")
+        if not any("Sig:3" in row for row in capture()[0]):
+            session.fail("Calculator did not evaluate the recalled expression on Enter")
         session.send(ESC, "Return to Hex")
         session.send(F9 + F10, "Open the filename mask")
         session.send(CTRL_U + paste(b"*.bin"), "Paste a valid mask", expect_output=b"*.bin")
         session.send(b"\r", "Apply the pasted mask explicitly")
-        session.send(F10 + page_down, "Recall an accepted mask", expect_output=b"History")
+        session.send(F10 + CTRL_U + b"*.txt\r", "Apply a second mask")
+        applied_mask = capture()[0]
+        if not any(re.search(r"field\.txt\s+│", row) for row in applied_mask) or any(
+            re.search(r"prompt\.bin\s+│", row) for row in applied_mask
+        ):
+            session.fail("The accepted filename mask did not filter the generated directory")
+        session.send(F10 + CTRL_U + b"*.bak" + LEFT, "Leave an unsubmitted mask at an interior caret")
+        mask_draft = capture()
+        session.send(page_down, "Open filename-mask History", expect_output=b"History")
         session.send(ESC, "Cancel mask history")
+        if capture() != mask_draft:
+            session.fail("Canceling filename-mask History changed the draft or caret")
+        session.send(paste(b"\r\x1b[21~"), "Reject commands in filename-mask paste", expect_output=b"control")
+        session.send(paste(b"?" * 41), "Reject an oversized filename-mask paste")
+        if not any("exceeds" in row for row in capture()[0]):
+            session.fail("The filename-mask prompt did not report its paste limit")
+        session.send(RIGHT + LEFT, "Clear the filename-mask error and restore the same caret")
+        if capture() != mask_draft:
+            session.fail("A rejected filename-mask paste changed the mask, caret, or file list")
+        session.send(page_down + DOWN + b"\r", "Recall the older mask without applying it")
+        rows, (row, column) = capture()
+        if not rows[row][:column].endswith("*.bin") or not any("Enter filter" in line for line in rows):
+            session.fail("Filename-mask History applied a mask while recalling it")
         session.send(ESC, "Cancel mask editing")
+        if capture()[0] != applied_mask:
+            session.fail("Canceling the recalled filename mask changed the file list")
         session.send(ESC, "Cancel Files")
         session.send(ESC, "Exit", expect_exit=True)
         session.finish()

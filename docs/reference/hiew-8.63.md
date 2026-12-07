@@ -1677,6 +1677,18 @@ Help companion. F1 in hiewbie opened Search Help. Escape restored the edited
 query and caret in both cases. The [native PTY replay](../../scripts/pty_smoke.py)
 also checks hiewbie's contextual Help in both fields.
 
+The [paired Calculator and filename-mask replay](../evidence/hiew-8.63-windows-prompt-history.json)
+compared licensed HIEW and hiewbie in Windows ConPTY, then replayed hiewbie
+in a macOS PTY at the same 80×25 size.
+Page Down listed the two accepted values with the newest first. Esc returned
+to the unsubmitted draft and its interior caret in both prompts. Enter on
+the older expression recalled it while retaining the last result until the
+next Enter. In Files, recalling the older mask left the previous filter
+active, and Esc retained that filter and its file list. The candidate PTY
+replay also checks that rejected paste leaves the draft, caret, and previous
+result or filter intact. The original clipboard behavior was outside this
+comparison.
+
 Hiewbie also applies its field-editing and safe-paste rules to the Code
 assembler, the fill assembler, and the block fill pattern. The H20 and
 block-fill observations establish their initial fields and confirmation
