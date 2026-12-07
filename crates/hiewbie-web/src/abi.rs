@@ -1,20 +1,72 @@
 //! The dedicated worker owns the only host import and invokes the exports
 //! sequentially. No Rust references are formed from JavaScript pointers.
 
-use std::{cell::RefCell, io};
+use std::{cell::RefCell, io, sync::Arc};
 
 use hiewbie_core::annotations::sidecar::MAX_SIDECAR_BYTES;
-use hiewbie_core::{ByteSource, FileOffset, MAX_READ_BYTES, MAX_SCRIPT_BYTES};
+use hiewbie_core::{ByteSource, EditSnapshot, FileOffset, MAX_READ_BYTES, MAX_SCRIPT_BYTES};
 
+use crate::session::blocks::MAX_BROWSER_FILE_BYTES;
 use crate::session::{CopyChunk, Frame, Request, Session};
 
-const MAX_REQUEST_BYTES: usize = 16 * 1024;
-const MAX_FILE_BYTES: u64 = (1 << 53) - 1;
+// Crypt source is limited to 16 KiB before JSON escaping.
+const MAX_REQUEST_BYTES: usize = hiewbie_core::transform::MAX_TRANSFORM_SOURCE * 6 + 512;
 
 #[allow(unsafe_code)]
 #[link(wasm_import_module = "hiewbie")]
 unsafe extern "C" {
     fn read_local_file(offset: u64, destination: *mut u8, length: usize) -> i32;
+}
+
+#[allow(unsafe_code)]
+#[link(wasm_import_module = "hiewbie")]
+unsafe extern "C" {
+    fn read_edit_snapshot(id: u32, offset: u64, destination: *mut u8, length: usize) -> i32;
+    fn release_edit_snapshot(id: u32);
+}
+
+#[derive(Debug)]
+struct BrowserSnapshot {
+    id: u32,
+    length: u64,
+}
+
+impl EditSnapshot for BrowserSnapshot {
+    fn len(&self) -> u64 {
+        self.length
+    }
+
+    fn read_exact_at(&self, offset: FileOffset, output: &mut [u8]) -> io::Result<()> {
+        let length = output.len();
+        if length > MAX_READ_BYTES
+            || offset
+                .get()
+                .checked_add(length as u64)
+                .is_none_or(|end| end > self.length)
+        {
+            return Err(io::Error::other("invalid browser snapshot read range"));
+        }
+        // The worker borrows this linear-memory span only during the call.
+        #[allow(unsafe_code)]
+        let read =
+            unsafe { read_edit_snapshot(self.id, offset.get(), output.as_mut_ptr(), length) };
+        if read != length as i32 {
+            return Err(io::Error::other(
+                "browser import snapshot could not be read",
+            ));
+        }
+        Ok(())
+    }
+}
+
+impl Drop for BrowserSnapshot {
+    fn drop(&mut self) {
+        // This ID is owned by the snapshot until its last shared reference drops.
+        #[allow(unsafe_code)]
+        unsafe {
+            release_edit_snapshot(self.id)
+        }
+    }
 }
 
 struct BrowserSource {
@@ -60,7 +112,7 @@ fn with_session(run: impl FnOnce(&mut Session<BrowserSource>) -> u32) -> u32 {
 #[allow(unsafe_code)]
 #[unsafe(no_mangle)]
 pub extern "C" fn hx_open(length: u64) -> u32 {
-    if length > MAX_FILE_BYTES {
+    if length > MAX_BROWSER_FILE_BYTES {
         return 0;
     }
     SESSION.with_borrow_mut(|session| *session = Some(Session::new(BrowserSource { length })));
@@ -291,6 +343,55 @@ pub extern "C" fn hx_copy_cancel() {
 pub extern "C" fn hx_patch_start(ticket: u32) -> u32 {
     with_session(|session| match session.start_patch_export(ticket) {
         Ok(()) => 1,
+        Err(error) => {
+            session.error(error);
+            0
+        }
+    })
+}
+
+#[allow(unsafe_code)]
+#[unsafe(no_mangle)]
+pub extern "C" fn hx_crypt_preview(ticket: u32) -> u32 {
+    with_session(|session| {
+        let Some(bytes) = session.crypt_output(ticket) else {
+            return 0;
+        };
+        OUTPUT.with_borrow_mut(|output| {
+            output.clear();
+            output.extend_from_slice(bytes);
+        });
+        1
+    })
+}
+
+#[allow(unsafe_code)]
+#[unsafe(no_mangle)]
+pub extern "C" fn hx_import_block(ticket: u32, id: u32, length: u64) -> u32 {
+    let snapshot = Arc::new(BrowserSnapshot { id, length });
+    with_session(
+        |session| match session.apply_browser_block_import(ticket, snapshot) {
+            Ok(()) => 1,
+            Err(error) => {
+                session.error(error);
+                0
+            }
+        },
+    )
+}
+
+#[allow(unsafe_code)]
+#[unsafe(no_mangle)]
+pub extern "C" fn hx_raw_block() -> u32 {
+    with_session(|session| match session.browser_raw_block_range() {
+        Ok(range) => {
+            OUTPUT.with_borrow_mut(|output| {
+                output.clear();
+                output.extend_from_slice(&range.offset.get().to_le_bytes());
+                output.extend_from_slice(&range.len.to_le_bytes());
+            });
+            1
+        }
         Err(error) => {
             session.error(error);
             0

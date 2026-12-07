@@ -1,4 +1,6 @@
 mod annotations;
+pub(crate) mod blocks;
+mod crypt;
 
 use std::sync::Arc;
 
@@ -30,7 +32,10 @@ use serde_json::{Map, Value};
 use crate::command_catalog::{Support, support};
 use crate::text::{LineFeed, TextEncoding, TextOptions};
 use annotations::{AnnotationFrame, AnnotationTransfer};
+use blocks::{BlockImportFrame, BlockImportReview, FillProgress};
+use crypt::{CryptDraft, CryptFrame, CryptPanel};
 use hiewbie_core::annotations::sidecar::TextProfile;
+use hiewbie_core::transform::TransformSource;
 
 #[derive(Deserialize)]
 #[serde(tag = "action", rename_all = "snake_case")]
@@ -44,6 +49,53 @@ pub(crate) enum Request {
     AnnotationBookmarks {
         enabled: bool,
     },
+    CryptOpen {
+        ticket: u32,
+        kind: String,
+        draft: Option<CryptDraft>,
+    },
+    CryptRun {
+        ticket: u32,
+        draft: CryptDraft,
+        offset: String,
+        length: String,
+    },
+    CryptLoad {
+        ticket: u32,
+        input: String,
+    },
+    CryptStore {
+        ticket: u32,
+        draft: CryptDraft,
+    },
+    CryptSaveSettings {
+        ticket: u32,
+        draft: CryptDraft,
+    },
+    CryptClear {
+        ticket: u32,
+        program: bool,
+    },
+    CryptStep {
+        ticket: u32,
+    },
+    CryptApply {
+        ticket: u32,
+    },
+    CryptCancel {
+        #[serde(default)]
+        close: bool,
+    },
+    BlockFillStep,
+    BlockFillCancel,
+    BlockImportReview {
+        ticket: u32,
+        size: u64,
+        offset: String,
+        length: String,
+        insertion: bool,
+    },
+    BlockImportCancel,
     Resize {
         columns: u16,
         rows: u16,
@@ -930,11 +982,17 @@ pub(crate) struct Frame {
     #[serde(skip_serializing_if = "Option::is_none")]
     integer_review: Option<IntegerFrame>,
     block_transfer: Option<BlockTransferFrame>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    block_fill: Option<FillProgress>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    block_import: Option<BlockImportFrame>,
     patch_review: Option<PatchReviewFrame>,
     checksum_review: Option<ChecksumFrame>,
     strings: Option<StringsFrame>,
     logical: Option<LogicalFrame>,
     calculator: Option<CalculatorFrame>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    crypt: Option<CryptFrame>,
     text: TextFrame,
     analysis: Option<AnalysisFrame>,
     offset_table: Option<OffsetTableFrame>,
@@ -981,6 +1039,7 @@ pub(crate) struct Session<S: ByteSource> {
     assembly_review: Option<AssemblyReview>,
     integer_review: Option<IntegerReview>,
     block_transfer_review: Option<BlockTransferReview>,
+    block_import: Option<BlockImportReview>,
     patch_review: Option<PatchReview>,
     patch_export: Option<PatchExport>,
     copy_export: Option<CopyExport>,
@@ -989,6 +1048,9 @@ pub(crate) struct Session<S: ByteSource> {
     strings_return: Option<StringsReturn>,
     logical_review: Option<LogicalReview>,
     calculator: Option<CalculatorFrame>,
+    crypt_panel: Option<CryptPanel>,
+    crypt_settings: TransformSource,
+    crypt_changed_draft: bool,
     analysis_visible: bool,
     analysis_record_page: usize,
     analysis_selected: usize,
@@ -1024,6 +1086,7 @@ impl<S: ByteSource> Session<S> {
             assembly_review: None,
             integer_review: None,
             block_transfer_review: None,
+            block_import: None,
             patch_review: None,
             patch_export: None,
             copy_export: None,
@@ -1032,6 +1095,9 @@ impl<S: ByteSource> Session<S> {
             strings_return: None,
             logical_review: None,
             calculator: None,
+            crypt_panel: None,
+            crypt_settings: TransformSource::default(),
+            crypt_changed_draft: false,
             analysis_visible: false,
             analysis_record_page: 0,
             analysis_selected: 0,
@@ -1286,7 +1352,9 @@ impl<S: ByteSource> Session<S> {
             Request::SearchStep
                 | Request::ReferenceStep
                 | Request::BlockTransferStep { .. }
+                | Request::BlockFillStep
                 | Request::ChecksumStep { .. }
+                | Request::CryptStep { .. }
                 | Request::StringsStep { .. }
                 | Request::MacroStep
                 | Request::Resize { .. }
@@ -1414,6 +1482,48 @@ impl<S: ByteSource> Session<S> {
                 return Ok(());
             }
             Request::AnnotationBookmarks { enabled } => return self.annotation_bookmarks(enabled),
+            Request::CryptOpen {
+                ticket,
+                kind,
+                draft,
+            } => return self.crypt_open(ticket, &kind, draft),
+            Request::CryptRun {
+                ticket,
+                draft,
+                offset,
+                length,
+            } => return self.crypt_run(ticket, draft, &offset, &length),
+            Request::CryptLoad { ticket, input } => return self.crypt_load(ticket, &input),
+            Request::CryptStore { ticket, draft } => return self.crypt_store(ticket, draft),
+            Request::CryptSaveSettings { ticket, draft } => {
+                return self.crypt_save_settings(ticket, draft);
+            }
+            Request::CryptClear { ticket, program } => return self.crypt_clear(ticket, program),
+            Request::CryptStep { ticket } => return self.crypt_step(ticket),
+            Request::CryptApply { ticket } => return self.crypt_apply(ticket),
+            Request::CryptCancel { close } => {
+                self.crypt_cancel(close);
+                return Ok(());
+            }
+            Request::BlockFillStep => return self.block_fill_step(),
+            Request::BlockFillCancel => {
+                self.editor.cancel_block_fill();
+                self.status = "Block fill canceled".into();
+                return Ok(());
+            }
+            Request::BlockImportReview {
+                ticket,
+                size,
+                offset,
+                length,
+                insertion,
+            } => {
+                return self.block_import_review(ticket, size, &offset, &length, insertion);
+            }
+            Request::BlockImportCancel => {
+                self.block_import = None;
+                return Ok(());
+            }
             Request::Resize { columns, rows } => {
                 self.columns = usize::from(columns).clamp(28, 240);
                 self.rows = usize::from(rows).clamp(1, 80);
@@ -3902,6 +4012,8 @@ impl<S: ByteSource> Session<S> {
                 .block_transfer_review
                 .as_ref()
                 .map(|review| review.view.clone()),
+            block_fill: self.block_fill_frame(),
+            block_import: self.block_import_frame(),
             patch_review,
             checksum_review: self
                 .checksum_review
@@ -3910,6 +4022,7 @@ impl<S: ByteSource> Session<S> {
             strings,
             logical,
             calculator: self.calculator.clone(),
+            crypt: self.crypt_frame(),
             text,
             analysis,
             offset_table,

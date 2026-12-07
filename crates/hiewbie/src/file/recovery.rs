@@ -27,7 +27,7 @@ const VERSION: u32 = 2;
 const MAX_RECORD_BYTES: u64 = 64 * 1024;
 const MAX_RANGES: usize = 256;
 
-#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[derive(Clone, Copy, Debug, Deserialize, Eq, Hash, PartialEq, Serialize)]
 #[serde(deny_unknown_fields)]
 pub(super) struct FileId {
     volume: u64,
@@ -231,7 +231,7 @@ impl Drop for RecordLock {
     }
 }
 
-fn sync_directory(path: &Path) -> io::Result<()> {
+pub(super) fn sync_directory(path: &Path) -> io::Result<()> {
     #[cfg(unix)]
     if let Some(parent) = path.parent() {
         File::open(parent)?.sync_all()?;

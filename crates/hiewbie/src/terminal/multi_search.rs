@@ -1,0 +1,658 @@
+use std::{
+    io,
+    path::PathBuf,
+    sync::atomic::{AtomicBool, Ordering},
+    time::{Duration, Instant},
+};
+
+use hiewbie::file::multi_search::{
+    DirectorySelection, FileSet, FileSetQuery, FileSetScan, ScanState,
+};
+use hiewbie_core::{
+    InstructionSearchPart, InstructionSearchStep, SearchCase, SearchDirection, SearchRequest,
+    formats::Endian, instructions::DecodeMode,
+};
+use ratatui::{
+    Frame,
+    crossterm::event::{KeyCode, KeyEvent, KeyModifiers},
+    layout::Rect,
+    text::Line,
+    widgets::Paragraph,
+};
+
+use super::render::{FOCUSED_ROW, PANEL, dialog_surface, row};
+use super::{Field, UiAction, escaped_text, is_control_char, unsafe_terminal_character};
+
+const INPUT_LIMIT: usize = 4096;
+const LIST_PAGE: usize = 9;
+
+#[derive(Clone, Copy, Default)]
+pub(super) enum Scope {
+    #[default]
+    Arguments,
+    History,
+    Directory,
+    Current,
+}
+
+impl Scope {
+    fn next(self) -> Self {
+        match self {
+            Self::Arguments => Self::History,
+            Self::History => Self::Directory,
+            Self::Directory | Self::Current => Self::Arguments,
+        }
+    }
+
+    fn label(self) -> &'static str {
+        match self {
+            Self::Arguments => "Arguments",
+            Self::History => "File history",
+            Self::Directory => "Directory",
+            Self::Current => "Current file",
+        }
+    }
+}
+
+#[derive(Clone, Copy, Default)]
+enum Encoding {
+    #[default]
+    Hex,
+    Utf8,
+    Utf16Le,
+    Utf16Be,
+    Instructions,
+}
+
+impl Encoding {
+    fn next(self) -> Self {
+        match self {
+            Self::Hex => Self::Utf8,
+            Self::Utf8 => Self::Utf16Le,
+            Self::Utf16Le => Self::Utf16Be,
+            Self::Utf16Be => Self::Instructions,
+            Self::Instructions => Self::Hex,
+        }
+    }
+
+    fn label(self) -> &'static str {
+        match self {
+            Self::Hex => "Hex and wildcard",
+            Self::Utf8 => "UTF-8",
+            Self::Utf16Le => "UTF-16LE",
+            Self::Utf16Be => "UTF-16BE",
+            Self::Instructions => "Instructions",
+        }
+    }
+}
+
+enum Stage {
+    Setup,
+    Review(FileSet, Box<FileSetQuery>),
+    Results(Box<FileSetScan>),
+}
+
+pub(super) struct Panel {
+    scope: Scope,
+    auto_replace: bool,
+    encoding: Encoding,
+    pattern: Field<char>,
+    directory: Field<char>,
+    mask: Field<char>,
+    case: SearchCase,
+    direction: SearchDirection,
+    instruction_mode: Option<DecodeMode>,
+    instruction_step: InstructionSearchStep,
+    recursive: bool,
+    hidden: bool,
+    focus: usize,
+    selected: usize,
+    horizontal: usize,
+    diagnostics: bool,
+    stage: Stage,
+    error: String,
+}
+
+impl Panel {
+    pub(super) fn new() -> Self {
+        Self {
+            scope: Scope::default(),
+            auto_replace: false,
+            encoding: Encoding::default(),
+            pattern: Field::inserting(Vec::new()),
+            directory: Field::inserting(vec!['.']),
+            mask: Field::inserting(vec!['*']),
+            case: SearchCase::Exact,
+            direction: SearchDirection::Forward,
+            instruction_mode: None,
+            instruction_step: InstructionSearchStep::Command,
+            recursive: false,
+            hidden: false,
+            focus: 0,
+            selected: 0,
+            horizontal: 0,
+            diagnostics: false,
+            stage: Stage::Setup,
+            error: String::new(),
+        }
+    }
+
+    pub(super) fn replace_current() -> Self {
+        Self {
+            scope: Scope::Current,
+            auto_replace: true,
+            ..Self::new()
+        }
+    }
+
+    pub(super) fn start_current_replacement(&mut self) -> bool {
+        if self.auto_replace && self.ready_for_replacement() {
+            self.auto_replace = false;
+            true
+        } else {
+            false
+        }
+    }
+
+    fn ready_for_replacement(&self) -> bool {
+        self.scan()
+            .is_some_and(|scan| scan.state() == ScanState::Complete && !scan.hits().is_empty())
+    }
+
+    pub(super) fn scope(&self) -> Scope {
+        self.scope
+    }
+
+    pub(super) fn directory(&self) -> Option<DirectorySelection> {
+        matches!(self.scope, Scope::Directory).then(|| DirectorySelection {
+            root: PathBuf::from(self.directory.text()),
+            mask: self.mask.text(),
+            recursive: self.recursive,
+            include_hidden: self.hidden,
+        })
+    }
+
+    pub(super) fn has_input(&self) -> bool {
+        matches!(self.stage, Stage::Setup)
+    }
+
+    pub(super) fn paste_limit(&self) -> Option<usize> {
+        self.has_input().then_some(INPUT_LIMIT)
+    }
+
+    fn field(&mut self) -> &mut Field<char> {
+        match self.focus {
+            1 => &mut self.directory,
+            2 => &mut self.mask,
+            _ => &mut self.pattern,
+        }
+    }
+
+    pub(super) fn paste(&mut self, data: Result<&str, &'static str>) {
+        if self.has_input() {
+            self.error = data
+                .and_then(|input| {
+                    super::field::check_paste(input, INPUT_LIMIT)?;
+                    self.field().put_text(input, INPUT_LIMIT)
+                })
+                .err()
+                .unwrap_or_default()
+                .into();
+        }
+    }
+
+    pub(super) fn query(&self) -> Result<FileSetQuery, hiewbie_core::Error> {
+        let pattern = self.pattern.text();
+        let mut query = match self.encoding {
+            Encoding::Instructions => {
+                return Ok(FileSetQuery::Instructions {
+                    parts: InstructionSearchPart::parse_sequence(&pattern)?,
+                    mode: self.instruction_mode,
+                    step: self.instruction_step,
+                    direction: self.direction,
+                });
+            }
+            Encoding::Hex => SearchRequest::hex(&hiewbie_core::HexSearchPattern::parse(&pattern)?),
+            Encoding::Utf8 => SearchRequest::utf8(pattern, self.case)?,
+            Encoding::Utf16Le | Encoding::Utf16Be => {
+                let little = matches!(self.encoding, Encoding::Utf16Le);
+                let bytes = pattern
+                    .encode_utf16()
+                    .flat_map(|code| {
+                        if little {
+                            code.to_le_bytes()
+                        } else {
+                            code.to_be_bytes()
+                        }
+                    })
+                    .collect();
+                let endian = if little { Endian::Little } else { Endian::Big };
+                SearchRequest::utf16(bytes, endian, false, self.case)?
+            }
+        };
+        query.direction = self.direction;
+        Ok(FileSetQuery::Bytes(
+            query.with_non_overlapping_forward_repeat(),
+        ))
+    }
+
+    pub(super) fn reviewed(&mut self, result: Result<(FileSet, FileSetQuery), String>) {
+        match result {
+            Ok((set, query)) => {
+                self.stage = Stage::Review(set, Box::new(query));
+                self.selected = 0;
+                self.horizontal = 0;
+                self.diagnostics = false;
+                self.error.clear();
+            }
+            Err(error) => self.error = error,
+        }
+    }
+
+    pub(super) fn error(&mut self, error: impl ToString) {
+        self.error = error.to_string();
+    }
+
+    pub(super) fn scan(&self) -> Option<&FileSetScan> {
+        match &self.stage {
+            Stage::Results(scan) => Some(scan),
+            _ => None,
+        }
+    }
+
+    fn row_count(&self) -> usize {
+        match &self.stage {
+            Stage::Setup => 0,
+            Stage::Review(set, _) if self.diagnostics => set.issues().len(),
+            Stage::Review(set, _) => set.paths().len(),
+            Stage::Results(scan) if self.diagnostics => scan.issues().count(),
+            Stage::Results(scan) => scan.hits().len(),
+        }
+    }
+
+    pub(super) fn scan_slice(&mut self, cancel: &AtomicBool) {
+        let Stage::Results(scan) = &mut self.stage else {
+            return;
+        };
+        let until = Instant::now() + Duration::from_millis(32);
+        while scan.state() == ScanState::Running {
+            if cancel.load(Ordering::Acquire) {
+                scan.cancel();
+                break;
+            }
+            scan.step();
+            if Instant::now() >= until {
+                break;
+            }
+        }
+    }
+
+    pub(super) fn key(&mut self, key: KeyEvent) -> Option<UiAction> {
+        if key.code == KeyCode::Esc || is_control_char(key, 'c') {
+            if let Stage::Results(scan) = &mut self.stage
+                && scan.state() == ScanState::Running
+            {
+                scan.cancel();
+                return Some(UiAction::Continue);
+            }
+            if matches!(self.stage, Stage::Review(..)) {
+                self.stage = Stage::Setup;
+                return Some(UiAction::Continue);
+            }
+            return None;
+        }
+        let plain = key.modifiers == KeyModifiers::NONE;
+        if plain && key.code == KeyCode::F(9) && self.ready_for_replacement() {
+            return Some(UiAction::OpenReplace);
+        }
+        match &mut self.stage {
+            Stage::Setup => {
+                if plain {
+                    match key.code {
+                        KeyCode::Enter => return Some(UiAction::ReviewMultiFiles),
+                        KeyCode::F(2) if !matches!(self.scope, Scope::Current) => {
+                            self.scope = self.scope.next();
+                            self.focus = 0;
+                        }
+                        KeyCode::F(3) => self.encoding = self.encoding.next(),
+                        KeyCode::F(4) => self.hidden = !self.hidden,
+                        KeyCode::F(5) => self.recursive = !self.recursive,
+                        KeyCode::F(6) => {
+                            self.direction = match self.direction {
+                                SearchDirection::Forward => SearchDirection::Backward,
+                                SearchDirection::Backward => SearchDirection::Forward,
+                            };
+                        }
+                        KeyCode::F(9) if matches!(self.encoding, Encoding::Instructions) => {
+                            self.instruction_mode = match self.instruction_mode {
+                                None => Some(DecodeMode::X86_16),
+                                Some(DecodeMode::X86_16) => Some(DecodeMode::X86_32),
+                                Some(DecodeMode::X86_32) => Some(DecodeMode::X86_64),
+                                Some(DecodeMode::X86_64) => Some(DecodeMode::Aarch64),
+                                _ => None,
+                            }
+                        }
+                        KeyCode::F(10) if matches!(self.encoding, Encoding::Instructions) => {
+                            self.instruction_step = match self.instruction_step {
+                                InstructionSearchStep::Command => InstructionSearchStep::Byte,
+                                InstructionSearchStep::Byte => InstructionSearchStep::Command,
+                            }
+                        }
+                        KeyCode::F(7) => {
+                            self.case = match self.case {
+                                SearchCase::Exact => SearchCase::AsciiInsensitive,
+                                SearchCase::AsciiInsensitive => SearchCase::Exact,
+                            };
+                        }
+                        KeyCode::Tab if matches!(self.scope, Scope::Directory) => {
+                            self.focus = (self.focus + 1) % 3
+                        }
+                        _ => {
+                            self.edit_field(key);
+                        }
+                    }
+                } else {
+                    self.edit_field(key);
+                }
+            }
+            Stage::Review(..) | Stage::Results(_) if plain => match key.code {
+                KeyCode::Enter if matches!(self.stage, Stage::Review(..)) => {
+                    let Stage::Review(set, query) =
+                        std::mem::replace(&mut self.stage, Stage::Setup)
+                    else {
+                        unreachable!();
+                    };
+                    self.stage = Stage::Results(Box::new(FileSetScan::new(set, *query)));
+                    self.selected = 0;
+                    self.horizontal = 0;
+                    self.diagnostics = false;
+                }
+                KeyCode::Enter if !self.diagnostics && self.selected < self.row_count() => {
+                    return Some(UiAction::OpenMultiSearchHit(self.selected));
+                }
+                KeyCode::Down => {
+                    self.selected = (self.selected + 1).min(self.row_count().saturating_sub(1))
+                }
+                KeyCode::Up => self.selected = self.selected.saturating_sub(1),
+                KeyCode::PageDown => {
+                    self.selected =
+                        (self.selected + LIST_PAGE).min(self.row_count().saturating_sub(1))
+                }
+                KeyCode::PageUp => self.selected = self.selected.saturating_sub(LIST_PAGE),
+                KeyCode::Left => self.horizontal = self.horizontal.saturating_sub(16),
+                KeyCode::Right => self.horizontal = (self.horizontal + 16).min(INPUT_LIMIT),
+                KeyCode::Home => self.selected = 0,
+                KeyCode::End => self.selected = self.row_count().saturating_sub(1),
+                KeyCode::F(8) => {
+                    self.diagnostics = !self.diagnostics;
+                    self.selected = 0;
+                    self.horizontal = 0;
+                }
+                _ => {}
+            },
+            _ => {}
+        }
+        Some(UiAction::Continue)
+    }
+
+    fn edit_field(&mut self, key: KeyEvent) {
+        if self.field().edits(key) {
+            self.error.clear();
+        } else if let KeyCode::Char(ch) = key.code
+            && matches!(key.modifiers, KeyModifiers::NONE | KeyModifiers::SHIFT)
+            && !unsafe_terminal_character(ch)
+        {
+            self.error = self
+                .field()
+                .type_char(ch, INPUT_LIMIT)
+                .err()
+                .unwrap_or_default()
+                .into();
+        }
+    }
+
+    pub(super) fn render(&self, frame: &mut Frame<'_>, area: Rect) {
+        let title = if matches!(self.scope, Scope::Current) {
+            " Replace in current file "
+        } else {
+            " Find in files "
+        };
+        let body = dialog_surface(frame, area, 76, 15, title, PANEL);
+        let mut lines = Vec::new();
+        match &self.stage {
+            Stage::Setup => {
+                lines.push(Line::raw(format!(
+                    "Source: {}    Pattern: {}    {:?}",
+                    self.scope.label(),
+                    self.encoding.label(),
+                    self.direction
+                )));
+                lines.push(Line::raw(format!(
+                    "{}Query: {}",
+                    if self.focus == 0 { "> " } else { "  " },
+                    escaped_text(&self.pattern.text())
+                )));
+                if matches!(self.scope, Scope::Directory) {
+                    lines.push(Line::raw(format!(
+                        "{}Root: {}",
+                        if self.focus == 1 { "> " } else { "  " },
+                        escaped_text(&self.directory.text())
+                    )));
+                    lines.push(Line::raw(format!(
+                        "{}Mask: {}",
+                        if self.focus == 2 { "> " } else { "  " },
+                        escaped_text(&self.mask.text())
+                    )));
+                    lines.push(Line::raw(format!(
+                        "Hidden: {}   Recursive: {}",
+                        self.hidden, self.recursive
+                    )));
+                }
+                if matches!(self.encoding, Encoding::Instructions) {
+                    lines.push(Line::raw(format!(
+                        "F9 Mode: {} · F10 Step: {:?}",
+                        self.instruction_mode
+                            .map_or_else(|| "Inferred".to_owned(), |mode| mode.to_string()),
+                        self.instruction_step
+                    )));
+                } else {
+                    lines.push(Line::raw(format!("Case: {:?}", self.case)));
+                }
+                lines.push(Line::raw(
+                    "F2 Source · F3 Encoding · F4 Hidden · F5 Recursion",
+                ));
+                lines.push(Line::raw(
+                    "F6 Direction · F7 Case · Tab Field · Enter Review",
+                ));
+            }
+            Stage::Review(set, _) => {
+                lines.push(Line::raw(format!(
+                    "Review {} files · Enter scans · F8 diagnostics",
+                    set.paths().len()
+                )));
+                lines.push(Line::raw(format!(
+                    "{} · {} · {:?} · {}",
+                    self.scope.label(),
+                    self.encoding.label(),
+                    self.direction,
+                    escaped_text(&self.pattern.text())
+                )));
+                if matches!(self.scope, Scope::Directory) {
+                    lines.push(Line::raw(format!(
+                        "Mask {} · hidden {} · recursive {}",
+                        escaped_text(&self.mask.text()),
+                        self.hidden,
+                        self.recursive
+                    )));
+                }
+                if matches!(self.encoding, Encoding::Instructions) {
+                    lines.push(Line::raw(format!(
+                        "{} · {:?} · first encoding per instruction",
+                        self.instruction_mode
+                            .map_or_else(|| "Inferred".to_owned(), |mode| mode.to_string()),
+                        self.instruction_step
+                    )));
+                } else {
+                    lines.push(Line::raw(format!("Case: {:?}", self.case)));
+                }
+                if self.diagnostics {
+                    self.append_list(
+                        &mut lines,
+                        set.issues().iter().map(|issue| {
+                            format!(
+                                "{} · {}",
+                                escaped_text(&issue.path.to_string_lossy()),
+                                escaped_text(&issue.message)
+                            )
+                        }),
+                    );
+                } else {
+                    self.append_list(
+                        &mut lines,
+                        set.paths()
+                            .map(|path| escaped_text(&path.to_string_lossy())),
+                    );
+                }
+            }
+            Stage::Results(scan) => {
+                let (done, total) = scan.progress();
+                lines.push(Line::raw(format!(
+                    "{:?}: {done}/{total} files · {} hits",
+                    scan.state(),
+                    scan.hits().len()
+                )));
+                lines.push(Line::raw(
+                    "Enter inspects a hit · F8 diagnostics · Esc returns",
+                ));
+                if self.ready_for_replacement() {
+                    lines.push(Line::raw("F9 Review replacements"));
+                }
+                if self.diagnostics {
+                    self.append_list(
+                        &mut lines,
+                        scan.issues().map(|issue| {
+                            format!(
+                                "{} · {}",
+                                escaped_text(&issue.path.to_string_lossy()),
+                                escaped_text(&issue.message)
+                            )
+                        }),
+                    );
+                } else {
+                    self.append_list(
+                        &mut lines,
+                        scan.rows().map(|(path, hit)| {
+                            format!(
+                                "{:016X} · {} bytes · {}",
+                                hit.offset.get(),
+                                hit.original.len(),
+                                escaped_text(&path.to_string_lossy())
+                            )
+                        }),
+                    );
+                }
+            }
+        }
+        if !self.error.is_empty() {
+            lines.insert(0, Line::raw(escaped_text(&self.error)));
+        }
+        frame.render_widget(Paragraph::new(lines).style(PANEL), body);
+        if self.has_input() {
+            let field = match self.focus {
+                1 => &self.directory,
+                2 => &self.mask,
+                _ => &self.pattern,
+            };
+            let y = 1 + self.focus as u16 + u16::from(!self.error.is_empty());
+            let label_width = [9u16, 8, 8][self.focus];
+            let text: String = field.values().iter().take(field.caret()).collect();
+            let x = label_width.saturating_add(Line::raw(escaped_text(&text)).width() as u16);
+            let line = row(body, y);
+            if line.width > 0 && line.height > 0 {
+                frame.set_cursor_position((line.x + x.min(line.width - 1), line.y));
+            }
+        }
+    }
+
+    fn append_list(&self, lines: &mut Vec<Line<'static>>, rows: impl Iterator<Item = String>) {
+        let first = self.selected / LIST_PAGE * LIST_PAGE;
+        for (index, label) in rows.skip(first).take(LIST_PAGE).enumerate() {
+            let line = Line::raw(label.chars().skip(self.horizontal).collect::<String>());
+            lines.push(if first + index == self.selected {
+                line.style(FOCUSED_ROW)
+            } else {
+                line
+            });
+        }
+    }
+}
+
+pub(super) fn advance(
+    ui: &mut super::Ui<hiewbie::file::FileSource>,
+    terminal: &mut ratatui::Terminal<super::EditorBackend<impl io::Write>>,
+    guard: &mut super::TerminalGuard,
+) -> io::Result<()> {
+    use ratatui::crossterm::event::{Event, KeyEventKind};
+    let canceled = AtomicBool::new(false);
+    let resumed = std::cell::Cell::new(false);
+    guard.set_input_caret(false)?;
+    terminal.draw(|frame| ui.render(frame))?;
+    let Some(super::Dialog::MultiSearch(panel)) = &mut ui.dialog else {
+        return Ok(());
+    };
+    super::save::file_write_with_events(
+        || {
+            panel.scan_slice(&canceled);
+            Ok::<_, io::Error>(())
+        },
+        |timeout| guard.poll_worker_event(timeout, &resumed),
+        |event, _| {
+            if let Some(Event::Key(key)) = event
+                && key.kind != KeyEventKind::Release
+                && (key.code == KeyCode::Esc || is_control_char(key, 'c'))
+            {
+                canceled.store(true, Ordering::Release);
+            }
+            Ok(())
+        },
+    )??;
+    if canceled.load(Ordering::Acquire)
+        && let Stage::Results(scan) = &mut panel.stage
+    {
+        scan.cancel();
+    }
+    super::redraw_after_worker_resume(terminal, &resumed)
+}
+
+pub(super) fn review(
+    ui: &mut super::Ui<hiewbie::file::FileSource>,
+    terminal: &mut ratatui::Terminal<super::EditorBackend<impl io::Write>>,
+    guard: &mut super::TerminalGuard,
+    deferred: &mut std::collections::VecDeque<KeyEvent>,
+    paths: Vec<PathBuf>,
+    selection: Option<DirectorySelection>,
+    query: FileSetQuery,
+) -> io::Result<()> {
+    let resumed = std::cell::Cell::new(false);
+    ui.notice("Reviewing file set · Esc cancels");
+    terminal.draw(|frame| ui.render(frame))?;
+    let result = super::save::prepare_cancellable_with_events(
+        |cancel| FileSet::prepare(paths, selection.as_ref(), || cancel.load(Ordering::Acquire)),
+        |timeout| guard.poll_worker_event(timeout, &resumed),
+        |_| {
+            super::redraw_after_worker_resume(terminal, &resumed)?;
+            terminal.draw(|frame| ui.render(frame))?;
+            Ok(())
+        },
+        deferred,
+    )?;
+    super::redraw_after_worker_resume(terminal, &resumed)?;
+    if let Some(super::Dialog::MultiSearch(panel)) = &mut ui.dialog {
+        panel.reviewed(match result {
+            Some(Ok(set)) => Ok((set, query)),
+            Some(Err(error)) => Err(error.to_string()),
+            None => Err("File set review canceled".into()),
+        });
+    }
+    Ok(())
+}

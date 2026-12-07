@@ -111,8 +111,76 @@ both the native file ID and digest checks in the native editor. A native Text
 profile carried by an imported sidecar survives browser re-export. The browser
 uses its own display settings.
 
-Original HIEW name/map interchange is tracked in #55. The portable editor
-commands share address validation and mutation rules with headless replay.
+The native terminal owns sidecar publication and the bookmark opt-in UI.
+
+## HIEW Names text transfer
+
+Inside Names, F12 opens import and Shift+F12 opens export. Enter reviews
+every imported name and comment at its checked file and address coordinates.
+F2 merges records into the current visit. F3 replaces all names and comments.
+Color marks and bookmarks remain available in either case. A separate F2 in
+Names writes the revision-bound sidecar. Escape cancels the import preview.
+
+| Input or output | Support and action |
+| --- | --- |
+| HIEW CP437 `.namet` | Import and export in native Names. Raw hexadecimal addresses retain file offsets. A leading dot marks a virtual address. A backtick between two hex parts permits a 64-bit address. An asterisk before text marks a comment. Export uses CRLF. |
+| Microsoft COFF `/MAP` for PE | Import and export the public-symbol table. The preferred base and the symbol's section, offset, and flat address must agree with the selected PE. Headers, absolute symbols, and other tables are counted in the review. |
+| Binary HIEW Names | Export NAMET from HIEW first. Convert other code pages to CP437. |
+| Other encodings for NAMET | Convert UTF-8, Windows encodings, and other OEM code pages to CP437 before import. Export reports unrepresentable annotations by ID. |
+| GNU, Borland, DeDe, and `/LLDMAP` maps | Convert backed addresses to dotted NAMET records. |
+
+NAMET text uses CP437, including its ASCII subset. NAMET has no encoding
+label. Convert text in another encoding before import and review the decoded
+names and comments before applying them. A UTF-8 byte order mark is rejected
+with a conversion diagnostic.
+
+Import has a 1 MiB file limit, 1,024 records of up to 1,024 source bytes each,
+and the sidecar's 160 UTF-8 byte limit per decoded name or comment.
+Duplicate identical rows collapse. Conflicting rows for the same address
+domain, address, and kind reject the entire plan and identify the conflicting line. Merge replaces
+text at the same live anchor and kind. Replace clears names and comments,
+including stale text. Reconcile a stale sidecar before either action. Output
+must be a new path. Unsupported and stale entries are reported before export
+writes any bytes.
+
+Mapped addresses use the selected image and its declared base. A virtual
+record must map uniquely to a backed byte. A slice annotation exports through
+its unique virtual address when that mapping exists. Import and export use
+zero relocation. If the file moved to a different base, translate addresses
+before reviewing the import.
+
+A `.map` export writes a public-symbol table with CRLF line endings and the
+image's preferred base. A file-offset name becomes a VA name for the same
+byte when both coordinates resolve uniquely inside a backed PE section. The
+export rejects comments, names with spaces, non-ASCII text, and addresses
+outside backed sections before it creates a file. Use NAMET to preserve CP437
+comments, names with spaces, and raw file offsets. The `.map` rows identify
+hiewbie annotations as their source. Linker metadata such as object filenames
+and group layout is outside this export.
+
+The Windows HIEW 8.63 reference exported a generated file-offset name and
+comment as separate records. It imported an independently generated text
+fixture with two raw annotations at file offset `0x204` and two mapped
+annotations at VA `0x1_4000_1000` after confirming zero shift. Hiewbie tests
+resolve the mapped rows to `0x200` and verify byte-for-byte export against the
+generated text fixture. A Windows reference replay also displayed the CP437
+bytes for `é` and `Θ` in names and comments and re-exported each byte
+unchanged to a fresh file. UTF-8 bytes rendered as separate CP437 characters.
+HIEW reported a syntax error for the first row with a UTF-8 byte order mark.
+Hiewbie rejects the whole import on that error. The portable and PTY
+regressions check the decoded text and exact exported bytes. A separate Linux
+PTY replay imported a generated LLD 22.1.8 COFF `/MAP`, resolved two public
+symbols to their independently inspected section offsets, and exported exact NAMET.
+The portable COFF export regression verifies exact public-table bytes, raw
+and mapped names over the same file byte, and rejection of conflicting
+symbol coordinates and unrepresentable annotations. A macOS PTY replay on
+generated PE32 and PE32+ images imported real LLD 22.1.8 public symbols,
+exported the tables, and reopened both at the same virtual and file offsets.
+`llvm-readobj` independently verified the section offsets in both images.
+
+[HIEW Names commands](https://taviso.github.io/hiewdocs/index.htm),
+[Microsoft COFF /MAP fields](https://learn.microsoft.com/en-us/cpp/build/reference/map-generate-mapfile),
+[HIEW map extensions](https://www.hiew.ru/hem.html).
 
 ## Verification
 
