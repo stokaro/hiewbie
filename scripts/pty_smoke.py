@@ -2306,17 +2306,26 @@ def names_transfer(binary: Path, directory: Path) -> None:
         b".00000001`40001000  virtual_point\r\n.00000001`40001000 *virtual_note\r\n"
     )
     (directory / "source.namet").write_bytes(namet)
+    (directory / "public.namet").write_bytes(
+        b" 00000204  raw_point\r\n.00000001`40001000  virtual_point\r\n"
+    )
     (directory / "broken.namet").write_bytes(b"0204 first\n0204 ambiguous\n")
     target = directory / "export.namet"
+    map_path = directory / "public.map"
     sidecar = directory / "fixture.exe.hiewbie-meta.json"
     f12 = b"\x1b[24~"
     shift_f12 = b"\x1b[24;2~"
 
     def expect_frame(session: PtySession, marker: str) -> None:
-        screen = TerminalScreen(WIDTH, HEIGHT)
-        screen.feed(session.output)
-        if not any(marker in line for line in screen.lines()):
-            session.fail(f"missing {marker!r} in the rendered names workflow")
+        deadline = min(session.deadline, time.monotonic() + ACTION_SECONDS)
+        while True:
+            screen = TerminalScreen(WIDTH, HEIGHT)
+            screen.feed(session.output)
+            if any(marker in line for line in screen.lines()):
+                return
+            if time.monotonic() >= deadline:
+                session.fail(f"missing {marker!r} in the rendered names workflow")
+            session.read_available(0.025)
 
     with PtySession(binary, source, "HIEW Names text transfer", read_only=True) as session:
         session.send(f12, "Open Names")
@@ -2345,13 +2354,40 @@ def names_transfer(binary: Path, directory: Path) -> None:
         session.send(ESC, "Exit the read-only editor", expect_exit=True)
         session.finish()
 
+    saved_names = sidecar.read_bytes()
     with PtySession(binary, source, "reopen transferred names", read_only=True) as session:
         session.send(f12, "Open the restored sidecar")
         expect_frame(session, "raw_point")
         expect_frame(session, "virtual_point")
+        session.send(shift_f12 + b"public.map\r", "Reject MAP export when comments would be lost")
+        expect_frame(session, "Use NAMET for comments")
+        if map_path.exists():
+            session.fail("a rejected MAP export created a file")
+        session.send(ESC, "Return to Names")
+        session.send(f12 + b"public.namet\r", "Review the public names fixture")
+        expect_frame(session, "2 records")
+        session.send(F3, "Replace the current visit's names and comments with public names")
+        session.send(shift_f12 + b"public.map\r", "Write a new public-symbol MAP", commit_path=map_path)
+        expected_map = (
+            b" hiewbie annotations\r\n\r\n Preferred load address is 0000000140000000\r\n\r\n"
+            b" Address Publics by Value Rva+Base Lib:Object\r\n\r\n"
+            b" 0001:00000000 virtual_point 0000000140001000 hiewbie:annotations\r\n"
+            b" 0001:00000004 raw_point 0000000140001004 hiewbie:annotations\r\n"
+        )
+        if map_path.read_bytes() != expected_map:
+            session.fail("the MAP export did not use the fixture's section and flat addresses")
+        session.send(f12 + b"public.map\r", "Review the exported MAP at the same backing bytes")
+        expect_frame(session, "file 200 ")
+        expect_frame(session, "file 204 ")
+        session.send(ESC, "Cancel the round-trip preview")
         session.send(ESC, "Close Names")
-        session.send(ESC, "Exit the read-only editor", expect_exit=True)
+        session.send(ESC, "Review the unsaved annotations before exit")
+        expect_frame(session, "Unsaved annotations")
+        session.send(b"d", "Discard the visit's changes and exit", expect_exit=True)
         session.finish()
+        session.expect_file(initial)
+        if sidecar.read_bytes() != saved_names:
+            session.fail("exporting a MAP changed the saved annotation sidecar")
 
 
 def search_repeat(binary: Path, directory: Path, *, record: bool) -> list[list]:
@@ -6569,7 +6605,7 @@ def main() -> int:
                 return 0
             if options.only_name_transfer:
                 names_transfer(binary, root / "name-transfer")
-                print("PASS: HIEW Names preview, cancel, conflict, exact export and sidecar reopen")
+                print("PASS: Names preview, cancel, conflict, exact NAMET and COFF export, and sidecar reopen")
                 return 0
             if options.only_annotations:
                 revision_bound_annotations(binary, root / "annotations")

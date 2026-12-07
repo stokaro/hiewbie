@@ -25,12 +25,17 @@ pub enum NameFormat {
 enum Address {
     File(u64),
     Virtual(u64),
+    Coff {
+        flat: u64,
+        section: u16,
+        offset: u32,
+    },
 }
 
 impl Address {
     fn number(self) -> u64 {
         match self {
-            Self::File(number) | Self::Virtual(number) => number,
+            Self::File(number) | Self::Virtual(number) | Self::Coff { flat: number, .. } => number,
         }
     }
 
@@ -248,15 +253,15 @@ impl MapHeader {
             .split_once(':')
             .ok_or_else(|| failure(number, "Expected a COFF symbol section and offset"))?;
         let section = address_number(section)
-            .filter(|value| *value <= u64::from(u16::MAX))
+            .and_then(|value| u16::try_from(value).ok())
             .ok_or_else(|| failure(number, "Invalid COFF symbol section"))?;
-        address_number(offset)
-            .filter(|value| *value <= u64::from(u32::MAX))
+        let offset = address_number(offset)
+            .and_then(|value| u32::try_from(value).ok())
             .ok_or_else(|| failure(number, "Invalid COFF symbol section offset"))?;
         let name = words
             .next()
             .ok_or_else(|| failure(number, "Missing COFF symbol name"))?;
-        let address = words
+        let flat = words
             .next()
             .and_then(address_number)
             .ok_or_else(|| failure(number, "Invalid COFF flat symbol address"))?;
@@ -264,7 +269,17 @@ impl MapHeader {
             self.omitted_rows += 1;
             return Ok(());
         }
-        add_record(records, number, Address::Virtual(address), name, false)
+        add_record(
+            records,
+            number,
+            Address::Coff {
+                flat,
+                section,
+                offset,
+            },
+            name,
+            false,
+        )
     }
 }
 
@@ -370,11 +385,21 @@ impl<S: ByteSource> Editor<S> {
 
     /// Export current text metadata. Unsupported or stale entries stop the
     /// export so the caller can reconcile the data before writing anything.
-    pub fn export_namet(&mut self) -> Result<Vec<u8>, String> {
+    pub fn export_names(&mut self, format: NameFormat) -> Result<Vec<u8>, String> {
         if self.is_editing() || self.document().is_dirty() {
             return Err(Error::EditingInProgress.to_string());
         }
         self.refresh_analysis();
+        let image = self.executable();
+        let map_image = match format {
+            NameFormat::Namet => None,
+            NameFormat::CoffMap => Some(
+                image
+                    .filter(|image| matches!(image.format, BinaryFormat::Pe32 | BinaryFormat::Pe64))
+                    .and_then(|image| image.image_base.map(|base| (image, base)))
+                    .ok_or("COFF map output requires a selected PE image with a preferred base")?,
+            ),
+        };
         let mut records = Records::new();
         for entry in self.annotations().entries() {
             let Some(text) = entry.value.text() else {
@@ -383,23 +408,36 @@ impl<S: ByteSource> Editor<S> {
             let fail = |reason| format!("Annotation {}: {reason}", entry.id);
             let range = entry
                 .anchor
-                .resolve(self.document().len(), self.executable())
+                .resolve(self.document().len(), image)
                 .ok_or_else(|| fail("The anchor is stale or outside the selected image"))?;
-            let address = match entry.anchor.domain {
-                AnnotationDomain::File => Address::File(range.offset.get()),
-                AnnotationDomain::Virtual => Address::Virtual(entry.anchor.address),
-                AnnotationDomain::Slice => {
-                    let mapped = self
-                        .executable()
-                        .and_then(|image| image.unique_file_to_va(range.offset).ok())
-                        .ok_or_else(|| fail("The slice offset has no unique virtual address"))?;
-                    Address::Virtual(mapped.get())
+            let comment = matches!(entry.value, AnnotationValue::Comment(_));
+            let address = if let Some((image, _)) = map_image {
+                if comment || text.bytes().any(|byte| byte.is_ascii_whitespace()) {
+                    return Err(fail("Use NAMET for comments or names with spaces"));
+                }
+                if !text.is_ascii() {
+                    return Err(fail("COFF maps require ASCII names"));
+                }
+                coff_address(image, range.offset).map_err(fail)?
+            } else {
+                if !text.is_ascii()
+                    || (!comment && (text.starts_with('*') || text.starts_with(' ')))
+                {
+                    return Err(fail("Text cannot be represented in the ASCII NAMET format"));
+                }
+                match entry.anchor.domain {
+                    AnnotationDomain::File => Address::File(range.offset.get()),
+                    AnnotationDomain::Virtual => Address::Virtual(entry.anchor.address),
+                    AnnotationDomain::Slice => {
+                        let mapped = image
+                            .and_then(|image| image.unique_file_to_va(range.offset).ok())
+                            .ok_or_else(|| {
+                                fail("The slice offset has no unique virtual address")
+                            })?;
+                        Address::Virtual(mapped.get())
+                    }
                 }
             };
-            let comment = matches!(entry.value, AnnotationValue::Comment(_));
-            if !text.is_ascii() || (!comment && (text.starts_with('*') || text.starts_with(' '))) {
-                return Err(fail("Text cannot be represented in the ASCII NAMET format"));
-            }
             add_record(&mut records, 0, address, text, comment)
                 .map_err(|error| error.to_string())?;
         }
@@ -407,7 +445,28 @@ impl<S: ByteSource> Editor<S> {
             return Err("There are no names or comments to export".into());
         }
         let mut output = String::new();
+        if let Some((_, base)) = map_image {
+            write!(
+                output,
+                " hiewbie annotations\r\n\r\n Preferred load address is {:016X}\r\n\r\n Address Publics by Value Rva+Base Lib:Object\r\n\r\n",
+                base.get(),
+            ).expect("write to string");
+        }
         for ((address, comment), record) in records {
+            let text = record.value.text().expect("text record");
+            if let Address::Coff {
+                flat,
+                section,
+                offset,
+            } = address
+            {
+                write!(
+                    output,
+                    " {section:04X}:{offset:08X} {text} {flat:016X} hiewbie:annotations\r\n"
+                )
+                .expect("write to string");
+                continue;
+            }
             let prefix = if matches!(address, Address::Virtual(_)) {
                 '.'
             } else {
@@ -421,15 +480,45 @@ impl<S: ByteSource> Editor<S> {
                 write!(output, "{prefix}{:08X}`{:08X}", number >> 32, number as u32)
                     .expect("write to string");
             }
-            write!(
-                output,
-                " {marker}{}\r\n",
-                record.value.text().expect("text record")
-            )
-            .expect("write to string");
+            write!(output, " {marker}{text}\r\n").expect("write to string");
         }
         Ok(output.into_bytes())
     }
+}
+
+fn coff_address(image: &Executable, file: FileOffset) -> Result<Address, &'static str> {
+    let va = image
+        .unique_file_to_va(file)
+        .map_err(|_| "The offset has no unique backed PE virtual address")?;
+    for (index, _) in image.pe_sections().iter().enumerate() {
+        if let Some(offset) = coff_section_offset(image, index, file, va) {
+            let section =
+                u16::try_from(index + 1).map_err(|_| "COFF section index exceeds 16 bits")?;
+            return Ok(Address::Coff {
+                flat: va.get(),
+                section,
+                offset,
+            });
+        }
+    }
+    Err("COFF symbols must lie inside a backed PE section")
+}
+
+fn coff_section_offset(
+    image: &Executable,
+    section_index: usize,
+    file: FileOffset,
+    va: VirtualAddress,
+) -> Option<u32> {
+    let region = &image.regions[image.pe_section_region_index(section_index)?];
+    let offset = va.get().checked_sub(region.address.get())?;
+    if offset >= region.memory_size
+        || offset >= region.file.len
+        || region.file.offset.get().checked_add(offset)? != file.get()
+    {
+        return None;
+    }
+    u32::try_from(offset).ok()
 }
 
 fn resolve(
@@ -439,10 +528,22 @@ fn resolve(
 ) -> Result<AnnotationAnchor, &'static str> {
     let (offset, domain) = match address {
         Address::File(offset) => (FileOffset::new(offset), AnnotationDomain::File),
-        Address::Virtual(address) => {
+        Address::Virtual(flat) | Address::Coff { flat, .. } => {
+            let va = VirtualAddress::new(flat);
             let offset = image
-                .and_then(|image| image.unique_va_to_file(VirtualAddress::new(address)).ok())
+                .and_then(|image| image.unique_va_to_file(va).ok())
                 .ok_or("Virtual address has no unique backed byte in the selected image")?;
+            if let Address::Coff {
+                section,
+                offset: expected,
+                ..
+            } = address
+                && image.and_then(|image| {
+                    coff_section_offset(image, usize::from(section - 1), offset, va)
+                }) != Some(expected)
+            {
+                return Err("COFF symbol section and offset disagree with its flat address");
+            }
             (offset, AnnotationDomain::Virtual)
         }
     };
@@ -492,7 +593,7 @@ mod tests {
                 .apply_name_transfer(&preview, ImportChoice::Merge)
                 .unwrap()
         );
-        assert_eq!(editor.export_namet().unwrap(), NAMET);
+        assert_eq!(editor.export_names(NameFormat::Namet).unwrap(), NAMET);
         assert!(
             editor
                 .apply_name_transfer(&preview, ImportChoice::Replace)
@@ -529,6 +630,87 @@ mod tests {
                 .unwrap_err()
                 .contains("no unique backed byte")
         );
+    }
+
+    #[test]
+    fn coff_map_exports_ordered_symbols_with_exact_backed_section_coordinates() {
+        const EXPORTED: &[u8] = b" hiewbie annotations\r\n\r\n Preferred load address is 0000000140000000\r\n\r\n Address Publics by Value Rva+Base Lib:Object\r\n\r\n 0001:00000000 virtual_point 0000000140001000 hiewbie:annotations\r\n 0001:00000004 raw_point 0000000140001004 hiewbie:annotations\r\n";
+        let mut source = editor();
+        let names = parse(
+            b"00000204 raw_point\n.0000000140001000 virtual_point\n.0000000140001004 raw_point\n",
+            NameFormat::Namet,
+        )
+        .unwrap();
+        let preview = source.preview_name_transfer(names).unwrap();
+        source
+            .apply_name_transfer(&preview, ImportChoice::Merge)
+            .unwrap();
+        assert_eq!(source.export_names(NameFormat::CoffMap).unwrap(), EXPORTED);
+
+        let mut destination = editor();
+        let imported = destination
+            .preview_name_transfer(parse(EXPORTED, NameFormat::CoffMap).unwrap())
+            .unwrap();
+        assert_eq!(
+            imported
+                .rows()
+                .map(|(anchor, value)| {
+                    assert_eq!(anchor.domain, AnnotationDomain::Virtual);
+                    (anchor.address, anchor.offset, value.text().unwrap())
+                })
+                .collect::<Vec<_>>(),
+            [
+                (0x1_4000_1000, 0x200, "virtual_point"),
+                (0x1_4000_1004, 0x204, "raw_point"),
+            ]
+        );
+    }
+
+    #[test]
+    fn coff_map_rejects_mismatched_section_coordinates_before_preview() {
+        let mut source = editor();
+        for coordinate in ["0001:00000004", "0002:00000000"] {
+            let incorrect = std::str::from_utf8(MAP).unwrap().replace(
+                "0001:00000000 virtual_point",
+                &format!("{coordinate} virtual_point"),
+            );
+            let names = parse(incorrect.as_bytes(), NameFormat::CoffMap).unwrap();
+            assert!(
+                source
+                    .preview_name_transfer(names)
+                    .unwrap_err()
+                    .contains("disagree")
+            );
+            assert!(source.annotations().entries().is_empty());
+        }
+    }
+
+    #[test]
+    fn coff_map_export_rejects_text_or_addresses_it_cannot_preserve() {
+        for (namet, message) in [
+            (&b"0200 *comment\n"[..], "Use NAMET"),
+            (&b"0200 multiple words\n"[..], "Use NAMET"),
+            (&b"0004 header_name\n"[..], "inside a backed PE section"),
+            (
+                &b"0200 raw_name\n.0000000140001000 different_name\n"[..],
+                "Conflicting records",
+            ),
+        ] {
+            let mut source = editor();
+            let preview = source
+                .preview_name_transfer(parse(namet, NameFormat::Namet).unwrap())
+                .unwrap();
+            source
+                .apply_name_transfer(&preview, ImportChoice::Merge)
+                .unwrap();
+            assert!(
+                source
+                    .export_names(NameFormat::CoffMap)
+                    .unwrap_err()
+                    .contains(message)
+            );
+            assert!(source.export_names(NameFormat::Namet).is_ok());
+        }
     }
 
     #[test]
@@ -603,6 +785,9 @@ mod tests {
             editor.annotation_color(FileOffset::new(0)),
             Some(MarkColor::Cyan)
         );
-        assert_eq!(editor.export_namet().unwrap(), b" 00000002  next\r\n");
+        assert_eq!(
+            editor.export_names(NameFormat::Namet).unwrap(),
+            b" 00000002  next\r\n"
+        );
     }
 }

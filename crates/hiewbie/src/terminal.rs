@@ -1096,14 +1096,17 @@ fn run_session(
                 }
             }
             UiAction::NamesFile(name_transfer::Direction::Export, path) => {
-                let result = ui.editor.export_namet().and_then(|bytes| {
+                let result = (|| {
+                    let format = hiewbie::file::name_transfer::names_file_format(&path)
+                        .map_err(|error| error.to_string())?;
+                    let bytes = ui.editor.export_names(format)?;
                     hiewbie::file::name_transfer::write_names(
                         ui.editor.document().source(),
                         &path,
                         &bytes,
                     )
                     .map_err(|error| error.to_string())
-                });
+                })();
                 match result {
                     Ok(()) => {
                         ui.dialog = Some(Dialog::Annotations(annotations::Panel::list(

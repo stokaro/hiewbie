@@ -3,17 +3,19 @@ use hiewbie_core::annotations::name_transfer::{
     ImportedNames, MAX_NAME_TRANSFER_BYTES, NameFormat, parse,
 };
 
-pub fn read_names(path: &Path) -> Result<ImportedNames, SaveError> {
+pub fn names_file_format(path: &Path) -> Result<NameFormat, SaveError> {
     let extension = path.extension().and_then(|value| value.to_str());
-    let format = match extension {
-        Some(value) if value.eq_ignore_ascii_case("namet") => NameFormat::Namet,
-        Some(value) if value.eq_ignore_ascii_case("map") => NameFormat::CoffMap,
-        _ => {
-            return Err(SaveError::Unsupported(
-                "Choose an ASCII .namet or PE COFF .map file",
-            ));
-        }
-    };
+    match extension {
+        Some(value) if value.eq_ignore_ascii_case("namet") => Ok(NameFormat::Namet),
+        Some(value) if value.eq_ignore_ascii_case("map") => Ok(NameFormat::CoffMap),
+        _ => Err(SaveError::Unsupported(
+            "Choose an ASCII .namet or PE COFF .map file",
+        )),
+    }
+}
+
+pub fn read_names(path: &Path) -> Result<ImportedNames, SaveError> {
+    let format = names_file_format(path)?;
     let file = save_io("opening the Names input", open_regular(path))?;
     let mut buffer = Vec::new();
     save_io(
@@ -25,14 +27,7 @@ pub fn read_names(path: &Path) -> Result<ImportedNames, SaveError> {
 }
 
 pub fn write_names(source: &FileSource, path: &Path, bytes: &[u8]) -> Result<(), SaveError> {
-    if !path
-        .extension()
-        .is_some_and(|extension| extension.eq_ignore_ascii_case("namet"))
-    {
-        return Err(SaveError::Unsupported(
-            "Use the .namet extension for the Names output",
-        ));
-    }
+    names_file_format(path)?;
     source.check_unchanged()?;
     if bytes.is_empty() || bytes.len() > MAX_NAME_TRANSFER_BYTES {
         return Err(SaveError::Unsupported(
