@@ -103,7 +103,9 @@ function Exercise-FixturePatch([string] $Name, [string] $Target, [string] $Offse
         Expect-Screen 'Y writes | Esc cancels'
         if ($CommitWrite) {
             Send-Key Y 121
-            Expect-Screen 'Device write flushed and verified' 'EDITMODE' 10
+            # Hex hides ordinary hints. The updated title flag appears only
+            # after flush and readback complete, and we reopen below.
+            Expect-Screen 'FUO' 'EDITMODE' 10
         } else {
             Send-Key Escape
             Expect-Screen 'Pending edits retained'
