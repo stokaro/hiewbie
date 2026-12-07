@@ -1,0 +1,211 @@
+param(
+    [Parameter(Mandatory)] [string] $ApplicationRoot,
+    [Parameter(Mandatory)] [string] $Fixture,
+    [Parameter(Mandatory)] [string] $Report
+)
+
+$ErrorActionPreference = 'Stop'
+if (-not [Environment]::UserInteractive) { throw 'DeDe needs an interactive Windows desktop' }
+
+Add-Type -TypeDefinition @'
+using System;
+using System.Collections.Generic;
+using System.Runtime.InteropServices;
+using System.Text;
+using System.Threading;
+
+public static class DeDeControls
+{
+    private delegate bool Visitor(IntPtr window, IntPtr data);
+    [DllImport("user32.dll")] private static extern bool EnumWindows(Visitor callback, IntPtr data);
+    [DllImport("user32.dll")] private static extern bool EnumChildWindows(IntPtr window, Visitor callback, IntPtr data);
+    [DllImport("user32.dll")] private static extern uint GetWindowThreadProcessId(IntPtr window, out uint pid);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern int GetClassName(IntPtr window, StringBuilder name, int capacity);
+    [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr window);
+    [DllImport("user32.dll")] public static extern bool IsWindowEnabled(IntPtr window);
+    [DllImport("user32.dll")] private static extern IntPtr GetMenu(IntPtr window);
+    [DllImport("user32.dll")] private static extern IntPtr GetSubMenu(IntPtr menu, int index);
+    [DllImport("user32.dll")] private static extern uint GetMenuItemID(IntPtr menu, int index);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern int GetMenuString(IntPtr menu, uint index, StringBuilder text, int length, uint flags);
+    [DllImport("user32.dll")] private static extern IntPtr GetParent(IntPtr window);
+    [DllImport("user32.dll")] private static extern int GetDlgCtrlID(IntPtr window);
+    [DllImport("user32.dll")] private static extern bool PostMessage(IntPtr window, uint message, UIntPtr wparam, IntPtr lparam);
+    [DllImport("user32.dll", EntryPoint = "SendMessageTimeoutW")] private static extern IntPtr Message(IntPtr window, uint message, UIntPtr wparam, IntPtr lparam, uint flags, uint timeout, out UIntPtr result);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode, EntryPoint = "SendMessageTimeoutW")] private static extern IntPtr ReadText(IntPtr window, uint message, UIntPtr wparam, StringBuilder lparam, uint flags, uint timeout, out UIntPtr result);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode, EntryPoint = "SendMessageTimeoutW")] private static extern IntPtr SendText(IntPtr window, uint message, UIntPtr wparam, string lparam, uint flags, uint timeout, out UIntPtr result);
+
+    private static string ClassName(IntPtr window)
+    {
+        var buffer = new StringBuilder(80);
+        GetClassName(window, buffer, buffer.Capacity);
+        return buffer.ToString();
+    }
+
+    public static string Caption(IntPtr window)
+    {
+        var buffer = new StringBuilder(200);
+        UIntPtr result;
+        ReadText(window, 0x000D, (UIntPtr)buffer.Capacity, buffer, 2, 800, out result);
+        return buffer.ToString();
+    }
+
+    public static IntPtr[] Windows(uint pid, string className)
+    {
+        var matches = new List<IntPtr>();
+        EnumWindows((window, ignored) => {
+            uint owner;
+            GetWindowThreadProcessId(window, out owner);
+            if (owner == pid && IsWindowVisible(window) && ClassName(window) == className) matches.Add(window);
+            return true;
+        }, IntPtr.Zero);
+        return matches.ToArray();
+    }
+
+    public static IntPtr Child(IntPtr root, string className, string caption)
+    {
+        IntPtr found = IntPtr.Zero;
+        EnumChildWindows(root, (window, ignored) => {
+            if (ClassName(window) != className || (caption != null && Caption(window) != caption)) return true;
+            found = window;
+            return false;
+        }, IntPtr.Zero);
+        return found;
+    }
+
+    public static string[] DialogText(IntPtr dialog)
+    {
+        var lines = new List<string>();
+        EnumChildWindows(dialog, (window, ignored) => {
+            if (ClassName(window) == "Static") {
+                string text = Caption(window);
+                if (text.Length != 0) lines.Add(text);
+            }
+            return true;
+        }, IntPtr.Zero);
+        return lines.ToArray();
+    }
+
+    public static void ProcessFile(IntPtr root)
+    {
+        IntPtr file = GetSubMenu(GetMenu(root), 0);
+        var label = new StringBuilder(80);
+        GetMenuString(file, 0, label, label.Capacity, 0x400);
+        uint id = GetMenuItemID(file, 0);
+        if (label.ToString() != "&Process" || id == uint.MaxValue || !PostMessage(root, 0x0111, (UIntPtr)id, IntPtr.Zero))
+            throw new InvalidOperationException("File / Process was not available");
+    }
+
+    public static void Click(IntPtr button)
+    {
+        if (button == IntPtr.Zero || !PostMessage(GetParent(button), 0x0111, (UIntPtr)(ushort)GetDlgCtrlID(button), button))
+            throw new InvalidOperationException("The selected control could not be activated");
+    }
+
+    public static IntPtr OpenExports(IntPtr root)
+    {
+        IntPtr tabs = Child(root, "TPageControl", null);
+        IntPtr page = Child(root, "TTabSheet", "Exports");
+        if (tabs == IntPtr.Zero || page == IntPtr.Zero) throw new InvalidOperationException("Exports was not available");
+        for (int x = 25; x <= 560; x += 10) {
+            IntPtr point = (IntPtr)(x | (13 << 16));
+            PostMessage(tabs, 0x0201, (UIntPtr)1, point);
+            PostMessage(tabs, 0x0202, UIntPtr.Zero, point);
+            Thread.Sleep(100);
+            IntPtr button = Child(page, "TButton", "Create Export File");
+            if (button != IntPtr.Zero && IsWindowVisible(button)) return page;
+        }
+        throw new InvalidOperationException("The Exports controls did not become visible");
+    }
+
+    public static void SelectIda(IntPtr page)
+    {
+        IntPtr radio = Child(page, "TRadioButton", "MAP/SYM File for IDA/SoftIce");
+        if (radio == IntPtr.Zero) throw new InvalidOperationException("IDA MAP/SYM was not available");
+        UIntPtr result;
+        Message(radio, 0x00F1, (UIntPtr)1, IntPtr.Zero, 2, 1500, out result);
+        Click(radio);
+        Message(radio, 0x00F0, UIntPtr.Zero, IntPtr.Zero, 2, 1500, out result);
+        if (result.ToUInt64() != 1) throw new InvalidOperationException("IDA MAP/SYM was not selected");
+    }
+
+    public static void EnterFilename(IntPtr page, string path)
+    {
+        IntPtr edit = Child(page, "TFilenameEdit", null);
+        UIntPtr result;
+        if (edit == IntPtr.Zero || SendText(edit, 0x000C, UIntPtr.Zero, path, 2, 1500, out result) == IntPtr.Zero || Caption(edit) != path)
+            throw new InvalidOperationException("The MAP destination was not accepted");
+    }
+}
+'@
+
+function Acknowledge-Dialogs([uint32] $AppId) {
+    $dialogs = @([DeDeControls]::Windows($AppId, '#32770')) + @([DeDeControls]::Windows($AppId, 'TMessageForm'))
+    foreach ($dialog in $dialogs) {
+        $button = [DeDeControls]::Child($dialog, 'TButton', 'OK')
+        if ($button -eq [IntPtr]::Zero) { $button = [DeDeControls]::Child($dialog, 'Button', 'OK') }
+        if ($button -ne [IntPtr]::Zero) {
+            foreach ($message in [DeDeControls]::DialogText($dialog)) {
+                Write-Output ('DeDe dialog ' + $message.Replace($ApplicationRoot, '[work directory]'))
+            }
+            [DeDeControls]::Click($button)
+        }
+    }
+}
+
+$sourceHash = (Get-FileHash -LiteralPath $Fixture).Hash
+$startup = [Diagnostics.ProcessStartInfo]::new((Join-Path $ApplicationRoot 'DeDe.exe'))
+$startup.WorkingDirectory = $ApplicationRoot
+$startup.Arguments = '"' + $Fixture + '"'
+$startup.UseShellExecute = $false
+$startup.WindowStyle = [Diagnostics.ProcessWindowStyle]::Normal
+$startup.EnvironmentVariables.Clear()
+$startup.EnvironmentVariables['SystemRoot'] = $env:SystemRoot
+$startup.EnvironmentVariables['WINDIR'] = $env:WINDIR
+$startup.EnvironmentVariables['PATH'] = (Join-Path $env:SystemRoot 'System32')
+$startup.EnvironmentVariables['TEMP'] = $ApplicationRoot
+$startup.EnvironmentVariables['TMP'] = $ApplicationRoot
+$app = [Diagnostics.Process]::Start($startup)
+try {
+    $main = @()
+    $until = (Get-Date).AddSeconds(20)
+    do {
+        if ($app.HasExited) { throw 'DeDe exited before opening its main window' }
+        $main = @([DeDeControls]::Windows([uint32]$app.Id, 'TDeDeMainForm'))
+        if ($main.Count) { break }
+        Start-Sleep -Milliseconds 250
+    } while ((Get-Date) -lt $until)
+    if ($main.Count -ne 1) { throw 'DeDe did not create exactly one visible main window' }
+    $root = $main[0]
+    Write-Output ('DeDe window ' + [DeDeControls]::Caption($root))
+    $process = [DeDeControls]::Child($root, 'TButton', 'Process')
+    if ($process -eq [IntPtr]::Zero) { throw 'DeDe did not expose the Process control' }
+    [DeDeControls]::ProcessFile($root)
+    Start-Sleep -Seconds 1
+    $until = (Get-Date).AddSeconds(45)
+    while ((Get-Date) -lt $until) {
+        Acknowledge-Dialogs ([uint32]$app.Id)
+        if ([DeDeControls]::IsWindowEnabled($root) -and [DeDeControls]::IsWindowEnabled($process)) { break }
+        Start-Sleep -Milliseconds 400
+    }
+    if (-not [DeDeControls]::IsWindowEnabled($process)) { throw 'DeDe processing did not finish' }
+
+    $page = [DeDeControls]::OpenExports($root)
+    [DeDeControls]::SelectIda($page)
+    [DeDeControls]::EnterFilename($page, $Report)
+    [DeDeControls]::Click([DeDeControls]::Child($page, 'TButton', 'Create Export File'))
+    Write-Output 'Activated File / Process and Exports / MAP/SYM File for IDA/SoftIce'
+    $until = (Get-Date).AddSeconds(25)
+    while (-not (Test-Path -LiteralPath $Report) -and (Get-Date) -lt $until) {
+        Acknowledge-Dialogs ([uint32]$app.Id)
+        Start-Sleep -Milliseconds 400
+    }
+    if (-not (Test-Path -LiteralPath $Report)) { throw 'DeDe did not write the requested MAP' }
+    Start-Sleep -Seconds 2
+    if ((Get-FileHash -LiteralPath $Fixture).Hash -ne $sourceHash) { throw 'DeDe changed the input binary' }
+    $lines = [IO.File]::ReadAllLines($Report)
+    if (-not ($lines -match 'Program entry point at')) { throw 'The DeDe MAP did not contain its entry footer' }
+    Write-Output ('DeDe wrote a MAP with ' + $lines.Count + ' lines and preserved fixture bytes')
+} finally {
+    if (-not $app.HasExited) { Stop-Process -Id $app.Id -Force }
+    $app.Dispose()
+}
