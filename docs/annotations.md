@@ -269,6 +269,12 @@ Names diagnosed the empty table and preserved the input file and annotations.
 Populated DeDe output and HIEW LoadMapEx remain open.
 [DeDe source archive](https://storage.googleapis.com/google-code-archive-source/v2/code.google.com/dedex/source-archive.zip?generation=1458693790160000) · [DeDe reference replay](https://github.com/stokaro/hiewbie/issues/335) · [HIEW LoadMapEx](https://github.com/stokaro/hiewbie/issues/336)
 
+The DeDe tests use original labels and generated PE32 inputs following the
+archived 3.11 exporter. They cover the exact CODE and entry-point fields,
+duplicate references, explicit choices, and byte-exact re-export. Qualification
+with an installed DeDe exporter and HIEW LoadMapEx remains open. [DeDe source
+archive](https://storage.googleapis.com/google-code-archive-source/v2/code.google.com/dedex/source-archive.zip?generation=1458693790160000) · [Qualification](https://github.com/stokaro/hiewbie/issues/306)
+
 [GNU ld map output](https://sourceware.org/binutils/docs/ld/Options.html) · [LLD 22.1.8 hierarchy and RVA fields](https://github.com/llvm/llvm-project/blob/llvmorg-22.1.8/lld/COFF/LLDMapFile.cpp)
 
 [GCC Map Analyzer revision](https://github.com/gabor-budai/GCCMapAnalyzer/tree/8a9031b4dff13edcdf77b6c244f5bab3c6c0b1c2) · [Chromium Supersize parser revision](https://chromium.googlesource.com/chromium/src/+/9b98a25a5d7df1f1b2b1f40bf20294ede0f18dbd/tools/binary_size/libsupersize/linker_map_parser.py)
