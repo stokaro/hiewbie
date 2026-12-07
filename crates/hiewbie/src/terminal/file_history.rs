@@ -252,6 +252,20 @@ impl FileSession {
         }
     }
 
+    pub(super) fn search_paths(&self, scope: super::multi_search::Scope) -> Vec<PathBuf> {
+        match scope {
+            super::multi_search::Scope::Arguments => self
+                .arguments
+                .iter()
+                .map(|file| file.path.clone())
+                .collect(),
+            super::multi_search::Scope::History => {
+                self.recent.iter().map(|file| file.path.clone()).collect()
+            }
+            super::multi_search::Scope::Directory => Vec::new(),
+        }
+    }
+
     pub(super) fn open_source(
         &mut self,
         ui: &mut Ui<FileSource>,

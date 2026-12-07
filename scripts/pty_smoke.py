@@ -2139,6 +2139,72 @@ def integer_edit(binary: Path, directory: Path, *, record: bool) -> list[list]:
         return sanitized_events(session.events, str(path.parent.resolve()))
 
 
+def multi_file_search(binary: Path, directory: Path) -> None:
+    from terminal_screen import TerminalScreen
+
+    def expect_frame(session: PtySession, marker: str) -> None:
+        screen = TerminalScreen(WIDTH, HEIGHT)
+        screen.feed(session.output)
+        if not any(marker in line for line in screen.lines()):
+            session.fail(f"missing {marker!r} in the rendered search panel")
+
+    first, _ = fixture(directory)
+    second = directory / "second.bin"
+    second.write_bytes(b"0magic1magic2")
+    with PtySession(
+        binary, first, "file-set search with a pending edit",
+        additional_files=(second.name,), editor_options=("--mode", "hex"),
+    ) as session:
+        session.send(F7, "Open the ordinary search panel")
+        session.send(F10, "Switch to the explicit file-set panel", expect_output=b"Find in files")
+        session.send(ESC, "Return from setup without opening any other file")
+        session.send(F3 + b"A5", "Stage one byte in the original visit")
+        session.send(F1 + b"/search.files\r", "Open multi-file search from the live edit",
+                     expect_output=b"Find in files")
+        session.send(F3, "Choose UTF-8 search")
+        session.send(b"magic\r", "Prepare the argument set", expect_output=b"Review 2 files")
+        session.send(b"\r", "Scan both reviewed files", expect_output=b"Complete: 2/2 files")
+        session.send(b"\r", "Inspect the first matching offset", expect_output=b"Search result is read-only")
+        session.expect_file(FIXTURE_BYTES)
+        if second.read_bytes() != b"0magic1magic2":
+            session.fail("opening a result changed the matched file")
+        session.send(ESC, "Return to the same results", expect_output=b"Find in files")
+        second.write_bytes(b"0magic1XXXXX2")
+        session.send(DOWN, "Select the other hit from the original scan")
+        session.send(b"\r", "Reject the changed target")
+        expect_frame(session, "File changed after the file set was reviewed")
+        session.send(ESC, "Return to the original pending transaction")
+        session.expect_file(FIXTURE_BYTES)
+        session.send(F9, "Save the preserved original edit", commit_path=first)
+        session.expect_file(bytes([0xA5]) + FIXTURE_BYTES[1:])
+        if second.read_bytes() != b"0magic1XXXXX2":
+            session.fail("saving the original visit changed the matched file")
+        session.send(ESC, "Exit Hex view", expect_exit=True)
+        session.finish()
+
+    first.write_bytes(FIXTURE_BYTES)
+    sparse = directory / "sparse.bin"
+    with sparse.open("wb") as stream:
+        stream.truncate(128 * 1024 * 1024)
+    with PtySession(
+        binary, first, "cancel a running file-set scan",
+        additional_files=(sparse.name,), editor_options=("--mode", "hex"),
+    ) as session:
+        session.send(F7, "Open the ordinary search panel")
+        session.send(F10, "Switch to the explicit file-set panel", expect_output=b"Find in files")
+        session.send(b"DE AD BE EF\r", "Prepare the sparse search", expect_output=b"Review 2 files")
+        session.send(b"\r", "Start scanning")
+        expect_frame(session, "Running:")
+        session.send(ESC, "Cancel before the sparse scan finishes")
+        expect_frame(session, "Canceled:")
+        session.expect_file(FIXTURE_BYTES)
+        if sparse.stat().st_size != 128 * 1024 * 1024:
+            session.fail("cancellation changed the sparse source length")
+        session.send(ESC, "Close the canceled result panel")
+        session.send(ESC, "Exit Hex view", expect_exit=True)
+        session.finish()
+
+
 def search_repeat(binary: Path, directory: Path, *, record: bool) -> list[list]:
     path, mtime_ns = fixture(directory)
     with PtySession(binary, path, "backward Shift+F7 search repeat", record=record) as session:
@@ -6272,6 +6338,7 @@ def write_recording(
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--only-multi-file-search", action="store_true", help="run the file-set search scenario only")
     parser.add_argument("--only-annotations", action="store_true", help="run revision-bound annotation scenarios only")
     parser.add_argument("--binary", type=Path, required=True, help="built native hiewbie executable")
     parser.add_argument(
@@ -6339,6 +6406,10 @@ def main() -> int:
         # keeps the Unicode basename visible in the initial 80-column frame.
         with tempfile.TemporaryDirectory(prefix="hiewbie-pty-", dir="/tmp") as temporary:
             root = Path(temporary)
+            if options.only_multi_file_search:
+                multi_file_search(binary, root / "multi-file-search")
+                print("PASS: file-set review, exact hit visit, stale error, edit preservation, and cancellation")
+                return 0
             if options.only_annotations:
                 revision_bound_annotations(binary, root / "annotations")
                 print("PASS: revision-bound annotations, bookmarks, stale reconciliation, and raw fallback")
@@ -6423,6 +6494,7 @@ def main() -> int:
             linked_save_copy(binary, root / "save-links")
             integer_events = integer_edit(binary, root / "integers", record=options.record_integers is not None)
             print("PASS: bit and typed integer edits, nested Help, rejection, undo/redo, and exact saves")
+            multi_file_search(binary, root / "multi-file-search")
             search_events = search_repeat(binary, root / "search", record=options.record_search is not None)
             print("PASS: backward Shift+F7 resumes from the last match after movement and Goto")
             search_masks(binary, root / "search-masks")

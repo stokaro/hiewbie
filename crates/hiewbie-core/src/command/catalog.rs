@@ -780,6 +780,8 @@ command_catalog! {
         [] => Command::ViewControl(ViewControl::Goto);
     Command::ViewControl(ViewControl::Search) => "search.open", "Open the pattern prompt", Frontend,
         [] => Command::ViewControl(ViewControl::Search);
+    Command::ViewControl(ViewControl::SearchFiles) => "search.files", "Review and search an explicit set of files", Frontend,
+        [] => Command::ViewControl(ViewControl::SearchFiles);
     Command::ViewControl(ViewControl::Crypt(crate::TransformAction::Block)) => "crypt.block", "Open Crypt for the marked block", Frontend,
         [] => Command::ViewControl(ViewControl::Crypt(crate::TransformAction::Block));
     Command::ViewControl(ViewControl::Crypt(crate::TransformAction::Value)) => "crypt.value", "Open Crypt for the value at the cursor", Frontend,

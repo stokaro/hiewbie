@@ -850,6 +850,7 @@ impl<S: ByteSource> Ui<S> {
                 self.assembly_select,
                 &self.assembly_history,
             ),
+            Some(Dialog::MultiSearch(panel)) => panel.render(frame, area),
             Some(Dialog::Search(search)) => {
                 render_search(frame, area, search, &self.search_assembly_history);
                 if let Some(history) = &search.history {

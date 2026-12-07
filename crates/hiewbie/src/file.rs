@@ -9,6 +9,7 @@ mod save_faults;
 pub mod annotations;
 mod block_export;
 mod block_import;
+pub mod multi_search;
 mod patch_export;
 mod publication;
 mod recovery;

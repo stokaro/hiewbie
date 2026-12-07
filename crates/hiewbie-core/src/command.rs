@@ -295,6 +295,7 @@ pub enum Command {
 /// Interactive view controls whose presentation is owned by the frontend.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum ViewControl {
+    SearchFiles,
     Help,
     Mode,
     Goto,

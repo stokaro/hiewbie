@@ -609,6 +609,11 @@ impl<S: ByteSource> Ui<S> {
         use ViewControl::*;
 
         match control {
+            ViewControl::SearchFiles => {
+                self.dialog = Some(super::Dialog::MultiSearch(Box::new(
+                    super::multi_search::Panel::new(),
+                )));
+            }
             Help => {
                 if self.text_navigation() {
                     self.prepare_text_options();
