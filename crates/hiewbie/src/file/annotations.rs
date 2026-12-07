@@ -6,24 +6,16 @@ use std::{
     path::{Path, PathBuf},
 };
 
-use hiewbie_core::{Bookmarks, ByteSource, annotations::Annotations, encoding::EncodingId};
-use serde::{Deserialize, Serialize};
+use hiewbie_core::ByteSource;
+use hiewbie_core::annotations::sidecar::{MAX_SIDECAR_BYTES, Sidecar, SourceRevision};
+pub use hiewbie_core::annotations::sidecar::{Metadata, TextProfile};
 use sha2::{Digest, Sha256};
 
 use super::{FileSource, open_regular, recovery::FileId};
 
-const FORMAT: &str = "hiewbie-annotations";
-const VERSION: u32 = 2;
-const MAX_BYTES: usize = 1024 * 1024;
 type DigestBytes = [u8; 32];
 
-#[derive(Debug, Deserialize, Eq, PartialEq, Serialize)]
-#[serde(deny_unknown_fields)]
-pub struct Revision {
-    id: FileId,
-    len: u64,
-    sha256: DigestBytes,
-}
+pub struct Revision(SourceRevision);
 
 impl Revision {
     pub fn capture(source: &FileSource, canceled: &dyn Fn() -> bool) -> io::Result<Self> {
@@ -49,103 +41,12 @@ impl Revision {
             remaining -= count as u64;
         }
         source.check_unchanged()?;
-        Ok(Self {
-            id,
+        Ok(Self(SourceRevision {
+            id: Some(id.into()),
             len,
             sha256: hasher.finalize().into(),
-        })
+        }))
     }
-}
-
-/// Optional text view settings, independent from the sidecar's UTF-8 encoding.
-#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
-#[serde(deny_unknown_fields)]
-pub struct TextProfile {
-    pub mode: u8,
-    pub odd: bool,
-    pub code_page: u16,
-    /// Stable native mapping identity, independent of picker/table ordering.
-    #[serde(
-        default,
-        skip_serializing_if = "Option::is_none",
-        serialize_with = "serialize_native_encoding",
-        deserialize_with = "deserialize_native_encoding"
-    )]
-    pub native_encoding: Option<EncodingId>,
-}
-
-impl TextProfile {
-    fn valid(self) -> bool {
-        self.mode <= 6 && self.code_page != 0
-    }
-}
-
-fn serialize_native_encoding<S: serde::Serializer>(
-    encoding: &Option<EncodingId>,
-    serializer: S,
-) -> Result<S::Ok, S::Error> {
-    encoding.map(EncodingId::as_str).serialize(serializer)
-}
-
-fn deserialize_native_encoding<'de, D: serde::Deserializer<'de>>(
-    deserializer: D,
-) -> Result<Option<EncodingId>, D::Error> {
-    Option::<String>::deserialize(deserializer)?
-        .map(|name| {
-            EncodingId::resolve(&name)
-                .ok_or_else(|| serde::de::Error::custom("unknown native text encoding"))
-        })
-        .transpose()
-}
-
-#[derive(Debug, Default, Deserialize, Serialize)]
-#[serde(deny_unknown_fields)]
-pub struct Metadata {
-    pub annotations: Annotations,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub bookmarks: Option<Bookmarks>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub text_profile: Option<TextProfile>,
-}
-
-#[derive(Deserialize, Serialize)]
-#[serde(deny_unknown_fields)]
-struct Sidecar<T> {
-    format: String,
-    version: u32,
-    source: Revision,
-    metadata: T,
-}
-
-impl Sidecar<Metadata> {
-    fn decode(bytes: &[u8]) -> io::Result<Self> {
-        let sidecar: Self = serde_json::from_slice(bytes).map_err(invalid)?;
-        if sidecar.format != FORMAT || !matches!(sidecar.version, 1 | VERSION) {
-            return Err(invalid("unsupported annotation sidecar format or version"));
-        }
-        if sidecar.version == 1
-            && (sidecar.metadata.bookmarks.is_some() || sidecar.metadata.text_profile.is_some())
-        {
-            return Err(invalid("version 1 sidecars support annotations only"));
-        }
-        validate(&sidecar.metadata, sidecar.source.len)?;
-        Ok(sidecar)
-    }
-}
-
-fn validate(metadata: &Metadata, len: u64) -> io::Result<()> {
-    if !metadata.annotations.validate()
-        || metadata
-            .bookmarks
-            .as_ref()
-            .is_some_and(|bookmarks| !bookmarks.validate(len))
-        || metadata
-            .text_profile
-            .is_some_and(|profile| !profile.valid())
-    {
-        return Err(invalid("invalid annotation, bookmark, or encoding data"));
-    }
-    Ok(())
 }
 
 #[derive(Debug, Default)]
@@ -163,7 +64,9 @@ pub fn load(source: &FileSource, canceled: &dyn Fn() -> bool) -> io::Result<Opti
         return Ok(None);
     };
     let sidecar = Sidecar::decode(&bytes)?;
-    let stale = sidecar.source != Revision::capture(source, canceled)?;
+    let stale = !sidecar
+        .source
+        .matches_native(Revision::capture(source, canceled)?.0);
     Ok(Some(LoadedSidecar {
         metadata: sidecar.metadata,
         stamp: SidecarStamp(Some(Sha256::digest(&bytes).into())),
@@ -183,17 +86,7 @@ pub fn save(
     revision: Revision,
     metadata: &Metadata,
 ) -> io::Result<Publication> {
-    validate(metadata, revision.len)?;
-    let sidecar = Sidecar {
-        format: FORMAT.into(),
-        version: VERSION,
-        source: revision,
-        metadata,
-    };
-    let bytes = serde_json::to_vec(&sidecar).map_err(invalid)?;
-    if bytes.len() > MAX_BYTES {
-        return Err(invalid("annotation sidecar exceeds 1 MiB"));
-    }
+    let bytes = Sidecar::encode(revision.0, metadata)?;
 
     let path = sidecar_path(source.path());
     let parent = path
@@ -267,8 +160,9 @@ fn read_sidecar(path: &Path, source: &FileSource) -> io::Result<Option<Vec<u8>>>
         return Err(invalid("the annotation sidecar aliases the source file"));
     }
     let mut bytes = Vec::new();
-    file.take(MAX_BYTES as u64 + 1).read_to_end(&mut bytes)?;
-    if bytes.len() > MAX_BYTES {
+    file.take(MAX_SIDECAR_BYTES as u64 + 1)
+        .read_to_end(&mut bytes)?;
+    if bytes.len() > MAX_SIDECAR_BYTES {
         return Err(invalid("annotation sidecar exceeds 1 MiB"));
     }
     Ok(Some(bytes))
@@ -312,6 +206,7 @@ fn invalid(error: impl std::fmt::Display) -> io::Error {
 mod tests {
     use super::*;
     use hiewbie_core::annotations::{AnnotationDomain, AnnotationText, TextAnnotation};
+    use hiewbie_core::encoding::EncodingId;
     use hiewbie_core::{BookmarkCommand, BookmarkViewport, Command, Document, Editor, FileOffset};
 
     fn revision(source: &FileSource) -> Revision {
@@ -345,33 +240,6 @@ mod tests {
                 native_encoding: None,
             }),
         }
-    }
-
-    #[test]
-    fn text_profiles_accept_old_sidecars_and_persist_only_canonical_native_names() {
-        let old = r#"{"mode":4,"odd":true,"code_page":866}"#;
-        let legacy: TextProfile = serde_json::from_str(old).unwrap();
-        assert_eq!(legacy.native_encoding, None);
-        assert!(legacy.valid());
-        assert_eq!(serde_json::to_string(&legacy).unwrap(), old);
-
-        let native: TextProfile = serde_json::from_str(
-            r#"{"mode":0,"odd":false,"code_page":1,"native_encoding":"CP-1251"}"#,
-        )
-        .unwrap();
-        assert_eq!(
-            native.native_encoding,
-            hiewbie_core::encoding::resolve("windows-1251")
-        );
-        let stored = serde_json::to_value(native).unwrap();
-        assert_eq!(stored["native_encoding"], "windows-1251");
-        assert!(stored["native_encoding"].is_string());
-        assert!(
-            serde_json::from_str::<TextProfile>(
-                r#"{"mode":0,"odd":false,"code_page":1,"native_encoding":"unknown-page"}"#
-            )
-            .is_err()
-        );
     }
 
     #[test]
@@ -497,7 +365,7 @@ mod tests {
         let source = FileSource::open(&path).unwrap();
         let sidecar = sidecar_path(&path);
         let v1 = serde_json::json!({
-            "format": FORMAT, "version": 1, "source": revision(&source),
+            "format": "hiewbie-annotations", "version": 1, "source": revision(&source).0,
             "metadata": {"annotations": [{
                 "id": 7,
                 "anchor": {"domain": "file", "address": 1, "offset": 1, "length": 1, "slice": null},
@@ -509,11 +377,18 @@ mod tests {
         assert!(!v1.stale);
         assert_eq!(v1.metadata.annotations.entries()[0].id, 7);
         save(&source, &v1.stamp, revision(&source), &v1.metadata).unwrap();
-        let v2 = Sidecar::decode(&fs::read(&sidecar).unwrap()).unwrap();
-        assert_eq!(v2.version, 2);
+        let bytes = fs::read(&sidecar).unwrap();
+        assert_eq!(
+            serde_json::from_slice::<serde_json::Value>(&bytes).unwrap()["version"],
+            2
+        );
+        let v2 = Sidecar::decode(&bytes).unwrap();
         assert_eq!(v2.metadata.annotations, v1.metadata.annotations);
 
-        for invalid in [br#"{"version":99}"#.to_vec(), vec![b' '; MAX_BYTES + 1]] {
+        for invalid in [
+            br#"{"version":99}"#.to_vec(),
+            vec![b' '; MAX_SIDECAR_BYTES + 1],
+        ] {
             fs::write(&sidecar, &invalid).unwrap();
             assert!(load(&source, &|| false).is_err());
             assert!(
@@ -528,6 +403,36 @@ mod tests {
             assert_eq!(fs::read(&sidecar).unwrap(), invalid);
             assert_eq!(fs::read(&path).unwrap(), b"XYZ");
         }
+    }
+
+    #[test]
+    fn portable_metadata_binds_to_exact_content_then_saves_with_native_identity() {
+        let directory = tempfile::tempdir().unwrap();
+        let path = directory.path().join("input.bin");
+        fs::write(&path, b"XYZ").unwrap();
+        let source = FileSource::open(&path).unwrap();
+        let sidecar = sidecar_path(&path);
+        let mut portable = revision(&source).0;
+        portable.id = None;
+        let mut metadata = metadata(FileSource::open(&path).unwrap(), "Browser entry");
+        metadata.text_profile.as_mut().unwrap().native_encoding = Some(EncodingId::UTF32LE);
+        fs::write(&sidecar, Sidecar::encode(portable, &metadata).unwrap()).unwrap();
+
+        let loaded = load(&source, &|| false).unwrap().unwrap();
+        assert!(!loaded.stale);
+        assert_eq!(loaded.metadata.annotations, metadata.annotations);
+        assert_eq!(loaded.metadata.bookmarks, metadata.bookmarks);
+        assert_eq!(loaded.metadata.text_profile, metadata.text_profile);
+        save(&source, &loaded.stamp, revision(&source), &loaded.metadata).unwrap();
+        let native = Sidecar::decode(&fs::read(&sidecar).unwrap()).unwrap();
+        assert_eq!(native.source.id, revision(&source).0.id);
+        assert_eq!(native.metadata.annotations, metadata.annotations);
+        assert_eq!(native.metadata.text_profile, metadata.text_profile);
+        assert_eq!(fs::read(&path).unwrap(), b"XYZ");
+
+        portable.sha256 = Sha256::digest(b"XYW").into();
+        fs::write(&sidecar, Sidecar::encode(portable, &metadata).unwrap()).unwrap();
+        assert!(load(&source, &|| false).unwrap().unwrap().stale);
     }
 
     #[test]

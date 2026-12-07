@@ -332,6 +332,34 @@ copy/move. Export prepares a separate copy and keeps the selected `File`
 unchanged. Arbitrary filesystem paths, devices, user XLT tables, and native HEM
 DLLs require native integrations.
 
+## Names and annotations
+
+**Navigate → Names and annotations** opens the annotation list. In Hex and
+Decode, **F12 Names** opens it too. Add names, comments, or color marks at
+the selected byte or range. Choose **Go to** to follow a resolved entry.
+Bookmark slots are available through **Navigate → Bookmarks**. Use
+**Include view bookmarks in sidecar** to include them in the downloaded
+metadata.
+
+**Export sidecar** creates a separate JSON download. On reopening the same
+source, **Import and replace** loads the sidecar after checking the exact
+source bytes. Both actions work locally, without uploading the file.
+See the [sidecar format and native interchange](../docs/annotations.md#browser-sidecar-transfer).
+
+## Block fill, import, and export
+
+Mark a block in Hex or Decode to use **Alt+F2 Fill** or **F2 PutBlk**.
+Fill checks the range and stages a repeated pattern as one undoable edit.
+PutBlk prepares a download of the selected raw bytes. Formatted block printing and user XLT output use the native editor.
+
+**Edit → Import block** or **Ctrl+F2 GetBlk** opens a local file range review.
+Choose Insert or Overwrite and confirm the exact byte count. Import stages
+through origin-private browser storage in a secure context, including local
+HTTP on localhost. A session can retain up to 256 MiB across 64 import
+snapshots. Insufficient quota or a failed read leaves the current edit intact.
+Esc cancels staging before it publishes. Use **F9 Update** to download a
+separate patched copy after a successful import or fill.
+
 ## Hosted deployment
 
 The public development editor is not deployed by a merge. Run the **WASM
