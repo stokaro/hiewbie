@@ -1026,6 +1026,18 @@ const BUILT_INS: &[Capability<'static>] = &[
         evidence: &["docs/annotations.md#hiew-names-text-transfer"],
     },
     Capability {
+        id: "symbols.dede-map",
+        category: Category::Symbols,
+        status: Status::Limited,
+        backend: Some(CORE),
+        modes: &["import", "export", "x86 PE32", "DeDe 3.11 IDA MAP"],
+        byte_orders: &[],
+        limitations: &[
+            "The native Names dialog checks the first PE code section and flat entry point. The ASCII dialect preserves handler names and marked references. Use .dede.map for export. Installed DeDe and HIEW LoadMapEx qualification remains open.",
+        ],
+        evidence: &["docs/annotations.md#hiew-names-text-transfer"],
+    },
+    Capability {
         id: "symbols.elf",
         category: Category::Symbols,
         status: Status::Limited,
@@ -1127,7 +1139,7 @@ const BUILT_INS: &[Capability<'static>] = &[
         modes: &[],
         byte_orders: &[],
         limitations: &[
-            "Convert DeDe and unsupported linker variants to CP437 NAMET with explicit backed virtual addresses.",
+            "Convert unsupported linker variants to CP437 NAMET with explicit backed virtual addresses.",
         ],
         evidence: &["docs/annotations.md#hiew-names-text-transfer"],
     },

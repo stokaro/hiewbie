@@ -2,6 +2,7 @@
 
 mod binary_names;
 mod borland_map;
+mod dede_map;
 mod linker_maps;
 mod map_export;
 
@@ -31,6 +32,7 @@ pub enum NameFormat {
     GnuMap,
     LldMap,
     BorlandMap,
+    DeDeMap,
 }
 
 #[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
@@ -122,6 +124,7 @@ enum MapImage {
     },
     Lld,
     Borland(Vec<borland_map::Segment>),
+    DeDe(dede_map::Layout),
 }
 
 impl MapImage {
@@ -152,6 +155,7 @@ impl MapImage {
                 Err("LLD map import requires a selected PE image with a preferred base")
             }
             Self::Borland(segments) => borland_map::validate_image(pe, &segments),
+            Self::DeDe(layout) => layout.validate(pe),
             _ => Ok(()),
         }
     }
@@ -199,6 +203,17 @@ pub struct SkippedMapName {
     pub name: String,
     pub reason: &'static str,
     pub alias_address: Option<u64>,
+    comment: bool,
+}
+
+impl SkippedMapName {
+    pub fn is_comment(&self) -> bool {
+        self.comment
+    }
+
+    fn alias_key(&self) -> Option<(u64, bool)> {
+        self.alias_address.map(|address| (address, self.comment))
+    }
 }
 
 type Records = BTreeMap<(Address, bool), Record>;
@@ -231,6 +246,7 @@ pub fn parse(input: &[u8], format: NameFormat) -> Result<ImportedNames, Transfer
         NameFormat::GnuMap => linker_maps::parse_gnu(linker_maps::ascii_text(input)?),
         NameFormat::LldMap => linker_maps::parse_lld(linker_maps::ascii_text(input)?),
         NameFormat::BorlandMap => borland_map::parse(linker_maps::ascii_text(input)?),
+        NameFormat::DeDeMap => dede_map::parse(linker_maps::ascii_text(input)?),
     }
 }
 
@@ -427,7 +443,7 @@ pub struct NamePreview {
     pub omitted_map_rows: usize,
     skipped_map_names: Vec<SkippedMapName>,
     alias_anchors: BTreeMap<u64, AnnotationAnchor>,
-    selected_aliases: BTreeMap<u64, usize>,
+    selected_aliases: BTreeMap<(u64, bool), usize>,
 }
 
 impl NamePreview {
@@ -446,24 +462,24 @@ impl NamePreview {
     pub fn alias_is_selected(&self, index: usize) -> bool {
         self.skipped_map_names
             .get(index)
-            .and_then(|name| name.alias_address)
-            .and_then(|address| self.selected_aliases.get(&address))
+            .and_then(SkippedMapName::alias_key)
+            .and_then(|key| self.selected_aliases.get(&key))
             == Some(&index)
     }
 
-    /// Select one candidate for an address or clear the current choice.
+    /// Select one candidate for an address and annotation kind.
     pub fn toggle_map_alias(&mut self, index: usize) {
-        let Some(address) = self
+        let Some(key) = self
             .skipped_map_names
             .get(index)
-            .and_then(|name| name.alias_address)
+            .and_then(SkippedMapName::alias_key)
         else {
             return;
         };
         if self.alias_is_selected(index) {
-            self.selected_aliases.remove(&address);
+            self.selected_aliases.remove(&key);
         } else {
-            self.selected_aliases.insert(address, index);
+            self.selected_aliases.insert(key, index);
         }
     }
 
@@ -559,16 +575,21 @@ impl<S: ByteSource> Editor<S> {
         for (anchor, value) in &preview.records {
             next.put(None, *anchor, value.clone())?;
         }
-        for (address, index) in &preview.selected_aliases {
+        for (&(address, comment), index) in &preview.selected_aliases {
             let anchor = preview
                 .alias_anchors
-                .get(address)
+                .get(&address)
                 .ok_or(Error::Unavailable("Map alias has no backed address"))?;
             let candidate = preview
                 .skipped_map_names
                 .get(*index)
                 .ok_or(Error::Unavailable("Map alias is unavailable"))?;
-            next.put(None, *anchor, AnnotationValue::Name(candidate.name.clone()))?;
+            let value = if comment {
+                AnnotationValue::Comment(candidate.name.clone())
+            } else {
+                AnnotationValue::Name(candidate.name.clone())
+            };
+            next.put(None, *anchor, value)?;
         }
         if next == preview.before {
             return Ok(false);
@@ -609,7 +630,9 @@ impl<S: ByteSource> Editor<S> {
                 .ok_or_else(|| fail("The anchor is stale or outside the selected image"))?;
             let comment = matches!(entry.value, AnnotationValue::Comment(_));
             let address = if let Some((image, _)) = map_image {
-                if matches!(format, NameFormat::LldMap | NameFormat::BorlandMap) {
+                if format == NameFormat::DeDeMap {
+                    dede_map::validate_text(text, comment).map_err(fail)?;
+                } else if matches!(format, NameFormat::LldMap | NameFormat::BorlandMap) {
                     if comment || text.trim_ascii() != text {
                         return Err(fail(
                             "Use NAMET for comments or names with surrounding spaces",

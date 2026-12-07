@@ -180,8 +180,13 @@ impl Panel {
                             } else {
                                 "[ ]"
                             };
+                            let kind = if row.is_comment() {
+                                "Reference"
+                            } else {
+                                "Alias"
+                            };
                             Line::raw(format!(
-                                "{mark} Alias {:08X} · {}",
+                                "{mark} {kind} {:08X} · {}",
                                 address,
                                 escaped_text(&row.name)
                             ))
@@ -207,14 +212,16 @@ impl Panel {
                     }),
             );
         } else {
-            let help = match self.direction {
-                Direction::Import => ".names, .namet, .map, .lldmap · Enter Review · Esc Cancel",
-                Direction::Export => {
-                    "New .names, .namet, .map, .gnu.map, .borland.map, .lldmap · Enter Write · Esc Cancel"
-                }
-            };
-            lines.push(Line::raw(help));
-            lines.push(Line::default());
+            match self.direction {
+                Direction::Import => lines.extend([
+                    Line::raw(".names, .namet, .map, .lldmap · Enter Review · Esc Cancel"),
+                    Line::default(),
+                ]),
+                Direction::Export => lines.extend([
+                    Line::raw(".names .namet .map .gnu.map .borland.map .dede.map .lldmap"),
+                    Line::raw("Enter Write · Esc Cancel"),
+                ]),
+            }
         }
         if !self.error.is_empty() {
             lines.push(Line::raw(escaped_text(&self.error)));

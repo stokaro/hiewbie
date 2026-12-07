@@ -2,7 +2,7 @@ use std::{collections::BTreeMap, fmt::Write};
 
 use crate::formats::{BinaryFormat, Executable, Machine, PeSection, VirtualAddress};
 
-use super::{Address, NameFormat, Records, borland_map, linker_maps::GNU_HEADER};
+use super::{Address, NameFormat, Records, borland_map, dede_map, linker_maps::GNU_HEADER};
 
 pub(super) fn validate_section(
     format: NameFormat,
@@ -11,6 +11,9 @@ pub(super) fn validate_section(
 ) -> Result<(), &'static str> {
     if format == NameFormat::CoffMap {
         return Ok(());
+    }
+    if format == NameFormat::DeDeMap {
+        return dede_map::validate_symbol(image, address);
     }
     let Address::Coff {
         section, offset, ..
@@ -57,6 +60,9 @@ pub(super) fn write(
     }
     if format == NameFormat::BorlandMap {
         return borland_map::write(image, &records).map_err(str::to_owned);
+    }
+    if format == NameFormat::DeDeMap {
+        return dede_map::write(image, &records).map_err(str::to_owned);
     }
 
     let sections = group_symbols(image, &records)?;

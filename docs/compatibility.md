@@ -403,6 +403,7 @@ each capability requires independent fixtures and acceptance evidence.
   Require explicit reconciliation for a mismatched native revision.
 - **META-003**: Support verified HIEW name/map interchange. The native Names panel imports and exports HIEW 8.63 binary Names, CP437 NAMET, and PE COFF public symbols. It also imports and exports checked GNU ld and LLD `/LLDMAP` PE symbols. See [the verified grammar and format inventory](annotations.md#hiew-names-text-transfer).
   The Borland ILINK32 5.00 x86 PE32 route verifies logical segment ranges and lets the user choose among public names at one address.
+  The archived DeDe 3.11 IDA MAP route checks the first x86 PE32 code section and preserves handler names and marked references as separate annotation kinds.
 - **CALC-001**: Provide checked 64-bit expressions, bases, bit operations, and data reads.
   Preserve the observed 8.63 wrapping arithmetic in the default Calculator.
   Expose checked overflow handling separately.
