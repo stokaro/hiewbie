@@ -1,3 +1,5 @@
+mod crypt;
+
 use std::sync::Arc;
 
 use hiewbie_core::codepage::{LegacyCodePage, encode_cp437, pc_glyph};
@@ -27,6 +29,8 @@ use serde_json::{Map, Value};
 
 use crate::command_catalog::{Support, support};
 use crate::text::{LineFeed, TextEncoding, TextOptions};
+use crypt::{CryptDraft, CryptFrame, CryptPanel};
+use hiewbie_core::transform::TransformSource;
 
 #[derive(Deserialize)]
 #[serde(tag = "action", rename_all = "snake_case")]
@@ -35,6 +39,43 @@ pub(crate) enum Request {
         id: String,
         #[serde(default)]
         arguments: Map<String, Value>,
+    },
+    CryptOpen {
+        ticket: u32,
+        kind: String,
+        draft: Option<CryptDraft>,
+    },
+    CryptRun {
+        ticket: u32,
+        draft: CryptDraft,
+        offset: String,
+        length: String,
+    },
+    CryptLoad {
+        ticket: u32,
+        input: String,
+    },
+    CryptStore {
+        ticket: u32,
+        draft: CryptDraft,
+    },
+    CryptSaveSettings {
+        ticket: u32,
+        draft: CryptDraft,
+    },
+    CryptClear {
+        ticket: u32,
+        program: bool,
+    },
+    CryptStep {
+        ticket: u32,
+    },
+    CryptApply {
+        ticket: u32,
+    },
+    CryptCancel {
+        #[serde(default)]
+        close: bool,
     },
     Resize {
         columns: u16,
@@ -923,6 +964,8 @@ pub(crate) struct Frame {
     strings: Option<StringsFrame>,
     logical: Option<LogicalFrame>,
     calculator: Option<CalculatorFrame>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    crypt: Option<CryptFrame>,
     text: TextFrame,
     analysis: Option<AnalysisFrame>,
     offset_table: Option<OffsetTableFrame>,
@@ -975,6 +1018,9 @@ pub(crate) struct Session<S: ByteSource> {
     strings_return: Option<StringsReturn>,
     logical_review: Option<LogicalReview>,
     calculator: Option<CalculatorFrame>,
+    crypt_panel: Option<CryptPanel>,
+    crypt_settings: TransformSource,
+    crypt_changed_draft: bool,
     analysis_visible: bool,
     analysis_record_page: usize,
     analysis_selected: usize,
@@ -1015,6 +1061,9 @@ impl<S: ByteSource> Session<S> {
             strings_return: None,
             logical_review: None,
             calculator: None,
+            crypt_panel: None,
+            crypt_settings: TransformSource::default(),
+            crypt_changed_draft: false,
             analysis_visible: false,
             analysis_record_page: 0,
             analysis_selected: 0,
@@ -1267,6 +1316,7 @@ impl<S: ByteSource> Session<S> {
                 | Request::ReferenceStep
                 | Request::BlockTransferStep { .. }
                 | Request::ChecksumStep { .. }
+                | Request::CryptStep { .. }
                 | Request::StringsStep { .. }
                 | Request::MacroStep
                 | Request::Resize { .. }
@@ -1388,6 +1438,29 @@ impl<S: ByteSource> Session<S> {
                     }
                 }
                 command
+            }
+            Request::CryptOpen {
+                ticket,
+                kind,
+                draft,
+            } => return self.crypt_open(ticket, &kind, draft),
+            Request::CryptRun {
+                ticket,
+                draft,
+                offset,
+                length,
+            } => return self.crypt_run(ticket, draft, &offset, &length),
+            Request::CryptLoad { ticket, input } => return self.crypt_load(ticket, &input),
+            Request::CryptStore { ticket, draft } => return self.crypt_store(ticket, draft),
+            Request::CryptSaveSettings { ticket, draft } => {
+                return self.crypt_save_settings(ticket, draft);
+            }
+            Request::CryptClear { ticket, program } => return self.crypt_clear(ticket, program),
+            Request::CryptStep { ticket } => return self.crypt_step(ticket),
+            Request::CryptApply { ticket } => return self.crypt_apply(ticket),
+            Request::CryptCancel { close } => {
+                self.crypt_cancel(close);
+                return Ok(());
             }
             Request::Resize { columns, rows } => {
                 self.columns = usize::from(columns).clamp(28, 240);
@@ -3884,6 +3957,7 @@ impl<S: ByteSource> Session<S> {
             strings,
             logical,
             calculator: self.calculator.clone(),
+            crypt: self.crypt_frame(),
             text,
             analysis,
             offset_table,

@@ -7,7 +7,8 @@ use hiewbie_core::{ByteSource, FileOffset, MAX_READ_BYTES, MAX_SCRIPT_BYTES};
 
 use crate::session::{CopyChunk, Frame, Request, Session};
 
-const MAX_REQUEST_BYTES: usize = 16 * 1024;
+// Crypt source is limited to 16 KiB before JSON escaping.
+const MAX_REQUEST_BYTES: usize = hiewbie_core::transform::MAX_TRANSFORM_SOURCE * 6 + 512;
 const MAX_FILE_BYTES: u64 = (1 << 53) - 1;
 
 #[allow(unsafe_code)]
@@ -247,6 +248,21 @@ pub extern "C" fn hx_patch_start(ticket: u32) -> u32 {
             session.error(error);
             0
         }
+    })
+}
+
+#[allow(unsafe_code)]
+#[unsafe(no_mangle)]
+pub extern "C" fn hx_crypt_preview(ticket: u32) -> u32 {
+    with_session(|session| {
+        let Some(bytes) = session.crypt_output(ticket) else {
+            return 0;
+        };
+        OUTPUT.with_borrow_mut(|output| {
+            output.clear();
+            output.extend_from_slice(bytes);
+        });
+        1
     })
 }
 

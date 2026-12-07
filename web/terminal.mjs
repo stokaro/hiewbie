@@ -60,7 +60,7 @@ function emptyStatus() {
 
 function operationBusy() {
     return exporting || frame?.searching || frame?.replaying
-        || [frame?.checksum_review, frame?.strings, frame?.logical, frame?.block_transfer]
+        || [frame?.checksum_review, frame?.strings, frame?.logical, frame?.block_transfer, frame?.crypt]
             .some((operation) => operation?.state === "scanning");
 }
 
@@ -417,6 +417,9 @@ let logicalTicket = 0;
 let blockTransferPanel = null;
 let blockTransferTicket = 0;
 let patchPanel = null;
+let cryptPanel = null;
+let cryptTicket = 0;
+let cryptDraft = null;
 let patchTicket = 0;
 
 const integerEditors = [
@@ -472,6 +475,7 @@ function renderFrame(next, name, id) {
     renderLogical(frame.logical);
     renderBlockTransfer(frame.block_transfer);
     renderPatchReview(frame.patch_review);
+    renderCrypt(frame.crypt);
     renderCalculator(frame.calculator);
     renderAnalysis(frame.analysis);
     renderOffsetTable(frame.offset_table);
@@ -595,6 +599,14 @@ function handleWorkerMessage(session, data) {
         updateKeys();
         break;
     }
+    case "crypt_preview_download":
+    case "crypt_export_error":
+        if (cryptPanel?.session === session && session === activeSession
+            && data.ticket === cryptPanel.ticket && frame?.crypt?.state === "ready") {
+            if (data.kind === "crypt_export_error") cryptPanel.error.textContent = "The Crypt preview is unavailable.";
+            else offerCryptDownload(data.blob, session.file.name + ".crypt.bin");
+        }
+        break;
     case "screen_download":
         if (session === activeSession && data.version === documentVersion && !exporting) {
             invalidateDownload();
@@ -851,6 +863,14 @@ function closePanel() {
         return;
     }
     closeAssemblyReview();
+    if (cryptPanel) {
+        const panel = cryptPanel;
+        cryptPanel = null;
+        if (panel.url) URL.revokeObjectURL(panel.url);
+        if (panel.session === activeSession && frame?.crypt?.ticket === panel.ticket) {
+            send("crypt_cancel", { close: true });
+        }
+    }
     popup.hidden = true;
     dialogBackdrop.hidden = true;
     dialogState = undefined;
@@ -2265,6 +2285,172 @@ function showDisplayBase() {
     [], (text) => /^[ -~]*$/.test(text));
 }
 
+function cryptKind(id) {
+    return id === "crypt.block" ? "block" : id === "crypt.settings" ? "settings" : "value";
+}
+
+async function showCrypt(kind) {
+    if (!frame || operationBusy()) return;
+    const session = activeSession;
+    const version = documentVersion;
+    const ticket = ++cryptTicket;
+    const next = await send("crypt_open", { ticket, kind, draft: cryptDraft });
+    if (session !== activeSession || version !== documentVersion || !popup.hidden || next?.crypt?.ticket !== ticket) return;
+
+    const source = document.createElement("textarea");
+    source.maxLength = 16 * 1024;
+    source.rows = 7;
+    source.spellcheck = false;
+    const sourceLabel = document.createElement("label");
+    sourceLabel.append("Program", source);
+    const width = document.createElement("select");
+    const widthLabel = document.createElement("label");
+    widthLabel.append("Value width", width);
+    width.replaceChildren(...[[1, "Byte"], [2, "Word"], [4, "Dword"], [8, "Qword"]]
+        .map(([bytes, name]) => new Option(name, bytes)));
+    const direction = document.createElement("select");
+    const directionLabel = document.createElement("label");
+    directionLabel.append("Direction", direction);
+    direction.replaceChildren(new Option("Forward", "forward"), new Option("Backward", "backward"));
+    const offset = input("File offset", next.crypt.offset ?? "");
+    const length = input("Byte length", next.crypt.length ?? "");
+    const preview = document.createElement("pre");
+    preview.setAttribute("aria-label", "Crypt preview bytes");
+    const note = document.createElement("p");
+    note.setAttribute("role", "status");
+    const error = document.createElement("p");
+    error.setAttribute("role", "alert");
+    const file = document.createElement("input");
+    file.type = "file";
+    file.accept = ".cry,text/plain";
+    file.hidden = true;
+    const link = document.createElement("a");
+    link.hidden = true;
+    const draft = () => ({ source: source.value, width: Number(width.value), backward: direction.value === "backward" });
+    const panel = { ticket, session, kind, source, width, direction, offset, length, preview, note, error, link, draft };
+    cryptPanel = panel;
+
+    const sendDraft = async (action, extra = {}) => {
+        if (cryptPanel !== panel) return;
+        panel.error.textContent = "";
+        const settings = draft();
+        const result = await send(action, { ticket, draft: settings, ...extra });
+        if (cryptPanel !== panel || !result) return;
+        if (result.request_failed) {
+            panel.error.textContent = result.status;
+        } else {
+            cryptDraft = settings;
+            if (action === "crypt_save_settings") closePanel();
+        }
+    };
+    const run = button(kind === "settings" ? "Save settings" : "Preview", null, "submit");
+    const apply = button("Apply", async () => {
+        const result = await send("crypt_apply", { ticket });
+        if (cryptPanel !== panel || !result) return;
+        if (result.request_failed) panel.error.textContent = result.status;
+        else closePanel();
+    });
+    const cancel = button("Cancel", () => {
+        if (frame?.crypt?.state === "scanning") cancelOperation();
+        else if (frame?.crypt?.state === "ready") send("crypt_cancel");
+        else closePanel();
+    });
+    const clear = button("Clear program", () => send("crypt_clear", { ticket, program: true }));
+    const reset = button("Clear registers", () => send("crypt_clear", { ticket, program: false }));
+    const load = button("Load program", () => file.click());
+    const store = button("Prepare program download", () => sendDraft("crypt_store"));
+    const exportPreview = button("Prepare preview download", () => worker.postMessage({ kind: "crypt_preview", ticket }));
+    const draftControls = [sourceLabel, widthLabel, directionLabel, run, clear, reset, load, store];
+    if (kind !== "settings") draftControls.push(offset.wrapper, length.wrapper);
+    Object.assign(panel, { apply, cancel, run, clear, reset, load, store, exportPreview, draftControls });
+    width.addEventListener("change", () => {
+        if (kind === "value" && length.field.dataset.edited !== "true") {
+            length.field.value = width.value;
+            acceptInitializedDialogField(length.field);
+        }
+    });
+    length.field.addEventListener("input", () => { length.field.dataset.edited = "true"; });
+    file.addEventListener("change", async () => {
+        const selected = file.files[0];
+        file.value = "";
+        if (!selected || cryptPanel !== panel) return;
+        if (selected.size > 16 * 1024) {
+            error.textContent = "Choose a Crypt program of at most 16 KiB.";
+            return;
+        }
+        try {
+            const input = new TextDecoder("utf-8", { fatal: true }).decode(await selected.arrayBuffer());
+            if (cryptPanel !== panel) return;
+            error.textContent = "";
+            const result = await send("crypt_load", { ticket, input });
+            if (cryptPanel === panel && result?.request_failed) error.textContent = result.status;
+        } catch {
+            if (cryptPanel === panel) error.textContent = "Could not read the Crypt program as UTF-8.";
+        }
+    });
+    openPanel(next.crypt.title, [sourceLabel, widthLabel, directionLabel,
+        ...kind === "settings" ? [] : [offset.wrapper, length.wrapper],
+        preview, note, error, file, link, run, apply, exportPreview, load, store, clear, reset, cancel]);
+    dialogForm.onsubmit = (event) => {
+        event.preventDefault();
+        if (run.hidden || cryptPanel !== panel) return;
+        if (kind === "settings") sendDraft("crypt_save_settings");
+        else sendDraft("crypt_run", { offset: offset.field.value, length: length.field.value });
+    };
+    const initial = frame.crypt?.ticket === ticket ? frame.crypt : next.crypt;
+    renderCrypt(initial.changed_draft ? initial : { ...initial, changed_draft: next.crypt.changed_draft });
+    if (next.request_failed) error.textContent = next.status;
+    if (initial.state === "draft") source.focus();
+}
+
+function offerCryptDownload(blob, name) {
+    if (!cryptPanel) return;
+    if (cryptPanel.url) URL.revokeObjectURL(cryptPanel.url);
+    const url = URL.createObjectURL(blob);
+    cryptPanel.url = url;
+    cryptPanel.link.href = url;
+    cryptPanel.link.download = name;
+    cryptPanel.link.textContent = "Download " + name;
+    cryptPanel.link.hidden = false;
+}
+
+function renderCrypt(data) {
+    const panel = cryptPanel;
+    if (!panel || data?.ticket !== panel.ticket) return;
+    if (data.changed_draft) {
+        const { source, width, backward } = data.changed_draft;
+        panel.source.value = source;
+        panel.width.value = width;
+        panel.direction.value = backward ? "backward" : "forward";
+        if (panel.kind === "value" && panel.length.field.dataset.edited !== "true") {
+            panel.length.field.value = width;
+            acceptInitializedDialogField(panel.length.field);
+        }
+        for (const field of [panel.source, panel.width, panel.direction]) acceptInitializedDialogField(field);
+        cryptDraft = data.changed_draft;
+    }
+    if (data.program_file) {
+        offerCryptDownload(new Blob([data.program_file], { type: "text/plain;charset=utf-8" }), "hiewbie.cry");
+    }
+    const drafting = data.state === "draft";
+    const ready = data.state === "ready";
+    for (const control of panel.draftControls) control.hidden = !drafting;
+    panel.preview.hidden = panel.apply.hidden = panel.exportPreview.hidden = !ready;
+    panel.apply.disabled = data.read_only;
+    panel.preview.textContent = data.output_preview + (data.input_bytes > 24 ? " …" : "");
+    panel.note.textContent = ready ? data.input_bytes + " output bytes" + (data.read_only ? " · Read-only" : "")
+        : drafting ? "" : "Processed " + data.processed + " / " + data.input_bytes + " bytes";
+    if (panel.state === "scanning" && drafting) {
+        panel.error.textContent = frame.status === "Crypt preview canceled" ? "" : frame.status;
+        if (dialogForm.contains(panel.source)) panel.source.focus();
+    }
+    if (!drafting && panel.state !== data.state && dialogForm.contains(panel.source)) {
+        const focus = ready && !data.read_only ? panel.apply : panel.cancel;
+        focus.focus();
+    }
+    panel.state = data.state;
+}
+
 function showBookmarks() {
     if (!frame || frame.searching || frame.replaying || exporting) return;
     const slots = document.createElement("select");
@@ -2666,6 +2852,12 @@ function getBrowserActions() {
             viewing && binary, binaryReason, "Mark the whole document for block operations."),
         action("block.clear", "Clear block selection", "Edit", () => send("named", { id: "block.clear" }),
             available && binary, binaryReason, "Remove the current block mark without changing bytes."),
+        action("crypt.block", "Transform selected block", "Edit", () => showCrypt("block"),
+            viewing && binary && selected, blockReason, "Run a bounded Crypt preview over the marked bytes.", "Alt+F3"),
+        action("crypt.value", "Transform value at cursor", "Edit", () => showCrypt("value"),
+            editing && binary, editReason, "Preview the current Crypt program on one value.", "F7"),
+        action("crypt.settings", "Crypt settings", "Edit", () => showCrypt("settings"),
+            editing && binary, editReason, "Edit or load a Crypt program and choose width and direction.", "Ctrl+F7"),
         action("patch.review", "Review pending changes", "Edit", showPatches,
             editing && frame.dirty, !editing ? editReason : "Stage a change first.",
             "Inspect changed ranges or export a portable patch.", "", ["patches", "diff", "hbp"]),
@@ -2801,6 +2993,12 @@ function commandRestriction(command) {
         return "Finish the active edit or operation first.";
     }
     if (command.browser === "extensions" && frame.editing) return "Leave edit mode before opening Extensions.";
+    if (command.browser === "crypt") {
+        const kind = cryptKind(command.id);
+        if (frame.mode === "Text") return "Switch to Hex or Code first.";
+        if (kind === "block" && (frame.editing || !frame.block_marked)) return "Mark a block in view mode.";
+        if (kind !== "block" && !frame.editing) return "Begin editing first.";
+    }
     if (["next-session", "previous-session"].includes(command.browser)
         && sessions.filter((session) => session.file).length < 2) return "Open another local file first.";
     if (["reload-file", "close-file"].includes(command.browser) && !activeSession?.file) {
@@ -2915,6 +3113,9 @@ function showCommands() {
             if (action) {
                 closePanelStack();
                 action();
+            } else if (selected.browser === "crypt") {
+                closePanelStack();
+                showCrypt(cryptKind(selected.id));
             }
         }
     };
@@ -2964,6 +3165,7 @@ function showHelp() {
         "Shift+F6 moves a completed block. Without a block it opens Reference query; Commands offers both actions by name.",
         "F7 Search · Text, hexadecimal bytes, or instructions",
         "Shift+F7 repeats the previous search. The Search dialog also offers Repeat previous search.",
+        "Alt+F3 CryBlk previews a marked block. In edit mode, F7 Crypt runs at the cursor and Ctrl+F7 CrySet configures the program.",
         "F11 Hem · Portable extensions. Press * at each block endpoint in Hex or Decode.",
         "F12 Names is displayed but unavailable: the names manager is not implemented. Ctrl+F11/F12 switches retained files.",
         "F3 Edit · F9 prepares a download · Esc discards the edit transaction and leaves edit mode · Edit > Discard changes does the same",
@@ -3082,7 +3284,7 @@ function functionSlots(layer = "normal") {
             put(4, "Byte", !code && (() => openInteger("byte-bits")));
             put(5, "Word", !code && (() => openInteger("word-bits")));
             put(6, "Dword", !code && (() => openInteger("dword-bits")));
-            put(7, "Crypt", false);
+            put(7, "Crypt", binary && (() => showCrypt("value")));
             put(8, "Xor", false);
             put(9, "Update", startExport);
             put(10, "Trunc", () => confirmStructural("Confirm truncate",
@@ -3124,12 +3326,14 @@ function functionSlots(layer = "normal") {
             encoding: frame.text.encoding, line_feed: frame.text.line_feed,
             wrap: frame.text.wrap, tabs: !frame.text.tabs,
         })) : (() => send("named", { id: "analysis.next-reference" }))));
+        put(7, "CrySet", editing && binary && (() => showCrypt("settings")));
         put(8, "Encode", viewing && text && showTextOptions);
         put(9, "FilArg", ready && showFileSessions);
     } else if (layer === "alt") {
         put(1, "Global", viewing && binary && (() => send("named", { id: "view.toggle-file-offsets" })));
         put(2, editing && code ? "Nop" : "FilBlk", editing && code && (() => send("named", { id: "edit.nop-instruction" })));
-        put(3, editing && !code ? "Dword" : "CryBlk", editing && !code && (() => openInteger("dword-value")));
+        put(3, editing && !code ? "Dword" : "CryBlk", editing && !code
+            ? (() => openInteger("dword-value")) : viewing && block && (() => showCrypt("block")));
         put(4, editing && !code ? "Qword" : "ReLoad", editing && !code
             ? (() => openInteger("qword-value")) : viewing && reloadSession);
         put(6, "String", viewing && showStrings);
@@ -3476,6 +3680,24 @@ document.addEventListener("keydown", (event) => {
     if (!popup.hidden) {
         const navigate = dialogActionNavigation(event);
         if (navigate) action = navigate;
+        else if (cryptPanel && dialogForm.contains(cryptPanel.source) && layer === "normal" && key === "Escape") action = () => cryptPanel.cancel.click();
+        else if (cryptPanel && dialogForm.contains(cryptPanel.source) && layer === "normal" && cryptPanel.state === "draft") {
+            if (key === "F2") action = () => {
+                const width = cryptPanel.width;
+                width.selectedIndex = (width.selectedIndex + 1) % width.options.length;
+                width.dispatchEvent(new Event("change"));
+            };
+            else if (key === "F3") action = () => {
+                cryptPanel.direction.selectedIndex = 1 - cryptPanel.direction.selectedIndex;
+            };
+            else if (key === "F4") action = () => cryptPanel.clear.click();
+            else if (key === "F5") action = () => cryptPanel.reset.click();
+            else if (key === "F7") action = () => dialogForm.requestSubmit();
+            else if (key === "F9") action = () => cryptPanel.store.click();
+            else if (key === "F10") action = () => cryptPanel.load.click();
+            else if (key === "F1") action = showHelp;
+        }
+        else if (cryptPanel && dialogForm.contains(cryptPanel.source) && layer === "normal" && key === "F9" && cryptPanel.state === "ready") action = () => cryptPanel.exportPreview.click();
         else if (integerPanel && key === "F1" && layer === "normal") {
             action = () => {
                 if (integerPanel.help.open) {
