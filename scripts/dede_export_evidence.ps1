@@ -154,13 +154,34 @@ public static class DeDeControls
 }
 '@
 
+function Test-TargetReady([uint32] $AppId) {
+    $targetName = [IO.Path]::GetFileName($Fixture)
+    foreach ($child in (Get-CimInstance -ClassName Win32_Process -Filter "ParentProcessId = $AppId")) {
+        if ($child.Name -ne $targetName) { continue }
+        $target = Get-Process -Id $child.ProcessId -ErrorAction SilentlyContinue
+        if ($null -eq $target -or $target.HasExited) { continue }
+        foreach ($window in [DeDeControls]::Windows([uint32]$target.Id, $null)) {
+            if ([DeDeControls]::IsWindowEnabled($window) -and [DeDeControls]::Caption($window)) {
+                try { if ($target.WaitForInputIdle(500)) { return $true } }
+                catch [InvalidOperationException] { return $false }
+            }
+        }
+    }
+    return $false
+}
+
 function Acknowledge-Dialogs([uint32] $AppId) {
     $dialogs = @([DeDeControls]::Windows($AppId, '#32770')) + @([DeDeControls]::Windows($AppId, 'TMessageForm'))
     foreach ($dialog in $dialogs) {
         $button = [DeDeControls]::Child($dialog, 'TButton', 'OK')
         if ($button -eq [IntPtr]::Zero) { $button = [DeDeControls]::Child($dialog, 'Button', 'OK') }
         if ($button -ne [IntPtr]::Zero) {
-            foreach ($message in [DeDeControls]::DialogText($dialog)) {
+            $messages = [DeDeControls]::DialogText($dialog)
+            if ($messages -match 'Press OK when target is fully loaded') {
+                if (-not (Test-TargetReady $AppId)) { continue }
+                Write-Output 'The DeDe target is visible and ready for input'
+            }
+            foreach ($message in $messages) {
                 Write-Output ('DeDe dialog ' + $message.Replace($ApplicationRoot, '[work directory]'))
             }
             [DeDeControls]::Click($button)
