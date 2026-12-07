@@ -1788,9 +1788,13 @@ try {
     await poll("reload protects saved browser-session changes", async () =>
         (await text("#dialog-title")).includes("reload file"));
     await clickFormButton("Discard edits");
-    await poll("reload restores the original Text", async () =>
-        !(await text("#position")).includes("EDITMODE") && (await text("#viewport")).includes("AéB"));
-    console.log("PASS: Chromium edited Text at source character boundaries, preserved prior edits on dialog cancel, and verified UTF-8 resizing, undo/redo, EOF insertion, download, and discard.");
+    await poll("reload opens a clean document", async () => {
+        const position = await text("#position");
+        return position.includes("hiewbie") && !position.includes("EDITMODE") && !position.includes("*");
+    });
+    await mode("Text");
+    assert((await text("#viewport")).includes("AéB"));
+    console.log("PASS: Chromium edited Text at source character boundaries and verified UTF-8 resizing, undo/redo, dialog cancel, EOF insertion, session save, exact download bytes, discard, and reload.");
 
     const nativeTextFixture = join(directory, "native-utf32.bin");
     const nativeTextBytes = Buffer.concat(Array.from("\uFEFFA🙂БC\r\n", (character) => {
