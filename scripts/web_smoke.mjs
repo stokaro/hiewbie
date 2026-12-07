@@ -7297,6 +7297,9 @@ try {
         document.querySelector("#position").textContent.length > 0 &&
         !document.querySelector("#status").textContent.includes("Opening the local file")
     `));
+    assert((await text("#position")).includes(" Text "));
+    assert((await text("#position")).includes("0000000000000000"));
+    await mode("Hex");
     await runNamed("navigate.offset-table");
     await poll("the populated large-file Offset table", async () =>
         (await text("#dialog-title")) === "Offset table" &&
