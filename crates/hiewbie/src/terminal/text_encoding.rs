@@ -146,6 +146,29 @@ impl TextEncoding {
         self.selection
     }
 
+    pub(super) fn annotation_profile(&self) -> hiewbie::file::annotations::TextProfile {
+        let selection = self.selection;
+        hiewbie::file::annotations::TextProfile {
+            mode: u8::try_from(selection.index)
+                .ok()
+                .filter(|&index| index < BUILT_IN.len() as u8)
+                .unwrap_or(0),
+            code_page: selection.page,
+            odd: selection.odd,
+        }
+    }
+
+    pub(super) fn restore_annotation_profile(
+        &mut self,
+        profile: hiewbie::file::annotations::TextProfile,
+    ) {
+        self.select(EncodingSelection {
+            index: usize::from(profile.mode),
+            page: profile.code_page,
+            odd: profile.odd,
+        });
+    }
+
     pub(super) fn uses_legacy_unicode(&self) -> bool {
         self.selection.index == LEGACY_UNICODE
     }

@@ -1,3 +1,4 @@
+use hiewbie_core::annotations::{AnnotationDialog, TextAnnotation};
 use hiewbie_core::{
     BlockTransfer, ByteSource, Command, CursorOffsetMenu, FileNavigation, IntegerEditor,
     ViewControl, ViewMode,
@@ -338,7 +339,9 @@ impl<S: ByteSource> Ui<S> {
             8 => self.view_binding("Header", ViewControl::Header),
             9 => Binding::command("Files", Command::BrowseFiles),
             10 => self.view_binding("Quit", ViewControl::Quit),
-            12 if !text => Binding::unavailable("Names", "The names manager is not implemented"),
+            12 if !text => {
+                Binding::command("Names", Command::OpenAnnotations(AnnotationDialog::List))
+            }
             _ => return None,
         })
     }
@@ -432,6 +435,14 @@ impl<S: ByteSource> Ui<S> {
                 "Jump",
                 Command::OpenCursorOffsets(CursorOffsetMenu::Relative),
             ),
+            (Shift | Alt, 12)
+                if !editing && (mode == ViewMode::Hex || non_text && matches!(layer, Alt)) =>
+            {
+                Binding::command(
+                    "AddNam",
+                    Command::OpenAnnotations(AnnotationDialog::Text(TextAnnotation::Name)),
+                )
+            }
             (Control, 1) if !editing => self.view_binding("OpSize", ViewControl::Bitness),
             (Control, 2) => Binding::command("GetBlk", Command::OpenBlockImport),
             (Control, 4) => {
@@ -463,7 +474,10 @@ impl<S: ByteSource> Ui<S> {
             (Control, 10) if !editing => {
                 let mut binding =
                     Binding::command("SavSta", Command::FileNavigation(FileNavigation::SaveState));
-                if !self.state_enabled {
+                if !self.state_enabled
+                    && !self.annotation_visit.dirty
+                    && self.editor.persistent_bookmarks().is_none()
+                {
                     binding.unavailable =
                         Some("Select a state path with --state or enable remember_position");
                 }

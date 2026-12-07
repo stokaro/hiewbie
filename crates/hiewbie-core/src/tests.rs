@@ -867,6 +867,22 @@ fn command_registry_contains_every_stable_command_once() {
         index: 0,
     };
     let commands = [
+        Command::OpenAnnotations(crate::annotations::AnnotationDialog::List),
+        Command::OpenAnnotations(crate::annotations::AnnotationDialog::Text(
+            crate::annotations::TextAnnotation::Name,
+        )),
+        Command::OpenAnnotations(crate::annotations::AnnotationDialog::Color),
+        Command::SetAnnotationText {
+            kind: crate::annotations::TextAnnotation::Name,
+            domain: crate::annotations::AnnotationDomain::File,
+            text: crate::annotations::AnnotationText::new("entry").unwrap(),
+            id: None,
+        },
+        Command::SetAnnotationColor(crate::annotations::MarkColor::Yellow),
+        Command::RemoveAnnotation(1),
+        Command::RetargetAnnotation(1),
+        Command::GotoAnnotation(1),
+        Command::NextColorMark,
         Command::OpenExtensions,
         Command::RunExtension(crate::extensions::Operation::InvertBlock),
         Command::BeginEdit,

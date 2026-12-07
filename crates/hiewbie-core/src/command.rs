@@ -7,6 +7,9 @@ use std::{
 use crate::analysis::{
     Analysis, CodeWindow, Location, LocationKind, PreparedAnalysis, analysis_error,
 };
+use crate::annotations::{
+    AnnotationDialog, AnnotationDomain, AnnotationText, Annotations, MarkColor, TextAnnotation,
+};
 use crate::assembly::{self, AssemblyError, CompiledInstruction};
 use crate::block::{
     BlockBoundary, BlockMark, BlockPattern, BlockPlacement, BlockSelection, BlockTransfer,
@@ -107,6 +110,7 @@ mod assembly_patch;
 mod block_fill;
 mod transform;
 pub use transform::TransformAction;
+mod annotations;
 mod block_import;
 mod block_transfer;
 mod catalog;
@@ -218,6 +222,18 @@ pub enum Command {
     GotoString(usize),
     FindStringReferences(usize),
     Bookmark(BookmarkCommand),
+    OpenAnnotations(AnnotationDialog),
+    SetAnnotationText {
+        kind: TextAnnotation,
+        domain: AnnotationDomain,
+        text: AnnotationText,
+        id: Option<u64>,
+    },
+    SetAnnotationColor(MarkColor),
+    RemoveAnnotation(u64),
+    RetargetAnnotation(u64),
+    GotoAnnotation(u64),
+    NextColorMark,
     Move(i64),
     Goto(FileOffset),
     GotoHexEof,
@@ -346,6 +362,7 @@ pub enum Effect {
     OpenReferenceList,
     OpenStrings,
     OpenExtensions,
+    OpenAnnotations(AnnotationDialog),
     OpenDisplayBase,
     ViewControl(ViewControl),
 }
@@ -371,6 +388,8 @@ pub struct Editor<S: ByteSource> {
     transform_resume: Option<(crate::transform::TransformProgram, usize)>,
     block_transfer: Option<PendingTransfer>,
     bookmarks: Bookmarks,
+    persist_bookmarks: bool,
+    annotations: Annotations,
     navigation: NavigationHistory,
     display_base: DisplayBase,
     show_file_offsets: bool,
@@ -399,6 +418,8 @@ impl<S: ByteSource> Editor<S> {
             transform_resume: None,
             block_transfer: None,
             bookmarks: Bookmarks::default(),
+            persist_bookmarks: false,
+            annotations: Annotations::default(),
             navigation: NavigationHistory::default(),
             display_base: DisplayBase::default(),
             show_file_offsets: false,
@@ -2860,6 +2881,25 @@ impl<S: ByteSource> Editor<S> {
                 self.mode = ViewMode::Code;
             }
             Command::Bookmark(command) => return self.bookmark(command),
+            Command::OpenAnnotations(dialog) => {
+                self.check_annotation_context()?;
+                self.refresh_analysis();
+                return Ok(Effect::OpenAnnotations(dialog));
+            }
+            Command::SetAnnotationText {
+                kind,
+                domain,
+                text,
+                id,
+            } => self.set_annotation_text(kind, domain, text.as_str(), id)?,
+            Command::SetAnnotationColor(color) => self.set_annotation_color(color)?,
+            Command::RemoveAnnotation(id) => {
+                self.check_annotation_context()?;
+                self.annotations.remove(id)?;
+            }
+            Command::RetargetAnnotation(id) => self.retarget_annotation(id)?,
+            Command::GotoAnnotation(id) => return self.goto_annotation(id),
+            Command::NextColorMark => return self.next_color_mark(),
             Command::SetMode(mode) => self.set_mode(mode),
             Command::CycleMode => self.set_mode(match self.mode {
                 ViewMode::Text => ViewMode::Hex,
@@ -2904,6 +2944,15 @@ impl<S: ByteSource> Editor<S> {
         if self.document.len() != source.len() {
             self.block = None;
         }
+        if self.document.is_dirty() {
+            self.annotations.rebase(&self.document);
+            if self.persist_bookmarks && self.document.has_structural_edits() {
+                let old_len = self.document.source().len();
+                let new_len = self.document.len();
+                self.bookmarks
+                    .rebase(&self.document.source_provenance(), old_len, new_len);
+            }
+        }
         self.document.rebase(source);
         self.clear_navigation_history();
         self.analysis.invalidate();
@@ -2915,7 +2964,9 @@ impl<S: ByteSource> Editor<S> {
     fn structure_changed(&mut self) {
         self.cursor = self.clamp(self.cursor.get());
         self.block = None;
-        self.bookmarks = Bookmarks::default();
+        if !self.persist_bookmarks {
+            self.bookmarks = Bookmarks::default();
+        }
         self.search = SearchSession::default();
         self.references = ReferenceSearch::default();
         self.strings = None;
@@ -2946,6 +2997,10 @@ impl<S: ByteSource> Editor<S> {
             } else {
                 None
             };
+        if matches!(command, BookmarkCommand::Store(_)) {
+            self.refresh_analysis();
+        }
+        let slice = self.executable().and_then(|image| image.selected_slice);
         let bookmarks = self.bookmarks.view_mut(self.mode);
         let bookmark = match command {
             BookmarkCommand::Store(viewport) => {
@@ -2954,6 +3009,7 @@ impl<S: ByteSource> Editor<S> {
                     viewport,
                     decode_mode,
                     show_file_offsets: self.show_file_offsets,
+                    slice,
                 });
                 None
             }
@@ -2971,6 +3027,13 @@ impl<S: ByteSource> Editor<S> {
         let Some(bookmark) = bookmark else {
             return Ok(Effect::None);
         };
+        if self.persist_bookmarks
+            && let Some(slice) = bookmark.slice
+            && self.executable().and_then(|image| image.selected_slice) != Some(slice)
+        {
+            self.analysis.select_slice(&mut self.document, slice)?;
+            self.clear_navigation_history();
+        }
         self.cursor = if self.mode != ViewMode::Code && bookmark.offset.get() == self.document.len()
         {
             bookmark.offset

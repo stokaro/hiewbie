@@ -165,8 +165,8 @@ Enabling `remember_position` without an explicit path uses
 disk state disabled.
 
 The editor loads the file once and writes recognized state on normal exit.
-**Ctrl+F10 SavSta** checkpoints state from view mode. It is independent of
-the **F9** document save. State stores no source bytes, pending edits,
+**Ctrl+F10 SavSta** checkpoints state and staged [annotation metadata](annotations.md)
+from view mode. It is independent of the **F9** document save. State stores no source bytes, pending edits,
 or preferences. Only bounded UTF-8 paths can be persisted. The file retains up
 to 64 visits and 64 KiB, preferring recent visits.
 

@@ -1527,3 +1527,60 @@ fn pe_summary_fields_use_the_width_of_the_declared_optional_header() {
         );
     }
 }
+
+#[test]
+fn annotation_domains_distinguish_the_same_virtual_address_in_two_members() {
+    use crate::annotations::{AnnotationDomain, AnnotationText, TextAnnotation};
+    use crate::{BookmarkCommand, BookmarkViewport, Command, Editor};
+
+    let bytes = fat_fixture(false, Endian::Big);
+    let mut editor = Editor::new(Document::new(MemorySource::new(bytes.clone())), true);
+    editor.dispatch(Command::SelectSlice(0)).unwrap();
+    editor.dispatch(Command::GotoEntry).unwrap();
+    for domain in [
+        AnnotationDomain::File,
+        AnnotationDomain::Virtual,
+        AnnotationDomain::Slice,
+    ] {
+        editor
+            .dispatch(Command::SetAnnotationText {
+                kind: TextAnnotation::Name,
+                domain,
+                text: AnnotationText::new("entry").unwrap(),
+                id: None,
+            })
+            .unwrap();
+    }
+    let entries = editor.annotations().entries();
+    assert_eq!(entries[0].anchor.address, 0x300);
+    assert_eq!(entries[1].anchor.slice, Some(0));
+    assert_ne!(entries[1].anchor.address, entries[0].anchor.address);
+    assert_eq!(entries[2].anchor.address, 0x100);
+    assert_eq!(entries[2].anchor.slice, Some(0));
+    editor
+        .dispatch(Command::Bookmark(BookmarkCommand::Store(
+            BookmarkViewport {
+                top: FileOffset::new(0x2F0),
+                column: 0,
+            },
+        )))
+        .unwrap();
+    // Opting in after transient slots already exist must retain the member
+    // recorded when each slot was created.
+    editor.set_bookmark_persistence(true);
+
+    editor.dispatch(Command::SelectSlice(1)).unwrap();
+    assert!(editor.annotation_range(1).is_some());
+    assert!(editor.annotation_range(2).is_none());
+    assert!(editor.annotation_range(3).is_none());
+    assert!(editor.dispatch(Command::GotoAnnotation(2)).is_err());
+    editor
+        .dispatch(Command::Bookmark(BookmarkCommand::Recall))
+        .unwrap();
+    assert_eq!(editor.executable().unwrap().selected_slice, Some(0));
+    assert_eq!(editor.cursor(), FileOffset::new(0x300));
+    assert!(editor.annotation_range(2).is_some());
+    assert!(editor.annotation_range(3).is_some());
+    assert_eq!(editor.document().source().as_slice(), &bytes);
+    assert!(!editor.document().is_dirty());
+}

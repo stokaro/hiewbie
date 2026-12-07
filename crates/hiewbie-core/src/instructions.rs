@@ -32,7 +32,8 @@ pub const MAX_INSTRUCTION_BYTES: usize = 15;
 pub const MAX_INSTRUCTION_TEXT_BYTES: usize = 256;
 
 /// The instruction interpretation, independent of the host and parsed machine.
-#[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
+#[derive(Clone, Copy, Debug, serde::Deserialize, Eq, Hash, PartialEq, serde::Serialize)]
+#[serde(rename_all = "snake_case")]
 pub enum DecodeMode {
     X86_16,
     X86_32,

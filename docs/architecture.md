@@ -288,6 +288,13 @@ The browser holds the same proposal behind a request ticket, advances the scan
 in bounded worker steps, and exposes cancellation, stale rejection, and one
 atomic apply without reading the whole local `File` on the main thread.
 
+The portable editor owns revision-local annotations and optional bookmark
+snapshots. The [native sidecar](annotations.md) binds them to the opened
+file object and its full SHA-256. The adapter verifies the revision and
+publishes metadata separately from binary F9. At successful binary adoption
+the core uses surviving source-piece provenance to rebase physical anchors
+and retain unresolved records for review.
+
 ## 5. Format and instruction backends
 
 Every backend exposes capabilities; a decoder must not imply a corresponding

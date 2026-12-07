@@ -1511,6 +1511,15 @@ Once staged, Ctrl+Z/Y undo or redo the entire import. F9 saves the document
 and Esc discards the edit transaction. The retained bytes come from the
 reviewed snapshot even if the import source changes later.
 
+## Names, comments, and saved bookmarks
+
+In Hex and Decode, F12 opens Names, Alt+F12 sets a name, and `;` sets a comment.
+Hex also provides Shift+F12 for naming, Alt+M for coloring the completed block
+or current byte, and Alt+N for following the next active color mark.
+F2 in Names or Ctrl+F10 writes the
+[revision-bound annotation sidecar](annotations.md). F3 in Names explicitly
+opts the current file into persisting its eight screen slots per view.
+
 ## Analysis contexts
 
 F8/Ctrl+O opens executable metadata. In the PE summary, F4 GoHdr follows the

@@ -233,6 +233,23 @@ impl<S: ByteSource> Document<S> {
         !self.layout.is_original(self.source_len)
     }
 
+    pub(crate) fn source_provenance(&self) -> crate::annotations::SourceProvenance {
+        let mut intervals: Vec<_> = self
+            .layout
+            .pieces
+            .iter()
+            .filter_map(|piece| {
+                let source = piece.origin.source_at(0)?;
+                Some((
+                    source..source.checked_add(piece.end - piece.start)?,
+                    piece.start,
+                ))
+            })
+            .collect();
+        intervals.sort_unstable_by_key(|(source, _)| source.start);
+        crate::annotations::SourceProvenance(intervals)
+    }
+
     /// Report whether this logical byte was inserted or has a pending replacement.
     #[must_use]
     pub fn is_byte_modified(&self, offset: FileOffset) -> bool {

@@ -7003,6 +7003,27 @@ fn wide_text_bar_shows_the_module_slot_and_the_twelfth_key() {
 }
 
 #[test]
+fn names_is_bound_in_hex_and_decode_view() {
+    let mut ui = ui(b"hello");
+    for mode in [ViewMode::Hex, ViewMode::Code] {
+        ui.dispatch(Command::SetMode(mode));
+        assert!(
+            screen(&mut ui, 100, 25)
+                .lines()
+                .last()
+                .unwrap()
+                .ends_with("12Names")
+        );
+        key(&mut ui, KeyCode::F(12));
+        assert!(screen(&mut ui, 80, 25).contains("Names and comments"));
+        key(&mut ui, KeyCode::Esc);
+    }
+    ui.dispatch(Command::SetMode(ViewMode::Text));
+    key(&mut ui, KeyCode::F(12));
+    assert!(ui.dialog.is_none());
+}
+
+#[test]
 fn text_pe_title_displays_a_mapped_address_without_moving_the_raw_cursor() {
     let mut ui = ui(&pe_fixture());
     ui.editor

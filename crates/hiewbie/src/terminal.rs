@@ -1,6 +1,7 @@
 //! Thin native terminal adapter over the portable document and command model.
 
 mod analysis;
+mod annotations;
 mod assembly;
 mod backend;
 mod base;
@@ -80,6 +81,7 @@ use hiewbie::file::{
     BlockExport, BlockImport, FileSource, ImportBudget, PatchExport, PreviousBlockSource,
     SaveError, SaveJob, ScreenDestination,
 };
+use hiewbie_core::annotations::{AnnotationDialog, TextAnnotation};
 use hiewbie_core::formats::{BinaryFormat, VirtualAddress};
 use hiewbie_core::{
     BlockBoundary, BlockPattern, BlockPlacement, BlockTransfer, BookmarkCommand, BookmarkViewport,
@@ -327,6 +329,9 @@ fn run_session(
     'draw: loop {
         if let Some(error) = ui.startup_macro_error.take() {
             return Err(io::Error::other(format!("startup macro: {error}")));
+        }
+        if !ui.annotation_visit.checked {
+            annotations::load(&mut ui, &mut terminal, &mut guard, &mut deferred_keys)?;
         }
         let generation = ui.editor.document().generation();
         if ui.cooperative_analysis
@@ -645,6 +650,43 @@ fn run_session(
                 continue 'draw;
             }
         };
+        let (action, allow_leave) = match action {
+            UiAction::SaveAnnotationsAndLeave(next) => {
+                match annotations::save(&mut ui, &mut terminal, &mut guard, &mut deferred_keys)? {
+                    Ok(()) => (*next, true),
+                    Err(error) => {
+                        ui.annotation_save_message(error);
+                        continue 'draw;
+                    }
+                }
+            }
+            UiAction::DiscardAnnotations(next) => (*next, true),
+            action => (action, false),
+        };
+        if !allow_leave
+            && ui.annotation_visit.dirty
+            && matches!(
+                action,
+                UiAction::Exit
+                    | UiAction::ExitKeepTimestamp
+                    | UiAction::BrowseFiles
+                    | UiAction::NavigateFile(
+                        FileNavigation::Reload
+                            | FileNavigation::Reread
+                            | FileNavigation::NextArgument
+                            | FileNavigation::PreviousArgument
+                            | FileNavigation::NextRecent
+                            | FileNavigation::Close
+                            | FileNavigation::History
+                            | FileNavigation::Arguments
+                    )
+            )
+        {
+            ui.dialog = Some(Dialog::Annotations(annotations::Panel::Leave(Box::new(
+                action,
+            ))));
+            continue 'draw;
+        }
         match action {
             UiAction::Exit => {
                 if !settings.profile.restore_mtime || ui.reopen_required || ui.editor.is_read_only()
@@ -677,13 +719,41 @@ fn run_session(
                 ui.clear_held_modifiers();
                 files.refresh(&mut ui, navigation == FileNavigation::Reread);
             }
-            UiAction::NavigateFile(FileNavigation::SaveState) => match state_path.as_deref() {
-                Some(path) => match files.save_state(&ui, path) {
-                    Ok(()) => ui.notice("Session positions saved"),
-                    Err(error) => ui.notice(error),
-                },
-                None => ui.notice("Select a state path with --state or enable remember_position"),
-            },
+            UiAction::SaveAnnotations | UiAction::NavigateFile(FileNavigation::SaveState) => {
+                let explicit = matches!(action, UiAction::SaveAnnotations);
+                let save_annotations = explicit
+                    || ui.annotation_visit.dirty
+                    || ui.editor.persistent_bookmarks().is_some();
+                let mut messages = Vec::new();
+                if save_annotations {
+                    messages.push(
+                        match annotations::save(
+                            &mut ui,
+                            &mut terminal,
+                            &mut guard,
+                            &mut deferred_keys,
+                        )? {
+                            Ok(()) => "Annotation sidecar saved".into(),
+                            Err(error) => error,
+                        },
+                    );
+                }
+                if !explicit && let Some(path) = state_path.as_deref() {
+                    messages.push(match files.save_state(&ui, path) {
+                        Ok(()) => "Session positions saved".into(),
+                        Err(error) => error,
+                    });
+                }
+                if messages.is_empty() {
+                    messages.push(
+                        "Select a state path with --state or enable remember_position".into(),
+                    );
+                }
+                ui.annotation_save_message(messages.join(" | "));
+            }
+            UiAction::SaveAnnotationsAndLeave(_) | UiAction::DiscardAnnotations(_) => {
+                unreachable!()
+            }
             UiAction::NavigateFile(FileNavigation::Close) => {
                 ui.clear_held_modifiers();
                 files.close(&mut ui);
@@ -1149,6 +1219,9 @@ enum UiAction {
     BrowseFiles,
     FileInformation,
     NavigateFile(FileNavigation),
+    SaveAnnotations,
+    SaveAnnotationsAndLeave(Box<UiAction>),
+    DiscardAnnotations(Box<UiAction>),
     Save,
     SaveCopy(std::path::PathBuf),
     SaveDense(SaveDestination),
@@ -1272,6 +1345,7 @@ impl BlockTransferConfirmation {
 }
 
 enum Dialog {
+    Annotations(annotations::Panel),
     Input(InputDialog),
     Base(base::BaseDialog),
     Resize(ResizeConfirmation),
@@ -1340,6 +1414,7 @@ struct Ui<S: ByteSource> {
     profile_text: crate::settings::Text,
     profile_startup: Option<ViewMode>,
     state_enabled: bool,
+    annotation_visit: annotations::Visit,
     aliases: Vec<crate::settings::Alias>,
     text: text_view::TextView,
     entry_column: EntryColumn,
@@ -1443,6 +1518,7 @@ impl<S: ByteSource> Ui<S> {
             profile_text: Default::default(),
             profile_startup: None,
             state_enabled: false,
+            annotation_visit: annotations::Visit::default(),
             aliases: Vec::new(),
             text: text_view::TextView::default(),
             entry_column: EntryColumn::Hex,
@@ -1603,6 +1679,25 @@ impl<S: ByteSource> Ui<S> {
         } else {
             self.editor.dispatch(command)?
         };
+        if matches!(
+            command,
+            Command::SetAnnotationText { .. }
+                | Command::SetAnnotationColor(_)
+                | Command::RemoveAnnotation(_)
+                | Command::RetargetAnnotation(_)
+        ) || self.editor.persistent_bookmarks().is_some()
+            && matches!(
+                command,
+                Command::Bookmark(
+                    BookmarkCommand::Store(_)
+                        | BookmarkCommand::Delete
+                        | BookmarkCommand::Clear
+                        | BookmarkCommand::Select(_)
+                )
+            )
+        {
+            self.annotation_visit.dirty = true;
+        }
         if matches!(command, Command::WriteByte(_)) {
             self.clear_hex_entry();
         }
@@ -1745,6 +1840,10 @@ impl<S: ByteSource> Ui<S> {
                 UiAction::Continue
             }
             Effect::ViewControl(control) => self.run_view_control(control),
+            Effect::OpenAnnotations(dialog) => {
+                self.open_annotations(dialog);
+                UiAction::Continue
+            }
             Effect::OpenExtensions => {
                 self.dialog = Some(Dialog::Extensions(extensions::ExtensionPicker::default()));
                 UiAction::Continue
@@ -2032,6 +2131,17 @@ impl<S: ByteSource> Ui<S> {
                     })
                     .err()
                     .map(str::to_owned);
+            }
+            Some(Dialog::Annotations(annotations::Panel::Text { input, error, .. })) => {
+                *error = data
+                    .and_then(|text| {
+                        let limit = hiewbie_core::annotations::MAX_ANNOTATION_TEXT;
+                        check_paste(text, limit)?;
+                        input.put_text(text, limit)
+                    })
+                    .err()
+                    .unwrap_or_default()
+                    .into();
             }
             Some(Dialog::Base(base)) => base.paste(data),
             Some(Dialog::CommandIndex(index)) => index.paste(data),
@@ -2343,6 +2453,29 @@ impl<S: ByteSource> Ui<S> {
             return self.dispatch(Command::OpenCalculator);
         }
         if !self.editor.is_editing() {
+            let annotation = match (key.code, key.modifiers) {
+                (KeyCode::Char(';'), KeyModifiers::NONE)
+                    if self.editor.mode() != ViewMode::Text =>
+                {
+                    Some(Command::OpenAnnotations(AnnotationDialog::Text(
+                        TextAnnotation::Comment,
+                    )))
+                }
+                (KeyCode::Char('m' | 'M'), KeyModifiers::ALT)
+                    if self.editor.mode() == ViewMode::Hex =>
+                {
+                    Some(Command::OpenAnnotations(AnnotationDialog::Color))
+                }
+                (KeyCode::Char('n' | 'N'), KeyModifiers::ALT)
+                    if self.editor.mode() == ViewMode::Hex =>
+                {
+                    Some(Command::NextColorMark)
+                }
+                _ => None,
+            };
+            if let Some(command) = annotation {
+                return self.dispatch(command);
+            }
             let bookmark = match (key.code, key.modifiers) {
                 (KeyCode::Char('+'), KeyModifiers::NONE | KeyModifiers::SHIFT) => {
                     Some(BookmarkCommand::Store(BookmarkViewport {
@@ -2506,6 +2639,7 @@ impl<S: ByteSource> Ui<S> {
             return false;
         }
         match self.dialog.as_ref() {
+            Some(Dialog::Annotations(panel)) => panel.has_caret(),
             Some(Dialog::Fill(input)) => input.has_caret(),
             Some(Dialog::Input(prompt)) => prompt.help.is_none() && prompt.history.is_none(),
             Some(Dialog::Base(base)) => base.has_caret(),
@@ -3080,6 +3214,7 @@ impl<S: ByteSource> Ui<S> {
             }
         }
         match dialog {
+            Dialog::Annotations(panel) => self.annotation_key(panel, key),
             Dialog::Calculator => {
                 self.calculator_key(key);
                 UiAction::Continue

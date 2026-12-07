@@ -105,6 +105,7 @@ pub(super) enum FilePreparation {
     CryptLoad,
     Analysis,
     Symbols,
+    Annotations,
 }
 
 pub(super) fn render_file_preparation(
@@ -160,6 +161,11 @@ pub(super) fn render_file_preparation(
             " Analyze ",
             "Inspecting executable metadata",
             "Canceling executable inspection",
+        ),
+        Annotations => (
+            " Annotations ",
+            "Verifying the source revision",
+            "Canceling verification",
         ),
         Symbols => (
             " Symbols ",
@@ -589,7 +595,9 @@ impl<S: ByteSource> Ui<S> {
             self.render_status_details(frame, row(area, 1));
             self.render_bytes(frame, area);
         }
+        let annotation = self.cursor_annotation();
         if (!hex && !text && !code)
+            || annotation.is_some()
             || self.show_hex_message
             || self
                 .editor
@@ -607,7 +615,15 @@ impl<S: ByteSource> Ui<S> {
                 message.width -= 1;
             }
             self.mouse_map.cover_row(message.y);
-            self.render_status_message(frame, message);
+            let text = if let Some(annotation) =
+                annotation.as_deref().filter(|_| !self.show_hex_message)
+            {
+                frame.render_widget(Clear, message);
+                annotation
+            } else {
+                self.message.as_str()
+            };
+            self.render_status_message(frame, message, text);
         }
         if matches!(self.dialog, Some(Dialog::Calculator)) {
             render_calculator(frame, area, &self.calculator);
@@ -781,6 +797,10 @@ impl<S: ByteSource> Ui<S> {
             return;
         }
         match self.dialog.as_ref() {
+            Some(Dialog::Annotations(panel)) => {
+                let close = self.render_annotations(frame, area, panel);
+                self.shortcut_pointer.frame(Rect::default(), 0, 0, close);
+            }
             Some(Dialog::Input(input)) => {
                 let history = &self.prompt_histories[input.kind as usize];
                 let close = render_prompt(frame, area, input, history);
@@ -943,7 +963,7 @@ impl<S: ByteSource> Ui<S> {
         frame.render_widget(Paragraph::new(status).style(ADDRESS), area);
     }
 
-    fn render_status_message(&self, frame: &mut Frame<'_>, area: Rect) {
+    fn render_status_message(&self, frame: &mut Frame<'_>, area: Rect, text: &str) {
         let mut message = area;
         if let Some(block) = self
             .editor
@@ -958,10 +978,7 @@ impl<S: ByteSource> Ui<S> {
                 Rect::new(area.x + message.width, area.y, width, 1),
             );
         }
-        frame.render_widget(
-            Paragraph::new(self.message.as_str()).style(BASE.fg(Color::Yellow)),
-            message,
-        );
+        frame.render_widget(Paragraph::new(text).style(BASE.fg(Color::Yellow)), message);
     }
 
     pub(super) fn apply_startup_viewport(
