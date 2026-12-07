@@ -1668,6 +1668,12 @@ captures establish the selected insertion and trim actions. Clipboard
 delivery, history selection in other prompts, and Search overwrite
 without toggling Insert remain separate scenarios.
 
+The [native PTY replay](../../scripts/pty_smoke.py) checks hiewbie's Search
+overwrite before Insert is toggled. Replacing `E` in `ABCDEF` produces
+`ABCDZF` and `41 42 43 44 5A 46`. Closing Help restores the same field and
+caret. Enter finds the exact query at byte eight and leaves the source
+unchanged. The paired Windows reference replay for overwrite remains open.
+
 Hiewbie also applies its field-editing and safe-paste rules to the Code
 assembler, the fill assembler, and the block fill pattern. The H20 and
 block-fill observations establish their initial fields and confirmation
