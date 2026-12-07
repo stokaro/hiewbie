@@ -269,14 +269,19 @@ fixture on an interactive Windows Server 2022 desktop. The report's CODE
 start, virtual size, and entry VA matched the independently inspected PE
 header and the archived 3.11 layout. The public-symbol table was empty. Native
 Names diagnosed the empty table and preserved the input file and annotations.
-Populated DeDe output and HIEW LoadMapEx remain open.
-[DeDe source archive](https://storage.googleapis.com/google-code-archive-source/v2/code.google.com/dedex/source-archive.zip?generation=1458693790160000) · [DeDe reference replay](https://github.com/stokaro/hiewbie/issues/335) · [HIEW LoadMapEx](https://github.com/stokaro/hiewbie/issues/336)
+The standalone `ida-pro-loadmap` MAP parser independently read four rows from
+a native hiewbie export on Windows Server 2022. It recovered a handler and a
+method reference at the same address, a second method reference, and a control
+reference at their expected PE code offsets. A populated report from the
+original DeDe and its import through Names remain open.
+[DeDe source archive](https://storage.googleapis.com/google-code-archive-source/v2/code.google.com/dedex/source-archive.zip?generation=1458693790160000) · [DeDe reference replay](https://github.com/stokaro/hiewbie/issues/335) · [Independent Windows reader](https://github.com/stokaro/hiewbie/actions/runs/47815848695/job/146617690529)
 
-The DeDe tests use original labels and generated PE32 inputs following the
-archived 3.11 exporter. They cover the exact CODE and entry-point fields,
-duplicate references, explicit choices, and byte-exact re-export. Qualification
-with an installed DeDe exporter and HIEW LoadMapEx remains open. [DeDe source
-archive](https://storage.googleapis.com/google-code-archive-source/v2/code.google.com/dedex/source-archive.zip?generation=1458693790160000) · [Qualification](https://github.com/stokaro/hiewbie/issues/306)
+Microsoft LINK 14.44.35230 emitted independent COFF maps for PE32 and PE32+.
+Native Names imported both, and the NAMET exports retained the expected entry
+and data symbol addresses. On Windows Server 2022, the public LoadMapEx 1.00
+module registered for PE32 in Text, Hex, and Code. The linker-by-linker import
+replay in registered HIEW 8.63 remains open.
+[Microsoft LINK fixture generation](https://github.com/stokaro/hiewbie/actions/runs/47812710208) · [LoadMapEx registration](https://github.com/stokaro/hiewbie/actions/runs/47814485171) · [HIEW reference replay](https://github.com/stokaro/hiewbie/issues/336)
 
 [GNU ld map output](https://sourceware.org/binutils/docs/ld/Options.html) · [LLD 22.1.8 hierarchy and RVA fields](https://github.com/llvm/llvm-project/blob/llvmorg-22.1.8/lld/COFF/LLDMapFile.cpp)
 
