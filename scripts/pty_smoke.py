@@ -48,6 +48,7 @@ WIDTH = 80
 HEIGHT = 25
 SESSION_SECONDS = 20.0
 ACTION_SECONDS = 2.0
+STARTUP_ANALYSIS_SECONDS = 10.0
 NATIVE_CANCEL_SECONDS = 1.0
 MAX_OUTPUT_BYTES = 512 * 1024
 FAILURE_TAIL_BYTES = 4096
@@ -863,7 +864,7 @@ def file_history(binary: Path, directory: Path, *, record: bool) -> list[list]:
         expect_input(F9, "Switch from Files to History", b"00000200")
         session.send(ESC, "Close the file overlays")
         session.send(F1 + b"\t" + RIGHT, "Open the Ctrl function menu without a modified key")
-        session.send(DOWN * 7, "Select the previous command-line file", expect_output=b"F11 PrvFil")
+        session.send(DOWN * 8, "Select the previous command-line file", expect_output=b"F11 PrvFil")
         expect_input(b"\r", "Wrap backward through the command menu", b"third")
         expect_input(b"\x1b[24;5~", "Reopen the first argument with the shortcut", FIXTURE_NAME.encode())
         session.send(F1, "Check that the reopened argument starts in Text", expect_output=b"[Text]")
@@ -948,6 +949,16 @@ def settings_profiles(binary: Path, directory: Path) -> None:
         expected = b"a64" if name.endswith(".exe") else b"a16"
         with PtySession(binary, fixture, "decoder profile keeps detected architecture",
                         editor_options=(config_option, "--mode=code", "--kbd-flush=off")) as session:
+            if expected not in session.output:
+                # Cooperative startup analysis may still own the viewport after
+                # terminal initialization, especially on the Intel macOS runner.
+                # Wait for the inferred profile itself instead of relying on the
+                # first quiet output window to mean that analysis has finished.
+                session.settle(
+                    require_output=False,
+                    output_marker=(0, expected),
+                    action_seconds=STARTUP_ANALYSIS_SECONDS,
+                )
             if expected not in session.output:
                 session.fail(f"expected decoder {expected!r} in the startup title")
             session.send(F10, "Exit the Decode view", expect_exit=True)
@@ -2139,6 +2150,262 @@ def integer_edit(binary: Path, directory: Path, *, record: bool) -> list[list]:
         return sanitized_events(session.events, str(path.parent.resolve()))
 
 
+def multi_file_search(binary: Path, directory: Path) -> None:
+    from terminal_screen import TerminalScreen
+
+    def expect_frame(session: PtySession, marker: str) -> None:
+        screen = TerminalScreen(WIDTH, HEIGHT)
+        screen.feed(session.output)
+        if not any(marker in line for line in screen.lines()):
+            session.fail(f"missing {marker!r} in the rendered search panel")
+
+    first, _ = fixture(directory)
+    second = directory / "second.bin"
+    second.write_bytes(b"0magic1magic2")
+    with PtySession(
+        binary, first, "file-set search with a pending edit",
+        additional_files=(second.name,), editor_options=("--mode", "hex"),
+    ) as session:
+        session.send(F7, "Open the ordinary search panel")
+        session.send(F10, "Switch to the explicit file-set panel", expect_output=b"Find in files")
+        session.send(ESC, "Return from setup without opening any other file")
+        session.send(F3 + b"A5", "Stage one byte in the original visit")
+        session.send(F1 + b"/search.files\r", "Open multi-file search from the live edit",
+                     expect_output=b"Find in files")
+        session.send(F3, "Choose UTF-8 search")
+        session.send(b"magic\r", "Prepare the argument set", expect_output=b"Review 2 files")
+        session.send(b"\r", "Scan both reviewed files", expect_output=b"Complete: 2/2 files")
+        session.send(b"\r", "Inspect the first matching offset", expect_output=b"Search result is read-only")
+        session.expect_file(FIXTURE_BYTES)
+        if second.read_bytes() != b"0magic1magic2":
+            session.fail("opening a result changed the matched file")
+        session.send(ESC, "Return to the same results", expect_output=b"Find in files")
+        second.write_bytes(b"0magic1XXXXX2")
+        session.send(DOWN, "Select the other hit from the original scan")
+        session.send(b"\r", "Reject the changed target")
+        expect_frame(session, "File changed after the file set was reviewed")
+        session.send(ESC, "Return to the original pending transaction")
+        session.expect_file(FIXTURE_BYTES)
+        session.send(F9, "Save the preserved original edit", commit_path=first)
+        session.expect_file(bytes([0xA5]) + FIXTURE_BYTES[1:])
+        if second.read_bytes() != b"0magic1XXXXX2":
+            session.fail("saving the original visit changed the matched file")
+        session.send(ESC, "Exit Hex view", expect_exit=True)
+        session.finish()
+
+    first.write_bytes(FIXTURE_BYTES)
+    sparse = directory / "sparse.bin"
+    with sparse.open("wb") as stream:
+        stream.truncate(128 * 1024 * 1024)
+    with PtySession(
+        binary, first, "cancel a running file-set scan",
+        additional_files=(sparse.name,), editor_options=("--mode", "hex"),
+    ) as session:
+        session.send(F7, "Open the ordinary search panel")
+        session.send(F10, "Switch to the explicit file-set panel", expect_output=b"Find in files")
+        session.send(b"DE AD BE EF\r", "Prepare the sparse search", expect_output=b"Review 2 files")
+        session.send(b"\r", "Start scanning")
+        expect_frame(session, "Running:")
+        session.send(ESC, "Cancel before the sparse scan finishes")
+        expect_frame(session, "Canceled:")
+        session.expect_file(FIXTURE_BYTES)
+        if sparse.stat().st_size != 128 * 1024 * 1024:
+            session.fail("cancellation changed the sparse source length")
+        session.send(ESC, "Close the canceled result panel")
+        session.send(ESC, "Exit Hex view", expect_exit=True)
+        session.finish()
+
+
+def native_replacement(binary: Path, directory: Path) -> None:
+    from terminal_screen import TerminalScreen
+
+    directory.mkdir()
+    first = directory / "first.bin"
+    second = directory / "second.bin"
+    original = b"ababa-aba"
+    first.write_bytes(original)
+    second.write_bytes(original)
+    ctrl_f3 = b"\x1b[1;5R"
+
+    def expect_frame(session: PtySession, marker: str) -> None:
+        screen = TerminalScreen(WIDTH, HEIGHT)
+        screen.feed(session.output)
+        if not any(marker in line for line in screen.lines()):
+            session.fail(f"missing {marker!r} in the rendered replacement workflow")
+
+    with PtySession(binary, first, "Ctrl-F3 single-file replacement") as session:
+        session.send(ctrl_f3, "Open Replace in the current file")
+        expect_frame(session, "Replace in current file")
+        session.send(F6, "Use backward search to find the overlap")
+        session.send(b"61 62 61\r", "Review the current file as the only target")
+        expect_frame(session, "Review 1 files")
+        session.send(b"\r", "Scan the current file and open replacement input")
+        expect_frame(session, "Review replacements")
+        session.send(b"58\r", "Preview replacing three bytes with one byte")
+        expect_frame(session, "overlaps earlier hit")
+        session.send(F9, "Request confirmation")
+        session.send(ESC, "Cancel before applying")
+        session.expect_file(original)
+        if (directory / ".first.bin.hiewbie-replace-backup").exists():
+            session.fail("a canceled preview wrote a backup")
+        session.send(F9 + b"\r", "Confirm the same reviewed plan", commit_path=first)
+        expect_frame(session, "Applied")
+        session.expect_file(b"Xba-X")
+        if (directory / ".first.bin.hiewbie-replace-backup").read_bytes() != original:
+            session.fail("the recovery copy did not preserve the original bytes")
+        session.send(ESC, "Return to the search results")
+        session.send(ESC, "Return to the updated file")
+        session.send(ESC, "Exit Hex view", expect_exit=True)
+        session.finish()
+
+    with PtySession(binary, second, "Ctrl-F3 read-only preview", read_only=True) as session:
+        session.send(ctrl_f3, "Open the same Replace entry point read-only")
+        session.send(b"61 62 61\r", "Review the active file")
+        session.send(b"\r", "Run the same search")
+        session.send(b"58\r", "Preview the blocked write")
+        expect_frame(session, "editor was opened read-only")
+        session.send(F9, "The read-only preview offers no apply", require_output=False)
+        session.expect_file(original)
+        session.send(ESC, "Return to the read-only search results")
+        session.send(ESC, "Return to the read-only file")
+        session.send(ESC, "Exit the read-only editor", expect_exit=True)
+        session.finish()
+
+
+    left = directory / "left.bin"
+    right = directory / "right.bin"
+    left.write_bytes(b"a_a")
+    right.write_bytes(b"a")
+    with PtySession(
+        binary, left, "multi-file replacement exclusions",
+        additional_files=(right.name,), editor_options=("--mode", "hex"),
+    ) as session:
+        session.send(F7 + F10, "Open Find in files")
+        session.send(b"61\r", "Review both argument files")
+        expect_frame(session, "Review 2 files")
+        session.send(b"\r", "Find all matching bytes")
+        expect_frame(session, "Complete: 2/2 files")
+        session.send(F9, "Open replacement from the completed file set")
+        session.send(b"62 62\r", "Preview a longer replacement")
+        expect_frame(session, "Not started")
+        session.send(b" ", "Exclude the first hit in the left file")
+        session.send(PAGE_DOWN, "Move to the right file")
+        session.send(F4, "Exclude the entire right file")
+        expect_frame(session, "Excluded")
+        session.send(F9 + b"\r", "Apply the remaining selected hit", commit_path=left)
+        expect_frame(session, "Applied")
+        session.expect_file(b"a_bb")
+        if right.read_bytes() != b"a" or (directory / ".right.bin.hiewbie-replace-backup").exists():
+            session.fail("the excluded file or its recovery path changed")
+        if (directory / ".left.bin.hiewbie-replace-backup").read_bytes() != b"a_a":
+            session.fail("the recovery copy did not preserve the source bytes")
+        session.send(ESC, "Return to the file-set results")
+        session.send(ESC, "Return to the updated file")
+        session.send(ESC, "Exit Hex view", expect_exit=True)
+        session.finish()
+
+
+def names_transfer(binary: Path, directory: Path) -> None:
+    from terminal_screen import TerminalScreen
+
+    directory.mkdir()
+    source = directory / "fixture.exe"
+    initial = pe_fixture_bytes()
+    source.write_bytes(initial)
+    namet = (
+        b" 00000204  raw_point\r\n 00000204 *Caf\x82 and Greek \xE9\r\n"
+        b".00000001`40001000  virtual_point\r\n.00000001`40001000 *virtual_note\r\n"
+    )
+    (directory / "source.namet").write_bytes(namet)
+    (directory / "public.namet").write_bytes(
+        b" 00000204  raw_point\r\n.00000001`40001000  virtual_point\r\n"
+    )
+    (directory / "broken.namet").write_bytes(b"0204 first\n0204 ambiguous\n")
+    (directory / "utf8.namet").write_bytes(b"\xEF\xBB\xBF 00000204  Caf\xC3\xA9\r\n")
+    target = directory / "export.namet"
+    map_path = directory / "public.map"
+    sidecar = directory / "fixture.exe.hiewbie-meta.json"
+    f12 = b"\x1b[24~"
+    shift_f12 = b"\x1b[24;2~"
+
+    def expect_frame(session: PtySession, marker: str) -> None:
+        deadline = min(session.deadline, time.monotonic() + ACTION_SECONDS)
+        while True:
+            screen = TerminalScreen(WIDTH, HEIGHT)
+            screen.feed(session.output)
+            if any(marker in line for line in screen.lines()):
+                return
+            if time.monotonic() >= deadline:
+                session.fail(f"missing {marker!r} in the rendered names workflow")
+            session.read_available(0.025)
+
+    with PtySession(binary, source, "HIEW Names text transfer", read_only=True) as session:
+        session.send(f12, "Open Names")
+        session.send(f12, "Open the NAMET path prompt")
+        session.send(b"source.namet\r", "Review names and comments at file and virtual addresses")
+        expect_frame(session, "4 records")
+        expect_frame(session, "VA 0000000140001000")
+        expect_frame(session, "Café and Greek Θ")
+        session.send(ESC, "Cancel without applying annotations")
+        expect_frame(session, "No annotations")
+        if sidecar.exists():
+            session.fail("canceling a preview wrote a sidecar")
+        session.send(f12 + b"utf8.namet\r", "Reject a UTF-8 byte order mark")
+        expect_frame(session, "Convert UTF-8 NAMET to CP437")
+        session.send(ESC, "Return from the unsupported encoding")
+        session.send(f12 + b"broken.namet\r", "Reject conflicting entries")
+        expect_frame(session, "Conflicting records")
+        session.send(ESC, "Return from the rejected import")
+        session.send(f12 + b"source.namet\r", "Return to the same valid preview")
+        expect_frame(session, "4 records")
+        session.send(F2, "Merge the reviewed annotation set into the current visit")
+        expect_frame(session, "Café and Greek Θ")
+        expect_frame(session, "virtual_point")
+        session.send(shift_f12 + b"export.namet\r", "Write a new NAMET file")
+        if not target.is_file() or target.read_bytes() != namet:
+            session.fail("the exported text did not match the independent NAMET fixture")
+        session.send(F2, "Save the normal revision-bound sidecar", commit_path=sidecar)
+        session.expect_file(initial)
+        session.send(ESC, "Close Names")
+        session.send(ESC, "Exit the read-only editor", expect_exit=True)
+        session.finish()
+
+    saved_names = sidecar.read_bytes()
+    with PtySession(binary, source, "reopen transferred names", read_only=True) as session:
+        session.send(f12, "Open the restored sidecar")
+        expect_frame(session, "Café and Greek Θ")
+        expect_frame(session, "virtual_point")
+        session.send(shift_f12 + b"public.map\r", "Reject MAP export when comments would be lost")
+        expect_frame(session, "Use NAMET for comments")
+        if map_path.exists():
+            session.fail("a rejected MAP export created a file")
+        session.send(ESC, "Return to Names")
+        session.send(f12 + b"public.namet\r", "Review the public names fixture")
+        expect_frame(session, "2 records")
+        session.send(F3, "Replace the current visit's names and comments with public names")
+        session.send(shift_f12 + b"public.map\r", "Write a new public-symbol MAP", commit_path=map_path)
+        expected_map = (
+            b" hiewbie annotations\r\n\r\n Preferred load address is 0000000140000000\r\n\r\n"
+            b" Address Publics by Value Rva+Base Lib:Object\r\n\r\n"
+            b" 0001:00000000 virtual_point 0000000140001000 hiewbie:annotations\r\n"
+            b" 0001:00000004 raw_point 0000000140001004 hiewbie:annotations\r\n"
+        )
+        if map_path.read_bytes() != expected_map:
+            session.fail("the MAP export did not use the fixture's section and flat addresses")
+        session.send(f12 + b"public.map\r", "Review the exported MAP at the same backing bytes")
+        expect_frame(session, "file 200 ")
+        expect_frame(session, "file 204 ")
+        session.send(ESC, "Cancel the round-trip preview")
+        session.send(ESC, "Close Names")
+        session.send(ESC, "Review the unsaved annotations before exit")
+        expect_frame(session, "Unsaved annotations")
+        session.send(b"d", "Discard the visit's changes and exit", expect_exit=True)
+        session.finish()
+        session.expect_file(initial)
+        if sidecar.read_bytes() != saved_names:
+            session.fail("exporting a MAP changed the saved annotation sidecar")
+
+
 def search_repeat(binary: Path, directory: Path, *, record: bool) -> list[list]:
     path, mtime_ns = fixture(directory)
     with PtySession(binary, path, "backward Shift+F7 search repeat", record=record) as session:
@@ -3265,6 +3532,38 @@ def encoded_text_edit(binary: Path, directory: Path, *, record: bool = False) ->
         return sanitized_events(session.events, str(directory.resolve()))
 
 
+def native_encoding_catalog(binary: Path, directory: Path, *, record: bool = False) -> list[list]:
+    """Generated UTF-32 fixture; picker changes and discarded edits never write it."""
+    directory.mkdir()
+    path = directory / "native-encodings.bin"
+    original = "\ufeffA😀B\r\nC".encode("utf-32le")
+    path.write_bytes(original)
+    mtime_ns = path.stat().st_mtime_ns
+    with PtySession(binary, path, "native encoding catalog and UTF-32", record=record) as session:
+        session.send(F4 + F1, "Select Text with UTF-32 BOM detection", expect_output="😀".encode())
+        session.send(F8 + F2, "Open the searchable native catalog", expect_output=b"Native encodings")
+        session.send(b"1251", "Filter by numeric Windows code page")
+        session.expect_current_frame(b"windows-1251", "numeric filter did not select Windows-1251")
+        session.expect_file(original, mtime_ns=mtime_ns)
+        session.send(ESC, "Cancel the preview without changing the view", expect_output="😀".encode())
+        session.expect_file(original, mtime_ns=mtime_ns)
+        session.send(F8 + F2, "Reopen native encodings", expect_output=b"Native encodings")
+        session.send(b"utf-32le", "Select explicit UTF-32LE")
+        session.expect_current_frame(b"utf-32le", "name filter did not select UTF-32LE")
+        session.send(b"\r", "Apply only the view setting", expect_output="😀".encode())
+        session.expect_file(original, mtime_ns=mtime_ns)
+        session.send(CTRL_E, "Begin a reversible native text transaction", expect_output=b"TEXT ENTRY")
+        session.send(F5 + b"8\r", "Go to the source byte of the non-BMP character")
+        session.send("Ж".encode(), "Stage a strict UTF-32 scalar replacement")
+        session.expect_file(original, mtime_ns=mtime_ns)
+        session.send(ESC, "Discard the staged native edit")
+        session.expect_file(original, mtime_ns=mtime_ns)
+        session.send(ESC, "Exit with the source unchanged", expect_exit=True)
+        session.finish()
+        session.expect_file(original, mtime_ns=mtime_ns)
+        return sanitized_events(session.events, str(directory.resolve()))
+
+
 def text_translation_table(binary: Path, directory: Path) -> None:
     directory.mkdir()
     path = directory / "legacy.txt"
@@ -3356,9 +3655,9 @@ def text_code_page(binary: Path, directory: Path) -> None:
         session.send(F4 + b"\x1bOP", "Select Text", expect_output=b"LnFeed")
         session.send(F8 + DOWN, "Highlight legacy Unicode", expect_output=b"CodePg")
         session.send(F1, "Open the table's contextual Help", expect_output=b"XlatTable")
-        session.send(DOWN + b" ", "Stage odd alignment through Help", expect_output=b"Odd")
+        session.send(DOWN + DOWN + b" ", "Stage odd alignment through Help", expect_output=b"Odd")
         session.send(F1, "Reopen Help at the selected table", expect_output=b"XlatTable")
-        session.send(b" ", "Open the numeric code page through Help",
+        session.send(DOWN + b" ", "Open the numeric code page through Help",
                      expect_output=b"Unicode codepage:")
         session.send(b"99999\r", "Reject the unrecognized page", expect_output=b"Invalid codepage")
         session.send(b"\r", "Return to the input", expect_output=b"Unicode codepage:")
@@ -4000,7 +4299,9 @@ def native_cursor(binary: Path, directory: Path, *, record: bool) -> list[list]:
     with PtySession(binary, path, "native edit and search carets", record=record) as session:
         def expect_input(data: bytes, label: str, *codes: bytes) -> None:
             before = len(session.output)
-            session.send(data, label)
+            # Caret shape and visibility can arrive in separate writes.
+            # Wait for the final expected control before checking the whole action.
+            session.send(data, label, expect_output=codes[-1])
             output = session.output[before:]
             for code in codes:
                 if code not in output:
@@ -4436,7 +4737,7 @@ def screen_export(binary: Path, directory: Path, *, record: bool) -> list[list]:
         session.send(F7 + b"\t", "Open the ASCII search field", expect_output=b"Forward")
         session.send(b"\x1b[200~PROBE\x1b[201~", "Draft an ASCII search", expect_output=b"PROBE")
         session.send(F1, "Open Search Help", expect_output=b"[FindEdit]")
-        session.send(b"\x1b[F", "Find the screen export fallback in Search Help",
+        session.send(END + UP, "Select the screen export fallback above the native case note",
                      expect_output=b"Save the current screen to a file")
         session.send(ESC, "Return to the search draft", expect_output=b"PROBE")
         session.send(b"\x10", "Capture Search with Ctrl+P", expect_output=b"Enter saves / F2 format")
@@ -6272,6 +6573,9 @@ def write_recording(
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--only-replacement", action="store_true", help="run the native replacement scenario only")
+    parser.add_argument("--only-multi-file-search", action="store_true", help="run the file-set search scenario only")
+    parser.add_argument("--only-name-transfer", action="store_true", help="run the native HIEW Names text-transfer scenario only")
     parser.add_argument("--only-annotations", action="store_true", help="run revision-bound annotation scenarios only")
     parser.add_argument("--binary", type=Path, required=True, help="built native hiewbie executable")
     parser.add_argument(
@@ -6288,6 +6592,8 @@ def main() -> int:
         action="store_true",
         help="only run universal Mach-O all-member signature review and exact save/reopen",
     )
+    parser.add_argument("--only-native-encodings", action="store_true", help="only run the native encoding catalog, UTF-32, and discard checks")
+    parser.add_argument("--record-native-encodings", type=Path, help="record native catalog filtering, preview, UTF-32 selection and reversible editing")
     parser.add_argument("--record", type=Path, help="write a successful asciicast v2 recording")
     parser.add_argument("--record-pe-goto", type=Path, help="record PE section-local and absolute goto")
     parser.add_argument("--record-structural", type=Path, help="record insert, truncate, block deletion, discard, and save")
@@ -6339,6 +6645,18 @@ def main() -> int:
         # keeps the Unicode basename visible in the initial 80-column frame.
         with tempfile.TemporaryDirectory(prefix="hiewbie-pty-", dir="/tmp") as temporary:
             root = Path(temporary)
+            if options.only_replacement:
+                native_replacement(binary, root / "replacement")
+                print("PASS: Ctrl-F3 and file-set replacement, exclusions, cancel, exact bytes, backups and read-only")
+                return 0
+            if options.only_multi_file_search:
+                multi_file_search(binary, root / "multi-file-search")
+                print("PASS: file-set review, exact hit visit, stale error, edit preservation, and cancellation")
+                return 0
+            if options.only_name_transfer:
+                names_transfer(binary, root / "name-transfer")
+                print("PASS: Names preview, cancel, conflict, exact NAMET and COFF export, and sidecar reopen")
+                return 0
             if options.only_annotations:
                 revision_bound_annotations(binary, root / "annotations")
                 print("PASS: revision-bound annotations, bookmarks, stale reconciliation, and raw fallback")
@@ -6349,6 +6667,12 @@ def main() -> int:
                 peak = resource.getrusage(resource.RUSAGE_CHILDREN).ru_maxrss
                 peak_bytes = peak if sys.platform == "darwin" else peak * 1024
                 print(f"Peak resident memory across the editor and its PTY supervisor: {peak_bytes} bytes")
+                return 0
+            if options.only_native_encodings:
+                native_events = native_encoding_catalog(binary, root / "native-encodings", record=options.record_native_encodings is not None)
+                print("PASS: native catalog filtering, preview/cancel, UTF-32 source offsets and unchanged bytes/mtime")
+                if options.record_native_encodings is not None:
+                    write_recording(options.record_native_encodings, native_events, title="hiewbie native encodings: preview, UTF-32 and discard", filename="native-encodings.bin")
                 return 0
             if options.only_universal_signature:
                 universal_signature_events = universal_signature_review(
@@ -6423,6 +6747,9 @@ def main() -> int:
             linked_save_copy(binary, root / "save-links")
             integer_events = integer_edit(binary, root / "integers", record=options.record_integers is not None)
             print("PASS: bit and typed integer edits, nested Help, rejection, undo/redo, and exact saves")
+            multi_file_search(binary, root / "multi-file-search")
+            native_replacement(binary, root / "replacement")
+            names_transfer(binary, root / "name-transfer")
             search_events = search_repeat(binary, root / "search", record=options.record_search is not None)
             print("PASS: backward Shift+F7 resumes from the last match after movement and Goto")
             search_masks(binary, root / "search-masks")
@@ -6488,6 +6815,8 @@ def main() -> int:
             print("PASS: UTF-16LE/BE Text, BOM, surrogate pair, row movement, and unchanged files")
             encoded_text_edit(binary, root / "encoded-text-edit")
             print("PASS: native Text replaces and inserts characters with exact save and discard")
+            native_events = native_encoding_catalog(binary, root / "native-encodings", record=options.record_native_encodings is not None)
+            print("PASS: native encoding catalog preview, UTF-32 selection and unchanged source bytes/mtime")
             text_translation_table(binary, root / "text-translation-table")
             print("PASS: XLT display, search, exact translated export, and unchanged source file")
             text_code_page(binary, root / "text-code-page")
@@ -6807,6 +7136,8 @@ def main() -> int:
                 filename="patch.bin",
             )
             print(f"Patch recording: {options.record_patches}")
+        if options.record_native_encodings is not None:
+            write_recording(options.record_native_encodings, native_events, title="hiewbie native encodings: preview, UTF-32 and discard", filename="native-encodings.bin")
         if options.record_universal_signature is not None:
             write_recording(
                 options.record_universal_signature,

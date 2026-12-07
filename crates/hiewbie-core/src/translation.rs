@@ -3,6 +3,7 @@
 use std::sync::Arc;
 
 use crate::codepage::{cp866, pc_glyph};
+use crate::encoding::{self, CodecBackend, DecodeStatus, EncodingId};
 
 const HEADER: usize = 16;
 const NAME: usize = 16;
@@ -16,12 +17,26 @@ pub enum XltConsolePage {
     #[default]
     Cp437,
     Cp866,
+    /// A native SBCS target after applying the independent XLT output map.
+    Native(EncodingId),
 }
 
 impl XltConsolePage {
     fn glyph(self, byte: u8) -> char {
         match self {
             Self::Cp866 if byte >= 0x80 => cp866(byte),
+            Self::Native(id) => encoding::decode_first(id, &[byte], 0)
+                .filter(|unit| unit.status == DecodeStatus::Valid)
+                .and_then(|unit| unit.text.chars().next())
+                .map_or('�', |character| {
+                    if character.is_ascii_control() {
+                        pc_glyph(character as u8)
+                    } else if encoding::is_display_control(character) {
+                        '�'
+                    } else {
+                        character
+                    }
+                }),
             _ => pc_glyph(byte),
         }
     }
@@ -45,6 +60,12 @@ impl TranslationTable {
 
     /// Select the glyphs used for console bytes after applying the output map.
     pub fn set_console_page(&mut self, page: XltConsolePage) {
+        // An XLT output is exactly one console byte. Reject multibyte targets
+        // without changing the table or its independent input/case maps.
+        if matches!(page, XltConsolePage::Native(id) if !matches!(id.profile().backend, CodecBackend::SingleByte(_)))
+        {
+            return;
+        }
         self.console_page = page;
     }
 
@@ -70,7 +91,14 @@ impl TranslationTable {
     /// Encode a PC console character using the table's input map.
     #[must_use]
     pub fn encode(&self, character: char) -> Option<u8> {
-        let console = if character.is_ascii() {
+        let console = if let XltConsolePage::Native(id) = self.console_page {
+            let mut utf8 = [0; 4];
+            let bytes = encoding::encode(id, character.encode_utf8(&mut utf8)).ok()?;
+            if bytes.len() != 1 {
+                return None;
+            }
+            bytes[0]
+        } else if character.is_ascii() {
             character as u8
         } else {
             (1..=u8::MAX).find(|&byte| self.console_page.glyph(byte) == character)?
@@ -175,5 +203,35 @@ mod tests {
         bytes[15] = 0x40;
         bytes.resize(MAX_XLT_BYTES + RECORD, 0);
         assert!(parse_xlt(&bytes).is_err());
+    }
+}
+
+#[cfg(test)]
+mod native_target_tests {
+    use super::*;
+
+    #[test]
+    fn native_xlt_target_preserves_input_case_and_output_as_independent_maps() {
+        let mut fixture = vec![0; HEADER + RECORD];
+        fixture[..9].copy_from_slice(b"HiewXlat\0");
+        fixture[14..16].copy_from_slice(&[5, 0x40]);
+        for map in 0..3 {
+            for byte in 0..256 {
+                fixture[HEADER + NAME + map * MAP + byte] = byte as u8;
+            }
+        }
+        // Independent maps: source 11 displays CP866 byte86 (Ж), typing Ж
+        // produces22; the search case map independently maps11 to33.
+        fixture[HEADER + NAME + 0x11] = 0x86;
+        fixture[HEADER + NAME + MAP + 0x86] = 0x22;
+        fixture[HEADER + NAME + 2 * MAP + 0x11] = 0x33;
+        let mut table = parse_xlt(&fixture).unwrap().remove(0);
+        table.set_console_page(XltConsolePage::Native(encoding::resolve("866").unwrap()));
+        assert_eq!(table.glyph(0x11), 'Ж');
+        assert_eq!(table.encode('Ж'), Some(0x22));
+        assert_eq!(table.search_case()[0x11], 0x33);
+        assert_eq!(table.encode('€'), None);
+        table.set_console_page(XltConsolePage::Native(EncodingId::UTF32LE));
+        assert_eq!(table.glyph(0x11), 'Ж');
     }
 }

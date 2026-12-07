@@ -355,6 +355,7 @@ const assets = new Map([
     ["/actions.mjs", ["actions.mjs", "text/javascript"]],
     ["/context-menu.mjs", ["context-menu.mjs", "text/javascript"]],
     ["/worker.mjs", ["worker.mjs", "text/javascript"]],
+    ["/edit-spool.mjs", ["edit-spool.mjs", "text/javascript"]],
     ["/hiewbie_web.wasm", ["hiewbie_web.wasm", "application/wasm"]],
     ["/build-info.json", ["build-info.json", "application/json"]],
     ["/assets/favicon.svg", ["assets/favicon.svg", "image/svg+xml"]],
@@ -1305,9 +1306,12 @@ try {
         await waitRenderedViewport("sampleFrameForTest", previous, "the resized desktop beneath an open modal");
         const beforeScroll = await modalGeometry();
         assert(beforeScroll.scrollHeight > beforeScroll.clientHeight, JSON.stringify(beforeScroll));
-        await cdp("Input.dispatchMouseEvent", { type: "mouseWheel",
-            x: beforeScroll.content.left + beforeScroll.content.width / 2,
-            y: beforeScroll.content.top + beforeScroll.content.height / 2,
+        // Hit the scroll pane's padding so the records list cannot consume
+        // the wheel event at a viewport-dependent position.
+        const wheelPoint = { x: beforeScroll.content.left + 1, y: beforeScroll.content.top + 1 };
+        assert(await evaluate(`document.elementFromPoint(${wheelPoint.x}, ${wheelPoint.y})
+            === document.querySelector("#dialog-form > .dialog-content")`));
+        await cdp("Input.dispatchMouseEvent", { type: "mouseWheel", ...wheelPoint,
             deltaY: 2000, deltaX: 0 });
         await poll("the modal's internal content scroll", () => evaluate(
             'document.querySelector("#dialog-form > .dialog-content").scrollTop > 0'));
@@ -1721,6 +1725,45 @@ try {
     await submit("Ω");
     await waitStatus("Match at 0000000000000006");
     console.log("PASS: Chromium rendered CP437, CP866, UTF-8, UTF-16LE, and UTF-16BE Text profiles with line feeds, exact search spans, centering, repeat/reverse, and horizontal scrolling.");
+
+    const nativeTextFixture = join(directory, "native-utf32.bin");
+    const nativeTextBytes = Buffer.concat(Array.from("\uFEFFA🙂БC\r\n", (character) => {
+        const unit = Buffer.alloc(4);
+        unit.writeUInt32LE(character.codePointAt(0));
+        return unit;
+    }));
+    await writeFile(nativeTextFixture, nativeTextBytes);
+    await selectFile("#file", nativeTextFixture);
+    await mode("Text");
+    await configureText({ encoding: "auto" });
+    await poll("UTF-32 BOM detection and native glyphs", async () =>
+        (await text("#viewport")).includes("A🙂БC"));
+    await clickLabel("F8 Table");
+    await poll("the searchable native encoding catalog", async () =>
+        (await text("#dialog-title")) === "Text presentation");
+    assert((await evaluate('document.querySelector("#dialog-form select").options.length')) >= 80);
+    await evaluate(`(() => {
+        const field = document.querySelector('input[aria-label="Filter encodings"]');
+        field.value = "1251";
+        field.dispatchEvent(new Event("input", {bubbles:true}));
+    })()`);
+    assert.deepEqual(await evaluate('[...document.querySelector("#dialog-form select").options].map(option => option.value)'), ["windows-1251"]);
+    await key("Escape");
+    assert((await text("#viewport")).includes("A🙂БC"));
+    await configureText({ encoding: "utf-32le" });
+    await clickLabel("F7 Search");
+    await submit("БC");
+    await waitStatus("Match at 000000000000000C");
+    await runMenuAction("Analyze", "tools.strings");
+    await poll("native UTF-32 Strings collection", async () =>
+        (await text("#dialog-title")) === "Strings" &&
+        (await text("#dialog-form")).includes("Collection complete"));
+    const nativeStringRows = await evaluate(`[...document.querySelector('select[aria-label="Collected strings"]').options].map(option=>option.textContent)`);
+    assert(nativeStringRows.some(row => /0000000000000004\+10.*A🙂БC/.test(row)));
+    await key("Escape");
+    assert(!(await text("#position")).includes("EDITMODE"));
+    assert.deepEqual(await readFile(nativeTextFixture), nativeTextBytes);
+    console.log("PASS: Chromium used the shared 80+ native catalog, canceled alias filtering without mutation, and kept UTF-32 search/Strings byte offsets.");
 
     const lowNibbleInput = Buffer.from([0x91, 0x40, 0x41]);
     const lowNibbleFixture = join(directory, "low-nibble.bin");
@@ -2462,6 +2505,234 @@ try {
     await clickFormButton("Discard edits");
     await poll("the original macro source reload", async () =>
         !(await text("#position")).includes("*") && (await text("#viewport")).includes("41 42 43 44"));
+
+    const annotationInput = Buffer.alloc(70 * 1024, 0x41);
+    const annotationFixture = join(directory, "annotations.bin");
+    await writeFile(annotationFixture, annotationInput);
+    await selectFile("#file", annotationFixture);
+    const enterAnnotation = async (label, value) => {
+        await poll("the annotation editor", () => evaluate(
+            "document.querySelector('#dialog-form input[aria-label=" + JSON.stringify(label) + "]') !== null",
+        ));
+        await evaluate("document.querySelector('#dialog-form input[aria-label=" + JSON.stringify(label)
+            + "]').value = " + JSON.stringify(value));
+        await clickFormButton("Apply");
+    };
+    const openNames = async () => {
+        await clickLabel("F12 Names");
+        await poll("the visible Names panel", () => evaluate(`
+            !document.querySelector("#popup").hidden &&
+            document.querySelector("#dialog-title").textContent === "Names and annotations" &&
+            Boolean(document.querySelector('#dialog-form select[aria-label="Annotations"]'))
+        `));
+    };
+    const namesRows = () => evaluate(
+        "Array.from(document.querySelectorAll('#dialog-form select[aria-label=Annotations] option'), option => option.textContent)",
+    );
+    await runNamed("view.set-mode", '{"mode":"hex"}');
+    await goto("1");
+    await openNames();
+    await clickFormButton("Add name");
+    await enterAnnotation("Name", "Entry α");
+    await poll("the new name in the list", async () => (await namesRows()).some((row) => row.includes("Entry α")));
+    await clickFormButton("Add comment");
+    await enterAnnotation("Comment", "Fixture comment");
+    await poll("the new comment in the list", async () => (await namesRows()).some((row) => row.includes("Fixture comment")));
+    await clickFormButton("Mark color");
+    await poll("the color form", async () => (await text("#dialog-title")) === "Mark color");
+    await clickFormButton("Apply");
+    await poll("the color entry", async () => (await namesRows()).some((row) => row.includes("color")));
+    await evaluate("document.querySelector('#dialog-form input[type=checkbox]').click()");
+    await clickFormButton("Export sidecar");
+    await waitStatus("Annotations ready to download");
+    await click("#download");
+    const sidecarName = "annotations.bin.hiewbie-meta.json";
+    const sidecarBytes = await poll("downloaded annotation sidecar", async () => {
+        try {
+            return await readFile(join(downloads, sidecarName));
+        } catch (error) {
+            if (error.code !== "ENOENT") throw error;
+            return false;
+        }
+    });
+    const sidecar = JSON.parse(sidecarBytes);
+    assert.equal(sidecar.version, 3);
+    assert.deepEqual(sidecar.source.sha256, [...createHash("sha256").update(annotationInput).digest()]);
+    assert.equal(sidecar.source.len, annotationInput.length);
+    assert.equal(sidecar.metadata.annotations.length, 3);
+    assert(sidecar.metadata.bookmarks);
+    assert.deepEqual(await readFile(annotationFixture), annotationInput);
+
+    // Reopen the original File as a new document and import the sidecar.
+    await selectFile("#file", annotationFixture);
+    await runNamed("view.set-mode", '{"mode":"hex"}');
+    await openNames();
+    assert.deepEqual(await namesRows(), []);
+    await setFileInput("#dialog-form input[type=file]", [join(downloads, sidecarName)]);
+    await waitStatus("Annotations imported");
+    await openNames();
+    assert((await namesRows()).some((row) => row.includes("FO 1 · name · Entry α")));
+    await clickFormButton("Go to");
+    await waitPosition("0000000000000001");
+    await goto("0");
+    assert(await evaluate("Boolean(document.querySelector('#viewport .annotation_yellow'))"));
+    assert.deepEqual(await readFile(annotationFixture), annotationInput);
+
+    // Equal length with different bytes must fail revision verification.
+    const wrongAnnotationFixture = join(directory, "annotations-wrong.bin");
+    await writeFile(wrongAnnotationFixture, Buffer.alloc(annotationInput.length, 0x42));
+    await selectFile("#file", wrongAnnotationFixture);
+    await runNamed("view.set-mode", '{"mode":"hex"}');
+    await openNames();
+    await setFileInput("#dialog-form input[type=file]", [join(downloads, sidecarName)]);
+    await waitStatus("Annotations belong to a different file revision");
+    await openNames();
+    assert.deepEqual(await namesRows(), []);
+    await clickFormButton("Close");
+    console.log("PASS: Chromium transferred names, comments, color marks and opt-in bookmarks through an exact-content sidecar, rejected a different revision, and preserved file bytes.");
+    const cryptInput = Buffer.from([0x00, 0x55, 0xAA, 0x15]);
+    const cryptFixture = join(directory, "crypt.bin");
+    await writeFile(cryptFixture, cryptInput);
+    await selectFile("#file", cryptFixture);
+    await runNamed("view.set-mode", '{"mode":"hex"}');
+    await goto("0");
+    await key("*");
+    await goto("3");
+    await key("*");
+    await runNamed("crypt.block", "{}");
+    await poll("CryBlk", async () => (await text("#dialog-title")) === "CryBlk");
+    const crySource = "XOR AL,55\nROL AL,1\nADD AL,10\nLOOP 1";
+    await evaluate("document.querySelector('#dialog-form textarea').value = " + JSON.stringify(crySource));
+    await clickFormButton("Prepare program download");
+    await poll("Crypt program download", () => evaluate("Boolean(document.querySelector('#dialog-form a[download]:not([hidden])'))"));
+    await click("#dialog-form a[download]");
+    const cryProgram = "[HiewCrypt 7.40]\r\n.Byte\r\n.Forward\r\n" + crySource.replaceAll("\n", "\r\n") + "\r\n";
+    assert.equal((await downloadBytes("hiewbie.cry", cryProgram.length)).toString(), cryProgram);
+    await clickFormButton("Preview");
+    await poll("Crypt golden preview", async () => (await text("#dialog-form pre")) === "BA 10 0F 90");
+    await clickFormButton("Prepare preview download");
+    await poll("Crypt preview download", () => evaluate(
+        "document.querySelector('#dialog-form a[download]').download === 'crypt.bin.crypt.bin'",
+    ));
+    await click("#dialog-form a[download]");
+    const expectedCrypt = Buffer.from([0xBA, 0x10, 0x0F, 0x90]);
+    assert.deepEqual(await downloadBytes("crypt.bin.crypt.bin", 4), expectedCrypt);
+    await clickFormButton("Cancel");
+    await poll("the returned Crypt draft", () => evaluate("!document.querySelector('#dialog-form textarea').parentElement.hidden"));
+    assert.deepEqual(await readFile(cryptFixture), cryptInput);
+    assert(!(await text("#position")).includes("EDITMODE"));
+    await clickFormButton("Preview");
+    await poll("the repeated Crypt preview", async () => (await text("#dialog-form pre")) === "BA 10 0F 90");
+    await clickFormButton("Apply");
+    await poll("Crypt pending bytes", async () => (await text("#position")).includes("EDITMODE *"));
+    await key("z", true);
+    await poll("undo of the whole Crypt apply", async () => !(await text("#position")).includes("EDITMODE *"));
+    await key("y", true);
+    await poll("redo of the whole Crypt apply", async () => (await text("#position")).includes("EDITMODE *"));
+    await clickLabel("F9 Update");
+    await waitStatus("Patched copy ready");
+    await click("#download");
+    assert.deepEqual(await downloadBytes("crypt.bin.patched", 4), expectedCrypt);
+    await runNamed("crypt.settings", "{}");
+    await poll("CrySet", async () => (await text("#dialog-title")) === "CrySet");
+    await evaluate("document.querySelector('#dialog-form textarea').value = 'NEG AL'");
+    await setFileInput("#dialog-form input[type=file]", [join(downloads, "hiewbie.cry")]);
+    await poll("loaded Crypt settings", async () => (await evaluate("document.querySelector('#dialog-form textarea').value")) === crySource);
+    await clickFormButton("Save settings");
+    await poll("saved Crypt settings", () => evaluate("document.querySelector('#popup').hidden"));
+    await runNamed("navigate.goto", '{"offset":"0"}');
+    await waitPosition("0000000000000000");
+    await clickLabel("F7 Crypt");
+    await poll("the configured value-mode Crypt preview", async () => (await text("#dialog-form pre")) === "EF");
+    await clickFormButton("Cancel");
+    await clickFormButton("Cancel");
+    await runNamed("edit.discard", "{}");
+    await poll("the closed Crypt edit", async () => !(await text("#position")).includes("EDITMODE"));
+    assert.deepEqual(await readFile(cryptFixture), cryptInput);
+    console.log("PASS: Chromium loaded and stored a Crypt program, previewed a shared byte vector, exported exact preview bytes, applied one undoable edit, and reused settings in value mode.");
+
+    const importInput = Buffer.alloc(16 * 1024 * 1024 + 3, 0x73);
+    importInput[0] = 0x11;
+    importInput[1] = 0x22;
+    importInput[importInput.length - 1] = 0x33;
+    const importSource = join(directory, "block-import-source.bin");
+    const importTarget = join(directory, "block-import-target.bin");
+    const originalTarget = Buffer.from("ABCD");
+    await writeFile(importSource, importInput);
+    await writeFile(importTarget, originalTarget);
+    await selectFile("#file", importTarget);
+    await runNamed("view.set-mode", '{"mode":"hex"}');
+    await goto("1");
+    const openBlockImport = async () => {
+        await runNamed("block.import", "{}");
+        await poll("the block import form", async () => (await text("#dialog-title")) === "Import block");
+        await setFileInput("#dialog-form input[type=file]", [importSource]);
+        await evaluate(`(() => {
+            const form = document.querySelector("#dialog-form");
+            form.querySelector('input[type=text]').value = "2";
+            form.querySelectorAll('input[type=text]')[1].value = "1000000";
+            form.querySelector("select").value = "insert";
+        })()`);
+        await clickFormButton("Review import");
+        await poll("the exact reviewed insertion", async () =>
+            (await text('#dialog-form [role="alert"]')) === "Insert 16777216 bytes at 1.");
+    };
+    const storageOrigin = new URL(base).origin;
+    await cdp("Storage.overrideQuotaForOrigin", { origin: storageOrigin, quotaSize: 1024 });
+    try {
+        await openBlockImport();
+        await clickFormButton("Import block");
+        await waitStatus("Not enough browser storage");
+        assert(!(await text("#position")).includes("EDITMODE"));
+    } finally {
+        await cdp("Storage.overrideQuotaForOrigin", { origin: storageOrigin });
+    }
+    await openBlockImport();
+    await clickFormButton("Import block");
+    await waitStatus("Block import staged");
+    const stagedCount = () => evaluate(`(async () => {
+        const root = await navigator.storage.getDirectory();
+        const staging = await root.getDirectoryHandle("hiewbie-imports");
+        let count = 0;
+        for await (const name of staging.keys()) if (name.endsWith(".snapshot")) count++;
+        return count;
+    })()`);
+    assert.equal(await stagedCount(), 1);
+    await key("z", true);
+    await poll("undo of the complete import", async () => !(await text("#position")).includes("EDITMODE *"));
+    await key("y", true);
+    await poll("redo of the complete import", async () => (await text("#position")).includes("EDITMODE *"));
+    await clickLabel("F9 Update");
+    await waitStatus("Patched copy ready");
+    await click("#download");
+    const expectedImport = Buffer.concat([originalTarget.subarray(0, 1),
+        importInput.subarray(2, 2 + 16 * 1024 * 1024), originalTarget.subarray(1)]);
+    assert.deepEqual(await downloadBytes("block-import-target.bin.patched", expectedImport.length), expectedImport);
+    assert.deepEqual(await readFile(importTarget), originalTarget);
+    assert.deepEqual(await readFile(importSource), importInput);
+    await runNamed("edit.discard", "{}");
+    await poll("released import staging file", async () => (await stagedCount()) === 0);
+
+    const fillFixture = join(directory, "block-fill-large.bin");
+    await writeFile(fillFixture, importInput);
+    await selectFile("#file", fillFixture);
+    await runNamed("view.set-mode", '{"mode":"hex"}');
+    await runNamed("block.select-all", "{}");
+    await runNamed("block.export", "{}");
+    await waitStatus("Raw block ready to download");
+    await click("#download");
+    assert.deepEqual(await downloadBytes("block-fill-large.bin.block.bin", importInput.length), importInput);
+    await runNamed("block.fill", '{"pattern":[102,127]}');
+    await waitStatus("Block fill staged");
+    await clickLabel("F9 Update");
+    await waitStatus("Patched copy ready");
+    await click("#download");
+    const fillExpected = Buffer.alloc(importInput.length, Buffer.from([102, 127]));
+    assert.deepEqual(await downloadBytes("block-fill-large.bin.patched", fillExpected.length), fillExpected);
+    assert.deepEqual(await readFile(fillFixture), importInput);
+    await runNamed("edit.discard", "{}");
+    await poll("the closed block edit", async () => !(await text("#position")).includes("EDITMODE"));
+    console.log("PASS: Chromium rejected an import quota failure, staged a 16 MiB undoable import in origin-private storage, released it after discard, and verified exact large raw and fill downloads.");
 
     const original = Buffer.from([0xeb, 0x03, 0x90, 0x90, 0x90, 0xc3, 0x41, 0x42, 0, 0x80]);
     const fixture = join(directory, "tiny.bin");
@@ -5979,8 +6250,9 @@ try {
         rows: [...document.querySelector('select[aria-label="Collected strings"]').options]
             .map((option) => option.textContent),
     }))()`);
-    assert.deepEqual(stringsControls.encodings,
+    assert.deepEqual(stringsControls.encodings.slice(0, 6),
         ["ASCII", "CP437", "CP866", "UTF-8", "UTF-16LE", "UTF-16BE"]);
+    assert(stringsControls.encodings.length >= 86);
     assert.deepEqual(stringsControls.scopes, ["File", "Completed selection", "Selected image"]);
     assert.deepEqual(stringsControls.policies, ["Printable", "Alphanumeric"]);
     assert(stringsControls.rows.some((row) => /0000000000000020\+5.*Alpha/.test(row)));

@@ -150,6 +150,39 @@ Other Windows OEM settings remain unmeasured.
 | EDIT-021 | Implemented | [Storage], [F], [Structural tests]: structural transactions operate on raw byte ranges without applying relocations or rewriting stored headers, checksums, or addresses. |
 | EDIT-022 | Implemented | [T], [CLI], [D], [P]: Native Text renders CP437, CP866, UTF-8, UTF-16LE/BE, or a user-supplied XLT display map without changing the document. F8 chooser tests cover the reference frame, bar colors, table order, Next, Help, mouse focus, resize, and byte preservation. F4 CodePg tests cover a staged numeric legacy conversion, invalid input, code-unit alignment and source offsets. F9 chart tests cover all 256 CP437 cells, frame geometry, color preview, Help, and table paging. UTF-16 also has BOM, surrogate, malformed-byte, alignment, and page-boundary tests. Code retains undecodable raw bytes. The [registered XLT replay](reference/hiew-8.63.md#preserve-contextual-and-version-specific-scope) checks independent output, input, and case maps with two generated tables. A native Windows console test uses the same generated XLT under CP437 and CP866 and verifies both output glyphs. Native Ctrl+E stages encoding-aware character edits with exact-byte undo, redo, save, and discard coverage. [Text entry replay] verifies UTF-8 resizing and explicit persistence. The edit grid shows raw byte offsets. Text search, Strings, and explicit UTF-8 block export inherit the selected source profile. The native raw block export replay preserves malformed UTF-8 and UTF-16, NULs, and incomplete trailing bytes, including from a read-only Text view. Native tests exercise raw edits and exact-width Unicode cell offsets with no encoding-induced mutation. |
 
+### Native encoding engine (#169)
+
+The [native support matrix](encoding-support.md) and runtime
+`--encodings --json` report the complete offline catalog, strict encoding,
+and separate search/edit/export capabilities. All explicit P0 families now
+have native mappings. UTF-32 and BOM negotiation use the same byte-span engine
+as exact SBCS, distinct CJK variants, and stateful decoding. F8 → F2, browser
+Text/Strings, settings, and configurable XLT target pages consume that registry.
+
+Evidence: [core streaming and seek corpus](../crates/hiewbie-core/tests/native_encoding.rs),
+[consumer regressions](../crates/hiewbie-core/tests/native_encoding_consumers.rs),
+[native UI regressions](../crates/hiewbie/src/terminal/native_encoding_tests.rs),
+[encoded search](../crates/hiewbie-core/src/search/encoded.rs), and the shared
+native/WASM [fuzz handler](../fuzz/replay/src/native_encoding.rs). The mapping
+generator validates pinned source checksums, UCM precision, strict inverses,
+distinct mappings, and independent CPython differences.
+
+This extends UI-014, EDIT-022, IO-002/003/005/006, SEARCH-001/003, and TERM-010;
+it does not promote the broader partial requirements or close #169. Remaining
+items are state-aware ISO-2022 text search/patching
+([#288](https://github.com/stokaro/hiewbie/issues/288)), a shared sparse
+checkpoint index for arbitrarily long ambiguous runs
+([#289](https://github.com/stokaro/hiewbie/issues/289)), statistical detector
+evaluation/calibration ([#290](https://github.com/stokaro/hiewbie/issues/290)),
+and full target-specific qualification. Case-insensitive
+native search is explicitly ASCII-only; CJK queries use exact case. Decoder
+availability and standalone strict encode do not imply every editor operation.
+Browser Text character editing remains part of #31; the browser currently
+exposes native decoding, search and Strings, while text patches run in the
+native terminal.
+Host compilation, unit tests, PTY replay, WASM execution, and original HIEW
+runtime evidence remain distinct.
+
 ## ADDR
 
 | Requirement | Status | Evidence and remaining difference |
@@ -265,7 +298,83 @@ bytes without publishing partial logical output.
 | SEARCH-001 | Partial | [C], [T], [P], [Web test], [Reference]: Exact bytes, Hex nibble masks, UTF-8 with ASCII case folding, and user XLT input and case maps in native Text. Core tests compare bounded forward and backward masks with independent sliding windows. Native and browser replays cover the shared Hex syntax and exact offsets. CP437 and CP866 case comparison, UTF-16LE/BE with F6 alignment, and source-byte field round trips have native regressions. [Registered Windows search replay](reference/hiew-8.63.md#registered-windows-search-replay) confirms Alt+? with a whole-byte wildcard in both fields and across Tab. Native regressions and the [wildcard field replay](evidence/native-search-wildcard-fields.cast) preserve that wildcard through character conversion and case-aware repeat. History retains the pattern, and a literal question mark remains distinct. The [registered Windows replay](reference/hiew-8.63.md#registered-windows-search-replay) confirms the F7 panel and appending encoded bytes to the native Hex query. A registered Windows replay and native PTY confirm that a final Hex digit `4` previews and searches for `40`. Nine paired Windows frames confirm Hex byte spacing and caret movement past separator cells. The Unicode OEM Search prompt matched glyphs, colors, and caret coordinates in 25 paired Windows frames at three sizes. Native regressions cover the single field, case and alignment controls, and byte-query history. An active x86 instruction search preserves the selected branch opcode and displacement width as it moves between candidate addresses. Headless regression covers a raw gap between executable PE sections and a near match inside short-branch range. Semantic ByCmd and ByByte skip annotated Mach-O inline data and linked AArch64 ELF `$d` bytes. Native and WASM cases cover both directions and bounded ELF preparation and cancellation. The packaged browser and macOS PTY replay cover the same Hex search action. Search can start outside the executable mapping while using a checked template address. Native regressions preserve branch encoding choice, direction and scope. [Paired Windows H19 evidence](reference/hiew-8.63.md#registered-windows-search-replay) compares an unmapped ELF byte with the executable instruction match. Exact encoding-list behavior and the remaining cross-mode search comparisons are open. |
 | SEARCH-002 | Partial | [C], [T], [P], [Reference]: forward/backward, repeat from the last hit, explicit resets and cancellation; F4 selects whole file or a completed block. [Block observation] records the first original hit. Tests cover retained profile and block scope plus UTF-16 words split across chunks in both directions. [Search controls replay] covers Alt+F7 direction reversal and Ctrl+F7 Other without replacing the saved pattern continuation. The paired registered Windows replay and native regressions cover Other crossing a mark, GoLast retaining its pattern hit, forward navigation to EOF from a nonzero byte, forward `None` from zero or blank EOF, backward `None`, centering Hex hits already visible or outside the current page at 80×25 and 100×35, and restoring the original viewport after centering at the same Hex byte. The zero-miss regression preserves the viewport, captured pattern, and navigation history. Native tests preserve accepted query history after cancellation. A paired Windows replay and native regressions cover XLT F7 prefill under a different single-byte table and exact matching from Hex. Explicit history recall still checks the recorded table. Shift+F7 retains the recorded case map. The sparse PTY checks cancellation and history after both exact and masked scans. The [registered Windows search replay](reference/hiew-8.63.md#registered-windows-search-replay) confirms continuation across Goto and a miss, direction-aware Other, and the unmarked Block alert. Completed forward/backward misses display the inclusive file or block boundary while preserving viewport and cursor. An immediate exhausted repeat from the last hit at EOF keeps the ordinary title. Native cell and PTY regressions cover the alert and dismissal. Registered Hex and Text forward repeat skip overlapping hits, while Hex backward repeat allows them. The native regression checks both directions, a direction change, exact and masked Hex patterns, and Text. Both endpoint keys restart repeat in its active direction. Hiewbie retains block scope in both directions after a reset. F7 restores compatible completed hits and misses in the accepted field. First entry replaces the prefill, and cancellation preserves the prior query and continuation. The Unicode OEM regression repeats an Even query and verifies exact comparison at an Odd offset while preserving the previous query and position on cancellation. |
 | SEARCH-003 | Partial | [Strings tests], [Strings UI], [Strings replay], [Web test]: bounded ASCII/CP437/CP866/UTF-8/UTF-16 collection, scoped exact spans, wildcard filtering, goto and return, and shared instruction reference search. The browser exposes File, Selection, and Image scopes, both character policies, a 512-row page cap, ticketed bounded steps, cancellation, stale-result rejection, exact 64-bit spans, and separate byte-span and reference actions. Packaged Chromium verifies collection, checked reference navigation, one-key restoration of the selected list context, cancellation, and unchanged source bytes. [Encoded strings replay] verifies inherited Text alignment and exact file navigation. [Strings tests] cover XLT display mapping and Windows-code-page glyph conversion. [Strings mouse tests] and [Strings mouse replay] cover native result navigation, staged Type choices, and modal cancellation through the same key handlers. Original screen geometry and Store remain open. |
-| SEARCH-004 | Planned | No implementation or test evidence yet; the full specification entry remains required. |
+| SEARCH-004 | Partial | [Native file-set search](#native-file-set-search) reviews paths and options, reports per-file failures, and opens revision-checked hits in a read-only visit. Core-engine comparison and PTY regressions cover search, errors, cancel, and edit preservation. [Reviewed replacement](#native-reviewed-replacement) provides native per-file publication, recovery copies, and Ctrl+F3. Paired HIEW and browser coverage remain open. |
+
+### Native file-set search
+
+Open Search with F7 and use F10 to switch to Find in files. The command index
+also exposes `search.files`. Enter reviews the concrete path list and settings
+before a second Enter starts scanning. F8 switches between paths or hits and
+diagnostics. Left and Right scroll across long paths. Enter on a hit opens a read-only visit at its raw offset. Escape
+returns to the same results and then to the original document and pending edit.
+Search reads the selected files' persisted bytes.
+
+Argument and history paths are sorted and deduplicated by native file identity.
+The directory mask matches the basename using exact case, `*` and `?`.
+Hidden entries and recursion are opt-in. The directory walk skips links and
+junctions. The scan has a 1,024-file limit, an 8,192-entry review limit, and a
+32-level recursion limit. It uses one active document and a bounded I/O budget
+charged at the search engine's step size. The results retain up to 16,384 hits
+and 16 MiB of matched bytes. Cancellation and budget exhaustion retain the
+results gathered so far and display their actual status.
+
+Hex masks, UTF-8, and even-aligned UTF-16LE/BE use the ordinary search engine.
+UTF text offers exact and ASCII-insensitive comparison. Instruction search
+recompiles for each file and uses the first encoding of each slash-separated
+instruction. It supports the existing x86 and AArch64 assembly profiles,
+inferred or explicitly selected, and ByCmd and ByByte stepping. Unsupported
+profiles, malformed queries, or a source changed after review produce per-file
+diagnostics. Browser file-set search and the original multi-file screen
+comparison remain open.
+
+```sh
+cargo test --locked -p hiewbie --lib file::multi_search
+cargo build --locked -p hiewbie
+python3 scripts/pty_smoke.py --binary target/debug/hiewbie --only-multi-file-search
+```
+
+### Native reviewed replacement
+
+Ctrl+F3 opens search for the current file. F9 after a complete Find in files
+scan opens the same replacement workflow for the file set. Enter replacement
+bytes as Hex or UTF-8. An empty replacement removes the matches. The review
+shows the exact ranges and original bytes, allows exclusions per hit and per
+file, and requires F9 followed by Enter to apply. Read-only and excluded files
+remain visible with their status.
+
+A registered HIEW 8.63 session on Windows opened Replace with Ctrl+F3 in
+Hex and Text. Its form exposes separate ASCII and Hex fields for finding
+and replacing. Escape returned to the file. The hiewbie PTY verifies
+the same entry and cancellation through a file-bound preview, followed
+by a separate per-file publication.
+
+The lowest-offset hit wins when ranges overlap. The remaining selected ranges
+apply in descending file-offset order. Each file has at most 256 eligible
+ranges. Replacement input is limited to 4,096 bytes. A scan that reached a
+limit or had errors needs a fresh complete review before replacement.
+
+Each applicable file gets a private sibling recovery copy named
+`.<filename>.hiewbie-replace-backup` before publication. An existing recovery
+copy stops a fresh plan for that file. Retain the copy as long as recovery
+is needed. The ordinary save path validates metadata and source identity,
+stages separately, and publishes one file at a time. This gives per-file
+outcomes and no batch rollback. The backup contains the original data bytes.
+Interactive saves and their recovery records continue to govern metadata.
+Existing annotation sidecars for other modified files may require explicit
+reconciliation after reopening.
+
+Escape stops before the next file and can cancel the current staging work up
+to its publication boundary. A failed or uncertain publication pauses the
+batch. The outcome view distinguishes not started, unchanged, failed, applied,
+and published with a verification warning. An in-session retry rechecks the
+original file stamp and backups and skips published files. Use the existing
+`--recovery FILE` workflow if a save retains its recovery record.
+
+```sh
+cargo test --locked -p hiewbie --lib file::replacement
+cargo build --locked -p hiewbie
+python3 scripts/pty_smoke.py --binary target/debug/hiewbie --only-replacement
+```
 
 The [native strings acceptance][Strings UI] covers the #51 workflow.
 [Core fixtures][Strings tests] check split and malformed encodings, exact
@@ -287,9 +396,9 @@ single marker byte at the repeated hit. The [registered Windows replay](referenc
 
 | Requirement | Status | Evidence and remaining difference |
 | --- | --- | --- |
-| META-001 | Partial | [A], [T], [Bookmark observation], [Bookmark replay]: in-memory screen bookmarks are separate from navigation return. The [annotation sidecar](annotations.md) persists names, comments, and color ranges without writing source bytes or timestamps. Per-file bookmark snapshots are opt-in. The generated native PTY scenario covers keys, reopen, navigation, and stale reconciliation. Paired HIEW name/comment/color screens and browser UI remain open. |
-| META-002 | Implemented | [Annotation sidecar](annotations.md): native file ID, length and SHA-256; bounded UTF-8 metadata; explicit reconciliation. Core and native tests cover upgrade, rename/replacement/truncation, stale mappings, structural rebasing and simultaneous sessions. |
-| META-003 | Planned | No implementation or test evidence yet; the full specification entry remains required. |
+| META-001 | Partial | [A], [T], [Bookmark observation], [Bookmark replay]: in-memory screen bookmarks are separate from navigation return. The [annotation sidecar](annotations.md) persists names, comments, and color ranges without writing source bytes or timestamps. Per-file bookmark snapshots are opt-in. The generated native PTY scenario covers keys, reopen, navigation, and stale reconciliation. The browser lists, edits, navigates, and transfers the same annotations and opt-in bookmark slots through a local sidecar. Paired HIEW name/comment/color screens remain open. |
+| META-002 | Implemented | [Annotation sidecar](annotations.md): native file ID, length and SHA-256; bounded UTF-8 metadata; explicit reconciliation. Core and native tests cover upgrade, rename/replacement/truncation, stale mappings, structural rebasing and simultaneous sessions. Browser sidecar transfer uses exact content verification and supports rebinding to native identity. |
+| META-003 | Partial | [Names transfer](annotations.md#hiew-names-text-transfer) covers native CP437 NAMET import/export with HIEW 8.63 reference evidence, checked PE COFF public-symbol import/export, and reviewed GNU ld and LLD `/LLDMAP` PE imports and exports. Binary Names, Borland and DeDe dialects, and third-party GNU and LLD export qualification remain open. |
 
 ## CALC
 

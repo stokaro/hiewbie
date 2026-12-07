@@ -133,11 +133,22 @@ their distribution and edition licenses are documented in [agent tools](docs/age
 ## ICU code-page data
 
 The generated Windows UCM mapping data in
-`crates/hiewbie-core/src/codepage/windows.bin` comes from
+`crates/hiewbie-core/src/codepage/windows.bin`, and the separately generated strict
+native tables `crates/hiewbie-core/src/encoding/single_byte.bin` and
+`crates/hiewbie-core/src/encoding/mapping.bin`, come from
 [unicode-org/icu-data at 6eac2f4d](https://github.com/unicode-org/icu-data/tree/6eac2f4d349d9f4a0825103bb41845d8e5ab7add).
 The source table notices include Copyright (C) 2001, 2001-2002, 2001-2007,
 and 2011, International Business Machines Corporation and others.
-All rights reserved. The mapping data is distributed under the following
+All rights reserved. The native table source inventory and per-file SHA-256
+checksums are in [`data/encodings/manifest.json`](data/encodings/manifest.json).
+Each original source header is retained in
+[`data/encodings/source-notices.txt`](data/encodings/source-notices.txt); the full
+pinned repository license, including historical ICU terms, is retained in
+[`data/encodings/ICU-LICENSE.txt`](data/encodings/ICU-LICENSE.txt). The selected
+`glibc-*.ucm` files are IBM-authored published conversion observations, not
+copies of the glibc converter implementation. No HIEW XLT data is included.
+Native and browser packages include these three files under
+`notices/native-encodings/`. The mapping data is distributed under the following
 upstream terms.
 
 ```text
@@ -183,3 +194,26 @@ authorization of the copyright holder.
 
 SPDX-License-Identifier: Unicode-3.0
 ```
+
+## Native multibyte codec backend
+
+`encoding_rs 0.8.44` is pinned at the crate archive's reported source revision
+[`8e8556af3cf976392b993a9dbe07456a5ef58469`](https://github.com/hsivonen/encoding_rs/tree/8e8556af3cf976392b993a9dbe07456a5ef58469).
+It supplies the explicitly named WHATWG variants, including GB18030-2022 and
+ISO-2022-JP. Copyright is held by the Mozilla Foundation. Its code is available
+under MIT OR Apache-2.0; its bundled WHATWG mapping data additionally requires
+BSD-3-Clause. These data terms are not replaced by hiewbie's MIT license.
+
+The exact archive's [`COPYRIGHT`](data/encodings/encoding_rs-0.8.44/COPYRIGHT),
+[`LICENSE-MIT`](data/encodings/encoding_rs-0.8.44/LICENSE-MIT),
+[`LICENSE-APACHE`](data/encodings/encoding_rs-0.8.44/LICENSE-APACHE), and
+[`LICENSE-WHATWG`](data/encodings/encoding_rs-0.8.44/LICENSE-WHATWG) are retained.
+The native and browser dependency-notice collectors include all four original
+files in release packages. The same locked dependency inventory retains the
+actual helper dependencies: `cfg-if 1.0.5`, `multiversion_no_op 1.0.0`,
+`rustversion 1.0.23`, `scopeguard 1.2.0`, and, on applicable targets,
+`core_detect 1.0.0` and `simdutf8 0.1.5`. Each offers MIT OR Apache-2.0.
+Their exact source revisions, target predicates, and inspected notice filenames
+are recorded in the [dependency inventory](docs/dependencies.md#native-character-encodings-2026-12-07).
+Native and browser packages collect their original license and copyright files
+from the target-filtered locked graph, including build dependencies.

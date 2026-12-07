@@ -12,6 +12,7 @@ use crate::instructions::{
 use crate::symbols::ArmMappingKind;
 use crate::{ByteSource, Document, Error, FileOffset, MAX_READ_BYTES};
 
+mod encoded;
 mod hex;
 
 pub use hex::HexSearchPattern;
@@ -121,19 +122,25 @@ enum SearchFold {
         odd: bool,
         case: SearchCase,
     },
+    Utf32 {
+        endian: Endian,
+        case: SearchCase,
+    },
+    NativeBoundary(crate::encoding::EncodingId),
 }
 
 impl SearchFold {
     fn accepts(&self, offset: u64, even: bool) -> bool {
         match self {
             Self::Utf16 { odd, .. } => (offset & 1 == 1) == *odd,
+            Self::Utf32 { .. } => offset.is_multiple_of(4),
             _ => !even || offset & 1 == 0,
         }
     }
 
     fn apply(&self, bytes: &mut [u8], start: u64, outside: Option<u8>) {
         match self {
-            Self::Exact => {}
+            Self::Exact | Self::NativeBoundary(_) => {}
             Self::Ascii => bytes.make_ascii_lowercase(),
             Self::Map(map) => {
                 for byte in bytes {
@@ -160,6 +167,28 @@ impl SearchFold {
                 }
             }
             Self::Utf16 { .. } => {}
+            Self::Utf32 {
+                endian,
+                case: SearchCase::AsciiInsensitive,
+            } => {
+                let first = ((4 - start % 4) % 4) as usize;
+                if first < bytes.len() {
+                    for word in bytes[first..].as_chunks_mut::<4>().0 {
+                        let scalar = match endian {
+                            Endian::Little => u32::from_le_bytes(*word),
+                            Endian::Big => u32::from_be_bytes(*word),
+                        };
+                        if let Ok(byte) = u8::try_from(scalar) {
+                            let folded = u32::from(byte.to_ascii_lowercase());
+                            word.copy_from_slice(&match endian {
+                                Endian::Little => folded.to_le_bytes(),
+                                Endian::Big => folded.to_be_bytes(),
+                            });
+                        }
+                    }
+                }
+            }
+            Self::Utf32 { .. } => {}
         }
     }
 
@@ -654,6 +683,7 @@ pub struct Search {
     even: bool,
     start: FileOffset,
     next: Option<u64>,
+    pending_native_hit: Option<u64>,
     generation: u64,
     result: Option<SearchProgress>,
 }
@@ -1104,6 +1134,7 @@ impl Search {
             even: request.even,
             start,
             next: None,
+            pending_native_hit: None,
             generation,
             result: None,
         }
@@ -1189,6 +1220,15 @@ impl Search {
             });
         }
 
+        if let Some(hit) = self.pending_native_hit {
+            let boundary = if self.direction == SearchDirection::Forward {
+                end
+            } else {
+                first
+            };
+            return self.validate_native_candidate(document, hit, boundary);
+        }
+
         let width = self.width;
         let forward = self.direction == SearchDirection::Forward;
         // Backward scanning consumes bytes in reverse order, starting after
@@ -1234,7 +1274,32 @@ impl Search {
         } else {
             None
         };
-        self.fold.apply(&mut buffer, read_start, outside);
+        if matches!(
+            self.fold,
+            SearchFold::Utf32 {
+                case: SearchCase::AsciiInsensitive,
+                ..
+            }
+        ) {
+            // At most six context bytes complete the boundary words. Only the
+            // requested bytes advance the matcher; scope boundaries remain strict.
+            let context_start = (read_start - read_start % 4).max(first);
+            let read_end = read_start + count as u64;
+            let context_end = read_end.saturating_add((4 - read_end % 4) % 4).min(end);
+            let before = (read_start - context_start) as usize;
+            let mut context = vec![0; (context_end - context_start) as usize];
+            context[before..before + count].copy_from_slice(&buffer);
+            if before != 0 {
+                document.read_at(FileOffset::new(context_start), &mut context[..before])?;
+            }
+            if context_end > read_end {
+                document.read_at(FileOffset::new(read_end), &mut context[before + count..])?;
+            }
+            self.fold.apply(&mut context, context_start, None);
+            buffer.copy_from_slice(&context[before..before + count]);
+        } else {
+            self.fold.apply(&mut buffer, read_start, outside);
+        }
         if !forward {
             buffer.reverse();
         }
@@ -1243,6 +1308,14 @@ impl Search {
             if self.matcher.advance(byte) {
                 let hit = if forward { next - width } else { next };
                 if self.fold.accepts(hit, self.even) {
+                    if matches!(self.fold, SearchFold::NativeBoundary(_)) {
+                        // Retain the candidate and matcher position before the
+                        // context read. An I/O retry must validate this same hit,
+                        // not feed already matched bytes through KMP again.
+                        self.next = Some(next);
+                        self.pending_native_hit = Some(hit);
+                        return self.validate_native_candidate(document, hit, boundary);
+                    }
                     return Ok(self.finish(SearchProgress::Found(FileOffset::new(hit))));
                 }
             }
@@ -1256,6 +1329,34 @@ impl Search {
                 next: FileOffset::new(next),
             })
         }
+    }
+
+    fn validate_native_candidate<S: ByteSource>(
+        &mut self,
+        document: &mut Document<S>,
+        hit: u64,
+        boundary: u64,
+    ) -> Result<SearchProgress, Error> {
+        let SearchFold::NativeBoundary(id) = self.fold else {
+            unreachable!("only native boundary searches retain a candidate")
+        };
+        let valid = encoded::valid_boundaries(document, id, hit, self.width)?;
+        self.pending_native_hit = None;
+        if valid {
+            return Ok(self.finish(SearchProgress::Found(FileOffset::new(hit))));
+        }
+        let next = self
+            .next
+            .expect("a pending native candidate retains its position");
+        // Yield after one rejected candidate to bound adversarial validation
+        // work independently of the number of byte matches in a source chunk.
+        Ok(if next == boundary {
+            self.finish(SearchProgress::NotFound)
+        } else {
+            SearchProgress::Pending {
+                next: FileOffset::new(next),
+            }
+        })
     }
 
     fn finish(&mut self, result: SearchProgress) -> SearchProgress {

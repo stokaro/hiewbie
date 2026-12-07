@@ -993,6 +993,27 @@ const BUILT_INS: &[Capability<'static>] = &[
         ],
     },
     Capability {
+        id: "symbols.coff-map",
+        category: Category::Symbols,
+        status: Status::Limited,
+        backend: Some(Backend {
+            name: "hiewbie Names",
+            version: env!("CARGO_PKG_VERSION"),
+        }),
+        modes: &[
+            "import",
+            "export",
+            "PE32",
+            "PE32+",
+            "COFF /MAP public symbols",
+        ],
+        byte_orders: &[],
+        limitations: &[
+            "Public symbols require matching PE preferred base, section, offset, and flat address. Export requires single-token ASCII names at uniquely backed PE section addresses. Use NAMET for CP437 comments, spaced names, or raw offsets.",
+        ],
+        evidence: &["docs/annotations.md#hiew-names-text-transfer"],
+    },
+    Capability {
         id: "symbols.elf",
         category: Category::Symbols,
         status: Status::Limited,
@@ -1008,6 +1029,63 @@ const BUILT_INS: &[Capability<'static>] = &[
         ],
     },
     Capability {
+        id: "symbols.gnu-pe-map",
+        category: Category::Symbols,
+        status: Status::Limited,
+        backend: Some(CORE),
+        modes: &["import", "export", "PE32 x86", "PE32+ x86-64", "GNU ld"],
+        byte_orders: &[],
+        limitations: &[
+            "Transfers single-token ASCII symbol rows in backed output sections. The GNU PE target and declared base must match the selected image. Export a symbol report with a .gnu.map path.",
+        ],
+        evidence: &["docs/annotations.md#hiew-names-text-transfer"],
+    },
+    Capability {
+        id: "symbols.hiew-binary-names",
+        category: Category::Symbols,
+        status: Status::Unavailable,
+        backend: None,
+        modes: &[],
+        byte_orders: &[],
+        limitations: &[
+            "Open the file with its Names data in HIEW and export CP437 NAMET with Shift+F12 inside Names.",
+        ],
+        evidence: &["docs/annotations.md#hiew-names-text-transfer"],
+    },
+    Capability {
+        id: "symbols.hiew-namet",
+        category: Category::Symbols,
+        status: Status::Available,
+        backend: Some(Backend {
+            name: "hiewbie Names",
+            version: env!("CARGO_PKG_VERSION"),
+        }),
+        modes: &[
+            "import",
+            "export",
+            "CP437",
+            "file offsets",
+            "virtual addresses",
+        ],
+        byte_orders: &[],
+        limitations: &[
+            "The native Names dialog owns file transfer. Virtual addresses require one uniquely backed byte in the selected image. Convert UTF-8 and other code pages to CP437 before importing.",
+        ],
+        evidence: &["docs/annotations.md#hiew-names-text-transfer"],
+    },
+    Capability {
+        id: "symbols.lld-map",
+        category: Category::Symbols,
+        status: Status::Limited,
+        backend: Some(CORE),
+        modes: &["import", "export", "PE32", "PE32+", "LLD /LLDMAP"],
+        byte_orders: &[],
+        limitations: &[
+            "Transfers ASCII symbol rows under matching PE output sections. Resolve RVAs using the selected image's preferred base. Export a symbol report with a .lldmap path.",
+        ],
+        evidence: &["docs/annotations.md#hiew-names-text-transfer"],
+    },
+    Capability {
         id: "symbols.macho",
         category: Category::Symbols,
         status: Status::Limited,
@@ -1021,6 +1099,18 @@ const BUILT_INS: &[Capability<'static>] = &[
             "crates/hiewbie-core/src/symbols",
             "docs/adr/0005-symbol-navigation.md",
         ],
+    },
+    Capability {
+        id: "symbols.other-linker-maps",
+        category: Category::Symbols,
+        status: Status::Unavailable,
+        backend: None,
+        modes: &[],
+        byte_orders: &[],
+        limitations: &[
+            "Convert Borland, DeDe, and other unsupported reports to CP437 NAMET with explicit backed virtual addresses.",
+        ],
+        evidence: &["docs/annotations.md#hiew-names-text-transfer"],
     },
     Capability {
         id: "symbols.pe",
@@ -1049,13 +1139,14 @@ const BUILT_INS: &[Capability<'static>] = &[
         byte_orders: &["little"],
         limitations: &[
             "Register and immediate operands, with 64 KiB input/output and bounded instructions.",
-            "The interactive Crypt forms are available in the native frontend.",
+            "The native and browser frontends expose block, value, and settings forms.",
         ],
         evidence: &[
             "docs/crypt.md",
             "crates/hiewbie-core/src/transform/tests.rs",
             "fuzz/replay/src/crypt.rs",
             "scripts/pty_smoke.py",
+            "scripts/web_smoke.mjs",
         ],
     },
 ];

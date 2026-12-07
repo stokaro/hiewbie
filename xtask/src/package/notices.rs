@@ -101,6 +101,15 @@ pub fn collect(root: &Path, target: &str) -> Result<Files> {
     let mut pending = vec![application.id.as_str()];
     let mut records = Vec::new();
     let mut files = Files::new();
+    // These checked-in UCM tables are not Cargo registry packages. Retain their
+    // exact source headers and license alongside the automatically collected
+    // encoding_rs code and WHATWG data notices.
+    for name in ["ICU-LICENSE.txt", "source-notices.txt", "manifest.json"] {
+        files.insert(
+            format!("notices/native-encodings/{name}"),
+            read_file(&root.join("data/encodings").join(name), MAX_NOTICE_BYTES)?,
+        );
+    }
     while let Some(id) = pending.pop() {
         if !visited.insert(id) {
             continue;
@@ -134,6 +143,7 @@ pub fn collect(root: &Path, target: &str) -> Result<Files> {
             "lockfile": "Cargo.lock",
             "dependency_scope": "locked application graph, including build edges and excluding dev edges",
             "registry_packages": records,
+            "native_encoding_data": "notices/native-encodings/manifest.json",
             "rust_standard_library": "notices/rust/COPYRIGHT-library.html",
         }))?,
     );

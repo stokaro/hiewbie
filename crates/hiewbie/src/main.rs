@@ -2,6 +2,7 @@
 
 mod capability_output;
 mod command_output;
+mod encoding_output;
 mod hiew_ini;
 mod hiew_xlt;
 mod logical_output;
@@ -65,7 +66,8 @@ Options:
       --key-report    Inspect terminal key delivery without opening a file
       --capabilities  Report compiled features, backends, and limitations
       --commands      List semantic command IDs and argument schemas
-      --json          Emit a schema v1 report (with --capabilities or --commands)
+      --encodings     List native encodings and individual operation capabilities
+      --json          Emit a schema v1 report (with --capabilities, --commands or --encodings)
       --replay-commands SCRIPT FILE  Replay semantic commands in memory
       --macro SCRIPT  Replay a portable JSON macro when opening a file
       --offset VALUE  Start at a file offset, .VA, or DOS segment:offset
@@ -197,6 +199,9 @@ enum Invocation {
     Commands {
         json: bool,
     },
+    Encodings {
+        json: bool,
+    },
     ReplayCommands {
         script: PathBuf,
         source: PathBuf,
@@ -217,6 +222,7 @@ enum Invocation {
 enum Report {
     Capabilities,
     Commands,
+    Encodings,
 }
 
 fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<Invocation, String> {
@@ -282,14 +288,16 @@ fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<Invocation, St
                 Some("--help" | "-h") => return Ok(Invocation::Help),
                 Some("--version" | "-V") => return Ok(Invocation::Version),
                 Some("--key-report") => return Err("--key-report must be used by itself".into()),
-                Some("--capabilities" | "--commands") => {
-                    let selected = if arg == "--commands" {
-                        Report::Commands
-                    } else {
-                        Report::Capabilities
+                Some("--capabilities" | "--commands" | "--encodings") => {
+                    let selected = match arg.to_str() {
+                        Some("--commands") => Report::Commands,
+                        Some("--encodings") => Report::Encodings,
+                        _ => Report::Capabilities,
                     };
                     if report.replace(selected).is_some() {
-                        return Err("select one of --capabilities and --commands once".into());
+                        return Err(
+                            "select one of --capabilities, --commands and --encodings once".into(),
+                        );
                     }
                     continue;
                 }
@@ -727,6 +735,7 @@ fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<Invocation, St
             let flag = match report {
                 Report::Capabilities => "--capabilities",
                 Report::Commands => "--commands",
+                Report::Encodings => "--encodings",
             };
             return Err(format!(
                 "{flag} does not accept files or inspection options"
@@ -735,10 +744,11 @@ fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<Invocation, St
         return Ok(match report {
             Report::Capabilities => Invocation::Capabilities { json },
             Report::Commands => Invocation::Commands { json },
+            Report::Encodings => Invocation::Encodings { json },
         });
     }
     if json {
-        return Err("--json requires --capabilities or --commands".into());
+        return Err("--json requires --capabilities, --commands or --encodings".into());
     }
     if preferences.ini.is_some() && preferences.config.is_some() {
         return Err("--config and --ini select different configuration formats. Choose one".into());
@@ -1622,6 +1632,13 @@ fn main() -> ExitCode {
                 Ok(()) => Ok(()),
                 Err(error) if error.kind() == io::ErrorKind::BrokenPipe => Ok(()),
                 Err(error) => Err(format!("cannot print commands: {error}")),
+            }
+        }
+        Ok(Invocation::Encodings { json }) => {
+            match encoding_output::write(json, &mut io::stdout().lock()) {
+                Ok(()) => Ok(()),
+                Err(error) if error.kind() == io::ErrorKind::BrokenPipe => Ok(()),
+                Err(error) => Err(format!("cannot print encoding catalog: {error}")),
             }
         }
         Ok(Invocation::ReplayCommands { script, source }) => {

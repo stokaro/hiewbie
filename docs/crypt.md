@@ -104,7 +104,21 @@ file without changing the open document.
 
 Apply, cancel, and progress are hiewbie transaction controls. The original
 workflow applies the transform directly. The shared editor owns the bounded
-execution and transaction. The native frontend owns file selection and prompts.
+execution and transaction. Each frontend owns file selection and prompts.
+
+## Browser workflow
+
+The browser exposes **Edit → Transform selected block** in Hex and Decode view
+with a completed mark. In edit mode, **Edit → Transform value at cursor**
+previews the configured value at the cursor. **Edit → Crypt settings** opens
+the program, width, and direction controls. The F7, Ctrl+F7, and Alt+F3 routes
+are available when the browser delivers those keys.
+
+The worker processes the same interpreter in bounded steps. Cancel returns to
+the draft with the transaction unchanged. Apply stages one undoable overwrite.
+Load selects a local UTF-8 Crypt program. Program and preview exports create
+separate downloads. Save or download a patched copy through the editor's
+normal action after applying a preview.
 
 ## Verification
 

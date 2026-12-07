@@ -202,7 +202,7 @@ impl HelpTopic {
             Self::Edit(ViewMode::Text) => [TEXT_EDIT, MODIFIER_FALLBACKS, &[]],
             Self::Edit(ViewMode::Hex) => [HEX_EDIT, MODIFIER_FALLBACKS, &[]],
             Self::Edit(ViewMode::Code) => [CODE_EDIT, MODIFIER_FALLBACKS, &[]],
-            Self::Search => [FIND, FIND_EDIT_KEYS, &[]],
+            Self::Search => [FIND, FIND_EDIT_KEYS, NATIVE_FIND_NOTE],
             Self::UnicodeSearch => [UNICODE_FIND, FIND_EDIT_KEYS, &[]],
             Self::TextChart => [TEXT_CHART, &[], &[]],
             Self::TextTable => [TEXT_TABLE, &[], &[]],
@@ -679,6 +679,11 @@ const LOGICAL_SECTION: &[Entry] = &[
 ];
 
 const TEXT_TABLE: &[Entry] = &[
+    function(
+        "F2",
+        "Native",
+        "Browse the searchable native encoding catalog",
+    ),
     function("F4", "CodePg", "Edit the Unicode output code page"),
     function("F6", "Even/Odd", "Set Unicode byte alignment"),
     function("F8", "Next", "Apply the table after the current one"),
@@ -686,6 +691,15 @@ const TEXT_TABLE: &[Entry] = &[
 ];
 
 const TEXT_ENCODING: &[Entry] = &[
+    key(
+        "Type / Ctrl-U",
+        "Filter by name, alias, family or numeric code page / clear",
+    ),
+    function("F2", "Star", "Toggle a favorite in this session"),
+    function("F3", "Stars", "Filter favorites"),
+    function("F5", "Recent", "Filter recent native encodings"),
+    Entry::Text("Preview and selection leave source bytes, timestamps and undo unchanged."),
+    Entry::Text("Capabilities are shown separately. Native text encoding is strict."),
     key("Enter", "Apply the highlighted encoding"),
     function("F6", "Even/Odd", "Set UTF-16 byte alignment"),
     function("F8", "Next", "Apply the encoding after the current one"),
@@ -1410,6 +1424,10 @@ const FIND: &[Entry] = &[
     ),
 ];
 
+const NATIVE_FIND_NOTE: &[Entry] = &[Entry::Text(
+    "Native ASCII case folds A-Z only; multibyte native search uses exact case.",
+)];
+
 const UNICODE_FIND: &[Entry] = &[
     key("Tab, Up, Down", "Toggle Unicode case comparison"),
     key("Enter", "Search for Unicode text at the selected alignment"),
@@ -1422,6 +1440,7 @@ const FIND_EDIT_KEYS: &[Entry] = &[
     INSERT_MODE,
     key("Ctrl-End, Alt-X", "Trim the rest of the field"),
     CLIPBOARD_HELP,
+    key("F10", "Review an explicit set of files to search"),
     SCREEN,
 ];
 

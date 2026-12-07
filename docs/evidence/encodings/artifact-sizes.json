@@ -1,0 +1,32 @@
+{
+  "schema_version": 1,
+  "measurement_date": "2026-12-07",
+  "baseline_commit": "4859175c417b37f813d46b6ec5c49c9e974ffd46",
+  "updated_source": "Native encoding worktree based on 4859175c417b37f813d46b6ec5c49c9e974ffd46, before integration with later main changes; measured artifacts below",
+  "toolchain": "Rust1.100.1",
+  "profile": "workspace release: thinLTO, one codegen unit, stripdebuginfo",
+  "artifacts": [
+    {
+      "target": "linux-x86_64",
+      "baseline_bytes": 11320432,
+      "baseline_sha256": "d2e64b6df683c2af23863dd733786272409aa029fe00f71e3aeca6690fdf6ea8",
+      "updated_bytes": 13470944,
+      "updated_sha256": "a725545cb76a25f46cd6788e86a9b70f73e3e70e958c8eb41e411fbc58774d96",
+      "delta_bytes": 2150512,
+      "delta_percent": 18.99673086680791
+    },
+    {
+      "target": "wasm32-unknown-unknown",
+      "baseline_bytes": 5988011,
+      "baseline_sha256": "03345f80e0bad80cf72499d787a470580f1c7bd9c6e9e58b1e1130b5f50fa1ab",
+      "updated_bytes": 6473299,
+      "updated_sha256": "fcf286de3ef9fe4602e5b4bb6959e5aadae70eef9acca562dbec6796508b3c6a",
+      "delta_bytes": 485288,
+      "delta_percent": 8.104327129659582
+    }
+  ],
+  "web_package": {
+    "bytes": 2703555,
+    "sha256": "6bb7836abb8cd08689e849ef020a68e45cabab50cd9a4c8b859172b3b750cddc"
+  }
+}

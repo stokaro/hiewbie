@@ -388,7 +388,11 @@ each capability requires independent fixtures and acceptance evidence.
 - **SEARCH-003**: Support strings browsing and navigation from results.
   Inherit the active Text encoding for collection from Text and retain physical
   file spans through alignment, display conversion, filtering, and navigation.
-- **SEARCH-004**: Track multi-file search/replacement as an explicit parity requirement [S1].
+- **SEARCH-004**: Support reviewed multi-file search and replacement [S1].
+  Native file search reviews the argument list, visit history, or a filename
+  mask before scanning. The results preserve exact raw file ranges and return
+  to the original visit. Batch replacement has its own preview and validated
+  per-file persistence requirements.
 - **META-001**: Persist names, comments, bookmarks, and colored ranges separately from file bytes.
   Preserve the documented eight screen-state bookmarks per mode, separately
   from navigation return history. Preserve occupied slots when all eight are full
@@ -397,7 +401,7 @@ each capability requires independent fixtures and acceptance evidence.
   transient bookmark behavior. See [annotation commands and state](annotations.md).
 - **META-002**: Version sidecar data and bind it to an identifiable document revision.
   Require explicit reconciliation for a mismatched native revision.
-- **META-003**: Record verification work for HIEW name/map import/export compatibility.
+- **META-003**: Support verified HIEW name/map interchange. The native Names panel imports and exports CP437 NAMET and PE COFF public symbols. It also imports and exports checked GNU ld and LLD `/LLDMAP` PE symbols. See [the verified grammar and format inventory](annotations.md#hiew-names-text-transfer).
 - **CALC-001**: Provide checked 64-bit expressions, bases, bit operations, and data reads.
   Preserve the observed 8.63 wrapping arithmetic in the default Calculator.
   Expose checked overflow handling separately.

@@ -295,6 +295,16 @@ publishes metadata separately from binary F9. At successful binary adoption
 the core uses surviving source-piece provenance to rebase physical anchors
 and retain unresolved records for review.
 
+### Reviewed replacement
+
+Native replacement builds a per-file plan from a complete file-set search
+with the reviewed source identity and original bytes. The preview has no
+file side effects. Publication checks every included original range, stages
+edits in descending offset order, and saves through the ordinary SaveJob.
+The editor creates a private copy of the original bytes before replacement.
+Each file has its own commit point and recovery state. A retry in the same
+session skips completed publications and revalidates the remaining targets.
+
 ## 5. Format and instruction backends
 
 Every backend exposes capabilities; a decoder must not imply a corresponding
@@ -659,6 +669,32 @@ Explicit UTF-8 block exports capture the same Text profile and convert the
 selected range in bounded chunks. The native writer stages the converted
 bytes before publication and preserves existing destination bytes outside the
 emitted span.
+
+Native text profiles now share `hiewbie-core::encoding`: a versioned registry,
+strict encoders, inline decoded text with exact `u64` source spans, and a
+cloneable streaming decoder. Unicode primitives handle UTF-8/16/32; generated
+pinned ICU tables cover exact SBCS and stateless CJK variants; pinned
+`encoding_rs` supplies explicitly named WHATWG mappings and ISO-2022-JP.
+The [generated matrix](encoding-support.md) exposes per-operation support.
+Aliases and BOM negotiation modes are separate from distinct decoder counts.
+
+Malformed, incomplete, conflicting-BOM, and nonprinting state-transition spans
+remain explicit. Native encode never invokes the old Windows best-fit maps.
+Raw/OEM presentation and optional XLT input/output/case maps remain independent.
+Generic UTF-16/32 negotiate a file BOM and otherwise use big endian; explicit
+profiles never switch byte order. Decoding and display selection do not mutate
+the document. UTF-8 export preserves a decoded BOM and rejects malformed or
+split boundary characters before the staged output is published.
+
+`decoder_at` reconstructs source context within 64 KiB, retaining a pending
+character that starts before an arbitrary cursor. Native viewport checkpoints
+are generation-aware. A missing state or ambiguous multibyte origin is an
+explicit error, with raw bytes still available. Exact CJK search validates
+candidate boundaries through the same decoder and yields after each rejected
+candidate. Unicode searches respect code-unit alignment; ASCII case folding
+uses scalar meaning for EBCDIC and single-byte tables. ISO-2022-JP search/edit,
+full Unicode case folding, a persistent sparse checkpoint index, and statistical
+legacy identification remain separate incomplete capabilities.
 File lifecycle commands require a clean view. The native adapter opens a fresh
 checked source before replacing the current visit. Reread also requires the
 same file identity. Reload explicitly follows the current path. Leave uses the
@@ -906,11 +942,15 @@ do not fall through to the browser menu or invent a nearest-byte target. Hex
 address cells resolve the first physical byte from the row's hit metadata,
 including when the displayed address is mapped.
 
-Each worker supplies bounded synchronous reads to the portable core. There is one WASM
-host import for range reads. It receives an exact `u64` offset as BigInt and a
-bounded destination buffer. The JS adapter validates the requested file and
-linear-memory spans before reading a page. It retains up to eight 64 KiB pages.
-File limits use JavaScript's exact integer range and Rust's offsets remain 64-bit.
+Each worker supplies bounded synchronous reads to the portable core. The WASM
+imports read the selected source File and retained import snapshots, and
+release snapshots after the last layout or history reference drops. Read
+imports receive exact `u64` offsets as BigInt and bounded destination buffers.
+The JS adapter validates source, snapshot, and linear-memory spans. It retains
+up to eight 64 KiB source pages. File limits use JavaScript's exact integer
+range and Rust's offsets remain 64-bit. Large block imports use the origin
+private file system with separate snapshot byte and handle budgets.
+See the [browser storage contract](adr/0001-document-storage.md#browser-block-storage).
 [File API](https://www.w3.org/TR/FileAPI/#FileReaderSync), [WebAssembly JavaScript interface](https://www.w3.org/TR/wasm-js-api-2/)
 
 The worker publishes the portable command schema with browser availability.

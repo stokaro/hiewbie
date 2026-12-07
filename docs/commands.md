@@ -651,7 +651,12 @@ file or a completed marked block, with a minimum of four characters.
 The list gives the file offset, encoded byte length, encoding, and preview.
 F2 toggles the offsets and F4 rereads the collection. F6 selects ASCII, CP437,
 CP866, UTF-8, UTF-16LE, or UTF-16BE, and keeps any inherited XLT or aligned
-UTF-16 profile available. In that dialog, S selects file, completed block, or
+UTF-16 profile available. A native profile selected through F8 → F2 is also
+inherited, including UTF-32, legacy single-byte, CJK, and ISO-2022-JP codecs.
+The browser picker exposes the same full catalog. Native collection and
+explicit UTF-8 export reconstruct the selected range's source state; an
+incomplete initial character is excluded from Strings and rejected by export.
+In that dialog, S selects file, completed block, or
 the selected executable image and P switches between printable and
 alphanumeric characters. Enter applies the settings and Esc restores the list.
 The shared core also accepts an explicit half-open file range.
@@ -1135,6 +1140,52 @@ selection. After saving, the view returns to a backed byte.
 
 ### Text view
 
+#### Native encoding catalog
+
+**F8 → F2 Native** opens the shared offline catalog. Type a canonical name,
+alias, numeric code page, or family to filter it. Arrows and Page Up/Down move
+the selection; the preview shows original bytes and decoded text before Enter
+applies the view. Esc leaves the previous profile and document intact. Within
+the native catalog, F2 toggles a favorite, F3 filters favorites, and F5 filters
+recent profiles. Favorites and recents are session-local. The historical F8
+and Ctrl+F8 quick lists and the imported XLT order remain available.
+
+The [generated support matrix](encoding-support.md) lists every profile,
+source variant, and individual decode/strict encode/search/edit/export
+capability. `hiewbie --encodings` prints the same runtime catalog;
+`hiewbie --encodings --json` exposes schema version 1 without opening a file.
+The browser Text dialog and Strings picker use that same catalog.
+
+Native UTF-16LE/BE and UTF-32LE/BE always honor the selected order. Generic
+UTF-16 and UTF-32 negotiate a leading BOM and default to **big endian** when
+no BOM is present. Auto checks four-byte UTF-32 markers before UTF-16 prefixes.
+It also recognizes validated Unicode structure, reports ambiguous evidence,
+and retains a raw/OEM fallback for unknown or binary data. Statistical legacy
+identification is not implemented. Manual selections always win.
+An empty document retains the existing UTF-8-compatible presentation default;
+this is a viewing policy, not positive detection evidence.
+
+Every decoded scalar, malformed fragment, BOM, and ISO-2022 state transition
+retains its source byte span. A selected encoding never changes document bytes
+or dirty state. Native character entry strictly rejects unrepresentable text;
+it does not use the historical Unicode OEM best-fit conversion. Native UTF-32
+searches require four-byte alignment. Single-byte and Unicode case-insensitive
+search folds ASCII letters only; exact CJK search validates source character
+boundaries, including when a trail byte resembles ASCII. ISO-2022-JP remains
+view/export-only in the editor even though its standalone strict encoder is
+available. Use raw-byte search or editing for operations requiring unavailable
+stateful patch semantics.
+
+The decoder bounds individual steps and source reconstruction to 64 KiB.
+Native view checkpoints are tied to the current document generation. If a
+stateful or ambiguous multibyte origin has no known checkpoint or legal reset
+within that budget, it reports missing context instead of assuming a state.
+Raw bytes remain accessible. A complete persistent checkpoint index is a
+remaining #169 item; a very large uninterrupted encoded run can require an
+earlier known boundary.
+
+#### Existing Text workflow
+
 Native Text recognizes UTF-8 from a bounded prefix and displays Unicode
 graphemes at their terminal width. The first CR/LF, CR, or LF in the sample
 selects the initial delimiter. If none appears in a text sample, the viewer
@@ -1176,8 +1227,9 @@ F8 opens the Text table chooser with As Is, entries from the local XLT,
 Unicode, and Utf-8 in the original order. As Is displays CP437 console
 glyphs. Utf-8 selects direct Unicode decoding with a byte fallback.
 Ctrl+F8 opens the separate encoding list for Auto, CP866, UTF-16LE, and
-UTF-16BE. Auto detects UTF-16 from a BOM and otherwise uses the existing
-UTF-8 detection. Select a UTF-16 byte order explicitly for files without a
+UTF-16BE; F2 opens the full native catalog from this list as well. Auto detects
+UTF-32 and UTF-16 BOMs before its conservative Unicode heuristics.
+Select a UTF-16 byte order explicitly for files without a
 BOM. F6 in the encoding list offers even or odd alignment for UTF-16.
 F6 in the Text view still selects line endings. In UTF-16, line feeds and NUL
 delimiters are whole code units. Lone surrogates, a byte at a misaligned
@@ -1213,6 +1265,9 @@ An optional `hiew.xlt` version 5.40 adds display tables. With `--ini`, look
 beside that INI file. Otherwise look in the working directory and then beside
 the executable. XLT output bytes use the CP437 console mapping by default.
 On Windows, a console using CP866 selects the CP866 glyph mapping instead.
+F4 on an XLT entry selects an explicit native single-byte target code page;
+the `text.xlt_code_page` setting persists this choice. It changes the output
+glyph interpretation while retaining the independent XLT input and case maps.
 Invalid table files report an error when opening F8, with the built-in choices still
 available. The input and case maps are used by the Text [search](#search)
 dialog and by encoded character entry. The output maps are also available in

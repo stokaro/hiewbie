@@ -1,11 +1,15 @@
 //! Revision-local analysis metadata. Sidecar I/O is owned by the adapter.
 
+pub mod sidecar;
+
 use std::ops::Range;
 
 use serde::{Deserialize, Serialize};
 
 use crate::formats::{Executable, FileRange, SliceOffset, VirtualAddress};
 use crate::{ByteSource, Document, Error, FileOffset};
+
+pub mod name_transfer;
 
 pub const MAX_ANNOTATIONS: usize = 1024;
 pub const MAX_ANNOTATION_TEXT: usize = 160;

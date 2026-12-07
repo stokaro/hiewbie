@@ -185,7 +185,10 @@ Run `hiewbie` without a filename to browse the working directory. F9 opens
 the same browser from a view, saves in edit mode, and opens parsed exports
 in headers. Give multiple paths to browse files in argument order. History
 retains the mode and offset of each visited file for the session. Native Text
-supports UTF-8, UTF-16, DOS code pages, and user-supplied translation tables.
+supports the [native encoding catalog](docs/encoding-support.md), including
+UTF-8/16/32, DOS/OEM, Windows, ISO, Mac, EBCDIC and CJK profiles, plus optional
+user-supplied translation tables. F8 → F2 opens the searchable native picker;
+`hiewbie --encodings --json` reports its individual capabilities.
 In Hex and Decode edit, F9 can save a change to either hex digit while
 preserving the other half of the byte. Bracketed
 paste enters data in supported prompts and is rejected during byte editing.

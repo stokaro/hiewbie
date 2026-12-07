@@ -1,0 +1,373 @@
+use std::{cell::Cell, io};
+
+use hiewbie::file::{
+    FileSource, Publication, SaveCommit,
+    multi_search::SourceStamp,
+    replacement::{MAX_REPLACEMENT_BYTES, Outcome, ReplacementBatch, Target},
+};
+use hiewbie_core::ByteSource;
+use ratatui::{
+    Frame,
+    crossterm::event::{Event, KeyCode, KeyEvent, KeyEventKind, KeyModifiers},
+    layout::Rect,
+    text::Line,
+    widgets::Paragraph,
+};
+
+use super::{
+    Dialog, Field, Ui, UiAction, escaped_text, is_control_char, multi_search,
+    render::{PANEL, dialog_surface, render_edit_field, row},
+};
+
+const INPUT_LIMIT: usize = 3 * MAX_REPLACEMENT_BYTES;
+
+pub(super) struct Panel {
+    origin: Box<multi_search::Panel>,
+    input: Field<char>,
+    text: bool,
+    batch: Option<ReplacementBatch>,
+    file: usize,
+    hit: usize,
+    confirm: bool,
+    must_reopen: bool,
+    pub(super) working: Option<usize>,
+    message: String,
+}
+
+impl Panel {
+    pub(super) fn new(origin: Box<multi_search::Panel>) -> Self {
+        Self {
+            origin,
+            input: Field::inserting(Vec::new()),
+            text: false,
+            batch: None,
+            file: 0,
+            hit: 0,
+            confirm: false,
+            must_reopen: false,
+            working: None,
+            message: String::new(),
+        }
+    }
+
+    pub(super) fn has_caret(&self) -> bool {
+        self.batch.is_none()
+    }
+
+    pub(super) fn paste_limit(&self) -> Option<usize> {
+        self.has_caret().then_some(INPUT_LIMIT)
+    }
+
+    pub(super) fn paste(&mut self, data: Result<&str, &'static str>) {
+        if self.has_caret() {
+            self.message = data
+                .and_then(|value| {
+                    super::field::check_paste(value, INPUT_LIMIT)?;
+                    self.input.put_text(value, INPUT_LIMIT)
+                })
+                .err()
+                .unwrap_or_default()
+                .into();
+        }
+    }
+
+    pub(super) fn prepare(
+        &self,
+        active: Option<&SourceStamp>,
+        read_only: bool,
+    ) -> Result<ReplacementBatch, hiewbie::file::SaveError> {
+        let bytes = replacement_bytes(&self.input.text(), self.text)?;
+        let scan = self
+            .origin
+            .scan()
+            .ok_or(hiewbie::file::SaveError::Unsupported(
+                "A completed search is required",
+            ))?;
+        ReplacementBatch::review(scan, bytes, active, read_only)
+    }
+
+    pub(super) fn reviewed(&mut self, result: Result<ReplacementBatch, hiewbie::file::SaveError>) {
+        match result {
+            Ok(batch) => {
+                self.batch = Some(batch);
+                self.message.clear();
+            }
+            Err(error) => self.message = error.to_string(),
+        }
+    }
+
+    fn key(&mut self, key: KeyEvent) -> Option<UiAction> {
+        if key.code == KeyCode::Esc || is_control_char(key, 'c') {
+            if self.confirm {
+                self.confirm = false;
+                return Some(UiAction::Continue);
+            }
+            return None;
+        }
+        let plain = key.modifiers == KeyModifiers::NONE;
+        if let Some(batch) = &mut self.batch {
+            if self.confirm && plain {
+                if key.code == KeyCode::Enter {
+                    self.confirm = false;
+                    self.working = batch.next_file(0);
+                    self.message.clear();
+                }
+            } else if plain {
+                let hits = &batch.files[self.file].hits;
+                match key.code {
+                    KeyCode::Down => self.hit = (self.hit + 1).min(hits.len() - 1),
+                    KeyCode::Up => self.hit = self.hit.saturating_sub(1),
+                    KeyCode::PageUp | KeyCode::Left => {
+                        self.file = self.file.saturating_sub(1);
+                        self.hit = 0;
+                    }
+                    KeyCode::PageDown | KeyCode::Right => {
+                        self.file = (self.file + 1).min(batch.files.len() - 1);
+                        self.hit = 0;
+                    }
+                    KeyCode::Char(' ') => batch.files[self.file].set_included(self.hit),
+                    KeyCode::F(4) => batch.files[self.file].toggle_file(),
+                    KeyCode::F(9) if batch.next_file(0).is_some() => self.confirm = true,
+                    _ => {}
+                }
+            }
+        } else if key.code == KeyCode::Enter && plain {
+            return Some(UiAction::ReviewReplacement);
+        } else if key.code == KeyCode::F(3) && plain {
+            self.text = !self.text;
+        } else if !self.input.edits(key)
+            && let KeyCode::Char(ch) = key.code
+            && matches!(key.modifiers, KeyModifiers::NONE | KeyModifiers::SHIFT)
+            && !super::unsafe_terminal_character(ch)
+        {
+            self.input
+                .put_text(ch.encode_utf8(&mut [0; 4]), INPUT_LIMIT)
+                .unwrap_or_else(|error| self.message = error.into());
+        }
+        Some(UiAction::Continue)
+    }
+
+    pub(super) fn render(&self, frame: &mut Frame<'_>, area: Rect) {
+        let body = dialog_surface(frame, area, 76, 15, " Review replacements ", PANEL);
+        let mut lines = Vec::new();
+        if let Some(batch) = &self.batch {
+            let file = &batch.files[self.file];
+            lines.push(Line::raw(format!(
+                "File {}/{} · {}",
+                self.file + 1,
+                batch.files.len(),
+                escaped_text(&file.path.to_string_lossy()),
+            )));
+            lines.push(Line::raw(outcome(file)));
+            if let Some(path) = file.backup() {
+                let name = path.file_name().unwrap_or(path.as_os_str());
+                lines.push(Line::raw(format!(
+                    "Backup: {}",
+                    super::escaped_native_name(name)
+                )));
+            }
+            lines.push(Line::raw(format!(
+                "Replacement: {} bytes  {}",
+                batch.replacement.len(),
+                format_bytes(&batch.replacement),
+            )));
+            let first = self.hit.saturating_sub(4);
+            for (index, hit) in file.hits.iter().enumerate().skip(first).take(5) {
+                let selected = if index == self.hit { ">" } else { " " };
+                let checked = if hit.included { "x" } else { " " };
+                let overlap = if hit.overlaps {
+                    " · overlaps earlier hit"
+                } else {
+                    ""
+                };
+                lines.push(Line::raw(format!(
+                    "{selected}[{checked}] {:016X} · {} bytes · {}{overlap}",
+                    hit.offset.get(),
+                    hit.original.len(),
+                    format_bytes(&hit.original),
+                )));
+            }
+            let progress = format!(
+                "Applied {} of {} files",
+                batch
+                    .files
+                    .iter()
+                    .filter(|file| file.outcome == Outcome::Applied)
+                    .count(),
+                batch.files.len()
+            );
+            lines.push(Line::raw(if let Some(index) = self.working {
+                format!("{progress} · working on file {} · Esc stops", index + 1)
+            } else if self.confirm {
+                "Enter applies the selected ranges and saves recovery copies · Esc cancels".into()
+            } else {
+                "↑↓ Hit · ←→ File · Space Exclude hit · F4 Exclude file · F9 Apply".into()
+            }));
+        } else {
+            let encoding = if self.text { "UTF-8" } else { "Hex" };
+            lines.push(Line::raw(format!("F3 Encoding: {encoding} · Enter Review")));
+            lines.push(Line::default());
+            lines.push(Line::raw(
+                "An empty replacement deletes each included match.",
+            ));
+        }
+        if !self.message.is_empty() {
+            lines.push(Line::raw(escaped_text(&self.message)));
+        }
+        frame.render_widget(Paragraph::new(lines).style(PANEL), body);
+        if self.has_caret() && body.height > 1 {
+            render_edit_field(
+                frame,
+                row(body, 1),
+                &self.input.text(),
+                Some(self.input.caret()),
+                PANEL,
+                true,
+            );
+        }
+    }
+}
+
+fn outcome(file: &Target) -> String {
+    if let Some(reason) = &file.blocked {
+        return format!("Blocked: {}", escaped_text(reason));
+    }
+    match &file.outcome {
+        Outcome::Pending if file.hits.iter().any(|hit| hit.included) => "Not started".into(),
+        Outcome::Pending => "Excluded".into(),
+        Outcome::Unchanged => "Unchanged".into(),
+        Outcome::Applied => "Applied".into(),
+        Outcome::Failed(error) => format!("Failed: {}", escaped_text(error)),
+        Outcome::PublishedWithWarning(error) => format!("Published: {}", escaped_text(error)),
+    }
+}
+
+fn format_bytes(bytes: &[u8]) -> String {
+    use std::fmt::Write as _;
+    let mut result = String::new();
+    for byte in bytes.iter().take(7) {
+        write!(result, "{byte:02X} ").expect("write to string");
+    }
+    if bytes.len() > 7 {
+        result.push('…');
+    }
+    result
+}
+
+fn replacement_bytes(text: &str, utf8: bool) -> Result<Vec<u8>, hiewbie::file::SaveError> {
+    use hiewbie::file::SaveError;
+    if utf8 {
+        if text.len() > MAX_REPLACEMENT_BYTES {
+            return Err(SaveError::Unsupported("Replacement exceeds 4096 bytes"));
+        }
+        return Ok(text.as_bytes().to_vec());
+    }
+    let digits: Vec<_> = text
+        .bytes()
+        .filter(|byte| !byte.is_ascii_whitespace())
+        .collect();
+    if digits.len() % 2 != 0 || !digits.iter().all(u8::is_ascii_hexdigit) {
+        return Err(SaveError::Unsupported(
+            "Enter complete hexadecimal byte pairs",
+        ));
+    }
+    if digits.len() / 2 > MAX_REPLACEMENT_BYTES {
+        return Err(SaveError::Unsupported("Replacement exceeds 4096 bytes"));
+    }
+    Ok(digits
+        .as_chunks::<2>()
+        .0
+        .iter()
+        .map(|pair| {
+            let nibble = |digit: u8| (digit as char).to_digit(16).expect("checked hex") as u8;
+            (nibble(pair[0]) << 4) | nibble(pair[1])
+        })
+        .collect())
+}
+
+impl<S: ByteSource> Ui<S> {
+    pub(super) fn open_replacement_from_results(&mut self) {
+        if let Some(Dialog::MultiSearch(origin)) = self.dialog.take() {
+            self.dialog = Some(Dialog::Replacement(Box::new(Panel::new(origin))));
+        }
+    }
+
+    pub(super) fn replacement_key(&mut self, mut panel: Panel, key: KeyEvent) -> UiAction {
+        if let Some(action) = panel.key(key) {
+            self.dialog = Some(Dialog::Replacement(Box::new(panel)));
+            action
+        } else {
+            if panel.must_reopen {
+                self.reopen_required = true;
+            } else {
+                self.dialog = Some(Dialog::MultiSearch(panel.origin));
+            }
+            UiAction::Continue
+        }
+    }
+}
+
+pub(super) fn advance(
+    ui: &mut Ui<FileSource>,
+    terminal: &mut ratatui::Terminal<super::EditorBackend<impl io::Write>>,
+    guard: &mut super::TerminalGuard,
+) -> io::Result<()> {
+    let source_stamp = SourceStamp::capture(ui.editor.document().source()).ok();
+    guard.set_input_caret(false)?;
+    terminal.draw(|frame| ui.render(frame))?;
+    let Some(Dialog::Replacement(panel)) = &mut ui.dialog else {
+        return Ok(());
+    };
+    let (Some(index), Some(batch)) = (panel.working, &mut panel.batch) else {
+        return Ok(());
+    };
+    let active = source_stamp
+        .as_ref()
+        .is_some_and(|stamp| batch.files[index].matches_source(stamp));
+    let publication = Publication::default();
+    let canceled = Cell::new(false);
+    let resumed = Cell::new(false);
+    let result = super::save::file_write_with_events(
+        || Ok::<_, io::Error>(batch.apply_file(index, &publication)),
+        |timeout| guard.poll_worker_event(timeout, &resumed),
+        |event, _| {
+            if let Some(Event::Key(key)) = event
+                && key.kind != KeyEventKind::Release
+                && (key.code == KeyCode::Esc || is_control_char(key, 'c'))
+            {
+                canceled.set(true);
+                publication.cancel();
+            }
+            Ok(())
+        },
+    )??;
+    panel.file = index;
+    panel.hit = 0;
+    let failure = matches!(
+        batch.files[index].outcome,
+        Outcome::Failed(_) | Outcome::PublishedWithWarning(_)
+    );
+    if failure || canceled.get() {
+        panel.working = None;
+        panel.message = if canceled.get() {
+            "Stopped. Applied files have recovery copies.".into()
+        } else {
+            "Paused after a file outcome that needs review".into()
+        };
+    } else {
+        panel.working = batch.next_file(index + 1);
+        if panel.working.is_none() {
+            panel.message = "Selected files finished. Applied files have recovery copies.".into();
+        }
+    }
+    if active {
+        if let Some(applied) = result {
+            *ui.editor.document_mut() = applied.staged;
+            ui.finish_save(Ok(SaveCommit::Replacement(applied.saved)));
+        } else if matches!(batch.files[index].outcome, Outcome::PublishedWithWarning(_)) {
+            panel.must_reopen = true;
+            ui.notice("The active file was published. Review the recovery record and reopen it.");
+        }
+    }
+    super::redraw_after_worker_resume(terminal, &resumed)
+}

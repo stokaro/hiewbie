@@ -106,6 +106,8 @@ pub(super) enum FilePreparation {
     Analysis,
     Symbols,
     Annotations,
+    Replacements,
+    Names,
 }
 
 pub(super) fn render_file_preparation(
@@ -161,6 +163,16 @@ pub(super) fn render_file_preparation(
             " Analyze ",
             "Inspecting executable metadata",
             "Canceling executable inspection",
+        ),
+        Replacements => (
+            " Replace ",
+            "Checking selected replacement files",
+            "Canceling review",
+        ),
+        Names => (
+            " Names ",
+            "Reading the Names input",
+            "Canceling the Names import",
         ),
         Annotations => (
             " Annotations ",
@@ -797,6 +809,7 @@ impl<S: ByteSource> Ui<S> {
             return;
         }
         match self.dialog.as_ref() {
+            Some(Dialog::NameTransfer(panel)) => panel.render(frame, area),
             Some(Dialog::Annotations(panel)) => {
                 let close = self.render_annotations(frame, area, panel);
                 self.shortcut_pointer.frame(Rect::default(), 0, 0, close);
@@ -850,6 +863,8 @@ impl<S: ByteSource> Ui<S> {
                 self.assembly_select,
                 &self.assembly_history,
             ),
+            Some(Dialog::MultiSearch(panel)) => panel.render(frame, area),
+            Some(Dialog::Replacement(panel)) => panel.render(frame, area),
             Some(Dialog::Search(search)) => {
                 render_search(frame, area, search, &self.search_assembly_history);
                 if let Some(history) = &search.history {

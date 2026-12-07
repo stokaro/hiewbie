@@ -1,7 +1,9 @@
+use std::cell::RefCell;
 use std::collections::VecDeque;
 use std::ops::{ControlFlow, Range};
 
 use hiewbie_core::codepage::LegacyCodePage;
+use hiewbie_core::encoding::{self, DecodeStatus};
 use hiewbie_core::formats::{Endian, FileRange};
 use hiewbie_core::{ByteSource, Command, Document, Error, FileOffset, MAX_READ_BYTES};
 use ratatui::Frame;
@@ -17,6 +19,7 @@ use super::hex_view::{BYTE_BODY, pc_glyph, scrollbar_track};
 use super::modal_keys::{self, Binding};
 use super::render::{FOCUSED_ROW, HEADER, MARK, SEARCH_HIT, dialog_surface};
 use super::text_encoding::{DetectedEncoding, TextDecoder, TextEncoding, Utf16Decoder};
+use super::text_native::NativeViewDecoder;
 use super::{Dialog, Ui, UiAction, unsafe_terminal_character};
 use crate::startup::InitialPosition;
 
@@ -28,7 +31,7 @@ const ROW_BYTES: usize = LINE_COLUMNS + 2;
 const UNICODE_ROW_BYTES: usize = LINE_COLUMNS * 4 + 4;
 const TEXT_SAMPLE_BYTES: usize = 4096;
 const LAYOUT_SAMPLE_BYTES: usize = 1024;
-const ROW_LOOKAHEAD: usize = 4;
+const ROW_LOOKAHEAD: usize = 8;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum LineFeed {
@@ -90,22 +93,42 @@ struct TextOptions {
 
 impl TextOptions {
     fn detect(bytes: &[u8], sample_cut: bool) -> Self {
-        let utf16 = match bytes {
-            [0xff, 0xfe, ..] => Some(Endian::Little),
-            [0xfe, 0xff, ..] => Some(Endian::Big),
+        let sample = &bytes[..bytes.len().min(TEXT_SAMPLE_BYTES)];
+        let sample_cut = sample_cut || sample.len() < bytes.len();
+        let detection = encoding::detect(sample, !sample_cut);
+        let bom = detection.evidence == encoding::DetectionEvidence::Bom;
+        let unicode = match detection.encoding {
+            Some(encoding::EncodingId::UTF16LE) => Some(if bom {
+                DetectedEncoding::Utf16(Endian::Little)
+            } else {
+                DetectedEncoding::Utf16Heuristic(Endian::Little)
+            }),
+            Some(encoding::EncodingId::UTF16BE) => Some(if bom {
+                DetectedEncoding::Utf16(Endian::Big)
+            } else {
+                DetectedEncoding::Utf16Heuristic(Endian::Big)
+            }),
+            Some(encoding::EncodingId::UTF32LE) => Some(if bom {
+                DetectedEncoding::Utf32(Endian::Little)
+            } else {
+                DetectedEncoding::Utf32Heuristic(Endian::Little)
+            }),
+            Some(encoding::EncodingId::UTF32BE) => Some(if bom {
+                DetectedEncoding::Utf32(Endian::Big)
+            } else {
+                DetectedEncoding::Utf32Heuristic(Endian::Big)
+            }),
             _ => None,
         };
-        if let Some(endian) = utf16 {
+        if let Some(detected) = unicode {
             return Self {
-                line_feed: LineFeed::CrLf,
+                line_feed: LineFeed::Auto,
                 line_feed_override: None,
                 wrap: false,
                 tabs: true,
-                detected: DetectedEncoding::Utf16(endian),
+                detected,
             };
         }
-        let sample = &bytes[..bytes.len().min(TEXT_SAMPLE_BYTES)];
-        let sample_cut = sample_cut || sample.len() < bytes.len();
         let utf8_text = match std::str::from_utf8(sample) {
             Ok(text) => Some(text),
             Err(error) if sample_cut && error.error_len().is_none() => {
@@ -137,7 +160,8 @@ impl TextOptions {
             line_feed_override: None,
             wrap: bytes.is_empty() || !printable_text,
             tabs: printable_text,
-            detected: if utf8_text {
+            detected: if bytes.is_empty() || detection.encoding == Some(encoding::EncodingId::UTF8)
+            {
                 DetectedEncoding::Utf8
             } else {
                 DetectedEncoding::Cp437
@@ -146,12 +170,13 @@ impl TextOptions {
     }
 
     fn line_feed_for(self, decoder: TextDecoder<'_>) -> LineFeed {
-        self.line_feed_override
-            .unwrap_or(if matches!(decoder, TextDecoder::Utf16(_)) {
+        self.line_feed_override.unwrap_or(
+            if matches!(decoder, TextDecoder::Utf16(_) | TextDecoder::Native(_)) {
                 LineFeed::Auto
             } else {
                 self.line_feed
-            })
+            },
+        )
     }
 }
 
@@ -171,6 +196,7 @@ pub(super) struct TextView {
     horizontal: usize,
     placed: Option<(u64, u64)>,
     rendered: std::ops::Range<u64>,
+    native: RefCell<NativeViewDecoder>,
 }
 
 impl Default for TextView {
@@ -183,6 +209,7 @@ impl Default for TextView {
             horizontal: 0,
             placed: None,
             rendered: 0..0,
+            native: RefCell::default(),
         }
     }
 }
@@ -191,6 +218,7 @@ impl TextView {
     pub(super) fn set_profile(&mut self, profile: crate::settings::Text) {
         self.profile = profile;
         self.encoding.set_profile(profile.encoding);
+        self.encoding.set_xlt_code_page(profile.xlt_code_page);
         self.options = None;
     }
 
@@ -199,6 +227,7 @@ impl TextView {
         TextLayout {
             options,
             decoder,
+            native: &self.native,
             line_feed: options.line_feed_for(decoder),
             columns: if options.wrap {
                 self.columns
@@ -252,6 +281,8 @@ impl TextView {
 enum Unit<'a> {
     Byte(u8),
     Unicode(&'a str, usize),
+    Native(&'a str, usize),
+    Invisible(usize),
     Converted(char, LegacyCodePage, usize),
 }
 
@@ -310,6 +341,9 @@ fn text_scalar_width(decoder: TextDecoder<'_>, offset: u64, bytes: &[u8]) -> Opt
             };
             std::str::from_utf8(bytes.get(..width)?).ok().map(|_| width)
         }
+        TextDecoder::Native(id) => encoding::decode_first(id, bytes, offset)
+            .filter(|unit| matches!(unit.status, DecodeStatus::Valid | DecodeStatus::Bom))
+            .map(|unit| (unit.source.end - unit.source.start) as usize),
         TextDecoder::Utf16(decoder) => {
             if !decoder.aligned(offset) {
                 return None;
@@ -389,10 +423,23 @@ fn converted_units(
 }
 
 impl<'a> Unit<'a> {
+    fn can_end_line(&self) -> bool {
+        matches!(
+            self,
+            Self::Byte(0 | b'\r' | b'\n')
+                | Self::Unicode("\0" | "\r" | "\n", _)
+                | Self::Native("\0" | "\r" | "\n", _)
+                | Self::Converted('\0' | '\r' | '\n', _, _)
+        )
+    }
+
     fn len(&self) -> usize {
         match self {
             Self::Byte(_) => 1,
-            Self::Unicode(_, bytes) | Self::Converted(_, _, bytes) => *bytes,
+            Self::Unicode(_, bytes)
+            | Self::Native(_, bytes)
+            | Self::Invisible(bytes)
+            | Self::Converted(_, _, bytes) => *bytes,
         }
     }
 
@@ -408,7 +455,8 @@ impl<'a> Unit<'a> {
                 }
                 Glyph::Converted(chars, encoded.len())
             }
-            Self::Unicode(text, _) => match text.as_bytes() {
+            Self::Invisible(_) => Glyph::Single('�'),
+            Self::Unicode(text, _) | Self::Native(text, _) => match text.as_bytes() {
                 [ascii] => Glyph::Single(pc_glyph(*ascii)),
                 _ if text.contains(unsafe_terminal_character) || text.cell_width() == 0 => {
                     Glyph::Single('�')
@@ -435,6 +483,7 @@ struct TextLayout<'a> {
     line_feed: LineFeed,
     columns: usize,
     decoder: TextDecoder<'a>,
+    native: &'a RefCell<NativeViewDecoder>,
 }
 
 struct TextRow {
@@ -493,6 +542,17 @@ impl TextReadWindow {
 }
 
 impl TextLayout<'_> {
+    fn prepare_native<S: ByteSource>(
+        &self,
+        document: &mut Document<S>,
+        offset: u64,
+    ) -> Result<(), Error> {
+        if let TextDecoder::Native(id) = self.decoder {
+            self.native.borrow_mut().prepare(document, id, offset)?;
+        }
+        Ok(())
+    }
+
     fn row_bytes(&self) -> usize {
         if self.decoder.is_unicode() {
             UNICODE_ROW_BYTES
@@ -502,6 +562,36 @@ impl TextLayout<'_> {
     }
 
     fn line_ending(&self, bytes: &[u8], offset: u64) -> usize {
+        if let TextDecoder::Native(id) = self.decoder {
+            let Some(first) = self.native.borrow().first(id, bytes, offset) else {
+                return 0;
+            };
+            if first.status != DecodeStatus::Valid {
+                return 0;
+            }
+            let width = (first.source.end - first.source.start) as usize;
+            let scalar = |text: &str| match text {
+                "\r" => Some(13),
+                "\n" => Some(10),
+                "\0" => Some(0),
+                _ => None,
+            };
+            let first_value = scalar(&first.text);
+            let second = bytes
+                .get(width..)
+                .and_then(|bytes| self.native.borrow().first(id, bytes, offset + width as u64));
+            let units = self.line_feed.units(
+                first_value,
+                second.as_ref().and_then(|unit| scalar(&unit.text)),
+            );
+            return match units {
+                1 => width,
+                2 => {
+                    width + second.map_or(0, |unit| (unit.source.end - unit.source.start) as usize)
+                }
+                _ => 0,
+            };
+        }
         if let TextDecoder::Utf16(decoder) = self.decoder {
             if !decoder.aligned(offset) {
                 return 0;
@@ -521,9 +611,79 @@ impl TextLayout<'_> {
         &self,
         bytes: &[u8],
         offset: u64,
-        visit: impl for<'a> FnMut(Unit<'a>) -> ControlFlow<B>,
+        mut visit: impl for<'a> FnMut(Unit<'a>) -> ControlFlow<B>,
     ) -> ControlFlow<B> {
-        if let TextDecoder::Utf16(decoder) = self.decoder {
+        if let TextDecoder::Native(id) = self.decoder {
+            let units = match self.native.borrow_mut().decode(id, bytes, offset) {
+                Ok(units) => units,
+                Err(_) => return bytes.iter().copied().map(Unit::Byte).try_for_each(visit),
+            };
+            let mut first = 0;
+            while first < units.len() {
+                let unit = &units[first];
+                let width = (unit.source.end - unit.source.start) as usize;
+                if unit.status == DecodeStatus::Bom
+                    || (unit.status == DecodeStatus::Control && unit.text.is_empty())
+                {
+                    visit(Unit::Invisible(width))?;
+                    first += 1;
+                } else if unit.status == DecodeStatus::Valid {
+                    // Group neighboring scalars before measuring terminal cells. Every
+                    // boundary retains its source span, including variable-width text.
+                    let mut text = String::new();
+                    let mut boundaries = Vec::new();
+                    let mut source_len = 0;
+                    let mut end = first;
+                    while end < units.len() && units[end].status == DecodeStatus::Valid {
+                        text.push_str(&units[end].text);
+                        source_len += (units[end].source.end - units[end].source.start) as usize;
+                        boundaries.push((text.len(), source_len));
+                        end += 1;
+                    }
+                    let mut text_start = 0;
+                    let mut source_start = 0;
+                    let mut text_end = 0;
+                    let mut boundary_index = 0;
+                    for grapheme in text.graphemes(true) {
+                        // CR and LF must remain separate for explicit newline modes.
+                        let parts: &[&str] = if grapheme == "\r\n" {
+                            &["\r", "\n"]
+                        } else {
+                            &[grapheme]
+                        };
+                        for part in parts {
+                            text_end += part.len();
+                            while boundaries
+                                .get(boundary_index)
+                                .is_some_and(|&(end, _)| end < text_end)
+                            {
+                                boundary_index += 1;
+                            }
+                            if let Some(&(_, source_end)) = boundaries
+                                .get(boundary_index)
+                                .filter(|&&(end, _)| end == text_end)
+                            {
+                                visit(Unit::Native(
+                                    &text[text_start..text_end],
+                                    source_end - source_start,
+                                ))?;
+                                text_start = text_end;
+                                source_start = source_end;
+                            }
+                        }
+                    }
+                    first = end;
+                } else {
+                    let start = (unit.source.start - offset) as usize;
+                    let end = (unit.source.end - offset) as usize;
+                    for &byte in &bytes[start..end] {
+                        visit(Unit::Byte(byte))?;
+                    }
+                    first += 1;
+                }
+            }
+            ControlFlow::Continue(())
+        } else if let TextDecoder::Utf16(decoder) = self.decoder {
             if let Some(page) = decoder.page {
                 return converted_units(decoder, page, bytes, offset).try_for_each(visit);
             }
@@ -552,12 +712,14 @@ impl TextLayout<'_> {
     }
 
     fn visible_glyph<'a>(&self, unit: Unit<'a>) -> Option<Glyph<'a>> {
-        if matches!(unit, Unit::Unicode("\u{feff}", _)) {
+        if matches!(unit, Unit::Unicode("\u{feff}", _) | Unit::Invisible(_)) {
             return None;
         }
         let tab = match unit {
-            Unit::Unicode("\t", _) | Unit::Converted('\t', _, _) => true,
-            Unit::Byte(b'\t') => !matches!(self.decoder, TextDecoder::Utf16(_)),
+            Unit::Unicode("\t", _) | Unit::Native("\t", _) | Unit::Converted('\t', _, _) => true,
+            Unit::Byte(b'\t') => {
+                !matches!(self.decoder, TextDecoder::Utf16(_) | TextDecoder::Native(_))
+            }
             _ => false,
         };
         Some(if tab && self.options.tabs {
@@ -581,7 +743,11 @@ impl TextLayout<'_> {
             if index >= limit {
                 return ControlFlow::Break(0);
             }
-            let ending = self.line_ending(&bytes[index..], offset + index as u64);
+            let ending = if unit.can_end_line() {
+                self.line_ending(&bytes[index..], offset + index as u64)
+            } else {
+                0
+            };
             if ending != 0 || column == self.columns {
                 return ControlFlow::Break(ending);
             }
@@ -638,8 +804,12 @@ impl TextLayout<'_> {
         let lookback = target.min(context_bytes as u64) as usize;
         let start = target - lookback as u64;
         let mut sample = vec![0; lookback + ROW_LOOKAHEAD];
+        self.prepare_native(document, start)?;
         let size = document.read_at(FileOffset::new(start), &mut sample)?;
         let sample = &sample[..size];
+        if let TextDecoder::Native(id) = self.decoder {
+            let _ = self.native.borrow_mut().decode(id, sample, start);
+        }
         // Complete a delimiter when the target is on one of its bytes.
         let target = (lookback.saturating_sub(ROW_LOOKAHEAD - 1)..=lookback)
             .find_map(|index| {
@@ -664,7 +834,7 @@ impl TextLayout<'_> {
                 return false;
             };
             let narrow = match self.decoder {
-                TextDecoder::Utf16(_) => false,
+                TextDecoder::Utf16(_) | TextDecoder::Native(_) => false,
                 TextDecoder::Utf8 => prefix.is_ascii(),
                 _ => true,
             };
@@ -698,6 +868,7 @@ impl TextLayout<'_> {
         let mut window = TextReadWindow::new(count, self.row_bytes());
         let length = document.len();
         for _ in 0..count {
+            self.prepare_native(document, offset)?;
             let next = offset + self.next(window.row(document, offset)?, offset) as u64;
             if next == offset || next >= length {
                 return Ok(origin);
@@ -715,14 +886,24 @@ impl TextLayout<'_> {
     ) -> Result<u64, Error> {
         let row_read = self.row_bytes() + ROW_LOOKAHEAD;
         // Reserve one additional row for finding a preceding line boundary.
-        let rows_per_read = (MAX_READ_BYTES - ROW_LOOKAHEAD) / row_read - 1;
+        let read_budget = if matches!(self.decoder, TextDecoder::Native(id) if NativeViewDecoder::needs_checkpoint(id))
+        {
+            8192
+        } else {
+            MAX_READ_BYTES
+        };
+        let rows_per_read = (read_budget - ROW_LOOKAHEAD) / row_read - 1;
         let mut data = Vec::new();
         while count > 0 && offset > 0 {
             let batch = count.min(rows_per_read);
             let distance = offset.min(((batch + 1) * row_read) as u64) as usize;
             let start = offset - distance as u64;
             data.resize(distance + ROW_LOOKAHEAD, 0);
+            self.prepare_native(document, start)?;
             let size = document.read_at(FileOffset::new(start), &mut data)?;
+            if let TextDecoder::Native(id) = self.decoder {
+                let _ = self.native.borrow_mut().decode(id, &data[..size], start);
+            }
             offset = start + self.previous(&data[..size], distance, batch, start) as u64;
             count -= batch;
         }
@@ -730,7 +911,7 @@ impl TextLayout<'_> {
     }
 
     fn previous_narrow(&self, bytes: &[u8], mut at: usize, count: usize) -> Option<usize> {
-        if matches!(self.decoder, TextDecoder::Utf16(_)) {
+        if matches!(self.decoder, TextDecoder::Utf16(_) | TextDecoder::Native(_)) {
             return None;
         }
         let preceding_delimiter = |at: usize| {
@@ -792,11 +973,7 @@ impl TextLayout<'_> {
     }
 
     fn previous(&self, bytes: &[u8], mut at: usize, mut count: usize, start: u64) -> usize {
-        let unit_bytes = if matches!(self.decoder, TextDecoder::Utf16(_)) {
-            2
-        } else {
-            1
-        };
+        let unit_bytes = self.decoder.unit_alignment() as usize;
         // Raw navigation can place the viewport on either unit of a CRLF.
         // The first backward row step then completes that delimiter.
         let pair_bytes = 2 * unit_bytes;
@@ -957,15 +1134,77 @@ impl<S: ByteSource> Ui<S> {
         }
         let options = self.text_options();
         let decoder = self.text.encoding.decoder(options.detected);
+        if matches!(decoder, TextDecoder::Native(id) if !id.profile().capabilities.edit) {
+            self.notice(
+                "Text editing is unavailable for this native encoding; Tab selects raw Hex input",
+            );
+            return UiAction::Continue;
+        }
         let Some(encoded) = decoder.encode(character) else {
             self.notice("Character is unavailable in the selected Text encoding");
             return UiAction::Continue;
         };
         let position = self.editor.cursor().get();
         let inserting = self.editor.is_inserting();
+        if matches!(decoder, TextDecoder::Native(_))
+            && !position.is_multiple_of(decoder.unit_alignment())
+        {
+            self.notice("Move to an encoded code-unit boundary or use Tab for raw Hex input");
+            return UiAction::Continue;
+        }
         if matches!(decoder, TextDecoder::Utf16(utf16) if !utf16.aligned(position)) {
             self.notice("Move to a UTF-16 word boundary or use Tab for raw Hex input");
             return UiAction::Continue;
+        }
+
+        if let TextDecoder::Native(id) = decoder {
+            let document = self.editor.document_mut();
+            let mut native = match encoding::decoder_at(document, id, position) {
+                Ok(native) => native,
+                Err(error) => {
+                    self.notice(error.to_string());
+                    return UiAction::Continue;
+                }
+            };
+            let mut bytes = [0; 8];
+            let count = match document.read_at(FileOffset::new(native.offset()), &mut bytes) {
+                Ok(count) => count,
+                Err(error) => {
+                    self.notice(error.to_string());
+                    return UiAction::Continue;
+                }
+            };
+            let eof = native.offset().saturating_add(count as u64) == document.len();
+            let batch = match native.feed(&bytes[..count], eof, 8) {
+                Ok(batch) => batch,
+                Err(error) => {
+                    self.notice(error.to_string());
+                    return UiAction::Continue;
+                }
+            };
+            let at_cursor = batch.units.iter().find(|unit| unit.source.end > position);
+            let boundary = at_cursor.is_some_and(|unit| {
+                unit.source.start == position
+                    && matches!(unit.status, DecodeStatus::Valid | DecodeStatus::Bom)
+            });
+            let clean_eof = position == document.len()
+                && batch
+                    .units
+                    .iter()
+                    .all(|unit| unit.source.end <= position && unit.status.is_valid());
+            if !(boundary || inserting && clean_eof) {
+                self.notice(
+                    "Move to a valid source character boundary or use Tab for raw Hex input",
+                );
+                return UiAction::Continue;
+            }
+            let replaced = if inserting {
+                0
+            } else {
+                at_cursor.map_or(0, |unit| (unit.source.end - unit.source.start) as u8)
+            };
+            self.hint("Character staged. F9 saves and Esc discards");
+            return self.dispatch(Command::WriteCharacter { encoded, replaced });
         }
 
         let prefix = position.min(3) as usize;
@@ -1252,10 +1491,21 @@ impl<S: ByteSource> Ui<S> {
         let search_match = self.editor.highlighted_search_match();
         let mut window = TextReadWindow::new(self.visible_rows, layout.row_bytes());
         let mut offset = top;
+        if let Err(error) = layout.prepare_native(self.editor.document_mut(), top) {
+            frame.render_widget(Paragraph::new(error.to_string()).style(BYTE_BODY), body);
+            return;
+        }
         let mut last_row_start = top;
         let mut last_row_content_end = top;
         let mut saw_soft_wrap = false;
         for row in 0..self.visible_rows {
+            if let Err(error) = layout.prepare_native(self.editor.document_mut(), offset) {
+                frame.render_widget(
+                    Paragraph::new(error.to_string()).style(BYTE_BODY),
+                    Rect::new(body.x, body.y + row as u16, body.width, 1),
+                );
+                break;
+            }
             let data = match window.row(self.editor.document_mut(), offset) {
                 Ok([]) => break,
                 Ok(data) => data,

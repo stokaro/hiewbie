@@ -413,6 +413,9 @@ impl BlockExport {
             }
             text.output.clear();
             if let Some(decoder) = &mut text.decoder {
+                if text.consumed == 0 {
+                    decoder.prepare_source(document)?;
+                }
                 decoder.append(input, &mut text.output)?;
                 if text.consumed + count as u64 == self.source_range.len {
                     decoder.finish()?;

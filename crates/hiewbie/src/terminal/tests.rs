@@ -4186,6 +4186,7 @@ fn table_help_runs_available_functions_in_the_existing_rows() {
     }
     let original_picker = screen(&mut direct, 80, 25);
     key(&mut fallback, KeyCode::F(1));
+    key(&mut fallback, KeyCode::Down); // F2 Native precedes the legacy F4 row.
     let blocked = screen(&mut fallback, 100, 25);
     assert!(blocked.contains("Code page is available for Unicode OEM"));
     assert!(blocked.contains("Alignment is available for UTF-16"));
@@ -4203,11 +4204,13 @@ fn table_help_runs_available_functions_in_the_existing_rows() {
 
     key(&mut fallback, KeyCode::F(1));
     key(&mut fallback, KeyCode::Down);
+    key(&mut fallback, KeyCode::Down);
     assert!(screen(&mut fallback, 100, 25).contains("F6       - Odd"));
     key(&mut fallback, KeyCode::Char(' '));
     key(&mut direct, KeyCode::F(6));
     assert_eq!(screen(&mut fallback, 80, 25), screen(&mut direct, 80, 25));
     key(&mut fallback, KeyCode::F(1));
+    key(&mut fallback, KeyCode::Down);
     key(&mut fallback, KeyCode::Char(' '));
     key(&mut direct, KeyCode::F(4));
     for editor in [&mut direct, &mut fallback] {
@@ -9231,6 +9234,9 @@ mod assembly_tests;
 #[path = "strings_tests.rs"]
 mod strings_tests;
 
+#[path = "native_encoding_tests.rs"]
+mod native_encoding_tests;
+
 #[path = "patches_tests.rs"]
 mod patches_tests;
 
@@ -11163,18 +11169,19 @@ fn document_help_and_modifier_menu_use_the_active_function_bindings() {
     assert!(help.contains("F2       - PutBlk - Finish marking a block with * before exporting"));
     assert!(help.contains("Shift-F5 - CpyBlk - Finish marking a block first"));
     assert!(help.contains("Alt-F4   - ReLoad - Reopen the current path"));
+    assert!(help.contains("Ctrl-F3  - Replce"));
     assert!(help.contains("Ctrl-F10 - SavSta - Select a state path with --state"));
     ui.state_enabled = true;
     for (slot, row, description, navigation) in [
         (
             11,
-            7,
+            8,
             "Ctrl-F11 - PrvFil - Open the previous command-line file",
             FileNavigation::PreviousArgument,
         ),
         (
             12,
-            8,
+            9,
             "Ctrl-F12 - NxtFil - Open the next command-line file",
             FileNavigation::NextArgument,
         ),

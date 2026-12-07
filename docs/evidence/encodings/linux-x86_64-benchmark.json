@@ -1,0 +1,827 @@
+{
+  "allocation_measurement": "not instrumented; no unsafe global allocator added; decoder callback retains no unit vector",
+  "architecture": "x86_64",
+  "benchmark": "native-encoding-v1",
+  "input": "independently authored multilingual strings repeated4096times; all256bytes for original SBCS comparison",
+  "os": "linux",
+  "profile": "release (workspace thin LTO, one codegen unit)",
+  "results": [
+    {
+      "encoding": "cp437",
+      "measurement": {
+        "allocation_count": null,
+        "checksum": 6593825280,
+        "input_bytes": 131072,
+        "p50_mib_per_second": 2166.866018340354,
+        "p50_ns": 57687,
+        "p95_ns": 89975,
+        "rounds": 21
+      },
+      "operation": "original-single-byte-lookup"
+    },
+    {
+      "encoding": "cp437",
+      "measurement": {
+        "allocation_count": null,
+        "checksum": 6593825280,
+        "input_bytes": 131072,
+        "p50_mib_per_second": 1230.157558580103,
+        "p50_ns": 101613,
+        "p95_ns": 137006,
+        "rounds": 21
+      },
+      "operation": "native-single-byte-lookup"
+    },
+    {
+      "encoding": "cp866",
+      "measurement": {
+        "allocation_count": null,
+        "checksum": 6239450112,
+        "input_bytes": 131072,
+        "p50_mib_per_second": 2353.1626506024095,
+        "p50_ns": 53120,
+        "p95_ns": 80141,
+        "rounds": 21
+      },
+      "operation": "original-single-byte-lookup"
+    },
+    {
+      "encoding": "cp866",
+      "measurement": {
+        "allocation_count": null,
+        "checksum": 6239450112,
+        "input_bytes": 131072,
+        "p50_mib_per_second": 1233.9341770152612,
+        "p50_ns": 101302,
+        "p95_ns": 112368,
+        "rounds": 21
+      },
+      "operation": "native-single-byte-lookup"
+    },
+    {
+      "chunk_bytes": 4096,
+      "encoding": "cp437",
+      "measurement": {
+        "allocation_count": null,
+        "checksum": 945057792,
+        "input_bytes": 57344,
+        "p50_mib_per_second": 66.54154321626078,
+        "p50_ns": 821855,
+        "p95_ns": 3016164,
+        "rounds": 21
+      },
+      "operation": "stream-decode-with-source-spans"
+    },
+    {
+      "encoding": "cp437",
+      "measurement": {
+        "allocation_count": null,
+        "checksum": 118185984,
+        "input_bytes": 81920,
+        "p50_mib_per_second": 52.82060331439566,
+        "p50_ns": 1479063,
+        "p95_ns": 6806330,
+        "rounds": 21
+      },
+      "operation": "strict-encode"
+    },
+    {
+      "encoding": "cp437",
+      "measurement": {
+        "allocation_count": null,
+        "checksum": 602112,
+        "input_bytes": 0,
+        "p50_mib_per_second": 0.0,
+        "p50_ns": 30,
+        "p95_ns": 30,
+        "rounds": 21
+      },
+      "operation": "seek-midpoint-bounded-reconstruction",
+      "source_offset": 28672
+    },
+    {
+      "encoding": "cp437",
+      "maximum_source_bytes_read": 0,
+      "measurement": {
+        "allocation_count": null,
+        "checksum": 23089744097280,
+        "input_bytes": 0,
+        "p50_mib_per_second": 0.0,
+        "p50_ns": 30,
+        "p95_ns": 31,
+        "rounds": 21
+      },
+      "operation": "seek-near-one-tib",
+      "source_length": 1099511627776,
+      "source_offset": 1099511623680
+    },
+    {
+      "chunk_bytes": 4096,
+      "encoding": "cp866",
+      "measurement": {
+        "allocation_count": null,
+        "checksum": 857493504,
+        "input_bytes": 65536,
+        "p50_mib_per_second": 36.018715901081656,
+        "p50_ns": 1735209,
+        "p95_ns": 8953870,
+        "rounds": 21
+      },
+      "operation": "stream-decode-with-source-spans"
+    },
+    {
+      "encoding": "cp866",
+      "measurement": {
+        "allocation_count": null,
+        "checksum": 162484224,
+        "input_bytes": 102400,
+        "p50_mib_per_second": 58.70529005109708,
+        "p50_ns": 1663500,
+        "p95_ns": 5755168,
+        "rounds": 21
+      },
+      "operation": "strict-encode"
+    },
+    {
+      "encoding": "cp866",
+      "measurement": {
+        "allocation_count": null,
+        "checksum": 688128,
+        "input_bytes": 0,
+        "p50_mib_per_second": 0.0,
+        "p50_ns": 30,
+        "p95_ns": 40,
+        "rounds": 21
+      },
+      "operation": "seek-midpoint-bounded-reconstruction",
+      "source_offset": 32768
+    },
+    {
+      "encoding": "cp866",
+      "maximum_source_bytes_read": 0,
+      "measurement": {
+        "allocation_count": null,
+        "checksum": 23089744097280,
+        "input_bytes": 0,
+        "p50_mib_per_second": 0.0,
+        "p50_ns": 40,
+        "p95_ns": 40,
+        "rounds": 21
+      },
+      "operation": "seek-near-one-tib",
+      "source_length": 1099511627776,
+      "source_offset": 1099511623680
+    },
+    {
+      "chunk_bytes": 4096,
+      "encoding": "windows-1251",
+      "measurement": {
+        "allocation_count": null,
+        "checksum": 857493504,
+        "input_bytes": 65536,
+        "p50_mib_per_second": 38.63022775146115,
+        "p50_ns": 1617904,
+        "p95_ns": 7087754,
+        "rounds": 21
+      },
+      "operation": "stream-decode-with-source-spans"
+    },
+    {
+      "encoding": "windows-1251",
+      "measurement": {
+        "allocation_count": null,
+        "checksum": 199643136,
+        "input_bytes": 102400,
+        "p50_mib_per_second": 57.306844575475296,
+        "p50_ns": 1704094,
+        "p95_ns": 7437140,
+        "rounds": 21
+      },
+      "operation": "strict-encode"
+    },
+    {
+      "encoding": "windows-1251",
+      "measurement": {
+        "allocation_count": null,
+        "checksum": 688128,
+        "input_bytes": 0,
+        "p50_mib_per_second": 0.0,
+        "p50_ns": 30,
+        "p95_ns": 41,
+        "rounds": 21
+      },
+      "operation": "seek-midpoint-bounded-reconstruction",
+      "source_offset": 32768
+    },
+    {
+      "encoding": "windows-1251",
+      "maximum_source_bytes_read": 0,
+      "measurement": {
+        "allocation_count": null,
+        "checksum": 23089744097280,
+        "input_bytes": 0,
+        "p50_mib_per_second": 0.0,
+        "p50_ns": 30,
+        "p95_ns": 40,
+        "rounds": 21
+      },
+      "operation": "seek-near-one-tib",
+      "source_length": 1099511627776,
+      "source_offset": 1099511623680
+    },
+    {
+      "chunk_bytes": 4096,
+      "encoding": "ibm037",
+      "measurement": {
+        "allocation_count": null,
+        "checksum": 87564288,
+        "input_bytes": 69632,
+        "p50_mib_per_second": 40.59232938308523,
+        "p50_ns": 1635931,
+        "p95_ns": 1704535,
+        "rounds": 21
+      },
+      "operation": "stream-decode-with-source-spans"
+    },
+    {
+      "encoding": "ibm037",
+      "measurement": {
+        "allocation_count": null,
+        "checksum": 258478080,
+        "input_bytes": 69632,
+        "p50_mib_per_second": 38.44424863909169,
+        "p50_ns": 1727339,
+        "p95_ns": 2238348,
+        "rounds": 21
+      },
+      "operation": "strict-encode"
+    },
+    {
+      "encoding": "ibm037",
+      "measurement": {
+        "allocation_count": null,
+        "checksum": 731136,
+        "input_bytes": 0,
+        "p50_mib_per_second": 0.0,
+        "p50_ns": 30,
+        "p95_ns": 40,
+        "rounds": 21
+      },
+      "operation": "seek-midpoint-bounded-reconstruction",
+      "source_offset": 34816
+    },
+    {
+      "encoding": "ibm037",
+      "maximum_source_bytes_read": 0,
+      "measurement": {
+        "allocation_count": null,
+        "checksum": 23089744097280,
+        "input_bytes": 0,
+        "p50_mib_per_second": 0.0,
+        "p50_ns": 30,
+        "p95_ns": 40,
+        "rounds": 21
+      },
+      "operation": "seek-near-one-tib",
+      "source_length": 1099511627776,
+      "source_offset": 1099511623680
+    },
+    {
+      "chunk_bytes": 4096,
+      "encoding": "utf-8",
+      "measurement": {
+        "allocation_count": null,
+        "checksum": 19234295808,
+        "input_bytes": 143360,
+        "p50_mib_per_second": 17.15229310515925,
+        "p50_ns": 7970873,
+        "p95_ns": 19813236,
+        "rounds": 21
+      },
+      "operation": "stream-decode-with-source-spans"
+    },
+    {
+      "encoding": "utf-8",
+      "measurement": {
+        "allocation_count": null,
+        "checksum": 444874752,
+        "input_bytes": 143360,
+        "p50_mib_per_second": 197.1877555553312,
+        "p50_ns": 693343,
+        "p95_ns": 4718980,
+        "rounds": 21
+      },
+      "operation": "strict-encode"
+    },
+    {
+      "encoding": "utf-8",
+      "measurement": {
+        "allocation_count": null,
+        "checksum": 1505280,
+        "input_bytes": 0,
+        "p50_mib_per_second": 0.0,
+        "p50_ns": 90,
+        "p95_ns": 150,
+        "rounds": 21
+      },
+      "operation": "seek-midpoint-bounded-reconstruction",
+      "source_offset": 71680
+    },
+    {
+      "encoding": "utf-8",
+      "maximum_source_bytes_read": 3,
+      "measurement": {
+        "allocation_count": null,
+        "checksum": 23089744097280,
+        "input_bytes": 0,
+        "p50_mib_per_second": 0.0,
+        "p50_ns": 90,
+        "p95_ns": 110,
+        "rounds": 21
+      },
+      "operation": "seek-near-one-tib",
+      "source_length": 1099511627776,
+      "source_offset": 1099511623680
+    },
+    {
+      "chunk_bytes": 4096,
+      "encoding": "utf-16le",
+      "measurement": {
+        "allocation_count": null,
+        "checksum": 19234897920,
+        "input_bytes": 172032,
+        "p50_mib_per_second": 22.934183140486997,
+        "p50_ns": 7153623,
+        "p95_ns": 11606954,
+        "rounds": 21
+      },
+      "operation": "stream-decode-with-source-spans"
+    },
+    {
+      "encoding": "utf-16le",
+      "measurement": {
+        "allocation_count": null,
+        "checksum": 192245760,
+        "input_bytes": 143360,
+        "p50_mib_per_second": 264.518978133259,
+        "p50_ns": 516858,
+        "p95_ns": 555656,
+        "rounds": 21
+      },
+      "operation": "strict-encode"
+    },
+    {
+      "encoding": "utf-16le",
+      "measurement": {
+        "allocation_count": null,
+        "checksum": 1806336,
+        "input_bytes": 0,
+        "p50_mib_per_second": 0.0,
+        "p50_ns": 100,
+        "p95_ns": 151,
+        "rounds": 21
+      },
+      "operation": "seek-midpoint-bounded-reconstruction",
+      "source_offset": 86016
+    },
+    {
+      "encoding": "utf-16le",
+      "maximum_source_bytes_read": 2,
+      "measurement": {
+        "allocation_count": null,
+        "checksum": 23089744097280,
+        "input_bytes": 0,
+        "p50_mib_per_second": 0.0,
+        "p50_ns": 90,
+        "p95_ns": 101,
+        "rounds": 21
+      },
+      "operation": "seek-near-one-tib",
+      "source_length": 1099511627776,
+      "source_offset": 1099511623680
+    },
+    {
+      "chunk_bytes": 4096,
+      "encoding": "utf-32le",
+      "measurement": {
+        "allocation_count": null,
+        "checksum": 19238166528,
+        "input_bytes": 327680,
+        "p50_mib_per_second": 66.90650239139897,
+        "p50_ns": 4670697,
+        "p95_ns": 8632438,
+        "rounds": 21
+      },
+      "operation": "stream-decode-with-source-spans"
+    },
+    {
+      "encoding": "utf-32le",
+      "measurement": {
+        "allocation_count": null,
+        "checksum": 170569728,
+        "input_bytes": 143360,
+        "p50_mib_per_second": 362.9987229082645,
+        "p50_ns": 376637,
+        "p95_ns": 416536,
+        "rounds": 21
+      },
+      "operation": "strict-encode"
+    },
+    {
+      "encoding": "utf-32le",
+      "measurement": {
+        "allocation_count": null,
+        "checksum": 3440640,
+        "input_bytes": 0,
+        "p50_mib_per_second": 0.0,
+        "p50_ns": 30,
+        "p95_ns": 40,
+        "rounds": 21
+      },
+      "operation": "seek-midpoint-bounded-reconstruction",
+      "source_offset": 163840
+    },
+    {
+      "encoding": "utf-32le",
+      "maximum_source_bytes_read": 0,
+      "measurement": {
+        "allocation_count": null,
+        "checksum": 23089744097280,
+        "input_bytes": 0,
+        "p50_mib_per_second": 0.0,
+        "p50_ns": 40,
+        "p95_ns": 40,
+        "rounds": 21
+      },
+      "operation": "seek-near-one-tib",
+      "source_length": 1099511627776,
+      "source_offset": 1099511623680
+    },
+    {
+      "chunk_bytes": 4096,
+      "encoding": "windows-932",
+      "measurement": {
+        "allocation_count": null,
+        "checksum": 7590739968,
+        "input_bytes": 49152,
+        "p50_mib_per_second": 15.943422024676847,
+        "p50_ns": 2940084,
+        "p95_ns": 10649032,
+        "rounds": 21
+      },
+      "operation": "stream-decode-with-source-spans"
+    },
+    {
+      "encoding": "windows-932",
+      "measurement": {
+        "allocation_count": null,
+        "checksum": 111562752,
+        "input_bytes": 61440,
+        "p50_mib_per_second": 9.489788481471884,
+        "p50_ns": 6174400,
+        "p95_ns": 7020979,
+        "rounds": 21
+      },
+      "operation": "strict-encode"
+    },
+    {
+      "encoding": "windows-932",
+      "measurement": {
+        "allocation_count": null,
+        "checksum": 516096,
+        "input_bytes": 0,
+        "p50_mib_per_second": 0.0,
+        "p50_ns": 1227837,
+        "p95_ns": 5321737,
+        "rounds": 21
+      },
+      "operation": "seek-midpoint-bounded-reconstruction",
+      "source_offset": 24576
+    },
+    {
+      "encoding": "windows-932",
+      "maximum_source_bytes_read": 65536,
+      "measurement": {
+        "allocation_count": null,
+        "checksum": 23089744097280,
+        "input_bytes": 0,
+        "p50_mib_per_second": 0.0,
+        "p50_ns": 21121,
+        "p95_ns": 22294,
+        "rounds": 21
+      },
+      "operation": "seek-near-one-tib",
+      "source_length": 1099511627776,
+      "source_offset": 1099511623680
+    },
+    {
+      "chunk_bytes": 4096,
+      "encoding": "euc-jp",
+      "measurement": {
+        "allocation_count": null,
+        "checksum": 7590739968,
+        "input_bytes": 49152,
+        "p50_mib_per_second": 6.923317556292664,
+        "p50_ns": 6770598,
+        "p95_ns": 6943778,
+        "rounds": 21
+      },
+      "operation": "stream-decode-with-source-spans"
+    },
+    {
+      "encoding": "euc-jp",
+      "measurement": {
+        "allocation_count": null,
+        "checksum": 132980736,
+        "input_bytes": 61440,
+        "p50_mib_per_second": 38.44651001651539,
+        "p50_ns": 1524033,
+        "p95_ns": 5779125,
+        "rounds": 21
+      },
+      "operation": "strict-encode"
+    },
+    {
+      "encoding": "euc-jp",
+      "measurement": {
+        "allocation_count": null,
+        "checksum": 516096,
+        "input_bytes": 0,
+        "p50_mib_per_second": 0.0,
+        "p50_ns": 780655,
+        "p95_ns": 8818728,
+        "rounds": 21
+      },
+      "operation": "seek-midpoint-bounded-reconstruction",
+      "source_offset": 24576
+    },
+    {
+      "encoding": "euc-jp",
+      "maximum_source_bytes_read": 65536,
+      "measurement": {
+        "allocation_count": null,
+        "checksum": 23089744097280,
+        "input_bytes": 0,
+        "p50_mib_per_second": 0.0,
+        "p50_ns": 16895,
+        "p95_ns": 35223,
+        "rounds": 21
+      },
+      "operation": "seek-near-one-tib",
+      "source_length": 1099511627776,
+      "source_offset": 1099511623680
+    },
+    {
+      "chunk_bytes": 4096,
+      "encoding": "windows-949",
+      "measurement": {
+        "allocation_count": null,
+        "checksum": 12893282304,
+        "input_bytes": 49152,
+        "p50_mib_per_second": 22.400384593696447,
+        "p50_ns": 2092598,
+        "p95_ns": 7470871,
+        "rounds": 21
+      },
+      "operation": "stream-decode-with-source-spans"
+    },
+    {
+      "encoding": "windows-949",
+      "measurement": {
+        "allocation_count": null,
+        "checksum": 124809216,
+        "input_bytes": 61440,
+        "p50_mib_per_second": 33.06932430922326,
+        "p50_ns": 1771846,
+        "p95_ns": 5931204,
+        "rounds": 21
+      },
+      "operation": "strict-encode"
+    },
+    {
+      "encoding": "windows-949",
+      "measurement": {
+        "allocation_count": null,
+        "checksum": 516096,
+        "input_bytes": 0,
+        "p50_mib_per_second": 0.0,
+        "p50_ns": 814175,
+        "p95_ns": 4941786,
+        "rounds": 21
+      },
+      "operation": "seek-midpoint-bounded-reconstruction",
+      "source_offset": 24576
+    },
+    {
+      "encoding": "windows-949",
+      "maximum_source_bytes_read": 65536,
+      "measurement": {
+        "allocation_count": null,
+        "checksum": 23089744097280,
+        "input_bytes": 0,
+        "p50_mib_per_second": 0.0,
+        "p50_ns": 16896,
+        "p95_ns": 16985,
+        "rounds": 21
+      },
+      "operation": "seek-near-one-tib",
+      "source_length": 1099511627776,
+      "source_offset": 1099511623680
+    },
+    {
+      "chunk_bytes": 4096,
+      "encoding": "big5",
+      "measurement": {
+        "allocation_count": null,
+        "checksum": 3979702272,
+        "input_bytes": 40960,
+        "p50_mib_per_second": 24.955040998137754,
+        "p50_ns": 1565315,
+        "p95_ns": 5568057,
+        "rounds": 21
+      },
+      "operation": "stream-decode-with-source-spans"
+    },
+    {
+      "encoding": "big5",
+      "measurement": {
+        "allocation_count": null,
+        "checksum": 83779584,
+        "input_bytes": 49152,
+        "p50_mib_per_second": 34.59567891667368,
+        "p50_ns": 1354938,
+        "p95_ns": 1579397,
+        "rounds": 21
+      },
+      "operation": "strict-encode"
+    },
+    {
+      "encoding": "big5",
+      "measurement": {
+        "allocation_count": null,
+        "checksum": 430080,
+        "input_bytes": 0,
+        "p50_mib_per_second": 0.0,
+        "p50_ns": 617819,
+        "p95_ns": 703949,
+        "rounds": 21
+      },
+      "operation": "seek-midpoint-bounded-reconstruction",
+      "source_offset": 20480
+    },
+    {
+      "encoding": "big5",
+      "maximum_source_bytes_read": 65536,
+      "measurement": {
+        "allocation_count": null,
+        "checksum": 23089744097280,
+        "input_bytes": 0,
+        "p50_mib_per_second": 0.0,
+        "p50_ns": 20151,
+        "p95_ns": 20441,
+        "rounds": 21
+      },
+      "operation": "seek-near-one-tib",
+      "source_length": 1099511627776,
+      "source_offset": 1099511623680
+    },
+    {
+      "chunk_bytes": 4096,
+      "encoding": "whatwg-gb18030-2022",
+      "measurement": {
+        "allocation_count": null,
+        "checksum": 15034134528,
+        "input_bytes": 57344,
+        "p50_mib_per_second": 21.71812563491389,
+        "p50_ns": 2518058,
+        "p95_ns": 6504777,
+        "rounds": 21
+      },
+      "operation": "stream-decode-with-source-spans"
+    },
+    {
+      "encoding": "whatwg-gb18030-2022",
+      "measurement": {
+        "allocation_count": null,
+        "checksum": 136593408,
+        "input_bytes": 65536,
+        "p50_mib_per_second": 13.645629763279983,
+        "p50_ns": 4580221,
+        "p95_ns": 12415000,
+        "rounds": 21
+      },
+      "operation": "strict-encode"
+    },
+    {
+      "encoding": "whatwg-gb18030-2022",
+      "measurement": {
+        "allocation_count": null,
+        "checksum": 602112,
+        "input_bytes": 0,
+        "p50_mib_per_second": 0.0,
+        "p50_ns": 1188248,
+        "p95_ns": 1937274,
+        "rounds": 21
+      },
+      "operation": "seek-midpoint-bounded-reconstruction",
+      "source_offset": 28672
+    },
+    {
+      "encoding": "whatwg-gb18030-2022",
+      "maximum_source_bytes_read": 65536,
+      "measurement": {
+        "allocation_count": null,
+        "checksum": 23089744097280,
+        "input_bytes": 0,
+        "p50_mib_per_second": 0.0,
+        "p50_ns": 14582,
+        "p95_ns": 14652,
+        "rounds": 21
+      },
+      "operation": "seek-near-one-tib",
+      "source_length": 1099511627776,
+      "source_offset": 1099511623680
+    },
+    {
+      "chunk_bytes": 4096,
+      "encoding": "whatwg-iso-2022-jp",
+      "measurement": {
+        "allocation_count": null,
+        "checksum": 7591256064,
+        "input_bytes": 73728,
+        "p50_mib_per_second": 10.051903203227932,
+        "p50_ns": 6994944,
+        "p95_ns": 13228723,
+        "rounds": 21
+      },
+      "operation": "stream-decode-with-source-spans"
+    },
+    {
+      "encoding": "whatwg-iso-2022-jp",
+      "measurement": {
+        "allocation_count": null,
+        "checksum": 89456640,
+        "input_bytes": 61440,
+        "p50_mib_per_second": 3.400479855404995,
+        "p50_ns": 17231024,
+        "p95_ns": 34558196,
+        "rounds": 21
+      },
+      "operation": "strict-encode"
+    },
+    {
+      "encoding": "whatwg-iso-2022-jp",
+      "measurement": {
+        "allocation_count": null,
+        "checksum": 774144,
+        "input_bytes": 0,
+        "p50_mib_per_second": 0.0,
+        "p50_ns": 1813,
+        "p95_ns": 1963,
+        "rounds": 21
+      },
+      "operation": "seek-midpoint-bounded-reconstruction",
+      "source_offset": 36864
+    },
+    {
+      "encoding": "whatwg-iso-2022-jp",
+      "maximum_source_bytes_read": 65536,
+      "measurement": {
+        "allocation_count": null,
+        "checksum": 23089744097280,
+        "input_bytes": 0,
+        "p50_mib_per_second": 0.0,
+        "p50_ns": 15413,
+        "p95_ns": 16244,
+        "rounds": 21
+      },
+      "operation": "seek-near-one-tib",
+      "source_length": 1099511627776,
+      "source_offset": 1099511623680
+    }
+  ],
+  "schema_version": 1,
+  "timing_scope": "CPU plus allocator cost in process; no filesystem I/O in measurements; strict encode counts UTF-8 input bytes",
+  "measurement_date": "2026-12-07",
+  "baseline_commit": "4859175c417b37f813d46b6ec5c49c9e974ffd46",
+  "runner_kernel": "6.18.64",
+  "toolchain": "rustc1.100.1",
+  "cpu_model": "AMD EPYC 9V74 80-Core Processor",
+  "source_files_sha256": {
+    "Cargo.lock": "3e357d50facfe8406d79125305e3794df23de4ab1973f2eeb2cd18b9f90d9e46",
+    "crates/hiewbie-core/examples/encoding_bench.rs": "18bae2e871497850c3493b583ef4e03f8e38602c04b70a0bd9c1583d7729a55c",
+    "crates/hiewbie-core/src/encoding/catalog.rs": "7464892ab72570fe6fcf29863917f077b26d8320897050e701ede4b25da4dda3",
+    "crates/hiewbie-core/src/encoding/catalog_data.rs": "5d7400f250dbef7200b8c73f8a8c505bef50604847b90c31d90e633e4d132fb9",
+    "crates/hiewbie-core/src/encoding/decoder.rs": "79b4ba83d34afd773f8188fe008517f5b5345e0d659c5ec7d0b259f43a0be6a0",
+    "crates/hiewbie-core/src/encoding/detection.rs": "b42ce6ef300b893051d463f1f595914b51209975d0a4b2803d44cd9ed9aa2ddd",
+    "crates/hiewbie-core/src/encoding/mapping.bin": "eb1f124487b4a2b0a13e45609e321b1e43d63671d7e284c6becbca9cd20110df",
+    "crates/hiewbie-core/src/encoding/mapping.rs": "0e8be575da58a3906dd277bee68776b72b4fb9744bbe72b7778b8d4785b9e923",
+    "crates/hiewbie-core/src/encoding/mod.rs": "cb64225276f3ef834c85b98088e14cd3288d3bd870d3a7688248b8a143858fc3",
+    "crates/hiewbie-core/src/encoding/multibyte.rs": "764edc01a99c555cc708e6aa749dd5389bbaf51db0c2de111af6450db43a5c44",
+    "crates/hiewbie-core/src/encoding/report.rs": "d1333e0494e752ce3e97d9631bae194224fb916dae08d245966ec72ecfafb867",
+    "crates/hiewbie-core/src/encoding/seek.rs": "77a0f6490c7d2b53b65a385a4e660f4524d9dcb78abf5f8904ab2fcbc814766d",
+    "crates/hiewbie-core/src/encoding/single_byte.bin": "c80f62e60321f31358f6d8e353a23f9cb56f1c40319a203f3952f3cb8f5dc672",
+    "crates/hiewbie-core/src/encoding/single_byte.rs": "e0fe41522714586e230ceb647866ea6d2f8cda3b7bc292734993f2b43d623f55",
+    "crates/hiewbie-core/src/encoding/unicode.rs": "e713ceafda2a6b6e2d47e86d3dabee9ec499aaf9864c955b3690519d71937ff7"
+  }
+}

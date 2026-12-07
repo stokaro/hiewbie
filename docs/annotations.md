@@ -39,7 +39,7 @@ switching arguments. F3 in Names opts the current file into snapshots. Save
 explicitly with F2 in Names or Ctrl+F10. A matching reopen restores the
 numbered slots, active slot, cursor, viewport, and saved Decode bitness.
 A bookmark saved for a selected container member also selects that member
-on recall. The snapshot can retain built-in Text encoding settings. The
+on recall. The snapshot can retain historical and native Text encoding settings. The
 ordinary History state file remains independently configurable.
 
 ## Sidecar contract
@@ -52,9 +52,14 @@ ordinary History state file remains independently configurable.
   explicit reconciliation. Digest verification reads the checked source in
   bounded chunks and can be canceled with Escape.
 - Version 1 accepts annotations only. Version 2 adds optional bookmark
-  snapshots and a built-in Text profile. A successful save upgrades version 1
-  to version 2. A profile stores the built-in mode index, code page, and odd
-  alignment. Annotations always use UTF-8. Unknown versions, invalid JSON,
+  snapshots and a Text profile. A successful save upgrades version 1
+  to version 2. A profile stores the historical built-in mode index, code page,
+  and odd alignment. Native selections additionally store the optional
+  `native_encoding` canonical ID, such as `windows-1251` or `utf-32le`.
+  Known aliases are accepted on input; unknown native IDs are rejected.
+  Old profiles without this field retain their previous interpretation.
+  Registry positions and loaded XLT-table positions are never persisted as
+  native encoding identity. Annotations always use UTF-8. Unknown versions, invalid JSON,
   conflicting paths, and sidecars over 1 MiB are reported while raw file
   access remains available. Invalid sidecar content is retained.
 - Annotations have positive numeric IDs, a typed anchor with a physical
@@ -83,10 +88,131 @@ ordinary History state file remains independently configurable.
   file is kept to preserve lock identity. These guarantees assume an
   ordinary local filesystem and cooperating writers.
 
-The native sidecar is a hiewbie format. Original HIEW name/map interchange
-is tracked in #55. The portable editor commands share address validation and
-mutation rules with headless replay. The native terminal owns the sidecar
-and bookmark opt-in UI.
+## Browser sidecar transfer
+
+Open **Navigate → Names and annotations** or **F12 Names** in Hex or Decode.
+The dialog lists names, comments, and color ranges with their checked address
+domain. It can edit text, move to a resolved entry, reattach an entry to the
+cursor or completed block, and delete an entry. Use the existing Bookmarks
+dialog to manage the eight slots for the current view. **Include view
+bookmarks in sidecar** opts those snapshots into export.
+
+**Import and replace** selects a local sidecar. **Export sidecar** prepares a
+separate `.hiewbie-meta.json` download. An operation verifies the source length
+and hashes the entire selected File in bounded reads. Escape cancels the
+verification. A malformed sidecar, read failure, or mismatched digest leaves
+the session's annotations and binary unchanged. Transfer is available in view
+mode. Discard or download and close the byte transaction before transferring
+annotations. Imported metadata applies to the selected source File. Downloads
+of pending binary edits keep their separate filename and edit history.
+
+The browser imports versions 1, 2, and 3. It uses exact length and SHA-256 for
+a file the user explicitly selects. The File interface supplies neither an
+inode nor a native volume ID. Browser exports use version 3 and omit the
+native ID. Native hiewbie accepts a version 3 sidecar with an exact content
+match when placed next to the file. The next native sidecar save binds the
+metadata to the native identity and emits version 2. Versions 1 and 2 retain
+both the native file ID and digest checks in the native editor. A native Text
+profile carried by an imported sidecar survives browser re-export. The browser
+uses its own display settings.
+
+The native terminal owns sidecar publication and the bookmark opt-in UI.
+
+## HIEW Names text transfer
+
+Inside Names, F12 opens import and Shift+F12 opens export. Enter reviews
+every imported name and comment at its checked file and address coordinates.
+F2 merges records into the current visit. F3 replaces all names and comments.
+Color marks and bookmarks remain available in either case. A separate F2 in
+Names writes the revision-bound sidecar. Escape cancels the import preview.
+
+| Input or output | Support and action |
+| --- | --- |
+| HIEW CP437 `.namet` | Import and export in native Names. Raw hexadecimal addresses retain file offsets. A leading dot marks a virtual address. A backtick between two hex parts permits a 64-bit address. An asterisk before text marks a comment. Export uses CRLF. |
+| Microsoft COFF `/MAP` for PE | Import and export the public-symbol table. The preferred base and the symbol's section, offset, and flat address must agree with the selected PE. Headers, absolute symbols, and other tables are counted in the review. |
+| GNU ld `-Map` for PE | Import and export ASCII symbol rows for `pei-i386` and `pei-x86-64`. The output target and declared image base must match the selected PE. Named output sections and backed flat virtual addresses are checked. |
+| LLD `/LLDMAP` for PE | Import and export ASCII symbol rows. Import accepts `.map` or `.lldmap`. The selected PE supplies the preferred base. Output section names, RVAs, and sizes must match the image. |
+| Binary HIEW Names | Export NAMET from HIEW first. Convert other code pages to CP437. |
+| Other encodings for NAMET | Convert UTF-8, Windows encodings, and other OEM code pages to CP437 before import. Export reports unrepresentable annotations by ID. |
+| Borland and DeDe maps | Convert backed addresses to dotted NAMET records. |
+
+NAMET text uses CP437, including its ASCII subset. NAMET has no encoding
+label. Convert text in another encoding before import and review the decoded
+names and comments before applying them. A UTF-8 byte order mark is rejected
+with a conversion diagnostic.
+
+Import has a 1 MiB file limit, 1,024 records of up to 1,024 source bytes each,
+and the sidecar's 160 UTF-8 byte limit per decoded name or comment.
+Duplicate identical rows collapse. Conflicting rows for the same address
+domain, address, and kind reject the entire plan and identify the conflicting
+line. Merge replaces text at the same live anchor and kind. Replace clears names and comments,
+including stale text. Reconcile a stale sidecar before either action. Output
+must be a new path. Unsupported and stale entries are reported before export
+writes any bytes.
+
+Mapped addresses use the selected image and its declared base. A virtual
+record must map uniquely to a backed byte. A slice annotation exports through
+its unique virtual address when that mapping exists. Flat virtual addresses
+are used as written. Translate them before importing a map generated for a
+different image base. LLD RVAs are interpreted at the selected PE base.
+
+GNU ld and LLD link maps carry different address domains. GNU ld emits flat
+virtual addresses. Its script assignments and input-section summaries are
+counted as omitted rows. LLD `/LLDMAP` emits RVAs underneath output and input
+sections. The importer checks those ranges before mapping any symbols.
+Symbols without a uniquely backed byte stop the review. The review counts
+linker metadata rows separately from names.
+
+The output filename selects the format. Use `.namet` for NAMET, `.map` for
+COFF, `.gnu.map` for GNU ld style, or `.lldmap` for LLD style. Exported linker
+maps report selected-image addresses, sections, and annotation names. The LLD
+report groups names under a synthetic input section labeled `hiewbie`.
+GNU output uses flat addresses and ASCII names without spaces. LLD output uses
+RVAs and allows spaces inside an ASCII name. Use NAMET for comments and CP437
+text. Formats report unsupported names before creating the destination.
+
+A plain `.map` export writes a COFF public-symbol table with CRLF line endings and the
+image's preferred base. A file-offset name becomes a VA name for the same
+byte when both coordinates resolve uniquely inside a backed PE section. The
+export rejects comments, names with spaces, non-ASCII text, and addresses
+outside backed sections before it creates a file. Use NAMET to preserve CP437
+comments, names with spaces, and raw file offsets. The `.map` rows identify
+hiewbie annotations as their source. Linker metadata such as object filenames
+and group layout is outside this export.
+
+The Windows HIEW 8.63 reference exported a generated file-offset name and
+comment as separate records. It imported an independently generated text
+fixture with two raw annotations at file offset `0x204` and two mapped
+annotations at VA `0x1_4000_1000` after confirming zero shift. Hiewbie tests
+resolve the mapped rows to `0x200` and verify byte-for-byte export against the
+generated text fixture. A Windows reference replay also displayed the CP437
+bytes for `é` and `Θ` in names and comments and re-exported each byte
+unchanged to a fresh file. UTF-8 bytes rendered as separate CP437 characters.
+HIEW reported a syntax error for the first row with a UTF-8 byte order mark.
+Hiewbie rejects the whole import on that error. The portable and PTY
+regressions check the decoded text and exact exported bytes. A separate Linux
+PTY replay imported a generated LLD 22.1.8 COFF `/MAP`, resolved two public
+symbols to their independently inspected section offsets, and exported exact NAMET.
+The portable COFF export regression verifies exact public-table bytes, raw
+and mapped names over the same file byte, and rejection of conflicting
+symbol coordinates and unrepresentable annotations. A macOS PTY replay on
+generated PE32 and PE32+ images imported real LLD 22.1.8 public symbols,
+exported the tables, and reopened both at the same virtual and file offsets.
+`llvm-readobj` independently verified the section offsets in both images.
+
+The GNU and LLD map readers and writers were verified with PE32 and PE32+
+artifacts built by GNU ld 2.42 and LLD 22.1.8. The tests verify linker name and
+address records against the PE section mappings and reopen each format emitted
+by hiewbie. HIEW 8.63 with NamesPeMap 1.30 also imported
+the hiewbie and LLD COFF `/MAP` fixtures on both widths. NamesPeMap removed the
+leading underscores from the two observed PE32 symbols. The GNU LoadMapEx
+reference replay stopped before exporting any names.
+
+[GNU ld map output](https://sourceware.org/binutils/docs/ld/Options.html) · [LLD 22.1.8 hierarchy and RVA fields](https://github.com/llvm/llvm-project/blob/llvmorg-22.1.8/lld/COFF/LLDMapFile.cpp)
+
+[HIEW Names commands](https://taviso.github.io/hiewdocs/index.htm),
+[Microsoft COFF /MAP fields](https://learn.microsoft.com/en-us/cpp/build/reference/map-generate-mapfile),
+[HIEW map extensions](https://www.hiew.ru/hem.html).
 
 ## Verification
 
@@ -99,7 +225,9 @@ of the integrated revision.
 | `annotation_rebase_uses_surviving_provenance_after_save_only` | Generated byte edits, discard, saved physical anchors, split ranges, and bookmark rebasing. |
 | `annotation_domains_distinguish_the_same_virtual_address_in_two_members` | Generated two-member Mach-O, raw/virtual/slice addresses, and member restoration. |
 | `bookmark_snapshot_round_trips_slots_and_viewport_for_each_view` | Three sets of eight numbered slots, holes, cursor and viewport restore. |
-| Native `file::annotations::tests` | V1 migration, rename, replacement, truncation, source checks, conflicts, malformed and oversized data, exact bytes and timestamp. |
+| Native `file::annotations::tests` | V1 migration, rename, replacement, truncation, source checks, conflicts, malformed and oversized data, exact bytes and timestamp. V3 content matching and rebinding to native identity. |
+| Browser `session::annotations::tests` | Bounded content hashing, exact metadata and bookmark round trip, cancellation, mismatched source, and rejection during a pending edit. |
+| Packaged Chromium `scripts/web_smoke.mjs` | Browser forms, color presentation, navigation, download/import, revision mismatch, and exact source preservation. |
 | `revision_bound_annotations` in the Unix PTY suite | Generated binary, keyboard routes, names, comments, color marks, opt-in bookmark restore, explicit stale reconciliation, F9 rebase, and malformed-metadata raw opening. |
 
 Run the workspace gate with `cargo xtask check`. The PTY scenario verifies
