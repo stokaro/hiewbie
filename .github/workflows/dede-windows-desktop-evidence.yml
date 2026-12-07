@@ -13,7 +13,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        fixture: [delphi5, winscp230]
+        fixture: [delphi5, jvcl2002]
     steps:
       - name: Check the hosted Windows desktop
         shell: powershell
@@ -105,16 +105,11 @@ jobs:
                   Expand-Archive -LiteralPath $fixtureArchive -DestinationPath $fixtureRoot
                   $fixture = Join-Path $fixtureRoot 'PETutNo2.exe'
               }
-              'winscp230' {
-                  $packed = Join-Path $fixtureRoot 'winscp230-packed.exe'
-                  $fixture = Join-Path $fixtureRoot 'winscp230-unpacked.exe'
-                  Get-VerifiedArchive 'https://master.dl.sourceforge.net/project/winscp/WinSCP/2.3/winscp230.exe' $packed '1b49a38a2cba3e76dfe7f49e74aa28c92efd5aab74f5a1b311b40e7180505322'
-                  $upxArchive = Join-Path $root 'upx.zip'
-                  Get-VerifiedArchive 'https://github.com/upx/upx/releases/download/v5.3.1/upx-5.3.1-win64.zip' $upxArchive '9ff51d1646153b33e8c595b02a4f042fe76be6e7f0abcb752918373ac1f9af04'
-                  Expand-Archive -LiteralPath $upxArchive -DestinationPath $root
-                  $upx = Join-Path $root 'upx-5.3.1-win64\upx.exe'
-                  & $upx -d -q -o $fixture $packed
-                  if ($LASTEXITCODE -ne 0) { throw 'WinSCP reference unpacking failed' }
+              'jvcl2002' {
+                  $fixtureArchive = Join-Path $root 'jvcl-demo.zip'
+                  Get-VerifiedArchive 'https://jvcl.sourceforge.net/files/JVCLDemo.zip' $fixtureArchive 'bc80dde549ce77b2a5571ef6031aac367d6109fa633815210ed3910fd1df1215'
+                  Expand-Archive -LiteralPath $fixtureArchive -DestinationPath $fixtureRoot
+                  $fixture = Join-Path $fixtureRoot 'JVCLDemo.exe'
               }
               default { throw 'Unknown DeDe fixture' }
           }
