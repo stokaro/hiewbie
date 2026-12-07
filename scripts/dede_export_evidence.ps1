@@ -163,18 +163,23 @@ public static class DeDeControls
 }
 '@
 
+function Test-WindowReady([Diagnostics.Process] $Process) {
+    if ($null -eq $Process -or $Process.HasExited) { return $false }
+    foreach ($window in [DeDeControls]::Windows([uint32]$Process.Id, $null)) {
+        if ([DeDeControls]::IsWindowEnabled($window) -and [DeDeControls]::Caption($window)) {
+            try { if ($Process.WaitForInputIdle(500)) { return $true } }
+            catch [InvalidOperationException] { return $false }
+        }
+    }
+    return $false
+}
+
 function Test-TargetReady([uint32] $AppId) {
     $targetName = [IO.Path]::GetFileName($Fixture)
     foreach ($child in (Get-CimInstance -ClassName Win32_Process -Filter "ParentProcessId = $AppId")) {
         if ($child.Name -ne $targetName) { continue }
         $target = Get-Process -Id $child.ProcessId -ErrorAction SilentlyContinue
-        if ($null -eq $target -or $target.HasExited) { continue }
-        foreach ($window in [DeDeControls]::Windows([uint32]$target.Id, $null)) {
-            if ([DeDeControls]::IsWindowEnabled($window) -and [DeDeControls]::Caption($window)) {
-                try { if ($target.WaitForInputIdle(500)) { return $true } }
-                catch [InvalidOperationException] { return $false }
-            }
-        }
+        if (Test-WindowReady $target) { return $true }
     }
     return $false
 }
@@ -226,6 +231,31 @@ $startup.EnvironmentVariables['WINDIR'] = $env:WINDIR
 $startup.EnvironmentVariables['PATH'] = (Join-Path $env:SystemRoot 'System32')
 $startup.EnvironmentVariables['TEMP'] = $ApplicationRoot
 $startup.EnvironmentVariables['TMP'] = $ApplicationRoot
+if ([IO.Path]::GetFileName($Fixture) -eq 'JVCLDemo.exe') {
+    $startup.FileName = $Fixture
+    $control = [Diagnostics.Process]::Start($startup)
+    try {
+        $deadline = (Get-Date).AddSeconds(20)
+        do {
+            $ready = Test-WindowReady $control
+            if ($ready -or $control.HasExited) { break }
+            Start-Sleep -Milliseconds 250
+        } while ((Get-Date) -lt $deadline)
+        Write-Output "Direct JEDI VCL launch ready=$ready exited=$($control.HasExited)"
+        if (-not $control.HasExited) {
+            foreach ($window in [DeDeControls]::Windows([uint32]$control.Id, $null, $true)) {
+                Write-Output ('Direct target window ' + [DeDeControls]::DescribeWindow($window).Replace($ApplicationRoot, '[work directory]'))
+            }
+        }
+    } finally {
+        if (-not $control.HasExited) {
+            $control.Kill()
+            if (-not $control.WaitForExit(5000)) { throw 'The direct JEDI VCL control did not stop' }
+        }
+        $control.Dispose()
+    }
+    $startup.FileName = Join-Path $ApplicationRoot 'DeDe.exe'
+}
 $app = [Diagnostics.Process]::Start($startup)
 try {
     $main = @()
