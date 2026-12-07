@@ -45,8 +45,9 @@ decision changes documented behavior. See `docs/development-workflow.md` for che
 selection and command status.
 
 For HIEW command changes, read only the relevant scenarios in
-`docs/reference/hiew-8.63.md`. Its author-documentation evidence and hiewbie tests
-are distinct from original runtime observations; the recorded launch was blocked.
+`docs/reference/hiew-8.63.md`. It records the initial Wine launch restriction
+and later licensed Windows observations. Keep the author documentation,
+original runtime observations, and hiewbie results distinct.
 Keep unresolved search, Text, navigation and contextual-key differences explicit.
 
 ## Select skills by task

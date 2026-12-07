@@ -547,6 +547,12 @@ for affected commands; passing hiewbie tests does not promote a documented
 expectation into observed reference behavior. Do not retry an environment-blocked
 reference launch as part of routine code checks.
 
+Run `python3 scripts/check_parity_inventory.py` after changing the compatibility
+contract, status ledger, UX matrix, or HIEW scenario inventory. It checks unique
+IDs, ledger coverage of the contract, UX requirement references, and retention
+of the original H01–H25 scenarios. Runtime evidence is reported separately for
+each scenario.
+
 Record reused material's repository, path, exact commit, license, retained notice,
 destination, and changes. Record fixture provenance. GridCraft's MIT option does
 not license `craft-common-actions`. Keystone is not MIT; iced-x86's assembler API

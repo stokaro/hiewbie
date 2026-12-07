@@ -1599,9 +1599,9 @@ variants, blocks, macros, transforms and extensions in the existing epic.
 
 ## Differential scenario inventory
 
-All original-side expectations below are **Documented**, with open details
-called out explicitly. They become **Observed** only after a recorded reference
-run. Existing hiewbie tests are implementation evidence, not original captures.
+The table cites the author documentation for each scenario. The notes after
+the table identify the particular Windows runtime observations and their
+remaining open cases. Hiewbie replays provide separate implementation evidence.
 
 Abbreviations: H = `hiew8.hlp`; E = `hiew_en.txt`; R = `hiew_ru.txt`;
 I = `hiew8.ini`.
