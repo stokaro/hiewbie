@@ -337,14 +337,16 @@ DLLs require native integrations.
 The public development editor is not deployed by a merge. Run the **WASM
 deployment** workflow manually from `main` after the browser gates pass. A
 same-repository pull request receives a Cloudflare Preview only after a
-maintainer adds `wasm-deploy`; later pushes update it while the label remains.
+maintainer adds `wasm-deploy` and the resulting unprivileged browser gate passes;
+later pushes repeat that gate and update the Preview while the label remains.
 Forks and unlabeled pull requests never receive deployment credentials.
 
 The Cloudflare Git connection remains the source provider, while its automatic
 branch triggers stay disabled. GitHub stores the account-scoped
 `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`, and the separate Preview and
-production trigger IDs. A trusted workflow calls the Workers Builds API with an
-exact branch and commit; it never executes or transfers pull-request content in
+production trigger IDs. A trusted default-branch `workflow_run` validates the
+label and exact browser-tested PR head, then calls the Workers Builds API with
+that branch and commit; it never executes or transfers pull-request content in
 the credentialed job. See the [build and deployment
 contract](../docs/build-and-release.md#hosted-development-editor).
 

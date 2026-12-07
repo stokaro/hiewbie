@@ -7,12 +7,14 @@ import unittest
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 WORKFLOW = ROOT / ".github" / "workflows" / "wasm-deploy.yml"
+WEB_WORKFLOW = ROOT / ".github" / "workflows" / "web.yml"
 
 
 class WasmDeployWorkflowTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls) -> None:
         cls.workflow = WORKFLOW.read_text()
+        cls.web_workflow = WEB_WORKFLOW.read_text()
 
     def test_production_has_no_automatic_trigger(self) -> None:
         trigger_block = self.workflow.split("permissions:", 1)[0]
@@ -21,23 +23,46 @@ class WasmDeployWorkflowTests(unittest.TestCase):
         self.assertIn("github.ref == 'refs/heads/main'", self.workflow)
         self.assertIn("github.ref != 'refs/heads/main'", self.workflow)
 
-    def test_preview_requires_the_label_and_same_repository(self) -> None:
-        self.assertIn("pull_request_target:", self.workflow)
-        self.assertIn("types: [labeled, synchronize, reopened]", self.workflow)
-        self.assertIn("github.event.pull_request.base.ref == 'main'", self.workflow)
-        self.assertIn("contains(github.event.pull_request.labels.*.name, 'wasm-deploy')", self.workflow)
-        self.assertIn("github.event.label.name == 'wasm-deploy'", self.workflow)
-        self.assertIn("github.event.pull_request.head.repo.full_name == github.repository", self.workflow)
+    def test_preview_follows_the_unprivileged_browser_gate(self) -> None:
+        self.assertIn("workflow_run:", self.workflow)
+        self.assertIn("workflows: [Browser editor]", self.workflow)
+        self.assertIn("types: [completed]", self.workflow)
+        self.assertNotIn("pull_request_target:", self.workflow)
+        self.assertIn("github.event.workflow_run.event == 'pull_request'", self.workflow)
+        self.assertIn("github.event.workflow_run.conclusion == 'success'", self.workflow)
+        self.assertIn("scripts/select_wasm_preview.py", self.workflow)
+
+    def test_wasm_label_requests_a_fresh_unprivileged_browser_gate(self) -> None:
+        self.assertIn(
+            "types: [opened, synchronize, reopened, labeled]", self.web_workflow
+        )
+        self.assertIn(
+            "if: github.event.action != 'labeled' || "
+            "github.event.label.name == 'wasm-deploy'",
+            self.web_workflow,
+        )
 
     def test_preview_never_executes_or_transfers_untrusted_code(self) -> None:
         preview = self.workflow.split("  preview:", 1)[1].split("  production:", 1)[0]
-        self.assertIn("ref: ${{ github.event.pull_request.base.sha }}", preview)
+        self.assertIn("ref: ${{ github.event.repository.default_branch }}", preview)
         self.assertNotIn("actions/upload-artifact", preview)
         self.assertNotIn("actions/download-artifact", preview)
         self.assertNotIn("npm ", preview)
-        self.assertNotIn("ref: ${{ github.event.pull_request.head.sha }}", preview)
+        self.assertNotIn("github.event.pull_request.head", preview)
         self.assertIn("scripts/trigger_cloudflare_build.py", preview)
         self.assertIn("secrets.CLOUDFLARE_PREVIEW_TRIGGER_ID", preview)
+        self.assertIn("if: steps.preview.outputs.eligible == 'true'", preview)
+
+    def test_preview_resolves_the_exact_tested_head_without_cloudflare_secrets(self) -> None:
+        preview = self.workflow.split("  preview:", 1)[1].split("  production:", 1)[0]
+        select = preview.split("      - name: Select a tested labeled preview", 1)[1].split(
+            "      - name: Trigger the isolated Cloudflare preview build", 1
+        )[0]
+        self.assertIn("HIEWBIE_PR_NUMBER", select)
+        self.assertIn("HIEWBIE_BROWSER_RUN_ID", select)
+        self.assertIn("github.event.workflow_run.head_sha", select)
+        self.assertIn("GITHUB_TOKEN", select)
+        self.assertNotIn("CLOUDFLARE_", select)
 
     def test_production_checks_before_triggering_cloudflare(self) -> None:
         production = self.workflow.split("  production:", 1)[1].split("  reject-non-main:", 1)[0]

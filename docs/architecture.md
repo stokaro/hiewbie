@@ -840,8 +840,10 @@ actual monospaced viewport
 after layout or font changes. The online deployment identifies its source commit.
 Production accepts only an explicitly dispatched `main` build; a
 same-repository pull request receives a Cloudflare Preview only while it carries
-the `wasm-deploy` label. This is development-build evidence, not release
-qualification.
+the `wasm-deploy` label and after the unprivileged browser gate succeeds for its
+exact current head. A trusted default-branch `workflow_run` validates that
+identity and label without loading PR code before calling Cloudflare. This is
+development-build evidence, not release qualification.
 
 The online workspace is centered and capped at 2400 CSS pixels. Browser frames
 accept at most 240 character columns and 80 rows. Hex chooses a power-of-two row
