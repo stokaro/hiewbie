@@ -25,6 +25,7 @@ pub(crate) enum Support {
     Search,
     RepeatSearch,
     ReverseSearch,
+    DifferentByteSearch,
     Calculator,
     Crypt,
     TextOptions,
@@ -87,7 +88,7 @@ pub(crate) fn support(id: &str) -> Support {
         "search.replace" => Unsupported("Reviewed replacement uses the native editor."),
         "search.repeat" => RepeatSearch,
         "search.reverse-direction" => ReverseSearch,
-        "search.different-byte" => Unsupported("Different-byte search needs the native editor."),
+        "search.different-byte" => DifferentByteSearch,
         "analysis.open-header" | "analysis.choose-profile" | "analysis.cycle-x86-width" => Analysis,
         "analysis.narrow-opcode-column"
         | "analysis.widen-opcode-column"

@@ -1369,6 +1369,10 @@ function reverseSearch() {
     if (frame && !frame.editing && !frame.searching) send("search_reverse");
 }
 
+function findDifferentByte() {
+    if (frame && !frame.editing && !operationBusy()) send("search_different_byte");
+}
+
 function assemble() {
     if (frame?.editing && frame.mode === "Decode") {
         const field = assemblySource("");
@@ -3107,6 +3111,7 @@ const browserCommandActions = new Map([
     ["search", search],
     ["repeat-search", repeatSearch],
     ["reverse-search", reverseSearch],
+    ["different-byte-search", findDifferentByte],
     ["calculator", showCalculator],
     ["text-options", showTextOptions],
     ["analysis", showAnalysis],
@@ -3209,6 +3214,8 @@ function getBrowserActions() {
             viewing, viewReason, "Continue the previous search."),
         action("search.reverse-direction", "Reverse search direction", "Navigate", reverseSearch,
             viewing, viewReason, "Continue the previous query in the opposite direction."),
+        action("search.different-byte", "Find different byte", "Navigate", findDifferentByte,
+            viewing, viewReason, "Find the next byte that differs from the cursor byte in the current direction.", "Ctrl+F7", ["other"]),
         action("navigate.open-goto", "Go to offset", "Navigate", goto,
             available, waiting, "Enter a file offset, relative offset, or mapped address.", "", ["goto", "jump", "address"]),
         action("navigate.first-byte", "Go to first byte", "Navigate", () => navigateBoundary(false),
@@ -3524,6 +3531,7 @@ function showHelp() {
         "Shift+F6 moves a completed block. Without a block it opens Reference query; Commands offers both actions by name.",
         "F7 Search · Text, hexadecimal bytes, or instructions",
         "Shift+F7 repeats the previous search. The Search dialog also offers Repeat previous search.",
+        "Ctrl+F7 Other in view mode finds a different byte in the current direction. Navigate > Find different byte also opens this action.",
         "Alt+F3 CryBlk previews a marked block. In edit mode, F7 Crypt runs at the cursor and Ctrl+F7 CrySet configures the program.",
         "F11 Hem · Portable extensions. Press * at each block endpoint in Hex or Decode.",
         "F12 Names manages names, comments, color marks and annotation sidecars. Ctrl+F11/F12 switches retained files.",
@@ -3686,7 +3694,8 @@ function functionSlots(layer = "normal") {
             encoding: frame.text.encoding, line_feed: frame.text.line_feed,
             wrap: frame.text.wrap, tabs: !frame.text.tabs,
         })) : (() => send("named", { id: "analysis.next-reference" }))));
-        put(7, "CrySet", editing && binary && (() => showCrypt("settings")));
+        put(7, editing ? "CrySet" : "Other", editing
+            ? binary && (() => showCrypt("settings")) : viewing && findDifferentByte);
         put(8, "Encode", viewing && text && showTextOptions);
         put(9, "FilArg", ready && showFileSessions);
     } else if (layer === "alt") {

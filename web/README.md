@@ -197,6 +197,11 @@ encoding; Hex queries accept spaced bytes and nibble wildcards. File and marked
 block scopes, forward/backward direction, exact hit highlighting, and searches
 that cross worker pages use the same core matcher.
 
+**Navigate → Find different byte**, or Ctrl+F7 in view mode, scans the file
+in the current search direction for a byte that differs from the cursor byte.
+Use Backspace to return after a match. The previous pattern and its repeat
+position remain available. Ctrl+F7 opens Crypt settings in edit mode.
+
 **Analyze → Find strings**, or Alt+F6, opens bounded Strings collection without copying the complete file into
 WebAssembly memory. Choose the inherited native Text profile or another
 encoding from the shared catalog;
