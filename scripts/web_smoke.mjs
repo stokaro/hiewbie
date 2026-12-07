@@ -2257,6 +2257,45 @@ try {
     await selectFile("#file", contextFixture);
     await mode("Hex");
     await waitRenderedViewport("contextFrameForTest", null, "the rendered context fixture");
+
+    // Both Hex columns must mark the same inclusive range across a row
+    // boundary, even when the browser would select text from a separator.
+    const firstRowByte = await cellPoint(11);
+    const secondRowByte = await cellPoint(11, 0.5, 2);
+    const rowWidth = await evaluate(`contextFrameForTest.frame.lines[0]
+        .filter((cell) => cell.hit?.column === "high").length`);
+    const blockIsRendered = () => evaluate(`(() => {
+        const { block_marked, block_offset, block_length, lines } = contextFrameForTest.frame;
+        const rows = document.querySelectorAll("#viewport .row");
+        const expected = Array.from({ length: ${rowWidth + 1} }, (_, index) => index + 4);
+        const offsets = (column) => lines.flatMap((line, y) => line.flatMap((cell, x) => {
+            const span = rows[y]?.children[x];
+            // The caret uses its own style at the first byte of this block.
+            return cell.hit?.column === column && span?.matches(".marked, .selected")
+                ? [Number(cell.hit.offset)] : [];
+        }));
+        return block_marked && BigInt("0x" + block_offset) === 4n
+            && BigInt("0x" + block_length) === BigInt(${rowWidth + 1})
+            && String(offsets("high")) === String(expected)
+            && String(offsets("ascii")) === String(expected);
+    })()`);
+    for (const [start, end] of [[firstRowByte, secondRowByte], [secondRowByte, firstRowByte]]) {
+        await mouse("mousePressed", start, "left", 1);
+        await mouse("mouseMoved", end, "left", 1);
+        await mouse("mouseReleased", end);
+        await poll("the matching marked bytes in both Hex columns", blockIsRendered);
+        const gap = await cellPoint(4);
+        await press(gap);
+        await mouse("mousePressed", gap, "left", 1, 2);
+        await mouse("mouseMoved", secondRowByte, "left", 1);
+        await mouse("mouseReleased", secondRowByte, "left", 0, 2);
+        assert(await blockIsRendered());
+        assert.equal(await evaluate("getSelection().toString()"), "");
+        await runNamed("block.clear");
+        await poll("the cleared Hex block", () => evaluate("!contextFrameForTest.frame.block_marked"));
+    }
+    console.log("PASS: Chromium marked the same inclusive block across Hex rows in both directions with no browser text highlight.");
+
     const contextItem = (id) => `#editor-context-menu [role="menuitem"][data-context-action="${id}"]`;
     const contextSnapshot = () => evaluate(`(() => {
         const frame = globalThis.contextFrameForTest.frame;
