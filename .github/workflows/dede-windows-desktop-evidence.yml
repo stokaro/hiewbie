@@ -13,7 +13,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        fixture: [jvcl2002]
+        fixture: [antloupe]
     steps:
       - name: Check the hosted Windows desktop
         shell: powershell
@@ -110,6 +110,12 @@ jobs:
                   Get-VerifiedArchive 'https://jvcl.sourceforge.net/files/JVCLDemo.zip' $fixtureArchive 'bc80dde549ce77b2a5571ef6031aac367d6109fa633815210ed3910fd1df1215'
                   Expand-Archive -LiteralPath $fixtureArchive -DestinationPath $fixtureRoot
                   $fixture = Join-Path $fixtureRoot 'JVCLDemo.exe'
+              }
+              'antloupe' {
+                  $fixtureArchive = Join-Path $root 'antloupe.zip'
+                  Get-VerifiedArchive 'https://update.antp.be/misc/antloupe.zip' $fixtureArchive 'ac0ce85f812b9467814d45123094cc50993d309347c944251d018fce72f4e192'
+                  Expand-Archive -LiteralPath $fixtureArchive -DestinationPath $fixtureRoot
+                  $fixture = Join-Path $fixtureRoot 'AntLoupe.exe'
               }
               default { throw 'Unknown DeDe fixture' }
           }
