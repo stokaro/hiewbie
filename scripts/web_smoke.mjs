@@ -2695,7 +2695,7 @@ try {
     await poll("undo of the whole Crypt apply", async () => !(await text("#position")).includes("EDITMODE *"));
     await key("y", true);
     await poll("redo of the whole Crypt apply", async () => (await text("#position")).includes("EDITMODE *"));
-    await clickLabel("F9 Update");
+    await key("s", true);
     await waitStatus("Patched copy ready");
     await click("#download");
     assert.deepEqual(await downloadBytes("crypt.bin.patched", 4), expectedCrypt);
@@ -2768,7 +2768,7 @@ try {
     await poll("undo of the complete import", async () => !(await text("#position")).includes("EDITMODE *"));
     await key("y", true);
     await poll("redo of the complete import", async () => (await text("#position")).includes("EDITMODE *"));
-    await clickLabel("F9 Update");
+    await key("s", true);
     await waitStatus("Patched copy ready");
     await click("#download");
     const expectedImport = Buffer.concat([originalTarget.subarray(0, 1),
@@ -2790,7 +2790,7 @@ try {
     assert.deepEqual(await downloadBytes("block-fill-large.bin.block.bin", importInput.length), importInput);
     await runNamed("block.fill", '{"pattern":[102,127]}');
     await waitStatus("Block fill staged");
-    await clickLabel("F9 Update");
+    await key("s", true);
     await waitStatus("Patched copy ready");
     await click("#download");
     const fillExpected = Buffer.alloc(importInput.length, Buffer.from([102, 127]));
