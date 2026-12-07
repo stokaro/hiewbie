@@ -891,6 +891,9 @@ try {
     })()`);
     await selectFile("#file", keyboardFixture);
     await waitRenderedViewport("keyboardFrameForTest", null, "the initial rendered keyboard fixture");
+    assert((await text("#position")).includes(" Text "));
+    assert((await text("#position")).includes("0000000000000000"));
+    await mode("Hex");
     const initialDesktopWidth = await evaluate("innerWidth");
     for (const width of [1024, 1440]) {
         const previous = await renderedViewport("keyboardFrameForTest");
