@@ -1005,7 +1005,7 @@ const BUILT_INS: &[Capability<'static>] = &[
         limitations: &[
             "Requires the PE image's preferred base and the public symbol table. Export annotations as NAMET.",
         ],
-        evidence: &["META-003"],
+        evidence: &["docs/annotations.md#hiew-names-text-transfer"],
     },
     Capability {
         id: "symbols.elf",
@@ -1032,7 +1032,7 @@ const BUILT_INS: &[Capability<'static>] = &[
         limitations: &[
             "Open the file with its Names data in HIEW and export ASCII NAMET with Shift+F12 inside Names.",
         ],
-        evidence: &[],
+        evidence: &["docs/annotations.md#hiew-names-text-transfer"],
     },
     Capability {
         id: "symbols.hiew-namet",
@@ -1053,7 +1053,7 @@ const BUILT_INS: &[Capability<'static>] = &[
         limitations: &[
             "The native Names dialog owns file transfer. Virtual addresses require one uniquely backed byte in the selected image.",
         ],
-        evidence: &["META-003"],
+        evidence: &["docs/annotations.md#hiew-names-text-transfer"],
     },
     Capability {
         id: "symbols.macho",
@@ -1080,7 +1080,7 @@ const BUILT_INS: &[Capability<'static>] = &[
         limitations: &[
             "Convert GNU, Borland, DeDe, and /LLDMAP reports to ASCII NAMET with explicit backed virtual addresses.",
         ],
-        evidence: &[],
+        evidence: &["docs/annotations.md#hiew-names-text-transfer"],
     },
     Capability {
         id: "symbols.pe",
