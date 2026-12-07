@@ -295,6 +295,16 @@ publishes metadata separately from binary F9. At successful binary adoption
 the core uses surviving source-piece provenance to rebase physical anchors
 and retain unresolved records for review.
 
+### Reviewed replacement
+
+Native replacement builds a per-file plan from a complete file-set search
+with the reviewed source identity and original bytes. The preview has no
+file side effects. Publication checks every included original range, stages
+edits in descending offset order, and saves through the ordinary SaveJob.
+The editor creates a private copy of the original bytes before replacement.
+Each file has its own commit point and recovery state. A retry in the same
+session skips completed publications and revalidates the remaining targets.
+
 ## 5. Format and instruction backends
 
 Every backend exposes capabilities; a decoder must not imply a corresponding

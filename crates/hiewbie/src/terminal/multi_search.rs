@@ -32,6 +32,7 @@ pub(super) enum Scope {
     Arguments,
     History,
     Directory,
+    Current,
 }
 
 impl Scope {
@@ -39,7 +40,7 @@ impl Scope {
         match self {
             Self::Arguments => Self::History,
             Self::History => Self::Directory,
-            Self::Directory => Self::Arguments,
+            Self::Directory | Self::Current => Self::Arguments,
         }
     }
 
@@ -48,6 +49,7 @@ impl Scope {
             Self::Arguments => "Arguments",
             Self::History => "File history",
             Self::Directory => "Directory",
+            Self::Current => "Current file",
         }
     }
 }
@@ -92,6 +94,7 @@ enum Stage {
 
 pub(super) struct Panel {
     scope: Scope,
+    auto_replace: bool,
     encoding: Encoding,
     pattern: Field<char>,
     directory: Field<char>,
@@ -114,6 +117,7 @@ impl Panel {
     pub(super) fn new() -> Self {
         Self {
             scope: Scope::default(),
+            auto_replace: false,
             encoding: Encoding::default(),
             pattern: Field::inserting(Vec::new()),
             directory: Field::inserting(vec!['.']),
@@ -131,6 +135,28 @@ impl Panel {
             stage: Stage::Setup,
             error: String::new(),
         }
+    }
+
+    pub(super) fn replace_current() -> Self {
+        Self {
+            scope: Scope::Current,
+            auto_replace: true,
+            ..Self::new()
+        }
+    }
+
+    pub(super) fn start_current_replacement(&mut self) -> bool {
+        if self.auto_replace && self.ready_for_replacement() {
+            self.auto_replace = false;
+            true
+        } else {
+            false
+        }
+    }
+
+    fn ready_for_replacement(&self) -> bool {
+        self.scan()
+            .is_some_and(|scan| scan.state() == ScanState::Complete && !scan.hits().is_empty())
     }
 
     pub(super) fn scope(&self) -> Scope {
@@ -276,12 +302,15 @@ impl Panel {
             return None;
         }
         let plain = key.modifiers == KeyModifiers::NONE;
+        if plain && key.code == KeyCode::F(9) && self.ready_for_replacement() {
+            return Some(UiAction::OpenReplace);
+        }
         match &mut self.stage {
             Stage::Setup => {
                 if plain {
                     match key.code {
                         KeyCode::Enter => return Some(UiAction::ReviewMultiFiles),
-                        KeyCode::F(2) => {
+                        KeyCode::F(2) if !matches!(self.scope, Scope::Current) => {
                             self.scope = self.scope.next();
                             self.focus = 0;
                         }
@@ -383,7 +412,12 @@ impl Panel {
     }
 
     pub(super) fn render(&self, frame: &mut Frame<'_>, area: Rect) {
-        let body = dialog_surface(frame, area, 76, 15, " Find in files ", PANEL);
+        let title = if matches!(self.scope, Scope::Current) {
+            " Replace in current file "
+        } else {
+            " Find in files "
+        };
+        let body = dialog_surface(frame, area, 76, 15, title, PANEL);
         let mut lines = Vec::new();
         match &self.stage {
             Stage::Setup => {
@@ -490,6 +524,9 @@ impl Panel {
                 lines.push(Line::raw(
                     "Enter inspects a hit · F8 diagnostics · Esc returns",
                 ));
+                if self.ready_for_replacement() {
+                    lines.push(Line::raw("F9 Review replacements"));
+                }
                 if self.diagnostics {
                     self.append_list(
                         &mut lines,

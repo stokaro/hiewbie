@@ -417,7 +417,8 @@ impl<S: ByteSource> Document<S> {
         self.replace_literal(offset, 0, bytes)
     }
 
-    pub(crate) fn replace_literal(
+    /// Atomically replace one checked range, allowing the byte length to change.
+    pub fn replace_literal(
         &mut self,
         offset: FileOffset,
         removed: u64,

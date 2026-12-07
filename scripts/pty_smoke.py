@@ -863,7 +863,7 @@ def file_history(binary: Path, directory: Path, *, record: bool) -> list[list]:
         expect_input(F9, "Switch from Files to History", b"00000200")
         session.send(ESC, "Close the file overlays")
         session.send(F1 + b"\t" + RIGHT, "Open the Ctrl function menu without a modified key")
-        session.send(DOWN * 7, "Select the previous command-line file", expect_output=b"F11 PrvFil")
+        session.send(DOWN * 8, "Select the previous command-line file", expect_output=b"F11 PrvFil")
         expect_input(b"\r", "Wrap backward through the command menu", b"third")
         expect_input(b"\x1b[24;5~", "Reopen the first argument with the shortcut", FIXTURE_NAME.encode())
         session.send(F1, "Check that the reopened argument starts in Text", expect_output=b"[Text]")
@@ -2202,6 +2202,62 @@ def multi_file_search(binary: Path, directory: Path) -> None:
             session.fail("cancellation changed the sparse source length")
         session.send(ESC, "Close the canceled result panel")
         session.send(ESC, "Exit Hex view", expect_exit=True)
+        session.finish()
+
+
+def native_replacement(binary: Path, directory: Path) -> None:
+    from terminal_screen import TerminalScreen
+
+    directory.mkdir()
+    first = directory / "first.bin"
+    second = directory / "second.bin"
+    original = b"ababa-aba"
+    first.write_bytes(original)
+    second.write_bytes(original)
+    ctrl_f3 = b"\x1b[1;5R"
+
+    def expect_frame(session: PtySession, marker: str) -> None:
+        screen = TerminalScreen(WIDTH, HEIGHT)
+        screen.feed(session.output)
+        if not any(marker in line for line in screen.lines()):
+            session.fail(f"missing {marker!r} in the rendered replacement workflow")
+
+    with PtySession(binary, first, "Ctrl-F3 single-file replacement") as session:
+        session.send(ctrl_f3, "Open Replace in the current file")
+        expect_frame(session, "Replace in current file")
+        session.send(F6, "Use backward search to find the overlap")
+        session.send(b"61 62 61\r", "Review the current file as the only target")
+        expect_frame(session, "Review 1 files")
+        session.send(b"\r", "Scan the current file and open replacement input")
+        expect_frame(session, "Review replacements")
+        session.send(b"58\r", "Preview replacing three bytes with one byte")
+        expect_frame(session, "overlaps earlier hit")
+        session.send(F9, "Request confirmation")
+        session.send(ESC, "Cancel before applying")
+        session.expect_file(original)
+        if (directory / ".first.bin.hiewbie-replace-backup").exists():
+            session.fail("a canceled preview wrote a backup")
+        session.send(F9 + b"\r", "Confirm the same reviewed plan", commit_path=first)
+        expect_frame(session, "Applied")
+        session.expect_file(b"Xba-X")
+        if (directory / ".first.bin.hiewbie-replace-backup").read_bytes() != original:
+            session.fail("the recovery copy did not preserve the original bytes")
+        session.send(ESC, "Return to the search results")
+        session.send(ESC, "Return to the updated file")
+        session.send(ESC, "Exit Hex view", expect_exit=True)
+        session.finish()
+
+    with PtySession(binary, second, "Ctrl-F3 read-only preview", read_only=True) as session:
+        session.send(ctrl_f3, "Open the same Replace entry point read-only")
+        session.send(b"61 62 61\r", "Review the active file")
+        session.send(b"\r", "Run the same search")
+        session.send(b"58\r", "Preview the blocked write")
+        expect_frame(session, "editor was opened read-only")
+        session.send(F9, "The read-only preview offers no apply", require_output=False)
+        session.expect_file(original)
+        session.send(ESC, "Return to the read-only search results")
+        session.send(ESC, "Return to the read-only file")
+        session.send(ESC, "Exit the read-only editor", expect_exit=True)
         session.finish()
 
 
@@ -6338,6 +6394,7 @@ def write_recording(
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--only-replacement", action="store_true", help="run the native replacement scenario only")
     parser.add_argument("--only-multi-file-search", action="store_true", help="run the file-set search scenario only")
     parser.add_argument("--only-annotations", action="store_true", help="run revision-bound annotation scenarios only")
     parser.add_argument("--binary", type=Path, required=True, help="built native hiewbie executable")
@@ -6406,6 +6463,10 @@ def main() -> int:
         # keeps the Unicode basename visible in the initial 80-column frame.
         with tempfile.TemporaryDirectory(prefix="hiewbie-pty-", dir="/tmp") as temporary:
             root = Path(temporary)
+            if options.only_replacement:
+                native_replacement(binary, root / "replacement")
+                print("PASS: Ctrl-F3 replacement, overlapping hits, cancel, exact bytes and read-only")
+                return 0
             if options.only_multi_file_search:
                 multi_file_search(binary, root / "multi-file-search")
                 print("PASS: file-set review, exact hit visit, stale error, edit preservation, and cancellation")
@@ -6495,6 +6556,7 @@ def main() -> int:
             integer_events = integer_edit(binary, root / "integers", record=options.record_integers is not None)
             print("PASS: bit and typed integer edits, nested Help, rejection, undo/redo, and exact saves")
             multi_file_search(binary, root / "multi-file-search")
+            native_replacement(binary, root / "replacement")
             search_events = search_repeat(binary, root / "search", record=options.record_search is not None)
             print("PASS: backward Shift+F7 resumes from the last match after movement and Goto")
             search_masks(binary, root / "search-masks")

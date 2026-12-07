@@ -45,6 +45,7 @@ mod pe_imports;
 mod pe_resources;
 mod references;
 mod render;
+mod replacement;
 mod save;
 mod scan_io;
 mod screen_export;
@@ -529,6 +530,17 @@ fn run_session(
             multi_search::advance(&mut ui, &mut terminal, &mut guard)?;
             continue 'draw;
         }
+        let start_replacement = match &mut ui.dialog {
+            Some(Dialog::MultiSearch(panel)) => panel.start_current_replacement(),
+            _ => false,
+        };
+        if start_replacement {
+            ui.open_replacement_from_results();
+        }
+        if matches!(&ui.dialog, Some(Dialog::Replacement(panel)) if panel.working.is_some()) {
+            replacement::advance(&mut ui, &mut terminal, &mut guard)?;
+            continue 'draw;
+        }
         if let Some(scan) = ready_to_scan(&ui, &deferred_keys, &scan_events) {
             scan.advance(
                 &mut ui,
@@ -736,7 +748,11 @@ fn run_session(
                 let Some(Dialog::MultiSearch(panel)) = &ui.dialog else {
                     continue 'draw;
                 };
-                let paths = files.search_paths(panel.scope());
+                let paths = if matches!(panel.scope(), multi_search::Scope::Current) {
+                    vec![ui.editor.document().source().path().to_path_buf()]
+                } else {
+                    files.search_paths(panel.scope())
+                };
                 let selection = panel.directory();
                 let query = panel.query();
                 match query {
@@ -753,6 +769,31 @@ fn run_session(
                         if let Some(Dialog::MultiSearch(panel)) = &mut ui.dialog {
                             panel.error(error);
                         }
+                    }
+                }
+            }
+            UiAction::OpenReplace => ui.open_replacement_from_results(),
+            UiAction::ReviewReplacement => {
+                if let Some(Dialog::Replacement(panel)) = &ui.dialog {
+                    let result = prepare_file(
+                        &mut terminal,
+                        &mut guard,
+                        FilePreparation::Replacements,
+                        None,
+                        || {
+                            let active =
+                                if ui.editor.is_editing() || ui.editor.document().is_dirty() {
+                                    Some(hiewbie::file::multi_search::SourceStamp::capture(
+                                        ui.editor.document().source(),
+                                    )?)
+                                } else {
+                                    None
+                                };
+                            panel.prepare(active.as_ref(), ui.editor.is_read_only())
+                        },
+                    )?;
+                    if let Some(Dialog::Replacement(panel)) = &mut ui.dialog {
+                        panel.reviewed(result);
                     }
                 }
             }
@@ -1298,6 +1339,8 @@ enum UiAction {
     Continue,
     BrowseFiles,
     ReviewMultiFiles,
+    OpenReplace,
+    ReviewReplacement,
     OpenMultiSearchHit(usize),
     FileInformation,
     NavigateFile(FileNavigation),
@@ -1433,6 +1476,7 @@ enum Dialog {
     Resize(ResizeConfirmation),
     Search(SearchDialog),
     MultiSearch(Box<multi_search::Panel>),
+    Replacement(Box<replacement::Panel>),
     Fill(fill::FillInput),
     Crypt(Box<transform::Panel>),
     Strings(Box<strings::StringBrowser>),
@@ -2129,6 +2173,7 @@ impl<S: ByteSource> Ui<S> {
                 Some(Dialog::Base(base)) if base.help.is_none() => Some(PROMPT_LIMIT),
                 Some(Dialog::Search(prompt)) if prompt.has_caret() => Some(prompt.paste_limit()),
                 Some(Dialog::MultiSearch(panel)) => panel.paste_limit(),
+                Some(Dialog::Replacement(panel)) => panel.paste_limit(),
                 Some(Dialog::Calculator) if self.calculator.has_caret() => {
                     Some(hiewbie_core::calculator::MAX_EXPRESSION_BYTES)
                 }
@@ -2274,6 +2319,7 @@ impl<S: ByteSource> Ui<S> {
             }
             Some(Dialog::Search(prompt)) if prompt.has_caret() => prompt.paste(data),
             Some(Dialog::MultiSearch(panel)) => panel.paste(data),
+            Some(Dialog::Replacement(panel)) => panel.paste(data),
             Some(Dialog::Calculator) if self.calculator.has_caret() => self.calculator.paste(data),
             Some(Dialog::Input(_) | Dialog::Search(_) | Dialog::Calculator) => {}
             _ => self.reject_paste(),
@@ -2730,6 +2776,7 @@ impl<S: ByteSource> Ui<S> {
             Some(Dialog::Base(base)) => base.has_caret(),
             Some(Dialog::Search(search)) => search.has_caret(),
             Some(Dialog::MultiSearch(panel)) => panel.has_input(),
+            Some(Dialog::Replacement(panel)) => panel.has_caret(),
             Some(Dialog::TextEncoding(picker)) => picker.has_caret(),
             Some(Dialog::Strings(strings)) => strings.has_caret(),
             Some(Dialog::Patches(patches)) => patches.has_caret(),
@@ -3316,6 +3363,7 @@ impl<S: ByteSource> Ui<S> {
                 self.assembly_key(input, key);
                 UiAction::Continue
             }
+            Dialog::Replacement(panel) => self.replacement_key(*panel, key),
             Dialog::MultiSearch(mut panel) => {
                 let action = panel.key(key);
                 if action.is_some() {

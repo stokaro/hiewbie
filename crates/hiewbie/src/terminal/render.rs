@@ -106,6 +106,7 @@ pub(super) enum FilePreparation {
     Analysis,
     Symbols,
     Annotations,
+    Replacements,
 }
 
 pub(super) fn render_file_preparation(
@@ -161,6 +162,11 @@ pub(super) fn render_file_preparation(
             " Analyze ",
             "Inspecting executable metadata",
             "Canceling executable inspection",
+        ),
+        Replacements => (
+            " Replace ",
+            "Checking selected replacement files",
+            "Canceling review",
         ),
         Annotations => (
             " Annotations ",
@@ -851,6 +857,7 @@ impl<S: ByteSource> Ui<S> {
                 &self.assembly_history,
             ),
             Some(Dialog::MultiSearch(panel)) => panel.render(frame, area),
+            Some(Dialog::Replacement(panel)) => panel.render(frame, area),
             Some(Dialog::Search(search)) => {
                 render_search(frame, area, search, &self.search_assembly_history);
                 if let Some(history) = &search.history {

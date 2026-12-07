@@ -70,6 +70,10 @@ impl SourceStamp {
         })
     }
 
+    pub fn same_file(&self, other: &Self) -> bool {
+        self.id == other.id
+    }
+
     pub fn check(&self, source: &FileSource) -> io::Result<()> {
         if Self::capture(source)? != *self {
             return Err(io::Error::other(
@@ -291,7 +295,7 @@ fn is_link(metadata: &Metadata) -> bool {
     metadata.file_type().is_symlink()
 }
 
-fn open_candidate(path: &Path) -> io::Result<FileSource> {
+pub(super) fn open_candidate(path: &Path) -> io::Result<FileSource> {
     let entry = fs::symlink_metadata(path)?;
     if !entry.is_file() || is_link(&entry) {
         return Err(io::Error::other(
@@ -424,6 +428,13 @@ impl FileSetScan {
         self.hits
             .iter()
             .map(|hit| (self.set.files[hit.file].path.as_path(), hit))
+    }
+
+    pub(super) fn candidates(&self) -> impl Iterator<Item = (&Path, &SourceStamp, &FileHit)> {
+        self.hits.iter().map(|hit| {
+            let item = &self.set.files[hit.file];
+            (item.path.as_path(), &item.revision, hit)
+        })
     }
 
     pub fn cancel(&mut self) {

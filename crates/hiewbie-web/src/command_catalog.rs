@@ -84,6 +84,7 @@ pub(crate) fn support(id: &str) -> Support {
         "search.files" => {
             Unsupported("Directory and argument file-set search uses the native editor.")
         }
+        "search.replace" => Unsupported("Reviewed replacement uses the native editor."),
         "search.repeat" => RepeatSearch,
         "search.reverse-direction" => ReverseSearch,
         "search.different-byte" => Unsupported("Different-byte search needs the native editor."),

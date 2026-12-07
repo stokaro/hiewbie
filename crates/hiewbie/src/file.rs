@@ -13,6 +13,7 @@ pub mod multi_search;
 mod patch_export;
 mod publication;
 mod recovery;
+pub mod replacement;
 mod save;
 mod save_metadata;
 mod screen_export;
