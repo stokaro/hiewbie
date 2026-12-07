@@ -50,6 +50,20 @@ class WasmDeployWorkflowTests(unittest.TestCase):
         )
         self.assertIn("cancel-in-progress: true", self.web_workflow)
 
+    def test_minimum_browser_has_explicit_runner_sandbox_disposition(self) -> None:
+        current = self.web_workflow.split(
+            "      - name: Qualify the candidate on the runner browser", 1
+        )[1].split("      - name: Install the declared minimum Chrome", 1)[0]
+        minimum = self.web_workflow.split(
+            "      - name: Qualify the same candidate on Chrome 120", 1
+        )[1].split("      - name: Verify the online hosting package", 1)[0]
+        retained = self.web_workflow.split(
+            "      - name: Retain the tested archive and browser qualification", 1
+        )[1]
+        self.assertNotIn("--disable-browser-sandbox", current)
+        self.assertIn("--disable-browser-sandbox", minimum)
+        self.assertIn("if: always()", retained)
+
     def test_preview_never_executes_or_transfers_untrusted_code(self) -> None:
         preview = self.workflow.split("  preview:", 1)[1].split("  production:", 1)[0]
         self.assertIn("ref: ${{ github.event.repository.default_branch }}", preview)

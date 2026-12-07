@@ -22,10 +22,10 @@ use hiewbie_core::{
     BookmarkCommand, BookmarkMark, BookmarkViewport, ByteSource, Command, CommandScript,
     CursorOffsetTarget, Document, DocumentRevision, Editor, Effect, EncodedCharacter, FileOffset,
     HexSearchPattern, InstructionSearchPart, InstructionSearchStep, IntegerTarget, IntegerWidth,
-    MAX_READ_BYTES, PatchEncoder, PatchPlan, PatchProgress, PatchStage, PeChecksumProgress,
-    PeChecksumProposal, PeChecksumRun, ReferenceDomain, ReferenceList, ReferenceListProgress,
-    ReferenceScope, ScriptPlayback, ScriptStep, SearchCase, SearchDirection, SearchProgress,
-    SearchRepeat, SearchRequest, ViewMode, resolve_command,
+    LiteralReplacement, MAX_READ_BYTES, PatchEncoder, PatchPlan, PatchProgress, PatchStage,
+    PeChecksumProgress, PeChecksumProposal, PeChecksumRun, ReferenceDomain, ReferenceList,
+    ReferenceListProgress, ReferenceScope, ScriptPlayback, ScriptStep, SearchCase, SearchDirection,
+    SearchProgress, SearchRepeat, SearchRequest, SearchStream, ViewMode, resolve_command,
 };
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
@@ -271,6 +271,33 @@ pub(crate) enum Request {
     SearchReverse,
     SearchDifferentByte,
     SearchStep,
+    FileSetSearchStart {
+        ticket: u32,
+        input: String,
+        hex: bool,
+        backward: bool,
+        #[serde(default)]
+        insensitive: bool,
+    },
+    FileSetSearchStep {
+        ticket: u32,
+    },
+    FileSetSearchCancel {
+        ticket: u32,
+    },
+    FileSetNavigate {
+        ticket: u32,
+        generation: String,
+        offset: String,
+        original: Vec<u8>,
+    },
+    FileSetReplace {
+        ticket: u32,
+        generation: String,
+        replacement: String,
+        hex: bool,
+        replacements: Vec<FileSetReplacementInput>,
+    },
     ReferenceOpen {
         scope: String,
         bytewise: bool,
@@ -333,6 +360,63 @@ pub(crate) enum Request {
     RunExtension {
         index: usize,
     },
+}
+
+#[derive(Debug, Deserialize)]
+pub(crate) struct FileSetReplacementInput {
+    offset: String,
+    original: Vec<u8>,
+}
+
+const MAX_FILE_SET_HITS: usize = 4_096;
+const MAX_FILE_SET_REPLACEMENTS: usize = 4_096;
+const MAX_FILE_SET_REPLACEMENT_BYTES: usize = 1024 * 1024;
+
+#[derive(Clone, Debug, Serialize)]
+struct FileSetHitFrame {
+    /// Decimal strings avoid JavaScript's integer precision boundary.
+    offset: String,
+    display_offset: String,
+    length: String,
+    original: Vec<u8>,
+}
+
+#[derive(Clone, Debug, Serialize)]
+struct FileSetSearchFrame {
+    ticket: u32,
+    generation: String,
+    state: &'static str,
+    hits: usize,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    next: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    hit: Option<FileSetHitFrame>,
+}
+
+#[derive(Clone, Debug, Serialize)]
+struct FileSetReplaceFrame {
+    ticket: u32,
+    generation: String,
+    state: &'static str,
+    replacements: usize,
+}
+
+#[derive(Debug)]
+struct FileSetSearch {
+    ticket: u32,
+    generation: u64,
+    stream: Option<SearchStream>,
+    match_len: u64,
+    hits: usize,
+    frame: FileSetSearchFrame,
+}
+
+fn parse_file_set_number(input: &str, field: &'static str) -> Result<u64, hiewbie_core::Error> {
+    input.parse().map_err(|_| {
+        hiewbie_core::Error::Analysis(format!(
+            "File-set {field} must be an unsigned decimal integer"
+        ))
+    })
 }
 
 #[derive(Clone, Copy, Debug, Serialize)]
@@ -991,6 +1075,10 @@ pub(crate) struct Frame {
     low_nibble: bool,
     searching: bool,
     replaying: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    file_set_search: Option<FileSetSearchFrame>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    file_set_replace: Option<FileSetReplaceFrame>,
     reference_query: ReferenceQueryFrame,
     reference_page: Option<ReferencePage>,
     branches: Vec<BranchActionFrame>,
@@ -1050,6 +1138,8 @@ pub(crate) struct Session<S: ByteSource> {
     text_horizontal: usize,
     status: String,
     request_failed: bool,
+    file_set_search: Option<FileSetSearch>,
+    file_set_replace: Option<FileSetReplaceFrame>,
     extensions: Catalog,
     replay: Option<ScriptPlayback>,
     reference_visible: bool,
@@ -1099,6 +1189,8 @@ impl<S: ByteSource> Session<S> {
             text_horizontal: 0,
             status: String::new(),
             request_failed: false,
+            file_set_search: None,
+            file_set_replace: None,
             extensions: Catalog::default(),
             replay: None,
             reference_visible: false,
@@ -1394,6 +1486,7 @@ impl<S: ByteSource> Session<S> {
         if !matches!(
             request,
             Request::SearchStep
+                | Request::FileSetSearchStep { .. }
                 | Request::ReferenceStep
                 | Request::BlockTransferStep { .. }
                 | Request::BlockFillStep
@@ -2740,6 +2833,44 @@ impl<S: ByteSource> Session<S> {
                 };
                 return Ok(());
             }
+            Request::FileSetSearchStart {
+                ticket,
+                input,
+                hex,
+                backward,
+                insensitive,
+            } => {
+                return self.start_file_set_search(ticket, &input, hex, backward, insensitive);
+            }
+            Request::FileSetSearchStep { ticket } => {
+                return self.step_file_set_search(ticket);
+            }
+            Request::FileSetSearchCancel { ticket } => {
+                return self.cancel_file_set_search(ticket);
+            }
+            Request::FileSetNavigate {
+                ticket,
+                generation,
+                offset,
+                original,
+            } => {
+                return self.navigate_file_set_hit(ticket, &generation, &offset, &original);
+            }
+            Request::FileSetReplace {
+                ticket,
+                generation,
+                replacement,
+                hex,
+                replacements,
+            } => {
+                return self.apply_file_set_replacements(
+                    ticket,
+                    &generation,
+                    &replacement,
+                    hex,
+                    replacements,
+                );
+            }
             Request::ReferenceStep => {
                 if self.reference_visible
                     && self
@@ -2987,6 +3118,394 @@ impl<S: ByteSource> Session<S> {
             }
         };
         self.dispatch(command)
+    }
+
+    fn start_file_set_search(
+        &mut self,
+        ticket: u32,
+        input: &str,
+        hex: bool,
+        backward: bool,
+        insensitive: bool,
+    ) -> Result<(), hiewbie_core::Error> {
+        if self.editor.is_searching() {
+            return Err(hiewbie_core::Error::Unavailable(
+                "Finish or cancel the interactive search first",
+            ));
+        }
+        let mut request = if hex {
+            SearchRequest::hex(&HexSearchPattern::parse(input)?)
+        } else {
+            self.text_search_request(input, insensitive)?
+        };
+        if backward {
+            request.direction = SearchDirection::Backward;
+        }
+        let generation = self.editor.document().generation();
+        let stream = SearchStream::new(request, self.editor.document().len(), generation);
+        let match_len = stream.match_len();
+        if match_len == 0 || match_len > MAX_READ_BYTES as u64 {
+            return Err(hiewbie_core::Error::LimitExceeded {
+                resource: "file-set search match bytes",
+                limit: MAX_READ_BYTES,
+            });
+        }
+        self.file_set_replace = None;
+        self.file_set_search = Some(FileSetSearch {
+            ticket,
+            generation,
+            stream: Some(stream),
+            match_len,
+            hits: 0,
+            frame: FileSetSearchFrame {
+                ticket,
+                generation: generation.to_string(),
+                state: "searching",
+                hits: 0,
+                next: Some("0".into()),
+                hit: None,
+            },
+        });
+        self.status = "Searching reviewed browser file set · Esc cancels".into();
+        Ok(())
+    }
+
+    fn step_file_set_search(&mut self, ticket: u32) -> Result<(), hiewbie_core::Error> {
+        let mut search = self
+            .file_set_search
+            .take()
+            .ok_or_else(|| hiewbie_core::Error::Analysis("No file-set search is active".into()))?;
+        if search.ticket != ticket {
+            self.file_set_search = Some(search);
+            return Err(hiewbie_core::Error::Analysis(
+                "File-set search ticket is stale".into(),
+            ));
+        }
+        let Some(stream) = search.stream.as_mut() else {
+            self.file_set_search = Some(search);
+            return Ok(());
+        };
+        let progress = match stream.step(self.editor.document_mut(), MAX_READ_BYTES) {
+            Ok(progress) => progress,
+            Err(error) => {
+                search.stream = None;
+                search.frame.state = "failed";
+                search.frame.next = None;
+                search.frame.hit = None;
+                self.file_set_search = Some(search);
+                return Err(error);
+            }
+        };
+        match progress {
+            SearchProgress::Pending { next } => {
+                search.frame.state = "searching";
+                search.frame.next = Some(next.get().to_string());
+                search.frame.hit = None;
+                self.status = format!("Searching reviewed file · {:016X}", next.get());
+            }
+            SearchProgress::Found(offset) => {
+                if search.hits == MAX_FILE_SET_HITS {
+                    search.stream = None;
+                    search.frame.state = "partial";
+                    search.frame.next = None;
+                    search.frame.hit = None;
+                    self.status =
+                        format!("File-set search retained the first {MAX_FILE_SET_HITS} matches");
+                } else {
+                    let length = usize::try_from(search.match_len).map_err(|_| {
+                        hiewbie_core::Error::LimitExceeded {
+                            resource: "file-set search match bytes",
+                            limit: MAX_READ_BYTES,
+                        }
+                    })?;
+                    let mut original = vec![0; length];
+                    let read = self.editor.document_mut().read_at(offset, &mut original)?;
+                    if read != length {
+                        search.stream = None;
+                        search.frame.state = "failed";
+                        search.frame.next = None;
+                        search.frame.hit = None;
+                        self.file_set_search = Some(search);
+                        return Err(hiewbie_core::Error::Analysis(
+                            "File-set match no longer has its complete source bytes".into(),
+                        ));
+                    }
+                    search.hits += 1;
+                    search.frame.state = "match";
+                    search.frame.hits = search.hits;
+                    search.frame.next = None;
+                    search.frame.hit = Some(FileSetHitFrame {
+                        offset: offset.get().to_string(),
+                        display_offset: format!("{:016X}", offset.get()),
+                        length: search.match_len.to_string(),
+                        original,
+                    });
+                    self.status = format!("File-set match at {:016X}", offset.get());
+                }
+            }
+            SearchProgress::NotFound => {
+                search.stream = None;
+                search.frame.state = "complete";
+                search.frame.next = None;
+                search.frame.hit = None;
+                self.status = format!("File-set search complete · {} matches", search.hits);
+            }
+            SearchProgress::DifferentByteMiss { .. } => {
+                search.stream = None;
+                search.frame.state = "failed";
+                search.frame.next = None;
+                search.frame.hit = None;
+                self.file_set_search = Some(search);
+                return Err(hiewbie_core::Error::Analysis(
+                    "Different-byte search is not a file-set query".into(),
+                ));
+            }
+        }
+        self.file_set_search = Some(search);
+        Ok(())
+    }
+
+    fn cancel_file_set_search(&mut self, ticket: u32) -> Result<(), hiewbie_core::Error> {
+        let search = self
+            .file_set_search
+            .as_mut()
+            .ok_or_else(|| hiewbie_core::Error::Analysis("No file-set search is active".into()))?;
+        if search.ticket != ticket {
+            return Err(hiewbie_core::Error::Analysis(
+                "File-set search ticket is stale".into(),
+            ));
+        }
+        search.stream = None;
+        search.frame.state = "canceled";
+        search.frame.next = None;
+        search.frame.hit = None;
+        self.status = format!(
+            "File-set search canceled · {} matches retained",
+            search.hits
+        );
+        Ok(())
+    }
+
+    fn verify_file_set_bytes(
+        &mut self,
+        offset: FileOffset,
+        expected: &[u8],
+    ) -> Result<(), hiewbie_core::Error> {
+        if expected.is_empty() || expected.len() > MAX_READ_BYTES {
+            return Err(hiewbie_core::Error::LimitExceeded {
+                resource: "file-set source precondition bytes",
+                limit: MAX_READ_BYTES,
+            });
+        }
+        let mut actual = vec![0; expected.len()];
+        let read = self.editor.document_mut().read_at(offset, &mut actual)?;
+        if read != expected.len() || actual != expected {
+            return Err(hiewbie_core::Error::Analysis(format!(
+                "File-set source changed at {:016X}; review the search results again",
+                offset.get()
+            )));
+        }
+        Ok(())
+    }
+
+    fn navigate_file_set_hit(
+        &mut self,
+        ticket: u32,
+        generation: &str,
+        offset: &str,
+        original: &[u8],
+    ) -> Result<(), hiewbie_core::Error> {
+        let search = self.file_set_search.as_ref().ok_or_else(|| {
+            hiewbie_core::Error::Analysis("Review a file-set search first".into())
+        })?;
+        if search.ticket != ticket {
+            return Err(hiewbie_core::Error::Analysis(
+                "File-set search ticket is stale".into(),
+            ));
+        }
+        let generation = parse_file_set_number(generation, "generation")?;
+        if generation != search.generation || generation != self.editor.document().generation() {
+            return Err(hiewbie_core::Error::Analysis(
+                "File-set result is stale; search the selected files again".into(),
+            ));
+        }
+        let offset = FileOffset::new(parse_file_set_number(offset, "offset")?);
+        self.verify_file_set_bytes(offset, original)?;
+        self.dispatch(Command::GotoFileTarget(offset))?;
+        self.status = format!("Opened reviewed file-set match at {:016X}", offset.get());
+        Ok(())
+    }
+
+    fn file_set_replacement_bytes(
+        &mut self,
+        input: &str,
+        hex: bool,
+    ) -> Result<Vec<u8>, hiewbie_core::Error> {
+        if hex {
+            let digits = input
+                .chars()
+                .filter(|character| !character.is_ascii_whitespace())
+                .collect::<Vec<_>>();
+            if !digits.len().is_multiple_of(2)
+                || digits.iter().any(|digit| !digit.is_ascii_hexdigit())
+            {
+                return Err(hiewbie_core::Error::InvalidPattern(
+                    "replacement hexadecimal bytes must contain complete byte pairs",
+                ));
+            }
+            return digits
+                .as_chunks::<2>()
+                .0
+                .iter()
+                .map(|pair| {
+                    let high = pair[0]
+                        .to_digit(16)
+                        .ok_or(hiewbie_core::Error::InvalidPattern(
+                            "replacement contains a non-hexadecimal digit",
+                        ))?;
+                    let low = pair[1]
+                        .to_digit(16)
+                        .ok_or(hiewbie_core::Error::InvalidPattern(
+                            "replacement contains a non-hexadecimal digit",
+                        ))?;
+                    Ok(((high << 4) | low) as u8)
+                })
+                .collect();
+        }
+        let encoding =
+            crate::text::resolved_encoding(self.text_options, self.editor.document_mut())?;
+        match encoding {
+            TextEncoding::Auto => unreachable!("resolved text encoding cannot be automatic"),
+            TextEncoding::Native(id) => {
+                let id = hiewbie_core::encoding::decoder_at(self.editor.document_mut(), id, 0)?
+                    .resolved_encoding();
+                hiewbie_core::encoding::encode(id, input)
+                    .map_err(|error| hiewbie_core::Error::Analysis(error.to_string()))
+            }
+            TextEncoding::Utf8 => Ok(input.as_bytes().to_vec()),
+            TextEncoding::Utf16Le | TextEncoding::Utf16Be => Ok(input
+                .encode_utf16()
+                .flat_map(|word| {
+                    if encoding == TextEncoding::Utf16Le {
+                        word.to_le_bytes()
+                    } else {
+                        word.to_be_bytes()
+                    }
+                })
+                .collect()),
+            TextEncoding::Cp437 => input
+                .chars()
+                .map(|character| {
+                    encode_cp437(character).ok_or(hiewbie_core::Error::InvalidPattern(
+                        "the replacement contains a character outside CP437",
+                    ))
+                })
+                .collect(),
+            TextEncoding::Cp866 => {
+                let id = hiewbie_core::encoding::resolve("cp866")
+                    .ok_or(hiewbie_core::Error::InvalidPattern("CP866 is unavailable"))?;
+                hiewbie_core::encoding::encode(id, input)
+                    .map_err(|error| hiewbie_core::Error::Analysis(error.to_string()))
+            }
+        }
+    }
+
+    fn apply_file_set_replacements(
+        &mut self,
+        ticket: u32,
+        generation: &str,
+        replacement: &str,
+        hex: bool,
+        inputs: Vec<FileSetReplacementInput>,
+    ) -> Result<(), hiewbie_core::Error> {
+        if self
+            .file_set_replace
+            .as_ref()
+            .is_some_and(|frame| frame.ticket == ticket)
+        {
+            return Err(hiewbie_core::Error::Analysis(
+                "This file-set replacement ticket was already applied".into(),
+            ));
+        }
+        let search = self.file_set_search.as_ref().ok_or_else(|| {
+            hiewbie_core::Error::Analysis("Review a file-set search first".into())
+        })?;
+        if search.ticket != ticket {
+            return Err(hiewbie_core::Error::Analysis(
+                "File-set search ticket is stale".into(),
+            ));
+        }
+        let generation = parse_file_set_number(generation, "generation")?;
+        if generation != search.generation || generation != self.editor.document().generation() {
+            return Err(hiewbie_core::Error::Analysis(
+                "File-set replacement plan is stale; search and review it again".into(),
+            ));
+        }
+        if inputs.is_empty() {
+            return Err(hiewbie_core::Error::Analysis(
+                "Select at least one reviewed replacement".into(),
+            ));
+        }
+        if inputs.len() > MAX_FILE_SET_REPLACEMENTS {
+            return Err(hiewbie_core::Error::LimitExceeded {
+                resource: "file-set replacement count",
+                limit: MAX_FILE_SET_REPLACEMENTS,
+            });
+        }
+        let replacement = self.file_set_replacement_bytes(replacement, hex)?;
+        let mut bytes = 0usize;
+        let mut replacements = Vec::with_capacity(inputs.len());
+        for input in inputs {
+            bytes = bytes
+                .checked_add(input.original.len())
+                .and_then(|total| total.checked_add(replacement.len()))
+                .ok_or(hiewbie_core::Error::LimitExceeded {
+                    resource: "file-set replacement bytes",
+                    limit: MAX_FILE_SET_REPLACEMENT_BYTES,
+                })?;
+            if bytes > MAX_FILE_SET_REPLACEMENT_BYTES {
+                return Err(hiewbie_core::Error::LimitExceeded {
+                    resource: "file-set replacement bytes",
+                    limit: MAX_FILE_SET_REPLACEMENT_BYTES,
+                });
+            }
+            let offset = FileOffset::new(parse_file_set_number(&input.offset, "offset")?);
+            self.verify_file_set_bytes(offset, &input.original)?;
+            replacements.push(LiteralReplacement {
+                offset,
+                removed: input.original.len() as u64,
+                bytes: replacement.clone(),
+            });
+        }
+        let began = !self.editor.is_editing();
+        if began {
+            self.dispatch(Command::BeginEdit)?;
+        }
+        let changed = match self.editor.replace_many_literal(&replacements) {
+            Ok(changed) => changed,
+            Err(error) => {
+                if began {
+                    let _ = self.dispatch(Command::DiscardEdit);
+                }
+                return Err(error);
+            }
+        };
+        let generation = self.editor.document().generation().to_string();
+        self.file_set_replace = Some(FileSetReplaceFrame {
+            ticket,
+            generation,
+            state: if changed { "applied" } else { "unchanged" },
+            replacements: replacements.len(),
+        });
+        self.status = if changed {
+            format!(
+                "Applied {} reviewed replacements; download the patched copy",
+                replacements.len()
+            )
+        } else {
+            "Reviewed replacements already match the current bytes".into()
+        };
+        Ok(())
     }
 
     fn text_search_request(
@@ -4157,6 +4676,11 @@ impl<S: ByteSource> Session<S> {
             low_nibble: self.low_nibble,
             searching: self.editor.is_searching() && self.replay.is_none(),
             replaying: self.replay.is_some(),
+            file_set_search: self
+                .file_set_search
+                .as_ref()
+                .map(|search| search.frame.clone()),
+            file_set_replace: self.file_set_replace.clone(),
             reference_query: ReferenceQueryFrame {
                 image_scope: if context.raw { "File" } else { "Image" },
                 bytewise: self.editor.reference_bytewise(),
@@ -4538,6 +5062,197 @@ mod tests {
 
     fn request<S: ByteSource>(session: &mut Session<S>, json: &str) {
         session.request(serde_json::from_str(json).unwrap());
+    }
+
+    fn file_set_hits<S: ByteSource>(session: &mut Session<S>, ticket: u32) -> Vec<FileSetHitFrame> {
+        let mut hits = Vec::new();
+        for _ in 0..128 {
+            session.request(Request::FileSetSearchStep { ticket });
+            let frame = session.frame().file_set_search.unwrap();
+            if let Some(hit) = frame.hit {
+                hits.push(hit);
+            }
+            if matches!(frame.state, "complete" | "partial" | "canceled" | "failed") {
+                return hits;
+            }
+        }
+        panic!("file-set search did not finish within the bounded test steps");
+    }
+
+    #[test]
+    fn browser_file_set_search_is_bounded_deterministic_and_non_mutating() {
+        let source = b"cat dog cat".to_vec();
+        let mut session = Session::new(MemorySource::new(source.clone()));
+        session.request(Request::FileSetSearchStart {
+            ticket: 7,
+            input: "cat".into(),
+            hex: false,
+            backward: false,
+            insensitive: false,
+        });
+        assert_eq!(session.frame().file_set_search.unwrap().state, "searching");
+        let hits = file_set_hits(&mut session, 7);
+        assert_eq!(
+            hits.iter()
+                .map(|hit| hit.offset.as_str())
+                .collect::<Vec<_>>(),
+            ["0", "8"]
+        );
+        assert!(hits.iter().all(|hit| hit.original == b"cat"));
+        assert_eq!(session.editor.cursor(), FileOffset::new(0));
+        assert_eq!(session.editor.document().generation(), 0);
+        assert!(!session.dirty());
+
+        session.request(Request::FileSetSearchStart {
+            ticket: 8,
+            input: "63 61 74".into(),
+            hex: true,
+            backward: true,
+            insensitive: false,
+        });
+        let backward = file_set_hits(&mut session, 8);
+        assert_eq!(
+            backward
+                .iter()
+                .map(|hit| hit.offset.as_str())
+                .collect::<Vec<_>>(),
+            ["8", "0"]
+        );
+        assert_eq!(session.editor.document().source().as_slice(), source);
+    }
+
+    #[test]
+    fn browser_file_set_navigation_revalidates_generation_and_source_bytes() {
+        let mut session = Session::new(MemorySource::new(b"zero cat tail".to_vec()));
+        session.request(Request::FileSetSearchStart {
+            ticket: 11,
+            input: "cat".into(),
+            hex: false,
+            backward: false,
+            insensitive: false,
+        });
+        let hit = file_set_hits(&mut session, 11).remove(0);
+        session.request(Request::FileSetNavigate {
+            ticket: 11,
+            generation: "0".into(),
+            offset: hit.offset.clone(),
+            original: hit.original.clone(),
+        });
+        assert_eq!(session.editor.cursor(), FileOffset::new(5));
+        assert!(!session.frame().request_failed);
+
+        session.editor.dispatch(Command::BeginEdit).unwrap();
+        session.editor.dispatch(Command::WriteByte(b'C')).unwrap();
+        let changed_cursor = session.editor.cursor();
+        session.request(Request::FileSetNavigate {
+            ticket: 11,
+            generation: "0".into(),
+            offset: hit.offset,
+            original: hit.original,
+        });
+        let frame = session.frame();
+        assert!(frame.request_failed);
+        assert!(frame.status.contains("stale"));
+        assert_eq!(session.editor.cursor(), changed_cursor);
+    }
+
+    #[test]
+    fn browser_file_set_replacement_is_atomic_undoable_and_not_retryable() {
+        let source = b"cat cat!".to_vec();
+        let mut session = Session::new(MemorySource::new(source.clone()));
+        session.request(Request::FileSetSearchStart {
+            ticket: 19,
+            input: "cat".into(),
+            hex: false,
+            backward: false,
+            insensitive: false,
+        });
+        let hits = file_set_hits(&mut session, 19);
+        let replacements = hits
+            .iter()
+            .map(|hit| FileSetReplacementInput {
+                offset: hit.offset.clone(),
+                original: hit.original.clone(),
+            })
+            .collect::<Vec<_>>();
+        session.request(Request::FileSetReplace {
+            ticket: 19,
+            generation: "0".into(),
+            replacement: "dog".into(),
+            hex: false,
+            replacements,
+        });
+        let frame = session.frame();
+        let applied = frame.file_set_replace.unwrap();
+        assert_eq!((applied.state, applied.replacements), ("applied", 2));
+        assert!(frame.editing && frame.dirty);
+        let mut bytes = vec![0; source.len()];
+        session
+            .editor
+            .document_mut()
+            .read_at(FileOffset::new(0), &mut bytes)
+            .unwrap();
+        assert_eq!(bytes, b"dog dog!");
+
+        session.request(Request::Undo);
+        session
+            .editor
+            .document_mut()
+            .read_at(FileOffset::new(0), &mut bytes)
+            .unwrap();
+        assert_eq!(bytes, source);
+        session.request(Request::Redo);
+        session
+            .editor
+            .document_mut()
+            .read_at(FileOffset::new(0), &mut bytes)
+            .unwrap();
+        assert_eq!(bytes, b"dog dog!");
+
+        session.request(Request::FileSetReplace {
+            ticket: 19,
+            generation: session.editor.document().generation().to_string(),
+            replacement: "cat".into(),
+            hex: false,
+            replacements: vec![FileSetReplacementInput {
+                offset: "0".into(),
+                original: b"dog".to_vec(),
+            }],
+        });
+        assert!(session.frame().request_failed);
+        session.request(Request::Discard);
+        assert_eq!(session.editor.document().source().as_slice(), source);
+
+        let mut rejected = Session::new(MemorySource::new(source.clone()));
+        rejected.request(Request::FileSetSearchStart {
+            ticket: 20,
+            input: "cat".into(),
+            hex: false,
+            backward: false,
+            insensitive: false,
+        });
+        let _ = file_set_hits(&mut rejected, 20);
+        rejected.request(Request::FileSetReplace {
+            ticket: 20,
+            generation: "0".into(),
+            replacement: "dog".into(),
+            hex: false,
+            replacements: vec![
+                FileSetReplacementInput {
+                    offset: "0".into(),
+                    original: b"cat".to_vec(),
+                },
+                FileSetReplacementInput {
+                    offset: "4".into(),
+                    original: b"bad".to_vec(),
+                },
+            ],
+        });
+        let frame = rejected.frame();
+        assert!(frame.request_failed);
+        assert!(!frame.editing && !frame.dirty);
+        assert_eq!(rejected.editor.document().generation(), 0);
+        assert_eq!(rejected.editor.document().source().as_slice(), source);
     }
 
     fn known_pe_checksum(bytes: &[u8], field: usize) -> u32 {

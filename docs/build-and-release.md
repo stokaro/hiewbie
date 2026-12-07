@@ -59,7 +59,7 @@ The state column records configured checks, not successful releases.
 | Linux, RISC-V 64 | `riscv64gc-unknown-linux-gnu` | Cross-build on Ubuntu 24.04 | Linked archive and emulated minimum-runtime qualification configured |
 | FreeBSD, x86_64 | `x86_64-unknown-freebsd` | FreeBSD VM on a Linux runner | Linked archive and emulated minimum-runtime qualification configured |
 | FreeBSD, ARM64 | `aarch64-unknown-freebsd` | Cross-build inside an x86_64 FreeBSD VM | Linked archive and emulated minimum-runtime qualification configured |
-| Browser/WebAssembly | `wasm32-unknown-unknown` | Web build and static-site archive | CI checks core compilation and exercises the packaged editor in Chromium. Minimum browser and full release qualification remain open. |
+| Browser/WebAssembly | `wasm32-unknown-unknown` | Web build and static-site ZIP archive | CI checks core compilation and qualifies the exact packaged editor in current Google Chrome and the declared Chrome 120 minimum. Full cross-target release assembly remains open. |
 
 The GNU Linux triples describe the native reference runners; their native packaging
 commands do not explicitly pass `--target`. hiewbie must record target triples
@@ -257,7 +257,7 @@ remaining exact-artifact/minimum-runtime proof.
 | Linux x64 / ARM64 GNU | Ubuntu **22.04**, kernel **5.15**, glibc **2.35** | Matching GNU development sysroot; exact package/image and linker versions recorded per build. |
 | Linux RISC-V GNU | Ubuntu **24.04**, kernel **6.8**, glibc **2.39** | Pinned GNU cross-linker and matching RISC-V sysroot. Per-commit QEMU evidence comes from the RISC-V workflow in section 5. |
 | Both FreeBSD architectures | FreeBSD **14.5-RELEASE** | Architecture-specific sysroots and QEMU guests in section 5. Rust 1.100.1 for both CPUs. |
-| Browser/WASM | Rust 1.100.1 default Wasm feature set plus DOM keyboard and local File/Blob import/download | A packaged frontend is exercised in Chromium. Named minimum browser versions and release evidence remain #95/#96. |
+| Browser/WASM | **Google Chrome 120.0.6099.109 on Linux x64**; Rust 1.100.1 default Wasm feature set plus DOM keyboard and local File/Blob import/download | The same clean-checkout release-candidate ZIP is exercised in current Chrome and pinned Chrome for Testing 120. Other browser families and host environments are not release-qualified. Full release aggregation remains #98. |
 
 The [Rust 1.100.1 platform table][Rust targets] gives compiler target floors;
 application dependencies and APIs can impose newer requirements. The chosen
@@ -275,8 +275,10 @@ The browser feature baseline is deliberately more specific than “WebAssembly
 `reference-types`, `sign-ext`, `nontrapping-fptoint`, and `bulk-memory`
 ([pinned target documentation][Rust WASM]). The frontend additionally
 needs DOM keyboard events and the [File/Blob/slice/read and blob-URL
-contracts][File API]. These feature requirements and the unresolved browser
-version qualification are stored in the manifest.
+contracts][File API]. The target manifest stores Chrome 120.0.6099.109 as the
+selected minimum. This is a deliberately bounded Google Chrome on Linux x64
+support claim, not evidence for Chromium derivatives, Firefox, Safari, mobile,
+or a different host. Expanding that claim requires another named minimum run.
 
 Every target records compiler/MSRV, linker/sysroot selection, native-library
 requirements, input-provenance obligations, required runtime scenarios and source
@@ -537,7 +539,7 @@ filesystem access cannot be assumed. Confirm which disassembly/assembly backends
 in WASM, and test that advertised operations preserve the expected semantics.
 The native terminal application remains the primary experience on desktop systems.
 
-Build the current local browser archive with the pinned toolchain:
+Build a development browser archive with the pinned toolchain:
 
 ```sh
 rustup target add wasm32-unknown-unknown
@@ -545,17 +547,39 @@ python3 scripts/build_web.py
 node scripts/web_smoke.mjs dist/hiewbie-web.zip google-chrome
 ```
 
+A release candidate has stricter provenance. It must come from a clean,
+identified checkout and records `release-candidate` in `build-info.json`:
+
+```sh
+python3 scripts/build_web.py --channel release-candidate
+python3 scripts/qualify_browser_archive.py \
+  --archive dist/hiewbie-web.zip \
+  --browser google-chrome \
+  --output dist/browser-current.json \
+  --screenshot dist/browser-current.png
+```
+
 The zip contains the same-origin static assets, WebAssembly module, and locked
 dependency notices. Extract the archive and serve its root over HTTP using
 the [browser instructions](../web/README.md). The Chromium smoke test serves
 the actual archive, opens a generated local binary, follows a decoded branch,
 edits and downloads the patched copy, and reads a generated Blob beyond 4 GiB.
-The suite also exercises insertion, deletion, and block copying
-with exact exported-byte comparisons. The browser CI retains the tested archive
-and edit frame. The [browser version qualification record](evidence/browser-version-qualification.md)
-identifies the archive, browser and host tested together. #295 tracks the
-minimum browser support range. #294 tracks browser command reachability, and
-#98 tracks the required release matrix.
+The suite also exercises insertion, deletion, and block copying with exact
+exported-byte comparisons. It asserts that runtime requests remain packaged
+same-origin assets or local Blob downloads. The browser CI runs the same archive
+first on the runner's current Chrome and then on the SHA-256-pinned Chrome for
+Testing 120.0.6099.109. Each run retains a JSON record with the archive digest,
+source commit, browser version, host, locale, fixture digest, scenario outcomes,
+log digest, duration, and screenshot. The installed current Chrome keeps its
+default process sandbox. The unprivileged runner cannot install the SUID helper
+from the extracted Chrome for Testing archive, so only the pinned-minimum replay
+passes an explicit `--disable-browser-sandbox` qualification option and records
+that disposition in JSON. Runner isolation is the process-security boundary for
+that replay; browser web security and CSP enforcement remain enabled. The
+[browser version qualification record](evidence/browser-version-qualification.md)
+defines the shared native/browser comparison and unsupported environments.
+#294 tracks browser command reachability, and #98 tracks aggregation of this
+qualified browser artifact with the complete required release matrix.
 
 ### Hosted development editor
 

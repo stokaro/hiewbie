@@ -38,8 +38,9 @@ use crate::strings::{StringProgress, StringRequest, StringScan, StringScope};
 use crate::symbols::{SymbolKind, SymbolTable, SymbolTarget};
 use crate::{
     ByteSource, DisplayBase, DisplayBaseRequest, Document, DocumentRevision, Error, FileOffset,
-    InstructionSearchPart, InstructionSearchStep, JumpTable, MAX_SEARCH_PATTERN_BYTES,
-    SearchDirection, SearchProgress, SearchRepeat, SearchRequest, SelectedInstructionSearchPart,
+    InstructionSearchPart, InstructionSearchStep, JumpTable, LiteralReplacement,
+    MAX_SEARCH_PATTERN_BYTES, SearchDirection, SearchProgress, SearchRepeat, SearchRequest,
+    SelectedInstructionSearchPart,
 };
 use crate::{
     CodeRow, DecodeContext, MAX_CODE_ROWS, parse_dos_address, parse_goto, parse_virtual_address,
@@ -481,6 +482,24 @@ impl<S: ByteSource> Editor<S> {
 
     pub fn document_mut(&mut self) -> &mut Document<S> {
         &mut self.document
+    }
+
+    /// Apply one reviewed replacement plan through the active edit transaction.
+    /// The plan becomes one undoable command; a rejected plan changes neither
+    /// the document nor the frontend-owned transaction state.
+    pub fn replace_many_literal(
+        &mut self,
+        replacements: &[LiteralReplacement],
+    ) -> Result<bool, Error> {
+        self.require_editing()?;
+        let changes_layout = replacements
+            .iter()
+            .any(|replacement| replacement.removed != replacement.bytes.len() as u64);
+        let changed = self.document.replace_many_literal(replacements)?;
+        if changed && changes_layout {
+            self.structure_changed();
+        }
+        Ok(changed)
     }
 
     #[must_use]

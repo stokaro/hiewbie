@@ -308,6 +308,23 @@ The editor creates a private copy of the original bytes before replacement.
 Each file has its own commit point and recovery state. A retry in the same
 session skips completed publications and revalidates the remaining targets.
 
+The browser uses the same search and document transactions without pretending
+to have native path or replacement capabilities. The user first reviews an
+explicit subset of the open local `File` sessions and the query. The main
+thread assigns one ticket, then advances the isolated workers sequentially in
+bounded shared-matcher steps with a finite retained-hit limit. A result carries
+its worker identity, document generation, 64-bit file offset, and exact original
+bytes. Navigation and replacement revalidate all four values. Returning from a
+hit reactivates the original worker and its pending transaction.
+
+Reviewed browser replacements are grouped per worker and applied as one shared
+batch edit per file. Overlap, stale bytes, or a read failure rejects that file
+before mutation; other files keep explicit independent outcomes. One Undo/Redo
+therefore covers one reviewed file plan, and a ticket cannot be applied twice.
+The adapter materializes a separate patched `Blob` for each successful file.
+It does not overwrite or replace the browser-selected `File`, and closing or
+canceling the result panel never implies publication.
+
 ## 5. Format and instruction backends
 
 Every backend exposes capabilities; a decoder must not imply a corresponding

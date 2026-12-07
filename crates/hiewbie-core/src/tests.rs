@@ -417,6 +417,40 @@ fn source_failure_after_short_read_does_not_change_overlay_or_redo() {
 }
 
 #[test]
+fn replacement_batch_rolls_back_after_a_later_source_failure() {
+    let successful_reads_left = Rc::new(Cell::new(None));
+    let mut document = Document::new(FlakySource {
+        bytes: MemorySource::new(b"abcdefgh".to_vec()),
+        successful_reads_left: Rc::clone(&successful_reads_left),
+        chunk: 2,
+    });
+    document.overwrite(offset(0), b"A").unwrap();
+    document.undo().unwrap();
+    let generation = document.generation();
+    successful_reads_left.set(Some(1));
+    assert!(matches!(
+        document.replace_many_literal(&[
+            LiteralReplacement {
+                offset: offset(1),
+                removed: 2,
+                bytes: b"XY".to_vec(),
+            },
+            LiteralReplacement {
+                offset: offset(5),
+                removed: 2,
+                bytes: b"ZZ".to_vec(),
+            },
+        ]),
+        Err(Error::Io(_))
+    ));
+    successful_reads_left.set(None);
+    assert_eq!(logical(&mut document), b"abcdefgh");
+    assert_eq!(document.generation(), generation);
+    assert!(document.redo().unwrap());
+    assert_eq!(logical(&mut document), b"Abcdefgh");
+}
+
+#[test]
 fn failed_restore_keeps_cursor_bytes_generation_and_redo() {
     let successful_reads_left = Rc::new(Cell::new(None));
     let source = FlakySource {
@@ -1331,6 +1365,120 @@ fn search_source_failure_preserves_progress_for_a_retry() {
         search.step(&mut document, 2).unwrap(),
         SearchProgress::Found(offset(2))
     );
+}
+
+#[test]
+fn search_stream_yields_all_forward_and_backward_hits_without_editor_mutation() {
+    let mut editor = Editor::new(memory(b"aba---aba"), false);
+    editor.dispatch(Command::Goto(offset(4))).unwrap();
+    let generation = editor.document().generation();
+    let mut forward = SearchStream::new(
+        SearchRequest::bytes(b"aba".to_vec()).unwrap(),
+        editor.document().len(),
+        generation,
+    );
+    assert_eq!(forward.match_len(), 3);
+    assert_eq!(
+        forward.step(editor.document_mut(), 2).unwrap(),
+        SearchProgress::Pending { next: offset(2) }
+    );
+    assert_eq!(
+        forward.step(editor.document_mut(), 2).unwrap(),
+        SearchProgress::Found(offset(0))
+    );
+    assert_eq!(
+        forward.step(editor.document_mut(), 9).unwrap(),
+        SearchProgress::Found(offset(6))
+    );
+    assert_eq!(
+        forward.step(editor.document_mut(), 9).unwrap(),
+        SearchProgress::NotFound
+    );
+
+    let mut request = SearchRequest::bytes(b"aba".to_vec()).unwrap();
+    request.direction = SearchDirection::Backward;
+    let mut backward = SearchStream::new(request, editor.document().len(), generation);
+    assert_eq!(
+        backward.step(editor.document_mut(), 9).unwrap(),
+        SearchProgress::Found(offset(6))
+    );
+    assert_eq!(
+        backward.step(editor.document_mut(), 9).unwrap(),
+        SearchProgress::Found(offset(0))
+    );
+    assert_eq!(
+        backward.step(editor.document_mut(), 9).unwrap(),
+        SearchProgress::NotFound
+    );
+    assert_eq!(editor.cursor(), offset(4));
+    assert_eq!(editor.document().generation(), generation);
+    assert!(!editor.document().is_dirty());
+}
+
+#[test]
+fn search_stream_is_bounded_empty_safe_and_revision_pinned() {
+    let mut empty = memory(b"");
+    let mut empty_stream = SearchStream::new(
+        SearchRequest::bytes(b"x".to_vec()).unwrap(),
+        0,
+        empty.generation(),
+    );
+    assert_eq!(
+        empty_stream.step(&mut empty, usize::MAX).unwrap(),
+        SearchProgress::NotFound
+    );
+
+    let mut huge = Document::new(HugeSource::new(1 << 34));
+    let mut stream = SearchStream::new(
+        SearchRequest::bytes(vec![1, 1]).unwrap(),
+        huge.len(),
+        huge.generation(),
+    );
+    assert_eq!(
+        stream.step(&mut huge, usize::MAX).unwrap(),
+        SearchProgress::Pending {
+            next: offset(MAX_READ_BYTES as u64)
+        }
+    );
+    assert_eq!(huge.source().largest_read, MAX_READ_BYTES);
+
+    let mut changed = memory(b"abc");
+    let generation = changed.generation();
+    let mut stale = SearchStream::new(
+        SearchRequest::bytes(b"a".to_vec()).unwrap(),
+        changed.len(),
+        generation,
+    );
+    changed.overwrite(offset(0), b"A").unwrap();
+    assert!(matches!(
+        stale.step(&mut changed, 1),
+        Err(Error::StaleSearch {
+            expected,
+            actual
+        }) if expected == generation && actual == changed.generation()
+    ));
+}
+
+#[test]
+fn editor_reviewed_replacement_requires_an_edit_and_invalidates_structural_state() {
+    let replacements = [LiteralReplacement {
+        offset: offset(1),
+        removed: 2,
+        bytes: b"LONG".to_vec(),
+    }];
+    let mut editor = Editor::new(memory(b"abcde"), false);
+    assert!(matches!(
+        editor.replace_many_literal(&replacements),
+        Err(Error::NotEditing)
+    ));
+    editor.dispatch(Command::BeginEdit).unwrap();
+    editor.start_search(SearchRequest::bytes(b"e".to_vec()).unwrap());
+    assert!(editor.replace_many_literal(&replacements).unwrap());
+    assert_eq!(logical(editor.document_mut()), b"aLONGde");
+    assert!(editor.is_editing());
+    assert!(!editor.is_searching());
+    assert!(editor.dispatch(Command::Undo).is_ok());
+    assert_eq!(logical(editor.document_mut()), b"abcde");
 }
 
 #[test]

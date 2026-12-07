@@ -1615,7 +1615,16 @@ def jump_table_navigation(binary: Path, directory: Path, *, record: bool) -> lis
         expect_input("Ы".encode(), "Follow the second label using its Cyrillic key", b"\x1b[1;61H4")
         session.send(b"0", "The old default return key has no mapping", require_output=False)
         expect_input(b"z", "Use the configured return key", b"\x1b[1;61H0")
-        expect_input(b"\x1b[24;5~", "Switch to the next command-line file", b"second.bin")
+        before = len(session.output)
+        session.send(
+            b"\x1b[24;5~",
+            "Switch to the next command-line file",
+            expect_output=b"second.bin",
+            action_seconds=60.0,
+        )
+        changed = re.sub(rb"\x1b\[[0-9;]*m", b"", session.output[before:])
+        if b"second.bin" not in changed:
+            session.fail("missing JumpTable output b'second.bin' after file switch")
         expect_input(F4 + F3, "The new file uses the same JumpTable", "--↓Q".encode(), "--↓S".encode())
         session.send(ESC, "Exit without editing", expect_exit=True)
         session.finish()
@@ -3221,8 +3230,15 @@ def decode_block_transfers(binary: Path, directory: Path) -> None:
                 session.finish()
 
 
-def save_high_offset_block_transfers(binary: Path, directory: Path) -> None:
+def save_high_offset_block_transfers(
+    binary: Path,
+    directory: Path,
+    *,
+    session_seconds: int = 120,
+    save_seconds: int = 90,
+) -> list[dict[str, object]]:
     directory.mkdir()
+    results: list[dict[str, object]] = []
     source = (1 << 32) - 4096
     block_size = 16 * 1024 * 1024
     destination = source + block_size + 8192
@@ -3297,7 +3313,10 @@ def save_high_offset_block_transfers(binary: Path, directory: Path) -> None:
 
         started = time.monotonic()
         with PtySession(
-            binary, path, f"save sparse block {action} across 4 GiB", session_seconds=120,
+            binary,
+            path,
+            f"save sparse block {action} across 4 GiB",
+            session_seconds=session_seconds,
         ) as session:
             session.send(F5 + f"{source + block_size - 1:X}\r*".encode(), "Mark the last source byte")
             session.send(F5 + f"{source:X}\r*".encode(), "Fix the reversed inclusive source range")
@@ -3317,7 +3336,12 @@ def save_high_offset_block_transfers(binary: Path, directory: Path) -> None:
             check_file(session, original_size, {**guards, source: source_window})
             if path.stat().st_mtime_ns != original.st_mtime_ns:
                 session.fail("the pending transaction touched the file before F9")
-            session.send(F9, f"Save the {action}", commit_path=path, action_seconds=90)
+            session.send(
+                F9,
+                f"Save the {action}",
+                commit_path=path,
+                action_seconds=save_seconds,
+            )
             session.send(F10, "Exit the editor after adoption", expect_exit=True)
             session.finish()
 
@@ -3339,6 +3363,19 @@ def save_high_offset_block_transfers(binary: Path, directory: Path) -> None:
             reopened.finish()
         elapsed = time.monotonic() - started
         print(f"PASS: one {action}, Undo/Redo, save, and reopen across 4 GiB ({elapsed:.3f}s)")
+        saved = path.stat()
+        results.append({
+            "action": action,
+            "elapsed_seconds": round(elapsed, 6),
+            "logical_bytes_before": original_size,
+            "logical_bytes_after": expected_size,
+            "allocated_bytes_after": saved.st_blocks * 512,
+            "block_bytes": block_size,
+            "source_offset": source,
+            "destination_offset": destination,
+            "reopened_offset": moved_start,
+        })
+    return results
 
 
 def cancel_large_block_edits(binary: Path, directory: Path) -> None:

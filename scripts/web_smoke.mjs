@@ -9,9 +9,12 @@ import { tmpdir } from "node:os";
 import { basename, join, resolve } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 
-const [archive, chrome = "google-chrome", screenshot] = process.argv.slice(2);
+const [archive, chrome = "google-chrome", screenshot, sandboxOption] = process.argv.slice(2);
 if (!archive) {
-    throw new Error("Usage: node scripts/web_smoke.mjs ARCHIVE [CHROME [SCREENSHOT]]");
+    throw new Error("Usage: node scripts/web_smoke.mjs ARCHIVE [CHROME [SCREENSHOT [--no-sandbox]]]");
+}
+if (sandboxOption !== undefined && sandboxOption !== "--no-sandbox") {
+    throw new Error(`Unsupported browser launch option: ${sandboxOption}`);
 }
 
 async function poll(label, predicate, timeout = 15_000) {
@@ -390,7 +393,8 @@ try {
     await once(server, "listening");
     const base = `http://127.0.0.1:${server.address().port}`;
     browser = spawn(chrome, [
-        "--headless", "--no-first-run", "--no-default-browser-check", "--disable-background-networking",
+        "--headless", ...(sandboxOption ? [sandboxOption] : []),
+        "--no-first-run", "--no-default-browser-check", "--disable-background-networking",
         // Keep full disassembly fixtures visible within the workbench chrome;
         // the compact viewport regression below supplies its own dimensions.
         "--remote-debugging-port=0", `--user-data-dir=${profile}`, "--window-size=1280,900", "about:blank",
@@ -7467,6 +7471,133 @@ try {
     await key("Escape");
     await waitStatus("Search canceled");
     await waitPosition("0000000000000000");
+
+    const fileSetA = join(directory, "file-set-a.bin");
+    const fileSetB = join(directory, "file-set-b.bin");
+    const fileSetC = join(directory, "file-set-c.bin");
+    const fileSetCancel = join(directory, "file-set-cancel.bin");
+    const fileSetAOriginal = Buffer.from("cat A cat");
+    const fileSetBOriginal = Buffer.from("xx cat yy");
+    const fileSetCOriginal = Buffer.from("no match");
+    await writeFile(fileSetA, fileSetAOriginal);
+    await writeFile(fileSetB, fileSetBOriginal);
+    await writeFile(fileSetC, fileSetCOriginal);
+    await writeFile(fileSetCancel, Buffer.alloc(0));
+    await truncate(fileSetCancel, 32 * 1024 * 1024);
+    await setFileInput("#file", [fileSetA, fileSetB, fileSetC, fileSetCancel]);
+    await poll("the first reviewed file-set session", async () =>
+        (await text("#filename")) === "file-set-a.bin" && (await text("#position")).length > 0);
+
+    const configureFileSet = (names, query, replacement = null, hex = false) => evaluate(`(() => {
+        const form = document.querySelector("#dialog-form");
+        for (const label of form.querySelectorAll("label")) {
+            const checkbox = label.querySelector('input[type="checkbox"]');
+            if (!checkbox || !label.textContent.includes("·") || !label.textContent.includes("bytes")) continue;
+            checkbox.checked = ${JSON.stringify(names)}.some((name) => label.textContent.includes(name));
+            checkbox.dispatchEvent(new Event("change", { bubbles: true }));
+        }
+        const fields = form.querySelectorAll('input[type="text"]');
+        fields[0].value = ${JSON.stringify(query)};
+        fields[0].dispatchEvent(new Event("input", { bubbles: true }));
+        if (${JSON.stringify(replacement)} !== null) {
+            fields[1].value = ${JSON.stringify(replacement)};
+            fields[1].dispatchEvent(new Event("input", { bubbles: true }));
+        }
+        const hexLabel = [...form.querySelectorAll("label")]
+            .find((label) => label.textContent.includes("Hex bytes"));
+        hexLabel.querySelector('input[type="checkbox"]').checked = ${hex};
+        hexLabel.querySelector('input[type="checkbox"]').dispatchEvent(new Event("change", { bubbles: true }));
+        form.requestSubmit();
+    })()`);
+
+    await runAction("search.files");
+    assert.equal(await text("#dialog-title"), "Search selected files");
+    await configureFileSet(["file-set-a.bin", "file-set-b.bin", "file-set-c.bin"], "cat");
+    await poll("the deterministic file-set results", async () =>
+        (await text("#dialog-title")) === "File-set search results" &&
+        (await text("#dialog-form pre")).includes("Outcome: 3 retained hits"));
+    const fileSetSearchSummary = await text("#dialog-form pre");
+    assert.match(fileSetSearchSummary, /file-set-a\.bin: complete · 2 hits/);
+    assert.match(fileSetSearchSummary, /file-set-b\.bin: complete · 1 hits/);
+    assert.match(fileSetSearchSummary, /file-set-c\.bin: complete/);
+    await evaluate(`[...document.querySelectorAll("#dialog-form button")]
+        .find((button) => button.textContent.includes("file-set-b.bin") && button.textContent.includes("0000000000000003")).click()`);
+    await poll("navigation to a reviewed file-set hit", async () =>
+        (await text("#filename")) === "file-set-b.bin" && (await text("#position")).includes("0000000000000003"));
+    await runAction("search.return-file-set");
+    await poll("return to the original file-set session", async () =>
+        (await text("#filename")) === "file-set-a.bin" && (await text("#position")).includes("0000000000000000"));
+
+    await runAction("search.files");
+    await configureFileSet(["file-set-a.bin"], "GG", null, true);
+    await poll("the explicit invalid file-set outcome", async () =>
+        (await text("#dialog-title")) === "File-set search results" &&
+        (await text("#dialog-form pre")).includes("failed"));
+    assert.match(await text("#dialog-form pre"), /hexadecimal|pattern/i);
+    await clickFormButton("Close");
+
+    await runAction("search.replace");
+    assert.equal(await text("#dialog-title"), "Replace in selected files");
+    await configureFileSet(["file-set-a.bin", "file-set-b.bin", "file-set-c.bin"], "cat", "dog");
+    await poll("the reviewed replacement hits", async () =>
+        (await text("#dialog-title")) === "Reviewed file-set replacement" &&
+        await evaluate('document.querySelectorAll(\'#dialog-form input[type="checkbox"]\').length === 3'));
+    await evaluate(`(() => {
+        const label = [...document.querySelectorAll("#dialog-form label")]
+            .find((candidate) => candidate.textContent.includes("file-set-a.bin") &&
+                candidate.textContent.includes("0000000000000006"));
+        label.querySelector('input[type="checkbox"]').checked = false;
+        [...document.querySelectorAll("#dialog-form button")]
+            .find((button) => button.textContent === "Apply reviewed replacements").click();
+    })()`);
+    await poll("the separate reviewed file-set exports", () => evaluate(`(() => {
+        const links = [...document.querySelectorAll("#dialog-form a[download]")];
+        const summary = document.querySelector("#dialog-form pre")?.textContent ?? "";
+        return links.length === 2 && summary.includes("patched copy ready") &&
+            !summary.includes("staged ·") && !summary.includes("applying");
+    })()`), 30_000);
+    await evaluate(`for (const link of document.querySelectorAll("#dialog-form a[download]")) link.click()`);
+    assert.deepEqual(await downloadBytes("file-set-a.bin.patched", fileSetAOriginal.length), Buffer.from("dog A cat"));
+    assert.deepEqual(await downloadBytes("file-set-b.bin.patched", fileSetBOriginal.length), Buffer.from("xx dog yy"));
+    assert.deepEqual(await readFile(fileSetA), fileSetAOriginal);
+    assert.deepEqual(await readFile(fileSetB), fileSetBOriginal);
+    assert.deepEqual(await readFile(fileSetC), fileSetCOriginal);
+    await clickFormButton("Close");
+
+    await evaluate(`(() => {
+        globalThis.fileSetCommandsForTest = [];
+        const post = Worker.prototype.postMessage;
+        globalThis.restoreFileSetObserverForTest = () => { Worker.prototype.postMessage = post; };
+        Worker.prototype.postMessage = function(message, ...options) {
+            if (message?.command?.action?.startsWith("file_set_")) {
+                globalThis.fileSetCommandsForTest.push(message.command.action);
+            }
+            return Reflect.apply(post, this, [message, ...options]);
+        };
+    })()`);
+    await runAction("search.files");
+    await configureFileSet(["file-set-cancel.bin"], "FF", null, true);
+    await poll("the cancelable file-set scan", async () =>
+        (await text("#dialog-title")) === "Search selected files" &&
+        await evaluate(`[...document.querySelectorAll("#dialog-form button")]
+            .some((button) => button.textContent === "Cancel scan")`));
+    await clickFormButton("Cancel scan");
+    await poll("the canceled file-set panel", () => evaluate('document.querySelector("#popup").hidden'));
+    await poll("the file-set cancel request", () => evaluate(
+        'globalThis.fileSetCommandsForTest.includes("file_set_search_cancel")'));
+    await evaluate("globalThis.restoreFileSetObserverForTest()");
+    assert.equal((await readFile(fileSetCancel)).length, 32 * 1024 * 1024);
+
+    await runAction("edit.discard");
+    await poll("the discarded first file-set transaction", async () => !(await text("#position")).includes("EDITMODE"));
+    await runAction("file.history");
+    await evaluate(`[...document.querySelectorAll("#dialog-form button")]
+        .find((button) => button.textContent.includes("file-set-b.bin")).click()`);
+    await poll("the second applied file-set session", async () => (await text("#filename")) === "file-set-b.bin");
+    await runAction("edit.discard");
+    await poll("the discarded second file-set transaction", async () => !(await text("#position")).includes("EDITMODE"));
+    console.log("PASS: Chromium searched an explicit file set, revalidated navigation, reported failure and cancellation, applied reviewed exclusions, exported exact independent copies, and left every source File unchanged.");
+
     // Run the intentionally failed-worker scenario last. A dirty document must
     // keep its beforeunload protection; this isolated browser needs no reload.
     const failureFixture = join(directory, "failed-worker.bin");
@@ -7517,6 +7648,7 @@ try {
     assert(browserActions.every(({ method, url }) =>
         method === "GET" && (url.startsWith(`${base}/`) || url.startsWith(`blob:${base}/`))));
     assert(requests.every(([method, url]) => method === "GET" && (assets.has(url) || url === "/favicon.ico")));
+    console.log("PASS: Chromium requested only packaged same-origin assets and blob downloads; ordinary use required no application network service.");
     console.log("PASS: Chromium preserved Hex viewport rows and focus through nibble edits and undo/redo, and downloaded exact bytes after resize.");
     console.log("PASS: Chromium preflighted and replayed a portable macro, kept the source unchanged, and downloaded exact patched bytes.");
     console.log("PASS: Chromium opened a local file, switched Text/Hex/Decode, followed and returned from a branch, assembled an instruction, searched and canceled a scan, edited with undo/redo, canceled a download, downloaded exact screen and patch bytes, ran a local extension with exact output, and replayed a named edit and download above 4 GiB.");

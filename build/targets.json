@@ -664,15 +664,16 @@
         "runner": "ubuntu-24.04",
         "host": "x86_64-unknown-linux-gnu"
       },
-      "runtime_plan": "Implement a browser terminal/storage adapter, then exercise local-file import, shared navigation/edit commands, and export in real browser tests. Core compilation supplies no browser runtime evidence.",
+      "runtime_plan": "Build the separately packaged hiewbie-web release candidate from the exact source commit, replay its local-file, shared navigation/edit, export, and static-only scenarios in current Google Chrome and the declared Chrome 120 minimum, and retain the archive plus machine-readable results. Core compilation alone supplies no browser runtime evidence.",
       "release_blockers": [
-        "The browser terminal/storage adapter and static-site archive are not implemented.",
-        "Browser keyboard, import/edit/export, and capability tests are not configured.",
-        "Packaging and checksums are not implemented."
+        "The full required release assembly, cross-target verification, and publication gate remain tracked by #98.",
+        "Browser families and host environments outside the declared Google Chrome on Linux x64 baseline are not release-qualified."
       ],
       "runtime": {
         "id": "wasm32-unknown-unknown-baseline-v1",
-        "minimum_versions": {},
+        "minimum_versions": {
+          "chrome": "120.0.6099.109"
+        },
         "required_features": [
           "WebAssembly multivalue",
           "WebAssembly mutable-globals",
@@ -703,12 +704,13 @@
         "sources": [
           "https://github.com/rust-lang/rust/blob/1.100.1/src/doc/rustc/src/platform-support.md",
           "https://github.com/rust-lang/rust/blob/1.100.1/src/doc/rustc/src/platform-support/wasm32-unknown-unknown.md",
-          "https://www.w3.org/TR/FileAPI/"
+          "https://www.w3.org/TR/FileAPI/",
+          "https://googlechromelabs.github.io/chrome-for-testing/"
         ],
         "system": "browser",
         "machine": "wasm32",
         "binary_format": "wasm",
-        "selection_note": "Selected Rust 1.100.1 default Wasm feature set plus local File/Blob and DOM input/download contracts. Named minimum browser versions remain pending browser product qualification (#95/#96); core-only compilation or Node execution is not browser-runtime evidence."
+        "selection_note": "Selected Rust 1.100.1 default Wasm feature set plus local File/Blob and DOM input/download contracts. Google Chrome 120.0.6099.109 on Linux x64 is the declared minimum browser runtime; the exact candidate archive must pass the retained real-browser replay there. Other browser families and host environments are not release-qualified. Core-only compilation or Node execution is not browser-runtime evidence."
       },
       "capability_profile": "browser",
       "evidence_status": "pending"
@@ -812,7 +814,7 @@
       "unavailable_on_target": [
         "devices.raw"
       ],
-      "note": "The portable core has the same analysis requirements. Native raw devices are unavailable in the browser. Browser UI/import/export remain unimplemented; compiling the core does not deliver a browser application."
+      "note": "The packaged browser application shares the portable analysis and transaction requirements. Native raw devices and arbitrary filesystem paths are unavailable; reviewed local File import, worker-owned sessions, in-memory save, and separate Blob export are the browser equivalents. Compiling the core alone does not deliver or qualify the browser application."
     }
   }
 }
