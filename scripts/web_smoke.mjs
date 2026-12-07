@@ -1580,9 +1580,13 @@ try {
             && (await text("#position")).includes("0000000000000001"));
     await key("F11", true);
     await poll("the discarded first session", async () =>
-        (await text("#filename")) === firstDuplicate && !(await text("#position")).includes("EDITMODE"));
+        (await text("#filename")) === firstDuplicate &&
+        (await text("#position")).includes(" Text ") &&
+        (await text("#position")).includes("0000000000000000") &&
+        !(await text("#position")).includes("EDITMODE"));
     assert(!await evaluate('document.querySelector("#viewport .row .changed")'));
 
+    await mode("Hex");
     await key("F3");
     await poll("the reopened first session edit mode", async () =>
         (await text("#position")).includes("EDITMODE"));
