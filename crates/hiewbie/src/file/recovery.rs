@@ -64,6 +64,15 @@ impl FileId {
     }
 }
 
+impl From<FileId> for hiewbie_core::annotations::sidecar::FileIdentity {
+    fn from(id: FileId) -> Self {
+        Self {
+            volume: id.volume,
+            index: id.index,
+        }
+    }
+}
+
 #[derive(Debug, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 struct Revision {

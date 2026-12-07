@@ -107,6 +107,7 @@ pub(super) enum FilePreparation {
     Symbols,
     Annotations,
     Replacements,
+    Names,
 }
 
 pub(super) fn render_file_preparation(
@@ -167,6 +168,11 @@ pub(super) fn render_file_preparation(
             " Replace ",
             "Checking selected replacement files",
             "Canceling review",
+        ),
+        Names => (
+            " Names ",
+            "Reading the Names input",
+            "Canceling the Names import",
         ),
         Annotations => (
             " Annotations ",
@@ -803,6 +809,7 @@ impl<S: ByteSource> Ui<S> {
             return;
         }
         match self.dialog.as_ref() {
+            Some(Dialog::NameTransfer(panel)) => panel.render(frame, area),
             Some(Dialog::Annotations(panel)) => {
                 let close = self.render_annotations(frame, area, panel);
                 self.shortcut_pointer.frame(Rect::default(), 0, 0, close);

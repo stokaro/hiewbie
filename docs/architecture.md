@@ -901,11 +901,15 @@ do not fall through to the browser menu or invent a nearest-byte target. Hex
 address cells resolve the first physical byte from the row's hit metadata,
 including when the displayed address is mapped.
 
-Each worker supplies bounded synchronous reads to the portable core. There is one WASM
-host import for range reads. It receives an exact `u64` offset as BigInt and a
-bounded destination buffer. The JS adapter validates the requested file and
-linear-memory spans before reading a page. It retains up to eight 64 KiB pages.
-File limits use JavaScript's exact integer range and Rust's offsets remain 64-bit.
+Each worker supplies bounded synchronous reads to the portable core. The WASM
+imports read the selected source File and retained import snapshots, and
+release snapshots after the last layout or history reference drops. Read
+imports receive exact `u64` offsets as BigInt and bounded destination buffers.
+The JS adapter validates source, snapshot, and linear-memory spans. It retains
+up to eight 64 KiB source pages. File limits use JavaScript's exact integer
+range and Rust's offsets remain 64-bit. Large block imports use the origin
+private file system with separate snapshot byte and handle budgets.
+See the [browser storage contract](adr/0001-document-storage.md#browser-block-storage).
 [File API](https://www.w3.org/TR/FileAPI/#FileReaderSync), [WebAssembly JavaScript interface](https://www.w3.org/TR/wasm-js-api-2/)
 
 The worker publishes the portable command schema with browser availability.

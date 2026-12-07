@@ -2294,6 +2294,107 @@ def native_replacement(binary: Path, directory: Path) -> None:
         session.finish()
 
 
+def names_transfer(binary: Path, directory: Path) -> None:
+    from terminal_screen import TerminalScreen
+
+    directory.mkdir()
+    source = directory / "fixture.exe"
+    initial = pe_fixture_bytes()
+    source.write_bytes(initial)
+    namet = (
+        b" 00000204  raw_point\r\n 00000204 *Caf\x82 and Greek \xE9\r\n"
+        b".00000001`40001000  virtual_point\r\n.00000001`40001000 *virtual_note\r\n"
+    )
+    (directory / "source.namet").write_bytes(namet)
+    (directory / "public.namet").write_bytes(
+        b" 00000204  raw_point\r\n.00000001`40001000  virtual_point\r\n"
+    )
+    (directory / "broken.namet").write_bytes(b"0204 first\n0204 ambiguous\n")
+    (directory / "utf8.namet").write_bytes(b"\xEF\xBB\xBF 00000204  Caf\xC3\xA9\r\n")
+    target = directory / "export.namet"
+    map_path = directory / "public.map"
+    sidecar = directory / "fixture.exe.hiewbie-meta.json"
+    f12 = b"\x1b[24~"
+    shift_f12 = b"\x1b[24;2~"
+
+    def expect_frame(session: PtySession, marker: str) -> None:
+        deadline = min(session.deadline, time.monotonic() + ACTION_SECONDS)
+        while True:
+            screen = TerminalScreen(WIDTH, HEIGHT)
+            screen.feed(session.output)
+            if any(marker in line for line in screen.lines()):
+                return
+            if time.monotonic() >= deadline:
+                session.fail(f"missing {marker!r} in the rendered names workflow")
+            session.read_available(0.025)
+
+    with PtySession(binary, source, "HIEW Names text transfer", read_only=True) as session:
+        session.send(f12, "Open Names")
+        session.send(f12, "Open the NAMET path prompt")
+        session.send(b"source.namet\r", "Review names and comments at file and virtual addresses")
+        expect_frame(session, "4 records")
+        expect_frame(session, "VA 0000000140001000")
+        expect_frame(session, "Café and Greek Θ")
+        session.send(ESC, "Cancel without applying annotations")
+        expect_frame(session, "No annotations")
+        if sidecar.exists():
+            session.fail("canceling a preview wrote a sidecar")
+        session.send(f12 + b"utf8.namet\r", "Reject a UTF-8 byte order mark")
+        expect_frame(session, "Convert UTF-8 NAMET to CP437")
+        session.send(ESC, "Return from the unsupported encoding")
+        session.send(f12 + b"broken.namet\r", "Reject conflicting entries")
+        expect_frame(session, "Conflicting records")
+        session.send(ESC, "Return from the rejected import")
+        session.send(f12 + b"source.namet\r", "Return to the same valid preview")
+        expect_frame(session, "4 records")
+        session.send(F2, "Merge the reviewed annotation set into the current visit")
+        expect_frame(session, "Café and Greek Θ")
+        expect_frame(session, "virtual_point")
+        session.send(shift_f12 + b"export.namet\r", "Write a new NAMET file")
+        if not target.is_file() or target.read_bytes() != namet:
+            session.fail("the exported text did not match the independent NAMET fixture")
+        session.send(F2, "Save the normal revision-bound sidecar", commit_path=sidecar)
+        session.expect_file(initial)
+        session.send(ESC, "Close Names")
+        session.send(ESC, "Exit the read-only editor", expect_exit=True)
+        session.finish()
+
+    saved_names = sidecar.read_bytes()
+    with PtySession(binary, source, "reopen transferred names", read_only=True) as session:
+        session.send(f12, "Open the restored sidecar")
+        expect_frame(session, "Café and Greek Θ")
+        expect_frame(session, "virtual_point")
+        session.send(shift_f12 + b"public.map\r", "Reject MAP export when comments would be lost")
+        expect_frame(session, "Use NAMET for comments")
+        if map_path.exists():
+            session.fail("a rejected MAP export created a file")
+        session.send(ESC, "Return to Names")
+        session.send(f12 + b"public.namet\r", "Review the public names fixture")
+        expect_frame(session, "2 records")
+        session.send(F3, "Replace the current visit's names and comments with public names")
+        session.send(shift_f12 + b"public.map\r", "Write a new public-symbol MAP", commit_path=map_path)
+        expected_map = (
+            b" hiewbie annotations\r\n\r\n Preferred load address is 0000000140000000\r\n\r\n"
+            b" Address Publics by Value Rva+Base Lib:Object\r\n\r\n"
+            b" 0001:00000000 virtual_point 0000000140001000 hiewbie:annotations\r\n"
+            b" 0001:00000004 raw_point 0000000140001004 hiewbie:annotations\r\n"
+        )
+        if map_path.read_bytes() != expected_map:
+            session.fail("the MAP export did not use the fixture's section and flat addresses")
+        session.send(f12 + b"public.map\r", "Review the exported MAP at the same backing bytes")
+        expect_frame(session, "file 200 ")
+        expect_frame(session, "file 204 ")
+        session.send(ESC, "Cancel the round-trip preview")
+        session.send(ESC, "Close Names")
+        session.send(ESC, "Review the unsaved annotations before exit")
+        expect_frame(session, "Unsaved annotations")
+        session.send(b"d", "Discard the visit's changes and exit", expect_exit=True)
+        session.finish()
+        session.expect_file(initial)
+        if sidecar.read_bytes() != saved_names:
+            session.fail("exporting a MAP changed the saved annotation sidecar")
+
+
 def search_repeat(binary: Path, directory: Path, *, record: bool) -> list[list]:
     path, mtime_ns = fixture(directory)
     with PtySession(binary, path, "backward Shift+F7 search repeat", record=record) as session:
@@ -4155,7 +4256,9 @@ def native_cursor(binary: Path, directory: Path, *, record: bool) -> list[list]:
     with PtySession(binary, path, "native edit and search carets", record=record) as session:
         def expect_input(data: bytes, label: str, *codes: bytes) -> None:
             before = len(session.output)
-            session.send(data, label)
+            # Caret shape and visibility can arrive in separate writes.
+            # Wait for the final expected control before checking the whole action.
+            session.send(data, label, expect_output=codes[-1])
             output = session.output[before:]
             for code in codes:
                 if code not in output:
@@ -6429,6 +6532,7 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--only-replacement", action="store_true", help="run the native replacement scenario only")
     parser.add_argument("--only-multi-file-search", action="store_true", help="run the file-set search scenario only")
+    parser.add_argument("--only-name-transfer", action="store_true", help="run the native HIEW Names text-transfer scenario only")
     parser.add_argument("--only-annotations", action="store_true", help="run revision-bound annotation scenarios only")
     parser.add_argument("--binary", type=Path, required=True, help="built native hiewbie executable")
     parser.add_argument(
@@ -6503,6 +6607,10 @@ def main() -> int:
             if options.only_multi_file_search:
                 multi_file_search(binary, root / "multi-file-search")
                 print("PASS: file-set review, exact hit visit, stale error, edit preservation, and cancellation")
+                return 0
+            if options.only_name_transfer:
+                names_transfer(binary, root / "name-transfer")
+                print("PASS: Names preview, cancel, conflict, exact NAMET and COFF export, and sidecar reopen")
                 return 0
             if options.only_annotations:
                 revision_bound_annotations(binary, root / "annotations")
@@ -6590,6 +6698,7 @@ def main() -> int:
             print("PASS: bit and typed integer edits, nested Help, rejection, undo/redo, and exact saves")
             multi_file_search(binary, root / "multi-file-search")
             native_replacement(binary, root / "replacement")
+            names_transfer(binary, root / "name-transfer")
             search_events = search_repeat(binary, root / "search", record=options.record_search is not None)
             print("PASS: backward Shift+F7 resumes from the last match after movement and Goto")
             search_masks(binary, root / "search-masks")
