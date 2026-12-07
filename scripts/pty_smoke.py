@@ -4906,6 +4906,23 @@ def screen_export_edit_state(binary: Path, directory: Path) -> None:
         if snapshot.read_bytes() != saved:
             session.fail("canceling replacement changed the snapshot")
         session.expect_file(original, mtime_ns=mtime)
+
+        occupied = directory / "occupied.txt"
+        retained = directory / "retained.txt"
+        occupied.write_bytes(b"first output")
+        session.send(b"\x10occupied.txt\r", "Review replacement of the existing screen output",
+                     expect_output=b"Y replaces")
+        occupied.rename(retained)
+        occupied.write_bytes(b"replacement from another session")
+        session.send(b"y", "Refuse publication after the destination changed",
+                     expect_output=b"checking source identity")
+        if (occupied.read_bytes() != b"replacement from another session"
+                or retained.read_bytes() != b"first output"
+                or list(directory.glob(".hiewbie-screen-*"))):
+            session.fail("failed screen publication changed an output or retained a temporary stage")
+        session.expect_file(original, mtime_ns=mtime)
+        session.send(ESC, "Leave the failed export with the pending nibble intact")
+
         catalog = directory / "catalog.txt"
         session.send(F1 + b"/view.export-screen\r", "Capture the dirty frame through the command catalog")
         session.send(b"catalog.txt\r", "Write the catalog snapshot", commit_path=catalog)
@@ -6873,7 +6890,7 @@ def main() -> int:
             screen_export_nested_caret(binary, root / "screen-nested-caret")
             print("PASS: screen export Help hides the lower caret and restores the destination")
             screen_export_edit_state(binary, root / "screen-edit-state")
-            print("PASS: screen export preserves a pending Hex edit and refuses read-only or aliased destinations")
+            print("PASS: screen export preserves a pending Hex edit and refuses read-only, aliased, or replaced destinations")
             prompt_fields(binary, root / "prompt-fields")
             print("PASS: Goto, Search, Calculator and mask fields protect histories and pasted data")
             patch_events = patch_review_export(binary, root / "patches", record=options.record_patches is not None)
