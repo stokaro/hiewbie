@@ -3523,6 +3523,66 @@ try {
     await waitPosition("0000000000000054");
     console.log("PASS: Chromium matched an AVX alias across ignored predicate bits, skipped the signaling form, and kept numeric searches exact.");
 
+    const otherBytes = Buffer.from("AAAABAAACCCAAA");
+    const otherFixture = join(directory, "different-byte.bin");
+    await writeFile(otherFixture, otherBytes);
+    await selectFile("#file", otherFixture);
+    await mode("Hex");
+    await goto("5");
+    await key("*");
+    await goto("7");
+    await key("*");
+    await goto("5");
+    await clickLabel("F7 Search");
+    await evaluate(`[...document.querySelectorAll("#dialog-form label")]
+        .find((label) => label.textContent === "Marked block only").querySelector("input").click()`);
+    await submit("41");
+    await waitStatus("Match at 0000000000000005");
+    await runMenuAction("Navigate", "search.different-byte");
+    await waitStatus("Different byte at 0000000000000008");
+    await waitPosition("0000000000000008");
+    await key("Backspace");
+    await waitPosition("0000000000000005");
+    await key("F7", false, false, true);
+    await waitStatus("Match at 0000000000000006");
+    await key("F7", false, true);
+    await waitStatus("Search direction: Backward");
+    await cdpKey("F7", "F7", 2);
+    await waitStatus("Different byte at 0000000000000004");
+    await goto("0");
+    await runNamed("search.different-byte", "{}");
+    await waitStatus("No different byte found");
+    await waitPosition("0000000000000000");
+    await clickLabel("F3 Edit");
+    await poll("Hex edit before Ctrl+F7", async () => (await text("#position")).includes("EDITMODE"));
+    await cdpKey("F7", "F7", 2);
+    await poll("CrySet retains Ctrl+F7 in edit mode", () => evaluate(
+        'document.querySelector("#dialog-title").textContent === "CrySet"',
+    ));
+    await key("Escape");
+    await poll("closed CrySet", () => evaluate('document.querySelector("#popup").hidden'));
+    await key("Escape");
+    await poll("Hex view after leaving the edit", async () => !(await text("#position")).includes("EDITMODE"));
+    assert.deepEqual(await readFile(otherFixture), otherBytes);
+
+    const otherLarge = join(directory, "different-byte-cancel.bin");
+    await writeFile(otherLarge, Buffer.alloc(0));
+    const otherLargeSize = 32 * 1024 * 1024;
+    await truncate(otherLarge, otherLargeSize);
+    await selectFile("#file", otherLarge);
+    await mode("Hex");
+    await runMenuAction("Navigate", "search.different-byte");
+    await waitStatus("Esc cancels");
+    await key("Escape");
+    await waitStatus("Search canceled");
+    await waitPosition("0000000000000000");
+    await goto((otherLargeSize - 1).toString(16));
+    await runMenuAction("Navigate", "search.different-byte");
+    await waitStatus("No different byte found · EOF 0000000002000000");
+    await waitPosition("0000000001FFFFFF");
+    assert.deepEqual(await readFile(otherLarge), Buffer.alloc(otherLargeSize));
+    console.log("PASS: Chromium found different bytes in both directions, retained the block-scoped query, preserved CrySet, and handled cancellation and EOF.");
+
     const sveFixture = join(directory, "sve-memory.bin");
     const sveBytes = Buffer.from(
         "FF431EA5FF437EE5FEF7E7A5FF3F88A4C0A360C5E0A37FE5"

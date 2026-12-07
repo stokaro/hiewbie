@@ -258,6 +258,7 @@ pub(crate) enum Request {
     },
     SearchRepeat,
     SearchReverse,
+    SearchDifferentByte,
     SearchStep,
     ReferenceOpen {
         scope: String,
@@ -2588,8 +2589,24 @@ impl<S: ByteSource> Session<S> {
                 );
                 return Ok(());
             }
+            Request::SearchDifferentByte => {
+                if self.editor.is_searching() {
+                    return Err(hiewbie_core::Error::Unavailable(
+                        "Finish the current search first",
+                    ));
+                }
+                self.capture_viewport();
+                self.status = if self.editor.start_different_byte_search()? {
+                    "Searching for a different byte · Esc cancels"
+                } else {
+                    "No different byte found"
+                }
+                .into();
+                return Ok(());
+            }
             Request::SearchStep => {
                 let references = self.editor.is_searching_references();
+                let different_byte = self.editor.is_searching_different_byte();
                 self.status = match self.editor.step_search(MAX_READ_BYTES)? {
                     Some(SearchProgress::Pending { next }) => {
                         if let Some(bytes) = self.editor.instruction_search_preparation_bytes_read()
@@ -2614,7 +2631,9 @@ impl<S: ByteSource> Session<S> {
                         if references && let Some(origin) = &mut self.strings_return {
                             origin.reference_order = self.editor.navigation_order();
                         }
-                        if references
+                        if different_byte {
+                            format!("Different byte at {:016X}", hit.get())
+                        } else if references
                             && let Some(reference) = self.editor.reference_hit()
                             && let Some(record) = reference.kind.relocation_record()
                         {
@@ -2628,8 +2647,15 @@ impl<S: ByteSource> Session<S> {
                             format!("Match at {:016X}", hit.get())
                         }
                     }
+                    Some(SearchProgress::NotFound) if different_byte => {
+                        self.position_search_hit(self.editor.cursor())?;
+                        "No different byte found".into()
+                    }
                     Some(SearchProgress::NotFound) => "Target not found".into(),
-                    Some(SearchProgress::DifferentByteMiss { .. }) => {
+                    Some(SearchProgress::DifferentByteMiss {
+                        boundary: Some(boundary),
+                    }) => format!("No different byte found · EOF {:016X}", boundary.get()),
+                    Some(SearchProgress::DifferentByteMiss { boundary: None }) => {
                         "No different byte found".into()
                     }
                     None => return Ok(()),
@@ -6003,6 +6029,83 @@ mod tests {
         assert_eq!(session.frame().cursor, "0000000000000008");
         assert_eq!(session.frame().status, "Match at 0000000000000008");
         assert!(!session.frame().dirty);
+    }
+
+    #[test]
+    fn browser_other_keeps_scoped_repeat_and_cancel_preserves_search_state() {
+        let bytes = b"AAAABAAACCCAAA";
+        let mut session = Session::new(MemorySource::new(bytes.to_vec()));
+        request(&mut session, r#"{"action":"mode","mode":"hex"}"#);
+        session.dispatch(Command::Goto(FileOffset::new(5))).unwrap();
+        session.dispatch(Command::ToggleBlock).unwrap();
+        session.dispatch(Command::Goto(FileOffset::new(7))).unwrap();
+        session.dispatch(Command::ToggleBlock).unwrap();
+        session.dispatch(Command::Goto(FileOffset::new(5))).unwrap();
+        request(
+            &mut session,
+            r#"{"action":"search","input":"41","hex":true,"backward":false,"block":true}"#,
+        );
+        request(&mut session, r#"{"action":"search_step"}"#);
+        let pattern = session.editor.highlighted_search_match();
+        let origin = session.frame().cursor;
+        request(&mut session, r#"{"action":"search_different_byte"}"#);
+        assert!(session.frame().searching);
+        request(&mut session, r#"{"action":"search_cancel"}"#);
+        assert_eq!(session.frame().cursor, origin);
+        assert_eq!(session.editor.highlighted_search_match(), pattern);
+
+        assert!(pattern.is_some());
+        request(&mut session, r#"{"action":"search_different_byte"}"#);
+        request(&mut session, r#"{"action":"search_step"}"#);
+        assert_eq!(session.frame().status, "Different byte at 0000000000000008");
+        assert!(session.editor.search_uses_block());
+        assert!(session.editor.highlighted_search_match().is_none());
+        request(&mut session, r#"{"action":"named","id":"navigate.return"}"#);
+        assert_eq!(session.frame().cursor, origin);
+        request(&mut session, r#"{"action":"search_repeat"}"#);
+        request(&mut session, r#"{"action":"search_step"}"#);
+        assert_eq!(session.frame().status, "Match at 0000000000000006");
+        request(&mut session, r#"{"action":"search_reverse"}"#);
+        request(&mut session, r#"{"action":"search_different_byte"}"#);
+        request(&mut session, r#"{"action":"search_step"}"#);
+        assert_eq!(session.frame().status, "Different byte at 0000000000000004");
+        assert!(!session.frame().dirty);
+    }
+
+    #[test]
+    fn browser_other_reports_boundaries_without_moving_from_a_zero_miss() {
+        let mut session = Session::new(MemorySource::new(b"A\0\0\0".to_vec()));
+        request(&mut session, r#"{"action":"mode","mode":"hex"}"#);
+        session.dispatch(Command::Goto(FileOffset::new(2))).unwrap();
+        let origin = session.frame().cursor;
+        request(&mut session, r#"{"action":"search_different_byte"}"#);
+        request(&mut session, r#"{"action":"search_step"}"#);
+        assert_eq!(
+            session.frame().status,
+            "No different byte found · EOF 0000000000000004"
+        );
+        assert_eq!(session.frame().cursor, origin);
+
+        request(&mut session, r#"{"action":"search_reverse"}"#);
+        session.dispatch(Command::Goto(FileOffset::new(0))).unwrap();
+        request(&mut session, r#"{"action":"search_different_byte"}"#);
+        request(&mut session, r#"{"action":"search_step"}"#);
+        assert_eq!(session.frame().status, "No different byte found");
+        assert_eq!(session.frame().cursor, "0000000000000000");
+        request(&mut session, r#"{"action":"begin"}"#);
+        request(&mut session, r#"{"action":"search_different_byte"}"#);
+        assert!(session.frame().request_failed);
+        assert!(session.frame().editing);
+        assert!(!session.frame().dirty);
+        assert!(!session.frame().searching);
+
+        let mut text = Session::new(MemorySource::new(b"AAAA".to_vec()));
+        request(&mut text, r#"{"action":"mode","mode":"text"}"#);
+        text.dispatch(Command::Goto(FileOffset::new(1))).unwrap();
+        request(&mut text, r#"{"action":"search_different_byte"}"#);
+        request(&mut text, r#"{"action":"search_step"}"#);
+        assert_eq!(text.frame().status, "No different byte found");
+        assert_eq!(text.frame().cursor, "0000000000000004");
     }
 
     #[test]

@@ -213,8 +213,8 @@ cursor movement and F5 Goto. Ctrl+Home/End restart repeat at the boundary
 in the saved direction.
 Cancel preserves the last accepted query. Native and core tests exercise
 these rules and the no-wrap boundary policy. Alt+F7 reverses direction.
-Ctrl+F7 uses the cursor byte as the comparison value, follows the current
-direction and block bounds, and preserves the previous pattern.
+Ctrl+F7 uses the cursor byte as the comparison value and scans the file in
+the current direction. The previous pattern and its block bounds remain intact.
 
 F4 selects File or Block even before a mark exists. Confirming a Block
 search without a completed mark opens the `Block not marked` alert. GoLast

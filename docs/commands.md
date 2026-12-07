@@ -1399,6 +1399,11 @@ belongs to [CrySet](crypt.md). Alt+F3 opens CryBlk in Hex and Code view
 with a completed mark. In edit mode, F7 Crypt previews a transform starting
 at the cursor.
 
+In the browser, **Navigate → Find different byte** and the Commands palette
+provide Other when Ctrl+F7 is reserved. The browser reports the match or miss
+in the status line and includes the logical EOF offset for a zero-byte forward
+miss. Escape cancels the scan. Ctrl+F7 keeps the CrySet binding while editing.
+
 A new query scans from the cursor inclusive. Shift+F7, Ctrl+Enter, and Ctrl+R
 resume after the full match when searching forward in the terminal. Backward
 repeat starts one byte before the start of the last hit and can find overlapping
