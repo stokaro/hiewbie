@@ -145,6 +145,12 @@ metadata analysis outlives the first quiet terminal interval; silence alone is
 not evidence that startup analysis has finished.
 [Measured Intel macOS run](https://github.com/stokaro/hiewbie/actions/runs/47107283473/job/144256396385).
 
+The Linux x64 native CI job has a 20-minute limit. Two cold runs hit the
+previous 15-minute limit while the full PTY suite was still reporting passing
+scenarios. The same suite follows the build, workspace checks, and sparse-file
+scenarios beyond 4 GiB.
+[First Linux attempt](https://github.com/stokaro/hiewbie/actions/runs/47816656152/job/146620538878) · [Second Linux attempt](https://github.com/stokaro/hiewbie/actions/runs/47816656152/job/146633223622)
+
 Cross-built RISC-V and FreeBSD artifacts need explicit runtime validation
 on suitable hardware, VMs, or emulators. Each job records its actual runtime
 class and leaves missing execution evidence incomplete.

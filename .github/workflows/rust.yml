@@ -83,9 +83,9 @@ jobs:
       fail-fast: false
       matrix: ${{ fromJSON(needs.matrix.outputs.native) }}
     runs-on: ${{ matrix.runner }}
-    # Allow for cold builds and PTY tests on both macOS runners, the additional
-    # stable Rust check on Apple Silicon, and native ConPTY on Windows ARM64.
-    timeout-minutes: ${{ (endsWith(matrix.target, '-apple-darwin') || matrix.target == 'aarch64-pc-windows-msvc') && 30 || 15 }}
+    # Allow for cold builds and PTY tests on macOS and Linux x64, the
+    # additional stable Rust check on Apple Silicon, and Windows ARM64 ConPTY.
+    timeout-minutes: ${{ (endsWith(matrix.target, '-apple-darwin') || matrix.target == 'aarch64-pc-windows-msvc') && 30 || matrix.target == 'x86_64-unknown-linux-gnu' && 20 || 15 }}
     env:
       RUSTUP_TOOLCHAIN: ${{ needs.matrix.outputs.toolchain }}-${{ matrix.host }}
       EXPECTED_HOST: ${{ matrix.host }}
