@@ -5,7 +5,7 @@
 #include <windows.h>
 #include "hem.h"
 
-enum { PROBE_HANDLE = 1, MAX_NAMES = 256, MAX_NAME_BYTES = 192 };
+enum { PROBE_HANDLE = 1, MAX_NAMES = 256, MAX_NAME_BYTES = 192, MAX_ALLOCATIONS = 16 };
 
 struct probe_name {
     HEM_QWORD offset;
@@ -20,6 +20,30 @@ static struct probe_name names[MAX_NAMES];
 static unsigned name_count;
 static unsigned rejected_count;
 static unsigned unsupported_count;
+static HEM_BYTE *allocations[MAX_ALLOCATIONS];
+
+static HEM_BYTE *probe_allocate(HEM_UINT size) {
+    if (size == 0 || size > 2 * 1024 * 1024) return NULL;
+    for (unsigned index = 0; index < MAX_ALLOCATIONS; ++index) {
+        if (allocations[index] == NULL) {
+            allocations[index] = HeapAlloc(GetProcessHeap(), HEAP_ZERO_MEMORY, size);
+            return allocations[index];
+        }
+    }
+    return NULL;
+}
+
+static int probe_free(HEM_BYTE *pointer) {
+    if (pointer == NULL) return HEM_ERR_POINTER_IS_NULL;
+    for (unsigned index = 0; index < MAX_ALLOCATIONS; ++index) {
+        if (allocations[index] == pointer) {
+            HeapFree(GetProcessHeap(), 0, pointer);
+            allocations[index] = NULL;
+            return HEM_OK;
+        }
+    }
+    return HEM_ERR_HIEWGATE_PARM_INVALID;
+}
 
 static int names_gate(HIEWGATE_NAMES *request) {
     if (request->subfunction == HEM_NAMES_CLEAR) {
@@ -88,6 +112,17 @@ static int HEM_API probe_gate(void *data) {
         const size_t count = request->bytes < available ? request->bytes : available;
         memcpy(request->buffer, image + start, count);
         return (int)count;
+    }
+    case HIEWGATE_ID_GETMEMORY: {
+        if (header->cbSize < (int)sizeof(HIEWGATE_GETMEMORY)) return HEM_ERR_HIEWGATE_PARM_INVALID;
+        HIEWGATE_GETMEMORY *request = data;
+        request->retPmem = probe_allocate(request->bytes);
+        return request->retPmem != NULL ? HEM_OK : HEM_ERR_INTERNAL;
+    }
+    case HIEWGATE_ID_FREEMEMORY: {
+        if (header->cbSize < (int)sizeof(HIEWGATE_FREEMEMORY)) return HEM_ERR_HIEWGATE_PARM_INVALID;
+        const HIEWGATE_FREEMEMORY *request = data;
+        return probe_free(request->pMem);
     }
     case HIEWGATE_ID_GETFILENAME: {
         if (header->cbSize < (int)sizeof(HIEWGATE_GETFILENAME)) return HEM_ERR_HIEWGATE_PARM_INVALID;
@@ -194,5 +229,8 @@ int main(int argc, char **argv) {
            name_count, rejected_count, unsupported_count);
     if (plugin->Unload != NULL) plugin->Unload();
     FreeLibrary(library);
+    for (unsigned index = 0; index < MAX_ALLOCATIONS; ++index) {
+        if (allocations[index] != NULL) HeapFree(GetProcessHeap(), 0, allocations[index]);
+    }
     return unsupported_count == 0 ? 0 : 1;
 }
