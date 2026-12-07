@@ -16,6 +16,7 @@ struct FakeDevice {
     fail_flush: bool,
     corrupt_after_flush: bool,
     changed_geometry: bool,
+    busy_for_write: bool,
 }
 
 impl FakeDevice {
@@ -53,6 +54,13 @@ impl DeviceIo for FakeDevice {
                 io::ErrorKind::InvalidData,
                 "fake geometry changed",
             ));
+        }
+        Ok(())
+    }
+
+    fn validate_write_access(&mut self) -> io::Result<()> {
+        if self.busy_for_write {
+            return Err(io::Error::from(io::ErrorKind::ResourceBusy));
         }
         Ok(())
     }
@@ -103,6 +111,7 @@ fn source(access: DeviceAccess) -> DeviceSource<FakeDevice> {
             fail_flush: false,
             corrupt_after_flush: false,
             changed_geometry: false,
+            busy_for_write: false,
         },
         DeviceCapabilities {
             kind: DeviceKind::Logical,
@@ -223,6 +232,46 @@ fn denied_invalid_changed_and_canceled_operations_leave_the_medium_untouched() {
     assert!(source.io.calls.iter().all(|&(op, _, _)| op == 'r'));
     assert_eq!(source.io.bytes, vec![0x11; 2 * SECTOR]);
     assert!(source.recovery().is_none());
+}
+
+#[test]
+fn advisory_claim_is_rechecked_before_writing_and_before_retrying() {
+    let mut device = source(DeviceAccess::AdvisoryWrite);
+    let edits = [patch(0, &[0x21, 0x22])];
+    device.io.busy_for_write = true;
+    let denied = device.write_patches(&edits, |phase| {
+        assert_eq!(phase, DeviceWritePhase::Preparing);
+        Ok(())
+    });
+    assert_eq!(denied.unwrap_err().kind(), io::ErrorKind::ResourceBusy);
+    assert_eq!(device.io.bytes, vec![0x11; 2 * SECTOR]);
+    assert!(device.recovery().is_none());
+
+    device.io.busy_for_write = false;
+    device.io.short_write = Some(1);
+    assert_eq!(
+        device.write_patches(&edits, allow).unwrap_err().kind(),
+        io::ErrorKind::WriteZero
+    );
+    device.io.busy_for_write = true;
+    let calls = device.io.calls.len();
+    assert_eq!(
+        device.retry_pending(allow).unwrap_err().kind(),
+        io::ErrorKind::ResourceBusy
+    );
+    assert!(device.io.calls[calls..].iter().all(|&(op, _, _)| op == 'r'));
+    assert_eq!(
+        device.recovery().unwrap().acknowledged,
+        [ORIGIN..ORIGIN + 1]
+    );
+    assert_eq!(&device.io.bytes[..2], &[0x21, 0x11]);
+
+    device.io.busy_for_write = false;
+    device.retry_pending(allow).unwrap();
+    let mut expected = vec![0x11; 2 * SECTOR];
+    expected[..2].copy_from_slice(&[0x21, 0x22]);
+    assert_eq!(device.io.bytes, expected);
+    assert!(device.recovery().is_none());
 }
 
 #[test]

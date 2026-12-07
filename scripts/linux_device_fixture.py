@@ -7,7 +7,8 @@ from pathlib import Path
 import subprocess
 import tempfile
 
-from pty_smoke import ESC, F2, F3, F4, F9, F10, PtySession
+from pty_smoke import ESC, F2, F3, F4, F9, F10, HEIGHT, WIDTH, PtySession
+from terminal_screen import TerminalScreen
 
 
 SCENARIO = "device::linux::tests::disposable_linux_loop_reopen_preserves_unedited_bytes"
@@ -44,8 +45,13 @@ def check_terminal(binary: Path, image: Path, selection: str):
     read_options = (*options, "--mode", "hex", "--device", "--", selection)
     with PtySession(binary, regular, "Reopen Linux device", start_in_picker=True,
                     editor_options=read_options) as session:
-        session.expect_current_frame(b"Device RO", "read-only device indicator is missing")
-        session.expect_current_frame(b"A5 11 11 11", "the reopened device did not display the patch")
+        screen = TerminalScreen(WIDTH, HEIGHT)
+        screen.feed(session.output)
+        header, first_row, *_ = screen.lines()
+        if "Device RO" not in header:
+            session.fail("read-only device indicator is missing")
+        if "00000000:  A5 11 11 11" not in first_row:
+            session.fail("the reopened device did not display the patch")
         session.send(F10, "Close the read-only device", expect_exit=True)
         session.finish()
     print("PASS: native Files picker selected, edited, confirmed, and reopened a disposable loop device")
@@ -79,7 +85,7 @@ def main():
             subprocess.run(test_args, check=True, env=env)
             check_terminal(editor, image, selection)
         finally:
-            subprocess.run(["losetup", "--detach", "--", selection], check=True)
+            subprocess.run(["losetup", "--detach", selection], check=True)
 
 
 if __name__ == "__main__":

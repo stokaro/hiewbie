@@ -111,9 +111,11 @@ jobs:
         if: ${{ matrix.target == 'x86_64-unknown-linux-gnu' }}
         run: |
           test_binary="$(cargo test --locked --package hiewbie --lib --no-run --message-format json |
-            jq -er 'select(.reason == "compiler-artifact" and .target.kind == ["lib"] and .profile.test) | .executable')"
+            jq -ser 'map(select(.reason == "compiler-artifact" and .target.kind == ["lib"] and .profile.test) | .executable) |
+              if length == 1 then .[0] else error("expected one hiewbie library test executable") end')"
           editor="$(cargo build --locked --package hiewbie --bin hiewbie --message-format json |
-            jq -er 'select(.reason == "compiler-artifact" and .target.kind == ["bin"] and .target.name == "hiewbie") | .executable')"
+            jq -ser 'map(select(.reason == "compiler-artifact" and .target.kind == ["bin"] and .target.name == "hiewbie") | .executable) |
+              if length == 1 then .[0] else error("expected one hiewbie editor executable") end')"
           sudo -- python3 scripts/linux_device_fixture.py --test-binary "$test_binary" --editor "$editor"
       - name: Scan a sparse PE file beyond 4 GiB
         if: ${{ matrix.target == 'x86_64-unknown-linux-gnu' }}

@@ -832,6 +832,28 @@ would. The wheel moves the highlight through the list. The title's `[x]`
 closes the active list, its filter or error, or nested Help through its usual
 Escape path.
 
+### Native devices
+
+Press F9 to open Files, then Alt+F3 to open **Open Device**. Enter a single
+device path. Enter checks read access and F3 checks write access. The review
+shows the device kind, access grant, byte length, logical sector size, physical
+sector size when available, and transfer alignment. Press Enter again to adopt
+the reviewed device.
+
+At startup, `hiewbie --device -- DEVICE` opens a read-only session.
+`hiewbie --device --dump --offset 0x200 -- DEVICE` prints a bounded raw dump.
+`hiewbie --device-write -- DEVICE` requests the platform's writable access
+for an interactive session. These commands require an explicit device path and
+use the operating system's device permissions.
+
+F3 starts an overwrite edit. F9 shows the selected target again and asks for
+confirmation. Y writes in place, flushes, and rereads the affected data. Esc
+cancels before publication and keeps the edit pending. After a partial write,
+the editor reports acknowledged ranges, the uncertain span, and flush status.
+Use Left and Right to review the reported ranges. F9 checks the same medium
+and reconciles its current bytes before retrying. Q exits and releases the
+session's recovery data. [Platform device semantics](architecture.md#4-persistence-and-editing)
+
 ### File history and arguments
 
 Ctrl+Backspace opens history from a view. Ctrl+H is the fallback for terminals
