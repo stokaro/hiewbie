@@ -1776,7 +1776,7 @@ try {
     await key("!");
     await poll("insertion at the end of Text", async () => (await text("#viewport")).includes("A🙂B!"));
     await key("F9");
-    await waitStatus("Changes saved in this browser session");
+    await waitStatus("Modified in this browser session");
     assert(!(await text("#position")).includes("EDITMODE"));
     assert(await evaluate('document.querySelector("#download").hidden'));
     await runMenuAction("File", "file.save-copy");
