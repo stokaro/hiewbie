@@ -236,8 +236,9 @@ artifacts built by GNU ld 2.42 and LLD 22.1.8. The tests verify linker name and
 address records against the PE section mappings and reopen each format emitted
 by hiewbie. HIEW 8.63 with NamesPeMap 1.30 also imported
 the hiewbie and LLD COFF `/MAP` fixtures on both widths. NamesPeMap removed the
-leading underscores from the two observed PE32 symbols. The GNU LoadMapEx
-reference replay stopped before exporting any names.
+leading underscores from the two observed PE32 symbols. Registered HIEW 8.63
+with LoadMapEx 1.00 imported both GNU PE32 names and their exact VAs. The module
+does not register for PE32+.
 
 GCC Map Analyzer read GNU exports for both PE widths and recovered two names
 and flat addresses per image. The LLD COFF exports were compared with
@@ -256,8 +257,10 @@ for some backed addresses. The Core regression covers the address rules,
 explicit alias choices, section-bound export, and contradictory rows. An
 independent reader recovered the selected names and VAs from both original
 linker reports and both hiewbie exports. Windows Map2Dbg retained names with
-spaces and exact coordinates in its binary debug output. HIEW LoadMapEx
-qualification remains open.
+spaces and exact coordinates in its binary debug output. LoadMapEx blocked after
+confirming the basic ILINK32 report. On the detailed report it kept one alias,
+dropped the other, replaced the authored entry name, and reported a recoverable
+module exception.
 [ILINK command-line options](https://docwiki.embarcadero.com/RADStudio/Sydney/en/Using_ILINK32_and_ILINK64_on_the_Command_Line) · [Independent Borland replays](https://github.com/stokaro/hiewbie/issues/338)
 
 The DeDe tests use original labels and generated PE32 inputs following the
@@ -278,10 +281,14 @@ original DeDe and its import through Names remain open.
 
 Microsoft LINK 14.44.35230 emitted independent COFF maps for PE32 and PE32+.
 Native Names imported both, and the NAMET exports retained the expected entry
-and data symbol addresses. On Windows Server 2022, the public LoadMapEx 1.00
-module registered for PE32 in Text, Hex, and Code. The linker-by-linker import
-replay in registered HIEW 8.63 remains open.
-[Microsoft LINK fixture generation](https://github.com/stokaro/hiewbie/actions/runs/47812710208) · [LoadMapEx registration](https://github.com/stokaro/hiewbie/actions/runs/47814485171) · [HIEW reference replay](https://github.com/stokaro/hiewbie/issues/336)
+and data symbol addresses. On Windows Server 2022, registered HIEW 8.63 with
+LoadMapEx 1.00 imported the authored Microsoft and LLD COFF PE32 names at their
+exact VAs. Both routes reported a recoverable `C0000005` after applying the
+names. An LLD `/LLDMAP` false positive reported parse success but exported a
+zero-byte NAMET. A populated DeDe-style report retained three of four rows,
+dropped a same-address reference, and changed some handler/reference kinds.
+These LoadMapEx limitations are not hiewbie compatibility targets.
+[Microsoft LINK fixture generation](https://github.com/stokaro/hiewbie/actions/runs/47812710208) · [LoadMapEx registration](https://github.com/stokaro/hiewbie/actions/runs/47814485171) · [LoadMapEx observation matrix](evidence/loadmapex-336/hiew-8.63-observations.json)
 
 [GNU ld map output](https://sourceware.org/binutils/docs/ld/Options.html) · [LLD 22.1.8 hierarchy and RVA fields](https://github.com/llvm/llvm-project/blob/llvmorg-22.1.8/lld/COFF/LLDMapFile.cpp)
 

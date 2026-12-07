@@ -19,8 +19,11 @@ the corresponding linker reports.
 ## Verify the files
 
 ```sh
-python3 verify_fixtures.py > reproduced-records.tsv
-diff -u expected-records.tsv reproduced-records.tsv
+fixture_dir="$(mktemp -d)"
+unzip -q fixture-kit.zip -d "$fixture_dir"
+python3 "$fixture_dir/loadmapex-336/verify_fixtures.py" > reproduced-records.tsv
+diff -u "$fixture_dir/loadmapex-336/expected-records.tsv" reproduced-records.tsv
+python3 verify_observations.py
 ```
 
 This checks the selected map rows, PE widths, preferred bases, and raw section
@@ -52,6 +55,41 @@ two authored names at the same address.
 DeDe's populated reference remains tracked in [#335](https://github.com/stokaro/hiewbie/issues/335).
 The kit contains the project-owned inputs and reports. The registered HIEW program,
 modules, and external toolchain packages belong in the Windows test environment.
+
+## HIEW 8.63 and LoadMapEx 1.00 results
+
+The qualification used a registered HIEW 8.63 and the public LoadMapEx 1.00
+module in a live Win32 console on Windows Server 2022 x64. The command path was
+**F11 → LoadMapEx 1.00 → documented format route**. The module registered only
+for PE32. It was absent from the PE32+ HEM list, matching the module's declared
+flags. NamesPeMap 1.30 remained the known-working COFF control from
+[PR #302](https://github.com/stokaro/hiewbie/pull/302).
+
+| Input | Observed result |
+| --- | --- |
+| Microsoft LINK PE32 `/MAP` | Imported both authored names at the exact VAs and two LINK-generated names. HIEW recovered after LoadMapEx reported `C0000005`. |
+| LLD PE32 COFF `/MAP` | Imported both authored decorated names at the exact VAs. HIEW recovered after the same exception class. |
+| GNU ld PE32 MAP | Imported both authored names at the exact VAs without a post-confirmation diagnostic. |
+| LLD PE32 `/LLDMAP` | Asked to use the GNU reader and reported parse success, but exported a zero-byte NAMET. HIEW recovered after `C0000005`; this is an unsupported false positive. |
+| ILINK32 basic MAP | Reported parse success, then kept HIEW alive without returning control. No NAMET could be exported. |
+| ILINK32 detailed MAP | Preserved `alias_a` at `0x501006`, dropped `alias_z`, and replaced `fixture_entry` with `c1_0` at `0x501000`. HIEW recovered after `C0000005`. |
+| Original DeDe 3.50.02 empty MAP | Parsed the independently observed envelope and empty public table, then reported `C0000005`. |
+| Populated DeDe-style MAP | Kept three of four rows, dropped the same-address `->Notify` row, and did not retain every handler/reference kind. HIEW recovered after `C0000005`. |
+| All PE32+ reports | LoadMapEx was unavailable because the module does not register for PE32+. |
+
+The exact CP437 NAMET outputs are in [`observed`](observed). The sanitized
+[observation matrix](hiew-8.63-observations.json) records the prompts,
+diagnostics, responsiveness, expected-record comparison, and compatibility
+decision for all 12 cases. `verify_observations.py` checks the five retained
+NAMET files byte for byte, including CRLF endings, and recomputes their relation
+to `expected-records.tsv`. The original DeDe empty MAP came from
+[the pinned interactive exporter run](https://github.com/stokaro/hiewbie/actions/runs/47795139052).
+The populated DeDe-style input was produced by native Names and independently
+read by the pinned parser in the [DeDe reader evidence](../dede-335/README.md).
+
+No HIEW executable, license file, HEM binary, local path, or proprietary-file
+fingerprint is retained. The committed observations contain only generated or
+public inputs, visible diagnostics, and derived name/address rows.
 
 ## Rebuild the fixture reports
 
