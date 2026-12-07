@@ -1030,10 +1030,16 @@ const BUILT_INS: &[Capability<'static>] = &[
         category: Category::Symbols,
         status: Status::Limited,
         backend: Some(CORE),
-        modes: &["import", "export", "x86 PE32", "DeDe 3.11 IDA MAP"],
+        modes: &[
+            "import",
+            "export",
+            "x86 PE32",
+            "DeDe 3.11 IDA MAP",
+            "DeDe 3.50.02 IDA MAP",
+        ],
         byte_orders: &[],
         limitations: &[
-            "The native Names dialog checks the first PE code section and flat entry point. The ASCII dialect preserves handler names and marked references. Use .dede.map for export. Installed DeDe and HIEW LoadMapEx qualification remains open.",
+            "The native Names dialog checks the first PE code section and flat entry point. The ASCII dialect preserves handler names and marked references. Use .dede.map for export. Installed DeDe 3.50.02 confirms the populated grammar; HIEW LoadMapEx retains only 67 of 145 observed rows and loses a same-address control.",
         ],
         evidence: &["docs/annotations.md#hiew-names-text-transfer"],
     },

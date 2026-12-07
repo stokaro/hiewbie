@@ -1,0 +1,163 @@
+name: DeDe Windows desktop evidence
+
+on:
+  workflow_dispatch:
+    inputs:
+      accept_dede_license:
+        description: Accept the DeDe 3.50.02 license agreement for this evidence run
+        required: true
+        type: boolean
+        default: false
+
+permissions: {}
+
+jobs:
+  desktop:
+    runs-on: windows-2025
+    timeout-minutes: 8
+    strategy:
+      fail-fast: false
+      matrix:
+        fixture: [antloupe]
+    steps:
+      - name: Check the hosted Windows desktop
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          Add-Type -TypeDefinition @'
+          using System;
+          using System.Runtime.InteropServices;
+
+          public static class DesktopControl
+          {
+              [DllImport("user32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+              public static extern IntPtr CreateWindowEx(uint exStyle, string name, string title, uint style, int x, int y, int width, int height, IntPtr parent, IntPtr menu, IntPtr instance, IntPtr data);
+
+              [DllImport("user32.dll")]
+              public static extern bool ShowWindow(IntPtr window, int command);
+
+              [DllImport("user32.dll")]
+              public static extern bool IsWindowVisible(IntPtr window);
+
+              [DllImport("user32.dll")]
+              public static extern bool DestroyWindow(IntPtr window);
+          }
+          '@
+
+          $interactive = [Environment]::UserInteractive
+          $sessionZero = (Get-Process -Id $PID).SessionId -eq 0
+          $window = [DesktopControl]::CreateWindowEx(0, 'STATIC', 'Desktop test control', 0x10cf0000, 20, 20, 400, 200, [IntPtr]::Zero, [IntPtr]::Zero, [IntPtr]::Zero, [IntPtr]::Zero)
+          $visible = $false
+          if ($window -ne [IntPtr]::Zero) {
+              try {
+                  [void][DesktopControl]::ShowWindow($window, 5)
+                  $visible = [DesktopControl]::IsWindowVisible($window)
+              } finally {
+                  [void][DesktopControl]::DestroyWindow($window)
+              }
+          }
+
+          [ordered]@{
+              windowsVersion = [Environment]::OSVersion.Version.ToString()
+              architecture = [Runtime.InteropServices.RuntimeInformation]::OSArchitecture.ToString()
+              interactive = $interactive
+              sessionZero = $sessionZero
+              visibleControl = $visible
+          } | ConvertTo-Json -Compress
+
+          if (-not $interactive -or $sessionZero -or -not $visible) {
+              throw 'The hosted runner did not expose a visible interactive desktop'
+          }
+
+      - name: Export a MAP in the original DeDe
+        shell: powershell
+        env:
+          DEDE_FIXTURE: ${{ matrix.fixture }}
+          DEDE_ACCEPT_LICENSE: ${{ inputs.accept_dede_license }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $root = Join-Path $env:RUNNER_TEMP 'dede-reference'
+          $referenceRoot = Join-Path $root 'application'
+          $fixtureRoot = Join-Path $root 'fixture'
+          $results = Join-Path $root 'results'
+          New-Item -ItemType Directory -Path $root,$referenceRoot,$fixtureRoot,$results | Out-Null
+
+          if ($env:DEDE_ACCEPT_LICENSE -ne 'true') {
+              throw 'This manual evidence run requires explicit acceptance of the DeDe 3.50.02 license agreement'
+          }
+
+          if ($env:GITHUB_REPOSITORY -ne 'stokaro/hiewbie' -or $env:GITHUB_SHA -notmatch '^[0-9a-f]{40}$') {
+              throw 'This evidence job must run from its public hiewbie source ref'
+          }
+          $harness = Join-Path $root 'dede_export_evidence.ps1'
+          Invoke-WebRequest -UseBasicParsing -Uri "https://raw.githubusercontent.com/stokaro/hiewbie/$env:GITHUB_SHA/scripts/dede_export_evidence.ps1" -OutFile $harness
+
+          function Get-VerifiedArchive($url, $destination, $expected) {
+              $name = [IO.Path]::GetFileName($destination)
+              Write-Output "Fetching $name"
+              & curl.exe --fail --silent --show-error --location --retry 2 --connect-timeout 12 --max-time 45 --output $destination $url
+              if ($LASTEXITCODE -ne 0) { throw "Download failed for $name" }
+              if ((Get-FileHash -LiteralPath $destination -Algorithm SHA256).Hash -ne $expected) {
+                  throw "The downloaded $name differed from its pinned bytes"
+              }
+          }
+
+          $dedeArchive = Join-Path $root 'dede.rar'
+          Get-VerifiedArchive 'https://files.softpaz.com/software/dede-dafixer/32/dede-dafixer.rar' $dedeArchive '7464e6926594d29081fd0855bdd39dc1916e8ca757bd86df290f2b50bbcf463e'
+          $sevenZip = Join-Path $env:ProgramFiles '7-Zip\7z.exe'
+          & $sevenZip x $dedeArchive "-o$referenceRoot" -y -bso0 -bsp0
+          if ($LASTEXITCODE -ne 0) { throw 'DeDe reference extraction failed' }
+          $exe = Join-Path $referenceRoot 'DeDe.exe'
+          switch ($env:DEDE_FIXTURE) {
+              'delphi5' {
+                  $fixtureArchive = Join-Path $root 'fixture.zip'
+                  Get-VerifiedArchive 'https://www.sunshine2k.de/Files/PETutNo2.zip' $fixtureArchive 'a0380c82bd99d9723fbaa68d623b50e9b867fad464da17c6155fa58af3558f52'
+                  Expand-Archive -LiteralPath $fixtureArchive -DestinationPath $fixtureRoot
+                  $fixture = Join-Path $fixtureRoot 'PETutNo2.exe'
+              }
+              'jvcl2002' {
+                  $fixtureArchive = Join-Path $root 'jvcl-demo.zip'
+                  Get-VerifiedArchive 'https://jvcl.sourceforge.net/files/JVCLDemo.zip' $fixtureArchive 'bc80dde549ce77b2a5571ef6031aac367d6109fa633815210ed3910fd1df1215'
+                  Expand-Archive -LiteralPath $fixtureArchive -DestinationPath $fixtureRoot
+                  $fixture = Join-Path $fixtureRoot 'JVCLDemo.exe'
+              }
+              'antloupe' {
+                  $fixtureArchive = Join-Path $root 'antloupe.zip'
+                  Get-VerifiedArchive 'https://update.antp.be/misc/antloupe.zip' $fixtureArchive 'ac0ce85f812b9467814d45123094cc50993d309347c944251d018fce72f4e192'
+                  Expand-Archive -LiteralPath $fixtureArchive -DestinationPath $fixtureRoot
+                  $fixture = Join-Path $fixtureRoot 'AntLoupe.exe'
+              }
+              default { throw 'Unknown DeDe fixture' }
+          }
+          $report = Join-Path $results 'reference.map'
+          if (-not (Test-Path -LiteralPath $exe) -or -not (Test-Path -LiteralPath $fixture)) {
+              throw 'A public reference archive did not contain its expected executable'
+          }
+          $ini = Join-Path $referenceRoot 'DEDE.ini'
+          $encoding = [Text.Encoding]::GetEncoding(28591)
+          $preferences = [IO.File]::ReadAllText($ini, $encoding)
+          $setting = '(?m)^ObjPropRef=1(?=\r?$)'
+          if ([regex]::Matches($preferences, $setting).Count -ne 1) {
+              throw 'The packaged DeDe configuration did not expose one enabled ObjPropRef setting'
+          }
+          [IO.File]::WriteAllText($ini, ($preferences -replace $setting, 'ObjPropRef=0'), $encoding)
+          Write-Output 'Disabled target memory reads through the DeDe ObjPropRef option'
+
+          $rules = @()
+          try {
+              foreach ($program in @($exe, $fixture)) {
+                  $rule = New-NetFirewallRule -DisplayName 'DeDe reference outbound block' -Program $program -Direction Outbound -Action Block
+                  $rules += $rule.Name
+              }
+              & $harness -ApplicationRoot $referenceRoot -Fixture $fixture -Report $report -AcceptLicense
+          } finally {
+              foreach ($name in $rules) { Remove-NetFirewallRule -Name $name }
+          }
+
+      - name: Retain the DeDe MAP evidence
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: dede-35002-${{ matrix.fixture }}-map
+          path: ${{ runner.temp }}/dede-reference/results/reference.map
+          if-no-files-found: error
+          retention-days: 7

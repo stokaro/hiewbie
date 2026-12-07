@@ -21,8 +21,33 @@ const MAP: &str = concat!(
     "\r\nProgram entry point at 0001:00401000\r\n",
 );
 
+const ORIGINAL_POPULATED_MAP: &[u8] =
+    include_bytes!("../../../docs/evidence/dede-335/original-3.50.02-antloupe.map");
+
 fn editor(bytes: Vec<u8>) -> Editor<MemorySource> {
     Editor::new(Document::new(MemorySource::new(bytes)), false)
+}
+
+fn original_map_image() -> Vec<u8> {
+    let mut bytes = image::pe32();
+    bytes.resize(0x6f200, 0);
+    bytes[0x86..0x88].copy_from_slice(&1_u16.to_le_bytes());
+    image::put32(&mut bytes, image::OPTIONAL + 4, 0x6ee00);
+    image::put32(&mut bytes, image::OPTIONAL + 16, 0x6fcc4);
+    image::put32(&mut bytes, image::OPTIONAL + 56, 0x70000);
+    image::put32(&mut bytes, image::OPTIONAL + 60, 0x400);
+    bytes[image::TEXT_HEADER..image::TEXT_HEADER + 8].fill(0);
+    bytes[image::TEXT_HEADER..image::TEXT_HEADER + 4].copy_from_slice(b"CODE");
+    for (field, value) in [
+        (8, 0x6ed30),
+        (12, 0x1000),
+        (16, 0x6ee00),
+        (20, 0x400),
+        (36, 0x6000_0020),
+    ] {
+        image::put32(&mut bytes, image::TEXT_HEADER + field, value);
+    }
+    bytes
 }
 
 #[test]
@@ -61,6 +86,43 @@ fn keeps_dede_names_and_references_at_their_backed_virtual_addresses() {
     assert_eq!(
         editor.export_names(NameFormat::DeDeMap).unwrap(),
         MAP.as_bytes()
+    );
+    assert_eq!(editor.document().source().as_slice(), input);
+}
+
+#[test]
+fn round_trips_the_populated_original_dede_export() {
+    let input = original_map_image();
+    let mut editor = editor(input.clone());
+    let preview = editor
+        .preview_name_transfer(parse_linker_map(ORIGINAL_POPULATED_MAP).unwrap())
+        .unwrap();
+    assert_eq!(preview.rows().count(), 145);
+    assert_eq!(preview.omitted_map_rows, 4);
+    assert!(preview.skipped_map_names().is_empty());
+    editor
+        .apply_name_transfer(&preview, ImportChoice::Merge)
+        .unwrap();
+    let namet = editor.export_names(NameFormat::Namet).unwrap();
+    assert_eq!(namet.split(|&byte| byte == b'\n').count() - 1, 145);
+    assert!(
+        namet
+            .windows(b".0046D344  TBaseDlg@FormShow\r\n".len())
+            .any(|row| row == b".0046D344  TBaseDlg@FormShow\r\n")
+    );
+    assert!(
+        namet
+            .windows(b".0046F9F4  TMainForm@ToolBar2Resize\r\n".len())
+            .any(|row| row == b".0046F9F4  TMainForm@ToolBar2Resize\r\n")
+    );
+    assert!(
+        namet
+            .windows(b".0046F9F4 **ToolBar2:TToolBar\r\n".len())
+            .any(|row| row == b".0046F9F4 **ToolBar2:TToolBar\r\n")
+    );
+    assert_eq!(
+        editor.export_names(NameFormat::DeDeMap).unwrap(),
+        ORIGINAL_POPULATED_MAP
     );
     assert_eq!(editor.document().source().as_slice(), input);
 }

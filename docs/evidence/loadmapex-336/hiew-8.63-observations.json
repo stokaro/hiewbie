@@ -1,0 +1,333 @@
+{
+  "schema_version": 1,
+  "observed_date": "2026-12-07",
+  "reference": {
+    "application": "registered HIEW 8.63",
+    "module": "LoadMapEx 1.00",
+    "operating_system": "Microsoft Windows Server 2022 Datacenter 10.0.20348.0 x64",
+    "isolation": "Hyper-V Windows container",
+    "session": "live Win32 console in session 1",
+    "command_path": "F11 -> LoadMapEx 1.00 -> documented format route",
+    "retained_proprietary_artifacts": false
+  },
+  "known_working_control": {
+    "module": "NamesPeMap 1.30",
+    "result": "Imported the LLD COFF /MAP controls for PE32 and PE32+ and exported exact authored addresses",
+    "evidence": "https://github.com/stokaro/hiewbie/pull/302"
+  },
+  "cases": [
+    {
+      "id": "msvc-pe32",
+      "fixture": "msvc-pe32/probe.map",
+      "image": "PE32",
+      "route": "Visual C/C++ or MASM",
+      "parse_dialog": "Map file was parsed successfully!",
+      "post_confirm": {
+        "status": "recovered",
+        "diagnostic": "Hem error: Exception code C0000005",
+        "instruction_pointer": "0x77995463"
+      },
+      "responsive_after_confirm": true,
+      "namet": {
+        "path": "observed/msvc-pe32.namet",
+        "bytes": 117,
+        "line_ending": "CRLF"
+      },
+      "comparison": {
+        "matched_expected": [
+          "0x401000|_sample_entry",
+          "0x403000|_exported_counter"
+        ],
+        "missing_expected": [],
+        "extra_observed": [
+          "0x0|___AbsoluteZero",
+          "0x402038|___volatile_metadata"
+        ]
+      },
+      "decision": "Imports exact authored PE32 names but reports a recoverable module exception after applying them"
+    },
+    {
+      "id": "coff-pe32",
+      "fixture": "coff-pe32/probe.map",
+      "image": "PE32",
+      "route": "Visual C/C++ or MASM",
+      "parse_dialog": "Map file was parsed successfully!",
+      "post_confirm": {
+        "status": "recovered",
+        "diagnostic": "Hem error: Exception code C0000005",
+        "instruction_pointer": "0x77995463"
+      },
+      "responsive_after_confirm": true,
+      "namet": {
+        "path": "observed/coff-pe32.namet",
+        "bytes": 56,
+        "line_ending": "CRLF"
+      },
+      "comparison": {
+        "matched_expected": [
+          "0x401000|_sample_entry",
+          "0x402000|_exported_counter"
+        ],
+        "missing_expected": [],
+        "extra_observed": []
+      },
+      "decision": "Imports exact authored LLD COFF /MAP names but reports a recoverable module exception after applying them"
+    },
+    {
+      "id": "gnu-pe32",
+      "fixture": "gnu-pe32/probe.map",
+      "image": "PE32",
+      "route": "GNU confirmation after automatic type detection",
+      "parse_dialog": "Map file was parsed successfully!",
+      "post_confirm": {
+        "status": "returned",
+        "diagnostic": null,
+        "instruction_pointer": null
+      },
+      "responsive_after_confirm": true,
+      "namet": {
+        "path": "observed/gnu-pe32.namet",
+        "bytes": 54,
+        "line_ending": "CRLF"
+      },
+      "comparison": {
+        "matched_expected": [
+          "0x401000|sample_entry",
+          "0x402000|exported_counter"
+        ],
+        "missing_expected": [],
+        "extra_observed": []
+      },
+      "decision": "Imports exact authored GNU PE32 names"
+    },
+    {
+      "id": "lld-pe32",
+      "fixture": "coff-pe32/probe.lldmap",
+      "image": "PE32",
+      "route": "GNU confirmation after automatic type detection",
+      "parse_dialog": "Map file was parsed successfully!",
+      "post_confirm": {
+        "status": "recovered",
+        "diagnostic": "Hem error: Exception code C0000005",
+        "instruction_pointer": "0x779954A9"
+      },
+      "responsive_after_confirm": true,
+      "namet": {
+        "path": null,
+        "bytes": 0,
+        "line_ending": null
+      },
+      "comparison": {
+        "matched_expected": [],
+        "missing_expected": [
+          "0x401000|_sample_entry",
+          "0x402000|_exported_counter"
+        ],
+        "extra_observed": []
+      },
+      "decision": "Unsupported false positive: reports parse success but exports a zero-byte NAMET"
+    },
+    {
+      "id": "borland-basic",
+      "fixture": "borland-basic/probe.map",
+      "image": "PE32",
+      "route": "Borland C++ [Builder]",
+      "parse_dialog": "Map file was parsed successfully!",
+      "post_confirm": {
+        "status": "blocked",
+        "diagnostic": null,
+        "instruction_pointer": null
+      },
+      "responsive_after_confirm": false,
+      "namet": null,
+      "comparison": {
+        "matched_expected": [],
+        "missing_expected": [
+          "0x401000|fixture_entry",
+          "0x401006|alias_a",
+          "0x401006|alias_z"
+        ],
+        "extra_observed": []
+      },
+      "decision": "Failed: HIEW remains alive but the module does not return control after confirmation"
+    },
+    {
+      "id": "borland-detailed",
+      "fixture": "borland-detailed/probe.map",
+      "image": "PE32",
+      "route": "Borland C++ [Builder]",
+      "parse_dialog": "Map file was parsed successfully!",
+      "post_confirm": {
+        "status": "recovered",
+        "diagnostic": "Hem error: Exception code C0000005",
+        "instruction_pointer": "0x7799576B"
+      },
+      "responsive_after_confirm": true,
+      "namet": {
+        "path": "observed/borland-detailed.namet",
+        "bytes": 37,
+        "line_ending": "CRLF"
+      },
+      "comparison": {
+        "matched_expected": [
+          "0x501006|alias_a"
+        ],
+        "missing_expected": [
+          "0x501000|fixture_entry",
+          "0x501006|alias_z"
+        ],
+        "extra_observed": [
+          "0x501000|c1_0"
+        ]
+      },
+      "decision": "Partial: preserves one alias and its address, replaces the entry name, drops the other alias, and reports a recoverable exception"
+    },
+    {
+      "id": "dede-original-empty",
+      "fixture": "dede-35002-delphi5-map artifact from GitHub Actions run 47795139052",
+      "image": "PE32",
+      "route": "DeDe decompiler",
+      "parse_dialog": "Map file was parsed successfully!",
+      "post_confirm": {
+        "status": "recovered",
+        "diagnostic": "Hem error: Exception code C0000005",
+        "instruction_pointer": "0x779954A9"
+      },
+      "responsive_after_confirm": true,
+      "namet": null,
+      "comparison": null,
+      "decision": "Parses the original DeDe 3.50.02 envelope; its public-symbol table is empty"
+    },
+    {
+      "id": "dede-populated",
+      "fixture": "../dede-335/dede-fixture.zip:probe.dede.map",
+      "image": "PE32",
+      "route": "DeDe decompiler",
+      "parse_dialog": "Map file was parsed successfully!",
+      "post_confirm": {
+        "status": "recovered",
+        "diagnostic": "Hem error: Exception code C0000005",
+        "instruction_pointer": "0x77995463"
+      },
+      "responsive_after_confirm": true,
+      "namet": {
+        "path": "observed/dede-populated.namet",
+        "bytes": 66,
+        "line_ending": "CRLF"
+      },
+      "comparison": {
+        "matched_expected": [
+          "0x401001|<-Probe@Open",
+          "0x401002|->Caller",
+          "0x401003|*Button"
+        ],
+        "missing_expected": [
+          "0x401001|->Notify"
+        ],
+        "extra_observed": []
+      },
+      "decision": "Partial: drops a same-address reference and does not preserve all handler/reference kinds"
+    },
+    {
+      "id": "dede-original-populated",
+      "fixture": "../dede-335/original-3.50.02-antloupe.map",
+      "image": "PE32",
+      "route": "DeDe decompiler",
+      "parse_dialog": "Map file was parsed successfully!",
+      "post_confirm": {
+        "status": "recovered",
+        "diagnostic": "Hem error: Exception code C0000005",
+        "instruction_pointer": "0x7799576B"
+      },
+      "responsive_after_confirm": true,
+      "namet": {
+        "path": "observed/dede-original-populated.namet",
+        "bytes": 3298,
+        "line_ending": "CRLF"
+      },
+      "comparison": null,
+      "population_comparison": {
+        "source_records": 145,
+        "retained_records": 67,
+        "dropped_records": 78,
+        "extra_records": 0,
+        "by_marker": {
+          "<-": {
+            "source": 14,
+            "retained": 14,
+            "dropped": 0
+          },
+          "->": {
+            "source": 73,
+            "retained": 38,
+            "dropped": 35
+          },
+          "*": {
+            "source": 58,
+            "retained": 15,
+            "dropped": 43
+          }
+        },
+        "same_address_case": {
+          "address": "0x46F9F4",
+          "source": [
+            "<-TMainForm@ToolBar2Resize",
+            "*ToolBar2:TToolBar"
+          ],
+          "retained": [
+            "<-TMainForm@ToolBar2Resize"
+          ]
+        }
+      },
+      "decision": "Partial: retains all 14 handlers but only 38 of 73 methods and 15 of 58 controls; the same-address handler wins over the control; reports a recoverable module exception"
+    },
+    {
+      "id": "msvc-pe64",
+      "fixture": "msvc-pe64/probe.map",
+      "image": "PE32+",
+      "route": null,
+      "parse_dialog": null,
+      "post_confirm": null,
+      "responsive_after_confirm": true,
+      "namet": null,
+      "comparison": null,
+      "decision": "Unsupported: LoadMapEx is absent from the PE32+ HEM list"
+    },
+    {
+      "id": "coff-pe64",
+      "fixture": "coff-pe64/probe.map",
+      "image": "PE32+",
+      "route": null,
+      "parse_dialog": null,
+      "post_confirm": null,
+      "responsive_after_confirm": true,
+      "namet": null,
+      "comparison": null,
+      "decision": "Unsupported by the module's PE32-only registration"
+    },
+    {
+      "id": "gnu-pe64",
+      "fixture": "gnu-pe64/probe.map",
+      "image": "PE32+",
+      "route": null,
+      "parse_dialog": null,
+      "post_confirm": null,
+      "responsive_after_confirm": true,
+      "namet": null,
+      "comparison": null,
+      "decision": "Unsupported by the module's PE32-only registration"
+    },
+    {
+      "id": "lld-pe64",
+      "fixture": "coff-pe64/probe.lldmap",
+      "image": "PE32+",
+      "route": null,
+      "parse_dialog": null,
+      "post_confirm": null,
+      "responsive_after_confirm": true,
+      "namet": null,
+      "comparison": null,
+      "decision": "Unsupported by the module's PE32-only registration"
+    }
+  ]
+}

@@ -236,8 +236,9 @@ artifacts built by GNU ld 2.42 and LLD 22.1.8. The tests verify linker name and
 address records against the PE section mappings and reopen each format emitted
 by hiewbie. HIEW 8.63 with NamesPeMap 1.30 also imported
 the hiewbie and LLD COFF `/MAP` fixtures on both widths. NamesPeMap removed the
-leading underscores from the two observed PE32 symbols. The GNU LoadMapEx
-reference replay stopped before exporting any names.
+leading underscores from the two observed PE32 symbols. Registered HIEW 8.63
+with LoadMapEx 1.00 imported both GNU PE32 names and their exact VAs. The module
+does not register for PE32+.
 
 GCC Map Analyzer read GNU exports for both PE widths and recovered two names
 and flat addresses per image. The LLD COFF exports were compared with
@@ -256,32 +257,44 @@ for some backed addresses. The Core regression covers the address rules,
 explicit alias choices, section-bound export, and contradictory rows. An
 independent reader recovered the selected names and VAs from both original
 linker reports and both hiewbie exports. Windows Map2Dbg retained names with
-spaces and exact coordinates in its binary debug output. HIEW LoadMapEx
-qualification remains open.
+spaces and exact coordinates in its binary debug output. LoadMapEx blocked after
+confirming the basic ILINK32 report. On the detailed report it kept one alias,
+dropped the other, replaced the authored entry name, and reported a recoverable
+module exception.
 [ILINK command-line options](https://docwiki.embarcadero.com/RADStudio/Sydney/en/Using_ILINK32_and_ILINK64_on_the_Command_Line) · [Independent Borland replays](https://github.com/stokaro/hiewbie/issues/338)
 
 The DeDe tests use original labels and generated PE32 inputs following the
 archived 3.11 exporter. They cover the exact CODE and entry-point fields,
 duplicate references, explicit choices, and byte-exact re-export.
 
-DeDe 3.50.02 Build 1619 exported a 195-byte ASCII report from a Delphi 5 PE32
-fixture on an interactive Windows Server 2022 desktop. The report's CODE
-start, virtual size, and entry VA matched the independently inspected PE
-header and the archived 3.11 layout. The public-symbol table was empty. Native
-Names diagnosed the empty table and preserved the input file and annotations.
-The standalone `ida-pro-loadmap` MAP parser independently read four rows from
-a native hiewbie export on Windows Server 2022. It recovered a handler and a
-method reference at the same address, a second method reference, and a control
-reference at their expected PE code offsets. A populated report from the
-original DeDe and its import through Names remain open.
-[DeDe source archive](https://storage.googleapis.com/google-code-archive-source/v2/code.google.com/dedex/source-archive.zip?generation=1458693790160000) · [DeDe reference replay](https://github.com/stokaro/hiewbie/issues/335) · [Independent Windows reader](https://github.com/stokaro/hiewbie/actions/runs/47815848695/job/146617690529)
+DeDe 3.50.02 Build 1619 first exported a 195-byte ASCII report from a Delphi 5
+PE32 fixture on an interactive Windows Server 2022 desktop. Its CODE start,
+virtual size, and entry VA matched the independently inspected PE header and
+the archived 3.11 layout, while its public-symbol table was empty. A later
+authorized Windows Server 2025 run exported 145 populated rows from a public
+GPL-2.0 PE32 fixture: 14 handlers, 73 method references, and 58 controls at 144
+addresses. Native Names recovered every backed VA, kept a same-address handler
+and control as distinct kinds, and re-exported exact NAMET and byte-identical
+DeDe MAP data without changing either input. Both original reports use
+printable ASCII and CRLF with no observed version or code-page difference.
+The standalone `ida-pro-loadmap` MAP parser also independently read four rows
+from a native hiewbie export on Windows Server 2022.
+[DeDe source archive](https://storage.googleapis.com/google-code-archive-source/v2/code.google.com/dedex/source-archive.zip?generation=1458693790160000) · [Populated original export](evidence/dede-335/README.md#original-dede-35002-populated-export) · [Original exporter run](https://github.com/stokaro/hiewbie/actions/runs/47831840348) · [Independent Windows reader](https://github.com/stokaro/hiewbie/actions/runs/47815848695/job/146617690529)
 
 Microsoft LINK 14.44.35230 emitted independent COFF maps for PE32 and PE32+.
 Native Names imported both, and the NAMET exports retained the expected entry
-and data symbol addresses. On Windows Server 2022, the public LoadMapEx 1.00
-module registered for PE32 in Text, Hex, and Code. The linker-by-linker import
-replay in registered HIEW 8.63 remains open.
-[Microsoft LINK fixture generation](https://github.com/stokaro/hiewbie/actions/runs/47812710208) · [LoadMapEx registration](https://github.com/stokaro/hiewbie/actions/runs/47814485171) · [HIEW reference replay](https://github.com/stokaro/hiewbie/issues/336)
+and data symbol addresses. On Windows Server 2022, registered HIEW 8.63 with
+LoadMapEx 1.00 imported the authored Microsoft and LLD COFF PE32 names at their
+exact VAs. Both routes reported a recoverable `C0000005` after applying the
+names. An LLD `/LLDMAP` false positive reported parse success but exported a
+zero-byte NAMET. A populated DeDe-style report retained three of four rows,
+dropped a same-address reference, and changed some handler/reference kinds.
+For the original populated DeDe 3.50.02 report, LoadMapEx retained all 14
+handlers but only 38 of 73 method references and 15 of 58 controls. It dropped
+the control that shared `0x0046F9F4` with a handler and reported a recoverable
+`C0000005`.
+These LoadMapEx limitations are not hiewbie compatibility targets.
+[Microsoft LINK fixture generation](https://github.com/stokaro/hiewbie/actions/runs/47812710208) · [LoadMapEx registration](https://github.com/stokaro/hiewbie/actions/runs/47814485171) · [LoadMapEx observation matrix](evidence/loadmapex-336/hiew-8.63-observations.json)
 
 [GNU ld map output](https://sourceware.org/binutils/docs/ld/Options.html) · [LLD 22.1.8 hierarchy and RVA fields](https://github.com/llvm/llvm-project/blob/llvmorg-22.1.8/lld/COFF/LLDMapFile.cpp)
 
