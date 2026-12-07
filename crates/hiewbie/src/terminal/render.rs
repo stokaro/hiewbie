@@ -340,11 +340,16 @@ pub(super) fn render_write_notice(
     title: &'static str,
     lines: Vec<Line<'_>>,
 ) {
+    let height = lines
+        .len()
+        .saturating_add(4)
+        .max(7)
+        .min(usize::from(area.height)) as u16;
     let surface = draw_dialog(
         frame,
         area,
         54,
-        7,
+        height,
         Line::raw(title),
         PANEL,
         DialogFrame::WithoutClose,
@@ -741,7 +746,8 @@ impl<S: ByteSource> Ui<S> {
                 ],
                 SaveDisplay::DeviceChoice { target, .. } => vec![
                     Line::raw(target.as_str()),
-                    Line::raw("Write sectors in place. A partial write can change the medium."),
+                    Line::raw("Write sectors in place."),
+                    Line::raw("An interrupted write can change the medium."),
                     Line::raw("Y writes | Esc cancels"),
                 ],
                 SaveDisplay::DeviceRecovery {

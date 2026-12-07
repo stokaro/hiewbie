@@ -106,10 +106,34 @@ const NATIVE_DEVICE: Capability<'static> = Capability {
     ],
 };
 
+#[cfg(target_os = "macos")]
+const NATIVE_DEVICE: Capability<'static> = Capability {
+    id: "devices.raw",
+    category: Category::Devices,
+    status: Status::Limited,
+    backend: Some(Backend {
+        name: "macOS BSD disk devices",
+        version: env!("CARGO_PKG_VERSION"),
+    }),
+    modes: &[],
+    byte_orders: &[],
+    limitations: &[
+        "Open an explicit block or raw disk node. Access depends on macOS device permissions.",
+        "Writes require an exclusive I/O Kit storage lock and use fixed-size sector overwrites.",
+        "Device persistence is in place. A failed transfer can partially change the medium.",
+    ],
+    evidence: &[
+        "crates/hiewbie/src/device/macos.rs",
+        "crates/hiewbie-unix-device/src/darwin.rs",
+        "scripts/macos_device_fixture.py",
+        "docs/architecture.md",
+    ],
+};
+
 pub(super) fn write(json: bool, output: &mut impl Write) -> io::Result<()> {
     let mut registry = Registry::new();
     for capability in capabilities::current().capabilities {
-        #[cfg(any(target_os = "linux", windows))]
+        #[cfg(any(target_os = "linux", target_os = "macos", windows))]
         let capability = if capability.id == NATIVE_DEVICE.id {
             &NATIVE_DEVICE
         } else {

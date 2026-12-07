@@ -64,7 +64,7 @@ fn capability_json_preserves_core_entries_and_lists_native_adapters() {
             .iter()
             .any(|row| row.as_str().unwrap().contains("SHA-256"))
     );
-    #[cfg(any(target_os = "linux", windows))]
+    #[cfg(any(target_os = "linux", target_os = "macos", windows))]
     {
         let raw_device = rows
             .iter_mut()
@@ -74,6 +74,8 @@ fn capability_json_preserves_core_entries_and_lists_native_adapters() {
         assert_eq!(raw_device["category"], "devices");
         #[cfg(target_os = "linux")]
         assert_eq!(raw_device["backend"]["name"], "Linux block devices");
+        #[cfg(target_os = "macos")]
+        assert_eq!(raw_device["backend"]["name"], "macOS BSD disk devices");
         #[cfg(windows)]
         assert_eq!(
             raw_device["backend"]["name"],

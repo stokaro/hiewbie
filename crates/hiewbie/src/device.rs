@@ -6,7 +6,7 @@ use std::{
     sync::{Arc, Mutex},
 };
 
-#[cfg(any(target_os = "linux", windows))]
+#[cfg(any(target_os = "linux", target_os = "macos", windows))]
 use hiewbie_core::device::{DeviceIo, DeviceSource};
 use hiewbie_core::{
     ByteSource, FileOffset, Patch,
@@ -17,6 +17,8 @@ use hiewbie_core::{
 mod linux;
 #[cfg(target_os = "linux")]
 pub use linux::LinuxDevice;
+#[cfg(target_os = "macos")]
+mod macos;
 #[cfg(windows)]
 mod windows;
 
@@ -37,7 +39,7 @@ trait DeviceStorage: ByteSource + Send {
     ) -> io::Result<()>;
 }
 
-#[cfg(any(target_os = "linux", windows))]
+#[cfg(any(target_os = "linux", target_os = "macos", windows))]
 impl<I: DeviceIo + Send> DeviceStorage for DeviceSource<I> {
     fn recovery(&self) -> Option<&DeviceRecovery> {
         DeviceSource::recovery(self)
@@ -67,7 +69,11 @@ impl OpenDevice {
         {
             windows::WindowsDevice::open(path, access).map(Self::from_source)
         }
-        #[cfg(not(any(target_os = "linux", windows)))]
+        #[cfg(target_os = "macos")]
+        {
+            macos::MacDevice::open(path, access).map(Self::from_source)
+        }
+        #[cfg(not(any(target_os = "linux", target_os = "macos", windows)))]
         {
             let _ = (path, access);
             Err(io::Error::new(
@@ -77,7 +83,7 @@ impl OpenDevice {
         }
     }
 
-    #[cfg(any(target_os = "linux", windows))]
+    #[cfg(any(target_os = "linux", target_os = "macos", windows))]
     fn from_source<I: DeviceIo + Send + 'static>(source: DeviceSource<I>) -> Self {
         Self {
             capabilities: source.capabilities(),

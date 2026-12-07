@@ -215,6 +215,14 @@ Physical writes require an offline disk opened without sharing. Logical
 writes require a volume lock that stays with the open handle. Opening a
 device never changes its online status or dismounts a mounted volume.
 
+On macOS, the adapter accepts explicit BSD block and raw disk nodes.
+It reads sector sizes and media length through disk ioctls and reports virtual
+media as logical. Writable opening requests Darwin's exclusive storage access
+with `O_EXLOCK`. Transfer offsets and lengths follow the logical sector
+size. Buffered writes sync the block handle before the adapter asks the disk
+driver to flush its cache. A failed claim or flush is reported without
+silently switching the selected device.
+
 A scoped worker checks the native save path, reads metadata, and creates the
 private stage. The terminal accepts cancellation while those checks run.
 An F9 save to the original path holds the last editor frame and defers progress

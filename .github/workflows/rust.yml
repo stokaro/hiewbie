@@ -142,6 +142,9 @@ jobs:
           cargo run --quiet --package hiewbie --locked -- --help
           cargo run --quiet --package hiewbie --locked -- --version
           cargo run --quiet --package hiewbie --locked -- --capabilities
+      - name: Patch and reopen a disposable macOS disk image
+        if: ${{ endsWith(matrix.target, '-apple-darwin') }}
+        run: python3 scripts/macos_device_fixture.py --editor target/debug/hiewbie
       - name: Inspect the exact native artifact and record compiled capabilities
         id: inspection
         run: |

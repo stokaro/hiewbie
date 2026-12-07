@@ -21,7 +21,7 @@ def check_terminal(binary: Path, image: Path, selection: str):
     options = ("--kbd-flush", "off", "--state", str(image.with_name("editor-state.json")))
     with PtySession(binary, regular, "Linux device picker", editor_options=options) as session:
         session.send(F9, "Open Files")
-        session.send(ALT_F3, "Open the native device prompt", expect_output=b"Open Device")
+        session.send(ALT_F3, "Open the native device prompt", expect_output=b"F3 checks write access")
         session.send(os.fsencode(selection), "Enter the generated loop path")
         session.send(F3, "Check exclusive write access", expect_output=b"Logical device, write enabled")
         session.expect_current_frame(b"Sector  logical 512", "missing loop sector geometry")
@@ -35,7 +35,7 @@ def check_terminal(binary: Path, image: Path, selection: str):
         if image.read_bytes() != original:
             session.fail("the canceled device write changed the fixture")
         session.send(F9, "Review the retained edit", expect_output=b"Y writes | Esc cancels")
-        session.send(b"y", "Write, flush, and verify", expect_output=b"Device write flushed and verified")
+        session.send(b"y", "Write, flush, and return to view mode", expect_output=b"Quit")
         session.send(F10, "Exit the editor", expect_exit=True)
         session.finish()
     if image.read_bytes() != b"\xa5" + original[1:] or regular.read_bytes() != b"ordinary file":
