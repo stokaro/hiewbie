@@ -2313,9 +2313,12 @@ def native_replacement(binary: Path, directory: Path) -> None:
 def names_transfer(binary: Path, directory: Path) -> None:
     from terminal_screen import TerminalScreen
 
+    reference = Path(__file__).resolve().parents[1] / "tests/fixtures/hiew_names"
     directory.mkdir()
     source = directory / "fixture.exe"
     initial = pe_fixture_bytes()
+    if initial != (reference / "reverse-pe.bin").read_bytes():
+        raise AssertionError("the generated PE differs from the Windows HIEW reference input")
     source.write_bytes(initial)
     namet = (
         b" 00000204  raw_point\r\n 00000204 *Caf\x82 and Greek \xE9\r\n"
@@ -2372,7 +2375,10 @@ def names_transfer(binary: Path, directory: Path) -> None:
         if not target.is_file() or target.read_bytes() != namet:
             session.fail("the exported text did not match the independent NAMET fixture")
         session.send(shift_f12 + b"export.names\r", "Write binary Names", commit_path=binary_names)
-        damaged = bytearray(binary_names.read_bytes())
+        binary_bytes = binary_names.read_bytes()
+        if binary_bytes != (reference / "reverse-pe.names").read_bytes():
+            session.fail("the binary output differs from the file verified in Windows HIEW 8.63")
+        damaged = bytearray(binary_bytes)
         damaged[28] ^= 1
         malformed_binary.write_bytes(damaged)
         session.send(f12 + b"malformed.names\r", "Reject a changed binary Names checksum")

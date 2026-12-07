@@ -225,12 +225,121 @@ fn unpack(packed: &[u8], original_length: usize) -> Option<Vec<u8>> {
             decoded.push(*decoded.get(index)?);
         }
     }
-    bits.remaining.is_empty().then_some(decoded)
+    // The encoder can flush the terminal 1 as a new word if the final
+    // data token consumes the last bit of the preceding tag.
+    let terminal_word = bits.unused_bits == 0 && bits.remaining == [0x00, 0x80];
+    (bits.remaining.is_empty() || terminal_word).then_some(decoded)
 }
 
 #[cfg(test)]
 mod tests {
+    use super::super::{ImportChoice, NameFormat, parse as parse_transfer};
     use super::*;
+    use crate::{Document, Editor, MemorySource, annotations::AnnotationValue};
+
+    macro_rules! reference_fixture {
+        ($file:literal) => {
+            include_bytes!(concat!(
+                env!("CARGO_MANIFEST_DIR"),
+                "/../../tests/fixtures/hiew_names/",
+                $file
+            ))
+        };
+    }
+
+    #[test]
+    fn reads_original_hiew_names_across_checksum_tail_lengths() {
+        let fixtures: &[(&[u8], u64, &str)] = &[
+            (reference_fixture!("rawone.names"), 4, "AlphaMix"),
+            (reference_fixture!("address.names"), 5, "AlphaMix"),
+            (reference_fixture!("char-0.names"), 4, "BlphaMix"),
+            (reference_fixture!("char-1.names"), 4, "AmphaMix"),
+            (reference_fixture!("char-2.names"), 4, "AlqhaMix"),
+            (reference_fixture!("char-3.names"), 4, "AlpiaMix"),
+            (reference_fixture!("char-4.names"), 4, "AlphbMix"),
+            (reference_fixture!("char-5.names"), 4, "AlphaNix"),
+            (reference_fixture!("char-6.names"), 4, "AlphaMjx"),
+            (reference_fixture!("lastp.names"), 4, "AlphaMip"),
+            (reference_fixture!("lasty.names"), 4, "AlphaMiy"),
+            (reference_fixture!("lastz.names"), 4, "AlphaMiz"),
+            (reference_fixture!("oem.names"), 4, "Cafeé"),
+            (reference_fixture!("tokenmixq.names"), 4, "TokenMixQ"),
+            (reference_fixture!("wire00009.names"), 4, "Wire00009"),
+            (reference_fixture!("wire007.names"), 4, "Wire007"),
+            (reference_fixture!("wire06.names"), 4, "Wire06"),
+        ];
+        let mut tail_lengths = [false; 4];
+        for &(fixture, offset, name) in fixtures {
+            let decoded_size = u32::from_le_bytes(fixture[20..24].try_into().unwrap()) as usize;
+            tail_lengths[decoded_size % 4] = true;
+            let parsed = parse_transfer(fixture, NameFormat::BinaryNames).unwrap();
+            assert_eq!(parsed.entries.len(), 1, "{name}");
+            assert_eq!(parsed.entries[0].address, Address::File(offset), "{name}");
+            assert_eq!(parsed.entries[0].value, AnnotationValue::Name(name.into()));
+        }
+        assert_eq!(tail_lengths, [true; 4]);
+    }
+
+    #[test]
+    fn matches_hiew_text_exports_at_the_original_file_and_virtual_offsets() {
+        struct ReferenceCase {
+            input: &'static [u8],
+            binary: &'static [u8],
+            namet: &'static [u8],
+            offsets: &'static [u64],
+        }
+        let cases = [
+            ReferenceCase {
+                input: reference_fixture!("raw.bin"),
+                binary: reference_fixture!("rawone.names"),
+                namet: reference_fixture!("rawone.namet"),
+                offsets: &[4],
+            },
+            ReferenceCase {
+                input: reference_fixture!("raw.bin"),
+                binary: reference_fixture!("rawmany.names"),
+                namet: reference_fixture!("rawmany.namet"),
+                offsets: &[4, 4, 0x10],
+            },
+            ReferenceCase {
+                input: reference_fixture!("pe.bin"),
+                binary: reference_fixture!("pe.names"),
+                namet: reference_fixture!("pe.namet"),
+                offsets: &[0x400, 0x800],
+            },
+        ];
+        for ReferenceCase {
+            input,
+            binary,
+            namet,
+            offsets,
+        } in cases
+        {
+            let mut editor = Editor::new(Document::new(MemorySource::new(input.to_vec())), true);
+            let preview = editor
+                .preview_name_transfer(parse_transfer(binary, NameFormat::BinaryNames).unwrap())
+                .unwrap();
+            assert_eq!(
+                preview
+                    .rows()
+                    .map(|(anchor, _)| anchor.offset)
+                    .collect::<Vec<_>>(),
+                offsets
+            );
+            let expected = editor
+                .preview_name_transfer(parse_transfer(namet, NameFormat::Namet).unwrap())
+                .unwrap();
+            assert_eq!(
+                preview.rows().collect::<Vec<_>>(),
+                expected.rows().collect::<Vec<_>>()
+            );
+            editor
+                .apply_name_transfer(&preview, ImportChoice::Merge)
+                .unwrap();
+            assert_eq!(editor.export_names(NameFormat::Namet).unwrap(), namet);
+            assert_eq!(editor.document().source().as_slice(), input);
+        }
+    }
 
     fn envelope(decoded: &[u8], packed: &[u8]) -> Vec<u8> {
         [
@@ -279,6 +388,30 @@ mod tests {
         bad[4] = 8;
         assert!(parse(&envelope(decoded, &bad)).is_err());
         assert!(parse(&envelope(decoded, &packed[..packed.len() - 1])).is_err());
+    }
+
+    #[test]
+    fn consumes_only_a_complete_terminal_tag_at_a_brief_lz_word_boundary() {
+        // Header fields and payload are fixed. BriefLZ v1.3.0 produced the
+        // packed bytes independently from the file-offset 4 name Wire007.
+        let fixture = reference_fixture!("brieflz-wire007.names");
+        let imported = parse_transfer(fixture, NameFormat::BinaryNames)
+            .expect("a standalone terminal tag is valid at a word boundary");
+        assert_eq!(imported.entries[0].address, Address::File(4));
+        assert_eq!(imported.entries[0].value.text(), Some("Wire007"));
+
+        let mut wrong_tag = fixture.to_vec();
+        wrong_tag[fixture.len() - 1] = 0x40;
+        assert!(parse(&wrong_tag).is_err());
+
+        let mut trailing = fixture.to_vec();
+        trailing.push(0);
+        trailing[24] += 1;
+        assert!(parse(&trailing).is_err());
+
+        let decoded = b"\x04\0\0\0\0\0\0\0\0Probe\0";
+        let packed = b"\x04\x00\x58\x00\x00Probe\0\0\x80";
+        assert!(parse(&envelope(decoded, packed)).is_err());
     }
 
     #[test]

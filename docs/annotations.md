@@ -234,12 +234,20 @@ valid BriefLZ literal tokens and the native no-clobber publication path.
 The format was established using generated file-offset and PE32+ cases saved
 and reopened in registered Windows HIEW 8.63. A pinned
 [BriefLZ v1.3.0 decoder](https://github.com/jibsen/brieflz/tree/0ab07a51d838364064ff256b90b3cb7f48e5f15a)
-decoded the observed payloads independently. The reference checks varied
-single characters and addresses, tested all four checksum tail lengths, and
-confirmed that changing the stored checksum blocks a reopen. A separate
-literal-only writer produced records HIEW reopened and exported as exact
-NAMET, including CP437 text and a comment. Other binary Names versions remain
-unverified. [Format evidence and remaining work](https://github.com/stokaro/hiewbie/issues/305)
+decoded the observed payloads independently. The repository retains the 19
+distinct binary exports from 22 HIEW runs and the exact NAMET exports from
+three of those runs. Tests open those files directly, including the four
+checksum tail lengths. Changing the stored checksum blocked HIEW from
+reopening the names. The decoder also accepts the independently reproduced
+BriefLZ terminal tag at a full tag-word boundary. HIEW's `Wire007` output
+ended after the last data token in the observed run.
+
+A separate literal-only writer produced a mixed PE32+ Names file that Windows
+HIEW reopened and exported as exact NAMET, including CP437 text and a
+comment. The native PTY test requires the same source and binary export
+bytes. Other binary Names versions remain unverified. [Reference fixtures
+and reproduction](../tests/fixtures/hiew_names/README.md) · [Format evidence
+and remaining work](https://github.com/stokaro/hiewbie/issues/305)
 
 Run the portable transfer tests and the native dialog replay with:
 
