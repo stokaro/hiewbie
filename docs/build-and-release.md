@@ -542,9 +542,10 @@ the actual archive, opens a generated local binary, follows a decoded branch,
 edits and downloads the patched copy, and reads a generated Blob beyond 4 GiB.
 The suite also exercises insertion, deletion, and block copying
 with exact exported-byte comparisons. The browser CI retains the tested archive
-and edit frame. Remaining browser commands and dialogs, browser-version
-qualification, and full release qualification remain tracked in #95, #96,
-and the required release matrix.
+and edit frame. The [browser version qualification record](evidence/browser-version-qualification.md)
+identifies the archive, browser and host tested together. #295 tracks the
+minimum browser support range. #294 tracks browser command reachability, and
+#98 tracks the required release matrix.
 
 ### Hosted development editor
 
