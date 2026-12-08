@@ -3904,6 +3904,9 @@ def previous_block_and_print(binary: Path, directory: Path) -> None:
         session.send(F4 + F2, "Select Hex on the second file")
         session.send(RIGHT + b"\x1b[1;5Q", "Open Read block at offset one", expect_output=b"Read block")
         session.send(b"\x02" + F1, "Open Read block Help in insertion mode", expect_output=b"[Read block]")
+        session.send(bracketed_paste(b" \r" + F9), "Pasted keys cannot run PrevBlk or save",
+                     require_output=False)
+        session.expect_current_frame(b"[Read block]", "pasted keys closed or activated Read block Help")
         session.send(b" ", "Review the captured source using the first Help row", expect_output=b"prior.bin")
         session.send(F1, "Open Help during the previous-file review", expect_output=b"[Review block import]")
         session.send(b"\r", "Close Help without confirming the import")
@@ -5864,6 +5867,9 @@ def display_base_workflow(binary: Path, directory: Path, *, record: bool) -> lis
         session.send(F5 + b"106\r", "Goto displayed address 106h at physical offset 6")
         session.send(b"\x18", "Open Base with Ctrl+X fallback")
         session.send(F1, "Open the contextual Base Help", expect_output=b"[Base]")
+        session.send(bracketed_paste(b" \r" + F9), "Pasted keys cannot run This or save",
+                     require_output=False)
+        session.expect_current_frame(b"[Base]", "pasted keys closed or activated Base Help")
         session.send(b" ", "Anchor the current address to zero using the first Help row")
         session.send(b"\x18-10", "Edit a trial negative base")
         session.send(ESC, "Cancel the draft while keeping Base open")

@@ -9932,6 +9932,8 @@ fn read_block_help_runs_prevblk_only_when_the_previous_mark_exists() {
         key(&mut fallback, KeyCode::F(1));
         let help = screen(&mut fallback, 100, 25);
         assert!(help.contains("F2       - PrevBlk"));
+        fallback.paste(" \r\u{1b}[21~");
+        assert_eq!(screen(&mut fallback, 100, 25), help);
         let action = key(&mut direct, KeyCode::F(2));
         if previous.is_some() {
             assert!(matches!(action, UiAction::ReviewBlockImport(_)));
@@ -9972,6 +9974,8 @@ fn display_base_help_runs_the_this_binding_for_each_input_state() {
         let help = screen(&mut fallback, 80, 25);
         assert!(help.contains("[Base]"));
         assert!(help.contains("Ctrl-F5  - This"));
+        fallback.paste(" \r\u{1b}[21~");
+        assert_eq!(screen(&mut fallback, 80, 25), help);
         key(&mut fallback, KeyCode::Esc);
         assert_eq!(screen(&mut fallback, 80, 25), before);
         key(&mut fallback, KeyCode::F(1));

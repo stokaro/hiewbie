@@ -700,14 +700,18 @@ Hiewbie's [block export tests](../../crates/hiewbie/tests/block_export.rs)
 check the Hex row exactly and separately check Decode output where a mark
 ends inside an instruction. Its previous-file workflow captures a finished
 mark and file identity on a successful file switch. F2 in Read block opens a
-review of that capture. The [native replay](../../scripts/pty_smoke.py) uses a
-reversed mark, reuses it across two generated files, visits review Help, and
+review of that capture. In F1 Help, Space on PrevBlk opens the same review.
+The [native replay](../../scripts/pty_smoke.py) uses a reversed mark, reuses it
+across two generated files, visits review Help, and
 asserts exact bytes before and after the explicit save. HIEW's `[BlockRead]`
 Help names F2 `PrevBlk` for the previous completed block. An earlier Ctrl+F2
-capture at 80×25 and 100×30 reached the GetBlk command layer. The later
-paired replay opened the reference form with Win32 key records at 80×25.
-F2 inside that reference form remains unmeasured. Hiewbie shows the captured
-source identity and inclusive range before reading bytes and rejects a
+capture at 80×25 and 100×30 reached the GetBlk command layer. In the
+[paired replay](../evidence/hiew-8.63-windows-modal-help.json) at 80×25,
+Ctrl+F2 in HIEW listed the previous file's range. F2 toggled its path display.
+Enter opened the table chooser. Confirming As Is wrote `0BCDE567` to the
+generated destination before exit. Hiewbie's Help route reviewed the same
+range and staged the same bytes. Discard left the destination unchanged.
+Hiewbie reviews source identity and range before staging and rejects a
 replaced or changed source.
 
 ### Copy and move a marked block
@@ -1423,6 +1427,13 @@ the draft and then closed the list. At raw offset 10h, typing `*95` shifted
 the first row to 85h and kept the cursor on the same byte. In the registered
 run the displacement survived Hex and Decode transitions. Switching to
 another argument and returning reset the displacement and all eight presets.
+
+The [paired Base replay](../evidence/hiew-8.63-windows-modal-help.json)
+selected physical offset 6h. HIEW's second Ctrl+F5 or typed `*0` gave that
+byte display address zero and put `-00000006` on the first row. Pressing plain
+F5 inside Base left the preset list open in this run. Hiewbie's This action
+gave the same zero address through F1, Space, and the known physical
+bindings. Dismissing Help restored the prior preset draft and caret.
 
 The registered and demo builds interpreted Goto in displayed addresses
 with Base active. At displacement 85h, Goto 85h selected raw offset zero

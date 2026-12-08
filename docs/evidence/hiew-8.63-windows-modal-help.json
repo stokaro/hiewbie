@@ -1,0 +1,63 @@
+{
+  "schema_version": 1,
+  "requirements": [
+    "UI-006",
+    "UI-012",
+    "TERM-008",
+    "TERM-009"
+  ],
+  "windows": {
+    "build": 20348,
+    "architecture": "x86_64",
+    "input": "Win32 console key records",
+    "dimensions": [
+      80,
+      25
+    ],
+    "reference": "licensed HIEW 8.63",
+    "candidate": {
+      "source_commit": "4a775df8bff2299f564e22dc05570f06495c6c02",
+      "target": "x86_64-pc-windows-msvc"
+    }
+  },
+  "generated_fixtures": {
+    "prior_ascii": "@ABCDEFGHIJKLMNO",
+    "current_ascii": "01234567",
+    "mark_inclusive_hex": [
+      "2",
+      "5"
+    ],
+    "import_destination_hex": "1"
+  },
+  "base": {
+    "physical_cursor_hex": "6",
+    "reference_plain_f5_kept_presets_open": true,
+    "reference_plain_f5_then_enter_title": "00000006",
+    "reference_ctrl_f5_or_typed_current_zero_title": "+00000000",
+    "candidate_help_space_title": "+00000000",
+    "reference_and_candidate_first_row_after_anchor": "-00000006"
+  },
+  "previous_block": {
+    "reference_ctrl_f2_listed_the_previous_mark": true,
+    "reference_list_f2_toggled_path_display": true,
+    "candidate_f1_space_opened_review": true,
+    "range_start_hex": "2",
+    "range_length_hex": "4",
+    "displayed_destination_ascii": "0BCDE567",
+    "reference_confirm_as_is_wrote_destination_before_exit": true,
+    "reference_destination_mtime_unchanged": true,
+    "candidate_cancel_destination_ascii": "01234567",
+    "candidate_cancel_kept_source_and_destination_bytes_and_mtime": true,
+    "reference_cancel_before_confirmation_kept_source_and_destination_bytes_and_mtime": true
+  },
+  "browser": {
+    "host": "macOS",
+    "name": "Google Chrome",
+    "version": "158.0.8127.108",
+    "source_commit": "4a775df8bff2299f564e22dc05570f06495c6c02",
+    "checks": [
+      "Calculator nested Help and data-only paste",
+      "Search control-character, invalid Hex, and oversized paste refusal"
+    ]
+  }
+}

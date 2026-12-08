@@ -95,6 +95,14 @@ after returning from F1, and byte offsets `08h` and `19h`. The reference run
 showed a missing Help companion notice. Hiewbie also replays contextual Help
 with [native PTY input][P].
 
+For `UI-006`, `UI-012`, and `TERM-008/009`, the [modal command replay](evidence/hiew-8.63-windows-modal-help.json)
+compares Base and previous block selection with licensed HIEW on Windows.
+Hiewbie's Base and Read block Help send Space through the existing function
+handlers. The native PTY verifies that pasted controls leave both Help
+panels in place and that I opens the same File information panel as F2.
+Chromium on the recorded source revision also verifies Calculator and Search
+paste handling, including invalid data and oversized Search input.
+
 The native Files panel has separate [Windows observations][Files observation]
 and a [PTY replay][Files replay] of the startup and F9 workflow. For issue
 [#33](https://github.com/stokaro/hiewbie/issues/33), [Files cells] and a
