@@ -659,7 +659,9 @@ Each unresolved reference question links one of those scenarios to an
 observable procedure, a current issue owner, and the existing evidence boundary.
 The checker resolves local files and headings and checks the spelling and
 destination of each GitHub issue link. Every native dialog context links to
-one or more existing HIEW scenarios.
+one or more existing HIEW scenarios. The contextual Help audit accounts for
+the labels in both pinned Help baselines and checks each group's scenario and
+issue ownership.
 When changing ownership, verify issue scope and status against GitHub. Include
 both open and closed issues to check that each issue exists. Include an open
 issue index to verify that each unresolved question still has an active owner.

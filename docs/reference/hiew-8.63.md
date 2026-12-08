@@ -2110,24 +2110,59 @@ records Unicode word rows, UTF-8 byte cells, and the saved XLT bytes.
 
 ### Contextual Help audit
 
-Current contextual Help uses availability reasons from command bindings.
-The rows below account for the former `planned` labels and their remaining
-compatibility scope. HIEW behavior comes from the scenario records. Help and
-dispatch checks describe hiewbie. The [dialog inventory](native-dialog-functions.md)
-records current disabled bindings on the covered fixtures.
+Current contextual Help uses availability reasons from command bindings. The
+table accounts for all 87 generic `(planned)` labels in the
+[initial Help baseline](https://github.com/stokaro/hiewbie/blob/a751e09a283d6069f51b0ba205d01421378e1d98/crates/hiewbie/src/terminal/help.rs)
+and all 27 in the
+[later Help baseline](https://github.com/stokaro/hiewbie/blob/fe41b6e4b278f6060cb8f435a4e0d3756e7b5c3c/crates/hiewbie/src/terminal/help.rs).
+Each number is a source line in the linked revision. A dash means the group
+had no matching label in that revision. Scenarios identify the HIEW evidence
+or qualification scope. The dispositions describe hiewbie and the issue
+links identify the work that owns each command or remaining gap.
 
-| Context and command | Current behavior and owner |
-| --- | --- |
-| Text, Hex, and Decode table choice | Text Alt+F8 opens the F8 picker. The [registered table replay](../evidence/hiew-8.63-windows-table-shortcut.json) also opened the chooser in Hex and Decode, with a single-byte list during editing. Hiewbie routes these native contexts through its function-key resolver. See [binary table observations](#binary-table-observations) for byte and word projection and the remaining differences. |
-| Ctrl+F3 replacement | Opens the reviewed replacement workflow in a view. Its Help uses the active document binding. See [#53](https://github.com/stokaro/hiewbie/issues/53) for the workflow and [#212](https://github.com/stokaro/hiewbie/issues/212) for contextual Help. |
-| Ctrl+F11 and Ctrl+F12 file navigation | Use command-line order independently of visit history. The document function resolver supplies the Help and modifier menu actions. See H15 and [#213](https://github.com/stokaro/hiewbie/issues/213). |
-| Text middle button | Runs the same return command as Backspace in a view. See H18 and the [paired mouse replay](../evidence/hiew-8.63-windows-mouse.json). |
-| Alt+F3 in Files | Opens the native device prompt through the same command in the file list and its Help. Native device review and permissions are documented in [#358](https://github.com/stokaro/hiewbie/pull/358). |
-| Filename mask sets, ranges, and exclusions | Files accepts the four operators in H10. See [File listing](#file-listing) and [#213](https://github.com/stokaro/hiewbie/issues/213). |
-| F7 Asm and instruction-size selection | Search uses F7 to open the assembler when available. The nested Search assembler uses F2 OpSize. Its Help and footer share that binding. See H19 and [#212](https://github.com/stokaro/hiewbie/issues/212). |
-| F8 Xor in Hex and Decode Edit | F8 applies the accepted pattern or opens a paired ASCII and Hex prompt for the first pattern. Ctrl+F8 reopens the prompt. [#363](https://github.com/stokaro/hiewbie/issues/363) owns this first-tier interaction. [#192](https://github.com/stokaro/hiewbie/issues/192) tracks later XOR Get/Put behavior. |
-| F4–F6 bits and Alt+F3/Alt+F4 values in Hex Edit | The footer and Help bind the byte, word, dword, and qword actions to their active contexts and keep unsupported edits unavailable. [#49](https://github.com/stokaro/hiewbie/issues/49) records implementation. The [Windows observation](#bit-and-fixed-width-integer-entry) and [candidate command guide](../commands.md#bits-and-fixed-width-values) describe the input and write outcomes. |
-| F10 Store in Strings | HIEW and hiewbie open a filename prompt and save the complete filtered list. [H22](#h22-mixed-string-lists) records the observed payload and [#362](https://github.com/stokaro/hiewbie/issues/362) tracks collection and export. [#376](https://github.com/stokaro/hiewbie/issues/376) covers the candidate path retry, history, and local Help. |
+| Context and command | Initial lines | Later lines | Scenarios | Owners | Current disposition |
+| --- | --- | --- | --- | --- | --- |
+| Screen export | 224 | — | H24 | [#216](https://github.com/stokaro/hiewbie/issues/216) | Alt+P or Ctrl+P opens native export. H24 tracks file formats, terminal restoration, and the independent browser frame path. |
+| Modifier information | 226 | — | H01, H15 | [#213](https://github.com/stokaro/hiewbie/issues/213), [#216](https://github.com/stokaro/hiewbie/issues/216) | Ctrl+Alt or I in Help opens License. F2 or I in License opens File Information. |
+| Comments, names, and color ranges | 228, 244, 252, 331, 332, 333 | 693, 705, 725, 836, 837, 838 | H22 | [#54](https://github.com/stokaro/hiewbie/issues/54) | Semicolon edits a comment, Names lists annotations, AddNam labels the address, and Hex has mark and next-mark actions. Entries are stored by document revision. |
+| Quit and timestamps | 241 | — | H05 | [#213](https://github.com/stokaro/hiewbie/issues/213), [#215](https://github.com/stokaro/hiewbie/issues/215) | View F10 keeps the current modification time. The documented Escape exit route attempts to restore the opening time where supported. |
+| Extensions | 243 | — | UX-ADV-04 | [#84](https://github.com/stokaro/hiewbie/issues/84), [#253](https://github.com/stokaro/hiewbie/issues/253) | Native F11 or Ctrl+N opens [portable extensions](../commands.md#portable-extensions). The original HEM ABI and compatible rebuilding remain separate compatibility work under #253. |
+| Address presentation | 245, 256 | — | H16, H17 | [#32](https://github.com/stokaro/hiewbie/issues/32), [#212](https://github.com/stokaro/hiewbie/issues/212), [#213](https://github.com/stokaro/hiewbie/issues/213) | Global switches virtual and file addresses where available. Base changes the displayed origin and has its own field and Help. |
+| Block mutations | 246, 315, 316, 325, 326 | — | H14 | [#42](https://github.com/stokaro/hiewbie/issues/42), [#43](https://github.com/stokaro/hiewbie/issues/43) | Fill, delete, insert, copy, and move use context-specific bindings and staged operations. The linked scenarios check range endpoints, destination bytes, and cancellation. |
+| Reload, reread, and leave | 247, 251, 255 | — | H15 | [#213](https://github.com/stokaro/hiewbie/issues/213) | ReLoad reopens the current path, ReRead refreshes the same file, and Leave returns to the previous valid visit. The actions observe the active transaction and visit state. |
+| String extraction and export | 248 | — | H22 | [#51](https://github.com/stokaro/hiewbie/issues/51), [#362](https://github.com/stokaro/hiewbie/issues/362), [#376](https://github.com/stokaro/hiewbie/issues/376) | String opens the filtered list. F10 Store writes the complete filtered result and the path prompt can be retried after refusal. |
+| Search direction and different byte | 249, 257 | — | H07, H08 | [#50](https://github.com/stokaro/hiewbie/issues/50), [#213](https://github.com/stokaro/hiewbie/issues/213) | Direct reverses the search direction. Other searches for a byte differing from the cursor byte. |
+| Text and binary display tables | 250, 363 | 719 | H25 | [#169](https://github.com/stokaro/hiewbie/issues/169), [#213](https://github.com/stokaro/hiewbie/issues/213) | Native Text, Hex, and Decode route Table through the active functions. Binary edits offer single-byte mappings. [Binary table observations](#binary-table-observations) record the display and write differences. |
+| Block import and text export | 253, 320 | 807 | H13 | [#43](https://github.com/stokaro/hiewbie/issues/43), [#212](https://github.com/stokaro/hiewbie/issues/212) | GetBlk stages bytes from a reviewed file. PrtBlk exports a text dump through the native destination prompt. |
+| Reviewed replacement | 254 | 731 | H08, H10 | [#53](https://github.com/stokaro/hiewbie/issues/53), [#212](https://github.com/stokaro/hiewbie/issues/212) | Ctrl+F3 opens Replce. Its Help uses the active binding and the workflow reviews changes before writing. |
+| Session state | 259 | 736 | H24 | [#34](https://github.com/stokaro/hiewbie/issues/34), [#216](https://github.com/stokaro/hiewbie/issues/216) | SavSta stores staged annotations and configured session positions. Persistence follows the user's settings. |
+| Argument navigation | 263, 268 | 740, 745 | H15 | [#213](https://github.com/stokaro/hiewbie/issues/213) | Ctrl+F11 and Ctrl+F12 use command-line order. The same actions are available from the modifier menu and Help. |
+| Data and code references | 290, 417, 435, 445 | — | H18, H19 | [#75](https://github.com/stokaro/hiewbie/issues/75), [#210](https://github.com/stokaro/hiewbie/issues/210) | Refer inspects bounded references, Cmd/1b changes the scan stride, and NextRf continues the scan. Availability follows the file, mode, and scan state. |
+| Crypt transforms | 299, 480, 486 | 786, 994, 1001 | H14 | [#57](https://github.com/stokaro/hiewbie/issues/57), [#212](https://github.com/stokaro/hiewbie/issues/212) | Crypt previews an operation over the applicable range. CrySet configures the program and parameters. The preview governs application to pending bytes. |
+| Saved and relative offsets | 328, 329, 330 | — | H18 | [#213](https://github.com/stokaro/hiewbie/issues/213), [#384](https://github.com/stokaro/hiewbie/issues/384) | OffTbl browses pointers, GoCurs checks the destination under the cursor, and Jump recalls a relative offset. The paired pointer replay includes dismiss and return. |
+| Hex viewport | 335, 336, 339, 340 | — | H25 | [#213](https://github.com/stokaro/hiewbie/issues/213) | The Hex horizontal and row actions change the visible origin. Tests distinguish a row step from byte-cursor movement. |
+| Text viewport | 384, 385, 386, 387, 390, 391 | — | H25 | [#213](https://github.com/stokaro/hiewbie/issues/213) | Ctrl+Left and Ctrl+Right scroll 20 columns with wrapping off and shift the byte origin with wrapping on. Ctrl+PgUp and Ctrl+PgDn scroll by one row. |
+| Text mouse return | 393 | 900 | H18 | [#132](https://github.com/stokaro/hiewbie/issues/132), [#213](https://github.com/stokaro/hiewbie/issues/213) | A middle click uses the same return command as Backspace. See the [paired mouse replay](../evidence/hiew-8.63-windows-mouse.json). |
+| Decode opcode width | 404, 405 | 911, 912 | H18, H25 | [#210](https://github.com/stokaro/hiewbie/issues/210) | Ctrl+Left and Ctrl+Right adjust the displayed opcode column one byte at a time in Decode view. Edit uses its full byte column. |
+| Decode ordinal and import labels | 428, 438 | 931, 937 | H21 | [#67](https://github.com/stokaro/hiewbie/issues/67), [#210](https://github.com/stokaro/hiewbie/issues/210) | Ord loads or shows NE ordinal names. Naked controls [mapped PE import labels](../commands.md#show-pe-import-names-in-decode). |
+| Truncation | 482 | — | H05 | [#215](https://github.com/stokaro/hiewbie/issues/215) | F10 in binary edit stages truncation at the cursor with a review and can be canceled before Update. |
+| Bit and fixed-width edits | 495, 496, 497, 502, 503 | — | H03, H14 | [#49](https://github.com/stokaro/hiewbie/issues/49), [#212](https://github.com/stokaro/hiewbie/issues/212) | Hex Edit offers F4–F6 for bit fields and Alt+F3/Alt+F4 for dword and qword values. Help follows the available edit actions. |
+| Edit assembler | 513, 515, 524 | — | H20 | [#210](https://github.com/stokaro/hiewbie/issues/210) | The Decode editor opens assembly with Enter or F2 and offers Alt+F2 NOPs for an eligible current instruction. |
+| History clear and alternate visit | 539, 543 | — | H15 | [#213](https://github.com/stokaro/hiewbie/issues/213) | History clear retains the active visit. Ctrl+Enter edits an alternate path and Escape returns to the selected visit. |
+| Drive, device, and path slots | 556, 557, 558, 560, 561, 562, 563 | 1150 | H15 | [#213](https://github.com/stokaro/hiewbie/issues/213), [#375](https://github.com/stokaro/hiewbie/issues/375) | Files keeps its drive chooser and directory-slot actions. Native device access opens a separate path and capability review. |
+| File masks | 575, 578, 582, 583, 584, 585 | 1340, 1341, 1342, 1343 | H10, H15 | [#212](https://github.com/stokaro/hiewbie/issues/212), [#213](https://github.com/stokaro/hiewbie/issues/213) | The filename field supports history and clipboard input. [File listing](#file-listing) documents set, range, excluded set, and negation. |
+| Search alignment and field controls | 592, 599, 604, 605, 606 | — | H06, H09, H10 | [#50](https://github.com/stokaro/hiewbie/issues/50), [#212](https://github.com/stokaro/hiewbie/issues/212), [#213](https://github.com/stokaro/hiewbie/issues/213) | Search offers Unicode alignment where applicable, a Hex wildcard, pattern history, insert mode, and trim from the caret. |
+| Search assembler | 593, 597 | 1352, 1356 | H19 | [#210](https://github.com/stokaro/hiewbie/issues/210), [#212](https://github.com/stokaro/hiewbie/issues/212) | F7 Asm opens the search assembler where available. Its F2 OpSize binding changes the instruction width and appears in Help. |
+
+The [dialog inventory](native-dialog-functions.md) records current disabled
+bindings on the covered fixtures. In Hex and Decode Edit, F8 Xor opens the
+pattern prompt on first use and applies the accepted pattern on later
+presses. Ctrl+F8 XorStr reopens that prompt. Both actions are callable from
+Edit Help and share the corresponding function-key bindings and range
+checks. See [the H14 observation](#xor-a-pattern-in-hex-and-decode-edit),
+[#363](https://github.com/stokaro/hiewbie/issues/363) for the initial XOR workflow,
+and [#192](https://github.com/stokaro/hiewbie/issues/192) for the later XOR
+Get/Put behavior.
 
 H10 was observed on a generated byte fixture at 80×25 using Win32 key
 records. In Hex Goto, typing `1234`, moving two cells left, pressing Insert,

@@ -1079,10 +1079,10 @@ const TEXT: &[Entry] = &[
 
 const TEXT_MORE: &[Entry] = &[
     CURSORS,
-    key("Ctrl-Right", "Scroll 20 columns to the right"),
-    key("", "Move the wrapped origin one byte backward"),
-    key("Ctrl-Left", "Scroll 20 columns to the left"),
-    key("", "Move the wrapped origin one byte forward"),
+    key("Ctrl-Right", "Scroll right 20 columns when wrap is off"),
+    key("", "With wrap on, move the origin one byte backward"),
+    key("Ctrl-Left", "Scroll left 20 columns when wrap is off"),
+    key("", "With wrap on, move the origin one byte forward"),
     FIRST_BYTE,
     key(LAST_FILE_KEY, "Show the last full page"),
     key("Ctrl-PgDn", "Scroll forward by one row"),
@@ -1183,6 +1183,12 @@ const VIEW_FALLBACKS: &[Entry] = &[
 const DISCARD: Entry = key("Escape", "Discard the pending edits");
 const RESTORE: Entry = function("F3", "Undo", "Restore this byte (Ctrl-Z/Y for undo/redo)");
 const CRYPT: Entry = function("F7", "Crypt", "Preview a transform at the cursor");
+const XOR_AT_CURSOR: Entry = function(
+    "F8",
+    "Xor",
+    "Apply the XOR pattern at the cursor or enter the first pattern",
+);
+const EDIT_XOR_PATTERN: Entry = function("Ctrl-F8", "XorStr", "Enter or replace the XOR pattern");
 const UPDATE: Entry = function("F9", "Update", "Commit pending bytes (also Ctrl-S)");
 const SAVE_COPY: Entry = key("Alt-S", "Save a recovery copy to a new path");
 const TRUNCATE: Entry = function("F10", "Trunc", "Stage shortening the file at the cursor");
@@ -1218,10 +1224,12 @@ const HEX_EDIT: &[Entry] = &[
     function("F5", "Word", "Edit the bits in the current word"),
     function("F6", "Dword", "Edit the bits in the current doubleword"),
     CRYPT,
+    XOR_AT_CURSOR,
     UPDATE,
     SAVE_COPY,
     TRUNCATE,
     CRYPT_SETTINGS,
+    EDIT_XOR_PATTERN,
     function("Alt-F3", "Dword", "Enter a doubleword value"),
     function("Alt-F4", "Qword", "Enter a quadword value"),
     key("Ctrl-T", "Choose a bit or value editor"),
@@ -1274,10 +1282,12 @@ const CODE_EDIT: &[Entry] = &[
     function("F2", "Asm", "Open the assembler"),
     RESTORE,
     CRYPT,
+    XOR_AT_CURSOR,
     UPDATE,
     SAVE_COPY,
     TRUNCATE,
     CRYPT_SETTINGS,
+    EDIT_XOR_PATTERN,
     function(
         "Alt-F2",
         "NOPs",

@@ -12,6 +12,7 @@ ROOT = Path(__file__).resolve().parents[1]
 REQUIREMENT = r"[A-Z][A-Z0-9]*-\d{3}"
 REFERENCE = "docs/reference/hiew-8.63.md"
 DIALOG_INVENTORY = "docs/reference/native-dialog-functions.md"
+HELP_AUDIT_COUNTS = (87, 27)
 ISSUE_LINK = re.compile(r"\[#([1-9]\d*)\]\(https://github\.com/stokaro/hiewbie/issues/\1\)")
 EVIDENCE_LINK = re.compile(r"\[(Windows|Candidate|Open oracle): ([^\]]+)\]\(([^()\s]+)\)")
 
@@ -59,9 +60,7 @@ def check_evidence_link(scenario: str, link: str, reference: str) -> None:
         raise SystemExit(f"Missing evidence heading in {scenario}: {destination}")
 
 
-def check_owned_evidence(
-    name: str, issue_links: str, evidence_links: str, reference: str, issue_index: set[int] | None
-) -> set[int]:
+def check_issue_owners(name: str, issue_links: str, issue_index: set[int] | None) -> set[int]:
     issues = []
     for link in issue_links.split(", "):
         match = ISSUE_LINK.fullmatch(link)
@@ -71,10 +70,16 @@ def check_owned_evidence(
         if issue_index is not None and number not in issue_index:
             raise SystemExit(f"Implementation issue #{number} in {name} is absent from the issue index")
         issues.append(match[1])
-    issue_numbers = unique(f"{name} implementation issue", issues)
+    return {int(number) for number in unique(f"{name} implementation issue", issues)}
+
+
+def check_owned_evidence(
+    name: str, issue_links: str, evidence_links: str, reference: str, issue_index: set[int] | None
+) -> set[int]:
+    owners = check_issue_owners(name, issue_links, issue_index)
     for link in sorted(unique(f"{name} evidence link", evidence_links.split(", "))):
         check_evidence_link(name, link, reference)
-    return {int(number) for number in issue_numbers}
+    return owners
 
 
 def check_reference_scenarios(
@@ -148,6 +153,42 @@ def check_open_questions(
             raise SystemExit(f"No open owner for unresolved reference question {question}")
         questions.append(question)
     return len(unique("unresolved reference question", questions))
+
+
+def check_help_audit(reference: str, scenarios: set[str], issue_index: set[int] | None) -> int:
+    section = re.search(r"^### Contextual Help audit\n(.*?)(?=^#{1,6} |\Z)", reference, re.M | re.S)
+    if section is None:
+        raise SystemExit("Missing contextual Help audit")
+    header = "| Context and command | Initial lines | Later lines | Scenarios | Owners | Current disposition |"
+    divider = "| --- | --- | --- | --- | --- | --- |"
+    _, marker, body = section[1].partition(f"\n{header}\n{divider}\n")
+    if not marker:
+        raise SystemExit("Missing contextual Help audit table")
+    contexts = []
+    baseline_lines = ([], [])
+    for line in body.split("\n\n", 1)[0].splitlines():
+        cells = line.removeprefix("| ").removesuffix(" |").split(" | ")
+        if len(cells) != 6 or any(not cell.strip() for cell in cells):
+            raise SystemExit(f"Incomplete contextual Help audit: {line}")
+        name, initial, later, references, owners, _ = cells
+        contexts.append(name)
+        if (initial, later) == ("—", "—"):
+            raise SystemExit(f"No baseline lines in contextual Help audit: {name}")
+        for value, lines in zip((initial, later), baseline_lines):
+            if value == "—":
+                continue
+            if not re.fullmatch(r"[1-9]\d*(?:, [1-9]\d*)*", value):
+                raise SystemExit(f"Invalid baseline lines in contextual Help audit: {name}")
+            lines.extend(value.split(", "))
+        unknown = unique(f"{name} scenario link", references.split(", ")) - scenarios
+        if unknown:
+            raise SystemExit(f"Unknown scenario in contextual Help audit for {name}: {', '.join(sorted(unknown))}")
+        check_issue_owners(name, owners, issue_index)
+    counts = tuple(len(unique(f"{label} Help baseline line", lines))
+                   for label, lines in zip(("initial", "later"), baseline_lines))
+    if counts != HELP_AUDIT_COUNTS:
+        raise SystemExit(f"Expected {HELP_AUDIT_COUNTS} historical Help labels, found {counts}")
+    return len(unique("contextual Help audit", contexts))
 
 
 def check_dialog_inventory(text: str, scenarios: set[str]) -> int:
@@ -228,13 +269,14 @@ def check(issue_index: set[int] | None = None, open_issues: set[int] | None = No
     reference = read(REFERENCE)
     scenarios = check_ux_coverage(reference, ux, issue_index)
     questions = check_open_questions(reference, scenarios | ux, issue_index, open_issues)
+    help_groups = check_help_audit(reference, scenarios | ux, issue_index)
     dialogs = check_dialog_inventory(read(DIALOG_INVENTORY), scenarios)
     if len(contract) < 156 or len(ux) < 48:
         raise SystemExit(f"Inventories below the original scope: {len(contract)} requirements, "
                          f"{len(ux)} UX scenarios.")
     print(f"Validated {len(contract)} requirement IDs, {len(ux)} UX IDs, "
           f"{len(scenarios)} reference scenario IDs, {questions} unresolved reference questions, "
-          f"and {dialogs} native dialog contexts.")
+          f"{help_groups} contextual Help audit groups, and {dialogs} native dialog contexts.")
 
 
 if __name__ == "__main__":

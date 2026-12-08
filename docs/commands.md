@@ -399,7 +399,8 @@ an ASCII or Hex pattern of up to 20 bytes, using Tab to switch fields. F7
 opens the assembler and appends the assembled instruction to the draft.
 Enter in the pattern prompt remembers the pattern without changing the file.
 Ctrl+F8 reopens an accepted pattern. Accepting an empty field clears it, and
-Escape retains the previous pattern.
+Escape retains the previous pattern. In Edit Help, select Xor or XorStr and
+press Space to run the same action.
 
 Each later F8 XORs the bytes beginning at the cursor once and advances by the
 pattern length. A marked block keeps its range. A pattern that would cross EOF

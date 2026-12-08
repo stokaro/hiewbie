@@ -11625,6 +11625,69 @@ fn block_fill_draws_the_reference_frame_focus_and_shadow() {
 }
 
 #[test]
+fn edit_help_runs_xor_actions_through_the_active_function_bindings() {
+    use dialog_inventory::{help_binding_index, select_help_binding};
+
+    fn choose_xor(app: &mut Ui<MemorySource>, modifiers: KeyModifiers) -> UiAction {
+        control(app, KeyCode::Char('/'));
+        let event = KeyEvent::new(KeyCode::F(8), modifiers);
+        let row = help_binding_index(app.active_help().expect("Edit Help is open"), event);
+        let mut action = UiAction::Continue;
+        select_help_binding(row, |code| action = key(app, code));
+        action
+    }
+
+    let original = [0x00, 0x01, 0x7f, 0x80, 0xaa, 0x55, 0xfe, 0xff];
+    let edited = [0x00, 0x01, 0x7f, 0xd1, 0xf0, 0x55, 0xfe, 0xff];
+    for mode in [ViewMode::Hex, ViewMode::Code] {
+        let mut direct = ui(&original);
+        let mut via_help = ui(&original);
+        for app in [&mut direct, &mut via_help] {
+            app.dispatch(Command::SetMode(mode));
+            app.dispatch(Command::Goto(FileOffset::new(3)));
+            key(app, KeyCode::F(3));
+        }
+        assert_eq!(
+            choose_xor(&mut via_help, KeyModifiers::NONE),
+            key(&mut direct, KeyCode::F(8))
+        );
+        for app in [&mut direct, &mut via_help] {
+            assert!(screen(app, 80, 25).contains("XOR string"));
+            type_text(app, "QZ");
+            key(app, KeyCode::Enter);
+            assert_eq!(bytes(app), original);
+            assert!(!app.editor.document().is_dirty());
+        }
+        assert_eq!(
+            choose_xor(&mut via_help, KeyModifiers::NONE),
+            key(&mut direct, KeyCode::F(8))
+        );
+        assert_eq!(
+            choose_xor(&mut via_help, KeyModifiers::CONTROL),
+            control(&mut direct, KeyCode::F(8))
+        );
+        assert_eq!(screen(&mut via_help, 80, 25), screen(&mut direct, 80, 25));
+        assert!(screen(&mut via_help, 80, 25).contains("Hex: 51 5A"));
+        for app in [&mut direct, &mut via_help] {
+            key(app, KeyCode::Esc);
+            assert_eq!(bytes(app), edited);
+            assert_eq!(app.editor.cursor(), FileOffset::new(5));
+            assert!(app.editor.is_editing());
+            app.dispatch(Command::Goto(FileOffset::new(7)));
+        }
+        assert_eq!(
+            choose_xor(&mut via_help, KeyModifiers::NONE),
+            key(&mut direct, KeyCode::F(8))
+        );
+        assert_eq!(via_help.message, direct.message);
+        assert_eq!(bytes(&mut via_help), edited);
+        assert_eq!(via_help.editor.cursor(), FileOffset::new(7));
+        key(&mut via_help, KeyCode::Esc);
+        assert_eq!(bytes(&mut via_help), original);
+    }
+}
+
+#[test]
 fn xor_pattern_acceptance_and_repeat_preserve_the_mark_and_edit_transaction() {
     let original = [0x00, 0x01, 0x7f, 0x80, 0xaa, 0x55, 0xfe, 0xff];
     let mut ui = ui(&original);
