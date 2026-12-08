@@ -121,7 +121,7 @@ def check_ux_coverage(reference: str, ux: set[str], issue_index: set[int] | None
 
 
 def check_dialog_inventory(text: str, scenarios: set[str]) -> int:
-    header = "| Context | Reference | Footer bindings |"
+    header = "| Context | Reference | Bindings |"
     divider = "| --- | --- | --- |"
     contexts = []
     for line in text.splitlines():

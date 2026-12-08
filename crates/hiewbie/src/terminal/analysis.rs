@@ -710,6 +710,11 @@ pub(super) struct AnalysisDialog {
 }
 
 impl AnalysisDialog {
+    #[cfg(test)]
+    pub(super) fn uses_utc_timestamp(&self) -> bool {
+        self.timestamp_utc
+    }
+
     fn wildcard_filter(&self) -> Option<&FilterInput> {
         match self.page {
             AnalysisPage::Imports => self.pe_imports.as_ref()?.filter(),

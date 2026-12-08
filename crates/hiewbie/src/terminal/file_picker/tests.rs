@@ -733,7 +733,9 @@ fn mouse_selects_scrolls_opens_and_isolates_the_filter() {
 }
 
 pub(in crate::terminal) fn record_inventory(output: &mut String) {
-    use crate::terminal::tests::dialog_inventory::observe_frame;
+    use crate::terminal::tests::dialog_inventory::{
+        help_binding_index, observe_frame, record_modified_help, select_help_binding,
+    };
 
     let root = tempfile::tempdir().unwrap();
     let file = root.path().join("candidate.bin");
@@ -745,6 +747,59 @@ pub(in crate::terminal) fn record_inventory(output: &mut String) {
         picker.render(frame);
     });
     assert!(frame.contains("candidate.bin"));
+
+    let store = KeyEvent::new(KeyCode::F(3), KeyModifiers::CONTROL);
+    let recall = KeyEvent::new(KeyCode::F(4), KeyModifiers::CONTROL);
+    let help = KeyEvent::new(KeyCode::Char('g'), KeyModifiers::CONTROL);
+    picker.key(help);
+    let active = picker.help.as_ref().unwrap();
+    record_modified_help(
+        output,
+        "Files Help shortcuts with empty path slots",
+        "H15",
+        active,
+    );
+    let index = help_binding_index(active, recall);
+    select_help_binding(index, |code| {
+        press(&mut picker, code);
+    });
+    assert!(picker.help.is_some(), "an empty slot must stay unavailable");
+    assert_eq!(picker.directory, root.path());
+
+    // Compare the same path slot through the physical chord and runnable Help.
+    let mut direct = FilePicker::new(root.path().into(), Some(&file));
+    direct.reload();
+    direct.key(store);
+    let index = help_binding_index(picker.help.as_ref().unwrap(), store);
+    select_help_binding(index, |code| {
+        press(&mut picker, code);
+    });
+    let from_help = picker.stored_paths[1].as_ref().unwrap();
+    let from_key = direct.stored_paths[1].as_ref().unwrap();
+    assert_eq!(from_help.directory, from_key.directory);
+    assert_eq!(from_help.selection, from_key.selection);
+
+    let child = root.path().join("child");
+    fs::create_dir(&child).unwrap();
+    for picker in [&mut direct, &mut picker] {
+        picker.load_directory(child.clone(), None);
+    }
+    picker.key(help);
+    let active = picker.help.as_ref().unwrap();
+    record_modified_help(
+        output,
+        "Files Help shortcuts with a stored path",
+        "H15",
+        active,
+    );
+    let index = help_binding_index(active, recall);
+    select_help_binding(index, |code| {
+        press(&mut picker, code);
+    });
+    direct.key(recall);
+    assert_eq!(picker.directory, direct.directory);
+    assert_eq!(picker.selected_name(), direct.selected_name());
+    assert_eq!(picker.selected_name(), file.file_name());
 
     picker.history_available = true;
     observe_frame(output, "Files from an open document", "H15", 1, |frame| {

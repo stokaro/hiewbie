@@ -401,6 +401,17 @@ impl Help {
         )
     }
 
+    #[cfg(test)]
+    pub(super) fn binding_rows(&self) -> impl Iterator<Item = (usize, HelpBinding)> + '_ {
+        self.entries().enumerate().filter_map(|(index, entry)| {
+            if let Entry::Binding(binding) = entry {
+                Some((index, binding))
+            } else {
+                None
+            }
+        })
+    }
+
     fn len(&self) -> usize {
         self.commands.len()
             + self

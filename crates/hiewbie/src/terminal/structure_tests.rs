@@ -3769,7 +3769,7 @@ fn ne_summary_and_nested_segment_cells_follow_the_reference_layout() {
 }
 
 pub(super) fn record_pe_resource_inventory(output: &mut String) {
-    use super::dialog_inventory::observe;
+    use super::dialog_inventory::{help_binding_index, observe, select_help_binding};
     use crate::terminal::analysis::AnalysisPage;
 
     let image = pe_directories::runtime_sample(0x8664);
@@ -3788,7 +3788,18 @@ pub(super) fn record_pe_resource_inventory(output: &mut String) {
 
     let image = pe::string_table_sample(0x14c);
     let mut viewer = ui(&image);
-    open_pe_resource_strings(&mut viewer);
+    key(&mut viewer, KeyCode::F(8));
+    control(&mut viewer, KeyCode::Char('g'));
+    let index = help_binding_index(
+        viewer.active_help().unwrap(),
+        KeyEvent::new(KeyCode::F(6), KeyModifiers::ALT),
+    );
+    select_help_binding(index, |code| {
+        key(&mut viewer, code);
+    });
+    let mut direct = ui(&image);
+    open_pe_resource_strings(&mut direct);
+    assert_eq!(screen(&mut viewer, 100, 30), screen(&mut direct, 100, 30));
     assert!(
         matches!(&viewer.dialog, Some(Dialog::Analysis(dialog)) if dialog.page == AnalysisPage::PeResourceStrings)
     );

@@ -10,11 +10,14 @@ Unlisted slots have no binding in the captured layer. **Unavailable** records
 the reason from the binding. **Unlabeled** identifies a binding with an empty
 footer label, and **outside footer** identifies bindings outside that style's
 displayed slots. Ctrl+G is shown when the binding explicitly registers the
-shared Help alias. Non-function controls and custom footer text are covered in
+shared Help alias. Rows marked as Help shortcuts list the modified actions
+exposed by Help while the footer shows its ordinary layer. In Files, the root
+shortcut uses Root on Unix and Drive on Windows. Non-function controls and
+custom footer text are covered in
 the [command guide](../commands.md). For Text, Hex, and Decode outside a dialog,
 see the [document function keys](native-document-functions.md).
 
-| Context | Reference | Footer bindings |
+| Context | Reference | Bindings |
 | --- | --- | --- |
 | Mode chooser | H01 | `F1` Text<br>`F2` Hex<br>`F3` Decode<br>`F4` Next |
 | Goto address | H16 | `F1` / `Ctrl+G` Help |
@@ -52,14 +55,19 @@ see the [document function keys](native-document-functions.md).
 | Crypt preview | H14 | `F1` / `Ctrl+G` Help<br>`F9` Export |
 | Crypt export path | H14 | `F1` / `Ctrl+G` Help |
 | Files at startup | H15 | `F1` / `Ctrl+G` Help<br>`F2` Hidden<br>`F3` byName<br>`F4` byExt<br>`F5` byTime<br>`F6` Size<br>`F7` Unsort<br>`F8` Revers<br>`F9` FilHis **Unavailable** (Open a file before using History)<br>`F10` Filter<br>`F12` **Unlabeled** |
+| Files Help shortcuts with empty path slots | H15 | `Alt+F4` ReRead<br>`Alt+F1` Root / Drive<br>`Alt+F2` Root / Drive<br>`Alt+F3` Device<br>`Ctrl+F1` Store1<br>`Ctrl+F2` Path1 **Unavailable** (This path slot is empty)<br>`Ctrl+F3` Store2<br>`Ctrl+F4` Path2 **Unavailable** (This path slot is empty)<br>`Ctrl+F5` Store3<br>`Ctrl+F6` Path3 **Unavailable** (This path slot is empty)<br>`Ctrl+F7` Store4<br>`Ctrl+F8` Path4 **Unavailable** (This path slot is empty) |
+| Files Help shortcuts with a stored path | H15 | `Alt+F4` ReRead<br>`Alt+F1` Root / Drive<br>`Alt+F2` Root / Drive<br>`Alt+F3` Device<br>`Ctrl+F1` Store1<br>`Ctrl+F2` Path1 **Unavailable** (This path slot is empty)<br>`Ctrl+F3` Store2<br>`Ctrl+F4` Path2<br>`Ctrl+F5` Store3<br>`Ctrl+F6` Path3 **Unavailable** (This path slot is empty)<br>`Ctrl+F7` Store4<br>`Ctrl+F8` Path4 **Unavailable** (This path slot is empty) |
 | Files from an open document | H15 | `F1` / `Ctrl+G` Help<br>`F2` Hidden<br>`F3` byName<br>`F4` byExt<br>`F5` byTime<br>`F6` Size<br>`F7` Unsort<br>`F8` Revers<br>`F9` FilHis<br>`F10` Filter<br>`F12` **Unlabeled** |
 | Filename mask | H10, H15 | `F1` / `Ctrl+G` Help |
 | Filename mask history | H10, H15 | Empty binding table |
+| File History Help shortcuts with one visit | H15 | `Ctrl+F5` MrkAll<br>`Alt+F5` UnMark<br>`Ctrl+F8` Clear **Unavailable** (History has no other files) |
 | File History on the current file | H15 | `F1` / `Ctrl+G` Help<br>`F2` Path<br>`F4` AltPth<br>`F5` Mark<br>`F8` Delete **Unavailable** (The current file stays in History)<br>`F9` Files |
+| File History Help shortcuts with two visits | H15 | `Ctrl+F5` MrkAll<br>`Alt+F5` UnMark<br>`Ctrl+F8` Clear |
 | File History on another file | H15 | `F1` / `Ctrl+G` Help<br>`F2` Path<br>`F4` AltPth<br>`F5` Mark<br>`F8` Delete<br>`F9` Files |
 | Open alternate path | H10, H15 | `F1` / `Ctrl+G` Help |
 | Argument file list | H15 | No shared binding table |
 | PE header without TLS callback | H21 | `F1` / `Ctrl+G` Help<br>`F2` Flags **Unavailable** (PE header flag editing is unavailable)<br>`F3` Edit **Unavailable** (General PE header editing is unavailable)<br>`F4` GoHdr<br>`F5` Entry<br>`F6` ObjTbl<br>`F7` Import<br>`F8` OldHdr **Unavailable** (The old header view is unavailable)<br>`F9` Export<br>`F10` Dir<br>`F11` Tls **Unavailable** (No stored TLS callback is available)<br>`F12` Resour |
+| PE header Help shortcuts | H21 | `Alt+F6` StrRes<br>`Alt+F9` UTC |
 | PE section list | H21 | `F1` / `Ctrl+G` Help<br>`F2` Flags **Unavailable** (Section flag editing is unavailable)<br>`F3` Edit **Unavailable** (Section editing is unavailable)<br>`F4` Add **Unavailable** (Adding sections is unavailable)<br>`F5` RVA **Unavailable** (Changing the section RVA is unavailable)<br>`F6` Offset **Unavailable** (Changing the section file offset is unavailable)<br>`F7` Clear **Unavailable** (Clearing sections is unavailable)<br>`F8` Delete **Unavailable** (Deleting sections is unavailable)<br>`F9` Update **Unavailable** (Saving section edits is unavailable) |
 | PE data directory list | H21 | `F1` / `Ctrl+G` Help<br>`F5` RVA |
 | PE import list | H21 | `F1` / `Ctrl+G` Help<br>`F3` byOrd<br>`F4` byName<br>`F5` byDll<br>`F6` All **Unavailable** (No DLL descriptor is selected)<br>`F7` DLLs<br>`F8` Delay<br>`F9` FlName<br>`F10` FlDll<br>`F11` Refer<br>`F12` RefAny **Unavailable** (Apply a name mask matching multiple x86 imports) |

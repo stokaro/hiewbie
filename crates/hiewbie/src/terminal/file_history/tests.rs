@@ -1286,7 +1286,9 @@ fn mouse_arguments_close_preserves_selection_and_history_mouse_open_uses_the_lis
 }
 
 pub(in crate::terminal) fn record_inventory(output: &mut String) {
-    use crate::terminal::tests::dialog_inventory::observe_frame;
+    use crate::terminal::tests::dialog_inventory::{
+        help_binding_index, observe_frame, record_modified_help, select_help_binding,
+    };
 
     let root = tempfile::tempdir().unwrap();
     let first = fixture(root.path(), "first.bin", b"first");
@@ -1299,6 +1301,28 @@ pub(in crate::terminal) fn record_inventory(output: &mut String) {
         true,
         FileStartup::default(),
     );
+    let plain = |code| KeyEvent::new(code, KeyModifiers::NONE);
+    let help = KeyEvent::new(KeyCode::Char('g'), KeyModifiers::CONTROL);
+    let clear = KeyEvent::new(KeyCode::F(8), KeyModifiers::CONTROL);
+    let mut history = List::new(ListKind::Recent, 0);
+    history.key(&mut files, &first, help);
+    let active = history.help.as_ref().unwrap();
+    record_modified_help(
+        output,
+        "File History Help shortcuts with one visit",
+        "H15",
+        active,
+    );
+    let index = help_binding_index(active, clear);
+    select_help_binding(index, |code| {
+        history.key(&mut files, &first, plain(code));
+    });
+    assert!(
+        history.help.is_some(),
+        "clearing an empty History must stay unavailable"
+    );
+    assert_eq!(files.recent.len(), 1);
+
     files.advance(&mut ui, FileNavigation::NextArgument);
     assert_eq!(active_path(&ui), second);
     let current_index = files.visit_index(&second).unwrap();
@@ -1314,6 +1338,27 @@ pub(in crate::terminal) fn record_inventory(output: &mut String) {
             history.render(frame, &files, &second);
         },
     );
+    history.key(&mut files, &second, help);
+    let active = history.help.as_ref().unwrap();
+    record_modified_help(
+        output,
+        "File History Help shortcuts with two visits",
+        "H15",
+        active,
+    );
+    let mark_all = KeyEvent::new(KeyCode::F(5), KeyModifiers::CONTROL);
+    let index = help_binding_index(active, mark_all);
+    select_help_binding(index, |code| {
+        history.key(&mut files, &second, plain(code));
+    });
+    assert!(files.recent.iter().all(|entry| entry.marked));
+    history.key(
+        &mut files,
+        &second,
+        KeyEvent::new(KeyCode::F(5), KeyModifiers::ALT),
+    );
+    assert!(files.recent.iter().all(|entry| !entry.marked));
+
     let other_row = if current_index == 0 {
         KeyCode::Down
     } else {

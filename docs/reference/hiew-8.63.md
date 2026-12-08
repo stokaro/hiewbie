@@ -94,8 +94,10 @@ the current function-key resolver. It covers plain, Shift, Ctrl, and Alt for the
 three view and edit modes, with selection and access differences. The
 [native dialog inventory](native-dialog-functions.md) is checked against the
 binding tables used by the rendered footer and records availability in specific
-dialog states. The following guides record additional contexts, non-function
-keys, and frontend entry points.
+dialog states. It also checks modified Help shortcuts in Files, History, and
+the PE header. The native PTY replays the Files recall command through Help
+after reopening the picker. The following guides record additional contexts,
+non-function keys, and frontend entry points.
 
 | Context | Command and evidence source | Acceptance owner |
 | --- | --- | --- |

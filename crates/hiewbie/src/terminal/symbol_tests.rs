@@ -466,7 +466,9 @@ fn macho_dyld_lists_slots_and_export_records_in_the_existing_header_dialogs() {
 }
 
 pub(super) fn record_pe_inventory(output: &mut String) {
-    use super::dialog_inventory::observe;
+    use super::dialog_inventory::{
+        help_binding_index, observe, record_modified_help, select_help_binding,
+    };
     use crate::terminal::analysis::AnalysisPage;
 
     let image = fixtures::pe64();
@@ -482,6 +484,28 @@ pub(super) fn record_pe_inventory(output: &mut String) {
         "H21",
         1,
     );
+
+    control(&mut viewer, KeyCode::Char('g'));
+    let active = viewer.active_help().unwrap();
+    record_modified_help(output, "PE header Help shortcuts", "H21", active);
+    let timestamp = KeyEvent::new(KeyCode::F(9), KeyModifiers::ALT);
+    let index = help_binding_index(active, timestamp);
+    select_help_binding(index, |code| {
+        key(&mut viewer, code);
+    });
+    let enabled = |viewer: &Ui<_>| matches!(&viewer.dialog, Some(Dialog::Analysis(dialog)) if dialog.uses_utc_timestamp());
+    assert!(
+        enabled(&viewer),
+        "Help should toggle the displayed timestamp to UTC"
+    );
+    viewer.key(timestamp);
+    assert!(
+        !enabled(&viewer),
+        "the physical chord should restore local time"
+    );
+    assert_eq!(viewer.editor.cursor(), FileOffset::new(0));
+    assert!(!viewer.editor.document().is_dirty());
+    assert_eq!(bytes(&mut viewer), image);
 
     for (slot, page, context) in [
         (6, AnalysisPage::Regions, "PE section list"),

@@ -16,11 +16,14 @@ Unlisted slots have no binding in the captured layer. **Unavailable** records
 the reason from the binding. **Unlabeled** identifies a binding with an empty
 footer label, and **outside footer** identifies bindings outside that style's
 displayed slots. Ctrl+G is shown when the binding explicitly registers the
-shared Help alias. Non-function controls and custom footer text are covered in
+shared Help alias. Rows marked as Help shortcuts list the modified actions
+exposed by Help while the footer shows its ordinary layer. In Files, the root
+shortcut uses Root on Unix and Drive on Windows. Non-function controls and
+custom footer text are covered in
 the [command guide](../commands.md). For Text, Hex, and Decode outside a dialog,
 see the [document function keys](native-document-functions.md).
 
-| Context | Reference | Footer bindings |
+| Context | Reference | Bindings |
 | --- | --- | --- |
 ";
 
@@ -93,6 +96,80 @@ pub(in crate::terminal) fn observe_frame(
     }
     output.push_str(" |\n");
     screen
+}
+
+pub(in crate::terminal) fn help_binding_index(help: &Help, event: KeyEvent) -> usize {
+    let mut rows = help
+        .binding_rows()
+        .filter(|(_, binding)| binding.key == event);
+    let (index, _) = rows
+        .next()
+        .unwrap_or_else(|| panic!("no Help binding for {event:?}"));
+    assert!(
+        rows.next().is_none(),
+        "multiple Help bindings for {event:?}"
+    );
+    index
+}
+
+pub(in crate::terminal) fn select_help_binding(index: usize, mut send: impl FnMut(KeyCode)) {
+    send(KeyCode::Home);
+    for _ in 0..index {
+        send(KeyCode::Down);
+    }
+    send(KeyCode::Char(' '));
+}
+
+pub(in crate::terminal) fn record_modified_help(
+    output: &mut String,
+    context: &str,
+    reference: &str,
+    help: &Help,
+) {
+    use std::collections::BTreeSet;
+
+    let mut keys = BTreeSet::new();
+    let mut shortcuts = Vec::new();
+    for (_, binding) in help
+        .binding_rows()
+        .filter(|(_, binding)| !binding.key.modifiers.is_empty())
+    {
+        let KeyCode::F(slot) = binding.key.code else {
+            panic!("expected a function key in {context}");
+        };
+        let chord = key_hints::function_key_label(slot, binding.key.modifiers).replace('-', "+");
+        assert!(
+            keys.insert(chord.clone()),
+            "duplicate Help key {chord} in {context}"
+        );
+        let label = match (chord.as_str(), binding.label) {
+            ("Alt+F1" | "Alt+F2", "Root" | "Drive") => {
+                assert_eq!(binding.label, if cfg!(windows) { "Drive" } else { "Root" });
+                "Root / Drive"
+            }
+            _ => binding.label,
+        };
+        let mut shortcut = format!("`{chord}` {label}");
+        if !binding.available {
+            write!(
+                shortcut,
+                " **Unavailable** ({})",
+                binding.description.replace('|', "\\|")
+            )
+            .unwrap();
+        }
+        shortcuts.push(shortcut);
+    }
+    assert!(
+        !shortcuts.is_empty(),
+        "{context} has no modified Help bindings"
+    );
+    writeln!(
+        output,
+        "| {context} | {reference} | {} |",
+        shortcuts.join("<br>")
+    )
+    .unwrap();
 }
 
 fn navigation(output: &mut String) {
