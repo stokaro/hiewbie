@@ -731,3 +731,45 @@ fn mouse_selects_scrolls_opens_and_isolates_the_filter() {
     assert!(picker.mouse(event(Up(Left), 25, 5), now).is_none());
     assert_eq!(picker.selected_name(), Some(OsStr::new("inside.bin")));
 }
+
+pub(in crate::terminal) fn record_inventory(output: &mut String) {
+    use crate::terminal::tests::dialog_inventory::observe_frame;
+
+    let root = tempfile::tempdir().unwrap();
+    let file = root.path().join("candidate.bin");
+    fs::write(&file, b"fixture").unwrap();
+    let mut picker = FilePicker::new(root.path().into(), Some(&file));
+    picker.reload();
+
+    let frame = observe_frame(output, "Files at startup", "H15", 1, |frame| {
+        picker.render(frame);
+    });
+    assert!(frame.contains("candidate.bin"));
+
+    picker.history_available = true;
+    observe_frame(output, "Files from an open document", "H15", 1, |frame| {
+        picker.render(frame);
+    });
+
+    press(&mut picker, KeyCode::F(10));
+    assert!(picker.filter_input.as_ref().unwrap().has_caret());
+    observe_frame(output, "Filename mask", "H10, H15", 1, |frame| {
+        picker.render(frame);
+    });
+    press(&mut picker, KeyCode::PageUp);
+    for character in "*.bin".chars() {
+        press(&mut picker, KeyCode::Char(character));
+    }
+    press(&mut picker, KeyCode::Enter);
+    assert_eq!(picker.filter, "*.bin");
+
+    press(&mut picker, KeyCode::F(10));
+    press(&mut picker, KeyCode::PageDown);
+    assert!(!picker.filter_input.as_ref().unwrap().has_caret());
+    assert!(
+        observe_frame(output, "Filename mask history", "H10, H15", 1, |frame| {
+            picker.render(frame);
+        })
+        .contains("History")
+    );
+}

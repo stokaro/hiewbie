@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Check the structural links among the three HIEW 8.63 evidence inventories."""
+"""Check the structural links among the HIEW 8.63 evidence inventories."""
 
 import argparse
 from collections import Counter
@@ -11,6 +11,7 @@ import re
 ROOT = Path(__file__).resolve().parents[1]
 REQUIREMENT = r"[A-Z][A-Z0-9]*-\d{3}"
 REFERENCE = "docs/reference/hiew-8.63.md"
+DIALOG_INVENTORY = "docs/reference/native-dialog-functions.md"
 ISSUE_LINK = re.compile(r"\[#([1-9]\d*)\]\(https://github\.com/stokaro/hiewbie/issues/\1\)")
 EVIDENCE_LINK = re.compile(r"\[(Windows|Candidate|Open oracle): ([^\]]+)\]\(([^()\s]+)\)")
 
@@ -119,6 +120,37 @@ def check_ux_coverage(reference: str, ux: set[str], issue_index: set[int] | None
     return scenarios
 
 
+def check_dialog_inventory(text: str, scenarios: set[str]) -> int:
+    header = "| Context | Reference | Footer bindings |"
+    divider = "| --- | --- | --- |"
+    contexts = []
+    for line in text.splitlines():
+        if not line.startswith("| ") or line in (header, divider):
+            continue
+        row = re.fullmatch(r"\| (.+?) \| (.+?) \| (.+) \|", line)
+        if not row:
+            raise SystemExit(f"Invalid native dialog inventory row: {line}")
+        context, references, bindings = row.groups()
+        if not context.strip() or not bindings.strip():
+            raise SystemExit(f"Incomplete native dialog inventory row: {line}")
+        contexts.append(context)
+        targets = []
+        for reference in references.split(", "):
+            span = re.fullmatch(r"H(\d{2})(?:–H(\d{2}))?", reference)
+            if not span:
+                raise SystemExit(f"Invalid scenario reference in {context}: {reference}")
+            first, last = span.groups()
+            if last is not None and int(last) < int(first):
+                raise SystemExit(f"Reversed scenario range in {context}: {reference}")
+            targets.extend(f"H{number:02d}" for number in range(int(first), int(last or first) + 1))
+        unknown = unique(f"{context} scenario link", targets) - scenarios
+        if unknown:
+            raise SystemExit(f"Unknown scenario in {context}: {', '.join(sorted(unknown))}")
+    if not contexts:
+        raise SystemExit("Native dialog inventory has no contexts")
+    return len(unique("native dialog context", contexts))
+
+
 def load_issue_index(path: Path) -> set[int]:
     try:
         data = json.loads(path.read_text(encoding="utf-8"))
@@ -164,11 +196,12 @@ def check(issue_index: set[int] | None = None) -> None:
                                  f"Missing: {sorted(targets - contract)}.")
 
     scenarios = check_ux_coverage(read(REFERENCE), ux, issue_index)
+    dialogs = check_dialog_inventory(read(DIALOG_INVENTORY), scenarios)
     if len(contract) < 156 or len(ux) < 48:
         raise SystemExit(f"Inventories below the original scope: {len(contract)} requirements, "
                          f"{len(ux)} UX scenarios.")
     print(f"Validated {len(contract)} requirement IDs, {len(ux)} UX IDs, "
-          f"and {len(scenarios)} reference scenario IDs.")
+          f"{len(scenarios)} reference scenario IDs, and {dialogs} native dialog contexts.")
 
 
 if __name__ == "__main__":

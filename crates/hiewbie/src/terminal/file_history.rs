@@ -1057,3 +1057,6 @@ fn history_row(entry: &Visit, full_path: bool) -> String {
 #[cfg(test)]
 #[path = "file_history/tests.rs"]
 mod tests;
+
+#[cfg(test)]
+pub(super) use tests::record_inventory;

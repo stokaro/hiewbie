@@ -106,3 +106,26 @@ class ReferenceInventoryTests(unittest.TestCase):
             self.check(self.reference + row + "\n" + row)
         with self.assertRaisesRegex(SystemExit, "Unknown UX rows in qualification cases: UX-FRM-99"):
             self.check(self.reference + row.replace(UX_ROW, "UX-FRM-99"))
+
+
+class DialogInventoryTests(unittest.TestCase):
+    def test_requires_contexts(self) -> None:
+        with self.assertRaisesRegex(SystemExit, "has no contexts"):
+            inventory.check_dialog_inventory("# Empty inventory\n", SCENARIOS)
+
+    def test_validates_references_and_ranges(self) -> None:
+        row = "| Search | H06–H10, H19 | `F1` Help |"
+        self.assertEqual(inventory.check_dialog_inventory(row, SCENARIOS), 1)
+        for reference, message in (
+            ("H06, H06", "Duplicate Search scenario link"),
+            ("H10–H06", "Reversed scenario range in Search"),
+            ("H24–H26", "Unknown scenario in Search: H26"),
+            ("H6", "Invalid scenario reference in Search"),
+        ):
+            with self.subTest(reference=reference), self.assertRaisesRegex(SystemExit, message):
+                inventory.check_dialog_inventory(row.replace("H06–H10, H19", reference), SCENARIOS)
+
+    def test_rejects_duplicate_contexts(self) -> None:
+        row = "| Search | H10 | `F1` Help |"
+        with self.assertRaisesRegex(SystemExit, "Duplicate native dialog context IDs: Search"):
+            inventory.check_dialog_inventory(f"{row}\n{row}", SCENARIOS)

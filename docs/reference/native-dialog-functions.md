@@ -51,3 +51,26 @@ see the [document function keys](native-document-functions.md).
 | Crypt program | H14 | `F1` / `Ctrl+G` Help<br>`F2` Size<br>`F3` Direct<br>`F4` Clear<br>`F5` ClrReg<br>`F6` GoErr **Unavailable** (No instruction error for the current draft)<br>`F7` Prevw<br>`F9` Store<br>`F10` Load |
 | Crypt preview | H14 | `F1` / `Ctrl+G` Help<br>`F9` Export |
 | Crypt export path | H14 | `F1` / `Ctrl+G` Help |
+| Files at startup | H15 | `F1` / `Ctrl+G` Help<br>`F2` Hidden<br>`F3` byName<br>`F4` byExt<br>`F5` byTime<br>`F6` Size<br>`F7` Unsort<br>`F8` Revers<br>`F9` FilHis **Unavailable** (Open a file before using History)<br>`F10` Filter<br>`F12` **Unlabeled** |
+| Files from an open document | H15 | `F1` / `Ctrl+G` Help<br>`F2` Hidden<br>`F3` byName<br>`F4` byExt<br>`F5` byTime<br>`F6` Size<br>`F7` Unsort<br>`F8` Revers<br>`F9` FilHis<br>`F10` Filter<br>`F12` **Unlabeled** |
+| Filename mask | H10, H15 | `F1` / `Ctrl+G` Help |
+| Filename mask history | H10, H15 | Empty binding table |
+| File History on the current file | H15 | `F1` / `Ctrl+G` Help<br>`F2` Path<br>`F4` AltPth<br>`F5` Mark<br>`F8` Delete **Unavailable** (The current file stays in History)<br>`F9` Files |
+| File History on another file | H15 | `F1` / `Ctrl+G` Help<br>`F2` Path<br>`F4` AltPth<br>`F5` Mark<br>`F8` Delete<br>`F9` Files |
+| Open alternate path | H10, H15 | `F1` / `Ctrl+G` Help |
+| Argument file list | H15 | No shared binding table |
+| PE header without TLS callback | H21 | `F1` / `Ctrl+G` Help<br>`F2` Flags **Unavailable** (PE header flag editing is unavailable)<br>`F3` Edit **Unavailable** (General PE header editing is unavailable)<br>`F4` GoHdr<br>`F5` Entry<br>`F6` ObjTbl<br>`F7` Import<br>`F8` OldHdr **Unavailable** (The old header view is unavailable)<br>`F9` Export<br>`F10` Dir<br>`F11` Tls **Unavailable** (No stored TLS callback is available)<br>`F12` Resour |
+| PE section list | H21 | `F1` / `Ctrl+G` Help<br>`F2` Flags **Unavailable** (Section flag editing is unavailable)<br>`F3` Edit **Unavailable** (Section editing is unavailable)<br>`F4` Add **Unavailable** (Adding sections is unavailable)<br>`F5` RVA **Unavailable** (Changing the section RVA is unavailable)<br>`F6` Offset **Unavailable** (Changing the section file offset is unavailable)<br>`F7` Clear **Unavailable** (Clearing sections is unavailable)<br>`F8` Delete **Unavailable** (Deleting sections is unavailable)<br>`F9` Update **Unavailable** (Saving section edits is unavailable) |
+| PE data directory list | H21 | `F1` / `Ctrl+G` Help<br>`F5` RVA |
+| PE import list | H21 | `F1` / `Ctrl+G` Help<br>`F3` byOrd<br>`F4` byName<br>`F5` byDll<br>`F6` All **Unavailable** (No DLL descriptor is selected)<br>`F7` DLLs<br>`F8` Delay<br>`F9` FlName<br>`F10` FlDll<br>`F11` Refer<br>`F12` RefAny **Unavailable** (Apply a name mask matching multiple x86 imports) |
+| PE import DLL chooser | H21 | Empty binding table |
+| PE imports filtered by DLL descriptor | H21 | `F1` / `Ctrl+G` Help<br>`F3` byOrd<br>`F4` byName<br>`F5` byDll<br>`F6` All<br>`F7` DLLs<br>`F8` Delay<br>`F9` FlName<br>`F10` FlDll<br>`F11` Refer<br>`F12` RefAny **Unavailable** (Apply a name mask matching multiple x86 imports) |
+| PE import name mask | H10, H21 | `F1` / `Ctrl+G` Help |
+| PE import DLL mask | H10, H21 | `F1` / `Ctrl+G` Help |
+| PE export list | H21 | `F1` / `Ctrl+G` Help<br>`F2` byOrd<br>`F3` byOffs<br>`F4` byName<br>`F9` Filter |
+| PE export name mask | H10, H21 | `F1` / `Ctrl+G` Help |
+| PE header with TLS callback | H21 | `F1` / `Ctrl+G` Help<br>`F2` Flags **Unavailable** (PE header flag editing is unavailable)<br>`F3` Edit **Unavailable** (General PE header editing is unavailable)<br>`F4` GoHdr<br>`F5` Entry<br>`F6` ObjTbl<br>`F7` Import<br>`F8` OldHdr **Unavailable** (The old header view is unavailable)<br>`F9` Export<br>`F10` Dir<br>`F11` Tls<br>`F12` Resour |
+| PE resource records | H21 | `F1` / `Ctrl+G` Help<br>`F2` byType<br>`F3` byOffs<br>`F4` bySize<br>`F9` Store |
+| PE resource strings on entry | H21 | Empty binding table |
+| PE resource string mask | H10, H21 | `F1` / `Ctrl+G` Help |
+| PE resource strings with a mask | H21 | `F9` Filter |

@@ -906,3 +906,6 @@ fn render_entry(
 #[cfg(test)]
 #[path = "file_picker/tests.rs"]
 mod tests;
+
+#[cfg(test)]
+pub(super) use tests::record_inventory;

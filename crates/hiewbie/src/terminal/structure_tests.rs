@@ -2486,6 +2486,8 @@ fn pe_resource_filter_keeps_selection_colors_and_restores_input_after_help() {
     open_pe_resource_strings(&mut ui);
     key(&mut ui, KeyCode::Down);
     key(&mut ui, KeyCode::F(9));
+    assert!(ui.has_input_caret());
+    let generation = ui.editor.document().generation();
     for (width, height) in [(80, 25), (100, 35)] {
         let mut terminal = Terminal::new(TestBackend::new(width, height)).unwrap();
         terminal.draw(|frame| ui.render(frame)).unwrap();
@@ -2527,26 +2529,36 @@ fn pe_resource_filter_keeps_selection_colors_and_restores_input_after_help() {
         key(&mut ui, KeyCode::PageUp);
     }
     ui.paste("b*");
+    let before_help = screen(&mut ui, 80, 25);
     key(&mut ui, KeyCode::F(1));
+    assert!(!ui.has_input_caret());
     assert!(screen(&mut ui, 80, 25).contains("[Resource filter]"));
     ui.paste("bad");
     key(&mut ui, KeyCode::Esc);
-    assert!(screen(&mut ui, 80, 25).contains("b*░"));
+    assert!(ui.has_input_caret());
+    assert_eq!(screen(&mut ui, 80, 25), before_help);
     key(&mut ui, KeyCode::Enter);
+    assert!(!ui.has_input_caret());
     assert!(screen(&mut ui, 80, 25).contains("0411 Beta"));
     key(&mut ui, KeyCode::F(9));
     key(&mut ui, KeyCode::PageUp);
     assert!(!screen(&mut ui, 80, 25).contains("b*░"));
+    assert!(ui.has_input_caret());
     key(&mut ui, KeyCode::PageDown);
+    assert!(!ui.has_input_caret());
     key(&mut ui, KeyCode::Enter);
+    assert!(ui.has_input_caret());
     assert!(screen(&mut ui, 80, 25).contains("b*░"));
     key(&mut ui, KeyCode::PageUp);
     key(&mut ui, KeyCode::Esc);
+    assert!(!ui.has_input_caret());
     let list = screen(&mut ui, 80, 25);
     assert!(list.lines().nth(21).unwrap().contains("═b*═"));
     assert!(list.contains("0411 Beta"));
     assert!(!list.contains("0409 Alpha"));
     assert_eq!(ui.editor.cursor(), FileOffset::new(0));
+    assert_eq!(ui.editor.document().generation(), generation);
+    assert!(!ui.editor.document().is_dirty());
     assert_eq!(bytes(&mut ui), image);
 }
 
@@ -3754,4 +3766,57 @@ fn ne_summary_and_nested_segment_cells_follow_the_reference_layout() {
             assert!(!ui.editor.document().is_dirty());
         }
     }
+}
+
+pub(super) fn record_pe_resource_inventory(output: &mut String) {
+    use super::dialog_inventory::observe;
+    use crate::terminal::analysis::AnalysisPage;
+
+    let image = pe_directories::runtime_sample(0x8664);
+    let mut viewer = ui(&image);
+    key(&mut viewer, KeyCode::F(8));
+    observe(output, &mut viewer, "PE header with TLS callback", "H21", 1);
+
+    let image = pe_directories::resource_store_sample(0x14c);
+    let mut viewer = ui(&image);
+    key(&mut viewer, KeyCode::F(8));
+    key(&mut viewer, KeyCode::F(12));
+    assert!(
+        matches!(&viewer.dialog, Some(Dialog::Analysis(dialog)) if dialog.page == AnalysisPage::PeResources)
+    );
+    observe(output, &mut viewer, "PE resource records", "H21", 1);
+
+    let image = pe::string_table_sample(0x14c);
+    let mut viewer = ui(&image);
+    open_pe_resource_strings(&mut viewer);
+    assert!(
+        matches!(&viewer.dialog, Some(Dialog::Analysis(dialog)) if dialog.page == AnalysisPage::PeResourceStrings)
+    );
+    observe(
+        output,
+        &mut viewer,
+        "PE resource strings on entry",
+        "H21",
+        1,
+    );
+    key(&mut viewer, KeyCode::F(9));
+    assert!(viewer.has_input_caret());
+    observe(
+        output,
+        &mut viewer,
+        "PE resource string mask",
+        "H10, H21",
+        1,
+    );
+    viewer.paste("B*");
+    key(&mut viewer, KeyCode::Enter);
+    let frame = observe(
+        output,
+        &mut viewer,
+        "PE resource strings with a mask",
+        "H21",
+        1,
+    );
+    assert!(frame.contains("Beta"));
+    assert!(!frame.contains("Alpha"));
 }

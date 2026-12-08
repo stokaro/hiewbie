@@ -1,5 +1,7 @@
 use std::fmt::Write as _;
 
+use ratatui::Frame;
+
 use super::*;
 
 const HEADING: &str = "# Native dialog function keys
@@ -22,14 +24,34 @@ see the [document function keys](native-document-functions.md).
 | --- | --- | --- |
 ";
 
-fn observe(
+pub(super) fn observe(
     output: &mut String,
     app: &mut Ui<MemorySource>,
     context: &str,
     reference: &str,
     expected_tables: usize,
 ) -> String {
-    let (screen, tables) = modal_keys::inventory::capture(|| screen(app, 100, 30));
+    observe_frame(output, context, reference, expected_tables, |frame| {
+        app.render(frame);
+    })
+}
+
+pub(in crate::terminal) fn observe_frame(
+    output: &mut String,
+    context: &str,
+    reference: &str,
+    expected_tables: usize,
+    render: impl FnOnce(&mut Frame<'_>),
+) -> String {
+    let mut terminal = Terminal::new(TestBackend::new(100, 30)).unwrap();
+    let (frame, tables) = modal_keys::inventory::capture(|| terminal.draw(render).unwrap());
+    let screen = frame
+        .buffer
+        .content
+        .chunks(100)
+        .map(|row| row.iter().map(|cell| cell.symbol()).collect::<String>())
+        .collect::<Vec<_>>()
+        .join("\n");
     assert_eq!(tables.len(), expected_tables, "{context}:\n{screen}");
     write!(output, "| {context} | {reference} | ").unwrap();
     if let Some(table) = tables.first() {
@@ -274,6 +296,11 @@ fn native_dialog_function_inventory_matches_rendered_bindings() {
     for contexts in [navigation, search, editing, text_options, utilities, crypt] {
         contexts(&mut output);
     }
+
+    file_picker::record_inventory(&mut output);
+    file_history::record_inventory(&mut output);
+    symbols::record_pe_inventory(&mut output);
+    structures::record_pe_resource_inventory(&mut output);
 
     let checked_in = include_str!("../../../../docs/reference/native-dialog-functions.md");
     if std::env::var_os("HIEWBIE_UPDATE_DIALOG_INVENTORY").as_deref() == Some("1".as_ref()) {

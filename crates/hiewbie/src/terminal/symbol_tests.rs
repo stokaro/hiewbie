@@ -464,3 +464,64 @@ fn macho_dyld_lists_slots_and_export_records_in_the_existing_header_dialogs() {
     assert_eq!(ui.editor.cursor().get(), (dyld::EXPORT + 23) as u64);
     assert_eq!(bytes(&mut ui), original);
 }
+
+pub(super) fn record_pe_inventory(output: &mut String) {
+    use super::dialog_inventory::observe;
+    use crate::terminal::analysis::AnalysisPage;
+
+    let image = fixtures::pe64();
+    let mut viewer = ui(&image);
+    key(&mut viewer, KeyCode::F(8));
+    assert!(
+        matches!(&viewer.dialog, Some(Dialog::Analysis(dialog)) if dialog.page == AnalysisPage::Overview)
+    );
+    observe(
+        output,
+        &mut viewer,
+        "PE header without TLS callback",
+        "H21",
+        1,
+    );
+
+    for (slot, page, context) in [
+        (6, AnalysisPage::Regions, "PE section list"),
+        (10, AnalysisPage::PeDirectories, "PE data directory list"),
+        (7, AnalysisPage::Imports, "PE import list"),
+        (9, AnalysisPage::Exports, "PE export list"),
+    ] {
+        let mut viewer = ui(&image);
+        key(&mut viewer, KeyCode::F(8));
+        key(&mut viewer, KeyCode::F(slot));
+        assert!(matches!(&viewer.dialog, Some(Dialog::Analysis(dialog)) if dialog.page == page));
+        observe(output, &mut viewer, context, "H21", 1);
+
+        if page == AnalysisPage::Imports {
+            key(&mut viewer, KeyCode::F(7));
+            assert!(
+                matches!(&viewer.dialog, Some(Dialog::Analysis(dialog)) if dialog.pe_import_picker.is_some())
+            );
+            observe(output, &mut viewer, "PE import DLL chooser", "H21", 1);
+            key(&mut viewer, KeyCode::Enter);
+            assert!(matches!(&viewer.dialog, Some(Dialog::Analysis(dialog))
+                    if dialog.pe_imports.as_ref().and_then(|list| list.library()).is_some()));
+            observe(
+                output,
+                &mut viewer,
+                "PE imports filtered by DLL descriptor",
+                "H21",
+                1,
+            );
+
+            for (slot, context) in [(9, "PE import name mask"), (10, "PE import DLL mask")] {
+                key(&mut viewer, KeyCode::F(slot));
+                assert!(viewer.has_input_caret(), "{context}");
+                observe(output, &mut viewer, context, "H10, H21", 1);
+                key(&mut viewer, KeyCode::Esc);
+            }
+        } else if page == AnalysisPage::Exports {
+            key(&mut viewer, KeyCode::F(9));
+            assert!(viewer.has_input_caret());
+            observe(output, &mut viewer, "PE export name mask", "H10, H21", 1);
+        }
+    }
+}

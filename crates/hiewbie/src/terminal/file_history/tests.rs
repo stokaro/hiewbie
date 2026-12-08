@@ -1284,3 +1284,69 @@ fn mouse_arguments_close_preserves_selection_and_history_mouse_open_uses_the_lis
     }
     assert_eq!(files.row_path(ListKind::Recent, 1), a);
 }
+
+pub(in crate::terminal) fn record_inventory(output: &mut String) {
+    use crate::terminal::tests::dialog_inventory::observe_frame;
+
+    let root = tempfile::tempdir().unwrap();
+    let first = fixture(root.path(), "first.bin", b"first");
+    let second = fixture(root.path(), "second.bin", b"second");
+    let mut ui = open(&first, true);
+    let mut files = FileSession::new(
+        &ui,
+        Some(&first),
+        vec![second.clone()],
+        true,
+        FileStartup::default(),
+    );
+    files.advance(&mut ui, FileNavigation::NextArgument);
+    assert_eq!(active_path(&ui), second);
+    let current_index = files.visit_index(&second).unwrap();
+    let mut history = List::new(ListKind::Recent, current_index);
+
+    observe_frame(
+        output,
+        "File History on the current file",
+        "H15",
+        1,
+        |frame| {
+            ui.render(frame);
+            history.render(frame, &files, &second);
+        },
+    );
+    let other_row = if current_index == 0 {
+        KeyCode::Down
+    } else {
+        KeyCode::Up
+    };
+    history.key(
+        &mut files,
+        &second,
+        KeyEvent::new(other_row, KeyModifiers::NONE),
+    );
+    assert_eq!(files.row_path(ListKind::Recent, history.selected), first);
+    observe_frame(output, "File History on another file", "H15", 1, |frame| {
+        ui.render(frame);
+        history.render(frame, &files, &second);
+    });
+
+    history.key(
+        &mut files,
+        &second,
+        KeyEvent::new(KeyCode::F(4), KeyModifiers::NONE),
+    );
+    assert!(history.alternate.is_some());
+    observe_frame(output, "Open alternate path", "H10, H15", 1, |frame| {
+        ui.render(frame);
+        history.render(frame, &files, &second);
+    });
+
+    let mut arguments = List::new(ListKind::Arguments, current_index);
+    assert!(
+        observe_frame(output, "Argument file list", "H15", 0, |frame| {
+            ui.render(frame);
+            arguments.render(frame, &files, &second);
+        })
+        .contains("2 files")
+    );
+}

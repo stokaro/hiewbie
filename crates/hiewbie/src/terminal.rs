@@ -2972,7 +2972,7 @@ impl<S: ByteSource> Ui<S> {
             Some(Dialog::Extensions(picker)) => picker.paste_limit().is_some(),
             Some(Dialog::BlockWrite(dialog)) => dialog.has_caret(),
             Some(Dialog::BlockRead(form)) => form.has_caret(),
-            Some(Dialog::Analysis(dialog)) => dialog.wildcard_paste_limit().is_some(),
+            Some(Dialog::Analysis(dialog)) => dialog.paste_limit().is_some(),
             None => {
                 self.editor.is_editing()
                     && (!self.editor.document().is_empty() || self.editor.is_inserting())

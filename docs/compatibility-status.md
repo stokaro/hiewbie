@@ -82,6 +82,9 @@ For `UI-006` and `UI-012`, the generated [native dialog inventory](reference/nat
 checks effective function-key bindings and availability from rendered frames
 and links each covered state to the reference scenario and owning issues.
 The paired Windows observations establish original behavior where recorded.
+The PE resource string mask uses the native input cursor shape only while
+the field owns focus. Its regression checks that Help and history relinquish
+the shape, then restore the field without changing its draft or source bytes.
 
 For `UI-004`, `UI-008`, and `EDIT-017`, the [native viewport replay][P]
 checks a tab beyond the Text read window and a pending Hex digit at a row

@@ -625,13 +625,15 @@ expectation into observed reference behavior. Do not retry an environment-blocke
 reference launch as part of routine code checks.
 
 Run `python3 scripts/check_parity_inventory.py` after changing the compatibility
-contract, status ledger, UX matrix, or HIEW scenario inventory. It checks unique
+contract, status ledger, UX matrix, HIEW scenario inventory, or native dialog
+inventory. It checks unique
 IDs, ledger coverage of the contract, and UX requirement references. Every
 H01–H25 entry links to an existing UX row, an implementation issue, and local
 evidence or an open reference case. Every UX row must appear in H01–H25 or in
 an additional qualification case with a scope, an issue owner, and evidence.
 The checker resolves local files and headings and checks the spelling and
-destination of each GitHub issue link.
+destination of each GitHub issue link. Every native dialog context links to
+one or more existing HIEW scenarios.
 When changing ownership, verify issue scope and status against GitHub. Include
 both open and closed issues in an issue index to check that each owner exists.
 
