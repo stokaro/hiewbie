@@ -3690,6 +3690,8 @@ def block_fill(binary: Path, directory: Path, *, record: bool) -> list[list]:
 
 
 def crypt_transform(binary: Path, directory: Path) -> None:
+    from terminal_screen import TerminalScreen
+
     directory.mkdir()
     path = directory / "crypt.bin"
     program_path = directory / "xor.cry"
@@ -3702,21 +3704,27 @@ def crypt_transform(binary: Path, directory: Path) -> None:
     path.write_bytes(original)
 
     with PtySession(binary, path, "Crypt block cancel, preview, apply, undo, and commit") as session:
+        def reject_paste(data: bytes, error: str, retained: str) -> None:
+            session.send(bracketed_paste(data), f"Reject Crypt paste with {error}")
+            screen = TerminalScreen(WIDTH, HEIGHT)
+            screen.feed(session.output)
+            frame = "\n".join(screen.lines())
+            if error not in frame or retained not in frame:
+                session.fail("Crypt did not report the paste error and keep the original draft")
+
         session.send(F5 + b"2\r", "Goto 2")
         session.send(b"*" + RIGHT * 3 + b"*", "Mark offsets 2 through 5")
         session.send(alt_f3, "Open CryBlk with the marked range", expect_output=b"CryBlk")
         session.send(bracketed_paste(program.replace(b"\n", b"\r\n")),
                      "Paste the two-line Crypt program with CRLF", expect_output=b"LOOP 1")
-        session.send(bracketed_paste(b"XOR AL,00\r" + F9), "Reject controls in the active Crypt program",
-                     expect_output=b"control character")
+        reject_paste(b"XOR AL,00\r" + F9, "control character", "LOOP 1")
         session.send(b"\t", "Focus the Crypt offset")
-        session.send(bracketed_paste("é".encode()), "Reject a non-ASCII offset", expect_output=b"requires ASCII")
+        reject_paste("é".encode(), "requires ASCII", "Offset (hex)  2")
         session.send(b"\t", "Focus the Crypt length")
-        session.send(bracketed_paste(b"1" * 24), "Reject a combined length past the limit",
-                     expect_output=b"Input limit reached")
+        reject_paste(b"1" * 24, "Input limit reached", "Length (hex)  4")
         session.send(b"\t", "Return to the unchanged program")
         session.expect_file(original)
-        session.send(F1, "Open Crypt program Help", expect_output=b"[Crypt program]")
+        session.send(CTRL_G, "Open Crypt program Help without a function key", expect_output=b"[Crypt program]")
         session.send(bracketed_paste(b"XOR AL,00\r" + F9), "Keep the program while Help owns input", require_output=False)
         session.send(DOWN * 6 + b" ", "Choose Store with arrows and Space", expect_output=b"Store Crypt program")
         session.send(os.fsencode(program_path) + b"\r", "Save program to a new file", expect_output=b"Crypt program stored")

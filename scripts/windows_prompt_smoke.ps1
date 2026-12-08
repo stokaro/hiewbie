@@ -1913,7 +1913,7 @@ try {
             Expect-Screen 'nop' 'Decoder and raw addressing'
             Assert-Unchanged
         }
-        Exercise 'vt-crypt-paste.bin' ([byte[]](0,85,170,255)) {
+        Exercise 'vt-crypt.bin' ([byte[]](0,85,170,255)) {
             Send-Key F3; Send-Key F7
             Expect-Screen 'Length (hex)  1'
             [PromptConsole]::Clipboard("XOR AL,55`r`nLOOP 1")
