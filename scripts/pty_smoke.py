@@ -4770,9 +4770,22 @@ def macro_recording(binary: Path, directory: Path) -> None:
         session.send(DOWN + b"u", "Move Begin Edit before the retained Goto")
         session.expect_file(original)
         session.send(ESC, "Return to Macros")
-        session.send(b"nDiscarded" + ESC, "Cancel a draft macro name")
+        session.send(b"n" + bracketed_paste(b"x" * 129), "Reject an oversized macro name")
+        session.expect_current_frame(b"Paste exceeds the field limit", "macro name accepted an oversized paste")
+        session.send(bracketed_paste(b"Discarded"), "Draft a name without applying it",
+                     expect_output=b"Discarded")
+        session.send(CTRL_G, "Open macro name Help through the fallback", expect_output=b"[StringEdit]")
+        session.send(bracketed_paste(b"ignored\r") + ESC, "Ignore paste in Help and restore the draft")
+        session.expect_current_frame(b"Discarded", "Help did not restore the macro name draft")
+        session.send(ESC, "Cancel the draft macro name")
         session.send(b"nFixture patch\r", "Name the recording", expect_output=b"Fixture patch")
-        session.send(b"srecording.json\r", "Save the recording to a new path", commit_path=destination)
+        session.send(b"s" + bracketed_paste(b"recording.json\r"), "Reject a newline in the save path")
+        session.expect_current_frame(b"Paste contains control characters", "macro save accepted a pasted newline")
+        session.send(bracketed_paste(b"recording.json"), "Draft the accepted save path",
+                     expect_output=b"recording.json")
+        if destination.exists():
+            session.fail("pasting the save path published a macro without confirmation")
+        session.send(b"\r", "Save the recording to a new path", commit_path=destination)
         saved_recording = destination.read_bytes()
         session.send(b"snew.json\x1b[6~", "Open successful save path history", expect_output=b"History")
         session.send(b"\r", "Recall the path without saving", expect_output=b"\x1b[?25h")
@@ -4783,11 +4796,12 @@ def macro_recording(binary: Path, directory: Path) -> None:
         session.send(ESC, "Close the macro manager")
         session.send(ESC, "Discard the original staged edit")
         session.expect_file(original)
-        session.send(
-            F1 + b"-dlrecording.json\r",
-            "Clear memory and reload the named recording",
-            expect_output=b"Fixture patch",
-        )
+        session.send(F1 + b"-dl" + bracketed_paste(b"recording.json\x13"), "Reject control input in the load path")
+        session.expect_current_frame(b"Paste contains control characters", "macro load accepted a pasted control")
+        session.send(bracketed_paste(b"recording.json"), "Draft the load path without loading",
+                     expect_output=b"recording.json")
+        session.expect_current_frame(b"Load a recording from", "pasting the path submitted the load prompt")
+        session.send(b"\r", "Reload the named recording", expect_output=b"Fixture patch")
         session.send(b"dl\x1b[6~", "Open successful load path history", expect_output=b"History")
         session.send(b"\r", "Recall the load path without replaying the macro", expect_output=b"\x1b[?25h")
         session.send(b"\r", "Explicitly load the recorded path", expect_output=b"Fixture patch")
