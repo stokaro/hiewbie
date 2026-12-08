@@ -1913,6 +1913,38 @@ try {
             Expect-Screen 'nop' 'Decoder and raw addressing'
             Assert-Unchanged
         }
+        Exercise 'vt-crypt-paste.bin' ([byte[]](0,85,170,255)) {
+            Send-Key F3; Send-Key F7
+            Expect-Screen 'Length (hex)  1'
+            [PromptConsole]::Clipboard("XOR AL,55`r`nLOOP 1")
+            Send-Key Insert 0 $shift
+            Expect-Screen 'LOOP 1'
+            $esc = [string][char]27
+            $begin = $esc + '[200~'
+            $end = $esc + '[201~'
+            Send-VtFixture 11 ($begin + 'MOV AL,0' + [char]13 + $esc + '[20~' + $end)
+            Expect-Screen 'Crypt program input contains a control character' 'MOV AL,0'
+            Expect-Screen 'LOOP 1'
+            Send-Key Tab 9; Send-Key Tab 9
+            [PromptConsole]::Clipboard([string][char]0xe9)
+            Send-Key V 22 $control
+            Expect-Screen 'Paste requires ASCII'
+            Expect-Screen 'Length (hex)  1'
+            Send-VtFixture 12 ($begin + ('1' * 24) + $end)
+            Expect-Screen 'Input limit reached' '11111111'
+            Expect-Screen 'Length (hex)  1'
+            Send-Key F2
+            Expect-Screen 'Length (hex)  2'
+            Assert-Unchanged
+            Send-Key F7
+            Expect-Screen '+0000  55 55'
+            Assert-Unchanged
+            Send-Key Enter 13
+            Expect-Screen '55 55 AA FF'
+            Assert-Unchanged
+            Send-Key F9
+            Expect-Screen 'FUO' 'EDITMODE'
+        } ([byte[]](85,85,170,255))
     }
     if ($TerminalBackend -eq 'WindowsTerminal') { Check-WindowsTerminalHostInput }
     if ($DeviceFixtures) {

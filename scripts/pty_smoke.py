@@ -3705,7 +3705,17 @@ def crypt_transform(binary: Path, directory: Path) -> None:
         session.send(F5 + b"2\r", "Goto 2")
         session.send(b"*" + RIGHT * 3 + b"*", "Mark offsets 2 through 5")
         session.send(alt_f3, "Open CryBlk with the marked range", expect_output=b"CryBlk")
-        session.send(bracketed_paste(program), "Enter the two-line Crypt program", expect_output=b"LOOP 1")
+        session.send(bracketed_paste(program.replace(b"\n", b"\r\n")),
+                     "Paste the two-line Crypt program with CRLF", expect_output=b"LOOP 1")
+        session.send(bracketed_paste(b"XOR AL,00\r" + F9), "Reject controls in the active Crypt program",
+                     expect_output=b"control character")
+        session.send(b"\t", "Focus the Crypt offset")
+        session.send(bracketed_paste("é".encode()), "Reject a non-ASCII offset", expect_output=b"requires ASCII")
+        session.send(b"\t", "Focus the Crypt length")
+        session.send(bracketed_paste(b"1" * 24), "Reject a combined length past the limit",
+                     expect_output=b"Input limit reached")
+        session.send(b"\t", "Return to the unchanged program")
+        session.expect_file(original)
         session.send(F1, "Open Crypt program Help", expect_output=b"[Crypt program]")
         session.send(bracketed_paste(b"XOR AL,00\r" + F9), "Keep the program while Help owns input", require_output=False)
         session.send(DOWN * 6 + b" ", "Choose Store with arrows and Space", expect_output=b"Store Crypt program")

@@ -3469,6 +3469,36 @@ fn crypt_help_preserves_focus_and_blocks_paste_in_program_preview_and_file() {
 }
 
 #[test]
+fn crypt_range_rejection_does_not_detach_length_from_value_width() {
+    use hiewbie_core::TransformAction;
+
+    let fixture = [0x00, 0x55, 0xAA, 0xFF];
+    let mut ui = ui(&fixture);
+    key(&mut ui, KeyCode::F(3));
+    ui.open_transform(TransformAction::Value);
+    key(&mut ui, KeyCode::Tab);
+    ui.paste("界");
+    let rejected_offset = screen(&mut ui, 80, 25);
+    assert!(rejected_offset.contains("Paste requires ASCII"));
+    assert!(!rejected_offset.contains('界'));
+    assert!(rejected_offset.contains("Offset (hex)  0"));
+
+    key(&mut ui, KeyCode::Tab);
+    ui.paste(&"1".repeat(24));
+    let rejected_length = screen(&mut ui, 80, 25);
+    assert!(rejected_length.contains("Input limit reached"));
+    assert!(rejected_length.contains("Length (hex)  1"));
+    key(&mut ui, KeyCode::F(2));
+    assert!(screen(&mut ui, 80, 25).contains("Length (hex)  2"));
+
+    ui.paste("0");
+    key(&mut ui, KeyCode::F(2));
+    assert!(screen(&mut ui, 80, 25).contains("Length (hex)  20"));
+    assert_eq!(bytes(&mut ui), fixture);
+    assert!(!ui.editor.document().is_dirty());
+}
+
+#[test]
 fn crypt_goerr_targets_physical_lines_for_syntax_and_runtime_errors() {
     use hiewbie_core::TransformAction;
 

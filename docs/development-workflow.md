@@ -437,7 +437,7 @@ New-Item -ItemType Directory -Force target/evidence | Out-Null
 $commit = git rev-parse HEAD
 $inputDirectory = New-Item -ItemType Directory target/evidence/conpty-input
 $resizeDirectory = New-Item -ItemType Directory target/evidence/conpty-resize
-$inputFiles = @(0..10 | ForEach-Object { Join-Path $inputDirectory.FullName "input-${_}.bin" })
+$inputFiles = @(0..12 | ForEach-Object { Join-Path $inputDirectory.FullName "input-${_}.bin" })
 $resizeFiles = @(0..2 | ForEach-Object { Join-Path $resizeDirectory.FullName "resize-${_}.txt" })
 $argv = @('-NoProfile', '-File', (Resolve-Path scripts/windows_prompt_smoke.ps1).Path,
     '-Binary', (Resolve-Path target/release/hiewbie.exe).Path, '-IsolatedConsole',
@@ -452,8 +452,8 @@ $argv = @('-NoProfile', '-File', (Resolve-Path scripts/windows_prompt_smoke.ps1)
     -RejectTerminalQueries -TimeoutSeconds 90
 ```
 
-The full Windows CI step supplies eleven generated input files and a
-`-VtInputDirectory` for Search, edit Help, key-report, and raw base scenarios.
+The full Windows CI step supplies thirteen generated input files and a
+`-VtInputDirectory` for Search, edit Help, key-report, raw base, and Crypt scenarios.
 The child publishes
 each file when its field is ready. The host writes the bytes into the ConPTY
 input pipe, exercising actual terminal delivery. The scenario uses mouse
@@ -466,7 +466,10 @@ scenario checks the bytes for Alt+F3 and Alt+P, confirms
 that typing and paste contents are omitted, and checks restoration of console
 input flags. The raw base scenario covers Shift+Insert and Ctrl+V clipboard
 activation, bracketed paste, preserved drafts and carets on rejection, and
-the separately confirmed address. The Windows MSVC jobs record their own results.
+the separately confirmed address. The Crypt scenario uses the clipboard to
+stage a multiline program. It rejects pasted controls and an oversized length,
+keeps the automatic value width, and checks exact bytes after Preview and Apply.
+The Windows MSVC jobs record their own results.
 
 The file-set search and replacement scenario uses the Windows clipboard and
 console key records in both profiles. It runs commands through contextual Help,
@@ -527,7 +530,7 @@ cargo xtask validate-evidence --target x86_64-pc-windows-msvc `
 
 The resize handshake changes the same ConPTY from 80×25 to 100×35, then 64×20,
 and back to 80×25 while Search retains its field and caret. A successful full host
-run consumes all eleven input fixtures and all three resize requests. The host
+run consumes all thirteen input fixtures and all three resize requests. The host
 regression separately proves nonzero-exit propagation, bounded trace draining,
 missing-marker rejection, unconsumed-input rejection, terminal-query rejection,
 timeout, and descendant cleanup:

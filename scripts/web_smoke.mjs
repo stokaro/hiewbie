@@ -599,7 +599,7 @@ try {
     })()`);
     const pasteActiveDialogText = (value) => evaluate(`(() => {
         const field = document.activeElement;
-        if (!field.matches('#dialog-form input[type="text"]')) throw new Error("No active dialog field");
+        if (!field.matches('#dialog-form input[type="text"], #dialog-form textarea')) throw new Error("No active dialog field");
         const clipboard = new DataTransfer();
         clipboard.setData("text/plain", ${JSON.stringify(value)});
         const event = new ClipboardEvent("paste", { clipboardData: clipboard, bubbles: true, cancelable: true });
@@ -3111,8 +3111,26 @@ try {
     await key("*");
     await runNamed("crypt.block", "{}");
     await poll("CryBlk", async () => (await text("#dialog-title")) === "CryBlk");
-    const crySource = "XOR AL,55\nROL AL,1\nADD AL,10\nLOOP 1";
-    await evaluate("document.querySelector('#dialog-form textarea').value = " + JSON.stringify(crySource));
+    const crySource = "\tXOR AL,55\nROL AL,1\nADD AL,10\nLOOP 1";
+    const clipboardProgram = crySource.replaceAll("\n", "\r\n");
+    assert.deepEqual(await pasteActiveDialogText(clipboardProgram),
+        [crySource, crySource.length, crySource.length, true, true, ""]);
+    await evaluate('document.querySelector("#dialog-form textarea").setSelectionRange(0, 4)');
+    for (const [invalid, error] of [
+        ["MOV AL,0\u001b[21~", "Paste contains control characters"],
+        ["NEG AL\rLOOP 1", "Paste contains control characters"],
+        ["é".repeat(8193), "Paste exceeds the field limit"],
+    ]) {
+        assert.deepEqual(await pasteActiveDialogText(invalid), [crySource, 0, 4, true, true, error]);
+    }
+    await selectDialogText(0, 0, 1);
+    assert.deepEqual(await pasteActiveDialogText("1\n0"), ["0", 0, 1, true, true, "Paste contains control characters"]);
+    assert.deepEqual(await pasteActiveDialogText("0"), ["0", 1, 1, true, true, ""]);
+    await selectDialogText(1, 0, 1);
+    assert.deepEqual(await pasteActiveDialogText("界"), ["4", 0, 1, true, true, "Paste is outside the active field syntax"]);
+    assert.deepEqual(await pasteActiveDialogText("4"), ["4", 1, 1, true, true, ""]);
+    assert.equal(await evaluate('document.querySelector("#dialog-form pre").hidden'), true);
+    assert(!(await text("#position")).includes("EDITMODE"));
     await clickFormButton("Prepare program download");
     await poll("Crypt program download", () => evaluate("Boolean(document.querySelector('#dialog-form a[download]:not([hidden])'))"));
     await click("#dialog-form a[download]");
@@ -3159,7 +3177,7 @@ try {
     await runNamed("edit.discard", "{}");
     await poll("the closed Crypt edit", async () => !(await text("#position")).includes("EDITMODE"));
     assert.deepEqual(await readFile(cryptFixture), cryptInput);
-    console.log("PASS: Chromium loaded and stored a Crypt program, previewed a shared byte vector, exported exact preview bytes, applied one undoable edit, and reused settings in value mode.");
+    console.log("PASS: Chromium safely pasted a multiline Crypt program and its range, loaded and stored it, previewed and exported exact bytes, applied one undoable edit, and reused the settings.");
 
     const importInput = Buffer.alloc(16 * 1024 * 1024 + 3, 0x73);
     importInput[0] = 0x11;
@@ -7754,7 +7772,16 @@ try {
     `);
     await poll("the same logical bytes in big-endian order", () =>
         evaluate('document.querySelector("#dialog-form input[type=text]")?.value === "12B45678"'));
-    await fillInteger("80000001");
+    await selectDialogText(0, 0, 8);
+    for (const [invalid, error] of [
+        ["80000001\r", "Paste contains control characters"],
+        ["é", "Paste is outside the active field syntax"],
+        ["1".repeat(65), "Paste exceeds the field limit"],
+    ]) {
+        assert.deepEqual(await pasteActiveDialogText(invalid), ["12B45678", 0, 8, true, true, error]);
+    }
+    assert.deepEqual(await pasteActiveDialogText("80000001"), ["80000001", 8, 8, true, true, ""]);
+    assert.match(await text("#viewport"), /AA 12 B4/);
     await clickFormButton("Apply");
     await poll("staged an explicitly big-endian dword", async () =>
         (await text("#viewport")).includes("AA 80 00 00"));
@@ -7771,7 +7798,8 @@ try {
     await clickFormButton("Qword value");
     await poll("the qword field", async () =>
         (await text("#dialog-form")).includes("0000000000000009–0000000000000010 · 64 bits · LE"));
-    await fillInteger("-1t");
+    await selectDialogText(0, 0, 16);
+    assert.deepEqual(await pasteActiveDialogText("-1t"), ["-1t", 3, 3, true, true, ""]);
     await clickFormButton("Apply");
     await poll("completed the qword edit", () => evaluate('document.querySelector("#popup").hidden'));
 
