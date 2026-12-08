@@ -5532,6 +5532,8 @@ def terminal_key_report(binary: Path, directory: Path) -> None:
                 long_wire = None
             plain_text = b"\x1b[122u" if kitty else b"z"
             session.send(plain_text, "Report ordinary typing without the character", expect_output=b"omitted")
+            option_text = b"\x1b[233;3u" if kitty else b"\x1b" + "é".encode()
+            session.send(option_text, "Omit a character produced with Option")
             secret = b"paste-must-not-appear"
             session.send(
                 b"\x1b[200~" + secret + b"\x1b\r\x1b[21~\x1b[201~",
@@ -5552,6 +5554,10 @@ def terminal_key_report(binary: Path, directory: Path) -> None:
                     session.fail(f"missing exact shortcut sequence {wire(sequence)!r}")
             if wire(plain_text) in report or (associated is not None and wire(associated) in report):
                 session.fail("the diagnostic recorded ordinary or associated text bytes")
+            if "é".encode() in session.output or wire(option_text) in report:
+                session.fail("the diagnostic exposed non-ASCII text produced with Option")
+            if report.count(b"text key (content omitted)") != 2:
+                session.fail("the diagnostic did not record both redacted typing events")
             if long_wire is not None and wire(long_wire[:5]) in report:
                 session.fail("the diagnostic exceeded the wire capture limit")
             for line in report.splitlines():

@@ -14,9 +14,11 @@ endings use LF, and trailing whitespace in the readme was removed.
 The local extension in `src/event/key_wire.rs` attaches bounded shortcut bytes
 to the decoded event from the existing Unix reader. Both upstream readers call
 the same hook. The normal event API continues to return the same events. Only
-the synchronous key report enables capture, and paste and ordinary typing are
-excluded before capture. The native editor and the Ratatui backend share this
-single package through the workspace patch.
+the synchronous key report enables capture. The capture and displayed report
+share a filter that omits ordinary typing and non-ASCII characters, including
+characters reported with Option or Alt. Paste data stays outside key capture.
+The native editor and the Ratatui backend share this single package through the
+workspace patch.
 
 The Unix descriptor helper also removes redundant parentheses from an
 otherwise identical closure to keep path-dependency builds warning-free.

@@ -312,7 +312,9 @@ report is printed after restoring the screen and modes. It includes the
 negotiated protocol, target OS and architecture, initial dimensions, known
 terminal family, SSH and tmux presence, and up to 64 recent entries. Entries
 omit environment values, ordinary typing, composed Windows text, and bracketed
-paste contents. Explicit shortcut characters can appear with their modifiers.
+paste contents. Non-ASCII characters remain private even when the terminal
+reports Option or Alt. Explicit ASCII shortcut characters can appear with their
+modifiers.
 The first Esc appears in the report so that an ambiguous Esc can be diagnosed.
 
 On an attached Windows console, each reportable key also shows the original

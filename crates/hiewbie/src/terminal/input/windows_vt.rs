@@ -124,9 +124,11 @@ fn vt_event(event: Event, bytes: &[u8], report: bool) -> ReportedInput {
     {
         // VT character packets do not carry the AltGr/composition flags from
         // Win32. Only explicit ASCII shortcut characters are reportable.
-        let private_character = matches!(key.code, KeyCode::Char(ch)
-            if !ch.is_ascii() || key.modifiers.contains(KeyModifiers::CONTROL | KeyModifiers::ALT));
-        if !private_character && reportable_key_wire(key, bytes) {
+        let ctrl_alt_character = matches!(key.code, KeyCode::Char(_))
+            && key
+                .modifiers
+                .contains(KeyModifiers::CONTROL | KeyModifiers::ALT);
+        if !ctrl_alt_character && reportable_key_wire(key, bytes) {
             wire = Some(bytes.into());
         } else if matches!(key.code, KeyCode::Char(_)) {
             diagnostic = Some(DiagnosticKey::Text);
