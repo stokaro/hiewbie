@@ -109,6 +109,7 @@ pub(super) enum HelpTopic {
     SymbolFilter,
     PeSections,
     PeResources,
+    PeResourceStrings,
     PeResourceFilter,
     PeChecksum,
     LogicalSection,
@@ -205,6 +206,7 @@ impl HelpTopic {
             Self::SymbolFilter => "[Symbol mask]",
             Self::PeSections => "[PE Object]",
             Self::PeResources => "[PE resources]",
+            Self::PeResourceStrings => "[PE resource strings]",
             Self::PeResourceFilter => "[Resource filter]",
             Self::PeChecksum => "[PE checksum review]",
             Self::LogicalSection => "[ELF logical section]",
@@ -316,6 +318,7 @@ impl HelpTopic {
             Self::SymbolFilter => [SYMBOL_FILTER, FIELD_HISTORY, FIELD_EDITING],
             Self::PeSections => [PE_SECTIONS, &[], &[]],
             Self::PeResources => [PE_RESOURCES, &[], &[]],
+            Self::PeResourceStrings => [PE_RESOURCE_STRINGS, &[], &[]],
             Self::PeResourceFilter => [PE_RESOURCE_FILTER, FIELD_HISTORY, FIELD_EDITING],
             Self::PeChecksum => [PE_CHECKSUM, &[], &[]],
             Self::LogicalSection
@@ -1828,6 +1831,12 @@ const PE_EXPORTS: &[Entry] = &[
 const PE_RESOURCES: &[Entry] = &[
     key("Enter", "Follow the selected resource's checked payload"),
     key("R", "Go to the selected resource data entry"),
+    key("Escape", "Return to the PE summary"),
+];
+
+const PE_RESOURCE_STRINGS: &[Entry] = &[
+    key("J", "Go to the selected UTF-16 resource value"),
+    key("R", "Go to the selected value's length field"),
     key("Escape", "Return to the PE summary"),
 ];
 

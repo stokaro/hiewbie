@@ -2728,8 +2728,17 @@ fn pe_resource_filter_keeps_selection_colors_and_restores_input_after_help() {
     key(&mut ui, KeyCode::PageUp);
     assert!(!screen(&mut ui, 80, 25).contains("b*░"));
     assert!(ui.has_input_caret());
+    let before_history = screen(&mut ui, 80, 25);
     key(&mut ui, KeyCode::PageDown);
     assert!(!ui.has_input_caret());
+    let history = screen(&mut ui, 80, 25);
+    assert!(!history.lines().last().unwrap().contains("1Help"));
+    ui.paste("rejected\n");
+    key(&mut ui, KeyCode::F(1));
+    assert_eq!(screen(&mut ui, 80, 25), history);
+    key(&mut ui, KeyCode::Esc);
+    assert_eq!(screen(&mut ui, 80, 25), before_history);
+    key(&mut ui, KeyCode::PageDown);
     key(&mut ui, KeyCode::Enter);
     assert!(ui.has_input_caret());
     assert!(screen(&mut ui, 80, 25).contains("b*░"));
@@ -2744,6 +2753,59 @@ fn pe_resource_filter_keeps_selection_colors_and_restores_input_after_help() {
     assert_eq!(ui.editor.document().generation(), generation);
     assert!(!ui.editor.document().is_dirty());
     assert_eq!(bytes(&mut ui), image);
+}
+
+#[test]
+fn pe_resource_string_list_help_uses_the_physical_filter_binding() {
+    use super::dialog_inventory::{help_binding_index, select_help_binding};
+
+    let image = pe::string_table_sample(0x14c);
+    for help_key in [
+        KeyEvent::new(KeyCode::F(1), KeyModifiers::NONE),
+        KeyEvent::new(KeyCode::Char('g'), KeyModifiers::CONTROL),
+    ] {
+        let mut direct = ui(&image);
+        let mut fallback = ui(&image);
+        for app in [&mut direct, &mut fallback] {
+            open_pe_resource_strings(app);
+            let initial = screen(app, 80, 25);
+            let footer = initial.lines().last().unwrap();
+            assert!(footer.contains("1Help"));
+            assert!(!footer.contains("9Filter"));
+            key(app, KeyCode::F(9));
+            type_text(app, "{AB}*");
+            key(app, KeyCode::Enter);
+            key(app, KeyCode::Down);
+        }
+        let list = screen(&mut fallback, 80, 25);
+        assert!(list.lines().last().unwrap().contains("9Filter"));
+        fallback.key(help_key);
+        assert!(screen(&mut fallback, 80, 25).contains("[PE resource strings]"));
+        key(&mut fallback, KeyCode::Esc);
+        assert_eq!(screen(&mut fallback, 80, 25), list);
+        fallback.key(help_key);
+        let index = help_binding_index(
+            fallback.active_help().unwrap(),
+            KeyEvent::new(KeyCode::F(9), KeyModifiers::NONE),
+        );
+        select_help_binding(index, |code| {
+            key(&mut fallback, code);
+        });
+        key(&mut direct, KeyCode::F(9));
+        assert!(fallback.has_input_caret());
+        assert_eq!(screen(&mut fallback, 80, 25), screen(&mut direct, 80, 25));
+        fallback.paste("\n");
+        let Some(Dialog::Analysis(dialog)) = &fallback.dialog else {
+            panic!("the filter remains in the resource list");
+        };
+        let input = dialog.resource_filter_input.as_ref().unwrap();
+        assert_eq!(input.text(), "{AB}*");
+        assert_eq!(input.active_caret(), Some(5));
+        key(&mut fallback, KeyCode::Esc);
+        assert_eq!(screen(&mut fallback, 80, 25), list);
+        assert_eq!(bytes(&mut fallback), image);
+        assert!(!fallback.editor.document().is_dirty());
+    }
 }
 
 #[test]
@@ -4014,4 +4076,14 @@ pub(super) fn record_pe_resource_inventory(output: &mut String) {
     );
     assert!(frame.contains("Beta"));
     assert!(!frame.contains("Alpha"));
+    key(&mut viewer, KeyCode::F(9));
+    key(&mut viewer, KeyCode::PageDown);
+    assert!(!viewer.has_input_caret());
+    observe(
+        output,
+        &mut viewer,
+        "PE resource string mask history",
+        "H10, H21",
+        1,
+    );
 }

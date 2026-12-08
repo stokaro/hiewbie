@@ -1,0 +1,17 @@
+{
+  "scenario": "H21, contextual PE resource string list and filter",
+  "reference": "Registered HIEW 8.63",
+  "transport": "Windows raw ConPTY with Win32 console input records",
+  "console": [80, 25],
+  "fixture": "Original generated PE32 string_table_sample(0x14c) from tests/fixtures/pe_directories.rs",
+  "observations": {
+    "initial_footer_labels_f1_help": false,
+    "initial_footer_labels_f9_filter": false,
+    "f1_changes_resource_list_body": false,
+    "f1_reveals_f9_filter_caption": true,
+    "f9_opens_mask_field": true,
+    "mask_field_labels_f1_help": true,
+    "escape_restores_original_list_body": true,
+    "source_bytes_and_modification_time_unchanged": true
+  }
+}

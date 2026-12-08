@@ -2010,9 +2010,11 @@ size opens its checked file position and shows that it declares an address only.
 A malformed or unavailable target leaves the list and cursor in place.
 R inspects the descriptor. Esc returns to the PE header.
 Alt+F6 opens the PE resource-string list. F9 opens a case-insensitive mask
-over the complete string, so `b*` matches `Beta`. Inside the filter, F1 opens
-Help, Page Up clears the field, Page Down recalls an accepted mask, Enter
-applies it, and Esc keeps the previous mask. In the list, J jumps to the
+over the complete string, so `b*` matches `Beta`. In the native list, F1 or
+Ctrl+G opens Help. Space on **Filter** opens the same mask field. Inside the
+field, F1 or Ctrl+G opens field Help, Page Up clears the draft, Page Down
+recalls an accepted mask, Enter applies it, and Esc keeps the previous mask.
+History keeps its own input until it closes. In the list, J jumps to the
 UTF-16 value bytes, R inspects the slot's length word, and Esc returns to the
 PE header. This list uses the resource tree. The file-wide Strings scan has
 its own command and scope.

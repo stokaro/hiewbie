@@ -357,9 +357,17 @@ const PE_EXPORT_BINDINGS: &[Binding<AnalysisAction>] = &[
         .documented("Filter exports with a wildcard name mask"),
 ];
 
-const PE_RESOURCE_STRING_BINDINGS: &[Binding<AnalysisAction>] =
-    &[Binding::new(9, "Filter", AnalysisAction::ResourceFilter)
-        .documented("Filter PE string values with a wildcard mask")];
+fn pe_resource_string_bindings(show_filter: bool) -> [Binding<AnalysisAction>; 2] {
+    [
+        Binding::help_key(AnalysisAction::Help),
+        Binding::new(
+            9,
+            if show_filter { "Filter" } else { "" },
+            AnalysisAction::ResourceFilter,
+        )
+        .documented("Filter PE string values with a wildcard mask"),
+    ]
+}
 
 const PE_SECTION_BINDINGS: [Binding<AnalysisAction>; 9] = [
     Binding::help_key(AnalysisAction::Help),
@@ -756,13 +764,6 @@ impl AnalysisDialog {
         }
     }
 
-    pub(super) fn wildcard_paste_limit(&self) -> Option<usize> {
-        if self.help.is_some() {
-            return None;
-        }
-        self.wildcard_filter()?.paste_limit()
-    }
-
     pub(super) fn has_filter_prompt(&self) -> bool {
         self.wildcard_filter().is_some() || self.resource_filter_input.is_some()
     }
@@ -774,7 +775,7 @@ impl AnalysisDialog {
         if let Some(input) = &self.resource_filter_input {
             return input.active_caret().map(|_| input.limit());
         }
-        self.wildcard_paste_limit()
+        self.wildcard_filter()?.paste_limit()
     }
 
     pub(super) fn paste(&mut self, data: Result<&str, &'static str>) -> Result<(), &'static str> {
@@ -1163,6 +1164,11 @@ impl<S: ByteSource> Ui<S> {
                     Bar::TwelveSlots,
                     HelpTopic::PeResources,
                 )),
+                AnalysisPage::PeResourceStrings => Some(use_bindings(
+                    &pe_resource_string_bindings(dialog.resource_filter_hint),
+                    Bar::TwelveSlots,
+                    HelpTopic::PeResourceStrings,
+                )),
                 AnalysisPage::Imports => Some(use_bindings(
                     &pe_import_bindings(
                         dialog
@@ -1319,29 +1325,13 @@ impl<S: ByteSource> Ui<S> {
         area: Rect,
         dialog: &AnalysisDialog,
     ) -> bool {
-        if dialog.pe_import_picker.is_some() || dialog.wildcard_filter().is_some() {
-            let bindings =
-                if dialog.wildcard_paste_limit().is_some() && self.held_modifiers.is_empty() {
-                    modal_keys::HELP_KEYS
-                } else {
-                    &[]
-                };
-            modal_keys::render(frame, area, bindings, Bar::TwelveSlots);
-            return true;
-        }
-        if dialog.page == AnalysisPage::PeResourceStrings {
-            if dialog.resource_filter_input.is_some() && self.held_modifiers.is_empty() {
-                modal_keys::render(frame, area, modal_keys::HELP_KEYS, Bar::TwelveSlots);
+        if dialog.pe_import_picker.is_some() || dialog.has_filter_prompt() {
+            let bindings = if dialog.paste_limit().is_some() && self.held_modifiers.is_empty() {
+                modal_keys::HELP_KEYS
             } else {
-                let show_filter =
-                    dialog.resource_filter_input.is_none() && dialog.resource_filter_hint;
-                let bindings = if show_filter {
-                    PE_RESOURCE_STRING_BINDINGS
-                } else {
-                    &[]
-                };
-                modal_keys::render(frame, area, bindings, Bar::TwelveSlots);
-            }
+                &[]
+            };
+            modal_keys::render(frame, area, bindings, Bar::TwelveSlots);
             return true;
         }
         self.with_analysis_bindings(dialog, |bindings, bar, _| {
@@ -1702,7 +1692,10 @@ impl<S: ByteSource> Ui<S> {
         }
         let current = !dialog.rows_stale(self.editor.executable());
         if current
-            && dialog.wildcard_paste_limit().is_some()
+            && dialog
+                .wildcard_filter()
+                .and_then(FilterInput::paste_limit)
+                .is_some()
             && modal_keys::action(modal_keys::HELP_KEYS, key).is_some()
         {
             dialog.help = Some(Help::new(HelpTopic::SymbolFilter));
@@ -1835,13 +1828,10 @@ impl<S: ByteSource> Ui<S> {
             }
             return;
         }
-        let resource_binding = (dialog.page == AnalysisPage::PeResourceStrings)
-            .then(|| modal_keys::action(PE_RESOURCE_STRING_BINDINGS, key))
-            .flatten();
-        if let Some(command) = resource_binding.or_else(|| {
-            self.with_analysis_bindings(&dialog, |bindings, _, _| modal_keys::action(bindings, key))
-                .flatten()
-        }) {
+        if let Some(command) = self
+            .with_analysis_bindings(&dialog, |bindings, _, _| modal_keys::action(bindings, key))
+            .flatten()
+        {
             let close = match command {
                 Ok(AnalysisAction::StorePeResource) => {
                     self.open_pe_resource_store(dialog);
