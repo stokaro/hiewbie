@@ -114,6 +114,12 @@ Server Core build 20348. It checks Ctrl+V and Shift+Insert in the active
 query, mask, and replacement fields. It verifies that closing Help over the
 final confirmation leaves both files intact, then checks the exact saved
 and recovery bytes, excluded-file timestamp, and restored console state.
+The [Fill block paste replay](evidence/fill-paste-acceptance.json) uses the
+Windows clipboard in the paired pattern fields and nested assembler. It
+checks atomic rejection, unchanged draft and caret, and exact saved bytes
+after separate assembly, fill, and save commands. The packaged Chromium
+replay rejects control, oversized, and invalid Hex input in the Fill block
+form and verifies the exact 16 MiB download after explicit submission.
 The [native symbol mask tests](../crates/hiewbie/src/terminal/tests.rs) compare
 the effective Filter command with its Help row for both PE import fields and
 the PE, NE, LE, and LX export lists. Field Help and History restore the same

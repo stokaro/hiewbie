@@ -2016,6 +2016,13 @@ on F9. The [macOS PTY replay](../../scripts/pty_smoke.py) also checks rejected
 control, oversized, and unrepresentable input, restores the draft caret
 after Help and history, and checks the exact file bytes before and after F9.
 
+The [Fill block paste replay](../evidence/fill-paste-acceptance.json) checks
+the hiewbie prompts with the Windows clipboard. Malformed Hex text and a
+character outside CP437 leave the entire fill pattern intact. The nested
+assembler rejects control characters, non-ASCII source, and input over
+256 bytes while keeping its draft and caret. Enter appends the assembled
+byte, a separate Enter stages the fill, and F9 writes the exact marked bytes.
+
 Save Copy As and Export patch also use hiewbie's field editing and history.
 Recovery copies and patch exports are hiewbie workflows.
 

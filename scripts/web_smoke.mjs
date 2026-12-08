@@ -3131,7 +3131,29 @@ try {
     await waitStatus("Raw block ready to download");
     await click("#download");
     assert.deepEqual(await downloadBytes("block-fill-large.bin.block.bin", importInput.length), importInput);
-    await runNamed("block.fill", '{"pattern":[102,127]}');
+    await runMenuAction("Edit", "block.fill");
+    const fillField = '#dialog-form input[type="text"]';
+    await poll("the block fill field", () => evaluate(`Boolean(document.querySelector(${JSON.stringify(fillField)}))`));
+    await evaluate(`document.querySelector(${JSON.stringify(fillField)}).setSelectionRange(0, 2)`);
+    const pasteFillPattern = (value) => evaluate(`(() => {
+        const field = document.querySelector(${JSON.stringify(fillField)});
+        const clipboard = new DataTransfer();
+        clipboard.setData("text/plain", ${JSON.stringify(value)});
+        field.dispatchEvent(new ClipboardEvent("paste", { clipboardData: clipboard, bubbles: true, cancelable: true }));
+        return [field.value, field.selectionStart, field.selectionEnd, document.activeElement === field];
+    })()`);
+    for (const [value, message] of [
+        ["66\r\x1b[20~", "Paste contains control characters"],
+        ["a".repeat(101), "Paste exceeds the field limit"],
+        ["7g", "Paste is outside the active field syntax"],
+    ]) {
+        assert.deepEqual(await pasteFillPattern(value), ["00", 0, 2, true]);
+        assert.equal(await text('#dialog-form [role="alert"]'), message);
+    }
+    assert.deepEqual(await pasteFillPattern("66 7f"), ["66 7f", 5, 5, true]);
+    assert.equal(await text("#dialog-title"), "Fill block");
+    assert(!(await text("#position")).includes("EDITMODE"));
+    await clickFormButton("Fill block");
     await waitStatus("Block fill staged");
     await key("s", true);
     await waitStatus("Patched copy ready");
@@ -3141,7 +3163,7 @@ try {
     assert.deepEqual(await readFile(fillFixture), importInput);
     await runNamed("edit.discard", "{}");
     await poll("the closed block edit", async () => !(await text("#position")).includes("EDITMODE"));
-    console.log("PASS: Chromium rejected an import quota failure, staged a 16 MiB undoable import in origin-private storage, released it after discard, and verified exact large raw and fill downloads.");
+    console.log("PASS: Chromium kept rejected fill paste and valid pasted bytes in the draft until submission, verified exact large raw and fill downloads, and released origin-private import staging after discard.");
 
     const original = Buffer.from([0xeb, 0x03, 0x90, 0x90, 0x90, 0xc3, 0x41, 0x42, 0, 0x80]);
     const fixture = join(directory, "tiny.bin");

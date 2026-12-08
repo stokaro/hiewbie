@@ -174,6 +174,14 @@ public static class PromptConsole {
         }
     }
 
+    public static string Caret() {
+        using (var output = Open("CONOUT$", 0x80000000)) {
+            BufferInfo info;
+            if (!GetConsoleScreenBufferInfo(output, out info)) throw LastError();
+            return (info.cursor.x - info.window.left) + "," + (info.cursor.y - info.window.top);
+        }
+    }
+
     public static string Screen() {
         using (var output = Open("CONOUT$", 0x80000000)) {
             BufferInfo info;
@@ -856,6 +864,65 @@ try {
             Expect-Screen 'FUO' 'EDITMODE'
         } ([byte[]](164,66,67))
     }
+    Exercise 'fill-paste.bin' ([byte[]](65,66,67,68,69,70)) {
+        Send-Key RightArrow 0 0x100
+        Send-Key Multiply 42
+        Send-Key RightArrow 0 0x100; Send-Key RightArrow 0 0x100
+        Send-Key Multiply 42
+        Send-Key F2 0 $alt
+        Expect-Screen 'Hex:'
+        [PromptConsole]::Clipboard('C4')
+        Send-Key V 22 $control
+        Expect-Screen 'Hex: C4'
+        $patternCaret = [PromptConsole]::Caret()
+        [PromptConsole]::Clipboard('AB?')
+        Send-Key V 118 $alt
+        Expect-Screen 'Paste requires hex digits and spaces'
+        Expect-Screen 'Hex: C4' 'C4 AB'
+        if ([PromptConsole]::Caret() -ne $patternCaret) { throw 'Malformed Hex paste moved the fill caret.' }
+        Assert-Unchanged
+
+        Send-Key Tab 9
+        [PromptConsole]::Clipboard(('A' + [string][char]0x0416))
+        Send-Key Insert 0 (0x100 -bor $shift)
+        Expect-Screen 'Character is unavailable in CP437'
+        Expect-Screen 'Hex: C4' 'C4 41'
+        Assert-Unchanged
+        Send-Key Tab 9
+
+        Send-Key F7
+        Expect-Screen 'CodeSize: 16'
+        [PromptConsole]::Clipboard('stc')
+        Send-Key Insert 0 (0x100 -bor $shift)
+        Expect-Screen 'stc'
+        $assemblyCaret = [PromptConsole]::Caret()
+        $rejectedAssembly = [ordered]@{
+            'Paste contains control characters' = ('nop' + [char]13 + [char]27 + '[20~')
+            'Paste requires ASCII assembly source' = [string][char]0x00E9
+            'Paste exceeds the field limit' = ('n' * 257)
+        }
+        foreach ($attempt in $rejectedAssembly.GetEnumerator()) {
+            [PromptConsole]::Clipboard($attempt.Value)
+            Send-Key V 22 $control
+            Expect-Screen $attempt.Key
+            Expect-Screen 'stc' 'C4 F9'
+            if ([PromptConsole]::Caret() -ne $assemblyCaret) { throw 'Rejected paste moved the assembly caret.' }
+            Assert-Unchanged
+        }
+        Check-FieldHelp '[Fill assembler]' 'stc'
+        if ([PromptConsole]::Caret() -ne $assemblyCaret) { throw 'Closing Help moved the assembly caret.' }
+        Send-Key Enter 13
+        Expect-Screen 'Hex: C4 F9'
+        Assert-Unchanged
+        Send-Key Escape 27
+        Expect-Screen 'Hex: C4 F9' 'CodeSize:'
+        Send-Key Enter 13
+        Expect-Screen '41 C4 F9 C4-45 46'
+        Assert-Unchanged
+        Send-Key F9
+        Expect-Screen 'FUO' 'EDITMODE'
+    } ([byte[]](65,0xC4,0xF9,0xC4,69,70)) -HexOptions '--arch x86-16 --raw'
+
     $structuralBytes = [byte[]](0x90,0x91,0x92,0x93,0x94,0x95,0x96,0x97)
     Exercise 'block-edit.bin' $structuralBytes {
         Send-Key F5; Send-Key D2 50; Send-Key Enter 13
