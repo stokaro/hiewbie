@@ -1493,10 +1493,14 @@ measured frames. Hiewbie restores each first visible row through the cycle.
 The second hit begins one byte later in hiewbie's preceding header context.
 Both editors resume the Hex query from the previous hit after moving the
 cursor with Goto. After returning to the first file through Tab, HIEW restores
-the Hex bookmark and resumes the accepted query. Hiewbie currently restores
-the mode and position with empty transient bookmark slots and no accepted
-query. The first Hex row can also differ when switching from a completed
-Decode reference into Hex.
+the Hex bookmark and resumes the accepted query. In the [follow-up paired
+replay](../evidence/hiew-8.63-windows-file-visits.json), hiewbie restores the
+same bookmark, resumes at the same third search hit, and recalls the same
+bookmark viewport with both JumpTable settings. If a replacement has the
+same bytes and last-write time at the old path, hiewbie detects the different
+file identity and opens it with fresh transient slots and no accepted query.
+The first Hex row can still differ when switching from a completed Decode
+reference into Hex.
 
 [Native navigation return recording](../evidence/native-navigation-return.cast)
 

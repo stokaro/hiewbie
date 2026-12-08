@@ -797,7 +797,12 @@ checked source before replacing the current visit. Reread also requires the
 same file identity. Reload explicitly follows the current path. Leave uses the
 order in which files were last active and keeps the last document open. Tab
 keeps the History order and mark filtering. A failed transition preserves the
-current visit and argument. Text startup at END uses the same bounded last-page
+current visit and argument. Returning through History restores transient screen
+slots and the accepted physical byte query after checking the source identity
+and metadata revision. Each recent visit holds at most one such in-memory
+snapshot. Argument opens, refresh, and replacement start with fresh transient
+state. Pending scans and decoded search plans stay tied to their open editor.
+Text startup at END uses the same bounded last-page
 layout as Ctrl+End. Legacy numeric startup and entry from Hex or Decode use the
 bounded Text line lookup. The native viewport remembers the exact entry offset
 and the binary viewport separately from the visible Text position. A Text

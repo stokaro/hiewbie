@@ -185,9 +185,11 @@ For `KEY-004`, the [mapped PE replay](evidence/hiew-8.63-windows-mixed-navigatio
 covers centered Decode reference hits, viewport restoration through their
 cycle, Hex search continuation, and valid and invalid JumpTable settings.
 The Mach-O PTY verifies that selecting another member clears stale returns
-while preserving the physical byte query. Tab restoration of the previous
-visit's query and transient slots and the first Hex row after Decode references
-remain in scope for [#213](https://github.com/stokaro/hiewbie/issues/213).
+while preserving the physical byte query. The [paired file-visit replay](evidence/hiew-8.63-windows-file-visits.json)
+matches all six measured Tab, repeat, and bookmark frames. Native tests cover
+selecting a History entry, fresh argument opens, and rejecting stale visit
+state after a same-path replacement. The first Hex row after Decode references
+remains in scope for [#213](https://github.com/stokaro/hiewbie/issues/213).
 
 ### Native encoding engine (#169)
 
