@@ -5914,6 +5914,10 @@ def screen_export_edit_state(binary: Path, directory: Path) -> None:
         session.send(b"\x19", "Redo that byte before saving")
         session.send(F9, "Save the document explicitly", commit_path=source)
         session.expect_file(b"D\xa5C")
+        for key, offset in ((b"[", 0), (b"]", 2)):
+            session.send(key, "Jump to the preserved block endpoint")
+            if f"{offset:08X}│" not in current_screen().lines()[0]:
+                session.fail("failed export did not preserve the marked range")
         session.send(F10, "Exit", expect_exit=True)
         session.finish()
 

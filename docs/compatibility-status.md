@@ -167,8 +167,9 @@ The same replay checks Unicode paths, caret edits, explicit replace
 confirmation, and rejection of pasted terminal controls. The native command
 catalog produces the same dirty Hex frame as Alt+P, including a pending digit.
 The checked publication failure preserves the two destination files, path
-history, edit caret, and source. [Web test] verifies the exact displayed frame
-through a racing worker resize and an independent patched download. The [older screen replay][Screen replay]
+history, marked range, edit caret, and source. The [browser screen replay](evidence/browser-screen-frame.json)
+verifies the exact displayed frame through a racing worker resize and an
+independent patched download. The [older screen replay][Screen replay]
 records the former UTF-8 default. The Windows ConPTY replay compares the
 OEM clipboard payload against the file export of the same frozen frame.
 The [paired console-code-page replay](evidence/hiew-8.63-windows-screen-export-code-pages.json)

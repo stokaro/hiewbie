@@ -1,0 +1,39 @@
+{
+  "schema_version": 1,
+  "scenario": "H24",
+  "browser": {
+    "family": "Google Chrome",
+    "version": "158.0.8127.108",
+    "architecture": "arm64",
+    "kernel": "27.2.0",
+    "sandbox": "browser-default",
+    "candidate_commit": "6ebba627d3f2d29ff852466bc7a6b76dc5337096",
+    "archive_sha256": "211d47d7b168253a89b23138e61ad5f0122b3d8088b345df5bf983475128d3d6",
+    "archive_bytes": 4021912,
+    "fixture": "scripts/web_smoke.mjs",
+    "input_hex": "EB 03 90 90 90 C3 41 42 00 80",
+    "patched_download_hex": "EB 03 90 90 90 C3 41 5A 00 80",
+    "forced_interleaving": "The worker receives a resize to 28 columns and two rows before the screen request from the older displayed frame.",
+    "baseline": {
+      "commit": "eb8a4ec2b6f474de7d5f9fe6b4234c3ccf97e662",
+      "result": "The only request was rejected as an outdated frame."
+    },
+    "result": "The only request produced the full captured dirty frame byte for byte. The patched download remained separate and the input file was unchanged.",
+    "full_packaged_replay": "passed"
+  },
+  "native": {
+    "environment": "macOS arm64 PTY",
+    "fixture": "screen_export_edit_state in scripts/pty_smoke.py",
+    "failure": "The confirmed output path is replaced by another process before publication.",
+    "unchanged": [
+      "existing output bytes and timestamps",
+      "source bytes and timestamp before F9",
+      "editor viewport and caret",
+      "destination draft and caret",
+      "last successful path in history",
+      "marked range from byte 0 through byte 2"
+    ],
+    "partial_output_created": false,
+    "saved_after_completing_the_pending_nibble_hex": "44 A5 43"
+  }
+}

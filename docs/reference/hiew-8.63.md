@@ -2771,9 +2771,9 @@ with a generated single-byte x86 NOP file produced identical output bytes
 in Hex and Text at 80×25 and Decode at 100×29. Its explicit native full-frame
 UTF-8 option retains the former output. Generated Hex, Text, and Decode
 exports are also checked by the Unix PTY suite. The browser uses the same
-single-byte body encoder. The Chrome replay queues a worker resize just
-before the export and verifies that the downloaded body still contains the
-previously visible rows and the staged byte. The independent binary download
+single-byte body encoder. The [Chrome replay](../evidence/browser-screen-frame.json)
+queues a worker resize just before the export and verifies that the downloaded
+body still contains the previously visible rows and the staged byte. The independent binary download
 contains the exact edit. The [earlier terminal replay](../evidence/native-screen.cast)
 records the former UTF-8 default.
 
@@ -2783,7 +2783,7 @@ Refusing a read-only destination and canceling replacement preserve both
 outputs. Replacing the destination from another session after the overwrite
 prompt triggers a publication refusal. The refused export leaves both output
 files and their timestamps intact and retains the path draft, the last accepted
-history entry, the viewport, and the edit caret. Entering the low nibble and
+history entry, the viewport, the marked range, and the edit caret. Entering the low nibble and
 saving afterwards writes `A5` at the same source byte. The regression also
 confirms that choosing a hard link to the source leaves both paths intact.
 
