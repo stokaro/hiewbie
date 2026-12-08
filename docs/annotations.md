@@ -131,6 +131,9 @@ every imported name and comment at its checked file and address coordinates.
 F2 merges records into the current visit. F3 replaces all names and comments.
 Color marks and bookmarks remain available in either case. A separate F2 in
 Names writes the revision-bound sidecar. Escape cancels the import preview.
+The [Windows replay](evidence/hiew-8.63-windows-names-help.json) checks import
+through Names Help, clipboard handling in the path field, and Merge through
+review Help.
 
 | Input or output | Support and action |
 | --- | --- |

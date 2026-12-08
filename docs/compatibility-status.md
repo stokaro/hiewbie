@@ -102,6 +102,12 @@ handlers. The native PTY verifies that pasted controls leave both Help
 panels in place and that I opens the same File information panel as F2.
 Chromium on the recorded source revision also verifies Calculator and Search
 paste handling, including invalid data and oversized Search input.
+The [Windows Names replay](evidence/hiew-8.63-windows-names-help.json) checks
+F1 and Space in Names and in the import review. It rejects a multiline clipboard
+path and preserves a valid path through nested Help. The licensed reference
+reported a missing Help file in Names and imported the same generated record
+with F12 at zero offset shift. Both kept the inspected file and NAMET input
+unchanged. The native PTY also verifies Merge, Replace, and explicit sidecar save.
 
 The native Files panel has separate [Windows observations][Files observation]
 and a [PTY replay][Files replay] of the startup and F9 workflow. For issue
