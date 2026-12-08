@@ -2051,7 +2051,7 @@ I = `hiew8.ini`.
 | H21 | Browse generated PE/ELF/Mach-O and legacy headers, tables and byte ranges; include malformed input. | H header sections `[HeaderMZ]`, `[HeaderNE]`, `[HeaderLX]`, `[HeaderPE]`, `[HeaderELF]`, `[HeaderMacho]`, `[HeaderNLM]` | UX-FMT-01, UX-FMT-02, UX-FMT-03, UX-FMT-04 | [#24](https://github.com/stokaro/hiewbie/issues/24), [#66](https://github.com/stokaro/hiewbie/issues/66), [#67](https://github.com/stokaro/hiewbie/issues/67), [#68](https://github.com/stokaro/hiewbie/issues/68), [#70](https://github.com/stokaro/hiewbie/issues/70), [#218](https://github.com/stokaro/hiewbie/issues/218), [#219](https://github.com/stokaro/hiewbie/issues/219), [#222](https://github.com/stokaro/hiewbie/issues/222), [#379](https://github.com/stokaro/hiewbie/issues/379), [#381](https://github.com/stokaro/hiewbie/issues/381), [#382](https://github.com/stokaro/hiewbie/issues/382) | [Windows: PE header workflows](../evidence/hiew-8.63-windows-pe-workflows.json), [Windows: PE summary and section return](../evidence/hiew-8.63-windows-pe-summary.json), [Candidate: format structures](../evidence/format-structures.cast), [Windows: DOS overlays](../evidence/hiew-8.63-windows-dos-mz.json), [Windows: structured legacy header edits](../evidence/hiew-8.63-windows-header-editing.json), [Windows: NE headers and callbacks](../evidence/hiew-8.63-windows-ne-headers.json), [Windows: LE/LX header workflows](../evidence/hiew-8.63-windows-linear-headers.json), [Windows: NetWare header workflows](../evidence/hiew-8.63-windows-netware-headers.json), [Windows: resource string Help](../evidence/hiew-8.63-windows-pe-resource-string-help.json), [Candidate: legacy header Help](../evidence/legacy-header-help-acceptance.json) |
 | H22 | Extract strings by encoding/length/scope; distinguish string goto from reference search; persist annotations separately. | E 432-470; H 881-906 | UX-SRCH-06, UX-ADV-01, UX-NAV-04 | [#24](https://github.com/stokaro/hiewbie/issues/24), [#51](https://github.com/stokaro/hiewbie/issues/51), [#54](https://github.com/stokaro/hiewbie/issues/54), [#362](https://github.com/stokaro/hiewbie/issues/362) | [Candidate: extracted strings](../evidence/native-strings.cast), [Candidate: encoded strings](../evidence/native-encoded-strings.cast), [Windows: mixed types and Store](../evidence/hiew-8.63-windows-strings.json), [Windows: Strings Store prompt](../evidence/hiew-8.63-windows-strings-store-prompt.json) |
 | H23 | Evaluate 64-bit expressions and typed dereferences; measure overflow, division and invalid-address handling. | H `[Calculator]` | UX-ADV-02 | [#56](https://github.com/stokaro/hiewbie/issues/56), [#212](https://github.com/stokaro/hiewbie/issues/212) | [Windows: Calculator cases](../evidence/hiew-8.63-windows-calculator.json), [Candidate: Calculator and pending edit](../evidence/calculator.cast) |
-| H24 | Record/save/replay a macro, use startup macro/config/state options, capture the screen and compare fixture bytes. | E 391-429, 500-504, 528-558; H 205, 254, 361 | UX-ADV-03, UX-OPS-01, UX-OPS-04 | [#58](https://github.com/stokaro/hiewbie/issues/58), [#216](https://github.com/stokaro/hiewbie/issues/216) | [Windows: macro files](#h24-macro-files), [Windows: screen export code pages](../evidence/hiew-8.63-windows-screen-export-code-pages.json), [Candidate: screen export](../evidence/native-screen.cast), [Candidate: browser frame export](../evidence/browser-screen-frame.json), [Candidate: Kitty publication recovery](../evidence/kitty-screen-publication-recovery.json) |
+| H24 | Record/save/replay a macro, use startup macro/config/state options, capture the screen and compare fixture bytes. | E 391-429, 500-504, 528-558; H 205, 254, 361 | UX-ADV-03, UX-OPS-01, UX-OPS-04 | [#58](https://github.com/stokaro/hiewbie/issues/58), [#216](https://github.com/stokaro/hiewbie/issues/216) | [Windows: macro files](#h24-macro-files), [Windows: screen export code pages](../evidence/hiew-8.63-windows-screen-export-code-pages.json), [Candidate: screen export](../evidence/native-screen.cast), [Candidate: browser frame export](../evidence/browser-screen-frame.json), [Candidate: Windows publication recovery](../evidence/windows-screen-publication-recovery.json), [Candidate: Kitty publication recovery](../evidence/kitty-screen-publication-recovery.json) |
 | H25 | Empty/truncated/large files, odd Unicode offsets, line endings/tabs/wrapping and resizing; measure resource bounds. | E 382-388, 659; H 25, 871-875; I 19-44 | UX-FRM-03, UX-OPS-03, UX-TEXT-01 | [#40](https://github.com/stokaro/hiewbie/issues/40), [#47](https://github.com/stokaro/hiewbie/issues/47), [#213](https://github.com/stokaro/hiewbie/issues/213) | [Windows: Text viewport and reflow](../evidence/hiew-8.63-windows-text.json), [Windows: CRLF row and page navigation](../evidence/hiew-8.63-windows-text-delimiters.json), [Windows: mixed line endings](../evidence/hiew-8.63-windows-mixed-text-delimiters.json), [Windows: long tabbed rows](../evidence/native-text-hex-current-qualification.json), [Candidate: native encodings](../evidence/encodings/native-encodings.cast), [Candidate: Kitty resize](../evidence/kitty-native-terminal-modes.json) |
 
 ### Additional reference and qualification cases
@@ -3184,6 +3184,27 @@ checks both output files and timestamps, the restored path field and caret,
 the last successful history entry, the viewport and marked range, and the
 pending Hex digit. It verifies terminal mode restoration in separate default
 and nondefault sessions.
+
+The [Windows publication recovery replay](../evidence/windows-screen-publication-recovery.json)
+opens a generated destination without delete sharing after the overwrite
+prompt. Windows refuses the confirmed replacement. At 80×25 and 100×35
+hiewbie preserves both outputs and their modification times, removes the
+staged output, and keeps the path draft, caret, and successful history. After
+releasing the handle, a retry from the same prompt writes the original
+captured frame. The Hex viewport, selection, and pending digit survive. F9
+publishes the exact completed bytes. The replay also verifies hard-link
+refusal and restoration of the primary screen and Win32 input mode.
+
+Run the candidate replay at 80×25 and 100×35 in an isolated Windows ConPTY
+using the same executable and commit parameters as the reference replays.
+
+```powershell
+$export = (Resolve-Path 'scripts\windows_screen_publication_replay.ps1').Path
+$child = @('-NoProfile', '-File', $export, '-Candidate', $candidate,
+    '-CandidateCommit', $commit, '-Report', $report, '-IsolatedConsole')
+./scripts/run_conpty.ps1 -Executable $ps -Arguments $child -Columns 80 -Rows 25 `
+    -TimeoutSeconds 60 -Trace $trace -RequireText 'SCREEN PUBLICATION REPLAY PASSED'
+```
 
 Keep the original program and full screen captures local. Public test fixtures
 should be generated; publish independently written expectations and sanitized

@@ -708,6 +708,14 @@ The replay compares the cursor, primary screen, tty, and input modes after
 quitting and after the key report. It also checks suspend and resume under
 nondefault settings.
 
+The [Windows publication recovery replay](evidence/windows-screen-publication-recovery.json)
+checks UI-015, TERM-012, TEST-011, and H24 through raw ConPTY. A handle on
+the generated destination prevents replacement after confirmation. The
+editor removes the temporary file, restores the path and edit states, and
+retries the same captured frame after the handle closes. Both console sizes
+preserve the block endpoints and restore the primary screen and Win32 input
+mode on exit.
+
 The [Linux transport replay](evidence/linux-ssh-tmux-transport.json) checks
 TERM-004/006/008/010/011/012/013 on x64 and ARM64 through tmux, SSH, and SSH
 into tmux. It verifies legacy Help, Shift+F7, Alt+P, bare Escape, and the

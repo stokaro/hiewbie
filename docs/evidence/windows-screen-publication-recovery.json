@@ -1,0 +1,49 @@
+{
+  "schema_version": 1,
+  "issue": 216,
+  "scenario": "H24 late Windows screen export publication failure",
+  "requirements": [
+    "UI-015",
+    "TERM-012",
+    "TEST-011",
+    "UX-OPS-04"
+  ],
+  "source_commit": "0fa4eb88752eb8af26edce7657d07cfde7fa3bfd",
+  "target": "x86_64-pc-windows-msvc",
+  "windows_build": 20348,
+  "terminal": "Windows Server Core raw ConPTY with Win32 key input",
+  "replay_script": "../../scripts/windows_screen_publication_replay.ps1",
+  "failure": "After the existing-path confirmation opens, hold a read handle to the generated destination with read and write sharing and without delete sharing. Confirm replacement while that handle is open.",
+  "recovery": "Release the handle, recall the last accepted destination, restore the intended path, and confirm replacement from the original screen export prompt.",
+  "checks": [
+    "publication_sharing_failure_preserved_destination_and_removed_stage",
+    "path_draft_and_caret_restored",
+    "history_remembers_successful_path",
+    "editor_cells_edit_caret_and_selection_attributes_restored",
+    "same_prompt_retry_published_identical_snapshot",
+    "source_alias_refused",
+    "primary_buffer_and_input_mode_restored"
+  ],
+  "initial_source_hex": "414243",
+  "explicitly_saved_source_hex": "44A543",
+  "block_endpoints_hex": [
+    "0",
+    "2"
+  ],
+  "observations": [
+    {
+      "console": [
+        80,
+        25
+      ],
+      "screen_snapshot_bytes": 1863
+    },
+    {
+      "console": [
+        100,
+        35
+      ],
+      "screen_snapshot_bytes": 3333
+    }
+  ]
+}

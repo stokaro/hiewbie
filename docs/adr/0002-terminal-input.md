@@ -418,10 +418,13 @@ export to the open source. F9 publishes only the intended byte, and both
 shells retain their original tty settings. The
 [Jammy guest replay](../evidence/linux-gnu-minimum.md) checks both Linux GNU
 architectures at the selected kernel and glibc baseline through a guest PTY.
-The Windows x64 replay covers raw ConPTY. Windows Terminal physical input and
-the broader Option/Alt and modified-function-key matrix remain open. When
-macOS Fn/media keys or OS shortcuts intercept a function key, use a documented
-Ctrl alternative or run the action through Help without changing system settings.
+The [Windows screen publication recovery replay](../evidence/windows-screen-publication-recovery.json)
+verifies the primary screen and inherited Win32 input mode on exit after a
+sharing violation and successful retry in raw ConPTY. Windows Terminal
+physical input and the broader Option/Alt and modified-function-key matrix
+remain open. When macOS Fn/media keys or OS shortcuts intercept a function
+key, use a documented Ctrl alternative or run the action through Help
+without changing system settings.
 
 ## Evidence
 
