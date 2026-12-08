@@ -108,6 +108,12 @@ replacement review, and exclude a target file. They verify that paste into
 Help cannot alter the drafts and that dismissing Help over the final
 confirmation cannot publish changes. The accepted plan writes the exact
 included bytes and leaves excluded files untouched.
+The [Windows x64 file-set replay](evidence/windows-file-set-help-conpty.json)
+uses real console key records and the Windows clipboard in raw ConPTY on
+Server Core build 20348. It checks Ctrl+V and Shift+Insert in the active
+query, mask, and replacement fields. It verifies that closing Help over the
+final confirmation leaves both files intact, then checks the exact saved
+and recovery bytes, excluded-file timestamp, and restored console state.
 The [native symbol mask tests](../crates/hiewbie/src/terminal/tests.rs) compare
 the effective Filter command with its Help row for both PE import fields and
 the PE, NE, LE, and LX export lists. Field Help and History restore the same

@@ -689,6 +689,102 @@ try {
         Assert-Bytes $workflowSaved
     } $workflowSaved -HexOptions '--arch x86-32 --raw'
     Exercise-FilePicker
+    $fileSetOriginal = [byte[]](0x6D, 0x5F, 0x6D)
+    $fileSetOutput = [byte[]](0x6D, 0x5F, 0x62, 0x62)
+    $excludedFile = Join-Path $root 'fs-other.bin'
+    [IO.File]::WriteAllBytes($excludedFile, [byte[]](0x6D))
+    $excludedStamp = [IO.File]::GetLastWriteTimeUtc($excludedFile)
+    Exercise 'fs-main.bin' $fileSetOriginal {
+        Send-Key F7
+        Expect-Screen 'Forward'
+        Send-Key F10
+        Expect-Screen 'Find in files'
+        Send-Key F2; Send-Key F2
+        Expect-Screen 'Source: Directory'
+        Send-Key Tab 9; Send-Key Tab 9; Send-Key PageUp
+        [PromptConsole]::Clipboard('fs-*.bin')
+        Send-Key Insert 0 $shift
+        Expect-Screen 'Mask: fs-*.bin'
+        Send-Key Tab 9
+        [PromptConsole]::Clipboard('mx')
+        Send-Key V 22 $control
+        Expect-Screen 'Query: mx'
+        Reject-ControlPaste
+        Expect-Screen 'Query: mx'
+        Send-Key LeftArrow
+        Send-Key F1
+        Expect-Screen 'File-set search setup'
+        [PromptConsole]::Clipboard('unexpected query text')
+        Send-Key V 22 $control
+        Send-Key DownArrow; Send-Key Spacebar 32
+        Expect-Screen 'Pattern: UTF-8' 'unexpected query text'
+        Send-Key Delete
+        Send-Key Enter 13
+        Expect-Screen 'Review 2 files'
+        Expect-Screen 'hiewbie-prompts-'
+        Send-Key F1
+        Expect-Screen 'File-set review'
+        Send-Key Spacebar 32
+        Expect-Screen 'Review 2 files' 'hiewbie-prompts-'
+        Send-Key F8
+        Expect-Screen 'hiewbie-prompts-'
+        Send-Key Enter 13
+        Expect-Screen 'Complete: 2/2 files'
+        Expect-Screen '3 hits'
+        Send-Key F1
+        Expect-Screen 'File-set results'
+        Send-Key DownArrow; Send-Key Spacebar 32
+        Expect-Screen 'Review replacements'
+        [PromptConsole]::Clipboard('bq')
+        Send-Key Insert 0 $shift
+        Expect-Screen 'bq'
+        Reject-ControlPaste
+        Expect-Screen 'bq'
+        Send-Key LeftArrow
+        Send-Key F1
+        Expect-Screen 'Replacement input'
+        [PromptConsole]::Clipboard('unexpected replacement text')
+        Send-Key V 22 $control
+        Send-Key Spacebar 32
+        Expect-Screen 'Encoding: UTF-8' 'unexpected replacement text'
+        Send-Key Delete
+        Send-Key B 98
+        Send-Key Enter 13
+        Expect-Screen 'Replacement: 2 bytes  62 62'
+        Send-Key Spacebar 32
+        Send-Key RightArrow
+        Expect-Screen 'File 2/2'
+        Send-Key F1
+        Expect-Screen 'Replacement review'
+        Send-Key Spacebar 32
+        Expect-Screen 'Excluded'
+        Send-Key F1
+        Expect-Screen 'Replacement review'
+        Send-Key DownArrow; Send-Key Spacebar 32
+        Expect-Screen 'Enter applies'
+        Send-Key F1
+        Expect-Screen 'Confirm replacement'
+        Send-Key Enter 13
+        Expect-Screen 'Enter applies' 'Confirm replacement'
+        Assert-Unchanged
+        $backup = Join-Path $root '.fs-main.bin.hiewbie-replace-backup'
+        if ([IO.File]::Exists($backup)) { throw 'Closing Help published a replacement backup.' }
+        Send-Key Enter 13
+        Expect-Screen 'Selected files finished.'
+        Assert-Bytes $fileSetOutput
+        if ([BitConverter]::ToString([IO.File]::ReadAllBytes($backup)) -ne '6D-5F-6D') {
+            throw 'The replacement backup did not preserve the source bytes.'
+        }
+        if ([BitConverter]::ToString([IO.File]::ReadAllBytes($excludedFile)) -ne '6D' -or
+                [IO.File]::GetLastWriteTimeUtc($excludedFile) -ne $excludedStamp -or
+                [IO.File]::Exists((Join-Path $root '.fs-other.bin.hiewbie-replace-backup'))) {
+            throw 'The excluded file or its recovery path changed.'
+        }
+        Send-Key Escape 27
+        Expect-Screen 'Find in files'
+        Send-Key Escape 27
+        Expect-Screen 'PutBlk' 'Find in files'
+    } $fileSetOutput -HexOptions '--kbd-flush off'
     $iniText = "[HiewIni 5.03]`r`nStartMode=Hex`r`nKbdFlush=On`r`n"
     [IO.File]::WriteAllText((Join-Path $root 'settings.ini'), $iniText, [Text.Encoding]::ASCII)
     foreach ($flush in @('on', 'off')) {

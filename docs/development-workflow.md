@@ -437,11 +437,17 @@ scenario checks the bytes for Alt+F3 and Alt+P, confirms
 that typing and paste contents are omitted, and checks restoration of console
 input flags. The Windows MSVC jobs record their own results.
 
+The file-set search and replacement scenario uses the Windows clipboard and
+console key records in both profiles. It runs commands through contextual Help,
+rejects control input and clipboard reads under Help, and verifies that Enter
+in Help cannot confirm the write. A subsequent Enter publishes the included
+match and exact recovery copy. The excluded file retains its bytes and timestamp.
+
 Windows 10 1809 ConPTY consumes bracketed-paste delimiters before the attached
 application can read them: the same `ESC [ 200 ~` frame delivered as VT input
 on build 20348 becomes ordinary character, Enter, and function-key records on
 build 17763. The minimum x64 qualification therefore uses the explicit
-`Windows1809Minimum` profile. It runs all 33 non-VT-injection scenarios,
+`Windows1809Minimum` profile. It runs the non-VT-injection scenarios,
 including the selected baseline's startup, open, navigation, edit, save,
 reopen, cancel, and cleanup checks, while the full native CI profiles retain
 the raw bracketed-paste and key-report coverage. The profile rejects any OS
