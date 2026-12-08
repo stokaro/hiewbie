@@ -370,6 +370,15 @@ function Expect-Screen([string] $Marker, [string] $Absent = '', [int] $Seconds =
     } while ($deadline.Elapsed.TotalSeconds -lt $Seconds)
     throw ("Timed out waiting for '{0}' (without '{1}').{2}{3}" -f $Marker, $Absent, $newline, $frame)
 }
+function Expect-Caret([string] $Position) {
+    $deadline = [Diagnostics.Stopwatch]::StartNew()
+    do {
+        $actual = [PromptConsole]::Caret()
+        if ($actual -eq $Position) { return }
+        Start-Sleep -Milliseconds 40
+    } while ($deadline.Elapsed.TotalSeconds -lt 5)
+    throw "Timed out waiting for caret $Position. Saw $actual."
+}
 function Assert-Bytes([byte[]] $Expected) {
     if ([Convert]::ToBase64String([IO.File]::ReadAllBytes($file)) -ne
         [Convert]::ToBase64String($Expected)) { throw 'Unexpected fixture bytes.' }
@@ -622,7 +631,7 @@ function Exercise-FilePicker {
         Send-Key V 22 $control
         Expect-Screen '*.txt'
         Send-Key LeftArrow
-        $maskCaret = [PromptConsole]::Caret()
+        Expect-Caret '24,12'
         Send-Key G 7 $control
         Expect-Screen '[GetStringPattern]'
         [PromptConsole]::Clipboard('blocked-mask')
@@ -632,14 +641,14 @@ function Exercise-FilePicker {
         Send-Key Enter 13
         Expect-Screen '*.txt' 'blocked-mask'
         Expect-Screen 'Enter filter' '[GetStringPattern]'
-        if ([PromptConsole]::Caret() -ne $maskCaret) { throw 'Closing Help moved the filename-mask caret.' }
+        Expect-Caret '24,12'
         Send-Key PageDown
         Expect-Screen 'History' '1Help'
         Send-Key G 7 $control; Send-Key F1
         Expect-Screen 'History' '[GetStringPattern]'
         Send-Key Escape 27
         Expect-Screen '*.txt' 'History'
-        if ([PromptConsole]::Caret() -ne $maskCaret) { throw 'Closing History moved the filename-mask caret.' }
+        Expect-Caret '24,12'
         Send-Key Escape 27
         Expect-Screen '*.bin' 'Enter filter'
         Send-Key F9
