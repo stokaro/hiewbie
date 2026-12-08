@@ -1527,7 +1527,8 @@ try {
         Expect-Screen 'No macro loaded' '[Macro manager]'
         Send-Key R 114
         Expect-Screen 'Recording commands'
-        Send-Key RightArrow; Send-Key RightArrow
+        Send-Key RightArrow
+        Send-Key F5; Send-Key D2 50; Send-Key Enter 13
         Send-Key F1; Send-Key OemPeriod 46
         Expect-Screen 'Recorded 2 commands'
         Send-Key F1; Send-Key OemMinus 45
