@@ -108,6 +108,13 @@ selected executable record, and the source bytes and modification time
 remain unchanged. These are hiewbie controls for its executable reviews.
 See [#372](https://github.com/stokaro/hiewbie/issues/372).
 
+Hiewbie's save and device-write confirmations show their local controls.
+The device recovery panel offers Retry through F9 or Ctrl+S. Generated
+terminal states verify that both keys request the same reconciliation,
+that moving between recovery ranges does not retry, and that canceling the
+initial write keeps pending bytes. These checks cover hiewbie's recovery UI.
+See [#374](https://github.com/stokaro/hiewbie/issues/374).
+
 The following guides record ordinary keys and frontend entry points.
 
 | Context | Command and evidence source | Acceptance owner |

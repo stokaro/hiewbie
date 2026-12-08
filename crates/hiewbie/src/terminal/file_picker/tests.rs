@@ -806,6 +806,36 @@ pub(in crate::terminal) fn record_inventory(output: &mut String) {
         picker.render(frame);
     });
 
+    let mut editor = crate::terminal::ui_for_picked_file(FileSource::open(&file).unwrap(), true);
+    editor.dialog = Some(crate::terminal::Dialog::License(
+        crate::terminal::key_hints::LicenseReturn::Editor,
+    ));
+    editor.open_file_information();
+    let information = observe_frame(output, "File information", "H15", 0, |frame| {
+        editor.render(frame);
+    });
+    assert!(information.contains("File size     7 bytes"));
+
+    picker.key(KeyEvent::new(KeyCode::F(3), KeyModifiers::ALT));
+    let device = observe_frame(output, "Device path entry", "H10, H15", 0, |frame| {
+        picker.render(frame);
+    });
+    assert!(device.contains("F3 checks write access"));
+    press(&mut picker, KeyCode::Esc);
+    picker.read_only = true;
+    picker.key(KeyEvent::new(KeyCode::F(3), KeyModifiers::ALT));
+    let device = observe_frame(
+        output,
+        "Read-only device path entry",
+        "H10, H15",
+        0,
+        |frame| {
+            picker.render(frame);
+        },
+    );
+    assert!(device.contains("Enter checks read access") && !device.contains("F3 checks"));
+    press(&mut picker, KeyCode::Esc);
+
     press(&mut picker, KeyCode::F(10));
     assert!(picker.filter_input.as_ref().unwrap().has_caret());
     observe_frame(output, "Filename mask", "H10, H15", 1, |frame| {

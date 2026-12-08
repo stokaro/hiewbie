@@ -815,9 +815,8 @@ impl<S: ByteSource> Ui<S> {
                             span.start, span.end
                         )));
                     }
-                    lines.push(Line::raw(
-                        "Left/Right ranges | F9 reconciles | Q abandons recovery",
-                    ));
+                    lines.push(Line::raw("Left/Right ranges | Q exits and drops recovery"));
+                    lines.push(Line::raw("F9 or Ctrl+S reconciles the device"));
                     lines
                 }
             };
@@ -1309,13 +1308,8 @@ impl<S: ByteSource> Ui<S> {
     }
 
     fn render_function_bar(&mut self, frame: &mut Frame<'_>, area: Rect) {
-        if let Some(super::SaveDisplay::CopyPath(prompt)) = self.save_display.as_ref() {
-            let bindings = if prompt.has_caret() {
-                modal_keys::HELP_KEYS
-            } else {
-                &[]
-            };
-            modal_keys::render(frame, area, bindings, Bar::Compact);
+        if let Some(display) = self.save_display.as_ref() {
+            modal_keys::render(frame, area, display.functions(), Bar::Compact);
             return;
         }
         if matches!(self.dialog, Some(Dialog::CursorOffsets(_))) {

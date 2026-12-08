@@ -281,7 +281,14 @@ fn dense_save_requires_confirmation_and_checks_the_pending_revision() {
         destination: SaveDestination::Original,
     };
     ui.save_display = Some(prepare(&ui));
-    assert!(screen(&mut ui, 80, 25).contains("A dense copy may need 4294967315 bytes."));
+    let frame = screen(&mut ui, 80, 25);
+    assert!(frame.contains("A dense copy may need 4294967315 bytes."));
+    let footer = frame.lines().last().unwrap();
+    assert!(
+        !footer.contains("Update") && !footer.contains("Trunc"),
+        "{footer}"
+    );
+    assert_eq!(key(&mut ui, KeyCode::F(9)), UiAction::Continue);
     assert_eq!(key(&mut ui, KeyCode::Enter), UiAction::Continue);
     assert!(ui.save_display.is_some());
     assert_eq!(key(&mut ui, KeyCode::Esc), UiAction::Continue);
@@ -302,6 +309,78 @@ fn dense_save_requires_confirmation_and_checks_the_pending_revision() {
         key(&mut ui, KeyCode::Char('y')),
         UiAction::SaveDense(SaveDestination::Original)
     );
+}
+
+fn generated_device_recovery() -> SaveDisplay {
+    use hiewbie_core::device::{DeviceRecovery, DeviceWritePhase};
+
+    SaveDisplay::DeviceRecovery {
+        summary: "Generated partial write".into(),
+        report: Box::new(DeviceRecovery {
+            phase: DeviceWritePhase::Writing,
+            acknowledged: std::iter::once(0..512).collect(),
+            observed_intended: std::iter::once(512..1024).collect(),
+            uncertain: None,
+            flushed: false,
+        }),
+        range: 0,
+    }
+}
+
+#[test]
+fn device_save_panels_own_commands_and_keep_reconciliation_explicit() {
+    let mut ui = ui(b"ABCD");
+    key(&mut ui, KeyCode::F(3));
+    type_text(&mut ui, "58");
+    ui.save_display = Some(SaveDisplay::DeviceChoice {
+        target: "generated device target".into(),
+        revision: ui.editor.document().revision().unwrap(),
+        advisory: false,
+    });
+    let confirmation = screen(&mut ui, 80, 25);
+    assert!(confirmation.contains("Y writes | Esc cancels"));
+    let footer = confirmation.lines().last().unwrap();
+    assert!(
+        !footer.contains("Update") && !footer.contains("Trunc"),
+        "{footer}"
+    );
+    assert_eq!(control(&mut ui, KeyCode::Char('s')), UiAction::Continue);
+    assert_eq!(screen(&mut ui, 80, 25), confirmation);
+    assert_eq!(key(&mut ui, KeyCode::Esc), UiAction::Continue);
+
+    ui.save_display = Some(generated_device_recovery());
+    assert_eq!(
+        control(&mut ui, KeyCode::Char('s')),
+        UiAction::SaveDevice { retry: true }
+    );
+    let recovery = screen(&mut ui, 80, 25);
+    let footer = recovery.lines().last().unwrap();
+    assert!(footer.contains("Retry"), "{footer}");
+    assert!(
+        !footer.contains("Update") && !footer.contains("Trunc"),
+        "{footer}"
+    );
+    assert!(recovery.contains("F9 or Ctrl+S reconciles the device"));
+    key(&mut ui, KeyCode::Right);
+    assert!(screen(&mut ui, 80, 25).contains("Already matched 2/2: 0x200..0x400"));
+    assert_eq!(
+        key(&mut ui, KeyCode::F(9)),
+        UiAction::SaveDevice { retry: true }
+    );
+    assert_eq!(
+        ui.key(KeyEvent::new(
+            KeyCode::Char('s'),
+            KeyModifiers::CONTROL | KeyModifiers::ALT,
+        )),
+        UiAction::Continue
+    );
+    assert_eq!(key(&mut ui, KeyCode::Enter), UiAction::Continue);
+    assert_eq!(
+        key(&mut ui, KeyCode::Char('q')),
+        UiAction::ExitKeepTimestamp
+    );
+    assert_eq!(bytes(&mut ui), b"XBCD");
+    assert!(ui.editor.is_editing() && ui.editor.document().is_dirty());
 }
 
 #[test]

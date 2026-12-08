@@ -79,6 +79,9 @@ The labels remain visible in those measured states.
 | Files Help shortcuts with empty path slots | H15 | `Alt+F4` ReRead<br>`Alt+F1` Root / Drive<br>`Alt+F2` Root / Drive<br>`Alt+F3` Device<br>`Ctrl+F1` Store1<br>`Ctrl+F2` Path1 **Unavailable** (This path slot is empty)<br>`Ctrl+F3` Store2<br>`Ctrl+F4` Path2 **Unavailable** (This path slot is empty)<br>`Ctrl+F5` Store3<br>`Ctrl+F6` Path3 **Unavailable** (This path slot is empty)<br>`Ctrl+F7` Store4<br>`Ctrl+F8` Path4 **Unavailable** (This path slot is empty) |
 | Files Help shortcuts with a stored path | H15 | `Alt+F4` ReRead<br>`Alt+F1` Root / Drive<br>`Alt+F2` Root / Drive<br>`Alt+F3` Device<br>`Ctrl+F1` Store1<br>`Ctrl+F2` Path1 **Unavailable** (This path slot is empty)<br>`Ctrl+F3` Store2<br>`Ctrl+F4` Path2<br>`Ctrl+F5` Store3<br>`Ctrl+F6` Path3 **Unavailable** (This path slot is empty)<br>`Ctrl+F7` Store4<br>`Ctrl+F8` Path4 **Unavailable** (This path slot is empty) |
 | Files from an open document | H15 | `F1` / `Ctrl+G` Help<br>`F2` Hidden<br>`F3` byName<br>`F4` byExt<br>`F5` byTime<br>`F6` Size<br>`F7` Unsort<br>`F8` Revers<br>`F9` FilHis<br>`F10` Filter<br>`F12` **Unlabeled** |
+| File information | H15 | No shared binding table |
+| Device path entry | H10, H15 | No shared binding table |
+| Read-only device path entry | H10, H15 | No shared binding table |
 | Filename mask | H10, H15 | `F1` / `Ctrl+G` Help |
 | Filename mask history | H10, H15 | Empty binding table |
 | File History Help shortcuts with one visit | H15 | `Ctrl+F5` MrkAll<br>`Alt+F5` UnMark<br>`Ctrl+F8` Clear **Unavailable** (History has no other files) |
@@ -146,6 +149,35 @@ The labels remain visible in those measured states.
 | Universal Mach-O slices | H21 | `F1` / `Ctrl+G` Help<br>`F4` Fields<br>`F5` Entry **Unavailable** (This image declares no supported entry point)<br>`F6` Region<br>`F7` Import<br>`F8` Header<br>`F9` Export |
 | TE64 executable overview | H21 | `F1` / `Ctrl+G` Help<br>`F4` Fields<br>`F5` Entry<br>`F6` Region<br>`F7` Import<br>`F8` Header<br>`F9` Export |
 | TE64 structure records | H21 | `F1` / `Ctrl+G` Help<br>`F4` Fields<br>`F5` Entry<br>`F6` Region<br>`F7` Import<br>`F8` Header<br>`F9` Export |
+| Document Help | H01 | No shared binding table |
+| Function-key menu on Plain | H01 | No shared binding table |
+| Function-key menu on Shift | H01 | No shared binding table |
+| Function-key menu on Ctrl | H01 | No shared binding table |
+| Function-key menu on Alt | H01 | No shared binding table |
+| License panel | H01 | No shared binding table |
+| Command catalog filter | H10 | No shared binding table |
+| Command catalog with no matches | H10 | No shared binding table |
+| Command argument input | H10 | No shared binding table |
+| Command argument Help | H10 | No shared binding table |
+| Command filter history | H10 | No shared binding table |
+| Command argument history | H10 | No shared binding table |
+| Decoder profile chooser | H21 | No shared binding table |
+| Raw base entry | H10, H17 | No shared binding table |
+| Raw base history | H10, H17 | Empty binding table |
+| Extensions catalog | H24 | `F1` / `Ctrl+G` Help<br>`F2` Load |
+| Extension manifest entry | H10, H24 | `F1` / `Ctrl+G` Help |
+| Extension manifest history | H10, H24 | Empty binding table |
+| Save Copy As path history | H05, H10 | Empty binding table |
+| Dense save confirmation | H05 | Empty binding table |
+| Device write confirmation | H05 | Empty binding table |
+| Device write recovery | H05 | `F9` Retry |
+| Save recovery checkpoint | H05 | Empty binding table |
+| Save staging | H05 | Empty binding table |
+| Save checkpoint sync | H05 | Empty binding table |
+| Save replacement preparation | H05 | Empty binding table |
+| Byte search in progress | H06–H08 | No shared binding table |
+| Canceled byte search notice | H06–H08 | No shared binding table |
+| Byte search with no match | H06–H08 | No shared binding table |
 | Names with no entries | H22 | `F1` / `Ctrl+G` Help<br>`F2` Save<br>`F3` Bkmark<br>`F4` Recon **Unavailable** (The sidecar is current)<br>`F5` Edit **Unavailable** (Select a name or comment to edit)<br>`F12` Import |
 | New name | H22 | `F1` / `Ctrl+G` Help<br>`F2` Domain |
 | Names with a selected name | H22 | `F1` / `Ctrl+G` Help<br>`F2` Save<br>`F3` Bkmark<br>`F4` Recon **Unavailable** (The sidecar is current)<br>`F5` Edit<br>`F12` Import |

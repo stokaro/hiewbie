@@ -898,9 +898,11 @@ F3 starts an overwrite edit. F9 shows the selected target again and asks for
 confirmation. Y writes in place, flushes, and rereads the affected data. Esc
 cancels before publication and keeps the edit pending. After a partial write,
 the editor reports acknowledged ranges, the uncertain span, and flush status.
-Use Left and Right to review the reported ranges. F9 checks the same medium
-and reconciles its current bytes before retrying. Q exits and releases the
-session's recovery data. [Platform device semantics](architecture.md#4-persistence-and-editing)
+Use Left and Right to review the reported ranges. F9 or Ctrl+S checks the
+same medium and reconciles its current bytes before retrying. The recovery
+footer shows Retry. The initial confirmation still requires Y. Q exits and
+releases the session's recovery data.
+[Platform device semantics](architecture.md#4-persistence-and-editing)
 
 ### File history and arguments
 

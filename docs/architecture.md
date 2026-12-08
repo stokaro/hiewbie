@@ -844,6 +844,9 @@ navigation command clears the saved entry. Interactive Text Goto adds preceding
 context according to the current layout.
 Native-only confirmation and persistence stay in the terminal adapter.
 The terminal keeps the modal input boundary ahead of document dispatch.
+Save confirmations and recovery use their own function bar. Device recovery
+routes F9 and Ctrl+S to the same reconciliation request against the original
+open medium. The initial write still requires its separate confirmation.
 The mode, line-feed, search, calculator, encoding, assembler, integer, and
 export dialogs supply their function slots and local key actions from the
 same bindings. Files, History, Search, Strings, portable extensions, block

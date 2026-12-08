@@ -11,6 +11,7 @@ use hiewbie::file::{
 use hiewbie_core::{ByteSource, Command, Document, DocumentRevision, ViewMode};
 use ratatui::crossterm::event::{Event, KeyEventKind};
 
+use super::modal_keys::{self, Binding, HELP_KEYS};
 use super::{
     FileAccess, Help, HelpTopic, KeyCode, KeyEvent, KeyModifiers, Ui, UiAction, is_control_char,
 };
@@ -106,6 +107,18 @@ pub(super) enum SaveDisplay {
     Finishing(FileWrite),
 }
 
+const DEVICE_RECOVERY_KEYS: &[Binding<()>] = &[Binding::new(9, "Retry", ())];
+
+impl SaveDisplay {
+    pub(super) fn functions(&self) -> &'static [Binding<()>] {
+        match self {
+            Self::CopyPath(prompt) if prompt.has_caret() => HELP_KEYS,
+            Self::DeviceRecovery { .. } => DEVICE_RECOVERY_KEYS,
+            _ => &[],
+        }
+    }
+}
+
 impl<S: ByteSource> Ui<S> {
     pub(super) fn save_key(&mut self, key: KeyEvent) -> UiAction {
         let cancel = key.code == KeyCode::Esc || is_control_char(key, 'c');
@@ -120,7 +133,7 @@ impl<S: ByteSource> Ui<S> {
                 self.save_display = None;
                 return UiAction::Continue;
             }
-            if super::modal_keys::action(super::modal_keys::HELP_KEYS, key).is_some() {
+            if modal_keys::action(HELP_KEYS, key).is_some() {
                 prompt.help = Some(Help::new(HelpTopic::StringInput));
                 return UiAction::Continue;
             }
@@ -160,9 +173,13 @@ impl<S: ByteSource> Ui<S> {
                 }
             }
             Some(SaveDisplay::DeviceRecovery { .. }) => {
+                if modal_keys::action(DEVICE_RECOVERY_KEYS, key).is_some()
+                    || key.modifiers == KeyModifiers::CONTROL && is_control_char(key, 's')
+                {
+                    return UiAction::SaveDevice { retry: true };
+                }
                 if key.modifiers.is_empty() {
                     match key.code {
-                        KeyCode::F(9) => return UiAction::SaveDevice { retry: true },
                         KeyCode::Char('q') => return UiAction::ExitKeepTimestamp,
                         KeyCode::Left | KeyCode::Right => {
                             if let Some(SaveDisplay::DeviceRecovery { report, range, .. }) =

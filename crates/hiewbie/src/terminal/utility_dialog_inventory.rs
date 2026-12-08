@@ -7,10 +7,224 @@ use hiewbie_core::annotations::{
 };
 
 pub(super) fn record(output: &mut String) {
+    native_help_and_catalog(output);
+    decoder_profiles(output);
+    extension_prompts(output);
+    save_decisions(output);
+    search_results(output);
     names(output);
     macros(output);
     exports(output);
     references(output);
+}
+
+fn native_help_and_catalog(output: &mut String) {
+    let mut app = ui(b"ABCD");
+    key(&mut app, KeyCode::F(1));
+    assert!(observe(output, &mut app, "Document Help", "H01", 0).contains("[Hex]"));
+    key(&mut app, KeyCode::Tab);
+    key(&mut app, KeyCode::Left);
+    for layer in ["Plain", "Shift", "Ctrl", "Alt"] {
+        let context = format!("Function-key menu on {layer}");
+        let screen = observe(output, &mut app, &context, "H01", 0);
+        assert!(
+            screen.contains(&format!("{layer} function keys")),
+            "{screen}"
+        );
+        key(&mut app, KeyCode::Right);
+    }
+    key(&mut app, KeyCode::Char('i'));
+    assert!(observe(output, &mut app, "License panel", "H01", 0).contains("F2 / I File info"));
+    key(&mut app, KeyCode::Esc);
+    key(&mut app, KeyCode::Char('/'));
+    assert!(observe(output, &mut app, "Command catalog filter", "H10", 0).contains("Filter"));
+    type_text(&mut app, "unmatched-fixture-id");
+    assert!(
+        observe(
+            output,
+            &mut app,
+            "Command catalog with no matches",
+            "H10",
+            0
+        )
+        .contains("No matching commands")
+    );
+    control(&mut app, KeyCode::Char('u'));
+    type_text(&mut app, "navigate.goto");
+    key(&mut app, KeyCode::Enter);
+    assert!(
+        observe(output, &mut app, "Command argument input", "H10", 0).contains("offset (required)")
+    );
+    control(&mut app, KeyCode::Char('g'));
+    assert!(
+        observe(output, &mut app, "Command argument Help", "H10", 0)
+            .contains("[Command arguments]")
+    );
+    key(&mut app, KeyCode::Esc);
+    control(&mut app, KeyCode::Char('u'));
+    type_text(&mut app, r#"{"offset":"0x1"}"#);
+    key(&mut app, KeyCode::Enter);
+    assert_eq!(app.editor.cursor().get(), 1);
+    key(&mut app, KeyCode::F(1));
+    key(&mut app, KeyCode::Char('/'));
+    key(&mut app, KeyCode::PageDown);
+    assert!(observe(output, &mut app, "Command filter history", "H10", 0).contains("History"));
+    key(&mut app, KeyCode::Enter);
+    key(&mut app, KeyCode::Enter);
+    key(&mut app, KeyCode::PageDown);
+    let history = observe(output, &mut app, "Command argument history", "H10", 0);
+    assert!(
+        history.contains("History") && history.contains("0x1"),
+        "{history}"
+    );
+    assert_eq!(app.editor.cursor().get(), 1);
+}
+
+fn decoder_profiles(output: &mut String) {
+    let mut app = ui(b"ABCD");
+    control(&mut app, KeyCode::Char('a'));
+    assert!(
+        observe(output, &mut app, "Decoder profile chooser", "H21", 0)
+            .contains("Decoder and raw addressing")
+    );
+    key(&mut app, KeyCode::Char('v'));
+    assert!(
+        observe(output, &mut app, "Raw base entry", "H10, H17", 0).contains("Enter sets raw base")
+    );
+    type_text(&mut app, "4000");
+    key(&mut app, KeyCode::Enter);
+    key(&mut app, KeyCode::Char('v'));
+    key(&mut app, KeyCode::PageDown);
+    assert!(observe(output, &mut app, "Raw base history", "H10, H17", 1).contains("History"));
+}
+
+fn extension_prompts(output: &mut String) {
+    let mut app = ui(b"ABCD");
+    control(&mut app, KeyCode::Char('n'));
+    assert!(
+        observe(output, &mut app, "Extensions catalog", "H24", 1)
+            .contains("Original Windows HEM loader unavailable")
+    );
+    key(&mut app, KeyCode::F(2));
+    assert!(observe(output, &mut app, "Extension manifest entry", "H10, H24", 1).contains("Path:"));
+    app.extension_path_history.remember("fixture.hxe".into());
+    key(&mut app, KeyCode::PageDown);
+    assert!(
+        observe(
+            output,
+            &mut app,
+            "Extension manifest history",
+            "H10, H24",
+            1
+        )
+        .contains("fixture.hxe")
+    );
+}
+
+fn save_decisions(output: &mut String) {
+    let mut app = ui(b"ABCD");
+    key(&mut app, KeyCode::F(3));
+    type_text(&mut app, "58");
+    app.dispatch(Command::SaveCopy);
+    app.save_copy_history.remember("fixture-copy.bin".into());
+    key(&mut app, KeyCode::PageDown);
+    assert!(
+        observe(output, &mut app, "Save Copy As path history", "H05, H10", 1)
+            .contains("fixture-copy.bin")
+    );
+    key(&mut app, KeyCode::Esc);
+    key(&mut app, KeyCode::Esc);
+    let revision = app.editor.document().revision().unwrap();
+    app.save_display = Some(SaveDisplay::DenseChoice {
+        bytes: 4_294_967_315,
+        revision: revision.clone(),
+        destination: SaveDestination::Original,
+    });
+    assert!(
+        observe(output, &mut app, "Dense save confirmation", "H05", 1)
+            .contains("Y saves a dense copy")
+    );
+    key(&mut app, KeyCode::Esc);
+    app.save_display = Some(SaveDisplay::DeviceChoice {
+        target: "generated device target".into(),
+        revision,
+        advisory: false,
+    });
+    assert!(observe(output, &mut app, "Device write confirmation", "H05", 1).contains("Y writes"));
+    key(&mut app, KeyCode::Esc);
+    app.save_display = Some(generated_device_recovery());
+    assert!(
+        observe(output, &mut app, "Device write recovery", "H05", 1).contains("Ctrl+S reconciles")
+    );
+    for (display, context, message) in [
+        (
+            SaveDisplay::Checkpoint {
+                copied: 2,
+                total: 4,
+            },
+            "Save recovery checkpoint",
+            "Recording recovery checkpoint",
+        ),
+        (
+            SaveDisplay::Staging {
+                copied: 2,
+                total: 4,
+            },
+            "Save staging",
+            "Staged: 2 bytes",
+        ),
+        (
+            SaveDisplay::SyncingCheckpoint,
+            "Save checkpoint sync",
+            "Syncing recovery checkpoint",
+        ),
+        (
+            SaveDisplay::Finishing(FileWrite::Replace),
+            "Save replacement preparation",
+            "Finishing file replacement",
+        ),
+    ] {
+        app.save_display = Some(display);
+        let frame = observe(output, &mut app, context, "H05", 1);
+        assert!(frame.contains(message), "{frame}");
+        assert!(!frame.lines().last().unwrap().contains("Update"));
+    }
+}
+
+fn search_results(output: &mut String) {
+    let source = vec![b'A'; 16 * SEARCH_STEP_BYTES];
+    let mut app = ui(&source);
+    app.editor
+        .start_search(SearchRequest::bytes(vec![b'Z']).unwrap());
+    app.advance_search();
+    assert!(app.editor.is_searching());
+    let progress = observe(output, &mut app, "Byte search in progress", "H06–H08", 0);
+    assert!(progress.contains("Processing..."), "{progress}");
+    key(&mut app, KeyCode::Esc);
+    let canceled = observe(
+        output,
+        &mut app,
+        "Canceled byte search notice",
+        "H06–H08",
+        0,
+    );
+    assert!(canceled.contains("Aborted"), "{canceled}");
+    key(&mut app, KeyCode::Enter);
+
+    app.editor
+        .start_search(SearchRequest::bytes(vec![b'Z']).unwrap());
+    for _ in 0..32 {
+        if !app.editor.is_searching() {
+            break;
+        }
+        app.advance_search();
+    }
+    assert!(matches!(app.dialog, Some(Dialog::SearchMiss(_))));
+    assert!(
+        observe(output, &mut app, "Byte search with no match", "H06–H08", 0)
+            .contains("Target not found")
+    );
+    assert_eq!(app.editor.cursor().get(), 0);
 }
 
 fn names(output: &mut String) {
