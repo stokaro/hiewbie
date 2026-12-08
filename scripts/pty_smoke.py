@@ -6386,6 +6386,36 @@ def pe_fixture_bytes() -> bytes:
     return bytes(data)
 
 
+def pe_goto_alignment_fixture(*, pe32_plus: bool) -> bytes:
+    """Two independent sections with backed bytes below SectionAlignment."""
+    data = bytearray(0x1400)
+    data[:2] = b"MZ"
+    struct.pack_into("<I", data, 0x3C, 0x80)
+    data[0x80:0x84] = b"PE\0\0"
+    machine, optional_size = (0x8664, 0xF0) if pe32_plus else (0x14C, 0xE0)
+    struct.pack_into("<HHIIIHH", data, 0x84, machine, 2, 0, 0, 0, optional_size, 2)
+    optional = 0x98
+    struct.pack_into("<H", data, optional, 0x20B if pe32_plus else 0x10B)
+    struct.pack_into("<I", data, optional + 16, 0x1000)
+    if pe32_plus:
+        struct.pack_into("<Q", data, optional + 24, 0x140000000)
+    else:
+        struct.pack_into("<I", data, optional + 28, 0x400000)
+    struct.pack_into("<II", data, optional + 32, 0x1000, 0x200)
+    struct.pack_into("<II", data, optional + 56, 0x3000, 0x200)
+    for index, (name, virtual_size, rva, start, flags, marker) in enumerate((
+        (b".text", 0x800, 0x1000, 0x200, 0x60000020, b"A"),
+        (b".data", 0x900, 0x2000, 0xA00, 0xC0000040, b"B"),
+    )):
+        section = optional + optional_size + index * 40
+        data[section:section + len(name)] = name
+        struct.pack_into("<IIII", data, section + 8, virtual_size, rva, 0x800, start)
+        struct.pack_into("<I", data, section + 36, flags)
+        data[start:start + 0x800] = marker * 0x800
+    data[0x1200:] = b"Z" * 0x200
+    return bytes(data)
+
+
 def mixed_navigation_pe_bytes() -> bytes:
     image = bytearray(pe_fixture_bytes())
     struct.pack_into("<I", image, 0x190, 0x200)
@@ -6795,6 +6825,63 @@ def pe_section_goto(binary: Path, directory: Path, *, record: bool) -> list[list
         session.finish()
         session.expect_file(data, mtime_ns=mtime_ns)
         return sanitized_events(session.events, str(path.parent.resolve()))
+
+
+def pe_alignment_goto(binary: Path, directory: Path) -> None:
+    from terminal_screen import TerminalScreen
+
+    directory.mkdir()
+    for pe32_plus in (False, True):
+        kind = "PE32+" if pe32_plus else "PE32"
+        path = directory / ("pe64.exe" if pe32_plus else "pe32.exe")
+        data = pe_goto_alignment_fixture(pe32_plus=pe32_plus)
+        path.write_bytes(data)
+        mtime = path.stat().st_mtime_ns
+        with PtySession(binary, path, f"{kind} dotted and section-relative Goto",
+                        read_only=True, editor_options=("--mode=hex",)) as session:
+            screen = TerminalScreen(WIDTH, HEIGHT)
+            consumed = 0
+
+            def expect_offset(offset: int) -> tuple[str, ...]:
+                nonlocal consumed
+                screen.feed(session.output[consumed:])
+                consumed = len(session.output)
+                title, *rows = screen.lines()
+                if f"{offset:08X}│" not in title:
+                    session.fail(f"expected selected file offset {offset:X} in {title!r}")
+                return tuple(rows[:-1])
+
+            session.send(b"\x1b[1;3P", "Display physical file offsets")
+            for origin, target, result in (
+                (b"210", b".20", 0x20),
+                (b"210", b"..400", 0x600),
+                (b"A10", b"..400", 0xE00),
+                (b"A10", b".1000", 0x200),
+                (b"A10", b".2040", 0xA40),
+            ):
+                session.send(F5 + origin + b"\r", "Select a known file position")
+                expect_offset(int(origin, 16))
+                session.send(F5 + target + b"\r", "Apply the dotted coordinate")
+                expect_offset(result)
+
+            for origin, target, diagnostic in (
+                (b"210", b".400", b"no file-backed mapping"),
+                (b"A10", b".400", b"no file-backed mapping"),
+                (b"210", b"..800", b"outside the current PE section"),
+                (b"A10", b"..800", b"zero-fill memory"),
+                (b"1200", b"..400", b"outside a backed PE section"),
+            ):
+                session.send(F5 + origin + b"\r", "Select a section or overlay byte")
+                offset = int(origin, 16)
+                viewport = expect_offset(offset)
+                session.send(F5 + target + b"\r", "Reject the unbacked coordinate", expect_output=diagnostic)
+                expect_offset(offset)
+                session.send(ESC, "Dismiss the failed Goto")
+                if expect_offset(offset) != viewport:
+                    session.fail("rejected Goto changed the visible byte rows")
+            session.send(F10, "Exit without changing the PE fixture", expect_exit=True)
+            session.finish()
+            session.expect_file(data, mtime_ns=mtime)
 
 
 def analyze_edit_save(binary: Path, directory: Path, *, record: bool) -> list[list]:
@@ -8143,6 +8230,7 @@ def main() -> int:
             mixed_mapped_navigation(binary, root / "mixed-mapped-navigation")
             print("PASS: default, custom, and invalid JumpTable configuration, follow, return, and file switching")
             pe_goto_events = pe_section_goto(binary, root / "pe-goto", record=options.record_pe_goto is not None)
+            pe_alignment_goto(binary, root / "pe-alignment-goto")
             print("PASS: checked PE section-local goto, raw and mapped destinations, zero-fill and header rejection")
             analysis_events = analyze_edit_save(binary, root / "analysis", record=options.record_analysis is not None)
             print("PASS: PE headers/entry, Code, branch/return, virtual goto, exact byte save")

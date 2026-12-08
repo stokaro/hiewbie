@@ -18,9 +18,10 @@ ADDR-001..006, SEARCH-001/002, META-001, MACRO-001/002, TEST-001/003/011.
 The owner supplied a local Hiew distribution containing `hiew32.exe`, the
 English and Russian manuals, contextual help, and configuration. The manuals
 identify **8.63**, with a 2018-12-31 release entry. Static file inspection
-identifies the executable as PE32, i386, Windows console. The running program
-reported Hiew 8.63; the enabled edition has not been verified. The presence of
-`hiew32demo.txt` does not establish that the executable is the demo edition.
+identifies the executable as PE32, i386, Windows console. The initial Windows
+capture showed Hiew 8.63 without identifying the enabled edition. The later
+paired replays labeled licensed verified the registered build. The separate
+public demo replay identifies its edition explicitly.
 
 Sources in this report are paraphrased from the supplied executable, English and
 Russian manuals, contextual help, and configuration, with text decoded as CP866.
@@ -1685,10 +1686,21 @@ had no effect. Both dotted Goto forms worked in file-offset display.
 GoCurs in file-offset display followed the word 0240h directly as an offset.
 
 The manual also describes a current-section interpretation based on object
-alignment. Hiewbie keeps the explicit `..20` form for that operation.
-The generated PE32 fixture maps raw `220`, RVA `.1020`, absolute
-`.401020`, and section offset `..20` to the same byte from the code
-section.
+alignment. The [paired alignment replay](../evidence/hiew-8.63-windows-pe-goto-alignment.json)
+used generated PE32 and PE32+ images with `1000h` section alignment and two
+sections large enough to contain offset `400h`. In registered 8.63, `.400`
+was out of file from both sections, including in Decode with virtual addresses
+shown. `.20` reached the header. `.1040` and `.2040` reached their mapped
+sections, and full VAs reached the same bytes. Hiewbie matches those results.
+
+The explicit hiewbie form `..400` reached file offset `600h` from `.text`
+and `E00h` from `.data`. HIEW rejected that syntax in the measured contexts.
+After dismissing each rejection, both editors showed the prior selected address
+and all 23 prior body rows. The read-only replay preserved the fixture bytes
+and modification times. In the PE32+ Decode `.2040` case, the
+cursor address matched and hiewbie's first visible address was one byte earlier.
+The native PTY regression also checks refusal past a section boundary, in
+zero-fill memory, and from the file overlay.
 
 [Native PE Goto recording](../evidence/native-pe-goto.cast)
 
@@ -1859,7 +1871,7 @@ I = `hiew8.ini`.
 | H13 | Export/append/import a block; test the previous-file block source and destination mode. | E 150-161; I 94-97, 113-116 | UX-BLK-03, UX-FRM-06 | [#43](https://github.com/stokaro/hiewbie/issues/43), [#212](https://github.com/stokaro/hiewbie/issues/212) | [Windows: previous block review](../evidence/hiew-8.63-windows-modal-help.json), [Windows: block path input](../evidence/hiew-8.63-windows-assembly-block-prompts.json) |
 | H14 | Copy/move/delete/fill/insert blocks and exercise Crypt; compare bytes, ranges, and cancellation. | H 273, 290–342 | UX-BLK-02, UX-BLK-04 | [#42](https://github.com/stokaro/hiewbie/issues/42), [#43](https://github.com/stokaro/hiewbie/issues/43), [#57](https://github.com/stokaro/hiewbie/issues/57), [#361](https://github.com/stokaro/hiewbie/issues/361) | [Windows: block transfer](../evidence/hiew-8.63-windows-block-transfer.json), [Windows: Crypt Exit and GoErr](../evidence/hiew-8.63-windows-crypt-goerr.json), [Candidate: block fill](../evidence/block-fill.cast) |
 | H15 | Distinguish argv file navigation from history navigation, including offset/state preservation settings. Exercise drive selection and all four directory slots. | H 253, 286-289, 803-814, 827-835; E 663; I 77-78 | UX-NAV-05, UX-OPS-01 | [#33](https://github.com/stokaro/hiewbie/issues/33), [#213](https://github.com/stokaro/hiewbie/issues/213) | [Windows: argv and History visits](../evidence/hiew-8.63-windows-file-visits.json), [Windows: Files lifecycle](../evidence/hiew-8.63-windows-files-lifecycle.json) |
-| H16 | Translate raw, VA and current-section-relative dotted addresses in generated executable fixtures. | E 345-379 | UX-NAV-02, UX-FMT-01 | [#32](https://github.com/stokaro/hiewbie/issues/32), [#213](https://github.com/stokaro/hiewbie/issues/213) | [Windows: address observations](#h16-goto-address-forms), [Candidate: PE Goto](../evidence/native-pe-goto.cast) |
+| H16 | Translate raw, VA and current-section-relative dotted addresses in generated executable fixtures. | E 345-379 | UX-NAV-02, UX-FMT-01 | [#32](https://github.com/stokaro/hiewbie/issues/32), [#213](https://github.com/stokaro/hiewbie/issues/213) | [Windows: address observations](#h16-goto-address-forms), [Windows: PE alignment and address forms](../evidence/hiew-8.63-windows-pe-goto-alignment.json), [Candidate: PE Goto](../evidence/native-pe-goto.cast) |
 | H17 | Change display base, including a current-position-relative base; verify bytes stay unchanged. | E 143-147; R 144-152 | UX-NAV-06 | [#212](https://github.com/stokaro/hiewbie/issues/212), [#213](https://github.com/stokaro/hiewbie/issues/213) | [Windows: Base controls](../evidence/hiew-8.63-windows-modal-help.json), [Candidate: Base display](../evidence/native-display-base.cast) |
 | H18 | Follow labelled direct/indirect branches and return, including nested targets and configured jump tables. | E 25-29, 220-227; R 224-238; H 426-428 | UX-CODE-01, UX-NAV-04 | [#75](https://github.com/stokaro/hiewbie/issues/75), [#210](https://github.com/stokaro/hiewbie/issues/210), [#213](https://github.com/stokaro/hiewbie/issues/213) | [Windows: bounded reference navigation](../evidence/hiew-8.63-windows-references.json), [Candidate: configured JumpTable](../evidence/native-jump-table.cast) |
 | H19 | Search instruction patterns and slash-separated sequences; distinguish forced assembly and command/byte stepping. | E 265-285; H 57-62, 388 | UX-CODE-02 | [#79](https://github.com/stokaro/hiewbie/issues/79), [#210](https://github.com/stokaro/hiewbie/issues/210) | [Windows: instruction search](#registered-windows-search-replay), [Candidate: instruction-search acceptance](../evidence/code-assembly-search-acceptance.md) |
@@ -2551,7 +2563,7 @@ comments, including their separate persistence.
 | `H03` and `H25` | Incomplete nibbles, offset-zero Backspace, source-byte restore, and a rejected second digit have dedicated observations or candidate regressions. | Track row and read-window boundaries, retained digit and caret, and retry after a failed read or save under [#213](https://github.com/stokaro/hiewbie/issues/213). |
 | `H05` | The NTFS fixture records single-visit save and exit timestamps. The structural fixture records confirmation and cancellation. Hiewbie stages a confirmed truncation until F9. | Keep mixed file visits and timestamp continuity under [#213](https://github.com/stokaro/hiewbie/issues/213). Keep native persistence, cancellation, and recovery after the confirmed write under [#215](https://github.com/stokaro/hiewbie/issues/215). |
 | `H07` | The Search evidence records repeat direction and exact offsets. Hiewbie also tests retained query state after movement, cancellation, and explicit boundary resets. | Check the combinations of movement, Goto, and Ctrl+Home/End against the named original and retain the result for Text and Hex under [#213](https://github.com/stokaro/hiewbie/issues/213). |
-| `H16` | PE32 and PE32+ observations distinguish header RVA, section RVA, and full VA. Hiewbie tests explicit current-section offsets with `..` independently. | Pair the documented original alignment rule with cursor positions in different backed sections, and record any difference from the explicit hiewbie route under [#213](https://github.com/stokaro/hiewbie/issues/213). |
+| `H16` | The [paired alignment replay](../evidence/hiew-8.63-windows-pe-goto-alignment.json) covers header RVA, section RVA, full VA, and a short unmapped RVA from two backed sections. Both editors reject that RVA and keep the original position. Hiewbie adds the explicit `..` form. | The measured behavior is linked to [#213](https://github.com/stokaro/hiewbie/issues/213). The replay covers PE32 and PE32+ at `1000h` section alignment. |
 
 ## Repeatable reference capture
 

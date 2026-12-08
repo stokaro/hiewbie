@@ -1,0 +1,140 @@
+{
+  "schema_version": 1,
+  "scenario": "H16",
+  "requirements": [
+    "KEY-003",
+    "ADDR-004",
+    "ADDR-005"
+  ],
+  "windows": {
+    "os": "Windows Server 2022",
+    "build": 20348,
+    "architecture": "x86_64",
+    "terminal": "ConPTY with Win32 console key records",
+    "dimensions": [
+      80,
+      25
+    ]
+  },
+  "reference": "licensed HIEW 8.63",
+  "candidate": {
+    "source_commit": "ae9038a6d38f6aaf32273c5b30b0977cb599d6c1",
+    "target": "x86_64-pc-windows-msvc"
+  },
+  "fixture": {
+    "generator": "pe_goto_alignment_fixture in scripts/pty_smoke.py",
+    "pe32_image_base_hex": "400000",
+    "pe32_plus_image_base_hex": "140000000",
+    "hex_fields": {
+      "headers": "200",
+      "section_alignment": "1000",
+      "file_alignment": "200",
+      "file_length": "1400"
+    },
+    "sections": {
+      "columns": [
+        "name",
+        "rva_hex",
+        "file_start_hex",
+        "file_length_hex",
+        "virtual_length_hex"
+      ],
+      "rows": [
+        [
+          ".text",
+          "1000",
+          "200",
+          "800",
+          "800"
+        ],
+        [
+          ".data",
+          "2000",
+          "A00",
+          "800",
+          "900"
+        ]
+      ]
+    }
+  },
+  "transaction": {
+    "state": "viewing throughout",
+    "source_bytes_and_mtime_unchanged": true,
+    "all_23_body_rows_restored_after_dismissing_every_rejection": true
+  },
+  "hex_file_offsets": {
+    "formats": [
+      "PE32",
+      "PE32+"
+    ],
+    "columns": [
+      "origin_hex",
+      "expression",
+      "first_row_before_hex",
+      "reference_result",
+      "reference_cursor_hex",
+      "reference_first_row_hex",
+      "candidate_result",
+      "candidate_cursor_hex",
+      "candidate_first_row_hex"
+    ],
+    "rows": [
+      ["210", ".20", "150", "accept", "20", "0", "accept", "20", "0"],
+      ["210", ".200", "150", "reject", "210", "150", "reject", "210", "150"],
+      ["210", ".400", "150", "reject", "210", "150", "reject", "210", "150"],
+      ["210", ".7FF", "150", "reject", "210", "150", "reject", "210", "150"],
+      ["210", ".800", "150", "reject", "210", "150", "reject", "210", "150"],
+      ["210", ".1000", "150", "accept", "200", "140", "accept", "200", "140"],
+      ["210", ".1040", "150", "accept", "240", "180", "accept", "240", "180"],
+      ["210", "..400", "150", "reject", "210", "150", "accept", "600", "540"],
+      ["A10", ".20", "950", "accept", "20", "0", "accept", "20", "0"],
+      ["A10", ".400", "950", "reject", "A10", "950", "reject", "A10", "950"],
+      ["A10", ".7FF", "950", "reject", "A10", "950", "reject", "A10", "950"],
+      ["A10", ".800", "950", "reject", "A10", "950", "reject", "A10", "950"],
+      ["A10", ".2000", "950", "accept", "A00", "940", "accept", "A00", "940"],
+      ["A10", ".2040", "950", "accept", "A40", "980", "accept", "A40", "980"],
+      ["A10", "..400", "950", "reject", "A10", "950", "accept", "E00", "D40"],
+      ["20", ".400", "0", "reject", "20", "0", "reject", "20", "0"],
+      ["1200", ".400", "1140", "reject", "1200", "1140", "reject", "1200", "1140"]
+    ]
+  },
+  "virtual_addresses": {
+    "columns": [
+      "format",
+      "view",
+      "origin_file_hex",
+      "expression",
+      "reference_result",
+      "reference_cursor",
+      "reference_first_row",
+      "candidate_result",
+      "candidate_cursor",
+      "candidate_first_row"
+    ],
+    "rows": [
+      ["PE32", "Hex", "210", ".400", "reject", ".00401010", ".00400150", "reject", ".00401010", ".00400150"],
+      ["PE32", "Hex", "210", ".20", "accept", ".00400020", ".00400000", "accept", ".00400020", ".00400000"],
+      ["PE32", "Hex", "A10", ".400", "reject", ".00402010", ".00401750", "reject", ".00402010", ".00401750"],
+      ["PE32", "Hex", "A10", "..400", "reject", ".00402010", ".00401750", "accept", ".00402400", ".00402340"],
+      ["PE32", "Hex", "A10", ".401040", "accept", ".00401040", ".00400180", "accept", ".00401040", ".00400180"],
+      ["PE32", "Decode", "210", ".400", "reject", ".00401010", ".00401005", "reject", ".00401010", ".00401005"],
+      ["PE32", "Decode", "A10", ".400", "reject", ".00402010", ".00402005", "reject", ".00402010", ".00402005"],
+      ["PE32", "Decode", "A10", "..400", "reject", ".00402010", ".00402005", "accept", ".00402400", ".004023F5"],
+      ["PE32", "Decode", "A10", ".2040", "accept", ".00402040", ".00402035", "accept", ".00402040", ".00402035"],
+      ["PE32+", "Hex", "210", ".400", "reject", ".00000001`40001010", ".40000150", "reject", ".00000001`40001010", ".40000150"],
+      ["PE32+", "Hex", "210", ".20", "accept", ".00000001`40000020", ".40000000", "accept", ".00000001`40000020", ".40000000"],
+      ["PE32+", "Hex", "A10", ".400", "reject", ".00000001`40002010", ".40001750", "reject", ".00000001`40002010", ".40001750"],
+      ["PE32+", "Hex", "A10", "..400", "reject", ".00000001`40002010", ".40001750", "accept", ".00000001`40002400", ".40002340"],
+      ["PE32+", "Hex", "A10", ".140001040", "accept", ".00000001`40001040", ".40000180", "accept", ".00000001`40001040", ".40000180"],
+      ["PE32+", "Decode", "210", ".400", "reject", ".00000001`40001010", ".400001FA", "reject", ".00000001`40001010", ".400001FA"],
+      ["PE32+", "Decode", "A10", ".400", "reject", ".00000001`40002010", ".400017FB", "reject", ".00000001`40002010", ".400017FB"],
+      ["PE32+", "Decode", "A10", "..400", "reject", ".00000001`40002010", ".400017FB", "accept", ".00000001`40002400", ".400023EB"],
+      ["PE32+", "Decode", "A10", ".2040", "accept", ".00000001`40002040", ".4000202B", "accept", ".00000001`40002040", ".4000202A"]
+    ]
+  },
+  "diagnostics": {
+    "reference": "Offset is out of file",
+    "candidate": "address has no file-backed mapping"
+  },
+  "limits": "The short-address result describes the registered 8.63 run on these two generated images. The paired replay excludes other HIEW builds, modified PE alignments, and other executable formats."
+}
