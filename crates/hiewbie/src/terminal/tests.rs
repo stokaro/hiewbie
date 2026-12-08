@@ -153,8 +153,11 @@ fn assert_symbol_mask_prompt(original: &[u8], list_slot: u8, filter_slot: u8, he
     }
     key(&mut app, KeyCode::PageDown);
     key(&mut app, KeyCode::Enter);
-    let recalled = screen(&mut app, 100, 25);
-    assert!(recalled.contains("?*"));
+    terminal.draw(|frame| app.render(frame)).unwrap();
+    let recalled = terminal.get_cursor_position().unwrap();
+    let cells = terminal.backend().buffer();
+    assert_eq!(cells[(recalled.x - 2, recalled.y)].symbol(), "?");
+    assert_eq!(cells[(recalled.x - 1, recalled.y)].symbol(), "*");
     assert!(app.has_input_caret());
     key(&mut app, KeyCode::Esc);
     assert_eq!(screen(&mut app, 100, 25), applied);

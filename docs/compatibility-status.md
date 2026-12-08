@@ -109,6 +109,10 @@ draft and caret. Control bytes, oversized data, and non-ASCII paste preserve
 the draft, selection, and source. The [native PTY replay][P] exercises the
 PE fields with terminal paste. The [resource-string mask](commands.md#analysis-contexts)
 has its own UTF-16 matching rules and paired Windows evidence.
+The [paired Windows symbol mask replay](evidence/hiew-8.63-windows-symbol-mask-help.json)
+matches initial and edited caret positions in the three PE fields. The
+observed HIEW installation reported an unavailable Help file. Hiewbie opened
+field Help and restored the draft after nested Help and clipboard input.
 The [Windows Names replay](evidence/hiew-8.63-windows-names-help.json) checks
 F1 and Space in Names and in the import review. It rejects a multiline clipboard
 path and preserves a valid path through nested Help. The licensed reference

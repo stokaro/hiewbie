@@ -1,0 +1,69 @@
+{
+  "date": "2026-12-08",
+  "candidate_commit": "c06cc9033671871c2984f9880f66f11469ba4e62",
+  "candidate_target": "x86_64-pc-windows-msvc",
+  "reference": "Licensed HIEW 8.63",
+  "host": {
+    "os": "Windows Server Core 2022",
+    "build": 20348,
+    "architecture": "x86_64",
+    "console": "Win32 attached console in Hyper-V isolation",
+    "columns": 80,
+    "rows": 25
+  },
+  "fixture": "Generated PE32+ from scripts/pty_smoke.py symbol_fixture_bytes, with named imports and exports and a stored forwarding string.",
+  "common_sequence": "Open the PE list and its mask with the physical function keys. Type abc and press Left before F1.",
+  "fields": [
+    {
+      "field": "pe-import-name",
+      "initial_caret_zero_based": [
+        21,
+        12
+      ],
+      "draft_caret_zero_based": [
+        22,
+        12
+      ],
+      "draft": "abc",
+      "reference_title": "Enter filter",
+      "candidate_title": "Import name mask"
+    },
+    {
+      "field": "pe-import-dll",
+      "initial_caret_zero_based": [
+        21,
+        12
+      ],
+      "draft_caret_zero_based": [
+        22,
+        12
+      ],
+      "draft": "abc",
+      "reference_title": "Enter filter",
+      "candidate_title": "Import DLL mask"
+    },
+    {
+      "field": "pe-export",
+      "initial_caret_zero_based": [
+        21,
+        12
+      ],
+      "draft_caret_zero_based": [
+        22,
+        12
+      ],
+      "draft": "abc",
+      "reference_title": "Enter filter",
+      "candidate_title": "Enter filter"
+    }
+  ],
+  "reference_f1": "The observed installation showed that its Help file was unavailable in all three fields.",
+  "candidate_checks": [
+    "F1 in the list and Space on Filter open the same mask as the physical function key.",
+    "F1 in the field opens Symbol mask Help. Escape restores the complete draft frame and caret.",
+    "Shift+Insert in Help or History leaves the draft unchanged. In a field it accepts a valid mask and rejects a carriage return and escape sequence.",
+    "Enter applies the accepted mask. Escape from History and then from the field keeps the applied mask."
+  ],
+  "source_bytes_and_last_write_time_unchanged": true,
+  "coverage_limit": "The paired Windows run covers the three PE fields. Generated native cell tests also cover the NE, LE, and LX export masks. The reference Help contents and physical Windows Terminal behavior remain unmeasured."
+}
