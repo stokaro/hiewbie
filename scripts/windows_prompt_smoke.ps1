@@ -1147,11 +1147,18 @@ try {
         Assert-Unchanged
     }
 
-    Exercise 'oem-blk.bin' ([byte[]](0xff,0x41,0,0x42,0)) {
+    if ([PromptConsole]::GetOEMCP() -eq 437) {
+        $oemFixture = [byte[]](0xff,0x41,0,0xe9,0,0x93,3,0x42,0)
+        $oemExpected = '41-82-E2-42'
+    } else {
+        $oemFixture = [byte[]](0xff,0x41,0,0x42,0)
+        $oemExpected = '41-42'
+    }
+    Exercise 'oem-blk.bin' $oemFixture {
         $output = Join-Path $root 'oem-output.bin'
         Send-Key RightArrow
         Send-Key Multiply 42
-        Send-Key RightArrow; Send-Key RightArrow; Send-Key RightArrow
+        for ($offset = 2; $offset -lt $oemFixture.Length; $offset++) { Send-Key RightArrow }
         Send-Key Multiply 42
         Send-Key F2
         Expect-Screen 'Write block'
@@ -1160,8 +1167,8 @@ try {
         Send-Key Enter 13; Send-Key Enter 13
         Expect-Screen 'Unicode OEM/Even'
         Send-Key DownArrow; Send-Key Enter 13
-        Expect-Screen 'Exported 2 block bytes'
-        if ([BitConverter]::ToString([IO.File]::ReadAllBytes($output)) -cne '41-42') {
+        Expect-Screen "Exported $($oemExpected.Split('-').Length) block bytes"
+        if ([BitConverter]::ToString([IO.File]::ReadAllBytes($output)) -cne $oemExpected) {
             throw 'The OEM block export did not pair from the selected offset.'
         }
         Assert-Unchanged

@@ -58,6 +58,7 @@ public static class PromptConsole {
     static extern bool GetConsoleMode(SafeFileHandle handle, out uint mode);
     [DllImport("kernel32.dll")] public static extern uint GetConsoleCP();
     [DllImport("kernel32.dll")] public static extern uint GetConsoleOutputCP();
+    [DllImport("kernel32.dll")] public static extern uint GetOEMCP();
     [DllImport("kernel32.dll")] public static extern bool SetConsoleCP(uint codePage);
     [DllImport("kernel32.dll")] public static extern bool SetConsoleOutputCP(uint codePage);
     [DllImport("kernel32.dll", SetLastError = true)]
