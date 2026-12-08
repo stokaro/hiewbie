@@ -539,7 +539,9 @@ scrollbar, and a compact title and function bar. The PE32+ title shows the
 full dotted virtual address in view, and rows show the low eight digits
 until the console reaches 89 columns. Editing a PE switches to file offsets.
 A high-digit overwrite retains the previous low digit when the cursor moves.
-Startup mode and the remaining modifier cases are open.
+The [startup replay](#repeatable-reference-capture) verifies explicit Hex
+startup. The physical modifier cases are tracked under
+[unresolved reference questions](#unresolved-reference-questions).
 [Paired Windows observations](../evidence/hiew-8.63-windows-hex.json)
 
 On a generated 8,960-byte file, Ctrl+Left and Ctrl+Right moved the Hex
@@ -733,10 +735,11 @@ chooser with a double frame, no title, and `As Is`, `Unicode OEM/Even`, and
 
 For exact block search, the fixture contained `A--A--A--A---ABABA`, and the
 marked range was 2–9. F4 switched the Search area to Block, and confirming hex
-`41` from offset 2 found offset 3. The console transport delivered the modified
-F7 chord as an unmodified key, so original repeat and boundary behavior remain
-open. The original Ctrl+`*` and Alt+`*` state transitions also need direct
-modifier testing. See the [sanitized block observation](../evidence/hiew-8.63-windows-blocks.json).
+`41` from offset 2 found offset 3. That transport delivered Shift+F7 as an
+unmodified key. The later [registered Search replay](#registered-windows-search-replay)
+records scoped Shift+F7, exhaustion boundaries, and Ctrl+F7. Block marking
+with Ctrl+`*` and Alt+`*` still needs direct modifier testing. See the
+[initial block observation](../evidence/hiew-8.63-windows-blocks.json).
 
 Hiewbie retains a completed block when changing views or editing. It uses the
 marked range captured on search confirmation and asks for an additional
@@ -2037,7 +2040,28 @@ work and the owners of the remaining verification.
 | UX-FRM-09 | Reference comparisons cover representative windows and caret coordinates. Native caret appearance and the remaining screen states require their own platform capture. | [#24](https://github.com/stokaro/hiewbie/issues/24), [#40](https://github.com/stokaro/hiewbie/issues/40) | [Windows: dialog geometry](../evidence/hiew-8.63-windows-dialogs.json), [Windows: Help](../evidence/hiew-8.63-windows-help.json), [Windows: PE tables](../evidence/hiew-8.63-windows-pe-workflows.json) |
 | UX-OPS-02 | The reference procedure and startup replay cover selected controls. Settings precedence, invalid values, and format round-tripping have separate hiewbie acceptance checks. | [#24](https://github.com/stokaro/hiewbie/issues/24), [#34](https://github.com/stokaro/hiewbie/issues/34) | [Open oracle: reference startup procedure](#repeatable-reference-capture), [Candidate: argument startup](../evidence/native-argument-startup.cast) |
 | UX-OPS-05 | The Linux and browser records qualify named artifacts and environments. Run the package lifecycle and edit/reopen checks on each remaining required release target. | [#98](https://github.com/stokaro/hiewbie/issues/98) | [Candidate: Linux GNU minimum](../evidence/linux-gnu-minimum.md), [Candidate: browser minimums](../evidence/browser-version-qualification.md) |
-| UX-TEXT-02 | The Windows record covers malformed bytes and the candidate covers character editing. Keep the remaining line-ending and encoding-dependent comparisons visible in the Text acceptance work. | [#24](https://github.com/stokaro/hiewbie/issues/24), [#213](https://github.com/stokaro/hiewbie/issues/213) | [Windows: malformed Text edit](../evidence/hiew-8.63-windows-malformed-text-edit.json), [Candidate: Text character edit](../evidence/text-character-edit.cast) |
+| UX-TEXT-02 | The Windows record covers malformed bytes and the candidate covers character editing. The encoding-dependent questions below define the remaining codec and viewport comparisons. | [#24](https://github.com/stokaro/hiewbie/issues/24), [#169](https://github.com/stokaro/hiewbie/issues/169), [#213](https://github.com/stokaro/hiewbie/issues/213) | [Windows: malformed Text edit](../evidence/hiew-8.63-windows-malformed-text-edit.json), [Candidate: Text character edit](../evidence/text-character-edit.cast) |
+
+### Unresolved reference questions
+
+The scenarios here extend the evidence cited in the inventory. Each asks for
+an observable result with a bounded fixture or terminal setup. The owner
+tracks the unmeasured result until it is recorded or an intentional
+difference is accepted. Historical scenario owners remain in the main
+inventory after their tested scope ships.
+
+| Question | Scenario | Procedure and result to record | Open owners | Evidence boundary |
+| --- | --- | --- | --- | --- |
+| document-modifier-transport | UX-FRM-05 | In Text, Hex, and Decode, hold and release Ctrl, Shift, Alt, and supported combinations with a generated file at 80×25 and 100×35. Compare footer cells on press and release, and record the dispatched command, caret, and viewport for each delivered key. Record terminal interception separately. | [#40](https://github.com/stokaro/hiewbie/issues/40), [#212](https://github.com/stokaro/hiewbie/issues/212), [#216](https://github.com/stokaro/hiewbie/issues/216) | [Windows: initial Hex key transport](../evidence/hiew-8.63-windows-hex.json), [Candidate: Kitty modifier transport](../evidence/kitty-native-terminal-modes.json) |
+| block-mark-modifiers | H12 | Start a forward and a reversed mark with the cursor at offsets 03h and 05h. Deliver Ctrl+`*` and Alt+`*` through native key records from each marked and unmarked state. Record inclusive endpoints, active versus finalized state, cursor, selection cells, and untouched source bytes. | [#24](https://github.com/stokaro/hiewbie/issues/24), [#216](https://github.com/stokaro/hiewbie/issues/216) | [Windows: unmodified marking and measured endpoints](../evidence/hiew-8.63-windows-blocks.json) |
+| block-xlt-output | H13 | Supply an independently generated translation table with distinct input and output maps, including a non-bijective output pair. Mark known source bytes, select the XLT output row, and compare the emitted bytes, source revision, and selection after confirmation or refusal. | [#169](https://github.com/stokaro/hiewbie/issues/169) | [Open oracle: translated block output](#block-marking-scoped-search-and-export), [Windows: XLT viewing and input](../evidence/hiew-8.63-windows-binary-tables.json) |
+| block-utf8-output | H13 | Mark the same eight bytes under As Is, Unicode OEM/Even, and one generated XLT profile. Confirm the selected Utf-8 output row from its highlighted cells before publishing. Compare exact output and source bytes, including an odd-offset mark, with the mark and viewport recorded before and after the write. | [#169](https://github.com/stokaro/hiewbie/issues/169) | [Open oracle: UTF-8 output conversion](#block-marking-scoped-search-and-export), [Windows: distinct OEM output conversion](../evidence/hiew-8.63-windows-block-oem-export.json) |
+| display-base-wide-caret | H17 | At 100×35, open Base from raw offset 06h and from a mapped PE32+ section. Record panel cells, caret visibility and position across list, draft, Help, and Escape, then check the raw cursor, viewport, and unchanged bytes. | [#40](https://github.com/stokaro/hiewbie/issues/40), [#212](https://github.com/stokaro/hiewbie/issues/212) | [Windows: Base at 80 by 25](../evidence/hiew-8.63-windows-base-footer.json) |
+| reference-picker-pointer-and-mouse | H18 | Generate 32- and 64-bit mapped pointer fields and a final partial row. In OffTbl, GoCurs, and Jump compare single click, double click, and cancellation on the selected row and an adjacent row. Record each displayed pointer, physical target, return position, and source bytes. | [#24](https://github.com/stokaro/hiewbie/issues/24), [#222](https://github.com/stokaro/hiewbie/issues/222) | [Windows: keyboard selection and reference navigation](../evidence/hiew-8.63-windows-references.json), [Windows: OffTbl Help return](../evidence/hiew-8.63-windows-offset-help.json) |
+| pe-summary-section-and-time | H21 | Open generated PE32 and PE32+ images with seeded COFF timestamps and one absent directory in two Windows time zones. Compare header and section cells, the displayed timestamp basis, disabled commands, and Esc return to the same viewport and bytes at 80×25 and 100×35. | [#24](https://github.com/stokaro/hiewbie/issues/24) | [Windows: measured PE child tables](../evidence/hiew-8.63-windows-pe-workflows.json) |
+| text-detection-and-tab-rows | H25 | Open a mixed CR/LF/CRLF file and a tab-heavy file with a first line longer than 4 KiB. At 80×25 and 100×35 record automatic delimiter choice, wrapped and unwrapped backward row starts, and scrollbar cells. Check raw offsets and unchanged bytes against the fixture. | [#24](https://github.com/stokaro/hiewbie/issues/24), [#40](https://github.com/stokaro/hiewbie/issues/40), [#169](https://github.com/stokaro/hiewbie/issues/169) | [Windows: viewport and reflow](../evidence/hiew-8.63-windows-text.json), [Windows: CRLF row and page navigation](../evidence/hiew-8.63-windows-text-delimiters.json) |
+| text-host-pages-and-malformed-edits | UX-TEXT-02 | Compare OEM and ANSI conversion outside the measured 437/1252 and 866/1251 pairs. In Text, place the caret on a malformed UTF-16 word and across an incomplete UTF-8 sequence. Record displayed cells, exact raw spans, the edit gate, and bytes before and after cancel or explicit save. | [#169](https://github.com/stokaro/hiewbie/issues/169) | [Windows: measured CodePg aliases](../evidence/hiew-8.63-windows-unicode-codepg-aliases.json), [Windows: malformed Text edit](../evidence/hiew-8.63-windows-malformed-text-edit.json) |
+| platform-caret-appearance | UX-FRM-09 | Use each required native terminal with matched font, window size, and palette. Record the visible caret shape in Hex, Decode edit, Search, and Goto before and after opening Help. Compare actual glyphs and caret visibility in the terminal and record the restored viewport. | [#40](https://github.com/stokaro/hiewbie/issues/40), [#216](https://github.com/stokaro/hiewbie/issues/216) | [Windows: console caret and dialog bounds](../evidence/hiew-8.63-windows-dialogs.json) |
 
 ### Binary table observations
 
@@ -2703,8 +2727,9 @@ double frame, gray fill, black shadow, and two columns separated by a single
 line. The PE summary uses the checked COFF and optional-header fields. The
 section table follows the observed columns and inverse selection. F4 GoHdr
 follows the PE signature. Escape from a child view returns to the summary.
-The section header spacing, local time on the original, unavailable actions,
-and a new side-by-side Windows console run remain open.
+The paired runs above cover directory and child-table actions. The
+[PE summary question](#unresolved-reference-questions) keeps the remaining
+section header spacing, time display, and disabled-command comparison open.
 
 ### H22 Mixed string lists
 

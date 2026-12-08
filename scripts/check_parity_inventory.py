@@ -61,7 +61,7 @@ def check_evidence_link(scenario: str, link: str, reference: str) -> None:
 
 def check_owned_evidence(
     name: str, issue_links: str, evidence_links: str, reference: str, issue_index: set[int] | None
-) -> None:
+) -> set[int]:
     issues = []
     for link in issue_links.split(", "):
         match = ISSUE_LINK.fullmatch(link)
@@ -71,9 +71,10 @@ def check_owned_evidence(
         if issue_index is not None and number not in issue_index:
             raise SystemExit(f"Implementation issue #{number} in {name} is absent from the issue index")
         issues.append(match[1])
-    unique(f"{name} implementation issue", issues)
+    issue_numbers = unique(f"{name} implementation issue", issues)
     for link in sorted(unique(f"{name} evidence link", evidence_links.split(", "))):
         check_evidence_link(name, link, reference)
+    return {int(number) for number in issue_numbers}
 
 
 def check_reference_scenarios(
@@ -120,6 +121,35 @@ def check_ux_coverage(reference: str, ux: set[str], issue_index: set[int] | None
     return scenarios
 
 
+def check_open_questions(
+    reference: str, scenarios: set[str], issue_index: set[int] | None, open_issues: set[int] | None
+) -> int:
+    section = re.search(r"^### Unresolved reference questions\n(.*?)(?=^#{1,6} |\Z)", reference, re.M | re.S)
+    if section is None:
+        raise SystemExit("Missing unresolved reference question inventory")
+    header = "| Question | Scenario | Procedure and result to record | Open owners | Evidence boundary |"
+    divider = "| --- | --- | --- | --- | --- |"
+    questions = []
+    for line in section[1].splitlines():
+        if not line.startswith("|") or line in (header, divider):
+            continue
+        row = re.fullmatch(r"\| ([a-z0-9]+(?:-[a-z0-9]+)+) \| (.*) \|", line)
+        if row is None:
+            raise SystemExit(f"Invalid unresolved reference question row: {line}")
+        question, body = row.groups()
+        cells = body.split(" | ")
+        if len(cells) != 4 or any(not cell.strip() for cell in cells):
+            raise SystemExit(f"Incomplete unresolved reference question {question}")
+        scenario, _, issue_links, evidence = cells
+        if scenario not in scenarios:
+            raise SystemExit(f"Unknown scenario in unresolved reference question {question}: {scenario}")
+        owners = check_owned_evidence(question, issue_links, evidence, reference, issue_index)
+        if open_issues is not None and owners.isdisjoint(open_issues):
+            raise SystemExit(f"No open owner for unresolved reference question {question}")
+        questions.append(question)
+    return len(unique("unresolved reference question", questions))
+
+
 def check_dialog_inventory(text: str, scenarios: set[str]) -> int:
     header = "| Context | Reference | Bindings |"
     divider = "| --- | --- | --- |"
@@ -164,7 +194,7 @@ def load_issue_index(path: Path) -> set[int]:
     return {int(number) for number in unique("issue index", [str(row["number"]) for row in data])}
 
 
-def check(issue_index: set[int] | None = None) -> None:
+def check(issue_index: set[int] | None = None, open_issues: set[int] | None = None) -> None:
     definitions = re.findall(
         rf"^- \*\*({REQUIREMENT})\*\*:|^\| ({REQUIREMENT}) \|",
         read("docs/compatibility.md"),
@@ -195,17 +225,24 @@ def check(issue_index: set[int] | None = None) -> None:
                 raise SystemExit(f"Invalid requirement range in {name}: {reference.strip()}. "
                                  f"Missing: {sorted(targets - contract)}.")
 
-    scenarios = check_ux_coverage(read(REFERENCE), ux, issue_index)
+    reference = read(REFERENCE)
+    scenarios = check_ux_coverage(reference, ux, issue_index)
+    questions = check_open_questions(reference, scenarios | ux, issue_index, open_issues)
     dialogs = check_dialog_inventory(read(DIALOG_INVENTORY), scenarios)
     if len(contract) < 156 or len(ux) < 48:
         raise SystemExit(f"Inventories below the original scope: {len(contract)} requirements, "
                          f"{len(ux)} UX scenarios.")
     print(f"Validated {len(contract)} requirement IDs, {len(ux)} UX IDs, "
-          f"{len(scenarios)} reference scenario IDs, and {dialogs} native dialog contexts.")
+          f"{len(scenarios)} reference scenario IDs, {questions} unresolved reference questions, "
+          f"and {dialogs} native dialog contexts.")
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--issue-index", type=Path, help="GitHub issue list JSON with a number field")
+    parser.add_argument("--open-issue-index", type=Path, help="GitHub open issue list JSON with a number field")
     options = parser.parse_args()
-    check(load_issue_index(options.issue_index) if options.issue_index is not None else None)
+    check(
+        load_issue_index(options.issue_index) if options.issue_index is not None else None,
+        load_issue_index(options.open_issue_index) if options.open_issue_index is not None else None,
+    )

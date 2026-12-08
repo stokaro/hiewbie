@@ -643,15 +643,19 @@ IDs, ledger coverage of the contract, and UX requirement references. Every
 H01–H25 entry links to an existing UX row, an implementation issue, and local
 evidence or an open reference case. Every UX row must appear in H01–H25 or in
 an additional qualification case with a scope, an issue owner, and evidence.
+Each unresolved reference question links one of those scenarios to an
+observable procedure, a current issue owner, and the existing evidence boundary.
 The checker resolves local files and headings and checks the spelling and
 destination of each GitHub issue link. Every native dialog context links to
 one or more existing HIEW scenarios.
 When changing ownership, verify issue scope and status against GitHub. Include
-both open and closed issues in an issue index to check that each owner exists.
+both open and closed issues to check that each issue exists. Include an open
+issue index to verify that each unresolved question still has an active owner.
 
 ```sh
 gh issue list --repo stokaro/hiewbie --state all --limit 400 --json number > issues.json
-python3 scripts/check_parity_inventory.py --issue-index issues.json
+gh issue list --repo stokaro/hiewbie --state open --limit 400 --json number > open-issues.json
+python3 scripts/check_parity_inventory.py --issue-index issues.json --open-issue-index open-issues.json
 ```
 
 Run `python3 -m unittest discover -s scripts -p 'test_check_parity_inventory.py'`
