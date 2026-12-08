@@ -1578,7 +1578,7 @@ try {
         Assert-Bytes $savedInteger
     } $savedInteger
 
-    Exercise 'display-base.bin' ([byte[]](65,66,67,68,69,70,71,72)) {
+    Exercise 'display-base-footer.bin' ([byte[]](65,66,67,68,69,70,71,72)) {
         Send-Key RightArrow; Send-Key RightArrow
         Expect-Screen '00000002'
         Send-Key X 24 $control
