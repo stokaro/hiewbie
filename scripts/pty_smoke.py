@@ -832,6 +832,33 @@ def file_picker_continuation(binary: Path, directory: Path, *, record: bool = Fa
         return session.events
 
 
+def file_picker_changed_entry(binary: Path, directory: Path) -> None:
+    path, mtime_ns = fixture(directory)
+    target = directory / "selected.bin"
+    held = directory / "original.bin"
+    target.write_bytes(b"first revision")
+    target_mtime = target.stat().st_mtime_ns
+    with PtySession(binary, path, "Files retries a missing selected entry") as session:
+        session.send(F9, "Open Files over the active document", expect_output=b">UP---DIR<")
+        session.send(F10 + PAGE_UP + b"selected.bin\r" + HOME + DOWN, "Select the filtered file")
+        target.rename(held)
+        session.send(b"\r", "Refuse the now missing path", expect_output=b"(os error 2)")
+        session.send(ESC, "Dismiss the failed open and keep the selected row")
+        session.expect_current_frame(path.name.encode(), "failed Files open replaced the active document")
+
+        target.write_bytes(b"new-selected-file")
+        replacement_mtime = target.stat().st_mtime_ns
+        session.send(b"\r", "Open the current contents of the same selected path",
+                     expect_output=b"new-selected-file")
+        session.send(F10, "Exit the newly opened file", expect_exit=True)
+        session.finish()
+        session.expect_file(FIXTURE_BYTES, mtime_ns=mtime_ns)
+        if held.read_bytes() != b"first revision" or held.stat().st_mtime_ns != target_mtime:
+            session.fail("retrying Files changed the earlier revision")
+        if target.read_bytes() != b"new-selected-file" or target.stat().st_mtime_ns != replacement_mtime:
+            session.fail("retrying Files changed the replacement")
+
+
 def file_history(binary: Path, directory: Path, *, record: bool) -> list[list]:
     first, mtime_ns = fixture(directory)
     second = directory / "b.bin"
@@ -1216,18 +1243,41 @@ def stored_file_paths(binary: Path, directory: Path, *, record: bool = False) ->
         if b"two-only.bin" not in session.output[before:]:
             session.fail("canceling the root chooser changed the directory")
         session.send(ESC, "Cancel Files and return to the active document")
+        session.resize(WIDTH, HEIGHT)
+        session.send(F9, "Reopen Files in the same process", expect_output=b"two-only.bin")
+        session.send(b"\x1b[1;5Q", "Recall the first slot after reopening Files")
+        session.expect_current_frame(b"one-only.bin", "closing Files lost the first stored path")
+        session.send(ESC, "Cancel Files again")
         session.send(ESC, "Exit without changing the file", expect_exit=True)
         session.finish()
         session.expect_file(FIXTURE_BYTES, mtime_ns=mtime_ns)
-        return sanitized_events(session.events, str(directory.resolve()))
+        events = sanitized_events(session.events, str(directory.resolve()))
+
+    with PtySession(binary, path, "Files slots after restart") as session:
+        session.send(F9, "Open Files in a new process", expect_output=b">UP---DIR<")
+        for key in (b"\x1b[1;5Q", b"\x1b[1;5S"):
+            session.send(key, "Try to recall a previous process's path slot", require_output=False)
+            frame = session.current_frame_output()
+            if b"one-only.bin" in frame or b"two-only.bin" in frame:
+                session.fail("a path slot survived the process restart")
+            if path.name.encode() not in frame:
+                session.fail("an empty path slot moved Files away from the working directory")
+        session.send(ESC, "Cancel Files in the new process")
+        session.send(F10, "Exit the new process", expect_exit=True)
+        session.finish()
+        session.expect_file(FIXTURE_BYTES, mtime_ns=mtime_ns)
+    return events
 
 
 def history_alternate_and_file_information(binary: Path, directory: Path, *, record: bool = False) -> list[list]:
     path, mtime_ns = fixture(directory)
     previous = directory / "prior.bin"
     alternate = directory / "alternate.bin"
+    original_visit = directory / "held.bin"
     previous.write_bytes(b"first visit")
     alternate.write_bytes(b"new target")
+    previous_mtime = previous.stat().st_mtime_ns
+    alternate_mtime = alternate.stat().st_mtime_ns
     with PtySession(binary, path, "file information and alternate history opening", record=record,
                     additional_files=(previous.name,)) as session:
         session.send(F1 + b"i", "Open License through Help", expect_output=b"MIT")
@@ -1238,6 +1288,19 @@ def history_alternate_and_file_information(binary: Path, directory: Path, *, rec
         session.send(b"\x1b[24;5~", "Visit prior.bin", expect_output=b"prior.bin")
         session.send(b"\x1b[23;5~", "Return to the initial file")
         session.send(b"\x08" + DOWN, "Select the prior visit in History", expect_output=b"Mode  Offset")
+        previous.rename(original_visit)
+        session.send(b"\r", "Refuse the missing visited file", expect_output=b"File not found")
+        session.send(ESC, "Dismiss the alert and retain the History selection")
+        session.send(ESC, "Return to the same document without selecting the missing file")
+        session.expect_current_frame(path.name.encode(), "History lost the active file after refusal")
+
+        previous.write_bytes(b"new-revision")
+        replacement_mtime = previous.stat().st_mtime_ns
+        session.send(b"\x1b[24;5~", "Open the next argument from the original argument index",
+                     expect_output=b"prior.bin")
+        session.expect_current_frame(b"new-revision", "navigation did not open the replacement bytes")
+        session.send(b"\x1b[23;5~", "Return to the initial argument")
+        session.send(b"\x08" + DOWN, "Select the replaced visit in History", expect_output=b"Mode  Offset")
         session.send(b"\x1b[13;5u", "Open the alternate field with Ctrl+Enter", expect_output="░".encode())
         session.send(ESC, "Cancel the alternate field and keep the selected visit")
         session.send(F4, "Reopen the field with the legacy fallback", expect_output="░".encode())
@@ -1249,8 +1312,13 @@ def history_alternate_and_file_information(binary: Path, directory: Path, *, rec
         session.send(ESC, "Exit without changing either file", expect_exit=True)
         session.finish()
         session.expect_file(FIXTURE_BYTES, mtime_ns=mtime_ns)
-        if previous.read_bytes() != b"first visit" or alternate.read_bytes() != b"new target":
-            session.fail("opening through History modified a file")
+        for checked, expected, stamp in (
+            (original_visit, b"first visit", previous_mtime),
+            (previous, b"new-revision", replacement_mtime),
+            (alternate, b"new target", alternate_mtime),
+        ):
+            if checked.read_bytes() != expected or checked.stat().st_mtime_ns != stamp:
+                session.fail("opening through History modified a file or its timestamp")
         return sanitized_events(session.events, str(directory.resolve()))
 
 
@@ -7404,6 +7472,8 @@ def main() -> int:
             print("PASS: profile precedence, aliases, palette outcomes, saved state, and typeahead")
             file_picker_continuation(binary, root / "files-continuation")
             print("PASS: Files continues a mask beyond 16,384 entries and retains the selected batch")
+            file_picker_changed_entry(binary, root / "files-changed-entry")
+            print("PASS: Files retains the active document after a missing path and opens a replacement on retry")
             if options.record_history is None:
                 history_events = file_history(binary, root / "history", record=False)
             else:
@@ -7413,7 +7483,7 @@ def main() -> int:
             file_lifecycle(binary, root / "file-lifecycle")
             print("PASS: file reread, replacement reload, dirty guard, and retaining the last visit")
             stored_file_paths(binary, root / "stored-file-paths")
-            print("PASS: native Files root chooser, stored directories, and cancellation")
+            print("PASS: native Files root chooser, stored directories, cancellation, and process-local slots")
             history_alternate_and_file_information(binary, root / "history-alternate-info")
             print("PASS: file information, alternate History paths, and recovery after a failed open")
             file_panel_commands(binary, root / "file-panel-commands")

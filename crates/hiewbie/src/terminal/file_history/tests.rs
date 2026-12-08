@@ -95,8 +95,8 @@ fn alternate_open_preserves_the_list_and_uses_the_checked_open_path() {
     };
     assert_eq!(missing, root.path().join("missing.bin"));
     let error = files.open_path(&mut ui, &missing, true, None).unwrap_err();
-    list.reject_alternate(error);
-    assert!(matches!(list.error, Some(ListAlert::MissingAlternate)));
+    list.report_open_error(error);
+    assert!(matches!(list.error, Some(ListAlert::MissingFile)));
     let mut terminal = Terminal::new(TestBackend::new(80, 25)).unwrap();
     terminal
         .draw(|frame| list.render(frame, &files, &current))
@@ -662,10 +662,13 @@ fn reopening_plain_arguments_starts_text_at_zero_but_history_restores_the_visit(
 }
 
 #[test]
-fn opening_a_file_directly_cannot_drop_edits_or_a_pending_digit() {
+fn opening_a_file_after_source_replacement_cannot_drop_pending_edits() {
     let root = tempfile::tempdir().unwrap();
     let a = fixture(root.path(), "a.bin", &[0x11, 0x22]);
     let b = fixture(root.path(), "b.bin", b"other");
+    let original = root.path().join("original.bin");
+    let original_mtime = fs::metadata(&a).unwrap().modified().unwrap();
+    let other_mtime = fs::metadata(&b).unwrap().modified().unwrap();
     let mut ui = open(&a, false);
     let mut files = FileSession::new(
         &ui,
@@ -682,13 +685,20 @@ fn opening_a_file_directly_cannot_drop_edits_or_a_pending_digit() {
     assert_eq!(ui.pending_nibble, Some(0xc));
     let generation = ui.editor.document().generation();
 
+    fs::rename(&a, &original).unwrap();
+    fs::write(&a, b"replacement").unwrap();
+    let replacement_mtime = fs::metadata(&a).unwrap().modified().unwrap();
+
     assert!(files.open_path(&mut ui, &b, true, Some(1)).is_err());
     assert!(
         files
             .open_source(&mut ui, FileSource::open(&b).unwrap())
             .is_err()
     );
+    files.refresh(&mut ui, true);
+    assert!(ui.message.contains("replacement file"));
     files.refresh(&mut ui, false);
+    assert!(ui.message.contains("Save or discard"));
     assert_eq!(active_path(&ui), a);
     assert_eq!(files.argument_index, Some(0));
     assert_eq!(files.recent.len(), 1);
@@ -697,14 +707,27 @@ fn opening_a_file_directly_cannot_drop_edits_or_a_pending_digit() {
     assert_eq!(ui.editor.document().generation(), generation);
     assert!(ui.editor.is_editing());
     assert!(ui.editor.document().is_dirty());
-    let mut bytes = [0; 2];
-    ui.editor
-        .document_mut()
-        .read_at(FileOffset::new(0), &mut bytes)
-        .unwrap();
-    assert_eq!(bytes, [0xab, 0x22]);
-    assert_eq!(fs::read(a).unwrap(), [0x11, 0x22]);
-    assert_eq!(fs::read(b).unwrap(), b"other");
+
+    let patches = ui.editor.document().patches();
+    assert_eq!(patches.len(), 1);
+    assert_eq!(patches[0].offset, FileOffset::new(0));
+    assert_eq!(patches[0].bytes, [0xab]);
+    ui.key(KeyEvent::new(KeyCode::Esc, KeyModifiers::NONE));
+    assert!(!ui.editor.is_editing());
+    assert_eq!(ui.pending_nibble, None);
+    assert!(ui.editor.document().patches().is_empty());
+    assert_eq!(fs::read(&original).unwrap(), [0x11, 0x22]);
+    assert_eq!(
+        fs::metadata(original).unwrap().modified().unwrap(),
+        original_mtime
+    );
+    assert_eq!(fs::read(&a).unwrap(), b"replacement");
+    assert_eq!(
+        fs::metadata(a).unwrap().modified().unwrap(),
+        replacement_mtime
+    );
+    assert_eq!(fs::read(&b).unwrap(), b"other");
+    assert_eq!(fs::metadata(b).unwrap().modified().unwrap(), other_mtime);
 }
 
 #[test]

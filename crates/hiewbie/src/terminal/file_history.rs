@@ -647,16 +647,14 @@ impl FileSession {
                 ListAction::Files => return Ok(Selection::Files),
                 ListAction::OpenAlternate(path) => match self.open_path(ui, &path, true, None) {
                     Ok(()) => return Ok(Selection::Close),
-                    Err(error) => dialog.reject_alternate(error),
+                    Err(error) => dialog.report_open_error(error),
                 },
                 ListAction::Open(index) => {
                     let path = self.row_path(kind, index).to_path_buf();
                     let argument = (kind == ListKind::Arguments).then_some(index);
                     match self.select_path(ui, &path, true, argument) {
                         Ok(()) => return Ok(Selection::Close),
-                        Err(error) => {
-                            dialog.error = Some(ListAlert::Message(escaped_text(&error.message())))
-                        }
+                        Err(error) => dialog.report_open_error(error),
                     }
                 }
             }
@@ -688,7 +686,7 @@ enum ListAction {
 }
 
 enum ListAlert {
-    MissingAlternate,
+    MissingFile,
     Message(String),
 }
 
@@ -728,10 +726,10 @@ impl List {
         }
     }
 
-    fn reject_alternate(&mut self, error: OpenError) {
+    fn report_open_error(&mut self, error: OpenError) {
         self.error = Some(match error {
-            OpenError::Missing(_) => ListAlert::MissingAlternate,
-            OpenError::Other(message) => ListAlert::Message(escaped_text(&message)),
+            OpenError::Missing(_) if self.kind == ListKind::Recent => ListAlert::MissingFile,
+            _ => ListAlert::Message(escaped_text(&error.message())),
         });
     }
 
@@ -965,7 +963,7 @@ impl List {
         if let Some(alert) = &self.error {
             render_full_function_bar(frame, bar, &[""; 12], &[]);
             let close = match alert {
-                ListAlert::MissingAlternate => render_compact_alert(frame, area, "File not found"),
+                ListAlert::MissingFile => render_compact_alert(frame, area, "File not found"),
                 ListAlert::Message(error) => {
                     let error_box =
                         dialog_surface_layout(frame, area, 66, 7, Line::default(), ERROR);
