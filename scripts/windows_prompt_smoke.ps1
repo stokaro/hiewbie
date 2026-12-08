@@ -225,7 +225,7 @@ function Check-KeyReport {
         $esc = [string][char]27
         $privateText = [string][char]0xE9
         $privatePaste = 'private-paste-fixture'
-        Send-VtFixture 5 ($privateText + $esc + '[200~' + $privatePaste + $esc + '[201~' +
+        Send-VtFixture 6 ($privateText + $esc + '[200~' + $privatePaste + $esc + '[201~' +
             $esc + '[1;3R' + $esc + 'p')
         Expect-Screen "modifiers=KeyModifiers(ALT)"
         Send-Key Escape 27
@@ -625,6 +625,21 @@ try {
             Send-Key F9
             Expect-Screen 'FUO' 'EDITMODE'
         } ([byte[]](164,66,67))
+        Exercise 'vt-edit-paste.bin' ([byte[]](147,147,147)) {
+            Send-Key F3
+            Expect-Screen 'EDITMODE'
+            Send-Key D5 53
+            Expect-Screen '53 93 93'
+            $caret = [PromptConsole]::Caret()
+            $esc = [string][char]27
+            Send-VtFixture 5 ($esc + '[200~7' + [char]13 + $esc + '[20~' + $esc + $esc + '[201~')
+            Expect-Screen 'Paste rejected'
+            Expect-Screen '53 93 93'
+            if ([PromptConsole]::Caret() -ne $caret) { throw 'Rejected paste moved the Hex caret.' }
+            Assert-Unchanged
+            Send-Key F9
+            Expect-Screen 'FUO' 'EDITMODE'
+        } ([byte[]](83,147,147))
     }
     Exercise 'fill-paste.bin' ([byte[]](65,66,67,68,69,70)) {
         Send-Key RightArrow 0 0x100

@@ -2435,7 +2435,7 @@ fn screen_capture_preserves_editor_state_and_the_underlying_modal() {
 }
 
 #[test]
-fn help_and_paste_cannot_execute_or_discard_edits() {
+fn document_help_preserves_completed_edits() {
     let mut ui = ui(b"ABC");
     key(&mut ui, KeyCode::F(3));
     type_text(&mut ui, "44");
@@ -2444,12 +2444,33 @@ fn help_and_paste_cannot_execute_or_discard_edits() {
     key(&mut ui, KeyCode::Esc);
     assert!(ui.editor.is_editing());
     assert_eq!(bytes(&mut ui), b"DBC");
-    key(&mut ui, KeyCode::Char('f'));
-    ui.reject_paste();
-    assert_eq!(ui.pending_nibble, None);
-    assert!(ui.editor.is_editing());
-    assert_eq!(bytes(&mut ui), b"DBC");
-    assert!(ui.message.contains("Paste rejected"));
+}
+
+#[test]
+fn rejected_document_paste_preserves_the_pending_nibble_in_hex_and_decode() {
+    let source = [0x90, 0x90, 0x90];
+    for mode in [ViewMode::Hex, ViewMode::Code] {
+        let mut ui = ui(&source);
+        ui.dispatch(Command::SetMode(mode));
+        key(&mut ui, KeyCode::F(3));
+        type_text(&mut ui, "C");
+        let mut terminal = Terminal::new(TestBackend::new(80, 25)).unwrap();
+        terminal.draw(|frame| ui.render(frame)).unwrap();
+        let caret = terminal.get_cursor_position().unwrap();
+
+        ui.paste("7\r\x1b[20~\x1b");
+        assert_eq!(ui.pending_nibble, Some(0xC), "{mode:?}");
+        assert_eq!(ui.editor.cursor(), FileOffset::new(0));
+        assert!(ui.editor.is_editing());
+        assert!(!ui.editor.document().is_dirty());
+        assert_eq!(bytes(&mut ui), source);
+        assert!(ui.message.contains("Paste rejected"));
+        terminal.draw(|frame| ui.render(frame)).unwrap();
+        assert_eq!(terminal.get_cursor_position().unwrap(), caret);
+
+        assert_eq!(key(&mut ui, KeyCode::F(9)), UiAction::Save);
+        assert_eq!(bytes(&mut ui), [0xC0, 0x90, 0x90]);
+    }
 }
 
 #[test]

@@ -2515,7 +2515,6 @@ impl<S: ByteSource> Ui<S> {
         {
             return;
         }
-        self.clear_hex_entry();
         if self.reopen_required {
             return;
         }

@@ -1067,6 +1067,10 @@ to review its value and a second Enter to stage the edit. Rejected paste keeps
 an existing review intact. The footer describes the active prompt while it
 owns the keyboard.
 
+In Hex and Decode document editing, paste is rejected. Any typed high digit,
+the low-nibble caret, and the edited-byte preview stay in place. F9 can still
+save that high digit with the original low digit.
+
 | Prompt | History and input | Reference evidence and scope |
 | --- | --- | --- |
 | Goto, Raw Base, Base, Insert | Separate histories for accepted values. Goto starts with its last accepted expression and replaces it on first typing. Moving the caret first edits that expression in place. Paste accepts up to 64 ASCII bytes. | [H10 Goto](reference/hiew-8.63.md#differential-scenario-inventory) covers insertion, trim, cancellation, and reopening. Raw Base, Base, and Insert share the candidate field controls. |

@@ -4796,12 +4796,15 @@ def macos_command_arrows(binary: Path, directory: Path) -> None:
 
 
 def overwrite_nibbles(binary: Path, directory: Path) -> None:
+    from terminal_screen import TerminalScreen
+
     directory.mkdir()
     original = b"\x93" * 1024
     for mode in ("hex", "decode"):
         for low in (False, True):
             path = directory / f"{mode}-{'low' if low else 'high'}.bin"
             path.write_bytes(original)
+            mtime = path.stat().st_mtime_ns
             with PtySession(
                 binary, path, "overwrite one nibble without repainting the viewport",
                 editor_options=("--mode", mode, "--arch", "x86-64", "--raw"),
@@ -4835,6 +4838,17 @@ def overwrite_nibbles(binary: Path, directory: Path) -> None:
                     session.send(BACKSPACE, "Keep the pending high digit at offset zero", require_output=False)
                     if len(session.output) != before:
                         session.fail("Backspace at offset zero changed the preview or caret")
+                if not low:
+                    screen = TerminalScreen(100, 50)
+                    screen.feed(session.output)
+                    draft, caret = screen.lines()[:-2], screen.cursor()
+                    before = len(session.output)
+                    session.send(PASTE, "Reject pasted commands without clearing the high digit",
+                                 expect_output=b"Paste rejected")
+                    screen.feed(session.output[before:])
+                    if (screen.lines()[:-2], screen.cursor()) != (draft, caret):
+                        session.fail("rejected paste changed the document preview or caret")
+                    session.expect_file(original, mtime_ns=mtime)
                 before = len(session.output)
                 session.send(
                     F9, "Save without typing the other digit", commit_path=path, expect_output=b"Quit",
@@ -4843,8 +4857,9 @@ def overwrite_nibbles(binary: Path, directory: Path) -> None:
                 save_rows = {
                     int(row) for row in re.findall(rb"\x1b\[([0-9]+);[0-9]+H", saved)
                 }
-                # Slow I/O can update the command bar even on this small file.
-                if b"\x1b[2J" in saved or save_rows - (expected_rows | {50}):
+                # Save can restore the row covered by the paste notice and update the footer.
+                notice_rows = {49} if not low else set()
+                if b"\x1b[2J" in saved or save_rows - (expected_rows | notice_rows | {50}):
                     session.fail(f"F9 save repainted unrelated rows: {sorted(save_rows)}")
                 session.expect_file((b"\x92" if low else b"\x53") + original[1:])
                 session.send(F10, "Exit from view", expect_exit=True)
