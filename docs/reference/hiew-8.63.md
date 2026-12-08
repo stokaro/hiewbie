@@ -286,7 +286,10 @@ off-page repeat on line 35 centered the result with line 24 at the top.
 Up and Down then displayed lines 23 and 25. Ctrl+End displayed the final
 page starting with line 47. A new backward search for a hit on line 65
 centered it with line 54 at the top, then Page Up displayed line 31.
-All these motions retained the saved continuation.
+All these motions retained the saved continuation. Backward repeat from
+line 31 centered its already visible match on line 35, with line 24 at
+the top. [The paired Windows replay](../evidence/hiew-8.63-windows-search-text-scroll.json)
+records matching title offsets and first displayed rows for all six cases.
 
 With a completed block from `03` through `06`, backward repeat after either
 chord found `06`. The forward run found `00` outside the mark after a reset

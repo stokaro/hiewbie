@@ -1,0 +1,238 @@
+{
+  "schema_version": 1,
+  "scenario": "H07",
+  "fixture": {
+    "encoding": "ASCII",
+    "lines": 70,
+    "row_pattern": "line DD plain text followed by CRLF; DD is the zero-based two-digit line number",
+    "matching_rows": [
+      6,
+      35,
+      65
+    ],
+    "replacement_row_body": "xyzNEEDLEtail replaces plain text",
+    "query": "NEEDLE"
+  },
+  "environment": {
+    "os": "Windows Server 2022",
+    "build": 20348,
+    "architecture": "x86_64",
+    "terminal": "ConPTY with Win32 console key records",
+    "dimensions": [
+      80,
+      25
+    ]
+  },
+  "reference": {
+    "version": "licensed HIEW 8.63"
+  },
+  "baseline_candidate": {
+    "source_commit": "dcc4a9ac608947df940a7fc68995f9d9e273be66"
+  },
+  "candidate": {
+    "source_commit": "f2dda4c5715e94266ee667a50dd3bf1f2cbd3ca5",
+    "target": "x86_64-pc-windows-msvc",
+    "profile": "debug",
+    "binary_sha256": "a7f5110f533893242aaa9196dc43c24046656b51e9b61bdff6ffcf1aeb3ba91b"
+  },
+  "source_bytes_and_mtime_unchanged": true,
+  "position_fields": [
+    "title_offset_hex",
+    "first_displayed_line"
+  ],
+  "search_start": {
+    "first": "New forward F7 query from the first page",
+    "repeat": "New forward F7 query from the first page, then Shift+F7",
+    "backward": "Ctrl+End, then a new backward F7 query"
+  },
+  "cases": [
+    {
+      "search_start": "first",
+      "movement": "Up",
+      "reference_and_candidate": {
+        "before-search": [
+          "0",
+          0
+        ],
+        "first-hit": [
+          "83",
+          0
+        ],
+        "move": [
+          "0",
+          0
+        ],
+        "next-after-move": [
+          "2CA",
+          24
+        ]
+      },
+      "baseline_after_search": [
+        "83",
+        0
+      ],
+      "baseline_after_movement": [
+        "78",
+        6
+      ]
+    },
+    {
+      "search_start": "first",
+      "movement": "Down",
+      "reference_and_candidate": {
+        "before-search": [
+          "0",
+          0
+        ],
+        "first-hit": [
+          "83",
+          0
+        ],
+        "move": [
+          "14",
+          1
+        ],
+        "next-after-move": [
+          "2CA",
+          24
+        ]
+      },
+      "baseline_after_search": [
+        "83",
+        0
+      ],
+      "baseline_after_movement": [
+        "8F",
+        7
+      ]
+    },
+    {
+      "search_start": "repeat",
+      "movement": "Up",
+      "reference_and_candidate": {
+        "before-search": [
+          "0",
+          0
+        ],
+        "first-hit": [
+          "83",
+          0
+        ],
+        "next-hit": [
+          "2CA",
+          24
+        ],
+        "move": [
+          "1CF",
+          23
+        ],
+        "next-after-move": [
+          "525",
+          54
+        ]
+      },
+      "baseline_after_search": [
+        "2CA",
+        24
+      ],
+      "baseline_after_movement": [
+        "2BF",
+        35
+      ]
+    },
+    {
+      "search_start": "repeat",
+      "movement": "Down",
+      "reference_and_candidate": {
+        "before-search": [
+          "0",
+          0
+        ],
+        "first-hit": [
+          "83",
+          0
+        ],
+        "next-hit": [
+          "2CA",
+          24
+        ],
+        "move": [
+          "1F7",
+          25
+        ],
+        "next-after-move": [
+          "525",
+          54
+        ]
+      },
+      "baseline_after_search": [
+        "2CA",
+        24
+      ],
+      "baseline_after_movement": [
+        "2D6",
+        36
+      ]
+    },
+    {
+      "search_start": "backward",
+      "movement": "Up",
+      "reference_and_candidate": {
+        "before-search": [
+          "3B2",
+          47
+        ],
+        "first-hit": [
+          "525",
+          54
+        ],
+        "move": [
+          "42A",
+          53
+        ],
+        "next-after-move": [
+          "2CA",
+          24
+        ]
+      },
+      "baseline_after_search": [
+        "525",
+        47
+      ],
+      "baseline_after_movement": [
+        "51A",
+        65
+      ]
+    },
+    {
+      "search_start": "backward",
+      "movement": "PgUp",
+      "reference_and_candidate": {
+        "before-search": [
+          "3B2",
+          47
+        ],
+        "first-hit": [
+          "525",
+          54
+        ],
+        "move": [
+          "26F",
+          31
+        ],
+        "next-after-move": [
+          "2CA",
+          24
+        ]
+      },
+      "baseline_after_search": [
+        "525",
+        47
+      ],
+      "baseline_after_movement": [
+        "362",
+        43
+      ]
+    }
+  ]
+}

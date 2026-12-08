@@ -601,7 +601,10 @@ overwrite, checks exact download and one-step undo, and rejects changed bytes.
 
 For `SEARCH-002`, the [native PTY replay][P] verifies new Text searches
 after Ctrl+End. A backward query includes the last page, a forward query
-starts at the visible origin, and repeat is independent of Goto.
+starts at the visible origin, and repeat is independent of Goto. The
+[paired Windows replay](evidence/hiew-8.63-windows-search-text-scroll.json)
+checks vertical motion from the displayed first row and centering after a
+backward query from the last page or a backward repeat.
 
 For `SEARCH-001` and `SEARCH-002`, the [native instruction-search replay][P]
 assembles an x86-32 slash sequence, checks three hits with different stored
