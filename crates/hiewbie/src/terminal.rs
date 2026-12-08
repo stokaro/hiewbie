@@ -3165,7 +3165,7 @@ impl<S: ByteSource> Ui<S> {
                         "Text entry uses the selected encoding. Insert switches entry mode"
                     }
                     EntryColumn::Ascii => {
-                        "ASCII entry: type printable ASCII bytes; F9 saves; Esc discards"
+                        "Character entry uses the current byte table. F9 saves; Esc discards"
                     }
                 });
                 UiAction::Continue
@@ -3304,20 +3304,19 @@ impl<S: ByteSource> Ui<S> {
                 if self.editor.mode() == ViewMode::Text {
                     return self.enter_text_character(character);
                 }
-                if !character.is_ascii() || character.is_ascii_control() {
-                    self.notice(
-                        "ASCII entry accepts printable bytes only; use hex for other bytes",
-                    );
-                    UiAction::Continue
-                } else if extending_hex {
-                    self.append_hex_edit_byte(character as u8, false)
+                let Some(byte) = self.text.encoding.hex_table().encode_byte(character) else {
+                    self.notice("The current table cannot encode this character as one byte");
+                    return UiAction::Continue;
+                };
+                if extending_hex {
+                    self.append_hex_edit_byte(byte, false)
                 } else {
                     self.hint(if self.editor.is_inserting() {
                         "Byte inserted; F9/Ctrl+S saves; Esc discards"
                     } else {
                         "Byte overwrite applied; F9/Ctrl+S saves; Esc discards"
                     });
-                    self.dispatch(Command::WriteByte(character as u8))
+                    self.dispatch(Command::WriteByte(byte))
                 }
             }
         }

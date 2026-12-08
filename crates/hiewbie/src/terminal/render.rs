@@ -1133,6 +1133,9 @@ impl<S: ByteSource> Ui<S> {
             let rows = cursor_row.saturating_sub(self.visible_rows as u64 - 1);
             self.top += rows * per_row;
         }
+        if self.editor.mode() == ViewMode::Hex {
+            self.align_unicode_hex_viewport(cursor);
+        }
     }
 
     pub(super) fn render_bytes(&mut self, frame: &mut Frame<'_>, area: Rect) {

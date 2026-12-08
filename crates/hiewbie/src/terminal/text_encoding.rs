@@ -9,6 +9,7 @@ use hiewbie_core::strings::StringEncoding;
 use hiewbie_core::translation::{TranslationTable, XltConsolePage};
 use hiewbie_core::{ByteSource, Command, EncodedCharacter, FileOffset};
 use ratatui::Frame;
+use ratatui::buffer::CellWidth;
 use ratatui::crossterm::event::{
     KeyCode, KeyEvent, KeyModifiers, MouseButton, MouseEvent, MouseEventKind,
 };
@@ -270,6 +271,20 @@ impl TextEncoding {
             .unwrap_or_else(|| self.tables()[index - BUILT_IN.len()].name())
     }
 
+    pub(super) fn hex_table(&self) -> HexTable<'_> {
+        match self.selection.index {
+            UTF8 => HexTable::Utf8,
+            LEGACY_UNICODE => HexTable::Unicode {
+                page: code_page(self.selection.page),
+                odd: self.selection.odd,
+            },
+            index if self.is_xlt(index) => {
+                HexTable::Mapping(&self.tables()[index - BUILT_IN.len()])
+            }
+            _ => HexTable::Raw,
+        }
+    }
+
     pub(super) fn decoder(&self, detected: DetectedEncoding) -> TextDecoder<'_> {
         self.decoder_for(self.selection, detected)
     }
@@ -323,6 +338,93 @@ impl TextEncoding {
             index => TextDecoder::Table(&self.tables()[index - BUILT_IN.len()]),
         }
     }
+}
+
+#[derive(Clone, Copy)]
+pub(super) enum HexTable<'a> {
+    Raw,
+    Mapping(&'a TranslationTable),
+    Utf8,
+    Unicode {
+        page: Option<LegacyCodePage>,
+        odd: bool,
+    },
+}
+
+impl HexTable<'_> {
+    pub(super) fn byte_glyph(self, byte: u8) -> char {
+        match self {
+            Self::Mapping(table) => hex_cell_character(table.glyph(byte)),
+            _ => pc_glyph(byte),
+        }
+    }
+
+    pub(super) fn word_glyph(self, word: u16) -> char {
+        let Some(character) = char::from_u32(u32::from(word)) else {
+            return '?';
+        };
+        if let Self::Unicode {
+            page: Some(page), ..
+        } = self
+        {
+            let mut encoded = [0; 4];
+            return match page.encode(character, &mut encoded) {
+                [byte] => pc_glyph(*byte),
+                _ => hex_cell_character(character),
+            };
+        }
+        hex_cell_character(character)
+    }
+
+    pub(super) fn encode_byte(self, character: char) -> Option<u8> {
+        if super::unsafe_terminal_character(character) {
+            return None;
+        }
+        match self {
+            Self::Mapping(table) => table.encode(character),
+            _ if character.is_ascii() => Some(character as u8),
+            _ => None,
+        }
+    }
+}
+
+fn hex_cell_character(character: char) -> char {
+    if super::unsafe_terminal_character(character)
+        || character.encode_utf8(&mut [0; 4]).cell_width() != 1
+    {
+        '?'
+    } else {
+        character
+    }
+}
+
+pub(super) fn utf8_hex_glyphs(bytes: &[u8]) -> Vec<char> {
+    let mut glyphs = vec!['.'; bytes.len()];
+    let mut offset = 0;
+    while let Some(&first) = bytes.get(offset) {
+        if first.is_ascii() {
+            glyphs[offset] = pc_glyph(first);
+            offset += 1;
+            continue;
+        }
+        let width = match first {
+            0xc2..=0xdf => 2,
+            0xe0..=0xef => 3,
+            0xf0..=0xf4 => 4,
+            _ => 1,
+        };
+        if let Some(character) = bytes
+            .get(offset..offset + width)
+            .and_then(|scalar| std::str::from_utf8(scalar).ok())
+            .and_then(|scalar| scalar.chars().next())
+        {
+            glyphs[offset] = hex_cell_character(character);
+            offset += width;
+        } else {
+            offset += 1;
+        }
+    }
+    glyphs
 }
 
 #[derive(Clone, Copy)]
@@ -528,6 +630,25 @@ fn utf16_word(endian: Endian, pair: [u8; 2]) -> u16 {
     }
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum PickerKind {
+    Text,
+    Extended,
+    Catalog,
+    BinaryView,
+    BinaryEdit,
+}
+
+impl PickerKind {
+    fn extended(self) -> bool {
+        matches!(self, Self::Extended | Self::Catalog)
+    }
+
+    fn binary(self) -> bool {
+        matches!(self, Self::BinaryView | Self::BinaryEdit)
+    }
+}
+
 pub(super) struct EncodingPicker {
     selected: EncodingSelection,
     choices: Vec<usize>,
@@ -540,8 +661,7 @@ pub(super) struct EncodingPicker {
     refilter_pending: bool,
     initial: usize,
     first: usize,
-    extended: bool,
-    catalog: bool,
+    kind: PickerKind,
     pointer: ListPointer,
     help: Option<Help>,
     chart: Option<ByteChart>,
@@ -616,7 +736,9 @@ impl EncodingPicker {
             && self
                 .code_page
                 .as_ref()
-                .map_or(self.catalog, |input| input.error.is_none())
+                .map_or(self.kind == PickerKind::Catalog, |input| {
+                    input.error.is_none()
+                })
     }
 
     fn refilter(&mut self, encoding: &TextEncoding) {
@@ -687,7 +809,7 @@ impl EncodingPicker {
         }
         if let Some(input) = &mut self.code_page {
             input.error = input.field.paste(data).err();
-        } else if self.catalog {
+        } else if self.kind == PickerKind::Catalog {
             let _ = self.filter.paste(data);
             self.refilter_pending = true;
         }
@@ -722,29 +844,45 @@ const CHART_KEYS: &[Binding<PickerFunction>] = &[Binding::new(1, "Help", PickerF
 
 impl<S: ByteSource> Ui<S> {
     pub(super) fn open_text_encoding(&mut self, extended: bool) {
-        let catalog = self
+        let kind = if self
             .text
             .encoding
             .native_id(self.text.encoding.selection.index)
-            .is_some();
-        self.open_encoding_picker(extended || catalog, catalog);
+            .is_some()
+        {
+            PickerKind::Catalog
+        } else if extended {
+            PickerKind::Extended
+        } else {
+            PickerKind::Text
+        };
+        self.open_encoding_picker(kind);
     }
 
-    fn open_encoding_picker(&mut self, extended: bool, catalog: bool) {
+    pub(super) fn open_binary_table(&mut self) {
+        let kind = if self.editor.is_editing() {
+            PickerKind::BinaryEdit
+        } else {
+            PickerKind::BinaryView
+        };
+        self.open_encoding_picker(kind);
+    }
+
+    fn open_encoding_picker(&mut self, kind: PickerKind) {
         if let Err(error) = &self.text.encoding.tables {
             self.notice(Arc::clone(error));
         }
-        let mut choices: Vec<_> = if catalog {
-            (0..self.text.encoding.count()).collect()
-        } else if extended {
-            EXTENDED_PROFILES.to_vec()
-        } else {
-            std::iter::once(AS_IS)
-                .chain(BUILT_IN.len()..self.text.encoding.native_start())
-                .chain([LEGACY_UNICODE, UTF8])
-                .collect()
+        let table_choices =
+            || std::iter::once(AS_IS).chain(BUILT_IN.len()..self.text.encoding.native_start());
+        let mut choices: Vec<_> = match kind {
+            PickerKind::Catalog => (0..self.text.encoding.count()).collect(),
+            PickerKind::Extended => EXTENDED_PROFILES.to_vec(),
+            PickerKind::Text | PickerKind::BinaryView => {
+                table_choices().chain([LEGACY_UNICODE, UTF8]).collect()
+            }
+            PickerKind::BinaryEdit => table_choices().collect(),
         };
-        if catalog {
+        if kind == PickerKind::Catalog {
             choices[self.text.encoding.native_start()..].sort_by_key(|&index| {
                 let id = self
                     .text
@@ -760,15 +898,18 @@ impl<S: ByteSource> Ui<S> {
             .position(|&index| index == selected.index)
             .unwrap_or(0);
         selected.index = choices[initial];
-        self.prepare_text_options();
         let preview_offset = self.editor.cursor().get();
-        let mut preview = vec![0; 48];
-        let count = self
-            .editor
-            .document_mut()
-            .read_at(FileOffset::new(preview_offset), &mut preview)
-            .unwrap_or(0);
-        preview.truncate(count);
+        let mut preview = Vec::new();
+        if !kind.binary() {
+            self.prepare_text_options();
+            preview.resize(48, 0);
+            let count = self
+                .editor
+                .document_mut()
+                .read_at(FileOffset::new(preview_offset), &mut preview)
+                .unwrap_or(0);
+            preview.truncate(count);
+        }
         self.dialog = Some(Dialog::TextEncoding(EncodingPicker {
             selected,
             all_choices: choices.clone(),
@@ -781,8 +922,7 @@ impl<S: ByteSource> Ui<S> {
             refilter_pending: false,
             initial,
             first: 0,
-            extended,
-            catalog,
+            kind,
             pointer: ListPointer::default(),
             help: None,
             chart: None,
@@ -877,7 +1017,7 @@ impl<S: ByteSource> Ui<S> {
         if cancel {
             return;
         }
-        if picker.catalog
+        if picker.kind == PickerKind::Catalog
             && matches!(
                 key.code,
                 KeyCode::Char(_) | KeyCode::Backspace | KeyCode::Delete
@@ -898,7 +1038,7 @@ impl<S: ByteSource> Ui<S> {
             let functions = self.text_encoding_functions(&picker);
             match modal_keys::action(&functions, key) {
                 Some(Ok(PickerFunction::Help)) => {
-                    let topic = if picker.extended {
+                    let topic = if picker.kind.extended() {
                         HelpTopic::TextEncoding
                     } else {
                         HelpTopic::TextTable
@@ -909,7 +1049,7 @@ impl<S: ByteSource> Ui<S> {
                     );
                 }
                 Some(Ok(PickerFunction::Native)) => {
-                    self.open_encoding_picker(true, true);
+                    self.open_encoding_picker(PickerKind::Catalog);
                     return;
                 }
                 Some(Ok(PickerFunction::Favorite)) => {
@@ -982,7 +1122,7 @@ impl<S: ByteSource> Ui<S> {
             self.editor.cancel_strings();
         }
         self.text.encoding.select(selected);
-        if selected.index == LEGACY_UNICODE {
+        if selected.index == LEGACY_UNICODE && picker.kind != PickerKind::BinaryEdit {
             let offset = self.editor.cursor().get();
             let aligned = (offset & !1) | u64::from(selected.odd);
             if aligned != offset && aligned < self.editor.document().len() {
@@ -1041,15 +1181,19 @@ impl<S: ByteSource> Ui<S> {
         let alignment = if picker.selected.odd { "Even" } else { "Odd" };
         let mut bindings = vec![
             Binding::new(1, "Help", Help),
-            Binding::new(4, if picker.extended { "" } else { "CodePg" }, CodePage)
-                .documented("Edit the Unicode output code page")
-                .disabled_if(
-                    !legacy && !xlt,
-                    "Code page is available for Unicode OEM and user XLT",
-                ),
+            Binding::new(
+                4,
+                if picker.kind.extended() { "" } else { "CodePg" },
+                CodePage,
+            )
+            .documented("Edit the Unicode output code page")
+            .disabled_if(
+                !legacy && !xlt,
+                "Code page is available for Unicode OEM and user XLT",
+            ),
             Binding::new(
                 6,
-                if picker.extended && !utf16 {
+                if picker.kind.extended() && !utf16 {
                     ""
                 } else {
                     alignment
@@ -1058,26 +1202,16 @@ impl<S: ByteSource> Ui<S> {
             )
             .documented("Set Unicode byte alignment")
             .disabled_if(!utf16, "Alignment is available for UTF-16"),
-            Binding::new(
-                2,
-                if picker.catalog { "Star" } else { "Native" },
-                if picker.catalog { Favorite } else { Native },
-            )
-            .documented(if picker.catalog {
-                "Toggle favorite for the selected native encoding"
-            } else {
-                "Browse the native encoding catalog"
-            }),
             Binding::new(8, "Next", Next)
                 .disabled_if(picker.choices.is_empty(), "No matching encoding")
-                .documented(if picker.extended {
+                .documented(if picker.kind.extended() {
                     "Apply the encoding after the current one"
                 } else {
                     "Apply the table after the current one"
                 }),
             Binding::new(
                 9,
-                if picker.extended && !decoder.is_byte_table() {
+                if picker.kind.extended() && !decoder.is_byte_table() {
                     ""
                 } else {
                     "Table"
@@ -1090,7 +1224,16 @@ impl<S: ByteSource> Ui<S> {
                 "The byte chart requires a single-byte table",
             ),
         ];
-        if picker.catalog {
+        if matches!(picker.kind, PickerKind::Text | PickerKind::Extended) {
+            bindings.push(
+                Binding::new(2, "Native", Native).documented("Browse the native encoding catalog"),
+            );
+        }
+        if picker.kind == PickerKind::Catalog {
+            bindings.push(
+                Binding::new(2, "Star", Favorite)
+                    .documented("Toggle favorite for the selected native encoding"),
+            );
             bindings.push(
                 Binding::new(3, "Stars", Favorites).documented("Show favorites from this session"),
             );
@@ -1142,14 +1285,14 @@ impl<S: ByteSource> Ui<S> {
             );
             return;
         }
-        if picker.catalog {
+        if picker.kind == PickerKind::Catalog {
             render_native_picker(frame, area, picker, encoding, self.text.detected_encoding());
             return;
         }
-        let title = if picker.extended {
-            " Encoding "
-        } else {
-            " Select table "
+        let title = match picker.kind {
+            PickerKind::Extended => " Encoding ",
+            PickerKind::BinaryEdit => "",
+            _ => " Select table ",
         };
         let surface = text_table_surface(
             frame,
@@ -1158,7 +1301,7 @@ impl<S: ByteSource> Ui<S> {
             Line::from(title).centered(),
         );
         let mut content = surface.content.inner(Margin::new(1, 0));
-        if !picker.extended {
+        if !picker.kind.extended() {
             // The reference reserves eight console rows outside the scrolling
             // list, even when the fixed frame has room for another row.
             let height = content.height.min(area.height.saturating_sub(8).max(3));

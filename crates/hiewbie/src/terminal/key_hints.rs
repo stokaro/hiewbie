@@ -98,6 +98,7 @@ enum Action {
     DeleteBlock,
     Transfer(BlockTransfer),
     FillBlock,
+    BinaryTable,
 }
 
 #[derive(Clone, Copy)]
@@ -522,6 +523,9 @@ impl<S: ByteSource> Ui<S> {
             (Alt, 8) if self.text_navigation() => {
                 self.view_binding("Table", ViewControl::TextTables)
             }
+            (Alt, 8) if non_text => {
+                Binding::new("Table", "Choose a display translation table", BinaryTable)
+            }
             (Alt, 9) if self.code_navigation() => {
                 Binding::command("Cmd/1b", Command::ToggleReferenceAlignment)
             }
@@ -590,6 +594,10 @@ impl<S: ByteSource> Ui<S> {
             Action::DeleteBlock => self.confirm_delete_block(),
             Action::Transfer(kind) => self.confirm_block_transfer(kind),
             Action::FillBlock => self.open_fill(),
+            Action::BinaryTable => {
+                self.open_binary_table();
+                UiAction::Continue
+            }
             Action::Unavailable => UiAction::Continue,
         }
     }

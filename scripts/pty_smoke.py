@@ -64,6 +64,7 @@ F5 = b"\x1b[15~"
 F6 = b"\x1b[17~"
 F7 = b"\x1b[18~"
 F8 = b"\x1b[19~"
+ALT_F8 = b"\x1b[19;3~"
 F9 = b"\x1b[20~"
 F10 = b"\x1b[21~"
 F11 = b"\x1b[23~"
@@ -4294,6 +4295,54 @@ def overwrite_nibbles(binary: Path, directory: Path) -> None:
                 session.finish()
 
 
+def hex_translation_tables(binary: Path, directory: Path) -> None:
+    from terminal_screen import TerminalScreen
+
+    def expect_glyphs(session: PtySession, glyphs: str) -> None:
+        screen = TerminalScreen(WIDTH, HEIGHT)
+        screen.feed(session.output)
+        if not screen.lines()[1][62:].startswith(glyphs):
+            session.fail(f"expected Hex glyphs {glyphs!r} in the character column")
+
+    directory.mkdir()
+    path = directory / "table.bin"
+    original = b"AB" + "é€".encode() + b"CD"
+    path.write_bytes(original)
+    opening_mtime = path.stat().st_mtime_ns
+    header = b"HiewXlat\0".ljust(14, b"\0") + b"\x05\x40"
+    name = b"Fixture map".ljust(16, b"\0")
+    identity = bytes(range(256))
+    output = bytearray(identity)
+    output[ord("A")] = ord("x")
+    output[ord("B")] = ord("y")
+    input_map = bytearray(identity)
+    input_map[ord("q")] = ord("B")
+    (directory / "hiew.xlt").write_bytes(header + name + output + input_map + identity)
+    ini = directory / "tables.ini"
+    ini.write_text("[HiewIni 5.03]\n", encoding="ascii")
+
+    with PtySession(binary, path, "Hex Alt+F8 display, one-byte input, and persistence",
+                    editor_options=("--mode", "hex", "--ini", ini.name)) as session:
+        session.send(ALT_F8, "Open the Hex table chooser", expect_output=b"Select table")
+        session.send(END + b"\r", "Select Utf-8", expect_output="é.€..".encode())
+        expect_glyphs(session, "ABé.€..CD")
+        session.expect_file(original, mtime_ns=opening_mtime)
+        session.send(ALT_F8 + HOME + DOWN + b"\r", "Select the generated XLT")
+        expect_glyphs(session, "xy")
+        session.send(F3, "Start Hex editing", expect_output=b"EDITMODE")
+        session.send(ALT_F8, "Open the edit table chooser", expect_output=b"Fixture map")
+        session.send(HOME + ESC, "Discard a different table selection")
+        session.send(b"\tq", "Write q through the XLT input map", expect_output=b"42")
+        expect_glyphs(session, "yy")
+        session.expect_file(original, mtime_ns=opening_mtime)
+        session.send(F9, "Store only the mapped byte", commit_path=path, expect_output=b"Quit")
+        expected = b"B" + original[1:]
+        session.expect_file(expected)
+        session.send(F10, "Exit after the save", expect_exit=True)
+        session.finish()
+        session.expect_file(expected)
+
+
 def hex_eof_append_and_reedit(binary: Path, directory: Path) -> None:
     directory.mkdir()
     path = directory / "eof.bin"
@@ -7157,6 +7206,8 @@ def main() -> int:
             hex_eof_append_and_reedit(binary, root / "hex-eof-append")
             hex_backspace_pending_digit(binary, root / "backspace-nibble")
             hex_pending_digit_at_row_boundary(binary, root / "hex-row-nibble")
+            hex_translation_tables(binary, root / "hex-translation-tables")
+            print("PASS: Hex Alt+F8, UTF-8 cells, XLT cancellation and exact translated save")
             print("PASS: pending Hex digit across a row, Help, source restore, and a refused save")
             search_single_digit(binary, root / "search-digit")
             print("PASS: individual nibble saves, EOF append and re-edit, Backspace restore, and a single Hex Search digit")

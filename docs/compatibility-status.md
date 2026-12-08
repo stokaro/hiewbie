@@ -167,6 +167,15 @@ Other Windows OEM settings remain unmeasured.
 | EDIT-021 | Implemented | [Storage], [F], [Structural tests]: structural transactions operate on raw byte ranges without applying relocations or rewriting stored headers, checksums, or addresses. |
 | EDIT-022 | Implemented | [T], [CLI], [D], [P]: Native Text renders CP437, CP866, UTF-8, UTF-16LE/BE, or a user-supplied XLT display map without changing the document. F8 chooser tests cover the reference frame, bar colors, table order, Next, Help, mouse focus, resize, and byte preservation. F4 CodePg tests cover a staged numeric legacy conversion, invalid input, code-unit alignment and source offsets. F9 chart tests cover all 256 CP437 cells, frame geometry, color preview, Help, and table paging. UTF-16 also has BOM, surrogate, malformed-byte, alignment, and page-boundary tests. Code retains undecodable raw bytes. The [registered XLT replay](reference/hiew-8.63.md#preserve-contextual-and-version-specific-scope) checks independent output, input, and case maps with two generated tables. A native Windows console test uses the same generated XLT under CP437 and CP866 and verifies both output glyphs. Native Ctrl+E stages encoding-aware character edits with exact-byte undo, redo, save, and discard coverage. [Text entry replay] verifies UTF-8 resizing and explicit persistence. The edit grid shows raw byte offsets. Text search, Strings, and explicit UTF-8 block export inherit the selected source profile. The native raw block export replay preserves malformed UTF-8 and UTF-16, NULs, and incomplete trailing bytes, including from a read-only Text view. Native tests exercise raw edits and exact-width Unicode cell offsets with no encoding-induced mutation. |
 
+Native Hex and Decode route Alt+F8 through the contextual key resolver.
+[Terminal tests][T] verify fixed UTF-8 byte cells across rows and shifted
+viewports, Unicode OEM word digits at even and odd offsets, and independent
+XLT display and input mappings. The [native PTY replay][P] checks cancellation
+and an exact mapped-byte save without changing the open source beforehand.
+These checks cover the table workflow within `UI-006`, `EDIT-022`, and
+`TERM-010`. The other encoding, navigation, and file-session rows of
+[#213](https://github.com/stokaro/hiewbie/issues/213) remain in scope.
+
 ### Native encoding engine (#169)
 
 The [native support matrix](encoding-support.md) and runtime

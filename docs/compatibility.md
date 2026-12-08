@@ -119,7 +119,8 @@ bindings stay planned. Validate contextual details before declaring HIEW parity.
 | View | F7 / Ctrl+Enter / Shift+F7 | Search / repeat / repeat |
 | Search | F2 / F4 / F5 / F6 / F7 | Direction / block scope / last hit / Unicode alignment / instruction input |
 | Hex / Code view | F8 | Executable headers |
-| Text view | F8 | Select translation table |
+| Text view | F8 / Alt+F8 | Select translation table |
+| Hex / Code view or edit | Alt+F8 | Select translation table. Editing lists single-byte tables |
 | PE header | F5 / F6 / F7 / F9 | Entry / sections / imports / exports |
 | Code | Default labels 1–9, A–Z / 0 | Follow target / return or cycle reference hits in the configured JumpTable order |
 | View | Backspace | Return after goto/find/reference navigation |

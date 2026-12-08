@@ -765,6 +765,14 @@ Aliases and BOM negotiation modes are separate from distinct decoder counts.
 Malformed, incomplete, conflicting-BOM, and nonprinting state-transition spans
 remain explicit. Native encode never invokes the old Windows best-fit maps.
 Raw/OEM presentation and optional XLT input/output/case maps remain independent.
+The native Hex adapter uses the selected As Is, XLT, UTF-8, or Unicode OEM
+table for presentation. UTF-8 decoding reads up to three context bytes on
+each side of the visible window within the existing maximum read. It keeps
+one cell and one paint state per physical byte. Unicode OEM displays
+little-endian words, with each pair's numeric spans mapped back to their own
+physical bytes. In edit mode, the table chooser lists only single-byte
+tables. A mapped character goes through the existing one-byte write command.
+Selecting a table changes presentation state without staging a document patch.
 Generic UTF-16/32 negotiate a file BOM and otherwise use big endian; explicit
 profiles never switch byte order. Decoding and display selection do not mutate
 the document. UTF-8 export preserves a decoded BOM and rejects malformed or

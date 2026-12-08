@@ -1685,6 +1685,21 @@ I = `hiew8.ini`.
 | H24 | Record/save/replay a macro, use startup macro/config/state options, capture the screen and compare fixture bytes. | E 391-429, 500-504, 528-558; H 205, 254, 361 |
 | H25 | Empty/truncated/large files, odd Unicode offsets, line endings/tabs/wrapping and resizing; measure resource bounds. | E 382-388, 659; H 25, 871-875; I 19-44 |
 
+### Binary table observations
+
+In registered Windows HIEW at 80×25, Utf-8 retained the Hex byte numbers and
+used dots for continuation bytes. A two-byte accent split across adjacent
+rows began in the final cell of the first row, with the dot on the next
+row. Unicode OEM displayed little-endian words in groups of four and moved
+the next capture to an odd row after F6 changed alignment. The licensed XLT
+replay mapped display bytes `41 42` to `xy` and typing `q` replaced only
+source byte `41` with `42` when the XLT was already active on entering edit.
+Alt+F8 opened the edit list, but Enter in that list did not dismiss it in the
+injected-console replay. Hiewbie applies the highlighted single-byte table
+and closes the chooser. It displays valid three- and four-byte UTF-8 scalars
+that fit one cell, and displays `?` when a scalar does not fit. It addresses
+word digits by physical byte, including when beginning a nibble edit.
+
 ### Contextual Help audit
 
 These are the former `planned` Help rows and their current implementation
@@ -1693,7 +1708,7 @@ records. The Help and dispatch checks are hiewbie evidence.
 
 | Context and command | Current behavior and owner |
 | --- | --- |
-| Text, Hex, and Decode table choice | Text Alt+F8 opens the F8 picker. Licensed HIEW also opened its table selector with Alt+F8 in Hex and Decode views and showed a single-byte chooser while editing. The [registered table replay](../evidence/hiew-8.63-windows-table-shortcut.json) shows that applying UTF-8 changed the Hex character column. Hiewbie's binary and editing table selection remains in [#213](https://github.com/stokaro/hiewbie/issues/213), under H06 and H25. |
+| Text, Hex, and Decode table choice | Text Alt+F8 opens the F8 picker. The [registered table replay](../evidence/hiew-8.63-windows-table-shortcut.json) also opened the chooser in Hex and Decode, with a single-byte list during editing. Hiewbie routes these native contexts through its function-key resolver. See [binary table observations](#binary-table-observations) for byte and word projection and the remaining differences. |
 | Ctrl+F3 replacement | Opens the reviewed replacement workflow in a view. Its Help uses the active document binding. See [#53](https://github.com/stokaro/hiewbie/issues/53) for the workflow and [#212](https://github.com/stokaro/hiewbie/issues/212) for contextual Help. |
 | Ctrl+F11 and Ctrl+F12 file navigation | Use command-line order independently of visit history. The document function resolver supplies the Help and modifier menu actions. See H15 and [#213](https://github.com/stokaro/hiewbie/issues/213). |
 | Text middle button | Runs the same return command as Backspace in a view. See H18 and the [paired mouse replay](../evidence/hiew-8.63-windows-mouse.json). |

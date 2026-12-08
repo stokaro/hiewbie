@@ -4092,6 +4092,160 @@ fn text_alt_f8_opens_the_same_table_as_f8() {
 }
 
 #[test]
+fn binary_table_selection_applies_xlt_display_and_input_maps_independently() {
+    let source = b"ABCD";
+    let mut ui = ui(source);
+    let mut xlt = vec![0; 16 + 784];
+    xlt[..9].copy_from_slice(b"HiewXlat\0");
+    xlt[14..16].copy_from_slice(&[5, 0x40]);
+    xlt[16..23].copy_from_slice(b"Fixture");
+    for (index, byte) in xlt[32..].iter_mut().enumerate() {
+        *byte = (index % 256) as u8;
+    }
+    xlt[32 + usize::from(b'A')] = b'x';
+    xlt[32 + usize::from(b'B')] = b'y';
+    xlt[288 + usize::from(b'q')] = b'B';
+    ui.text
+        .encoding
+        .set_tables(Ok(hiewbie_core::translation::parse_xlt(&xlt)
+            .unwrap()
+            .into()));
+    let alt_f8 = KeyEvent::new(KeyCode::F(8), KeyModifiers::ALT);
+    let original = screen(&mut ui, 80, 25);
+    assert!(original.lines().nth(1).unwrap().ends_with("ABCD"));
+
+    key(&mut ui, KeyCode::F(3));
+    key(&mut ui, KeyCode::Char('f'));
+    ui.key(alt_f8);
+    let picker = screen(&mut ui, 80, 25);
+    assert!(picker.contains("As Is") && picker.contains("Fixture"));
+    assert!(!picker.contains("Select table") && !picker.contains("Utf-8"));
+    key(&mut ui, KeyCode::Down);
+    key(&mut ui, KeyCode::Esc);
+    assert_eq!(ui.pending_nibble, Some(15));
+    assert_eq!(ui.editor.cursor().get(), 0);
+    assert_eq!(bytes(&mut ui), source);
+
+    ui.key(alt_f8);
+    key(&mut ui, KeyCode::Down);
+    key(&mut ui, KeyCode::Enter);
+    assert!(ui.dialog.is_none());
+    assert!(ui.editor.is_editing());
+    assert_eq!(ui.pending_nibble, Some(15));
+    assert_eq!(bytes(&mut ui), source);
+    key(&mut ui, KeyCode::Esc);
+
+    key(&mut ui, KeyCode::F(4));
+    key(&mut ui, KeyCode::F(3));
+    let decode = screen(&mut ui, 80, 25);
+    ui.key(alt_f8);
+    assert!(screen(&mut ui, 80, 25).contains("Select table"));
+    key(&mut ui, KeyCode::Esc);
+    assert_eq!(screen(&mut ui, 80, 25), decode);
+    key(&mut ui, KeyCode::F(3));
+    ui.key(alt_f8);
+    assert!(!screen(&mut ui, 80, 25).contains("Utf-8"));
+    key(&mut ui, KeyCode::Esc);
+    assert!(ui.editor.is_editing());
+    key(&mut ui, KeyCode::Esc);
+    key(&mut ui, KeyCode::F(4));
+    key(&mut ui, KeyCode::F(2));
+    assert!(
+        screen(&mut ui, 80, 25)
+            .lines()
+            .nth(1)
+            .unwrap()
+            .ends_with("xyCD")
+    );
+    assert_eq!(bytes(&mut ui), source);
+    assert!(!ui.editor.document().is_dirty());
+
+    key(&mut ui, KeyCode::F(3));
+    key(&mut ui, KeyCode::Tab);
+    key(&mut ui, KeyCode::Char('q'));
+    assert_eq!(bytes(&mut ui), b"BBCD");
+    assert_eq!(ui.editor.cursor().get(), 1);
+    assert!(
+        screen(&mut ui, 80, 25)
+            .lines()
+            .nth(1)
+            .unwrap()
+            .ends_with("yyCD")
+    );
+    assert_eq!(key(&mut ui, KeyCode::F(9)), UiAction::Save);
+    key(&mut ui, KeyCode::Esc);
+    assert_eq!(bytes(&mut ui), source);
+}
+
+#[test]
+fn binary_utf8_table_retains_every_byte_cell_across_rows_and_shifted_viewports() {
+    let mut fixture = "é".as_bytes().to_vec();
+    fixture.extend_from_slice(b"CCCCCCCCCCCCC");
+    fixture.extend_from_slice("é€Жe\u{301}🙂".as_bytes());
+    fixture.extend_from_slice(b"\xffQ\xc2");
+    let mut ui = ui(&fixture);
+    let alt_f8 = KeyEvent::new(KeyCode::F(8), KeyModifiers::ALT);
+    ui.key(alt_f8);
+    key(&mut ui, KeyCode::End);
+    key(&mut ui, KeyCode::Enter);
+    let width = 80;
+    let data = screen(&mut ui, width, 25);
+    let glyphs = |row: &str| row.chars().skip(62).collect::<String>();
+    assert_eq!(glyphs(data.lines().nth(1).unwrap()), "é.CCCCCCCCCCCCCé");
+    assert_eq!(glyphs(data.lines().nth(2).unwrap()), ".€..Ж.e?.?....Q.");
+    ui.key(KeyEvent::new(KeyCode::Right, KeyModifiers::CONTROL));
+    let shifted = screen(&mut ui, width, 25);
+    assert!(shifted.lines().nth(1).unwrap().starts_with("↑ 00000001:"));
+    assert!(glyphs(shifted.lines().nth(1).unwrap()).starts_with('.'));
+    assert_eq!(bytes(&mut ui), fixture);
+    assert!(!ui.editor.document().is_dirty());
+}
+
+#[test]
+fn binary_unicode_table_projects_words_without_changing_physical_hex_edits() {
+    let fixture = b"A\0\xe9\0B\0C\0D\0E\0F\0G\0";
+    let mut ui = ui(fixture);
+    let alt_f8 = KeyEvent::new(KeyCode::F(8), KeyModifiers::ALT);
+    ui.key(alt_f8);
+    key(&mut ui, KeyCode::Down);
+    key(&mut ui, KeyCode::Enter);
+    let even = screen(&mut ui, 80, 25);
+    assert!(
+        even.lines()
+            .nth(1)
+            .unwrap()
+            .contains("0041 00E9 0042 0043-0044 0045 0046 0047  AéBCDEFG")
+    );
+    key(&mut ui, KeyCode::F(3));
+    key(&mut ui, KeyCode::Char('5'));
+    assert!(
+        screen(&mut ui, 80, 25)
+            .lines()
+            .nth(1)
+            .unwrap()
+            .starts_with("↑ 00000000:  0051")
+    );
+    assert_eq!(key(&mut ui, KeyCode::F(9)), UiAction::Save);
+    assert_eq!(bytes(&mut ui)[..3], [0x51, 0, 0xe9]);
+    key(&mut ui, KeyCode::Esc);
+    assert_eq!(bytes(&mut ui), fixture);
+
+    ui.key(alt_f8);
+    key(&mut ui, KeyCode::F(6));
+    key(&mut ui, KeyCode::Enter);
+    let odd = screen(&mut ui, 80, 25);
+    assert_eq!(ui.editor.cursor().get(), 1);
+    assert!(
+        odd.lines()
+            .nth(1)
+            .unwrap()
+            .starts_with("↑ 00000001:  E900 4200 4300 4400-4500 4600 4700")
+    );
+    assert_eq!(bytes(&mut ui), fixture);
+    assert!(!ui.editor.document().is_dirty());
+}
+
+#[test]
 fn text_f8_keeps_the_last_table_reachable_across_resize() {
     let mut xlt = vec![0; 16 + 15 * 784];
     xlt[..9].copy_from_slice(b"HiewXlat\0");

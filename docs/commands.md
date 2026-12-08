@@ -1275,6 +1275,23 @@ persists across chart openings. F1 opens chart Help. Enter, Esc, or the close
 control returns to the chooser with its previous highlight. The encoding choice
 follows the current file when reopening it through History.
 
+Alt+F8 also opens the table chooser in Hex and Decode. In a view, the
+selection is shared with Text. F8 in Hex and Decode continues to open executable
+headers. The Hex character column applies XLT display mappings per byte.
+Utf-8 keeps one cell per byte. A complete scalar occupies its first cell when
+it fits, and continuation or malformed bytes appear as dots. A scalar that
+needs more than one cell or cannot display on its own appears as `?`.
+Unicode OEM groups full little-endian words at the selected alignment. Its
+numeric digits retain their physical-byte targets, including in edit mode.
+At a requested unaligned offset outside a complete word, Hex can still show
+the raw byte. Decode keeps its decoded instructions and offsets.
+
+Alt+F8 during Hex or Decode editing lists As Is and installed XLT tables.
+Selecting a table keeps the active edit and the pending digit. Esc closes the
+chooser without applying its draft. Hex character entry applies the selected
+XLT input map to one byte. Choosing a table itself writes no bytes, and F9
+saves accepted edits through the ordinary transaction.
+
 The Unicode OEM profile interprets the source as UTF-16LE and converts each
 scalar to bytes in the selected numeric code page. Text draws those bytes as
 PC console glyphs. Highlight Unicode and press F4 CodePg to edit the five-digit
