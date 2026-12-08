@@ -50,7 +50,7 @@ impl<S: ByteSource> Ui<S> {
             Dialog::Extensions(picker) => picker.help.as_mut(),
             Dialog::Calculator => self.calculator.help.as_mut(),
             Dialog::Assembly(input) => input.help.as_mut(),
-            Dialog::Fill(input) => input.help.as_mut(),
+            Dialog::BytePattern(input) => input.help.as_mut(),
             Dialog::Integer(input) => input.help.as_mut(),
             _ => None,
         }
@@ -87,6 +87,8 @@ pub(super) enum HelpTopic {
     Assembly,
     Fill,
     FillAssembly,
+    XorPattern,
+    XorAssembly,
     CryptDraft,
     CryptSettings,
     CryptPreview,
@@ -172,6 +174,8 @@ impl HelpTopic {
             Self::Assembly => "[Assembler]",
             Self::Fill => "[Fill block]",
             Self::FillAssembly => "[Fill assembler]",
+            Self::XorPattern => "[XOR string]",
+            Self::XorAssembly => "[XOR assembler]",
             Self::CryptDraft => "[Crypt program]",
             Self::CryptSettings => "[Crypt settings]",
             Self::CryptPreview => "[Crypt preview]",
@@ -260,6 +264,8 @@ impl HelpTopic {
             Self::Assembly => [ASSEMBLY, &[], &[]],
             Self::Fill => [FILL_PATTERN, &[], &[]],
             Self::FillAssembly => [FILL_ASSEMBLY, &[], &[]],
+            Self::XorPattern => [XOR_PATTERN, &[], &[]],
+            Self::XorAssembly => [XOR_ASSEMBLY, FIELD_HISTORY, FIELD_EDITING],
             Self::CryptDraft => [CRYPT_PROGRAM, CRYPT_RANGE, &[]],
             Self::CryptSettings => [CRYPT_PROGRAM, &[], &[]],
             Self::CryptPreview => [CRYPT_PREVIEW, &[], &[]],
@@ -1456,6 +1462,27 @@ const FILL_PATTERN: &[Entry] = &[
     INSERT_MODE,
     key("Ctrl-End / Alt-X", "Erase from the caret to the end"),
     CLIPBOARD_HELP,
+];
+
+const XOR_PATTERN: &[Entry] = &[
+    key("Tab", "Switch between ASCII and Hex fields"),
+    key("Enter", "Accept the pattern for subsequent F8 presses"),
+    key("Escape", "Keep the previous pattern and close this dialog"),
+    key(
+        "Ctrl-U / PgUp",
+        "Clear the draft. Enter removes the previous pattern",
+    ),
+    INSERT_MODE,
+    key("Ctrl-End / Alt-X", "Erase from the caret to the end"),
+    CLIPBOARD_HELP,
+];
+
+const XOR_ASSEMBLY: &[Entry] = &[
+    key(
+        "Enter",
+        "Assemble and append instruction bytes to the draft",
+    ),
+    key("Escape", "Return to the XOR pattern"),
 ];
 
 const SEARCH_ASSEMBLY: &[Entry] = &[

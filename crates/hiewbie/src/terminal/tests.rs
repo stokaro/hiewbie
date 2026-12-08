@@ -11080,6 +11080,102 @@ fn block_fill_draws_the_reference_frame_focus_and_shadow() {
 }
 
 #[test]
+fn xor_pattern_acceptance_and_repeat_preserve_the_mark_and_edit_transaction() {
+    let original = [0x00, 0x01, 0x7f, 0x80, 0xaa, 0x55, 0xfe, 0xff];
+    let mut ui = ui(&original);
+    ui.dispatch(Command::SetMode(ViewMode::Hex));
+    ui.dispatch(Command::SelectFileBlock(FileRange {
+        offset: FileOffset::new(0),
+        len: 4,
+    }));
+    ui.dispatch(Command::Goto(FileOffset::new(3)));
+    key(&mut ui, KeyCode::F(3));
+    key(&mut ui, KeyCode::Right);
+    let mark = ui.editor.block_selection();
+    assert!(ui.hex_caret_on_low_digit());
+
+    key(&mut ui, KeyCode::F(8));
+    let frame = screen(&mut ui, 80, 25);
+    assert!(frame.contains("XOR string"));
+    assert!(frame.lines().last().unwrap().contains("7Asm"));
+    type_text(&mut ui, "QZ");
+    assert!(screen(&mut ui, 80, 25).contains("Hex: 51 5A"));
+    key(&mut ui, KeyCode::F(1));
+    assert!(screen(&mut ui, 80, 25).contains("[XOR string]"));
+    key(&mut ui, KeyCode::Esc);
+    key(&mut ui, KeyCode::Enter);
+    assert_eq!(bytes(&mut ui), original);
+    assert!(ui.hex_caret_on_low_digit());
+    assert!(!ui.editor.document().is_dirty());
+
+    key(&mut ui, KeyCode::F(8));
+    assert_eq!(
+        bytes(&mut ui),
+        [0x00, 0x01, 0x7f, 0xd1, 0xf0, 0x55, 0xfe, 0xff]
+    );
+    assert!(ui.hex_caret_on_low_digit());
+    assert_eq!(ui.editor.cursor(), FileOffset::new(5));
+    assert_eq!(ui.editor.block_selection(), mark);
+    key(&mut ui, KeyCode::F(8));
+    assert_eq!(
+        bytes(&mut ui),
+        [0x00, 0x01, 0x7f, 0xd1, 0xf0, 0x04, 0xa4, 0xff]
+    );
+    assert_eq!(ui.editor.cursor(), FileOffset::new(7));
+    ui.dispatch(Command::Goto(FileOffset::new(7)));
+    type_text(&mut ui, "B");
+    assert_eq!(ui.pending_nibble, Some(0xb));
+    let before = bytes(&mut ui);
+    let generation = ui.editor.document().generation();
+    key(&mut ui, KeyCode::F(8));
+    assert_eq!(ui.pending_nibble, Some(0xb));
+    assert_eq!(ui.editor.document().generation(), generation);
+    assert_eq!(bytes(&mut ui), before);
+    assert_eq!(ui.editor.cursor(), FileOffset::new(7));
+    key(&mut ui, KeyCode::Esc);
+    assert_eq!(bytes(&mut ui), original);
+    assert!(!ui.editor.is_editing());
+}
+
+#[test]
+fn xor_pattern_reopens_assembles_and_clears_without_writing_a_draft() {
+    let original = [0x80, 0x41, 0x42, 0x43];
+    let mut ui = ui(&original);
+    ui.dispatch(Command::SetMode(ViewMode::Hex));
+    key(&mut ui, KeyCode::F(3));
+    control(&mut ui, KeyCode::F(8));
+    key(&mut ui, KeyCode::Tab);
+    ui.paste("A5 3C");
+    key(&mut ui, KeyCode::Enter);
+    control(&mut ui, KeyCode::F(8));
+    assert!(screen(&mut ui, 80, 25).contains("Hex: A5 3C"));
+    key(&mut ui, KeyCode::PageUp);
+    key(&mut ui, KeyCode::F(7));
+    assert!(screen(&mut ui, 80, 25).contains("CodeSize: 32, CommandSelect: Off"));
+    type_text(&mut ui, "nop");
+    key(&mut ui, KeyCode::Enter);
+    assert!(screen(&mut ui, 80, 25).contains("Hex: 90"));
+    key(&mut ui, KeyCode::Esc);
+    key(&mut ui, KeyCode::Enter);
+    assert_eq!(bytes(&mut ui), original);
+    key(&mut ui, KeyCode::F(8));
+    assert_eq!(bytes(&mut ui), [0x10, 0x41, 0x42, 0x43]);
+    control(&mut ui, KeyCode::F(8));
+    key(&mut ui, KeyCode::PageUp);
+    key(&mut ui, KeyCode::Esc);
+    key(&mut ui, KeyCode::F(8));
+    assert_eq!(bytes(&mut ui), [0x10, 0xd1, 0x42, 0x43]);
+    control(&mut ui, KeyCode::F(8));
+    key(&mut ui, KeyCode::PageUp);
+    key(&mut ui, KeyCode::Enter);
+    key(&mut ui, KeyCode::F(8));
+    assert!(screen(&mut ui, 80, 25).contains("XOR string"));
+    key(&mut ui, KeyCode::Esc);
+    assert_eq!(bytes(&mut ui), [0x10, 0xd1, 0x42, 0x43]);
+    assert_eq!(key(&mut ui, KeyCode::F(9)), UiAction::Save);
+}
+
+#[test]
 fn block_fill_tab_leaves_an_unfinished_hex_byte_under_the_ascii_caret() {
     let mut ui = ui(b"01234");
     ui.dispatch(Command::SelectWholeBlock);

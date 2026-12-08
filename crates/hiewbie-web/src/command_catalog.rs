@@ -110,6 +110,7 @@ pub(crate) fn support(id: &str) -> Support {
         "edit.begin"
         | "edit.discard"
         | "edit.write-byte"
+        | "edit.xor-pattern"
         | "edit.restore-byte"
         | "edit.restore-previous-byte"
         | "edit.restore-previous-byte-with-high-digit"

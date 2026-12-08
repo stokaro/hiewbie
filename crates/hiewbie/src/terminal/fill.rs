@@ -21,23 +21,28 @@ use super::{
 const PATTERN_PASTE_LIMIT: usize = MAX_BLOCK_PATTERN_BYTES * 3;
 
 #[derive(Clone, Copy)]
-enum FillCommand {
+enum PatternCommand {
     Help,
     Assembly,
 }
 
-const HELP_BINDING: [Binding<FillCommand>; 1] = [Binding::new(1, "Help", FillCommand::Help)];
+const HELP_BINDING: [Binding<PatternCommand>; 1] = [Binding::new(1, "Help", PatternCommand::Help)];
 
-fn pattern_bindings(can_assemble: bool) -> [Binding<FillCommand>; 2] {
+fn pattern_bindings(xor: bool, can_assemble: bool) -> [Binding<PatternCommand>; 2] {
     [
         HELP_BINDING[0],
-        Binding::new(7, "Asm", FillCommand::Assembly)
-            .documented("Append an assembled instruction to the fill pattern")
+        Binding::new(7, "Asm", PatternCommand::Assembly)
+            .documented(if xor {
+                "Append an assembled instruction to the XOR pattern"
+            } else {
+                "Append an assembled instruction to the fill pattern"
+            })
             .disabled_if(!can_assemble, "The current decode profile has no assembler"),
     ]
 }
 
-pub(super) struct FillInput {
+pub(super) struct BytePatternInput {
+    xor: bool,
     bytes: Vec<u8>,
     position: usize,
     field: EntryColumn,
@@ -53,9 +58,10 @@ struct PatternAssembly {
     source: AssemblyField,
 }
 
-impl FillInput {
+impl BytePatternInput {
     fn new() -> Self {
         Self {
+            xor: false,
             bytes: Vec::with_capacity(MAX_BLOCK_PATTERN_BYTES),
             position: 0,
             field: EntryColumn::Hex,
@@ -67,15 +73,39 @@ impl FillInput {
         }
     }
 
-    pub(super) fn render_functions(&self, frame: &mut Frame<'_>, area: Rect, can_assemble: bool) {
-        let pattern = pattern_bindings(can_assemble);
-        let bindings: &[Binding<FillCommand>] = if !self.interacted || !self.has_caret() {
-            &[]
-        } else if self.assembly.is_some() {
-            &HELP_BINDING
+    fn for_xor(pattern: Option<BlockPattern>) -> Self {
+        let mut input = Self::new();
+        input.xor = true;
+        input.field = EntryColumn::Ascii;
+        if let Some(pattern) = pattern {
+            input.bytes.extend_from_slice(pattern.bytes());
+            input.position = input.bytes.len() * 2;
+        }
+        input
+    }
+
+    pub(super) const fn is_xor(&self) -> bool {
+        self.xor
+    }
+
+    pub(super) fn assembly_mode<S: ByteSource>(&self, ui: &Ui<S>) -> Option<DecodeMode> {
+        if self.xor {
+            ui.editor.xor_assembly_mode()
         } else {
-            &pattern
-        };
+            ui.editor.block_assembly_mode()
+        }
+    }
+
+    pub(super) fn render_functions(&self, frame: &mut Frame<'_>, area: Rect, can_assemble: bool) {
+        let pattern = pattern_bindings(self.xor, can_assemble);
+        let bindings: &[Binding<PatternCommand>] =
+            if (!self.xor && !self.interacted) || !self.has_caret() {
+                &[]
+            } else if self.assembly.is_some() {
+                &HELP_BINDING
+            } else {
+                &pattern
+            };
         modal_keys::render(frame, area, bindings, Bar::Compact);
     }
 
@@ -129,7 +159,7 @@ impl FillInput {
                 }
             };
             if !fits {
-                return Err("Paste exceeds the fill pattern limit");
+                return Err("Paste exceeds the byte pattern limit");
             }
         }
         Ok(())
@@ -244,6 +274,20 @@ fn pattern_byte(ch: char) -> Option<u8> {
 }
 
 impl<S: ByteSource> Ui<S> {
+    pub(super) fn xor_pattern_action(&mut self, configure: bool) -> UiAction {
+        if let Some(pattern) = self.xor_pattern.filter(|_| !configure) {
+            return self.dispatch(Command::XorPattern {
+                pattern,
+                high_digit: self.pending_nibble,
+            });
+        }
+        self.editor.refresh_analysis();
+        self.dialog = Some(Dialog::BytePattern(BytePatternInput::for_xor(
+            self.xor_pattern,
+        )));
+        UiAction::Continue
+    }
+
     pub(super) fn open_fill(&mut self) -> UiAction {
         if self.editor.is_read_only() {
             self.notice("The document is open read-only");
@@ -253,16 +297,20 @@ impl<S: ByteSource> Ui<S> {
             .is_some_and(|block| !block.is_marking)
         {
             self.editor.refresh_analysis();
-            self.dialog = Some(Dialog::Fill(FillInput::new()));
+            self.dialog = Some(Dialog::BytePattern(BytePatternInput::new()));
         } else {
             self.notice("Finish marking a block before filling it");
         }
         UiAction::Continue
     }
 
-    pub(super) fn fill_key(&mut self, mut input: FillInput, key: KeyEvent) -> UiAction {
+    pub(super) fn byte_pattern_key(
+        &mut self,
+        mut input: BytePatternInput,
+        key: KeyEvent,
+    ) -> UiAction {
         let Some(key) = Help::route_key(&mut input.help, key) else {
-            self.dialog = Some(Dialog::Fill(input));
+            self.dialog = Some(Dialog::BytePattern(input));
             return UiAction::Continue;
         };
         input.interacted = true;
@@ -271,25 +319,28 @@ impl<S: ByteSource> Ui<S> {
                 input.bytes = pattern.bytes().to_vec();
                 input.position = input.bytes.len() * 2;
             }
-            self.dialog = Some(Dialog::Fill(input));
+            self.dialog = Some(Dialog::BytePattern(input));
             return UiAction::Continue;
         }
+        let assembly_history = if input.xor {
+            &mut self.xor_assembly_history
+        } else {
+            &mut self.fill_assembly_history
+        };
         if let Some(assembly) = &mut input.assembly
-            && assembly
-                .source
-                .history_key(key, &self.fill_assembly_history)
+            && assembly.source.history_key(key, assembly_history)
         {
-            self.dialog = Some(Dialog::Fill(input));
+            self.dialog = Some(Dialog::BytePattern(input));
             return UiAction::Continue;
         }
         if key.code == KeyCode::Esc || is_control_char(key, 'c') {
             if input.assembly.take().is_some() {
-                self.dialog = Some(Dialog::Fill(input));
+                self.dialog = Some(Dialog::BytePattern(input));
             }
             return UiAction::Continue;
         }
-        let mode = self.editor.block_assembly_mode();
-        let pattern = pattern_bindings(mode.is_some());
+        let mode = input.assembly_mode(self);
+        let pattern = pattern_bindings(input.xor, mode.is_some());
         let bindings: &[_] = if input.assembly.is_some() {
             &HELP_BINDING
         } else {
@@ -297,15 +348,16 @@ impl<S: ByteSource> Ui<S> {
         };
         if let Some(command) = modal_keys::action(bindings, key) {
             match command {
-                Ok(FillCommand::Help) => {
-                    let topic = if input.assembly.is_some() {
-                        HelpTopic::FillAssembly
-                    } else {
-                        HelpTopic::Fill
+                Ok(PatternCommand::Help) => {
+                    let topic = match (input.xor, input.assembly.is_some()) {
+                        (false, false) => HelpTopic::Fill,
+                        (false, true) => HelpTopic::FillAssembly,
+                        (true, false) => HelpTopic::XorPattern,
+                        (true, true) => HelpTopic::XorAssembly,
                     };
                     input.help = Some(Help::new(topic).with_bindings(bindings));
                 }
-                Ok(FillCommand::Assembly) => {
+                Ok(PatternCommand::Assembly) => {
                     input.assembly = mode.map(|mode| PatternAssembly {
                         mode,
                         source: AssemblyField::new(""),
@@ -313,21 +365,30 @@ impl<S: ByteSource> Ui<S> {
                 }
                 Err(reason) => self.notice(reason),
             }
-            self.dialog = Some(Dialog::Fill(input));
+            self.dialog = Some(Dialog::BytePattern(input));
             return UiAction::Continue;
         }
         if let Some(assembly) = &mut input.assembly {
             if (key.code, key.modifiers) == (KeyCode::Enter, KeyModifiers::NONE) {
                 let length = input.bytes.len();
                 let source = assembly.source.text();
-                match self.editor.assemble_block_pattern(&source, length) {
+                let assembled = if input.xor {
+                    self.editor.assemble_xor_pattern(&source, length)
+                } else {
+                    self.editor.assemble_block_pattern(&source, length)
+                };
+                match assembled {
                     Ok(bytes) if bytes.len() <= MAX_BLOCK_PATTERN_BYTES - length => {
                         input.bytes.extend(bytes);
                         input.position = input.bytes.len() * 2;
-                        self.fill_assembly_history.remember(source);
+                        if input.xor {
+                            self.xor_assembly_history.remember(source);
+                        } else {
+                            self.fill_assembly_history.remember(source);
+                        }
                         assembly.source.clear();
                     }
-                    Ok(_) => self.notice("The assembled instruction does not fit the fill pattern"),
+                    Ok(_) => self.notice("The assembled instruction does not fit the byte pattern"),
                     Err(error) => self.notice(error.to_string()),
                 }
             } else if let Err(error) = assembly.source.edit(key) {
@@ -335,9 +396,16 @@ impl<S: ByteSource> Ui<S> {
             }
         } else if (key.code, key.modifiers) == (KeyCode::Enter, KeyModifiers::NONE) {
             if input.bytes.is_empty() {
+                if input.xor {
+                    self.xor_pattern = None;
+                }
                 return UiAction::Continue;
             }
             match BlockPattern::new(&input.bytes) {
+                Ok(pattern) if input.xor => {
+                    self.xor_pattern = Some(pattern);
+                    return UiAction::Continue;
+                }
                 Ok(pattern) => match self.dispatch_checked(Command::FillBlock(pattern)) {
                     Ok(action) => {
                         self.pending_fill_pattern = Some(pattern);
@@ -347,12 +415,13 @@ impl<S: ByteSource> Ui<S> {
                 },
                 Err(error) => self.notice(error.to_string()),
             }
-        } else if (key.code, key.modifiers) == (KeyCode::PageDown, KeyModifiers::NONE) {
+        } else if !input.xor && (key.code, key.modifiers) == (KeyCode::PageDown, KeyModifiers::NONE)
+        {
             input.history = self.fill_history.menu();
         } else {
             input.edit(key);
         }
-        self.dialog = Some(Dialog::Fill(input));
+        self.dialog = Some(Dialog::BytePattern(input));
         UiAction::Continue
     }
 
@@ -397,14 +466,15 @@ impl<S: ByteSource> Ui<S> {
     }
 }
 
-pub(super) fn render_fill(
+pub(super) fn render_byte_pattern(
     frame: &mut Frame<'_>,
     area: Rect,
-    input: &FillInput,
+    input: &BytePatternInput,
     assembly_history: &History<String>,
     fill_history: &History<BlockPattern>,
 ) {
-    let body = dialog_surface(frame, area, 75, 7, "", PANEL);
+    let title = if input.xor { " XOR string " } else { "" };
+    let body = dialog_surface(frame, area, 75, 7, title, PANEL);
     let hex: String = input
         .bytes
         .iter()

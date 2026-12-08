@@ -6499,6 +6499,24 @@ mod tests {
     }
 
     #[test]
+    fn named_xor_pattern_uses_the_portable_browser_transaction() {
+        let mut session = Session::new(MemorySource::new(b"ABCD".to_vec()));
+        request(&mut session, r#"{"action":"named","id":"edit.begin"}"#);
+        request(
+            &mut session,
+            r#"{"action":"named","id":"edit.xor-pattern","arguments":{"pattern":[16,32]}}"#,
+        );
+        let mut patch = 0_u64.to_le_bytes().to_vec();
+        patch.extend(2_u32.to_le_bytes());
+        patch.extend([0x51, 0x62]);
+        assert_eq!(session.export().unwrap(), patch);
+        assert_eq!(session.editor.cursor(), FileOffset::new(2));
+        assert_eq!(session.editor.document().source().as_slice(), b"ABCD");
+        request(&mut session, r#"{"action":"undo"}"#);
+        assert!(!session.dirty());
+    }
+
+    #[test]
     fn browser_thumb_decode_reports_unknown_context_and_renders_proven_it_conditions() {
         let mut bytes = vec![0; 0x400];
         bytes.extend_from_slice(&[0x08, 0xbf, 0x40, 0x1c, 0, 0xbf]); // it eq; addeq; nop

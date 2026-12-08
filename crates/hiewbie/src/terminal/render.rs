@@ -971,11 +971,15 @@ impl<S: ByteSource> Ui<S> {
                     &self.block_read_histories,
                 );
             }
-            Some(Dialog::Fill(input)) => super::fill::render_fill(
+            Some(Dialog::BytePattern(input)) => super::fill::render_byte_pattern(
                 frame,
                 area,
                 input,
-                &self.fill_assembly_history,
+                if input.is_xor() {
+                    &self.xor_assembly_history
+                } else {
+                    &self.fill_assembly_history
+                },
                 &self.fill_history,
             ),
             Some(Dialog::Crypt(panel)) => panel.render(
@@ -1354,8 +1358,8 @@ impl<S: ByteSource> Ui<S> {
             panel.render_functions(frame, area, self.held_modifiers);
             return;
         }
-        if let Some(Dialog::Fill(input)) = self.dialog.as_ref() {
-            input.render_functions(frame, area, self.editor.block_assembly_mode().is_some());
+        if let Some(Dialog::BytePattern(input)) = self.dialog.as_ref() {
+            input.render_functions(frame, area, input.assembly_mode(self).is_some());
             return;
         }
         if let Some(Dialog::Assembly(input)) = self.dialog.as_ref() {

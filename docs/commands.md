@@ -15,6 +15,7 @@ from it. The public core exports `COMMANDS` and `Command::id()` from
 | `edit.begin` | None | Enter edit mode unless readonly |
 | `edit.discard` | None | Discard the active overlay/history and leave edit mode |
 | `edit.write-byte` | `u8` | Write at the cursor using the explicit Hex insert/overwrite state and advance |
+| `edit.xor-pattern` | Array of 1–20 bytes and optional pending high digit | XOR the same number of bytes at the cursor as one overwrite and advance |
 | `edit.toggle-insert` | None | Switch between overwrite and insert in Hex edit |
 | `edit.insert-fill` | `u64` length, `u8` byte | Insert repeated bytes at the Hex or Code cursor |
 | `edit.delete-bytes` | `u64` length | Delete that many bytes starting at the edit cursor |
@@ -375,6 +376,21 @@ confirms deletion of a fixed block. F10 in edit mode confirms truncation at the
 cursor. Enter in either confirmation stages one undoable edit. Esc cancels the
 dialog or discards staged edits when back in edit mode. F9 saves all pending
 changes. The original prompt layouts still require a paired runtime check.
+
+### XOR at the cursor
+
+In native Hex or Decode edit, F8 opens **XOR string** the first time. Enter
+an ASCII or Hex pattern of up to 20 bytes, using Tab to switch fields. F7
+opens the assembler and appends the assembled instruction to the draft.
+Enter in the pattern prompt remembers the pattern without changing the file.
+Ctrl+F8 reopens an accepted pattern. Accepting an empty field clears it, and
+Escape retains the previous pattern.
+
+Each later F8 XORs the bytes beginning at the cursor once and advances by the
+pattern length. A marked block keeps its range. A pattern that would cross EOF
+leaves the edit and cursor unchanged. Each application is one undoable
+overwrite. F9 saves the edit and Escape discards it. The accepted pattern
+remains available to other edits and files in the same terminal session.
 
 ### Recovery copy
 

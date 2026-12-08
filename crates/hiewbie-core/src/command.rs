@@ -120,6 +120,7 @@ mod header_field_edit;
 mod integer_edit;
 mod pe_checksum;
 mod script;
+mod xor;
 
 use block_fill::BlockFill;
 use block_transfer::PendingTransfer;
@@ -135,6 +136,12 @@ pub use header_field_edit::HeaderFieldTarget;
 pub use integer_edit::{IntegerEditor, IntegerTarget, IntegerWidth};
 pub use pe_checksum::{PeChecksumProgress, PeChecksumProposal, PeChecksumRun};
 pub use script::{CommandScript, MAX_SCRIPT_BYTES, ScriptPlayback, ScriptStep};
+
+enum AssemblyPurpose {
+    Instruction,
+    FillPattern,
+    XorPattern,
+}
 
 /// One source-encoded character, at most four bytes in the supported profiles.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -169,6 +176,10 @@ pub enum Command {
     BeginEdit,
     DiscardEdit,
     WriteByte(u8),
+    XorPattern {
+        pattern: BlockPattern,
+        high_digit: Option<u8>,
+    },
     WriteCharacter {
         encoded: EncodedCharacter,
         replaced: u8,
@@ -932,7 +943,7 @@ impl<S: ByteSource> Editor<S> {
     /// Assemble at the current checked mapped or raw address without creating an edit.
     /// Executable symbol tables are consulted on demand for names in the source.
     pub fn assemble_at_cursor(&mut self, source: &str) -> Result<Vec<Vec<u8>>, Error> {
-        self.assemble_at_offset(source, self.cursor, false)
+        self.assemble_at_offset(source, self.cursor, AssemblyPurpose::Instruction)
     }
 
     /// Assemble a search pattern at its template address with a local instruction mode.
@@ -1239,18 +1250,19 @@ impl<S: ByteSource> Editor<S> {
         &mut self,
         source: &str,
         offset: FileOffset,
-        block_pattern: bool,
+        purpose: AssemblyPurpose,
     ) -> Result<Vec<Vec<u8>>, Error> {
         self.refresh_flat_assembly()?;
         let context = self.decode_context();
-        let mode = if block_pattern {
-            self.block_assembly_mode()
-        } else {
-            context.mode
+        let mode = match purpose {
+            AssemblyPurpose::Instruction => context.mode,
+            AssemblyPurpose::FillPattern => self.block_assembly_mode(),
+            AssemblyPurpose::XorPattern => self.xor_assembly_mode(),
         }
         .ok_or(Error::Assembly(AssemblyError::UnsupportedProfile))?;
         let (address, mapped) = self.analysis.address_at(offset)?;
-        if !mapped || (offset.get() >= self.document.len() && !(block_pattern && context.raw)) {
+        let raw_pattern = context.raw && !matches!(purpose, AssemblyPurpose::Instruction);
+        if !mapped || (offset.get() >= self.document.len() && !raw_pattern) {
             return Err(analysis_error(
                 "Current offset has no file-backed instruction address",
             ));
@@ -2308,6 +2320,10 @@ impl<S: ByteSource> Editor<S> {
                 });
             }
             Command::WriteInteger { target, value } => self.write_integer(target, value)?,
+            Command::XorPattern {
+                pattern,
+                high_digit,
+            } => self.apply_xor_pattern(pattern, high_digit)?,
             Command::WriteHeaderField { target, value } => {
                 self.write_header_field(target, value)?;
             }

@@ -1662,7 +1662,7 @@ enum Dialog {
     Search(SearchDialog),
     MultiSearch(Box<multi_search::Panel>),
     Replacement(Box<replacement::Panel>),
-    Fill(fill::FillInput),
+    BytePattern(fill::BytePatternInput),
     Crypt(Box<transform::Panel>),
     Strings(Box<strings::StringBrowser>),
     References(Box<references::ReferenceBrowser>),
@@ -1768,6 +1768,8 @@ struct Ui<S: ByteSource> {
     fill_assembly_history: History<String>,
     fill_history: History<BlockPattern>,
     pending_fill_pattern: Option<BlockPattern>,
+    xor_pattern: Option<BlockPattern>,
+    xor_assembly_history: History<String>,
     extensions: hiewbie_core::extensions::Catalog,
     assembly_select: bool,
     cooperative_analysis: bool,
@@ -1873,6 +1875,8 @@ impl<S: ByteSource> Ui<S> {
             fill_assembly_history: History::default(),
             fill_history: History::default(),
             pending_fill_pattern: None,
+            xor_pattern: None,
+            xor_assembly_history: History::default(),
             extensions: hiewbie_core::extensions::Catalog::default(),
             assembly_select: false,
             cooperative_analysis: !eager_analysis,
@@ -1958,6 +1962,7 @@ impl<S: ByteSource> Ui<S> {
                 | Command::OpenIntegerEdit(_)
                 | Command::WriteInteger { .. }
                 | Command::WriteByte(_)
+                | Command::XorPattern { .. }
                 | Command::NopInstruction
                 | Command::ExportScreen
                 | Command::OpenExtensions
@@ -2065,6 +2070,13 @@ impl<S: ByteSource> Ui<S> {
                 }
                 if command == Command::NopInstruction {
                     self.clear_hex_entry();
+                }
+                if matches!(command, Command::XorPattern { .. }) {
+                    let low = self.hex_caret_on_low_digit();
+                    self.clear_hex_entry();
+                    self.pointed_low_nibble =
+                        low && self.editor.cursor().get() < self.editor.document().len();
+                    self.hint("XOR applied. F9 saves. Esc discards.");
                 }
                 if matches!(command, Command::WriteInteger { .. })
                     && self.editor.document().generation() != previous_generation
@@ -2388,7 +2400,7 @@ impl<S: ByteSource> Ui<S> {
                 Some(Dialog::CommandIndex(index)) => index.paste_limit(),
                 Some(Dialog::Macro(panel)) => panel.paste_limit(),
                 Some(Dialog::Assembly(input)) => input.paste_limit(),
-                Some(Dialog::Fill(input)) => input.paste_limit(),
+                Some(Dialog::BytePattern(input)) => input.paste_limit(),
                 Some(Dialog::Crypt(panel)) => panel.paste_limit(),
                 Some(Dialog::BlockRead(form)) => form.paste_limit(),
                 Some(Dialog::BlockWrite(form)) => form.paste_limit(),
@@ -2468,7 +2480,7 @@ impl<S: ByteSource> Ui<S> {
             Some(Dialog::Crypt(panel)) => panel.paste(data),
             Some(Dialog::Extensions(picker)) => picker.paste(data),
             Some(Dialog::Integer(panel)) => panel.paste(data),
-            Some(Dialog::Fill(input)) => {
+            Some(Dialog::BytePattern(input)) => {
                 if let Err(error) = input.paste(data) {
                     self.notice(error);
                 }
@@ -2928,7 +2940,7 @@ impl<S: ByteSource> Ui<S> {
         match self.dialog.as_ref() {
             Some(Dialog::Annotations(panel)) => panel.has_caret(),
             Some(Dialog::NameTransfer(panel)) => panel.has_caret(),
-            Some(Dialog::Fill(input)) => input.has_caret(),
+            Some(Dialog::BytePattern(input)) => input.has_caret(),
             Some(Dialog::Input(prompt)) => prompt.help.is_none() && prompt.history.is_none(),
             Some(Dialog::Base(base)) => base.has_caret(),
             Some(Dialog::Search(search)) => search.has_caret(),
@@ -3502,7 +3514,7 @@ impl<S: ByteSource> Ui<S> {
             Dialog::BlockWrite(dialog) => self.block_write_key(dialog, key),
             Dialog::Extensions(picker) => self.extension_key(picker, key),
             Dialog::BlockRead(dialog) => self.block_read_key(dialog, key),
-            Dialog::Fill(input) => self.fill_key(input, key),
+            Dialog::BytePattern(input) => self.byte_pattern_key(input, key),
             Dialog::Crypt(panel) => self.transform_key(panel, key),
             Dialog::Integer(panel) => self.integer_key(panel, key),
             Dialog::IntegerChoice(choice) => self.integer_choice_key(choice, key),

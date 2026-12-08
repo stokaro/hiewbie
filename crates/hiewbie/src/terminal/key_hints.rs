@@ -94,10 +94,10 @@ enum Action {
     RestoreByte,
     Update,
     Truncate,
-    Unavailable,
     DeleteBlock,
     Transfer(BlockTransfer),
     FillBlock,
+    XorPattern { configure: bool },
     BinaryTable,
 }
 
@@ -148,10 +148,6 @@ impl Binding {
     const fn disabled(mut self, reason: &'static str) -> Self {
         self.unavailable = Some(reason);
         self
-    }
-
-    const fn unavailable(label: &'static str, reason: &'static str) -> Self {
-        Self::new(label, reason, Action::Unavailable).disabled(reason)
     }
 }
 
@@ -373,9 +369,11 @@ impl<S: ByteSource> Ui<S> {
                 "Crypt",
                 ViewControl::Crypt(hiewbie_core::TransformAction::Value),
             ),
-            8 if mode != ViewMode::Text => {
-                Binding::unavailable("Xor", "Block XOR is not implemented here")
-            }
+            8 if mode != ViewMode::Text => Binding::new(
+                "Xor",
+                "Apply the XOR pattern at the cursor or enter the first pattern",
+                XorPattern { configure: false },
+            ),
             9 => Binding::new(
                 if mode == ViewMode::Text {
                     "Save"
@@ -470,6 +468,11 @@ impl<S: ByteSource> Ui<S> {
             (Control, 8) if self.text_navigation() => {
                 self.view_binding("Encode", ViewControl::TextEncoding)
             }
+            (Control, 8) if editing && non_text => Binding::new(
+                "XorStr",
+                "Enter or replace the XOR pattern",
+                XorPattern { configure: true },
+            ),
             (Control, 9) if !editing => {
                 Binding::command("FilArg", Command::FileNavigation(FileNavigation::Arguments))
             }
@@ -594,11 +597,11 @@ impl<S: ByteSource> Ui<S> {
             Action::DeleteBlock => self.confirm_delete_block(),
             Action::Transfer(kind) => self.confirm_block_transfer(kind),
             Action::FillBlock => self.open_fill(),
+            Action::XorPattern { configure } => self.xor_pattern_action(configure),
             Action::BinaryTable => {
                 self.open_binary_table();
                 UiAction::Continue
             }
-            Action::Unavailable => UiAction::Continue,
         }
     }
 

@@ -192,6 +192,9 @@ All requirements in this section are proposed engineering contracts.
   the current session is a separate command.
 - **EDIT-005**: Provide undo/redo, with defined boundaries for byte, block, and assembly edits.
 - **EDIT-006**: Implement overwrite, insert, delete, copy, move, fill, import, and export.
+  In native Hex and Decode edit, F8 applies one accepted XOR pattern at the
+  cursor. The exact pattern span must fit the file, and each application stages
+  one overwrite independent of the block mark. Ctrl+F8 edits the pattern.
 - **EDIT-007**: Define overlapping copy/move behavior and cover it with independent fixtures.
 - **EDIT-008**: Reject out-of-range operations before any document or filesystem mutation.
 - **EDIT-009**: Make logical edit transactions atomic; define persistence guarantees per storage backend.

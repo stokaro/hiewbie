@@ -598,6 +598,8 @@ command_catalog! {
         [] => Command::DiscardEdit;
     Command::WriteByte(byte) => "edit.write-byte", "Write a byte using the current input mode and advance", Editor,
         [byte: u8 => byte] => Command::WriteByte(byte);
+    Command::XorPattern { pattern, high_digit } => "edit.xor-pattern", "XOR the bytes at the cursor with one pattern and advance", Editor,
+        [pattern: BlockPattern => pattern, high_digit: Option<u8> => high_digit] => Command::XorPattern { pattern, high_digit };
     Command::WriteCharacter { encoded, replaced } => "edit.write-character", "Stage one source-encoded character in Text edit", Editor,
         [encoded: EncodedCharacter => encoded, replaced: u8 => replaced] => Command::WriteCharacter { encoded, replaced };
     Command::ToggleInsert => "edit.toggle-insert", "Switch between overwrite and insertion in Text or Hex edit or block placement", Editor,

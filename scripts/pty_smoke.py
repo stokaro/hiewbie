@@ -4713,6 +4713,44 @@ def overwrite_nibbles(binary: Path, directory: Path) -> None:
                 session.finish()
 
 
+def xor_edit_patterns(binary: Path, directory: Path) -> None:
+    directory.mkdir()
+    original = bytes.fromhex("00 01 7F 80 AA 55 FE FF 41 42 43 44")
+    expected = bytes.fromhex("00 01 7F D1 F0 55 FE FF 41 42 43 44")
+    for mode in ("hex", "decode"):
+        path = directory / f"xor-{mode}.bin"
+        path.write_bytes(original)
+        other = directory / f"next-{mode}.bin"
+        other.write_bytes(original)
+        with PtySession(binary, path, f"XOR pattern in {mode} edit",
+                        additional_files=(other.name,),
+                        editor_options=("--mode", mode, "--offset", "3", "--raw")) as session:
+            session.send(F3, "Begin byte editing")
+            session.send(F8, "Open the XOR pattern", expect_output=b"XOR string")
+            session.send(b"QZ\r", "Accept the pattern separately from applying it")
+            session.expect_file(original)
+            session.send(F8, "Apply at offset 3")
+            session.expect_file(original)
+            session.send(F9, "Save the exact edit", commit_path=path, expect_output=b"Quit")
+            session.expect_file(expected)
+            session.send(F3, "Start a new edit")
+            session.send(b"\x1b[19;5~", "Ctrl+F8 reopens the accepted pattern", expect_output=b"XOR string")
+            session.send(ESC, "Leave the accepted pattern in place")
+            session.send(F8, "Apply the retained pattern")
+            session.send(ESC, "Discard the second transaction")
+            session.expect_file(expected)
+            session.send(b"\x1b[24;5~", "Ctrl+F12 switches to the next argument",
+                         expect_output=other.name.encode())
+            session.send(F3, "Begin editing the second file")
+            session.send(F8, "Apply the same session pattern in the next file")
+            session.send(F9, "Save the second file", commit_path=other, expect_output=b"Quit")
+            if other.read_bytes() != expected:
+                session.fail("XOR in the second file did not apply at its configured startup offset")
+            session.expect_file(expected)
+            session.send(F10, "Exit", expect_exit=True)
+            session.finish()
+
+
 def hex_translation_tables(binary: Path, directory: Path) -> None:
     from terminal_screen import TerminalScreen
 
@@ -7766,6 +7804,8 @@ def main() -> int:
             kitty_modifier_help(binary, root / "kitty-modifiers")
             print("PASS: Kitty PTY modifier edges, license, focus reset, and protocol restoration")
             overwrite_nibbles(binary, root / "overwrite-nibbles")
+            xor_edit_patterns(binary, root / "xor-edit-patterns")
+            print("PASS: Hex and Decode stage and save exact XOR bytes and retain the accepted pattern")
             hex_eof_append_and_reedit(binary, root / "hex-eof-append")
             hex_backspace_pending_digit(binary, root / "backspace-nibble")
             hex_pending_digit_at_row_boundary(binary, root / "hex-row-nibble")

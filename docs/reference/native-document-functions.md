@@ -22,7 +22,7 @@ the same action.
 | F5 | `Goto` `navigate.open-goto` | `Goto` `navigate.open-goto` | `Goto` `navigate.open-goto` | — | `Word` `edit.open-integer` `{"editor":"word-bits"}` | `Word` `edit.open-integer` `{"editor":"word-bits"}` (unavailable: integer editors are available in Hex edit) |
 | F6 | `LnFeed` `text.choose-line-feed` | `DatRef` `analysis.find-references` | `Refer` `analysis.find-references` | — | `Dword` `edit.open-integer` `{"editor":"dword-bits"}` | `Dword` `edit.open-integer` `{"editor":"dword-bits"}` (unavailable: integer editors are available in Hex edit) |
 | F7 | `Search` `search.open` | `Search` `search.open` | `Search` `search.open` | — | `Crypt` `crypt.value` | `Crypt` `crypt.value` |
-| F8 | `Table` `text.choose-table` | `Header` `analysis.open-header` | `Header` `analysis.open-header` | — | `Xor` (unavailable: Block XOR is not implemented here) | `Xor` (unavailable: Block XOR is not implemented here) |
+| F8 | `Table` `text.choose-table` | `Header` `analysis.open-header` | `Header` `analysis.open-header` | — | `Xor` Apply the XOR pattern at the cursor or enter the first pattern | `Xor` Apply the XOR pattern at the cursor or enter the first pattern |
 | F9 | `Files` `file.browse` | `Files` `file.browse` | `Files` `file.browse` | `Save` `file.save` | `Update` `file.save` | `Update` `file.save` |
 | F10 | `Quit` `view.quit` | `Quit` `view.quit` | `Quit` `view.quit` | — | `Trunc` `edit.truncate` | `Trunc` `edit.truncate` |
 | F11 | `Hem` `extensions.open` | `Hem` `extensions.open` | `Hem` `extensions.open` | `Hem` `extensions.open` | `Hem` `extensions.open` | `Hem` `extensions.open` |
@@ -46,7 +46,7 @@ the same action.
 | Ctrl+F5 | `Base` `view.open-display-base` (unavailable: Available in Hex or Code view) | `Base` `view.open-display-base` | `Base` `view.open-display-base` | `Base` `view.open-display-base` (unavailable: Available in Hex or Code view) | `Base` `view.open-display-base` (unavailable: Available in Hex or Code view) | `Base` `view.open-display-base` (unavailable: Available in Hex or Code view) |
 | Ctrl+F6 | `Tab` `text.toggle-tabs` | — | `NextRf` `analysis.next-reference` (unavailable: No current reference search; use F6 first) | — | — | — |
 | Ctrl+F7 | `Other` `search.different-byte` | `Other` `search.different-byte` | `Other` `search.different-byte` | — | `CrySet` `crypt.settings` | `CrySet` `crypt.settings` |
-| Ctrl+F8 | `Encode` `text.choose-encoding` | — | — | — | — | — |
+| Ctrl+F8 | `Encode` `text.choose-encoding` | — | — | — | `XorStr` Enter or replace the XOR pattern | `XorStr` Enter or replace the XOR pattern |
 | Ctrl+F9 | `FilArg` `file.arguments` | `FilArg` `file.arguments` | `FilArg` `file.arguments` | — | — | — |
 | Ctrl+F10 | `SavSta` `file.save-state` (unavailable: Select a state path with --state or enable remember_position) | `SavSta` `file.save-state` (unavailable: Select a state path with --state or enable remember_position) | `SavSta` `file.save-state` (unavailable: Select a state path with --state or enable remember_position) | — | — | — |
 | Ctrl+F11 | `PrvFil` `file.previous-argument` | `PrvFil` `file.previous-argument` | `PrvFil` `file.previous-argument` | — | — | — |
