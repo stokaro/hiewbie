@@ -11,7 +11,10 @@ use ratatui::layout::Rect;
 use ratatui::style::{Color, Style};
 use ratatui::{Frame, widgets::Paragraph};
 
-use super::field::Field;
+use super::field::{Field, check_paste};
+use super::help::{Help, HelpTopic};
+use super::modal_keys::{self, Bar, Binding, HELP_KEYS};
+use super::name_transfer::{self, Direction};
 use super::render::{FOCUSED_ROW, PANEL, dialog_surface_layout, render_edit_field, row};
 use super::{Dialog, Ui, UiAction, escaped_text, is_control_char, unsafe_terminal_character};
 
@@ -33,6 +36,7 @@ pub(super) enum Panel {
     List {
         selected: usize,
         message: String,
+        help: Option<Help>,
     },
     Text {
         kind: TextAnnotation,
@@ -41,6 +45,7 @@ pub(super) enum Panel {
         input: Field<char>,
         list: Option<usize>,
         error: String,
+        help: Option<Help>,
     },
     Color,
     Reconcile {
@@ -54,13 +59,58 @@ impl Panel {
         Self::List {
             selected,
             message: message.into(),
+            help: None,
         }
     }
 
     pub(super) fn has_caret(&self) -> bool {
-        matches!(self, Self::Text { .. })
+        matches!(self, Self::Text { help: None, .. })
+    }
+
+    pub(super) fn paste_limit(&self) -> Option<usize> {
+        self.has_caret().then_some(MAX_ANNOTATION_TEXT)
+    }
+
+    pub(super) fn paste(&mut self, data: Result<&str, &'static str>) {
+        if let Self::Text {
+            input,
+            error,
+            help: None,
+            ..
+        } = self
+        {
+            *error = data
+                .and_then(|text| {
+                    check_paste(text, MAX_ANNOTATION_TEXT)?;
+                    input.put_text(text, MAX_ANNOTATION_TEXT)
+                })
+                .err()
+                .unwrap_or_default()
+                .into();
+        }
+    }
+
+    pub(super) fn help(&mut self) -> Option<&mut Option<Help>> {
+        match self {
+            Self::List { help, .. } | Self::Text { help, .. } => Some(help),
+            _ => None,
+        }
     }
 }
+
+#[derive(Clone, Copy)]
+enum ListAction {
+    Help,
+    Save,
+    Bookmarks,
+    Reconcile,
+    Edit,
+    Transfer(Direction),
+}
+
+const DOMAIN: Binding<()> =
+    Binding::new(2, "Domain", ()).documented("Cycle file, virtual, and slice addresses");
+const TEXT_KEYS: &[Binding<()>] = &[Binding::new(1, "Help", ()), DOMAIN];
 
 impl<S: ByteSource> Ui<S> {
     pub(super) fn open_annotations(&mut self, dialog: AnnotationDialog) {
@@ -105,14 +155,88 @@ impl<S: ByteSource> Ui<S> {
             input,
             list,
             error: String::new(),
+            help: None,
+        }
+    }
+
+    fn annotation_bindings(&self, selected: usize) -> [Binding<ListAction>; 7] {
+        let entries = self.editor.annotations().entries();
+        let editable = entries
+            .get(selected.min(entries.len().saturating_sub(1)))
+            .is_some_and(|entry| {
+                matches!(
+                    entry.value,
+                    AnnotationValue::Name(_) | AnnotationValue::Comment(_)
+                )
+            });
+        let stale = self.annotation_visit.is_stale();
+        let transfer_unavailable = "Reconcile the current sidecar before transferring names";
+        [
+            Binding::new(1, "Help", ListAction::Help),
+            Binding::new(2, "Save", ListAction::Save).documented("Save the annotation sidecar"),
+            Binding::new(3, "Bkmark", ListAction::Bookmarks)
+                .documented("Toggle bookmark persistence for this file"),
+            Binding::new(4, "Recon", ListAction::Reconcile)
+                .documented("Review reconciliation of the stale sidecar")
+                .disabled_if(!stale, "The sidecar is current"),
+            Binding::new(5, "Edit", ListAction::Edit)
+                .documented("Edit the selected name or comment")
+                .disabled_if(!editable, "Select a name or comment to edit"),
+            Binding::new(12, "Import", ListAction::Transfer(Direction::Import))
+                .documented("Open a Names or linker map file for review")
+                .disabled_if(stale, transfer_unavailable),
+            Binding::new(12, "Export", ListAction::Transfer(Direction::Export))
+                .modified(KeyModifiers::SHIFT)
+                .documented("Open the Names export path")
+                .disabled_if(stale, transfer_unavailable),
+        ]
+    }
+
+    pub(super) fn render_annotation_functions(
+        &self,
+        frame: &mut Frame<'_>,
+        area: Rect,
+        panel: &Panel,
+    ) {
+        match panel {
+            Panel::List { selected, .. } => {
+                let modifiers = self
+                    .held_modifiers
+                    .intersection(KeyModifiers::SHIFT | KeyModifiers::CONTROL | KeyModifiers::ALT);
+                modal_keys::render_layer(
+                    frame,
+                    area,
+                    &self.annotation_bindings(*selected),
+                    Bar::Wide,
+                    modifiers,
+                );
+            }
+            Panel::Text { id, .. } => {
+                let keys = if id.is_none() { TEXT_KEYS } else { HELP_KEYS };
+                modal_keys::render(frame, area, keys, Bar::Wide);
+            }
+            _ => modal_keys::render(frame, area, &[] as &[Binding<()>], Bar::Wide),
         }
     }
 
     pub(super) fn annotation_key(&mut self, mut panel: Panel, key: KeyEvent) -> UiAction {
+        let key = if let Some(help) = panel.help() {
+            let Some(key) = Help::route_key(help, key) else {
+                self.dialog = Some(Dialog::Annotations(panel));
+                return UiAction::Continue;
+            };
+            key
+        } else {
+            key
+        };
         let plain = key.modifiers.is_empty();
         let cancel = key.code == KeyCode::Esc || is_control_char(key, 'c');
         match &mut panel {
-            Panel::List { selected, message } => {
+            Panel::List {
+                selected,
+                message,
+                help,
+            } => {
                 if cancel {
                     return UiAction::Continue;
                 }
@@ -120,6 +244,7 @@ impl<S: ByteSource> Ui<S> {
                 let last = entries.len().saturating_sub(1);
                 *selected = (*selected).min(last);
                 let current = entries.get(*selected);
+                let bindings = self.annotation_bindings(*selected);
                 match (key.code, key.modifiers) {
                     (KeyCode::Up, KeyModifiers::NONE) => *selected = selected.saturating_sub(1),
                     (KeyCode::Down, KeyModifiers::NONE) => *selected = (*selected + 1).min(last),
@@ -129,37 +254,6 @@ impl<S: ByteSource> Ui<S> {
                     }
                     (KeyCode::Home, KeyModifiers::NONE) => *selected = 0,
                     (KeyCode::End, KeyModifiers::NONE) => *selected = last,
-                    (KeyCode::F(12), KeyModifiers::NONE | KeyModifiers::SHIFT) => {
-                        if self.annotation_visit.is_stale() {
-                            *message =
-                                "Reconcile the current sidecar before transferring names".into();
-                        } else {
-                            let direction = if plain {
-                                super::name_transfer::Direction::Import
-                            } else {
-                                super::name_transfer::Direction::Export
-                            };
-                            self.dialog = Some(Dialog::NameTransfer(Box::new(
-                                super::name_transfer::Panel::new(direction),
-                            )));
-                            return UiAction::Continue;
-                        }
-                    }
-                    (KeyCode::F(2), KeyModifiers::NONE) => {
-                        self.dialog = Some(Dialog::Annotations(panel));
-                        return UiAction::SaveAnnotations;
-                    }
-                    (KeyCode::F(3), KeyModifiers::NONE) => {
-                        let enabled = self.editor.persistent_bookmarks().is_none();
-                        self.editor.set_bookmark_persistence(enabled);
-                        self.annotation_visit.dirty = true;
-                    }
-                    (KeyCode::F(4), KeyModifiers::NONE) if self.annotation_visit.stale => {
-                        self.dialog = Some(Dialog::Annotations(Panel::Reconcile {
-                            selected: *selected,
-                        }));
-                        return UiAction::Continue;
-                    }
                     (KeyCode::Enter, KeyModifiers::NONE) => {
                         if let Some(entry) = current {
                             match self.dispatch_checked(Command::GotoAnnotation(entry.id)) {
@@ -172,24 +266,51 @@ impl<S: ByteSource> Ui<S> {
                             }
                         }
                     }
-                    (KeyCode::F(5), KeyModifiers::NONE) => {
-                        if let Some(entry) = current {
-                            let kind = match entry.value {
-                                AnnotationValue::Name(_) => Some(TextAnnotation::Name),
-                                AnnotationValue::Comment(_) => Some(TextAnnotation::Comment),
-                                AnnotationValue::Color(_) => None,
-                            };
-                            if let Some(kind) = kind {
-                                self.dialog =
-                                    Some(Dialog::Annotations(self.annotation_text_panel(
-                                        kind,
-                                        Some(entry.id),
-                                        Some(*selected),
-                                    )));
-                                return UiAction::Continue;
+                    _ if let Some(command) = modal_keys::action(&bindings, key) => match command {
+                        Ok(ListAction::Help) => {
+                            *help = Some(Help::new(HelpTopic::Names).with_bindings(&bindings));
+                        }
+                        Ok(ListAction::Transfer(direction)) => {
+                            self.dialog = Some(Dialog::NameTransfer(Box::new(
+                                name_transfer::Panel::new(direction),
+                            )));
+                            return UiAction::Continue;
+                        }
+                        Ok(ListAction::Save) => {
+                            self.dialog = Some(Dialog::Annotations(panel));
+                            return UiAction::SaveAnnotations;
+                        }
+                        Ok(ListAction::Bookmarks) => {
+                            let enabled = self.editor.persistent_bookmarks().is_none();
+                            self.editor.set_bookmark_persistence(enabled);
+                            self.annotation_visit.dirty = true;
+                        }
+                        Ok(ListAction::Reconcile) => {
+                            self.dialog = Some(Dialog::Annotations(Panel::Reconcile {
+                                selected: *selected,
+                            }));
+                            return UiAction::Continue;
+                        }
+                        Ok(ListAction::Edit) => {
+                            if let Some(entry) = current {
+                                let kind = match entry.value {
+                                    AnnotationValue::Name(_) => Some(TextAnnotation::Name),
+                                    AnnotationValue::Comment(_) => Some(TextAnnotation::Comment),
+                                    AnnotationValue::Color(_) => None,
+                                };
+                                if let Some(kind) = kind {
+                                    self.dialog =
+                                        Some(Dialog::Annotations(self.annotation_text_panel(
+                                            kind,
+                                            Some(entry.id),
+                                            Some(*selected),
+                                        )));
+                                    return UiAction::Continue;
+                                }
                             }
                         }
-                    }
+                        Err(reason) => *message = reason.into(),
+                    },
                     (KeyCode::Delete | KeyCode::Char('r' | 'R'), KeyModifiers::NONE) => {
                         if let Some(entry) = current {
                             let command = if key.code == KeyCode::Delete {
@@ -218,13 +339,20 @@ impl<S: ByteSource> Ui<S> {
                 input,
                 list,
                 error,
+                help,
             } => {
                 if cancel {
                     self.dialog = list.map(|index| Dialog::Annotations(Panel::list(index, "")));
                     return UiAction::Continue;
                 }
                 match (key.code, key.modifiers) {
-                    (KeyCode::F(2), KeyModifiers::NONE) if id.is_none() => {
+                    (KeyCode::F(1), KeyModifiers::NONE) => {
+                        let domain = [
+                            DOMAIN.disabled_if(id.is_some(), "The saved address domain is fixed")
+                        ];
+                        *help = Some(Help::new(HelpTopic::NameText).with_bindings(&domain));
+                    }
+                    _ if id.is_none() && modal_keys::action(&[DOMAIN], key).is_some() => {
                         *domain = match domain {
                             AnnotationDomain::File => AnnotationDomain::Virtual,
                             AnnotationDomain::Virtual => AnnotationDomain::Slice,
@@ -349,9 +477,11 @@ impl<S: ByteSource> Ui<S> {
             }
         };
         match panel {
-            Panel::List { selected, message } => {
+            Panel::List {
+                selected, message, ..
+            } => {
                 let state = if self.annotation_visit.stale {
-                    "Stale revision   F4 Reconcile"
+                    "Stale revision"
                 } else if self.annotation_visit.dirty {
                     "Unsaved changes"
                 } else {
@@ -404,21 +534,16 @@ impl<S: ByteSource> Ui<S> {
                 line(
                     frame,
                     last.saturating_add(1),
-                    "Enter Go  F5 Edit  Del Remove  R Reattach",
+                    "Enter Go   Del Remove   R Reattach",
                     PANEL,
                 );
-                line(
-                    frame,
-                    last.saturating_add(2),
-                    "F2 Save  F3 Bookmarks  F12 Import  Shift+F12 Export  Esc Close",
-                    PANEL,
-                );
+                line(frame, last.saturating_add(2), "F1 Help   Esc Close", PANEL);
             }
             Panel::Text {
                 domain,
-                id,
                 input,
                 error,
+                help,
                 ..
             } => {
                 let label = match domain {
@@ -432,18 +557,13 @@ impl<S: ByteSource> Ui<S> {
                         frame,
                         row(body, 1),
                         &input.text(),
-                        Some(input.caret()),
+                        help.is_none().then(|| input.caret()),
                         FOCUSED_ROW,
                         false,
                     );
                 }
                 line(frame, 2, &escaped_text(error), PANEL);
-                let keys = if id.is_none() {
-                    "F2 Address domain   Enter Apply   Esc Cancel"
-                } else {
-                    "Enter Apply   Esc Cancel"
-                };
-                line(frame, 3, keys, PANEL);
+                line(frame, 3, "Enter Apply   F1 Help   Esc Cancel", PANEL);
             }
             Panel::Color => {
                 line(

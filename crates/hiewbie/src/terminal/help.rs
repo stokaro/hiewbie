@@ -41,6 +41,8 @@ impl<S: ByteSource> Ui<S> {
             Dialog::BlockTransfer(confirmation) => confirmation.help.as_mut(),
             Dialog::BlockRead(form) => form.help.as_mut(),
             Dialog::BlockWrite(form) => form.help.as_mut(),
+            Dialog::Annotations(panel) => panel.help()?.as_mut(),
+            Dialog::NameTransfer(panel) => panel.help.as_mut(),
             Dialog::Macro(panel) => panel.help().as_mut(),
             Dialog::Extensions(picker) => picker.help.as_mut(),
             Dialog::Calculator => self.calculator.help.as_mut(),
@@ -59,6 +61,10 @@ pub(super) enum HelpTopic {
     FileFilter,
     StringInput,
     DisplayBase,
+    Names,
+    NameText,
+    NamesTransferPath,
+    NamesTransferReview,
     CodePage,
     CommandFilter,
     CommandArguments,
@@ -126,6 +132,10 @@ impl HelpTopic {
             Self::FileFilter => "[GetStringPattern]",
             Self::StringInput | Self::CodePage => "[StringEdit]",
             Self::DisplayBase => "[Base]",
+            Self::Names => "[Names]",
+            Self::NameText => "[Annotation text]",
+            Self::NamesTransferPath => "[Names path]",
+            Self::NamesTransferReview => "[Names review]",
             Self::CommandFilter => "[Command filter]",
             Self::CommandArguments => "[Command arguments]",
             Self::View(ViewMode::Text) => "[Text]",
@@ -196,6 +206,10 @@ impl HelpTopic {
             Self::FileFilter => [FILE_FILTER, &[], &[]],
             Self::StringInput => [FIELD_KEYS, FIELD_HISTORY, FIELD_EDITING],
             Self::DisplayBase => [DISPLAY_BASE, FIELD_EDITING, &[]],
+            Self::Names => [NAMES_LIST, &[], &[]],
+            Self::NameText => [NAME_TEXT, FIELD_EDITING, &[]],
+            Self::NamesTransferPath => [NAMES_TRANSFER_PATH, FIELD_EDITING, &[]],
+            Self::NamesTransferReview => [NAMES_TRANSFER_REVIEW, &[], &[]],
             Self::CodePage => [FIELD_KEYS, &[], FIELD_EDITING],
             Self::CommandFilter => [COMMAND_FILTER_KEYS, COMMAND_FIELD_EDITING, &[]],
             Self::CommandArguments => [COMMAND_ARGUMENT_KEYS, COMMAND_FIELD_EDITING, &[]],
@@ -1239,6 +1253,32 @@ const DISPLAY_BASE: &[Entry] = &[
     key("Enter", "Apply the selected preset or the edited value"),
     key("Ctrl-X", "Display the current byte at address zero"),
     key("Escape", "Discard the draft or close the preset list"),
+];
+
+const NAMES_LIST: &[Entry] = &[
+    key("Enter", "Go to the selected annotation"),
+    key("Delete", "Remove the selected annotation"),
+    key("R", "Reattach the selected annotation at the cursor"),
+    key("Escape", "Close Names"),
+];
+
+const NAME_TEXT: &[Entry] = &[
+    key("Enter", "Stage the name or comment"),
+    key("Escape", "Cancel the draft"),
+];
+
+const NAMES_TRANSFER_PATH: &[Entry] = &[
+    key("Enter", "Review the import or write the export"),
+    key("Escape", "Return to Names"),
+];
+
+const NAMES_TRANSFER_REVIEW: &[Entry] = &[
+    key("Up / Down", "Scroll through the reviewed entries"),
+    key(
+        "Space",
+        "Toggle the flagged alias at the first displayed row",
+    ),
+    key("Escape", "Cancel the transfer"),
 ];
 
 const BLOCK_READ_REVIEW: &[Entry] = &[

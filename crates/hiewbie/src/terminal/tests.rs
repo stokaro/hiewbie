@@ -7394,6 +7394,129 @@ fn names_is_bound_in_hex_and_decode_view() {
 }
 
 #[test]
+fn names_help_uses_the_same_bindings_and_availability_as_the_list() {
+    use hiewbie_core::annotations::{AnnotationDomain, AnnotationText, TextAnnotation};
+
+    let fixture = b"ABCD";
+    for (row, slot, modifiers, label) in [
+        (0, 2, KeyModifiers::NONE, "Save"),
+        (1, 3, KeyModifiers::NONE, "Bkmark"),
+        (3, 5, KeyModifiers::NONE, "Edit"),
+        (4, 12, KeyModifiers::NONE, "Import"),
+        (5, 12, KeyModifiers::SHIFT, "Export"),
+    ] {
+        let mut direct = ui(fixture);
+        let mut help = ui(fixture);
+        for ui in [&mut direct, &mut help] {
+            ui.dispatch(Command::SetAnnotationText {
+                kind: TextAnnotation::Name,
+                domain: AnnotationDomain::File,
+                text: AnnotationText::new("entry").unwrap(),
+                id: None,
+            });
+            key(ui, KeyCode::F(12));
+        }
+        let list = screen(&mut help, 100, 25);
+        let footer = list.lines().last().unwrap();
+        assert!(footer.contains("12Import"));
+        assert!(!footer.contains("10Quit"));
+        if modifiers.is_empty() {
+            assert!(footer.contains(&format!("{slot}{label}")));
+        } else {
+            direct.update_held_modifiers(modifiers, true);
+            let shifted = screen(&mut direct, 100, 25);
+            let footer = shifted.lines().last().unwrap();
+            assert!(footer.contains("12Export"));
+            assert!(!footer.contains("12Import"));
+        }
+        key(&mut help, KeyCode::F(1));
+        let index = screen(&mut help, 100, 25);
+        assert!(index.contains("[Names]"));
+        assert!(index.contains(label));
+        for _ in 0..row {
+            key(&mut help, KeyCode::Down);
+        }
+        assert_eq!(
+            key(&mut help, KeyCode::Char(' ')),
+            direct.key(KeyEvent::new(KeyCode::F(slot), modifiers)),
+            "{label}"
+        );
+        assert_eq!(screen(&mut help, 100, 25), screen(&mut direct, 100, 25));
+        assert_eq!(bytes(&mut help), fixture);
+        assert!(!help.editor.document().is_dirty());
+    }
+
+    let mut empty = ui(fixture);
+    key(&mut empty, KeyCode::F(12));
+    key(&mut empty, KeyCode::F(1));
+    for _ in 0..3 {
+        key(&mut empty, KeyCode::Down);
+    }
+    let inactive = screen(&mut empty, 100, 25);
+    assert!(inactive.contains("The sidecar is current"));
+    assert!(inactive.contains("Select a name or comment to edit"));
+    for action in [KeyCode::Char(' '), KeyCode::Enter] {
+        assert_eq!(key(&mut empty, action), UiAction::Continue);
+        if action == KeyCode::Char(' ') {
+            assert_eq!(screen(&mut empty, 100, 25), inactive);
+        }
+    }
+    assert!(matches!(empty.dialog, Some(Dialog::Annotations(_))));
+}
+
+#[test]
+fn names_help_preserves_the_field_and_limits_explicit_clipboard_reads() {
+    use hiewbie_core::annotations::{AnnotationDialog, MAX_ANNOTATION_TEXT, TextAnnotation};
+
+    let fixture = b"ABCD";
+    let paste = KeyEvent::new(KeyCode::Insert, KeyModifiers::SHIFT);
+    let mut ui = ui(fixture);
+    ui.dispatch(Command::OpenAnnotations(AnnotationDialog::Text(
+        TextAnnotation::Name,
+    )));
+    assert!(ui.clipboard_key(paste, |limit| {
+        assert_eq!(limit, MAX_ANNOTATION_TEXT);
+        Ok("Café".into())
+    }));
+    key(&mut ui, KeyCode::Left);
+    let draft = screen(&mut ui, 100, 25);
+    key(&mut ui, KeyCode::F(1));
+    let help = screen(&mut ui, 100, 25);
+    assert!(help.contains("F2       - Domain"));
+    assert!(!ui.has_input_caret());
+    assert!(!ui.clipboard_key(paste, |_| panic!("clipboard read while Help was open")));
+    ui.paste(" \r\u{1b}[21~");
+    assert_eq!(screen(&mut ui, 100, 25), help);
+    key(&mut ui, KeyCode::Esc);
+    assert_eq!(screen(&mut ui, 100, 25), draft);
+    key(&mut ui, KeyCode::F(1));
+    key(&mut ui, KeyCode::Char(' '));
+    assert!(screen(&mut ui, 100, 25).contains("Virtual address"));
+    assert!(screen(&mut ui, 100, 25).contains("Café"));
+    assert!(ui.editor.annotations().entries().is_empty());
+    key(&mut ui, KeyCode::Esc);
+
+    key(&mut ui, KeyCode::F(12));
+    key(&mut ui, KeyCode::F(12));
+    assert!(ui.clipboard_key(paste, |limit| {
+        assert!(limit > 0);
+        Ok("source.namet".into())
+    }));
+    let path_draft = screen(&mut ui, 100, 25);
+    key(&mut ui, KeyCode::F(1));
+    assert!(screen(&mut ui, 100, 25).contains("[Names path]"));
+    assert!(!ui.clipboard_key(paste, |_| panic!("clipboard read under path Help")));
+    ui.paste("\r\u{1b}[21~");
+    key(&mut ui, KeyCode::Enter);
+    assert_eq!(screen(&mut ui, 100, 25), path_draft);
+    assert_eq!(
+        key(&mut ui, KeyCode::Enter),
+        UiAction::NamesFile(name_transfer::Direction::Import, "source.namet".into())
+    );
+    assert_eq!(bytes(&mut ui), fixture);
+}
+
+#[test]
 fn text_pe_title_displays_a_mapped_address_without_moving_the_raw_cursor() {
     let mut ui = ui(&pe_fixture());
     ui.editor

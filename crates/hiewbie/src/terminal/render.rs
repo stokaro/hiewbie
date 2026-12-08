@@ -1307,6 +1307,14 @@ impl<S: ByteSource> Ui<S> {
             base.render_functions(frame, area);
             return;
         }
+        if let Some(Dialog::Annotations(panel)) = &self.dialog {
+            self.render_annotation_functions(frame, area, panel);
+            return;
+        }
+        if let Some(Dialog::NameTransfer(panel)) = &self.dialog {
+            panel.render_functions(frame, area);
+            return;
+        }
         if self.render_held_modifiers(frame, area) {
             return;
         }

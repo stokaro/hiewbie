@@ -2336,6 +2336,8 @@ impl<S: ByteSource> Ui<S> {
                     Some(PROMPT_LIMIT)
                 }
                 Some(Dialog::Base(base)) if base.help.is_none() => Some(PROMPT_LIMIT),
+                Some(Dialog::Annotations(panel)) => panel.paste_limit(),
+                Some(Dialog::NameTransfer(panel)) => panel.paste_limit(),
                 Some(Dialog::Search(prompt)) if prompt.has_caret() => Some(prompt.paste_limit()),
                 Some(Dialog::MultiSearch(panel)) => panel.paste_limit(),
                 Some(Dialog::Replacement(panel)) => panel.paste_limit(),
@@ -2427,17 +2429,7 @@ impl<S: ByteSource> Ui<S> {
                     .map(str::to_owned);
             }
             Some(Dialog::NameTransfer(panel)) => panel.paste(data),
-            Some(Dialog::Annotations(annotations::Panel::Text { input, error, .. })) => {
-                *error = data
-                    .and_then(|text| {
-                        let limit = hiewbie_core::annotations::MAX_ANNOTATION_TEXT;
-                        check_paste(text, limit)?;
-                        input.put_text(text, limit)
-                    })
-                    .err()
-                    .unwrap_or_default()
-                    .into();
-            }
+            Some(Dialog::Annotations(panel)) => panel.paste(data),
             Some(Dialog::Base(base)) => base.paste(data),
             Some(Dialog::CommandIndex(index)) => index.paste(data),
             Some(Dialog::Macro(panel)) => panel.paste(data),

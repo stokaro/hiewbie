@@ -91,12 +91,22 @@ pub(super) fn render<Action>(
     bindings: &[Binding<Action>],
     style: Bar,
 ) {
+    render_layer(frame, area, bindings, style, KeyModifiers::NONE);
+}
+
+pub(super) fn render_layer<Action>(
+    frame: &mut Frame<'_>,
+    area: Rect,
+    bindings: &[Binding<Action>],
+    style: Bar,
+    modifiers: KeyModifiers,
+) {
     let mut labels = [""; 12];
     let mut disabled = [0; 12];
     let mut count = 0;
     for binding in bindings
         .iter()
-        .filter(|binding| binding.modifiers.is_empty())
+        .filter(|binding| binding.modifiers == modifiers)
     {
         let slot = usize::from(binding.slot);
         labels[slot - 1] = binding.label;

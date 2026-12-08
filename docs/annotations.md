@@ -24,6 +24,11 @@ bookmark persistence for that file. F4 starts reconciliation when the sidecar
 describes another revision. An unsaved metadata change prompts for Save,
 Discard, or Stay before leaving the visit. The annotation editor is available
 from view mode. Enter commits the field to memory, and Escape cancels it.
+Press F1 in Names, the name or comment field, or a transfer dialog to open
+its Help. Arrow keys select an action and Space runs it. Enter or Escape
+returns to the same selection, review, or draft. In a name, comment, or
+transfer-path field, use terminal paste or the Windows clipboard shortcuts.
+Pasting never submits a field or applies a transfer.
 
 A new name or comment defaults to a file offset. F2 in its entry form cycles
 through file offset, virtual address, and selected-container slice offset.

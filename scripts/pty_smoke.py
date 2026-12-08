@@ -1408,7 +1408,8 @@ def revision_bound_annotations(binary: Path, directory: Path) -> None:
         session.send(f12, "Review names, comments, and ranges", expect_output=b"EntryAlpha")
         expect(session, "AuditNote", "Comment is missing from Names")
         expect(session, "Green", "Color mark is missing from Names")
-        session.send(F3, "Opt into bookmark persistence", expect_output=b"saved")
+        session.send(F1, "Open Names Help", expect_output=b"[Names]")
+        session.send(DOWN + b" ", "Opt into bookmark persistence through Help", expect_output=b"saved")
         session.send(ESC, "Close Names")
         session.send(save_state, "Checkpoint the sidecar", commit_path=sidecar,
                      expect_output=b"Annotation sidecar saved")
@@ -1431,7 +1432,8 @@ def revision_bound_annotations(binary: Path, directory: Path) -> None:
         session.send(DOWN, "Select the saved comment")
         session.send(b"\x1b[3~", "Remove the saved comment")
         expect(session, "AuditNote", "Removed comment remained in Names", present=False)
-        session.send(F2, "Publish the renamed entry and deleted comment", commit_path=sidecar)
+        session.send(F1, "Open Names Help before publishing", expect_output=b"[Names]")
+        session.send(b" ", "Publish the renamed entry and deleted comment through Help", commit_path=sidecar)
         session.expect_file(FIXTURE_BYTES, mtime_ns=mtime_ns)
         session.send(ESC + ESC, "Close Names and exit", expect_exit=True)
         session.finish()
@@ -2607,8 +2609,16 @@ def names_transfer(binary: Path, directory: Path) -> None:
 
     with PtySession(binary, source, "HIEW Names transfer", read_only=True) as session:
         session.send(f12, "Open Names")
-        session.send(f12, "Open the NAMET path prompt")
-        session.send(b"source.namet\r", "Review names and comments at file and virtual addresses")
+        session.send(F1, "Open contextual Names Help", expect_output=b"[Names]")
+        session.send(DOWN * 4 + b" ", "Open the NAMET path prompt through Help",
+                     expect_output=b"Import HIEW names")
+        session.send(bracketed_paste(b"source.namet"), "Paste the input path without reviewing it")
+        session.send(F1, "Open Help over the NAMET path", expect_output=b"[Names path]")
+        session.send(bracketed_paste(b" \r" + F9), "Pasted keys cannot submit the path",
+                     require_output=False)
+        expect_frame(session, "[Names path]")
+        session.send(ESC, "Close Help and retain the path")
+        session.send(b"\r", "Review names and comments at file and virtual addresses")
         expect_frame(session, "4 records")
         expect_frame(session, "VA 0000000140001000")
         expect_frame(session, "Café and Greek Θ")
@@ -2624,7 +2634,11 @@ def names_transfer(binary: Path, directory: Path) -> None:
         session.send(ESC, "Return from the rejected import")
         session.send(f12 + b"source.namet\r", "Return to the same valid preview")
         expect_frame(session, "4 records")
-        session.send(F2, "Merge the reviewed annotation set into the current visit")
+        session.send(F1, "Open Help over the reviewed Names", expect_output=b"[Names review]")
+        session.send(bracketed_paste(b" \r" + F9), "Pasted keys cannot apply the preview",
+                     require_output=False)
+        expect_frame(session, "[Names review]")
+        session.send(b" ", "Merge through the same review action")
         expect_frame(session, "Café and Greek Θ")
         expect_frame(session, "virtual_point")
         session.send(shift_f12 + b"export.namet\r", "Write a new NAMET file", commit_path=target)
@@ -2665,7 +2679,8 @@ def names_transfer(binary: Path, directory: Path) -> None:
         session.send(ESC, "Return to Names")
         session.send(f12 + b"public.namet\r", "Review the public names fixture")
         expect_frame(session, "2 records")
-        session.send(F3, "Replace the current visit's names and comments with public names")
+        session.send(F1, "Open Help over the public-names review", expect_output=b"[Names review]")
+        session.send(DOWN + b" ", "Replace the current visit's names and comments through Help")
         session.send(shift_f12 + b"public.map\r", "Write a new public-symbol MAP", commit_path=map_path)
         expected_map = (
             b" hiewbie annotations\r\n\r\n Preferred load address is 0000000140000000\r\n\r\n"

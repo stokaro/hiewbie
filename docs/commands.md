@@ -1643,6 +1643,9 @@ or current byte, and Alt+N for following the next active color mark.
 F2 in Names or Ctrl+F10 writes the
 [revision-bound annotation sidecar](annotations.md). F3 in Names explicitly
 opts the current file into persisting its eight screen slots per view.
+Use F1 and Space to run the selected enabled action in Names or in a Names
+import review. F1 also opens Help over a name, comment, or transfer path.
+Escape returns to the current field without changing its text or caret.
 
 ## Analysis contexts
 
