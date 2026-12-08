@@ -124,7 +124,10 @@ pub(super) enum HelpTopic {
     NeHeader,
     NeSegments,
     NeExports,
+    NeSelfLoader,
     NetwareHeader,
+    LegacyFlags,
+    LegacyModules { raw_record: bool },
     Decoder,
     OffsetTable,
     OffsetChoices,
@@ -221,6 +224,9 @@ impl HelpTopic {
             Self::NeHeader => "[NE header]",
             Self::NeSegments => "[NE segments]",
             Self::NeExports => "[NE exports]",
+            Self::NeSelfLoader => "[NE self-loader]",
+            Self::LegacyFlags => "[Header flags]",
+            Self::LegacyModules { .. } => "[Module list]",
             Self::NetwareHeader => "[NetWare header]",
             Self::Decoder => "[Decoder]",
             Self::OffsetTable => "[Offset table]",
@@ -332,6 +338,16 @@ impl HelpTopic {
             Self::NeHeader => [NE_HEADER, &[], &[]],
             Self::NeSegments => [NE_SEGMENTS, &[], &[]],
             Self::NeExports => [NE_EXPORTS, &[], &[]],
+            Self::NeSelfLoader | Self::LegacyFlags => [LEGACY_NESTED_RETURN, &[], &[]],
+            Self::LegacyModules { raw_record } => [
+                LEGACY_MODULE_NAVIGATION,
+                if raw_record {
+                    LINEAR_IMPORT_RECORD
+                } else {
+                    &[]
+                },
+                LEGACY_NESTED_RETURN,
+            ],
             Self::Decoder => [DECODER, &[], &[]],
             Self::OffsetTable => [OFFSET_KEYS, OFFSET_TABLE_KEYS, &[]],
             Self::OffsetChoices => [OFFSET_KEYS, &[], &[]],
@@ -1853,6 +1869,16 @@ const LEGACY_HEADER: &[Entry] = &[
     key("N", "Browse the available symbols"),
     key("Escape", "Return to the document"),
 ];
+
+const LEGACY_NESTED_RETURN: &[Entry] = &[key("Enter / Esc", "Return to the executable header")];
+
+const LEGACY_MODULE_NAVIGATION: &[Entry] = &[
+    key("Up / Down", "Select a module"),
+    key("PgUp / PgDn", "Move one page"),
+    key("Home / End", "Select the first or last module"),
+];
+
+const LINEAR_IMPORT_RECORD: &[Entry] = &[key("R", "Go to the exact module record")];
 
 const DECODER: &[Entry] = &[
     key("0–6 / Arrows", "Select an instruction decoder"),

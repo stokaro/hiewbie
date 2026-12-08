@@ -453,30 +453,37 @@ fn ne_bindings(ne: NeHeader) -> [Binding<AnalysisAction>; 11] {
     ]
 }
 
-fn ne_loader_bindings(loader: NeSelfLoader) -> [Binding<AnalysisAction>; 6] {
+fn ne_loader_bindings(loader: NeSelfLoader) -> [Binding<AnalysisAction>; 7] {
     [
-        (2, "ReLoad", "Go to the reload procedure", loader.reload),
-        (3, "Alloc", "Go to the memory allocation procedure", None),
-        (4, "Entry", "Go to the entry-number procedure", None),
-        (5, "Start", "Go to the startup procedure", loader.startup),
-        (6, "Exit", "Go to the exit procedure", loader.exit),
-        (7, "Owner", "Go to the set-owner procedure", None),
+        ANALYSIS_HELP,
+        header_jump(
+            2,
+            "ReLoad",
+            loader.reload.map(Command::GotoFileTarget),
+            "Go to the reload procedure",
+            "Moved to the Win16 self-loader procedure",
+            "No checked reload procedure",
+        ),
+        unavailable(3, "Alloc", "No checked memory allocation procedure"),
+        unavailable(4, "Entry", "No checked entry-number procedure"),
+        header_jump(
+            5,
+            "Start",
+            loader.startup.map(Command::GotoFileTarget),
+            "Go to the startup procedure",
+            "Moved to the Win16 self-loader procedure",
+            "No checked startup procedure",
+        ),
+        header_jump(
+            6,
+            "Exit",
+            loader.exit.map(Command::GotoFileTarget),
+            "Go to the exit procedure",
+            "Moved to the Win16 self-loader procedure",
+            "No checked exit procedure",
+        ),
+        unavailable(7, "Owner", "No checked set-owner procedure"),
     ]
-    .map(|(slot, label, description, target)| {
-        if let Some(target) = target {
-            Binding::new(
-                slot,
-                label,
-                AnalysisAction::Follow(
-                    Command::GotoFileTarget(target),
-                    "Moved to the Win16 self-loader procedure",
-                ),
-            )
-            .documented(description)
-        } else {
-            Binding::new(slot, label, AnalysisAction::NoOp)
-        }
-    })
 }
 
 const LEGACY_EXPORT_BINDINGS: &[Binding<AnalysisAction>] = &[
@@ -1225,9 +1232,16 @@ impl<S: ByteSource> Ui<S> {
                     Bar::TwelveSlots,
                     HelpTopic::LinearHeader,
                 )),
-                AnalysisPage::LinearFlags | AnalysisPage::LinearImports => {
-                    Some(use_bindings(&[], Bar::TwelveSlots, HelpTopic::LinearHeader))
-                }
+                AnalysisPage::LinearFlags => Some(use_bindings(
+                    &[ANALYSIS_HELP],
+                    Bar::TwelveSlots,
+                    HelpTopic::LegacyFlags,
+                )),
+                AnalysisPage::LinearImports => Some(use_bindings(
+                    &[ANALYSIS_HELP],
+                    Bar::TwelveSlots,
+                    HelpTopic::LegacyModules { raw_record: true },
+                )),
                 AnalysisPage::LinearObjects => Some(use_bindings(
                     LINEAR_OBJECT_BINDINGS,
                     Bar::TwelveSlots,
@@ -1258,14 +1272,21 @@ impl<S: ByteSource> Ui<S> {
                     Bar::TwelveSlots,
                     HelpTopic::NeExports,
                 )),
-                AnalysisPage::NeFlags | AnalysisPage::NeModules => {
-                    Some(use_bindings(&[], Bar::TwelveSlots, HelpTopic::NeHeader))
-                }
+                AnalysisPage::NeFlags => Some(use_bindings(
+                    &[ANALYSIS_HELP],
+                    Bar::TwelveSlots,
+                    HelpTopic::LegacyFlags,
+                )),
+                AnalysisPage::NeModules => Some(use_bindings(
+                    &[ANALYSIS_HELP],
+                    Bar::TwelveSlots,
+                    HelpTopic::LegacyModules { raw_record: false },
+                )),
                 AnalysisPage::NeSelfLoader => ne.self_loader.map(|loader| {
                     use_bindings(
                         &ne_loader_bindings(loader),
                         Bar::TwelveSlots,
-                        HelpTopic::NeHeader,
+                        HelpTopic::NeSelfLoader,
                     )
                 }),
                 _ => None,
@@ -1278,10 +1299,15 @@ impl<S: ByteSource> Ui<S> {
                     Bar::TwelveSlots,
                     HelpTopic::NetwareHeader,
                 )),
-                AnalysisPage::NetwareFlags | AnalysisPage::NetwareLibraries => Some(use_bindings(
-                    &[],
+                AnalysisPage::NetwareFlags => Some(use_bindings(
+                    &[ANALYSIS_HELP],
                     Bar::TwelveSlots,
-                    HelpTopic::NetwareHeader,
+                    HelpTopic::LegacyFlags,
+                )),
+                AnalysisPage::NetwareLibraries => Some(use_bindings(
+                    &[ANALYSIS_HELP],
+                    Bar::TwelveSlots,
+                    HelpTopic::LegacyModules { raw_record: false },
                 )),
                 _ => None,
             };
@@ -1843,7 +1869,9 @@ impl<S: ByteSource> Ui<S> {
                 }
                 Ok(command) => self.run_analysis_binding(&mut dialog, command),
                 Err(reason) => {
-                    if !(dos_overview && matches!(key.code, KeyCode::F(11 | 12))) {
+                    if !(dialog.page == AnalysisPage::NeSelfLoader
+                        || dos_overview && matches!(key.code, KeyCode::F(11 | 12)))
+                    {
                         self.notice(reason);
                     }
                     false

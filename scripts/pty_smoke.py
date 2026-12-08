@@ -8335,6 +8335,86 @@ def legacy_header_edits(binary: Path, directory: Path, fixtures: Path) -> None:
             print(f"PASS: {name} at {width}x{height} preview/cancel, undo/redo, and exact saved field")
 
 
+def legacy_header_help(binary: Path, directory: Path, fixtures: Path) -> None:
+    from terminal_screen import TerminalScreen
+
+    for width, height in ((80, 25), (100, 35)):
+        for name in ("chained.exe", "mixed.exe", "standard.exe", "sample.le", "sample.lx", "sample.nlm"):
+            path = directory / f"{width}x{height}" / name
+            path.parent.mkdir(parents=True, exist_ok=True)
+            original = (fixtures / name).read_bytes()
+            path.write_bytes(original)
+            mtime = path.stat().st_mtime_ns
+            with PtySession(binary, path, f"header Help {name} at {width}x{height}") as session:
+                screen = TerminalScreen(width, height)
+                pending = 0
+                if (width, height) != (WIDTH, HEIGHT):
+                    pending = len(session.output)
+                    session.resize(width, height)
+
+                def frame() -> tuple[str, ...]:
+                    nonlocal pending
+                    screen.feed(session.output[pending:])
+                    pending = len(session.output)
+                    return screen.lines()
+
+                session.send(F8, "Open the executable summary")
+                summary = frame()
+                if name == "chained.exe":
+                    session.send(ESC, "Return to Hex")
+                    for row, address in ((0, 0x34), (3, 0x30), (4, 0x38)):
+                        session.send(F8 + F10 + CTRL_G, "Open NE self-loader Help")
+                        if "[NE self-loader]" not in "\n".join(frame()):
+                            session.fail("Ctrl+G did not open self-loader Help")
+                        session.send(HOME + DOWN * row + b" ", "Run a checked callback from Help")
+                        result = frame()
+                        mapped = f"0001{address:04X}"
+                        if f"NE.{mapped}│" not in result[0] or "[NE self-loader]" in "\n".join(result):
+                            session.fail(f"Help did not reach callback {mapped}: {result[0]}")
+                elif name == "mixed.exe":
+                    session.send(F10, "Open the mixed self-loader panel")
+                    panel = frame()
+                    session.send(CTRL_G, "Open NE self-loader Help")
+                    help_frame = frame()
+                    if "No checked reload procedure" not in "\n".join(help_frame):
+                        session.fail("Help did not explain why Reload is unavailable")
+                    session.send(HOME + b" ", "Attempt to run unavailable Reload", require_output=False)
+                    if frame() != help_frame:
+                        session.fail("Unavailable Reload changed the active Help")
+                    session.send(ESC, "Return to the self-loader panel")
+                    if frame() != panel:
+                        session.fail("Escape did not restore the self-loader panel")
+                    session.send(ESC, "Return to the summary")
+                else:
+                    for command, title in ((F2, "[Header flags]"), (F7, "[Module list]")):
+                        session.send(command, "Open a nested header panel")
+                        panel = frame()
+                        session.send(F1, "Open local Help with F1")
+                        help_frame = frame()
+                        if title not in "\n".join(help_frame):
+                            session.fail(f"expected Help title {title}")
+                        session.send(ESC, "Return to the nested panel")
+                        if frame() != panel:
+                            session.fail("F1 Help changed the underlying panel")
+                        session.send(CTRL_G, "Open the same local Help without F1")
+                        if frame() != help_frame:
+                            session.fail("Ctrl+G opened different Help")
+                        session.send(ESC, "Close local Help")
+                        if frame() != panel:
+                            session.fail("Ctrl+G Help changed the underlying panel")
+                        session.send(ESC, "Return to the executable summary")
+                        if frame() != summary:
+                            session.fail("the nested panel changed the executable summary")
+                if name != "chained.exe":
+                    if frame() != summary:
+                        session.fail("leaving the nested panel changed the summary")
+                    session.send(ESC, "Close the executable summary")
+                session.send(ESC, "Exit the document", expect_exit=True)
+                session.finish()
+                session.expect_file(original, mtime_ns=mtime)
+            print(f"PASS: contextual header Help for {name} at {width}x{height}")
+
+
 def sanitized_events(events: list[list], directory: str) -> list[list]:
     """Redact the generated directory even when a read splits the path.
 
@@ -8407,6 +8487,7 @@ def write_recording(
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--legacy-header-help-fixtures", type=Path, help="only replay NE, LE/LX, and NetWare Help with fixtures from legacy_header_help.rs")
     parser.add_argument("--legacy-header-edit-fixtures", type=Path, help="only replay structured DOS and NetWare edits with fixtures from legacy_header_edits.rs")
     parser.add_argument("--only-replacement", action="store_true", help="run the native replacement scenario only")
     parser.add_argument("--only-multi-file-search", action="store_true", help="run the file-set search scenario only")
@@ -8480,6 +8561,9 @@ def main() -> int:
         # keeps the Unicode basename visible in the initial 80-column frame.
         with tempfile.TemporaryDirectory(prefix="hiewbie-pty-", dir="/tmp") as temporary:
             root = Path(temporary)
+            if options.legacy_header_help_fixtures is not None:
+                legacy_header_help(binary, root / "legacy-header-help", options.legacy_header_help_fixtures)
+                return 0
             if options.legacy_header_edit_fixtures is not None:
                 legacy_header_edits(binary, root / "legacy-header-edits", options.legacy_header_edit_fixtures)
                 return 0

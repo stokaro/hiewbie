@@ -1951,6 +1951,12 @@ procedure name at its exact file offset. Outside the dialog, F5 Goto accepts `.1
 dotted value such as `.4` uses the cursor's mapped NE segment. Raw file
 offsets remain available.
 
+F10 SelfLd opens the Win16 self-loader panel when the image contains a
+recognized table. F2 Reload, F5 Startup, and F6 Exit follow checked
+procedures when available. Open Help with F1 or Ctrl+G, choose a procedure
+with the arrow keys, and press Space to follow it. The panel and Help
+disable unavailable procedures. Escape from Help restores the same panel.
+
 In NE Decode, a far CALL or JMP gets a destination label when one checked
 internal non-additive fixup replaces the entire immediate far pointer.
 An absolute CS-relative memory operand can name a checked near or far
@@ -1988,6 +1994,11 @@ payloads. H opens numeric fields and T opens structure records, including
 imports and checked fixup sites. N opens symbols, including public and debug
 names and external records. Dotted Goto uses a code-relative offset, and an
 ordinary Goto uses a file offset.
+
+In the NE, LE/LX, and NetWare flags and module or library lists, F1 and
+Ctrl+G open local Help. Escape restores the current panel and selected row.
+Enter or Escape then returns to the header. In LE/LX module lists, R follows
+the selected module's exact file record.
 
 F3 Edit opens the checked fixed and present optional numeric fields for NLM,
 LAN, and DSK. The same preview and confirmation used by DOS stage one exact
