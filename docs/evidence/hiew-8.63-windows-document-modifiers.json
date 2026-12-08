@@ -1,0 +1,103 @@
+{
+  "schema_version": 1,
+  "scenario": "UX-FRM-05 native document modifier layers",
+  "requirements": [
+    "UI-006",
+    "TERM-006",
+    "TERM-008"
+  ],
+  "issues": [
+    40,
+    212,
+    216
+  ],
+  "reference": "Registered HIEW 8.63",
+  "baseline_candidate_source_commit": "627f692c82cc80a1ead1065d2712ca50006723b1",
+  "candidate_source_commit": "4eea13008d68fd4b46ade200502881bfa0c84632",
+  "environment": {
+    "host": "Windows Server Core",
+    "windows_build": 20348,
+    "candidate_target": "x86_64-pc-windows-msvc",
+    "terminal": "Raw ConPTY",
+    "input": "Win32 key down and key up records, including the complete modifier mask"
+  },
+  "fixture": "0000Beta---Beta--\r\nSecond row\r\nThird row\r\n",
+  "procedure": [
+    "Open each view at file start with default function bindings and keyboard flushing off.",
+    "Capture the plain footer. Press and release left Ctrl, Shift, Alt, Ctrl+Shift, Alt+Shift, and Ctrl+Alt. Dismiss license information with Escape if it remains after release.",
+    "Press Ctrl+F5, Alt+F8, Ctrl+Shift+F5, and Alt+Shift+F8. Release held keys and dismiss each opened picker with Escape.",
+    "Press F7 and enter Beta in Text or 42 65 74 61 in the Hex field in Hex and Decode. Submit, press Shift+F7, and check both offsets. Exit normally and verify the source bytes and last-write time."
+  ],
+  "layouts": [
+    {
+      "size": [
+        80,
+        25
+      ],
+      "paired_modes": [
+        "text",
+        "hex",
+        "decode"
+      ]
+    },
+    {
+      "size": [
+        100,
+        35
+      ],
+      "paired_modes": [
+        "text",
+        "hex",
+        "decode"
+      ]
+    }
+  ],
+  "result": {
+    "paired_cases": 6,
+    "held_layer_by_chord": {
+      "ctrl": "ctrl",
+      "shift": "shift",
+      "alt": "alt",
+      "ctrl-shift": "ctrl",
+      "alt-shift": "alt",
+      "ctrl-alt": "license"
+    },
+    "unchanged_document_body_until_license": true,
+    "plain_cells_restored_after_release_and_license_dismissal": true,
+    "escape_restored_cells_after_opened_pickers": true,
+    "base_opens_on_ctrl_f5_and_ctrl_shift_f5_in": [
+      "hex",
+      "decode"
+    ],
+    "table_opens_on_alt_f8_and_alt_shift_f8_in": [
+      "text",
+      "hex",
+      "decode"
+    ],
+    "cursor_offsets_before_search_at_first_hit_and_after_repeat": [
+      0,
+      4,
+      11
+    ],
+    "first_row_offsets_in_hex_and_decode": [
+      0,
+      0,
+      0
+    ],
+    "visible_caret_before_search_at_first_hit_and_after_repeat": [
+      false,
+      false,
+      false
+    ],
+    "unchanged_source_bytes_and_mtime": true
+  },
+  "baseline_differences": [
+    "The Ctrl+Shift and Alt+Shift pairs left the plain footer in all six view cases.",
+    "In a separate Hex pilot at both sizes, Ctrl+Shift+F5 and Alt+Shift+F8 failed to open the corresponding dialogs."
+  ],
+  "candidate_policy": [
+    "A view chord uses its shifted layer after standalone modifier transitions. Configured Alt+Shift aliases take priority and are identified in the footer.",
+    "In Text, Base stays unavailable and hiewbie displays an availability message."
+  ],
+  "scope": "Console output and injected input only. Physical keyboard interception, focus loss, modal/edit precedence, and GUI caret appearance have separate acceptance criteria."
+}

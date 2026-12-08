@@ -203,11 +203,18 @@ the distinction. Parser and decoder budgets are specified in
 
 ## Modifier input and fallback
 
-HIEW 8.63 on Windows shows a contextual function-key bar while Shift, Ctrl, or
-Alt is held. Pressing Ctrl and Alt together shows the original program's license
-information. This observation comes from a user running the original. The
-exact layer labels, release and focus behavior, and dialog geometry still need
-paired captures.
+In registered HIEW 8.63, Windows console records select the Shift, Ctrl, and Alt
+function-key bars in Text, Hex, and Decode. While Shift is also held, Ctrl and Alt
+retain their respective bars and commands. Ctrl+Alt opens license information.
+The [paired ConPTY replay](../evidence/hiew-8.63-windows-document-modifiers.json)
+records the tested commands, release, viewport, and caret at two terminal sizes.
+
+The native document view uses the same layer for the displayed function keys
+and dispatch. A configured Alt+Shift shortcut takes priority in its own slot,
+which the bar marks `Alias`. The two shifted layers apply to document view
+when the terminal also sends their standalone modifier transitions. A combined
+F-key event on its own can still run an explicit alias. Edit transactions and
+open dialogs keep their own bindings.
 
 hiewbie exposes the Shift, Ctrl, and Alt layers through Tab in the editor's F1
 Help. The layer menu shares resolution with the editor's modified F-key
