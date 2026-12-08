@@ -181,9 +181,13 @@ short, and long files at 80×25 and 100×35. It verifies proportional targets,
 page arrows, endpoints, and return offsets without changing source bytes.
 The [paired Windows replay](evidence/hiew-8.63-windows-percentbar.json) also
 checks the first rendered content row.
-The mapped PE PTY case covers default branch follow and return after a
-malformed JumpTable is rejected. Other mixed navigation under [#213](https://github.com/stokaro/hiewbie/issues/213)
-remains in scope.
+For `KEY-004`, the [mapped PE replay](evidence/hiew-8.63-windows-mixed-navigation.json)
+covers centered Decode reference hits, viewport restoration through their
+cycle, Hex search continuation, and valid and invalid JumpTable settings.
+The Mach-O PTY verifies that selecting another member clears stale returns
+while preserving the physical byte query. Tab restoration of the previous
+visit's query and transient slots and the first Hex row after Decode references
+remain in scope for [#213](https://github.com/stokaro/hiewbie/issues/213).
 
 ### Native encoding engine (#169)
 

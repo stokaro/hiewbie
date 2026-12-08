@@ -1483,6 +1483,20 @@ branch sequence, the custom JumpTable returns, and the restored first Hex row
 at `450h`. The macOS PTY replay checks cross-mode viewports and preserves the
 source bytes and timestamp. Generated ELF and Mach-O files also verify
 return from symbol and entry jumps and invalidation on a member change.
+The Mach-O PTY verifies that physical byte search still resumes from its
+previous hit across a member change, with hits on both sides of that boundary.
+
+A [paired mapped PE replay](../evidence/hiew-8.63-windows-mixed-navigation.json)
+at 80×25 combines Goto, a branch, F6, Ctrl+F6, Hex byte search, bookmarks,
+and a file switch. Both editors show the reference hit on row 12 in all ten
+measured frames. Hiewbie restores each first visible row through the cycle.
+The second hit begins one byte later in hiewbie's preceding header context.
+Both editors resume the Hex query from the previous hit after moving the
+cursor with Goto. After returning to the first file through Tab, HIEW restores
+the Hex bookmark and resumes the accepted query. Hiewbie currently restores
+the mode and position with empty transient bookmark slots and no accepted
+query. The first Hex row can also differ when switching from a completed
+Decode reference into Hex.
 
 [Native navigation return recording](../evidence/native-navigation-return.cast)
 
@@ -1498,8 +1512,9 @@ the first two branches Q and S. Q followed the first branch. Both Z and
 Backspace returned to its origin. Hiewbie also accepts Ы for the configured
 S label. The native PTY also rejects a duplicate-key table, displays the
 configuration error, and follows and returns from a mapped PE branch using
-the default labels. The original invalid-table behavior and the full
-mixed-history cycle remain open.
+the default labels. With the duplicate `ZQQ` table, registered HIEW accepts
+`Q` for the first branch and returns on `Z`. Hiewbie keeps the validated
+fallback to avoid ambiguous key dispatch.
 [Native JumpTable recording](../evidence/native-jump-table.cast)
 
 Windows console observations at 80x25 confirmed OffTbl, GoCurs, and Jump

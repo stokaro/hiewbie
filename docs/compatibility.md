@@ -156,6 +156,8 @@ bindings stay planned. Validate contextual details before declaring HIEW parity.
   across successful Goto, search, reference, and executable target transitions. Keep
   the numbered screen slots, byte search continuation, and Code reference cycle
   available independently.
+  Center x86 Decode reference hits with the available instruction context. Restore
+  their saved first visible rows when cycling through the hits.
 - **KEY-005**: Verify edit-state F2 assembly, F3 byte restore, F10 truncation,
   exit/timestamp behavior, and modifier variants against the selected reference.
   The 8.63 help documents F3 restoring the current byte and Backspace the
