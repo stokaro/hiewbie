@@ -3929,6 +3929,58 @@ def encoded_text_edit(binary: Path, directory: Path, *, record: bool = False) ->
         return sanitized_events(session.events, str(directory.resolve()))
 
 
+def malformed_text_raw_edit(binary: Path, directory: Path) -> None:
+    from terminal_screen import TerminalScreen
+
+    directory.mkdir()
+    for profile, original, bad_offset, raw_input, repaired, visible in (
+        ("utf8", b"\xc0\xae|e\xcc\x81|\xe7\x95\x8c\r\nLast\xc3", 0, b"2",
+         b"\xc2\xae", "®"),
+        ("utf16", b"\xff\xfe\x00\xd8" + "|e\u0301|界\r\nLast".encode("utf-16le") + b"\xc3", 2,
+         b"25", b"\x02\x58", "堂"),
+    ):
+        path = directory / f"{profile}.txt"
+        path.write_bytes(original)
+        mtime_ns = path.stat().st_mtime_ns
+        expected = original[:bad_offset] + repaired + original[bad_offset + len(repaired):]
+        with PtySession(binary, path, f"repair a malformed {profile} sequence through raw Text edit",
+                        editor_options=("--mode", "text")) as session:
+            screen = TerminalScreen(WIDTH, HEIGHT)
+            consumed = 0
+
+            def expect_frame(text: str) -> None:
+                nonlocal consumed
+                screen.feed(session.output[consumed:])
+                consumed = len(session.output)
+                if not screen.contains(text):
+                    session.fail(f"missing {text!r} in the settled frame")
+
+            if profile == "utf8":
+                session.send(F8 + b"\x1b[4~\r", "Select Utf-8 despite malformed input")
+            for discard in (True, False):
+                session.send(CTRL_E, "Enter encoded Text editing", expect_output=b"TEXT ENTRY")
+                if bad_offset:
+                    session.send(RIGHT * bad_offset, "Move to the malformed source unit")
+                session.send(b"Z", "Refuse to replace an undecodable character as text")
+                expect_frame("Selected bytes are malformed")
+                session.send(b"\t", "Use the raw byte grid")
+                expect_frame("HEX ENTRY")
+                session.send(RIGHT + raw_input, "Repair the selected bytes digit by digit")
+                session.expect_file(original, mtime_ns=mtime_ns)
+                if discard:
+                    session.send(ESC, "Discard the raw repair")
+                    session.expect_file(original, mtime_ns=mtime_ns)
+                    session.send(F5 + b"0\r", "Return to the first physical byte")
+                else:
+                    session.send(F9, "Save the raw repair explicitly", commit_path=path)
+                    session.expect_file(expected)
+                    session.send(b"\x1b[1;5H", "Display the repaired Unicode character")
+                    expect_frame(visible)
+            session.send(F10, "Quit after checking the exact bytes", expect_exit=True)
+            session.finish()
+            session.expect_file(expected)
+
+
 def native_encoding_catalog(binary: Path, directory: Path, *, record: bool = False) -> list[list]:
     """Generated UTF-32 fixture; picker changes and discarded edits never write it."""
     directory.mkdir()
@@ -7551,6 +7603,8 @@ def main() -> int:
             print("PASS: UTF-16LE/BE Text, BOM, surrogate pair, row movement, and unchanged files")
             encoded_text_edit(binary, root / "encoded-text-edit")
             print("PASS: native Text replaces and inserts characters with exact save and discard")
+            malformed_text_raw_edit(binary, root / "malformed-text-raw-edit")
+            print("PASS: native Text repairs malformed UTF-8 and UTF-16 through raw digit input")
             native_events = native_encoding_catalog(binary, root / "native-encodings", record=options.record_native_encodings is not None)
             print("PASS: native encoding catalog preview, UTF-32 selection and unchanged source bytes/mtime")
             text_translation_table(binary, root / "text-translation-table")

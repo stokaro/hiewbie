@@ -4777,6 +4777,49 @@ fn text_entry_respects_utf16_words_and_leaves_malformed_bytes_for_hex() {
 }
 
 #[test]
+fn text_raw_edit_selects_a_low_nibble_inside_malformed_unicode() {
+    for (original, offset, utf8) in [
+        (&b"\xc0\xae|e\xcc\x81"[..], 0, true),
+        (&b"\xff\xfe\x00\xd8x\x00"[..], 2, false),
+    ] {
+        let mut ui = ui(original);
+        ui.dispatch(Command::SetMode(ViewMode::Text));
+        if utf8 {
+            for code in [KeyCode::F(8), KeyCode::End, KeyCode::Enter] {
+                key(&mut ui, code);
+            }
+        }
+        ui.dispatch(Command::Goto(FileOffset::new(offset)));
+        control(&mut ui, KeyCode::Char('e'));
+        key(&mut ui, KeyCode::Char('Z'));
+        assert!(ui.message.contains("malformed"));
+        assert!(!ui.editor.document().is_dirty());
+
+        key(&mut ui, KeyCode::Tab);
+        let mut terminal = Terminal::new(TestBackend::new(80, 25)).unwrap();
+        terminal.draw(|frame| ui.render(frame)).unwrap();
+        let high = terminal.get_cursor_position().unwrap();
+        key(&mut ui, KeyCode::Right);
+        terminal.draw(|frame| ui.render(frame)).unwrap();
+        assert_eq!(
+            terminal.get_cursor_position().unwrap(),
+            (high.x + 1, high.y).into()
+        );
+        assert_eq!(ui.editor.cursor(), FileOffset::new(offset));
+        assert!(!ui.editor.document().is_dirty());
+
+        key(&mut ui, KeyCode::Char('2'));
+        let mut edited = original.to_vec();
+        edited[offset as usize] = (edited[offset as usize] & 0xf0) | 2;
+        assert_eq!(bytes(&mut ui), edited);
+        assert_eq!(ui.editor.cursor(), FileOffset::new(offset + 1));
+        key(&mut ui, KeyCode::Esc);
+        assert_eq!(bytes(&mut ui), original);
+        assert!(!ui.editor.document().is_dirty());
+    }
+}
+
+#[test]
 fn text_entry_uses_cp866_without_best_fit_substitution() {
     let mut ui = ui(b"XY");
     ui.dispatch(Command::SetMode(ViewMode::Text));

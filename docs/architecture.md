@@ -797,6 +797,12 @@ profiles never switch byte order. Decoding and display selection do not mutate
 the document. UTF-8 export preserves a decoded BOM and rejects malformed or
 split boundary characters before the staged output is published.
 
+Native Text character overwrite refuses malformed source units. Tab opens
+the raw byte grid inside the same edit transaction. In overwrite mode, Left
+and Right select individual digits there, just as in Hex and Decode. A
+single digit preserves its counterpart; Save applies the staged bytes and
+Escape discards them.
+
 `decoder_at` reconstructs source context within 64 KiB, retaining a pending
 character that starts before an arbitrary cursor. Native viewport checkpoints
 are generation-aware. A missing state or ambiguous multibyte origin is an

@@ -71,10 +71,7 @@ impl HexLayout {
 
 impl<S: ByteSource> Ui<S> {
     pub(super) fn hex_digit_navigation(&self) -> bool {
-        matches!(
-            self.editor.mode(),
-            hiewbie_core::ViewMode::Hex | hiewbie_core::ViewMode::Code
-        ) && self.editor.is_editing()
+        self.editor.is_editing()
             && !self.editor.is_inserting()
             && self.entry_column == EntryColumn::Hex
     }
