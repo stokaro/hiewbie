@@ -1,0 +1,272 @@
+{
+  "schema_version": 1,
+  "scenario": "H07",
+  "fixture": {
+    "encoding": "ASCII",
+    "content": "A0\r\nxA1\r\nxyA\r\nA3\r\nAA4\r\nend\r\n",
+    "hex_query": "41",
+    "text_query": "a",
+    "text_case": "ASCII-insensitive"
+  },
+  "environment": {
+    "os": "Windows Server 2022",
+    "build": 20348,
+    "architecture": "x86_64",
+    "terminal": "ConPTY with Win32 console key records",
+    "dimensions": [
+      80,
+      25
+    ]
+  },
+  "reference": {
+    "version": "licensed HIEW 8.63"
+  },
+  "baseline_candidate": {
+    "source_commit": "945b0c1a61237229b1eea9505c5b22358dfba6dc"
+  },
+  "candidate": {
+    "source_commit": "dcc4a9ac608947df940a7fc68995f9d9e273be66",
+    "target": "x86_64-pc-windows-msvc",
+    "profile": "debug",
+    "binary_sha256": "19ad5ff843641af88ca81e7504a6b781d78dcff68521e4b0b9029f318f9f5431"
+  },
+  "source_bytes_and_mtime_unchanged": true,
+  "checkpoint_order": [
+    {
+      "id": "forward-first",
+      "action": "New forward F7 query from the start"
+    },
+    {
+      "id": "forward-repeat",
+      "action": "Shift+F7"
+    },
+    {
+      "id": "forward-goto",
+      "action": "F5 Goto 02h"
+    },
+    {
+      "id": "forward-after-goto",
+      "action": "Shift+F7 after Goto"
+    },
+    {
+      "id": "forward-up",
+      "action": "Up after forward hit"
+    },
+    {
+      "id": "forward-after-up",
+      "action": "Shift+F7 after Up"
+    },
+    {
+      "id": "home-before-forward",
+      "action": "Ctrl+Home"
+    },
+    {
+      "id": "forward-after-home",
+      "action": "Forward Shift+F7 after Ctrl+Home"
+    },
+    {
+      "id": "end-before-forward",
+      "action": "Ctrl+End"
+    },
+    {
+      "id": "forward-after-end",
+      "action": "Forward Shift+F7 after Ctrl+End"
+    },
+    {
+      "id": "backward-query",
+      "action": "Ctrl+End and open backward F7 query"
+    },
+    {
+      "id": "backward-first",
+      "action": "Submit the new backward query"
+    },
+    {
+      "id": "backward-goto",
+      "action": "F5 Goto 00h"
+    },
+    {
+      "id": "backward-after-goto",
+      "action": "Shift+F7 after Goto"
+    },
+    {
+      "id": "home-before-backward",
+      "action": "Ctrl+Home"
+    },
+    {
+      "id": "backward-after-home",
+      "action": "Backward Shift+F7 after Ctrl+Home"
+    },
+    {
+      "id": "end-before-backward",
+      "action": "Ctrl+End"
+    },
+    {
+      "id": "backward-after-end",
+      "action": "Backward Shift+F7 after Ctrl+End"
+    },
+    {
+      "id": "new-forward-after-end-query",
+      "action": "Ctrl+End and open forward F7 query"
+    },
+    {
+      "id": "new-forward-after-end-result",
+      "action": "Submit the new forward query"
+    }
+  ],
+  "views": {
+    "hex": {
+      "reference_title_offsets_hex": [
+        "00",
+        "05",
+        "02",
+        "0B",
+        "0B",
+        "0E",
+        "00",
+        "00",
+        "1B",
+        "00",
+        "1B",
+        "13",
+        "00",
+        "12",
+        "00",
+        "13",
+        "1B",
+        "13",
+        "1B",
+        "1B"
+      ],
+      "baseline_title_offsets_hex": [
+        "00",
+        "05",
+        "02",
+        "0B",
+        "0B",
+        "0E",
+        "00",
+        "00",
+        "1B",
+        "00",
+        "1B",
+        "13",
+        "00",
+        "12",
+        "00",
+        "13",
+        "1B",
+        "13",
+        null,
+        null
+      ],
+      "candidate_title_offsets_hex": [
+        "00",
+        "05",
+        "02",
+        "0B",
+        "0B",
+        "0E",
+        "00",
+        "00",
+        "1B",
+        "00",
+        "1B",
+        "13",
+        "00",
+        "12",
+        "00",
+        "13",
+        "1B",
+        "13",
+        "1B",
+        "1B"
+      ],
+      "reference_no_match_alerts": [
+        "new-forward-after-end-result"
+      ],
+      "baseline_no_match_alerts": [],
+      "candidate_no_match_alerts": [
+        "new-forward-after-end-result"
+      ],
+      "remaining_title_offset_differences": []
+    },
+    "text": {
+      "reference_title_offsets_hex": [
+        "00",
+        "05",
+        "00",
+        "0B",
+        "00",
+        "0E",
+        "00",
+        "00",
+        "00",
+        "00",
+        "00",
+        "13",
+        "00",
+        "12",
+        "00",
+        "13",
+        "00",
+        "13",
+        "00",
+        "00"
+      ],
+      "baseline_title_offsets_hex": [
+        "00",
+        "05",
+        "00",
+        "0B",
+        "09",
+        "0E",
+        "00",
+        "00",
+        "00",
+        "00",
+        "00",
+        "00",
+        "00",
+        "00",
+        "00",
+        "00",
+        "00",
+        "00",
+        null,
+        null
+      ],
+      "candidate_title_offsets_hex": [
+        "00",
+        "05",
+        "00",
+        "0B",
+        "09",
+        "0E",
+        "00",
+        "00",
+        "00",
+        "00",
+        "00",
+        "13",
+        "00",
+        "12",
+        "00",
+        "13",
+        "00",
+        "13",
+        "00",
+        "00"
+      ],
+      "reference_no_match_alerts": [],
+      "baseline_no_match_alerts": [
+        "backward-after-goto",
+        "backward-after-home",
+        "backward-after-end"
+      ],
+      "candidate_no_match_alerts": [],
+      "remaining_title_offset_differences": [
+        "forward-up"
+      ]
+    }
+  }
+}

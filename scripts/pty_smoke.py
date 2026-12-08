@@ -2542,6 +2542,16 @@ def text_search_placement(binary: Path, directory: Path, *, record: bool = False
         session.resize(WIDTH + 1, HEIGHT)
         if b"line 00 plain text" not in session.output[phase:]:
             session.fail("an already visible hit displaced the first line")
+        session.send(DOWN, "Scroll one row down from the visible Text origin")
+        phase = len(session.output)
+        session.resize(WIDTH, HEIGHT)
+        if b"line 01 plain text" not in session.output[phase:]:
+            session.fail("scrolling after a hit skipped the rows above that hit")
+        session.send(UP, "Scroll back to the first row")
+        phase = len(session.output)
+        session.resize(WIDTH + 1, HEIGHT)
+        if b"line 00 plain text" not in session.output[phase:]:
+            session.fail("scrolling back after a hit did not restore the first row")
         session.send(SHIFT_F7, "Repeat to an offscreen result", expect_output=b"NEEDLE")
         phase = len(session.output)
         session.resize(WIDTH, HEIGHT)

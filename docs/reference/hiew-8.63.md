@@ -274,7 +274,10 @@ to the blank cell at `1Bh`. From there a new backward query found
 `13h`, and a new forward query reached the no-match alert. After a
 backward hit at `13h`, Goto to `00h` and Shift+F7 found `12h`
 in both views. The reset keys restarted repeat from the query's saved
-direction in both views.
+direction in both views. At the [tested Windows revision](../evidence/hiew-8.63-windows-search-origin.json),
+all recorded Hex checkpoints and all Text search results matched. After
+the Text hit at `0Bh`, Up alone moved to `00h` in HIEW and `09h`
+in hiewbie. The following repeat still reached `0Eh` in both.
 
 With a completed block from `03` through `06`, backward repeat after either
 chord found `06`. The forward run found `00` outside the mark after a reset

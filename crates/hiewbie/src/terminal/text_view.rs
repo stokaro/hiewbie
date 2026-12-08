@@ -1376,13 +1376,16 @@ impl<S: ByteSource> Ui<S> {
 
     fn move_text(&mut self, code: KeyCode, count: usize, options: TextOptions) -> UiAction {
         let layout = self.text.layout(options);
-        let cursor = self.editor.cursor().get();
+        let origin = self.text.top(self.editor.cursor().get());
         let document = self.editor.document_mut();
         let next = if matches!(code, KeyCode::Up | KeyCode::PageUp) {
-            layout.move_backward(document, cursor, count)
+            layout.move_backward(document, origin, count)
         } else {
-            layout.move_forward(document, cursor, count)
+            layout.move_forward(document, origin, count)
         };
+        if next.is_ok() {
+            self.text.placed = None;
+        }
         self.apply_text_position(next)
     }
 

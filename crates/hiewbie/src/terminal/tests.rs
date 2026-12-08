@@ -8370,8 +8370,6 @@ fn backward_text_search_uses_last_hit_and_explicit_origin_resets() {
     assert_eq!(ui.editor.cursor(), FileOffset::new(8));
 
     key(&mut ui, KeyCode::Up);
-    assert_eq!(ui.editor.cursor(), FileOffset::new(4));
-    key(&mut ui, KeyCode::Up);
     assert_eq!(ui.editor.cursor(), FileOffset::new(0));
     control(&mut ui, KeyCode::Char('r'));
     ui.advance_search();
@@ -8395,6 +8393,56 @@ fn backward_text_search_uses_last_hit_and_explicit_origin_resets() {
     assert_eq!(ui.editor.cursor(), FileOffset::new(8));
     assert_eq!(bytes(&mut ui), fixture);
     assert!(!ui.editor.document().is_dirty());
+}
+
+#[test]
+fn text_scroll_after_search_moves_the_displayed_page() {
+    let fixture: String = (0..70)
+        .map(|line| {
+            let body = if matches!(line, 6 | 35 | 65) {
+                "xyzNEEDLEtail"
+            } else {
+                "plain text"
+            };
+            format!("line {line:02} {body}\r\n")
+        })
+        .collect();
+    let mut ui = ui(fixture.as_bytes());
+    key(&mut ui, KeyCode::F(4));
+    key(&mut ui, KeyCode::F(1));
+    screen(&mut ui, 80, 25);
+    key(&mut ui, KeyCode::F(7));
+    type_text(&mut ui, "NEEDLE");
+    key(&mut ui, KeyCode::Enter);
+    ui.advance_search();
+    assert_eq!(ui.editor.cursor(), FileOffset::new(0x83));
+    let first = screen(&mut ui, 80, 25);
+    assert!(first.lines().nth(1).unwrap().contains("line 00 plain text"));
+    key(&mut ui, KeyCode::Down);
+    assert_eq!(ui.editor.cursor(), FileOffset::new(0x14));
+    let down = screen(&mut ui, 80, 25);
+    assert!(down.lines().nth(1).unwrap().contains("line 01 plain text"));
+
+    control(&mut ui, KeyCode::Char('r'));
+    ui.advance_search();
+    assert_eq!(ui.editor.cursor(), FileOffset::new(0x2CA));
+    let second = screen(&mut ui, 80, 25);
+    assert!(
+        second
+            .lines()
+            .nth(1)
+            .unwrap()
+            .contains("line 24 plain text")
+    );
+    key(&mut ui, KeyCode::Up);
+    assert_eq!(ui.editor.cursor(), FileOffset::new(0x1CF));
+    let up = screen(&mut ui, 80, 25);
+    assert!(up.lines().nth(1).unwrap().contains("line 23 plain text"));
+
+    control(&mut ui, KeyCode::Char('r'));
+    ui.advance_search();
+    assert_eq!(ui.editor.cursor(), FileOffset::new(0x525));
+    assert_eq!(bytes(&mut ui), fixture.as_bytes());
 }
 
 #[test]
