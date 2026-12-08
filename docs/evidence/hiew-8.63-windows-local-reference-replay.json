@@ -1,0 +1,153 @@
+{
+  "schema_version": 1,
+  "scenarios": [
+    "H01",
+    "H02",
+    "H05"
+  ],
+  "reference_version": "8.63",
+  "candidate_source_commit": "6d40c2637e507a3fe4045ef7802f74bdc9f3d54c",
+  "candidate_target": "x86_64-pc-windows-msvc",
+  "windows_build": 20348,
+  "fixture_initial_bytes": "41-42-43-44-45-46-47-48",
+  "fixture_opening_mtime_utc": "2020-02-04T12:00:00Z",
+  "reference_keyboard_flush": "Off",
+  "candidate_keyboard_flush": "off",
+  "replay_script": "../../scripts/windows_reference_replay.ps1",
+  "environment": "Windows Server Core raw ConPTY with Win32 console key records",
+  "reference_process": {
+    "machine": "0x014C",
+    "native": false
+  },
+  "candidate_process": {
+    "machine": "0x8664",
+    "native": true
+  },
+  "matching_paired_frames": 28,
+  "matching_edit_caret_frames": 14,
+  "matching_disk_and_mtime_cases": 6,
+  "scope": "The normalized capture covers Hex startup, F4 cancellation, editing one high digit, F10 truncation cancellation, Escape discard, and F9 followed by either view exit key. Truncate confirmation is canceled. View-mode cursor coordinates differ and cursor visibility is not recorded.",
+  "frame_columns": [
+    "phase",
+    "physical_offset_hex",
+    "first_row_offset_hex",
+    "first_eight_bytes_hex",
+    "edit_mode",
+    "reference_caret_x_y",
+    "candidate_caret_x_y"
+  ],
+  "runs": [
+    {
+      "columns": 80,
+      "rows": 25,
+      "cases": [
+        {
+          "case": "discard",
+          "mode_cancel_preserves_position": true,
+          "disk_before_save": "41-42-43-44-45-46-47-48",
+          "disk_after_exit": "41-42-43-44-45-46-47-48",
+          "exit_code": 0,
+          "saved_time_advanced": null,
+          "exit_retains_opening_mtime": true,
+          "exit_retains_f9_mtime": null,
+          "paired_frames": [
+            ["startup", "00000000", "00000000", "4142434445464748", false, "0,0", "79,24"],
+            ["chooser-canceled", "00000000", "00000000", "4142434445464748", false, "0,0", "78,24"],
+            ["edit", "00000000", "00000000", "4142434445464748", true, "13,1", "13,1"],
+            ["high-nibble", "00000000", "00000000", "B142434445464748", true, "14,1", "14,1"],
+            ["truncate-canceled", "00000000", "00000000", "B142434445464748", true, "14,1", "14,1"],
+            ["discard", "00000000", "00000000", "4142434445464748", false, "14,1", "79,24"]
+          ]
+        },
+        {
+          "case": "save-escape",
+          "mode_cancel_preserves_position": null,
+          "disk_before_save": "41-42-43-44-45-46-47-48",
+          "disk_after_exit": "B1-42-43-44-45-46-47-48",
+          "exit_code": 0,
+          "saved_time_advanced": true,
+          "exit_retains_opening_mtime": true,
+          "exit_retains_f9_mtime": false,
+          "paired_frames": [
+            ["startup", "00000000", "00000000", "4142434445464748", false, "0,0", "79,24"],
+            ["edit", "00000000", "00000000", "4142434445464748", true, "13,1", "13,1"],
+            ["high-nibble", "00000000", "00000000", "B142434445464748", true, "14,1", "14,1"],
+            ["saved", "00000000", "00000000", "B142434445464748", false, "14,1", "79,24"]
+          ]
+        },
+        {
+          "case": "save-f10",
+          "mode_cancel_preserves_position": null,
+          "disk_before_save": "41-42-43-44-45-46-47-48",
+          "disk_after_exit": "B1-42-43-44-45-46-47-48",
+          "exit_code": 0,
+          "saved_time_advanced": true,
+          "exit_retains_opening_mtime": false,
+          "exit_retains_f9_mtime": true,
+          "paired_frames": [
+            ["startup", "00000000", "00000000", "4142434445464748", false, "0,0", "79,24"],
+            ["edit", "00000000", "00000000", "4142434445464748", true, "13,1", "13,1"],
+            ["high-nibble", "00000000", "00000000", "B142434445464748", true, "14,1", "14,1"],
+            ["saved", "00000000", "00000000", "B142434445464748", false, "14,1", "79,24"]
+          ]
+        }
+      ]
+    },
+    {
+      "columns": 100,
+      "rows": 35,
+      "cases": [
+        {
+          "case": "discard",
+          "mode_cancel_preserves_position": true,
+          "disk_before_save": "41-42-43-44-45-46-47-48",
+          "disk_after_exit": "41-42-43-44-45-46-47-48",
+          "exit_code": 0,
+          "saved_time_advanced": null,
+          "exit_retains_opening_mtime": true,
+          "exit_retains_f9_mtime": null,
+          "paired_frames": [
+            ["startup", "00000000", "00000000", "4142434445464748", false, "0,0", "99,34"],
+            ["chooser-canceled", "00000000", "00000000", "4142434445464748", false, "0,0", "99,34"],
+            ["edit", "00000000", "00000000", "4142434445464748", true, "13,1", "13,1"],
+            ["high-nibble", "00000000", "00000000", "B142434445464748", true, "14,1", "14,1"],
+            ["truncate-canceled", "00000000", "00000000", "B142434445464748", true, "14,1", "14,1"],
+            ["discard", "00000000", "00000000", "4142434445464748", false, "14,1", "99,34"]
+          ]
+        },
+        {
+          "case": "save-escape",
+          "mode_cancel_preserves_position": null,
+          "disk_before_save": "41-42-43-44-45-46-47-48",
+          "disk_after_exit": "B1-42-43-44-45-46-47-48",
+          "exit_code": 0,
+          "saved_time_advanced": true,
+          "exit_retains_opening_mtime": true,
+          "exit_retains_f9_mtime": false,
+          "paired_frames": [
+            ["startup", "00000000", "00000000", "4142434445464748", false, "0,0", "99,34"],
+            ["edit", "00000000", "00000000", "4142434445464748", true, "13,1", "13,1"],
+            ["high-nibble", "00000000", "00000000", "B142434445464748", true, "14,1", "14,1"],
+            ["saved", "00000000", "00000000", "B142434445464748", false, "14,1", "99,34"]
+          ]
+        },
+        {
+          "case": "save-f10",
+          "mode_cancel_preserves_position": null,
+          "disk_before_save": "41-42-43-44-45-46-47-48",
+          "disk_after_exit": "B1-42-43-44-45-46-47-48",
+          "exit_code": 0,
+          "saved_time_advanced": true,
+          "exit_retains_opening_mtime": false,
+          "exit_retains_f9_mtime": true,
+          "paired_frames": [
+            ["startup", "00000000", "00000000", "4142434445464748", false, "0,0", "99,34"],
+            ["edit", "00000000", "00000000", "4142434445464748", true, "13,1", "13,1"],
+            ["high-nibble", "00000000", "00000000", "B142434445464748", true, "14,1", "14,1"],
+            ["saved", "00000000", "00000000", "B142434445464748", false, "14,1", "99,34"]
+          ]
+        }
+      ]
+    }
+  ]
+}

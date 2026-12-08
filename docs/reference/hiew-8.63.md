@@ -1886,11 +1886,11 @@ I = `hiew8.ini`.
 
 | ID | Controlled scenario / assertion | Original source | UX rows | Implementation issues | Evidence |
 | --- | --- | --- | --- | --- | --- |
-| H01 | Start in explicit Text/Hex/Code; distinguish Enter's cycle from F4 selection; record cursor/scroll and selector UI. | H `[Text]`, `[Hex]`, `[Code]`; E 528-558 | UX-NAV-01, UX-OPS-01 | [#213](https://github.com/stokaro/hiewbie/issues/213) | [Windows: modes and initial controls](../evidence/hiew-8.63-windows-observation.json), [Candidate: argument startup](../evidence/native-argument-startup.cast) |
-| H02 | Change a byte, cancel editing, compare every byte and record resulting mode/cursor. | H `[HexEdit]` | UX-EDIT-02 | [#215](https://github.com/stokaro/hiewbie/issues/215) | [Windows: Hex edit and discard](../evidence/hiew-8.63-windows-hex.json) |
+| H01 | Start in explicit Text/Hex/Code; distinguish Enter's cycle from F4 selection; record cursor/scroll and selector UI. | H `[Text]`, `[Hex]`, `[Code]`; E 528-558 | UX-NAV-01, UX-OPS-01 | [#213](https://github.com/stokaro/hiewbie/issues/213) | [Windows: modes and initial controls](../evidence/hiew-8.63-windows-observation.json), [Candidate: argument startup](../evidence/native-argument-startup.cast), [Windows: local paired replay](../evidence/hiew-8.63-windows-local-reference-replay.json) |
+| H02 | Change a byte, cancel editing, compare every byte and record resulting mode/cursor. | H `[HexEdit]` | UX-EDIT-02 | [#215](https://github.com/stokaro/hiewbie/issues/215) | [Windows: Hex edit and discard](../evidence/hiew-8.63-windows-hex.json), [Windows: local paired replay](../evidence/hiew-8.63-windows-local-reference-replay.json) |
 | H03 | Repeatedly edit a byte and a second byte; F3 restores the selected original byte, Backspace the preceding one; save and compare exact bytes. Observe partial-nibble and offset-zero cases. | H 323, 328, 337 | UX-EDIT-01 | [#213](https://github.com/stokaro/hiewbie/issues/213), [#215](https://github.com/stokaro/hiewbie/issues/215) | [Windows: incomplete Hex bytes](#incomplete-hex-bytes), [Candidate: editing and restore](../evidence/native-editor.cast) |
 | H04 | Tab switches edit entry field; view Tab selects a historical file. Record cursor/nibble position. | H 253, 320 | UX-EDIT-01, UX-NAV-05 | [#213](https://github.com/stokaro/hiewbie/issues/213) | [Windows: editing fields](../evidence/hiew-8.63-windows-hex.json), [Windows: file visits](../evidence/hiew-8.63-windows-file-visits.json) |
-| H05 | Exercise view/edit F9 and F10 separately; record save transition, truncation confirmation and timestamps. | H 252, 268-269, 328-329; I 102-103 | UX-EDIT-03, UX-EDIT-05, UX-EDIT-06, UX-EDIT-07 | [#213](https://github.com/stokaro/hiewbie/issues/213), [#215](https://github.com/stokaro/hiewbie/issues/215) | [Windows: truncate and exit](../evidence/hiew-8.63-windows-structural-edits.json), [Candidate: save timestamps](../evidence/native-save-timestamp.cast) |
+| H05 | Exercise view/edit F9 and F10 separately; record save transition, truncation confirmation and timestamps. | H 252, 268-269, 328-329; I 102-103 | UX-EDIT-03, UX-EDIT-05, UX-EDIT-06, UX-EDIT-07 | [#213](https://github.com/stokaro/hiewbie/issues/213), [#215](https://github.com/stokaro/hiewbie/issues/215) | [Windows: truncate and exit](../evidence/hiew-8.63-windows-structural-edits.json), [Candidate: save timestamps](../evidence/native-save-timestamp.cast), [Windows: local paired replay](../evidence/hiew-8.63-windows-local-reference-replay.json) |
 | H06 | Search mixed-case ASCII/Russian data from character and hex fields; capture active encoding and hit offsets. | E 255-258, 516-521; R 265-267 | UX-SRCH-01, UX-SRCH-02 | [#212](https://github.com/stokaro/hiewbie/issues/212), [#213](https://github.com/stokaro/hiewbie/issues/213) | [Windows: search encodings](#registered-windows-search-replay), [Candidate: encoded search](../evidence/native-encoded-search.cast) |
 | H07 | Move the cursor after a search hit and repeat. Compare F5 with continuation resets from Ctrl+Home/End and a new F7 request. | R 271-274 | UX-SRCH-03, UX-NAV-04 | [#213](https://github.com/stokaro/hiewbie/issues/213) | [Windows: repeat origin and offsets](../evidence/hiew-8.63-windows-search-origin.json), [Candidate: logical repeat](../evidence/search-repeat.cast) |
 | H08 | Exercise search direction, selection scope and multiple input files; discover end-of-search behavior. | H 21-29, 277; E 262-263, 294-300 | UX-SRCH-04, UX-SRCH-05 | [#52](https://github.com/stokaro/hiewbie/issues/52), [#213](https://github.com/stokaro/hiewbie/issues/213), [#314](https://github.com/stokaro/hiewbie/issues/314) | [Windows: block and boundary cases](../evidence/hiew-8.63-windows-search-spans.json), [Candidate: packaged file-set acceptance](../evidence/browser-file-set-parity-acceptance.md) |
@@ -2647,6 +2647,40 @@ configuration settings relevant to behavior, generated fixture recipe, actions,
 resulting cells/bytes, and pass/fail/open status. Do not publish proprietary-file
 fingerprints or local environment identifiers. Keep failures and timeouts
 distinct from observed results.
+
+The [local Windows replay](../../scripts/windows_reference_replay.ps1) runs
+selected H01, H02, and H05 cases on two executables supplied by the operator.
+Build hiewbie from the revision passed as `CandidateCommit`. Use a local HIEW
+8.63 installation with its existing license files. The replay writes a separate
+INI, state path, and generated eight-byte file for each run. It records
+selected Hex cells, the physical offset, caret, edit state, exact fixture
+bytes, and whether Escape and F10 retain the opening modification time.
+
+```powershell
+$reference = (Resolve-Path 'C:\local-tools\hiew32.exe').Path
+$candidate = (Resolve-Path 'target\release\hiewbie.exe').Path
+$commit = git rev-parse HEAD
+$script = (Resolve-Path 'scripts\windows_reference_replay.ps1').Path
+$ps = Join-Path ([Environment]::SystemDirectory) 'WindowsPowerShell\v1.0\powershell.exe'
+$report = Join-Path $env:TEMP 'hiewbie-reference-report.json'
+$trace = Join-Path $env:TEMP 'hiewbie-reference-private.vt'
+$child = @('-NoProfile', '-File', $script, '-Reference', $reference,
+    '-Candidate', $candidate, '-CandidateCommit', $commit,
+    '-CandidateTarget', 'x86_64-pc-windows-msvc', '-Report', $report,
+    '-IsolatedConsole')
+./scripts/run_conpty.ps1 -Executable $ps -Arguments $child -Columns 80 -Rows 25 `
+    -TimeoutSeconds 60 -Trace $trace -RequireText 'WINDOWS REFERENCE REPLAY PASSED'
+```
+
+Keep the VT trace private. The JSON report contains generated bytes and
+normalized observations. The [paired result](../evidence/hiew-8.63-windows-local-reference-replay.json)
+matches the offsets, selected bytes, and edit state in all 28 frames at
+80×25 and 100×35. The caret matches in the 14 editing frames. Both editors
+keep the opening modification time after discarding or exiting by Escape.
+F10 after saving retains the exact F9 modification time. The report retains
+the different view-mode cursor coordinates; the replay does not measure
+cursor visibility. Ordinary CI runs the candidate-only suites with
+redistributable fixtures.
 
 The author documents `/Oh=0` (Hex at offset zero), `/Ot=END`, `/Oc=OEP`, separate
 `/INI=` and `/SAV=` paths, `/MACRO0=` startup playback and Alt-P screen export.

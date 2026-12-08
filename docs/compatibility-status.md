@@ -284,7 +284,10 @@ and check that the Goto result follows the rendered page height.
 
 The [current native qualification](evidence/native-text-hex-current-qualification.json)
 records all five workflow groups on macOS and the paired Windows long-line
-comparison. All 212 Windows frames match the title offset, first two body
+comparison. The [local reference replay](evidence/hiew-8.63-windows-local-reference-replay.json)
+checks the active editing caret, exact saved bytes, mode and truncate
+cancellation, and the Escape and F10 timestamp policies. All 212 Windows
+long-line frames match the title offset, first two body
 rows, and complete PercentBar track. The Windows reference captures 76 exact
 fill transitions on long and CR/LF rows at four console sizes. Rust and
 macOS PTY regressions cover the measured thresholds and navigation across the

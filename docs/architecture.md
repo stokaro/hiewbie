@@ -60,8 +60,8 @@ stable tests, coverage-guided fuzz targets and the isolated WASM export adapter
 share its invariant handlers and generated seeds. The application does not
 depend on these harnesses or libFuzzer.
 Selected engines are pure Rust and enter only the portable core.
-The graph also guides planned consumers such as macros. Portable extension
-manifests resolve a bounded, host-defined operation to a shared command.
+Native macro recording and playback use the same command graph. Portable
+extension manifests resolve a bounded, host-defined operation to a shared command.
 Each current command declares its stable ID, argument types, and execution
 boundary in one portable catalog. The terminal index reads that metadata.
 The headless runner validates named requests and dispatches the same commands.
