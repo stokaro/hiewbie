@@ -196,7 +196,7 @@ fn strings_from_text_use_xlt_for_the_preview_and_filter() {
 }
 
 #[test]
-fn strings_help_runs_filter_and_keeps_unavailable_export_in_help() {
+fn strings_help_opens_the_store_and_filter_prompts() {
     let mut ui = ui(b"xx\0first-name\0second-name\0");
     open(&mut ui);
     finish(&mut ui);
@@ -205,11 +205,21 @@ fn strings_help_runs_filter_and_keeps_unavailable_export_in_help() {
         key(&mut ui, KeyCode::Down);
     }
     key(&mut ui, KeyCode::Char(' '));
-    let help = screen(&mut ui, 80, 25);
-    assert!(help.contains("[Strings]"));
-    assert!(help.contains("String-list export is planned"));
+    assert!(screen(&mut ui, 80, 25).contains(" Store "));
+    assert!(ui.has_input_caret());
+    type_text(&mut ui, "strings.txt");
+    key(&mut ui, KeyCode::F(1));
+    assert!(screen(&mut ui, 80, 25).contains("[Strings Store]"));
+    assert!(!ui.has_input_caret());
+    key(&mut ui, KeyCode::Esc);
+    assert!(screen(&mut ui, 80, 25).contains("strings.txt"));
+    assert_eq!(key(&mut ui, KeyCode::Esc), UiAction::Continue);
+    assert!(screen(&mut ui, 80, 25).contains("A01  File"));
 
-    key(&mut ui, KeyCode::Up);
+    key(&mut ui, KeyCode::F(1));
+    for _ in 0..4 {
+        key(&mut ui, KeyCode::Down);
+    }
     key(&mut ui, KeyCode::Char(' '));
     assert!(ui.has_input_caret());
     type_text(&mut ui, "first*");

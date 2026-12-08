@@ -6070,6 +6070,52 @@ def string_browser(binary: Path, directory: Path, *, record: bool) -> list[list]
         return sanitized_events(session.events, str(path.parent.resolve()))
 
 
+def strings_store(binary: Path, directory: Path) -> None:
+    directory.mkdir()
+    path = directory / "input.bin"
+    output = directory / "strings.txt"
+    original = bytearray(96)
+    original[:3] = b"ABC"
+    original[8:16] = b"XYZ\x82POST"
+    original[24:33] = b"RUN4\x82TAIL"
+    original[48:54] = "THR".encode("utf-16le")
+    original[65:71] = "ODD".encode("utf-16le")
+    expected = (b" 00000000: ABC\x07\r\n" b" 0000000C: POST\x07\r\n"
+                b" 00000018: RUN4\r\n" b" 0000001D: TAIL\x07\r\n"
+                b" 00000030: THR\x07\r\n" b" 00000041: ODD\x07\r\n")
+    path.write_bytes(original)
+    mtime_ns = path.stat().st_mtime_ns
+    with PtySession(binary, path, "Strings Store writes independent checked output", read_only=True) as session:
+        session.send(b"\x17", "Collect the mixed ASCII and UTF-16LE rows", expect_output=b"A01  File")
+        session.send(F10, "Open the Strings Store filename", expect_output=b" Store ")
+        session.send(b"canceled.txt", "Enter an uncommitted output path")
+        session.send(ESC, "Cancel the Store prompt")
+        if (directory / "canceled.txt").exists():
+            session.fail("Cancel wrote the uncommitted output")
+        session.expect_current_frame(b"A01  File", "the retained list after canceled Store")
+
+        session.send(F10 + b"strings.txt\r", "Store the mixed list", commit_path=output)
+        if output.read_bytes() != expected:
+            session.fail("Strings Store bytes differ from the H22 fixture")
+        session.send(F2, "Hide offsets in the list")
+        session.send(F10 + b"hidden.txt\r", "Store with the offset display off",
+                     commit_path=directory / "hidden.txt")
+        if (directory / "hidden.txt").read_bytes() != expected:
+            session.fail("The display toggle changed the Store output")
+
+        session.send(F10 + b"strings.txt\r", "Review an existing destination")
+        session.expect_current_frame(b"Y replaces", "the replacement confirmation")
+        session.send(ESC, "Cancel replacement")
+        if output.read_bytes() != expected:
+            session.fail("Cancel replaced the existing output")
+        session.send(F10 + b"input.bin\r", "Reject the open source as output")
+        session.expect_current_frame(b"distinct", "the retained list after the output error")
+        session.expect_file(bytes(original), mtime_ns=mtime_ns)
+        session.send(ESC, "Close the collection")
+        session.send(ESC, "Exit the read-only editor", expect_exit=True)
+        session.finish()
+
+
 def strings_mouse(binary: Path, directory: Path, *, record: bool = False) -> list[list]:
     directory.mkdir()
     path = directory / "strings-mouse.bin"
@@ -7763,6 +7809,8 @@ def main() -> int:
             print("PASS: Ctrl+F5 Base, anchored reset, displayed Goto, and unchanged file bytes and mtime")
             strings_events = string_browser(binary, root / "strings", record=options.record_strings is not None)
             print("PASS: Alt+F6 string collection, filter, exact navigation, return, and readonly source")
+            strings_store(binary, root / "strings-store")
+            print("PASS: F10 Strings Store exact bytes, display toggle, cancellation, and source protection")
             strings_mouse_events = strings_mouse(binary, root / "strings-mouse", record=options.record_strings_mouse is not None)
             print("PASS: Strings mouse selection, Type, nested Help/history, resize, and exact byte navigation")
             encoded_text_strings(binary, root / "encoded-strings")

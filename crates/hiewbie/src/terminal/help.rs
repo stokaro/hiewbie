@@ -111,6 +111,7 @@ pub(super) enum HelpTopic {
     BitsEdit,
     IntegerValue,
     Strings,
+    StringsStore,
     Patches,
     PatchReplace,
     Resize,
@@ -188,6 +189,7 @@ impl HelpTopic {
             Self::BitsEdit => "[BitsEdit]",
             Self::IntegerValue => "[IntegerEdit]",
             Self::Strings => "[Strings]",
+            Self::StringsStore => "[Strings Store]",
             Self::Patches => "[Patches]",
             Self::PatchReplace => "[Replace patch file]",
             Self::Resize => "[Resize confirmation]",
@@ -266,6 +268,7 @@ impl HelpTopic {
             Self::BitsEdit => [BITS_EDIT, &[], &[]],
             Self::IntegerValue => [INTEGER_VALUE, &[], &[]],
             Self::Strings => [STRING_BROWSER, &[], &[]],
+            Self::StringsStore => [STRING_STORE, &[], &[]],
             Self::Patches => [PATCH_REVIEW, &[], &[]],
             Self::PatchReplace => [PATCH_REPLACE, &[], &[]],
             Self::Resize => [RESIZE_CONFIRMATION, &[], &[]],
@@ -1593,6 +1596,15 @@ const DECODER: &[Entry] = &[
     key("R", "Toggle raw addressing"),
     key("V", "Edit the raw address base"),
     key("Escape", "Close the decoder picker"),
+];
+
+const STRING_STORE: &[Entry] = &[
+    key("Enter", "Store matching rows at the entered path"),
+    key(
+        "Y / N",
+        "Confirm or decline replacement of an existing output",
+    ),
+    key("Esc", "Cancel Store and return to the result list"),
 ];
 
 const STRING_BROWSER: &[Entry] = &[

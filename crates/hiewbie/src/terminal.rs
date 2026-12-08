@@ -83,7 +83,7 @@ use std::time::{Duration, Instant};
 
 use hiewbie::file::{
     BlockExport, BlockImport, FileSource, ImportBudget, PatchExport, PreviousBlockSource,
-    SaveError, SaveJob, ScreenDestination,
+    SaveError, SaveJob, ScreenDestination, TextExportDestination,
 };
 use hiewbie_core::annotations::{AnnotationDialog, TextAnnotation};
 use hiewbie_core::formats::{BinaryFormat, VirtualAddress};
@@ -324,6 +324,7 @@ fn run_session(
     let import_budget = ImportBudget::default();
     let mut patch_export: Option<PatchExport> = None;
     let mut screen_destination: Option<(ScreenDestination, bool)> = None;
+    let mut strings_destination: Option<(TextExportDestination, bool)> = None;
     let mut save: Option<SaveJob> = None;
     let mut save_feedback: Option<SaveFeedback> = None;
     let mut deferred_keys = VecDeque::new();
@@ -401,30 +402,29 @@ fn run_session(
                     )
                 })?;
             }
-            let document = ui.editor.document();
             let redraw_after_resume = Cell::new(false);
             let result = save::commit_with_events(
                 |publication| match write {
                     FileWrite::Replace | FileWrite::Copy => save
                         .take()
                         .ok_or(SaveError::Unsupported("no staged save"))?
-                        .commit_with_publication(document, publication, || {})
+                        .commit_with_publication(ui.editor.document(), publication, || {})
                         .map(Box::new)
                         .map(CompletedWrite::Save),
                     FileWrite::Device { retry } => {
-                        FileSource::save_device(document, retry, publication)
+                        FileSource::save_device(ui.editor.document(), retry, publication)
                             .map(Box::new)
                             .map(CompletedWrite::Save)
                     }
                     FileWrite::Block => export
                         .take()
                         .ok_or(SaveError::Unsupported("no staged block export"))?
-                        .publish_with_publication(document, publication)
+                        .publish_with_publication(ui.editor.document(), publication)
                         .map(CompletedWrite::Block),
                     FileWrite::Patch => patch_export
                         .take()
                         .ok_or(SaveError::Unsupported("no staged patch export"))?
-                        .publish_with_publication(document, publication)
+                        .publish_with_publication(ui.editor.document(), publication)
                         .map(|()| CompletedWrite::Patch),
                     FileWrite::Screen => {
                         let (destination, confirmed) = screen_destination
@@ -440,6 +440,14 @@ fn run_session(
                             publication,
                         )?;
                         Ok(CompletedWrite::Screen)
+                    }
+                    FileWrite::Strings => {
+                        let (destination, confirmed) = strings_destination
+                            .take()
+                            .ok_or(SaveError::Unsupported("no checked Strings destination"))?;
+                        destination
+                            .write_strings_with_publication(&mut ui.editor, confirmed, publication)
+                            .map(CompletedWrite::Strings)
                     }
                 },
                 |timeout| guard.poll_worker_event(timeout, &redraw_after_resume),
@@ -735,6 +743,7 @@ fn run_session(
                     | UiAction::FileInformation
                     | UiAction::CaptureScreen
                     | UiAction::SaveScreen
+                    | UiAction::SaveStrings
             ) {
                 ui.notice("Search result is read-only. Esc returns to the preserved visit.");
                 continue 'draw;
@@ -1186,6 +1195,37 @@ fn run_session(
                 ui.report_transform_load(result);
             }
             UiAction::CryptFile(operation, path) => ui.write_transform_file(operation, &path),
+            UiAction::SaveStrings => {
+                let Some(path) = ui.strings_store_path() else {
+                    continue;
+                };
+                let confirmed = ui.take_strings_destination();
+                let already_confirmed = confirmed.is_some();
+                let prepared = match confirmed {
+                    Some(destination) => Ok(destination),
+                    None => prepare_file(
+                        &mut terminal,
+                        &mut guard,
+                        FilePreparation::StringsExport,
+                        None,
+                        || TextExportDestination::prepare(ui.editor.document().source(), &path),
+                    )?,
+                };
+                match prepared {
+                    Ok(destination)
+                        if destination.requires_confirmation() && !already_confirmed =>
+                    {
+                        ui.confirm_strings_destination(destination);
+                    }
+                    Ok(destination) => {
+                        strings_destination = Some((destination, already_confirmed));
+                        ui.save_display = Some(SaveDisplay::Finishing(FileWrite::Strings));
+                    }
+                    Err(error) => {
+                        ui.report_strings_store(staging::failure(error, "Strings Store canceled"));
+                    }
+                }
+            }
             UiAction::SaveScreen => {
                 if let Some(prompt) = &mut ui.screen_export {
                     if prompt.clipboard_destination() {
@@ -1504,6 +1544,7 @@ enum UiAction {
     CaptureScreen,
     CaptureEditorScreen,
     SaveScreen,
+    SaveStrings,
     CryptFile(transform::FileOperation, PathBuf),
     Exit,
     ExitKeepTimestamp,
@@ -3540,10 +3581,7 @@ impl<S: ByteSource> Ui<S> {
                 self.analysis_key(dialog, key);
                 UiAction::Continue
             }
-            Dialog::Strings(strings) => {
-                self.strings_key(strings, key);
-                UiAction::Continue
-            }
+            Dialog::Strings(strings) => self.strings_key(strings, key),
             Dialog::References(browser) => self.reference_list_key(browser, key),
             Dialog::Patches(patches) => self.patches_key(patches, key),
             Dialog::PeChecksum(dialog) => {

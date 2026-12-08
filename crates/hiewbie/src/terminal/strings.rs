@@ -1,3 +1,4 @@
+use hiewbie::file::TextExportDestination;
 use hiewbie_core::strings::{
     HiewStringType, MIN_STRING_CHARS, StringEncoding, StringPolicy, StringProgress, StringRequest,
     StringScan, StringScope,
@@ -30,6 +31,7 @@ enum Pane {
     List,
     Type(StringRequest),
     Filter(TextField),
+    Store(TextField, Option<Box<TextExportDestination>>),
 }
 
 #[derive(Clone, Copy)]
@@ -40,24 +42,25 @@ enum ListCommand {
     Type,
     TypeOptions,
     Filter,
+    Store,
 }
 
-const LIST_BINDINGS: &[Binding<Option<ListCommand>>] = &[
-    Binding::new(1, "Help", Some(ListCommand::Help)),
-    Binding::new(2, "Offset", Some(ListCommand::Offset)).documented("Toggle file offsets"),
-    Binding::new(4, "ReRead", Some(ListCommand::Reread))
-        .documented("Collect again from the beginning"),
-    Binding::new(6, "Type", Some(ListCommand::Type))
+const LIST_BINDINGS: &[Binding<ListCommand>] = &[
+    Binding::new(1, "Help", ListCommand::Help),
+    Binding::new(2, "Offset", ListCommand::Offset).documented("Toggle file offsets"),
+    Binding::new(4, "ReRead", ListCommand::Reread).documented("Collect again from the beginning"),
+    Binding::new(6, "Type", ListCommand::Type)
         .documented("Cycle HIEW collection types or choose an explicit encoding"),
-    Binding::new(6, "Options", Some(ListCommand::TypeOptions))
+    Binding::new(6, "Options", ListCommand::TypeOptions)
         .modified(KeyModifiers::SHIFT)
         .documented("Choose encoding, scope, or printable policy"),
-    Binding::new(9, "Filter", Some(ListCommand::Filter))
+    Binding::new(9, "Filter", ListCommand::Filter)
         .documented("Use a case-sensitive * and ? filter"),
-    Binding::new(10, "Store", None)
-        .documented("Export the string list")
-        .disabled_if(true, "String-list export is planned"),
+    Binding::new(10, "Store", ListCommand::Store)
+        .documented("Save the complete filtered string list to a file"),
 ];
+
+const STORE_BINDINGS: &[Binding<ListCommand>] = &[Binding::new(1, "Help", ListCommand::Help)];
 
 pub(super) struct StringBrowser {
     request: StringRequest,
@@ -191,28 +194,75 @@ impl<S: ByteSource> Ui<S> {
         true
     }
 
-    pub(super) fn strings_key(&mut self, mut browser: Box<StringBrowser>, key: KeyEvent) {
+    pub(super) fn strings_key(
+        &mut self,
+        mut browser: Box<StringBrowser>,
+        key: KeyEvent,
+    ) -> UiAction {
         browser.clear_pointer();
         let Some(key) = Help::route_key(&mut browser.help, key) else {
             self.dialog = Some(Dialog::Strings(browser));
-            return;
+            return UiAction::Continue;
         };
         if let Pane::Filter(input) = &mut browser.pane
             && input.history_key(key, &self.string_filter_history)
         {
             self.dialog = Some(Dialog::Strings(browser));
-            return;
+            return UiAction::Continue;
         }
         let cancel = key.code == KeyCode::Esc || is_control_char(key, 'c');
         if cancel {
             if matches!(browser.pane, Pane::List) {
                 self.editor.cancel_strings();
-                return;
+                return UiAction::Continue;
             }
             browser.pane = Pane::List;
             browser.error = None;
             self.dialog = Some(Dialog::Strings(browser));
-            return;
+            return UiAction::Continue;
+        }
+
+        if matches!(browser.pane, Pane::Store(..))
+            && matches!(
+                modal_keys::action(browser.bindings(), key),
+                Some(Ok(ListCommand::Help))
+            )
+        {
+            browser.help = Some(Help::new(HelpTopic::StringsStore));
+            self.dialog = Some(Dialog::Strings(browser));
+            return UiAction::Continue;
+        }
+        if let Pane::Store(input, confirmation) = &mut browser.pane {
+            let action = if matches!(key.modifiers, KeyModifiers::NONE | KeyModifiers::SHIFT) {
+                match (key.code, confirmation.is_some()) {
+                    (KeyCode::Char('y' | 'Y'), true) => UiAction::SaveStrings,
+                    (KeyCode::Char('n' | 'N'), true) => {
+                        browser.pane = Pane::List;
+                        browser.error = None;
+                        UiAction::Continue
+                    }
+                    (KeyCode::Enter, false) if input.text().is_empty() => {
+                        browser.pane = Pane::List;
+                        browser.error = None;
+                        UiAction::Continue
+                    }
+                    (KeyCode::Enter, false) => UiAction::SaveStrings,
+                    _ => UiAction::Continue,
+                }
+            } else {
+                UiAction::Continue
+            };
+            if let Pane::Store(input, None) = &mut browser.pane
+                && action == UiAction::Continue
+            {
+                match input.edit(key) {
+                    Ok(true) => browser.error = None,
+                    Ok(false) => {}
+                    Err(error) => browser.error = Some(error.into()),
+                }
+            }
+            self.dialog = Some(Dialog::Strings(browser));
+            return action;
         }
 
         if matches!(browser.pane, Pane::Filter(_))
@@ -223,15 +273,15 @@ impl<S: ByteSource> Ui<S> {
             self.refresh_strings(&mut browser, request);
         } else if let Some(command) = modal_keys::action(browser.bindings(), key) {
             match command {
-                Ok(Some(ListCommand::Help)) => {
+                Ok(ListCommand::Help) => {
                     browser.help = Some(Help::new(HelpTopic::Strings).with_bindings(LIST_BINDINGS));
                 }
-                Ok(Some(ListCommand::Offset)) => browser.offsets = !browser.offsets,
-                Ok(Some(ListCommand::Reread)) => {
+                Ok(ListCommand::Offset) => browser.offsets = !browser.offsets,
+                Ok(ListCommand::Reread) => {
                     let request = browser.request.clone();
                     self.refresh_strings(&mut browser, request);
                 }
-                Ok(Some(ListCommand::Type)) => {
+                Ok(ListCommand::Type) => {
                     if let StringEncoding::Hiew(kind) = browser.request.encoding {
                         let request = StringRequest {
                             encoding: StringEncoding::Hiew(kind.next()),
@@ -242,12 +292,15 @@ impl<S: ByteSource> Ui<S> {
                         browser.open_type_options();
                     }
                 }
-                Ok(Some(ListCommand::TypeOptions)) => browser.open_type_options(),
-                Ok(Some(ListCommand::Filter)) => {
+                Ok(ListCommand::TypeOptions) => browser.open_type_options(),
+                Ok(ListCommand::Filter) => {
                     browser.error = None;
                     browser.pane = Pane::Filter(TextField::filter(&browser.request.filter));
                 }
-                Ok(None) => {}
+                Ok(ListCommand::Store) => {
+                    browser.error = None;
+                    browser.pane = Pane::Store(TextField::path(), None);
+                }
                 Err(reason) => browser.error = Some(reason.into()),
             }
         } else if matches!(browser.pane, Pane::List)
@@ -316,7 +369,7 @@ impl<S: ByteSource> Ui<S> {
                                 reference_order: order,
                                 references,
                             });
-                            return;
+                            return UiAction::Continue;
                         }
                         Err(error) => browser.error = Some(escaped_text(&error.to_string())),
                     }
@@ -325,6 +378,42 @@ impl<S: ByteSource> Ui<S> {
             }
         }
         self.dialog = Some(Dialog::Strings(browser));
+        UiAction::Continue
+    }
+
+    pub(super) fn take_strings_destination(&mut self) -> Option<TextExportDestination> {
+        let Some(Dialog::Strings(browser)) = &mut self.dialog else {
+            return None;
+        };
+        let Pane::Store(_, destination) = &mut browser.pane else {
+            return None;
+        };
+        destination.take().map(|destination| *destination)
+    }
+
+    pub(super) fn strings_store_path(&self) -> Option<std::path::PathBuf> {
+        let Some(Dialog::Strings(browser)) = &self.dialog else {
+            return None;
+        };
+        let Pane::Store(input, _) = &browser.pane else {
+            return None;
+        };
+        Some(input.text().into())
+    }
+
+    pub(super) fn confirm_strings_destination(&mut self, destination: TextExportDestination) {
+        if let Some(Dialog::Strings(browser)) = &mut self.dialog
+            && let Pane::Store(_, confirmation) = &mut browser.pane
+        {
+            *confirmation = Some(Box::new(destination));
+        }
+    }
+
+    pub(super) fn report_strings_store(&mut self, message: impl Into<String>) {
+        if let Some(Dialog::Strings(browser)) = &mut self.dialog {
+            browser.pane = Pane::List;
+            browser.error = Some(escaped_text(&message.into()));
+        }
     }
 
     pub(super) fn strings_mouse(
@@ -361,7 +450,7 @@ impl<S: ByteSource> Ui<S> {
                         draft.encoding = browser.encodings.get(row)?.clone();
                         browser.error = None;
                     }
-                    Pane::Filter(_) => return None,
+                    Pane::Filter(_) | Pane::Store(..) => return None,
                 }
                 if matches!(gesture, ListGesture::Select(_)) {
                     return Some(UiAction::Continue);
@@ -404,13 +493,15 @@ impl StringBrowser {
     }
 
     pub(super) fn has_caret(&self) -> bool {
-        matches!(&self.pane, Pane::Filter(input) if !input.browsing_history())
+        matches!(&self.pane, Pane::Filter(input) | Pane::Store(input, None) if !input.browsing_history())
             && self.help.is_none()
     }
 
     pub(super) fn paste_limit(&self) -> Option<usize> {
         match &self.pane {
-            Pane::Filter(input) if self.has_caret() => Some(input.limit()),
+            Pane::Filter(input) | Pane::Store(input, None) if self.has_caret() => {
+                Some(input.limit())
+            }
             _ => None,
         }
     }
@@ -418,7 +509,7 @@ impl StringBrowser {
     pub(super) fn paste(&mut self, data: Result<&str, &'static str>) {
         self.clear_pointer();
         if self.has_caret()
-            && let Pane::Filter(input) = &mut self.pane
+            && let Pane::Filter(input) | Pane::Store(input, None) = &mut self.pane
         {
             self.error = input.paste(data).err().map(str::to_owned);
         }
@@ -473,11 +564,11 @@ impl StringBrowser {
         None
     }
 
-    fn bindings(&self) -> &'static [Binding<Option<ListCommand>>] {
-        if matches!(self.pane, Pane::List) {
-            LIST_BINDINGS
-        } else {
-            &[]
+    fn bindings(&self) -> &'static [Binding<ListCommand>] {
+        match self.pane {
+            Pane::List => LIST_BINDINGS,
+            Pane::Store(..) => STORE_BINDINGS,
+            _ => &[],
         }
     }
 
@@ -509,6 +600,26 @@ impl StringBrowser {
                     frame.render_widget(Paragraph::new(error).style(PANEL), row(content, 1));
                 }
                 input.render_history(frame, area, history);
+            }
+            Pane::Store(input, destination) => {
+                let surface = dialog_surface_layout(frame, area, 72, 6, " Store ", PANEL);
+                let content = surface.content;
+                self.pointer.frame(Rect::default(), 0, 0, surface.close);
+                if content.height == 0 {
+                    return;
+                }
+                if destination.is_some() {
+                    frame.render_widget(
+                        Paragraph::new("Replace the existing output? Y replaces | N cancels")
+                            .style(PANEL),
+                        row(content, 0),
+                    );
+                } else {
+                    input.render(frame, row(content, 0), self.help.is_none(), false);
+                }
+                if let Some(error) = self.error.as_deref().filter(|_| content.height >= 2) {
+                    frame.render_widget(Paragraph::new(error).style(PANEL), row(content, 1));
+                }
             }
             Pane::Type(_) => self.render_type(frame, area),
             Pane::List => self.render_list(frame, area, scan),

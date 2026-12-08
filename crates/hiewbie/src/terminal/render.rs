@@ -99,6 +99,7 @@ pub(super) enum FilePreparation {
     BlockExport,
     PatchExport,
     ScreenExport,
+    StringsExport,
     ImportReview,
     ImportStart,
     ImportVerify,
@@ -138,6 +139,11 @@ pub(super) fn render_file_preparation(
             " Export ",
             "Checking the screen export path",
             "Canceling screen export",
+        ),
+        StringsExport => (
+            " Store ",
+            "Checking the Strings output path",
+            "Canceling Strings Store",
         ),
         ImportReview => (
             " Import ",
@@ -278,13 +284,20 @@ fn render_finishing_feedback(
             "Finishing screen export",
             "Published screen export",
         ),
+        FileWrite::Strings => (
+            " Store ",
+            "Collecting and storing strings",
+            "Published Strings output",
+        ),
     };
     let lines = match phase {
         PublicationPhase::Preparing => [finishing, "Esc cancels"],
         PublicationPhase::Canceled => [
             match write {
                 FileWrite::Replace | FileWrite::Copy | FileWrite::Device { .. } => "Canceling save",
-                FileWrite::Block | FileWrite::Patch | FileWrite::Screen => "Canceling export",
+                FileWrite::Block | FileWrite::Patch | FileWrite::Screen | FileWrite::Strings => {
+                    "Canceling export"
+                }
             },
             "Waiting for pending file I/O",
         ],
@@ -294,7 +307,9 @@ fn render_finishing_feedback(
             match write {
                 FileWrite::Replace | FileWrite::Copy => "Verifying saved file",
                 FileWrite::Device { .. } => "Readback complete",
-                FileWrite::Block | FileWrite::Patch | FileWrite::Screen => "Completing export",
+                FileWrite::Block | FileWrite::Patch | FileWrite::Screen | FileWrite::Strings => {
+                    "Completing export"
+                }
             },
         ],
     };

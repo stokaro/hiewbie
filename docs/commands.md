@@ -676,6 +676,13 @@ at the end of a full page collects the next page and Page Up from its first
 row rereads a preceding page. Up to 32 prior checkpoints are retained. F4 starts
 again at the original scope if an older page has been dropped.
 
+F10 Store prompts for a destination and writes all matching rows from the
+captured collection, regardless of the visible page or the F2 offset display.
+The HIEW types write OEM 437 with physical offsets, CRLF line endings, and
+a `07h` marker after a NUL-terminated run when it fits in the 1,024-byte row
+payload. Explicit encodings write their collected text in UTF-8. Existing
+outputs require confirmation. Esc cancels the export and restores the list.
+
 Enter follows the file bytes from Text or Hex. In Decode, Enter starts the
 reference scan within the current image or raw file, using the selected
 string's checked address. The scan inherits the existing raw and mapped
