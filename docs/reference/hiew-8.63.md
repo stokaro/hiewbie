@@ -849,6 +849,24 @@ Backspace report an absent source value on a pending insertion. Once F9
 saves it, the inserted byte becomes part of the source baseline. The
 native PTY scenario checks both restore keys before and after reopening.
 
+### XOR a pattern in Hex Edit
+
+In the licensed Windows 80×25 run, F8 in Hex Edit opened the `XOR string`
+prompt. ASCII `QZ` and Hex `A5 3C` each produced a two-byte pattern.
+Enter accepted the pattern and returned to the same byte. Each subsequent
+F8 XORed the two bytes beginning at the cursor and advanced two bytes.
+A completed block from offsets 0 through 3 left that range rule unchanged.
+Starting on the low nibble applied the pattern to the whole byte and retained
+the low nibble at the destination. A two-byte pattern at the final byte left
+the cursor and bytes unchanged. Ctrl+F8 reopened the accepted pattern for
+editing. F7 in the pattern prompt opened an assembler with 32-bit code size.
+
+F9 saved the staged bytes. Escape discarded the edits. Escape from the
+initial pattern prompt restored the cursor and preserved the original bytes
+and timestamp. The [Windows replay record](../evidence/hiew-8.63-windows-edit-xor.json)
+contains the exact before and after bytes. [#363](https://github.com/stokaro/hiewbie/issues/363)
+tracks the implementation and the remaining pattern controls.
+
 ### Structural edit confirmations
 
 The [structural reference observation](../evidence/hiew-8.63-windows-structural-edits.json)
