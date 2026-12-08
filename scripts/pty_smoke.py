@@ -6847,19 +6847,59 @@ def mixed_navigation_pe_bytes() -> bytes:
     return bytes(image)
 
 
+def pe_coff_metadata_fixture() -> bytes:
+    image = bytearray(pe_fixture_bytes())
+    # One synthetic COFF file symbol and two auxiliary records.
+    struct.pack_into("<II", image, 0x8c, len(image), 3)
+    image.extend(struct.pack("<8sIhHBB", b".file", 0, -2, 0, 103, 2))
+    image.extend(b"src/generated/two_aux_records.c".ljust(36, b"\x00"))
+    image.extend(struct.pack("<I", 4))
+    return bytes(image)
+
+
 def pe_header_commands(binary: Path, directory: Path) -> None:
+    from terminal_screen import TerminalScreen
+
     directory.mkdir()
     path = directory / "header.bin"
-    original = pe_fixture_bytes()
+    original = pe_coff_metadata_fixture()
     path.write_bytes(original)
     mtime = path.stat().st_mtime_ns
-    with PtySession(binary, path, "execute PE header commands from Help") as session:
+    with PtySession(binary, path, "execute PE header commands from Help",
+                    editor_options=("--mode=hex",)) as session:
+        def capture() -> tuple[str, ...]:
+            screen = TerminalScreen(WIDTH, HEIGHT)
+            screen.feed(session.output)
+            return screen.lines()
+
         session.send(F8, "Open PE summary", expect_output=b"Count of sections")
         session.send(F1, "Open PE summary Help", expect_output=b"Toggle UTC timestamp display")
         session.send(DOWN * 4 + b" ", "Open sections from Help", expect_output=b"Object table")
         session.send(F1, "Open section Help", expect_output=b"[PE Object]")
         session.send(ESC, "Return from section Help", expect_output=b"Object table")
-        session.send(ESC * 3, "Close the section, summary, and document", expect_exit=True)
+        session.send(ESC, "Return to the PE summary")
+        session.send(b"n", "Open the COFF symbol list", expect_output=b".file")
+        session.send(CTRL_G, "Open PE metadata Help without F1", expect_output=b"[PE metadata]")
+        session.send(DOWN * 2 + b" ", "Open the section table through metadata Help",
+                     expect_output=b"Object table")
+        session.send(ESC, "Leave the section table")
+        session.send(b"n", "Return to COFF symbols")
+        session.send(b"a" + END, "Select the last COFF auxiliary record")
+        auxiliary = capture()
+        if not any("FO 424+12" in row for row in auxiliary) or "Help" not in auxiliary[-1]:
+            session.fail("the COFF auxiliary panel did not show its record and local Help")
+        session.send(F2 + F3 + F8 + F9 + F10, "Ignore parent commands in the auxiliary panel",
+                     require_output=False)
+        if capture() != auxiliary:
+            session.fail("a parent command changed the COFF auxiliary panel")
+        session.send(CTRL_G, "Open COFF auxiliary Help without F1", expect_output=b"[COFF auxiliary records]")
+        session.send(b"\r", "Return from Help without following the record")
+        if capture() != auxiliary:
+            session.fail("Help did not restore the selected COFF auxiliary record")
+        session.send(b"\r", "Follow the selected auxiliary record's backing bytes")
+        if "00000424│" not in capture()[0]:
+            session.fail("Enter did not follow the exact auxiliary record offset")
+        session.send(ESC, "Close the document", expect_exit=True)
         session.finish()
         session.expect_file(original, mtime_ns=mtime)
 
@@ -8953,7 +8993,7 @@ def main() -> int:
             analysis_events = analyze_edit_save(binary, root / "analysis", record=options.record_analysis is not None)
             print("PASS: PE headers/entry, Code, branch/return, virtual goto, exact byte save")
             pe_header_commands(binary, root / "pe-header-commands")
-            print("PASS: ordinary keys run PE header Help actions and Escape restores the section table")
+            print("PASS: PE header, metadata, and COFF auxiliary Help preserve selection and checked navigation")
             symbol_events = symbols_edit_save(binary, root / "symbols", record=options.record_symbols is not None)
             print("PASS: import slot, export target, unresolved forwarder, metadata record, exact byte saves")
             pe_events = pe_directory_edit(binary, root / "pe-directories", record=options.record_pe_directories is not None)

@@ -1206,6 +1206,15 @@ impl<S: ByteSource> Ui<S> {
                     Bar::TwelveSlots,
                     HelpTopic::PeExports,
                 )),
+                AnalysisPage::Fields
+                | AnalysisPage::FileLayout
+                | AnalysisPage::Structures
+                | AnalysisPage::Slices
+                | AnalysisPage::Symbols => Some(use_bindings(
+                    &metadata_bindings(image.entry.is_some()),
+                    Bar::TwelveSlots,
+                    HelpTopic::PeMetadata(page),
+                )),
                 _ => None,
             };
         }
@@ -1351,10 +1360,10 @@ impl<S: ByteSource> Ui<S> {
         area: Rect,
         dialog: &AnalysisDialog,
     ) -> bool {
-        let picker_active = dialog.pe_import_picker.is_some();
-        if picker_active || dialog.has_filter_prompt() {
+        let nested_list = dialog.pe_import_picker.is_some() || dialog.coff_auxiliary.is_some();
+        if nested_list || dialog.has_filter_prompt() {
             let bindings = if self.held_modifiers.is_empty()
-                && (picker_active || dialog.paste_limit().is_some())
+                && (nested_list || dialog.paste_limit().is_some())
             {
                 modal_keys::HELP_KEYS
             } else {
@@ -2386,7 +2395,9 @@ impl<S: ByteSource> Ui<S> {
     }
 
     fn coff_auxiliary_key(&mut self, mut dialog: AnalysisDialog, key: KeyEvent, selected: usize) {
-        if key.code == KeyCode::Esc || is_control_char(key, 'c') {
+        if modal_keys::action(modal_keys::HELP_KEYS, key).is_some() {
+            dialog.help = Some(Help::new(HelpTopic::CoffAuxiliaries));
+        } else if key.code == KeyCode::Esc || is_control_char(key, 'c') {
             dialog.coff_auxiliary = None;
             dialog.detail_scroll = 0;
         } else if dialog.rows_stale(self.editor.executable()) {

@@ -1765,6 +1765,11 @@ Alt+F9 toggles the timestamp between local time and UTC when the host supplies
 a local offset. The summary labels the explicit UTC mode beside the timestamp.
 The compact layout shows one column below 75 cells.
 
+In the PE fields, file ranges, structure records, slice list, and symbol
+list, F1 or Ctrl+G opens Help for that page. Space runs the selected enabled
+function through the same checks as its key. Escape closes Help at the
+current row. A separate Escape returns to the PE summary.
+
 For other supported formats, F5 follows the entry point, F6 lists TE sections
 or ELF/Mach-O load regions, F4 lists fields, and S lists fat Mach-O slices.
 Enter follows the selected backed range or selects a slice. In ELF, Mach-O,
@@ -2054,6 +2059,8 @@ N also exposes embedded COFF symbols. On a symbol with auxiliary records,
 A opens their individual file spans and details. Up/Down, Page Up/Page Down
 and Home/End select a record. Left/Right scroll the selected record's details.
 Enter follows its raw bytes, and Esc returns to the selected primary symbol.
+F1 or Ctrl+G opens Help for the auxiliary records. Enter or Escape from
+Help returns to the same auxiliary record.
 Changes to the image invalidate the selection. `--symbols` prints auxiliary
 records below their owners, subject to the output limit. In T, CodeView
 targets are the in-file debug payloads. The external PDB path is shown as

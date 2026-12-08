@@ -104,6 +104,8 @@ pub(super) enum HelpTopic {
     SearchAssembly,
     ExecutableMetadata(AnalysisPage),
     PeHeader,
+    PeMetadata(AnalysisPage),
+    CoffAuxiliaries,
     PeImports,
     PeImportPicker,
     PeExports,
@@ -205,6 +207,8 @@ impl HelpTopic {
             Self::SearchAssembly => "[Search assembler]",
             Self::ExecutableMetadata(_) => "[Executable metadata]",
             Self::PeHeader => "[HeaderPE]",
+            Self::PeMetadata(_) => "[PE metadata]",
+            Self::CoffAuxiliaries => "[COFF auxiliary records]",
             Self::PeImports => "[PE imports]",
             Self::PeImportPicker => "[PE import DLL picker]",
             Self::PeExports => "[PE exports]",
@@ -308,19 +312,28 @@ impl HelpTopic {
             Self::CryptPreview => [CRYPT_PREVIEW, &[], &[]],
             Self::CryptPath => [CRYPT_PATH, FIELD_EDITING, &[]],
             Self::SearchAssembly => [SEARCH_ASSEMBLY, &[], &[]],
-            Self::ExecutableMetadata(page) => {
+            Self::ExecutableMetadata(page) | Self::PeMetadata(page) => {
                 let selection = match page {
                     AnalysisPage::Fields => METADATA_FIELDS,
                     AnalysisPage::Regions => METADATA_REGIONS,
                     AnalysisPage::FileLayout => METADATA_RANGES,
-                    AnalysisPage::Slices => METADATA_SLICES,
+                    AnalysisPage::Slices if matches!(self, Self::ExecutableMetadata(_)) => {
+                        METADATA_SLICES
+                    }
                     AnalysisPage::Structures => METADATA_RECORDS,
                     page if page.is_symbols() => METADATA_SYMBOLS,
                     _ => &[],
                 };
-                [selection, METADATA_NAVIGATION, &[]]
+                match self {
+                    Self::PeMetadata(AnalysisPage::Symbols) => {
+                        [selection, PE_METADATA_NAVIGATION, PE_AUXILIARY_SHORTCUT]
+                    }
+                    Self::PeMetadata(_) => [selection, PE_METADATA_NAVIGATION, &[]],
+                    _ => [selection, METADATA_NAVIGATION, &[]],
+                }
             }
             Self::PeHeader => [PE_HEADER, &[], &[]],
+            Self::CoffAuxiliaries => [COFF_AUXILIARIES, &[], &[]],
             Self::PeImports => [PE_IMPORTS, &[], &[]],
             Self::PeImportPicker => [PE_IMPORT_PICKER, &[], &[]],
             Self::PeExports => [PE_EXPORTS, &[], &[]],
@@ -1789,6 +1802,28 @@ const METADATA_NAVIGATION: &[Entry] = &[
     key("S", "Browse universal Mach-O slices when present"),
     key("T", "Browse parsed structure records"),
     key("Escape", "Return to the document"),
+];
+
+const PE_METADATA_NAVIGATION: &[Entry] = &[
+    key("G", "Browse checked file and virtual ranges"),
+    key("H", "Browse numeric fields and their source bytes"),
+    key("N", "Browse all parsed symbols"),
+    key("T", "Browse parsed structure records"),
+    key("Escape", "Return to the PE summary"),
+];
+
+const PE_AUXILIARY_SHORTCUT: &[Entry] = &[key(
+    "A",
+    "Inspect the selected symbol's COFF auxiliary records when present",
+)];
+
+const COFF_AUXILIARIES: &[Entry] = &[
+    key("Up / Down", "Select the previous or next auxiliary record"),
+    key("Page Up / Down", "Move by one page"),
+    key("Home / End", "Select the first or last auxiliary record"),
+    key("Left / Right", "Scroll the selected record's details"),
+    key("Enter", "Follow the selected auxiliary record's bytes"),
+    key("Escape", "Return to the selected symbol"),
 ];
 
 const METADATA_FIELDS: &[Entry] = &[key("Enter", "Follow the selected field's backing bytes")];

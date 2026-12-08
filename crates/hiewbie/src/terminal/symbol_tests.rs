@@ -53,6 +53,64 @@ fn pe_symbol_mask_prompts_restore_drafts_and_share_the_help_fallback() {
 }
 
 #[test]
+fn pe_metadata_help_runs_the_same_actions_as_the_footer() {
+    use super::dialog_inventory::{help_binding_index, select_help_binding};
+
+    let original = fixtures::pe64();
+    for (open, slot, label) in [
+        ('h', 5, "Entry"),
+        ('g', 6, "Region"),
+        ('t', 7, "Import"),
+        ('n', 8, "Header"),
+        ('s', 9, "Export"),
+        ('n', 4, "Fields"),
+    ] {
+        let open_page = || {
+            let mut view = ui(&original);
+            key(&mut view, KeyCode::F(8));
+            key(&mut view, KeyCode::Char(open));
+            view
+        };
+        let mut physical = open_page();
+        let mut fallback = open_page();
+        let before = screen(&mut fallback, 100, 35);
+        let footer = before.lines().last().unwrap();
+        assert!(
+            footer.contains("Help") && footer.contains(label),
+            "{open}: {footer}"
+        );
+        key(&mut fallback, KeyCode::F(1));
+        let help = screen(&mut fallback, 100, 35);
+        assert!(help.contains("[PE metadata]"));
+        key(&mut fallback, KeyCode::Esc);
+        assert_eq!(screen(&mut fallback, 100, 35), before);
+
+        control(&mut fallback, KeyCode::Char('g'));
+        assert_eq!(screen(&mut fallback, 100, 35), help);
+        let function = KeyCode::F(slot);
+        let index = help_binding_index(
+            fallback.active_help().unwrap(),
+            KeyEvent::new(function, KeyModifiers::NONE),
+        );
+        select_help_binding(index, |code| {
+            key(&mut fallback, code);
+        });
+        key(&mut physical, function);
+        assert_eq!(
+            screen(&mut fallback, 100, 35),
+            screen(&mut physical, 100, 35)
+        );
+        assert_eq!(fallback.editor.cursor(), physical.editor.cursor());
+        assert_eq!(
+            fallback.editor.navigation_order(),
+            physical.editor.navigation_order()
+        );
+        assert!(!fallback.editor.document().is_dirty());
+        assert_eq!(bytes(&mut fallback), original);
+    }
+}
+
+#[test]
 fn coff_auxiliary_dialog_follows_only_the_selected_records_current_bytes() {
     for bits in [32, 64] {
         let original = coff::image(bits, false);
@@ -68,6 +126,26 @@ fn coff_auxiliary_dialog_follows_only_the_selected_records_current_bytes() {
         let panel = screen(&mut ui, 80, 25);
         assert!(panel.contains("3  FO 936+12"), "{panel}");
         assert!(panel.contains("File name continuation"), "{panel}");
+        let footer = panel.lines().last().unwrap();
+        assert!(footer.contains("Help") && !footer.contains("Import"));
+        let generation = ui.editor.document().generation();
+        for slot in [2, 3, 5, 6, 8, 9, 10] {
+            key(&mut ui, KeyCode::F(slot));
+        }
+        assert_eq!(screen(&mut ui, 80, 25), panel);
+        key(&mut ui, KeyCode::F(1));
+        let help = screen(&mut ui, 80, 25);
+        assert!(help.contains("[COFF auxiliary records]"));
+        assert!(help.contains("Follow the selected auxiliary record's bytes"));
+        key(&mut ui, KeyCode::Enter);
+        assert_eq!(screen(&mut ui, 80, 25), panel);
+        control(&mut ui, KeyCode::Char('g'));
+        assert_eq!(screen(&mut ui, 80, 25), help);
+        key(&mut ui, KeyCode::Backspace);
+        assert_eq!(screen(&mut ui, 80, 25), help);
+        key(&mut ui, KeyCode::Esc);
+        assert_eq!(screen(&mut ui, 80, 25), panel);
+        assert_eq!(ui.editor.document().generation(), generation);
         key(&mut ui, KeyCode::Esc);
         assert!(screen(&mut ui, 80, 25).contains("Record FO 900+12"));
         key(&mut ui, KeyCode::Char('a'));
@@ -589,6 +667,28 @@ pub(super) fn record_pe_inventory(output: &mut String) {
             key(&mut viewer, KeyCode::F(9));
             assert!(viewer.has_input_caret());
             observe(output, &mut viewer, "PE export name mask", "H10, H21", 1);
+        }
+    }
+
+    let image = coff::image(64, false);
+    for (open, page, context) in [
+        ('h', AnalysisPage::Fields, "PE numeric header fields"),
+        ('g', AnalysisPage::FileLayout, "PE file ranges"),
+        ('t', AnalysisPage::Structures, "PE structure records"),
+        ('s', AnalysisPage::Slices, "PE slice list"),
+        ('n', AnalysisPage::Symbols, "PE symbol list"),
+    ] {
+        let mut viewer = ui(&image);
+        key(&mut viewer, KeyCode::F(8));
+        key(&mut viewer, KeyCode::Char(open));
+        assert!(matches!(&viewer.dialog, Some(Dialog::Analysis(dialog)) if dialog.page == page));
+        observe(output, &mut viewer, context, "H21", 1);
+        if page == AnalysisPage::Symbols {
+            key(&mut viewer, KeyCode::Char('a'));
+            assert!(
+                matches!(&viewer.dialog, Some(Dialog::Analysis(dialog)) if dialog.coff_auxiliary.is_some())
+            );
+            observe(output, &mut viewer, "PE COFF auxiliary records", "H21", 1);
         }
     }
 }
