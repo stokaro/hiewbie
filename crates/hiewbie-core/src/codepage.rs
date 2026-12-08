@@ -70,3 +70,36 @@ pub fn pc_glyph(byte: u8) -> char {
 mod legacy;
 
 pub use legacy::LegacyCodePage;
+
+/// Single-byte console glyphs for legacy encoded output.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub enum ConsoleCodePage {
+    #[default]
+    Cp437,
+    Cp866,
+    /// A native SBCS codec used after the conversion or translation table.
+    Native(crate::encoding::EncodingId),
+}
+
+impl ConsoleCodePage {
+    pub(crate) fn glyph(self, byte: u8) -> char {
+        use crate::encoding::{self, DecodeStatus};
+
+        match self {
+            Self::Cp866 if byte >= 0x80 => cp866(byte),
+            Self::Native(id) => encoding::decode_first(id, &[byte], 0)
+                .filter(|unit| unit.status == DecodeStatus::Valid)
+                .and_then(|unit| unit.text.chars().next())
+                .map_or('�', |character| {
+                    if character.is_ascii_control() {
+                        pc_glyph(character as u8)
+                    } else if encoding::is_display_control(character) {
+                        '�'
+                    } else {
+                        character
+                    }
+                }),
+            _ => pc_glyph(byte),
+        }
+    }
+}

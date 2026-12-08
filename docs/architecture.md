@@ -699,6 +699,15 @@ one-time Hex placement. It uses the current Hex row width and height, keeps
 the physical cursor, and can survive an immediate Text visit through the
 existing exact-byte handoff. Navigation or canceling the mode chooser
 discards the pending placement.
+The legacy Unicode CodePg chooser stores alias `0` (ANSI), alias `1` (OEM),
+or the explicit numeric conversion page. Native Windows resolves the aliases
+with the system ANSI and OEM identifiers. A separate system OEM glyph map
+projects converted output bytes onto PC cells, including for explicit
+conversion pages. The portable fallback is CP1252 for ANSI, CP437 for OEM,
+and CP437 glyphs. A missing bundled conversion or single-byte glyph map uses
+the corresponding fallback. The selected display policy also travels with
+this Text profile into Strings and converted export. Raw offsets, searches,
+and character edits continue to use the source UTF-16 bytes.
 Text Ctrl+End places the last page and records its position as a search anchor.
 A new backward query can start at physical EOF while the visible page stays
 in place until a hit. A backward hit from that anchor or from repeat is

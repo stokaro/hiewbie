@@ -1,5 +1,7 @@
 //! Unicode-to-byte mappings generated from the pinned ICU Windows UCM files.
 
+use super::{ConsoleCodePage, pc_glyph};
+
 const WINDOWS: &[u8] = include_bytes!("windows.bin");
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -13,14 +15,20 @@ enum Converter {
 
 /// A legacy Windows code page with Unicode-to-byte best-fit mappings.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub struct LegacyCodePage(Converter);
+pub struct LegacyCodePage {
+    converter: Converter,
+    display: ConsoleCodePage,
+}
 
 impl LegacyCodePage {
     /// Select a numeric code page. Host default aliases are resolved by the caller.
     #[must_use]
     pub fn from_number(number: u16) -> Option<Self> {
         if number == 65001 {
-            return Some(Self(Converter::Utf8));
+            return Some(Self {
+                converter: Converter::Utf8,
+                display: ConsoleCodePage::Cp437,
+            });
         }
         let (pages, mappings) = WINDOWS[2..].split_at(usize::from(read_word(&WINDOWS[..2])) * 8);
         let (pages, _) = pages.as_chunks::<8>();
@@ -31,16 +39,36 @@ impl LegacyCodePage {
             |index: usize| u32::from_le_bytes(pages[index][4..8].try_into().unwrap()) as usize;
         let start = index.checked_sub(1).map_or(0, end);
         let (entries, _) = mappings[start..end(index)].as_chunks::<4>();
-        Some(Self(Converter::Table {
-            entries,
-            fallback: read_word(&pages[index][2..4]),
-        }))
+        Some(Self {
+            converter: Converter::Table {
+                entries,
+                fallback: read_word(&pages[index][2..4]),
+            },
+            display: ConsoleCodePage::Cp437,
+        })
+    }
+
+    /// Select how converted bytes are presented without changing their encoding.
+    #[must_use]
+    pub fn with_display(mut self, display: ConsoleCodePage) -> Self {
+        self.display = display;
+        self
+    }
+
+    /// Present one converted byte using the selected console glyphs.
+    #[must_use]
+    pub fn glyph(self, byte: u8) -> char {
+        if byte.is_ascii() {
+            pc_glyph(byte)
+        } else {
+            self.display.glyph(byte)
+        }
     }
 
     /// Convert one scalar to encoded bytes, using the page's substitute when needed.
     #[must_use]
     pub fn encode(self, character: char, buffer: &mut [u8; 4]) -> &[u8] {
-        match self.0 {
+        match self.converter {
             Converter::Utf8 => character.encode_utf8(buffer).as_bytes(),
             Converter::Table { entries, fallback } => {
                 let value = u16::try_from(u32::from(character))

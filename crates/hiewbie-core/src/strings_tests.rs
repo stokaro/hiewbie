@@ -164,6 +164,11 @@ fn text_utf16_profiles_preserve_file_alignment_surrogates_and_oem_spans() {
                     LegacyCodePage::from_number(866),
                     [(1, 10, 4, "a?åb"), (13, 8, 4, "åEST")],
                 ),
+                (
+                    LegacyCodePage::from_number(866)
+                        .map(|page| page.with_display(crate::codepage::ConsoleCodePage::Cp866)),
+                    [(1, 10, 4, "a?Жb"), (13, 8, 4, "ЖEST")],
+                ),
             ] {
                 let mut editor = memory(&bytes);
                 editor

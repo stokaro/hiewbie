@@ -215,6 +215,11 @@ The generator includes single-scalar round-trip and forward-fallback
 records. Stateful output, multi-scalar mappings, and later Windows
 conversion changes remain outside this verification. The Rust converter,
 terminal workflow, and test fixtures are independent project code.
+The native Windows adapter obtains the system alias identifiers through
+[GetACP](https://learn.microsoft.com/en-us/windows/win32/api/winnls/nf-winnls-getacp)
+and [GetOEMCP](https://learn.microsoft.com/en-us/windows/win32/api/winnls/nf-winnls-getoemcp).
+The adapter still uses the bundled tables for conversion and single-byte
+glyph decoding. It does not use Win32 best-fit conversions for source edits.
 
 ## ELF section and relocation references
 

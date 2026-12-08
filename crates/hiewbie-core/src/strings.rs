@@ -1,6 +1,6 @@
 //! Incremental, byte-addressed string collection over one logical document generation.
 
-use crate::codepage::{LegacyCodePage, cp437, cp866, pc_glyph};
+use crate::codepage::{LegacyCodePage, cp437, cp866};
 use crate::encoding::{DecodeStatus, Decoder, EncodingId};
 use crate::formats::{Endian, FileRange};
 use crate::translation::TranslationTable;
@@ -407,7 +407,7 @@ impl StringScan {
                 .encode(character, &mut buffer)
                 .iter()
                 .copied()
-                .map(pc_glyph);
+                .map(|byte| page.glyph(byte));
             if !StringPolicy::Printable.accepts(character)
                 || !projected.clone().all(|glyph| self.policy.accepts(glyph))
             {
@@ -591,7 +591,7 @@ impl TextUtf8Decoder {
                 {
                     let mut encoded = [0; 4];
                     for &value in page.encode(character, &mut encoded) {
-                        push_utf8(output, pc_glyph(value));
+                        push_utf8(output, page.glyph(value));
                     }
                 } else {
                     push_utf8(output, character);

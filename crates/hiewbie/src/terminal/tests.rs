@@ -4500,6 +4500,7 @@ fn text_code_page_stages_changes_and_preserves_physical_utf16_offsets() {
     let mut fixture = vec![b'!'];
     fixture.extend(utf16_fixture("First\r\nЖé€░\r\n🙂", Endian::Little));
     let mut ui = ui(&fixture);
+    ui.text.encoding.use_portable_code_pages();
     ui.dispatch(Command::SetMode(ViewMode::Text));
     let initial = screen(&mut ui, 80, 25);
     let open = |ui: &mut Ui<MemorySource>| {
@@ -4602,6 +4603,32 @@ fn text_code_page_stages_changes_and_preserves_physical_utf16_offsets() {
     assert_eq!(ui.editor.cursor().get(), 15);
     assert_eq!(bytes(&mut ui), fixture);
     assert!(!ui.editor.document().is_dirty());
+}
+
+#[test]
+fn ansi_and_oem_views_search_the_same_physical_utf16_bytes() {
+    let prefix = "First\r\nSpot ";
+    let fixture = utf16_fixture(&format!("{prefix}Ж\r\nLast"), Endian::Little);
+    let expected = 2 * prefix.encode_utf16().count() as u64;
+    for (number, label) in [("0", "ANSI"), ("1", "OEM")] {
+        let mut ui = ui(&fixture);
+        ui.dispatch(Command::SetMode(ViewMode::Text));
+        for code in [KeyCode::F(8), KeyCode::Down, KeyCode::F(4)] {
+            key(&mut ui, code);
+        }
+        type_text(&mut ui, number);
+        key(&mut ui, KeyCode::Enter);
+        assert!(screen(&mut ui, 80, 25).contains(&format!("Unicode {label}/Even")));
+        key(&mut ui, KeyCode::Enter);
+        key(&mut ui, KeyCode::F(7));
+        type_text(&mut ui, "Ж");
+        assert!(screen(&mut ui, 80, 25).contains("Hex: 16 04"));
+        key(&mut ui, KeyCode::Enter);
+        ui.advance_search();
+        assert_eq!(ui.editor.last_search_hit(), Some(FileOffset::new(expected)));
+        assert_eq!(ui.editor.document().generation(), 0);
+        assert_eq!(bytes(&mut ui), fixture);
+    }
 }
 
 #[test]

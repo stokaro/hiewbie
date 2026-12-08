@@ -2,7 +2,9 @@ use super::field::TextField;
 use super::modal_keys::{self, Bar, Binding};
 use std::sync::Arc;
 
-use hiewbie_core::codepage::{LegacyCodePage, cp437, cp866, encode_cp437, pc_glyph};
+use hiewbie_core::codepage::{
+    ConsoleCodePage, LegacyCodePage, cp437, cp866, encode_cp437, pc_glyph,
+};
 use hiewbie_core::encoding::{self, CodecBackend, DecodeStatus, EncodingId};
 use hiewbie_core::formats::Endian;
 use hiewbie_core::strings::StringEncoding;
@@ -33,6 +35,7 @@ const AS_IS: usize = 1;
 const UTF8: usize = 3;
 const LEGACY_UNICODE: usize = 4;
 const EXTENDED_PROFILES: [usize; 4] = [0, 2, 5, 6];
+const ANSI_PAGE: u16 = 0;
 const OEM_PAGE: u16 = 1;
 const CODE_PAGE_DIGITS: usize = 5;
 const BUILT_IN: [&str; 7] = [
@@ -60,10 +63,10 @@ impl Default for EncodingSelection {
 
 impl EncodingSelection {
     fn page_label(self) -> String {
-        if self.page == OEM_PAGE {
-            "OEM".into()
-        } else {
-            self.page.to_string()
+        match self.page {
+            ANSI_PAGE => "ANSI".into(),
+            OEM_PAGE => "OEM".into(),
+            number => number.to_string(),
         }
     }
 
@@ -72,12 +75,61 @@ impl EncodingSelection {
     }
 }
 
-fn code_page(number: u16) -> Option<LegacyCodePage> {
-    LegacyCodePage::from_number(match number {
-        0 => 1252,
-        OEM_PAGE => 437,
-        _ => number,
-    })
+struct CodePageAliases {
+    ansi: u16,
+    oem: u16,
+    display: ConsoleCodePage,
+}
+
+impl CodePageAliases {
+    const PORTABLE: Self = Self {
+        ansi: 1252,
+        oem: 437,
+        display: ConsoleCodePage::Cp437,
+    };
+
+    fn for_host() -> Self {
+        #[cfg(windows)]
+        {
+            let pages = hiewbie_windows_input::system_code_pages();
+            Self::system(pages.ansi, pages.oem)
+        }
+        #[cfg(not(windows))]
+        {
+            Self::PORTABLE
+        }
+    }
+
+    #[cfg(any(test, windows))]
+    fn system(ansi: u32, oem: u32) -> Self {
+        let bundled = |id| {
+            u16::try_from(id)
+                .ok()
+                .filter(|&number| LegacyCodePage::from_number(number).is_some())
+        };
+        let oem = bundled(oem).unwrap_or(Self::PORTABLE.oem);
+        let display = match oem {
+            437 => ConsoleCodePage::Cp437,
+            866 => ConsoleCodePage::Cp866,
+            other => encoding::resolve(&other.to_string())
+                .filter(|id| matches!(id.profile().backend, CodecBackend::SingleByte(_)))
+                .map_or(ConsoleCodePage::Cp437, ConsoleCodePage::Native),
+        };
+        Self {
+            ansi: bundled(ansi).unwrap_or(Self::PORTABLE.ansi),
+            oem,
+            display,
+        }
+    }
+
+    fn conversion(&self, number: u16) -> Option<LegacyCodePage> {
+        LegacyCodePage::from_number(match number {
+            ANSI_PAGE => self.ansi,
+            OEM_PAGE => self.oem,
+            _ => number,
+        })
+        .map(|page| page.with_display(self.display))
+    }
 }
 
 #[derive(Clone, Copy, Default)]
@@ -94,6 +146,7 @@ pub(super) enum DetectedEncoding {
 pub(super) struct TextEncoding {
     tables: TextTables,
     selection: EncodingSelection,
+    code_pages: CodePageAliases,
     chart_color: u8,
     recent: Vec<EncodingId>,
     favorites: Vec<EncodingId>,
@@ -104,6 +157,7 @@ impl Default for TextEncoding {
         Self {
             tables: Ok(Arc::default()),
             selection: EncodingSelection::default(),
+            code_pages: CodePageAliases::for_host(),
             chart_color: DEFAULT_CHART_COLOR,
             recent: Vec::new(),
             favorites: Vec::new(),
@@ -112,6 +166,11 @@ impl Default for TextEncoding {
 }
 
 impl TextEncoding {
+    #[cfg(test)]
+    pub(super) fn use_portable_code_pages(&mut self) {
+        self.code_pages = CodePageAliases::PORTABLE;
+    }
+
     pub(super) fn set_profile(&mut self, encoding: crate::settings::Encoding) {
         use crate::settings::Encoding;
         self.selection = match encoding {
@@ -275,7 +334,7 @@ impl TextEncoding {
         match self.selection.index {
             UTF8 => HexTable::Utf8,
             LEGACY_UNICODE => HexTable::Unicode {
-                page: code_page(self.selection.page),
+                page: self.code_pages.conversion(self.selection.page),
                 odd: self.selection.odd,
             },
             index if self.is_xlt(index) => {
@@ -332,7 +391,7 @@ impl TextEncoding {
             AS_IS => TextDecoder::Cp437,
             2 => TextDecoder::Cp866,
             UTF8 => TextDecoder::Utf8,
-            LEGACY_UNICODE => utf16(Endian::Little, code_page(selection.page)),
+            LEGACY_UNICODE => utf16(Endian::Little, self.code_pages.conversion(selection.page)),
             5 => utf16(Endian::Little, None),
             6 => utf16(Endian::Big, None),
             index => TextDecoder::Table(&self.tables()[index - BUILT_IN.len()]),
@@ -369,7 +428,7 @@ impl HexTable<'_> {
         {
             let mut encoded = [0; 4];
             return match page.encode(character, &mut encoded) {
-                [byte] => pc_glyph(*byte),
+                [byte] => hex_cell_character(page.glyph(*byte)),
                 _ => hex_cell_character(character),
             };
         }
@@ -955,7 +1014,7 @@ impl<S: ByteSource> Ui<S> {
                             matches!(id.profile().backend, CodecBackend::SingleByte(_))
                         })
                     } else {
-                        code_page(number).is_some()
+                        self.text.encoding.code_pages.conversion(number).is_some()
                     }
                 }) {
                     Some(number) => {
@@ -1600,4 +1659,48 @@ fn render_native_picker(
 
 fn yes(enabled: bool) -> &'static str {
     if enabled { "+" } else { "-" }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn unicode_code_page_aliases_separate_conversion_and_system_oem_glyphs() {
+        for (aliases, number, character, byte, glyph) in [
+            (CodePageAliases::system(1251, 866), OEM_PAGE, 'Ж', 0x86, 'Ж'),
+            (
+                CodePageAliases::system(1251, 866),
+                ANSI_PAGE,
+                '€',
+                0x88,
+                'И',
+            ),
+            (CodePageAliases::system(1251, 866), 1252, '€', 0x80, 'А'),
+            (CodePageAliases::PORTABLE, ANSI_PAGE, '€', 0x80, 'Ç'),
+            (
+                CodePageAliases::system(u32::MAX, 9999),
+                OEM_PAGE,
+                'é',
+                0x82,
+                'é',
+            ),
+        ] {
+            let page = aliases.conversion(number).unwrap();
+            assert_eq!(page.encode(character, &mut [0; 4]), &[byte]);
+            assert_eq!(page.glyph(byte), glyph);
+            assert_eq!(page.glyph(1), '☺');
+        }
+        assert!(CodePageAliases::PORTABLE.conversion(9999).is_none());
+        for (page, label) in [(ANSI_PAGE, "ANSI"), (OEM_PAGE, "OEM"), (1252, "1252")] {
+            assert_eq!(
+                EncodingSelection {
+                    page,
+                    ..EncodingSelection::default()
+                }
+                .page_label(),
+                label
+            );
+        }
+    }
 }

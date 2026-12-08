@@ -454,7 +454,7 @@ impl<'a> Unit<'a> {
                 let encoded = page.encode(character, &mut bytes);
                 let mut chars = [' '; 4];
                 for (character, &byte) in chars.iter_mut().zip(encoded) {
-                    *character = pc_glyph(byte);
+                    *character = page.glyph(byte);
                 }
                 Glyph::Converted(chars, encoded.len())
             }
