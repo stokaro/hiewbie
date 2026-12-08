@@ -8,6 +8,7 @@ use ratatui::style::{Color, Style};
 use ratatui::text::{Line, Span};
 use ratatui::widgets::Paragraph;
 
+use super::mouse::PercentBarAction;
 use super::text_encoding::{HexTable, utf8_hex_glyphs};
 use super::{EntryColumn, FileAccess, Ui, UiAction, render};
 
@@ -220,11 +221,41 @@ impl<S: ByteSource> Ui<S> {
         }
     }
 
-    pub(super) fn center_hex_position(&mut self, offset: FileOffset) {
+    fn centered_hex_origin(&self, offset: FileOffset) -> u64 {
         let stride = self.bytes_per_row as u64;
         let half_page = self.visible_rows as u64 * stride / 2;
-        self.top = offset.get().saturating_sub(half_page) / stride * stride;
+        offset.get().saturating_sub(half_page) / stride * stride
+    }
+
+    pub(super) fn center_hex_position(&mut self, offset: FileOffset) {
+        self.top = self.centered_hex_origin(offset);
         self.hex_unaligned = false;
+    }
+
+    pub(super) fn hex_percentbar_position(&self, action: PercentBarAction) -> (FileOffset, u64) {
+        use PercentBarAction::*;
+        let stride = self.bytes_per_row as u64;
+        let visible = self.visible_rows as u64;
+        let page = visible * stride;
+        let last = self.editor.document().len().saturating_sub(1);
+        let last_row = last / stride * stride;
+        let last_page = last_row.saturating_sub(visible.saturating_sub(1) * stride);
+        match action {
+            Start => (FileOffset::new(0), 0),
+            End => (FileOffset::new(last), last_page),
+            Byte(offset) => (offset, self.centered_hex_origin(offset)),
+            PreviousPage | NextPage => {
+                let origin = if matches!(action, NextPage) {
+                    self.top.saturating_add(page)
+                } else {
+                    self.top.saturating_sub(page)
+                }
+                .min(last_row);
+                let column = self.editor.cursor().get().saturating_sub(self.top) % stride;
+                let offset = origin.saturating_add(column).min(last);
+                (FileOffset::new(offset), origin.min(last_page))
+            }
+        }
     }
 
     fn hex_format(&self) -> Option<BinaryFormat> {

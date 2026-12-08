@@ -176,6 +176,14 @@ These checks cover the table workflow within `UI-006`, `EDIT-022`, and
 `TERM-010`. The other encoding, navigation, and file-session rows of
 [#213](https://github.com/stokaro/hiewbie/issues/213) remain in scope.
 
+For `UI-004` and `UI-007`, the native PercentBar regression checks empty,
+short, and long files at 80×25 and 100×35. It verifies proportional targets,
+page arrows, endpoints, and return offsets without changing source bytes.
+The paired Windows replay also checks the first rendered content row.
+The mapped PE PTY case covers default branch follow and return after a
+malformed JumpTable is rejected. Other mixed navigation under [#213](https://github.com/stokaro/hiewbie/issues/213)
+remains in scope.
+
 ### Native encoding engine (#169)
 
 The [native support matrix](encoding-support.md) and runtime

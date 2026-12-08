@@ -1637,6 +1637,42 @@ def jump_table_navigation(binary: Path, directory: Path, *, record: bool) -> lis
         return session.events
 
 
+
+def invalid_jump_table_navigation(binary: Path, directory: Path) -> None:
+    from terminal_screen import TerminalScreen
+
+    directory.mkdir()
+    path = directory / "invalid-keys.exe"
+    original = pe_fixture_bytes()
+    path.write_bytes(original)
+    opening_mtime = path.stat().st_mtime_ns
+    invalid_ini = directory / "invalid.ini"
+    invalid_data = b'[HiewIni 5.03]\r\nJumpTable = "ZQQ"\r\n'
+    invalid_ini.write_bytes(invalid_data)
+    with PtySession(binary, path, "invalid JumpTable keeps default follow and return",
+                    editor_options=("--mode", "decode", "--ini", invalid_ini.name)) as session:
+        def expect_position(suffix: str, *, branch_label: bool = False) -> None:
+            screen = TerminalScreen(WIDTH, HEIGHT)
+            screen.feed(session.output)
+            if f"00000001`{suffix}" not in screen.lines()[0]:
+                session.fail(f"expected mapped JumpTable address {suffix}")
+            if branch_label and not screen.contains("--↓1"):
+                session.fail("the rendered branch did not use the fallback label")
+
+        session.settle(require_output=False, output_marker=(0, b"JumpTable keys must be distinct"))
+        session.send(F5 + b".140001000\r", "Go to the mapped entry point")
+        expect_position("40001000", branch_label=True)
+        session.send(b"1", "Follow the fallback branch label")
+        expect_position("40001006")
+        session.send(b"0", "Return through the fallback label")
+        expect_position("40001000", branch_label=True)
+        session.send(F10, "Exit after navigation", expect_exit=True)
+        session.finish()
+        session.expect_file(original, mtime_ns=opening_mtime)
+        if invalid_ini.read_bytes() != invalid_data:
+            session.fail("navigation modified the invalid configuration")
+
+
 def edit_save(binary: Path, directory: Path, *, record: bool) -> list[list]:
     path, mtime_ns = fixture(directory)
     with PtySession(binary, path, "edit/save and paste rejection", record=record) as session:
@@ -4533,11 +4569,13 @@ def percentbar_mouse(binary: Path, directory: Path) -> None:
     with PtySession(binary, path, "PercentBar jumps and returns") as session:
         session.send(F4 + F2, "Select Hex")
         session.send(F5 + b"35\r", "Navigate to file offset 35h")
-        session.send(b"\x1b[<0;1;13M\x1b[<0;1;13m", "Click the middle track row", expect_output=b"21A")
+        session.send(b"\x1b[<0;1;13M\x1b[<0;1;13m", "Click the middle track row", expect_output=b"210")
         session.send(b"\x1b[<1;1;13M\x1b[<1;1;13m", "Return with the middle button", expect_output=b"035")
         session.resize(WIDTH, 8)
-        session.send(b"\x1b[<0;1;5M\x1b[<0;1;5m", "Click the last track row after resize", expect_output=b"3FF")
+        session.send(b"\x1b[<0;1;5M\x1b[<0;1;5m", "Click the last track row after resize", expect_output=b"300")
         session.send(BACKSPACE, "Return with Backspace", expect_output=b"035")
+        session.send(b"\x1b[<0;1;7M\x1b[<0;1;7m", "Click the separate end marker", expect_output=b"3FF")
+        session.send(BACKSPACE, "Return from the end marker", expect_output=b"035")
         session.send(ESC, "Exit", expect_exit=True)
         session.finish()
         session.expect_file(FIXTURE_BYTES, mtime_ns=mtime)
@@ -7405,7 +7443,8 @@ def main() -> int:
             decode_eof_context(binary, root / "decode-eof-context")
             print("PASS: Decode final page, centered Goto and Other, and exact viewport return")
             jump_table_events = jump_table_navigation(binary, root / "jump-table", record=options.record_jump_table is not None)
-            print("PASS: default and explicit JumpTable configuration, Cyrillic follow, return, and file switching")
+            invalid_jump_table_navigation(binary, root / "invalid-jump-table")
+            print("PASS: default, custom, and invalid JumpTable configuration, follow, return, and file switching")
             pe_goto_events = pe_section_goto(binary, root / "pe-goto", record=options.record_pe_goto is not None)
             print("PASS: checked PE section-local goto, raw and mapped destinations, zero-fill and header rejection")
             analysis_events = analyze_edit_save(binary, root / "analysis", record=options.record_analysis is not None)

@@ -1477,8 +1477,10 @@ and `hiew8.ini` lines 35–37). The bundled INI documentation specifies
 In the registered Windows build, the generated fixture and `ZQS` table label
 the first two branches Q and S. Q followed the first branch. Both Z and
 Backspace returned to its origin. Hiewbie also accepts Ы for the configured
-S label. Behavior with invalid tables and the full mixed-history cycle remain
-open.
+S label. The native PTY also rejects a duplicate-key table, displays the
+configuration error, and follows and returns from a mapped PE branch using
+the default labels. The original invalid-table behavior and the full
+mixed-history cycle remain open.
 [Native JumpTable recording](../evidence/native-jump-table.cast)
 
 Windows console observations at 80x25 confirmed OffTbl, GoCurs, and Jump

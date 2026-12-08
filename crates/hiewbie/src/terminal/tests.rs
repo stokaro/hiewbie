@@ -10952,34 +10952,117 @@ fn mouse_ignores_covered_bytes_and_preserves_a_pending_digit_at_its_cell() {
 }
 
 #[test]
-fn percentbar_jumps_and_restores_the_rendered_position_in_each_view() {
+fn decode_percentbar_keeps_byte_precise_targets_and_return() {
     use ratatui::crossterm::event::{MouseButton, MouseEventKind::Down};
 
-    for mode in [ViewMode::Text, ViewMode::Hex, ViewMode::Code] {
-        let mut ui = ui(&[b'A'; 400]);
-        ui.dispatch(Command::SetMode(mode));
-        ui.dispatch(Command::Goto(FileOffset::new(48)));
-        ui.top = 32;
-        screen(&mut ui, 80, 25);
-        if mode == ViewMode::Text {
-            key(&mut ui, KeyCode::Right);
+    let mut ui = ui(&[b'A'; 400]);
+    ui.dispatch(Command::SetMode(ViewMode::Code));
+    ui.dispatch(Command::Goto(FileOffset::new(48)));
+    ui.top = 32;
+    let before = screen(&mut ui, 80, 25);
+    let left = Down(MouseButton::Left);
+    assert_eq!(pointer(&mut ui, left, 0, 1), None);
+    assert_eq!(pointer(&mut ui, left, 0, 22), None);
+    assert_eq!(pointer(&mut ui, left, 0, 23), None);
+    assert_eq!(pointer(&mut ui, left, 0, 12), Some(UiAction::Continue));
+    assert_eq!(ui.editor.cursor().get(), 210);
+    screen(&mut ui, 80, 25);
+    pointer(&mut ui, Down(MouseButton::Middle), 0, 12).unwrap();
+    assert_eq!(ui.editor.cursor().get(), 48);
+    assert_eq!(ui.editor.mode(), ViewMode::Code);
+    assert_eq!(screen(&mut ui, 80, 25), before);
+}
+
+#[test]
+fn hex_and_text_percentbar_use_the_rendered_rows_and_restore_the_viewport() {
+    use ratatui::crossterm::event::{MouseButton, MouseEventKind::Down};
+
+    let cases = [
+        (
+            (80, 25),
+            ViewMode::Hex,
+            47,
+            [0, 5, 2, 4, 22, 38, 40, 37, 46],
+        ),
+        (
+            (100, 35),
+            ViewMode::Hex,
+            47,
+            [0, 5, 1, 2, 16, 29, 30, 37, 46],
+        ),
+        ((80, 25), ViewMode::Text, 47, [0; 9]),
+        ((100, 35), ViewMode::Text, 47, [0; 9]),
+        (
+            (80, 25),
+            ViewMode::Hex,
+            10003,
+            [0, 0xf, 0x1dc, 0x3b8, 0x1474, 0x2354, 0x2530, 0x26f, 0x2712],
+        ),
+        (
+            (100, 35),
+            ViewMode::Hex,
+            10003,
+            [0, 0xf, 0x142, 0x284, 0x1420, 0x247a, 0x25bc, 0x2bf, 0x2712],
+        ),
+        (
+            (80, 25),
+            ViewMode::Text,
+            10003,
+            [0, 0, 0xcf, 0x2b2, 0x1368, 0x2252, 0x2435, 0x2b2, 0x2504],
+        ),
+        (
+            (100, 35),
+            ViewMode::Text,
+            10003,
+            [0, 0, 0, 0x114, 0x12b0, 0x230a, 0x244c, 0x325, 0x241e],
+        ),
+    ];
+    for ((width, height), mode, length, expected) in cases {
+        let source: Vec<u8> = (0..length)
+            .map(|index| match index % 23 {
+                21 => b'\r',
+                22 => b'\n',
+                _ => b'A' + ((index + 7 * (index / 23)) % 26) as u8,
+            })
+            .collect();
+        let rows = [
+            0,
+            1,
+            2,
+            3,
+            height / 2,
+            height - 5,
+            height - 4,
+            height - 3,
+            height - 2,
+        ];
+        for (row, target) in rows.into_iter().zip(expected) {
+            let mut editor_ui = ui(&source);
+            editor_ui.dispatch(Command::SetMode(mode));
+            screen(&mut editor_ui, width, height);
+            key(&mut editor_ui, KeyCode::F(5));
+            type_text(&mut editor_ui, if length == 47 { "15" } else { "1af" });
+            key(&mut editor_ui, KeyCode::Enter);
+            let before = screen(&mut editor_ui, width, height);
+            let origin = editor_ui.editor.cursor();
+            pointer(&mut editor_ui, Down(MouseButton::Left), 0, row);
+            assert_eq!(
+                editor_ui.editor.cursor().get(),
+                target,
+                "{mode:?} at {width}x{height}, row {row}"
+            );
+            if origin.get() != target {
+                screen(&mut editor_ui, width, height);
+                pointer(&mut editor_ui, Down(MouseButton::Middle), 0, row).unwrap();
+                assert_eq!(editor_ui.editor.cursor(), origin);
+                let after = screen(&mut editor_ui, width, height);
+                assert_eq!(
+                    after.lines().take(2).collect::<Vec<_>>(),
+                    before.lines().take(2).collect::<Vec<_>>()
+                );
+            }
+            assert_eq!(bytes(&mut editor_ui), source);
         }
-        let before = screen(&mut ui, 80, 25);
-        let left = Down(MouseButton::Left);
-        assert_eq!(pointer(&mut ui, left, 0, 1), None); // Up arrow
-        assert_eq!(pointer(&mut ui, left, 0, 22), None); // Down arrow
-        assert_eq!(pointer(&mut ui, left, 0, 23), None); // Lower marker
-        assert_eq!(pointer(&mut ui, left, 0, 12), Some(UiAction::Continue));
-        assert_eq!(ui.editor.cursor().get(), 210);
-        screen(&mut ui, 80, 25);
-        if mode == ViewMode::Text {
-            key(&mut ui, KeyCode::Right);
-        }
-        pointer(&mut ui, Down(MouseButton::Middle), 0, 12).unwrap();
-        assert_eq!(ui.editor.cursor().get(), 48);
-        assert_eq!(ui.editor.mode(), mode);
-        assert_eq!(screen(&mut ui, 80, 25), before);
-        assert!(!ui.editor.document().is_dirty());
     }
 }
 
@@ -10999,13 +11082,13 @@ fn percentbar_handles_large_offsets_resize_and_pending_hex_input() {
     large.dispatch(Command::SetMode(ViewMode::Hex));
     screen(&mut large, 80, 8);
     assert_eq!(
-        pointer(&mut large, Down(Left), 0, 4),
+        pointer(&mut large, Down(Left), 0, 6),
         Some(UiAction::Continue)
     );
     assert_eq!(large.editor.cursor().get(), u64::MAX - 1);
     screen(&mut large, 80, 25);
     assert_eq!(
-        pointer(&mut large, Down(Left), 0, 2),
+        pointer(&mut large, Down(Left), 0, 0),
         Some(UiAction::Continue)
     );
     assert_eq!(large.editor.cursor().get(), 0);

@@ -708,9 +708,13 @@ Store, and the broader reference index remain open. See the
 In the native editor, a left click selects a displayed byte in Text or Hex.
 In Decode, clicking an opcode byte selects that byte. Clicking the instruction
 text selects its start. The wheel moves through rows using the current view's
-navigation, or moves a page when it is over the scroll bar. In view mode, click
-the scroll bar's shaded track to jump proportionally between byte zero and the
-last byte. Backspace or a wheel click restores the previous view and position.
+navigation, or moves a page when it is over the scroll bar. In Hex and Text
+view, the track uses a whole-byte step based on file size and terminal height.
+Hex centers the target byte. Text places its surrounding lines as Goto does.
+The arrows move between pages, and the outer markers go to the start or end.
+Decode retains byte-precise jumps between the first and last byte on its
+shaded track. Backspace or a middle click restores the previous view and
+position.
 While editing, clicks in the Hex or ASCII column choose the entry column.
 Selecting the low Hex digit of an existing byte allows changing just
 that digit in overwrite mode. Clicks in unused cells and clicks behind an open

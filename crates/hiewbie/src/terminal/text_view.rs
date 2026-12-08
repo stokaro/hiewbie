@@ -17,6 +17,7 @@ use unicode_segmentation::UnicodeSegmentation;
 
 use super::hex_view::{BYTE_BODY, pc_glyph, scrollbar_track};
 use super::modal_keys::{self, Binding};
+use super::mouse::PercentBarAction;
 use super::render::{FOCUSED_ROW, HEADER, MARK, SEARCH_HIT, dialog_surface};
 use super::text_encoding::{DetectedEncoding, TextDecoder, TextEncoding, Utf16Decoder};
 use super::text_native::NativeViewDecoder;
@@ -1400,6 +1401,35 @@ impl<S: ByteSource> Ui<S> {
                 UiAction::Continue
             }
         }
+    }
+
+    pub(super) fn text_percentbar_target(
+        &mut self,
+        action: PercentBarAction,
+    ) -> Result<FileOffset, Error> {
+        use PercentBarAction::*;
+        let options = self.text_options();
+        let layout = self.text.layout(options);
+        let origin = self.text.top(self.editor.cursor().get());
+        let document = self.editor.document_mut();
+        let rows = self.visible_rows;
+        let target = match action {
+            Start => 0,
+            Byte(offset) => layout.goto_context(document, offset.get(), Some(rows / 2))?,
+            PreviousPage => layout.move_backward(document, origin, rows)?,
+            End | NextPage => {
+                let last = layout.move_backward(document, document.len(), rows)?;
+                if matches!(action, NextPage) {
+                    layout.move_forward(document, origin, rows)?.min(last)
+                } else {
+                    last
+                }
+            }
+        };
+        if target != self.editor.cursor().get() {
+            self.text.placed = None;
+        }
+        Ok(FileOffset::new(target))
     }
 
     pub(super) fn place_text_goto(&mut self, target: FileOffset) {

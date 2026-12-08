@@ -712,6 +712,11 @@ keys. On macOS, the native bar and Help display the Ctrl+N shortcut as
 `C-n` for the plain Hem action. On macOS, the native editor maps Cmd+Up
 and Cmd+Down to Ctrl+Home and Ctrl+End after modal input routing. A terminal
 can report Cmd in the arrow event or as a separate held modifier.
+Native Hex and Text derive PercentBar hits from the rendered track. The
+outer markers and arrow cells keep separate actions. Interior clicks use the
+whole-byte step from the file length and track height, then place the view
+with its usual Goto context. PercentBar moves save the current physical
+position and viewport through the same navigation history as keyboard Goto.
 Help also opens a searchable catalog of core IDs with a bounded JSON argument
 field. Named requests pass through the shared schema and application validation.
 The catalog and function-key resolver use the same frontend commands for
