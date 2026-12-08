@@ -1,0 +1,107 @@
+{
+  "schema_version": 1,
+  "result": "passed",
+  "date": "2026-12-08",
+  "source_commit": "52b0060ed93dadbabec5b9774136ff50fb6e3a2e",
+  "system": "Linux",
+  "distribution": "debian",
+  "system_release": "12",
+  "libc": "glibc 2.36",
+  "tmux": "tmux 3.3a",
+  "ssh": "OpenSSH_9.2p1 Debian-2+deb12u10, OpenSSL 3.0.22 25 Aug 2026",
+  "dimensions": [
+    80,
+    25
+  ],
+  "checks": [
+    "unicode-path",
+    "f7",
+    "shift-f7",
+    "alt-p",
+    "bare-escape",
+    "exact-saved-bytes",
+    "legacy-help-fallback",
+    "ctrl-b-insert-fallback",
+    "key-report-transport-and-redaction",
+    "inner-and-outer-terminal-discipline",
+    "primary-screen",
+    "inner-and-outer-shell-restored"
+  ],
+  "execution": "Native architecture in Linux containers",
+  "container_image": "debian@sha256:e67eeead736ff7bbe258ef088bff683635c561b1fcfefad0806c1df4ab49ce0e",
+  "repeat_count_per_architecture": 2,
+  "fixture": {
+    "filename": "пример.bin",
+    "original_hex": "4142437C6162637C414243",
+    "saved_hex": "4142437C6162637CA54243"
+  },
+  "primary_screen_assertions": {
+    "tmux": "Primary pane text restored",
+    "ssh": "Alternate-screen exit sequence and restored inner-shell marker observed",
+    "ssh-to-tmux": "Primary pane text restored"
+  },
+  "architectures": [
+    {
+      "build_target": "x86_64-unknown-linux-gnu",
+      "machine": "x86_64",
+      "binary_sha256": "878b0ad8327135dea7154ba5b0f7eda1d260d676a17913210a9f5ba212521b7b",
+      "cases": [
+        {
+          "transport": "tmux",
+          "protocol": "legacy VT",
+          "ssh": false,
+          "tmux": true,
+          "saved_byte_offset": 8,
+          "saved_byte_hex": "A5"
+        },
+        {
+          "transport": "ssh",
+          "protocol": "legacy VT",
+          "ssh": true,
+          "tmux": false,
+          "saved_byte_offset": 8,
+          "saved_byte_hex": "A5"
+        },
+        {
+          "transport": "ssh-to-tmux",
+          "protocol": "legacy VT",
+          "ssh": true,
+          "tmux": true,
+          "saved_byte_offset": 8,
+          "saved_byte_hex": "A5"
+        }
+      ]
+    },
+    {
+      "build_target": "aarch64-unknown-linux-gnu",
+      "machine": "aarch64",
+      "binary_sha256": "9514b458509463f05bd2776fd3e481d949f315515a7f63d11eafbc6cdf9432fa",
+      "cases": [
+        {
+          "transport": "tmux",
+          "protocol": "legacy VT",
+          "ssh": false,
+          "tmux": true,
+          "saved_byte_offset": 8,
+          "saved_byte_hex": "A5"
+        },
+        {
+          "transport": "ssh",
+          "protocol": "legacy VT",
+          "ssh": true,
+          "tmux": false,
+          "saved_byte_offset": 8,
+          "saved_byte_hex": "A5"
+        },
+        {
+          "transport": "ssh-to-tmux",
+          "protocol": "legacy VT",
+          "ssh": true,
+          "tmux": true,
+          "saved_byte_offset": 8,
+          "saved_byte_hex": "A5"
+        }
+      ]
+    }
+  ]
+}

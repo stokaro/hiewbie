@@ -259,23 +259,24 @@ install the optional profile once for future sessions without an approval
 prompt on every launch.
 [iTerm2 session profile properties](https://iterm2.com/3.7/documentation-escape-codes.html)
 
-The Linux ARM64 build of `315384a` ran in separate tmux 3.3a and loopback
-OpenSSH 9.2p1 sessions. The outer terminal sent F1, Tab, and Enter to choose
-Shift+F1 from the menu. Each session opened Decoder and raw addressing and
-returned to the document and shell on successive Escape presses. Compare
-`stty -g` before and after the editor inside the pane or SSH session and on
-the outer terminal. The replay checked equality for both PTYs and preserved
-the generated four-byte fixture and its modification time. Broader terminal
-and multiplexer coverage remains open.
+The [transport replay](../../scripts/ssh_tmux_smoke.py) passed through tmux,
+loopback SSH, and SSH into tmux on both Linux x64 and ARM64. Each run used an
+80×25 terminal in Debian 12 with glibc 2.36, tmux 3.3a, and OpenSSH 9.2p1.
+F1, Tab, and Enter open Decoder through Help without Shift+F1. F7 and
+Shift+F7 select the second exact byte match. Alt+P opens screen export and
+bare Escape dismisses it. Ctrl+B switches between Insert and Overwrite.
+The test sends the default tmux prefix twice to forward one Ctrl+B to the
+editor. F9 changes only the intended byte at offset eight in the file with
+a Unicode name.
 
-The [transport replay](../../scripts/ssh_tmux_smoke.py) ran the Linux x64 build
-at `21b17a506e07191185e2d86092774f9bb5c01d21` in a Debian 12 container with
-glibc 2.36, tmux 3.3a, and OpenSSH 9.2p1. The fixture used 80×25 terminals for
-tmux, loopback SSH, and SSH into tmux. F7 and Shift+F7 selected the exact
-second byte match. Alt+P opened screen export and bare Escape dismissed it.
-F9 saved only the intended byte in the file with a Unicode name. All three
-paths restored the inner and outer terminal settings, and the outer shell
-answered after editor exit.
+The key report identifies each transport and legacy VT. It decodes Shift+F7,
+Alt+P, and standalone Escape while omitting ordinary typing and bracketed
+paste content. Both the editor and diagnostic restore inner and outer tty
+discipline. The test observes the returned primary pane contents in tmux, the
+alternate-screen exit sequence over direct SSH, and usable inner and outer
+shells in all cases. The report binds both executables to the same source
+revision and records the fixture and runtime versions.
+[Paired Linux transport results](../evidence/linux-ssh-tmux-transport.json)
 
 Use Ctrl+T to switch typing between insertion and overwrite in native text and
 pattern fields when the keyboard lacks Insert. This is a field command. In
@@ -381,8 +382,8 @@ the measurement cannot substitute its own raw-mode state for the editor's.
 Configurable bindings and context-specific actions outside the catalog remain
 open. The Kitty replay covers one Apple Silicon OS and application version.
 Terminal.app still needs an application replay, and iTerm2 still needs
-coverage beyond the Cmd-arrow trials. The Linux transport replays cover ARM64
-tmux and OpenSSH and x64 tmux, OpenSSH, and SSH into tmux. The
+coverage beyond the Cmd-arrow trials. The Linux transport replays cover direct
+tmux, direct OpenSSH, and SSH into tmux on both x64 and ARM64. The
 [Jammy guest replay](../evidence/linux-gnu-minimum.md) checks both Linux GNU
 architectures at the selected kernel and glibc baseline through a guest PTY.
 The Windows x64 replay covers raw ConPTY. Windows Terminal physical input and

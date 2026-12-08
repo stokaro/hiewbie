@@ -565,12 +565,18 @@ redaction. Kitty reports the same inherited cursor, screen, and input modes
 before launch, during suspension, and after exit. The replay also checks a
 refused screen export, exact saved bytes, and a usable shell after exit.
 
+The [Linux transport replay](evidence/linux-ssh-tmux-transport.json) checks
+TERM-004/006/008/012/013 on x64 and ARM64 through tmux, SSH, and SSH into tmux.
+It verifies legacy Help, Shift+F7, Alt+P, bare Escape, and the Ctrl+B Insert
+fallback. It also checks diagnostic redaction, exact saved bytes, and return
+to the inner and outer shells with their previous tty settings.
+
 | Requirement | Status | Evidence and remaining difference |
 | --- | --- | --- |
 | TERM-001 | Partial | [Build]: six native CI jobs run shared fixtures. The [RISC-V qualifier] and [FreeBSD qualifier] run the packaged editor in Ubuntu 24.04 RISC-V and FreeBSD 14.5 x64 and ARM64 under QEMU. [Windows x64 minimum] binds the exact inspected MSVC candidate to a native 33-scenario raw-ConPTY replay on Windows build 17763 with all three resizes. Inspect the source commit's CI evidence for the full current-runner profile and lifecycle result. The ARM64 minimum and full required host/runtime matrix remain incomplete. |
 | TERM-002 | Partial | [Input], [P]: The macOS Kitty probe confirmed standalone modifier edges. The [Kitty application replay](adr/0002-terminal-input.md#kitty-application-replay) verifies generated keyboard events, dialog resize, exact saved bytes, and terminal restoration on native Apple Silicon. macOS PTY covers Cmd+Up and Cmd+Down on legacy VT. iTerm2 3.7.9 activates the optional hiewbie profile for the foreground editor and restores the previous profile on exit. A default-profile trial with the Codex Kitty flags did not deliver Cmd arrows. The user confirmed Cmd-arrow navigation after approving a temporary mapping in a separate iTerm2 session. Broader physical keyboard and Terminal.app coverage remains open. |
 | TERM-003 | Partial | [P], [T]: Unix PTY exercises Code, headers, branch navigation, and editing. A Windows Server Core console replay injects native modifier records and checks the bar and license. Windows Terminal physical input coverage is pending. |
-| TERM-004 | Implemented | [Input]: Linux ARM64 replay through tmux and loopback OpenSSH used only the keys delivered to the terminal. F1, Tab, and Enter run Shift+F1 from the menu and Escape closes both layers. A [reusable x64 replay](../scripts/ssh_tmux_smoke.py) covers tmux, SSH, and SSH into tmux with exact saved bytes, inner and outer terminal restoration, and shell usability after exit. |
+| TERM-004 | Implemented | [Input], [Linux transport replay](evidence/linux-ssh-tmux-transport.json): x64 and ARM64 use only delivered terminal keys across tmux, loopback SSH, and SSH into tmux. F1, Tab, and Enter invoke Shift+F1 from Help. The opt-in diagnostic reports legacy VT and the active transport. |
 | TERM-005 | Partial | [Input], [P]: Kitty keyboard negotiation and restoration on Unix plus the legacy Help fallback. Native PTY covers complete, flags-only, and missing negotiation replies under the same bounded startup behavior. The terminal application and multiplexer matrix remains open. |
 | TERM-006 | Partial | [T], [P]: Ordinary F-keys, modified editor commands, and a legacy PTY scenario for the modifier menu. The Windows console reader handles standalone modifier records. A user confirmed physical modifier keys on Windows. The full terminal, Option/Alt, and modified-key matrix remains pending. |
 | TERM-007 | Implemented | [Input], [README]: Fn/media-key conflicts and Ctrl fallbacks documented; no settings changed. |

@@ -188,9 +188,10 @@ executable, terminal version, architecture, observed modes, and measured
 viewport sizes. Physical keys and OS shortcut interception require their own
 observations.
 
-Run the transport replay in a disposable Linux container with Python, tmux,
-and the OpenSSH client and server installed. Provide the editor built for the
-container architecture. OpenSSH needs its normal `/run/sshd` runtime directory.
+Run the transport replay in a disposable Linux container with Python 3.11 or
+newer, tmux, and the OpenSSH client and server. Provide the editor built for the
+container architecture. Use a container user allowed to run the test server
+and provision its root-owned `/run/sshd` directory with mode 0755.
 
 ```sh
 python3 scripts/ssh_tmux_smoke.py --binary target/debug/hiewbie \
@@ -199,8 +200,10 @@ python3 scripts/ssh_tmux_smoke.py --binary target/debug/hiewbie \
 
 The test uses temporary keys, a listener bound to loopback, and private tmux
 sockets. It also works with external container networking disabled. The same
-fixture runs through tmux, SSH, and SSH into tmux. Keep the JSON result with
-its editor revision, runtime versions, and architecture.
+fixture runs through tmux, SSH, and SSH into tmux. The replay verifies the
+ordinary-key Help path, modified keys, exact saved bytes, tty restoration,
+and diagnostic redaction. Keep the JSON result with its editor revision,
+runtime versions, and architecture.
 
 To record the generated universal Mach-O signature-review scenario separately,
 use:
