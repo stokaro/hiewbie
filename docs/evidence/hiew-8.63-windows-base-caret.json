@@ -1,0 +1,110 @@
+{
+  "schema_version": 1,
+  "scenario": "H17 Base help and edit caret",
+  "requirements": [
+    "UX-FRM-05",
+    "UX-FRM-09",
+    "UX-NAV-06"
+  ],
+  "reference": "Registered HIEW 8.63 with its Help companion",
+  "candidate_target": "x86_64-pc-windows-msvc",
+  "candidate_source_commit": "acdc3be632dba73659d7569e5ebf3c54e3796ba0",
+  "windows_build": 20348,
+  "transport": "Raw ConPTY, Win32 key input and cursor coordinates, host VT cursor visibility",
+  "fixtures": {
+    "raw": {
+      "construction": "128 consecutive byte values starting at zero",
+      "physical_start_hex": "06"
+    },
+    "mapped": {
+      "construction": "pointer-64.exe from tests/fixtures/pe_offset_pointers.rs",
+      "physical_start_hex": "240"
+    }
+  },
+  "procedure": [
+    "Launch in Hex at the fixture start, then open Base using Ctrl+F5.",
+    "Open F1 Help on the list and dismiss it with Escape.",
+    "Select the second row, type 12, and move Left to place the caret between the digits.",
+    "Press F1 in the draft and dismiss Help if it opens. Repeat using Ctrl+G in hiewbie.",
+    "Press Escape once to discard the draft and once more to close the list."
+  ],
+  "observations": {
+    "shared": "List Help opens and Escape restores the same cells. The caret is hidden on the list, in Help, and in the tested Hex frames. The draft caret is visible at the same coordinate in both editors. Two Escapes restore the original displayed cursor and first visible address. Both programs preserve source bytes and modification time.",
+    "reference_draft_f1": "Keeps the draft and interior caret unchanged.",
+    "candidate_draft_f1_and_ctrl_g": "Open the same contextual Help, hide the draft caret, and restore the exact draft and caret on Escape."
+  },
+  "cases": [
+    {
+      "size": [
+        80,
+        25
+      ],
+      "fixture": "raw",
+      "displayed_cursor_hex": "00000006",
+      "first_visible_address_hex": "00000000",
+      "list_top_border_x_y_width": [
+        33,
+        8,
+        14
+      ],
+      "draft_interior_caret_x_y": [
+        36,
+        10
+      ]
+    },
+    {
+      "size": [
+        80,
+        25
+      ],
+      "fixture": "mapped",
+      "displayed_cursor_hex": "0000000140001040",
+      "first_visible_address_hex": "40001040",
+      "list_top_border_x_y_width": [
+        28,
+        8,
+        23
+      ],
+      "draft_interior_caret_x_y": [
+        31,
+        10
+      ]
+    },
+    {
+      "size": [
+        100,
+        35
+      ],
+      "fixture": "raw",
+      "displayed_cursor_hex": "00000006",
+      "first_visible_address_hex": "00000000",
+      "list_top_border_x_y_width": [
+        43,
+        13,
+        14
+      ],
+      "draft_interior_caret_x_y": [
+        46,
+        15
+      ]
+    },
+    {
+      "size": [
+        100,
+        35
+      ],
+      "fixture": "mapped",
+      "displayed_cursor_hex": "0000000140001040",
+      "first_visible_address_hex": "0000000140001040",
+      "list_top_border_x_y_width": [
+        38,
+        13,
+        23
+      ],
+      "draft_interior_caret_x_y": [
+        41,
+        15
+      ]
+    }
+  ]
+}

@@ -110,6 +110,10 @@ Help and dispatch. Its native tests cover plain and Ctrl layers, restoring
 the draft and caret, and equivalent anchoring through Help and direct keys.
 See [#377](https://github.com/stokaro/hiewbie/issues/377) and the
 [registered Base footer replay](evidence/hiew-8.63-windows-base-footer.json).
+The [paired Base Help replay](evidence/hiew-8.63-windows-base-caret.json)
+checks the list and draft caret across Help and cancellation for a raw file
+and mapped PE32+ at 80×25 and 100×35. Both editors preserve the original
+viewport and file. Hiewbie also accepts F1 and Ctrl+G while editing the preset.
 Write block exposes Files from the native path field through F9 and Help.
 The native PTY checks exact draft and caret restoration on Escape, path
 selection without a write, and preservation of destination bytes outside
