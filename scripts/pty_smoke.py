@@ -8228,6 +8228,113 @@ def netware_navigation(binary: Path, directory: Path, *, record: bool) -> list[l
         return sanitized_events(session.events, str(path.parent.resolve()))
 
 
+def legacy_header_edits(binary: Path, directory: Path, fixtures: Path) -> None:
+    from terminal_screen import TerminalScreen
+
+    cases = (
+        ("root.exe", "DOS.e_ip", 10, 0x14, 2, 4, 8),
+        ("overlay.exe", "DOS.Overlay[1].e_ip", 10, 0x154, 2, 0, 4),
+        ("module.nlm", "NetWare.EntryCodeOffset", 19, 0x6E, 4, 4, 8),
+        ("module.lan", "NetWare.EntryCodeOffset", 19, 0x6E, 4, 4, 8),
+        ("module.dsk", "NetWare.EntryCodeOffset", 19, 0x6E, 4, 4, 8),
+    )
+
+    def hex_body(lines: tuple[str, ...]) -> tuple[str, ...]:
+        # Edit mode switches mapped NetWare rows to physical address labels.
+        return tuple(re.sub(r"^.[ .][0-9A-F]{8}:", "", line) for line in lines[1:-1])
+
+    for width, height in ((80, 25), (100, 35)):
+        for name, field, row, offset, size, before, after in cases:
+            path = directory / f"{width}x{height}" / name
+            path.parent.mkdir(parents=True, exist_ok=True)
+            original = (fixtures / name).read_bytes()
+            old_bytes = before.to_bytes(size, "little")
+            new_bytes = after.to_bytes(size, "little")
+            if original[offset:offset + size] != old_bytes:
+                raise SmokeFailure(f"fixture {name} has unexpected bytes at {offset:X}")
+            changed = original[:offset] + new_bytes + original[offset + size:]
+            path.write_bytes(original)
+            mtime = path.stat().st_mtime_ns
+            with PtySession(binary, path, f"header edit {name} at {width}x{height}") as session:
+                screen = TerminalScreen(width, height)
+                pending = 0
+                if (width, height) != (WIDTH, HEIGHT):
+                    pending = len(session.output)
+                    session.resize(width, height)
+
+                def frame() -> tuple[str, ...]:
+                    nonlocal pending
+                    screen.feed(session.output[pending:])
+                    pending = len(session.output)
+                    return screen.lines()
+
+                session.send(RIGHT * 2, "Select a nonzero byte in Hex")
+                original_frame = frame()
+                if "00000002│" not in original_frame[0]:
+                    session.fail("the generated Hex document did not select byte 2")
+                session.send(F8, "Open the legacy executable summary")
+                if name == "overlay.exe":
+                    session.send(b"\x1b[24~", "Select the second DOS header")
+                session.send(F3, "Open the numeric field list")
+                session.send(DOWN * row, "Select the independently known numeric field")
+                initial_fields = frame()
+                if f"{field} = {before:X}" not in "\n".join(initial_fields):
+                    session.fail("the selected field has an unexpected initial value")
+
+                digits = f"{after:0{size * 2}X}".encode()
+                preview = f"Review {before:X} -> {after:X}"
+                for cancel in (True, False):
+                    session.send(b"\r", "Open the selected field")
+                    if "Header field edit" not in "\n".join(frame()):
+                        session.fail("the selected field has no edit prompt")
+                    session.send(digits + b"\r", "Review the proposed value")
+                    if preview not in "\n".join(frame()):
+                        session.fail("the review has unexpected before or after values")
+                    session.expect_file(original, mtime_ns=mtime)
+                    if cancel:
+                        session.send(ESC, "Cancel before staging")
+                        if frame() != initial_fields:
+                            session.fail("canceling the preview changed the field list")
+                    else:
+                        session.send(b"\r", "Stage the reviewed field")
+
+                staged_fields = frame()
+                if (
+                    f"{field} = {after:X}" not in "\n".join(staged_fields)
+                    or "EDITMODE" not in staged_fields[0]
+                ):
+                    session.fail("confirming the preview did not start a pending transaction")
+                session.expect_file(original, mtime_ns=mtime)
+                session.send(ESC, "Return to the edited Hex document")
+                edited_frame = frame()
+                if "EDITMODE" not in edited_frame[0] or "00000002│" not in edited_frame[0]:
+                    session.fail("leaving the field list lost the edit transaction or selected byte")
+                if name.startswith("module.") and (
+                    not any(re.match(r"^.\.00000000:", line) for line in original_frame[1:-1])
+                    or not any(re.match(r"^. 00000100:", line) for line in edited_frame[1:-1])
+                ):
+                    session.fail("the NetWare view did not switch from mapped to physical addresses in edit")
+                session.send(b"\x1a", "Undo the one staged edit")
+                undone_frame = frame()
+                if hex_body(undone_frame) != hex_body(original_frame):
+                    session.fail("undo did not restore the original Hex viewport bytes")
+                session.send(b"\x19", "Redo the one staged edit")
+                if frame()[1:-1] != edited_frame[1:-1]:
+                    session.fail("redo did not restore the edited Hex viewport")
+                session.expect_file(original, mtime_ns=mtime)
+                session.send(F9, "Persist the single reviewed field", commit_path=path)
+                session.expect_file(changed)
+                clean_frame = frame()
+                if "EDITMODE" in clean_frame[0] or "00000002│" not in clean_frame[0]:
+                    session.fail("saving left a pending transaction or changed the selected byte")
+                if hex_body(clean_frame) != hex_body(edited_frame):
+                    session.fail("saving moved or changed the edited viewport bytes")
+                session.send(F10, "Exit the saved document", expect_exit=True)
+                session.finish()
+                session.expect_file(changed)
+            print(f"PASS: {name} at {width}x{height} preview/cancel, undo/redo, and exact saved field")
+
+
 def sanitized_events(events: list[list], directory: str) -> list[list]:
     """Redact the generated directory even when a read splits the path.
 
@@ -8300,6 +8407,7 @@ def write_recording(
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--legacy-header-edit-fixtures", type=Path, help="only replay structured DOS and NetWare edits with fixtures from legacy_header_edits.rs")
     parser.add_argument("--only-replacement", action="store_true", help="run the native replacement scenario only")
     parser.add_argument("--only-multi-file-search", action="store_true", help="run the file-set search scenario only")
     parser.add_argument("--only-name-transfer", action="store_true", help="run only the native HIEW Names transfer scenario")
@@ -8372,6 +8480,9 @@ def main() -> int:
         # keeps the Unicode basename visible in the initial 80-column frame.
         with tempfile.TemporaryDirectory(prefix="hiewbie-pty-", dir="/tmp") as temporary:
             root = Path(temporary)
+            if options.legacy_header_edit_fixtures is not None:
+                legacy_header_edits(binary, root / "legacy-header-edits", options.legacy_header_edit_fixtures)
+                return 0
             if options.only_replacement:
                 native_replacement(binary, root / "replacement")
                 print("PASS: Ctrl-F3 and file-set replacement, exclusions, cancel, exact bytes, backups and read-only")

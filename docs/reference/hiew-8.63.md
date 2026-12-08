@@ -2016,7 +2016,7 @@ I = `hiew8.ini`.
 | H18 | Follow labelled direct/indirect branches and return, including nested targets and configured jump tables. | E 25-29, 220-227; R 224-238; H 426-428 | UX-CODE-01, UX-NAV-04 | [#75](https://github.com/stokaro/hiewbie/issues/75), [#210](https://github.com/stokaro/hiewbie/issues/210), [#213](https://github.com/stokaro/hiewbie/issues/213) | [Windows: bounded reference navigation](../evidence/hiew-8.63-windows-references.json), [Windows: OffTbl Help](../evidence/hiew-8.63-windows-offset-help.json), [Candidate: configured JumpTable](../evidence/native-jump-table.cast) |
 | H19 | Search instruction patterns and slash-separated sequences; distinguish forced assembly and command/byte stepping. | E 265-285; H 57-62, 388 | UX-CODE-02 | [#79](https://github.com/stokaro/hiewbie/issues/79), [#210](https://github.com/stokaro/hiewbie/issues/210) | [Windows: instruction search](#registered-windows-search-replay), [Candidate: instruction-search acceptance](../evidence/code-assembly-search-acceptance.md) |
 | H20 | Assemble an instruction, choose an encoding variant, NOP the current instruction and save/cancel; inspect lengths and bytes. | E 121-140; H `[CodeEdit]` | UX-EDIT-04 | [#210](https://github.com/stokaro/hiewbie/issues/210) | [Windows: assembly controls and bytes](../evidence/hiew-8.63-windows-x86-assembly.json), [Candidate: assembler replay](../evidence/native-assembly.cast) |
-| H21 | Browse generated PE/ELF/Mach-O and legacy headers, tables and byte ranges; include malformed input. | H header sections `[HeaderMZ]`, `[HeaderNE]`, `[HeaderLX]`, `[HeaderPE]`, `[HeaderELF]`, `[HeaderMacho]`, `[HeaderNLM]` | UX-FMT-01, UX-FMT-02, UX-FMT-03, UX-FMT-04 | [#24](https://github.com/stokaro/hiewbie/issues/24), [#66](https://github.com/stokaro/hiewbie/issues/66), [#67](https://github.com/stokaro/hiewbie/issues/67), [#68](https://github.com/stokaro/hiewbie/issues/68), [#70](https://github.com/stokaro/hiewbie/issues/70), [#218](https://github.com/stokaro/hiewbie/issues/218), [#219](https://github.com/stokaro/hiewbie/issues/219), [#222](https://github.com/stokaro/hiewbie/issues/222), [#379](https://github.com/stokaro/hiewbie/issues/379), [#381](https://github.com/stokaro/hiewbie/issues/381) | [Windows: PE header workflows](../evidence/hiew-8.63-windows-pe-workflows.json), [Windows: PE summary and section return](../evidence/hiew-8.63-windows-pe-summary.json), [Candidate: format structures](../evidence/format-structures.cast), [Windows: DOS overlays](../evidence/hiew-8.63-windows-dos-mz.json), [Windows: NE headers and callbacks](../evidence/hiew-8.63-windows-ne-headers.json), [Windows: LE/LX header workflows](../evidence/hiew-8.63-windows-linear-headers.json), [Windows: NetWare header workflows](../evidence/hiew-8.63-windows-netware-headers.json), [Windows: resource string Help](../evidence/hiew-8.63-windows-pe-resource-string-help.json) |
+| H21 | Browse generated PE/ELF/Mach-O and legacy headers, tables and byte ranges; include malformed input. | H header sections `[HeaderMZ]`, `[HeaderNE]`, `[HeaderLX]`, `[HeaderPE]`, `[HeaderELF]`, `[HeaderMacho]`, `[HeaderNLM]` | UX-FMT-01, UX-FMT-02, UX-FMT-03, UX-FMT-04 | [#24](https://github.com/stokaro/hiewbie/issues/24), [#66](https://github.com/stokaro/hiewbie/issues/66), [#67](https://github.com/stokaro/hiewbie/issues/67), [#68](https://github.com/stokaro/hiewbie/issues/68), [#70](https://github.com/stokaro/hiewbie/issues/70), [#218](https://github.com/stokaro/hiewbie/issues/218), [#219](https://github.com/stokaro/hiewbie/issues/219), [#222](https://github.com/stokaro/hiewbie/issues/222), [#379](https://github.com/stokaro/hiewbie/issues/379), [#381](https://github.com/stokaro/hiewbie/issues/381) | [Windows: PE header workflows](../evidence/hiew-8.63-windows-pe-workflows.json), [Windows: PE summary and section return](../evidence/hiew-8.63-windows-pe-summary.json), [Candidate: format structures](../evidence/format-structures.cast), [Windows: DOS overlays](../evidence/hiew-8.63-windows-dos-mz.json), [Windows: structured legacy header edits](../evidence/hiew-8.63-windows-header-editing.json), [Windows: NE headers and callbacks](../evidence/hiew-8.63-windows-ne-headers.json), [Windows: LE/LX header workflows](../evidence/hiew-8.63-windows-linear-headers.json), [Windows: NetWare header workflows](../evidence/hiew-8.63-windows-netware-headers.json), [Windows: resource string Help](../evidence/hiew-8.63-windows-pe-resource-string-help.json) |
 | H22 | Extract strings by encoding/length/scope; distinguish string goto from reference search; persist annotations separately. | E 432-470; H 881-906 | UX-SRCH-06, UX-ADV-01, UX-NAV-04 | [#24](https://github.com/stokaro/hiewbie/issues/24), [#51](https://github.com/stokaro/hiewbie/issues/51), [#54](https://github.com/stokaro/hiewbie/issues/54), [#362](https://github.com/stokaro/hiewbie/issues/362) | [Candidate: extracted strings](../evidence/native-strings.cast), [Candidate: encoded strings](../evidence/native-encoded-strings.cast), [Windows: mixed types and Store](../evidence/hiew-8.63-windows-strings.json), [Windows: Strings Store prompt](../evidence/hiew-8.63-windows-strings-store-prompt.json) |
 | H23 | Evaluate 64-bit expressions and typed dereferences; measure overflow, division and invalid-address handling. | H `[Calculator]` | UX-ADV-02 | [#56](https://github.com/stokaro/hiewbie/issues/56), [#212](https://github.com/stokaro/hiewbie/issues/212) | [Windows: Calculator cases](../evidence/hiew-8.63-windows-calculator.json), [Candidate: Calculator and pending edit](../evidence/calculator.cast) |
 | H24 | Record/save/replay a macro, use startup macro/config/state options, capture the screen and compare fixture bytes. | E 391-429, 500-504, 528-558; H 205, 254, 361 | UX-ADV-03, UX-OPS-01, UX-OPS-04 | [#58](https://github.com/stokaro/hiewbie/issues/58), [#216](https://github.com/stokaro/hiewbie/issues/216) | [Windows: macro files](#h24-macro-files), [Windows: screen export code pages](../evidence/hiew-8.63-windows-screen-export-code-pages.json), [Candidate: screen export](../evidence/native-screen.cast), [Candidate: browser frame export](../evidence/browser-screen-frame.json), [Candidate: Kitty publication recovery](../evidence/kitty-screen-publication-recovery.json) |
@@ -2469,6 +2469,8 @@ root and first overlay. HIEW lists exact two-byte fields, uses a hexadecimal
 value prompt, stages Enter in the list, and writes on F9 Update. Escape from
 the value prompt and field list preserves the bytes. Hiewbie follows the same
 field scope and adds an explicit preview plus stale and read-only rejection.
+The macOS PTY revalidation verifies review cancellation, one-step Undo and
+Redo, and an exact F9 save for the generated root and overlay at both sizes.
 [Paired Windows MZ evidence](../evidence/hiew-8.63-windows-dos-mz.json) ·
 [Structured editing evidence](../evidence/hiew-8.63-windows-header-editing.json).
 
@@ -2701,6 +2703,9 @@ the summary and procedure targets after confirmation, and withholds absent,
 clipped, unsupported, or packed fields. The reference process also wrote a
 generated file carrying the Windows ReadOnly attribute; hiewbie deliberately
 keeps explicit read-only mode immutable.
+On the macOS ARM64 PTY, each NetWare type saved only the entry field's four
+bytes. View mode labeled code rows by their mapped addresses. Edit mode
+showed the corresponding physical addresses and kept the selected byte.
 [Structured editing evidence](../evidence/hiew-8.63-windows-header-editing.json)
 
 With longer variable header fields, the last byte used for the summary's
@@ -2880,6 +2885,22 @@ The replay seeds the COFF timestamp in its private copies of `coverage-32.exe`
 and `coverage-64.exe`. It checks the numeric time independently of both
 editors, the explicit UTC label, the absent TLS action, section values, and
 the restored Hex frame before confirming identical source bytes and mtime.
+
+For the H21 legacy header edit revalidation, build the selected hiewbie
+revision on a Unix host. Generate the same DOS and NetWare fixtures used in
+the native Rust tests and run only the structured-edit PTY scenarios.
+
+```sh
+fixture_work=$(mktemp -d)
+rustc --edition 2024 tests/fixtures/legacy_header_edits.rs -o "$fixture_work/generate"
+"$fixture_work/generate" "$fixture_work/fixtures"
+python3 scripts/pty_smoke.py --binary target/debug/hiewbie \
+    --legacy-header-edit-fixtures "$fixture_work/fixtures"
+```
+
+The runner edits private copies and checks the exact staged and saved state at
+80×25 and 100×35. The licensed Windows observation and the candidate PTY
+results are recorded with separate provenance.
 
 The author documents `/Oh=0` (Hex at offset zero), `/Ot=END`, `/Oc=OEP`, separate
 `/INI=` and `/SAV=` paths, `/MACRO0=` startup playback and Alt-P screen export.
