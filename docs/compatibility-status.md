@@ -105,6 +105,11 @@ and the separate overwrite confirmation. The native PTY also verifies
 successful output bytes and that failed paths stay out of history.
 See [#376](https://github.com/stokaro/hiewbie/issues/376) and the
 [registered HIEW observation](reference/hiew-8.63.md#h22-mixed-string-lists).
+Display Base shares the preset list and input bindings between the footer,
+Help and dispatch. Its native tests cover plain and Ctrl layers, restoring
+the draft and caret, and equivalent anchoring through Help and direct keys.
+See [#377](https://github.com/stokaro/hiewbie/issues/377) and the
+[registered Base footer replay](evidence/hiew-8.63-windows-base-footer.json).
 ELF, Mach-O, and TE header and metadata panels share their F-key bindings
 with contextual Help and accept Ctrl+G on legacy transports. Terminal tests
 compare the available commands, checked entry offsets, and document bytes.

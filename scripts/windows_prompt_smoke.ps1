@@ -1578,6 +1578,43 @@ try {
         Assert-Bytes $savedInteger
     } $savedInteger
 
+    Exercise 'display-base.bin' ([byte[]](65,66,67,68,69,70,71,72)) {
+        Send-Key RightArrow; Send-Key RightArrow
+        Expect-Screen '00000002'
+        Send-Key X 24 $control
+        Expect-Screen ' Base '
+        Expect-Screen '1Help'
+        Expect-Screen '5This'
+        [PromptConsole]::Clipboard('*95')
+        Send-Key V 22 $control
+        Expect-Screen '*95'
+        Expect-Screen '1Help' '5This'
+        $end = [PromptConsole]::Caret().Split(',')
+        $interior = '{0},{1}' -f ([int]$end[0] - 1), $end[1]
+        Send-Key LeftArrow
+        Expect-Caret $interior
+        [PromptConsole]::Modifier(17, $true, $control)
+        try { Expect-Screen '5This' '1Help' }
+        finally { [PromptConsole]::Modifier(17, $false, 0) }
+        Send-Key G 7 $control
+        Expect-Screen '[Base]'
+        [PromptConsole]::Clipboard('wrong')
+        Send-Key V 22 $control
+        Expect-Screen '[Base]' 'wrong'
+        Send-Key Escape 27
+        Expect-Screen '*95' '[Base]'
+        Expect-Caret $interior
+        Send-Key F1
+        Expect-Screen '[Base]'
+        Send-Key Spacebar 32
+        Expect-Screen '-00000002:' ' Base '
+        Send-Key X 24 $control
+        Expect-Screen ' Base '
+        Expect-Screen '-00000002'
+        Send-Key UpArrow; Send-Key Enter 13
+        Expect-Screen '-00000002:' ' Base '
+        Assert-Unchanged
+    }
     Exercise 'strings-store.bin' ([byte[]](0,65,66,67,0,68,69,70,0)) {
         $output = Join-Path $root 'strings-store-output.txt'
         $expected = [Text.Encoding]::ASCII.GetBytes(" 00000001: ABC`a`r`n 00000005: DEF`a`r`n")

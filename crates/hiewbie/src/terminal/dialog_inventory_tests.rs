@@ -203,8 +203,25 @@ fn navigation(output: &mut String) {
     app.dispatch(Command::OpenDisplayBase);
     assert!(matches!(app.dialog, Some(Dialog::Base(_))));
     observe(output, &mut app, "Display Base list", "H17", 1);
+    app.update_held_modifiers(KeyModifiers::CONTROL, true);
+    observe(
+        output,
+        &mut app,
+        "Display Base list with Ctrl held",
+        "H17",
+        1,
+    );
+    app.update_held_modifiers(KeyModifiers::NONE, false);
     key(&mut app, KeyCode::Char('1'));
     observe(output, &mut app, "Display Base value", "H17", 1);
+    app.update_held_modifiers(KeyModifiers::CONTROL, true);
+    observe(
+        output,
+        &mut app,
+        "Display Base value with Ctrl held",
+        "H17",
+        1,
+    );
 }
 
 fn offset_menus(output: &mut String) {

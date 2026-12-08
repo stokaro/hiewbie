@@ -10715,16 +10715,29 @@ fn display_base_help_runs_the_this_binding_for_each_input_state() {
     for (draft, modifiers) in [("", KeyModifiers::NONE), ("*95", KeyModifiers::CONTROL)] {
         let mut direct = ui(fixture);
         let mut fallback = ui(fixture);
-        for ui in [&mut direct, &mut fallback] {
+        let mut legacy = ui(fixture);
+        for ui in [&mut direct, &mut fallback, &mut legacy] {
             ui.dispatch(Command::Goto(FileOffset::new(2)));
             control(ui, KeyCode::F(5));
             type_text(ui, draft);
+            key(ui, KeyCode::Left);
         }
         let before = screen(&mut fallback, 80, 25);
+        assert!(before.lines().last().unwrap().contains("1Help"));
         assert_eq!(
             before.lines().last().unwrap().contains("5This"),
             draft.is_empty()
         );
+        fallback.update_held_modifiers(KeyModifiers::CONTROL, true);
+        let control_footer = screen(&mut fallback, 80, 25);
+        let control_footer = control_footer.lines().last().unwrap();
+        assert!(control_footer.contains("5This"));
+        assert!(!control_footer.contains("1Help"));
+        fallback.update_held_modifiers(KeyModifiers::NONE, false);
+
+        let mut terminal = Terminal::new(TestBackend::new(80, 25)).unwrap();
+        terminal.draw(|frame| fallback.render(frame)).unwrap();
+        let caret = terminal.get_cursor_position().unwrap();
         key(&mut fallback, KeyCode::F(1));
         let help = screen(&mut fallback, 80, 25);
         assert!(help.contains("[Base]"));
@@ -10733,16 +10746,29 @@ fn display_base_help_runs_the_this_binding_for_each_input_state() {
         assert_eq!(screen(&mut fallback, 80, 25), help);
         key(&mut fallback, KeyCode::Esc);
         assert_eq!(screen(&mut fallback, 80, 25), before);
-        key(&mut fallback, KeyCode::F(1));
+        terminal.draw(|frame| fallback.render(frame)).unwrap();
+        assert_eq!(terminal.get_cursor_position().unwrap(), caret);
+        control(&mut fallback, KeyCode::Char('g'));
+        assert_eq!(screen(&mut fallback, 80, 25), help);
         assert_eq!(
             key(&mut fallback, KeyCode::Char(' ')),
             direct.key(KeyEvent::new(KeyCode::F(5), modifiers))
         );
+        control(&mut legacy, KeyCode::Char('x'));
         assert_eq!(screen(&mut fallback, 80, 25), screen(&mut direct, 80, 25));
+        assert_eq!(screen(&mut fallback, 80, 25), screen(&mut legacy, 80, 25));
         assert_eq!(fallback.editor.display_base().delta(), -2);
         assert_eq!(fallback.editor.cursor(), FileOffset::new(2));
         assert_eq!(bytes(&mut fallback), fixture);
         assert!(!fallback.editor.document().is_dirty());
+
+        for ui in [&mut direct, &mut fallback, &mut legacy] {
+            control(ui, KeyCode::Char('x'));
+            key(ui, KeyCode::Up);
+            key(ui, KeyCode::Enter);
+            assert_eq!(ui.editor.display_base().delta(), -2);
+            assert_eq!(ui.editor.cursor(), FileOffset::new(2));
+        }
     }
 }
 
@@ -10770,6 +10796,14 @@ fn display_base_rejects_bad_input_preserves_caret_geometry_and_can_reset() {
         })
         .unwrap();
     let mut terminal = Terminal::new(TestBackend::new(80, 25)).unwrap();
+    terminal.draw(|frame| ui.render(frame)).unwrap();
+    terminal
+        .backend_mut()
+        .assert_cursor_position((column + 4, line));
+    control(&mut ui, KeyCode::Char('g'));
+    assert!(screen(&mut ui, 80, 25).contains("[Base]"));
+    key(&mut ui, KeyCode::Esc);
+    assert_eq!(screen(&mut ui, 80, 25), invalid);
     terminal.draw(|frame| ui.render(frame)).unwrap();
     terminal
         .backend_mut()

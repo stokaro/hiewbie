@@ -633,8 +633,10 @@ For example, `100` shows file offset zero at display address 0100h. Use
 `*95` to show the current position at address 95h. F5 This, Ctrl+F5, and
 Ctrl+X inside Base anchor the current position at zero and store the resolved
 displacement. A saved anchor can be recalled at another cursor position.
-In Base, F1 then Space runs This from the first Help row. While editing a
-preset, the row shows the Ctrl+F5 binding.
+The preset list and its active input show F1 Help. Hold Ctrl in either state
+to show F5 This for that layer. F1 or legacy Ctrl+G opens the same Help, and
+Space on its first row runs This. Closing Help with Escape restores the
+selected preset, its draft and caret, and any validation message.
 Enter `0` to clear the active displacement.
 
 With a nonzero Base, the title uses a signed address and Hex and Decode row

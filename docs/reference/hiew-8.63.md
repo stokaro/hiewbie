@@ -1569,7 +1569,7 @@ for presenting a COM file at 0100h. The contextual `[Base]` help describes
 confirming and canceling the input.
 
 At 80 by 25, Ctrl+F5 opened an 18-by-12 cyan panel with an inset double
-black frame, eight preset rows, and F5 This in the function bar. The
+black frame and eight preset rows. The
 registered HIEW 8.63 panel included `[x]` in its top-right corner. Enter
 applied the selected value. Typing replaced the selected preset, and
 accepting it moved the next selection down one row. Escape first discarded
@@ -1584,6 +1584,14 @@ byte display address zero and put `-00000006` on the first row. Pressing plain
 F5 inside Base left the preset list open in this run. Hiewbie's This action
 gave the same zero address through F1, Space, and the known physical
 bindings. Dismissing Help restored the prior preset draft and caret.
+
+A [registered Base footer replay](../evidence/hiew-8.63-windows-base-footer.json)
+at 80×25 held and released Ctrl separately. The preset list showed F1 Help
+with no modifier and F5 This with Ctrl held. F1 on the list reported that
+the Help companion was unavailable. The preset input showed no plain Help label and no
+This label with or without Ctrl. F1 left the draft and caret unchanged.
+Hiewbie exposes its own Help in both states. The list retains plain F5 This,
+and the Ctrl layer and Help show Ctrl+F5 This in both states.
 
 The registered and demo builds interpreted Goto in displayed addresses
 with Base active. At displacement 85h, Goto 85h selected raw offset zero
@@ -1973,7 +1981,7 @@ I = `hiew8.ini`.
 | H14 | Copy/move/delete/fill/insert blocks and exercise Crypt; compare bytes, ranges, and cancellation. | H 273, 290–342 | UX-BLK-02, UX-BLK-04 | [#42](https://github.com/stokaro/hiewbie/issues/42), [#43](https://github.com/stokaro/hiewbie/issues/43), [#57](https://github.com/stokaro/hiewbie/issues/57), [#361](https://github.com/stokaro/hiewbie/issues/361), [#363](https://github.com/stokaro/hiewbie/issues/363) | [Windows: block transfer](../evidence/hiew-8.63-windows-block-transfer.json), [Windows: Crypt Exit and GoErr](../evidence/hiew-8.63-windows-crypt-goerr.json), [Windows: edit-mode XOR](../evidence/hiew-8.63-windows-edit-xor.json), [Candidate: block fill](../evidence/block-fill.cast) |
 | H15 | Distinguish argv file navigation from history navigation, including offset/state preservation settings. Exercise drive selection and all four directory slots. | H 253, 286-289, 803-814, 827-835; E 663; I 77-78 | UX-NAV-05, UX-OPS-01 | [#33](https://github.com/stokaro/hiewbie/issues/33), [#213](https://github.com/stokaro/hiewbie/issues/213) | [Windows: argv and History visits](../evidence/hiew-8.63-windows-file-visits.json), [Windows: Files lifecycle](../evidence/hiew-8.63-windows-files-lifecycle.json) |
 | H16 | Translate raw, VA and current-section-relative dotted addresses in generated executable fixtures. | E 345-379 | UX-NAV-02, UX-FMT-01 | [#32](https://github.com/stokaro/hiewbie/issues/32), [#213](https://github.com/stokaro/hiewbie/issues/213) | [Windows: address observations](#h16-goto-address-forms), [Windows: PE alignment and address forms](../evidence/hiew-8.63-windows-pe-goto-alignment.json), [Candidate: PE Goto](../evidence/native-pe-goto.cast) |
-| H17 | Change display base, including a current-position-relative base; verify bytes stay unchanged. | E 143-147; R 144-152 | UX-NAV-06 | [#212](https://github.com/stokaro/hiewbie/issues/212), [#213](https://github.com/stokaro/hiewbie/issues/213) | [Windows: Base controls](../evidence/hiew-8.63-windows-modal-help.json), [Candidate: Base display](../evidence/native-display-base.cast) |
+| H17 | Change display base, including a current-position-relative base; verify bytes stay unchanged. | E 143-147; R 144-152 | UX-NAV-06 | [#212](https://github.com/stokaro/hiewbie/issues/212), [#213](https://github.com/stokaro/hiewbie/issues/213) | [Windows: Base controls](../evidence/hiew-8.63-windows-modal-help.json), [Windows: Base footer and field](../evidence/hiew-8.63-windows-base-footer.json), [Candidate: Base display](../evidence/native-display-base.cast) |
 | H18 | Follow labelled direct/indirect branches and return, including nested targets and configured jump tables. | E 25-29, 220-227; R 224-238; H 426-428 | UX-CODE-01, UX-NAV-04 | [#75](https://github.com/stokaro/hiewbie/issues/75), [#210](https://github.com/stokaro/hiewbie/issues/210), [#213](https://github.com/stokaro/hiewbie/issues/213) | [Windows: bounded reference navigation](../evidence/hiew-8.63-windows-references.json), [Windows: OffTbl Help](../evidence/hiew-8.63-windows-offset-help.json), [Candidate: configured JumpTable](../evidence/native-jump-table.cast) |
 | H19 | Search instruction patterns and slash-separated sequences; distinguish forced assembly and command/byte stepping. | E 265-285; H 57-62, 388 | UX-CODE-02 | [#79](https://github.com/stokaro/hiewbie/issues/79), [#210](https://github.com/stokaro/hiewbie/issues/210) | [Windows: instruction search](#registered-windows-search-replay), [Candidate: instruction-search acceptance](../evidence/code-assembly-search-acceptance.md) |
 | H20 | Assemble an instruction, choose an encoding variant, NOP the current instruction and save/cancel; inspect lengths and bytes. | E 121-140; H `[CodeEdit]` | UX-EDIT-04 | [#210](https://github.com/stokaro/hiewbie/issues/210) | [Windows: assembly controls and bytes](../evidence/hiew-8.63-windows-x86-assembly.json), [Candidate: assembler replay](../evidence/native-assembly.cast) |

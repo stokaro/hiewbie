@@ -1319,7 +1319,7 @@ impl<S: ByteSource> Ui<S> {
             return;
         }
         if let Some(Dialog::Base(base)) = &self.dialog {
-            base.render_functions(frame, area);
+            base.render_functions(frame, area, self.held_modifiers);
             return;
         }
         if let Some(Dialog::Annotations(panel)) = &self.dialog {

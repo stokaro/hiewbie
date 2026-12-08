@@ -28,8 +28,10 @@ The labels remain visible in those measured states.
 | --- | --- | --- |
 | Mode chooser | H01 | `F1` Text<br>`F2` Hex<br>`F3` Decode<br>`F4` Next |
 | Goto address | H16 | `F1` / `Ctrl+G` Help |
-| Display Base list | H17 | `F5` This |
-| Display Base value | H17 | Empty binding table |
+| Display Base list | H17 | `F1` / `Ctrl+G` Help<br>`F5` This |
+| Display Base list with Ctrl held | H17 | `Ctrl+F5` This |
+| Display Base value | H17 | `F1` / `Ctrl+G` Help |
+| Display Base value with Ctrl held | H17 | `Ctrl+F5` This |
 | Offset table | H18 | `F1` / `Ctrl+G` Help |
 | Absolute offsets | H18 | `F1` / `Ctrl+G` Help |
 | Relative displacements | H18 | `F1` / `Ctrl+G` Help |

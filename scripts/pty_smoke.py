@@ -6290,6 +6290,8 @@ def discard_resize(binary: Path, directory: Path) -> None:
 
 
 def display_base_workflow(binary: Path, directory: Path, *, record: bool) -> list[list]:
+    from terminal_screen import TerminalScreen
+
     directory.mkdir()
     path = directory / "com-layout.bin"
     data = b"\xEB\x04\x90\x90\x90\x90\xC3" + b"\x90" * 64
@@ -6309,11 +6311,26 @@ def display_base_workflow(binary: Path, directory: Path, *, record: bool) -> lis
         session.send(BACKSPACE, "Return from the original branch target")
         session.send(F5 + b"106\r", "Goto displayed address 106h at physical offset 6")
         session.send(b"\x18", "Open Base with Ctrl+X fallback")
-        session.send(F1, "Open the contextual Base Help", expect_output=b"[Base]")
+        session.expect_current_frame(b"1Help", "Help in the Base preset footer")
+        session.send(b"*95" + LEFT, "Edit a preset with the caret inside the draft")
+        session.expect_current_frame(b"1Help", "Help in the active preset footer")
+
+        def capture() -> tuple[tuple[str, ...], tuple[int, int]]:
+            screen = TerminalScreen(WIDTH, HEIGHT)
+            screen.feed(session.output)
+            return screen.lines(), screen.cursor()
+
+        draft = capture()
+        session.send(CTRL_G, "Open the contextual Base Help through legacy input", expect_output=b"[Base]")
         session.send(bracketed_paste(b" \r" + F9), "Pasted keys cannot run This or save",
                      require_output=False)
         session.expect_current_frame(b"[Base]", "pasted keys closed or activated Base Help")
+        session.send(ESC, "Dismiss Help and restore the active preset")
+        if capture() != draft:
+            session.fail("Base Help changed the preset or its interior caret")
+        session.send(F1, "Open the same Base Help with F1", expect_output=b"[Base]")
         session.send(b" ", "Anchor the current address to zero using the first Help row")
+        session.expect_current_frame(b"-00000006:", "anchored row for the same selected physical byte")
         session.send(b"\x18-10", "Edit a trial negative base")
         session.send(ESC, "Cancel the draft while keeping Base open")
         session.send(ESC, "Close Base")
