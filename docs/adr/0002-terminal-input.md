@@ -357,6 +357,25 @@ reappear. Escape abandons the export. Entering the low digit and saving changes
 only the selected byte. The replay verifies terminal discipline and a shell
 command after exit.
 
+The [extended Apple Silicon replay](../evidence/kitty-native-terminal-modes.json)
+opens a generated filename containing a wide character and a combining mark.
+It preserves the exact Search draft at 96×30 after resizing through 23×8
+and 120×35, then recovers from a refused screen export to the open source.
+The same session verifies Cmd+Up/Down, Ctrl+N, Ctrl+B without Insert, and
+the exact saved byte after Shift+F7. A separate diagnostic phase in that
+window checks left Shift release, Shift+F7, Option/Alt+P, F11, and Insert.
+Ordinary typing and a bracketed paste produce redacted entries. Kitty's own
+remote-control interface delivers the [synthetic keys][kitty-send-key].
+
+The suspend session also starts with a hidden blinking bar and bracketed
+paste enabled. Kitty reported identical cursor shape and visibility,
+alternate screen, bracketed paste, focus reporting, mouse reporting, and
+SGR mouse coordinates before launch, while suspended, and after exit.
+The supervisor checks the tty discipline before querying those modes so
+the measurement cannot substitute its own raw-mode state for the editor's.
+
+[kitty-send-key]: https://sw.kovidgoyal.net/kitty/remote-control/#kitten-send-key
+
 ## Unresolved terminal work
 
 Configurable bindings and context-specific actions outside the catalog remain

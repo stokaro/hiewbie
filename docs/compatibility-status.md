@@ -557,6 +557,14 @@ hiewbie's checked readers.
 
 ## TERM
 
+[Kitty's native application replay](evidence/kitty-native-terminal-modes.json)
+checks TERM-002, TERM-005/006, and TERM-010–013 on Apple Silicon. The actual
+window renders a wide, combining filename, restores a Search draft after
+23×8 and 120×35 resize, and verifies command delivery and diagnostic
+redaction. Kitty reports the same inherited cursor, screen, and input modes
+before launch, during suspension, and after exit. The replay also checks a
+refused screen export, exact saved bytes, and a usable shell after exit.
+
 | Requirement | Status | Evidence and remaining difference |
 | --- | --- | --- |
 | TERM-001 | Partial | [Build]: six native CI jobs run shared fixtures. The [RISC-V qualifier] and [FreeBSD qualifier] run the packaged editor in Ubuntu 24.04 RISC-V and FreeBSD 14.5 x64 and ARM64 under QEMU. [Windows x64 minimum] binds the exact inspected MSVC candidate to a native 33-scenario raw-ConPTY replay on Windows build 17763 with all three resizes. Inspect the source commit's CI evidence for the full current-runner profile and lifecycle result. The ARM64 minimum and full required host/runtime matrix remain incomplete. |
