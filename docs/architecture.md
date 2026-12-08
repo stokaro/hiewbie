@@ -860,6 +860,10 @@ paste. Their lists retain the format-specific masks and selection rules.
 Native structural confirmations and macro management use informational Help.
 Closing it keeps the original confirmation or step selection so the parent
 dialog still receives the explicit confirmation or modification key.
+The address, length, and numeric header prompts own their footer and Help
+entry points. Ctrl+G reaches their F1 Help on legacy transports. Header edits
+keep the reviewed value until accepted field input changes it. Rejected paste
+leaves the reviewed value, draft, and caret intact.
 
 The portable command schema also encodes the accepted command arguments for
 native recording. A recorder observes successful outer dispatches and completed

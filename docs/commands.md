@@ -1050,6 +1050,13 @@ chooser where Enter recalls a value into the draft and Esc restores the prior
 draft. A second Enter applies the recalled value using the active prompt's
 usual validation.
 
+F1 or Ctrl+G opens contextual Help from Goto, Raw Base, Insert, a numeric
+header field, or a structural confirmation. Enter and Esc close Help and
+restore the draft, caret, or confirmation. A numeric header field uses Enter
+to review its value and a second Enter to stage the edit. Rejected paste keeps
+an existing review intact. The footer describes the active prompt while it
+owns the keyboard.
+
 | Prompt | History and input | Reference evidence and scope |
 | --- | --- | --- |
 | Goto, Raw Base, Base, Insert | Separate histories for accepted values. Goto starts with its last accepted expression and replaces it on first typing. Moving the caret first edits that expression in place. Paste accepts up to 64 ASCII bytes. | [H10 Goto](reference/hiew-8.63.md#differential-scenario-inventory) covers insertion, trim, cancellation, and reopening. Raw Base, Base, and Insert share the candidate field controls. |
