@@ -2933,6 +2933,126 @@ fn search_direction_and_other_are_available_in_view_and_keep_edit_keys_scoped() 
     assert!(!ui.editor.document().is_dirty());
 }
 
+#[test]
+fn crypt_help_runs_the_same_actions_as_its_footer() {
+    use hiewbie_core::TransformAction;
+
+    let fixture = b"ABCD";
+    for (row, slot, label) in [
+        (0, 2, "Size"),
+        (1, 3, "Direct"),
+        (2, 4, "Clear"),
+        (3, 5, "ClrReg"),
+        (4, 7, "Done"),
+        (5, 9, "Store"),
+        (6, 10, "Load"),
+    ] {
+        let mut direct = ui(fixture);
+        let mut via_help = ui(fixture);
+        for ui in [&mut direct, &mut via_help] {
+            key(ui, KeyCode::F(3));
+            key(ui, KeyCode::Char('A'));
+            ui.open_transform(TransformAction::Settings);
+            ui.paste("XOR AL,55");
+        }
+        let draft = screen(&mut via_help, 80, 25);
+        assert!(
+            draft
+                .lines()
+                .last()
+                .unwrap()
+                .contains(&format!("{slot}{label}"))
+        );
+        key(&mut via_help, KeyCode::F(1));
+        assert!(screen(&mut via_help, 80, 25).contains("[Crypt settings]"));
+        for _ in 0..row {
+            key(&mut via_help, KeyCode::Down);
+        }
+        assert_eq!(
+            key(&mut via_help, KeyCode::Char(' ')),
+            key(&mut direct, KeyCode::F(slot))
+        );
+        assert_eq!(screen(&mut via_help, 80, 25), screen(&mut direct, 80, 25));
+        assert_eq!(via_help.crypt, direct.crypt);
+        assert_eq!(via_help.pending_nibble, Some(0xA));
+        assert_eq!(bytes(&mut via_help), fixture);
+        assert!(!via_help.editor.document().is_dirty());
+    }
+}
+
+#[test]
+fn crypt_help_preserves_focus_and_blocks_paste_in_program_preview_and_file() {
+    use hiewbie_core::TransformAction;
+    use hiewbie_core::transform::MAX_TRANSFORM_SOURCE;
+
+    let fixture = [0x00, 0x55, 0xAA, 0xFF];
+    let mut ui = ui(&fixture);
+    let clipboard = KeyEvent::new(KeyCode::Insert, KeyModifiers::SHIFT);
+    key(&mut ui, KeyCode::F(3));
+    ui.open_transform(TransformAction::Value);
+    assert!(ui.clipboard_key(clipboard, |limit| {
+        assert_eq!(limit, MAX_TRANSFORM_SOURCE);
+        Ok("XOR AL,55\r\nLOOP 1".into())
+    }));
+    key(&mut ui, KeyCode::Tab);
+    let draft = screen(&mut ui, 80, 25);
+    assert!(draft.contains("  2  LOOP 1"));
+    ui.update_held_modifiers(KeyModifiers::CONTROL, true);
+    let modified = screen(&mut ui, 80, 25);
+    assert!(!modified.lines().last().unwrap().contains("2Size"));
+    control(&mut ui, KeyCode::F(2));
+    ui.update_held_modifiers(KeyModifiers::NONE, false);
+    assert_eq!(screen(&mut ui, 80, 25), draft);
+    key(&mut ui, KeyCode::F(1));
+    ui.paste("\x1b[20~\n");
+    assert!(!ui.clipboard_key(clipboard, |_| panic!("Help may not access the clipboard")));
+    key(&mut ui, KeyCode::Esc);
+    assert_eq!(screen(&mut ui, 80, 25), draft);
+    key(&mut ui, KeyCode::Char('0'));
+    let edited_draft = screen(&mut ui, 80, 25);
+    assert!(edited_draft.contains("Offset (hex)  00"));
+
+    key(&mut ui, KeyCode::F(1));
+    for _ in 0..4 {
+        key(&mut ui, KeyCode::Down);
+    }
+    key(&mut ui, KeyCode::Char(' '));
+    let finished = ui.editor.advance_transform().unwrap();
+    assert!(finished);
+    ui.report_transform_progress(Ok(finished));
+    let preview = screen(&mut ui, 80, 25);
+    assert!(preview.contains("+0000  55"));
+    let footer = preview.lines().last().unwrap();
+    assert!(footer.contains("9Export"));
+    assert!(!footer.contains("9Store"));
+    assert!(!footer.contains("10Load"));
+    key(&mut ui, KeyCode::F(1));
+    assert!(screen(&mut ui, 80, 25).contains("[Crypt preview]"));
+    ui.paste("\n");
+    key(&mut ui, KeyCode::Char(' '));
+    assert!(screen(&mut ui, 80, 25).contains("Export Crypt preview"));
+    assert!(ui.clipboard_key(clipboard, |limit| {
+        assert_eq!(limit, 4096);
+        Ok("output.bin".into())
+    }));
+    let path = screen(&mut ui, 80, 25);
+    key(&mut ui, KeyCode::F(1));
+    assert!(screen(&mut ui, 80, 25).contains("[Crypt file]"));
+    ui.paste("other.bin\r");
+    assert!(!ui.clipboard_key(clipboard, |_| panic!("Help may not access the clipboard")));
+    assert_eq!(key(&mut ui, KeyCode::Enter), UiAction::Continue);
+    assert_eq!(screen(&mut ui, 80, 25), path);
+    assert_eq!(key(&mut ui, KeyCode::F(9)), UiAction::Continue);
+    assert_eq!(screen(&mut ui, 80, 25), path);
+    key(&mut ui, KeyCode::Esc);
+    assert_eq!(screen(&mut ui, 80, 25), preview);
+    assert_eq!(bytes(&mut ui), fixture);
+    assert!(!ui.editor.document().is_dirty());
+    key(&mut ui, KeyCode::Enter);
+    assert_eq!(bytes(&mut ui), [0x55, 0x55, 0xAA, 0xFF]);
+    assert!(ui.editor.document().is_dirty());
+}
+
 #[cfg(target_os = "macos")]
 #[test]
 fn command_arrows_share_document_navigation_and_preserve_modal_input() {

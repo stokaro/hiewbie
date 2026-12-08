@@ -15,7 +15,8 @@ use ratatui::{
 };
 
 use super::{
-    Dialog, Field, FileAccess, Ui, UiAction, is_control_char,
+    Dialog, Field, FileAccess, Help, HelpTopic, Ui, UiAction, is_control_char,
+    modal_keys::{self, Bar, Binding},
     render::{FOCUSED_ROW, PANEL, dialog_surface},
     unsafe_terminal_character,
 };
@@ -50,7 +51,50 @@ enum Page {
         operation: FileOperation,
         path: Field<char>,
     },
+}
+
+#[derive(Clone, Copy)]
+enum Shortcut {
     Help,
+    Size,
+    Direction,
+    Clear,
+    ClearRegisters,
+    Preview,
+    Done,
+    Store,
+    Load,
+    Export,
+}
+
+const HELP: Binding<Shortcut> = Binding::new(1, "Help", Shortcut::Help);
+const FILE_BINDINGS: &[Binding<Shortcut>] = &[HELP];
+const PREVIEW_BINDINGS: &[Binding<Shortcut>] = &[
+    HELP,
+    Binding::new(9, "Export", Shortcut::Export)
+        .documented("Choose a new file for the preview bytes"),
+];
+const DRAFT_BINDINGS: &[Binding<Shortcut>] = &draft_bindings(
+    Binding::new(7, "Prevw", Shortcut::Preview)
+        .documented("Preview the output for the selected range"),
+);
+const SETTINGS_BINDINGS: &[Binding<Shortcut>] = &draft_bindings(
+    Binding::new(7, "Done", Shortcut::Done)
+        .documented("Keep the settings and return to the editor"),
+);
+
+const fn draft_bindings(run: Binding<Shortcut>) -> [Binding<Shortcut>; 8] {
+    [
+        HELP,
+        Binding::new(2, "Size", Shortcut::Size).documented("Cycle the input unit size"),
+        Binding::new(3, "Direct", Shortcut::Direction).documented("Switch traversal direction"),
+        Binding::new(4, "Clear", Shortcut::Clear)
+            .documented("Clear the program and interpreter state"),
+        Binding::new(5, "ClrReg", Shortcut::ClearRegisters).documented("Clear saved registers"),
+        run,
+        Binding::new(9, "Store", Shortcut::Store).documented("Choose a new file for the program"),
+        Binding::new(10, "Load", Shortcut::Load).documented("Choose a Crypt program to load"),
+    ]
 }
 
 #[derive(Clone, Copy)]
@@ -69,6 +113,7 @@ pub(super) struct Panel {
     default_length: bool,
     page: Page,
     error: Option<String>,
+    pub(super) help: Option<Help>,
 }
 
 impl Panel {
@@ -96,6 +141,7 @@ impl Panel {
                 focus: Focus::Program,
             },
             error: None,
+            help: None,
         }
     }
 
@@ -118,7 +164,40 @@ impl Panel {
         self.settings.clone()
     }
 
+    fn bindings(&self) -> &'static [Binding<Shortcut>] {
+        match self.page {
+            Page::Draft { .. } if self.action == TransformAction::Settings => SETTINGS_BINDINGS,
+            Page::Draft { .. } => DRAFT_BINDINGS,
+            Page::Preview => PREVIEW_BINDINGS,
+            Page::File { .. } => FILE_BINDINGS,
+            Page::Running => &[],
+        }
+    }
+
+    fn help_topic(&self) -> HelpTopic {
+        match self.page {
+            Page::Preview => HelpTopic::CryptPreview,
+            Page::File { .. } => HelpTopic::CryptPath,
+            _ if self.action == TransformAction::Settings => HelpTopic::CryptSettings,
+            _ => HelpTopic::CryptDraft,
+        }
+    }
+
+    pub(super) fn render_functions(
+        &self,
+        frame: &mut Frame<'_>,
+        area: Rect,
+        held_modifiers: KeyModifiers,
+    ) {
+        let modifiers = held_modifiers
+            .intersection(KeyModifiers::SHIFT | KeyModifiers::CONTROL | KeyModifiers::ALT);
+        modal_keys::render_layer(frame, area, self.bindings(), Bar::Compact, modifiers);
+    }
+
     pub(super) fn paste_limit(&self) -> Option<usize> {
+        if self.help.is_some() {
+            return None;
+        }
         match self.page {
             Page::Draft {
                 focus: Focus::Program,
@@ -130,6 +209,9 @@ impl Panel {
     }
 
     pub(super) fn paste(&mut self, data: Result<&str, &'static str>) {
+        if self.paste_limit().is_none() {
+            return;
+        }
         self.error = data
             .and_then(|data| match &mut self.page {
                 Page::Draft {
@@ -191,7 +273,6 @@ impl Panel {
         match &self.page {
             Page::File { operation, .. } => operation.title(),
             Page::Preview => " Crypt preview ",
-            Page::Help => " Crypt help ",
             Page::Running => " Crypt progress ",
             Page::Draft { .. } => match self.action {
                 TransformAction::Block => " CryBlk ",
@@ -241,9 +322,9 @@ impl Panel {
                     lines.push(Line::raw("Full output is available through Export."));
                 }
                 lines.push(Line::raw(if read_only {
-                    "Read-only | F9 Export | Esc Back"
+                    "Read-only | Esc Back"
                 } else {
-                    "Enter Apply | F9 Export | Esc Back"
+                    "Enter Apply | Esc Back"
                 }));
                 lines
             }
@@ -255,19 +336,6 @@ impl Panel {
                 }),
                 field_line(path, usize::from(body.width)),
                 Line::raw("Enter Confirm | Esc Back"),
-            ],
-            Page::Help => vec![
-                Line::raw("Crypt works on little-endian byte, word, dword, or qword values."),
-                Line::raw("Example program: XOR AL,55  then  LOOP 1"),
-                Line::raw("MOV XOR ADD SUB ROL ROR AND OR XCHG NEG MUL DIV LOOP"),
-                Line::raw(
-                    "Tab selects program, file offset, or length. Offsets and lengths default to hex.",
-                ),
-                Line::raw("Up/Down move between program lines. Enter adds a line."),
-                Line::raw(
-                    "F2 Size | F3 Direction | F4 Clear | F5 Clear registers | F7 Preview or Done",
-                ),
-                Line::raw("F9 Store | F10 Load | Esc Back"),
             ],
         };
         if let Some(error) = &self.error {
@@ -321,11 +389,6 @@ impl Panel {
                 ),
             ));
         }
-        lines.push(Line::raw(if self.action == TransformAction::Settings {
-            "F1 Help | F2 Size | F3 Direction | F7 Done | F9 Store | F10 Load"
-        } else {
-            "F1 Help | F2 Size | F3 Direction | F7 Preview | F9 Store | F10 Load"
-        }));
         lines
     }
 }
@@ -434,6 +497,23 @@ impl<S: ByteSource> Ui<S> {
     }
 
     pub(super) fn transform_key(&mut self, mut panel: Box<Panel>, key: KeyEvent) -> UiAction {
+        if panel.help.is_some() && key.code == KeyCode::F(1) && key.modifiers.is_empty() {
+            panel.help = None;
+            self.dialog = Some(Dialog::Crypt(panel));
+            return UiAction::Continue;
+        }
+        let Some(key) = Help::route_key(&mut panel.help, key) else {
+            self.dialog = Some(Dialog::Crypt(panel));
+            return UiAction::Continue;
+        };
+        let bindings = panel.bindings();
+        if let Some(Ok(shortcut)) = modal_keys::action(bindings, key) {
+            self.transform_shortcut(&mut panel, shortcut);
+            if !matches!(shortcut, Shortcut::Done) {
+                self.dialog = Some(Dialog::Crypt(panel));
+            }
+            return UiAction::Continue;
+        }
         let cancel = key.code == KeyCode::Esc || is_control_char(key, 'c');
         let plain = key.modifiers == KeyModifiers::NONE;
         let mut action = UiAction::Continue;
@@ -446,42 +526,6 @@ impl<S: ByteSource> Ui<S> {
                 }
                 panel.error = None;
                 match key.code {
-                    KeyCode::F(1) if plain => panel.page = Page::Help,
-                    KeyCode::F(2) if plain => {
-                        let current = TransformWidth::ALL
-                            .iter()
-                            .position(|width| *width == panel.settings.width)
-                            .unwrap_or_default();
-                        panel.settings.width =
-                            TransformWidth::ALL[(current + 1) % TransformWidth::ALL.len()];
-                        if panel.action == TransformAction::Value && panel.default_length {
-                            panel.length.set(
-                                format!("{:X}", panel.settings.width.bytes())
-                                    .chars()
-                                    .collect(),
-                            );
-                        }
-                    }
-                    KeyCode::F(3) if plain => {
-                        panel.settings.direction = panel.settings.direction.reversed()
-                    }
-                    KeyCode::F(4) if plain => {
-                        panel.program.set(Vec::new());
-                        self.editor.reset_transform();
-                    }
-                    KeyCode::F(5) if plain => self.editor.clear_transform_registers(),
-                    KeyCode::F(7) if plain && panel.action == TransformAction::Settings => {
-                        self.crypt = panel.retain_settings();
-                        return action;
-                    }
-                    KeyCode::F(7) if plain => self.start_transform_preview(&mut panel),
-                    KeyCode::F(9) if plain => {
-                        match TransformProgram::parse(&panel.program.text()) {
-                            Ok(_) => panel.file(FileOperation::Store),
-                            Err(error) => panel.file_failed(error),
-                        }
-                    }
-                    KeyCode::F(10) if plain => panel.file(FileOperation::Load),
                     KeyCode::Tab if plain && panel.action != TransformAction::Settings => {
                         let focus = match focus {
                             Focus::Program => Focus::Offset,
@@ -522,8 +566,6 @@ impl<S: ByteSource> Ui<S> {
                         }
                         Err(error) => panel.file_failed(error),
                     }
-                } else if key.code == KeyCode::F(9) && plain {
-                    panel.file(FileOperation::Export);
                 }
             }
             Page::File { operation, path } => {
@@ -553,13 +595,49 @@ impl<S: ByteSource> Ui<S> {
                 panel.file_failed("Crypt preview canceled");
             }
             Page::Running => {}
-            Page::Help if cancel || plain && matches!(key.code, KeyCode::F(1) | KeyCode::Enter) => {
-                panel.draft();
-            }
-            Page::Help => {}
         }
         self.dialog = Some(Dialog::Crypt(panel));
         action
+    }
+
+    fn transform_shortcut(&mut self, panel: &mut Panel, shortcut: Shortcut) {
+        if !matches!(shortcut, Shortcut::Help) {
+            panel.error = None;
+        }
+        match shortcut {
+            Shortcut::Size => {
+                let current = TransformWidth::ALL
+                    .iter()
+                    .position(|width| *width == panel.settings.width)
+                    .unwrap_or_default();
+                panel.settings.width =
+                    TransformWidth::ALL[(current + 1) % TransformWidth::ALL.len()];
+                if panel.action == TransformAction::Value && panel.default_length {
+                    panel.length.set(
+                        format!("{:X}", panel.settings.width.bytes())
+                            .chars()
+                            .collect(),
+                    );
+                }
+            }
+            Shortcut::Direction => panel.settings.direction = panel.settings.direction.reversed(),
+            Shortcut::Clear => {
+                panel.program.set(Vec::new());
+                self.editor.reset_transform();
+            }
+            Shortcut::ClearRegisters => self.editor.clear_transform_registers(),
+            Shortcut::Preview => self.start_transform_preview(panel),
+            Shortcut::Done => self.crypt = panel.retain_settings(),
+            Shortcut::Store => match TransformProgram::parse(&panel.program.text()) {
+                Ok(_) => panel.file(FileOperation::Store),
+                Err(error) => panel.file_failed(error),
+            },
+            Shortcut::Load => panel.file(FileOperation::Load),
+            Shortcut::Export => panel.file(FileOperation::Export),
+            Shortcut::Help => {
+                panel.help = Some(Help::new(panel.help_topic()).with_bindings(panel.bindings()));
+            }
+        }
     }
 
     pub(super) fn report_transform_progress(&mut self, result: Result<bool, String>) {

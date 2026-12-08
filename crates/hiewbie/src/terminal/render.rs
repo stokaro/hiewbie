@@ -1335,8 +1335,8 @@ impl<S: ByteSource> Ui<S> {
             browser.render_functions(frame, area, self.patch_export_in_progress);
             return;
         }
-        if matches!(self.dialog, Some(Dialog::Crypt(_))) {
-            render_full_function_bar(frame, area, &[""; 12], &[]);
+        if let Some(Dialog::Crypt(panel)) = &self.dialog {
+            panel.render_functions(frame, area, self.held_modifiers);
             return;
         }
         if let Some(Dialog::Fill(input)) = self.dialog.as_ref() {

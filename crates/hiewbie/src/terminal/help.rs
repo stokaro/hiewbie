@@ -43,6 +43,7 @@ impl<S: ByteSource> Ui<S> {
             Dialog::BlockWrite(form) => form.help.as_mut(),
             Dialog::Annotations(panel) => panel.help()?.as_mut(),
             Dialog::NameTransfer(panel) => panel.help.as_mut(),
+            Dialog::Crypt(panel) => panel.help.as_mut(),
             Dialog::Macro(panel) => panel.help().as_mut(),
             Dialog::Extensions(picker) => picker.help.as_mut(),
             Dialog::Calculator => self.calculator.help.as_mut(),
@@ -78,6 +79,10 @@ pub(super) enum HelpTopic {
     Assembly,
     Fill,
     FillAssembly,
+    CryptDraft,
+    CryptSettings,
+    CryptPreview,
+    CryptPath,
     SearchAssembly,
     PeHeader,
     PeImports,
@@ -151,6 +156,10 @@ impl HelpTopic {
             Self::Assembly => "[Assembler]",
             Self::Fill => "[Fill block]",
             Self::FillAssembly => "[Fill assembler]",
+            Self::CryptDraft => "[Crypt program]",
+            Self::CryptSettings => "[Crypt settings]",
+            Self::CryptPreview => "[Crypt preview]",
+            Self::CryptPath => "[Crypt file]",
             Self::SearchAssembly => "[Search assembler]",
             Self::PeHeader => "[HeaderPE]",
             Self::PeImports => "[PE imports]",
@@ -227,6 +236,10 @@ impl HelpTopic {
             Self::Assembly => [ASSEMBLY, &[], &[]],
             Self::Fill => [FILL_PATTERN, &[], &[]],
             Self::FillAssembly => [FILL_ASSEMBLY, &[], &[]],
+            Self::CryptDraft => [CRYPT_PROGRAM, CRYPT_RANGE, &[]],
+            Self::CryptSettings => [CRYPT_PROGRAM, &[], &[]],
+            Self::CryptPreview => [CRYPT_PREVIEW, &[], &[]],
+            Self::CryptPath => [CRYPT_PATH, FIELD_EDITING, &[]],
             Self::SearchAssembly => [SEARCH_ASSEMBLY, &[], &[]],
             Self::PeHeader => [PE_HEADER, &[], &[]],
             Self::PeImports => [PE_IMPORTS, &[], &[]],
@@ -1253,6 +1266,21 @@ const DISPLAY_BASE: &[Entry] = &[
     key("Enter", "Apply the selected preset or the edited value"),
     key("Ctrl-X", "Display the current byte at address zero"),
     key("Escape", "Discard the draft or close the preset list"),
+];
+
+const CRYPT_PROGRAM: &[Entry] = &[
+    key("Enter", "Add a program line"),
+    key("Up/Down", "Move between program lines"),
+    key("Esc", "Close Help and keep the draft"),
+];
+const CRYPT_RANGE: &[Entry] = &[key("Tab", "Select the program, offset, or length")];
+const CRYPT_PREVIEW: &[Entry] = &[
+    key("Enter", "Apply the preview in a writable session"),
+    key("Esc", "Close Help and keep the preview"),
+];
+const CRYPT_PATH: &[Entry] = &[
+    key("Enter", "Confirm the path after closing Help"),
+    key("Esc", "Close Help and keep the path"),
 ];
 
 const NAMES_LIST: &[Entry] = &[
