@@ -280,6 +280,7 @@ pub(super) enum SearchFunction {
     Case,
     Alignment,
     Assembly,
+    Files,
     OperandSize,
     SelectEncoding,
     InstructionStep,
@@ -316,6 +317,7 @@ impl SearchDialog {
                         "The current decode profile has no assembler"
                     },
                 ),
+            Binding::new(10, "Files", Files).documented("Open file-set search"),
         ];
         let unicode_text = self.field == SearchField::Text && self.text_profile.has_alignment();
         let alignment = if unicode_text && !self.text_profile.odd {
@@ -929,9 +931,6 @@ impl<S: ByteSource> Ui<S> {
         {
             self.hint("Search dialog canceled");
             return;
-        } else if key.code == KeyCode::F(10) && key.modifiers.is_empty() {
-            self.dispatch(Command::ViewControl(hiewbie_core::ViewControl::SearchFiles));
-            return;
         } else if let Some(action) = modal_keys::action(
             &dialog.functions(last_hit.is_some(), self.search_assembly_available()),
             key,
@@ -982,6 +981,10 @@ impl<S: ByteSource> Ui<S> {
                                 step: dialog.instruction_step,
                             });
                     dialog.error = None;
+                }
+                Ok(SearchFunction::Files) => {
+                    self.dispatch(Command::ViewControl(hiewbie_core::ViewControl::SearchFiles));
+                    return;
                 }
                 Ok(
                     SearchFunction::OperandSize

@@ -793,6 +793,11 @@ selecting another sort keeps its direction. F7 keeps filesystem order.
 F8 in filesystem order changes the direction of the next sorted view.
 Equal keys are ordered by name. Alt+F4 reloads from the beginning.
 F10 edits a single filename mask while keeping directories available.
+`?` matches one character and `*` matches any number of characters.
+`{ABC}` matches one member of a set, `{A-C}` matches one member of a
+range, and `{!ABC}` matches one character outside the set. A leading
+`!` excludes files matching the rest of the mask. A malformed set
+matches no filename before that leading exclusion is applied.
 `*` matches zero or more characters, `?` matches one Unicode scalar, and
 ASCII letters match without regard to case. The match covers the full name.
 A dot is literal, so `*.*` matches only names containing a dot. Commas,
@@ -1172,8 +1177,8 @@ alias, numeric code page, or family to filter it. Arrows and Page Up/Down move
 the selection; the preview shows original bytes and decoded text before Enter
 applies the view. Esc leaves the previous profile and document intact. Within
 the native catalog, F2 toggles a favorite, F3 filters favorites, and F5 filters
-recent profiles. Favorites and recents are session-local. The historical F8
-and Ctrl+F8 quick lists and the imported XLT order remain available.
+recent profiles. Favorites and recents are session-local. In Text, Alt+F8
+opens the same quick list as F8. Ctrl+F8 opens the extended list.
 
 The [generated support matrix](encoding-support.md) lists every profile,
 source variant, and individual decode/strict encode/search/edit/export
@@ -1417,8 +1422,10 @@ updates the arrow in the title. The next prompt inherits that direction.
 With a saved pattern, repeat applies the new direction to the last hit. If
 the pattern had no hit, reversing an exhausted search starts from the current
 cursor. F5 in the dialog jumps to the most recent accepted pattern hit in the
-current document generation. Without a pattern hit, F5 is inactive. F1
-describes the active bindings.
+current document generation. Without a pattern hit, F5 is inactive. F10
+switches to **Find in files**. F1 describes the active bindings. Select
+an available Help row and press Space to run it. The nested Search assembler
+has its own F2, F4, and F6 commands and leaves F10 inactive.
 
 Ctrl+F7 (Other) searches the file for the first byte different from the byte
 under the cursor, following the current direction. The saved pattern keeps

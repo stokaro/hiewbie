@@ -519,6 +519,9 @@ impl<S: ByteSource> Ui<S> {
             }
             (Alt, 6) if !editing => Binding::command("String", Command::OpenStrings),
             (Alt, 7) if !editing => self.view_binding("Direct", ViewControl::ReverseSearch),
+            (Alt, 8) if self.text_navigation() => {
+                self.view_binding("Table", ViewControl::TextTables)
+            }
             (Alt, 9) if self.code_navigation() => {
                 Binding::command("Cmd/1b", Command::ToggleReferenceAlignment)
             }

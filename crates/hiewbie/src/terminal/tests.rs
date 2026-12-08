@@ -2278,6 +2278,87 @@ fn help_matches_the_hex_console_geometry_and_pages_without_dispatching_commands(
 }
 
 #[test]
+fn search_help_and_footer_share_the_active_function_bindings() {
+    let fixture = b"ABCD";
+    for (row, slot, label, description) in [
+        (0, 2, "Direct", "Reverse the search direction"),
+        (1, 4, "Area", "Switch between file and block search"),
+        (2, 5, "GoLast", "No match recorded"),
+        (3, 7, "Asm", "Append an assembled instruction"),
+        (4, 10, "Files", "Open file-set search"),
+        (5, 6, "Even", "Select a UTF-16 Text encoding"),
+    ] {
+        let mut direct = ui(fixture);
+        let mut fallback = ui(fixture);
+        for ui in [&mut direct, &mut fallback] {
+            key(ui, KeyCode::F(7));
+            type_text(ui, "41 42");
+            let prompt = screen(ui, 120, 27);
+            assert!(
+                prompt
+                    .lines()
+                    .last()
+                    .unwrap()
+                    .contains(&format!("{slot}{label}")),
+                "{prompt}"
+            );
+        }
+
+        key(&mut fallback, KeyCode::F(1));
+        for _ in 0..row {
+            key(&mut fallback, KeyCode::Down);
+        }
+        let help = screen(&mut fallback, 120, 35);
+        assert!(help.contains(description), "{help}");
+        assert_eq!(
+            key(&mut fallback, KeyCode::Char(' ')),
+            key(&mut direct, KeyCode::F(slot))
+        );
+        if matches!(slot, 5 | 6) {
+            assert_eq!(screen(&mut fallback, 120, 35), help);
+            key(&mut fallback, KeyCode::Esc);
+        }
+        assert_eq!(screen(&mut fallback, 120, 27), screen(&mut direct, 120, 27));
+        if slot == 10 {
+            assert!(matches!(fallback.dialog, Some(Dialog::MultiSearch(_))));
+        }
+        assert_eq!(bytes(&mut fallback), fixture);
+        assert!(!fallback.editor.document().is_dirty());
+    }
+}
+
+#[test]
+fn search_assembler_help_uses_its_own_scope_without_changing_the_pattern() {
+    let fixture = b"ABCD";
+    let mut direct = ui(fixture);
+    let mut fallback = ui(fixture);
+    for ui in [&mut direct, &mut fallback] {
+        key(ui, KeyCode::F(7));
+        type_text(ui, "41 42");
+        key(ui, KeyCode::F(7));
+        type_text(ui, "nop");
+    }
+    key(&mut fallback, KeyCode::F(1));
+    let help = screen(&mut fallback, 120, 30);
+    assert!(help.contains("[Search assembler]"));
+    assert!(help.contains("F2       - OpSize"));
+    assert!(help.contains("F4       - Select"));
+    assert!(help.contains("F6       - ByCmd"));
+    assert!(!help.contains("Open file-set search"));
+    key(&mut fallback, KeyCode::Char(' '));
+    key(&mut direct, KeyCode::F(2));
+    assert_eq!(screen(&mut fallback, 120, 27), screen(&mut direct, 120, 27));
+    key(&mut fallback, KeyCode::F(10));
+    assert_eq!(screen(&mut fallback, 120, 27), screen(&mut direct, 120, 27));
+
+    key(&mut fallback, KeyCode::Esc);
+    let prompt = screen(&mut fallback, 120, 27);
+    assert!(prompt.contains("Hex: 41 42"));
+    assert!(prompt.lines().last().unwrap().contains("10Files"));
+    assert_eq!(bytes(&mut fallback), fixture);
+}
+
+#[test]
 fn help_restores_the_pending_edit_caret_and_keeps_search_modal() {
     let mut ui = ui(b"ABCD");
     key(&mut ui, KeyCode::F(3));
@@ -3983,6 +4064,31 @@ fn text_f8_matches_the_picker_cells_and_keeps_modal_mouse_input_scoped() {
     assert_eq!(pointer(&mut ui, Up(Left), 50, 9), Some(UiAction::Continue));
     assert_eq!(screen(&mut ui, 80, 25), original);
     assert_eq!(bytes(&mut ui), fixture);
+}
+
+#[test]
+fn text_alt_f8_opens_the_same_table_as_f8() {
+    let fixture = "AЖB\n".as_bytes();
+    let mut plain = ui(fixture);
+    let mut alt = ui(fixture);
+    for ui in [&mut plain, &mut alt] {
+        key(ui, KeyCode::F(4));
+        key(ui, KeyCode::F(1));
+        key(ui, KeyCode::F(1));
+        let help = screen(ui, 120, 75);
+        assert!(help.contains("Alt-F8   - Table  - Choose a display translation table"));
+        key(ui, KeyCode::Esc);
+    }
+
+    key(&mut plain, KeyCode::F(8));
+    alt.key(KeyEvent::new(KeyCode::F(8), KeyModifiers::ALT));
+    assert!(matches!(alt.dialog, Some(Dialog::TextEncoding(_))));
+    assert_eq!(screen(&mut alt, 80, 25), screen(&mut plain, 80, 25));
+    key(&mut plain, KeyCode::Esc);
+    key(&mut alt, KeyCode::Esc);
+    assert_eq!(screen(&mut alt, 80, 25), screen(&mut plain, 80, 25));
+    assert_eq!(bytes(&mut alt), fixture);
+    assert!(!alt.editor.document().is_dirty());
 }
 
 #[test]
@@ -7582,7 +7688,7 @@ fn search_cells_show_both_representations_direction_and_context() {
     );
     assert_eq!(
         cells.lines().last(),
-        Some(" 1Help   2Direct 3Case   4Area   5GoLast 6Even   7Asm    8       9      10")
+        Some(" 1Help   2Direct 3Case   4Area   5GoLast 6Even   7Asm    8       9      10Files")
     );
     key(&mut ui, KeyCode::F(1));
     assert!(screen(&mut ui, 80, 25).contains("ASCII uses the active encoding"));

@@ -382,6 +382,7 @@ impl FilePicker {
     }
 
     fn reorder(&mut self, selection: Option<&OsStr>) {
+        let mask = filter::FilenameMask::new(&self.filter);
         self.order = self
             .entries
             .iter()
@@ -390,7 +391,7 @@ impl FilePicker {
                 (self.show_hidden || !entry.hidden())
                     && (entry.directory()
                         || self.filter == "*"
-                        || filter::matches(&self.filter, &entry.name.to_string_lossy()))
+                        || mask.matches(&entry.name.to_string_lossy()))
             })
             .map(|(index, _)| index)
             .collect();

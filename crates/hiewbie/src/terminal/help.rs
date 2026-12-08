@@ -522,7 +522,7 @@ const fn section(lead: usize, title: &'static str) -> Entry {
 
 impl Entry {
     fn with_function_binding(self, bindings: &[HelpBinding]) -> Self {
-        let Self::Function(chord, label, description) = self else {
+        let Self::Function(chord, label, _) = self else {
             return self;
         };
         if bindings.is_empty() {
@@ -540,8 +540,6 @@ impl Entry {
                 },
                 ..binding
             })
-        } else if description.ends_with("(planned)") {
-            self
         } else {
             Self::Function(chord, label, "Unavailable in this context")
         }
@@ -750,7 +748,7 @@ const FILL: Entry = function(
 const RELOAD: Entry = function("Alt-F4", "ReLoad", "Reopen the current path");
 const STRINGS: Entry = function("Alt-F6", "String", "List readable strings (also Ctrl-W)");
 const DIRECTION: Entry = function("Alt-F7", "Direct", "Reverse search direction");
-const TABLE: Entry = function("Alt-F8", "Table", "Select a character table (planned)");
+const TABLE: Entry = function("Alt-F8", "Table", "Choose a display translation table");
 const LEAVE: Entry = function(
     "Alt-F10",
     "Leave",
@@ -766,7 +764,11 @@ const IMPORT: Entry = function(
     "GetBlk",
     "Review and stage bytes from another file",
 );
-const REPLACE: Entry = function("Ctrl-F3", "Replac", "Replace matching bytes (planned)");
+const REPLACE: Entry = function(
+    "Ctrl-F3",
+    "Replce",
+    "Review replacements in the current file",
+);
 const REREAD: Entry = function("Ctrl-F4", "ReRead", "Read the same file again");
 const BASE: Entry = function("Ctrl-F5", "Base", "Adjust displayed addresses");
 const OTHER: Entry = function("Ctrl-F7", "Other", "Find a different byte");
@@ -776,16 +778,8 @@ const SAVE_STATE: Entry = function(
     "SavSta",
     "Save staged annotations and configured session positions",
 );
-const PREV_FILE: Entry = function(
-    "Ctrl-F11",
-    "PrvFil",
-    "Open the preceding argument (planned)",
-);
-const FOLLOWING_FILE: Entry = function(
-    "Ctrl-F12",
-    "NxtFil",
-    "Open the following argument (planned)",
-);
+const PREV_FILE: Entry = function("Ctrl-F11", "PrvFil", "Open the previous command-line file");
+const FOLLOWING_FILE: Entry = function("Ctrl-F12", "NxtFil", "Open the next command-line file");
 const NEXT_SEARCH: Entry = function("Shift-F7", "NextSr", "Repeat in the same direction");
 const FIRST_FILE_KEY: &str = if cfg!(target_os = "macos") {
     "Cmd-Up"
@@ -924,6 +918,7 @@ const TEXT: &[Entry] = &[
     RELOAD,
     STRINGS,
     DIRECTION,
+    TABLE,
     LEAVE,
     REPLACE,
     REREAD,
@@ -947,7 +942,7 @@ const TEXT_MORE: &[Entry] = &[
     key("Ctrl-PgDn", "Scroll forward by one row"),
     key("Ctrl-PgUp", "Scroll backward by one row"),
     section(26, "Mouse"),
-    key("Wheel click", "Return to the former position (planned)"),
+    key("Wheel click", "Return to the former position"),
 ];
 
 const CODE: &[Entry] = &[
@@ -1197,7 +1192,7 @@ const FILE_HISTORY_HELP: &[Entry] = &[key(
 const FILE_PICKER: &[Entry] = &[
     function("Alt-F1", "Drive", "Choose a filesystem root"),
     function("Alt-F2", "Drive", "Choose a filesystem root"),
-    function("Alt-F3", "Device", "Choose a device (planned)"),
+    function("Alt-F3", "Device", "Select an explicit native device"),
     function("Ctrl-F1", "Store1", "Store the first path"),
     function("Ctrl-F2", "Path1", "Recall the first path"),
     function("Ctrl-F3", "Store2", "Store the second path"),
@@ -1398,24 +1393,13 @@ const FILE_FILTER: &[Entry] = &[
     section(14, "Wildcard symbols"),
     key("?", "Match one character"),
     key("*", "Match any number of characters"),
-    key("{ABC}", "Match one member of a set (planned)"),
-    key("{A-C}", "Match one member of a range (planned)"),
-    key("{!ABC}", "Match outside a set (planned)"),
-    key("!", "Negate a mask (planned)"),
+    key("{ABC}", "Match one member of a set"),
+    key("{A-C}", "Match one member of a range"),
+    key("{!ABC}", "Match one character outside the set"),
+    key("! at start", "Exclude files matching the rest of the mask"),
 ];
 
 const FIND: &[Entry] = &[
-    function(
-        "F6",
-        "Even/Odd",
-        "Select alignment in a UTF-16 character field",
-    ),
-    function("F7", "Asm", "Enter an instruction pattern (planned)"),
-    function(
-        "Ctrl-F1",
-        "OpSize",
-        "Change the pattern instruction width (planned)",
-    ),
     key("Alt-? or ??", "Match any byte in Hex. ? matches one digit"),
     key("Tab, Up, Down", "Switch between ASCII and Hex"),
     key(

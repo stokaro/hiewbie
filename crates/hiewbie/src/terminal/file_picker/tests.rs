@@ -145,6 +145,97 @@ fn directory_changes_and_filter_preserve_native_names_and_selection() {
 }
 
 #[test]
+fn filename_masks_match_the_registered_set_and_exclusion_operators() {
+    let root = tempfile::tempdir().unwrap();
+    let directory = root.path();
+    fs::create_dir(directory.join("keep-directory")).unwrap();
+    let fixtures = [
+        "!mask-keep.txt",
+        "mask-0.txt",
+        "mask-a.txt",
+        "mask-ab.txt",
+        "mask-b.txt",
+        "mask-c.txt",
+        "mask-d.txt",
+        "mask-note.bin",
+        "mask-{!ab}.txt",
+        "mask-{a-c}.txt",
+        "mask-{ab}.txt",
+        "mask-{ab.txt",
+        "mask-{c-a}.txt",
+        "mask-{}.txt",
+    ];
+    let timestamps = fixtures.map(|name| {
+        let path = directory.join(name);
+        fs::write(&path, name).unwrap();
+        fs::metadata(path).unwrap().modified().unwrap()
+    });
+    let mut picker = FilePicker::new(directory.into(), None);
+    picker.reload();
+
+    for (mask, expected) in [
+        (
+            "mask-?.txt",
+            &[
+                "mask-0.txt",
+                "mask-a.txt",
+                "mask-b.txt",
+                "mask-c.txt",
+                "mask-d.txt",
+            ] as &[&str],
+        ),
+        ("mask-{AB}.txt", &["mask-a.txt", "mask-b.txt"]),
+        (
+            "mask-{A-C}.txt",
+            &["mask-a.txt", "mask-b.txt", "mask-c.txt"],
+        ),
+        (
+            "mask-{!ab}.txt",
+            &["mask-0.txt", "mask-c.txt", "mask-d.txt"],
+        ),
+        (
+            "!mask-?.txt",
+            &[
+                "!mask-keep.txt",
+                "mask-ab.txt",
+                "mask-note.bin",
+                "mask-{!ab}.txt",
+                "mask-{a-c}.txt",
+                "mask-{ab.txt",
+                "mask-{ab}.txt",
+                "mask-{c-a}.txt",
+                "mask-{}.txt",
+            ],
+        ),
+        ("mask-{ab.txt", &[]),
+        ("mask-{c-a}.txt", &[]),
+        ("mask-{}.txt", &[]),
+        ("!mask-{ab.txt", &fixtures),
+        ("!", &fixtures),
+    ] {
+        press(&mut picker, KeyCode::F(10));
+        press(&mut picker, KeyCode::PageUp);
+        for character in mask.chars() {
+            press(&mut picker, KeyCode::Char(character));
+        }
+        press(&mut picker, KeyCode::Enter);
+        let mut visible = names(&picker);
+        assert_eq!(&visible[..2], ["..", "keep-directory"]);
+        let files = &mut visible[2..];
+        files.sort_unstable();
+        let mut expected = expected.to_vec();
+        expected.sort_unstable();
+        assert_eq!(files, expected, "mask {mask:?}");
+    }
+
+    for (name, timestamp) in fixtures.into_iter().zip(timestamps) {
+        let path = directory.join(name);
+        assert_eq!(fs::read_to_string(&path).unwrap(), name);
+        assert_eq!(fs::metadata(path).unwrap().modified().unwrap(), timestamp);
+    }
+}
+
+#[test]
 fn file_help_runs_the_same_reload_and_protects_unavailable_history() {
     let root = tempfile::tempdir().unwrap();
     let file = root.path().join("selected.bin");
