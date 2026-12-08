@@ -1094,9 +1094,8 @@ to review its value and a second Enter to stage the edit. Rejected paste keeps
 an existing review intact. The footer describes the active prompt while it
 owns the keyboard.
 
-When a terminal sends Escape with a modifier, the native editor keeps the
-active dialog and any draft or pending confirmation. Use unmodified Escape
-to cancel.
+In editor dialogs such as Goto and the mode chooser, Escape with a modifier
+preserves the draft or selection. Use unmodified Escape to cancel.
 
 In Hex and Decode document editing, paste is rejected. Any typed high digit,
 the low-nibble caret, and the edited-byte preview stay in place. F9 can still

@@ -2150,6 +2150,9 @@ modifier menu and Enter runs the selected command. It also checks that
 encoded Alt+Escape and Shift+Escape preserve the Goto draft and caret and
 the mode-chooser selection, respectively. Plain Escape cancels the dialogs
 and leaves the source bytes and modification time intact.
+The paired [Windows ConPTY replay](../evidence/hiew-8.63-windows-document-modifiers.json)
+checks the Goto draft, caret, and return to the original offset at 80×25 and
+100×35. Hiewbie also opens document Help with Ctrl+/ at both sizes.
 
 Hex Search initially focused the hex field. In the 100×25 licensed Windows
 console, typing `414243` displayed `41 42 43` with one space after each byte.

@@ -101,5 +101,18 @@
     "A view chord uses its shifted layer after standalone modifier transitions. Configured Alt+Shift aliases take priority and are identified in the footer.",
     "In Text, Base stays unavailable and hiewbie displays an availability message."
   ],
-  "scope": "Console output and injected input only. Physical keyboard interception, focus loss, modal/edit precedence, and GUI caret appearance have separate acceptance criteria."
+  "modal_escape_and_help_followup": {
+    "verified_on": "2026-12-08",
+    "baseline_candidate_source_commit": "3214e7ea0986ccfd56d691bdab42b79714bae7c5",
+    "candidate_source_commit": "cd4360a286a9b025382be26890faf33fda8d900c",
+    "macos_candidate_source_commit": "3214e7ea0986ccfd56d691bdab42b79714bae7c5",
+    "layouts": [[80, 25], [100, 35]],
+    "input": "Open Goto in Hex, enter 1A2B, move Left, hold Alt, tap Escape, release Alt, and tap Escape. In hiewbie, press Ctrl+/ and dismiss Help with plain Escape.",
+    "baseline": "The Goto draft closed at both sizes. The key report showed Alt held and an unmodified VT Escape press followed by a native Escape release with Alt.",
+    "reference": "At both sizes, Alt+Escape preserved the draft and caret. Plain Escape returned to the original Hex offset.",
+    "candidate": "At both sizes, Alt+Escape preserved the draft and caret. Plain Escape returned to the original Hex offset. Ctrl+/ opened document Help. The full replay at both sizes kept the source bytes and last-write time intact in Text, Hex, and Decode.",
+    "windows_tests": "Eight Windows VT parser tests and the pending-nibble Help fallback test passed on Windows x64.",
+    "macos_tests": "On macOS 27.2.1 arm64, native PTY input opened document Help with legacy VT and Kitty Ctrl+/. Kitty Alt+Escape preserved the Goto draft and caret, and Kitty Shift+Escape preserved the mode chooser. The legacy consecutive Escape and numeric prompt Help replays also passed."
+  },
+  "scope": "Console output and injected input only. Physical keyboard interception, focus loss, remaining modal and edit chords, and GUI caret appearance have separate acceptance criteria."
 }
