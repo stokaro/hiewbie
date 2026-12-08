@@ -1108,12 +1108,14 @@ without wrapping, `2FB5h` at 80 columns with wrapping, and `2FA1h` at
 The PercentBar fill differed by one cell in selected layouts. The evidence
 records each track count and the unchanged source bytes and timestamp.
 
-The follow-up paired replay increased coverage to five console sizes and
-five generated input variants. In all 212 frames the title offset and first
-two content rows matched. Scaling the whole file percentage through the final
-row matched the track in all 106 wrapped frames. Twenty unwrapped frames
-still differ by one filled cell. The same evidence file records the measured
-positions and fill counts for each style, width, and input.
+The follow-up paired replay covers five console sizes and five generated
+input variants. The final candidate matched the title offset, first two
+content rows, and complete PercentBar track in all 212 frames. A separate
+reference sweep captured adjacent offsets at 55 long-line fill transitions
+with wrapping on and off, and adjacent CR/LF row origins at 21 additional
+transitions. In those 76 comparisons the whole file percentage is measured
+through the end of the displayed rows plus 15 bytes. The evidence records the
+fill counts, fixtures, and console geometry for each measurement.
 
 For generated single-byte CR/LF files, a model matched all 119 demo Goto
 origins at these two sizes. It first completes CR/LF when the requested byte

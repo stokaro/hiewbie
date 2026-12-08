@@ -279,10 +279,11 @@ and check that the Goto result follows the rendered page height.
 
 The [current native qualification](evidence/native-text-hex-current-qualification.json)
 records all five workflow groups on macOS and the paired Windows long-line
-comparison. The extended Windows replay matches all 212 title offsets and
-first two body rows, and all 106 wrapped PercentBar tracks. Twenty unwrapped
-frames differ by one filled cell. The evidence records the fill counts at
-each measured position and confirms that the source files stayed unchanged.
+comparison. All 212 Windows frames match the title offset, first two body
+rows, and complete PercentBar track. The Windows reference captures 76 exact
+fill transitions on long and CR/LF rows at four console sizes. Rust and
+macOS PTY regressions cover the measured thresholds and navigation across the
+backward read limit. Both editors preserve source bytes and timestamps.
 
 | Acceptance | Generated replay and evidence |
 |---|---|
