@@ -1037,7 +1037,24 @@ defaults. The 8.63 release notes describe one- and two-byte UTF-8 sequences.
 Hiewbie supports all valid UTF-8 lengths and UTF-16 surrogate pairs in Text.
 The [registered Search replay](#registered-windows-search-replay) records
 Unicode OEM alignment. Character edits in hiewbie use the selected encoding.
-Original edit transitions across malformed sequences remain unmeasured.
+
+A [paired Windows replay](../evidence/hiew-8.63-windows-malformed-text-edit.json)
+used malformed UTF-8 and UTF-16LE fixtures with combining and wide characters.
+The text following the malformed bytes was found at `13h` and `1Eh`,
+respectively, in both editors. Both saved the same single-digit repair in Hex
+and preserved the original bytes and modification time after discard. In the
+UTF-16LE fixture, HIEW displayed `4h` for Goto `5h` while editing the right
+physical byte. Hiewbie displays the selected physical offset `5h`.
+
+HIEW remained in Text view on both F3 and Ctrl+E. Hiewbie's Ctrl+E opens the
+character editor, which refuses to replace malformed bytes as a character.
+Tab enters the raw byte grid, Right selects the low digit at the same offset,
+and the next input stages only that digit. Windows cell captures verify the
+caret and unchanged file during staging. The native PTY also verifies exact
+save and discard through the Text raw grid and the repaired glyph afterward.
+Hiewbie keeps malformed source bytes individually visible and preserves valid
+UTF-8 combining and wide characters. The measured HIEW screens use placeholder
+glyphs in those cases.
 
 ### File listing
 

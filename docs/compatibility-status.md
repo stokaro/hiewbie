@@ -180,6 +180,13 @@ matches all measured ANSI and OEM aliases, explicit conversion pages, and
 invalid-page rejection across system pairs 437/1252 and 866/1251. The native
 Unicode search test finds the same physical UTF-16 bytes under both aliases.
 
+The [paired malformed Text replay](evidence/hiew-8.63-windows-malformed-text-edit.json)
+matches both search offsets, exact Hex saves, and discard checks. Native
+Windows cells and macOS PTY also verify independent raw digit selection in
+hiewbie's Text editing extension, including rejection of an encoded
+overwrite at malformed source bytes. This covers the measured transitions
+for `EDIT-022`, `KEY-005`, and `TERM-010`.
+
 For `UI-004` and `UI-007`, the native PercentBar regression checks empty,
 short, and long files at 80×25 and 100×35. It verifies proportional targets,
 page arrows, endpoints, and return offsets without changing source bytes.

@@ -1,0 +1,123 @@
+{
+  "schema_version": 1,
+  "issue": 213,
+  "requirements": [
+    "EDIT-022",
+    "KEY-005",
+    "TERM-010"
+  ],
+  "environment": {
+    "os": "Windows Server 2022",
+    "build": 20348,
+    "architecture": "x86_64",
+    "terminal": "Windows console with Win32 input records and cell reads",
+    "columns": 80,
+    "rows": 25
+  },
+  "reference": "Licensed HIEW 8.63",
+  "candidate": {
+    "commit": "4a049e183cff2a999a78c09f2ff34a4f74fadc10",
+    "target": "x86_64-pc-windows-msvc"
+  },
+  "fixtures_hex": {
+    "utf8": "41 7c e2 82 7c 42 7c 80 7c 65 cc 81 7c e7 95 8c 7c 0d 0a 74 61 69 6c 0d 0a 65 6e 64 3a c3",
+    "utf16le": "41 00 7c 00 00 d8 7c 00 42 00 7c 00 00 dc 7c 00 65 00 01 03 7c 00 4c 75 7c 00 0d 00 0a 00 74 00 61 00 69 00 6c 00 0d 00 0a 00 65 00 6e 00 64 00 3a 00 c3"
+  },
+  "replay": "Select Utf-8 or Unicode OEM in Text. Try F3 and Ctrl+E, search for tail, open Hex, and Goto 2h or 5h. Stage the high digit C or 5, discard and exit, then reopen and repeat with F9. Reopen Text and apply the same table. In the candidate-only Ctrl+E path, move to the first malformed source byte, try character overwrite, select the raw grid with Tab, move right to the low digit, type 1, then discard.",
+  "first_text_row_columns": [
+    "step",
+    "reference",
+    "candidate"
+  ],
+  "text_edit_availability": {
+    "f3_edits_text": false,
+    "reference_ctrl_e_edits_text": false,
+    "candidate_ctrl_e_edits_text": true
+  },
+  "cases": [
+    {
+      "encoding": "utf8",
+      "first_text_rows": [
+        [
+          "text-view",
+          "A|??|B|?|e'|???|",
+          "A|Γé|B|Ç|é|界|"
+        ],
+        [
+          "repaired-table-applied",
+          "A|?|B|?|e'|???|",
+          "A|�|B|Ç|é|界"
+        ]
+      ],
+      "search_offset_both": "00000013",
+      "raw_goto_titles": [
+        "00000002",
+        "00000002"
+      ],
+      "file_size_both": 30,
+      "raw_hex_edit": {
+        "single_nibble_saved_both": true,
+        "final_byte_both": "C2",
+        "discard_preserved_source_bytes_and_mtime_both": true,
+        "source_unchanged_during_staging_in_candidate": true,
+        "reference_denied_concurrent_read": true
+      },
+      "candidate_text_raw_edit": {
+        "malformed_character_overwrite_refused": true,
+        "selected_byte": 2,
+        "high_digit_cell": [
+          23,
+          2
+        ],
+        "low_digit_cell": [
+          24,
+          2
+        ],
+        "cursor_after_overwrite": 3,
+        "source_unchanged_during_staging": true
+      }
+    },
+    {
+      "encoding": "utf16",
+      "first_text_rows": [
+        [
+          "text-view",
+          "A|?|B|?|e'|?|",
+          "A| ╪|B| ▄|e'|?|"
+        ],
+        [
+          "repaired-table-applied",
+          "A|?|B|?|e'|?|",
+          "A|?|B| ▄|e'|?|"
+        ]
+      ],
+      "search_offset_both": "0000001E",
+      "raw_goto_titles": [
+        "00000004",
+        "00000005"
+      ],
+      "file_size_both": 51,
+      "raw_hex_edit": {
+        "single_nibble_saved_both": true,
+        "final_byte_both": "58",
+        "discard_preserved_source_bytes_and_mtime_both": true,
+        "source_unchanged_during_staging_in_candidate": true,
+        "reference_denied_concurrent_read": true
+      },
+      "candidate_text_raw_edit": {
+        "malformed_character_overwrite_refused": true,
+        "selected_byte": 4,
+        "high_digit_cell": [
+          28,
+          2
+        ],
+        "low_digit_cell": [
+          29,
+          2
+        ],
+        "cursor_after_overwrite": 5,
+        "source_unchanged_during_staging": true
+      }
+    }
+  ]
+}
