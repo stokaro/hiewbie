@@ -58,14 +58,32 @@ def check_evidence_link(scenario: str, link: str, reference: str) -> None:
         raise SystemExit(f"Missing evidence heading in {scenario}: {destination}")
 
 
+def check_owned_evidence(
+    name: str, issue_links: str, evidence_links: str, reference: str, issue_index: set[int] | None
+) -> None:
+    issues = []
+    for link in issue_links.split(", "):
+        match = ISSUE_LINK.fullmatch(link)
+        if not match:
+            raise SystemExit(f"Invalid implementation issue in {name}: {link}")
+        number = int(match[1])
+        if issue_index is not None and number not in issue_index:
+            raise SystemExit(f"Implementation issue #{number} in {name} is absent from the issue index")
+        issues.append(match[1])
+    unique(f"{name} implementation issue", issues)
+    for link in sorted(unique(f"{name} evidence link", evidence_links.split(", "))):
+        check_evidence_link(name, link, reference)
+
+
 def check_reference_scenarios(
-    reference: str, ux: set[str], issue_index: set[int] | None = None
-) -> set[str]:
+    reference: str, ux: set[str], issue_index: set[int] | None
+) -> tuple[set[str], set[str]]:
     rows = re.findall(r"^\| (H\d{2}) \| (.*) \|$", reference, re.M)
     scenarios = unique("reference scenario", [name for name, _ in rows])
     missing = {f"H{number:02d}" for number in range(1, 26)} - scenarios
     if missing:
         raise SystemExit(f"Reference scenarios missing: {sorted(missing)}")
+    covered_ux = set()
     for name, row in rows:
         cells = row.split(" | ")
         if len(cells) != 5 or any(not cell.strip() for cell in cells):
@@ -73,21 +91,31 @@ def check_reference_scenarios(
                 f"Incomplete reference scenario {name}: expected action, source, UX rows, issues, and evidence"
             )
         _, _, ux_links, issue_links, evidence_links = cells
-        unknown_ux = unique(f"{name} UX link", ux_links.split(", ")) - ux
+        linked_ux = unique(f"{name} UX link", ux_links.split(", "))
+        unknown_ux = linked_ux - ux
         if unknown_ux:
             raise SystemExit(f"Unknown UX row in {name}: {', '.join(sorted(unknown_ux))}")
-        issues = []
-        for link in issue_links.split(", "):
-            match = ISSUE_LINK.fullmatch(link)
-            if not match:
-                raise SystemExit(f"Invalid implementation issue in {name}: {link}")
-            number = int(match[1])
-            if issue_index is not None and number not in issue_index:
-                raise SystemExit(f"Implementation issue #{number} in {name} is absent from the issue index")
-            issues.append(match[1])
-        unique(f"{name} implementation issue", issues)
-        for link in sorted(unique(f"{name} evidence link", evidence_links.split(", "))):
-            check_evidence_link(name, link, reference)
+        check_owned_evidence(name, issue_links, evidence_links, reference, issue_index)
+        covered_ux.update(linked_ux)
+    return scenarios, covered_ux
+
+
+def check_ux_coverage(reference: str, ux: set[str], issue_index: set[int] | None = None) -> set[str]:
+    scenarios, covered_ux = check_reference_scenarios(reference, ux, issue_index)
+    rows = re.findall(r"^\| (UX-[A-Z]+-\d{2}) \| (.*) \|$", reference, re.M)
+    qualification = unique("qualification scenario", [name for name, _ in rows])
+    unknown = qualification - ux
+    if unknown:
+        raise SystemExit(f"Unknown UX rows in qualification cases: {', '.join(sorted(unknown))}")
+    for name, row in rows:
+        cells = row.split(" | ")
+        if len(cells) != 3 or any(not cell.strip() for cell in cells):
+            raise SystemExit(f"Incomplete qualification case {name}: expected scope, issues, and evidence")
+        _, issue_links, evidence_links = cells
+        check_owned_evidence(name, issue_links, evidence_links, reference, issue_index)
+    missing = ux - covered_ux - qualification
+    if missing:
+        raise SystemExit(f"UX rows without reference or qualification cases: {', '.join(sorted(missing))}")
     return scenarios
 
 
@@ -135,7 +163,7 @@ def check(issue_index: set[int] | None = None) -> None:
                 raise SystemExit(f"Invalid requirement range in {name}: {reference.strip()}. "
                                  f"Missing: {sorted(targets - contract)}.")
 
-    scenarios = check_reference_scenarios(read(REFERENCE), ux, issue_index)
+    scenarios = check_ux_coverage(read(REFERENCE), ux, issue_index)
     if len(contract) < 156 or len(ux) < 48:
         raise SystemExit(f"Inventories below the original scope: {len(contract)} requirements, "
                          f"{len(ux)} UX scenarios.")

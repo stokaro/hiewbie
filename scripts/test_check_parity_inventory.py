@@ -36,7 +36,7 @@ class ReferenceInventoryTests(unittest.TestCase):
         return f"| {scenario} | Press a key | H Example | {UX_ROW} | {ISSUE} | {EVIDENCE} |"
 
     def check(self, reference: str) -> set[str]:
-        return inventory.check_reference_scenarios(reference, {UX_ROW})
+        return inventory.check_ux_coverage(reference, {UX_ROW})
 
     def test_links_to_local_captures_and_headings(self) -> None:
         evidence = f"{EVIDENCE}, {HEADING}, [Candidate: summary](../evidence/example.md#capture-summary)"
@@ -65,10 +65,10 @@ class ReferenceInventoryTests(unittest.TestCase):
         index_path = self.root / "issues.json"
         index_path.write_text('[{"number": 24}, {"number": 53}]\n', encoding="utf-8")
         indexed = inventory.load_issue_index(index_path)
-        self.assertEqual(inventory.check_reference_scenarios(self.reference, {UX_ROW}, indexed), SCENARIOS)
+        self.assertEqual(inventory.check_ux_coverage(self.reference, {UX_ROW}, indexed), SCENARIOS)
         dangling = self.reference.replace(ISSUE, "[#42](https://github.com/stokaro/hiewbie/issues/42)", 1)
         with self.assertRaisesRegex(SystemExit, "Implementation issue #42 in H01 is absent"):
-            inventory.check_reference_scenarios(dangling, {UX_ROW}, indexed)
+            inventory.check_ux_coverage(dangling, {UX_ROW}, indexed)
 
     def test_rejects_missing_or_out_of_scope_evidence(self) -> None:
         outside = self.root / "docs/outside.json"
@@ -85,3 +85,24 @@ class ReferenceInventoryTests(unittest.TestCase):
         fenced = self.reference.replace("## Open observation", "```text\n## Open observation\n```")
         with self.assertRaisesRegex(SystemExit, "Missing evidence heading in H01"):
             self.check(fenced.replace(EVIDENCE, HEADING, 1))
+
+    def test_requires_a_reference_or_qualification_for_every_ux_row(self) -> None:
+        ux = {UX_ROW, "UX-FRM-01"}
+        with self.assertRaisesRegex(SystemExit, "UX rows without reference or qualification cases: UX-FRM-01"):
+            inventory.check_ux_coverage(self.reference, ux)
+        row = f"| UX-FRM-01 | Lifecycle verification due | {ISSUE} | {HEADING} |"
+        self.assertEqual(inventory.check_ux_coverage(self.reference + row, ux, {24}), SCENARIOS)
+        with self.assertRaisesRegex(SystemExit, "Implementation issue #24 in UX-FRM-01 is absent"):
+            reference = self.reference.replace(ISSUE, "[#53](https://github.com/stokaro/hiewbie/issues/53)")
+            inventory.check_ux_coverage(reference + row, ux, {53})
+
+    def test_checks_qualification_case_scope_and_evidence(self) -> None:
+        with self.assertRaisesRegex(SystemExit, "Incomplete qualification case UX-NAV-01"):
+            self.check(self.reference + f"| {UX_ROW} |  | {ISSUE} | {HEADING} |")
+        with self.assertRaisesRegex(SystemExit, "Missing evidence heading in UX-NAV-01"):
+            self.check(self.reference + f"| {UX_ROW} | Open | {ISSUE} | {HEADING.replace('#open-observation', '#missing')} |")
+        row = f"| {UX_ROW} | Open | {ISSUE} | {HEADING} |"
+        with self.assertRaisesRegex(SystemExit, "Duplicate qualification scenario IDs: UX-NAV-01"):
+            self.check(self.reference + row + "\n" + row)
+        with self.assertRaisesRegex(SystemExit, "Unknown UX rows in qualification cases: UX-FRM-99"):
+            self.check(self.reference + row.replace(UX_ROW, "UX-FRM-99"))

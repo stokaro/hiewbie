@@ -626,8 +626,10 @@ Run `python3 scripts/check_parity_inventory.py` after changing the compatibility
 contract, status ledger, UX matrix, or HIEW scenario inventory. It checks unique
 IDs, ledger coverage of the contract, and UX requirement references. Every
 H01–H25 entry links to an existing UX row, an implementation issue, and local
-evidence or an open reference case. The checker resolves local files and
-headings and checks the spelling and destination of each GitHub issue link.
+evidence or an open reference case. Every UX row must appear in H01–H25 or in
+an additional qualification case with a scope, an issue owner, and evidence.
+The checker resolves local files and headings and checks the spelling and
+destination of each GitHub issue link.
 When changing ownership, verify issue scope and status against GitHub. Include
 both open and closed issues in an issue index to check that each owner exists.
 
