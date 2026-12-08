@@ -833,7 +833,10 @@ checks that reviewing an encoding leaves the edit clean, oversized encodings
 require a wider span, and padding is explicit. It confirms one undoable x86
 overwrite and an aligned AArch64 branch and NOP, then checks the exact downloaded
 bytes and the unchanged source file. The browser session tests reject a reviewed
-patch after the cursor moves.
+patch after the cursor moves. The [assembly span paste replay](evidence/prompt-paste-boundaries.json)
+also checks the `TERM-009` boundary for a reviewed span. Invalid clipboard data
+preserves the draft, selection, and existing preview. A pasted valid span
+requires Review before Apply can stage bytes.
 
 For `ASM-001`, `ASM-002`, `ASM-006`, and `ASM-008`, the [CLI tests][ACLI]
 exercise read-only encoding with `--assemble`. They compare AArch64 branch,
