@@ -38,5 +38,14 @@
     "replay_case": "vt-raw-base.bin",
     "suite_scenario_count": 47,
     "observation": "Shift+Insert stages the pasted address. Ctrl+V rejects non-ASCII data. Bracketed paste rejects non-ASCII, oversized input, and embedded Enter and F9 without moving the caret or rewriting the draft. A valid pasted address stays in the field until Enter. The test verifies unchanged fixture bytes and timestamp and restored inherited console state."
+  },
+  "crypt_and_integer": {
+    "implementation_commit": "dab5cd52eaf987067f251f2f3761b9d3607731fe",
+    "native_replay_source_commit": "60a4aa6bb7a5973823ebf45f6dce12eec56cb7ec",
+    "requirements": ["TERM-009", "CRYPT-001", "CRYPT-003"],
+    "browser_observation": "The complete Chrome replay accepted a tab-indented program with CRLF as a draft, normalized the line endings, and rejected bare CR, terminal controls, and a source exceeding the UTF-8 byte limit. Offset and length paste stayed local until Preview. Exact Crypt and endian-sensitive Dword/Qword output followed explicit Apply. The archive at 4e2293b2 did not cancel the clipboard event in the Crypt program field.",
+    "macos_observation": "The native 80x25 PTY verified rejected control bytes in the program, a rejected non-ASCII offset, and a rejected combined length overflow. Ctrl+G opened contextual Program Help. Preview, undo, redo, and F9 preserved the intended range and saved the expected bytes.",
+    "windows_observation": "The Windows Server 2022 x64 raw ConPTY suite passed 48 scenarios, including vt-crypt.bin. Shift+Insert entered the program. Ctrl+V rejected a non-ASCII length, and bracketed paste rejected control bytes and combined length overflow. F2 still changed the default length from 1 to 2. Preview and Apply left the source unchanged until F9 saved 55 55 AA FF.",
+    "unit_observation": "The unit test also verifies that an accepted custom length remains fixed when the width is changed again."
   }
 }
