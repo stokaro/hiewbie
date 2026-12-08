@@ -5111,6 +5111,44 @@ def percentbar_mouse(binary: Path, directory: Path) -> None:
         session.expect_file(FIXTURE_BYTES, mtime_ns=mtime)
 
 
+def empty_percentbar(binary: Path, directory: Path) -> None:
+    from terminal_screen import TerminalScreen
+
+    directory.mkdir()
+    path = directory / "empty.bin"
+    path.touch()
+    mtime = path.stat().st_mtime_ns
+    for mode in ("hex", "text"):
+        with PtySession(binary, path, f"Empty {mode} PercentBar", read_only=True,
+                        editor_options=("--mode", mode)) as session:
+            frame_start = 0
+            for width, height in ((WIDTH, HEIGHT), (100, 35)):
+                if (width, height) != (WIDTH, HEIGHT):
+                    frame_start = len(session.output)
+                    session.resize(width, height)
+                screen = TerminalScreen(width, height)
+                screen.feed(session.output[frame_start:])
+                before = screen.lines()
+                if "00000000" not in before[0] or "empty.bin" not in before[0]:
+                    session.fail(f"empty {mode} did not open at offset zero at {width}x{height}")
+                if mode == "hex" and "00000000:" not in before[1]:
+                    session.fail("empty Hex did not display the initial offset row")
+                if mode == "text" and "LnFeed" not in before[-1]:
+                    session.fail("empty Text did not display its line-feed command")
+
+                for row in (0, 1, height // 2, height - 3, height - 2):
+                    gestures = (("click", mouse_click(0, row)), ("return", mouse_click(0, row, button=1)))
+                    for name, keys in gestures:
+                        start = len(session.output)
+                        session.send(keys, f"PercentBar {name} at row {row}", require_output=False)
+                        screen.feed(session.output[start:])
+                        if screen.lines() != before:
+                            session.fail(f"empty {mode} changed after {name} at row {row} at {width}x{height}")
+            session.send(F10, "Exit the empty file", expect_exit=True)
+            session.finish()
+            session.expect_file(b"", mtime_ns=mtime)
+
+
 def native_mouse(binary: Path, directory: Path) -> None:
     path, mtime_ns = fixture(directory)
     enable = (b"\x1b[?1002h", b"\x1b[?1006h")
@@ -5160,8 +5198,8 @@ def native_mouse(binary: Path, directory: Path) -> None:
             session.fail("Mouse = Off changed the terminal's mouse protocols")
 
 
-def mouse_click(column: int, row: int) -> bytes:
-    position = f"\x1b[<0;{column + 1};{row + 1}"
+def mouse_click(column: int, row: int, *, button: int = 0) -> bytes:
+    position = f"\x1b[<{button};{column + 1};{row + 1}"
     return (position + "M" + position + "m").encode()
 
 
@@ -8262,7 +8300,8 @@ def main() -> int:
             native_mouse(binary, root / "mouse")
             print("PASS: mouse navigation, low-digit edit, modal isolation, capture cleanup, and Mouse = Off")
             percentbar_mouse(binary, root / "percentbar")
-            print("PASS: PercentBar jump, exact return, and resized track geometry")
+            empty_percentbar(binary, root / "percentbar-empty")
+            print("PASS: PercentBar jump, exact return, resized geometry, and empty Hex/Text frames")
             cursor_events = native_cursor(binary, root / "cursor", record=options.record_cursor is not None)
             inherited_cursor(binary, root / "inherited-cursor")
             print("PASS: native edit/search carets and inherited or default cursor restoration")

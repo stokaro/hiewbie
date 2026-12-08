@@ -300,6 +300,14 @@ rows, and complete PercentBar track. The Windows reference captures 76 exact
 fill transitions on long and CR/LF rows at four console sizes. Rust and
 macOS PTY regressions cover the measured thresholds and navigation across the
 backward read limit. Both editors preserve source bytes and timestamps.
+The current record also lists 22 macOS ARM64 PTY scenarios across the five
+workflow groups. On an empty file, all 40 PercentBar clicks and return actions
+leave the Text or Hex character frame unchanged at 80×25 and 100×35. Across
+12 masked Hex and UTF-16LE Text searches on files of 64 and 512 MiB, Escape
+responded within 71 ms against the one-second budget. Each canceled search
+preserved the previous result, exact repeat offset, source bytes, and timestamp.
+The packaged [Chromium search replay][Web test] and the shared deterministic
+search corpus exercise byte search in the portable frontend and core.
 
 | Acceptance | Generated replay and evidence |
 |---|---|
