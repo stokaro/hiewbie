@@ -2451,6 +2451,17 @@ CRLF were outside the payload limit. A completed Store with the filter
 The shared hiewbie formatter ties the marker to the end of the row and its
 captured terminator.
 
+The [qualification replay](../evidence/hiew-8.63-windows-strings.json) ran
+candidate `854c2236` and licensed HIEW on the same Windows x64 console.
+Both returned all six initial results at the same offsets, produced the same
+five F6 steps, and followed the `AL*` match to `18h`. Both wrote the same
+104-byte Store output with the offsets shown and hidden. The Chrome package
+from `97a3e0ce` verified mixed results with absolute UTF-16LE offsets and
+retained the list on navigation return. The shared Store writer stages all
+results independently of the visible page and requires confirmation for an
+existing output. The original Hex Backspace behavior remains documented
+above. Hiewbie retains its filtered list on Backspace.
+
 [#362](https://github.com/stokaro/hiewbie/issues/362) owns the combined scan,
 minimum-length semantics, native F6 cycle, and Store. [#51](https://github.com/stokaro/hiewbie/issues/51)
 remains the implementation record for the existing bounded scanner and
