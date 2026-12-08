@@ -1205,7 +1205,10 @@ const PATCHES: Entry = key(
 
 const TEXT_EDIT: &[Entry] = &[
     key("Tab", "Switch between raw Hex and encoded character entry"),
-    key("Insert", "Switch between character insertion and overwrite"),
+    key(
+        "Insert / Ctrl-B",
+        "Switch between character insertion and overwrite",
+    ),
     DISCARD,
     FUNCTIONS,
     RESTORE,

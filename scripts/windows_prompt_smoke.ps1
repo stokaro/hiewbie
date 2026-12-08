@@ -1590,6 +1590,29 @@ try {
         Assert-Unchanged
     }
 
+    Exercise 'text-insert-fallback.txt' ([byte[]](0x41,0x58,0x0a)) {
+        Expect-Screen 'LnFeed'
+        foreach ($discard in @($true, $false)) {
+            Send-Key Home 0 $control
+            Send-Key E 5 $control
+            Expect-Screen 'TEXT ENTRY'
+            Send-Key C 67
+            if ($discard) { Send-Key Insert } else { Send-Key B 2 $control }
+            Expect-Screen 'TEXT INSERT'
+            Send-Key B 66
+            Expect-Screen '43 42 58'
+            Assert-Unchanged
+            if ($discard) {
+                Send-Key Escape 27
+                Expect-Screen 'LnFeed' 'EDITMODE'
+                Assert-Unchanged
+            } else {
+                Send-Key S 19 $control
+                Expect-Screen 'LnFeed' 'EDITMODE'
+            }
+        }
+    } ([byte[]](0x43,0x42,0x58,0x0a)) -DefaultStartup
+
     $text = 'First' + $newline + [char]0x416 + [char]0xe9 + [char]0x20ac + [char]0x2591 + $newline + 'Last'
     Exercise 'code-page.txt' ([byte[]](@(33) + [Text.Encoding]::Unicode.GetBytes($text))) {
         Send-Key F4; Send-Key F1 # F4, F1 selects Text

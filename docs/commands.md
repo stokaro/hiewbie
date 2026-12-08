@@ -1421,8 +1421,9 @@ dialog and by encoded character entry. The output maps are also available in
 the F2 block export chooser.
 
 Ctrl+E starts Text editing with the selected source encoding. Type a character
-to replace the scalar at the cursor. Insert switches to insertion and permits
-appending at EOF. A character may occupy one to four bytes. The editor stages
+to replace the scalar at the cursor. Insert or Ctrl+B switches between
+overwrite and insertion. Insertion permits appending at EOF. A character may
+occupy one to four bytes. The editor stages
 one undoable edit per keystroke, including a replacement that changes the file
 length. Cursor positions are raw byte offsets. Overwriting the final scalar
 keeps the caret at that scalar, and Insert permits advancing past it.
@@ -1432,9 +1433,9 @@ for malformed data, control bytes, or editing inside a multibyte scalar.
 Character entry requires a complete source character for overwrite and a
 character boundary for insertion. UTF-16 also requires the selected word
 alignment. The editor reports unrepresentable input and keeps the current
-bytes, cursor, and history. Ctrl+Z and Ctrl+Y undo and redo one edit. F9 saves
-the transaction and Esc discards it. This editing workflow is a hiewbie
-addition.
+bytes, cursor, and history. Ctrl+Z and Ctrl+Y undo and redo one edit. F9 or
+Ctrl+S saves the transaction and Esc discards it. This editing workflow is a
+hiewbie addition.
 
 In the browser, use **Edit → Begin editing** in Text or press Ctrl+E when the
 browser delivers the shortcut. Type a character directly or open **Edit →

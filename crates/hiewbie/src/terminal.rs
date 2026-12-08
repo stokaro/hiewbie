@@ -3438,7 +3438,9 @@ impl<S: ByteSource> Ui<S> {
             KeyCode::Char('b' | 'B') if !self.editor.is_editing() => {
                 self.dispatch(Command::ViewControl(ViewControl::Bitness))
             }
-            KeyCode::Char('b' | 'B') if self.editor.mode() == ViewMode::Hex => {
+            KeyCode::Char('b' | 'B')
+                if matches!(self.editor.mode(), ViewMode::Hex | ViewMode::Text) =>
+            {
                 self.dispatch(Command::ToggleInsert)
             }
             KeyCode::Char('a' | 'A') if !self.editor.is_editing() => {

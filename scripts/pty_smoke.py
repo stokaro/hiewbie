@@ -4283,7 +4283,12 @@ def encoded_text_edit(binary: Path, directory: Path, *, record: bool = False) ->
         for discard in (True, False):
             session.send(CTRL_E, "Enter encoded Text editing", expect_output=b"TEXT ENTRY")
             session.send("中".encode(), "Replace the two-byte character with a three-byte character")
-            session.send(b"\x1b[2~", "Switch to Text insertion", expect_output=b"SERT")
+            if discard:
+                session.send(b"\x1b[2~", "Insert switches to Text insertion", expect_output=b"SERT")
+            else:
+                session.send(b"\x1f", "Open Text Edit Help with Ctrl+/", expect_output=b"Ctrl-B")
+                session.send(ESC, "Return to the pending Text edit")
+                session.send(b"\x02", "Ctrl+B switches to Text insertion", expect_output=b"SERT")
             session.send("🦀".encode(), "Insert a four-byte character")
             session.expect_file(original, mtime_ns=mtime_ns)
             if discard:
@@ -4291,7 +4296,7 @@ def encoded_text_edit(binary: Path, directory: Path, *, record: bool = False) ->
                 session.expect_file(original, mtime_ns=mtime_ns)
                 session.send(F5 + b"0\r", "Return to the first character")
             else:
-                session.send(F9, "Save the encoded edits explicitly", commit_path=path)
+                session.send(CTRL_S, "Save the encoded edits without a function key", commit_path=path)
                 session.expect_file(expected)
                 saved_frame = len(session.output)
                 session.send(b"\x1b[1;5H", "Show the decoded saved line", expect_output="🦀".encode())

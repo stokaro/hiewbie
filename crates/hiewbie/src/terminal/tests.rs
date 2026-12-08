@@ -210,6 +210,43 @@ fn text_replaces_and_inserts_utf8_characters_atomically() {
 }
 
 #[test]
+fn text_insert_fallback_uses_the_same_edit_transaction_as_insert() {
+    let source = "éX".as_bytes();
+    let mut direct = ui(source);
+    let mut fallback = ui(source);
+    for app in [&mut direct, &mut fallback] {
+        app.dispatch(Command::SetMode(ViewMode::Text));
+        control(app, KeyCode::Char('e'));
+        key(app, KeyCode::Char('中'));
+        assert_eq!(app.editor.cursor(), FileOffset::new(3));
+    }
+
+    key(&mut direct, KeyCode::Insert);
+    control(&mut fallback, KeyCode::Char('b'));
+    for app in [&mut direct, &mut fallback] {
+        assert!(app.editor.is_inserting());
+        assert_eq!(bytes(app), "中X".as_bytes());
+        assert_eq!(app.editor.document().generation(), 1);
+        assert!(screen(app, 80, 25).contains("TEXT INSERT"));
+        key(app, KeyCode::Char('🦀'));
+        assert_eq!(app.editor.cursor(), FileOffset::new(7));
+        assert_eq!(bytes(app), "中🦀X".as_bytes());
+        assert_eq!(app.editor.document().generation(), 2);
+    }
+
+    key(&mut direct, KeyCode::Insert);
+    control(&mut fallback, KeyCode::Char('b'));
+    for app in [&mut direct, &mut fallback] {
+        assert!(!app.editor.is_inserting());
+        assert_eq!(app.editor.cursor(), FileOffset::new(7));
+        assert_eq!(app.editor.document().generation(), 2);
+        key(app, KeyCode::Esc);
+        assert_eq!(bytes(app), source);
+        assert!(!app.editor.document().is_dirty());
+    }
+}
+
+#[test]
 fn text_keeps_the_last_scalar_addressable_and_appends_to_an_empty_file() {
     let mut overwrite = ui("é".as_bytes());
     overwrite.dispatch(Command::SetMode(ViewMode::Text));
