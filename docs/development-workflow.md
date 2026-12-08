@@ -115,6 +115,34 @@ defines the schema, packaging workflow, and remaining platform gates.
 implementation catalog without opening a file or terminal. Runtime evidence
 and optional research probes remain separate from this report.
 
+## Minimum Linux GNU runtime replay
+
+Use the [Jammy builder](../build/linux/Dockerfile) on a Linux x64 Docker
+context. Copy the tracked source for the requested commit into the builder.
+From that source directory run both targets into a fresh output directory.
+
+```sh
+bash build/linux/qualify.sh "$commit" "$output_dir" x86_64-unknown-linux-gnu
+bash build/linux/qualify.sh "$commit" "$output_dir" aarch64-unknown-linux-gnu
+```
+
+The builder uses a Jammy GNU sysroot for each target, including the GNU ARM64
+cross linker. Each replay boots the corresponding Linux 5.15.0-203 kernel
+with an Ubuntu Base 22.04.5 root and glibc 2.35. QEMU uses full-system TCG
+with networking disabled. Before the replay, `xtask inspect` checks the
+executable and `xtask package` records it in the archive. The guest checks
+the extracted executable's SHA-256, exercises startup and native PTY edit,
+save, reopen, cancel, and cleanup, then reports its exact runtime versions.
+`xtask validate-evidence` and `xtask verify-package` validate the result
+against the executable and archive.
+
+Copy the entire output directory to artifact storage before removing the
+builder. It contains the signed APT release index hashes, installed builder
+package versions, guest input hashes, executable inspection, runtime log,
+and archive verification. The report identifies TCG as the runtime class.
+Use the separate terminal application and transport replays for physical
+keyboard evidence.
+
 ## Bounded fuzz campaigns and portable replay
 
 Routine workspace tests execute the deterministic corpus against the same

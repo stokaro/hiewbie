@@ -359,13 +359,17 @@ command after exit.
 
 ## Unresolved terminal work
 
-Configurable bindings, coverage for context-specific actions outside the
-catalog, and the Terminal.app, iTerm2, and Kitty application matrix remain
-open. The tested transport cases are Linux ARM64 tmux and OpenSSH and Windows
-x64 ConPTY. Windows Terminal physical input and the broader Option/Alt and
-modified-function-key matrix remain unmeasured. When macOS Fn/media keys or
-OS shortcuts intercept a function key, use a documented Ctrl alternative or
-run the action through Help without changing system settings.
+Configurable bindings and context-specific actions outside the catalog remain
+open. The Kitty replay covers one Apple Silicon OS and application version.
+Terminal.app still needs an application replay, and iTerm2 still needs
+coverage beyond the Cmd-arrow trials. The Linux transport replays cover ARM64
+tmux and OpenSSH and x64 tmux, OpenSSH, and SSH into tmux. The
+[Jammy guest replay](../evidence/linux-gnu-minimum.md) checks both Linux GNU
+architectures at the selected kernel and glibc baseline through a guest PTY.
+The Windows x64 replay covers raw ConPTY. Windows Terminal physical input and
+the broader Option/Alt and modified-function-key matrix remain open. When
+macOS Fn/media keys or OS shortcuts intercept a function key, use a documented
+Ctrl alternative or run the action through Help without changing system settings.
 
 ## Evidence
 

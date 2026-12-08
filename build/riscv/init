@@ -9,4 +9,4 @@ $busybox mkdir -p /dev/pts /tmp
 $busybox mount -t devpts devpts /dev/pts
 $busybox mount -t proc proc /proc
 read -r version digest </probe/identity
-/usr/bin/python3.12 /probe/riscv_guest_smoke.py /probe/hiewbie "$version" "$digest"
+/usr/bin/python3.12 /probe/linux_guest_smoke.py /probe/hiewbie "$version" "$digest"

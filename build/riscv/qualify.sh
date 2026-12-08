@@ -72,7 +72,7 @@ package_dir=${package_dir%.tar.gz}
 tar -xzf "$archive" -C "$work/guest/probe" --strip-components=1 --no-same-owner "$package_dir/hiewbie"
 test -x "$work/guest/probe/hiewbie"
 install -m 755 build/riscv/init "$work/guest/init"
-install -m 644 scripts/{riscv_guest_smoke,pty_smoke,patch_verify}.py "$work/guest/probe/"
+install -m 644 scripts/{linux_guest_smoke,pty_smoke,patch_verify}.py "$work/guest/probe/"
 digest=$(sha256sum "$binary")
 printf '%s %s\n' "$version" "${digest%% *}" > "$work/guest/probe/identity"
 (
