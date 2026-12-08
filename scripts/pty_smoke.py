@@ -6310,17 +6310,20 @@ def display_base_workflow(binary: Path, directory: Path, *, record: bool) -> lis
         session.send(b"1", "Follow the original near branch")
         session.send(BACKSPACE, "Return from the original branch target")
         session.send(F5 + b"106\r", "Goto displayed address 106h at physical offset 6")
-        session.send(b"\x18", "Open Base with Ctrl+X fallback")
-        session.expect_current_frame(b"1Help", "Help in the Base preset footer")
-        session.send(b"*95" + LEFT, "Edit a preset with the caret inside the draft")
-        session.expect_current_frame(b"1Help", "Help in the active preset footer")
 
         def capture() -> tuple[tuple[str, ...], tuple[int, int]]:
             screen = TerminalScreen(WIDTH, HEIGHT)
             screen.feed(session.output)
             return screen.lines(), screen.cursor()
 
+        session.send(b"\x18", "Open Base with Ctrl+X fallback")
+        rows, _ = capture()
+        if "1Help" not in rows[-1]:
+            session.fail("The Base preset footer did not label Help")
+        session.send(b"*95" + LEFT, "Edit a preset with the caret inside the draft")
         draft = capture()
+        if "1Help" not in draft[0][-1]:
+            session.fail("The active Base preset footer did not label Help")
         session.send(CTRL_G, "Open the contextual Base Help through legacy input", expect_output=b"[Base]")
         session.send(bracketed_paste(b" \r" + F9), "Pasted keys cannot run This or save",
                      require_output=False)
@@ -6330,7 +6333,9 @@ def display_base_workflow(binary: Path, directory: Path, *, record: bool) -> lis
             session.fail("Base Help changed the preset or its interior caret")
         session.send(F1, "Open the same Base Help with F1", expect_output=b"[Base]")
         session.send(b" ", "Anchor the current address to zero using the first Help row")
-        session.expect_current_frame(b"-00000006:", "anchored row for the same selected physical byte")
+        rows, _ = capture()
+        if "-00000006:" not in rows[1]:
+            session.fail("Base did not anchor the selected physical byte")
         session.send(b"\x18-10", "Edit a trial negative base")
         session.send(ESC, "Cancel the draft while keeping Base open")
         session.send(ESC, "Close Base")
