@@ -104,6 +104,17 @@ byte while instruction-text clicks selected the instruction start. Mode, Help,
 and Files clicks and wheel events moved only their active selection; a click on
 the document behind the mode chooser did nothing.
 
+A [paired PercentBar replay](../evidence/hiew-8.63-windows-percentbar.json)
+compared licensed HIEW and hiewbie at 80×25 and 100×35 on generated files of
+0, 47, and 10,003 bytes in Text and Hex. Both editors matched the displayed
+offset and first content row in all 252 frames. The run covered the outer
+markers, page arrows, five track positions, the middle button, and Backspace.
+The interior step is the file length divided by the number of track rows
+plus one, rounded down before multiplying by the one-based track row.
+In Hex, clicking the track centers the target byte. Text places its context
+using the existing Goto row rules. Source bytes and timestamps matched their
+initial values after each scenario.
+
 Double-clicking a Hex byte or Decode opcode byte started block tracking. A
 double-click at the other endpoint fixed the inclusive byte range, and a third
 double-click cleared it. Decode instruction text and an ordinary left-button
