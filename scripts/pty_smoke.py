@@ -4631,7 +4631,7 @@ def modifier_help(binary: Path, directory: Path) -> None:
     path, mtime_ns = fixture(directory)
     with PtySession(binary, path, "legacy input modifier layers and license") as session:
         session.send(F4 + F2, "Select Hex")
-        session.send(F1, "Open editor Help", expect_output=b"Tab lists modifier keys")
+        session.send(b"\x1f", "Open editor Help with legacy Ctrl+/", expect_output=b"Tab lists modifier keys")
         session.send(b"\t", "Show Shift functions", expect_output=b"Shift function keys")
         session.send(RIGHT, "Show Ctrl functions", expect_output=b"Ctrl")
         session.send(RIGHT, "Show Alt functions", expect_output=b"Alt")
@@ -4824,6 +4824,8 @@ def kitty_modifier_help(binary: Path, directory: Path) -> None:
     path, mtime_ns = fixture(directory)
     with PtySession(binary, path, "Kitty keyboard modifier events", kitty_keyboard=True) as session:
         session.send(F4 + F2, "Select Hex")
+        session.send(b"\x1b[47;5u", "Open editor Help with Kitty Ctrl+/", expect_output=b"[Hex]")
+        session.send(KITTY_ESC, "Close editor Help")
         session.send(b"\x1b[57441u", "Press left Shift", expect_output=b"Insert")
         session.send(b"\x1b[57447u", "Press right Shift", require_output=False)
         session.send(b"\x1b[57441;2:3u", "Release left Shift", require_output=False)

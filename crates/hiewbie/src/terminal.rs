@@ -2729,9 +2729,13 @@ impl<S: ByteSource> Ui<S> {
             self.dialog = Some(Dialog::Macro(macros::MacroPanel::manage()));
             return UiAction::Continue;
         }
-        if key.modifiers.is_empty()
-            && let Some(action) = self.plain_function(key.code)
-        {
+        let plain_key = match (key.code, key.modifiers) {
+            // Legacy VT encodes Ctrl+/ as 0x1f, decoded as Ctrl+7.
+            (KeyCode::Char('/' | '_' | '7'), KeyModifiers::CONTROL) => Some(KeyCode::F(1)),
+            (code, KeyModifiers::NONE) => Some(code),
+            _ => None,
+        };
+        if let Some(action) = plain_key.and_then(|code| self.plain_function(code)) {
             return action;
         }
         if key.modifiers == KeyModifiers::CONTROL && is_control_char(key, 'n') {

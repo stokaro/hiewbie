@@ -152,8 +152,9 @@ replaced, the panel reports the metadata error and keeps the editor on the
 same document. Enter or Esc returns to License. You can also reach the panel
 with F1 → I → I when the terminal omits standalone modifier events.
 
-In the editor's F1 Help, Tab opens the contextual function-key index on
-the Shift layer. Left opens the plain keys. Right cycles from Shift through
+F1 or Ctrl+/ opens the editor's Help. Legacy terminals may send the same
+control byte for Ctrl+/, Ctrl+_, and Ctrl+7. In Help, Tab opens the contextual
+function-key index on the Shift layer. Left opens the plain keys. Right cycles through
 Ctrl and Alt. Up and Down select a binding, and Enter runs it. Unavailable
 bindings give their reason. The plain index, bar, and physical F-keys share
 the same Text, Hex, and Decode view and edit bindings. The index also lists

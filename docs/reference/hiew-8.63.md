@@ -2144,6 +2144,13 @@ field's Help entry and also opens it with Ctrl+G on a legacy transport. Enter
 in Help returns to the preserved field. The [numeric prompt replay](../evidence/hiew-8.63-windows-numeric-prompts.json)
 records the footer, caret, and source checks.
 
+Hiewbie's [native PTY replay](../../scripts/pty_smoke.py) checks that Ctrl+/
+opens document Help through both legacy VT and Kitty input. Tab reaches the
+modifier menu and Enter runs the selected command. It also checks that
+encoded Alt+Escape and Shift+Escape preserve the Goto draft and caret and
+the mode-chooser selection, respectively. Plain Escape cancels the dialogs
+and leaves the source bytes and modification time intact.
+
 Hex Search initially focused the hex field. In the 100×25 licensed Windows
 console, typing `414243` displayed `41 42 43` with one space after each byte.
 The caret moved to the first cell of the next byte after the second digit.

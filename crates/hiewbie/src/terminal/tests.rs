@@ -2538,6 +2538,29 @@ fn document_help_preserves_completed_edits() {
 }
 
 #[test]
+fn document_help_fallback_preserves_the_pending_nibble() {
+    let mut ui = ui(b"ABC");
+    key(&mut ui, KeyCode::F(3));
+    type_text(&mut ui, "B");
+    key(&mut ui, KeyCode::F(1));
+    let help = screen(&mut ui, 80, 25);
+    assert!(help.contains("[HexEdit]"));
+    key(&mut ui, KeyCode::Esc);
+
+    for character in ['/', '_', '7'] {
+        control(&mut ui, KeyCode::Char(character));
+        assert_eq!(screen(&mut ui, 80, 25), help);
+        key(&mut ui, KeyCode::Esc);
+        assert_eq!(ui.pending_nibble, Some(0xB));
+        assert_eq!(ui.editor.cursor(), FileOffset::new(0));
+        assert!(ui.editor.is_editing());
+        assert!(!ui.editor.document().is_dirty());
+    }
+    assert_eq!(key(&mut ui, KeyCode::F(9)), UiAction::Save);
+    assert_eq!(bytes(&mut ui), b"\xB1BC");
+}
+
+#[test]
 fn rejected_document_paste_preserves_the_pending_nibble_in_hex_and_decode() {
     let source = [0x90, 0x90, 0x90];
     for mode in [ViewMode::Hex, ViewMode::Code] {

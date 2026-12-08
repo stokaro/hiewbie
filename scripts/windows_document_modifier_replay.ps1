@@ -186,6 +186,7 @@ try {
             }
 
             $modifiedEscape = $null
+            $documentHelpFallback = $null
             if ($mode.name -eq 'hex') {
                 Tap 116
                 foreach ($digit in '1A2B'.ToCharArray()) { Tap ([int]$digit) ([int]$digit) }
@@ -193,7 +194,9 @@ try {
                 $draft = Stable-Screen
                 $draftCaret = [PromptConsole]::Caret()
                 if (!$draft.Contains('1A2B')) { throw 'Expected a Goto draft.' }
+                Modifier 18 $true 2
                 Tap 27 27 2
+                Modifier 18 $false 0
                 $after = Stable-Screen
                 $modifiedEscape = [ordered]@{
                     goto_draft_preserved=$after.Contains('1A2B')
@@ -203,7 +206,22 @@ try {
                     throw 'Alt+Escape did not preserve the Goto draft and caret.'
                 }
                 if ($modifiedEscape.goto_draft_preserved) { Tap 27 27 }
-                Assert-Restored $origin $plainFooter 'Goto Escape'
+                $closedGoto = Stable-Screen
+                if ($closedGoto.Contains('1A2B')) { throw 'Plain Escape did not dismiss Goto.' }
+                View-State $closedGoto 'after-goto-escape' $mode.name 0 | Out-Null
+
+                if ($Editor -eq 'Candidate') {
+                    Modifier 17 $true 8
+                    Tap 191 31 8
+                    Modifier 17 $false 0
+                    $help = Stable-Screen
+                    if (!$help.Contains('[Hex]') -or !$help.Contains('Tab lists modifier keys')) {
+                        throw 'Ctrl+/ did not open the document Help menu.'
+                    }
+                    Tap 27 27
+                    View-State (Stable-Screen) 'after-help' $mode.name 0 | Out-Null
+                    $documentHelpFallback = $true
+                }
             }
 
             Tap 118
@@ -228,7 +246,7 @@ try {
             }
             [ordered]@{
                 mode=$mode.name; baseline=$initial; held_layers=$chords; opened_commands=$openedCommands
-                modified_escape=$modifiedEscape
+                modified_escape=$modifiedEscape; document_help_fallback=$documentHelpFallback
                 search_first=$firstHit; search_repeat=$repeatHit; source_unchanged=$true
             }
         } finally {
