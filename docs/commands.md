@@ -1765,8 +1765,8 @@ Alt+F9 toggles the timestamp between local time and UTC when the host supplies
 a local offset. The summary labels the explicit UTC mode beside the timestamp.
 The compact layout shows one column below 75 cells.
 
-In the PE fields, file ranges, structure records, slice list, and symbol
-list, F1 or Ctrl+G opens Help for that page. Space runs the selected enabled
+In the PE fields, file ranges, structure records, and symbol list, F1 or
+Ctrl+G opens Help for that page. Space runs the selected enabled
 function through the same checks as its key. Escape closes Help at the
 current row. A separate Escape returns to the PE summary.
 
@@ -2212,6 +2212,7 @@ interpretation, and V opens the raw base field. Enter applies that base and
 returns to the decoder picker with the same row selected. Esc discards the
 draft and returns to the same picker. A forced raw profile or invalid image
 can require an explicit decoder. Ctrl+F1/Ctrl+B cycles x86 bitness in Code.
+F1 or Ctrl+G opens Help in the decoder picker and the raw base field.
 An explicit big-endian override is supported for ARM and Thumb. For x86 and
 AArch64 it returns `Unsupported` with the stored bytes. Automatic AArch64 uses
 little-endian instruction bytes with either executable data order.

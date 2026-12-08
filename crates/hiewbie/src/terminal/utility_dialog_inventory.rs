@@ -83,13 +83,21 @@ fn native_help_and_catalog(output: &mut String) {
 fn decoder_profiles(output: &mut String) {
     let mut app = ui(b"ABCD");
     control(&mut app, KeyCode::Char('a'));
-    assert!(
-        observe(output, &mut app, "Decoder profile chooser", "H21", 0)
-            .contains("Decoder and raw addressing")
-    );
+    key(&mut app, KeyCode::Down);
+    let profile = observe(output, &mut app, "Decoder profile chooser", "H21", 1);
+    assert!(profile.contains("Decoder and raw addressing"));
+    key(&mut app, KeyCode::F(1));
+    let help = screen(&mut app, 100, 30);
+    assert!(help.contains("[Decoder]"));
+    key(&mut app, KeyCode::Esc);
+    assert_eq!(screen(&mut app, 100, 30), profile);
+    control(&mut app, KeyCode::Char('g'));
+    assert_eq!(screen(&mut app, 100, 30), help);
+    key(&mut app, KeyCode::Enter);
+    assert_eq!(screen(&mut app, 100, 30), profile);
     key(&mut app, KeyCode::Char('v'));
     assert!(
-        observe(output, &mut app, "Raw base entry", "H10, H17", 0).contains("Enter sets raw base")
+        observe(output, &mut app, "Raw base entry", "H10, H17", 1).contains("Enter sets raw base")
     );
     type_text(&mut app, "4000");
     key(&mut app, KeyCode::Enter);

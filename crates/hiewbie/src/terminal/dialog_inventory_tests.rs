@@ -301,7 +301,7 @@ fn editing(output: &mut String) {
     key(&mut app, KeyCode::Esc);
 
     app.key(KeyEvent::new(KeyCode::F(3), KeyModifiers::SHIFT));
-    assert!(observe(output, &mut app, "Insert byte count", "H10", 0).contains("stages insertion"));
+    assert!(observe(output, &mut app, "Insert byte count", "H10", 1).contains("stages insertion"));
     key(&mut app, KeyCode::Esc);
 
     app.dispatch(Command::SelectWholeBlock);

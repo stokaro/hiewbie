@@ -1142,7 +1142,10 @@ fn dos_and_netware_header_edit_controls_render_at_reference_sizes() {
                 prompt.contains("Header field edit"),
                 "{width}x{height}\n{prompt}"
             );
-            assert!(prompt.contains("Enter previews/confirms"), "{prompt}");
+            assert!(
+                prompt.contains("Enter previews; Enter again confirms"),
+                "{prompt}"
+            );
             assert_eq!(bytes(&mut ui), original);
             key(&mut ui, KeyCode::Esc);
             assert_eq!(bytes(&mut ui), original);

@@ -87,18 +87,6 @@ pub(super) fn action<Action: Copy>(
     Some(binding.unavailable.map_or(Ok(binding.action), Err))
 }
 
-pub(super) fn with_help_fallback(key: KeyEvent) -> KeyEvent {
-    if super::is_control_char(key, 'g') {
-        KeyEvent {
-            code: KeyCode::F(1),
-            modifiers: KeyModifiers::NONE,
-            ..key
-        }
-    } else {
-        key
-    }
-}
-
 pub(super) const HELP_KEYS: &[Binding<()>] = &[Binding::help_key(())];
 
 pub(super) enum Bar {

@@ -80,8 +80,8 @@ fn dos_overlays(output: &mut String) {
         matches!(&app.dialog, Some(Dialog::Input(input)) if matches!(input.kind, PromptKind::HeaderField))
     );
     assert!(
-        observe(output, &mut app, "DOS header field input", "H10, H21", 0)
-            .contains("Enter previews/confirms")
+        observe(output, &mut app, "DOS header field input", "H10, H21", 1)
+            .contains("Enter previews; Enter again confirms")
     );
 
     control(&mut app, KeyCode::Char('g'));

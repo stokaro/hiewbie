@@ -675,7 +675,7 @@ pub(super) fn record_pe_inventory(output: &mut String) {
         ('h', AnalysisPage::Fields, "PE numeric header fields"),
         ('g', AnalysisPage::FileLayout, "PE file ranges"),
         ('t', AnalysisPage::Structures, "PE structure records"),
-        ('s', AnalysisPage::Slices, "PE slice list"),
+        ('s', AnalysisPage::Slices, "Empty slice page on PE"),
         ('n', AnalysisPage::Symbols, "PE symbol list"),
     ] {
         let mut viewer = ui(&image);

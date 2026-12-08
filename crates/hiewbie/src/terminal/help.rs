@@ -1924,6 +1924,7 @@ const DECODER: &[Entry] = &[
     key("L / B / E", "Select little, big, or inferred byte order"),
     key("R", "Toggle raw addressing"),
     key("V", "Edit the raw address base"),
+    key("A", "Cycle the ARM instruction revision override"),
     key("Escape", "Close the decoder picker"),
 ];
 

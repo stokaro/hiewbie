@@ -2324,6 +2324,13 @@ for checked value and source navigation.
 
 #### Paired PE directory, import, export, and resource tables
 
+For a generated PE32+ with a COFF file symbol, N and A in the registered
+HIEW 8.63 summary leave the screen unchanged at 80×25 and 100×35. Hiewbie
+exposes the symbol list through N and the selected auxiliary records through A.
+F1 or Ctrl+G opens Help for each panel. The paired replay checks the shared
+F6 route from metadata Help and the exact file position reached by Enter in
+the auxiliary panel. [PE metadata and COFF Help evidence](../evidence/pe-metadata-help-acceptance.json)
+
 Registered HIEW 8.63 and hiewbie opened the same generated PE32 and PE32+
 fixtures in Decode at 80×25 and 100×35. The tables differ in their first
 selection, columns, and available commands.

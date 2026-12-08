@@ -4640,6 +4640,8 @@ def modifier_help(binary: Path, directory: Path) -> None:
         session.send(LEFT, "Return to the Ctrl layer")
         session.send(LEFT, "Return to the Shift layer")
         session.send(b"\r", "Run Shift+F1 from the menu", expect_output=b"Decoder and raw addressing")
+        session.send(CTRL_G, "Open decoder Help without F1", expect_output=b"[Decoder]")
+        session.send(ESC, "Return to the same decoder profile")
         session.send(b"3v3000", "Draft a raw base from the selected decoder")
         session.send(F1, "Open Raw base field Help", expect_output=b"[StringEdit]")
         session.send(ESC, "Return to the raw base draft", expect_output=b"3000")

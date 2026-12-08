@@ -1112,20 +1112,25 @@ impl<S: ByteSource> Ui<S> {
         dialog: &AnalysisDialog,
         use_bindings: impl FnOnce(&[Binding<AnalysisAction>], Bar, HelpTopic) -> T,
     ) -> Option<T> {
-        let image = self.editor.executable()?;
         let page = dialog.page;
-        if page != AnalysisPage::Profiles
-            && matches!(
-                image.format,
-                BinaryFormat::Elf32
-                    | BinaryFormat::Elf64
-                    | BinaryFormat::MachO32
-                    | BinaryFormat::MachO64
-                    | BinaryFormat::Te32
-                    | BinaryFormat::Te64
-                    | BinaryFormat::TeUnknown
-            )
-        {
+        if page == AnalysisPage::Profiles {
+            return Some(use_bindings(
+                &[ANALYSIS_HELP],
+                Bar::Compact,
+                HelpTopic::Decoder,
+            ));
+        }
+        let image = self.editor.executable()?;
+        if matches!(
+            image.format,
+            BinaryFormat::Elf32
+                | BinaryFormat::Elf64
+                | BinaryFormat::MachO32
+                | BinaryFormat::MachO64
+                | BinaryFormat::Te32
+                | BinaryFormat::Te64
+                | BinaryFormat::TeUnknown
+        ) {
             return Some(use_bindings(
                 &metadata_bindings(image.entry.is_some()),
                 Bar::TwelveSlots,
@@ -1982,11 +1987,6 @@ impl<S: ByteSource> Ui<S> {
             self.editor.refresh_symbols();
         }
         let ne = self.editor.executable().and_then(|image| image.ne);
-        let key = if dialog.page == AnalysisPage::Profiles {
-            modal_keys::with_help_fallback(key)
-        } else {
-            key
-        };
         if key.modifiers.intersects(
             KeyModifiers::CONTROL
                 | KeyModifiers::ALT
@@ -2036,9 +2036,6 @@ impl<S: ByteSource> Ui<S> {
                     .detail_scroll
                     .saturating_add(48)
                     .min(length.saturating_sub(1));
-            }
-            KeyCode::F(1) if dialog.page == AnalysisPage::Profiles => {
-                dialog.help = Some(Help::new(HelpTopic::Decoder));
             }
             KeyCode::Char(number @ '0'..='6') if dialog.page == AnalysisPage::Profiles => {
                 dialog.selected = (number as u8 - b'0') as usize;

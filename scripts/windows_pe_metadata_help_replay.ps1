@@ -16,7 +16,8 @@ $binary = (Resolve-Path -LiteralPath $Executable).Path
 $source = [IO.File]::ReadAllBytes((Resolve-Path -LiteralPath $Fixture).Path)
 $reportPath = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($Report)
 $directory = Join-Path ([IO.Path]::GetTempPath()) ('hiewbie-coff-help-' + [Guid]::NewGuid().ToString('N'))
-$path = Join-Path $directory 'generated-coff.exe'
+$name = 'coff.exe'
+$path = Join-Path $directory $name
 $ini = Join-Path $directory 'hiew.ini'
 $saved = Join-Path $directory 'hiew.sav'
 $config = Join-Path $directory 'settings.json'
@@ -53,22 +54,26 @@ try {
     [IO.File]::WriteAllText($config, '{"version":1,"active":"classic","profiles":{}}', [Text.Encoding]::ASCII)
     $stamp = [IO.File]::GetLastWriteTimeUtc($path)
     $arguments = if ($Editor -eq 'Reference') {
-        @('/Oh=0', ('/INI="' + $ini + '"'), ('/SAV="' + $saved + '"'), 'generated-coff.exe')
+        @('/Oh=0', ('/INI="' + $ini + '"'), ('/SAV="' + $saved + '"'), $name)
     } else {
-        @('--mode=hex', '--read-only', '--kbd-flush', 'off', '--config', ('"' + $config + '"'), 'generated-coff.exe')
+        @('--mode=hex', '--read-only', '--kbd-flush', 'off', '--config', ('"' + $config + '"'), $name)
     }
     $app = Start-Process -FilePath $binary -ArgumentList $arguments -WorkingDirectory $directory -NoNewWindow -PassThru
     try {
+        $machines = [PromptConsole]::ProcessMachines($app.Handle)
+        if ($machines[1] -ne 0x8664 -or ($Editor -eq 'Candidate' -and $machines[0] -ne 0)) {
+            throw 'Expected a native Windows x64 host and candidate.'
+        }
         $clock = [Diagnostics.Stopwatch]::StartNew()
         do {
             $origin = [PromptConsole]::Screen()
             if ($origin -match '(?i)demonstration version|personal keyfile|demo version') {
                 throw 'Expected the registered reference.'
             }
-            if ($origin.Contains('generated-coff.exe')) { break }
+            if ($origin.Contains($name)) { break }
             Start-Sleep -Milliseconds 100
         } until ($app.HasExited -or $clock.ElapsedMilliseconds -gt 6000)
-        if (!$origin.Contains('generated-coff.exe')) { throw 'The fixture did not open.' }
+        if (!$origin.Contains($name)) { throw 'The fixture did not open.' }
         $origin = Frame
         Tap 119
         $header = Frame
@@ -84,8 +89,7 @@ try {
                 a_changed_cells=$auxFrame -cne $symbolFrame
                 a_exposed_generated_auxiliary=$auxFrame.Contains('two_aux_records.c')
             }
-            if ($auxFrame -cne $header) { Tap 27 27 }
-            Tap 27 27
+            for ($i=0; $i -lt 5 -and !$app.HasExited; $i++) { Tap 27 27 }
         } else {
             Tap 78 110
             Expect '.file' | Out-Null
@@ -104,7 +108,9 @@ try {
             Tap 65 97
             Tap 35 0 256
             $auxiliary = Expect 'FO 424+12'
-            if (!(($auxiliary -split '\r?\n')[-1]).Contains('Help')) { throw 'Auxiliary Help is missing from the footer.' }
+            if (!(($auxiliary -split '\r?\n')[$size[1] - 1]).Contains('Help')) {
+                throw 'Auxiliary Help is missing from the footer.'
+            }
             foreach ($key in 113,114,119,120,121) { Tap $key }
             if ((Frame) -cne $auxiliary) { throw 'A parent command changed the auxiliary panel.' }
             Tap 112
@@ -126,7 +132,8 @@ try {
             }
         }
         if (!$app.HasExited) { Tap 121 }
-        if (!$app.WaitForExit(5500) -or $app.ExitCode -ne 0) { throw 'Editor did not exit normally.' }
+        if (!$app.WaitForExit(5500)) { throw 'The editor did not exit after cancellation.' }
+        if ($app.ExitCode -ne 0) { throw "Editor exited with status $($app.ExitCode)." }
         if ([Convert]::ToBase64String([IO.File]::ReadAllBytes($path)) -cne [Convert]::ToBase64String($source) -or
             [IO.File]::GetLastWriteTimeUtc($path) -ne $stamp) {
             throw 'The replay changed the source fixture.'
