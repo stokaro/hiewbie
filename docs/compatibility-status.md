@@ -203,8 +203,22 @@ state after a same-path replacement. The [paired Hex placement replay](evidence/
 matches the first Hex row and selected address in all eight measured mode
 transitions after Decode references. The macOS PTY also exercises each of
 the placement and cancellation rules with valid and invalid JumpTables.
-The earlier Decode context differences remain recorded under
-[#213](https://github.com/stokaro/hiewbie/issues/213).
+The [paired Decode context replay](evidence/hiew-8.63-windows-decode-context.json)
+verifies first-row placement for the earlier header and long padding cases.
+It matches the selected address, first row, and selected row for 56 Goto
+frames across both terminal sizes, and the twelve Decode-reference and Hex
+frames at 80×25. Native regressions assert those late reference placements
+and check that the Goto result follows the rendered page height.
+
+### Native Text and Hex follow-up (#213)
+
+| Acceptance | Generated replay and evidence |
+|---|---|
+| Viewport and edit boundaries | [Text delimiter and backward tab observations](reference/hiew-8.63.md#text-is-a-line-oriented-view-with-encoding-and-layout-settings) and the [native replay][P] cover wrap, resize, exact rows and offsets, the PercentBar, and a pending Hex digit across a row, Help, source restore, and a refused save. |
+| Encoded Text | [Windows OEM and ANSI aliases](evidence/hiew-8.63-windows-unicode-codepg-aliases.json), [malformed edits](evidence/hiew-8.63-windows-malformed-text-edit.json), and [filename handling](evidence/hiew-8.63-windows-filename-masks.json) pair with the [native replay][P] for exact raw export, edit cancellation, combining and wide glyphs, and backward movement across the read window. |
+| Mixed navigation | [Mapped PE](evidence/hiew-8.63-windows-mixed-navigation.json), [Decode context](evidence/hiew-8.63-windows-decode-context.json), [file visits](evidence/hiew-8.63-windows-file-visits.json), and [PercentBar](evidence/hiew-8.63-windows-percentbar.json) show exact position, independent bookmarks, Goto and search return. The [native replay][P] also changes a universal Mach-O member and checks which returns and search state survive. Hiewbie diagnoses an invalid JumpTable and uses the default labels. |
+| Files and History | The [paired lifecycle replay](evidence/hiew-8.63-windows-files-lifecycle.json) covers three time zones, missing and replacement paths, and an external path replacement with a pending edit. The [native replay][P] covers directory continuation, stored paths, and cancel/retry. Hiewbie preserves native filename spelling, uses deterministic host timestamp conversion, and keeps the prior document available after a Files refusal. |
+| Byte and encoded search | [Search spans and cancellation](evidence/hiew-8.63-windows-search-spans.json), [Text search navigation](evidence/hiew-8.63-windows-search-text-scroll.json), and [worst-case cancellation measurements](evidence/native-repetitive-search-cancellation.json) cover direction, overlap, scope, chunk boundaries, and retained continuation. Native tests retain exact Hex input after a failed encoding conversion. |
 
 ### Native encoding engine (#169)
 

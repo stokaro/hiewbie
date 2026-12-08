@@ -1522,7 +1522,7 @@ A [paired mapped PE replay](../evidence/hiew-8.63-windows-mixed-navigation.json)
 at 80×25 combines Goto, a branch, F6, Ctrl+F6, Hex byte search, bookmarks,
 and a file switch. Both editors show the reference hit on row 12 in all ten
 measured frames. Hiewbie restores each first visible row through the cycle.
-The second hit begins one byte later in hiewbie's preceding header context.
+The initial candidate began one byte later for the second hit in the header.
 Both editors resume the Hex query from the previous hit after moving the
 cursor with Goto. After returning to the first file through Tab, HIEW restores
 the Hex bookmark and resumes the accepted query. In the [follow-up paired
@@ -1537,9 +1537,16 @@ checks the first row and selected address after switching to Hex from a
 Decode reference. Both editors center the reference on the Hex page,
 including after a subsequent reference or an immediate visit to Text. Goto
 to the same byte, movement away and back, and canceling F4 restore ordinary
-mode placement. The candidate matched all eight final Hex frames. Earlier
-Decode context still begins at different instruction boundaries for the
-second and late code references.
+mode placement. The candidate matched all eight final Hex frames.
+
+A [follow-up paired Decode replay](../evidence/hiew-8.63-windows-decode-context.json)
+checks the earlier header boundary at the second hit and padding before the
+late reference. Both editors agree on the reference row and first Decode
+row, including when the search starts in Hex. At 80×25 and 100×35, the
+generated padding runs exercise Goto with the start of the run inside and
+outside the lookbehind. For all 56 Goto frames, both editors put the selected
+byte and first displayed row at the same addresses. The eight transitions
+to Hex keep their measured placement.
 
 [Native navigation return recording](../evidence/native-navigation-return.cast)
 
