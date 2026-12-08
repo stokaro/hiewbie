@@ -112,8 +112,15 @@ The [Windows Crypt replay](evidence/hiew-8.63-windows-crypt-help.json) verifies
 contextual F9 Store and Export labels, Shift+Insert in the program and export
 fields, and preservation of both drafts through Help. F1, arrows, and Space
 open Preview and Export without changing the source. The macOS PTY also
-checks exact Store, Apply, and read-only export results. The reference displayed
-F6 GoErr and F7 Exit. Their dispatch was outside this comparison.
+checks exact Store, Apply, and read-only export results.
+The [GoErr comparison](evidence/hiew-8.63-windows-crypt-goerr.json) checks F6
+and Help on the actual source line after a runtime error. The Windows replay
+covers a blank and a comment before that instruction. Tests also cover syntax
+errors, invalidation after editing, and retained pending document edits. The
+observed HIEW command marked the failing instruction on reopening CryBlk, and
+F6 left the separately selected previous line in place. HIEW's CryBlk F7
+published a completed block directly. Hiewbie still uses Preview, Apply, and
+Save.
 
 The native Files panel has separate [Windows observations][Files observation]
 and a [PTY replay][Files replay] of the startup and F9 workflow. For issue

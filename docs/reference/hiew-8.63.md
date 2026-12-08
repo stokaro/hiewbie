@@ -775,9 +775,21 @@ in the Windows run. These are byte-level observations on synthetic programs.
 The [contextual Crypt replay](../evidence/hiew-8.63-windows-crypt-help.json)
 observed F2 changing Byte to Word and F3 changing Forward to Backward in
 CryBlk. F1 reported that the Help file was unavailable. The original bar
-showed F6 GoErr, F7 Exit, F9 Store, and F10 Load. The replay measured the
-captions for F6 and F7. It also checked the hiewbie Preview and Export paths
-through Help with generated program and clipboard input.
+showed F6 GoErr, F7 Exit, F9 Store, and F10 Load. It also checked the
+hiewbie Preview and Export paths through Help with generated program and
+clipboard input.
+
+The [follow-up GoErr and Exit replay](../evidence/hiew-8.63-windows-crypt-goerr.json)
+measured their behavior at 80×25. After accepting `XOR AL,55` in the instruction
+field and returning to the program list, CryBlk F7 returned to Hex and rewrote
+bytes 2 through 5 without an additional F9. CrySet F7 retained its program and
+returned to Hex edit. A second F7 changed the current value in the editor and
+advanced the cursor. The disk still held the original bytes after closing
+without F9. With `MOV BL,0` and `DIV BL`, CryBlk reported division by zero.
+Reopening marked the failing instruction as the execution position. Selecting
+the preceding instruction and pressing F6 left that selection in place in this
+replay. Hiewbie's GoErr moves the caret to the last diagnostic's source line in
+the active draft and keeps the file separate from the preview.
 
 **Implemented/tested:** hiewbie inserts bounded preview and explicit Apply ahead
 of the normal save, and offers cancellation and separate preview export. The
