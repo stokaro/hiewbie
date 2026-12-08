@@ -416,14 +416,23 @@ byte and the shell remains usable.
 
 [kitty-send-key]: https://sw.kovidgoyal.net/kitty/remote-control/#kitten-send-key
 
+## Terminal application and runtime evidence
+
+| Required runtime or transport | Recorded coverage |
+| --- | --- |
+| macOS Intel and Apple Silicon, native Unix PTY | Both runners verified native compiler architecture and passed the shared editing and cleanup suite at `b3ec2daa`. [Intel](https://github.com/stokaro/hiewbie/actions/runs/48106538859/job/147619822890) · [Apple Silicon](https://github.com/stokaro/hiewbie/actions/runs/48106538859/job/147619822876) |
+| macOS 11.0, Intel and Apple Silicon | Both minimum-version runtime runs remain pending. [Signed archive verifier](../build-and-release.md#signed-macos-candidates) |
+| Terminal.app | Application replay pending. |
+| iTerm2 3.7.9 | Physical Cmd-arrow trial recorded. The rest of the application replay remains pending. [macOS modifier observations](#modifier-input-and-fallback) |
+| Kitty 0.51.1 on Apple Silicon | Application-generated key events, resizing, restoration and output refusal passed at the recorded OS and editor revisions. Physical desktop shortcuts remain pending. [Kitty replays](#kitty-application-replay) |
+| Linux x64 and ARM64 native PTY | Shared editing and cleanup checks ran on both Linux CI runners. The matching Jammy package replays checked the minimum guest runtime. [Native jobs](https://github.com/stokaro/hiewbie/actions/runs/48106538859) · [GNU minimum replay](../evidence/linux-gnu-minimum.md) |
+| Linux x64 and ARM64 tmux, OpenSSH, and SSH into tmux | Both architectures passed each transport with legacy terminal input. [Transport reports](../evidence/linux-ssh-tmux-transport.json) |
+
 ## Unresolved terminal work
 
 Configurable bindings and context-specific actions outside the catalog remain
-open. The Kitty replay covers one Apple Silicon OS and application version.
-Terminal.app still needs an application replay, and iTerm2 still needs
-coverage beyond the Cmd-arrow trials. The [Linux transport replays](../evidence/linux-ssh-tmux-transport.json)
-cover direct tmux, direct OpenSSH, and SSH into tmux on both x64 and ARM64.
-The extended replay starts with echo disabled and Ctrl+H as the erase key.
+open. In the [Linux transport replays](../evidence/linux-ssh-tmux-transport.json),
+the extended profile starts with echo disabled and Ctrl+H as the erase key.
 Search keeps its draft while resizing from 80×25 through 23×8 and 120×35
 and back. A pending Hex digit survives another resize and a refused screen
 export to the open source. F9 publishes only the intended byte, and both

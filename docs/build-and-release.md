@@ -511,6 +511,23 @@ that its executable is exactly the notarized one, verifies its signature, and
 runs help/version/capability output and the existing Unix PTY suite natively.
 This evidence is recorded separately from macOS 11 minimum-runtime qualification.
 
+To qualify the selected floor, use a checkout at the package's source commit and
+copy the complete candidate artifact directory to each matching macOS 11.0 host.
+Use Python 3.10 or later and the native architecture. The verifier checks the
+actual macOS version against `build/targets.json`, rejects Intel runs under
+Rosetta, and runs the same packaged CLI and PTY suite. It accepts patch releases
+within the selected `11.0` version family. [Apple's Rosetta detection documentation](https://developer.apple.com/documentation/apple-silicon/about-the-rosetta-translation-environment)
+
+```sh
+python3 build/macos/candidate.py verify --minimum-runtime --target "$target" --out "$candidate_dir"
+```
+
+Keep `runtime-$target-minimum` with the original archive. It contains the PTY
+log and a summary tied to the exact archive and executable digests. A thin
+candidate also produces `runtime-verified.json` for `xtask validate-evidence`
+and `xtask verify-package`. Check both native architecture reports for the same
+universal archive. Both macOS 11.0 runtime runs are pending.
+
 The universal job combines those two inputs with Apple's `lipo`, signs and
 notarizes the resulting universal executable, and writes the required universal
 archive. Its small platform packager keeps the union of both input notice sets,
