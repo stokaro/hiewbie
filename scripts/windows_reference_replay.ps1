@@ -1,4 +1,4 @@
-# Run H01/H02/H05, H18, or UX-FRM-01 with locally supplied executables in a Windows ConPTY.
+# Run H01/H02/H05, H18, H25, or UX-FRM-01 with locally supplied executables in a Windows ConPTY.
 [CmdletBinding()]
 param(
     [Parameter(Mandatory = $true)][string] $Reference,
@@ -8,7 +8,8 @@ param(
     [Parameter(Mandatory = $true)][string] $Report,
     [Parameter(Mandatory = $true)][switch] $IsolatedConsole,
     [switch] $OffsetHelpOnly,
-    [switch] $AccessOnly
+    [switch] $AccessOnly,
+    [switch] $TextDelimitersOnly
 )
 $ErrorActionPreference = 'Stop'
 if (!$IsolatedConsole) { throw 'A dedicated Windows ConPTY is required.' }
@@ -364,7 +365,121 @@ function Replay-OffsetHelp([string] $Side) {
     }
 }
 
+function Replay-TextDelimiters([string] $Side) {
+    $folder = Join-Path $workspace "$Side-text-delimiters"
+    [IO.Directory]::CreateDirectory($folder) | Out-Null
+    $file = Join-Path $folder 'delimiters.txt'
+    $ini = Join-Path $folder 'replay.ini'
+    $state = Join-Path $folder 'replay.sav'
+    $source = [Text.Encoding]::ASCII.GetBytes("One`r`nTwo`r`n")
+    [IO.File]::WriteAllBytes($file, $source)
+    [IO.File]::SetLastWriteTimeUtc($file, $openingTime)
+    [IO.File]::WriteAllText($ini, "[HiewIni 5.03]`r`nKbdFlush=Off`r`n", [Text.Encoding]::ASCII)
+    if ($Side -eq 'reference') {
+        $binary = $referencePath
+        $product = 'Hiew 8.63'
+        $arguments = @('/Ot=0', ('"/INI=' + $ini + '"'), ('"/SAV=' + $state + '"'), ('"' + $file + '"'))
+    } else {
+        $binary = $candidatePath
+        $product = 'hiewbie'
+        $arguments = @('--mode', 'text', '--kbd-flush', 'off', '--', ('"' + $file + '"'))
+    }
+    $editor = Start-Process -FilePath $binary -ArgumentList $arguments -WorkingDirectory (Split-Path -Parent $binary) -NoNewWindow -PassThru
+    try {
+        $machines = [PromptConsole]::ProcessMachines($editor.Handle)
+        $machine = if ($machines[0] -eq 0) { $machines[1] } else { $machines[0] }
+        $expected = if ($CandidateTarget -eq 'x86_64-pc-windows-msvc') { 0x8664 } else { 0xaa64 }
+        if ($Side -eq 'candidate' -and $machine -ne $expected) {
+            throw 'The candidate process architecture disagrees with CandidateTarget.'
+        }
+
+        # Expected top rows come from the two literal input lines and the raw
+        # offset of each delimiter unit. An LF reached by raw movement is a
+        # visible control glyph until row navigation consumes the delimiter.
+        $lf = [string][char]0x25d9
+        $steps = @(
+            @('Startup', 0, 0, 0, 'One', 'Wrap'),
+            @('F2 wraps Text', 113, 0, 0, 'One', 'Unwrap'),
+            @('Ctrl+Left moves to byte 1', 37, 8, 1, 'ne', ''),
+            @('Ctrl+Left moves to byte 2', 37, 8, 2, 'e', ''),
+            @('Ctrl+Left selects CR', 37, 8, 3, '', ''),
+            @('Up completes CRLF from CR', 38, 0, 5, 'Two', 'Unwrap'),
+            @('Ctrl+Right selects LF', 39, 8, 4, ($lf + 'Two'), ''),
+            @('Up completes CRLF from LF', 38, 0, 5, 'Two', 'Unwrap'),
+            @('Ctrl+Right selects LF before Ctrl+Page Up', 39, 8, 4, ($lf + 'Two'), ''),
+            @('Ctrl+Page Up completes CRLF from LF', 33, 8, 5, 'Two', ''),
+            @('Ctrl+Right selects LF before F2', 39, 8, 4, ($lf + 'Two'), ''),
+            @('F2 unwraps Text at LF', 113, 0, 4, ($lf + 'Two'), 'Wrap'),
+            @('Up completes CRLF with wrapping off', 38, 0, 5, 'Two', 'Wrap'),
+            @('F2 wraps the second line', 113, 0, 5, 'Two', 'Unwrap'),
+            @('Ctrl+Right selects LF before Page Up', 39, 8, 4, ($lf + 'Two'), ''),
+            @('Page Up completes CRLF before moving by rows', 33, 0, 0, 'One', 'Unwrap'),
+            @('Down selects the second line', 40, 0, 5, 'Two', 'Unwrap'),
+            @('Ctrl+Left moves to byte 6', 37, 8, 6, 'wo', ''),
+            @('Ctrl+Left moves to byte 7', 37, 8, 7, 'o', ''),
+            @('Ctrl+Left selects the final CR', 37, 8, 8, '', ''),
+            @('Ctrl+Left selects the final LF', 37, 8, 9, $lf, ''),
+            @('Up completes the final CRLF at EOF', 38, 0, 10, '', 'Unwrap'),
+            @('Up from EOF returns to the second line', 38, 0, 5, 'Two', 'Unwrap')
+        )
+        $frames = foreach ($step in $steps) {
+            $phase, $key, $control, $offset, $top, $wrapLabel = $step
+            $position = '{0:X8}' -f $offset
+            if ($control) { [PromptConsole]::Modifier(17, $true, $control) }
+            try {
+                if ($key) { [PromptConsole]::Key($key, 0, $control) }
+                $frame = Wait-Frame {
+                    param($screen)
+                    $lines = $screen.TrimEnd("`r", "`n") -split "`n"
+                    $title = $lines[0] -match ('\b' + $position + '[^0-9A-F]{0,15}' + [regex]::Escape($product))
+                    $footer = !$wrapLabel -or $lines[-1] -match ('2' + $wrapLabel + '\b')
+                    $title -and $footer -and $lines.Length -eq $geometry[1] -and
+                        $lines[1].Substring(1).TrimEnd() -ceq $top
+                } "$Side $phase"
+            } finally {
+                if ($control) { [PromptConsole]::Modifier(17, $false, 0) }
+            }
+            if ($Side -eq 'reference' -and $frame -match '(?i)demonstration version|personal keyfile|demo version') {
+                throw 'The reference reported a demo or missing-key prompt.'
+            }
+            [ordered]@{ phase = $phase; viewport_offset_hex = $position; first_visible_row = $top }
+        }
+        Press-Key F10
+        if (!$editor.WaitForExit(5000)) { throw "$Side did not exit after H25." }
+        if ([Convert]::ToBase64String([IO.File]::ReadAllBytes($file)) -cne [Convert]::ToBase64String($source) -or
+                [IO.File]::GetLastWriteTimeUtc($file) -ne $openingTime) {
+            throw "$Side changed the generated H25 fixture."
+        }
+        return [ordered]@{
+            editor = $Side
+            process_machine = ('0x{0:X4}' -f $machine)
+            native_process = ($machines[0] -eq 0)
+            frames = @($frames)
+            original_bytes_and_mtime_unchanged = $true
+        }
+    } finally {
+        if (!$editor.HasExited) { $editor.Kill(); $editor.WaitForExit() }
+        $editor.Dispose()
+    }
+}
+
 try {
+    if ($TextDelimitersOnly) {
+        $cases = @(Replay-TextDelimiters 'reference'; Replay-TextDelimiters 'candidate')
+        [ordered]@{
+            schema_version = 1
+            scenarios = @('H25')
+            reference = 'Registered HIEW 8.63'
+            candidate_source_commit = $CandidateCommit
+            candidate_target = $CandidateTarget
+            windows_build = [Environment]::OSVersion.Version.Build
+            console = [ordered]@{ transport = 'Win32 console records'; columns = $geometry[0]; rows = $geometry[1] }
+            fixture_initial_bytes = '4F-6E-65-0D-0A-54-77-6F-0D-0A'
+            cases = $cases
+        } | ConvertTo-Json -Depth 7 | Set-Content -LiteralPath $reportPath -Encoding UTF8
+        Write-Output 'WINDOWS REFERENCE REPLAY PASSED'
+        return
+    }
     if ($OffsetHelpOnly) {
         $cases = @(Replay-OffsetHelp 'reference'; Replay-OffsetHelp 'candidate')
         [ordered]@{

@@ -1,0 +1,158 @@
+{
+  "schema_version": 1,
+  "scenarios": [
+    "H25"
+  ],
+  "reference": "Registered HIEW 8.63",
+  "candidate_source_commit": "63f38929271406a3ed91af806682402bf06a413b",
+  "candidate_target": "x86_64-pc-windows-msvc",
+  "windows_build": 20348,
+  "fixture_initial_bytes": "4F-6E-65-0D-0A-54-77-6F-0D-0A",
+  "replay_script": "../../scripts/windows_reference_replay.ps1",
+  "replay_switch": "-TextDelimitersOnly",
+  "requirements": [
+    "UI-004",
+    "EDIT-022",
+    "TERM-010"
+  ],
+  "ux_rows": [
+    "UX-TEXT-01"
+  ],
+  "console_backend": "Windows raw ConPTY",
+  "reference_process": "x86 under Windows x64",
+  "candidate_process": "native x64",
+  "runs": [
+    {
+      "transport": "Win32 console records",
+      "columns": 80,
+      "rows": 25,
+      "matching_checkpoints": 23,
+      "both_preserved_source_bytes_and_mtime": true
+    },
+    {
+      "transport": "Win32 console records",
+      "columns": 100,
+      "rows": 35,
+      "matching_checkpoints": 23,
+      "both_preserved_source_bytes_and_mtime": true
+    }
+  ],
+  "paired_checkpoints": 46,
+  "checkpoints_observed_in_both_editors_at_both_sizes": [
+    {
+      "phase": "Startup",
+      "viewport_offset_hex": "00000000",
+      "first_visible_row": "One"
+    },
+    {
+      "phase": "F2 wraps Text",
+      "viewport_offset_hex": "00000000",
+      "first_visible_row": "One"
+    },
+    {
+      "phase": "Ctrl+Left moves to byte 1",
+      "viewport_offset_hex": "00000001",
+      "first_visible_row": "ne"
+    },
+    {
+      "phase": "Ctrl+Left moves to byte 2",
+      "viewport_offset_hex": "00000002",
+      "first_visible_row": "e"
+    },
+    {
+      "phase": "Ctrl+Left selects CR",
+      "viewport_offset_hex": "00000003",
+      "first_visible_row": ""
+    },
+    {
+      "phase": "Up completes CRLF from CR",
+      "viewport_offset_hex": "00000005",
+      "first_visible_row": "Two"
+    },
+    {
+      "phase": "Ctrl+Right selects LF",
+      "viewport_offset_hex": "00000004",
+      "first_visible_row": "◙Two"
+    },
+    {
+      "phase": "Up completes CRLF from LF",
+      "viewport_offset_hex": "00000005",
+      "first_visible_row": "Two"
+    },
+    {
+      "phase": "Ctrl+Right selects LF before Ctrl+Page Up",
+      "viewport_offset_hex": "00000004",
+      "first_visible_row": "◙Two"
+    },
+    {
+      "phase": "Ctrl+Page Up completes CRLF from LF",
+      "viewport_offset_hex": "00000005",
+      "first_visible_row": "Two"
+    },
+    {
+      "phase": "Ctrl+Right selects LF before F2",
+      "viewport_offset_hex": "00000004",
+      "first_visible_row": "◙Two"
+    },
+    {
+      "phase": "F2 unwraps Text at LF",
+      "viewport_offset_hex": "00000004",
+      "first_visible_row": "◙Two"
+    },
+    {
+      "phase": "Up completes CRLF with wrapping off",
+      "viewport_offset_hex": "00000005",
+      "first_visible_row": "Two"
+    },
+    {
+      "phase": "F2 wraps the second line",
+      "viewport_offset_hex": "00000005",
+      "first_visible_row": "Two"
+    },
+    {
+      "phase": "Ctrl+Right selects LF before Page Up",
+      "viewport_offset_hex": "00000004",
+      "first_visible_row": "◙Two"
+    },
+    {
+      "phase": "Page Up completes CRLF before moving by rows",
+      "viewport_offset_hex": "00000000",
+      "first_visible_row": "One"
+    },
+    {
+      "phase": "Down selects the second line",
+      "viewport_offset_hex": "00000005",
+      "first_visible_row": "Two"
+    },
+    {
+      "phase": "Ctrl+Left moves to byte 6",
+      "viewport_offset_hex": "00000006",
+      "first_visible_row": "wo"
+    },
+    {
+      "phase": "Ctrl+Left moves to byte 7",
+      "viewport_offset_hex": "00000007",
+      "first_visible_row": "o"
+    },
+    {
+      "phase": "Ctrl+Left selects the final CR",
+      "viewport_offset_hex": "00000008",
+      "first_visible_row": ""
+    },
+    {
+      "phase": "Ctrl+Left selects the final LF",
+      "viewport_offset_hex": "00000009",
+      "first_visible_row": "◙"
+    },
+    {
+      "phase": "Up completes the final CRLF at EOF",
+      "viewport_offset_hex": "0000000A",
+      "first_visible_row": ""
+    },
+    {
+      "phase": "Up from EOF returns to the second line",
+      "viewport_offset_hex": "00000005",
+      "first_visible_row": "Two"
+    }
+  ]
+}

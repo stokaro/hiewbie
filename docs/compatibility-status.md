@@ -336,6 +336,10 @@ rows, and complete PercentBar track. The Windows reference captures 76 exact
 fill transitions on long and CR/LF rows at four console sizes. Rust and
 macOS PTY regressions cover the measured thresholds and navigation across the
 backward read limit. Both editors preserve source bytes and timestamps.
+The [paired H25 Text delimiter replay](evidence/hiew-8.63-windows-text-delimiters.json)
+covers navigation from both halves of a CRLF, including the final LF at EOF.
+The first visible row and physical viewport offset match in 46 checkpoints
+across two console sizes.
 The current record also lists 22 macOS ARM64 PTY scenarios across the five
 workflow groups. On an empty file, all 40 PercentBar clicks and return actions
 leave the Text or Hex character frame unchanged at 80×25 and 100×35. Across
