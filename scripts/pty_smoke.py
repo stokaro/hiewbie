@@ -6682,6 +6682,8 @@ def pe_directory_edit(binary: Path, directory: Path, *, record: bool) -> list[li
 
 
 def pe_checksum_repair(binary: Path, directory: Path) -> None:
+    from terminal_screen import TerminalScreen
+
     directory.mkdir()
     path = directory / "checksum.exe"
     original = bytearray(pe_fixture_bytes())
@@ -6698,8 +6700,20 @@ def pe_checksum_repair(binary: Path, directory: Path) -> None:
     with PtySession(binary, path, "PE checksum review, cancel, and exact save") as session:
         session.send(F8, "Open PE header", expect_output=b"Count of sections")
         session.send(b"c", "Preview PE checksum", expect_output=b"0xD8")
-        session.send(F1, "Open checksum review Help", expect_output=b"[PE checksum review]")
-        session.send(b"\r", "Close Help without staging", expect_output=b"0xD8")
+        screen = TerminalScreen(WIDTH, HEIGHT)
+        screen.feed(session.output)
+        ready = screen.lines()
+        footer = ready[-1]
+        if "Help" not in footer or any(label in footer for label in ("Edit", "Search", "Quit")):
+            session.fail("the checksum review exposed document commands")
+        before = len(session.output)
+        session.send(F9, "Ignore Save before the review is staged", require_output=False)
+        session.send(CTRL_G, "Open checksum review Help from a legacy terminal",
+                     expect_output=b"[PE checksum review]")
+        session.send(b"\r", "Close Help without staging")
+        screen.feed(session.output[before:])
+        if screen.lines() != ready:
+            session.fail("Help or the inactive Save key changed the checksum review")
         session.expect_file(bytes(original), mtime_ns=mtime)
         session.send(ESC, "Cancel the preview")
         session.expect_file(bytes(original), mtime_ns=mtime)
@@ -7505,6 +7519,8 @@ def compressed_elf_metadata_fixture_bytes() -> bytes:
 
 def cancellable_elf_metadata(binary: Path, directory: Path, *, record: bool) -> list[list]:
     """Cancel and retry native metadata using the same headless-inspected file."""
+    from terminal_screen import TerminalScreen
+
     directory.mkdir()
     path = directory / "compressed-metadata.elf"
     original = compressed_elf_metadata_fixture_bytes()
@@ -7581,6 +7597,28 @@ def cancellable_elf_metadata(binary: Path, directory: Path, *, record: bool) -> 
             action_seconds=5.0,
         )
         session.send(ESC, "Close the recovered Symbols page")
+        session.send(F8 + b"t" + b"\x1b[F" + UP, "Select the relocation above its symbol record")
+        session.expect_current_frame(b"Logical target L +8+4", "the relocation target was not selected")
+        session.send(b"d", "Open the decoded relocation target", expect_output=b"ELF logical section")
+        screen = TerminalScreen(WIDTH, HEIGHT)
+        screen.feed(session.output)
+        pane = screen.lines()
+        if not any("45 4C 46 20 44 41 54 41" in row for row in pane):
+            session.fail("the selected relocation did not open the generated logical bytes")
+        footer = pane[-1]
+        if "Help" not in footer or any(label in footer for label in ("Edit", "Search", "Quit")):
+            session.fail("the logical section exposed document commands")
+        before = len(session.output)
+        session.send(b"\x1b[1;5F", "Keep modified End local to the logical section",
+                     require_output=False)
+        session.send(CTRL_G, "Open the logical section's legacy Help", expect_output=b"[ELF logical section]")
+        session.send(ESC, "Return to the same logical viewport")
+        screen.feed(session.output[before:])
+        if screen.lines() != pane:
+            session.fail("modified navigation or Help moved the logical viewport")
+        session.send(ESC, "Return to the original relocation row")
+        session.expect_current_frame(b"Logical target L +8+4", "return did not restore the selected relocation")
+        session.send(ESC, "Close executable structures")
         session.send(F10, "Exit the unchanged compressed ELF", expect_exit=True)
         session.finish()
         session.expect_file(original, mtime_ns=mtime)

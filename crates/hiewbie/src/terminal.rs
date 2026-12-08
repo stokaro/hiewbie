@@ -3613,6 +3613,7 @@ impl<S: ByteSource> Ui<S> {
             }
             Dialog::ReferenceMiss if self.return_from_string_reference() => UiAction::Continue,
             Dialog::SearchMiss(_) | Dialog::OtherMiss(_) => UiAction::Continue,
+            Dialog::CursorOffsets(dialog) => self.cursor_offset_key(dialog, key),
             _ if key.code == KeyCode::Esc || is_control_char(key, 'c') => {
                 if matches!(dialog, Dialog::Mode(_)) {
                     self.mode_viewports.reference_cursor = None;
@@ -3662,7 +3663,6 @@ impl<S: ByteSource> Ui<S> {
                 }
                 UiAction::Continue
             }
-            Dialog::CursorOffsets(dialog) => self.cursor_offset_key(dialog, key),
             Dialog::Help(mut help) => {
                 help.clear_pointer();
                 match (key.code, key.modifiers) {

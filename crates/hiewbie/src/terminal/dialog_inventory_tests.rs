@@ -207,6 +207,22 @@ fn navigation(output: &mut String) {
     observe(output, &mut app, "Display Base value", "H17", 1);
 }
 
+fn offset_menus(output: &mut String) {
+    let mut original = [0; 128];
+    original[0] = 0x40;
+    let mut app = ui(&original);
+    for (slot, context) in [
+        (9, "Offset table"),
+        (10, "Absolute offsets"),
+        (11, "Relative displacements"),
+    ] {
+        app.key(KeyEvent::new(KeyCode::F(slot), KeyModifiers::SHIFT));
+        assert!(matches!(app.dialog, Some(Dialog::CursorOffsets(_))));
+        observe(output, &mut app, context, "H18", 1);
+        key(&mut app, KeyCode::Esc);
+    }
+}
+
 fn search(output: &mut String) {
     let mut app = ui(b"-A-A");
     key(&mut app, KeyCode::F(7));
@@ -267,7 +283,22 @@ fn editing(output: &mut String) {
     observe(output, &mut app, "Read block", "H13", 1);
     key(&mut app, KeyCode::Esc);
 
+    app.key(KeyEvent::new(KeyCode::F(3), KeyModifiers::SHIFT));
+    assert!(observe(output, &mut app, "Insert byte count", "H10", 0).contains("stages insertion"));
+    key(&mut app, KeyCode::Esc);
+
     app.dispatch(Command::SelectWholeBlock);
+    app.key(KeyEvent::new(KeyCode::F(2), KeyModifiers::SHIFT));
+    assert!(matches!(app.dialog, Some(Dialog::Resize(_))));
+    observe(
+        output,
+        &mut app,
+        "Delete marked block confirmation",
+        "H12",
+        1,
+    );
+    key(&mut app, KeyCode::Esc);
+
     key(&mut app, KeyCode::F(2));
     assert!(matches!(app.dialog, Some(Dialog::BlockWrite(_))));
     observe(output, &mut app, "Write block", "H13", 1);
@@ -280,6 +311,11 @@ fn editing(output: &mut String) {
     key(&mut app, KeyCode::Esc);
 
     key(&mut app, KeyCode::F(3));
+    key(&mut app, KeyCode::F(10));
+    assert!(matches!(app.dialog, Some(Dialog::Resize(_))));
+    observe(output, &mut app, "Truncate file confirmation", "H05", 1);
+    key(&mut app, KeyCode::Esc);
+
     control(&mut app, KeyCode::Char('t'));
     assert!(matches!(app.dialog, Some(Dialog::IntegerChoice(_))));
     observe(output, &mut app, "Integer edit chooser", "H10", 1);
@@ -302,6 +338,84 @@ fn editing(output: &mut String) {
     key(&mut app, KeyCode::Tab);
     assert!(matches!(app.dialog, Some(Dialog::Assembly(_))));
     observe(output, &mut app, "Edit instruction", "H20", 1);
+}
+
+fn block_transfer_confirmations(output: &mut String) {
+    let mut app = ui(b"ABCDEFGHIJKL");
+    for code in [
+        KeyCode::Right,
+        KeyCode::Right,
+        KeyCode::Char('*'),
+        KeyCode::Right,
+        KeyCode::Right,
+        KeyCode::Char('*'),
+        KeyCode::Left,
+    ] {
+        key(&mut app, code);
+    }
+    for (slot, operation) in [(5, "Copy"), (6, "Move")] {
+        app.key(KeyEvent::new(KeyCode::F(slot), KeyModifiers::SHIFT));
+        assert!(matches!(app.dialog, Some(Dialog::BlockTransfer(_))));
+        let overwrite = format!("{operation} block overwrite confirmation");
+        assert!(observe(output, &mut app, &overwrite, "H13", 1).contains("overwrite block"));
+        control(&mut app, KeyCode::Char('b'));
+        let insert = format!("{operation} block insertion confirmation");
+        assert!(observe(output, &mut app, &insert, "H13", 1).contains("insert block"));
+        key(&mut app, KeyCode::Esc);
+    }
+}
+
+fn executable_reviews(output: &mut String) {
+    let original = pe_checksum_fixture::sample(0x8664);
+    let mut app = ui(&original);
+    key(&mut app, KeyCode::F(8));
+    key(&mut app, KeyCode::Char('c'));
+    assert!(app.checksum_scanning());
+    observe(output, &mut app, "PE checksum scan", "H21", 1);
+    let result = pe_checksum::calculate(&mut app.editor, |_| Ok(None), |_, _| Ok(())).unwrap();
+    app.complete_checksum(result);
+    assert!(observe(output, &mut app, "PE checksum review", "H21", 1).contains("Enter stages"));
+
+    let original = compression_fixture::elf(64, false, compression_fixture::Encoding::Zlib, true);
+    let mut app = ui(&original);
+    key(&mut app, KeyCode::F(8));
+    key(&mut app, KeyCode::Char('t'));
+    let relocation = app
+        .editor
+        .executable()
+        .unwrap()
+        .records
+        .iter()
+        .position(|record| record.name == "Relocation[5:0]")
+        .unwrap();
+    for _ in 0..relocation {
+        key(&mut app, KeyCode::Down);
+    }
+    key(&mut app, KeyCode::Char('d'));
+    assert!(app.logical_section_decoding().is_some());
+    observe(
+        output,
+        &mut app,
+        "Executable logical section decoding",
+        "H21",
+        1,
+    );
+    for _ in 0..8 {
+        if app.logical_section_decoding().is_none() {
+            break;
+        }
+        app.advance_logical_section();
+    }
+    assert!(
+        observe(
+            output,
+            &mut app,
+            "Executable logical section ready",
+            "H21",
+            1
+        )
+        .contains("L +00000000  45 4C 46")
+    );
 }
 
 fn text_options(output: &mut String) {
@@ -386,7 +500,17 @@ fn crypt(output: &mut String) {
 #[test]
 fn native_dialog_function_inventory_matches_rendered_bindings() {
     let mut output = HEADING.to_owned();
-    for contexts in [navigation, search, editing, text_options, utilities, crypt] {
+    for contexts in [
+        navigation,
+        offset_menus,
+        search,
+        editing,
+        block_transfer_confirmations,
+        executable_reviews,
+        text_options,
+        utilities,
+        crypt,
+    ] {
         contexts(&mut output);
     }
 

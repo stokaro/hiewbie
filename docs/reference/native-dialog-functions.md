@@ -30,6 +30,9 @@ The labels remain visible in those measured states.
 | Goto address | H16 | `F1` / `Ctrl+G` Help |
 | Display Base list | H17 | `F5` This |
 | Display Base value | H17 | Empty binding table |
+| Offset table | H18 | `F1` / `Ctrl+G` Help |
+| Absolute offsets | H18 | `F1` / `Ctrl+G` Help |
+| Relative displacements | H18 | `F1` / `Ctrl+G` Help |
 | Hex Search before the first hit | H06–H10 | `F1` / `Ctrl+G` Help<br>`F2` Direct<br>`F4` Area<br>`F5` GoLast **Unavailable** (No match recorded for the current document bytes)<br>`F6` Even **Unavailable** (Select a UTF-16 Text encoding to change alignment)<br>`F7` Asm<br>`F10` Files |
 | Search assembler | H19 | `F1` / `Ctrl+G` Help<br>`F2` OpSize<br>`F4` Select<br>`F6` ByCmd |
 | Hex Search with hit and marked block | H06–H10 | `F1` / `Ctrl+G` Help<br>`F2` Direct<br>`F4` Area<br>`F5` GoLast<br>`F6` Even **Unavailable** (Select a UTF-16 Text encoding to change alignment)<br>`F7` Asm<br>`F10` Files |
@@ -39,14 +42,25 @@ The labels remain visible in those measured states.
 | Search Files with Shift held | H08 | Empty binding table |
 | Replace Files input | H08 | `F1` / `Ctrl+G` Help<br>`F3` Encode |
 | Read block | H13 | `F1` / `Ctrl+G` Help |
+| Insert byte count | H10 | No shared binding table |
+| Delete marked block confirmation | H12 | `F1` / `Ctrl+G` Help |
 | Write block | H13 | `F1` / `Ctrl+G` Help<br>`F9` Files **Unavailable** (Type the output file path directly) |
 | Fill block before input | H14 | Empty binding table |
 | Fill block with a pattern | H14 | `F1` / `Ctrl+G` Help<br>`F7` Asm |
+| Truncate file confirmation | H05 | `F1` / `Ctrl+G` Help |
 | Integer edit chooser | H10 | `F1` / `Ctrl+G` Help |
 | Integer bits | H10 | `F1` / `Ctrl+G` Help<br>`F2` Not<br>`F3` Undo<br>`F9` Update |
 | Integer value | H10 | `F1` / `Ctrl+G` Help<br>`F9` Update |
 | Save Copy As | H05, H10 | `F1` / `Ctrl+G` Help |
 | Edit instruction | H20 | `F1` / `Ctrl+G` Help<br>`F4` Select |
+| Copy block overwrite confirmation | H13 | `F1` / `Ctrl+G` Help |
+| Copy block insertion confirmation | H13 | `F1` / `Ctrl+G` Help |
+| Move block overwrite confirmation | H13 | `F1` / `Ctrl+G` Help |
+| Move block insertion confirmation | H13 | `F1` / `Ctrl+G` Help |
+| PE checksum scan | H21 | Empty binding table |
+| PE checksum review | H21 | `F1` / `Ctrl+G` Help |
+| Executable logical section decoding | H21 | Empty binding table |
+| Executable logical section ready | H21 | `F1` / `Ctrl+G` Help |
 | LineFeed chooser | H25 | `F1` CR/LF<br>`F2` CR<br>`F3` LF<br>`F4` NULL<br>`F6` Next |
 | Text encoding chooser | H25 | `F1` / `Ctrl+G` Help<br>`F2` Native<br>`F4` CodePg **Unavailable** (Code page is available for Unicode OEM and user XLT)<br>`F6` Odd **Unavailable** (Alignment is available for UTF-16)<br>`F8` Next<br>`F9` Table |
 | Byte chart | H25 | `F1` / `Ctrl+G` Help |

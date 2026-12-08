@@ -12520,6 +12520,12 @@ fn pe_checksum_preview_cancels_from_header_and_undoes_as_one_edit() {
     assert!(ui.checksum_scanning());
     let progress = screen(&mut ui, 80, 25);
     assert!(progress.contains("Scanned 0 / 131073 bytes"));
+    let footer = progress.lines().last().unwrap();
+    assert!(!footer.contains("Edit"), "{footer}");
+    assert!(!footer.contains("Search"), "{footer}");
+    assert!(!footer.contains("Help"), "{footer}");
+    key(&mut ui, KeyCode::F(1));
+    assert!(ui.checksum_scanning());
     key(&mut ui, KeyCode::Enter);
     assert!(ui.checksum_scanning());
     key(&mut ui, KeyCode::Esc);
@@ -12533,8 +12539,15 @@ fn pe_checksum_preview_cancels_from_header_and_undoes_as_one_edit() {
     let ready = screen(&mut ui, 80, 25);
     assert!(ready.contains("FO 0xD8  12000000 ->"));
     assert!(ready.contains("Certificate present."));
-    assert!(ready.contains("F1 Help"));
-    key(&mut ui, KeyCode::F(1));
+    assert!(!ready.contains("F9 saves"));
+    let footer = ready.lines().last().unwrap();
+    assert!(footer.contains("Help"), "{footer}");
+    assert!(!footer.contains("Edit"), "{footer}");
+    assert!(!footer.contains("Search"), "{footer}");
+    key(&mut ui, KeyCode::F(9));
+    assert_eq!(screen(&mut ui, 80, 25), ready);
+    assert!(!ui.editor.is_editing());
+    control(&mut ui, KeyCode::Char('g'));
     assert!(screen(&mut ui, 80, 25).contains("[PE checksum review]"));
     key(&mut ui, KeyCode::Enter);
     assert_eq!(screen(&mut ui, 80, 25), ready);
@@ -12572,6 +12585,7 @@ fn offset_dialogs_match_reference_dimensions_and_follow_checked_targets() {
 
     shift_f(&mut ui, 9);
     let table = screen(&mut ui, 80, 25);
+    assert!(table.lines().last().unwrap().contains("Help"));
     assert_eq!(table.lines().nth(3).unwrap().chars().nth(19), Some('╔'));
     assert!(table.lines().nth(4).unwrap().contains("00000020: 00000040"));
     assert!(
@@ -12587,8 +12601,13 @@ fn offset_dialogs_match_reference_dimensions_and_follow_checked_targets() {
     shift_f(&mut ui, 9);
     key(&mut ui, KeyCode::Down);
     let selection = screen(&mut ui, 80, 25);
+    control(&mut ui, KeyCode::Char('g'));
+    let help = screen(&mut ui, 80, 25);
+    assert!(help.contains("[Offset table]"));
+    key(&mut ui, KeyCode::Esc);
+    assert_eq!(screen(&mut ui, 80, 25), selection);
     key(&mut ui, KeyCode::F(1));
-    assert!(screen(&mut ui, 80, 25).contains("[Offset table]"));
+    assert_eq!(screen(&mut ui, 80, 25), help);
     key(&mut ui, KeyCode::Backspace);
     key(&mut ui, KeyCode::Enter);
     assert_eq!(screen(&mut ui, 80, 25), selection);
@@ -12604,6 +12623,7 @@ fn offset_dialogs_match_reference_dimensions_and_follow_checked_targets() {
 
     shift_f(&mut ui, 10);
     let go = screen(&mut ui, 80, 25);
+    assert!(go.lines().last().unwrap().contains("Help"));
     assert_eq!(go.lines().nth(10).unwrap().chars().nth(25), Some('╔'));
     assert!(go.lines().nth(10).unwrap().contains(" Go to "));
     assert!(go.lines().nth(11).unwrap().contains("0040 │ Hex"));
@@ -12623,6 +12643,7 @@ fn offset_dialogs_match_reference_dimensions_and_follow_checked_targets() {
     ui.dispatch(Command::Goto(FileOffset::new(0x80)));
     shift_f(&mut ui, 11);
     let jump = screen(&mut ui, 80, 25);
+    assert!(jump.lines().last().unwrap().contains("Help"));
     assert_eq!(jump.lines().nth(9).unwrap().chars().nth(33), Some('╔'));
     for (index, digits) in ["F0", "FFF0", "F0FF", "FFFFFFF0", "F0FFFFFF"]
         .into_iter()

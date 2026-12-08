@@ -99,6 +99,15 @@ the PE header. The native PTY replays the Files recall command through Help
 after reopening the picker. It also checks that Ctrl+G in the reference list
 retains the selected hit and that plain Enter follows its exact source after
 Help closes. See [#370](https://github.com/stokaro/hiewbie/issues/370).
+The checksum scan and logical section decode expose their cancellation
+controls. Their completed panes expose F1 Help and Ctrl+G. A checksum review
+requires explicit Enter to stage the field before the editor can save it.
+Plain navigation scrolls the read-only logical view. The native PTY checks
+that modified End and Help leave that viewport intact, Escape restores the
+selected executable record, and the source bytes and modification time
+remain unchanged. These are hiewbie controls for its executable reviews.
+See [#372](https://github.com/stokaro/hiewbie/issues/372).
+
 The following guides record ordinary keys and frontend entry points.
 
 | Context | Command and evidence source | Acceptance owner |

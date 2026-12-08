@@ -176,6 +176,16 @@ public static class PromptConsole {
         KeyBurst(key, text, state, 1);
     }
 
+    public static void Modifier(ushort key, bool pressed, uint state) {
+        var record = new KeyRecord { type = 1, down = pressed ? 1 : 0, repeat = 1,
+            key = key, scan = (ushort)MapVirtualKeyW(key, 0), state = state };
+        using (var input = Open("CONIN$", 0x40000000)) {
+            uint written;
+            if (!WriteConsoleInput(input, new KeyRecord[] { record }, 1, out written) || written != 1)
+                throw LastError();
+        }
+    }
+
     public static void KeyBurst(ushort key, ushort text, uint state, int count) {
         if (count < 1 || count > 16) throw new ArgumentOutOfRangeException("count");
         var down = new KeyRecord { type = 1, down = 1, repeat = 1, key = key,

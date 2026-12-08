@@ -129,9 +129,9 @@ uses a checked VA or image-relative RVA in virtual display and a file
 offset in file-offset display. In Hex view, Shift+F11 (Jump) adds
 the selected unsigned byte, little- or big-endian word, or little- or
 big-endian dword to the source file offset. Escape cancels a chooser.
-F1 opens the controls for the active offset chooser. Closing Help restores
-the same selected row. Backspace after a successful jump uses the general
-navigation history.
+The offset chooser shows Help on F1. Ctrl+G opens the same controls on
+legacy terminals. Closing Help restores the same selected row. Backspace
+after a successful jump uses the general navigation history.
 
 The [README key table](../README.md#current-controls) lists physical bindings.
 The [native document inventory](reference/native-document-functions.md) records
@@ -440,10 +440,11 @@ binding. This is an additive hiewbie command.
 
 Progress reports logical bytes scanned. Esc cancels the scan or closes the
 preview. The preview shows the complete coverage, the exact four-byte file
-range, the old and proposed values, and both byte sequences. F1 opens review
-Help. Esc or Enter closes Help and returns to the same preview. Enter in
-the preview stages one reversible overwrite in a writable session. F9 saves the transaction
-and undo restores the previous field. A read-only session can preview.
+range, the old and proposed values, and both byte sequences. F1 or Ctrl+G
+opens Help from the completed review. Esc or Enter closes Help and returns
+to the same preview. Enter in the preview stages one reversible overwrite
+in a writable session. After the review closes, F9 saves the transaction
+and Undo restores the previous field. A read-only session can preview.
 An unchanged checksum preserves undo history.
 
 `hiewbie --pe-checksum image.exe` prints the same preview without applying it.

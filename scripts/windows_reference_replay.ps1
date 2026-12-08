@@ -1,4 +1,4 @@
-# Run H01/H02/H05 with locally supplied executables in a dedicated Windows ConPTY.
+# Run H01/H02/H05 or H18 with locally supplied executables in a dedicated Windows ConPTY.
 [CmdletBinding()]
 param(
     [Parameter(Mandatory = $true)][string] $Reference,
@@ -6,7 +6,8 @@ param(
     [Parameter(Mandatory = $true)][ValidatePattern('^[0-9a-f]{40}$')][string] $CandidateCommit,
     [Parameter(Mandatory = $true)][ValidateSet('x86_64-pc-windows-msvc', 'aarch64-pc-windows-msvc')][string] $CandidateTarget,
     [Parameter(Mandatory = $true)][string] $Report,
-    [Parameter(Mandatory = $true)][switch] $IsolatedConsole
+    [Parameter(Mandatory = $true)][switch] $IsolatedConsole,
+    [switch] $OffsetHelpOnly
 )
 $ErrorActionPreference = 'Stop'
 if (!$IsolatedConsole) { throw 'A dedicated Windows ConPTY is required.' }
@@ -183,7 +184,113 @@ function Replay([string] $Side, [string] $Case) {
     }
 }
 
+function Replay-OffsetHelp([string] $Side) {
+    $folder = Join-Path $workspace "$Side-offset-help"
+    [IO.Directory]::CreateDirectory($folder) | Out-Null
+    $file = Join-Path $folder 'pointers.bin'
+    $bytes = New-Object byte[] 1024
+    $bytes[0] = 0x40
+    $bytes[4] = 0x50
+    $bytes[8] = 0x60
+    $bytes[0x40] = 0x43
+    [IO.File]::WriteAllBytes($file, $bytes)
+    [IO.File]::SetLastWriteTimeUtc($file, $openingTime)
+    $binary = if ($Side -eq 'reference') { $referencePath } else { $candidatePath }
+    $product = if ($Side -eq 'reference') { 'Hiew 8.63' } else { 'hiewbie' }
+    $arguments = if ($Side -eq 'reference') { @('/Oh=0', ('"' + $file + '"')) }
+        else { @('--mode', 'hex', '--raw', '--', ('"' + $file + '"')) }
+    $editor = Start-Process -FilePath $binary -ArgumentList $arguments -WorkingDirectory (Split-Path -Parent $binary) -NoNewWindow -PassThru
+    try {
+        $machines = [PromptConsole]::ProcessMachines($editor.Handle)
+        $machine = if ($machines[0] -eq 0) { $machines[1] } else { $machines[0] }
+        $expected = if ($CandidateTarget -eq 'x86_64-pc-windows-msvc') { 0x8664 } else { 0xaa64 }
+        if ($Side -eq 'candidate' -and $machine -ne $expected) {
+            throw 'The candidate process architecture disagrees with CandidateTarget.'
+        }
+        $initial = Wait-Frame { param($frame) $frame.Contains($product) -and $frame.Contains('00000000:') } "$Side Hex"
+        if ($Side -eq 'reference' -and $initial -match '(?i)demonstration version|personal keyfile|demo version') {
+            throw 'The reference reported a demo or missing-key prompt.'
+        }
+        [PromptConsole]::Modifier(16, $true, 16)
+        Start-Sleep -Milliseconds 100
+        [PromptConsole]::Key(120, 0, 16)
+        Start-Sleep -Milliseconds 170
+        [PromptConsole]::Modifier(16, $false, 0)
+        $table = Wait-Frame {
+            param($frame)
+            $frame -match '00000000:[ ]+00000040' -and $frame -match '00000004:[ ]+00000050'
+        } "$Side OffTbl"
+        $footer = ($table.TrimEnd([char[]]@(13, 10)) -split [Environment]::NewLine | Select-Object -Last 1)
+        if ($footer -notmatch '^[ ]*1Help(?:[ ]+[0-9]+[ ]*)+$') {
+            throw "$Side OffTbl did not display Help as its only labeled function key."
+        }
+        [PromptConsole]::Key(40, 0, 0)
+        $selected = Wait-Frame { param($frame) $frame -match '00000004:[ ]+00000050' } "$Side selected pointer"
+        $caret = [PromptConsole]::Caret()
+        [PromptConsole]::Key(112, 0, 0)
+        $help = Wait-Frame {
+            param($frame)
+            $frame -cne $selected -and ($Side -eq 'reference' -or $frame.Contains('[Offset table]'))
+        } "$Side F1"
+        Press-Key Esc
+        $null = Wait-Frame { param($frame) $frame -ceq $selected } "$Side Help return"
+        $fallback = $null
+        if ($Side -eq 'candidate') {
+            [PromptConsole]::Key(71, 7, 8)
+            $null = Wait-Frame { param($frame) $frame -ceq $help } 'candidate Ctrl+G'
+            Press-Key Esc
+            $null = Wait-Frame { param($frame) $frame -ceq $selected } 'candidate fallback return'
+            $fallback = $true
+        }
+        $restored = [PromptConsole]::Caret()
+        [PromptConsole]::Key(8, 8, 0)
+        $null = Wait-Frame {
+            param($frame)
+            ($frame -split [Environment]::NewLine)[0] -match '00000004' -and $frame -notmatch '00000004:[ ]+00000050'
+        } "$Side selected physical offset"
+        Press-Key F10
+        if (!$editor.WaitForExit(5000)) { throw "$Side did not exit after H18." }
+        if ([Convert]::ToBase64String([IO.File]::ReadAllBytes($file)) -cne [Convert]::ToBase64String($bytes) -or
+                [IO.File]::GetLastWriteTimeUtc($file) -ne $openingTime) {
+            throw "$Side changed the generated H18 fixture."
+        }
+        return [ordered]@{
+            editor = $Side
+            process_machine = ('0x{0:X4}' -f $machine)
+            native_process = ($machines[0] -eq 0)
+            help_only_footer = $true
+            help_returns_to_selected_frame = $true
+            ctrl_g_matches_f1 = $fallback
+            caret_before_help = $caret
+            caret_after_help = $restored
+            backspace_physical_offset_hex = '04'
+            original_bytes_and_mtime_unchanged = $true
+        }
+    } finally {
+        if (!$editor.HasExited) { $editor.Kill(); $editor.WaitForExit() }
+        $editor.Dispose()
+    }
+}
+
 try {
+    if ($OffsetHelpOnly) {
+        $cases = @(Replay-OffsetHelp 'reference'; Replay-OffsetHelp 'candidate')
+        [ordered]@{
+            schema_version = 1
+            scenarios = @('H18')
+            reference_version = '8.63'
+            candidate_source_commit = $CandidateCommit
+            candidate_target = $CandidateTarget
+            windows_build = [Environment]::OSVersion.Version.Build
+            console = [ordered]@{ transport = 'Win32 console records'; columns = $geometry[0]; rows = $geometry[1] }
+            fixture = '1024 bytes with little-endian 40h, 50h, and 60h pointers at offsets 0h, 4h, and 8h'
+            fixture_opening_mtime_utc = '2020-02-04T12:00:00Z'
+            cases = $cases
+        } | ConvertTo-Json -Depth 6 | Set-Content -LiteralPath $reportPath -Encoding UTF8
+        Write-Output 'WINDOWS REFERENCE REPLAY PASSED'
+        return
+    }
+
     $cases = foreach ($case in @('discard', 'save-escape', 'save-f10')) {
         Replay 'reference' $case
         Replay 'candidate' $case

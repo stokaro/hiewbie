@@ -9,6 +9,7 @@ use ratatui::style::{Color, Style};
 use ratatui::text::Line;
 use ratatui::widgets::Paragraph;
 
+use super::modal_keys::{self, HELP_KEYS};
 use super::{Dialog, Help, HelpTopic, Ui, UiAction, is_control_char, render};
 
 pub(super) struct OffsetDialog {
@@ -203,21 +204,19 @@ impl<S: ByteSource> Ui<S> {
             self.dialog = Some(Dialog::CursorOffsets(dialog));
             return UiAction::Continue;
         };
-        if is_control_char(key, 'c') {
+        if key.code == KeyCode::Esc || is_control_char(key, 'c') {
+            self.hint("Dialog canceled");
             return UiAction::Continue;
         }
-        let key = super::modal_keys::with_help_fallback(key);
-        if key.modifiers.is_empty() {
+        if modal_keys::action(HELP_KEYS, key).is_some() {
+            let topic = if dialog.menu == CursorOffsetMenu::Table {
+                HelpTopic::OffsetTable
+            } else {
+                HelpTopic::OffsetChoices
+            };
+            dialog.help = Some(Help::new(topic));
+        } else if key.modifiers.is_empty() {
             match key.code {
-                KeyCode::F(1) => {
-                    let topic = if dialog.menu == CursorOffsetMenu::Table {
-                        HelpTopic::OffsetTable
-                    } else {
-                        HelpTopic::OffsetChoices
-                    };
-                    dialog.help = Some(Help::new(topic));
-                }
-                KeyCode::Esc => return UiAction::Continue,
                 KeyCode::Up => dialog.selected = dialog.selected.saturating_sub(1),
                 KeyCode::Down => {
                     dialog.selected = (dialog.selected + 1).min(dialog.rows.saturating_sub(1))

@@ -12,6 +12,7 @@ use ratatui::widgets::Paragraph;
 use std::fmt::Write as _;
 
 use super::analysis::AnalysisDialog;
+use super::modal_keys::{self, Binding, HELP_KEYS};
 use super::render::{PANEL, dialog_surface};
 use super::{ByteSource, Dialog, Help, HelpTopic, Ui, escaped_text, is_control_char};
 
@@ -60,6 +61,14 @@ pub(super) struct LogicalSectionDialog {
 }
 
 impl LogicalSectionDialog {
+    pub(super) fn functions(&self) -> &'static [Binding<()>] {
+        if matches!(self.state, State::Decoding(_)) {
+            &[]
+        } else {
+            HELP_KEYS
+        }
+    }
+
     pub(super) fn decode_job(&mut self) -> Option<&mut LogicalJob> {
         match &mut self.state {
             State::Decoding(job) => Some(job),
@@ -177,9 +186,7 @@ impl<S: ByteSource> Ui<S> {
             self.dialog = Some(Dialog::LogicalSection(section));
             return;
         };
-        if super::modal_keys::action(super::modal_keys::HELP_KEYS, key).is_some()
-            && !matches!(section.state, State::Decoding(_))
-        {
+        if modal_keys::action(section.functions(), key).is_some() {
             section.help = Some(Help::new(match section.kind {
                 Kind::ElfSection => HelpTopic::LogicalSection,
                 Kind::LePage => HelpTopic::LeLogicalPage,
@@ -194,7 +201,9 @@ impl<S: ByteSource> Ui<S> {
             self.dialog = Some(Dialog::Analysis(section.origin));
             return;
         }
-        if let State::Ready(view) = &section.state {
+        if let State::Ready(view) = &section.state
+            && key.modifiers.is_empty()
+        {
             let len = match view {
                 LogicalBytes::Section(view) => view.len(),
                 LogicalBytes::Range(view) => view.len(),
@@ -227,10 +236,10 @@ impl<S: ByteSource> Ui<S> {
             Kind::LinearRange { .. } => (" LE/LX logical range (read-only) ", "Range"),
         };
         let content = dialog_surface(frame, area, 100, 24, title, PANEL);
-        let mut lines = vec![Line::raw(if matches!(section.state, State::Decoding(_)) {
-            "Esc cancels"
-        } else {
-            "F1 Help | Up/Down / PgUp/PgDn / Home/End / Esc returns"
+        let mut lines = vec![Line::raw(match section.state {
+            State::Decoding(_) => "Esc cancels",
+            State::Failed(_) => "Esc returns",
+            State::Ready(_) => "Up/Down / PgUp/PgDn / Home/End / Esc returns",
         })];
         match &section.state {
             State::Decoding(LogicalJob::Section(job)) => {

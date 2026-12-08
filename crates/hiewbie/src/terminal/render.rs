@@ -1319,7 +1319,7 @@ impl<S: ByteSource> Ui<S> {
             return;
         }
         if matches!(self.dialog, Some(Dialog::CursorOffsets(_))) {
-            render_full_function_bar(frame, area, &[""; 12], &[]);
+            modal_keys::render(frame, area, modal_keys::HELP_KEYS, Bar::Compact);
             return;
         }
         if let Some(Dialog::Base(base)) = &self.dialog {
@@ -1378,6 +1378,14 @@ impl<S: ByteSource> Ui<S> {
         }
         if let Some(Dialog::References(browser)) = &self.dialog {
             browser.render_functions(frame, area);
+            return;
+        }
+        if let Some(Dialog::PeChecksum(dialog)) = &self.dialog {
+            modal_keys::render(frame, area, dialog.functions(), Bar::Wide);
+            return;
+        }
+        if let Some(Dialog::LogicalSection(section)) = &self.dialog {
+            modal_keys::render(frame, area, section.functions(), Bar::Wide);
             return;
         }
         if let Some(Dialog::Patches(browser)) = self.dialog.as_ref() {
