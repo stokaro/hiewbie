@@ -1867,7 +1867,53 @@ try {
         Expect-Screen 'FUO' 'EDITMODE'
         Assert-Bytes $savedScreenBytes
     } $savedScreenBytes
-    if ($VtInputDirectory) { Invoke-Check 'vt-key-report-redaction' { Check-KeyReport } }
+    if ($VtInputDirectory) {
+        Invoke-Check 'vt-key-report-redaction' { Check-KeyReport }
+        Exercise 'vt-raw-base.bin' ([byte[]](144,144,144,144)) {
+            Send-Key A 1 $control
+            Expect-Screen 'Decoder and raw addressing'
+            Send-Key D3 51
+            Send-Key V 118
+            [PromptConsole]::Clipboard('3000')
+            Send-Key Insert 0 $shift
+            Expect-Screen '3000'
+            $endX, $y = [PromptConsole]::Caret().Split(',')
+            $caret = "$([int]$endX - 1),$y"
+            Send-Key LeftArrow
+            Expect-Caret $caret
+            [PromptConsole]::Clipboard([string][char]0xe9)
+            Send-Key V 22 $control
+            Expect-Screen 'Paste requires ASCII' 'raw base 3000'
+            Expect-Screen '3000'
+            Expect-Caret $caret
+
+            $esc = [string][char]27
+            $begin = $esc + '[200~'
+            $end = $esc + '[201~'
+            Send-VtFixture 7 ($begin + '5000' + [char]13 + $esc + '[20~' + $end)
+            Expect-Screen 'Paste contains control characters' '5000'
+            Expect-Screen '3000' 'raw base 3000'
+            Expect-Caret $caret
+            Send-VtFixture 8 ($begin + [char]0xe9 + $end)
+            Expect-Screen 'Paste requires ASCII' 'raw base 3000'
+            Expect-Screen '3000'
+            Expect-Caret $caret
+            Send-VtFixture 9 ($begin + ('1' * 65) + $end)
+            Expect-Screen 'Paste exceeds the field limit' '11111111'
+            Expect-Screen '3000' 'raw base 3000'
+            Expect-Caret $caret
+
+            Send-Key U 21 $control
+            Send-VtFixture 10 ($begin + '4000' + $end)
+            Expect-Screen '4000' 'raw base 4000'
+            Assert-Unchanged
+            Send-Key Enter 13
+            Expect-Screen 'raw base 4000'
+            Send-Key Enter 13
+            Expect-Screen 'nop' 'Decoder and raw addressing'
+            Assert-Unchanged
+        }
+    }
     if ($TerminalBackend -eq 'WindowsTerminal') { Check-WindowsTerminalHostInput }
     if ($DeviceFixtures) {
         . (Join-Path $PSScriptRoot 'windows_device_fixture.ps1')

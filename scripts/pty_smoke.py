@@ -5746,6 +5746,27 @@ def numeric_prompt_help(binary: Path, directory: Path) -> None:
         session.send(F5 + b"12" + LEFT, "Open Goto and leave the caret inside the expression")
         check_help(b"[StringEdit]")
         session.send(ESC, "Cancel Goto")
+        session.send(b"\x013v", "Open the decoder's raw base input", expect_output=b"Raw virtual base")
+        session.send(b"\x1b[200~3000\x1b[201~" + LEFT, "Stage an address at an interior caret")
+        rows, caret = capture()
+        if "3000" not in rows[caret[0]]:
+            session.fail("The pasted raw base is missing from the active field")
+        for data, error in (
+            (b"5000\r" + F9, "control characters"),
+            ("é".encode(), "requires ASCII"),
+            (b"1" * 65, "exceeds the field limit"),
+        ):
+            session.send(b"\x1b[200~" + data + b"\x1b[201~", "Reject invalid raw base paste")
+            updated, current = capture()
+            if not any(error in row for row in updated):
+                session.fail(f"The raw base prompt did not report {error}")
+            if current != caret or updated[caret[0]] != rows[caret[0]]:
+                session.fail("A rejected paste changed the raw base draft or caret")
+            session.expect_file(original)
+        session.send(ESC, "Cancel the pasted address", expect_output=b"Decoder and raw addressing")
+        if any("raw base 3000" in row for row in capture()[0]):
+            session.fail("Paste applied the raw base before confirmation")
+        session.send(ESC, "Close the decoder profile")
         session.send(F3 + b"B", "Begin editing with one pending high digit", expect_output=b"EDITMODE")
         session.send(b"\x1b[1;2R" + b"02" + LEFT, "Open Insert and leave the caret inside the count")
         check_help(b"[Insert bytes]")

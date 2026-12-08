@@ -1282,6 +1282,7 @@ const promptEncoder = new TextEncoder();
 const unsafePromptInput = /[\u0000-\u001f\u007f-\u009f\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]/u;
 const isPrintableAscii = (value) => /^[ -~]*$/.test(value);
 const isUnicodeScalar = (value) => /^[^\uD800-\uDFFF]$/u.test(value);
+const isHexSearchText = (value) => /^[0-9a-f? ]*$/i.test(value);
 
 function bindDataOnlyPaste(field, error, validatePaste = () => true, byteLimit) {
     field.addEventListener("input", () => { error.hidden = true; });
@@ -1297,7 +1298,7 @@ function bindDataOnlyPaste(field, error, validatePaste = () => true, byteLimit) 
             message = "Paste exceeds the field limit";
         } else if (unsafePromptInput.test(pasted)) {
             message = "Paste contains control characters";
-        } else if (!validatePaste(pasted, value)) {
+        } else if (/[\uD800-\uDFFF]/u.test(value) || !validatePaste(pasted, value)) {
             message = "Paste is outside the active field syntax";
         }
         if (message) {
@@ -1416,7 +1417,9 @@ function search() {
         });
     }, {
         options: [hex, instructions, byByte, backward, insensitive, block],
-        validatePaste: (text) => instructions.field.checked || !hex.field.checked || /^[0-9a-f? ]*$/i.test(text),
+        validatePaste: (text) => instructions.field.checked
+            ? isPrintableAscii(text)
+            : !hex.field.checked || isHexSearchText(text),
     });
     dialogForm.querySelector(".dialog-actions").append(button("Repeat previous search", () => {
         closePanel();
@@ -1693,6 +1696,10 @@ function showFileSetSearch(replace = false) {
     const error = document.createElement("div");
     error.setAttribute("role", "alert");
     error.hidden = true;
+    bindDataOnlyPaste(state.query.field, error, (text) => !state.hex.field.checked || isHexSearchText(text));
+    if (replace) {
+        bindDataOnlyPaste(state.replacement.field, error, (text) => !state.hex.field.checked || /^[0-9a-f ]*$/i.test(text));
+    }
     state.progress = document.createElement("pre");
     state.scan = button("Scan reviewed files", null, "submit");
     state.cancel = button("Cancel", closeFileSetPanel);
@@ -3281,10 +3288,17 @@ function showStructural() {
     length.field.maxLength = 16;
     const byte = input("Fill byte (hex)", "00");
     byte.field.maxLength = 2;
+    error.hidden = true;
+    bindDataOnlyPaste(length.field, error, (_pasted, value) => /^(?:0x)?[0-9a-f]*$/i.test(value.trim()));
+    bindDataOnlyPaste(byte.field, error, (_pasted, value) => /^[0-9a-f]*$/i.test(value.trim()));
+    const showError = (message) => {
+        error.textContent = message;
+        error.hidden = false;
+    };
     const run = async (id, arguments_) => {
-        error.textContent = "";
+        error.hidden = true;
         const next = await send("named", { id, arguments: arguments_ });
-        if (next?.request_failed) error.textContent = next.status;
+        if (next?.request_failed) showError(next.status);
         else closePanelStack();
     };
     const insert = button("Insert fill", () => {
@@ -3294,7 +3308,7 @@ function showStructural() {
             if (fill > 0xffn) throw new Error("Fill byte must fit in one byte.");
             run("edit.insert-fill", { length: count.toString(), byte: Number(fill) });
         } catch (problem) {
-            error.textContent = problem.message;
+            showError(problem.message);
         }
     });
     const remove = button("Delete bytes", () => {
@@ -3302,7 +3316,7 @@ function showStructural() {
             const count = parseHexQuantity(length.field, "Length");
             run("edit.delete-bytes", { length: count.toString() });
         } catch (problem) {
-            error.textContent = problem.message;
+            showError(problem.message);
         }
     });
     const toggle = button(frame.insert_mode ? "Use overwrite" : "Use insert", () =>

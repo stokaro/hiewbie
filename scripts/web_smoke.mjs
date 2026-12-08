@@ -592,6 +592,11 @@ try {
         document.querySelector("#dialog-form input").value = ${JSON.stringify(value)};
         document.querySelector("#dialog-form").requestSubmit();
     `);
+    const selectDialogText = (index, start, end) => evaluate(`(() => {
+        const field = document.querySelectorAll('#dialog-form input[type="text"]')[${index}];
+        field.focus();
+        field.setSelectionRange(${start}, ${end});
+    })()`);
     const pasteActiveDialogText = (value) => evaluate(`(() => {
         const field = document.activeElement;
         if (!field.matches('#dialog-form input[type="text"]')) throw new Error("No active dialog field");
@@ -2888,11 +2893,20 @@ try {
     await selectCommand("edit.open-insert");
     await evaluate('document.querySelector("#dialog-form").requestSubmit()');
     await poll("the structural editor", async () => (await text("#dialog-title")) === "Structural editing");
-    await evaluate(`(() => {
-        const fields = document.querySelectorAll('#dialog-form input[type="text"]');
-        fields[0].value = "2";
-        fields[1].value = "58";
-    })()`);
+    await selectDialogText(0, 0, 1);
+    for (const [invalid, error] of [
+        ["2\n", "Paste contains control characters"],
+        ["F".repeat(17), "Paste exceeds the field limit"],
+        ["界", "Paste is outside the active field syntax"],
+    ]) {
+        assert.deepEqual(await pasteActiveDialogText(invalid), ["1", 0, 1, true, true, error]);
+    }
+    assert.deepEqual(await pasteActiveDialogText("2"), ["2", 1, 1, true, true, ""]);
+    await selectDialogText(1, 0, 2);
+    assert.deepEqual(await pasteActiveDialogText("é"),
+        ["00", 0, 2, true, true, "Paste is outside the active field syntax"]);
+    assert.deepEqual(await pasteActiveDialogText("58"), ["58", 2, 2, true, true, ""]);
+    assert.equal(await text("#dialog-title"), "Structural editing");
     await clickFormButton("Insert fill");
     await poll("the inserted fill", async () =>
         (await text("#position")).includes("EDITMODE *") &&
@@ -4039,7 +4053,7 @@ try {
     await mode("Hex");
     await runMenuAction("Navigate", "search.repeat");
     await waitStatus("No previous search");
-    const searchInstructions = async (input) => {
+    const openInstructionSearch = async () => {
         await clickLabel("F7 Search");
         await evaluate(`(() => {
             const control = [...document.querySelectorAll("#dialog-form label")]
@@ -4047,9 +4061,21 @@ try {
                 .querySelector("input");
             if (!control.checked) control.click();
         })()`);
+    };
+    const searchInstructions = async (input) => {
+        await openInstructionSearch();
         await submit(input);
     };
-    await searchInstructions("jmp 80 / ret");
+    await openInstructionSearch();
+    assert.deepEqual(await pasteActiveDialogText("nop / ret"), ["nop / ret", 9, 9, true, true, ""]);
+    await selectDialogText(0, 0, 3);
+    assert.deepEqual(await pasteActiveDialogText("ñ"),
+        ["nop / ret", 0, 3, true, true, "Paste is outside the active field syntax"]);
+    assert.deepEqual(await pasteActiveDialogText("jmp 80\r"),
+        ["nop / ret", 0, 3, true, true, "Paste contains control characters"]);
+    assert.deepEqual(await pasteActiveDialogText("jmp 80"), ["jmp 80 / ret", 6, 6, true, true, ""]);
+    assert.equal(await text("#dialog-title"), "Search");
+    await evaluate('document.querySelector("#dialog-form").requestSubmit()');
     await waitStatus("Match at 0000000000000011");
     await waitPosition("0000000000000011");
     await key("F7", false, false, true);
@@ -7969,8 +7995,10 @@ try {
             checkbox.dispatchEvent(new Event("change", { bubbles: true }));
         }
         const fields = form.querySelectorAll('input[type="text"]');
-        fields[0].value = ${JSON.stringify(query)};
-        fields[0].dispatchEvent(new Event("input", { bubbles: true }));
+        if (${JSON.stringify(query)} !== null) {
+            fields[0].value = ${JSON.stringify(query)};
+            fields[0].dispatchEvent(new Event("input", { bubbles: true }));
+        }
         if (${JSON.stringify(replacement)} !== null) {
             fields[1].value = ${JSON.stringify(replacement)};
             fields[1].dispatchEvent(new Event("input", { bubbles: true }));
@@ -7981,10 +8009,27 @@ try {
         hexLabel.querySelector('input[type="checkbox"]').dispatchEvent(new Event("change", { bubbles: true }));
         form.requestSubmit();
     })()`);
+    const chooseFileSetHex = (checked) => evaluate(`(() => {
+        const label = [...document.querySelectorAll("#dialog-form label")]
+            .find((label) => label.textContent.includes("Hex bytes"));
+        const toggle = label.querySelector("input");
+        if (toggle.checked !== ${checked}) toggle.click();
+        document.querySelector('#dialog-form input[type="text"]').focus();
+    })()`);
 
     await runAction("search.files");
     assert.equal(await text("#dialog-title"), "Search selected files");
-    await configureFileSet(["file-set-a.bin", "file-set-b.bin", "file-set-c.bin"], "cat");
+    await chooseFileSetHex(true);
+    assert.deepEqual(await pasteActiveDialogText("GG"),
+        ["", 0, 0, true, true, "Paste is outside the active field syntax"]);
+    await chooseFileSetHex(false);
+    assert.deepEqual(await pasteActiveDialogText("cat\n"),
+        ["", 0, 0, true, true, "Paste contains control characters"]);
+    assert.deepEqual(await pasteActiveDialogText("\ud800"),
+        ["", 0, 0, true, true, "Paste is outside the active field syntax"]);
+    assert.deepEqual(await pasteActiveDialogText("cat"), ["cat", 3, 3, true, true, ""]);
+    assert.match(await text("#dialog-form pre"), /Query: Text.*cat/);
+    await configureFileSet(["file-set-a.bin", "file-set-b.bin", "file-set-c.bin"], null);
     await poll("the deterministic file-set results", async () =>
         (await text("#dialog-title")) === "File-set search results" &&
         (await text("#dialog-form pre")).includes("Outcome: 3 retained hits"));
@@ -8010,7 +8055,14 @@ try {
 
     await runAction("search.replace");
     assert.equal(await text("#dialog-title"), "Replace in selected files");
-    await configureFileSet(["file-set-a.bin", "file-set-b.bin", "file-set-c.bin"], "cat", "dog");
+    await chooseFileSetHex(true);
+    assert.deepEqual(await pasteActiveDialogText("63 61 74"), ["63 61 74", 8, 8, true, true, ""]);
+    await selectDialogText(1, 0, 0);
+    assert.deepEqual(await pasteActiveDialogText("??"),
+        ["", 0, 0, true, true, "Paste is outside the active field syntax"]);
+    assert.deepEqual(await pasteActiveDialogText("64 6F 67"), ["64 6F 67", 8, 8, true, true, ""]);
+    assert.match(await text("#dialog-form pre"), /Replacement: Hex bytes · 64 6F 67/);
+    await configureFileSet(["file-set-a.bin", "file-set-b.bin", "file-set-c.bin"], null, null, true);
     await poll("the reviewed replacement hits", async () =>
         (await text("#dialog-title")) === "Reviewed file-set replacement" &&
         await evaluate('document.querySelectorAll(\'#dialog-form input[type="checkbox"]\').length === 3'));
@@ -8034,6 +8086,7 @@ try {
     assert.deepEqual(await readFile(fileSetA), fileSetAOriginal);
     assert.deepEqual(await readFile(fileSetB), fileSetBOriginal);
     assert.deepEqual(await readFile(fileSetC), fileSetCOriginal);
+    console.log("PASS: Chromium bounded paste in structural edit, instruction search, and file-set Find and Replace while keeping explicit confirmation and exact result bytes.");
     await clickFormButton("Close");
 
     await evaluate(`(() => {
