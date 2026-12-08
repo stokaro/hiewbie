@@ -105,7 +105,7 @@ keys, and frontend entry points.
 | File picker, History, arguments, and timestamps | [File browser](../commands.md#file-browser), [History and arguments](../commands.md#file-history-and-arguments), and H15 | [#213](https://github.com/stokaro/hiewbie/issues/213) |
 | Executable panels and nested detail | [Analysis contexts](../commands.md#analysis-contexts) and H16–H21 | Scenario-specific owners in the reference inventory |
 | Names, calculator, strings, Crypt, macros, and screen export | [Command guide](../commands.md) and H14, H22–H24 | Scenario-specific owners in the reference inventory |
-| Startup flags, INI profiles, capability reports, and semantic IDs | [Startup option audit](#repeatable-reference-capture), [settings](../settings.md), and [versioned command schema](../commands.md#command-catalog-and-replay) | [#34](https://github.com/stokaro/hiewbie/issues/34), [#24](https://github.com/stokaro/hiewbie/issues/24) |
+| Startup flags, INI profiles, capability reports, and semantic IDs | [Native startup and command-line inventory](native-startup-commands.md), [startup observations](#repeatable-reference-capture), and [versioned command schema](../commands.md#command-catalog-and-replay) | [#34](https://github.com/stokaro/hiewbie/issues/34), [#24](https://github.com/stokaro/hiewbie/issues/24) |
 
 ### Mouse command model
 
@@ -1954,9 +1954,11 @@ records Unicode word rows, UTF-8 byte cells, and the saved XLT bytes.
 
 ### Contextual Help audit
 
-These are the former `planned` Help rows and their current implementation
-or remaining compatibility scope. HIEW behavior is based on the scenario
-records. The Help and dispatch checks are hiewbie evidence.
+Current contextual Help uses availability reasons from command bindings.
+The rows below account for the former `planned` labels and their remaining
+compatibility scope. HIEW behavior comes from the scenario records. Help and
+dispatch checks describe hiewbie. The [dialog inventory](native-dialog-functions.md)
+records current disabled bindings on the covered fixtures.
 
 | Context and command | Current behavior and owner |
 | --- | --- |

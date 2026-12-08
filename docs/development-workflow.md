@@ -31,6 +31,11 @@ HIEWBIE_UPDATE_DIALOG_INVENTORY=1 cargo test --locked -p hiewbie --bin hiewbie n
 cargo test --locked -p hiewbie --bin hiewbie native_dialog_function_inventory_matches_rendered_bindings
 ```
 
+When changing the advertised native CLI options, update the
+[startup inventory](reference/native-startup-commands.md). The
+`startup_inventory_covers_every_advertised_native_option_once` test checks
+the option list and aliases.
+
 Ordinary workspace builds treat Rust compiler warnings as errors in project
 crates. The Apple Silicon native CI job also runs `cargo +stable check
 --workspace --all-targets --locked` to catch diagnostics introduced after the

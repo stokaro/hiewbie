@@ -1108,8 +1108,9 @@ the current view, edit session, or Search prompt. Up and Down move the highlight
 Page Down selects the last row of the next page. Page Up selects the first row
 of the previous page. Home and End select the first and last entries. Enter and
 Esc dismiss Help and restore the previous caret or prompt state. Space runs
-the highlighted action when the row has an available binding. Commands marked
-`(planned)` describe the original binding.
+the highlighted action when the row has an available binding. Disabled rows
+explain the missing capability or document state. The [Help audit](reference/hiew-8.63.md#contextual-help-audit)
+records the disposition of former planned commands.
 In the Text table pickers, this includes CodePg and alignment when the
 highlighted format supports them, plus Next and eligible byte charts. In the
 Code assembler, the Select row toggles the encoding-choice list and returns
