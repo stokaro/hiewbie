@@ -1,0 +1,178 @@
+{
+  "schema_version": 1,
+  "scenarios": [
+    "H21"
+  ],
+  "reference": "Registered HIEW 8.63",
+  "candidate_source_commit": "60c4d52b3bd7a2aaccb5077dfecf0871aeaa6c45",
+  "candidate_target": "x86_64-pc-windows-msvc",
+  "windows_build": 20348,
+  "console_transport": "Win32 console records",
+  "reference_process": "x86 under WoW64",
+  "candidate_process": "native x64",
+  "fixture_generator": "tests/fixtures/pe_workflows.rs",
+  "replay_script": "scripts/windows_reference_replay.ps1",
+  "replay_option": "-PeSummaryFixtures",
+  "coff_timestamp_at_88h": 1704164645,
+  "fixture_opening_mtime_utc": "2020-02-04T12:00:00Z",
+  "hex_offset_before_and_after": 2,
+  "comparisons": [
+    {
+      "console": [
+        100,
+        35
+      ],
+      "time_zone": "Hawaiian Standard Time",
+      "pe_bits": 32,
+      "local": "Mon Jan 01 17:04:05 2024",
+      "utc": "Tue Jan 02 03:04:05 2024"
+    },
+    {
+      "console": [
+        100,
+        35
+      ],
+      "time_zone": "Hawaiian Standard Time",
+      "pe_bits": 64,
+      "local": "Mon Jan 01 17:04:05 2024",
+      "utc": "Tue Jan 02 03:04:05 2024"
+    },
+    {
+      "console": [
+        100,
+        35
+      ],
+      "time_zone": "UTC",
+      "pe_bits": 32,
+      "local": "Tue Jan 02 03:04:05 2024",
+      "utc": "Tue Jan 02 03:04:05 2024"
+    },
+    {
+      "console": [
+        100,
+        35
+      ],
+      "time_zone": "UTC",
+      "pe_bits": 64,
+      "local": "Tue Jan 02 03:04:05 2024",
+      "utc": "Tue Jan 02 03:04:05 2024"
+    },
+    {
+      "console": [
+        80,
+        25
+      ],
+      "time_zone": "Hawaiian Standard Time",
+      "pe_bits": 32,
+      "local": "Mon Jan 01 17:04:05 2024",
+      "utc": "Tue Jan 02 03:04:05 2024"
+    },
+    {
+      "console": [
+        80,
+        25
+      ],
+      "time_zone": "Hawaiian Standard Time",
+      "pe_bits": 64,
+      "local": "Mon Jan 01 17:04:05 2024",
+      "utc": "Tue Jan 02 03:04:05 2024"
+    },
+    {
+      "console": [
+        80,
+        25
+      ],
+      "time_zone": "UTC",
+      "pe_bits": 32,
+      "local": "Tue Jan 02 03:04:05 2024",
+      "utc": "Tue Jan 02 03:04:05 2024"
+    },
+    {
+      "console": [
+        80,
+        25
+      ],
+      "time_zone": "UTC",
+      "pe_bits": 64,
+      "local": "Tue Jan 02 03:04:05 2024",
+      "utc": "Tue Jan 02 03:04:05 2024"
+    }
+  ],
+  "matched_in_all_pairs": {
+    "utc_label_only_in_explicit_mode": true,
+    "section_payload": "1 .text 00001000 00001000 00001000 00000200 E0000020",
+    "absent_tls_keeps_summary": true,
+    "exact_hex_character_frame_restored": true,
+    "original_bytes_and_mtime_unchanged": true
+  },
+  "absent_tls_reports_refusal": {
+    "reference": false,
+    "candidate": true
+  },
+  "section_header_column_order": [
+    "number",
+    "name",
+    "virtual_size",
+    "rva",
+    "physical_size",
+    "offset",
+    "flags"
+  ],
+  "section_header_columns_zero_based": {
+    "100x35": {
+      "reference": [
+        20,
+        28,
+        35,
+        46,
+        53,
+        63,
+        73
+      ],
+      "candidate": [
+        19,
+        21,
+        32,
+        46,
+        50,
+        61,
+        71
+      ]
+    },
+    "80x25": {
+      "reference": [
+        10,
+        18,
+        25,
+        36,
+        43,
+        53,
+        63
+      ],
+      "candidate": [
+        9,
+        11,
+        22,
+        36,
+        40,
+        51,
+        61
+      ]
+    }
+  },
+  "baseline": {
+    "candidate_source_commit": "fd5c2b843f2d7a54849cdde005da264b8e21ac63",
+    "console": [
+      80,
+      25
+    ],
+    "time_zone": "Hawaiian Standard Time",
+    "pe_bits": [
+      32,
+      64
+    ],
+    "explicit_utc_value_matches": true,
+    "candidate_utc_label": false
+  },
+  "scope": "This checks input and stable character cells. It does not measure rendered fonts, cursor shape, or colors."
+}
