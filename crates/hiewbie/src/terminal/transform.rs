@@ -2,9 +2,11 @@ use std::path::{Path, PathBuf};
 
 use hiewbie::file::{self, FileSource, SaveError};
 use hiewbie_core::{
-    ByteSource, FileOffset, TransformAction,
+    ByteSource, Error, FileOffset, TransformAction,
     formats::FileRange,
-    transform::{MAX_TRANSFORM_SOURCE, TransformProgram, TransformSource, TransformWidth},
+    transform::{
+        MAX_TRANSFORM_SOURCE, TransformError, TransformProgram, TransformSource, TransformWidth,
+    },
 };
 use ratatui::{
     Frame,
@@ -60,6 +62,7 @@ enum Shortcut {
     Direction,
     Clear,
     ClearRegisters,
+    GoError,
     Preview,
     Done,
     Store,
@@ -74,16 +77,18 @@ const PREVIEW_BINDINGS: &[Binding<Shortcut>] = &[
     Binding::new(9, "Export", Shortcut::Export)
         .documented("Choose a new file for the preview bytes"),
 ];
-const DRAFT_BINDINGS: &[Binding<Shortcut>] = &draft_bindings(
-    Binding::new(7, "Prevw", Shortcut::Preview)
-        .documented("Preview the output for the selected range"),
-);
-const SETTINGS_BINDINGS: &[Binding<Shortcut>] = &draft_bindings(
-    Binding::new(7, "Done", Shortcut::Done)
-        .documented("Keep the settings and return to the editor"),
-);
+const PREVIEW: Binding<Shortcut> = Binding::new(7, "Prevw", Shortcut::Preview)
+    .documented("Preview the output for the selected range");
+const DONE: Binding<Shortcut> = Binding::new(7, "Done", Shortcut::Done)
+    .documented("Keep the settings and return to the editor");
+const DRAFT_BINDINGS: [[Binding<Shortcut>; 9]; 2] = [
+    draft_bindings(PREVIEW, false),
+    draft_bindings(PREVIEW, true),
+];
+const SETTINGS_BINDINGS: [[Binding<Shortcut>; 9]; 2] =
+    [draft_bindings(DONE, false), draft_bindings(DONE, true)];
 
-const fn draft_bindings(run: Binding<Shortcut>) -> [Binding<Shortcut>; 8] {
+const fn draft_bindings(run: Binding<Shortcut>, has_error: bool) -> [Binding<Shortcut>; 9] {
     [
         HELP,
         Binding::new(2, "Size", Shortcut::Size).documented("Cycle the input unit size"),
@@ -91,10 +96,21 @@ const fn draft_bindings(run: Binding<Shortcut>) -> [Binding<Shortcut>; 8] {
         Binding::new(4, "Clear", Shortcut::Clear)
             .documented("Clear the program and interpreter state"),
         Binding::new(5, "ClrReg", Shortcut::ClearRegisters).documented("Clear saved registers"),
+        Binding::new(6, "GoErr", Shortcut::GoError)
+            .documented("Go to the instruction at the last program error")
+            .disabled_if(!has_error, "No instruction error for the current draft"),
         run,
         Binding::new(9, "Store", Shortcut::Store).documented("Choose a new file for the program"),
         Binding::new(10, "Load", Shortcut::Load).documented("Choose a Crypt program to load"),
     ]
+}
+
+struct ProgramDiagnostic {
+    program: String,
+    offset: String,
+    length: String,
+    line: usize,
+    error: TransformError,
 }
 
 #[derive(Clone, Copy)]
@@ -113,6 +129,7 @@ pub(super) struct Panel {
     default_length: bool,
     page: Page,
     error: Option<String>,
+    diagnostic: Option<ProgramDiagnostic>,
     pub(super) help: Option<Help>,
 }
 
@@ -141,6 +158,7 @@ impl Panel {
                 focus: Focus::Program,
             },
             error: None,
+            diagnostic: None,
             help: None,
         }
     }
@@ -166,8 +184,14 @@ impl Panel {
 
     fn bindings(&self) -> &'static [Binding<Shortcut>] {
         match self.page {
-            Page::Draft { .. } if self.action == TransformAction::Settings => SETTINGS_BINDINGS,
-            Page::Draft { .. } => DRAFT_BINDINGS,
+            Page::Draft { .. } => {
+                let available = usize::from(self.current_diagnostic().is_some());
+                if self.action == TransformAction::Settings {
+                    &SETTINGS_BINDINGS[available]
+                } else {
+                    &DRAFT_BINDINGS[available]
+                }
+            }
             Page::Preview => PREVIEW_BINDINGS,
             Page::File { .. } => FILE_BINDINGS,
             Page::Running => &[],
@@ -239,6 +263,7 @@ impl Panel {
             })
             .err()
             .map(str::to_owned);
+        self.discard_stale_diagnostic();
     }
 
     fn field(&mut self, focus: Focus) -> &mut Field<char> {
@@ -252,17 +277,70 @@ impl Panel {
         }
     }
 
-    fn range(&self, document_len: u64) -> Result<FileRange, String> {
+    fn range(&self, document_len: u64) -> Result<FileRange, Error> {
         let offset =
-            hiewbie_core::parse_goto(&self.offset.text(), FileOffset::new(0), document_len)
-                .map_err(|error| error.to_string())?;
-        let length = self.length.text();
-        let length =
-            hiewbie_core::parse_virtual_address(&length).map_err(|error| error.to_string())?;
+            hiewbie_core::parse_goto(&self.offset.text(), FileOffset::new(0), document_len)?;
+        let length = hiewbie_core::parse_virtual_address(&self.length.text())?;
         Ok(FileRange {
             offset,
             len: length.get(),
         })
+    }
+
+    fn current_diagnostic(&self) -> Option<&ProgramDiagnostic> {
+        self.diagnostic.as_ref().filter(|diagnostic| {
+            diagnostic
+                .program
+                .chars()
+                .eq(self.program.values().iter().copied())
+                && diagnostic
+                    .offset
+                    .chars()
+                    .eq(self.offset.values().iter().copied())
+                && diagnostic
+                    .length
+                    .chars()
+                    .eq(self.length.values().iter().copied())
+        })
+    }
+
+    fn discard_stale_diagnostic(&mut self) {
+        if self.current_diagnostic().is_none() {
+            self.diagnostic = None;
+        }
+    }
+
+    fn program_failed(&mut self, error: TransformError) {
+        self.file_failed(&error);
+        let program = self.program.text();
+        self.diagnostic = error.source_line(&program).map(|line| ProgramDiagnostic {
+            program,
+            offset: self.offset.text(),
+            length: self.length.text(),
+            line,
+            error,
+        });
+    }
+
+    fn focus_error(&mut self) {
+        let Some(diagnostic) = self.current_diagnostic() else {
+            return;
+        };
+        let position = if diagnostic.line == 0 {
+            0
+        } else {
+            self.program
+                .values()
+                .iter()
+                .enumerate()
+                .filter(|(_, ch)| **ch == '\n')
+                .nth(diagnostic.line - 1)
+                .map_or(0, |(index, _)| index + 1)
+        };
+        let message = diagnostic.error.to_string();
+        self.program.move_caret(position);
+        self.draft();
+        self.file_failed(message);
     }
 
     fn file_failed(&mut self, error: impl ToString) {
@@ -443,7 +521,7 @@ fn edit_program(field: &mut Field<char>, key: KeyEvent) -> Result<(), &'static s
             _ => None,
         };
         if let Some(destination) = destination {
-            field.reset(chars.to_vec(), destination);
+            field.move_caret(destination);
             return Ok(());
         }
     }
@@ -477,21 +555,20 @@ impl<S: ByteSource> Ui<S> {
 
     fn start_transform_preview(&mut self, panel: &mut Panel) {
         self.crypt = panel.retain_settings();
+        panel.diagnostic = None;
         let result = panel.range(self.editor.document().len()).and_then(|range| {
-            let program = TransformProgram::parse(&panel.settings.source)
-                .map_err(|error| error.to_string())?;
-            self.editor
-                .start_transform(
-                    panel.action,
-                    range,
-                    program,
-                    panel.settings.width,
-                    panel.settings.direction,
-                )
-                .map_err(|error| error.to_string())
+            let program = TransformProgram::parse(&panel.settings.source)?;
+            self.editor.start_transform(
+                panel.action,
+                range,
+                program,
+                panel.settings.width,
+                panel.settings.direction,
+            )
         });
         match result {
             Ok(()) => panel.page = Page::Running,
+            Err(Error::Transform(error)) => panel.program_failed(error),
             Err(error) => panel.file_failed(error),
         }
     }
@@ -507,11 +584,14 @@ impl<S: ByteSource> Ui<S> {
             return UiAction::Continue;
         };
         let bindings = panel.bindings();
-        if let Some(Ok(shortcut)) = modal_keys::action(bindings, key) {
-            self.transform_shortcut(&mut panel, shortcut);
-            if !matches!(shortcut, Shortcut::Done) {
-                self.dialog = Some(Dialog::Crypt(panel));
+        if let Some(binding) = modal_keys::action(bindings, key) {
+            if let Ok(shortcut) = binding {
+                self.transform_shortcut(&mut panel, shortcut);
+                if matches!(shortcut, Shortcut::Done) {
+                    return UiAction::Continue;
+                }
             }
+            self.dialog = Some(Dialog::Crypt(panel));
             return UiAction::Continue;
         }
         let cancel = key.code == KeyCode::Esc || is_control_char(key, 'c');
@@ -542,6 +622,7 @@ impl<S: ByteSource> Ui<S> {
                         if let Err(error) = result {
                             panel.file_failed(error);
                         }
+                        panel.discard_stale_diagnostic();
                     }
                 }
             }
@@ -606,6 +687,7 @@ impl<S: ByteSource> Ui<S> {
         }
         match shortcut {
             Shortcut::Size => {
+                panel.diagnostic = None;
                 let current = TransformWidth::ALL
                     .iter()
                     .position(|width| *width == panel.settings.width)
@@ -620,17 +702,25 @@ impl<S: ByteSource> Ui<S> {
                     );
                 }
             }
-            Shortcut::Direction => panel.settings.direction = panel.settings.direction.reversed(),
+            Shortcut::Direction => {
+                panel.diagnostic = None;
+                panel.settings.direction = panel.settings.direction.reversed();
+            }
             Shortcut::Clear => {
+                panel.diagnostic = None;
                 panel.program.set(Vec::new());
                 self.editor.reset_transform();
             }
-            Shortcut::ClearRegisters => self.editor.clear_transform_registers(),
+            Shortcut::ClearRegisters => {
+                panel.diagnostic = None;
+                self.editor.clear_transform_registers();
+            }
+            Shortcut::GoError => panel.focus_error(),
             Shortcut::Preview => self.start_transform_preview(panel),
             Shortcut::Done => self.crypt = panel.retain_settings(),
             Shortcut::Store => match TransformProgram::parse(&panel.program.text()) {
                 Ok(_) => panel.file(FileOperation::Store),
-                Err(error) => panel.file_failed(error),
+                Err(error) => panel.program_failed(error),
             },
             Shortcut::Load => panel.file(FileOperation::Load),
             Shortcut::Export => panel.file(FileOperation::Export),
@@ -640,7 +730,7 @@ impl<S: ByteSource> Ui<S> {
         }
     }
 
-    pub(super) fn report_transform_progress(&mut self, result: Result<bool, String>) {
+    pub(super) fn report_transform_progress(&mut self, result: Result<bool, SaveError>) {
         let Some(Dialog::Crypt(panel)) = &mut self.dialog else {
             return;
         };
@@ -650,7 +740,11 @@ impl<S: ByteSource> Ui<S> {
             Err(error) => {
                 self.editor.cancel_transform();
                 panel.draft();
-                panel.file_failed(error);
+                match error {
+                    SaveError::Document(Error::Transform(error)) => panel.program_failed(error),
+                    SaveError::Canceled => panel.file_failed("Crypt preview canceled"),
+                    error => panel.file_failed(error),
+                }
             }
         }
     }
@@ -667,6 +761,7 @@ impl Ui<FileSource> {
         };
         match result {
             Ok(settings) => {
+                panel.diagnostic = None;
                 panel.program.set(settings.source.chars().collect());
                 panel.settings = settings;
                 if panel.action == TransformAction::Value && panel.default_length {

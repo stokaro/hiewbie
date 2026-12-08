@@ -3464,12 +3464,12 @@ def crypt_transform(binary: Path, directory: Path) -> None:
         session.send(bracketed_paste(program), "Enter the two-line Crypt program", expect_output=b"LOOP 1")
         session.send(F1, "Open Crypt program Help", expect_output=b"[Crypt program]")
         session.send(bracketed_paste(b"XOR AL,00\r" + F9), "Keep the program while Help owns input", require_output=False)
-        session.send(DOWN * 5 + b" ", "Choose Store with arrows and Space", expect_output=b"Store Crypt program")
+        session.send(DOWN * 6 + b" ", "Choose Store with arrows and Space", expect_output=b"Store Crypt program")
         session.send(os.fsencode(program_path) + b"\r", "Save program to a new file", expect_output=b"Crypt program stored")
         if program_path.read_bytes() != b"[HiewCrypt 7.40]\r\n.Byte\r\n.Forward\r\nXOR AL,55\r\nLOOP 1\r\n":
             session.fail("Crypt program did not round-trip the original file format")
         session.send(F1, "Reopen Crypt program Help", expect_output=b"[Crypt program]")
-        session.send(DOWN * 4 + b" ", "Choose Preview with arrows and Space", expect_output=b"+0000  57 56")
+        session.send(DOWN * 5 + b" ", "Choose Preview with arrows and Space", expect_output=b"+0000  57 56")
         session.expect_file(original)
         session.send(ESC, "Cancel preview and return to the draft", expect_output=b"LOOP 1")
         session.expect_file(original)
@@ -3514,6 +3514,35 @@ def crypt_transform(binary: Path, directory: Path) -> None:
         session.send(ESC, "Dismiss the preview")
         session.send(ESC, "Dismiss the draft")
         session.send(ESC, "Exit read-only view", expect_exit=True)
+        session.finish()
+
+
+def crypt_goerr(binary: Path, directory: Path) -> None:
+    from terminal_screen import TerminalScreen
+
+    directory.mkdir()
+    path = directory / "crypt-error.bin"
+    original = bytes(range(16))
+    path.write_bytes(original)
+
+    with PtySession(binary, path, "Crypt error jumps to the physical program line") as session:
+        session.send(RIGHT * 2 + b"*" + RIGHT * 3 + b"*", "Mark offsets 2 through 5")
+        session.send(b"\x1b[1;3R", "Open CryBlk", expect_output=b"CryBlk")
+        session.send(bracketed_paste(b"; note\nMOV BL,0\n\nDIV BL"), "Draft a runtime error")
+        session.send(F7, "Detect division by zero", expect_output=b"Division")
+        session.send(UP + UP + b"\t", "Move away from the problem and focus Offset")
+        session.send(F1, "Open contextual program Help", expect_output=b"GoErr")
+        session.send(DOWN * 4 + b" ", "Go to error using Help", expect_output=b"Division")
+        session.send(b";", "Comment out the failing instruction")
+        session.send(F7, "Preview the unchanged block", expect_output=b"Export")
+        screen = TerminalScreen(WIDTH, HEIGHT)
+        screen.feed(session.output)
+        if not any("+0000  02 03 04 05" in line for line in screen.lines()):
+            session.fail("Corrected Crypt program changed the preview bytes")
+        session.expect_file(original)
+        session.send(ESC, "Dismiss preview")
+        session.send(ESC, "Close Crypt")
+        session.send(ESC, "Exit", expect_exit=True)
         session.finish()
 
 
@@ -7667,6 +7696,7 @@ def main() -> int:
             fill_events = block_fill(binary, root / "block-fill", record=options.record_block_fill is not None)
             print("PASS: marked block fill, nested assembly, cancel, and exact save")
             crypt_transform(binary, root / "crypt")
+            crypt_goerr(binary, root / "crypt-goerr")
             print("PASS: Crypt settings, preview, cancellation, transactional save, reopen, and read-only export")
             screen_events = screen_export(binary, root / "screen", record=options.record_screen is not None)
             print("PASS: exact HIEW body and full UTF-8 export, modal capture, cancellation, and confirmed replacement")

@@ -59,7 +59,11 @@ impl<T> Field<T> {
     }
 
     pub(super) fn move_to_end(&mut self) {
-        self.caret = self.values.len();
+        self.move_caret(self.values.len());
+    }
+
+    pub(super) fn move_caret(&mut self, position: usize) {
+        self.caret = position.min(self.values.len());
     }
 
     pub(super) fn set(&mut self, values: Vec<T>) {

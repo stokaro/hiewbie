@@ -2943,9 +2943,9 @@ fn crypt_help_runs_the_same_actions_as_its_footer() {
         (1, 3, "Direct"),
         (2, 4, "Clear"),
         (3, 5, "ClrReg"),
-        (4, 7, "Done"),
-        (5, 9, "Store"),
-        (6, 10, "Load"),
+        (5, 7, "Done"),
+        (6, 9, "Store"),
+        (7, 10, "Load"),
     ] {
         let mut direct = ui(fixture);
         let mut via_help = ui(fixture);
@@ -3013,7 +3013,7 @@ fn crypt_help_preserves_focus_and_blocks_paste_in_program_preview_and_file() {
     assert!(edited_draft.contains("Offset (hex)  00"));
 
     key(&mut ui, KeyCode::F(1));
-    for _ in 0..4 {
+    for _ in 0..5 {
         key(&mut ui, KeyCode::Down);
     }
     key(&mut ui, KeyCode::Char(' '));
@@ -3051,6 +3051,69 @@ fn crypt_help_preserves_focus_and_blocks_paste_in_program_preview_and_file() {
     key(&mut ui, KeyCode::Enter);
     assert_eq!(bytes(&mut ui), [0x55, 0x55, 0xAA, 0xFF]);
     assert!(ui.editor.document().is_dirty());
+}
+
+#[test]
+fn crypt_goerr_targets_physical_lines_for_syntax_and_runtime_errors() {
+    use hiewbie_core::TransformAction;
+
+    let fixture = [0x00, 0x55];
+    for (source, runtime, diagnostic, instruction) in [
+        (
+            "; note\nMOV BL,0\n\nBOGUS",
+            false,
+            "Unsupported Crypt opcode",
+            "BOGUS",
+        ),
+        (
+            "; café\r\nMOV BL,0\r\n\r\nDIV BL",
+            true,
+            "Division by zero",
+            "DIV BL",
+        ),
+    ] {
+        let mut direct = ui(&fixture);
+        let mut via_help = ui(&fixture);
+        for ui in [&mut direct, &mut via_help] {
+            key(ui, KeyCode::F(3));
+            ui.dispatch(Command::WriteByte(0xAA));
+            key(ui, KeyCode::Char('A'));
+            ui.open_transform(TransformAction::Value);
+            ui.paste(source);
+            key(ui, KeyCode::F(7));
+            if runtime {
+                let error = ui.editor.advance_transform().unwrap_err();
+                ui.report_transform_progress(Err(error.into()));
+            }
+            let failed = screen(ui, 80, 25);
+            assert!(failed.contains(diagnostic), "{failed}");
+            assert!(failed.contains("Line 2:"), "{failed}");
+            key(ui, KeyCode::Up);
+            key(ui, KeyCode::Up);
+            key(ui, KeyCode::Tab);
+        }
+        key(&mut direct, KeyCode::F(6));
+        key(&mut via_help, KeyCode::F(1));
+        for _ in 0..4 {
+            key(&mut via_help, KeyCode::Down);
+        }
+        assert!(screen(&mut via_help, 80, 25).contains("GoErr"));
+        key(&mut via_help, KeyCode::Char(' '));
+        assert_eq!(screen(&mut via_help, 80, 25), screen(&mut direct, 80, 25));
+        assert!(screen(&mut via_help, 80, 25).contains(diagnostic));
+        key(&mut via_help, KeyCode::Char(';'));
+        assert!(screen(&mut via_help, 80, 25).contains(&format!("4  ;{instruction}")));
+        key(&mut via_help, KeyCode::F(1));
+        for _ in 0..4 {
+            key(&mut via_help, KeyCode::Down);
+        }
+        let stale = screen(&mut via_help, 80, 25);
+        assert!(stale.contains("No instruction error for the current draft"));
+        key(&mut via_help, KeyCode::Char(' '));
+        assert_eq!(screen(&mut via_help, 80, 25), stale);
+        assert_eq!(bytes(&mut via_help), [0xAA, 0x55]);
+        assert_eq!(via_help.pending_nibble, Some(0xA));
+    }
 }
 
 #[cfg(target_os = "macos")]
