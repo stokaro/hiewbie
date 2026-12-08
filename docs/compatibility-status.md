@@ -371,12 +371,17 @@ The [paired H15 argument-list replay](evidence/hiew-8.63-windows-argument-list.j
 checks that F1 leaves the list cells intact, Enter opens the selected file, and
 Escape retains the highlight for the next argument while leaving the active
 file open. Both editors preserve the three fixtures and their modification times.
-The current record also lists 22 macOS ARM64 PTY scenarios across the five
-workflow groups. On an empty file, all 40 PercentBar clicks and return actions
-leave the Text or Hex character frame unchanged at 80×25 and 100×35. Across
-12 masked Hex and UTF-16LE Text searches on files of 64 and 512 MiB, Escape
-responded within 71 ms against the one-second budget. Each canceled search
-preserved the previous result, exact repeat offset, source bytes, and timestamp.
+The `--only-native-text-hex` replay passed 22 Apple Silicon macOS PTY cases
+across the five workflow groups on revision `0051290f`. On an empty file,
+all 40 PercentBar clicks and return actions left the Text or Hex frame
+unchanged at 80×25 and 100×35. Across 12 masked Hex and UTF-16LE Text
+searches on files of 64 and 512 MiB, the longest cancellation was 82 ms
+against the one-second budget. Each canceled search preserved the previous
+result, exact repeat offset, source bytes, and timestamp.
+The [Windows clock replay](evidence/windows-files-local-timestamps.json)
+repeated 72 timestamp checks on the same revision, covering both sides of
+seasonal transitions in four zones at 80×25 and 100×35. The displayed times,
+source bytes, and source modification times matched the expected values.
 The packaged [Chromium search replay][Web test] and the shared deterministic
 search corpus exercise byte search in the portable frontend and core.
 

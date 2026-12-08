@@ -239,6 +239,28 @@
       ["varied", 24411, 80, 25, false, [["00001798", "0000183D", 7, 8], ["00002DFC", "00002E39", 12, 13], ["00003ECB", "00003EF4", 16, 17]]]
     ]
   },
+  "latest_native_recheck": {
+    "candidate_source_commit": "0051290f3e4e37fd0a8402a88983f9fb5d98ae0b",
+    "target": "aarch64-apple-darwin",
+    "os_version": "27.2.1",
+    "candidate_profile": "debug",
+    "transport": "Native Unix PTY",
+    "command": "python3 scripts/pty_smoke.py --binary target/debug/hiewbie --only-native-text-hex",
+    "passed_cases": 22,
+    "case_catalog": "macos.passed_cases",
+    "empty_percentbar_unchanged_frames": 40,
+    "repetitive_search_recheck": {
+      "runner": "measure_repetitive_search in scripts/large_file_benchmark.py",
+      "cancel_budget_seconds": 1,
+      "measurements": [
+        {"logical_mib": 64, "samples": 6, "max_progress_seconds": 0.043167, "max_cancel_seconds": 0.06708},
+        {"logical_mib": 512, "samples": 6, "max_progress_seconds": 0.026365, "max_cancel_seconds": 0.08122}
+      ],
+      "prior_hit": 2,
+      "repeated_hit_after_cancel": 10,
+      "source_bytes_and_mtime_unchanged": true
+    }
+  },
   "macos": {
     "target": "aarch64-apple-darwin",
     "version": "27.2.1",

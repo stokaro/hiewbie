@@ -187,6 +187,13 @@ python3 -m unittest discover -s scripts -p 'test_pty_smoke.py' -v
 python3 scripts/pty_smoke.py --binary target/debug/hiewbie
 ```
 
+The focused Text and Hex qualification covers the viewport, edit boundaries,
+encodings, mapped navigation, Files, History, and byte search in #213.
+
+```sh
+python3 scripts/pty_smoke.py --binary target/debug/hiewbie --only-native-text-hex
+```
+
 Run the window-based replay on a desktop with Kitty and `kitten` installed:
 
 ```sh

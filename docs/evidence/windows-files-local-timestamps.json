@@ -19,6 +19,22 @@
   "oracle": "Round an odd UTC second forward to the even instant, convert with Windows TimeZoneInfo, and display the local date, hour, minute, and encoded two-second counter.",
   "actions": "Open the first generated file in Hex, press F9, compare each complete Files date and time cell, Escape to Hex, and exit with F10.",
   "source_bytes_and_mtime_unchanged_in_all_runs": true,
+  "current_recheck": {
+    "candidate_source_commit": "0051290f3e4e37fd0a8402a88983f9fb5d98ae0b",
+    "matching_rows": 72,
+    "source_bytes_and_mtime_unchanged": true,
+    "columns": ["time_zone", "console_size", "matching_rows"],
+    "runs": [
+      ["Central Europe Standard Time", [80, 25], 11],
+      ["Eastern Standard Time", [80, 25], 11],
+      ["Lord Howe Standard Time", [80, 25], 11],
+      ["UTC", [80, 25], 3],
+      ["Central Europe Standard Time", [100, 35], 11],
+      ["Eastern Standard Time", [100, 35], 11],
+      ["Lord Howe Standard Time", [100, 35], 11],
+      ["UTC", [100, 35], 3]
+    ]
+  },
   "runs": [
     {
       "side": "baseline",
