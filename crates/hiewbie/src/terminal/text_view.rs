@@ -1421,10 +1421,10 @@ impl<S: ByteSource> Ui<S> {
         self.text.placed = None;
     }
 
-    pub(super) fn place_text_search_hit(&mut self, hit: FileOffset) {
+    pub(super) fn place_text_search_hit(&mut self, hit: FileOffset, center: bool) {
         self.mode_viewports.forget_text_entry();
         let cursor = hit.get();
-        let top = if self.text.rendered.contains(&cursor) {
+        let top = if !center && self.text.rendered.contains(&cursor) {
             self.text.rendered.start
         } else {
             let options = self.text_options();

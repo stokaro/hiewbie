@@ -958,7 +958,7 @@ impl<S: ByteSource> Ui<S> {
                     self.dispatch(Command::GotoLastSearchHit);
                     if let Some(offset) = last_hit {
                         if self.editor.mode() == ViewMode::Text {
-                            self.place_text_search_hit(offset);
+                            self.place_text_search_hit(offset, false);
                         }
                         self.notice(format!("Last match at {:016X}", offset.get()));
                     }
@@ -1292,6 +1292,7 @@ impl<S: ByteSource> Ui<S> {
         previous_mode: ViewMode,
         progress: Result<Option<SearchProgress>, hiewbie::file::SaveError>,
     ) {
+        let from_text_end = self.text.end_search_anchor.is_some();
         if matches!(progress, Ok(Some(SearchProgress::Found(_)))) {
             self.text.end_search_anchor = None;
         }
@@ -1363,7 +1364,9 @@ impl<S: ByteSource> Ui<S> {
             }
             Ok(Some(SearchProgress::Found(offset))) => {
                 if previous_mode == ViewMode::Text {
-                    self.place_text_search_hit(offset);
+                    let center = from_text_end
+                        && self.editor.search_direction() == SearchDirection::Backward;
+                    self.place_text_search_hit(offset, center);
                 } else if previous_mode == ViewMode::Hex {
                     self.center_hex_position(offset);
                 } else if previous_mode == ViewMode::Code {

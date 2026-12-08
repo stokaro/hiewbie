@@ -2566,6 +2566,21 @@ def text_search_placement(binary: Path, directory: Path, *, record: bool = False
         session.resize(WIDTH + 1, HEIGHT)
         if b"line 00 plain text" not in session.output[phase:]:
             session.fail("returning to the earlier hit lost its saved viewport")
+        session.send(b"\x1b[1;5F", "Display the last Text page")
+        phase = len(session.output)
+        session.resize(WIDTH, HEIGHT)
+        if b"line 47 plain text" not in session.output[phase:]:
+            session.fail("Ctrl+End did not display the last complete page")
+        session.send(F7 + F2 + b"NEEDLE\r", "Search backward for an already visible hit")
+        phase = len(session.output)
+        session.resize(WIDTH + 1, HEIGHT)
+        if b"line 54 plain text" not in session.output[phase:] or b"00000525" not in session.output[phase:]:
+            session.fail("backward search from the last page did not center the hit")
+        session.send(PAGE_UP, "Page up relative to the centered Text viewport")
+        phase = len(session.output)
+        session.resize(WIDTH, HEIGHT)
+        if b"line 31 plain text" not in session.output[phase:] or b"0000026F" not in session.output[phase:]:
+            session.fail("Page Up did not page from the displayed rows")
         session.send(F10, "Exit the viewer", expect_exit=True)
         session.finish()
         session.expect_file(original, mtime_ns=mtime_ns)

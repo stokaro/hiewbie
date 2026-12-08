@@ -8442,6 +8442,36 @@ fn text_scroll_after_search_moves_the_displayed_page() {
     control(&mut ui, KeyCode::Char('r'));
     ui.advance_search();
     assert_eq!(ui.editor.cursor(), FileOffset::new(0x525));
+
+    control(&mut ui, KeyCode::End);
+    let tail = screen(&mut ui, 80, 25);
+    assert!(tail.lines().nth(1).unwrap().contains("line 47 plain text"));
+    key(&mut ui, KeyCode::F(7));
+    key(&mut ui, KeyCode::F(2));
+    key(&mut ui, KeyCode::Enter);
+    ui.advance_search();
+    assert_eq!(ui.editor.cursor(), FileOffset::new(0x525));
+    let centered = screen(&mut ui, 80, 25);
+    assert!(
+        centered
+            .lines()
+            .nth(1)
+            .unwrap()
+            .contains("line 54 plain text")
+    );
+    key(&mut ui, KeyCode::PageUp);
+    assert_eq!(ui.editor.cursor(), FileOffset::new(0x26F));
+    let previous_page = screen(&mut ui, 80, 25);
+    assert!(
+        previous_page
+            .lines()
+            .nth(1)
+            .unwrap()
+            .contains("line 31 plain text")
+    );
+    control(&mut ui, KeyCode::Char('r'));
+    ui.advance_search();
+    assert_eq!(ui.editor.cursor(), FileOffset::new(0x2CA));
     assert_eq!(bytes(&mut ui), fixture.as_bytes());
 }
 

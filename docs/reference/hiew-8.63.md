@@ -279,6 +279,15 @@ all recorded Hex checkpoints and all Text search results matched. After
 the Text hit at `0Bh`, Up alone moved to `00h` in HIEW and `09h`
 in hiewbie. The following repeat still reached `0Eh` in both.
 
+On a 70-line CRLF fixture at 80×25, HIEW scrolled from the first displayed
+row after a Text hit. An on-page result on line 6 kept line 0 at the top.
+Down displayed line 1, and Up from the original page kept line 0. An
+off-page repeat on line 35 centered the result with line 24 at the top.
+Up and Down then displayed lines 23 and 25. Ctrl+End displayed the final
+page starting with line 47. A new backward search for a hit on line 65
+centered it with line 54 at the top, then Page Up displayed line 31.
+All these motions retained the saved continuation.
+
 With a completed block from `03` through `06`, backward repeat after either
 chord found `06`. The forward run found `00` outside the mark after a reset
 while the title still indicated Block. Hiewbie keeps the captured block
