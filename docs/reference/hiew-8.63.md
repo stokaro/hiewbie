@@ -1101,7 +1101,15 @@ used the local standard offset and summer times subtracted the daylight
 advance from that same offset. Odd seconds round upward and the displayed
 seconds field uses the resulting two-second DOS units. This includes
 minute rollover at 59 seconds. Behavior in other Windows time zones
-remains unverified.
+was compared in a [paired timestamp replay](../evidence/hiew-8.63-windows-files-lifecycle.json).
+Central Europe and US Eastern matched on the ordinary winter, summer,
+and date-rollover fixtures. Around daylight transitions, HIEW showed
+different times for the same NTFS timestamps in the two directory fixtures.
+Lord Howe also differed on ordinary seasonal dates, while both editors
+retained the original timestamps and the two-second counter. The current
+hiewbie conversion remains deterministic for the tested host and fixed
+timestamp. The recorded differences do not establish an exact Windows
+conversion rule for HIEW.
 
 [Paired Windows observations](../evidence/hiew-8.63-windows-files.json)
 
@@ -2385,12 +2393,24 @@ and kept the position at offset two. Leave returned from the second file at
 offset four to the previous file at offset two. A second Leave kept that
 last file open. Hiewbie additionally distinguishes replacement identity from
 in-place edits and guards all three commands during edit transactions.
-Original behavior with a replaced file and pending edits remains open.
 When a separate writer changed a source byte in place during Hex edit, the
 registered editor ignored ReLoad, ReRead, and Leave and retained its pending
 digit. Hiewbie also kept the transaction and reported that the stale source
 could no longer supply bytes. Discard left the external write intact in
 both editors.
+
+A [paired Files and History replay](../evidence/hiew-8.63-windows-files-lifecycle.json)
+removed a selected file before Enter. From Files, HIEW showed `File not
+found` with a create prompt and released the prior file. Hiewbie kept the
+prior document and selected directory row available for retry. From History,
+both editors kept the active document and displayed `File not found`, then
+opened the current bytes when a replacement existed at the selected path.
+In-place changes to an inactive file were visible on the next Files open.
+During a pending Hex edit, Windows denied replacing the file held by HIEW
+with a sharing violation. It allowed replacing the path held by hiewbie.
+Hiewbie retained the pending transaction. Explicit discard followed by
+ReLoad opened the replacement. The editor did not change the original,
+replacement, or unrelated file bytes or modification times.
 
 The original `[FileList]` Help assigns Alt+F1 and Alt+F2 to drive selection
 and documents four pairs of Ctrl function keys for directory slots. In the
@@ -2401,8 +2421,11 @@ typing N opened that root immediately. The lower margin showed the native
 device target or mapped directory. In six paired frames, hiewbie matched
 all 1,728 cells covering the frame and active letter. Both programs opened
 the assigned directory through a direct letter and through Enter. Hiewbie
-exposes the Unix filesystem root on Unix. Original stored-path
-persistence across sessions remains unobserved.
+exposes the Unix filesystem root on Unix. Both editors restored the saved
+directory within the same process. After a restart, Ctrl+F2 stayed in the
+working directory in both editors. The Unix PTY also verifies that closing
+and reopening Files preserves both stored slots within a process and that
+neither slot survives exit.
 
 The [registered History replay](#history-and-command-line-files) confirms
 the Ctrl+Enter path field and cancellation. Typing a valid first character

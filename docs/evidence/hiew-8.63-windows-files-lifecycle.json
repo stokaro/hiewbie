@@ -1,0 +1,196 @@
+{
+  "schema_version": 1,
+  "issue": 213,
+  "environment": {
+    "os": "Windows Server 2022",
+    "build": 20348,
+    "architecture": "x86_64",
+    "terminal": "Windows console with Win32 input records",
+    "columns": 80,
+    "rows": 25
+  },
+  "reference": "Licensed HIEW 8.63",
+  "candidate_target": "x86_64-pc-windows-msvc",
+  "lifecycle_candidate_commit": "a98e6e492b693378e6558c09489002d33e9aacb7",
+  "timestamp_candidate_commit": "268c4505439bb2ea155db60ab590ab8fc84d33b0",
+  "lifecycle_fixture": "Generate active.bin and victim.bin with distinct ASCII bytes, and a subdirectory with one marker file. Open both argv entries in Hex. Remove the inactive selected path before Enter in Files or History. Revisit a replacement through History and an in-place change through Files. Stage two digits and a third pending digit in Hex before attempting to move the active source and write a replacement. Try ReRead, ReLoad, Leave, and Escape. Store and recall the subdirectory through Ctrl+F1 and Ctrl+F2, then repeat recall in a fresh process.",
+  "lifecycle": [
+    {
+      "editor": "reference",
+      "files_missing_message": "File not found with a create prompt",
+      "active_document_retained_after_files_error": false,
+      "history_missing_message": "File not found",
+      "active_document_retained_after_history_error": true,
+      "replacement_bytes_opened_from_history": true,
+      "in_place_change_opened_from_files": true,
+      "external_move_of_editing_source": "Windows sharing violation (32)",
+      "reread_reload_and_leave_kept_edit_open": true,
+      "escape_left_edit_mode_in_this_run": false,
+      "explicit_reload_showed_replacement": null,
+      "source_bytes_and_last_write_times_preserved": true,
+      "stored_directory_recalled_within_process": true,
+      "stored_directory_recalled_after_restart": false
+    },
+    {
+      "editor": "candidate",
+      "files_missing_message": "Path and operating-system error",
+      "active_document_retained_after_files_error": true,
+      "history_missing_message": "File not found",
+      "active_document_retained_after_history_error": true,
+      "replacement_bytes_opened_from_history": true,
+      "in_place_change_opened_from_files": true,
+      "external_move_of_editing_source": "Allowed",
+      "reread_reload_and_leave_kept_edit_open": true,
+      "escape_left_edit_mode_in_this_run": true,
+      "explicit_reload_showed_replacement": true,
+      "source_bytes_and_last_write_times_preserved": true,
+      "stored_directory_recalled_within_process": true,
+      "stored_directory_recalled_after_restart": false
+    }
+  ],
+  "timestamp_fixture": "In a disposable Windows guest, set each listed Windows time zone. For each directory fixture, generate one regular file per listed UTC value. Name them stamp-0.bin onward in the order shown. Write one byte per file, starting with ASCII A. Set NTFS last-write time exactly to its listed UTC value. Set Archive for all fixtures and also ReadOnly for stamp-1.bin. Open Files and record the displayed date and time columns. Verify bytes, last-write time, and attributes again after exiting. Both runs preserve the two-second field from the screen, including minute and date rollover.",
+  "timestamp_observations": [
+    {
+      "fixture": "Eight files per directory",
+      "zone": "Central Europe Standard Time",
+      "sample_count": 8,
+      "matching_displays": 6,
+      "timestamp_columns": [
+        "UTC last-write time",
+        "HIEW date and DOS time",
+        "hiewbie date and DOS time"
+      ],
+      "timestamps": [
+        ["2025-07-09T12:34:39Z", "09-07-2025 12:34:20", "09-07-2025 12:34:20"],
+        ["2026-01-10T13:45:59Z", "10-01-2026 14:46:00", "10-01-2026 14:46:00"],
+        ["2026-02-01T22:59:59Z", "02-02-2026 00:00:00", "02-02-2026 00:00:00"],
+        ["2026-03-29T00:59:58Z", "29-03-2026 01:59:29", "29-03-2026 01:59:29"],
+        ["2026-03-29T00:59:59Z", "29-03-2026 02:00:00", "29-03-2026 02:00:00"],
+        ["2026-03-29T01:00:00Z", "29-03-2026 02:00:00", "29-03-2026 01:00:00"],
+        ["2026-10-25T00:59:59Z", "25-10-2026 01:00:00", "25-10-2026 01:00:00"],
+        ["2026-10-25T01:00:00Z", "25-10-2026 01:00:00", "25-10-2026 02:00:00"]
+      ]
+    },
+    {
+      "fixture": "Eight files per directory",
+      "zone": "Eastern Standard Time",
+      "sample_count": 8,
+      "matching_displays": 6,
+      "timestamp_columns": [
+        "UTC last-write time",
+        "HIEW date and DOS time",
+        "hiewbie date and DOS time"
+      ],
+      "timestamps": [
+        ["2025-07-09T12:34:39Z", "09-07-2025 06:34:20", "09-07-2025 06:34:20"],
+        ["2026-01-10T13:45:59Z", "10-01-2026 08:46:00", "10-01-2026 08:46:00"],
+        ["2026-02-02T04:59:59Z", "02-02-2026 00:00:00", "02-02-2026 00:00:00"],
+        ["2026-03-08T06:59:58Z", "08-03-2026 01:59:29", "08-03-2026 01:59:29"],
+        ["2026-03-08T06:59:59Z", "08-03-2026 02:00:00", "08-03-2026 02:00:00"],
+        ["2026-03-08T07:00:00Z", "08-03-2026 02:00:00", "08-03-2026 01:00:00"],
+        ["2026-11-01T05:59:59Z", "01-11-2026 00:00:00", "01-11-2026 00:00:00"],
+        ["2026-11-01T06:00:00Z", "01-11-2026 00:00:00", "01-11-2026 01:00:00"]
+      ]
+    },
+    {
+      "fixture": "Eight files per directory",
+      "zone": "Lord Howe Standard Time",
+      "sample_count": 8,
+      "matching_displays": 0,
+      "timestamp_columns": [
+        "UTC last-write time",
+        "HIEW date and DOS time",
+        "hiewbie date and DOS time"
+      ],
+      "timestamps": [
+        ["2025-07-09T12:34:39Z", "10-07-2025 00:04:20", "09-07-2025 23:04:20"],
+        ["2026-01-10T13:45:59Z", "11-01-2026 00:46:00", "10-01-2026 23:46:00"],
+        ["2026-02-01T13:29:59Z", "02-02-2026 00:30:00", "01-02-2026 23:30:00"],
+        ["2026-04-04T14:59:58Z", "05-04-2026 01:59:29", "05-04-2026 00:59:29"],
+        ["2026-04-04T14:59:59Z", "05-04-2026 02:00:00", "05-04-2026 01:00:00"],
+        ["2026-04-04T15:00:00Z", "05-04-2026 02:00:00", "05-04-2026 01:30:00"],
+        ["2026-10-03T15:29:59Z", "04-10-2026 03:00:00", "04-10-2026 02:00:00"],
+        ["2026-10-03T15:30:00Z", "04-10-2026 03:00:00", "04-10-2026 01:30:00"]
+      ]
+    },
+    {
+      "fixture": "Thirteen files per directory",
+      "zone": "Central Europe Standard Time",
+      "sample_count": 13,
+      "matching_displays": 10,
+      "timestamp_columns": [
+        "UTC last-write time",
+        "HIEW date and DOS time",
+        "hiewbie date and DOS time"
+      ],
+      "timestamps": [
+        ["2025-07-09T12:34:39Z", "09-07-2025 12:34:20", "09-07-2025 12:34:20"],
+        ["2026-01-10T13:45:59Z", "10-01-2026 14:46:00", "10-01-2026 14:46:00"],
+        ["2026-02-01T22:59:59Z", "02-02-2026 00:00:00", "02-02-2026 00:00:00"],
+        ["2026-03-29T00:59:58Z", "29-03-2026 00:59:29", "29-03-2026 01:59:29"],
+        ["2026-03-29T00:59:59Z", "29-03-2026 01:00:00", "29-03-2026 02:00:00"],
+        ["2026-03-29T01:00:00Z", "29-03-2026 01:00:00", "29-03-2026 01:00:00"],
+        ["2026-03-29T01:00:01Z", "29-03-2026 01:00:01", "29-03-2026 01:00:01"],
+        ["2026-03-29T01:30:00Z", "29-03-2026 01:30:00", "29-03-2026 01:30:00"],
+        ["2026-03-29T02:00:00Z", "29-03-2026 02:00:00", "29-03-2026 02:00:00"],
+        ["2026-10-25T00:59:59Z", "25-10-2026 02:00:00", "25-10-2026 01:00:00"],
+        ["2026-10-25T01:00:00Z", "25-10-2026 02:00:00", "25-10-2026 02:00:00"],
+        ["2026-10-25T01:30:00Z", "25-10-2026 02:30:00", "25-10-2026 02:30:00"],
+        ["2026-10-25T02:00:00Z", "25-10-2026 03:00:00", "25-10-2026 03:00:00"]
+      ]
+    },
+    {
+      "fixture": "Thirteen files per directory",
+      "zone": "Eastern Standard Time",
+      "sample_count": 13,
+      "matching_displays": 10,
+      "timestamp_columns": [
+        "UTC last-write time",
+        "HIEW date and DOS time",
+        "hiewbie date and DOS time"
+      ],
+      "timestamps": [
+        ["2025-07-09T12:34:39Z", "09-07-2025 06:34:20", "09-07-2025 06:34:20"],
+        ["2026-01-10T13:45:59Z", "10-01-2026 08:46:00", "10-01-2026 08:46:00"],
+        ["2026-02-02T04:59:59Z", "02-02-2026 00:00:00", "02-02-2026 00:00:00"],
+        ["2026-03-08T06:59:58Z", "08-03-2026 00:59:29", "08-03-2026 01:59:29"],
+        ["2026-03-08T06:59:59Z", "08-03-2026 01:00:00", "08-03-2026 02:00:00"],
+        ["2026-03-08T07:00:00Z", "08-03-2026 01:00:00", "08-03-2026 01:00:00"],
+        ["2026-03-08T07:00:01Z", "08-03-2026 01:00:01", "08-03-2026 01:00:01"],
+        ["2026-03-08T07:30:00Z", "08-03-2026 01:30:00", "08-03-2026 01:30:00"],
+        ["2026-03-08T08:00:00Z", "08-03-2026 02:00:00", "08-03-2026 02:00:00"],
+        ["2026-11-01T05:59:59Z", "01-11-2026 01:00:00", "01-11-2026 00:00:00"],
+        ["2026-11-01T06:00:00Z", "01-11-2026 01:00:00", "01-11-2026 01:00:00"],
+        ["2026-11-01T06:30:00Z", "01-11-2026 01:30:00", "01-11-2026 01:30:00"],
+        ["2026-11-01T07:00:00Z", "01-11-2026 02:00:00", "01-11-2026 02:00:00"]
+      ]
+    },
+    {
+      "fixture": "Thirteen files per directory",
+      "zone": "Lord Howe Standard Time",
+      "sample_count": 13,
+      "matching_displays": 0,
+      "timestamp_columns": [
+        "UTC last-write time",
+        "HIEW date and DOS time",
+        "hiewbie date and DOS time"
+      ],
+      "timestamps": [
+        ["2025-07-09T12:34:39Z", "10-07-2025 00:04:20", "09-07-2025 23:04:20"],
+        ["2026-01-10T13:45:59Z", "11-01-2026 00:46:00", "10-01-2026 23:46:00"],
+        ["2026-02-01T13:29:59Z", "02-02-2026 00:30:00", "01-02-2026 23:30:00"],
+        ["2026-04-04T14:59:58Z", "05-04-2026 02:29:29", "05-04-2026 00:59:29"],
+        ["2026-04-04T14:59:59Z", "05-04-2026 02:30:00", "05-04-2026 01:00:00"],
+        ["2026-04-04T15:00:00Z", "05-04-2026 02:30:00", "05-04-2026 01:30:00"],
+        ["2026-04-04T15:00:01Z", "05-04-2026 02:30:01", "05-04-2026 01:30:01"],
+        ["2026-04-04T15:30:00Z", "05-04-2026 03:00:00", "05-04-2026 02:00:00"],
+        ["2026-04-04T16:00:00Z", "05-04-2026 03:30:00", "05-04-2026 02:30:00"],
+        ["2026-10-03T15:29:59Z", "04-10-2026 02:30:00", "04-10-2026 02:00:00"],
+        ["2026-10-03T15:30:00Z", "04-10-2026 02:30:00", "04-10-2026 01:30:00"],
+        ["2026-10-03T16:00:00Z", "04-10-2026 03:00:00", "04-10-2026 02:00:00"],
+        ["2026-10-03T16:30:00Z", "04-10-2026 03:30:00", "04-10-2026 02:30:00"]
+      ]
+    }
+  ],
+  "limits": "The reference changed its displayed hour or half-hour between the two directory fixtures for some identical inputs around daylight transitions. The evidence does not identify a reference conversion rule, and the hiewbie timestamp conversion is unchanged. The registered editor did not release its edit-mode file for replacement in this environment. No claim is made for different storage or sharing policies."
+}
