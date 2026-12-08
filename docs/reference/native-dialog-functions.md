@@ -16,7 +16,8 @@ shortcut uses Root on Unix and Drive on Windows. In the top-level DOS
 header, macOS displays C-n for F11 Prev. Non-function controls and custom
 footer text are covered in
 the [command guide](../commands.md). The [macro panels](../commands.md#semantic-macros)
-show their ordinary commands and Help in the body. For Text, Hex, and Decode outside a dialog,
+show their ordinary commands in the body. The inventory includes their executable
+Help rows with the current availability. For Text, Hex, and Decode outside a dialog,
 see the [document function keys](native-document-functions.md).
 
 In the H21 fixtures, NE SelfLd leaves the summary in place when the file
@@ -199,9 +200,13 @@ The labels remain visible in those measured states.
 | Names import review | H22 | `F1` / `Ctrl+G` Help<br>`F2` Merge<br>`F3` Replac |
 | Names export path | H10, H22 | `F1` / `Ctrl+G` Help |
 | Macro manager with no recording | H24 | No shared binding table |
+| Macro manager Help with no recording | H24 | `R` Record / stop<br>`P` Play **Unavailable** (No macro is loaded)<br>`I` Inspect **Unavailable** (No macro is loaded)<br>`N` Rename **Unavailable** (No macro is loaded)<br>`S` Save new file **Unavailable** (No macro is loaded)<br>`L` Load file<br>`D` Clear loaded macro **Unavailable** (No macro is loaded) |
 | Macro load path | H10, H24 | No shared binding table |
 | Macro manager with a recording | H24 | No shared binding table |
+| Macro manager Help with a recording | H24 | `R` Record / stop<br>`P` Play<br>`I` Inspect<br>`N` Rename<br>`S` Save new file<br>`L` Load file<br>`D` Clear loaded macro |
 | Macro step list | H24 | No shared binding table |
+| Macro step Help at the first step | H24 | `U` Up **Unavailable** (This is the first step)<br>`D` Down<br>`X` Delete step |
+| Macro step Help with one step left | H24 | `U` Up **Unavailable** (This is the first step)<br>`D` Down **Unavailable** (This is the last step)<br>`X` Delete step **Unavailable** (Keep at least one step) |
 | Macro rename | H10, H24 | No shared binding table |
 | Macro save path | H10, H24 | No shared binding table |
 | Screen export in HIEW format | H24 | `F1` / `Ctrl+G` Help<br>`F2` Format |

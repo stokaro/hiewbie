@@ -298,6 +298,7 @@ fn macros(output: &mut String) {
         0,
     );
     assert!(empty.contains("No macro loaded") && empty.contains("F1 Help"));
+    macro_help_rows(output, &mut app, "Macro manager Help with no recording");
     key(&mut app, KeyCode::Char('l'));
     assert!(
         observe(output, &mut app, "Macro load path", "H10, H24", 0)
@@ -313,8 +314,12 @@ fn macros(output: &mut String) {
         observe(output, &mut app, "Macro manager with a recording", "H24", 0)
             .contains("2 commands ready")
     );
+    macro_help_rows(output, &mut app, "Macro manager Help with a recording");
     key(&mut app, KeyCode::Char('i'));
     assert!(observe(output, &mut app, "Macro step list", "H24", 0).contains("X Delete step"));
+    macro_help_rows(output, &mut app, "Macro step Help at the first step");
+    key(&mut app, KeyCode::Char('x'));
+    macro_help_rows(output, &mut app, "Macro step Help with one step left");
     key(&mut app, KeyCode::Esc);
     key(&mut app, KeyCode::Char('n'));
     assert!(observe(output, &mut app, "Macro rename", "H10, H24", 0).contains("Rename macro"));
@@ -324,6 +329,25 @@ fn macros(output: &mut String) {
         observe(output, &mut app, "Macro save path", "H10, H24", 0)
             .contains("Save new recording as")
     );
+}
+
+fn macro_help_rows(output: &mut String, app: &mut Ui<MemorySource>, context: &str) {
+    control(app, KeyCode::Char('g'));
+    let rows = app
+        .active_help()
+        .unwrap()
+        .binding_rows()
+        .map(|(_, binding)| {
+            let mut row = format!("`{}` {}", binding.key_label(), binding.label);
+            if !binding.available {
+                write!(row, " **Unavailable** ({})", binding.description).unwrap();
+            }
+            row
+        })
+        .collect::<Vec<_>>();
+    assert!(!rows.is_empty(), "{context}");
+    writeln!(output, "| {context} | H24 | {} |", rows.join("<br>")).unwrap();
+    key(app, KeyCode::Esc);
 }
 
 fn exports(output: &mut String) {

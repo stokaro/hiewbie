@@ -292,8 +292,10 @@ use the arrow keys to select a step, U or D to move it, and X or Delete to
 remove it. At least one step must remain. These operations modify the recording
 in memory. Canceling the name prompt keeps the previous name. A name is
 optional and may use up to 128 UTF-8 bytes.
-F1 opens Help in the manager or step list. Closing Help keeps the recording
-and selected step intact.
+F1 or Ctrl+G opens Help in the manager, step list, or input prompt. Manager
+and step Help show which commands are available and why a command is disabled.
+Move to a command with the arrow keys and press Space to run it. Enter or Esc
+closes Help and keeps the recording, draft, and selected step intact.
 
 S saves the current recording to a new JSON file, L loads an existing
 recording, and D in the manager clears the loaded recording. The source JSON

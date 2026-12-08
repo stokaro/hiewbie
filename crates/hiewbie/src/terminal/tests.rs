@@ -3349,6 +3349,74 @@ fn search_direction_and_other_are_available_in_view_and_keep_edit_keys_scoped() 
 }
 
 #[test]
+fn macro_help_matches_direct_command_availability_and_dispatch() {
+    use dialog_inventory::{help_binding_index, select_help_binding};
+
+    fn choose(app: &mut Ui<MemorySource>, input: char, available: bool) {
+        let help = app.active_help().expect("macro Help is open");
+        let event = KeyEvent::new(KeyCode::Char(input), KeyModifiers::NONE);
+        let index = help_binding_index(help, event);
+        let (_, binding) = help.binding_rows().find(|(row, _)| *row == index).unwrap();
+        assert_eq!(binding.available, available, "{input:?}");
+        select_help_binding(index, |code| {
+            key(app, code);
+        });
+    }
+
+    let original = b"ABCD";
+    let mut via_help = ui(original);
+    let mut direct = ui(original);
+    for app in [&mut via_help, &mut direct] {
+        control(app, KeyCode::Char('-'));
+    }
+    control(&mut via_help, KeyCode::Char('g'));
+    choose(&mut via_help, 'p', false);
+    assert!(screen(&mut via_help, 80, 25).contains("No macro is loaded"));
+    assert!(via_help.active_help().is_some());
+    choose(&mut via_help, 's', false);
+    assert!(via_help.active_help().is_some());
+    choose(&mut via_help, 'l', true);
+    key(&mut direct, KeyCode::Char('l'));
+    assert_eq!(screen(&mut via_help, 80, 25), screen(&mut direct, 80, 25));
+
+    for app in [&mut via_help, &mut direct] {
+        key(app, KeyCode::Esc);
+        key(app, KeyCode::Char('r'));
+        key(app, KeyCode::Right);
+        key(app, KeyCode::F(5));
+        type_text(app, "3");
+        key(app, KeyCode::Enter);
+        app.toggle_recording();
+        assert_eq!(app.recorded_macro.as_ref().unwrap().commands.len(), 2);
+        control(app, KeyCode::Char('-'));
+    }
+    key(&mut via_help, KeyCode::F(1));
+    choose(&mut via_help, 'i', true);
+    key(&mut direct, KeyCode::Char('i'));
+    control(&mut via_help, KeyCode::Char('g'));
+    choose(&mut via_help, 'u', false);
+    assert!(via_help.active_help().is_some());
+    choose(&mut via_help, 'd', true);
+    key(&mut direct, KeyCode::Char('d'));
+    assert_eq!(screen(&mut via_help, 80, 25), screen(&mut direct, 80, 25));
+    key(&mut via_help, KeyCode::F(1));
+    choose(&mut via_help, 'x', true);
+    key(&mut direct, KeyCode::Delete);
+    assert_eq!(screen(&mut via_help, 80, 25), screen(&mut direct, 80, 25));
+    control(&mut via_help, KeyCode::Char('g'));
+    choose(&mut via_help, 'x', false);
+    assert!(via_help.active_help().is_some());
+    key(&mut via_help, KeyCode::Enter);
+    assert_eq!(via_help.recorded_macro.as_ref().unwrap().commands.len(), 1);
+    assert_eq!(
+        serde_json::to_value(&via_help.recorded_macro).unwrap(),
+        serde_json::to_value(&direct.recorded_macro).unwrap()
+    );
+    assert_eq!(bytes(&mut via_help), original);
+    assert!(!via_help.editor.document().is_dirty());
+}
+
+#[test]
 fn crypt_help_runs_the_same_actions_as_its_footer() {
     use hiewbie_core::TransformAction;
 

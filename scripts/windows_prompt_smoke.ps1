@@ -1516,6 +1516,58 @@ try {
         Send-Key F9
         Expect-Screen 'FUO' 'EDITMODE'
     } ([byte[]](204,144,144))
+    Exercise 'macro-help.bin' ([byte[]](65,66,67,68)) {
+        Send-Key F1; Send-Key OemMinus 45
+        Expect-Screen 'No macro loaded'
+        Send-Key G 7 $control
+        Expect-Screen '[Macro manager]'
+        Send-Key DownArrow; Send-Key Spacebar 32
+        Expect-Screen 'No macro is loaded'
+        Send-Key Enter 13
+        Expect-Screen 'No macro loaded' '[Macro manager]'
+        Send-Key R 114
+        Expect-Screen 'Recording commands'
+        Send-Key RightArrow; Send-Key RightArrow
+        Send-Key F1; Send-Key OemPeriod 46
+        Expect-Screen 'Recorded 2 commands'
+        Send-Key F1; Send-Key OemMinus 45
+        Expect-Screen '2 commands ready'
+        Send-Key G 7 $control
+        Expect-Screen '[Macro manager]'
+        Send-Key DownArrow; Send-Key DownArrow; Send-Key Spacebar 32
+        Expect-Screen 'navigate.file-target' '[Macro manager]'
+        Send-Key G 7 $control
+        Expect-Screen 'This is the first step'
+        Send-Key Spacebar 32
+        Expect-Screen '[Macro steps]'
+        Send-Key DownArrow; Send-Key Spacebar 32
+        Expect-Screen 'navigate.file-target' '[Macro steps]'
+        Send-Key G 7 $control
+        Expect-Screen 'This is the last step'
+        Send-Key DownArrow; Send-Key DownArrow; Send-Key Spacebar 32
+        Expect-Screen 'navigate.file-target' '[Macro steps]'
+        Send-Key G 7 $control
+        Expect-Screen 'Keep at least one step'
+        Send-Key DownArrow; Send-Key DownArrow; Send-Key Spacebar 32
+        Expect-Screen '[Macro steps]'
+        Send-Key Escape 27
+        Send-Key Escape 27
+        Expect-Screen '1 commands ready'
+        Send-Key S 115
+        Expect-Screen 'Save new recording as'
+        [PromptConsole]::Clipboard('macro-help.json')
+        Send-Key V 22 $control
+        Expect-Screen 'macro-help.json'
+        Send-Key Enter 13
+        Expect-Screen '1 commands ready' 'Save new recording as'
+        $script = Get-Content -LiteralPath (Join-Path $root 'macro-help.json') -Raw | ConvertFrom-Json
+        if ($script.commands.Count -ne 1 -or $script.commands[0].id -ne 'navigate.file-target' -or
+                $script.commands[0].arguments.offset -ne 2) {
+            throw 'Macro Help did not save exactly the second recorded step.'
+        }
+        Send-Key Escape 27
+        Assert-Unchanged
+    }
     Exercise 'decoder-base.bin' ([byte[]](144,144,144,144)) {
         Send-Key A 1 $control
         Expect-Screen 'Decoder and raw addressing'

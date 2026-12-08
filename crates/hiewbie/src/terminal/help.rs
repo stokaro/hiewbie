@@ -722,10 +722,7 @@ impl Entry {
                 format!("{binding:<8} - {label:<6} - {description}")
             }
             Self::Binding(binding) => {
-                let KeyCode::F(slot) = binding.key.code else {
-                    unreachable!("Modal help rows describe function keys");
-                };
-                let key = super::key_hints::function_key_label(slot, binding.key.modifiers);
+                let key = binding.key_label();
                 format!("{key:<8} - {:<6} - {}", binding.label, binding.description)
             }
             Self::Text(text) => text.to_owned(),
@@ -1767,21 +1764,14 @@ const BLOCK_TRANSFER: &[Entry] = &[
 ];
 
 const MACRO_MANAGER: &[Entry] = &[
-    key("R", "Start or stop recording accepted editor commands"),
-    key("P", "Play the loaded macro when the editor is ready"),
-    key("I", "Inspect the loaded macro's steps"),
-    key("N", "Rename the loaded macro"),
-    key("S", "Write the loaded macro to a new file"),
-    key("L", "Load a portable macro file"),
-    key("D", "Clear the loaded macro"),
+    key("Space", "Run the selected available command"),
     key("Escape", "Return to the editor"),
 ];
 
 const MACRO_STEPS: &[Entry] = &[
     key("Up / Down", "Select the previous or next step"),
     key("Home / End", "Select the first or last step"),
-    key("U / D", "Move the selected step up or down"),
-    key("X / Delete", "Remove the selected step if others remain"),
+    key("Space", "Run the selected available command"),
     key("Escape", "Return to the macro manager"),
 ];
 

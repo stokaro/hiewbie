@@ -25,7 +25,8 @@ shortcut uses Root on Unix and Drive on Windows. In the top-level DOS
 header, macOS displays C-n for F11 Prev. Non-function controls and custom
 footer text are covered in
 the [command guide](../commands.md). The [macro panels](../commands.md#semantic-macros)
-show their ordinary commands and Help in the body. For Text, Hex, and Decode outside a dialog,
+show their ordinary commands in the body. The inventory includes their executable
+Help rows with the current availability. For Text, Hex, and Decode outside a dialog,
 see the [document function keys](native-document-functions.md).
 
 In the H21 fixtures, NE SelfLd leaves the summary in place when the file
