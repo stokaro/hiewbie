@@ -1971,7 +1971,7 @@ pub(super) fn centered_offset_menu(
     width: u16,
     height: u16,
     title: Line<'_>,
-) -> Rect {
+) -> DialogSurface {
     draw_dialog(
         frame,
         area,
@@ -1981,7 +1981,6 @@ pub(super) fn centered_offset_menu(
         HEADER,
         DialogFrame::LowerCenter,
     )
-    .content
 }
 
 pub(super) fn base_surface(frame: &mut Frame<'_>, area: Rect, width: u16) -> DialogSurface {

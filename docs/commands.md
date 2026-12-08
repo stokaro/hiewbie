@@ -130,8 +130,11 @@ offset in file-offset display. In Hex view, Shift+F11 (Jump) adds
 the selected unsigned byte, little- or big-endian word, or little- or
 big-endian dword to the source file offset. Escape cancels a chooser.
 The offset chooser shows Help on F1. Ctrl+G opens the same controls on
-legacy terminals. Closing Help restores the same selected row. Backspace
-after a successful jump uses the general navigation history.
+legacy terminals. Closing Help restores the same selected row. A click
+selects a visible row. Double-click follows the selection in GoCurs and
+Jump. In OffTbl, Enter follows the selected value and Backspace opens its
+source offset. The close control cancels like Escape. Backspace after a
+successful jump uses the general navigation history.
 
 The [README key table](../README.md#current-controls) lists physical bindings.
 The [native document inventory](reference/native-document-functions.md) records

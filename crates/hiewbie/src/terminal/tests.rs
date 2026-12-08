@@ -12842,6 +12842,102 @@ fn offset_dialogs_match_reference_dimensions_and_follow_checked_targets() {
 }
 
 #[test]
+fn offset_pickers_use_pointer_selection_and_checked_keyboard_actions() {
+    use ratatui::crossterm::event::{MouseButton::Left, MouseEventKind::*};
+
+    let mut original = vec![0; 0x403];
+    original[0x20] = 0x40;
+    original[0x24] = 0x50;
+    original[0x80..0x82].copy_from_slice(&[0x40, 0x01]);
+    original[0x3fd] = 0x50;
+
+    let find_cell = |frame: &str, needle: &str| {
+        frame
+            .lines()
+            .enumerate()
+            .find_map(|(y, line)| {
+                let x = line.find(needle)?;
+                Some((line[..x].chars().count() as u16, y as u16))
+            })
+            .unwrap_or_else(|| panic!("missing {needle:?} in {frame}"))
+    };
+    let click = |ui: &mut Ui<MemorySource>, (x, y)| {
+        pointer(ui, Down(Left), x, y);
+        pointer(ui, Up(Left), x, y)
+    };
+    let open = |ui: &mut Ui<MemorySource>, slot, offset| {
+        ui.dispatch(Command::Goto(FileOffset::new(offset)));
+        ui.key(KeyEvent::new(KeyCode::F(slot), KeyModifiers::SHIFT));
+    };
+
+    for (width, height) in [(80, 25), (100, 35)] {
+        let mut ui = ui(&original);
+        for (slot, origin, needle, target, mode) in [
+            (9, 0x20, "00000024: 00000050", 0x50, ViewMode::Hex),
+            (10, 0x20, "0040 │ Code", 0x40, ViewMode::Code),
+            (11, 0x80, " 0140 ", 0x1c0, ViewMode::Hex),
+        ] {
+            open(&mut ui, slot, origin);
+            let start = ui.top;
+            let position = find_cell(&screen(&mut ui, width, height), needle);
+            click(&mut ui, position);
+            assert!(matches!(ui.dialog, Some(Dialog::CursorOffsets(_))));
+            assert_eq!(ui.editor.cursor().get(), origin);
+            click(&mut ui, position);
+            if slot == 9 {
+                assert!(matches!(ui.dialog, Some(Dialog::CursorOffsets(_))));
+                key(&mut ui, KeyCode::Enter);
+            }
+            assert!(ui.dialog.is_none());
+            assert_eq!(ui.editor.cursor().get(), target);
+            assert_eq!(ui.editor.mode(), mode);
+            key(&mut ui, KeyCode::Backspace);
+            assert_eq!(ui.editor.cursor().get(), origin);
+            assert_eq!(ui.editor.mode(), ViewMode::Hex);
+            assert_eq!(ui.top, start);
+        }
+
+        open(&mut ui, 9, 0x401);
+        let frame = screen(&mut ui, width, height);
+        let last = find_cell(&frame, "000003FD: 00000050");
+        assert!(!frame.contains("00000401: 00000000"));
+        let blank = (last.0, last.1 + 1);
+        assert!(click(&mut ui, blank).is_none());
+        key(&mut ui, KeyCode::Enter);
+        assert_eq!(ui.editor.cursor().get(), 0x50);
+
+        open(&mut ui, 10, 0x20);
+        let frame = screen(&mut ui, width, height);
+        let code_row = find_cell(&frame, "0040 │ Code");
+        let close = find_cell(&frame, "[x]");
+        let start = ui.top;
+        click(&mut ui, code_row);
+        key(&mut ui, KeyCode::F(1));
+        screen(&mut ui, width, height);
+        click(&mut ui, code_row);
+        click(&mut ui, code_row);
+        assert!(ui.active_help().is_some());
+        key(&mut ui, KeyCode::Esc);
+        click(&mut ui, close);
+        assert!(ui.dialog.is_none());
+        assert_eq!(ui.editor.cursor().get(), 0x20);
+        assert_eq!(ui.top, start);
+
+        open(&mut ui, 10, 0x20);
+        let position = find_cell(&screen(&mut ui, width, height), "0040 │ Code");
+        pointer(&mut ui, Down(Left), position.0, position.1);
+        let resized = find_cell(&screen(&mut ui, width + 4, height), "0040 │ Code");
+        assert!(pointer(&mut ui, Up(Left), resized.0, resized.1).is_none());
+        click(&mut ui, resized);
+        assert!(matches!(ui.dialog, Some(Dialog::CursorOffsets(_))));
+        key(&mut ui, KeyCode::Esc);
+        assert_eq!(ui.editor.cursor().get(), 0x20);
+        assert_eq!(bytes(&mut ui), original);
+        assert!(!ui.editor.document().is_dirty());
+    }
+}
+
+#[test]
 fn alt_f1_shows_raw_pe_coordinates_and_preserves_dotted_goto() {
     let original = pe_fixture();
     let mut ui = ui(&original);
