@@ -592,6 +592,17 @@ try {
         document.querySelector("#dialog-form input").value = ${JSON.stringify(value)};
         document.querySelector("#dialog-form").requestSubmit();
     `);
+    const pasteActiveDialogText = (value) => evaluate(`(() => {
+        const field = document.activeElement;
+        if (!field.matches('#dialog-form input[type="text"]')) throw new Error("No active dialog field");
+        const clipboard = new DataTransfer();
+        clipboard.setData("text/plain", ${JSON.stringify(value)});
+        const event = new ClipboardEvent("paste", { clipboardData: clipboard, bubbles: true, cancelable: true });
+        field.dispatchEvent(event);
+        const alert = field.form.querySelector('[role="alert"]');
+        return [field.value, field.selectionStart, field.selectionEnd, document.activeElement === field,
+            event.defaultPrevented, alert.hidden ? "" : alert.textContent];
+    })()`);
     const mode = async (name) => {
         await dismissPanels();
         await clickLabel("F4 Mode");
@@ -1823,8 +1834,34 @@ try {
     await poll("the character entry dialog", async () => (await text("#dialog-title")) === "Write character");
     await submit("xy");
     await poll("single character validation", async () => (await text("#dialog-form [role=alert]")).includes("Enter one character"));
-    await submit("🙂");
-    await poll("the UTF-8 replacement", async () =>
+    await evaluate(`(() => {
+        const field = document.activeElement;
+        field.value = "A";
+        field.select();
+    })()`);
+    assert.deepEqual(await pasteActiveDialogText("界"), ["界", 1, 1, true, true, ""]);
+    await evaluate('document.activeElement.select()');
+    for (const [invalid, error] of [
+        ["A\n", "Paste contains control characters"],
+        ["🙂A", "Paste exceeds the field limit"],
+        ["AB", "Paste is outside the active field syntax"],
+        ["\uD800", "Paste is outside the active field syntax"],
+    ]) {
+        assert.deepEqual(await pasteActiveDialogText(invalid), ["界", 0, 1, true, true, error]);
+    }
+    assert.deepEqual(await pasteActiveDialogText("🙂"), ["🙂", 2, 2, true, true, ""]);
+    assert(!(await text("#position")).includes("EDITMODE *"));
+    assert((await text("#viewport")).includes("AéB"));
+    await key("F1");
+    await poll("Help nested over the pasted character", async () => (await text("#dialog-title")) === "Help");
+    await key("Escape");
+    await poll("the restored character prompt", async () => (await text("#dialog-title")) === "Write character");
+    assert.deepEqual(await evaluate(`(() => {
+        const field = document.activeElement;
+        return [field.value, field.selectionStart, field.selectionEnd];
+    })()`), ["🙂", 2, 2]);
+    await evaluate('document.querySelector("#dialog-form").requestSubmit()');
+    await poll("the UTF-8 replacement from paste", async () =>
         (await text("#position")).includes("EDITMODE *") && (await text("#viewport")).includes("A🙂B"));
     await key("z", true);
     await poll("one undo restores the old scalar", async () =>
@@ -1846,6 +1883,19 @@ try {
     await poll("Ctrl+E opens the next Text transaction", async () => (await text("#position")).includes("EDITMODE"));
     await key("🙂");
     await poll("direct character entry", async () => (await text("#viewport")).includes("A🙂B"));
+    await key("z", true);
+    await poll("undo restores the source before the paste-and-save check", async () =>
+        !(await text("#position")).includes("EDITMODE *") && (await text("#viewport")).includes("AéB"));
+    await key("Home", true);
+    await waitPosition("0000000000000000");
+    await key("ArrowRight");
+    await waitPosition("0000000000000001");
+    await key("F2");
+    await poll("the character field before the paste-and-save check", async () =>
+        (await text("#dialog-title")) === "Write character");
+    assert.deepEqual(await pasteActiveDialogText("🙂"), ["🙂", 2, 2, true, true, ""]);
+    await evaluate('document.querySelector("#dialog-form").requestSubmit()');
+    await poll("pasted character ready to save", async () => (await text("#viewport")).includes("A🙂B"));
     await runMenuAction("Edit", "edit.toggle-insert");
     await key("End", true);
     await waitPosition("0000000000000006");
@@ -1870,7 +1920,7 @@ try {
             position.includes("0000000000000000") && !position.includes("EDITMODE") && !position.includes("*");
     });
     assert((await text("#viewport")).includes("AéB"));
-    console.log("PASS: Chromium edited Text at source character boundaries and verified UTF-8 resizing, undo/redo, dialog cancel, EOF insertion, session save, exact download bytes, discard, and reload.");
+    console.log("PASS: Chromium validated Unicode character paste and Help, edited at source character boundaries, and checked undo, discard, exact UTF-8 download bytes, and reload.");
 
     const nativeTextFixture = join(directory, "native-utf32.bin");
     const nativeTextBytes = Buffer.concat(Array.from("\uFEFFA🙂БC\r\n", (character) => {
@@ -3489,10 +3539,17 @@ try {
     await clickLabel("F2 Asm");
     await poll("the instruction seed before a deliberate source edit", () => evaluate(
         'document.querySelector("#dialog-form input")?.value === "jmps 5"'));
-    await cdp("Input.insertText", { text: "nop" });
-    assert.equal(await evaluate('document.querySelector("#dialog-form input").value'), "nop");
+    for (const [invalid, error] of [
+        ["nop\r\x1b[21~", "Paste contains control characters"],
+        ["n".repeat(257), "Paste exceeds the field limit"],
+        ["ñop", "Paste is outside the active field syntax"],
+    ]) {
+        assert.deepEqual(await pasteActiveDialogText(invalid), ["jmps 5", 0, 6, true, true, error]);
+    }
+    assert.deepEqual(await pasteActiveDialogText("nop"), ["nop", 3, 3, true, true, ""]);
+    assert.deepEqual([await text("#position"), await text("#viewport .row")], assemblyDialogBaseline);
     await modalBackdropClick();
-    await poll("confirmation for an explicitly edited assembly source", confirmationVisible);
+    await poll("confirmation for a pasted assembly draft", confirmationVisible);
     await evaluate('[...document.querySelectorAll(".dialog-dismiss-confirmation button")].find((button) => button.textContent === "Keep editing").click()');
     await poll("the retained assembly source", async () => !(await confirmationVisible()));
     assert.equal(await evaluate('document.querySelector("#dialog-form input").value'), "nop");
@@ -3549,7 +3606,7 @@ try {
     await waitPosition("0000000000000000");
     assert(await evaluate('document.querySelector("#popup").hidden'));
     assert(!(await text("#position")).includes("EDITMODE *"));
-    console.log("PASS: Chromium treated asynchronous assembly seed and encoding hydration as initial state, while protecting explicit source and review drafts without staging bytes.");
+    console.log("PASS: Chromium validated ASCII assembly paste and preserved the instruction and review drafts without staging bytes.");
     await preparePaddedPatch();
     await clickFormButton("Apply");
     await waitPosition("0000000000000004");

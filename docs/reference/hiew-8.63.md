@@ -2089,6 +2089,14 @@ assembler rejects control characters, non-ASCII source, and input over
 256 bytes while keeping its draft and caret. Enter appends the assembled
 byte, a separate Enter stages the fill, and F9 writes the exact marked bytes.
 
+The [packaged Chromium replay](../../scripts/web_smoke.mjs) checks paste in
+Write character and Assembler. It replaces a selected draft with a three-byte
+UTF-8 character and then a four-byte character, compares the caret and draft
+before and after Help, and verifies the exact edited Text download. Rejected
+pastes preserve the instruction draft and selection. Pasting valid assembly
+source leaves the file unchanged until the user separately reviews and applies
+it. See [#368](https://github.com/stokaro/hiewbie/issues/368).
+
 Save Copy As and Export patch also use hiewbie's field editing and history.
 Recovery copies and patch exports are hiewbie workflows.
 
