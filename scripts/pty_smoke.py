@@ -3446,13 +3446,37 @@ def extensions(binary: Path, directory: Path) -> None:
 
 
 def block_fill(binary: Path, directory: Path, *, record: bool) -> list[list]:
+    from terminal_screen import TerminalScreen
+
     path, mtime_ns = fixture(directory)
     alt_f2 = b"\x1b[1;3Q"
     with PtySession(binary, path, "repeat a pattern over the marked block", record=record) as session:
+        screen = TerminalScreen(WIDTH, HEIGHT)
+        consumed = 0
+
+        def draft_caret(text: str) -> tuple[int, int]:
+            nonlocal consumed
+            screen.feed(session.output[consumed:])
+            consumed = len(session.output)
+            row, column = screen.cursor()
+            if text not in screen.lines()[row]:
+                session.fail(f"the active caret is not in the field displaying {text!r}")
+            return row, column
+
         session.send(F5 + b"4\r", "Goto offset 4")
         session.send(b"*" + LEFT * 2 + b"*", "Mark offsets 2–4 in reverse")
         session.send(alt_f2, "Open FilBlk", expect_output=b"Hex:")
         session.send(b"00", "Draft a Hex pattern")
+        initial_caret = draft_caret("Hex: 00")
+        session.send(PAGE_DOWN, "Open the initially empty pattern history", expect_output=b"History")
+        session.send(bracketed_paste(b"FF"), "Keep the draft while empty history owns input", require_output=False)
+        session.send(ESC, "Return to the first Hex draft")
+        if draft_caret("Hex: 00") != initial_caret:
+            session.fail("canceling empty pattern history moved the draft caret")
+        session.send(PAGE_DOWN + b"\r", "Select the empty history without applying a fill")
+        draft_caret("Hex:")
+        if screen.contains("Hex: 00"):
+            session.fail("accepting empty history did not clear the pattern draft")
         session.send(ESC, "Cancel the draft")
         session.expect_file(FIXTURE_BYTES, mtime_ns=mtime_ns)
 
@@ -3461,19 +3485,46 @@ def block_fill(binary: Path, directory: Path, *, record: bool) -> list[list]:
         session.send(b" ", "Run the assembler from Help", expect_output=b"CodeSize: 16")
         session.send(b"\x1b[200~NP\x1b[201~", "Paste the nested assembly draft")
         session.send(LEFT + b"O\r", "Insert the missing letter and append one NOP")
-        session.send(b"draft", "Edit the nested assembly draft")
+        session.send(b"stcZZ" + LEFT * 2, "Place the caret inside a new assembly draft")
+        caret = draft_caret("stcZZ")
+        session.send(b"\x1bx", "Trim the assembly draft with Alt+X")
+        if draft_caret("stc") != caret or screen.contains("stcZZ"):
+            session.fail("trimming assembly did not keep its caret at the end of the retained source")
+        for rejected, error in ((b"nop\r" + F9, b"control"), ("é".encode(), b"ASCII"),
+                                (b"n" * 257, b"limit")):
+            session.send(bracketed_paste(rejected), "Reject unsafe input in the active assembler", expect_output=error)
+            if draft_caret("stc") != caret:
+                session.fail("rejecting assembly paste moved the caret")
         session.send(F1, "Open nested field Help", expect_output=b"[Fill assembler]")
         session.send(bracketed_paste(b"\r" + F9), "Ignore pasted commands while Help owns input", require_output=False)
         session.send(ESC, "Return to the nested assembly draft")
+        if draft_caret("stc") != caret:
+            session.fail("closing assembly Help moved the caret")
         session.send(PAGE_DOWN, "Open nested assembly history", expect_output=b"History")
         session.send(ESC, "Cancel history and keep the assembly draft")
+        if draft_caret("stc") != caret:
+            session.fail("canceling assembly history moved the caret")
+        session.send(PAGE_DOWN + b"\r", "Recall the previously assembled NOP without resubmitting")
+        draft_caret("NOP")
         session.send(ESC, "Return from assembly to the fill form")
-        session.send(b"\x1b[200~AB\x1b[201~", "Paste byte AB into the Hex pattern")
+        session.send(bracketed_paste(b"AB"), "Paste byte AB into the Hex pattern")
+        caret = draft_caret("90 AB")
+        session.send(bracketed_paste(b"EF?"), "Reject malformed Hex paste atomically", expect_output=b"hex digits")
+        if draft_caret("90 AB") != caret or screen.contains("90 AB EF"):
+            session.fail("invalid Hex paste changed the fill bytes or caret")
         session.send(b"\r", "Stage the repeated pattern")
         session.expect_file(FIXTURE_BYTES, mtime_ns=mtime_ns)
         session.send(F9, "Commit the marked block", commit_path=path)
         expected = bytearray(FIXTURE_BYTES)
         expected[2:5] = b"\x90\xAB\x90"
+        session.expect_file(bytes(expected))
+        session.send(alt_f2, "Open Fill again with the accepted pattern", expect_output=b"Hex:")
+        draft_caret("Hex: 90 AB")
+        session.send(b"C8", "Replace the previous pattern by typing the first digit")
+        draft_caret("Hex: C8")
+        session.send(PAGE_DOWN + b"\r", "Recall the previously accepted bytes without filling")
+        draft_caret("Hex: 90 AB")
+        session.send(ESC, "Cancel the recalled pattern")
         session.expect_file(bytes(expected))
         session.send(ESC, "Exit from view", expect_exit=True)
         session.finish()

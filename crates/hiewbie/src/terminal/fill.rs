@@ -47,6 +47,7 @@ pub(super) struct BytePatternInput {
     position: usize,
     field: EntryColumn,
     insert: bool,
+    replace_on_input: bool,
     interacted: bool,
     assembly: Option<PatternAssembly>,
     history: Option<HistoryMenu>,
@@ -66,6 +67,7 @@ impl BytePatternInput {
             position: 0,
             field: EntryColumn::Hex,
             insert: false,
+            replace_on_input: false,
             interacted: false,
             assembly: None,
             history: None,
@@ -78,10 +80,22 @@ impl BytePatternInput {
         input.xor = true;
         input.field = EntryColumn::Ascii;
         if let Some(pattern) = pattern {
-            input.bytes.extend_from_slice(pattern.bytes());
-            input.position = input.bytes.len() * 2;
+            input.set_pattern(pattern.bytes());
         }
         input
+    }
+
+    fn set_pattern(&mut self, bytes: &[u8]) {
+        self.bytes.clear();
+        self.bytes.extend_from_slice(bytes);
+        self.position = self.bytes.len() * 2;
+        self.replace_on_input = false;
+    }
+
+    fn begin_typing(&mut self) {
+        if self.replace_on_input {
+            self.set_pattern(&[]);
+        }
     }
 
     pub(super) const fn is_xor(&self) -> bool {
@@ -135,10 +149,10 @@ impl BytePatternInput {
         }
         let text = data?;
         check_paste(text, PATTERN_PASTE_LIMIT)?;
-        let saved = (self.bytes.clone(), self.position);
+        let saved = (self.bytes.clone(), self.position, self.replace_on_input);
         let result = self.paste_pattern(text);
         if result.is_err() {
-            (self.bytes, self.position) = saved;
+            (self.bytes, self.position, self.replace_on_input) = saved;
         }
         result
     }
@@ -166,6 +180,7 @@ impl BytePatternInput {
     }
 
     fn write_byte(&mut self, byte: u8) -> bool {
+        self.begin_typing();
         let index = self.position / 2;
         if (self.insert || index == self.bytes.len()) && self.bytes.len() < MAX_BLOCK_PATTERN_BYTES
         {
@@ -180,6 +195,7 @@ impl BytePatternInput {
     }
 
     fn write_digit(&mut self, digit: u8) -> bool {
+        self.begin_typing();
         let index = self.position / 2;
         if self.position % 2 == 1 {
             self.bytes[index] = (self.bytes[index] & 0xf0) | digit;
@@ -200,8 +216,7 @@ impl BytePatternInput {
         if is_control_char(key, 'u')
             || (key.code, key.modifiers) == (KeyCode::PageUp, KeyModifiers::NONE)
         {
-            self.bytes.clear();
-            self.position = 0;
+            self.set_pattern(&[]);
             return;
         }
         let step = match self.field {
@@ -263,9 +278,11 @@ impl BytePatternInput {
                     }
                     EntryColumn::Ascii => {}
                 }
+                return;
             }
-            _ => {}
+            _ => return,
         }
+        self.replace_on_input = false;
     }
 }
 
@@ -297,7 +314,12 @@ impl<S: ByteSource> Ui<S> {
             .is_some_and(|block| !block.is_marking)
         {
             self.editor.refresh_analysis();
-            self.dialog = Some(Dialog::BytePattern(BytePatternInput::new()));
+            let mut input = BytePatternInput::new();
+            if let Some(pattern) = self.fill_history.latest() {
+                input.set_pattern(pattern.bytes());
+                input.replace_on_input = true;
+            }
+            self.dialog = Some(Dialog::BytePattern(input));
         } else {
             self.notice("Finish marking a block before filling it");
         }
@@ -316,8 +338,9 @@ impl<S: ByteSource> Ui<S> {
         input.interacted = true;
         if input.history.is_some() {
             if let Some(pattern) = self.fill_history.pick(&mut input.history, key) {
-                input.bytes = pattern.bytes().to_vec();
-                input.position = input.bytes.len() * 2;
+                input.set_pattern(pattern.bytes());
+            } else if (key.code, key.modifiers) == (KeyCode::Enter, KeyModifiers::NONE) {
+                input.set_pattern(&[]);
             }
             self.dialog = Some(Dialog::BytePattern(input));
             return UiAction::Continue;
@@ -358,6 +381,7 @@ impl<S: ByteSource> Ui<S> {
                     input.help = Some(Help::new(topic).with_bindings(bindings));
                 }
                 Ok(PatternCommand::Assembly) => {
+                    input.replace_on_input = false;
                     input.assembly = mode.map(|mode| PatternAssembly {
                         mode,
                         source: AssemblyField::new(""),
@@ -417,7 +441,7 @@ impl<S: ByteSource> Ui<S> {
             }
         } else if !input.xor && (key.code, key.modifiers) == (KeyCode::PageDown, KeyModifiers::NONE)
         {
-            input.history = self.fill_history.menu();
+            input.history = Some(HistoryMenu::default());
         } else {
             input.edit(key);
         }

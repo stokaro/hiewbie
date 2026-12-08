@@ -11354,6 +11354,26 @@ fn block_fill_paste_and_history_preserve_the_canonical_pattern_and_transaction()
     key(&mut ui, KeyCode::Left);
     ui.key(KeyEvent::new(KeyCode::End, KeyModifiers::CONTROL));
     assert!(screen(&mut ui, 80, 25).contains("Hex: AB 10"));
+    key(&mut ui, KeyCode::PageDown);
+    assert!(screen(&mut ui, 80, 25).contains(" History "));
+    assert!(!ui.has_input_caret());
+    key(&mut ui, KeyCode::Down);
+    key(&mut ui, KeyCode::End);
+    key(&mut ui, KeyCode::PageDown);
+    ui.paste("CC");
+    key(&mut ui, KeyCode::Esc);
+    assert!(ui.has_input_caret());
+    assert!(screen(&mut ui, 80, 25).contains("Hex: AB 10"));
+    assert_eq!(bytes(&mut ui), original);
+    assert!(!ui.editor.document().is_dirty());
+    assert!(ui.editor.block_fill_position().is_none());
+    key(&mut ui, KeyCode::PageDown);
+    key(&mut ui, KeyCode::Enter);
+    assert!(ui.has_input_caret());
+    assert!(!screen(&mut ui, 80, 25).contains("AB 10"));
+    assert!(ui.editor.block_fill_position().is_none());
+    ui.paste("AB 10");
+    key(&mut ui, KeyCode::Left);
     ui.paste("99?");
     assert!(screen(&mut ui, 80, 25).contains("Hex: AB 10"));
     ui.paste("0".repeat(41).as_str());
@@ -11381,7 +11401,11 @@ fn block_fill_paste_and_history_preserve_the_canonical_pattern_and_transaction()
 
     ui.dispatch(Command::SelectWholeBlock);
     ui.key(open);
+    assert!(screen(&mut ui, 80, 25).contains("Hex: 82 41"));
+    ui.paste("FF?");
+    assert!(screen(&mut ui, 80, 25).contains("Hex: 82 41"));
     ui.paste("C8");
+    assert!(!screen(&mut ui, 80, 25).contains("82 41 C8"));
     key(&mut ui, KeyCode::PageDown);
     assert!(screen(&mut ui, 80, 25).contains(" History "));
     assert!(!ui.has_input_caret());

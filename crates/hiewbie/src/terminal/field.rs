@@ -510,15 +510,16 @@ impl HistoryMenu {
             return HistoryAction::Cancel;
         }
         if key.modifiers.is_empty() {
+            let last = len.saturating_sub(1);
             match key.code {
                 KeyCode::Esc => return HistoryAction::Cancel,
                 KeyCode::Enter => return HistoryAction::Pick(self.index),
                 KeyCode::Up => self.index = self.index.saturating_sub(1),
-                KeyCode::Down => self.index = (self.index + 1).min(len - 1),
+                KeyCode::Down => self.index = (self.index + 1).min(last),
                 KeyCode::Home => self.index = 0,
-                KeyCode::End => self.index = len - 1,
+                KeyCode::End => self.index = last,
                 KeyCode::PageUp => self.index = self.index.saturating_sub(HISTORY_VISIBLE),
-                KeyCode::PageDown => self.index = (self.index + HISTORY_VISIBLE).min(len - 1),
+                KeyCode::PageDown => self.index = (self.index + HISTORY_VISIBLE).min(last),
                 _ => {}
             }
         }
