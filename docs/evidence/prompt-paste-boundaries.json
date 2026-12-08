@@ -1,0 +1,37 @@
+{
+  "schema_version": 1,
+  "issue": 212,
+  "scenario": "H10 prompt paste boundaries",
+  "requirements": ["UI-012", "TERM-009"],
+  "replay_source_commit": "b0ba44b12f18b57f0f50e27d233f52575d36b3db",
+  "verified_on": "2026-12-08",
+  "browser": {
+    "implementation_commit": "b0ba44b12f18b57f0f50e27d233f52575d36b3db",
+    "product": "Google Chrome 158.0.8127.108",
+    "replay_script": "../../scripts/web_smoke.mjs",
+    "baseline_observation": "With the previous terminal script in the same archive, Structural editing did not cancel the clipboard event or report the embedded newline.",
+    "checks": [
+      "Structural length and fill reject invalid data while keeping the draft, selection, and focus. Explicit Insert fill produces the expected bytes and leaves the original file unchanged.",
+      "Instruction search rejects non-ASCII and carriage returns. A valid pasted instruction sequence starts its search only on explicit submission.",
+      "File-set Find rejects invalid Hex, newlines, and malformed Unicode. Pasted Text updates the review and finds the expected three hits after explicit submission.",
+      "File-set Replace rejects masks in the replacement field. Valid Hex paste updates the review and exports the exact reviewed replacements without changing the source files."
+    ]
+  },
+  "macos": {
+    "implementation_commit": "1e95c4951debef9dc5be8bfef018c15702e13e4a",
+    "system": "macOS 27.2.1 arm64",
+    "terminal": "Native PTY with legacy VT input at 80x25",
+    "replay_script": "../../scripts/pty_smoke.py",
+    "replay_case": "numeric_prompt_help",
+    "observation": "Raw virtual base rejects pasted Enter and F9, non-ASCII data, and a 65-character input while preserving the address draft, caret, and fixture bytes. Escape cancels the draft without setting the address."
+  },
+  "windows": {
+    "implementation_commit": "1e95c4951debef9dc5be8bfef018c15702e13e4a",
+    "system": "Windows Server 2022 Server Core 20348 x64",
+    "terminal": "Raw ConPTY at 80x25 with Win32 console records and VT input",
+    "replay_script": "../../scripts/windows_prompt_smoke.ps1",
+    "replay_case": "vt-raw-base.bin",
+    "suite_scenario_count": 47,
+    "observation": "Shift+Insert stages the pasted address. Ctrl+V rejects non-ASCII data. Bracketed paste rejects non-ASCII, oversized input, and embedded Enter and F9 without moving the caret or rewriting the draft. A valid pasted address stays in the field until Enter. The test verifies unchanged fixture bytes and timestamp and restored inherited console state."
+  }
+}
