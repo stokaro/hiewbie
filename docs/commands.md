@@ -913,9 +913,9 @@ File reads still use the native file adapter and the session's read-only setting
 
 Ctrl+Enter opens a shaded input with the selected History path and its
 parent directory in the bottom border. Windows VT can send LF for Ctrl+Enter,
-which History accepts through the same Ctrl+J action. F4 opens the same input
-on terminals that send Ctrl+Enter as plain Enter. Edit the path, then press
-Enter to open a regular file. Relative paths resolve from the selected file's
+which History accepts through the same Ctrl+J action. F4 AltPth opens the
+same input, and Space on AltPth in History Help runs that command. Edit the path
+and press Enter to open a regular file. Relative paths resolve from the selected file's
 directory. When a native name cannot be represented in the text field, the
 blank field opens its original native path. The first typed character replaces
 the prefilled path. Escape returns to the selected History row. A failed open

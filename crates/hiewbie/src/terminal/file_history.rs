@@ -722,6 +722,7 @@ enum ListAlert {
 enum HistoryCommand {
     ShowHelp,
     Paths,
+    AlternatePath,
     Mark,
     Delete,
     Files,
@@ -761,12 +762,15 @@ impl List {
         });
     }
 
-    fn bindings(&self, files: &FileSession, current: &Path) -> [Binding<HistoryCommand>; 8] {
+    fn bindings(&self, files: &FileSession, current: &Path) -> [Binding<HistoryCommand>; 9] {
         use HistoryCommand::*;
         let entry = files.recent.get(self.selected);
         [
             Binding::new(1, "Help", ShowHelp),
             Binding::new(2, "Path", Paths).documented("Toggle full file paths"),
+            Binding::new(4, "AltPth", AlternatePath)
+                .documented("Edit the selected path (Ctrl-Enter / Ctrl-J)")
+                .disabled_if(entry.is_none(), "Select a file first"),
             Binding::new(5, "Mark", Mark)
                 .documented("Toggle the selected file's mark")
                 .disabled_if(entry.is_none(), "Select a file first"),
@@ -821,8 +825,16 @@ impl List {
             }
             return ListAction::Close;
         }
+        // Windows VT can encode Ctrl+Enter as the same LF it sends for Ctrl+J.
+        let command_key = if is_control_char(key, 'j')
+            || (key.code, key.modifiers) == (KeyCode::Enter, KeyModifiers::CONTROL)
+        {
+            KeyEvent::new(KeyCode::F(4), KeyModifiers::NONE)
+        } else {
+            key
+        };
         if self.kind == ListKind::Recent
-            && let Some(command) = modal_keys::action(&self.bindings(files, current), key)
+            && let Some(command) = modal_keys::action(&self.bindings(files, current), command_key)
         {
             use HistoryCommand::*;
             match command {
@@ -833,6 +845,12 @@ impl List {
                     );
                 }
                 Ok(Paths) => files.full_paths = !files.full_paths,
+                Ok(AlternatePath) => {
+                    self.alternate = files
+                        .recent
+                        .get(self.selected)
+                        .map(|entry| alternate::AlternateOpen::new(entry.path.clone()));
+                }
                 Ok(Mark) => {
                     let entry = &mut files.recent[self.selected];
                     entry.marked = !entry.marked;
@@ -855,18 +873,6 @@ impl List {
                     .for_each(|entry| entry.marked = marked),
                 Err(_) => {}
             }
-            return ListAction::Continue;
-        }
-        // Windows VT can encode Ctrl+Enter as the same LF it sends for Ctrl+J.
-        if self.kind == ListKind::Recent
-            && (is_control_char(key, 'j')
-                || matches!(
-                    (key.code, key.modifiers),
-                    (KeyCode::Enter, KeyModifiers::CONTROL) | (KeyCode::F(4), KeyModifiers::NONE)
-                ))
-            && let Some(entry) = files.recent.get(self.selected)
-        {
-            self.alternate = Some(alternate::AlternateOpen::new(entry.path.clone()));
             return ListAction::Continue;
         }
         if !key.modifiers.is_empty() {

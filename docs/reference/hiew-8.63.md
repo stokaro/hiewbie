@@ -1241,7 +1241,9 @@ field, with the selected visit prefilled, its directory in the lower border,
 and Escape returning to History. The physical Enter key carried LF with Ctrl
 held. A plain Enter record with CR opened the selected file at its stored
 offset. Windows VT converts the LF press to Ctrl+J. Hiewbie accepts it as
-Ctrl+Enter in History and also accepts the directly reported chord.
+Ctrl+Enter in History and also accepts the directly reported chord. Hiewbie
+labels its F4 fallback AltPth. History Help runs the same action with Space
+on that row.
 
 Ctrl+F9 presents a separate compact menu of the names as passed on the
 command line. Its footer counts the arguments. Ctrl+F11 and Ctrl+F12

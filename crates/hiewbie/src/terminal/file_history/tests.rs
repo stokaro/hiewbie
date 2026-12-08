@@ -1059,6 +1059,7 @@ fn history_help_preserves_protected_entries_and_runs_modified_commands() {
     list.key(&mut files, &other, key(KeyCode::F(1)));
     list.key(&mut files, &other, key(KeyCode::Down));
     list.key(&mut files, &other, key(KeyCode::Down));
+    list.key(&mut files, &other, key(KeyCode::Down));
     assert!(matches!(
         list.key(&mut files, &other, key(KeyCode::Char(' '))),
         ListAction::Continue
@@ -1119,6 +1120,7 @@ fn history_and_arguments_have_their_own_reference_geometry() {
     };
     assert!(row_text(buffer, 3).contains("═ Mode  Offset ═"));
     assert!(row_text(buffer, 4).contains(" Text│00000000│a.bin"));
+    assert!(row_text(buffer, 24).contains("4AltPth"));
     assert!(row_text(buffer, 24).contains("8Delete 9Files"));
 
     let mut arguments = List::new(ListKind::Arguments, 0);
@@ -1143,7 +1145,8 @@ fn history_and_arguments_have_their_own_reference_geometry() {
         .unwrap();
     let buffer = terminal.backend().buffer();
     assert!(row_text(buffer, 8).contains("[HistoryFiles]"));
-    assert!(row_text(buffer, 16).contains("Ctrl-Enter"));
+    assert!(row_text(buffer, 10).contains("AltPth"));
+    assert!(row_text(buffer, 10).contains("Ctrl-Enter"));
     assert_eq!(buffer[(8, 9)].bg, Color::Black);
 }
 

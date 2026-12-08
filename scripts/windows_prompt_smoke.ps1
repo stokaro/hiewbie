@@ -923,6 +923,38 @@ try {
         Expect-Screen 'FUO' 'EDITMODE'
     } ([byte[]](65,0xC4,0xF9,0xC4,69,70)) -HexOptions '--arch x86-16 --raw'
 
+    Exercise 'history-alternate-fallback.bin' ([byte[]](65,66,67)) {
+        $fieldPadding = [string][char]0x2591
+        Send-Key F9; Send-Key F9
+        Expect-Screen '4AltPth'
+        Send-Key Enter 10 $control
+        Expect-Screen $fieldPadding '4AltPth'
+        Send-Key Escape 27
+        Expect-Screen '4AltPth'
+        Send-Key F4
+        Expect-Screen $fieldPadding '4AltPth'
+        Send-Key Escape 27
+        Expect-Screen '4AltPth'
+        Send-Key F1
+        Expect-Screen '[HistoryFiles]'
+        Expect-Screen 'Edit the selected path'
+        Send-Key DownArrow; Send-Key Spacebar 32
+        Expect-Screen $fieldPadding '[HistoryFiles]'
+        Send-Key PageUp
+        [PromptConsole]::Clipboard('missing-alternate.bin')
+        Send-Key V 22 $control
+        Expect-Screen 'missing-alternate.bin'
+        Send-Key Enter 13
+        Expect-Screen 'File not found'
+        Send-Key Escape 27
+        Expect-Screen 'missing-alternate.bin' 'File not found'
+        Assert-Unchanged
+        Send-Key Escape 27
+        Expect-Screen '4AltPth' 'missing-alternate.bin'
+        Send-Key Escape 27
+        Expect-Screen '41 42 43' 'Mode  Offset'
+    }
+
     $structuralBytes = [byte[]](0x90,0x91,0x92,0x93,0x94,0x95,0x96,0x97)
     Exercise 'block-edit.bin' $structuralBytes {
         Send-Key F5; Send-Key D2 50; Send-Key Enter 13

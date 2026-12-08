@@ -241,7 +241,7 @@ impl HelpTopic {
         match self {
             Self::Files { more: true } => [FILE_PICKER, FILE_PICKER_MORE, &[]],
             Self::Files { more: false } => [FILE_PICKER, &[], &[]],
-            Self::HistoryFiles => [FILE_HISTORY_HELP, &[], &[]],
+            Self::HistoryFiles => [&[], &[], &[]],
             Self::FileFilter => [FILE_FILTER, &[], &[]],
             Self::StringInput => [FIELD_KEYS, FIELD_HISTORY, FIELD_EDITING],
             Self::GotoInput => [GOTO_INPUT, FIELD_HISTORY, NUMERIC_FIELD_EDITING],
@@ -1259,10 +1259,6 @@ const ASSEMBLY: &[Entry] = &[
     INSERT_MODE,
 ];
 
-const FILE_HISTORY_HELP: &[Entry] = &[key(
-    "Ctrl-Enter / F4",
-    "Edit the highlighted path before opening it",
-)];
 const FILE_PICKER: &[Entry] = &[
     function("Alt-F1", "Drive", "Choose a filesystem root"),
     function("Alt-F2", "Drive", "Choose a filesystem root"),
