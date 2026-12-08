@@ -13986,6 +13986,83 @@ fn held_modifier_transitions_display_contextual_bar_until_release() {
 }
 
 #[test]
+fn shifted_control_and_alt_use_their_view_layer() {
+    use KeyModifiers as Mod;
+
+    for mode in [ViewMode::Text, ViewMode::Hex, ViewMode::Code] {
+        let mut ui = ui(b"ABCD");
+        ui.dispatch(Command::SetMode(mode));
+        let generation = ui.editor.document().generation();
+
+        for (modifier, slot) in [(Mod::CONTROL, 5), (Mod::ALT, 8)] {
+            for (width, height) in [(80, 25), (100, 35)] {
+                ui.update_held_modifiers(Mod::NONE, false);
+                let plain = screen(&mut ui, width, height);
+                ui.update_held_modifiers(modifier, true);
+                let single = screen(&mut ui, width, height);
+                assert_ne!(plain.lines().last(), single.lines().last());
+                ui.update_held_modifiers(modifier | Mod::SHIFT, true);
+                assert_eq!(screen(&mut ui, width, height), single);
+                ui.update_held_modifiers(modifier, false);
+                assert_eq!(screen(&mut ui, width, height), single);
+                ui.update_held_modifiers(Mod::NONE, false);
+                assert_eq!(screen(&mut ui, width, height), plain);
+            }
+
+            ui.update_held_modifiers(modifier, true);
+            ui.update_held_modifiers(modifier | Mod::SHIFT, true);
+            ui.key(KeyEvent::new(KeyCode::F(slot), modifier | Mod::SHIFT));
+            ui.update_held_modifiers(Mod::NONE, false);
+            match (modifier, mode) {
+                (Mod::ALT, _) => assert!(matches!(ui.dialog, Some(Dialog::TextEncoding(_)))),
+                (_, ViewMode::Text) => assert!(ui.dialog.is_none()),
+                _ => assert!(matches!(ui.dialog, Some(Dialog::Base(_)))),
+            }
+            if ui.dialog.is_some() {
+                key(&mut ui, KeyCode::Esc);
+            }
+            assert_eq!(ui.editor.cursor(), FileOffset::new(0));
+            assert_eq!(ui.editor.document().generation(), generation);
+            assert!(!ui.editor.document().is_dirty());
+        }
+        assert_eq!(bytes(&mut ui), b"ABCD");
+    }
+}
+
+#[test]
+fn shifted_alt_view_layer_advertises_alias_overrides() {
+    use KeyModifiers as Mod;
+
+    let mut ui = ui(b"ABCD");
+    ui.aliases.push(crate::settings::Alias {
+        context: crate::settings::Context::HexView,
+        slot: 8,
+        command: Command::OpenCalculator,
+    });
+    ui.update_held_modifiers(Mod::ALT | Mod::SHIFT, true);
+    let view = screen(&mut ui, 100, 35);
+    let footer = view.lines().last().unwrap();
+    assert!(footer.contains("8Alias"));
+    assert!(footer.contains("6String"));
+    assert!(!footer.contains("8Table"));
+    ui.key(KeyEvent::new(KeyCode::F(8), Mod::ALT | Mod::SHIFT));
+    assert!(matches!(ui.dialog, Some(Dialog::Calculator)));
+    key(&mut ui, KeyCode::Esc);
+    ui.update_held_modifiers(Mod::NONE, false);
+
+    key(&mut ui, KeyCode::F(3));
+    let plain_edit = screen(&mut ui, 100, 35);
+    ui.update_held_modifiers(Mod::ALT | Mod::SHIFT, true);
+    let shifted_edit = screen(&mut ui, 100, 35);
+    assert_eq!(shifted_edit.lines().last(), plain_edit.lines().last());
+    ui.key(KeyEvent::new(KeyCode::F(8), Mod::ALT | Mod::SHIFT));
+    assert!(ui.dialog.is_none());
+    assert!(ui.editor.is_editing());
+    assert!(!ui.editor.document().is_dirty());
+    assert_eq!(bytes(&mut ui), b"ABCD");
+}
+
+#[test]
 fn held_ctrl_alt_opens_the_license_without_disrupting_edits_or_dialogs() {
     use KeyModifiers as Mod;
 

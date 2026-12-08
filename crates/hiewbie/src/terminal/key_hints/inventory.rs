@@ -41,7 +41,7 @@ fn bindings(
     Layer::ALL
         .into_iter()
         .flat_map(|layer| {
-            let bindings = ui.layer_bindings(layer).collect::<Vec<_>>();
+            let bindings = ui.layer_bindings(layer, false).collect::<Vec<_>>();
             (1..=12).map(move |slot| {
                 bindings
                     .iter()
