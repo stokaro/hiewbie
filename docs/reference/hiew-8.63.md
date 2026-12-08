@@ -1013,8 +1013,8 @@ file, at offset 0 in 80 columns and at offset 8Dh in 100 columns.
 The same 13 scenarios now match the saved Windows HIEW scrollbar glyphs,
 body glyphs, and offsets in all 137 frames on each hiewbie build. The follow-up
 used an x64 MSVC build in the Windows Server Core console, an ARM64 macOS PTY,
-and an x64 Linux PTY. The formula uses the exact byte ratio through the last
-row's content when a physical line wraps inside the viewport. It retains
+and an x64 Linux PTY. Those builds used the exact byte ratio through the
+last row's content when a physical line wrapped inside the viewport, and
 whole-byte steps for unwrapped rows, including short lines with wrapping
 enabled. Windows x64 also runs cell regressions at both terminal sizes.
 
@@ -1107,6 +1107,13 @@ without wrapping, `2FB5h` at 80 columns with wrapping, and `2FA1h` at
 100 columns with wrapping. The first two visible rows matched throughout.
 The PercentBar fill differed by one cell in selected layouts. The evidence
 records each track count and the unchanged source bytes and timestamp.
+
+The follow-up paired replay increased coverage to five console sizes and
+five generated input variants. In all 212 frames the title offset and first
+two content rows matched. Scaling the whole file percentage through the final
+row matched the track in all 106 wrapped frames. Twenty unwrapped frames
+still differ by one filled cell. The same evidence file records the measured
+positions and fill counts for each style, width, and input.
 
 For generated single-byte CR/LF files, a model matched all 119 demo Goto
 origins at these two sizes. It first completes CR/LF when the requested byte
