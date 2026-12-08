@@ -2478,9 +2478,23 @@ try {
     await key("a");
     await poll("double-click editing only changed the pointed low digit", async () =>
         /41 42 43 4A/.test(await text("#viewport .row")));
-    await discardEdits();
-    await poll("double-click editing discarded", () => evaluate("!contextFrameForTest.frame.editing"));
-    console.log("PASS: Chromium kept context clicks inert until an action was chosen, marked one byte from the menu, and opened Hex editing by double-click at the exact low digit.");
+    await cdpKey("F9", "F9");
+    await waitStatus("Modified in this browser session");
+    assert.equal((await contextSnapshot()).editing, false);
+    await runMenuAction("File", "file.save-copy");
+    await waitStatus("Patched copy ready");
+    await click("#download");
+    const pointerSaved = Buffer.from(contextOriginal);
+    pointerSaved[3] = 0x4a;
+    assert.deepEqual(await downloadBytes("context-menu.bin.patched", pointerSaved.length), pointerSaved);
+    assert.deepEqual(await readFile(contextFixture), contextOriginal);
+    await rm(join(downloads, "context-menu.bin.patched"));
+    await runMenuAction("File", "file.reload");
+    await poll("reload protects the saved pointer edit", async () => (await text("#dialog-title")).includes("reload file"));
+    await clickFormButton("Discard edits");
+    await poll("the original Text session after pointer edit reload", async () => (await text("#position")).includes(" Text "));
+    await mode("Hex");
+    console.log("PASS: Chromium kept context clicks inert, marked one byte from the menu, and saved the exact low-nibble double-click edit without changing the original file.");
 
     const beginContextEditAndType = (stale = false) => evaluate(`(() => {
         const action = document.querySelector(${JSON.stringify(contextItem("edit.begin"))});
