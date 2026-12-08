@@ -1,0 +1,158 @@
+{
+  "schema_version": 1,
+  "scenario": "H10",
+  "environment": {
+    "os": "Windows Server 2022",
+    "build": 20348,
+    "architecture": "x86_64",
+    "terminal": "ConPTY with Win32 console key records",
+    "dimensions": [
+      80,
+      25
+    ]
+  },
+  "reference": {
+    "version": "licensed HIEW 8.63"
+  },
+  "candidate": {
+    "commit": "d04d6342ea365c9fa1d91943277fcf1a37ea66cb",
+    "target": "x86_64-pc-windows-msvc",
+    "build_profile": "debug",
+    "binary_sha256": "8386d83d1a81173f3b00696c9da2ced63c84ec0c048fa0e4aac42abb6eb47f04"
+  },
+  "fixture_filenames": [
+    "!mask-keep.txt",
+    "mask-0.txt",
+    "mask-a.txt",
+    "mask-ab.txt",
+    "mask-b.txt",
+    "mask-c.txt",
+    "mask-d.txt",
+    "mask-note.bin",
+    "mask-{!ab}.txt",
+    "mask-{a-c}.txt",
+    "mask-{ab.txt",
+    "mask-{ab}.txt",
+    "mask-{c-a}.txt",
+    "mask-{}.txt"
+  ],
+  "fixture_directory": "keep-directory",
+  "workflow": [
+    "F9",
+    "F10",
+    "PageUp",
+    "type the mask",
+    "Enter"
+  ],
+  "fixture_directory_visible_in_both_editors": true,
+  "source_bytes_and_mtime_unchanged_in_both_editors": true,
+  "cases": [
+    {
+      "name": "wildcard",
+      "mask": "mask-?.txt",
+      "visible_files_in_both_editors": [
+        "mask-0.txt",
+        "mask-a.txt",
+        "mask-b.txt",
+        "mask-c.txt",
+        "mask-d.txt"
+      ]
+    },
+    {
+      "name": "set",
+      "mask": "mask-{ab}.txt",
+      "visible_files_in_both_editors": [
+        "mask-a.txt",
+        "mask-b.txt"
+      ]
+    },
+    {
+      "name": "range",
+      "mask": "mask-{a-c}.txt",
+      "visible_files_in_both_editors": [
+        "mask-a.txt",
+        "mask-b.txt",
+        "mask-c.txt"
+      ]
+    },
+    {
+      "name": "exclusion",
+      "mask": "mask-{!ab}.txt",
+      "visible_files_in_both_editors": [
+        "mask-0.txt",
+        "mask-c.txt",
+        "mask-d.txt"
+      ]
+    },
+    {
+      "name": "negation",
+      "mask": "!mask-?.txt",
+      "visible_files_in_both_editors": [
+        "!mask-keep.txt",
+        "mask-ab.txt",
+        "mask-note.bin",
+        "mask-{!ab}.txt",
+        "mask-{a-c}.txt",
+        "mask-{ab.txt",
+        "mask-{ab}.txt",
+        "mask-{c-a}.txt",
+        "mask-{}.txt"
+      ]
+    },
+    {
+      "name": "missing-close",
+      "mask": "mask-{ab.txt",
+      "visible_files_in_both_editors": []
+    },
+    {
+      "name": "empty-set",
+      "mask": "mask-{}.txt",
+      "visible_files_in_both_editors": []
+    },
+    {
+      "name": "descending-range",
+      "mask": "mask-{c-a}.txt",
+      "visible_files_in_both_editors": []
+    },
+    {
+      "name": "negate-missing-close",
+      "mask": "!mask-{ab.txt",
+      "visible_files_in_both_editors": [
+        "!mask-keep.txt",
+        "mask-0.txt",
+        "mask-a.txt",
+        "mask-ab.txt",
+        "mask-b.txt",
+        "mask-c.txt",
+        "mask-d.txt",
+        "mask-note.bin",
+        "mask-{!ab}.txt",
+        "mask-{a-c}.txt",
+        "mask-{ab.txt",
+        "mask-{ab}.txt",
+        "mask-{c-a}.txt",
+        "mask-{}.txt"
+      ]
+    },
+    {
+      "name": "bang",
+      "mask": "!",
+      "visible_files_in_both_editors": [
+        "!mask-keep.txt",
+        "mask-0.txt",
+        "mask-a.txt",
+        "mask-ab.txt",
+        "mask-b.txt",
+        "mask-c.txt",
+        "mask-d.txt",
+        "mask-note.bin",
+        "mask-{!ab}.txt",
+        "mask-{a-c}.txt",
+        "mask-{ab.txt",
+        "mask-{ab}.txt",
+        "mask-{c-a}.txt",
+        "mask-{}.txt"
+      ]
+    }
+  ]
+}

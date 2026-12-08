@@ -1053,7 +1053,9 @@ case-insensitive extension wildcard included the uppercase fixture.
 The files checked before and after the replay retained their bytes and
 modification times.
 
-Another registered Files replay exercised the set operators. `mask-{ab}.txt`
+A [paired Windows Files replay](../evidence/hiew-8.63-windows-filename-masks.json)
+matched the visible filenames and kept the directory visible for all ten
+mask cases in licensed HIEW and hiewbie. `mask-{ab}.txt`
 matched `mask-a.txt` and `mask-b.txt`. A range matched both endpoints.
 `mask-{!ab}.txt` included `mask-0.txt`, `mask-c.txt`, and `mask-d.txt`.
 A leading `!` inverted the match for the complete mask. An empty set,
@@ -1691,7 +1693,7 @@ records. The Help and dispatch checks are hiewbie evidence.
 
 | Context and command | Current behavior and owner |
 | --- | --- |
-| Text, Hex, and Decode table choice | Text Alt+F8 opens the F8 picker. Licensed HIEW also opened its table selector with Alt+F8 in Hex and Decode views and showed a single-byte chooser while editing. Applying UTF-8 changed the reference Hex character column. Hiewbie's binary and editing table selection remains in [#213](https://github.com/stokaro/hiewbie/issues/213), under H06 and H25. |
+| Text, Hex, and Decode table choice | Text Alt+F8 opens the F8 picker. Licensed HIEW also opened its table selector with Alt+F8 in Hex and Decode views and showed a single-byte chooser while editing. The [registered table replay](../evidence/hiew-8.63-windows-table-shortcut.json) shows that applying UTF-8 changed the Hex character column. Hiewbie's binary and editing table selection remains in [#213](https://github.com/stokaro/hiewbie/issues/213), under H06 and H25. |
 | Ctrl+F3 replacement | Opens the reviewed replacement workflow in a view. Its Help uses the active document binding. See [#53](https://github.com/stokaro/hiewbie/issues/53) for the workflow and [#212](https://github.com/stokaro/hiewbie/issues/212) for contextual Help. |
 | Ctrl+F11 and Ctrl+F12 file navigation | Use command-line order independently of visit history. The document function resolver supplies the Help and modifier menu actions. See H15 and [#213](https://github.com/stokaro/hiewbie/issues/213). |
 | Text middle button | Runs the same return command as Backspace in a view. See H18 and the [paired mouse replay](../evidence/hiew-8.63-windows-mouse.json). |
