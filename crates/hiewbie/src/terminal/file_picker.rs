@@ -557,11 +557,16 @@ impl FilePicker {
         let Some(key) = Help::route_key(&mut self.help, key) else {
             return Action::Continue;
         };
+        let key = if is_control_char(key, 'g') {
+            KeyEvent::new(KeyCode::F(1), KeyModifiers::NONE)
+        } else {
+            key
+        };
         if let Some(mut input) = self.filter_input.take() {
             if !input.has_caret() {
                 input.edit(key, &self.filter_history);
                 self.filter_input = Some(input);
-            } else if key.code == KeyCode::F(1) && key.modifiers.is_empty() {
+            } else if modal_keys::action(modal_keys::HELP_KEYS, key).is_some() {
                 self.help = Some(Help::new(HelpTopic::FileFilter));
                 self.filter_input = Some(input);
             } else if key.code == KeyCode::Enter && key.modifiers.is_empty() {
@@ -794,10 +799,13 @@ impl FilePicker {
         } else if let Some(roots) = &mut self.roots {
             render_full_function_bar(frame, bar, &[""; 12], &[]);
             roots.render(frame, area);
-        } else if self.filter_input.is_some() {
-            let mut labels = [""; 12];
-            labels[0] = "Help";
-            render_full_function_bar(frame, bar, &labels, &[]);
+        } else if let Some(input) = &self.filter_input {
+            let bindings = if input.has_caret() {
+                modal_keys::HELP_KEYS
+            } else {
+                &[]
+            };
+            modal_keys::render(frame, bar, bindings, Bar::Wide);
         } else {
             modal_keys::render(frame, bar, &self.bindings(), Bar::Wide);
         }

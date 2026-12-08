@@ -5655,9 +5655,23 @@ def prompt_fields(binary: Path, directory: Path) -> None:
             re.search(r"prompt\.bin\s+│", row) for row in applied_mask
         ):
             session.fail("The accepted filename mask did not filter the generated directory")
-        session.send(F10 + CTRL_U + b"*.bak" + LEFT, "Leave an unsubmitted mask at an interior caret")
+        session.send(CTRL_G, "Open Files Help without a function key", expect_output=b"[FileList]")
+        session.send(DOWN * 8 + b" ", "Run the Filter action from Files Help", expect_output=b"Enter filter")
+        session.send(CTRL_U + b"*.bak" + LEFT, "Leave an unsubmitted mask at an interior caret")
         mask_draft = capture()
+        session.send(CTRL_G, "Open filename-mask Help with Ctrl+G", expect_output=b"[GetStringPattern]")
+        session.send(paste(b"NOPE\r\x1b[21~"), "Keep pasted data and keys out of the covered draft",
+                     require_output=False)
+        session.send(ESC, "Dismiss filename-mask Help")
+        if capture() != mask_draft:
+            session.fail("Legacy filename-mask Help changed the draft, caret, or active filter")
         session.send(page_down, "Open filename-mask History", expect_output=b"History")
+        history = capture()
+        if "Help" in history[0][-1]:
+            session.fail("Filename-mask History advertised a Help action it cannot run")
+        session.send(CTRL_G + F1, "Keep both Help keys local to the active history", require_output=False)
+        if capture() != history:
+            session.fail("Help keys changed the active filename-mask History")
         session.send(ESC, "Cancel mask history")
         if capture() != mask_draft:
             session.fail("Canceling filename-mask History changed the draft or caret")

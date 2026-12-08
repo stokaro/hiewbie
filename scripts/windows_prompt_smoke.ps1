@@ -604,6 +604,44 @@ function Exercise-FilePicker {
         Expect-Screen 'PICKED-FILE'
         Send-Key F9
         Expect-Screen '>UP---DIR<'
+        Send-Key G 7 $control
+        Expect-Screen '[FileList]'
+        Expect-Screen 'Edit the filename mask'
+        for ($row = 0; $row -lt 8; $row++) { Send-Key DownArrow }
+        Send-Key Spacebar 32
+        Expect-Screen 'Enter filter' '[FileList]'
+        Send-Key PageUp
+        [PromptConsole]::Clipboard('*.bin')
+        Send-Key V 22 $control
+        Expect-Screen '*.bin'
+        Send-Key Enter 13
+        Expect-Screen '>UP---DIR<' 'Enter filter'
+
+        Send-Key F10; Send-Key PageUp
+        [PromptConsole]::Clipboard('*.txt')
+        Send-Key V 22 $control
+        Expect-Screen '*.txt'
+        Send-Key LeftArrow
+        $maskCaret = [PromptConsole]::Caret()
+        Send-Key G 7 $control
+        Expect-Screen '[GetStringPattern]'
+        [PromptConsole]::Clipboard('blocked-mask')
+        Send-Key V 22 $control
+        [PromptConsole]::Clipboard([string][char]13 + [char]27 + '[21~')
+        Send-Key V 22 $control
+        Send-Key Enter 13
+        Expect-Screen '*.txt' 'blocked-mask'
+        Expect-Screen 'Enter filter' '[GetStringPattern]'
+        if ([PromptConsole]::Caret() -ne $maskCaret) { throw 'Closing Help moved the filename-mask caret.' }
+        Send-Key PageDown
+        Expect-Screen 'History' '1Help'
+        Send-Key G 7 $control; Send-Key F1
+        Expect-Screen 'History' '[GetStringPattern]'
+        Send-Key Escape 27
+        Expect-Screen '*.txt' 'History'
+        if ([PromptConsole]::Caret() -ne $maskCaret) { throw 'Closing History moved the filename-mask caret.' }
+        Send-Key Escape 27
+        Expect-Screen '*.bin' 'Enter filter'
         Send-Key F9
         Expect-Screen 'Mode  Offset'
         Send-Key Escape 27
