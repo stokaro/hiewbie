@@ -737,9 +737,17 @@ For exact block search, the fixture contained `A--A--A--A---ABABA`, and the
 marked range was 2–9. F4 switched the Search area to Block, and confirming hex
 `41` from offset 2 found offset 3. That transport delivered Shift+F7 as an
 unmodified key. The later [registered Search replay](#registered-windows-search-replay)
-records scoped Shift+F7, exhaustion boundaries, and Ctrl+F7. Block marking
-with Ctrl+`*` and Alt+`*` still needs direct modifier testing. See the
+records scoped Shift+F7, exhaustion boundaries, and Ctrl+F7. See also the
 [initial block observation](../evidence/hiew-8.63-windows-blocks.json).
+
+The [paired block modifier replay](../evidence/hiew-8.63-windows-block-modifiers.json)
+uses a generated 12-byte Hex fixture in Windows ConPTY at 80×25 and 100×35.
+Ctrl+Multiply fixes a whole-file selection and preserves the byte cursor.
+Alt+Multiply leaves an absent or live mark as it was. With a fixed selection,
+the cursor at or before the first byte moves the first endpoint. Otherwise it
+moves the last endpoint. Forward and reversed marks follow the same rule.
+The replay verifies the live counter, visible selected bytes, caret offset,
+source bytes, and source modification time.
 
 Hiewbie retains a completed block when changing views or editing. It uses the
 marked range captured on search confirmation and asks for an additional
@@ -2008,7 +2016,7 @@ I = `hiew8.ini`.
 | H09 | Search an arbitrary-byte wildcard between exact bytes; record insertion and matching semantics. | H 28; E 298-300 | UX-SRCH-01, UX-SRCH-04 | [#50](https://github.com/stokaro/hiewbie/issues/50), [#213](https://github.com/stokaro/hiewbie/issues/213) | [Windows: Alt+? and literal input](#registered-windows-search-replay), [Candidate: wildcard fields](../evidence/native-search-wildcard-fields.cast) |
 | H10 | Input dialog clearing/history/insertion/cancel; record whether representation switches preserve one query. | H `[StringEdit]`, `[FindEdit]` | UX-FRM-02, UX-FRM-06, UX-SRCH-01, UX-NAV-05 | [#212](https://github.com/stokaro/hiewbie/issues/212) | [Windows: overwrite and caret](../evidence/hiew-8.63-windows-search-overwrite.json), [Windows: prompt history](../evidence/hiew-8.63-windows-prompt-history.json), [Windows: PE symbol masks](../evidence/hiew-8.63-windows-symbol-mask-help.json), [Windows: numeric prompts](../evidence/hiew-8.63-windows-numeric-prompts.json), [Windows: fill prompts](../evidence/hiew-8.63-windows-fill-prompts.json), [Candidate: History alternate path](../evidence/history-alternate-acceptance.json), [Candidate: data-only Fill paste](../evidence/fill-paste-acceptance.json), [Candidate: Files and filename-mask Help](../evidence/files-filter-help-acceptance.json), [Candidate: History Search and Strings Help](../evidence/legacy-modal-help-acceptance.json), [Windows: Strings Store prompt](../evidence/hiew-8.63-windows-strings-store-prompt.json) |
 | H11 | Store/restore/delete eight screen bookmarks per mode; test navigation return and slot rollover. | E 211-217; H `[Bookmark]` | UX-NAV-03, UX-NAV-04 | [#54](https://github.com/stokaro/hiewbie/issues/54), [#213](https://github.com/stokaro/hiewbie/issues/213) | [Windows: saved screen positions](../evidence/hiew-8.63-windows-bookmarks.json), [Candidate: bookmark and return replay](../evidence/bookmarks.cast) |
-| H12 | Select/resize/all-select a block; measure endpoint inclusion and reversed ranges. | H `[Block]` | UX-BLK-01 | [#43](https://github.com/stokaro/hiewbie/issues/43), [#132](https://github.com/stokaro/hiewbie/issues/132) | [Windows: marked range endpoints](../evidence/hiew-8.63-windows-blocks.json), [Candidate: block workflow](../evidence/block-workflow.cast) |
+| H12 | Select/resize/all-select a block; measure endpoint inclusion and reversed ranges. | H `[Block]` | UX-BLK-01 | [#43](https://github.com/stokaro/hiewbie/issues/43), [#132](https://github.com/stokaro/hiewbie/issues/132), [#383](https://github.com/stokaro/hiewbie/issues/383) | [Windows: marked range endpoints](../evidence/hiew-8.63-windows-blocks.json), [Candidate: block workflow](../evidence/block-workflow.cast), [Windows: block modifiers](../evidence/hiew-8.63-windows-block-modifiers.json) |
 | H13 | Export/append/import a block; test the previous-file block source and destination mode. | E 150-161; I 94-97, 113-116 | UX-BLK-03, UX-FRM-06 | [#43](https://github.com/stokaro/hiewbie/issues/43), [#212](https://github.com/stokaro/hiewbie/issues/212), [#378](https://github.com/stokaro/hiewbie/issues/378), [#380](https://github.com/stokaro/hiewbie/issues/380) | [Windows: previous block review](../evidence/hiew-8.63-windows-modal-help.json), [Windows: block path input](../evidence/hiew-8.63-windows-assembly-block-prompts.json), [Windows: output picker](../evidence/hiew-8.63-windows-block-output-picker.json), [Windows: OEM conversion](../evidence/hiew-8.63-windows-block-oem-export.json) |
 | H14 | Copy/move/delete/fill/insert blocks and exercise Crypt; compare bytes, ranges, and cancellation. | H 273, 290–342 | UX-BLK-02, UX-BLK-04 | [#42](https://github.com/stokaro/hiewbie/issues/42), [#43](https://github.com/stokaro/hiewbie/issues/43), [#57](https://github.com/stokaro/hiewbie/issues/57), [#361](https://github.com/stokaro/hiewbie/issues/361), [#363](https://github.com/stokaro/hiewbie/issues/363) | [Windows: block transfer](../evidence/hiew-8.63-windows-block-transfer.json), [Windows: Crypt Exit and GoErr](../evidence/hiew-8.63-windows-crypt-goerr.json), [Windows: edit-mode XOR](../evidence/hiew-8.63-windows-edit-xor.json), [Candidate: block fill](../evidence/block-fill.cast) |
 | H15 | Distinguish argv file navigation from history navigation, including offset/state preservation settings. Exercise drive selection and all four directory slots. | H 253, 286-289, 803-814, 827-835; E 663; I 77-78 | UX-NAV-05, UX-OPS-01 | [#33](https://github.com/stokaro/hiewbie/issues/33), [#213](https://github.com/stokaro/hiewbie/issues/213) | [Windows: argv and History visits](../evidence/hiew-8.63-windows-file-visits.json), [Windows: argument-list controls](../evidence/hiew-8.63-windows-argument-list.json), [Windows: Files lifecycle](../evidence/hiew-8.63-windows-files-lifecycle.json), [Candidate: Windows Files time-zone conversion](../evidence/windows-files-local-timestamps.json) |
@@ -2054,7 +2062,6 @@ inventory after their tested scope ships.
 | Question | Scenario | Procedure and result to record | Open owners | Evidence boundary |
 | --- | --- | --- | --- | --- |
 | document-modifier-transport | UX-FRM-05 | In Text, Hex, and Decode, hold and release Ctrl, Shift, Alt, and supported combinations with a generated file at 80×25 and 100×35. Compare footer cells on press and release, and record the dispatched command, caret, and viewport for each delivered key. Record terminal interception separately. | [#40](https://github.com/stokaro/hiewbie/issues/40), [#212](https://github.com/stokaro/hiewbie/issues/212), [#216](https://github.com/stokaro/hiewbie/issues/216) | [Windows: initial Hex key transport](../evidence/hiew-8.63-windows-hex.json), [Candidate: Kitty modifier transport](../evidence/kitty-native-terminal-modes.json) |
-| block-mark-modifiers | H12 | Start a forward and a reversed mark with the cursor at offsets 03h and 05h. Deliver Ctrl+`*` and Alt+`*` through native key records from each marked and unmarked state. Record inclusive endpoints, active versus finalized state, cursor, selection cells, and untouched source bytes. | [#24](https://github.com/stokaro/hiewbie/issues/24), [#216](https://github.com/stokaro/hiewbie/issues/216) | [Windows: unmodified marking and measured endpoints](../evidence/hiew-8.63-windows-blocks.json) |
 | block-xlt-output | H13 | Supply an independently generated translation table with distinct input and output maps, including a non-bijective output pair. Mark known source bytes, select the XLT output row, and compare the emitted bytes, source revision, and selection after confirmation or refusal. | [#169](https://github.com/stokaro/hiewbie/issues/169) | [Open oracle: translated block output](#block-marking-scoped-search-and-export), [Windows: XLT viewing and input](../evidence/hiew-8.63-windows-binary-tables.json) |
 | block-utf8-output | H13 | Mark the same eight bytes under As Is, Unicode OEM/Even, and one generated XLT profile. Confirm the selected Utf-8 output row from its highlighted cells before publishing. Compare exact output and source bytes, including an odd-offset mark, with the mark and viewport recorded before and after the write. | [#169](https://github.com/stokaro/hiewbie/issues/169) | [Open oracle: UTF-8 output conversion](#block-marking-scoped-search-and-export), [Windows: distinct OEM output conversion](../evidence/hiew-8.63-windows-block-oem-export.json) |
 | display-base-wide-caret | H17 | At 100×35, open Base from raw offset 06h and from a mapped PE32+ section. Record panel cells, caret visibility and position across list, draft, Help, and Escape, then check the raw cursor, viewport, and unchanged bytes. | [#40](https://github.com/stokaro/hiewbie/issues/40), [#212](https://github.com/stokaro/hiewbie/issues/212) | [Windows: Base at 80 by 25](../evidence/hiew-8.63-windows-base-footer.json) |
@@ -2867,6 +2874,14 @@ F10 after saving retains the exact F9 modification time. The report retains
 the different view-mode cursor coordinates; the replay does not measure
 cursor visibility. Ordinary CI runs the candidate-only suites with
 redistributable fixtures.
+
+For H12, run [the block modifier replay](../../scripts/windows_block_modifier_replay.ps1)
+twice at each geometry, once with `-Editor Reference` and once with
+`-Editor Candidate`. Pass the selected executable as `-Executable`, the
+normalized output path as `-Report`, and `-IsolatedConsole`. Supply the
+full build revision as `-CandidateCommit` for hiewbie. The driver prints
+`BLOCK MODIFIER PROBE PASSED` after checking the generated fixture and
+all observed selection states.
 
 For the H25 Text delimiter case, append `-TextDelimitersOnly` to `$child`.
 Run the same wrapper at 80×25 and 100×35. This case generates two CRLF lines

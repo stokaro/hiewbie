@@ -324,6 +324,14 @@ The Windows x64 ConPTY replay checks Shift+F7 press, repeat count and release,
 Alt+F6, and Caps Lock with no decoded event. It checks that AltGr and Alt+numpad
 input stay redacted and that the original console input mode is restored.
 
+In Windows ConPTY, a keyed Multiply with a printable character can arrive as
+a bare VT `*` even when its Win32 modifier is Ctrl. A separate native Ctrl
+transition lets hiewbie identify this chord. A native key record with its own
+Ctrl flag uses the ordinary Windows key decoder. Ctrl+K selects the whole
+file when a terminal omits the modifier information. Bracketed paste keeps
+the character as data.
+[Paired block replay](../evidence/hiew-8.63-windows-block-modifiers.json)
+
 On Unix, the vendored Crossterm reader attaches up to 64 original bytes to
 each reportable shortcut when the parser completes it. Split reads therefore
 produce one sequence paired with its decoded event. Plain text, paste data,

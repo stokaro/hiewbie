@@ -3128,7 +3128,7 @@ fn block_tracks_reverse_and_crossing_motion_then_freezes_inclusive_boundaries() 
     editor.dispatch(Command::Goto(offset(1))).unwrap();
     editor.dispatch(Command::ResizeBlock).unwrap();
     let resized = editor.block_selection().unwrap().range;
-    assert_eq!((resized.offset, resized.len), (offset(1), 5));
+    assert_eq!((resized.offset, resized.len), (offset(1), 7));
     editor.dispatch(Command::ToggleBlock).unwrap();
     assert!(editor.block_selection().is_none());
     assert_eq!(editor.document().generation(), 0);
