@@ -49,6 +49,9 @@ For HIEW command changes, read only the relevant scenarios in
 and later licensed Windows observations. Keep the author documentation,
 original runtime observations, and hiewbie results distinct.
 Keep unresolved search, Text, navigation and contextual-key differences explicit.
+Use `Cargo.lock` and `docs/dependencies.md` for current terminal dependency
+versions. The versioned HIEW audit owns the historical baseline. The generated
+native function-key inventory records the current resolver.
 
 ## Select skills by task
 

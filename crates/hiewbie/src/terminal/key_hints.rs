@@ -847,3 +847,5 @@ pub(super) fn render_license(frame: &mut Frame<'_>, area: Rect) -> Rect {
     );
     surface.close
 }
+#[cfg(test)]
+mod inventory;

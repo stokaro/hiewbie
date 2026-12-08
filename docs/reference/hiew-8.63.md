@@ -1,13 +1,14 @@
 # Hiew 8.63 reference comparison
 
-Comparison date: **2026-11-28**. Audited hiewbie baseline:
+Initial comparison date: **2026-11-28**. Audited hiewbie baseline:
 [`3410f36`](https://github.com/stokaro/hiewbie/tree/3410f369e0abdc185409c646524f8f221a39b2fd).
 Implementation notes also incorporate the analysis merged in
 [`8d74d74`](https://github.com/stokaro/hiewbie/tree/8d74d74512c3ad659eee3cc92628e7f80b97962c)
 and its integration with these reference controls.
-This comparison combines the supplied original documentation, hiewbie source
-and regressions, and a later Windows runtime observation. The earlier Wine
-attempt remains recorded as a failed environment-specific launch.
+Later sections identify their own tested revisions, dates, and evidence.
+This comparison covers HIEW 8.63. The 8.89F/8.90C feature-page snapshot in
+the compatibility contract describes later releases.
+[Versioned reference scope](../compatibility.md#1-purpose-and-evidence)
 
 Related contracts: UI-001/002/004/005/011, KEY-003..008, EDIT-002..006,
 ADDR-001..006, SEARCH-001/002, META-001, MACRO-001/002, TEST-001/003/011.
@@ -80,10 +81,28 @@ open Help page in place. Closing Help above an input field restores its caret.
 
 Hiewbie reproduces the frame and paging. CodeEdit keeps the 19-row frame
 observed at 80 by 25 and scrolls to additional commands. Hiewbie uses
-independently written command descriptions and identifies bindings that are still planned. The complete Help
-catalog remains open. The reference rejected a 52 by 17
+independently written descriptions and reports active and unavailable
+bindings. The reference rejected a 52 by 17
 console. Hiewbie clips the panel and keeps paging available in narrow terminals.
 [Paired Windows observations](../evidence/hiew-8.63-windows-help.json)
+
+### Command context inventory
+
+The [native document inventory](native-document-functions.md) is checked against
+the current function-key resolver. It covers plain, Shift, Ctrl, and Alt for the
+three view and edit modes, with selection and access differences. The following
+guides record non-function keys, contextual transitions, and frontend entries
+outside those document columns.
+
+| Context | Command and evidence source | Acceptance owner |
+| --- | --- | --- |
+| Editor navigation, modes, and pending edits | [Native controls](../commands.md#navigation-return), [size changes](../commands.md#size-changing-edits), and [initial reference bindings](../compatibility.md#21-initial-binding-inventory) | [#213](https://github.com/stokaro/hiewbie/issues/213) |
+| Block selection, placement, and output | [Blocks](../commands.md#blocks) and H11–H13 | [#42](https://github.com/stokaro/hiewbie/issues/42), [#43](https://github.com/stokaro/hiewbie/issues/43) |
+| Search, file-set replacement, assembler, numeric inputs, and masks | [Search](../commands.md#search), [prompt editing and history](../commands.md#prompt-editing-and-history), and H10 | [#212](https://github.com/stokaro/hiewbie/issues/212), [#210](https://github.com/stokaro/hiewbie/issues/210) |
+| File picker, History, arguments, and timestamps | [File browser](../commands.md#file-browser), [History and arguments](../commands.md#file-history-and-arguments), and H15 | [#213](https://github.com/stokaro/hiewbie/issues/213) |
+| Executable panels and nested detail | [Analysis contexts](../commands.md#analysis-contexts) and H16–H21 | Scenario-specific owners in the reference inventory |
+| Names, calculator, strings, Crypt, macros, and screen export | [Command guide](../commands.md) and H14, H22–H24 | Scenario-specific owners in the reference inventory |
+| Startup flags, INI profiles, capability reports, and semantic IDs | [Startup option audit](#repeatable-reference-capture), [settings](../settings.md), and [versioned command schema](../commands.md#command-catalog-and-replay) | [#34](https://github.com/stokaro/hiewbie/issues/34), [#24](https://github.com/stokaro/hiewbie/issues/24) |
 
 ### Mouse command model
 
@@ -1848,6 +1867,7 @@ records. The Help and dispatch checks are hiewbie evidence.
 | Alt+F3 in Files | Opens the native device prompt through the same command in the file list and its Help. Native device review and permissions are documented in [#358](https://github.com/stokaro/hiewbie/pull/358). |
 | Filename mask sets, ranges, and exclusions | Files accepts the four operators in H10. See [File listing](#file-listing) and [#213](https://github.com/stokaro/hiewbie/issues/213). |
 | F7 Asm and instruction-size selection | Search uses F7 to open the assembler when available. The nested Search assembler uses F2 OpSize. Its Help and footer share that binding. See H19 and [#212](https://github.com/stokaro/hiewbie/issues/212). |
+| F8 Xor in Hex Edit | HIEW 8.63 opens a paired ASCII and Hex pattern prompt. Hiewbie reports the slot unavailable. [#363](https://github.com/stokaro/hiewbie/issues/363) owns this first-tier interaction. [#192](https://github.com/stokaro/hiewbie/issues/192) tracks later XOR Get/Put behavior. |
 | F10 Store in Strings | HIEW and hiewbie open a filename prompt and save the complete filtered list. [H22](#h22-mixed-string-lists) records the observed payload and [#362](https://github.com/stokaro/hiewbie/issues/362) tracks acceptance. |
 
 H10 was observed on a generated byte fixture at 80×25 using Win32 key

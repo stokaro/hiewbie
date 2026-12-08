@@ -133,6 +133,8 @@ the same selected row. Backspace after a successful jump uses the general
 navigation history.
 
 The [README key table](../README.md#current-controls) lists physical bindings.
+The [native document inventory](reference/native-document-functions.md) records
+the current slots, actions, and availability across Text, Hex, and Code.
 F9 browses in view and saves in edit mode.
 F4 opens a chooser for Text, Hex, and Code, and Enter cycles all three views
 while viewing.

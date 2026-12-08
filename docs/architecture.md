@@ -403,7 +403,7 @@ Selected terminal stack and remaining dependency candidates:
 
 | Area | Candidate | Decision to resolve |
 | --- | --- | --- |
-| Terminal | Ratatui 0.30.2 / Crossterm 0.29.0 | [Input ADR](adr/0002-terminal-input.md) records enhanced and legacy input, ConPTY replays, and the remaining terminal-application matrix. |
+| Terminal | Ratatui 0.30.2, Ratatui Crossterm backend 0.1.2, and vendored Crossterm 0.29.0 | The [input ADR](adr/0002-terminal-input.md) records enhanced and legacy input, ConPTY replays, and the remaining terminal-application matrix. The [dependency ledger](dependencies.md) records the source revisions. |
 | x86 | iced-x86 1.22.0 selected | Bounded 16/32/64 decoder; text assembly and exhaustive extension coverage remain separate |
 | ARM families | yaxpeax-arm 0.5.0 / yaxpeax-arch 0.3.3 selected | Strict ARM/Thumb/AArch64 decoding; revision, extension, endian and IT-state gaps remain explicit |
 | Executable parsing | Focused bounded readers selected | PE/ELF/Mach-O/TE/DOS/NE/NetWare headers and mappings with bounded structure records; remaining directories, loader metadata and legacy families stay explicit |

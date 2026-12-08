@@ -21,6 +21,14 @@ inspection with unsupported metadata is not successful ABI verification.
 The separate `agent-tooling.yml` workflow runs the CI helper's offline
 regressions when that helper or its workflow changes.
 
+When a document function binding changes, generate and review the table
+before rerunning the matching native unit test without the update flag.
+
+```sh
+HIEWBIE_UPDATE_FUNCTION_INVENTORY=1 cargo test --locked -p hiewbie --bin hiewbie native_document_function_inventory_matches_resolver
+cargo test --locked -p hiewbie --bin hiewbie native_document_function_inventory_matches_resolver
+```
+
 Ordinary workspace builds treat Rust compiler warnings as errors in project
 crates. The Apple Silicon native CI job also runs `cargo +stable check
 --workspace --all-targets --locked` to catch diagnostics introduced after the

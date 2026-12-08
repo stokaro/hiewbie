@@ -5,8 +5,10 @@ UI-001..015, KEY-001..007, TERM-001..013, TEST-001/011.
 
 ## Decision
 
-Use Ratatui 0.30.2 with its Crossterm 0.29.0 re-export. The portable core has no
-terminal dependency. The CLI preserves OS-native paths through `args_os`; file
+Use Ratatui 0.30.2 with the Ratatui Crossterm backend 0.1.2 and one vendored
+Crossterm 0.29.0 instance. The lockfile and dependency ledger identify the
+resolved components and local patch. The portable core has no terminal
+dependency. The CLI preserves OS-native paths through `args_os`. File
 bytes and filename/error controls are escaped before rendering. Interactive
 operation requires terminal stdin and stdout. `--dump`, `--headers`, and
 `--disassemble` are bounded noninteractive paths through the same logical
@@ -16,14 +18,17 @@ APFS can reject non-UTF-8 names; the CLI reports that error without interpreting
 filename control bytes as terminal commands. Tests cover both accepted names
 and an explicit filesystem encoding rejection instead of assuming every Unix
 filesystem accepts arbitrary byte names.
+[Locked dependencies](../dependencies.md)
 
-The first UI is a blue/cyan, keyboard-driven byte grid. At 80 columns it shows
+Hex is a blue/cyan, keyboard-driven byte grid. At 80 columns it shows
 16 bytes per row, their fixed-width ASCII representation, a 64-bit file offset,
 mode, view/edit state, readonly capability, and dirty state. Narrow layouts
-reduce row width; extremely small terminals show a resize message. Text mode
-shows a printable-ASCII byte grid, not decoded Unicode text. Code adds bounded
-instruction rows with distinct file and interpreted address domains. All three
-views keep the same cursor and transaction.
+reduce row width. Extremely small terminals show a resize message. Text uses
+line endings, optional wrapping, and the selected encoding, retaining source
+byte spans for navigation and editing. Code adds bounded instruction rows with
+distinct file and interpreted address domains. All three views keep the same
+document and transaction. The per-view placement rules retain physical byte
+positions where applicable. [Text and Hex controls](../commands.md#text-view)
 
 Input resolves by context: active recovery state, incremental search, dialog,
 then view/edit commands. The frontend dispatches portable commands for mutations
@@ -32,14 +37,15 @@ effect. See [commands.md](../commands.md) for the actual inventory.
 
 ## Keys and transaction behavior
 
-- View F3 begins editing. Edit F9 saves; edit Esc discards. View F9 remains the
-  planned Open command and never silently becomes Save.
+- View F3 begins editing in Hex and Code. F9 opens Files while viewing and
+  saves while editing. Edit Esc discards. In Hex and Code edit, F10 reviews
+  truncation before changing the pending logical length.
 - Enter cycles Text, Hex, and Code. F4 opens a chooser for all three modes and
   dispatches the shared SetMode command on confirmation; Esc leaves the mode
   unchanged. Code uses the selected executable image or explicit raw profile;
-  unsupported interpretations retain raw-byte access. Hiew 8.63 documents F4
-  as mode selection; the explicit chooser is a hiewbie design decision, not
-  observed original behavior.
+  unsupported interpretations retain raw-byte access. The paired HIEW 8.63
+  observation records its F4 selector and the positions it preserves.
+  [View selection observation](../reference/hiew-8.63.md#search-progress-mode-chooser-and-cursor)
 - Edit F3 restores the source byte at the cursor. Backspace restores the
   preceding source byte and moves there. Hex overwrite at offset zero keeps the
   caret and digit preview. At other offsets Hex overwrite keeps the previewed
@@ -59,20 +65,23 @@ effect. See [commands.md](../commands.md) for the actual inventory.
 - Ctrl+E/G/F/S/Z/Y provide edit/goto/search/save/undo/redo alternatives. Shift+F7
   and Ctrl+Enter repeat search; Ctrl+R is an alternative because legacy terminals
   often cannot distinguish Ctrl+Enter. Context is resolved before these aliases.
-- F8/Ctrl+O opens headers, with F5 entry, F6 regions, F4 fields, and S slices.
-  Imports/exports remain explicitly unavailable in that context.
+- In Hex and Code, F8/Ctrl+O opens parsed headers. The PE overview has F5 Entry, F6 ObjTbl,
+  F7 Import, and F9 Export. Header commands depend on the active format and
+  selected slice. [Analysis contexts](../commands.md#analysis-contexts)
 - Shift+F1/Ctrl+A opens architecture/endian/raw-base settings. Ctrl+F1/Ctrl+B
   cycles x86 bitness in Code. Outside edit mode, Code branch numbers follow
   direct targets, Backspace returns, and `/` resynchronizes at the selected byte.
-- Esc cancels a search or dialog before discarding an edit, then exits from view.
-  Search is forward literal bytes or explicit UTF-8 text, with repeat and no
-  wrap. Wildcards, instructions, backward/selection search remain planned.
-- A recognized bracketed paste becomes field data only in Goto and related
-  address or length prompts, Search, Calculator, and the Files mask. These
-  fields reject controls, unsupported encodings, and oversized data before
-  mutation. Paste cannot submit the prompt or dispatch keys. Other native
-  contexts reject or ignore paste. Non-bracketed legacy input cannot
-  inherently be distinguished from typing.
+- Esc cancels a search or dialog before discarding an edit, then exits from
+  view. Search accepts exact bytes, nibble wildcards, selected character
+  encodings, and supported instruction queries. It supports both directions,
+  bounded block scope, and a continuation owned by the last completed query.
+  Searches stop at the scope edge. [Search commands](../commands.md#search)
+- Recognized bracketed paste becomes field data in prompts that expose an
+  active paste target. Each field validates its data and byte limit before
+  mutation. Bracketed paste never dispatches a key or confirms a prompt.
+  Other native contexts reject or ignore it. A terminal that sends only
+  ordinary keystrokes does not identify their origin.
+  [Prompt editing and history](../commands.md#prompt-editing-and-history)
 - Windows Ctrl+V, Shift+Insert, and Alt+V request Unicode clipboard text only
   when an eligible field is active. The adapter copies bounded UTF-16 while the
   clipboard-owned memory is locked and closes the clipboard before validating
@@ -81,15 +90,13 @@ effect. See [commands.md](../commands.md) for the actual inventory.
   also send bracketed paste through its input stream.
   [Win32 clipboard data](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-getclipboarddata)
 
-The contextual function bar marks unavailable commands with a dash. The initial
-help dialog lists commands and fallbacks. The
-[Hiew 8.63 reference audit](../reference/hiew-8.63.md) derives expectations from
-the supplied author documentation and a later selected Windows runtime capture.
-That capture records the mode selector, nibble editing, F3 restore, Escape
-discard, F9 save, and a transient Alt command layer. Buffer boundaries and the
-complete modifier matrix remain unobserved. Search still uses literal case-sensitive
-bytes and cursor-based continuation, unlike the original's documented
-character-field case policy and independent last-match state.
+The contextual bar mutes unavailable bindings. Help and the function-key
+index expose active command actions and include the reason for an unavailable
+action. The [native document inventory](../reference/native-document-functions.md)
+records the four function-key layers for Text, Hex, and Code. The
+[HIEW 8.63 reference audit](../reference/hiew-8.63.md) records the dated bundled
+documentation and Windows observations. The [compatibility ledger](../compatibility-status.md)
+retains the remaining behavioral and platform differences.
 
 ## Terminal lifecycle
 
