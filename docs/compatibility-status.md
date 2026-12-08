@@ -166,6 +166,8 @@ The [alternate path replay](evidence/history-alternate-acceptance.json)
 checks that the History footer, physical keys, and runnable Help agree on
 the selected path action. Windows ConPTY and macOS PTY both verify that
 the draft survives a missing-file error and Escape retains the active file.
+Both transports also verify that F1 and Ctrl+G preserve the path and caret
+through field Help, and that paste under Help leaves the draft unchanged.
 The [H24 Windows observation](reference/hiew-8.63.md#h24-screen-export)
 records the original padded single-byte body with CRLF. [P] verifies the native
 default byte format in Text, Hex, and Decode, plus explicit full-frame UTF-8,
