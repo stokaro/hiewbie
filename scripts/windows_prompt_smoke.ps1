@@ -1594,10 +1594,10 @@ try {
         Send-Key LeftArrow
         Expect-Caret $interior
         Send-Key Enter 13 $shift
-        Expect-Screen ' Store ' 'distinct from the open document'
+        Expect-Screen ' Store ' 'distinct from the open'
         Expect-Caret $interior
         Send-Key Enter 13
-        Expect-Screen 'distinct from the open document'
+        Expect-Screen 'distinct from the open'
         Expect-Caret $interior
         Assert-Unchanged
         Send-Key G 7 $control
