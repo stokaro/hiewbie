@@ -8,7 +8,9 @@ import os
 from pathlib import Path
 import platform
 import re
+import signal
 import subprocess
+import sys
 import tempfile
 import time
 
@@ -22,7 +24,61 @@ stty -g > before || exit 1
 result=$?
 stty -g > after || exit 1
 printf '%s\n' "$result" > status
-exec sleep 30
+attempt=0
+while [ ! -e release ] && [ "$attempt" -lt 100 ]; do
+    sleep 0.1
+    attempt=$((attempt + 1))
+done
+"""
+SUSPEND_SESSION = r"""
+import os
+from pathlib import Path
+import signal
+import subprocess
+import sys
+import termios
+import time
+
+stdin = sys.stdin.fileno()
+settings = termios.tcgetattr(stdin)
+settings[3] &= ~termios.ECHO
+settings[6][termios.VERASE] = b"\x08"
+termios.tcsetattr(stdin, termios.TCSANOW, settings)
+Path("before").write_text(repr(termios.tcgetattr(stdin)))
+print("HIEWBIE KITTY SMOKE PRIMARY", flush=True)
+
+# Put the editor in its own foreground job. This supervisor observes the
+# terminal discipline directly without a shell restoring it after SIGTSTP.
+ready, start = os.pipe()
+pid = os.fork()
+if pid == 0:
+    os.close(start)
+    os.setpgid(0, 0)
+    if os.read(ready, 1) != b"1":
+        os._exit(1)
+    os.close(ready)
+    os.execv(sys.argv[1], [sys.argv[1], "--kbd-flush", "off", "--state",
+                          "./state.json", "--mode", "hex", sys.argv[2]])
+os.close(ready)
+signal.signal(signal.SIGTTOU, signal.SIG_IGN)
+os.setpgid(pid, pid)
+os.tcsetpgrp(stdin, pid)
+Path("editor-pid").write_text(str(pid))
+os.write(start, b"1")
+os.close(start)
+
+while True:
+    _, status = os.waitpid(pid, os.WUNTRACED)
+    if not os.WIFSTOPPED(status):
+        break
+    Path("suspended").write_text(repr(termios.tcgetattr(stdin)))
+Path("after").write_text(repr(termios.tcgetattr(stdin)))
+os.tcsetpgrp(stdin, os.getpgrp())
+subprocess.run(["/bin/sh", "-c", "printf 'HIEWBIE KITTY SHELL READY\\n'"], check=True)
+Path("status").write_text(str(os.waitstatus_to_exitcode(status)))
+deadline = time.monotonic() + 10
+while not Path("release").exists() and time.monotonic() < deadline:
+    time.sleep(0.1)
 """
 
 
@@ -35,7 +91,7 @@ def wait_for(predicate, description: str) -> None:
     raise RuntimeError(f"Timed out waiting for {description}")
 
 
-def replay(binary: Path) -> list[list[int]]:
+def replay(binary: Path, *, suspend: bool = False) -> list[list[int]]:
     # Keep the Unix socket path below the system limit, including on macOS.
     with tempfile.TemporaryDirectory(prefix="hiewbie-kitty-", dir="/tmp") as directory:
         root = Path(directory)
@@ -43,16 +99,23 @@ def replay(binary: Path) -> list[list[int]]:
         fixture.write_bytes(ORIGINAL)
         address = f"unix:{root / 'socket'}"
         environment = dict(os.environ, KITTY_CONFIG_DIRECTORY=directory, XDG_CACHE_HOME=directory)
+        launch = ([sys.executable, "-c", SUSPEND_SESSION] if suspend
+                  else ["/bin/sh", "-c", EDITOR_SESSION, "hiewbie-kitty"])
         process = subprocess.Popen([
             "kitty", "--config", "NONE", "--start-as", "minimized", "--listen-on", address,
             "-o", "allow_remote_control=socket-only", "-o", "remember_window_size=no",
+            "-o", "macos_quit_when_last_window_closed=yes",
             "-o", "initial_window_width=80c", "-o", "initial_window_height=25c",
-            "--directory", directory, "/bin/sh", "-c", EDITOR_SESSION, "hiewbie-kitty",
+            "--directory", directory, *launch,
             str(binary), fixture.name,
         ], env=environment, stdout=subprocess.DEVNULL)
         try:
             wait_for((root / "socket").is_socket, "the private Kitty control socket")
-            return exercise(root, fixture, address)
+            dimensions = exercise(root, fixture, address, suspend=suspend)
+            (root / "release").touch()
+            if process.wait(timeout=4) != 0:
+                raise RuntimeError("The isolated Kitty session did not exit cleanly")
+            return dimensions
         finally:
             if process.poll() is None:
                 process.terminate()
@@ -63,7 +126,7 @@ def replay(binary: Path) -> list[list[int]]:
                 process.wait()
 
 
-def exercise(root: Path, fixture: Path, address: str) -> list[list[int]]:
+def exercise(root: Path, fixture: Path, address: str, *, suspend: bool) -> list[list[int]]:
     def control(*arguments: str) -> str:
         return subprocess.check_output(
             ["kitten", "@", "--to", address, *arguments], text=True, timeout=3,
@@ -113,7 +176,31 @@ def exercise(root: Path, fixture: Path, address: str) -> list[list[int]]:
     wait_for(lambda: "Hex:" not in screen(), "the first hexadecimal search hit")
     key("shift+f7")
     wait_for(lambda: "00000008" in screen().partition("\n")[0], "Shift+F7 repeating at offset eight")
-    key("f3", "a", "5")
+    key("f3", "a")
+    wait_for(lambda: "A1 42 43" in screen(), "the pending high nibble")
+    if suspend:
+        key("alt+p")
+        wait_for(lambda: "Save screen" in screen(), "screen export over the pending nibble")
+        key("d", "r", "a", "f", "t")
+        wait_for(lambda: "draft" in screen(), "the screen export draft")
+        editor = int((root / "editor-pid").read_text())
+        os.kill(editor, signal.SIGTSTP)
+        try:
+            stopped = root / "suspended"
+            wait_for(lambda: stopped.exists() and stopped.stat().st_size, "the stopped editor job")
+            if stopped.read_bytes() != (root / "before").read_bytes():
+                raise RuntimeError("The editor did not restore inherited terminal discipline on suspend")
+            wait_for(lambda: "HIEWBIE KITTY SMOKE PRIMARY" in screen(), "the primary screen on suspend")
+            control("resize-os-window", "--match", match, "--width", "100", "--height", "34")
+            wait_for(lambda: dimensions() == [100, 34], "a resize while the editor is stopped")
+        finally:
+            os.kill(editor, signal.SIGCONT)
+        wait_for(lambda: "Save screen" in screen() and "draft" in screen(), "the resumed dialog and draft")
+        key("escape")
+        wait_for(lambda: "Save screen" not in screen() and "A1 42 43" in screen(), "the resumed pending nibble")
+        if (root / "draft").exists():
+            raise RuntimeError("Canceling the resumed dialog published its draft")
+    key("5")
     wait_for(lambda: "A5 42 43" in screen(), "the staged nibble edit")
     if fixture.read_bytes() != ORIGINAL:
         raise RuntimeError("The staged edit changed the backing bytes before F9")
@@ -128,6 +215,9 @@ def exercise(root: Path, fixture: Path, address: str) -> list[list[int]]:
     if (root / "before").read_bytes() != (root / "after").read_bytes():
         raise RuntimeError("The editor changed the inherited terminal discipline")
     wait_for(lambda: "HIEWBIE KITTY SMOKE PRIMARY" in screen(), "the restored primary screen")
+    if suspend:
+        wait_for(lambda: "HIEWBIE KITTY SHELL READY" in screen(), "a working shell after exit")
+        return [[80, 25], [96, 30], [100, 34]]
     return [[80, 25], [96, 30]]
 
 
@@ -143,15 +233,19 @@ def main() -> None:
         binary_sha256 = hashlib.file_digest(executable, "sha256").hexdigest()
     version = subprocess.check_output(["kitty", "--version"], text=True, timeout=3).split()[1]
     dimensions = replay(binary)
+    suspended_dimensions = replay(binary, suspend=True)
     print(json.dumps({
         "result": "passed", "source_commit": options.commit,
         "binary_sha256": binary_sha256,
         "terminal": "Kitty", "terminal_version": version,
         "system": platform.system(), "system_release": platform.mac_ver()[0] or platform.release(),
         "machine": platform.machine(), "dimensions": dimensions,
+        "nondefault_discipline_suspend_dimensions": suspended_dimensions,
         "input": "Kitty send-key",
         "checks": ["unicode-path", "option-alt", "bare-escape", "shift-f7", "ctrl-n-fallback",
-                   "resize-during-dialog", "exact-saved-bytes", "terminal-discipline", "primary-screen"],
+                   "resize-during-dialog", "exact-saved-bytes", "terminal-discipline", "primary-screen",
+                   "nondefault-discipline", "suspend-resume", "resized-resume-dialog-and-pending-digit",
+                   "working-shell-after-exit"],
     }))
 
 

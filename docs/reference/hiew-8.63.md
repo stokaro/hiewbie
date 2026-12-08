@@ -2381,13 +2381,20 @@ destination. Hiewbie confirmed replacement with Y. In both editors, opening
 the confirmation preserved the prior destination bytes and modification time.
 The source bytes and modification time were preserved throughout.
 
-The replay set both console input and output code pages to 437 and 866.
-Windows reported system OEM CP437 throughout. For each view, the two editors
-produced identical 1,863-byte exports at both console settings. Each output
-matched an independent CP437 encoding of the pre-prompt body, including trailing
-spaces and final CRLF. Clipboard export announced `CF_OEMTEXT` first and
-returned the same bytes followed by a NUL. Export on a system whose OEM page
-differs from CP437 remains unmeasured.
+The replay crossed console input and output CP437 and CP866 with Windows
+system OEM CP437 and CP866, verified by `GetOEMCP`. For each view, all
+settings produced the same 1,863-byte exports in both editors, including
+trailing spaces and final CRLF. Clipboard export announced `CF_OEMTEXT` first
+and returned the same bytes followed by a NUL. In Text and Hex, HIEW's
+high-byte glyphs changed with the system OEM page. Hiewbie kept the default
+CP437 glyphs. An independent encoding of each pre-prompt viewport reproduced
+its exported bytes using the system OEM page for HIEW and CP437 for hiewbie.
+
+A separate Hex replay at console and system OEM CP866 also read the
+Windows-provided Unicode clipboard data. Its text matched the CP437
+interpretation of the body in both editors. For byte `80h`, the clipboard
+returned `Ç` in both cases. HIEW displayed Cyrillic `А` in that cell, and
+hiewbie displayed `Ç`.
 
 A Windows Server Core ConPTY observation saved the Search overlay at 80×25
 from a generated Text fixture with `CARRY` in the ASCII field. All 1,863

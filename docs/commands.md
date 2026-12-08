@@ -992,8 +992,9 @@ to copy the captured screen. HIEW format puts the same body bytes as a file
 export on the clipboard as OEM text. Full-frame format publishes Unicode
 text. Copying leaves path history intact. On Unix, enter a file destination.
 A [paired Windows replay](evidence/hiew-8.63-windows-screen-export-code-pages.json)
-matched file and clipboard bytes with the console set to CP437 and CP866.
-The replay used Windows system OEM CP437.
+matched file and OEM clipboard bytes with the console and Windows system OEM
+page independently set to CP437 and CP866. Hiewbie's default rendered glyphs
+and file export use CP437.
 
 The browser's Alt+P or Help's **Save screen** action offers a separate
 `.screen.txt` download containing the displayed document body. It leaves

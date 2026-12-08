@@ -10,7 +10,10 @@
       80,
       25
     ],
-    "system_oem_code_page": 437
+    "system_oem_code_pages": [
+      437,
+      866
+    ]
   },
   "reference": "licensed HIEW 8.63",
   "candidate": {
@@ -56,22 +59,48 @@
       "file_bytes": 1863,
       "high_byte_cells": 128,
       "file_and_clipboard_match_across_both_editors_and_console_pages": true,
-      "export_matches_independent_cp437_encoding_of_each_visible_body": true
+      "file_and_clipboard_match_across_both_editors_and_system_oem_pages": true,
+      "reference_encoding_of_visible_body": "Windows system OEM page",
+      "candidate_encoding_of_visible_body": "CP437",
+      "reference_changed_body_cells_at_system_oem_cp866": 74,
+      "candidate_changed_body_cells_at_system_oem_cp866": 0
     },
     {
       "mode": "hex",
       "file_bytes": 1863,
       "high_byte_cells": 128,
       "file_and_clipboard_match_across_both_editors_and_console_pages": true,
-      "export_matches_independent_cp437_encoding_of_each_visible_body": true
+      "file_and_clipboard_match_across_both_editors_and_system_oem_pages": true,
+      "reference_encoding_of_visible_body": "Windows system OEM page",
+      "candidate_encoding_of_visible_body": "CP437",
+      "reference_changed_body_cells_at_system_oem_cp866": 74,
+      "candidate_changed_body_cells_at_system_oem_cp866": 0
     },
     {
       "mode": "decode",
       "file_bytes": 1863,
       "high_byte_cells": 0,
       "file_and_clipboard_match_across_both_editors_and_console_pages": true,
-      "export_matches_independent_cp437_encoding_of_each_visible_body": true
+      "file_and_clipboard_match_across_both_editors_and_system_oem_pages": true,
+      "reference_encoding_of_visible_body": "Windows system OEM page",
+      "candidate_encoding_of_visible_body": "CP437",
+      "reference_changed_body_cells_at_system_oem_cp866": 0,
+      "candidate_changed_body_cells_at_system_oem_cp866": 0
     }
   ],
-  "scope": "Both console input and output pages were changed for each run. The Windows system OEM code page stayed at 437."
+  "scope": "Console input and output pages were set independently for each run. GetOEMCP verified the reported Windows system OEM page in every run.",
+  "unicode_clipboard_follow_up": {
+    "mode": "Hex",
+    "console_and_system_oem_page": 866,
+    "example_exported_byte": "80",
+    "cf_unicodetext_matched_cp437_for_the_entire_body_in_both_editors": true,
+    "reference": {
+      "displayed_character": "А",
+      "unicode_clipboard_character": "Ç"
+    },
+    "candidate": {
+      "displayed_character": "Ç",
+      "unicode_clipboard_character": "Ç"
+    }
+  }
 }
