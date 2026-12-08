@@ -129,9 +129,9 @@ uses a checked VA or image-relative RVA in virtual display and a file
 offset in file-offset display. In Hex view, Shift+F11 (Jump) adds
 the selected unsigned byte, little- or big-endian word, or little- or
 big-endian dword to the source file offset. Escape cancels a chooser.
-F1 opens the controls for the active offset chooser. Closing Help restores
-the same selected row. Backspace after a successful jump uses the general
-navigation history.
+The offset chooser shows Help on F1. Ctrl+G opens the same controls on
+legacy terminals. Closing Help restores the same selected row. Backspace
+after a successful jump uses the general navigation history.
 
 The [README key table](../README.md#current-controls) lists physical bindings.
 The [native document inventory](reference/native-document-functions.md) records
@@ -361,6 +361,15 @@ and keeps its saved modification time. Access time follows the filesystem. If re
 checks or write permissions prevent restoration, the editor reports the
 failure and F10 can still quit. See the [F10 terminal recording](evidence/native-save-timestamp.cast).
 
+The native title uses `FRO` for a fresh file view and `FRI` when insertion
+is selected. The first edit uses `FWO`. Discard keeps that visit's `FWO`
+while clearing edit mode and restoring the original bytes. A verified save
+sets `FUO`. Reopening starts a new visit at `FRO`. These tokens describe the
+editor state and insertion preference. An explicit read-only session keeps
+`FRO` when it refuses an edit. A file that allows in-memory editing but
+prevents replacement has a separate save restriction and can use Save Copy As.
+[Windows access-token replay](evidence/hiew-8.63-windows-access-tokens.json)
+
 ### Size-changing edits
 
 In Hex edit, Insert or Ctrl+B toggles the visible `INSERT` state. Typing then
@@ -440,10 +449,11 @@ binding. This is an additive hiewbie command.
 
 Progress reports logical bytes scanned. Esc cancels the scan or closes the
 preview. The preview shows the complete coverage, the exact four-byte file
-range, the old and proposed values, and both byte sequences. F1 opens review
-Help. Esc or Enter closes Help and returns to the same preview. Enter in
-the preview stages one reversible overwrite in a writable session. F9 saves the transaction
-and undo restores the previous field. A read-only session can preview.
+range, the old and proposed values, and both byte sequences. F1 or Ctrl+G
+opens Help from the completed review. Esc or Enter closes Help and returns
+to the same preview. Enter in the preview stages one reversible overwrite
+in a writable session. After the review closes, F9 saves the transaction
+and Undo restores the previous field. A read-only session can preview.
 An unchanged checksum preserves undo history.
 
 `hiewbie --pe-checksum image.exe` prints the same preview without applying it.
@@ -623,8 +633,10 @@ For example, `100` shows file offset zero at display address 0100h. Use
 `*95` to show the current position at address 95h. F5 This, Ctrl+F5, and
 Ctrl+X inside Base anchor the current position at zero and store the resolved
 displacement. A saved anchor can be recalled at another cursor position.
-In Base, F1 then Space runs This from the first Help row. While editing a
-preset, the row shows the Ctrl+F5 binding.
+The preset list and its active input show F1 Help. Hold Ctrl in either state
+to show F5 This for that layer. F1 or legacy Ctrl+G opens the same Help, and
+Space on its first row runs This. Closing Help with Escape restores the
+selected preset, its draft and caret, and any validation message.
 Enter `0` to clear the active displacement.
 
 With a nonzero Base, the title uses a signed address and Hex and Decode row
@@ -880,12 +892,17 @@ Escape path.
 
 ### Native devices
 
-Press F9 to open Files, then Alt+F3 to open **Open Device**. Enter a single
-device path. Use terminal paste or Ctrl+V on Windows to fill the path field.
-Enter checks read access and F3 checks write access. The review
-shows the device kind, access grant, byte length, logical sector size, physical
-sector size when available, and transfer alignment. Press Enter again to adopt
-the reviewed device.
+Press F9 to open Files, then Alt+F3 to open **Open Device**. You can also
+select Device in Files Help and press Space. Enter a single device path. Use
+terminal paste or Ctrl+V on Windows to fill the field. Enter checks read access.
+In a writable session, F3 Write and its Help row check write access. Open
+Help with F1 or Ctrl+G, select Write, and press Space. A read-only session
+shows Write as unavailable. Escape from Help restores the path and caret.
+
+The review shows the device kind, access grant, byte length, logical sector
+size, physical sector size when available, and transfer alignment. F1 or
+Ctrl+G opens Help for the review. Backspace returns to the path, and Enter
+adopts the reviewed device. Reported key-repeat events cannot adopt it.
 
 At startup, `hiewbie --device -- DEVICE` opens a read-only session.
 `hiewbie --device --dump --offset 0x200 -- DEVICE` prints a bounded raw dump.
@@ -897,9 +914,11 @@ F3 starts an overwrite edit. F9 shows the selected target again and asks for
 confirmation. Y writes in place, flushes, and rereads the affected data. Esc
 cancels before publication and keeps the edit pending. After a partial write,
 the editor reports acknowledged ranges, the uncertain span, and flush status.
-Use Left and Right to review the reported ranges. F9 checks the same medium
-and reconciles its current bytes before retrying. Q exits and releases the
-session's recovery data. [Platform device semantics](architecture.md#4-persistence-and-editing)
+Use Left and Right to review the reported ranges. F9 or Ctrl+S checks the
+same medium and reconciles its current bytes before retrying. The recovery
+footer shows Retry. The initial confirmation still requires Y. Q exits and
+releases the session's recovery data.
+[Platform device semantics](architecture.md#4-persistence-and-editing)
 
 ### File history and arguments
 
@@ -931,7 +950,9 @@ to the draft at the same caret. Help keeps clipboard and terminal paste out
 of the field until it closes.
 
 Launch with `hiewbie first.bin second.bin` to use argument navigation. Ctrl+F9
-shows the supplied names in order. Enter opens the selected file. Esc leaves
+shows the supplied names in order. The list has no local F1 command, as verified
+in the [paired H15 replay](evidence/hiew-8.63-windows-argument-list.json).
+Enter opens the selected file. Esc leaves
 the document open and keeps the highlighted argument as the starting point for
 Ctrl+F11 and Ctrl+F12. These keys cycle backward or forward and wrap at the ends. If the current
 file came from outside the argument list, the commands enter at the last or
@@ -1067,6 +1088,10 @@ to review its value and a second Enter to stage the edit. Rejected paste keeps
 an existing review intact. The footer describes the active prompt while it
 owns the keyboard.
 
+In Hex and Decode document editing, paste is rejected. Any typed high digit,
+the low-nibble caret, and the edited-byte preview stay in place. F9 can still
+save that high digit with the original low digit.
+
 | Prompt | History and input | Reference evidence and scope |
 | --- | --- | --- |
 | Goto, Raw Base, Base, Insert | Separate histories for accepted values. Goto starts with its last accepted expression and replaces it on first typing. Moving the caret first edits that expression in place. Paste accepts up to 64 ASCII bytes. | [H10 Goto](reference/hiew-8.63.md#differential-scenario-inventory) covers insertion, trim, cancellation, and reopening. Raw Base, Base, and Insert share the candidate field controls. |
@@ -1078,10 +1103,11 @@ owns the keyboard.
 | Block fill pattern | History records completed fills as bytes and supplies the next draft. The first typed digit or valid paste replaces that draft. Page Down opens history even before the first fill. Esc returns to the draft and Enter on an empty history clears it. Tab preserves the bytes while switching between Hex and ASCII. Paste accepts Hex digits and spaces in Hex or representable CP437 characters in ASCII, up to 20 pattern bytes. Trimming at a low-nibble caret keeps the high digit and zeroes the low digit. | [H10 pattern and nested assembler](evidence/hiew-8.63-windows-fill-prompts.json) covers trimming, clipboard shortcuts, and history. |
 | Save Copy As | History records successfully published copies. F1 opens Help. Closing Help or correcting a failed write restores the path and caret. | Hiewbie recovery workflow. |
 | Read block | Separate histories for the source path, offset, and length of completed imports. Insert or Ctrl+B changes destination placement. Ctrl+T or Ctrl+Insert changes typing mode in the active field. F1 opens Help for the active field or review. Enter advances to review or explicitly stages the reviewed range. | The [paired prompt replay](evidence/hiew-8.63-windows-assembly-block-prompts.json) verifies trimming and Shift+Insert and records HIEW sharing the Read and Write block path history. The sampled HIEW import wrote immediately into the marked range. Hiewbie reviewed and staged the write at the cursor. |
-| Write block and Export patch | Paths and the Write block offset have separate histories for published output. File fields accept Unicode paths up to 4,096 UTF-8 bytes, and offsets and lengths accept up to 64 ASCII bytes. F1 opens Help for the active field or confirmation. While Help is open, Enter only closes Help. Confirmations do not accept paste. | [Windows block export](reference/hiew-8.63.md#block-marking-scoped-search-and-export) covers the original path, offset, and format transitions. The [paired prompt replay](evidence/hiew-8.63-windows-assembly-block-prompts.json) covers path trimming, paste, and history recall. Patch export is a hiewbie workflow. |
+| Write block and Export patch | Paths and the Write block offset have separate histories for published output. File fields accept Unicode paths up to 4,096 UTF-8 bytes, and offsets and lengths accept up to 64 ASCII bytes. F1 opens Help for the active field or confirmation. In native Write block, F9 opens Files from the path field, and Space on the same Help row runs the command. While Help is open, Enter only closes Help. Confirmations do not accept paste. | [Windows block export](reference/hiew-8.63.md#block-marking-scoped-search-and-export) covers the original path, offset, and format transitions. The [paired prompt replay](evidence/hiew-8.63-windows-assembly-block-prompts.json) covers path trimming, paste, and history recall. Patch export is a hiewbie workflow. |
 | Command filter and JSON arguments | Help and Page Down are available in both fields. Filter history keeps accepted queries. Argument history keeps up to 32 accepted entries across command IDs and recalls entries for the selected command. Paste accepts up to 80 UTF-8 bytes in the filter and 32 KiB in JSON. | Hiewbie command catalog. |
 | CodePg | History records applied output codepages. The field accepts up to five decimal digits. | The Windows reference accepts Shift+Insert and opens a separate list with Page Down. Hiewbie also accepts Ctrl+V as an explicit clipboard shortcut. |
 | Strings filter | History records filters accepted for collection. The field accepts up to 128 characters and recognizes `*` and `?`. | Candidate field editing and history. Original clipboard behavior is unmeasured. |
+| Strings Store | History records successfully published output paths. Recall fills the path without submitting it. Failed or canceled writes keep the path and caret available for retry. Enter submits, and Y confirms replacement. N or Esc returns from confirmation to the path. | The [Windows Store prompt replay](evidence/hiew-8.63-windows-strings-store-prompt.json) covers Shift+Insert, prefill after success, and the result of Page Down. |
 | Extension manifest path | From the extension list, choose Load with F2 or from Help with Space. History records paths of successfully loaded manifests. The field accepts Unicode paths up to 4,096 UTF-8 bytes. | Hiewbie manifest workflow. |
 | Dword and Qword values | Separate histories for applied values. Paste accepts up to 32 ASCII bytes. The usual width and value validation runs on Enter. | Candidate field editing and history. Original clipboard behavior is unmeasured. |
 | Macro load, save, and rename | Separate histories record successful loads, saves, and names. F1 opens field Help. Paths accept up to 4,096 UTF-8 bytes, and names accept up to 128. Recalling a path fills the field. Saving still requires a new destination, and loading still requires a second Enter. | [H24 macro files](reference/hiew-8.63.md#h24-macro-files) establishes the original file workflow. The field editing and history described here are candidate behavior. |
@@ -1094,9 +1120,12 @@ On Unix and Windows consoles with VT input, the terminal's Paste command can
 also deliver bracketed data. Control characters and data exceeding the active
 limit leave the draft and caret intact. A Help panel or confirmation without
 a text field consumes paste while preserving the covered draft and pending
-Hex digit. Browser Goto and Search use the browser's explicit paste event
-and validate it without submitting the form. The
-[H10 observations](reference/hiew-8.63.md#differential-scenario-inventory)
+Hex digit. Browser Goto, Search, Write character, and Assembler validate paste
+without submitting the form. Write character accepts one Unicode scalar and
+applies the active encoding when submitted. Assembler accepts up to 256 bytes
+of printable ASCII. The [Chromium replay](../scripts/web_smoke.mjs) checks
+rejected input, draft and selection retention, and exact Text download bytes.
+The [H10 observations](reference/hiew-8.63.md#differential-scenario-inventory)
 cover selected native Goto and Search behavior.
 
 ### Terminal focus
@@ -1108,8 +1137,9 @@ the current view, edit session, or Search prompt. Up and Down move the highlight
 Page Down selects the last row of the next page. Page Up selects the first row
 of the previous page. Home and End select the first and last entries. Enter and
 Esc dismiss Help and restore the previous caret or prompt state. Space runs
-the highlighted action when the row has an available binding. Commands marked
-`(planned)` describe the original binding.
+the highlighted action when the row has an available binding. Disabled rows
+explain the missing capability or document state. The [Help audit](reference/hiew-8.63.md#contextual-help-audit)
+records the disposition of former planned commands.
 In the Text table pickers, this includes CodePg and alignment when the
 highlighted format supports them, plus Next and eligible byte charts. In the
 Code assembler, the Select row toggles the encoding-choice list and returns
@@ -1648,12 +1678,22 @@ zero, a number is an absolute file position, and `*` appends. **As Is** is
 the default and writes the raw logical bytes. Select a named XLT to apply
 its output map to each byte of the marked range. The result has the same
 length. The chooser warns if the map can merge distinct source bytes.
+**Unicode OEM/Even** decodes UTF-16LE starting at the first selected byte
+and writes the Windows system OEM code page, with CP437 as the portable
+fallback. The first pair can start at an odd file offset. An incomplete
+word, malformed UTF-16LE, or unmappable character cancels the export before
+publication. The selected output offset still counts bytes.
 From Text, select **Utf-8** to export the marked range using the captured
 encoding, XLT display map, or aligned UTF-16 profile. The output preserves
 decoded line endings and NULs. A split code unit, malformed sequence, or
 incomplete character cancels the conversion before publication. Select
-**As Is** for a raw export of such a range. Unicode OEM and the F9 output
-file chooser are still planned.
+**As Is** for a raw export of such a range.
+
+In native Write block, press F9 in the File field to choose an existing file.
+F1 or Ctrl+G opens Help, where Space on **Files** runs the same command.
+The picker starts in the draft path's parent when that directory exists.
+Enter in the picker fills the File field. Escape restores the form and
+caret. Continue through the offset and table fields to publish the export.
 
 An existing destination requires explicit confirmation. Existing bytes
 outside the destination span are preserved. An output offset past EOF
@@ -1711,11 +1751,16 @@ PE signature, F5 Entry follows the entry point, and F6 ObjTbl opens the section
 table. Enter follows the selected section's file bytes. Escape returns one
 level at a time. F1 opens contextual Help, H opens numeric header fields and
 Alt+F9 toggles the timestamp between local time and UTC when the host supplies
-a local offset. The compact layout shows one column below 75 cells.
+a local offset. The summary labels the explicit UTC mode beside the timestamp.
+The compact layout shows one column below 75 cells.
 
 For other supported formats, F5 follows the entry point, F6 lists TE sections
 or ELF/Mach-O load regions, F4 lists fields, and S lists fat Mach-O slices.
-Enter follows the selected backed range or selects a slice.
+Enter follows the selected backed range or selects a slice. In ELF, Mach-O,
+and TE metadata, F1 or Ctrl+G opens contextual Help. Press Space on a function
+command to run it through the same checks as its key. Entry is disabled when
+the image declares no supported entry point. Escape from Help keeps the
+current metadata page and selected row.
 F7 lists parsed imports, F9 exports, and N all parsed entries. These pages load
 symbols lazily. Enter dispatches `navigate.symbol`; R dispatches
 `navigate.symbol-record`. Filtered rows retain their global entry indices, which
@@ -1971,9 +2016,11 @@ size opens its checked file position and shows that it declares an address only.
 A malformed or unavailable target leaves the list and cursor in place.
 R inspects the descriptor. Esc returns to the PE header.
 Alt+F6 opens the PE resource-string list. F9 opens a case-insensitive mask
-over the complete string, so `b*` matches `Beta`. Inside the filter, F1 opens
-Help, Page Up clears the field, Page Down recalls an accepted mask, Enter
-applies it, and Esc keeps the previous mask. In the list, J jumps to the
+over the complete string, so `b*` matches `Beta`. In the native list, F1 or
+Ctrl+G opens Help. Space on **Filter** opens the same mask field. Inside the
+field, F1 or Ctrl+G opens field Help, Page Up clears the draft, Page Down
+recalls an accepted mask, Enter applies it, and Esc keeps the previous mask.
+History keeps its own input until it closes. In the list, J jumps to the
 UTF-16 value bytes, R inspects the slot's length word, and Esc returns to the
 PE header. This list uses the resource tree. The file-wide Strings scan has
 its own command and scope.
@@ -2532,8 +2579,10 @@ After a relocation hit, an instruction-aligned search resumes from the next
 established instruction boundary, which can fall inside the relocated bytes.
 
 Page Down and Page Up move through the results. Enter opens the selected
-source in Decode for instructions or Hex for data. Backspace restores the
-query target, page, and selected row. After an explicit interpretation change,
+source in Decode for instructions or Hex for data. F1 or Ctrl+G opens Help
+for the list. Help pauses an active scan. Escape from Help restores the same
+page and selection and resumes scanning. The results use unmodified navigation keys. Backspace restores the query target,
+page, and selected row. After an explicit interpretation change,
 Backspace returns to the query's file position and viewport under the new
 interpretation. Esc closes the list. The scanner keeps
 64 visible hits, one lookahead hit, and up to 32 backtracking checkpoints.

@@ -225,7 +225,7 @@ function Check-KeyReport {
         $esc = [string][char]27
         $privateText = [string][char]0xE9
         $privatePaste = 'private-paste-fixture'
-        Send-VtFixture 5 ($privateText + $esc + '[200~' + $privatePaste + $esc + '[201~' +
+        Send-VtFixture 6 ($privateText + $esc + '[200~' + $privatePaste + $esc + '[201~' +
             $esc + '[1;3R' + $esc + 'p')
         Expect-Screen "modifiers=KeyModifiers(ALT)"
         Send-Key Escape 27
@@ -366,6 +366,34 @@ function Exercise-FilePicker {
         Expect-Caret '24,12'
         Send-Key Escape 27
         Expect-Screen '*.bin' 'Enter filter'
+
+        Send-Key G 7 $control
+        Expect-Screen '[FileList]'
+        for ($row = 0; $row -lt 12; $row++) { Send-Key DownArrow }
+        Send-Key Spacebar 32
+        Expect-Screen 'Open Device' '[FileList]'
+        [PromptConsole]::Clipboard('draft-device')
+        Send-Key V 22 $control
+        Expect-Screen 'draft-device'
+        Send-Key LeftArrow
+        Expect-Caret '24,9'
+        Send-Key G 7 $control
+        Expect-Screen '[Device path]'
+        [PromptConsole]::Clipboard('blocked-device')
+        Send-Key V 22 $control
+        Send-Key Escape 27
+        Expect-Screen 'draft-device' 'blocked-device'
+        Expect-Caret '24,9'
+        Send-Key U 21 $control
+        Send-Key F3
+        Expect-Screen 'Enter an explicit native device path'
+        Send-Key G 7 $control
+        Expect-Screen '[Device path]'
+        Send-Key Spacebar 32
+        Expect-Screen 'Enter an explicit native device path' '[Device path]'
+        Send-Key Escape 27
+        Expect-Screen '*.bin' 'Open Device'
+
         Send-Key F9
         Expect-Screen 'Mode  Offset'
         Send-Key Escape 27
@@ -625,6 +653,21 @@ try {
             Send-Key F9
             Expect-Screen 'FUO' 'EDITMODE'
         } ([byte[]](164,66,67))
+        Exercise 'vt-edit-paste.bin' ([byte[]](147,147,147)) {
+            Send-Key F3
+            Expect-Screen 'EDITMODE'
+            Send-Key D5 53
+            Expect-Screen '53 93 93'
+            $caret = [PromptConsole]::Caret()
+            $esc = [string][char]27
+            Send-VtFixture 5 ($esc + '[200~7' + [char]13 + $esc + '[20~' + $esc + $esc + '[201~')
+            Expect-Screen 'Paste rejected'
+            Expect-Screen '53 93 93'
+            if ([PromptConsole]::Caret() -ne $caret) { throw 'Rejected paste moved the Hex caret.' }
+            Assert-Unchanged
+            Send-Key F9
+            Expect-Screen 'FUO' 'EDITMODE'
+        } ([byte[]](83,147,147))
     }
     Exercise 'fill-paste.bin' ([byte[]](65,66,67,68,69,70)) {
         Send-Key RightArrow 0 0x100
@@ -1039,6 +1082,96 @@ try {
         if ([IO.File]::Exists($draft) -or [IO.File]::GetLastWriteTimeUtc($output) -ne $exportStamp) {
             throw 'Recalling or canceling a block path changed the published files.'
         }
+    }
+
+    Exercise 'put-pick.bin' ([byte[]](65,66,67,68)) {
+        $folder = Join-Path $root 'output folder'
+        [IO.Directory]::CreateDirectory($folder) | Out-Null
+        $output = Join-Path $folder 'picked.bin'
+        [IO.File]::WriteAllText($output, 'HEAD----TAIL', [Text.Encoding]::ASCII)
+        $outputStamp = [IO.File]::GetLastWriteTimeUtc($output)
+
+        Send-Key K 11 $control
+        Send-Key F2
+        Expect-Screen 'Write block'
+        [PromptConsole]::Clipboard('output folder\picked.bin')
+        Send-Key V 22 $control
+        Expect-Screen 'output folder\picked.bin'
+        $endCaret = [PromptConsole]::Caret()
+        Send-Key LeftArrow
+        $deadline = [Diagnostics.Stopwatch]::StartNew()
+        do {
+            $draftCaret = [PromptConsole]::Caret()
+            if ($draftCaret -ne $endCaret) { break }
+            Start-Sleep -Milliseconds 40
+        } while ($deadline.Elapsed.TotalSeconds -lt 5)
+        if ($draftCaret -eq $endCaret) { throw 'The output draft caret did not move left.' }
+        $draftFrame = [PromptConsole]::Screen()
+
+        Send-Key F9
+        Expect-Screen '>UP---DIR<'
+        Send-Key F9
+        Send-Key F3 0 $alt
+        Send-Key Home; Send-Key Enter 13
+        Expect-Screen 'output folder' 'picked.bin'
+        Send-Key Enter 13
+        Expect-Screen 'picked.bin'
+        Send-Key Escape 27
+        Expect-Screen 'Write block' '>UP---DIR<'
+        Expect-Caret $draftCaret
+        if ([PromptConsole]::Screen() -cne $draftFrame) { throw 'Escape changed the output draft.' }
+
+        Send-Key G 7 $control
+        Expect-Screen 'Choose an output file'
+        Send-Key Spacebar 32
+        Expect-Screen '>UP---DIR<'
+        Send-Key Enter 13
+        Expect-Screen 'Write block' '>UP---DIR<'
+        Expect-Screen 'picked.bin'
+        if ([IO.File]::ReadAllText($output) -cne 'HEAD----TAIL' -or
+            [IO.File]::GetLastWriteTimeUtc($output) -ne $outputStamp) {
+            throw 'Selecting the output file changed it.'
+        }
+
+        Send-Key Enter 13; Send-Key D4 52; Send-Key Enter 13; Send-Key Enter 13
+        Expect-Screen 'Enter confirms the update'
+        if ([IO.File]::ReadAllText($output) -cne 'HEAD----TAIL' -or
+            [IO.File]::GetLastWriteTimeUtc($output) -ne $outputStamp) {
+            throw 'Reviewing the output changed it before confirmation.'
+        }
+        Send-Key Enter 13
+        Expect-Screen 'Exported 4 block bytes'
+        if ([IO.File]::ReadAllText($output) -cne 'HEADABCDTAIL') {
+            throw 'Write block did not preserve the bytes outside the selected output range.'
+        }
+        Assert-Unchanged
+    }
+
+    if ([PromptConsole]::GetOEMCP() -eq 437) {
+        $oemFixture = [byte[]](0xff,0x41,0,0xe9,0,0x93,3,0x42,0)
+        $oemExpected = '41-82-E2-42'
+    } else {
+        $oemFixture = [byte[]](0xff,0x41,0,0x42,0)
+        $oemExpected = '41-42'
+    }
+    Exercise 'oem-blk.bin' $oemFixture {
+        $output = Join-Path $root 'oem-output.bin'
+        Send-Key RightArrow
+        Send-Key Multiply 42
+        for ($offset = 2; $offset -lt $oemFixture.Length; $offset++) { Send-Key RightArrow }
+        Send-Key Multiply 42
+        Send-Key F2
+        Expect-Screen 'Write block'
+        [PromptConsole]::Clipboard('oem-output.bin')
+        Send-Key V 22 $control
+        Send-Key Enter 13; Send-Key Enter 13
+        Expect-Screen 'Unicode OEM/Even'
+        Send-Key DownArrow; Send-Key Enter 13
+        Expect-Screen "Exported $($oemExpected.Split('-').Length) block bytes"
+        if ([BitConverter]::ToString([IO.File]::ReadAllBytes($output)) -cne $oemExpected) {
+            throw 'The OEM block export did not pair from the selected offset.'
+        }
+        Assert-Unchanged
     }
 
     Exercise 'asm-mem.bin' ([byte[]](0x0f,0x1f,0,0xcc,0xc3)) {
@@ -1535,6 +1668,94 @@ try {
         Assert-Bytes $savedInteger
     } $savedInteger
 
+    Exercise 'base-footer.bin' ([byte[]](65,66,67,68,69,70,71,72)) {
+        Send-Key RightArrow; Send-Key RightArrow
+        Expect-Screen '00000002'
+        Send-Key X 24 $control
+        Expect-Screen ' Base '
+        Expect-Screen '1Help'
+        Expect-Screen '5This'
+        [PromptConsole]::Clipboard('*95')
+        Send-Key V 22 $control
+        Expect-Screen '*95'
+        Expect-Screen '1Help' '5This'
+        $end = [PromptConsole]::Caret().Split(',')
+        $interior = '{0},{1}' -f ([int]$end[0] - 1), $end[1]
+        Send-Key LeftArrow
+        Expect-Caret $interior
+        [PromptConsole]::Modifier(17, $true, $control)
+        try { Expect-Screen '5This' '1Help' }
+        finally { [PromptConsole]::Modifier(17, $false, 0) }
+        Send-Key G 7 $control
+        Expect-Screen '[Base]'
+        [PromptConsole]::Clipboard('wrong')
+        Send-Key V 22 $control
+        Expect-Screen '[Base]' 'wrong'
+        Send-Key Escape 27
+        Expect-Screen '*95' '[Base]'
+        Expect-Caret $interior
+        Send-Key F1
+        Expect-Screen '[Base]'
+        Send-Key Spacebar 32
+        Expect-Screen '-00000002:' ' Base '
+        Send-Key X 24 $control
+        Expect-Screen ' Base '
+        Expect-Screen '-00000002'
+        Send-Key UpArrow; Send-Key Enter 13
+        Expect-Screen '-00000002:' ' Base '
+        Assert-Unchanged
+    }
+    Exercise 'strings-store.bin' ([byte[]](0,65,66,67,0,68,69,70,0)) {
+        $output = Join-Path $root 'strings-store-output.txt'
+        $expected = [Text.Encoding]::ASCII.GetBytes(" 00000001: ABC`a`r`n 00000005: DEF`a`r`n")
+        Send-Key W 23 $control
+        Expect-Screen 'A01  File'
+        Send-Key F10
+        Expect-Screen ' Store '
+        $start = [PromptConsole]::Caret().Split(',')
+        [PromptConsole]::Clipboard('strings-store.bin')
+        Send-Key V 22 $control
+        $end = [int]$start[0] + 'strings-store.bin'.Length
+        Expect-Caret ('{0},{1}' -f $end, $start[1])
+        $interior = '{0},{1}' -f ($end - 1), $start[1]
+        Send-Key LeftArrow
+        Expect-Caret $interior
+        Send-Key Enter 13 $shift
+        Expect-Screen ' Store ' 'distinct from the open'
+        Expect-Caret $interior
+        Send-Key Enter 13
+        Expect-Screen 'distinct from the open'
+        Expect-Caret $interior
+        Assert-Unchanged
+        Send-Key G 7 $control
+        Expect-Screen '[Strings Store]'
+        [PromptConsole]::Clipboard('discarded-store.txt')
+        Send-Key V 22 $control
+        Send-Key Escape 27
+        Expect-Screen ' Store ' 'discarded-store.txt'
+        Expect-Caret $interior
+        Send-Key U 21 $control
+        [PromptConsole]::Clipboard('strings-store-output.txt')
+        Send-Key V 22 $control
+        Send-Key Enter 13
+        Expect-Screen 'Stored 2 string rows'
+        if ([Convert]::ToBase64String([IO.File]::ReadAllBytes($output)) -cne
+            [Convert]::ToBase64String($expected)) { throw 'Strings Store retry wrote unexpected bytes.' }
+        $outputStamp = [IO.File]::GetLastWriteTimeUtc($output)
+        Send-Key F10; Send-Key PageDown
+        Expect-Screen 'History'
+        Expect-Screen 'strings-store-output.txt'
+        Send-Key Enter 13
+        Expect-Screen 'strings-store-output.txt' 'History'
+        Expect-Screen ' Store ' 'Y replaces'
+        if ([IO.File]::GetLastWriteTimeUtc($output) -ne $outputStamp) {
+            throw 'Recalling a Strings Store path rewrote the output.'
+        }
+        Send-Key Escape 27
+        Expect-Screen 'A01  File'
+        Send-Key Escape 27
+        Expect-Screen 'strings-store.bin' 'A01  File'
+    }
     $savedScreenBytes = [byte[]](68,165,67)
     Exercise 'screen.bin' ([byte[]](65,66,67)) {
         Send-Key F4; Send-Key F2

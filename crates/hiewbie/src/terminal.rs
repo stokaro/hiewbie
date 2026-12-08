@@ -970,6 +970,17 @@ fn run_session(
                 )?;
             }
             UiAction::CancelSave => ui.cancel_save(&mut save),
+            UiAction::BrowseBlockOutput => {
+                if let Some(Dialog::BlockWrite(dialog)) = &ui.dialog {
+                    let draft = dialog.output_draft();
+                    ui.clear_held_modifiers();
+                    let chosen =
+                        file_picker::browse_output(&mut terminal, &mut guard, &mut ui, &draft)?;
+                    if let Some(Dialog::BlockWrite(dialog)) = &mut ui.dialog {
+                        dialog.finish_output_choice(chosen.as_deref());
+                    }
+                }
+            }
             UiAction::ExportBlock(request) => {
                 let prepared = prepare_file(
                     &mut terminal,
@@ -1222,7 +1233,10 @@ fn run_session(
                         ui.save_display = Some(SaveDisplay::Finishing(FileWrite::Strings));
                     }
                     Err(error) => {
-                        ui.report_strings_store(staging::failure(error, "Strings Store canceled"));
+                        ui.report_strings_store_failure(staging::failure(
+                            error,
+                            "Strings Store canceled",
+                        ));
                     }
                 }
             }
@@ -1534,6 +1548,7 @@ enum UiAction {
     SaveCopy(std::path::PathBuf),
     SaveDense(SaveDestination),
     CancelSave,
+    BrowseBlockOutput,
     ExportBlock(BlockExportRequest),
     CancelBlockExport,
     ReviewBlockImport(ImportRequest),
@@ -1773,6 +1788,7 @@ struct Ui<S: ByteSource> {
     block_write_histories: [History<String>; 2],
     patch_export_history: History<String>,
     string_filter_history: History<String>,
+    strings_store_history: History<String>,
     extension_path_history: History<String>,
     integer_value_histories: [History<String>; 2],
     macro_histories: [History<String>; 3],
@@ -1880,6 +1896,7 @@ impl<S: ByteSource> Ui<S> {
             block_write_histories: Default::default(),
             patch_export_history: History::default(),
             string_filter_history: History::default(),
+            strings_store_history: History::default(),
             extension_path_history: History::default(),
             integer_value_histories: Default::default(),
             macro_histories: Default::default(),
@@ -2157,6 +2174,7 @@ impl<S: ByteSource> Ui<S> {
                     range,
                     self.text.encoding.loaded_tables(),
                     text_encoding,
+                    self.text.encoding.oem_export_encoding(),
                 )));
                 UiAction::Continue
             }
@@ -2515,7 +2533,6 @@ impl<S: ByteSource> Ui<S> {
         {
             return;
         }
-        self.clear_hex_entry();
         if self.reopen_required {
             return;
         }
@@ -2972,7 +2989,7 @@ impl<S: ByteSource> Ui<S> {
             Some(Dialog::Extensions(picker)) => picker.paste_limit().is_some(),
             Some(Dialog::BlockWrite(dialog)) => dialog.has_caret(),
             Some(Dialog::BlockRead(form)) => form.has_caret(),
-            Some(Dialog::Analysis(dialog)) => dialog.wildcard_paste_limit().is_some(),
+            Some(Dialog::Analysis(dialog)) => dialog.paste_limit().is_some(),
             None => {
                 self.editor.is_editing()
                     && (!self.editor.document().is_empty() || self.editor.is_inserting())
@@ -3614,6 +3631,7 @@ impl<S: ByteSource> Ui<S> {
             }
             Dialog::ReferenceMiss if self.return_from_string_reference() => UiAction::Continue,
             Dialog::SearchMiss(_) | Dialog::OtherMiss(_) => UiAction::Continue,
+            Dialog::CursorOffsets(dialog) => self.cursor_offset_key(dialog, key),
             _ if key.code == KeyCode::Esc || is_control_char(key, 'c') => {
                 if matches!(dialog, Dialog::Mode(_)) {
                     self.mode_viewports.reference_cursor = None;
@@ -3663,7 +3681,6 @@ impl<S: ByteSource> Ui<S> {
                 }
                 UiAction::Continue
             }
-            Dialog::CursorOffsets(dialog) => self.cursor_offset_key(dialog, key),
             Dialog::Help(mut help) => {
                 help.clear_pointer();
                 match (key.code, key.modifiers) {

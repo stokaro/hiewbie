@@ -1,0 +1,35 @@
+{
+  "reference": "Registered HIEW 8.63",
+  "windows_build": 20348,
+  "console": [
+    80,
+    25
+  ],
+  "fixture_ascii": "ABCDEFGH",
+  "physical_cursor_hex": "02",
+  "help_companion_present": false,
+  "transport": "Windows raw ConPTY using Win32 input records",
+  "scenarios": [
+    "H17"
+  ],
+  "cases": [
+    {
+      "state": "preset list",
+      "plain_footer_labels_help": true,
+      "plain_footer_labels_this": false,
+      "ctrl_footer_labels_this": true,
+      "f1_reported_missing_help_companion": true,
+      "escape_returned_to_same_frame": true,
+      "source_bytes_and_mtime_unchanged": true
+    },
+    {
+      "state": "editing a preset",
+      "generated_draft": "12",
+      "plain_footer_labels_help": false,
+      "plain_footer_labels_this": false,
+      "ctrl_footer_labels_this": false,
+      "f1_kept_frame_and_interior_caret": true,
+      "source_bytes_and_mtime_unchanged": true
+    }
+  ]
+}

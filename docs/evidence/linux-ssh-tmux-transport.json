@@ -103,5 +103,45 @@
         }
       ]
     }
-  ]
+  ],
+  "extended_replay": {
+    "invocation": "scripts/ssh_tmux_smoke.py --extended",
+    "result": "passed",
+    "repeat_count_per_architecture": 2,
+    "successful_transport_cases": 12,
+    "resize_sequence": [
+      [
+        23,
+        8
+      ],
+      [
+        120,
+        35
+      ],
+      [
+        80,
+        25
+      ]
+    ],
+    "edit_resize_sequence": [
+      [
+        120,
+        35
+      ],
+      [
+        80,
+        25
+      ]
+    ],
+    "inherited_discipline": {
+      "echo": false,
+      "erase": "Ctrl+H"
+    },
+    "filename": "пример-例é.bin",
+    "additional_checks": [
+      "wide-and-combining-path",
+      "search-draft-across-resize",
+      "pending-byte-across-resize-and-export-refusal"
+    ]
+  }
 }

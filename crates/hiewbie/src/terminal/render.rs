@@ -450,6 +450,7 @@ impl<S: ByteSource> Ui<S> {
                 area,
                 self.editor.strings(),
                 &self.string_filter_history,
+                &self.strings_store_history,
             );
         } else if let Some(Dialog::References(browser)) = &mut self.dialog {
             browser.render(
@@ -815,9 +816,8 @@ impl<S: ByteSource> Ui<S> {
                             span.start, span.end
                         )));
                     }
-                    lines.push(Line::raw(
-                        "Left/Right ranges | F9 reconciles | Q abandons recovery",
-                    ));
+                    lines.push(Line::raw("Left/Right ranges | Q exits and drops recovery"));
+                    lines.push(Line::raw("F9 or Ctrl+S reconciles the device"));
                     lines
                 }
             };
@@ -845,6 +845,7 @@ impl<S: ByteSource> Ui<S> {
                 area,
                 self.editor.strings(),
                 &self.string_filter_history,
+                &self.strings_store_history,
             );
             return;
         }
@@ -1309,21 +1310,16 @@ impl<S: ByteSource> Ui<S> {
     }
 
     fn render_function_bar(&mut self, frame: &mut Frame<'_>, area: Rect) {
-        if let Some(super::SaveDisplay::CopyPath(prompt)) = self.save_display.as_ref() {
-            let bindings = if prompt.has_caret() {
-                modal_keys::HELP_KEYS
-            } else {
-                &[]
-            };
-            modal_keys::render(frame, area, bindings, Bar::Compact);
+        if let Some(display) = self.save_display.as_ref() {
+            modal_keys::render(frame, area, display.functions(), Bar::Compact);
             return;
         }
         if matches!(self.dialog, Some(Dialog::CursorOffsets(_))) {
-            render_full_function_bar(frame, area, &[""; 12], &[]);
+            modal_keys::render(frame, area, modal_keys::HELP_KEYS, Bar::Compact);
             return;
         }
         if let Some(Dialog::Base(base)) = &self.dialog {
-            base.render_functions(frame, area);
+            base.render_functions(frame, area, self.held_modifiers);
             return;
         }
         if let Some(Dialog::Annotations(panel)) = &self.dialog {
@@ -1374,6 +1370,18 @@ impl<S: ByteSource> Ui<S> {
         }
         if let Some(Dialog::Strings(browser)) = self.dialog.as_ref() {
             browser.render_functions(frame, area);
+            return;
+        }
+        if let Some(Dialog::References(browser)) = &self.dialog {
+            browser.render_functions(frame, area);
+            return;
+        }
+        if let Some(Dialog::PeChecksum(dialog)) = &self.dialog {
+            modal_keys::render(frame, area, dialog.functions(), Bar::Wide);
+            return;
+        }
+        if let Some(Dialog::LogicalSection(section)) = &self.dialog {
+            modal_keys::render(frame, area, section.functions(), Bar::Wide);
             return;
         }
         if let Some(Dialog::Patches(browser)) = self.dialog.as_ref() {

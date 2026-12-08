@@ -75,7 +75,7 @@ Options:
       --offset VALUE  Start at a file offset, .VA, or DOS segment:offset
       --entry         Start at the parsed entry point
       --end           Start at the last byte, or byte zero for an empty file
-      --mode MODE     Start in text, hex, or decode when viewing
+      --mode MODE     Start in text, hex, or decode (also code) when viewing
       /O{h,t,c}=POS   Set startup mode and position together (offset, END, or OEP)
       --arch MODE     auto, x86-16, x86-32, x86-64, arm, thumb, or aarch64
       --arm-revision REV  Qualify ARM/Thumb integer encodings: armv6 or armv6t2
@@ -118,8 +118,9 @@ Examples:
   hiewbie --search-instructions \"jmp 80 / ret\" --raw --arch x86-32 code.bin
 
 Start without a file to open the file browser.
-View: F9 opens the file browser; Enter cycles Text/Hex/Code; F4 selects a mode; F3/Ctrl+E begins editing;
-      F5/Ctrl+G goes to an offset; F7/Ctrl+F searches;
+View: F9 opens the file browser. Enter cycles Text/Hex/Decode and F4 selects a mode.
+      F3 begins editing in Hex or Decode. Ctrl+E also works in Text.
+      F5/Ctrl+G goes to an offset. F7/Ctrl+F searches.
       Shift+F7, Ctrl+Enter, or Ctrl+R repeats the search.
       + saves a screen, - restores it, and Alt+1 through Alt+8 select bookmarks.
       Alt+- removes the active bookmark. Alt+0 clears all view bookmarks.
@@ -131,10 +132,10 @@ Code: F8/Ctrl+O shows headers; Shift+F1/Ctrl+A opens the analysis profile.
       Headers: S selects a slice; F7 imports; F9 exports; N symbols; T structures.
       Symbol/structure tables: Enter follows target bytes; R follows the record.
       Displayed branch labels follow targets. JumpTable configures labels and return.
-Edit: F9/Ctrl+S saves; Esc discards; Tab switches hex/ASCII entry;
-      F3 restores the original current byte; Backspace restores the previous;
-      Ctrl+Z/Ctrl+Y undo/redo. A hex byte is applied after both digits.
-      Backspace cancels an incomplete hex digit first.
+Edit: F9/Ctrl+S saves; Esc discards. Ctrl+Z/Ctrl+Y undo or redo.
+      In Hex, Tab switches between byte and character entry. In Decode, Tab opens the assembler.
+      During byte overwrite, a pending high digit can be saved with the existing low digit.
+      Byte insertion requires both digits. F3 restores the current source byte.
 View Esc quits and restores the opening modification time after a save.
 View F10 quits with the current modification time.
 F1 opens help. Supported prompts accept bracketed paste as data.
@@ -1747,6 +1748,33 @@ mod tests {
         ] {
             assert!(args(invalid).is_err(), "accepted {invalid:?}");
         }
+    }
+
+    #[test]
+    fn startup_inventory_covers_every_advertised_native_option_once() {
+        use std::collections::BTreeSet;
+
+        let section = HELP.split_once("\nOptions:\n").unwrap().1;
+        let section = section.split_once("\n\n").unwrap().0;
+        let advertised: BTreeSet<_> = section
+            .lines()
+            .flat_map(|line| line.split_ascii_whitespace().take(2))
+            .map(|field| field.trim_end_matches(','))
+            .filter(|field| field.starts_with('-'))
+            .collect();
+
+        let reference = include_str!("../../../docs/reference/native-startup-commands.md");
+        let (table, _) = reference
+            .split_once("## Startup and configuration states")
+            .unwrap();
+        let mut inventoried = BTreeSet::new();
+        for row in table.lines().filter(|line| line.starts_with("| ")) {
+            let options = row.split('|').nth(2).unwrap();
+            for option in options.split('`').skip(1).step_by(2) {
+                assert!(inventoried.insert(option), "duplicate CLI option {option}");
+            }
+        }
+        assert_eq!(inventoried, advertised);
     }
 
     #[test]

@@ -31,6 +31,11 @@ HIEWBIE_UPDATE_DIALOG_INVENTORY=1 cargo test --locked -p hiewbie --bin hiewbie n
 cargo test --locked -p hiewbie --bin hiewbie native_dialog_function_inventory_matches_rendered_bindings
 ```
 
+When changing the advertised native CLI options, update the
+[startup inventory](reference/native-startup-commands.md). The
+`startup_inventory_covers_every_advertised_native_option_once` test checks
+the option list and aliases.
+
 Ordinary workspace builds treat Rust compiler warnings as errors in project
 crates. The Apple Silicon native CI job also runs `cargo +stable check
 --workspace --all-targets --locked` to catch diagnostics introduced after the
@@ -191,9 +196,13 @@ python3 scripts/kitty_terminal_smoke.py --binary target/debug/hiewbie \
 
 The replay creates an isolated Kitty window with a private control socket. It
 asserts visible cells at narrow and wide sizes, synthetic key delivery through
-Kitty, exact saved bytes, and keyboard report redaction. Its job-control run
-compares tty discipline and the reported cursor, screen, and DEC input modes
-before launch, at suspend, and after exit. The JSON report identifies the
+Kitty, exact saved bytes, and keyboard report redaction. Both sessions exercise
+a screen export whose existing destination changes during confirmation. The
+replay checks the bytes and timestamps of both output files, the restored
+draft and caret, and the last successful path in history. The default-mode
+session compares tty and the reported cursor, screen, and DEC input modes
+before launch, after exit, and after the key report. Its job-control session
+also checks nondefault state while suspended. The JSON report identifies the
 executable, terminal version, architecture, observed modes, and measured
 viewport sizes. Physical keys and OS shortcut interception require their own
 observations.
@@ -212,8 +221,11 @@ The test uses temporary keys, a listener bound to loopback, and private tmux
 sockets. It also works with external container networking disabled. The same
 fixture runs through tmux, SSH, and SSH into tmux. The replay verifies the
 ordinary-key Help path, modified keys, exact saved bytes, tty restoration,
-and diagnostic redaction. Keep the JSON result with its editor revision,
-runtime versions, and architecture.
+and diagnostic redaction. Add `--extended` to resize the active Search and
+screen export dialogs, verify the retained search draft and pending Hex digit,
+and check restoration from a nondefault tty with echo disabled and Ctrl+H as
+the erase key. Keep the JSON result with its editor revision, runtime versions,
+and architecture.
 
 To record the generated universal Mach-O signature-review scenario separately,
 use:
@@ -625,19 +637,25 @@ expectation into observed reference behavior. Do not retry an environment-blocke
 reference launch as part of routine code checks.
 
 Run `python3 scripts/check_parity_inventory.py` after changing the compatibility
-contract, status ledger, UX matrix, or HIEW scenario inventory. It checks unique
+contract, status ledger, UX matrix, HIEW scenario inventory, or native dialog
+inventory. It checks unique
 IDs, ledger coverage of the contract, and UX requirement references. Every
 H01–H25 entry links to an existing UX row, an implementation issue, and local
 evidence or an open reference case. Every UX row must appear in H01–H25 or in
 an additional qualification case with a scope, an issue owner, and evidence.
+Each unresolved reference question links one of those scenarios to an
+observable procedure, a current issue owner, and the existing evidence boundary.
 The checker resolves local files and headings and checks the spelling and
-destination of each GitHub issue link.
+destination of each GitHub issue link. Every native dialog context links to
+one or more existing HIEW scenarios.
 When changing ownership, verify issue scope and status against GitHub. Include
-both open and closed issues in an issue index to check that each owner exists.
+both open and closed issues to check that each issue exists. Include an open
+issue index to verify that each unresolved question still has an active owner.
 
 ```sh
 gh issue list --repo stokaro/hiewbie --state all --limit 400 --json number > issues.json
-python3 scripts/check_parity_inventory.py --issue-index issues.json
+gh issue list --repo stokaro/hiewbie --state open --limit 400 --json number > open-issues.json
+python3 scripts/check_parity_inventory.py --issue-index issues.json --open-issue-index open-issues.json
 ```
 
 Run `python3 -m unittest discover -s scripts -p 'test_check_parity_inventory.py'`

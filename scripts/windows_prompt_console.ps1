@@ -58,6 +58,7 @@ public static class PromptConsole {
     static extern bool GetConsoleMode(SafeFileHandle handle, out uint mode);
     [DllImport("kernel32.dll")] public static extern uint GetConsoleCP();
     [DllImport("kernel32.dll")] public static extern uint GetConsoleOutputCP();
+    [DllImport("kernel32.dll")] public static extern uint GetOEMCP();
     [DllImport("kernel32.dll")] public static extern bool SetConsoleCP(uint codePage);
     [DllImport("kernel32.dll")] public static extern bool SetConsoleOutputCP(uint codePage);
     [DllImport("kernel32.dll", SetLastError = true)]
@@ -174,6 +175,16 @@ public static class PromptConsole {
 
     public static void Key(ushort key, ushort text, uint state) {
         KeyBurst(key, text, state, 1);
+    }
+
+    public static void Modifier(ushort key, bool pressed, uint state) {
+        var record = new KeyRecord { type = 1, down = pressed ? 1 : 0, repeat = 1,
+            key = key, scan = (ushort)MapVirtualKeyW(key, 0), state = state };
+        using (var input = Open("CONIN$", 0x40000000)) {
+            uint written;
+            if (!WriteConsoleInput(input, new KeyRecord[] { record }, 1, out written) || written != 1)
+                throw LastError();
+        }
     }
 
     public static void KeyBurst(ushort key, ushort text, uint state, int count) {

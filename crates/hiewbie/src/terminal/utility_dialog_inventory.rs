@@ -1,0 +1,443 @@
+use super::observe;
+use super::*;
+use hiewbie_core::ReferenceScope;
+use hiewbie_core::annotations::name_transfer::{NameFormat, parse};
+use hiewbie_core::annotations::{
+    AnnotationDialog, AnnotationDomain, AnnotationText, TextAnnotation,
+};
+
+pub(super) fn record(output: &mut String) {
+    native_help_and_catalog(output);
+    decoder_profiles(output);
+    extension_prompts(output);
+    save_decisions(output);
+    search_results(output);
+    names(output);
+    macros(output);
+    exports(output);
+    references(output);
+}
+
+fn native_help_and_catalog(output: &mut String) {
+    let mut app = ui(b"ABCD");
+    key(&mut app, KeyCode::F(1));
+    assert!(observe(output, &mut app, "Document Help", "H01", 0).contains("[Hex]"));
+    key(&mut app, KeyCode::Tab);
+    key(&mut app, KeyCode::Left);
+    for layer in ["Plain", "Shift", "Ctrl", "Alt"] {
+        let context = format!("Function-key menu on {layer}");
+        let screen = observe(output, &mut app, &context, "H01", 0);
+        assert!(
+            screen.contains(&format!("{layer} function keys")),
+            "{screen}"
+        );
+        key(&mut app, KeyCode::Right);
+    }
+    key(&mut app, KeyCode::Char('i'));
+    assert!(observe(output, &mut app, "License panel", "H01", 0).contains("F2 / I File info"));
+    key(&mut app, KeyCode::Esc);
+    key(&mut app, KeyCode::Char('/'));
+    assert!(observe(output, &mut app, "Command catalog filter", "H10", 0).contains("Filter"));
+    type_text(&mut app, "unmatched-fixture-id");
+    assert!(
+        observe(
+            output,
+            &mut app,
+            "Command catalog with no matches",
+            "H10",
+            0
+        )
+        .contains("No matching commands")
+    );
+    control(&mut app, KeyCode::Char('u'));
+    type_text(&mut app, "navigate.goto");
+    key(&mut app, KeyCode::Enter);
+    assert!(
+        observe(output, &mut app, "Command argument input", "H10", 0).contains("offset (required)")
+    );
+    control(&mut app, KeyCode::Char('g'));
+    assert!(
+        observe(output, &mut app, "Command argument Help", "H10", 0)
+            .contains("[Command arguments]")
+    );
+    key(&mut app, KeyCode::Esc);
+    control(&mut app, KeyCode::Char('u'));
+    type_text(&mut app, r#"{"offset":"0x1"}"#);
+    key(&mut app, KeyCode::Enter);
+    assert_eq!(app.editor.cursor().get(), 1);
+    key(&mut app, KeyCode::F(1));
+    key(&mut app, KeyCode::Char('/'));
+    key(&mut app, KeyCode::PageDown);
+    assert!(observe(output, &mut app, "Command filter history", "H10", 0).contains("History"));
+    key(&mut app, KeyCode::Enter);
+    key(&mut app, KeyCode::Enter);
+    key(&mut app, KeyCode::PageDown);
+    let history = observe(output, &mut app, "Command argument history", "H10", 0);
+    assert!(
+        history.contains("History") && history.contains("0x1"),
+        "{history}"
+    );
+    assert_eq!(app.editor.cursor().get(), 1);
+}
+
+fn decoder_profiles(output: &mut String) {
+    let mut app = ui(b"ABCD");
+    control(&mut app, KeyCode::Char('a'));
+    assert!(
+        observe(output, &mut app, "Decoder profile chooser", "H21", 0)
+            .contains("Decoder and raw addressing")
+    );
+    key(&mut app, KeyCode::Char('v'));
+    assert!(
+        observe(output, &mut app, "Raw base entry", "H10, H17", 0).contains("Enter sets raw base")
+    );
+    type_text(&mut app, "4000");
+    key(&mut app, KeyCode::Enter);
+    key(&mut app, KeyCode::Char('v'));
+    key(&mut app, KeyCode::PageDown);
+    assert!(observe(output, &mut app, "Raw base history", "H10, H17", 1).contains("History"));
+}
+
+fn extension_prompts(output: &mut String) {
+    let mut app = ui(b"ABCD");
+    control(&mut app, KeyCode::Char('n'));
+    assert!(
+        observe(output, &mut app, "Extensions catalog", "H24", 1)
+            .contains("Original Windows HEM loader unavailable")
+    );
+    key(&mut app, KeyCode::F(2));
+    assert!(observe(output, &mut app, "Extension manifest entry", "H10, H24", 1).contains("Path:"));
+    app.extension_path_history.remember("fixture.hxe".into());
+    key(&mut app, KeyCode::PageDown);
+    assert!(
+        observe(
+            output,
+            &mut app,
+            "Extension manifest history",
+            "H10, H24",
+            1
+        )
+        .contains("fixture.hxe")
+    );
+}
+
+fn save_decisions(output: &mut String) {
+    let mut app = ui(b"ABCD");
+    key(&mut app, KeyCode::F(3));
+    type_text(&mut app, "58");
+    app.dispatch(Command::SaveCopy);
+    app.save_copy_history.remember("fixture-copy.bin".into());
+    key(&mut app, KeyCode::PageDown);
+    assert!(
+        observe(output, &mut app, "Save Copy As path history", "H05, H10", 1)
+            .contains("fixture-copy.bin")
+    );
+    key(&mut app, KeyCode::Esc);
+    key(&mut app, KeyCode::Esc);
+    let revision = app.editor.document().revision().unwrap();
+    app.save_display = Some(SaveDisplay::DenseChoice {
+        bytes: 4_294_967_315,
+        revision: revision.clone(),
+        destination: SaveDestination::Original,
+    });
+    assert!(
+        observe(output, &mut app, "Dense save confirmation", "H05", 1)
+            .contains("Y saves a dense copy")
+    );
+    key(&mut app, KeyCode::Esc);
+    app.save_display = Some(SaveDisplay::DeviceChoice {
+        target: "generated device target".into(),
+        revision,
+        advisory: false,
+    });
+    assert!(observe(output, &mut app, "Device write confirmation", "H05", 1).contains("Y writes"));
+    key(&mut app, KeyCode::Esc);
+    app.save_display = Some(generated_device_recovery());
+    assert!(
+        observe(output, &mut app, "Device write recovery", "H05", 1).contains("Ctrl+S reconciles")
+    );
+    for (display, context, message) in [
+        (
+            SaveDisplay::Checkpoint {
+                copied: 2,
+                total: 4,
+            },
+            "Save recovery checkpoint",
+            "Recording recovery checkpoint",
+        ),
+        (
+            SaveDisplay::Staging {
+                copied: 2,
+                total: 4,
+            },
+            "Save staging",
+            "Staged: 2 bytes",
+        ),
+        (
+            SaveDisplay::SyncingCheckpoint,
+            "Save checkpoint sync",
+            "Syncing recovery checkpoint",
+        ),
+        (
+            SaveDisplay::Finishing(FileWrite::Replace),
+            "Save replacement preparation",
+            "Finishing file replacement",
+        ),
+    ] {
+        app.save_display = Some(display);
+        let frame = observe(output, &mut app, context, "H05", 1);
+        assert!(frame.contains(message), "{frame}");
+        assert!(!frame.lines().last().unwrap().contains("Update"));
+    }
+}
+
+fn search_results(output: &mut String) {
+    let source = vec![b'A'; 16 * SEARCH_STEP_BYTES];
+    let mut app = ui(&source);
+    app.editor
+        .start_search(SearchRequest::bytes(vec![b'Z']).unwrap());
+    app.advance_search();
+    assert!(app.editor.is_searching());
+    let progress = observe(output, &mut app, "Byte search in progress", "H06–H08", 0);
+    assert!(progress.contains("Processing..."), "{progress}");
+    key(&mut app, KeyCode::Esc);
+    let canceled = observe(
+        output,
+        &mut app,
+        "Canceled byte search notice",
+        "H06–H08",
+        0,
+    );
+    assert!(canceled.contains("Aborted"), "{canceled}");
+    key(&mut app, KeyCode::Enter);
+
+    app.editor
+        .start_search(SearchRequest::bytes(vec![b'Z']).unwrap());
+    for _ in 0..32 {
+        if !app.editor.is_searching() {
+            break;
+        }
+        app.advance_search();
+    }
+    assert!(matches!(app.dialog, Some(Dialog::SearchMiss(_))));
+    assert!(
+        observe(output, &mut app, "Byte search with no match", "H06–H08", 0)
+            .contains("Target not found")
+    );
+    assert_eq!(app.editor.cursor().get(), 0);
+}
+
+fn names(output: &mut String) {
+    let mut app = ui(b"ABCD");
+    key(&mut app, KeyCode::F(12));
+    assert!(
+        observe(output, &mut app, "Names with no entries", "H22", 1).contains("Names and comments")
+    );
+    key(&mut app, KeyCode::Esc);
+    app.dispatch(Command::OpenAnnotations(AnnotationDialog::Text(
+        TextAnnotation::Name,
+    )));
+    assert!(observe(output, &mut app, "New name", "H22", 1).contains("File offset"));
+    key(&mut app, KeyCode::Esc);
+    app.dispatch(Command::SetAnnotationText {
+        kind: TextAnnotation::Name,
+        domain: AnnotationDomain::File,
+        text: AnnotationText::new("entry").unwrap(),
+        id: None,
+    });
+    key(&mut app, KeyCode::F(12));
+    assert!(observe(output, &mut app, "Names with a selected name", "H22", 1).contains("entry"));
+    app.update_held_modifiers(KeyModifiers::SHIFT, true);
+    assert!(observe(output, &mut app, "Names with Shift held", "H22", 1).contains("12Export"));
+    app.update_held_modifiers(KeyModifiers::NONE, false);
+    key(&mut app, KeyCode::F(5));
+    assert!(observe(output, &mut app, "Edit existing name", "H22", 1).contains("entry"));
+    key(&mut app, KeyCode::Esc);
+    key(&mut app, KeyCode::F(12));
+    assert!(
+        observe(output, &mut app, "Names import path", "H10, H22", 1).contains("Import HIEW names")
+    );
+
+    let data = app.editor.export_names(NameFormat::Namet).unwrap();
+    let preview = app
+        .editor
+        .preview_name_transfer(parse(&data, NameFormat::Namet).unwrap())
+        .unwrap();
+    let Some(Dialog::NameTransfer(panel)) = app.dialog.as_mut() else {
+        panic!("expected a Names import prompt");
+    };
+    panel.reviewed(preview);
+    let review = observe(output, &mut app, "Names import review", "H22", 1);
+    assert!(
+        review.contains("1 records") && review.contains("Replac"),
+        "{review}"
+    );
+    key(&mut app, KeyCode::Esc);
+    app.key(KeyEvent::new(KeyCode::F(12), KeyModifiers::SHIFT));
+    assert!(
+        observe(output, &mut app, "Names export path", "H10, H22", 1).contains("Export HIEW names")
+    );
+}
+
+fn macros(output: &mut String) {
+    let mut app = ui(b"ABCD");
+    control(&mut app, KeyCode::Char('-'));
+    let empty = observe(
+        output,
+        &mut app,
+        "Macro manager with no recording",
+        "H24",
+        0,
+    );
+    assert!(empty.contains("No macro loaded") && empty.contains("F1 Help"));
+    key(&mut app, KeyCode::Char('l'));
+    assert!(
+        observe(output, &mut app, "Macro load path", "H10, H24", 0)
+            .contains("Load a recording from")
+    );
+    key(&mut app, KeyCode::Esc);
+    key(&mut app, KeyCode::Char('r'));
+    key(&mut app, KeyCode::Right);
+    key(&mut app, KeyCode::Right);
+    app.toggle_recording();
+    control(&mut app, KeyCode::Char('-'));
+    assert!(
+        observe(output, &mut app, "Macro manager with a recording", "H24", 0)
+            .contains("2 commands ready")
+    );
+    key(&mut app, KeyCode::Char('i'));
+    assert!(observe(output, &mut app, "Macro step list", "H24", 0).contains("X Delete step"));
+    key(&mut app, KeyCode::Esc);
+    key(&mut app, KeyCode::Char('n'));
+    assert!(observe(output, &mut app, "Macro rename", "H10, H24", 0).contains("Rename macro"));
+    key(&mut app, KeyCode::Esc);
+    key(&mut app, KeyCode::Char('s'));
+    assert!(
+        observe(output, &mut app, "Macro save path", "H10, H24", 0)
+            .contains("Save new recording as")
+    );
+}
+
+fn exports(output: &mut String) {
+    let mut app = ui(b"ABCD");
+    let mut terminal = Terminal::new(TestBackend::new(100, 30)).unwrap();
+    let frame = terminal.draw(|frame| app.render(frame)).unwrap();
+    app.screen_export = Some(ScreenPrompt::new(
+        screen_export::snapshot(frame.buffer).unwrap(),
+    ));
+    let draft = observe(output, &mut app, "Screen export in HIEW format", "H24", 1);
+    assert!(draft.contains("Save screen (HIEW)"));
+    key(&mut app, KeyCode::F(2));
+    assert!(
+        observe(output, &mut app, "Screen export in UTF-8", "H24", 1)
+            .contains("Save full screen (UTF-8)")
+    );
+    app.screen_history.remember("screen.txt".into());
+    key(&mut app, KeyCode::PageDown);
+    assert!(
+        observe(
+            output,
+            &mut app,
+            "Screen export path history",
+            "H10, H24",
+            1
+        )
+        .contains("History")
+    );
+    key(&mut app, KeyCode::Enter);
+
+    let directory = tempfile::tempdir().unwrap();
+    let source = directory.path().join("source.bin");
+    let path = directory.path().join("screen.txt");
+    std::fs::write(&source, b"ABCD").unwrap();
+    std::fs::write(&path, b"previous screen").unwrap();
+    let destination =
+        ScreenDestination::prepare(&FileSource::open(source).unwrap(), &path).unwrap();
+    assert!(destination.requires_confirmation());
+    app.screen_export
+        .as_mut()
+        .unwrap()
+        .confirm_destination(destination);
+    assert!(
+        observe(
+            output,
+            &mut app,
+            "Screen export replace confirmation",
+            "H24",
+            1
+        )
+        .contains("Y replaces")
+    );
+    key(&mut app, KeyCode::Esc);
+    assert_eq!(std::fs::read(path).unwrap(), b"previous screen");
+
+    key(&mut app, KeyCode::F(3));
+    type_text(&mut app, "90");
+    app.open_patches();
+    assert!(observe(output, &mut app, "Pending patch review", "H03, H13", 1).contains("2Export"));
+    app.update_held_modifiers(KeyModifiers::SHIFT, true);
+    assert!(
+        observe(
+            output,
+            &mut app,
+            "Pending patch review with Shift held",
+            "H03, H13",
+            1
+        )
+        .contains("2Export")
+    );
+    app.update_held_modifiers(KeyModifiers::NONE, false);
+    key(&mut app, KeyCode::F(2));
+    assert!(observe(output, &mut app, "Patch export path", "H10, H13", 1).contains("Export patch"));
+    app.confirm_patch_output();
+    assert!(
+        observe(
+            output,
+            &mut app,
+            "Patch export replace confirmation",
+            "H13",
+            1
+        )
+        .contains("Y replaces")
+    );
+}
+
+fn references(output: &mut String) {
+    let data = b"\xEB\x06abcdef\xC3";
+    let mut app = ui(data);
+    app.dispatch(Command::Goto(FileOffset::new(8)));
+    app.dispatch(Command::OpenReferenceList {
+        scope: Some(ReferenceScope::Image),
+        raw_pointers: None,
+    });
+    assert!(
+        observe(output, &mut app, "Reference list while scanning", "H18", 1).contains("Scanning")
+    );
+    assert!(app.scanning_reference_list());
+    control(&mut app, KeyCode::Char('g'));
+    assert!(!app.scanning_reference_list());
+    assert!(
+        observe(
+            output,
+            &mut app,
+            "Reference list Help while scan is paused",
+            "H18",
+            0
+        )
+        .contains("[Reference results]")
+    );
+    key(&mut app, KeyCode::Esc);
+    assert!(app.scanning_reference_list());
+    for _ in 0..data.len() {
+        if app.editor.step_reference_list(4096).unwrap()
+            == hiewbie_core::ReferenceListProgress::Complete
+        {
+            break;
+        }
+    }
+    let results = observe(output, &mut app, "Reference list with a match", "H18", 1);
+    assert!(
+        results.contains("1 hits") && results.contains("EB06"),
+        "{results}"
+    );
+}

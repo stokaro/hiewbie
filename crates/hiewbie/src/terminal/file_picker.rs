@@ -66,73 +66,7 @@ pub(super) fn browse(
         picker.reload();
     }
     loop {
-        guard.set_input_caret(
-            picker
-                .device
-                .as_ref()
-                .is_some_and(device::Prompt::has_caret)
-                || picker
-                    .filter_input
-                    .as_ref()
-                    .is_some_and(FilterInput::has_caret)
-                    && picker.help.is_none(),
-        )?;
-        terminal.draw(|frame| {
-            if let Some(ui) = editor.as_mut() {
-                ui.render(frame);
-            } else {
-                frame.render_widget(Block::default().style(BASE), frame.area());
-            }
-            picker.render(frame);
-        })?;
-        let action = loop {
-            match guard.wait_for_input()? {
-                InputEvent::Terminal(Event::Key(key)) => break picker.key(key),
-                InputEvent::Terminal(Event::Paste(text)) => {
-                    if let Some(prompt) = &mut picker.device {
-                        prompt.paste(Ok(&text));
-                        break Action::Continue;
-                    }
-                    if let Some(input) = &mut picker.filter_input
-                        && picker.help.is_none()
-                        && input.has_caret()
-                    {
-                        input.paste(Ok(&text));
-                        break Action::Continue;
-                    }
-                }
-                #[cfg(windows)]
-                InputEvent::PasteRejected(error) => {
-                    if let Some(prompt) = &mut picker.device {
-                        prompt.paste(Err(error));
-                        break Action::Continue;
-                    }
-                    if let Some(input) = &mut picker.filter_input
-                        && picker.help.is_none()
-                        && input.has_caret()
-                    {
-                        input.paste(Err(error));
-                        break Action::Continue;
-                    }
-                }
-                InputEvent::Terminal(Event::Mouse(event)) if guard.mouse_enabled => {
-                    if let Some(action) = picker.mouse(event, Instant::now()) {
-                        break action;
-                    }
-                }
-                InputEvent::Terminal(Event::Resize(_, _)) => {
-                    picker.reset_pointer();
-                    break Action::Continue;
-                }
-                #[cfg(unix)]
-                InputEvent::Resumed => {
-                    super::redraw_terminal(terminal)?;
-                    picker.reset_pointer();
-                    break Action::Continue;
-                }
-                _ => {}
-            }
-        };
+        let action = picker.read_action(terminal, guard, editor.as_deref_mut())?;
         match action {
             Action::Continue => {}
             Action::Close => return Ok(BrowseOutcome::Close),
@@ -158,6 +92,40 @@ pub(super) enum BrowseOutcome {
     Close,
     History,
     Open(Box<FileSource>),
+}
+
+pub(super) fn browse_output(
+    terminal: &mut Terminal<EditorBackend<impl Write>>,
+    guard: &mut TerminalGuard,
+    editor: &mut Ui<FileSource>,
+    draft: &Path,
+) -> io::Result<Option<PathBuf>> {
+    let working_directory = std::env::current_dir().unwrap_or_else(|_| {
+        editor
+            .editor
+            .document()
+            .source()
+            .path()
+            .parent()
+            .unwrap_or_else(|| Path::new("."))
+            .to_path_buf()
+    });
+    let hint = (!draft.as_os_str().is_empty()).then(|| working_directory.join(draft));
+    let directory = hint
+        .as_deref()
+        .and_then(Path::parent)
+        .filter(|parent| parent.is_dir())
+        .unwrap_or(&working_directory);
+    let mut picker = FilePicker::new(directory.to_owned(), hint.as_deref());
+    picker.output_selection = true;
+    picker.reload();
+    loop {
+        match picker.read_action(terminal, guard, Some(editor))? {
+            Action::Open(path) => return Ok(Some(path)),
+            Action::Close => return Ok(None),
+            Action::Continue | Action::History | Action::UseDevice(_) => {}
+        }
+    }
 }
 
 enum Action {
@@ -269,6 +237,7 @@ pub(super) struct FilePicker {
     remaining: Option<Peekable<fs::ReadDir>>,
     later_page: bool,
     history_available: bool,
+    output_selection: bool,
     read_only: bool,
     filter: String,
     filter_input: Option<FilterInput>,
@@ -303,6 +272,7 @@ impl FilePicker {
             remaining: None,
             later_page: false,
             history_available: false,
+            output_selection: false,
             read_only: false,
             filter: "*".into(),
             filter_input: None,
@@ -314,6 +284,79 @@ impl FilePicker {
             stored_paths: [None, None, None, None],
             pointer: ListPointer::default(),
         }
+    }
+
+    fn read_action(
+        &mut self,
+        terminal: &mut Terminal<EditorBackend<impl Write>>,
+        guard: &mut TerminalGuard,
+        editor: Option<&mut Ui<FileSource>>,
+    ) -> io::Result<Action> {
+        guard.set_input_caret(
+            self.device.as_ref().is_some_and(device::Prompt::has_caret)
+                || self
+                    .filter_input
+                    .as_ref()
+                    .is_some_and(FilterInput::has_caret)
+                    && self.help.is_none(),
+        )?;
+        terminal.draw(|frame| {
+            if let Some(ui) = editor {
+                ui.render(frame);
+            } else {
+                frame.render_widget(Block::default().style(BASE), frame.area());
+            }
+            self.render(frame);
+        })?;
+        let action = loop {
+            match guard.wait_for_input()? {
+                InputEvent::Terminal(Event::Key(key)) => break self.key(key),
+                InputEvent::Terminal(Event::Paste(text)) => {
+                    if let Some(prompt) = &mut self.device {
+                        prompt.paste(Ok(&text));
+                        break Action::Continue;
+                    }
+                    if let Some(input) = &mut self.filter_input
+                        && self.help.is_none()
+                        && input.has_caret()
+                    {
+                        input.paste(Ok(&text));
+                        break Action::Continue;
+                    }
+                }
+                #[cfg(windows)]
+                InputEvent::PasteRejected(error) => {
+                    if let Some(prompt) = &mut self.device {
+                        prompt.paste(Err(error));
+                        break Action::Continue;
+                    }
+                    if let Some(input) = &mut self.filter_input
+                        && self.help.is_none()
+                        && input.has_caret()
+                    {
+                        input.paste(Err(error));
+                        break Action::Continue;
+                    }
+                }
+                InputEvent::Terminal(Event::Mouse(event)) if guard.mouse_enabled => {
+                    if let Some(action) = self.mouse(event, Instant::now()) {
+                        break action;
+                    }
+                }
+                InputEvent::Terminal(Event::Resize(_, _)) => {
+                    self.reset_pointer();
+                    break Action::Continue;
+                }
+                #[cfg(unix)]
+                InputEvent::Resumed => {
+                    super::redraw_terminal(terminal)?;
+                    self.reset_pointer();
+                    break Action::Continue;
+                }
+                _ => {}
+            }
+        };
+        Ok(action)
     }
 
     fn selected_name(&self) -> Option<&OsStr> {
@@ -458,7 +501,14 @@ impl FilePicker {
             Binding::new(8, "Revers", Reverse).documented("Reverse the active sort"),
             Binding::new(9, "FilHis", History)
                 .documented("Open file history")
-                .disabled_if(!self.history_available, "Open a file before using History"),
+                .disabled_if(
+                    !self.history_available,
+                    if self.output_selection {
+                        "History is unavailable when selecting output"
+                    } else {
+                        "Open a file before using History"
+                    },
+                ),
             Binding::new(10, "Filter", Filter).documented("Edit the filename mask"),
             Binding::new(4, "ReRead", Reload)
                 .modified(KeyModifiers::ALT)
@@ -501,7 +551,8 @@ impl FilePicker {
             root(2),
             Binding::new(3, "Device", Device)
                 .modified(KeyModifiers::ALT)
-                .documented("Select an explicit native device"),
+                .documented("Select an explicit native device")
+                .disabled_if(self.output_selection, "Select an ordinary output file"),
             store(0, "Store1"),
             recall(0, "Path1"),
             store(1, "Store2"),
@@ -645,8 +696,11 @@ impl FilePicker {
     }
 
     fn mouse(&mut self, event: MouseEvent, now: Instant) -> Option<Action> {
-        if self.device.is_some() {
-            return None;
+        if let Some(device) = &mut self.device {
+            if device.help.as_mut()?.mouse(event, now)? {
+                device.help = None;
+            }
+            return Some(Action::Continue);
         }
         if let Some(chooser) = &mut self.roots {
             let selection = chooser.mouse(event, now)?;
@@ -777,9 +831,12 @@ impl FilePicker {
             }
         }
         let bar = Rect::new(area.x, area.bottom() - 1, area.width, 1);
-        if let Some(device) = &self.device {
-            render_full_function_bar(frame, bar, &[""; 12], &[]);
+        if let Some(device) = &mut self.device {
+            modal_keys::render(frame, bar, device.functions(self.read_only), Bar::Wide);
             device.render(frame, self.read_only);
+            if let Some(help) = &mut device.help {
+                help.render(frame, area);
+            }
             return;
         }
         if let Some(input) = &self.filter_input {
@@ -906,3 +963,6 @@ fn render_entry(
 #[cfg(test)]
 #[path = "file_picker/tests.rs"]
 mod tests;
+
+#[cfg(test)]
+pub(super) use tests::record_inventory;

@@ -1,6 +1,11 @@
 use std::fmt::Write as _;
 
+use ratatui::Frame;
+
 use super::*;
+
+#[path = "utility_dialog_inventory.rs"]
+mod utilities_inventory;
 
 const HEADING: &str = "# Native dialog function keys
 
@@ -14,22 +19,58 @@ Unlisted slots have no binding in the captured layer. **Unavailable** records
 the reason from the binding. **Unlabeled** identifies a binding with an empty
 footer label, and **outside footer** identifies bindings outside that style's
 displayed slots. Ctrl+G is shown when the binding explicitly registers the
-shared Help alias. Non-function controls and custom footer text are covered in
-the [command guide](../commands.md). For Text, Hex, and Decode outside a dialog,
+shared Help alias. Rows marked as Help shortcuts list the modified actions
+exposed by Help while the footer shows its ordinary layer. In Files, the root
+shortcut uses Root on Unix and Drive on Windows. In the top-level DOS
+header, macOS displays C-n for F11 Prev. Non-function controls and custom
+footer text are covered in
+the [command guide](../commands.md). The [macro panels](../commands.md#semantic-macros)
+show their ordinary commands and Help in the body. For Text, Hex, and Decode outside a dialog,
 see the [document function keys](native-document-functions.md).
 
-| Context | Reference | Footer bindings |
+In the H21 fixtures, NE SelfLd leaves the summary in place when the file
+has no recognized self-loader table. In the loader panel only checked
+procedure targets act. LE/LX EntDDB leaves the tested summary in place.
+The labels remain visible in those measured states.
+
+| Context | Reference | Bindings |
 | --- | --- | --- |
 ";
 
-fn observe(
+pub(super) fn observe(
     output: &mut String,
     app: &mut Ui<MemorySource>,
     context: &str,
     reference: &str,
     expected_tables: usize,
 ) -> String {
-    let (screen, tables) = modal_keys::inventory::capture(|| screen(app, 100, 30));
+    observe_frame(output, context, reference, expected_tables, |frame| {
+        app.render(frame);
+    })
+}
+
+pub(in crate::terminal) fn observe_frame(
+    output: &mut String,
+    context: &str,
+    reference: &str,
+    expected_tables: usize,
+    render: impl FnOnce(&mut Frame<'_>),
+) -> String {
+    let mut terminal = Terminal::new(TestBackend::new(100, 30)).unwrap();
+    let (frame, tables) = modal_keys::inventory::capture(|| terminal.draw(render).unwrap());
+    let screen = frame
+        .buffer
+        .content
+        .chunks(100)
+        .map(|row| {
+            row.iter()
+                .map(|cell| cell.symbol())
+                .collect::<String>()
+                .trim_end()
+                .to_owned()
+        })
+        .collect::<Vec<_>>()
+        .join("\n");
     assert_eq!(tables.len(), expected_tables, "{context}:\n{screen}");
     write!(output, "| {context} | {reference} | ").unwrap();
     if let Some(table) = tables.first() {
@@ -73,6 +114,80 @@ fn observe(
     screen
 }
 
+pub(in crate::terminal) fn help_binding_index(help: &Help, event: KeyEvent) -> usize {
+    let mut rows = help
+        .binding_rows()
+        .filter(|(_, binding)| binding.key == event);
+    let (index, _) = rows
+        .next()
+        .unwrap_or_else(|| panic!("no Help binding for {event:?}"));
+    assert!(
+        rows.next().is_none(),
+        "multiple Help bindings for {event:?}"
+    );
+    index
+}
+
+pub(in crate::terminal) fn select_help_binding(index: usize, mut send: impl FnMut(KeyCode)) {
+    send(KeyCode::Home);
+    for _ in 0..index {
+        send(KeyCode::Down);
+    }
+    send(KeyCode::Char(' '));
+}
+
+pub(in crate::terminal) fn record_modified_help(
+    output: &mut String,
+    context: &str,
+    reference: &str,
+    help: &Help,
+) {
+    use std::collections::BTreeSet;
+
+    let mut keys = BTreeSet::new();
+    let mut shortcuts = Vec::new();
+    for (_, binding) in help
+        .binding_rows()
+        .filter(|(_, binding)| !binding.key.modifiers.is_empty())
+    {
+        let KeyCode::F(slot) = binding.key.code else {
+            panic!("expected a function key in {context}");
+        };
+        let chord = key_hints::function_key_label(slot, binding.key.modifiers).replace('-', "+");
+        assert!(
+            keys.insert(chord.clone()),
+            "duplicate Help key {chord} in {context}"
+        );
+        let label = match (chord.as_str(), binding.label) {
+            ("Alt+F1" | "Alt+F2", "Root" | "Drive") => {
+                assert_eq!(binding.label, if cfg!(windows) { "Drive" } else { "Root" });
+                "Root / Drive"
+            }
+            _ => binding.label,
+        };
+        let mut shortcut = format!("`{chord}` {label}");
+        if !binding.available {
+            write!(
+                shortcut,
+                " **Unavailable** ({})",
+                binding.description.replace('|', "\\|")
+            )
+            .unwrap();
+        }
+        shortcuts.push(shortcut);
+    }
+    assert!(
+        !shortcuts.is_empty(),
+        "{context} has no modified Help bindings"
+    );
+    writeln!(
+        output,
+        "| {context} | {reference} | {} |",
+        shortcuts.join("<br>")
+    )
+    .unwrap();
+}
+
 fn navigation(output: &mut String) {
     let mut app = ui(b"ABCDEFGH\n");
     key(&mut app, KeyCode::F(4));
@@ -88,8 +203,41 @@ fn navigation(output: &mut String) {
     app.dispatch(Command::OpenDisplayBase);
     assert!(matches!(app.dialog, Some(Dialog::Base(_))));
     observe(output, &mut app, "Display Base list", "H17", 1);
+    app.update_held_modifiers(KeyModifiers::CONTROL, true);
+    observe(
+        output,
+        &mut app,
+        "Display Base list with Ctrl held",
+        "H17",
+        1,
+    );
+    app.update_held_modifiers(KeyModifiers::NONE, false);
     key(&mut app, KeyCode::Char('1'));
     observe(output, &mut app, "Display Base value", "H17", 1);
+    app.update_held_modifiers(KeyModifiers::CONTROL, true);
+    observe(
+        output,
+        &mut app,
+        "Display Base value with Ctrl held",
+        "H17",
+        1,
+    );
+}
+
+fn offset_menus(output: &mut String) {
+    let mut original = [0; 128];
+    original[0] = 0x40;
+    let mut app = ui(&original);
+    for (slot, context) in [
+        (9, "Offset table"),
+        (10, "Absolute offsets"),
+        (11, "Relative displacements"),
+    ] {
+        app.key(KeyEvent::new(KeyCode::F(slot), KeyModifiers::SHIFT));
+        assert!(matches!(app.dialog, Some(Dialog::CursorOffsets(_))));
+        observe(output, &mut app, context, "H18", 1);
+        key(&mut app, KeyCode::Esc);
+    }
 }
 
 fn search(output: &mut String) {
@@ -152,7 +300,22 @@ fn editing(output: &mut String) {
     observe(output, &mut app, "Read block", "H13", 1);
     key(&mut app, KeyCode::Esc);
 
+    app.key(KeyEvent::new(KeyCode::F(3), KeyModifiers::SHIFT));
+    assert!(observe(output, &mut app, "Insert byte count", "H10", 0).contains("stages insertion"));
+    key(&mut app, KeyCode::Esc);
+
     app.dispatch(Command::SelectWholeBlock);
+    app.key(KeyEvent::new(KeyCode::F(2), KeyModifiers::SHIFT));
+    assert!(matches!(app.dialog, Some(Dialog::Resize(_))));
+    observe(
+        output,
+        &mut app,
+        "Delete marked block confirmation",
+        "H12",
+        1,
+    );
+    key(&mut app, KeyCode::Esc);
+
     key(&mut app, KeyCode::F(2));
     assert!(matches!(app.dialog, Some(Dialog::BlockWrite(_))));
     observe(output, &mut app, "Write block", "H13", 1);
@@ -165,6 +328,11 @@ fn editing(output: &mut String) {
     key(&mut app, KeyCode::Esc);
 
     key(&mut app, KeyCode::F(3));
+    key(&mut app, KeyCode::F(10));
+    assert!(matches!(app.dialog, Some(Dialog::Resize(_))));
+    observe(output, &mut app, "Truncate file confirmation", "H05", 1);
+    key(&mut app, KeyCode::Esc);
+
     control(&mut app, KeyCode::Char('t'));
     assert!(matches!(app.dialog, Some(Dialog::IntegerChoice(_))));
     observe(output, &mut app, "Integer edit chooser", "H10", 1);
@@ -187,6 +355,84 @@ fn editing(output: &mut String) {
     key(&mut app, KeyCode::Tab);
     assert!(matches!(app.dialog, Some(Dialog::Assembly(_))));
     observe(output, &mut app, "Edit instruction", "H20", 1);
+}
+
+fn block_transfer_confirmations(output: &mut String) {
+    let mut app = ui(b"ABCDEFGHIJKL");
+    for code in [
+        KeyCode::Right,
+        KeyCode::Right,
+        KeyCode::Char('*'),
+        KeyCode::Right,
+        KeyCode::Right,
+        KeyCode::Char('*'),
+        KeyCode::Left,
+    ] {
+        key(&mut app, code);
+    }
+    for (slot, operation) in [(5, "Copy"), (6, "Move")] {
+        app.key(KeyEvent::new(KeyCode::F(slot), KeyModifiers::SHIFT));
+        assert!(matches!(app.dialog, Some(Dialog::BlockTransfer(_))));
+        let overwrite = format!("{operation} block overwrite confirmation");
+        assert!(observe(output, &mut app, &overwrite, "H13", 1).contains("overwrite block"));
+        control(&mut app, KeyCode::Char('b'));
+        let insert = format!("{operation} block insertion confirmation");
+        assert!(observe(output, &mut app, &insert, "H13", 1).contains("insert block"));
+        key(&mut app, KeyCode::Esc);
+    }
+}
+
+fn executable_reviews(output: &mut String) {
+    let original = pe_checksum_fixture::sample(0x8664);
+    let mut app = ui(&original);
+    key(&mut app, KeyCode::F(8));
+    key(&mut app, KeyCode::Char('c'));
+    assert!(app.checksum_scanning());
+    observe(output, &mut app, "PE checksum scan", "H21", 1);
+    let result = pe_checksum::calculate(&mut app.editor, |_| Ok(None), |_, _| Ok(())).unwrap();
+    app.complete_checksum(result);
+    assert!(observe(output, &mut app, "PE checksum review", "H21", 1).contains("Enter stages"));
+
+    let original = compression_fixture::elf(64, false, compression_fixture::Encoding::Zlib, true);
+    let mut app = ui(&original);
+    key(&mut app, KeyCode::F(8));
+    key(&mut app, KeyCode::Char('t'));
+    let relocation = app
+        .editor
+        .executable()
+        .unwrap()
+        .records
+        .iter()
+        .position(|record| record.name == "Relocation[5:0]")
+        .unwrap();
+    for _ in 0..relocation {
+        key(&mut app, KeyCode::Down);
+    }
+    key(&mut app, KeyCode::Char('d'));
+    assert!(app.logical_section_decoding().is_some());
+    observe(
+        output,
+        &mut app,
+        "Executable logical section decoding",
+        "H21",
+        1,
+    );
+    for _ in 0..8 {
+        if app.logical_section_decoding().is_none() {
+            break;
+        }
+        app.advance_logical_section();
+    }
+    assert!(
+        observe(
+            output,
+            &mut app,
+            "Executable logical section ready",
+            "H21",
+            1
+        )
+        .contains("L +00000000  45 4C 46")
+    );
 }
 
 fn text_options(output: &mut String) {
@@ -236,7 +482,14 @@ fn utilities(output: &mut String) {
     key(&mut app, KeyCode::Esc);
     key(&mut app, KeyCode::F(10));
     assert!(app.has_input_caret());
-    observe(output, &mut app, "Strings store path", "H22", 1);
+    observe(output, &mut app, "Strings store path", "H10, H22", 1);
+    type_text(&mut app, "strings-output.txt");
+    app.complete_strings_store(2);
+    key(&mut app, KeyCode::F(10));
+    key(&mut app, KeyCode::PageDown);
+    let history = observe(output, &mut app, "Strings store history", "H10, H22", 1);
+    assert!(history.contains("strings-output.txt"));
+    key(&mut app, KeyCode::Esc);
     key(&mut app, KeyCode::Esc);
     key(&mut app, KeyCode::Esc);
 
@@ -271,9 +524,27 @@ fn crypt(output: &mut String) {
 #[test]
 fn native_dialog_function_inventory_matches_rendered_bindings() {
     let mut output = HEADING.to_owned();
-    for contexts in [navigation, search, editing, text_options, utilities, crypt] {
+    for contexts in [
+        navigation,
+        offset_menus,
+        search,
+        editing,
+        block_transfer_confirmations,
+        executable_reviews,
+        text_options,
+        utilities,
+        crypt,
+    ] {
         contexts(&mut output);
     }
+
+    file_picker::record_inventory(&mut output);
+    file_history::record_inventory(&mut output);
+    symbols::record_pe_inventory(&mut output);
+    structures::record_pe_resource_inventory(&mut output);
+    structures::record_legacy_inventory(&mut output);
+    structures::record_portable_metadata_inventory(&mut output);
+    utilities_inventory::record(&mut output);
 
     let checked_in = include_str!("../../../../docs/reference/native-dialog-functions.md");
     if std::env::var_os("HIEWBIE_UPDATE_DIALOG_INVENTORY").as_deref() == Some("1".as_ref()) {

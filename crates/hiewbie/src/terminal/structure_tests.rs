@@ -3,6 +3,10 @@ use super::*;
 use crate::terminal::linear_fixture as linear;
 use hiewbie_core::formats::{self, StructureKind, StructureStatus};
 
+#[path = "legacy_dialog_inventory.rs"]
+mod legacy_dialog_inventory;
+pub(super) use legacy_dialog_inventory::record_legacy_inventory;
+
 #[path = "../../../../tests/fixtures/dos_images.rs"]
 mod dos;
 #[path = "../../../../tests/fixtures/elf_structures.rs"]
@@ -21,6 +25,186 @@ mod netware;
 #[path = "../../../../tests/fixtures/te_images.rs"]
 #[allow(dead_code)]
 mod te;
+
+#[test]
+fn portable_image_headers_open_contextual_help() {
+    for (name, image) in [
+        ("ELF", elf::file_tail_sample(64, false)),
+        ("Mach-O", macho_images::fat_objects(true, true)),
+        ("TE", te::te64()),
+    ] {
+        let mut app = ui(&image);
+        key(&mut app, KeyCode::F(8));
+        let header = screen(&mut app, 100, 30);
+        assert!(header.contains("Executable headers"), "{name}: {header}");
+        key(&mut app, KeyCode::F(1));
+        assert!(app.active_help().is_some(), "{name} F1 must open Help");
+        key(&mut app, KeyCode::Esc);
+        assert_eq!(screen(&mut app, 100, 30), header);
+        control(&mut app, KeyCode::Char('g'));
+        assert!(app.active_help().is_some(), "{name} Ctrl+G must open Help");
+        key(&mut app, KeyCode::Esc);
+        assert_eq!(screen(&mut app, 100, 30), header);
+    }
+}
+
+#[test]
+fn portable_metadata_help_uses_the_same_commands_as_physical_keys() {
+    use crate::terminal::analysis::AnalysisPage;
+    use crate::terminal::tests::dialog_inventory::{help_binding_index, select_help_binding};
+
+    for (image, entry) in [
+        (elf::file_tail_sample(64, false), Some(0x200)),
+        (macho_images::fat_objects(true, true), None),
+        (te::te64(), Some(te::ENTRY as u64)),
+    ] {
+        let origin = FileOffset::new(0x10);
+        for (slot, page, label) in [
+            (4, Some(AnalysisPage::Fields), "Fields"),
+            (5, None, "Entry"),
+            (6, Some(AnalysisPage::Regions), "Region"),
+            (7, Some(AnalysisPage::Imports), "Import"),
+            (8, Some(AnalysisPage::Overview), "Header"),
+            (9, Some(AnalysisPage::Exports), "Export"),
+        ] {
+            let event = KeyEvent::new(KeyCode::F(slot), KeyModifiers::NONE);
+            let mut direct = ui(&image);
+            let mut fallback = ui(&image);
+            for app in [&mut direct, &mut fallback] {
+                app.editor.dispatch(Command::Goto(origin)).unwrap();
+                key(app, KeyCode::F(8));
+                key(app, KeyCode::Char('t'));
+                key(app, KeyCode::Down);
+            }
+            let records = screen(&mut fallback, 100, 30);
+            assert!(records.contains("Format structure records"));
+            assert!(records.lines().last().unwrap().contains(label));
+            control(&mut fallback, KeyCode::Char('g'));
+            let help = fallback.active_help().unwrap();
+            let row = help_binding_index(help, event);
+            let (_, binding) = help
+                .binding_rows()
+                .find(|(index, _)| *index == row)
+                .unwrap();
+            assert_eq!(binding.label, label);
+            assert_eq!(binding.available, slot != 5 || entry.is_some());
+            select_help_binding(row, |code| {
+                key(&mut fallback, code);
+            });
+            direct.key(event);
+            if let Some(page) = page {
+                assert!(
+                    matches!(&direct.dialog, Some(Dialog::Analysis(dialog)) if dialog.page == page)
+                );
+                assert_eq!(screen(&mut direct, 100, 30), screen(&mut fallback, 100, 30));
+                assert_eq!(fallback.editor.cursor(), origin);
+            } else if let Some(entry) = entry {
+                assert_eq!(direct.editor.cursor().get(), entry);
+                assert_eq!(fallback.editor.cursor(), direct.editor.cursor());
+                assert!(fallback.dialog.is_none());
+            } else {
+                assert!(fallback.active_help().is_some());
+                key(&mut fallback, KeyCode::Esc);
+                assert_eq!(screen(&mut fallback, 100, 30), records);
+                assert!(direct.message.contains("no supported entry point"));
+                assert_eq!(direct.editor.cursor(), origin);
+                assert_eq!(fallback.editor.cursor(), origin);
+            }
+            assert_eq!(
+                direct.editor.navigation_order(),
+                fallback.editor.navigation_order()
+            );
+            assert_eq!(bytes(&mut direct), image);
+            assert_eq!(bytes(&mut fallback), image);
+            assert!(!fallback.editor.document().is_dirty());
+        }
+    }
+}
+
+#[test]
+fn portable_metadata_help_rejects_an_unmapped_entry() {
+    use crate::terminal::analysis::AnalysisPage;
+    use crate::terminal::tests::dialog_inventory::{help_binding_index, select_help_binding};
+
+    let mut image = te::te64();
+    te::put32(&mut image, 8, 0x5000);
+    let mut app = ui(&image);
+    let origin = FileOffset::new(0x20);
+    app.editor.dispatch(Command::Goto(origin)).unwrap();
+    key(&mut app, KeyCode::F(8));
+    key(&mut app, KeyCode::F(5));
+    let direct = app.message.clone();
+    assert!(direct.contains("no file-backed mapping"), "{direct}");
+    assert_eq!(app.editor.cursor(), origin);
+    let navigation = app.editor.navigation_order();
+
+    control(&mut app, KeyCode::Char('g'));
+    let help = app.active_help().unwrap();
+    let entry = KeyEvent::new(KeyCode::F(5), KeyModifiers::NONE);
+    let row = help_binding_index(help, entry);
+    select_help_binding(row, |code| {
+        key(&mut app, code);
+    });
+    assert!(app.active_help().is_none());
+    assert!(
+        matches!(&app.dialog, Some(Dialog::Analysis(dialog)) if dialog.page == AnalysisPage::Overview)
+    );
+    assert_eq!(app.message, direct);
+    assert_eq!(app.editor.cursor(), origin);
+    assert_eq!(app.editor.navigation_order(), navigation);
+    assert_eq!(bytes(&mut app), image);
+    assert!(!app.editor.document().is_dirty());
+}
+
+pub(super) fn record_portable_metadata_inventory(output: &mut String) {
+    use crate::terminal::tests::dialog_inventory::observe;
+
+    let mut elf = ui(&elf::file_tail_sample(64, false));
+    key(&mut elf, KeyCode::F(8));
+    for (open, name, title) in [
+        (
+            KeyCode::F(8),
+            "ELF executable overview",
+            "Executable headers",
+        ),
+        (
+            KeyCode::F(4),
+            "ELF header fields",
+            "Header fields and backing bytes",
+        ),
+        (KeyCode::F(6), "ELF regions", "Sections / load regions"),
+        (KeyCode::F(7), "ELF imports", "Parsed imports"),
+        (KeyCode::F(9), "ELF exports", "Parsed exports"),
+        (KeyCode::Char('n'), "ELF symbols", "Parsed symbols"),
+        (KeyCode::Char('g'), "ELF file ranges", "Image file ranges"),
+        (
+            KeyCode::Char('t'),
+            "ELF structure records",
+            "Format structure records",
+        ),
+    ] {
+        key(&mut elf, open);
+        let frame = observe(output, &mut elf, name, "H21", 1);
+        assert!(frame.contains(title), "{name}: {frame}");
+    }
+
+    let mut macho = ui(&macho_images::fat_objects(true, true));
+    key(&mut macho, KeyCode::F(8));
+    assert!(observe(output, &mut macho, "Mach-O object overview", "H21", 1).contains("Mach-O64"));
+    key(&mut macho, KeyCode::Char('s'));
+    assert!(
+        observe(output, &mut macho, "Universal Mach-O slices", "H21", 1)
+            .contains("Universal Mach-O slices")
+    );
+
+    let mut te = ui(&te::te64());
+    key(&mut te, KeyCode::F(8));
+    assert!(observe(output, &mut te, "TE64 executable overview", "H21", 1).contains("Format TE64"));
+    key(&mut te, KeyCode::Char('t'));
+    assert!(
+        observe(output, &mut te, "TE64 structure records", "H21", 1).contains("Record FO 28+28")
+    );
+}
 
 #[test]
 fn legacy_symbol_mask_prompts_restore_drafts_and_share_the_help_fallback() {
@@ -2486,6 +2670,8 @@ fn pe_resource_filter_keeps_selection_colors_and_restores_input_after_help() {
     open_pe_resource_strings(&mut ui);
     key(&mut ui, KeyCode::Down);
     key(&mut ui, KeyCode::F(9));
+    assert!(ui.has_input_caret());
+    let generation = ui.editor.document().generation();
     for (width, height) in [(80, 25), (100, 35)] {
         let mut terminal = Terminal::new(TestBackend::new(width, height)).unwrap();
         terminal.draw(|frame| ui.render(frame)).unwrap();
@@ -2527,27 +2713,99 @@ fn pe_resource_filter_keeps_selection_colors_and_restores_input_after_help() {
         key(&mut ui, KeyCode::PageUp);
     }
     ui.paste("b*");
+    let before_help = screen(&mut ui, 80, 25);
     key(&mut ui, KeyCode::F(1));
+    assert!(!ui.has_input_caret());
     assert!(screen(&mut ui, 80, 25).contains("[Resource filter]"));
     ui.paste("bad");
     key(&mut ui, KeyCode::Esc);
-    assert!(screen(&mut ui, 80, 25).contains("b*░"));
+    assert!(ui.has_input_caret());
+    assert_eq!(screen(&mut ui, 80, 25), before_help);
     key(&mut ui, KeyCode::Enter);
+    assert!(!ui.has_input_caret());
     assert!(screen(&mut ui, 80, 25).contains("0411 Beta"));
     key(&mut ui, KeyCode::F(9));
     key(&mut ui, KeyCode::PageUp);
     assert!(!screen(&mut ui, 80, 25).contains("b*░"));
+    assert!(ui.has_input_caret());
+    let before_history = screen(&mut ui, 80, 25);
+    key(&mut ui, KeyCode::PageDown);
+    assert!(!ui.has_input_caret());
+    let history = screen(&mut ui, 80, 25);
+    assert!(!history.lines().last().unwrap().contains("1Help"));
+    ui.paste("rejected\n");
+    key(&mut ui, KeyCode::F(1));
+    assert_eq!(screen(&mut ui, 80, 25), history);
+    key(&mut ui, KeyCode::Esc);
+    assert_eq!(screen(&mut ui, 80, 25), before_history);
     key(&mut ui, KeyCode::PageDown);
     key(&mut ui, KeyCode::Enter);
+    assert!(ui.has_input_caret());
     assert!(screen(&mut ui, 80, 25).contains("b*░"));
     key(&mut ui, KeyCode::PageUp);
     key(&mut ui, KeyCode::Esc);
+    assert!(!ui.has_input_caret());
     let list = screen(&mut ui, 80, 25);
     assert!(list.lines().nth(21).unwrap().contains("═b*═"));
     assert!(list.contains("0411 Beta"));
     assert!(!list.contains("0409 Alpha"));
     assert_eq!(ui.editor.cursor(), FileOffset::new(0));
+    assert_eq!(ui.editor.document().generation(), generation);
+    assert!(!ui.editor.document().is_dirty());
     assert_eq!(bytes(&mut ui), image);
+}
+
+#[test]
+fn pe_resource_string_list_help_uses_the_physical_filter_binding() {
+    use super::dialog_inventory::{help_binding_index, select_help_binding};
+
+    let image = pe::string_table_sample(0x14c);
+    for help_key in [
+        KeyEvent::new(KeyCode::F(1), KeyModifiers::NONE),
+        KeyEvent::new(KeyCode::Char('g'), KeyModifiers::CONTROL),
+    ] {
+        let mut direct = ui(&image);
+        let mut fallback = ui(&image);
+        for app in [&mut direct, &mut fallback] {
+            open_pe_resource_strings(app);
+            let initial = screen(app, 80, 25);
+            let footer = initial.lines().last().unwrap();
+            assert!(footer.contains("1Help"));
+            assert!(!footer.contains("9Filter"));
+            key(app, KeyCode::F(9));
+            type_text(app, "{AB}*");
+            key(app, KeyCode::Enter);
+            key(app, KeyCode::Down);
+        }
+        let list = screen(&mut fallback, 80, 25);
+        assert!(list.lines().last().unwrap().contains("9Filter"));
+        fallback.key(help_key);
+        assert!(screen(&mut fallback, 80, 25).contains("[PE resource strings]"));
+        key(&mut fallback, KeyCode::Esc);
+        assert_eq!(screen(&mut fallback, 80, 25), list);
+        fallback.key(help_key);
+        let index = help_binding_index(
+            fallback.active_help().unwrap(),
+            KeyEvent::new(KeyCode::F(9), KeyModifiers::NONE),
+        );
+        select_help_binding(index, |code| {
+            key(&mut fallback, code);
+        });
+        key(&mut direct, KeyCode::F(9));
+        assert!(fallback.has_input_caret());
+        assert_eq!(screen(&mut fallback, 80, 25), screen(&mut direct, 80, 25));
+        fallback.paste("\n");
+        let Some(Dialog::Analysis(dialog)) = &fallback.dialog else {
+            panic!("the filter remains in the resource list");
+        };
+        let input = dialog.resource_filter_input.as_ref().unwrap();
+        assert_eq!(input.text(), "{AB}*");
+        assert_eq!(input.active_caret(), Some(5));
+        key(&mut fallback, KeyCode::Esc);
+        assert_eq!(screen(&mut fallback, 80, 25), list);
+        assert_eq!(bytes(&mut fallback), image);
+        assert!(!fallback.editor.document().is_dirty());
+    }
 }
 
 #[test]
@@ -3754,4 +4012,78 @@ fn ne_summary_and_nested_segment_cells_follow_the_reference_layout() {
             assert!(!ui.editor.document().is_dirty());
         }
     }
+}
+
+pub(super) fn record_pe_resource_inventory(output: &mut String) {
+    use super::dialog_inventory::{help_binding_index, observe, select_help_binding};
+    use crate::terminal::analysis::AnalysisPage;
+
+    let image = pe_directories::runtime_sample(0x8664);
+    let mut viewer = ui(&image);
+    key(&mut viewer, KeyCode::F(8));
+    observe(output, &mut viewer, "PE header with TLS callback", "H21", 1);
+
+    let image = pe_directories::resource_store_sample(0x14c);
+    let mut viewer = ui(&image);
+    key(&mut viewer, KeyCode::F(8));
+    key(&mut viewer, KeyCode::F(12));
+    assert!(
+        matches!(&viewer.dialog, Some(Dialog::Analysis(dialog)) if dialog.page == AnalysisPage::PeResources)
+    );
+    observe(output, &mut viewer, "PE resource records", "H21", 1);
+
+    let image = pe::string_table_sample(0x14c);
+    let mut viewer = ui(&image);
+    key(&mut viewer, KeyCode::F(8));
+    control(&mut viewer, KeyCode::Char('g'));
+    let index = help_binding_index(
+        viewer.active_help().unwrap(),
+        KeyEvent::new(KeyCode::F(6), KeyModifiers::ALT),
+    );
+    select_help_binding(index, |code| {
+        key(&mut viewer, code);
+    });
+    let mut direct = ui(&image);
+    open_pe_resource_strings(&mut direct);
+    assert_eq!(screen(&mut viewer, 100, 30), screen(&mut direct, 100, 30));
+    assert!(
+        matches!(&viewer.dialog, Some(Dialog::Analysis(dialog)) if dialog.page == AnalysisPage::PeResourceStrings)
+    );
+    observe(
+        output,
+        &mut viewer,
+        "PE resource strings on entry",
+        "H21",
+        1,
+    );
+    key(&mut viewer, KeyCode::F(9));
+    assert!(viewer.has_input_caret());
+    observe(
+        output,
+        &mut viewer,
+        "PE resource string mask",
+        "H10, H21",
+        1,
+    );
+    viewer.paste("B*");
+    key(&mut viewer, KeyCode::Enter);
+    let frame = observe(
+        output,
+        &mut viewer,
+        "PE resource strings with a mask",
+        "H21",
+        1,
+    );
+    assert!(frame.contains("Beta"));
+    assert!(!frame.contains("Alpha"));
+    key(&mut viewer, KeyCode::F(9));
+    key(&mut viewer, KeyCode::PageDown);
+    assert!(!viewer.has_input_caret());
+    observe(
+        output,
+        &mut viewer,
+        "PE resource string mask history",
+        "H10, H21",
+        1,
+    );
 }

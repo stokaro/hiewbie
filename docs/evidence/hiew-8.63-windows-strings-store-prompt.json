@@ -1,0 +1,17 @@
+{
+  "reference_version": "8.63",
+  "edition": "registered",
+  "transport": "Windows raw ConPTY using Win32 input records",
+  "windows_build": 20348,
+  "console": [80, 25],
+  "scenarios": ["H10", "H22"],
+  "generated_fixture_hex": "00-41-42-43-00-44-45-46-00",
+  "saved_output_hex": "20-30-30-30-30-30-30-30-31-3A-20-41-42-43-07-0D-0A-20-30-30-30-30-30-30-30-35-3A-20-44-45-46-07-0D-0A",
+  "saved_output_prefills_next_store": true,
+  "page_down_mentions_history": true,
+  "page_down_lists_saved_output": false,
+  "shift_insert_populated_path": true,
+  "missing_parent_draft_visible_after_submission": false,
+  "failed_output_absent": true,
+  "source_unchanged": true
+}

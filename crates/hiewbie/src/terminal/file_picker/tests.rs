@@ -407,6 +407,70 @@ fn file_picker_has_reference_frame_metadata_selection_and_filter_caret() {
 }
 
 #[test]
+fn device_picker_help_keeps_the_draft_and_runs_the_active_write_check() {
+    let root = tempfile::tempdir().unwrap();
+    let file = root.path().join("stay.bin");
+    fs::write(&file, b"unchanged bytes").unwrap();
+    let mut picker = FilePicker::new(root.path().into(), Some(&file));
+    picker.reload();
+    let open = KeyEvent::new(KeyCode::F(3), KeyModifiers::ALT);
+    let help = KeyEvent::new(KeyCode::Char('g'), KeyModifiers::CONTROL);
+    let mut terminal = Terminal::new(TestBackend::new(100, 30)).unwrap();
+
+    picker.key(open);
+    picker.device.as_mut().unwrap().paste(Ok("draft-device"));
+    press(&mut picker, KeyCode::Left);
+    terminal.draw(|frame| picker.render(frame)).unwrap();
+    let before = terminal.backend().buffer().clone();
+    let caret = terminal.get_cursor_position().unwrap();
+
+    for shortcut in [KeyEvent::new(KeyCode::F(1), KeyModifiers::NONE), help] {
+        picker.key(shortcut);
+        assert!(!picker.device.as_ref().unwrap().has_caret());
+        picker.device.as_mut().unwrap().paste(Ok("different"));
+        assert!(matches!(
+            press(&mut picker, KeyCode::F(3)),
+            Action::Continue
+        ));
+        assert!(picker.device.is_some());
+        press(&mut picker, KeyCode::Esc);
+        assert!(picker.device.as_ref().unwrap().has_caret());
+        terminal.draw(|frame| picker.render(frame)).unwrap();
+        assert_eq!(terminal.backend().buffer(), &before);
+        assert_eq!(terminal.get_cursor_position().unwrap(), caret);
+    }
+    press(&mut picker, KeyCode::Esc);
+    assert_eq!(picker.selected_name(), file.file_name());
+
+    for read_only in [false, true] {
+        picker.read_only = read_only;
+        picker.key(open);
+        press(&mut picker, KeyCode::F(3));
+        terminal.draw(|frame| picker.render(frame)).unwrap();
+        let direct = terminal.backend().buffer().clone();
+        press(&mut picker, KeyCode::Esc);
+        picker.key(open);
+        picker.key(help);
+        assert!(!picker.device.as_ref().unwrap().has_caret());
+        assert!(matches!(
+            press(&mut picker, KeyCode::Char(' ')),
+            Action::Continue
+        ));
+        if read_only {
+            assert!(!picker.device.as_ref().unwrap().has_caret());
+            press(&mut picker, KeyCode::Esc);
+        } else {
+            assert!(picker.device.as_ref().unwrap().has_caret());
+            terminal.draw(|frame| picker.render(frame)).unwrap();
+            assert_eq!(terminal.backend().buffer(), &direct);
+        }
+        press(&mut picker, KeyCode::Esc);
+        assert_eq!(picker.selected_name(), file.file_name());
+    }
+    assert_eq!(fs::read(file).unwrap(), b"unchanged bytes");
+}
+
+#[test]
 fn failed_directory_lookup_keeps_the_current_listing() {
     let root = tempfile::tempdir().unwrap();
     let path = root.path();
@@ -730,4 +794,138 @@ fn mouse_selects_scrolls_opens_and_isolates_the_filter() {
     ));
     assert!(picker.mouse(event(Up(Left), 25, 5), now).is_none());
     assert_eq!(picker.selected_name(), Some(OsStr::new("inside.bin")));
+}
+
+pub(in crate::terminal) fn record_inventory(output: &mut String) {
+    use crate::terminal::tests::dialog_inventory::{
+        help_binding_index, observe_frame, record_modified_help, select_help_binding,
+    };
+
+    let root = tempfile::tempdir().unwrap();
+    let file = root.path().join("candidate.bin");
+    fs::write(&file, b"fixture").unwrap();
+    let mut picker = FilePicker::new(root.path().into(), Some(&file));
+    picker.reload();
+
+    let frame = observe_frame(output, "Files at startup", "H15", 1, |frame| {
+        picker.render(frame);
+    });
+    assert!(frame.contains("candidate.bin"));
+
+    let store = KeyEvent::new(KeyCode::F(3), KeyModifiers::CONTROL);
+    let recall = KeyEvent::new(KeyCode::F(4), KeyModifiers::CONTROL);
+    let help = KeyEvent::new(KeyCode::Char('g'), KeyModifiers::CONTROL);
+    picker.key(help);
+    let active = picker.help.as_ref().unwrap();
+    record_modified_help(
+        output,
+        "Files Help shortcuts with empty path slots",
+        "H15",
+        active,
+    );
+    let index = help_binding_index(active, recall);
+    select_help_binding(index, |code| {
+        press(&mut picker, code);
+    });
+    assert!(picker.help.is_some(), "an empty slot must stay unavailable");
+    assert_eq!(picker.directory, root.path());
+
+    // Compare the same path slot through the physical chord and runnable Help.
+    let mut direct = FilePicker::new(root.path().into(), Some(&file));
+    direct.reload();
+    direct.key(store);
+    let index = help_binding_index(picker.help.as_ref().unwrap(), store);
+    select_help_binding(index, |code| {
+        press(&mut picker, code);
+    });
+    let from_help = picker.stored_paths[1].as_ref().unwrap();
+    let from_key = direct.stored_paths[1].as_ref().unwrap();
+    assert_eq!(from_help.directory, from_key.directory);
+    assert_eq!(from_help.selection, from_key.selection);
+
+    let child = root.path().join("child");
+    fs::create_dir(&child).unwrap();
+    for picker in [&mut direct, &mut picker] {
+        picker.load_directory(child.clone(), None);
+    }
+    picker.key(help);
+    let active = picker.help.as_ref().unwrap();
+    record_modified_help(
+        output,
+        "Files Help shortcuts with a stored path",
+        "H15",
+        active,
+    );
+    let index = help_binding_index(active, recall);
+    select_help_binding(index, |code| {
+        press(&mut picker, code);
+    });
+    direct.key(recall);
+    assert_eq!(picker.directory, direct.directory);
+    assert_eq!(picker.selected_name(), direct.selected_name());
+    assert_eq!(picker.selected_name(), file.file_name());
+
+    picker.history_available = true;
+    observe_frame(output, "Files from an open document", "H15", 1, |frame| {
+        picker.render(frame);
+    });
+
+    let mut editor = crate::terminal::ui_for_picked_file(FileSource::open(&file).unwrap(), true);
+    editor.dialog = Some(crate::terminal::Dialog::License(
+        crate::terminal::key_hints::LicenseReturn::Editor,
+    ));
+    editor.open_file_information();
+    let information = observe_frame(output, "File information", "H15", 0, |frame| {
+        editor.render(frame);
+    });
+    assert!(information.contains("File size     7 bytes"));
+
+    picker.key(KeyEvent::new(KeyCode::F(3), KeyModifiers::ALT));
+    let device = observe_frame(output, "Device path entry", "H10, H15", 1, |frame| {
+        picker.render(frame);
+    });
+    assert!(device.contains("F3 checks write access"));
+    press(&mut picker, KeyCode::F(1));
+    let device_help = observe_frame(output, "Device path Help", "H10, H15", 1, |frame| {
+        picker.render(frame);
+    });
+    assert!(device_help.contains("[Device path]"));
+    assert!(device_help.contains("Check write access before review"));
+    press(&mut picker, KeyCode::Esc);
+    press(&mut picker, KeyCode::Esc);
+    picker.read_only = true;
+    picker.key(KeyEvent::new(KeyCode::F(3), KeyModifiers::ALT));
+    let device = observe_frame(
+        output,
+        "Read-only device path entry",
+        "H10, H15",
+        1,
+        |frame| {
+            picker.render(frame);
+        },
+    );
+    assert!(device.contains("Enter checks read access") && !device.contains("F3 checks"));
+    press(&mut picker, KeyCode::Esc);
+
+    press(&mut picker, KeyCode::F(10));
+    assert!(picker.filter_input.as_ref().unwrap().has_caret());
+    observe_frame(output, "Filename mask", "H10, H15", 1, |frame| {
+        picker.render(frame);
+    });
+    press(&mut picker, KeyCode::PageUp);
+    for character in "*.bin".chars() {
+        press(&mut picker, KeyCode::Char(character));
+    }
+    press(&mut picker, KeyCode::Enter);
+    assert_eq!(picker.filter, "*.bin");
+
+    press(&mut picker, KeyCode::F(10));
+    press(&mut picker, KeyCode::PageDown);
+    assert!(!picker.filter_input.as_ref().unwrap().has_caret());
+    assert!(
+        observe_frame(output, "Filename mask history", "H10, H15", 1, |frame| {
+            picker.render(frame);
+        })
+        .contains("History")
+    );
 }

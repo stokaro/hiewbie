@@ -1,0 +1,52 @@
+{
+  "schema_version": 1,
+  "scenarios": [
+    "H18"
+  ],
+  "reference_version": "8.63",
+  "candidate_source_commit": "14bed7bde3f47abf812c4aff4375d8e23337446c",
+  "candidate_target": "x86_64-pc-windows-msvc",
+  "windows_build": 20348,
+  "console": {
+    "transport": "Win32 console records",
+    "columns": 80,
+    "rows": 25
+  },
+  "fixture": "1024 bytes with little-endian 40h, 50h, and 60h pointers at offsets 0h, 4h, and 8h",
+  "fixture_opening_mtime_utc": "2020-02-04T12:00:00Z",
+  "cases": [
+    {
+      "editor": "reference",
+      "process_machine": "0x014C",
+      "native_process": false,
+      "help_only_footer": true,
+      "help_returns_to_selected_frame": true,
+      "ctrl_g_matches_f1": null,
+      "caret_before_help": "0,0",
+      "caret_after_help": "0,0",
+      "backspace_physical_offset_hex": "04",
+      "original_bytes_and_mtime_unchanged": true
+    },
+    {
+      "editor": "candidate",
+      "process_machine": "0x8664",
+      "native_process": true,
+      "help_only_footer": true,
+      "help_returns_to_selected_frame": true,
+      "ctrl_g_matches_f1": true,
+      "caret_before_help": "58,5",
+      "caret_after_help": "6,24",
+      "backspace_physical_offset_hex": "04",
+      "original_bytes_and_mtime_unchanged": true
+    }
+  ],
+  "reference_edition": "registered",
+  "replay_script": "../../scripts/windows_reference_replay.ps1",
+  "replay_option": "-OffsetHelpOnly",
+  "requirements": [
+    "UI-006",
+    "UI-012",
+    "TERM-008"
+  ],
+  "scope": "The OffTbl function label, per-editor screen before and after Help, and selected physical offset. Console caret coordinates are diagnostic; the selected pointer row is verified by navigation to offset 04h."
+}

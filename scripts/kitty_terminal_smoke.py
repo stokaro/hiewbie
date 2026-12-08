@@ -19,29 +19,7 @@ import unicodedata
 ORIGINAL = b"ABC|abc|ABC"
 PATCHED = b"ABC|abc|\xa5BC"
 FILENAME = "例e\u0301.bin"
-EDITOR_SESSION = """
-printf 'HIEWBIE KITTY SMOKE PRIMARY\n'
-stty -g > before || exit 1
-"$1" --kbd-flush off --state ./state.json --mode hex "$2"
-result=$?
-stty -g > after || exit 1
-printf '%s\n' "$result" > status
-attempt=0
-while [ ! -e key-report-request ] && [ "$attempt" -lt 100 ]; do
-    sleep 0.1
-    attempt=$((attempt + 1))
-done
-[ -e key-report-request ] || exit 1
-"$1" --key-report || exit 1
-stty -g > after-key-report || exit 1
-printf 'HIEWBIE KITTY SHELL READY\n'
-attempt=0
-while [ ! -e release ] && [ "$attempt" -lt 100 ]; do
-    sleep 0.1
-    attempt=$((attempt + 1))
-done
-"""
-SUSPEND_SESSION = r"""
+TERMINAL_SESSION = r"""
 import json
 import os
 from pathlib import Path
@@ -88,12 +66,14 @@ def report_terminal(name):
     Path(name).write_text(json.dumps(modes))
 
 stdin = sys.stdin.fileno()
-settings = termios.tcgetattr(stdin)
-settings[3] &= ~termios.ECHO
-settings[6][termios.VERASE] = b"\x08"
-termios.tcsetattr(stdin, termios.TCSANOW, settings)
+suspend = sys.argv[3] == "suspend"
 print("HIEWBIE KITTY SMOKE PRIMARY", flush=True)
-os.write(sys.stdout.fileno(), b"\x1b[?25l\x1b[5 q\x1b[?2004h")
+if suspend:
+    settings = termios.tcgetattr(stdin)
+    settings[3] &= ~termios.ECHO
+    settings[6][termios.VERASE] = b"\x08"
+    termios.tcsetattr(stdin, termios.TCSANOW, settings)
+    os.write(sys.stdout.fileno(), b"\x1b[?25l\x1b[5 q\x1b[?2004h")
 report_terminal("modes-before")
 Path("before").write_text(repr(termios.tcgetattr(stdin)))
 
@@ -131,8 +111,19 @@ while True:
 Path("after").write_text(repr(termios.tcgetattr(stdin)))
 os.tcsetpgrp(stdin, os.getpgrp())
 report_terminal("modes-after")
-subprocess.run(["/bin/sh", "-c", "printf 'HIEWBIE KITTY SHELL READY\\n'"], check=True)
 Path("status").write_text(str(os.waitstatus_to_exitcode(status)))
+
+if not suspend:
+    deadline = time.monotonic() + 10
+    while not Path("key-report-request").exists():
+        if time.monotonic() >= deadline:
+            raise SystemExit("The key-report request did not arrive")
+        time.sleep(0.1)
+    subprocess.run([sys.argv[1], "--key-report"], check=True)
+    Path("after-key-report").write_text(repr(termios.tcgetattr(stdin)))
+    report_terminal("modes-after-key-report")
+
+subprocess.run(["/bin/sh", "-c", "printf 'HIEWBIE KITTY SHELL READY\\n'"], check=True)
 deadline = time.monotonic() + 10
 while not Path("release").exists() and time.monotonic() < deadline:
     time.sleep(0.1)
@@ -148,7 +139,7 @@ def wait_for(predicate, description: str) -> None:
     raise RuntimeError(f"Timed out waiting for {description}")
 
 
-def replay(binary: Path, *, suspend: bool = False) -> tuple[list[list[int]], dict | None]:
+def replay(binary: Path, *, suspend: bool = False) -> tuple[list[list[int]], dict]:
     # Keep the Unix socket path below the system limit, including on macOS.
     with tempfile.TemporaryDirectory(prefix="hiewbie-kitty-", dir="/tmp") as directory:
         root = Path(directory)
@@ -156,20 +147,18 @@ def replay(binary: Path, *, suspend: bool = False) -> tuple[list[list[int]], dic
         fixture.write_bytes(ORIGINAL)
         address = f"unix:{root / 'socket'}"
         environment = dict(os.environ, KITTY_CONFIG_DIRECTORY=directory, XDG_CACHE_HOME=directory)
-        launch = ([sys.executable, "-c", SUSPEND_SESSION] if suspend
-                  else ["/bin/sh", "-c", EDITOR_SESSION, "hiewbie-kitty"])
         process = subprocess.Popen([
             "kitty", "--config", "NONE", "--start-as", "minimized", "--listen-on", address,
             "-o", "allow_remote_control=socket-only", "-o", "remember_window_size=no",
             "-o", "macos_quit_when_last_window_closed=yes",
             "-o", "initial_window_width=80c", "-o", "initial_window_height=25c",
-            "--directory", directory, *launch,
-            str(binary), fixture.name,
+            "--directory", directory, sys.executable, "-c", TERMINAL_SESSION,
+            str(binary), fixture.name, "suspend" if suspend else "default",
         ], env=environment, stdout=subprocess.DEVNULL)
         try:
             wait_for((root / "socket").is_socket, "the private Kitty control socket")
             dimensions = exercise(root, fixture, address, suspend=suspend)
-            modes = verify_inherited_modes(root) if suspend else None
+            modes = verify_inherited_modes(root, suspend=suspend)
             (root / "release").touch()
             if process.wait(timeout=4) != 0:
                 raise RuntimeError("The isolated Kitty session did not exit cleanly")
@@ -184,18 +173,21 @@ def replay(binary: Path, *, suspend: bool = False) -> tuple[list[list[int]], dic
                 process.wait()
 
 
-def verify_inherited_modes(root: Path) -> dict:
+def verify_inherited_modes(root: Path, *, suspend: bool) -> dict:
+    stages = ("before", "suspended", "after") if suspend else ("before", "after", "after-key-report")
     observations = {
         stage: json.loads((root / f"modes-{stage}").read_text())
-        for stage in ("before", "suspended", "after")
+        for stage in stages
     }
     initial = observations["before"]
     if not any(value is not None for value in initial.values()):
         raise RuntimeError("Kitty did not report any inherited terminal state")
-    for setting, desired in {"cursor_visible": False, "cursor_style": 5, "bracketed_paste": True}.items():
+    expected = ({"cursor_visible": False, "cursor_style": 5, "bracketed_paste": True} if suspend else
+                {"cursor_visible": True, "alternate_screen": False, "bracketed_paste": False})
+    for setting, desired in expected.items():
         if initial[setting] is not None and initial[setting] != desired:
             raise RuntimeError(f"Kitty did not apply the inherited {setting} setting")
-    for stage in ("suspended", "after"):
+    for stage in stages[1:]:
         if initial != observations[stage]:
             raise RuntimeError(f"Kitty changed inherited terminal state: {observations}")
     return observations
@@ -222,6 +214,16 @@ def exercise(root: Path, fixture: Path, address: str, *, suspend: bool) -> list[
 
     def screen() -> str:
         return control("get-text", "--match", match)
+
+    def body_cells() -> list[str]:
+        # Compare character cells and their colors without the status and key bar.
+        return control("get-text", "--match", match, "--ansi").splitlines()[:-2]
+
+    def caret() -> tuple[str, str]:
+        positions = re.findall(r"\x1b\[(\d+);(\d+)H", control("get-text", "--match", match, "--add-cursor"))
+        if not positions:
+            raise RuntimeError("Kitty did not report a cursor position")
+        return positions[-1]
 
     def key(*keys: str) -> None:
         for value in keys:
@@ -286,12 +288,70 @@ def exercise(root: Path, fixture: Path, address: str, *, suspend: bool) -> list[
         wait_for(lambda: "0000000A" in screen().partition("\n")[0], "Cmd+Down moving to the last byte")
         key("f5", "8", "enter")
         wait_for(lambda: "00000008" in screen().partition("\n")[0], "return to the repeated hit")
+    marked_range = "Block: 00000000-0000000A"
+    key("ctrl+k", "f2")
+    wait_for(lambda: "Write block" in screen() and marked_range in screen(),
+             "the exact marked range before editing")
+    key("escape")
+    wait_for(lambda: "Write block" not in screen(), "Escape from Write block")
     key("f3", "ctrl+b")
     wait_for(lambda: "INSERT" in screen().partition("\n")[0], "Ctrl+B entering Hex insert mode")
     key("ctrl+b")
     wait_for(lambda: "EDITMODE" in screen().partition("\n")[0], "Ctrl+B returning to Hex overwrite mode")
     key("a")
     wait_for(lambda: "A1 42 43" in screen(), "the pending high nibble")
+
+    source_stamp = fixture.stat().st_mtime_ns
+    body = body_cells()
+    edit_caret = caret()
+    captured = root / "captured.txt"
+    key("alt+p")
+    wait_for(lambda: "Save screen" in screen(), "screen export over the pending nibble")
+    paste(captured.name)
+    key("enter")
+    wait_for(lambda: captured.is_file() and "Save screen" not in screen(), "the successful screen export")
+    captured_bytes = captured.read_bytes()
+    captured_stamp = captured.stat().st_mtime_ns
+    if b"A1 42 43" not in captured_bytes:
+        raise RuntimeError("The export omitted the pending high nibble")
+
+    destination = root / "changed.txt"
+    retained = root / "retained.txt"
+    destination.write_bytes(b"first output")
+    key("alt+p")
+    wait_for(lambda: "Save screen" in screen(), "the second screen-export prompt")
+    paste(destination.name)
+    wait_for(lambda: destination.name in screen(), "the second export draft")
+    key("left")
+    draft_caret = caret()
+    key("enter")
+    wait_for(lambda: "Y replaces" in screen(), "the overwrite confirmation")
+    destination.rename(retained)
+    destination.write_bytes(b"replacement from another session")
+    dest_stamp = destination.stat().st_mtime_ns
+    retained_stamp = retained.stat().st_mtime_ns
+    key("y")
+    wait_for(lambda: "checking source identity" in screen(), "refusal after a destination identity change")
+    if (destination.read_bytes() != b"replacement from another session" or
+            retained.read_bytes() != b"first output" or
+            destination.stat().st_mtime_ns != dest_stamp or retained.stat().st_mtime_ns != retained_stamp or
+            list(root.glob(".hiewbie-screen-*"))):
+        raise RuntimeError("Failed screen publication changed a destination or left a staged file")
+    if destination.name not in screen() or caret() != draft_caret:
+        raise RuntimeError("Failed screen publication did not restore the draft and caret")
+    key("page_down")
+    wait_for(lambda: "History" in screen() and captured.name in screen(), "the last successful export in History")
+    key("enter")
+    wait_for(lambda: "History" not in screen() and captured.name in screen(), "recalling the successful path")
+    if captured.read_bytes() != captured_bytes or captured.stat().st_mtime_ns != captured_stamp:
+        raise RuntimeError("Recalling the prior export changed its output")
+    key("escape")
+    wait_for(lambda: "Save screen" not in screen(), "Escape from the failed export")
+    if body_cells() != body or caret() != edit_caret:
+        raise RuntimeError("Failed screen publication changed the viewport, selection, or edit caret")
+    if fixture.read_bytes() != ORIGINAL or fixture.stat().st_mtime_ns != source_stamp:
+        raise RuntimeError("Failed screen publication changed the source fixture")
+
     if suspend:
         key("alt+p")
         wait_for(lambda: "Save screen" in screen(), "screen export over the pending nibble")
@@ -323,7 +383,10 @@ def exercise(root: Path, fixture: Path, address: str, *, suspend: bool) -> list[
     key("f9")
     wait_for(lambda: fixture.read_bytes() == PATCHED, "the exact saved bytes")
     wait_for(lambda: "EDITMODE" not in screen(), "the completed edit")
-    key("f10")
+    key("f2")
+    wait_for(lambda: "Write block" in screen() and marked_range in screen(),
+             "the same marked range after failed publication and save")
+    key("escape", "f10")
     status = root / "status"
     wait_for(lambda: status.exists() and status.stat().st_size, "normal editor exit")
     if status.read_text().strip() != "0":
@@ -372,7 +435,7 @@ def main() -> None:
     with binary.open("rb") as executable:
         binary_sha256 = hashlib.file_digest(executable, "sha256").hexdigest()
     version = subprocess.check_output(["kitty", "--version"], text=True, timeout=3).split()[1]
-    dimensions, _ = replay(binary)
+    dimensions, default_modes = replay(binary)
     suspended_dimensions, inherited_modes = replay(binary, suspend=True)
     print(json.dumps({
         "schema_version": 1, "result": "passed", "source_commit": options.commit,
@@ -381,10 +444,13 @@ def main() -> None:
         "system": platform.system(), "system_release": platform.mac_ver()[0] or platform.release(),
         "machine": platform.machine(), "dimensions": dimensions,
         "nondefault_discipline_suspend_dimensions": suspended_dimensions,
+        "default_terminal_modes": default_modes,
         "inherited_terminal_modes": inherited_modes,
         "input": "Kitty send-key",
         "checks": ["wide-and-combining-path", "option-alt", "bare-escape", "shift-f7", "ctrl-n-fallback",
                    "ctrl-b-insert-fallback", "tiny-and-wide-resize-during-dialog", "recoverable-export-refusal",
+                   "screen-overwrite-identity-conflict", "screen-draft-and-history-after-publication-failure",
+                   "screen-selection-and-edit-caret-after-publication-failure",
                    "exact-saved-bytes", "terminal-discipline", "primary-screen", "key-report-privacy-and-cleanup",
                    "key-report-shift-release-f7-f11-insert", "key-report-option-alt",
                    "nondefault-discipline", "queried-mode-restoration", "suspend-resume",

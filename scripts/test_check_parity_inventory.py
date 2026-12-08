@@ -106,3 +106,44 @@ class ReferenceInventoryTests(unittest.TestCase):
             self.check(self.reference + row + "\n" + row)
         with self.assertRaisesRegex(SystemExit, "Unknown UX rows in qualification cases: UX-FRM-99"):
             self.check(self.reference + row.replace(UX_ROW, "UX-FRM-99"))
+
+
+    def test_requires_an_observable_question_with_a_current_owner(self) -> None:
+        row = f"| example-replay | H01 | Compare first row and offset | {ISSUE} | {EVIDENCE} |"
+        reference = f"{self.reference}### Unresolved reference questions\n\n{row}\n"
+        self.assertEqual(inventory.check_open_questions(reference, SCENARIOS, {24}, {24}), 1)
+        with self.assertRaisesRegex(SystemExit, "Missing unresolved reference question inventory"):
+            inventory.check_open_questions(self.reference, SCENARIOS, {24}, {24})
+        with self.assertRaisesRegex(SystemExit, "No open owner for unresolved reference question example-replay"):
+            inventory.check_open_questions(reference, SCENARIOS, {24}, {53})
+        with self.assertRaisesRegex(SystemExit, "Implementation issue #24 in example-replay is absent"):
+            inventory.check_open_questions(reference, SCENARIOS, {53}, {24})
+        with self.assertRaisesRegex(SystemExit, "Duplicate unresolved reference question IDs: example-replay"):
+            inventory.check_open_questions(reference + row, SCENARIOS, {24}, {24})
+        with self.assertRaisesRegex(SystemExit, "Unknown scenario in unresolved reference question example-replay"):
+            inventory.check_open_questions(reference.replace("H01", "H99"), SCENARIOS, {24}, {24})
+        with self.assertRaisesRegex(SystemExit, "Incomplete unresolved reference question example-replay"):
+            inventory.check_open_questions(reference.replace("Compare first row and offset", ""), SCENARIOS, {24}, {24})
+
+
+class DialogInventoryTests(unittest.TestCase):
+    def test_requires_contexts(self) -> None:
+        with self.assertRaisesRegex(SystemExit, "has no contexts"):
+            inventory.check_dialog_inventory("# Empty inventory\n", SCENARIOS)
+
+    def test_validates_references_and_ranges(self) -> None:
+        row = "| Search | H06–H10, H19 | `F1` Help |"
+        self.assertEqual(inventory.check_dialog_inventory(row, SCENARIOS), 1)
+        for reference, message in (
+            ("H06, H06", "Duplicate Search scenario link"),
+            ("H10–H06", "Reversed scenario range in Search"),
+            ("H24–H26", "Unknown scenario in Search: H26"),
+            ("H6", "Invalid scenario reference in Search"),
+        ):
+            with self.subTest(reference=reference), self.assertRaisesRegex(SystemExit, message):
+                inventory.check_dialog_inventory(row.replace("H06–H10, H19", reference), SCENARIOS)
+
+    def test_rejects_duplicate_contexts(self) -> None:
+        row = "| Search | H10 | `F1` Help |"
+        with self.assertRaisesRegex(SystemExit, "Duplicate native dialog context IDs: Search"):
+            inventory.check_dialog_inventory(f"{row}\n{row}", SCENARIOS)

@@ -1280,8 +1280,10 @@ function option(text, initiallyChecked = false) {
 
 const promptEncoder = new TextEncoder();
 const unsafePromptInput = /[\u0000-\u001f\u007f-\u009f\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]/u;
+const isPrintableAscii = (value) => /^[ -~]*$/.test(value);
+const isUnicodeScalar = (value) => /^[^\uD800-\uDFFF]$/u.test(value);
 
-function bindDataOnlyPaste(field, error, validatePaste = () => true) {
+function bindDataOnlyPaste(field, error, validatePaste = () => true, byteLimit) {
     field.addEventListener("input", () => { error.hidden = true; });
     field.addEventListener("paste", (event) => {
         event.preventDefault();
@@ -1291,7 +1293,7 @@ function bindDataOnlyPaste(field, error, validatePaste = () => true) {
         const end = field.selectionEnd;
         const value = field.value.slice(0, start) + pasted + field.value.slice(end);
         let message;
-        if (pasted.length > field.maxLength || promptEncoder.encode(value).length > field.maxLength) {
+        if (value.length > field.maxLength || promptEncoder.encode(value).length > (byteLimit ?? field.maxLength)) {
             message = "Paste exceeds the field limit";
         } else if (unsafePromptInput.test(pasted)) {
             message = "Paste contains control characters";
@@ -1303,18 +1305,20 @@ function bindDataOnlyPaste(field, error, validatePaste = () => true) {
             error.hidden = false;
         } else {
             field.setRangeText(pasted, start, end, "end");
-            error.hidden = true;
+            field.dispatchEvent(new Event("input", { bubbles: true }));
         }
     });
 }
 
-function inputPanel(title, label, initial, action, options = [], validatePaste = () => true,
-    waitForResult = true) {
+function inputPanel(title, label, initial, action, {
+    options = [], validatePaste, waitForResult = true, maxLength, pasteByteLimit,
+} = {}) {
     const entry = input(label, initial);
+    if (maxLength !== undefined) entry.field.maxLength = maxLength;
     const error = document.createElement("div");
     error.setAttribute("role", "alert");
     error.hidden = true;
-    bindDataOnlyPaste(entry.field, error, validatePaste);
+    bindDataOnlyPaste(entry.field, error, validatePaste, pasteByteLimit);
     openPanel(title, [entry.wrapper, ...options.map((entry) => entry.wrapper), error,
         button("Enter", null, "submit"), button("Esc", closePanel)]);
     entry.field.select();
@@ -1355,19 +1359,22 @@ async function showTextCharacter() {
     const panel = { session, version, ticket };
     panel.field = inputPanel("Write character", "Character", "", async (input) => {
         if (characterPanel !== panel || session !== activeSession || version !== documentVersion) return null;
-        if ([...input].length !== 1) return { request_failed: true, status: "Enter one character." };
+        if (!isUnicodeScalar(input)) return { request_failed: true, status: "Enter one character." };
         const result = await send("text_character_apply", { ticket, input });
         if (characterPanel === panel && result && !result.request_failed) characterPanel = null;
         return result;
-    }, [], (_pasted, value) => [...value].length <= 1);
-    panel.field.maxLength = 2;
+    }, {
+        maxLength: 2,
+        pasteByteLimit: 4,
+        validatePaste: (_pasted, value) => isUnicodeScalar(value),
+    });
     characterPanel = panel;
 }
 
 function goto() {
     if (frame && !frame.searching) {
         inputPanel("Goto", "Offset", frame.cursor, (input) => send("goto", { input }),
-            [], (text) => /^[ -~]*$/.test(text));
+            { validatePaste: isPrintableAscii });
     }
 }
 
@@ -1407,8 +1414,10 @@ function search() {
             if (next && !next.request_failed) activeSession.searchDraft = nextDraft;
             return next;
         });
-    }, [hex, instructions, byByte, backward, insensitive, block], (text) =>
-        instructions.field.checked || !hex.field.checked || /^[0-9a-f? ]*$/i.test(text));
+    }, {
+        options: [hex, instructions, byByte, backward, insensitive, block],
+        validatePaste: (text) => instructions.field.checked || !hex.field.checked || /^[0-9a-f? ]*$/i.test(text),
+    });
     dialogForm.querySelector(".dialog-actions").append(button("Repeat previous search", () => {
         closePanel();
         repeatSearch();
@@ -1881,7 +1890,11 @@ function assemble() {
 }
 
 function assemblySource(source) {
-    return inputPanel("Assembler", "Instruction", source, openAssemblyReview, [], () => true, false);
+    return inputPanel("Assembler", "Instruction", source, openAssemblyReview, {
+        maxLength: 256, // hiewbie_core::assembly::MAX_SOURCE_BYTES
+        validatePaste: isPrintableAscii,
+        waitForResult: false,
+    });
 }
 
 function renderAssemblySeed(seed) {
@@ -2060,7 +2073,7 @@ function showCalculator() {
     const error = document.createElement("div");
     error.setAttribute("role", "alert");
     error.hidden = true;
-    bindDataOnlyPaste(expression.field, error, (pasted) => /^[ -~]*$/.test(pasted));
+    bindDataOnlyPaste(expression.field, error, isPrintableAscii);
     const evaluate = button("Evaluate", null, "submit");
     calculatorPanel = { ticket: 0, expression: expression.field, result, error, evaluate };
     openPanel("Calculator", [expression.wrapper, checked.wrapper, result, error, evaluate,
@@ -2845,7 +2858,7 @@ function showDisplayBase() {
     if (!frame || frame.mode === "Text" || frame.editing || frame.searching || exporting) return;
     inputPanel("Display base", "Base or current=target", frame.display_base, (expression) =>
         send("named", { id: "view.set-display-base", arguments: { expression } }),
-    [], (text) => /^[ -~]*$/.test(text));
+    { validatePaste: isPrintableAscii });
 }
 
 async function showAnnotations(kind = "list") {

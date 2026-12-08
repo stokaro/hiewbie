@@ -20,6 +20,7 @@ use super::{
     AnalysisDialog, Dialog, EntryColumn, FileAccess, Help, HelpTopic, TerminalGuard, Ui,
     hex_view::BYTE_BODY,
     is_control_char,
+    modal_keys::{self, Binding, HELP_KEYS},
     mouse::{ListGesture, ListPointer},
     redraw_after_worker_resume,
     render::{PANEL, dialog_surface_layout},
@@ -72,9 +73,7 @@ impl<S: ByteSource> Ui<S> {
             self.dialog = Some(Dialog::PeChecksum(dialog));
             return;
         };
-        if super::modal_keys::action(super::modal_keys::HELP_KEYS, key).is_some()
-            && dialog.proposal.is_some()
-        {
+        if modal_keys::action(dialog.functions(), key).is_some() {
             dialog.help = Some(Help::new(HelpTopic::PeChecksum));
             self.dialog = Some(Dialog::PeChecksum(dialog));
             return;
@@ -205,6 +204,14 @@ pub(super) fn calculate<S: ByteSource + Send>(
 }
 
 impl ChecksumDialog {
+    pub(super) fn functions(&self) -> &'static [Binding<()>] {
+        if self.proposal.is_some() {
+            HELP_KEYS
+        } else {
+            &[]
+        }
+    }
+
     pub(super) fn render(
         &mut self,
         frame: &mut Frame<'_>,
@@ -252,7 +259,7 @@ fn review_lines(proposal: &PeChecksumProposal, read_only: bool) -> Vec<Line<'sta
     } else if old == new {
         "Checksum already current | Esc closes"
     } else {
-        "Enter stages the four-byte field | F9 saves | Esc cancels"
+        "Enter stages the four-byte field | Esc cancels"
     };
     let mut lines = vec![
         Line::raw(format!(
@@ -279,6 +286,6 @@ fn review_lines(proposal: &PeChecksumProposal, read_only: bool) -> Vec<Line<'sta
             "Certificate present. Other edits may invalidate its signature.",
         ));
     }
-    lines.push(Line::raw(format!("F1 Help | {action}")));
+    lines.push(Line::raw(action));
     lines
 }

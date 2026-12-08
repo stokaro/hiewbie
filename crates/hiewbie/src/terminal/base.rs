@@ -16,9 +16,17 @@ use super::render::{FOCUSED_ROW, HEADER, base_surface, render_edit_field};
 use super::{Dialog, PROMPT_LIMIT, Ui, UiAction, escaped_text, is_control_char};
 
 const PRESET_COUNT: usize = 8;
-const THIS: Binding<DisplayBaseRequest> = Binding::new(5, "This", DisplayBaseRequest::CurrentAt(0))
+
+#[derive(Clone, Copy)]
+enum BaseCommand {
+    Help,
+    Anchor,
+}
+
+const HELP: Binding<BaseCommand> = Binding::help_key(BaseCommand::Help);
+const THIS: Binding<BaseCommand> = Binding::new(5, "This", BaseCommand::Anchor)
     .documented("Display the current byte at address zero");
-const CONTROL_THIS: Binding<DisplayBaseRequest> = THIS.modified(KeyModifiers::CONTROL);
+const CONTROL_THIS: Binding<BaseCommand> = THIS.modified(KeyModifiers::CONTROL);
 
 #[derive(Default)]
 pub(super) struct BasePresets {
@@ -70,13 +78,24 @@ impl BaseDialog {
         self.error = result.err().map(str::to_owned);
     }
 
-    pub(super) fn render_functions(&self, frame: &mut Frame<'_>, area: Rect) {
+    fn bindings(&self) -> &'static [Binding<BaseCommand>] {
+        if self.draft.is_some() {
+            &[HELP, CONTROL_THIS]
+        } else {
+            &[HELP, THIS, CONTROL_THIS]
+        }
+    }
+
+    pub(super) fn render_functions(
+        &self,
+        frame: &mut Frame<'_>,
+        area: Rect,
+        modifiers: KeyModifiers,
+    ) {
         if let Some(error) = &self.error {
             frame.render_widget(Paragraph::new(error.as_str()).style(HEADER), area);
-        } else if self.draft.is_none() {
-            modal_keys::render(frame, area, &[THIS], Bar::Compact);
         } else {
-            modal_keys::render::<()>(frame, area, &[], Bar::Compact);
+            modal_keys::render_layer(frame, area, self.bindings(), Bar::Compact, modifiers);
         }
     }
 
@@ -150,22 +169,17 @@ impl<S: ByteSource> Ui<S> {
             self.dialog = Some(Dialog::Base(dialog));
             return UiAction::Continue;
         };
-        let bindings: &[Binding<DisplayBaseRequest>] = if dialog.draft.is_some() {
-            &[CONTROL_THIS]
-        } else {
-            &[THIS, CONTROL_THIS]
-        };
+        let bindings = dialog.bindings();
+        let command = modal_keys::action(bindings, key).and_then(Result::ok);
         if key.code == KeyCode::Esc || is_control_char(key, 'c') {
             if dialog.draft.take().is_none() {
                 return UiAction::Continue;
             }
             dialog.error = None;
-        } else if modal_keys::action(modal_keys::HELP_KEYS, key).is_some() {
+        } else if matches!(command, Some(BaseCommand::Help)) {
             dialog.help = Some(Help::new(HelpTopic::DisplayBase).with_bindings(bindings));
-        } else if is_control_char(key, 'x') {
+        } else if matches!(command, Some(BaseCommand::Anchor)) || is_control_char(key, 'x') {
             return self.apply_base(dialog, Ok(DisplayBaseRequest::CurrentAt(0)), true);
-        } else if let Some(Ok(request)) = modal_keys::action(bindings, key) {
-            return self.apply_base(dialog, Ok(request), true);
         } else if (key.code, key.modifiers) == (KeyCode::Enter, KeyModifiers::NONE) {
             let request = match &dialog.draft {
                 Some(draft) => DisplayBaseRequest::parse(&draft.text()),

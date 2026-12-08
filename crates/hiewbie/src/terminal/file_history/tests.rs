@@ -1284,3 +1284,114 @@ fn mouse_arguments_close_preserves_selection_and_history_mouse_open_uses_the_lis
     }
     assert_eq!(files.row_path(ListKind::Recent, 1), a);
 }
+
+pub(in crate::terminal) fn record_inventory(output: &mut String) {
+    use crate::terminal::tests::dialog_inventory::{
+        help_binding_index, observe_frame, record_modified_help, select_help_binding,
+    };
+
+    let root = tempfile::tempdir().unwrap();
+    let first = fixture(root.path(), "first.bin", b"first");
+    let second = fixture(root.path(), "second.bin", b"second");
+    let mut ui = open(&first, true);
+    let mut files = FileSession::new(
+        &ui,
+        Some(&first),
+        vec![second.clone()],
+        true,
+        FileStartup::default(),
+    );
+    let plain = |code| KeyEvent::new(code, KeyModifiers::NONE);
+    let help = KeyEvent::new(KeyCode::Char('g'), KeyModifiers::CONTROL);
+    let clear = KeyEvent::new(KeyCode::F(8), KeyModifiers::CONTROL);
+    let mut history = List::new(ListKind::Recent, 0);
+    history.key(&mut files, &first, help);
+    let active = history.help.as_ref().unwrap();
+    record_modified_help(
+        output,
+        "File History Help shortcuts with one visit",
+        "H15",
+        active,
+    );
+    let index = help_binding_index(active, clear);
+    select_help_binding(index, |code| {
+        history.key(&mut files, &first, plain(code));
+    });
+    assert!(
+        history.help.is_some(),
+        "clearing an empty History must stay unavailable"
+    );
+    assert_eq!(files.recent.len(), 1);
+
+    files.advance(&mut ui, FileNavigation::NextArgument);
+    assert_eq!(active_path(&ui), second);
+    let current_index = files.visit_index(&second).unwrap();
+    let mut history = List::new(ListKind::Recent, current_index);
+
+    observe_frame(
+        output,
+        "File History on the current file",
+        "H15",
+        1,
+        |frame| {
+            ui.render(frame);
+            history.render(frame, &files, &second);
+        },
+    );
+    history.key(&mut files, &second, help);
+    let active = history.help.as_ref().unwrap();
+    record_modified_help(
+        output,
+        "File History Help shortcuts with two visits",
+        "H15",
+        active,
+    );
+    let mark_all = KeyEvent::new(KeyCode::F(5), KeyModifiers::CONTROL);
+    let index = help_binding_index(active, mark_all);
+    select_help_binding(index, |code| {
+        history.key(&mut files, &second, plain(code));
+    });
+    assert!(files.recent.iter().all(|entry| entry.marked));
+    history.key(
+        &mut files,
+        &second,
+        KeyEvent::new(KeyCode::F(5), KeyModifiers::ALT),
+    );
+    assert!(files.recent.iter().all(|entry| !entry.marked));
+
+    let other_row = if current_index == 0 {
+        KeyCode::Down
+    } else {
+        KeyCode::Up
+    };
+    history.key(
+        &mut files,
+        &second,
+        KeyEvent::new(other_row, KeyModifiers::NONE),
+    );
+    assert_eq!(files.row_path(ListKind::Recent, history.selected), first);
+    observe_frame(output, "File History on another file", "H15", 1, |frame| {
+        ui.render(frame);
+        history.render(frame, &files, &second);
+    });
+
+    history.key(
+        &mut files,
+        &second,
+        KeyEvent::new(KeyCode::F(4), KeyModifiers::NONE),
+    );
+    assert!(history.alternate.is_some());
+    observe_frame(output, "Open alternate path", "H10, H15", 1, |frame| {
+        ui.render(frame);
+        history.render(frame, &files, &second);
+    });
+
+    let mut arguments = List::new(ListKind::Arguments, current_index);
+    assert!(
+        observe_frame(output, "Argument file list", "H15", 0, |frame| {
+            ui.render(frame);
+            arguments.render(frame, &files, &second);
+        })
+        .contains("2 files")
+    );
+}

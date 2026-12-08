@@ -382,6 +382,18 @@ SGR mouse coordinates before launch, while suspended, and after exit.
 The supervisor checks the tty discipline before querying those modes so
 the measurement cannot substitute its own raw-mode state for the editor's.
 
+The [default-mode and export recovery replay](../evidence/kitty-screen-publication-recovery.json)
+also checks Kitty's default visible blinking block and disabled bracketed
+paste. All seven reported mode and cursor fields match before launch,
+after quitting the editor, and after running the key report. The same replay
+repeats the nondefault suspend and resume checks on the same executable.
+In both sessions, changing an existing export destination while its overwrite
+confirmation is open triggers a refusal. Both output files retain their
+bytes and timestamps. The editor restores the export draft, caret, history,
+and the pending Hex digit. The rendered viewport and the marked byte range
+survive the refusal. After canceling the export, F9 saves only the intended
+byte and the shell remains usable.
+
 [kitty-send-key]: https://sw.kovidgoyal.net/kitty/remote-control/#kitten-send-key
 
 ## Unresolved terminal work
@@ -389,8 +401,13 @@ the measurement cannot substitute its own raw-mode state for the editor's.
 Configurable bindings and context-specific actions outside the catalog remain
 open. The Kitty replay covers one Apple Silicon OS and application version.
 Terminal.app still needs an application replay, and iTerm2 still needs
-coverage beyond the Cmd-arrow trials. The Linux transport replays cover direct
-tmux, direct OpenSSH, and SSH into tmux on both x64 and ARM64. The
+coverage beyond the Cmd-arrow trials. The [Linux transport replays](../evidence/linux-ssh-tmux-transport.json)
+cover direct tmux, direct OpenSSH, and SSH into tmux on both x64 and ARM64.
+The extended replay starts with echo disabled and Ctrl+H as the erase key.
+Search keeps its draft while resizing from 80×25 through 23×8 and 120×35
+and back. A pending Hex digit survives another resize and a refused screen
+export to the open source. F9 publishes only the intended byte, and both
+shells retain their original tty settings. The
 [Jammy guest replay](../evidence/linux-gnu-minimum.md) checks both Linux GNU
 architectures at the selected kernel and glibc baseline through a guest PTY.
 The Windows x64 replay covers raw ConPTY. Windows Terminal physical input and

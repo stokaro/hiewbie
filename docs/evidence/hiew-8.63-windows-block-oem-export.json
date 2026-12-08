@@ -1,0 +1,62 @@
+{
+  "scenario": "H13, Write block Unicode OEM conversion",
+  "reference": "Registered HIEW 8.63",
+  "transport": "Windows raw ConPTY with Win32 console input records",
+  "windows_build": 20348,
+  "console": [
+    80,
+    25
+  ],
+  "system_oem": 437,
+  "procedure": "Open each independent generated fixture in Hex at zero. Move to the recorded start, mark through the last byte, open Write block with F2, enter a new output filename and offset zero, select the recorded table and submit it.",
+  "cases": [
+    {
+      "scenario": "Raw control",
+      "input_hex": "41 00 E9 00 93 03 42 00",
+      "marked_start": 0,
+      "table": "As Is",
+      "output_hex": "41 00 E9 00 93 03 42 00",
+      "source_bytes_and_modification_time_unchanged": true
+    },
+    {
+      "scenario": "Representable CP437",
+      "input_hex": "41 00 E9 00 93 03 42 00",
+      "marked_start": 0,
+      "table": "Unicode OEM/Even",
+      "output_hex": "41 82 E2 42",
+      "source_bytes_and_modification_time_unchanged": true
+    },
+    {
+      "scenario": "Supplementary character",
+      "input_hex": "41 00 3D D8 80 DE 42 00",
+      "marked_start": 0,
+      "table": "Unicode OEM/Even",
+      "output_hex": "41 3F 3F 42",
+      "source_bytes_and_modification_time_unchanged": true
+    },
+    {
+      "scenario": "Partial final word",
+      "input_hex": "41 00 42",
+      "marked_start": 0,
+      "table": "Unicode OEM/Even",
+      "output_hex": "41",
+      "source_bytes_and_modification_time_unchanged": true
+    },
+    {
+      "scenario": "Odd offset with pairs at the selection start",
+      "input_hex": "FE 41 00 42 00 43 00",
+      "marked_start": 1,
+      "table": "Unicode OEM/Even",
+      "output_hex": "41 42 43",
+      "source_bytes_and_modification_time_unchanged": true
+    },
+    {
+      "scenario": "Odd offset one byte before the intended pairs",
+      "input_hex": "FF FE 41 00 42 00 43 00",
+      "marked_start": 1,
+      "table": "Unicode OEM/Even",
+      "output_hex": "3F 3F 3F",
+      "source_bytes_and_modification_time_unchanged": true
+    }
+  ]
+}

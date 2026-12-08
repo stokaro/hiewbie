@@ -25,28 +25,32 @@ PRIMARY_MARKER = "HIEWBIE TRANSPORT PRIMARY"
 EDITOR_EXIT_MARKER = "HIEWBIE EDITOR RESTORED"
 REPORT_EXIT_MARKER = "HIEWBIE DIAGNOSTIC RESTORED"
 PRIVATE_PASTE = b"transport-paste-must-stay-private"
+EXTENDED_SIZES = ((23, 8), (120, 35), (WIDTH, HEIGHT))
 
 
-def visible_lines(session: PtySession, pane: Path | None) -> list[str]:
+def visible_lines(session: PtySession, pane: Path | None, *,
+                  size: tuple[int, int] = (WIDTH, HEIGHT), output_start: int = 0) -> list[str]:
     if pane is not None:
         return subprocess.check_output(
             ["tmux", "-S", str(pane), "capture-pane", "-p"], text=True, timeout=3,
         ).splitlines()
-    screen = TerminalScreen(WIDTH, HEIGHT)
-    screen.feed(session.output)
+    screen = TerminalScreen(*size)
+    screen.feed(session.output[output_start:])
     return list(screen.lines())
 
 
-def wait_for_visible(session: PtySession, pane: Path | None, marker: str) -> list[str]:
+def wait_for_visible(session: PtySession, pane: Path | None, marker: str, *,
+                     absent: str | None = None) -> list[str]:
     deadline = min(session.deadline, time.monotonic() + 5.0)
     while time.monotonic() < deadline:
         rows = visible_lines(session, pane)
-        if any(marker in row for row in rows):
+        if any(marker in row for row in rows) and (absent is None or all(absent not in row for row in rows)):
             return rows
         if session.poll_editor() is not None:
             session.fail(f"Transport closed before displaying {marker!r}")
         session.read_available(0.1)
-    session.fail(f"Transport did not display {marker!r}")
+    condition = f"{marker!r} without {absent!r}" if absent is not None else repr(marker)
+    session.fail(f"Transport did not display {condition}")
 
 
 def check_diagnostic(session: PtySession, pane: Path | None, transport: str) -> None:
@@ -80,16 +84,70 @@ def check_diagnostic(session: PtySession, pane: Path | None, transport: str) -> 
         session.fail("Key report attached raw bytes to a redacted entry")
 
 
-def run_case(root: Path, editor: Path, transport: str, prefix: list[str]) -> dict:
+def resize_frame(session: PtySession, pane: Path | None, size: tuple[int, int]) -> list[str]:
+    output_start = len(session.output)
+    session.resize(*size)
+    if pane is not None:
+        reported = subprocess.check_output(
+            ["tmux", "-S", str(pane), "display-message", "-p", "#{pane_width} #{pane_height}"],
+            text=True, timeout=3,
+        ).strip()
+        if reported != f"{size[0]} {size[1]}":
+            session.fail(f"tmux pane reported {reported!r} after resizing to {size}")
+    rows = visible_lines(session, pane, size=size, output_start=output_start)
+    if len(rows) != size[1] or not rows[-1].strip():
+        session.fail(f"The resized editor did not draw its command bar on row {size[1]}")
+    return rows
+
+
+def check_search_resize(session: PtySession, pane: Path | None) -> None:
+    session.send(b"414243", "Type a search pattern without submitting it")
+    before = next((row.strip() for row in visible_lines(session, pane)
+                   if "Hex:" in row and "41 42 43" in row), None)
+    if before is None:
+        session.fail("Search did not show the unsent byte pattern")
+    for size in EXTENDED_SIZES:
+        rows = resize_frame(session, pane, size)
+        if size == (120, 35) and not any("Hex:" in row and "41 42 43" in row for row in rows):
+            session.fail("The wide Search dialog lost the draft after leaving the narrow screen")
+    if before not in [row.strip() for row in rows]:
+        session.fail("Search field cells changed after returning to the original dimensions")
+    session.send(b"\r", "Submit the preserved search pattern")
+
+
+def check_pending_resize(session: PtySession, pane: Path | None, fixture: Path) -> None:
+    session.send(b"A", "Leave the high digit pending")
+    if not any("A1 42 43" in row for row in visible_lines(session, pane)):
+        session.fail("The high digit did not preview the original low digit")
+    session.send(b"\x1bp", "Open screen export over the pending nibble")
+    session.send(fixture.name.encode(), "Name the source as the screen export destination")
+    rows = resize_frame(session, pane, (120, 35))
+    if (not any("Save screen" in row for row in rows)
+            or not any("例" in row and "bin" in row for row in rows[1:])):
+        session.fail("Resize lost the screen export path over the pending nibble")
+    session.send(b"\r", "Refuse to export onto the open source")
+    resize_frame(session, pane, (WIDTH, HEIGHT))
+    if not any("save refused" in row for row in visible_lines(session, pane)):
+        session.fail("Screen export did not explain its source-alias refusal after resize")
+    session.send(ESC, "Dismiss the failed export and restore the pending digit", require_output=False)
+    restored = wait_for_visible(session, pane, "A1 42 43", absent="Save screen")
+    if "00000008" not in restored[0]:
+        session.fail("Export or resize disturbed the selected offset")
+    session.send(b"5", "Complete the preserved low digit")
+
+
+def run_case(root: Path, editor: Path, transport: str, prefix: list[str], *, extended: bool = False) -> dict:
     root.mkdir()
-    fixture = root / "пример.bin"
+    fixture = root / ("пример-例e\u0301.bin" if extended else "пример.bin")
     original = b"ABC|abc|ABC"
     fixture.write_bytes(original)
     modified = fixture.stat().st_mtime_ns
     inner = root / "inner.sh"
+    inherited = "stty -echo erase '^H'\n" if extended else ""
     inner.write_text(
         "#!/bin/sh\nset -eu\n"
         f"cd {shlex.quote(str(root))}\n"
+        f"{inherited}"
         "stty -g > before\n"
         f"printf '%s\\n' {shlex.quote(PRIMARY_MARKER)}\n"
         f"{shlex.quote(str(editor))} --kbd-flush off --state ./state.json --mode hex -- {shlex.quote(fixture.name)}\n"
@@ -131,6 +189,8 @@ def run_case(root: Path, editor: Path, transport: str, prefix: list[str]) -> dic
                     session.fail("Transport closed before Hex was rendered")
             else:
                 session.fail("Transport did not render the generated Hex bytes")
+            if extended and not any("пример-例" in row for row in visible_lines(session, pane)):
+                session.fail("The title did not show the wide filename through this transport")
             session.send(F1 + b"\t", "Open the legacy Shift layer through Help")
             if not any("Shift function keys" in line for line in visible_lines(session, pane)):
                 session.fail("The legacy Help route did not display the Shift layer")
@@ -141,7 +201,10 @@ def run_case(root: Path, editor: Path, transport: str, prefix: list[str]) -> dic
             session.send(F7, "Open byte search")
             if not any("Hex:" in line for line in visible_lines(session, pane)):
                 session.fail("F7 did not display the Hex search field")
-            session.send(b"414243\r", "Find the first match")
+            if extended:
+                check_search_resize(session, pane)
+            else:
+                session.send(b"414243\r", "Find the first match")
             session.send(SHIFT_F7, "Repeat search at offset eight")
             if not any("00000008" in line and "hiewbie" in line for line in visible_lines(session, pane)):
                 session.fail("Repeat search did not land on the second exact occurrence")
@@ -158,7 +221,10 @@ def run_case(root: Path, editor: Path, transport: str, prefix: list[str]) -> dic
                 session.send(insert_fallback, f"Use the no-Insert fallback to enter {state}")
                 if state not in visible_lines(session, pane)[0]:
                     session.fail(f"Ctrl+B did not select {state}")
-            session.send(b"A5", "Edit exactly the repeated hit")
+            if extended:
+                check_pending_resize(session, pane, fixture)
+            else:
+                session.send(b"A5", "Edit exactly the repeated hit")
             session.expect_file(original, mtime_ns=modified)
             session.send(F9, "Save through the same terminal transport", commit_path=fixture)
             session.send(F10, "Return to the inner shell after editing")
@@ -183,7 +249,7 @@ def run_case(root: Path, editor: Path, transport: str, prefix: list[str]) -> dic
                            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
 
-def run(editor: Path) -> list[dict]:
+def run(editor: Path, *, extended: bool = False) -> list[dict]:
     with tempfile.TemporaryDirectory(prefix="hwt-", dir=Path.home()) as temporary:
         root = Path(temporary)
         for name in ("host-key", "client-key"):
@@ -218,7 +284,8 @@ def run(editor: Path) -> list[dict]:
             listener = threading.Thread(target=server.serve_forever)
             listener.start()
             try:
-                return [run_case(root / name, editor, name, prefix) for name in TRANSPORTS]
+                return [run_case(root / name, editor, name, prefix, extended=extended)
+                        for name in TRANSPORTS]
             finally:
                 server.shutdown()
                 listener.join()
@@ -228,13 +295,21 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--binary", type=Path, required=True)
     parser.add_argument("--commit", required=True, help="exact source commit used to build the executable")
+    parser.add_argument("--extended", action="store_true", help="exercise resize and nondefault inherited tty modes")
     options = parser.parse_args()
     if not re.fullmatch(r"[0-9a-f]{40}", options.commit):
         parser.error("--commit requires a full Git commit SHA")
     binary = options.binary.resolve(strict=True)
     with binary.open("rb") as executable:
         binary_sha256 = hashlib.file_digest(executable, "sha256").hexdigest()
-    cases = run(binary)
+    cases = run(binary, extended=options.extended)
+    extension = {
+        "resize_sequence": EXTENDED_SIZES,
+        "edit_resize_sequence": ((120, 35), (WIDTH, HEIGHT)),
+        "inherited_discipline": {"echo": False, "erase": "Ctrl+H"},
+    } if options.extended else {}
+    extra_checks = ["wide-and-combining-path", "search-draft-across-resize",
+                    "pending-byte-across-resize-and-export-refusal"] if options.extended else []
     os_release = platform.freedesktop_os_release()
     print(json.dumps({
         "schema_version": 1, "result": "passed", "source_commit": options.commit,
@@ -244,10 +319,10 @@ def main() -> None:
         "libc": os.confstr("CS_GNU_LIBC_VERSION"), "dimensions": [WIDTH, HEIGHT],
         "tmux": subprocess.check_output(["tmux", "-V"], text=True, timeout=3).strip(),
         "ssh": subprocess.check_output(["ssh", "-V"], stderr=subprocess.STDOUT, text=True, timeout=3).strip(),
-        "transports": TRANSPORTS, "cases": cases,
+        "transports": TRANSPORTS, "cases": cases, **extension,
         "checks": ["unicode-path", "f7", "shift-f7", "alt-p", "bare-escape", "exact-saved-bytes",
                    "legacy-help-fallback", "ctrl-b-insert-fallback", "key-report-transport-and-redaction",
-                   "inner-and-outer-terminal-discipline", "primary-screen", "inner-and-outer-shell-restored"],
+                   "inner-and-outer-terminal-discipline", "primary-screen", "inner-and-outer-shell-restored"] + extra_checks,
     }))
 
 

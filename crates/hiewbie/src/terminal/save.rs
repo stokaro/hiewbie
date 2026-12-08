@@ -11,6 +11,7 @@ use hiewbie::file::{
 use hiewbie_core::{ByteSource, Command, Document, DocumentRevision, ViewMode};
 use ratatui::crossterm::event::{Event, KeyEventKind};
 
+use super::modal_keys::{self, Binding, HELP_KEYS};
 use super::{
     FileAccess, Help, HelpTopic, KeyCode, KeyEvent, KeyModifiers, Ui, UiAction, is_control_char,
 };
@@ -106,6 +107,18 @@ pub(super) enum SaveDisplay {
     Finishing(FileWrite),
 }
 
+const DEVICE_RECOVERY_KEYS: &[Binding<()>] = &[Binding::new(9, "Retry", ())];
+
+impl SaveDisplay {
+    pub(super) fn functions(&self) -> &'static [Binding<()>] {
+        match self {
+            Self::CopyPath(prompt) if prompt.has_caret() => HELP_KEYS,
+            Self::DeviceRecovery { .. } => DEVICE_RECOVERY_KEYS,
+            _ => &[],
+        }
+    }
+}
+
 impl<S: ByteSource> Ui<S> {
     pub(super) fn save_key(&mut self, key: KeyEvent) -> UiAction {
         let cancel = key.code == KeyCode::Esc || is_control_char(key, 'c');
@@ -120,7 +133,7 @@ impl<S: ByteSource> Ui<S> {
                 self.save_display = None;
                 return UiAction::Continue;
             }
-            if super::modal_keys::action(super::modal_keys::HELP_KEYS, key).is_some() {
+            if modal_keys::action(HELP_KEYS, key).is_some() {
                 prompt.help = Some(Help::new(HelpTopic::StringInput));
                 return UiAction::Continue;
             }
@@ -160,9 +173,13 @@ impl<S: ByteSource> Ui<S> {
                 }
             }
             Some(SaveDisplay::DeviceRecovery { .. }) => {
+                if modal_keys::action(DEVICE_RECOVERY_KEYS, key).is_some()
+                    || key.modifiers == KeyModifiers::CONTROL && is_control_char(key, 's')
+                {
+                    return UiAction::SaveDevice { retry: true };
+                }
                 if key.modifiers.is_empty() {
                     match key.code {
-                        KeyCode::F(9) => return UiAction::SaveDevice { retry: true },
                         KeyCode::Char('q') => return UiAction::ExitKeepTimestamp,
                         KeyCode::Left | KeyCode::Right => {
                             if let Some(SaveDisplay::DeviceRecovery { report, range, .. }) =
@@ -387,9 +404,7 @@ impl Ui<FileSource> {
             Ok(CompletedWrite::Save(saved)) => self.finish_save(Ok(*saved)),
             Ok(CompletedWrite::Block(bytes)) => self.report_export_success(bytes),
             Ok(CompletedWrite::Patch) => self.complete_patch_export(),
-            Ok(CompletedWrite::Strings(rows)) => {
-                self.report_strings_store(format!("Stored {rows} string rows"));
-            }
+            Ok(CompletedWrite::Strings(rows)) => self.complete_strings_store(rows),
             Ok(CompletedWrite::Screen) => {
                 if let Some(prompt) = self.screen_export.take() {
                     self.screen_history.remember(prompt.destination_path());
@@ -402,7 +417,7 @@ impl Ui<FileSource> {
                 }
                 FileWrite::Block => self.report_export_failure("Block export canceled."),
                 FileWrite::Patch => self.report_patch_export("Patch export canceled."),
-                FileWrite::Strings => self.report_strings_store("Strings Store canceled"),
+                FileWrite::Strings => self.report_strings_store_failure("Strings Store canceled"),
                 FileWrite::Screen => {
                     self.screen_export = None;
                     self.notice("Screen export canceled");
@@ -423,7 +438,7 @@ impl Ui<FileSource> {
                 FileWrite::Device { .. } => self.notice(error.to_string()),
                 FileWrite::Block => self.report_export_failure(error.to_string()),
                 FileWrite::Patch => self.patch_export_failed(error),
-                FileWrite::Strings => self.report_strings_store(error.to_string()),
+                FileWrite::Strings => self.report_strings_store_failure(error.to_string()),
                 FileWrite::Screen => {
                     if let Some(prompt) = &mut self.screen_export {
                         prompt.report_failure(error);

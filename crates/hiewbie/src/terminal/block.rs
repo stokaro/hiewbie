@@ -1,7 +1,8 @@
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use hiewbie::file::{ExportFormat, ExportOffset};
+use hiewbie_core::encoding::EncodingId;
 use hiewbie_core::formats::FileRange;
 use hiewbie_core::strings::StringEncoding;
 use hiewbie_core::translation::TranslationTable;
@@ -14,7 +15,7 @@ use ratatui::text::Line;
 use ratatui::widgets::Paragraph;
 
 use super::field::{History, TextField};
-use super::modal_keys::{self, Binding, HELP_KEYS};
+use super::modal_keys::{self, Binding};
 use super::mouse::{ListGesture, ListPointer};
 use super::render::{
     FOCUSED_ROW, HEADER, PANEL, dialog_surface_with_tinted_shadow, row, text_table_surface,
@@ -47,35 +48,64 @@ pub(super) struct BlockWrite {
     message: Option<String>,
     tables: Arc<[TranslationTable]>,
     text_encoding: Option<StringEncoding>,
+    oem_page: Option<EncodingId>,
     selected: usize,
     first: usize,
     pub(super) pointer: ListPointer,
     table_accepted: bool,
     confirming: bool,
+    picking_output: bool,
     pub(super) help: Option<Help>,
     pub(super) resource_origin: Option<Box<AnalysisDialog>>,
     print_view: Option<ViewMode>,
 }
 
-const OUTPUT_KEYS: &[Binding<()>] = &[
-    Binding::help_key(()),
-    Binding::new(9, "Files", ())
-        .documented("Choose an output file")
-        .disabled_if(true, "Type the output file path directly"),
+#[derive(Clone, Copy)]
+pub(super) enum OutputCommand {
+    Help,
+    Browse,
+}
+
+const OUTPUT_HELP: Binding<OutputCommand> = Binding::help_key(OutputCommand::Help);
+const UNICODE_OEM_LABEL: &str = "Unicode OEM/Even";
+const OUTPUT_KEYS: &[Binding<OutputCommand>] = &[
+    OUTPUT_HELP,
+    Binding::new(9, "Files", OutputCommand::Browse).documented("Choose an output file"),
 ];
 
 impl BlockWrite {
-    pub(super) fn functions(&self) -> &'static [Binding<()>] {
+    pub(super) fn functions(&self) -> &'static [Binding<OutputCommand>] {
         if self.help.is_some()
+            || self.picking_output
             || self
                 .focused_input()
                 .is_some_and(|(input, _)| input.browsing_history())
         {
             &[]
-        } else if self.focus == BlockField::File && !self.path_only() {
+        } else if self.focus == BlockField::File && !self.path_only() && !self.confirming {
             OUTPUT_KEYS
         } else {
-            HELP_KEYS
+            &[OUTPUT_HELP]
+        }
+    }
+
+    pub(super) fn output_draft(&self) -> PathBuf {
+        self.file.text().into()
+    }
+
+    pub(super) fn finish_output_choice(&mut self, path: Option<&Path>) {
+        self.picking_output = false;
+        let Some(path) = path else { return };
+        let field = path
+            .to_str()
+            .ok_or("The selected path cannot be represented in the output field")
+            .and_then(TextField::prefilled_path);
+        match field {
+            Ok(field) => {
+                self.file = field;
+                self.message = None;
+            }
+            Err(error) => self.message = Some(error.into()),
         }
     }
 
@@ -83,6 +113,7 @@ impl BlockWrite {
         range: FileRange,
         tables: TextTables,
         text_encoding: Option<StringEncoding>,
+        oem_page: Option<EncodingId>,
     ) -> Self {
         let (tables, message) = match tables {
             Ok(tables) => (tables, None),
@@ -96,11 +127,13 @@ impl BlockWrite {
             message,
             tables,
             text_encoding,
+            oem_page,
             selected: 0,
             first: 0,
             pointer: ListPointer::default(),
             table_accepted: false,
             confirming: false,
+            picking_output: false,
             help: None,
             resource_origin: None,
             print_view: None,
@@ -108,7 +141,7 @@ impl BlockWrite {
     }
 
     pub(super) fn for_resource(range: FileRange, filename: &str, origin: AnalysisDialog) -> Self {
-        let mut dialog = Self::new(range, Ok(Arc::default()), None);
+        let mut dialog = Self::new(range, Ok(Arc::default()), None, None);
         if let Ok(field) = TextField::prefilled_path(filename) {
             dialog.file = field;
         }
@@ -117,7 +150,7 @@ impl BlockWrite {
     }
 
     pub(super) fn for_print(range: FileRange, mode: ViewMode) -> Self {
-        let mut dialog = Self::new(range, Ok(Arc::default()), None);
+        let mut dialog = Self::new(range, Ok(Arc::default()), None, None);
         dialog.print_view = Some(mode);
         dialog
     }
@@ -136,20 +169,28 @@ impl BlockWrite {
             .and_then(|index| self.tables.get(index))
     }
 
+    fn oem_row(&self) -> usize {
+        self.tables.len() + 1
+    }
+
     fn utf8_row(&self) -> usize {
-        self.tables.len() + 2
+        self.oem_row() + 1
     }
 
     fn max_selection(&self) -> usize {
         if self.text_encoding.is_some() {
             self.utf8_row()
+        } else if self.oem_page.is_some() {
+            self.oem_row()
         } else {
             self.tables.len()
         }
     }
 
     fn selectable(&self, row: usize) -> bool {
-        row <= self.tables.len() || row == self.max_selection()
+        row <= self.tables.len()
+            || (row == self.oem_row() && self.oem_page.is_some())
+            || (row == self.utf8_row() && self.text_encoding.is_some())
     }
 
     fn move_selection(&mut self, forward: bool) {
@@ -176,6 +217,7 @@ impl BlockWrite {
     pub(super) fn has_caret(&self) -> bool {
         self.help.is_none()
             && !self.confirming
+            && !self.picking_output
             && self
                 .focused_input()
                 .is_some_and(|(input, _)| !input.browsing_history())
@@ -255,6 +297,8 @@ impl BlockWrite {
         let length = self.range.len;
         let format = if self.selected == self.utf8_row() {
             "Utf-8"
+        } else if self.selected == self.oem_row() {
+            UNICODE_OEM_LABEL
         } else {
             self.selected_table()
                 .map_or("As Is", TranslationTable::name)
@@ -285,7 +329,7 @@ impl BlockWrite {
             (2, &self.file, BlockField::File, 54),
             (3, &self.offset, BlockField::Offset, 21),
         ] {
-            let active = self.focus == field && !self.confirming;
+            let active = self.focus == field && !self.confirming && !self.picking_output;
             if index < content.height
                 && (index == 2 || self.focus != BlockField::File || !input.is_empty())
             {
@@ -332,7 +376,7 @@ impl BlockWrite {
             let (label, disabled) = match index {
                 0 => ("As Is", false),
                 index if index <= self.tables.len() => (self.tables[index - 1].name(), false),
-                index if index == self.tables.len() + 1 => ("Unicode OEM/Even", true),
+                index if index == self.oem_row() => (UNICODE_OEM_LABEL, self.oem_page.is_none()),
                 _ => ("Utf-8", self.text_encoding.is_none()),
             };
             let style = if index == self.selected {
@@ -377,6 +421,8 @@ impl BlockWrite {
                     ViewMode::Code => ExportFormat::PrintCode,
                     _ => ExportFormat::PrintHex,
                 }
+            } else if self.selected == self.oem_row() {
+                ExportFormat::UnicodeOem(self.oem_page.ok_or("The OEM code page is unavailable")?)
             } else if self.selected == self.utf8_row() {
                 let encoding = self
                     .text_encoding
@@ -477,7 +523,7 @@ impl<S: ByteSource> Ui<S> {
         }
         if let Some(command) = modal_keys::action(dialog.functions(), key) {
             match command {
-                Ok(()) => {
+                Ok(OutputCommand::Help) => {
                     let topic = if dialog.confirming {
                         HelpTopic::BlockWriteReplace
                     } else if dialog.print_view.is_some() {
@@ -488,6 +534,11 @@ impl<S: ByteSource> Ui<S> {
                         HelpTopic::BlockWrite
                     };
                     dialog.help = Some(Help::new(topic).with_bindings(dialog.functions()));
+                }
+                Ok(OutputCommand::Browse) => {
+                    dialog.picking_output = true;
+                    self.dialog = Some(Dialog::BlockWrite(dialog));
+                    return UiAction::BrowseBlockOutput;
                 }
                 Err(reason) => dialog.message = Some(reason.into()),
             }

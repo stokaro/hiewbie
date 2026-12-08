@@ -242,9 +242,31 @@
   "macos": {
     "target": "aarch64-apple-darwin",
     "version": "27.2.1",
-    "candidate_source_commit": "744db4466567ed70098bec448838bc5a273304cc",
+    "candidate_source_commit": "c282c416861b5b0c009919ae31d274a3d9f5aa97",
+    "candidate_profile": "debug",
     "terminal": "native PTY",
     "replay_script": "../../scripts/pty_smoke.py",
+    "empty_percentbar": {
+      "fixture": "Zero-byte read-only file",
+      "views": ["Hex", "Text"],
+      "dimensions": [[80, 25], [100, 35]],
+      "action": "At each size, compare the complete character frame after a left click and a middle-click return at the start marker, previous-page arrow, middle of the track, next-page arrow, and end marker.",
+      "unchanged_frames": 40,
+      "displayed_offset": 0,
+      "source_bytes_and_mtime_unchanged": true
+    },
+    "repetitive_search_recheck": {
+      "replay_script": "../../scripts/large_file_benchmark.py",
+      "cases": ["maximum-length Hex mask", "UTF-16LE Text query"],
+      "cancel_budget_seconds": 1,
+      "measurements": [
+        {"logical_mib": 64, "samples": 6, "max_progress_seconds": 0.037449, "max_cancel_seconds": 0.062467},
+        {"logical_mib": 512, "samples": 6, "max_progress_seconds": 0.032939, "max_cancel_seconds": 0.070196}
+      ],
+      "prior_hit": 2,
+      "repeated_hit_after_cancel": 10,
+      "source_bytes_and_mtime_unchanged": true
+    },
     "passed_cases": {
       "viewport_and_edit_boundaries": [
         "backward_text_at_tab",
@@ -260,7 +282,8 @@
       "mixed_navigation": [
         "mixed_mapped_navigation",
         "executable_navigation_return",
-        "percentbar_mouse"
+        "percentbar_mouse",
+        "empty_percentbar"
       ],
       "files_and_history": [
         "file_picker",

@@ -9,7 +9,7 @@ use ratatui::widgets::Paragraph;
 use super::modal_keys::{Binding, HelpBinding};
 use super::mouse::{ListGesture, ListPointer};
 use super::render::{dialog_surface_layout, dialog_surface_with_tinted_shadow};
-use super::{Dialog, Ui, is_control_char};
+use super::{AnalysisPage, Dialog, Ui, is_control_char};
 
 const PANEL: Style = Style::new().fg(Color::Black).bg(Color::Green);
 const BODY: Style = PANEL.fg(Color::LightYellow);
@@ -38,6 +38,7 @@ impl<S: ByteSource> Ui<S> {
             Dialog::Base(base) => base.help.as_mut(),
             Dialog::TextEncoding(picker) => picker.help(),
             Dialog::Strings(browser) => browser.help.as_mut(),
+            Dialog::References(browser) => browser.help.as_mut(),
             Dialog::Patches(browser) => browser.help.as_mut(),
             Dialog::Resize(confirmation) => confirmation.help.as_mut(),
             Dialog::BlockTransfer(confirmation) => confirmation.help.as_mut(),
@@ -63,6 +64,8 @@ pub(super) enum HelpTopic {
     HistoryFiles,
     HistoryAlternate,
     FileFilter,
+    DevicePath,
+    DeviceReview,
     StringInput,
     GotoInput,
     RawBaseInput,
@@ -99,12 +102,14 @@ pub(super) enum HelpTopic {
     CryptPreview,
     CryptPath,
     SearchAssembly,
+    ExecutableMetadata(AnalysisPage),
     PeHeader,
     PeImports,
     PeExports,
     SymbolFilter,
     PeSections,
     PeResources,
+    PeResourceStrings,
     PeResourceFilter,
     PeChecksum,
     LogicalSection,
@@ -127,7 +132,8 @@ pub(super) enum HelpTopic {
     BitsEdit,
     IntegerValue,
     Strings,
-    StringsStore,
+    StringsStore { confirming: bool },
+    ReferenceResults,
     Patches,
     PatchReplace,
     Resize,
@@ -153,6 +159,8 @@ impl HelpTopic {
             Self::HistoryFiles => "[HistoryFiles]",
             Self::HistoryAlternate => "[History path]",
             Self::FileFilter => "[GetStringPattern]",
+            Self::DevicePath => "[Device path]",
+            Self::DeviceReview => "[Device review]",
             Self::StringInput | Self::GotoInput | Self::RawBaseInput | Self::CodePage => {
                 "[StringEdit]"
             }
@@ -191,12 +199,14 @@ impl HelpTopic {
             Self::CryptPreview => "[Crypt preview]",
             Self::CryptPath => "[Crypt file]",
             Self::SearchAssembly => "[Search assembler]",
+            Self::ExecutableMetadata(_) => "[Executable metadata]",
             Self::PeHeader => "[HeaderPE]",
             Self::PeImports => "[PE imports]",
             Self::PeExports => "[PE exports]",
             Self::SymbolFilter => "[Symbol mask]",
             Self::PeSections => "[PE Object]",
             Self::PeResources => "[PE resources]",
+            Self::PeResourceStrings => "[PE resource strings]",
             Self::PeResourceFilter => "[Resource filter]",
             Self::PeChecksum => "[PE checksum review]",
             Self::LogicalSection => "[ELF logical section]",
@@ -219,7 +229,9 @@ impl HelpTopic {
             Self::BitsEdit => "[BitsEdit]",
             Self::IntegerValue => "[IntegerEdit]",
             Self::Strings => "[Strings]",
-            Self::StringsStore => "[Strings Store]",
+            Self::StringsStore { confirming: false } => "[Strings Store]",
+            Self::StringsStore { confirming: true } => "[Replace Strings output]",
+            Self::ReferenceResults => "[Reference results]",
             Self::Patches => "[Patches]",
             Self::PatchReplace => "[Replace patch file]",
             Self::Resize => "[Resize confirmation]",
@@ -246,6 +258,8 @@ impl HelpTopic {
             Self::HistoryFiles => [&[], &[], &[]],
             Self::HistoryAlternate => [HISTORY_ALTERNATE, FIELD_EDITING, &[]],
             Self::FileFilter => [FILE_FILTER, &[], &[]],
+            Self::DevicePath => [DEVICE_PATH, FIELD_EDITING, &[]],
+            Self::DeviceReview => [DEVICE_REVIEW, &[], &[]],
             Self::StringInput => [FIELD_KEYS, FIELD_HISTORY, FIELD_EDITING],
             Self::GotoInput => [GOTO_INPUT, FIELD_HISTORY, NUMERIC_FIELD_EDITING],
             Self::RawBaseInput => [RAW_BASE_INPUT, FIELD_HISTORY, NUMERIC_FIELD_EDITING],
@@ -286,12 +300,25 @@ impl HelpTopic {
             Self::CryptPreview => [CRYPT_PREVIEW, &[], &[]],
             Self::CryptPath => [CRYPT_PATH, FIELD_EDITING, &[]],
             Self::SearchAssembly => [SEARCH_ASSEMBLY, &[], &[]],
+            Self::ExecutableMetadata(page) => {
+                let selection = match page {
+                    AnalysisPage::Fields => METADATA_FIELDS,
+                    AnalysisPage::Regions => METADATA_REGIONS,
+                    AnalysisPage::FileLayout => METADATA_RANGES,
+                    AnalysisPage::Slices => METADATA_SLICES,
+                    AnalysisPage::Structures => METADATA_RECORDS,
+                    page if page.is_symbols() => METADATA_SYMBOLS,
+                    _ => &[],
+                };
+                [selection, METADATA_NAVIGATION, &[]]
+            }
             Self::PeHeader => [PE_HEADER, &[], &[]],
             Self::PeImports => [PE_IMPORTS, &[], &[]],
             Self::PeExports => [PE_EXPORTS, &[], &[]],
             Self::SymbolFilter => [SYMBOL_FILTER, FIELD_HISTORY, FIELD_EDITING],
             Self::PeSections => [PE_SECTIONS, &[], &[]],
             Self::PeResources => [PE_RESOURCES, &[], &[]],
+            Self::PeResourceStrings => [PE_RESOURCE_STRINGS, &[], &[]],
             Self::PeResourceFilter => [PE_RESOURCE_FILTER, FIELD_HISTORY, FIELD_EDITING],
             Self::PeChecksum => [PE_CHECKSUM, &[], &[]],
             Self::LogicalSection
@@ -312,7 +339,9 @@ impl HelpTopic {
             Self::BitsEdit => [BITS_EDIT, &[], &[]],
             Self::IntegerValue => [INTEGER_VALUE, &[], &[]],
             Self::Strings => [STRING_BROWSER, &[], &[]],
-            Self::StringsStore => [STRING_STORE, &[], &[]],
+            Self::StringsStore { confirming: false } => [STRING_STORE, FIELD_EDITING, &[]],
+            Self::StringsStore { confirming: true } => [STRING_STORE_REPLACE, &[], &[]],
+            Self::ReferenceResults => [REFERENCE_RESULTS, &[], &[]],
             Self::Patches => [PATCH_REVIEW, &[], &[]],
             Self::PatchReplace => [PATCH_REPLACE, &[], &[]],
             Self::Resize => [RESIZE_CONFIRMATION, &[], &[]],
@@ -399,6 +428,17 @@ impl Help {
                 .flatten()
                 .map(|entry| entry.with_function_binding(&self.function_rows)),
         )
+    }
+
+    #[cfg(test)]
+    pub(super) fn binding_rows(&self) -> impl Iterator<Item = (usize, HelpBinding)> + '_ {
+        self.entries().enumerate().filter_map(|(index, entry)| {
+            if let Entry::Binding(binding) = entry {
+                Some((index, binding))
+            } else {
+                None
+            }
+        })
     }
 
     fn len(&self) -> usize {
@@ -1294,6 +1334,16 @@ const FILE_PICKER: &[Entry] = &[
 ];
 const FILE_PICKER_MORE: &[Entry] = &[key("PgDn", "Read the next batch from the last row")];
 
+const DEVICE_PATH: &[Entry] = &[
+    key("Enter", "Check read access and show the review"),
+    key("Escape", "Return to the file list"),
+];
+const DEVICE_REVIEW: &[Entry] = &[
+    key("Enter", "Open the reviewed device"),
+    key("Backspace", "Return to the entered path"),
+    key("Escape", "Cancel the device selection"),
+];
+
 #[cfg(windows)]
 const CLIPBOARD_HELP: Entry = Entry::Text("Paste text with Ctrl-V, Shift-Insert, or Alt-V.");
 #[cfg(not(windows))]
@@ -1703,6 +1753,49 @@ const MACRO_STEPS: &[Entry] = &[
     key("Escape", "Return to the macro manager"),
 ];
 
+const REFERENCE_RESULTS: &[Entry] = &[
+    key("Up / Down", "Select the previous or next result"),
+    key("Home / End", "Select the first or last result on this page"),
+    key(
+        "Page Up / Down",
+        "Change pages when another page is available",
+    ),
+    key("Enter", "Follow the selected source to Decode or Hex"),
+    key("Escape", "Close the results and return to the document"),
+];
+
+const METADATA_NAVIGATION: &[Entry] = &[
+    key("G", "Browse checked file and virtual ranges"),
+    key("N", "Browse all parsed symbols"),
+    key("S", "Browse universal Mach-O slices when present"),
+    key("T", "Browse parsed structure records"),
+    key("Escape", "Return to the document"),
+];
+
+const METADATA_FIELDS: &[Entry] = &[key("Enter", "Follow the selected field's backing bytes")];
+const METADATA_REGIONS: &[Entry] = &[key("Enter", "Follow the selected file-backed region")];
+const METADATA_RANGES: &[Entry] = &[
+    key("Enter", "Follow the selected backed range"),
+    key("B", "Mark the selected file range for export"),
+];
+const METADATA_SLICES: &[Entry] = &[key("Enter", "Select the current Mach-O slice")];
+const METADATA_RECORDS: &[Entry] = &[
+    key("Enter", "Follow the selected record's checked target"),
+    key("R", "Follow the record's backing bytes"),
+    key(
+        "D / Shift+D",
+        "Open logical bytes or their source when available",
+    ),
+];
+const METADATA_SYMBOLS: &[Entry] = &[
+    key("Enter", "Follow the selected symbol's checked target"),
+    key("R", "Follow the symbol record's backing bytes"),
+    key(
+        "D / Shift+D",
+        "Open logical bytes or their source when available",
+    ),
+];
+
 const PE_HEADER: &[Entry] = &[
     key("Escape", "Return to the document"),
     key("H", "Browse numeric fields and their source bytes"),
@@ -1741,6 +1834,12 @@ const PE_RESOURCES: &[Entry] = &[
     key("Escape", "Return to the PE summary"),
 ];
 
+const PE_RESOURCE_STRINGS: &[Entry] = &[
+    key("J", "Go to the selected UTF-16 resource value"),
+    key("R", "Go to the selected value's length field"),
+    key("Escape", "Return to the PE summary"),
+];
+
 const PE_SECTIONS: &[Entry] = &[
     key("Enter", "Follow the selected section's file bytes"),
     key("Escape", "Return to the PE summary"),
@@ -1766,11 +1865,13 @@ const DECODER: &[Entry] = &[
 
 const STRING_STORE: &[Entry] = &[
     key("Enter", "Store matching rows at the entered path"),
-    key(
-        "Y / N",
-        "Confirm or decline replacement of an existing output",
-    ),
+    key("PgDn", "Recall a path from a completed Store"),
     key("Esc", "Cancel Store and return to the result list"),
+];
+
+const STRING_STORE_REPLACE: &[Entry] = &[
+    key("Y", "Replace the reviewed output"),
+    key("N / Esc", "Return to the same output path"),
 ];
 
 const STRING_BROWSER: &[Entry] = &[
