@@ -141,7 +141,7 @@ try {
                         $expected = $base + 0x1000 + $case.destination - 0x200
                         $landed = [Convert]::ToUInt64(((Cursor $end) -replace '`', ''),16)
                         if ($landed -ne $expected) { throw "Unexpected destination for $($case.name)." }
-                        $code = ($end -split "`r?`n")[1] -match '(?i)push\s+'
+                        $code = $end -match '(?i)\bpush\s+(?:esp|rsp)\b'
                         if ($case.key -eq 121 -and $code -ne [bool]$case.decode) {
                             throw 'GoCurs used the wrong view.'
                         }
