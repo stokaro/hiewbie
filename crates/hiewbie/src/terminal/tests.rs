@@ -6521,6 +6521,46 @@ fn text_scrollbar_matches_reference_thresholds_with_and_without_soft_wraps() {
 }
 
 #[test]
+fn text_percentbar_advances_at_measured_file_byte_thresholds() {
+    use crate::startup::{FileStartup, InitialPosition};
+
+    // Licensed HIEW 8.63 raw ConPTY measurements. Each position is the
+    // first byte where the next filled cell appears.
+    let cases = [
+        (32_782, 80, 25, false, 0x31fc, 16),
+        (32_782, 100, 25, false, 0x31fc, 16),
+        (61_486, 100, 35, false, 0x3608, 15),
+        (40_001, 120, 45, false, 0x1c02, 30),
+        (32_782, 100, 35, true, 0x30a6, 14),
+    ];
+    for (length, width, height, wrap, threshold, filled) in cases {
+        let mut fixture = b"Header\r\n".to_vec();
+        fixture.resize(length - b"\r\nEnd\r\n".len(), b'a');
+        fixture.extend_from_slice(b"\r\nEnd\r\n");
+        for (offset, expected) in [(threshold - 1, filled - 1), (threshold, filled)] {
+            let mut view = ui(&fixture);
+            let startup = FileStartup {
+                mode: Some(ViewMode::Text),
+                position: InitialPosition::TextOffset(format!("{offset:X}")),
+                ..FileStartup::default()
+            };
+            startup.apply(&mut view.editor).unwrap();
+            view.apply_startup_viewport(&startup.position, Rect::new(0, 0, width, height));
+            if wrap {
+                key(&mut view, KeyCode::F(2));
+            }
+            let frame = screen(&mut view, width, height);
+            let track = frame.lines().filter(|row| row.starts_with('▓')).count();
+            assert_eq!(view.editor.cursor(), FileOffset::new(offset));
+            assert_eq!(
+                track, expected,
+                "{width}×{height}, {length} bytes at {offset:X}h"
+            );
+        }
+    }
+}
+
+#[test]
 fn text_page_navigation_respects_display_height_and_the_unwrapped_line_limit() {
     let line = b"0123456789\n";
     let fixture = line.repeat(55);

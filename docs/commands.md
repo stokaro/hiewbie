@@ -1288,10 +1288,9 @@ F6 selects CR/LF, CR, LF, or NULL (a zero byte). Function keys
 F1–F4 select a delimiter directly in that dialog. F6 advances to the next
 delimiter, arrows move the selection, Enter applies it, and Esc cancels.
 Ctrl+F6 toggles eight-column tab expansion. Text navigation retains byte
-offsets for Goto, Search, and mode changes. The left scrollbar uses
-whole-byte steps for physical rows. When a line wraps within the viewport,
-it scales the whole percentage of the file through the final row's content.
-The last row contributes up to one screen width of bytes, and reaching EOF
+offsets for Goto, Search, and mode changes. The left scrollbar scales the
+whole file percentage through the end of the displayed rows plus 15 bytes.
+This calculation uses byte offsets with wrapping on or off. Reaching EOF
 fills the track. Horizontal scrolling keeps progress tied to the viewport's
 file offset.
 

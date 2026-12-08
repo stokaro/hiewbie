@@ -4485,7 +4485,7 @@ def backward_text_at_tab(binary: Path, directory: Path) -> None:
     # CRLF. Up measures five cells for the tab, and display uses eight-column
     # stops. Record the next rendered row independently of the backward step.
     cases = (
-        (80, 25, False, 11780, 12286, 14),
+        (80, 25, False, 11780, 12286, 15),
         (100, 35, False, 11780, 12286, 27),
         (80, 25, True, 12213, 12285, 8),
         (100, 35, True, 12193, 12289, 13),

@@ -15,7 +15,7 @@ use ratatui::text::Line;
 use ratatui::widgets::Paragraph;
 use unicode_segmentation::UnicodeSegmentation;
 
-use super::hex_view::{BYTE_BODY, pc_glyph, scrollbar_track};
+use super::hex_view::{BYTE_BODY, byte_percentbar_fill, pc_glyph};
 use super::modal_keys::{self, Binding};
 use super::mouse::PercentBarAction;
 use super::render::{FOCUSED_ROW, HEADER, MARK, SEARCH_HIT, dialog_surface};
@@ -1507,9 +1507,6 @@ impl<S: ByteSource> Ui<S> {
             frame.render_widget(Paragraph::new(error.to_string()).style(BYTE_BODY), body);
             return;
         }
-        let mut last_row_start = top;
-        let mut last_row_content_end = top;
-        let mut saw_soft_wrap = false;
         for row in 0..self.visible_rows {
             if let Err(error) = layout.prepare_native(self.editor.document_mut(), offset) {
                 frame.render_widget(
@@ -1526,7 +1523,6 @@ impl<S: ByteSource> Ui<S> {
                     break;
                 }
             };
-            last_row_start = offset;
             let y = body.y + row as u16;
             let extent = layout.consume(data, offset, |source, columns, glyph| {
                 let start = offset + source.start as u64;
@@ -1589,32 +1585,13 @@ impl<S: ByteSource> Ui<S> {
                     }
                 }
             });
-            last_row_content_end = offset + extent.content_bytes as u64;
             offset += extent.bytes() as u64;
-            saw_soft_wrap |= options.wrap && extent.delimiter_bytes == 0 && offset < length;
         }
         self.text.rendered = top..offset;
-        let track = scrollbar_track(body).height;
-        let filled = if length == 0 {
-            0
-        } else if offset >= length {
-            track
-        } else {
-            let window_bytes = u64::from(body.width.saturating_sub(1));
-            let window_end = last_row_start.saturating_add(window_bytes);
-            let steps = u64::from(body.height) + 1;
-            // A soft-wrapped viewport scales the whole percent through its
-            // final visible row. Whole physical rows use whole-byte steps.
-            let progress = if saw_soft_wrap {
-                let end = last_row_content_end.min(window_end);
-                let percent = u128::from(end) * 100 / u128::from(length);
-                percent * u128::from(steps) / 100
-            } else {
-                let bytes_per_step = (length / steps).max(1);
-                u128::from(offset.min(window_end) / bytes_per_step)
-            };
-            progress.saturating_sub(2).min(u128::from(track)) as u16
-        };
+        // Text measures progress through the last byte of a 16-byte
+        // window starting immediately after the displayed rows.
+        let end = offset.saturating_add(15);
+        let filled = byte_percentbar_fill(body, end, length);
         self.draw_scrollbar(frame, body, 0..filled);
     }
 }

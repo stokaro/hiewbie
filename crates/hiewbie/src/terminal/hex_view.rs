@@ -656,11 +656,8 @@ impl<S: ByteSource> Ui<S> {
         // The Hex bar scales the last offset of one extra display row.
         let end = self
             .top
-            .saturating_add(wanted as u64 + layout.bytes_per_row as u64 - 1)
-            .min(length);
-        let percent = u128::from(end) * 100 / u128::from(length.max(1));
-        let scaled = (percent * (u128::from(body.height) + 1) / 100) as u16;
-        let filled = scaled.saturating_sub(2).min(scrollbar_track(body).height);
+            .saturating_add(wanted as u64 + layout.bytes_per_row as u64 - 1);
+        let filled = byte_percentbar_fill(body, end, length);
         self.draw_scrollbar(frame, body, 0..filled);
     }
 
@@ -827,6 +824,14 @@ pub(super) fn address_digits(value: u64, wide: bool) -> String {
     } else {
         format!("{:08X}", value as u32)
     }
+}
+
+pub(super) fn byte_percentbar_fill(body: Rect, end: u64, length: u64) -> u16 {
+    let percent = u128::from(end.min(length)) * 100 / u128::from(length.max(1));
+    let scaled = percent * (u128::from(body.height) + 1) / 100;
+    scaled
+        .saturating_sub(2)
+        .min(u128::from(scrollbar_track(body).height)) as u16
 }
 
 pub(super) fn scrollbar_track(body: Rect) -> Rect {
