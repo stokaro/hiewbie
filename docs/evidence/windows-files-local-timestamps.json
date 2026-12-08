@@ -1,0 +1,203 @@
+{
+  "schema_version": 1,
+  "issue": 213,
+  "scenarios": [
+    "H15"
+  ],
+  "requirements": [
+    "KEY-006",
+    "TERM-010"
+  ],
+  "windows_build": 20348,
+  "candidate_target": "x86_64-pc-windows-msvc",
+  "console_backend": "Raw ConPTY with Win32 console key records",
+  "native_candidate_process": true,
+  "baseline_source_commit": "b3ec2daafa02989ca7ed47196488a461e06d8308",
+  "candidate_source_commit": "aad0b73b9d214f15cd8b2509d82c7dcad0e1a5fa",
+  "replay_script": "scripts/windows_files_timestamp_replay.ps1",
+  "fixture": "One-byte generated stamp files with seeded UTC NTFS modification times, including samples two seconds and one second before and at and one second after six seasonal transitions.",
+  "oracle": "Round an odd UTC second forward to the even instant, convert with Windows TimeZoneInfo, and display the local date, hour, minute, and encoded two-second counter.",
+  "actions": "Open the first generated file in Hex, press F9, compare each complete Files date and time cell, Escape to Hex, and exit with F10.",
+  "source_bytes_and_mtime_unchanged_in_all_runs": true,
+  "runs": [
+    {
+      "side": "baseline",
+      "time_zone": "Central Europe Standard Time",
+      "console": [
+        80,
+        25
+      ],
+      "matching_rows": 5,
+      "samples": 11
+    },
+    {
+      "side": "baseline",
+      "time_zone": "Eastern Standard Time",
+      "console": [
+        80,
+        25
+      ],
+      "matching_rows": 5,
+      "samples": 11
+    },
+    {
+      "side": "baseline",
+      "time_zone": "Lord Howe Standard Time",
+      "console": [
+        80,
+        25
+      ],
+      "matching_rows": 4,
+      "samples": 11
+    },
+    {
+      "side": "baseline",
+      "time_zone": "UTC",
+      "console": [
+        80,
+        25
+      ],
+      "matching_rows": 3,
+      "samples": 3
+    },
+    {
+      "side": "candidate",
+      "time_zone": "Central Europe Standard Time",
+      "console": [
+        100,
+        35
+      ],
+      "matching_rows": 11,
+      "samples": 11
+    },
+    {
+      "side": "candidate",
+      "time_zone": "Eastern Standard Time",
+      "console": [
+        100,
+        35
+      ],
+      "matching_rows": 11,
+      "samples": 11
+    },
+    {
+      "side": "candidate",
+      "time_zone": "Lord Howe Standard Time",
+      "console": [
+        100,
+        35
+      ],
+      "matching_rows": 11,
+      "samples": 11
+    },
+    {
+      "side": "candidate",
+      "time_zone": "UTC",
+      "console": [
+        100,
+        35
+      ],
+      "matching_rows": 3,
+      "samples": 3
+    },
+    {
+      "side": "candidate",
+      "time_zone": "Central Europe Standard Time",
+      "console": [
+        80,
+        25
+      ],
+      "matching_rows": 11,
+      "samples": 11
+    },
+    {
+      "side": "candidate",
+      "time_zone": "Eastern Standard Time",
+      "console": [
+        80,
+        25
+      ],
+      "matching_rows": 11,
+      "samples": 11
+    },
+    {
+      "side": "candidate",
+      "time_zone": "Lord Howe Standard Time",
+      "console": [
+        80,
+        25
+      ],
+      "matching_rows": 11,
+      "samples": 11
+    },
+    {
+      "side": "candidate",
+      "time_zone": "UTC",
+      "console": [
+        80,
+        25
+      ],
+      "matching_rows": 3,
+      "samples": 3
+    }
+  ],
+  "row_columns": ["source_utc", "expected_and_candidate_dos_display", "baseline_dos_display_at_80x25"],
+  "rows_by_zone": [
+    {
+      "time_zone": "Central Europe Standard Time",
+      "rows": [
+        ["2025-07-09T12:34:39Z", "09-07-2025 14:34:20", "09-07-2025 12:34:20"],
+        ["2026-01-10T13:45:59Z", "10-01-2026 14:46:00", "10-01-2026 14:46:00"],
+        ["2026-02-01T22:59:59Z", "02-02-2026 00:00:00", "02-02-2026 00:00:00"],
+        ["2026-03-29T00:59:58Z", "29-03-2026 01:59:29", "29-03-2026 01:59:29"],
+        ["2026-03-29T00:59:59Z", "29-03-2026 03:00:00", "29-03-2026 02:00:00"],
+        ["2026-03-29T01:00:00Z", "29-03-2026 03:00:00", "29-03-2026 01:00:00"],
+        ["2026-03-29T01:00:01Z", "29-03-2026 03:00:01", "29-03-2026 01:00:01"],
+        ["2026-10-25T00:59:58Z", "25-10-2026 02:59:29", "25-10-2026 00:59:29"],
+        ["2026-10-25T00:59:59Z", "25-10-2026 02:00:00", "25-10-2026 01:00:00"],
+        ["2026-10-25T01:00:00Z", "25-10-2026 02:00:00", "25-10-2026 02:00:00"],
+        ["2026-10-25T01:00:01Z", "25-10-2026 02:00:01", "25-10-2026 02:00:01"]
+      ]
+    },
+    {
+      "time_zone": "Eastern Standard Time",
+      "rows": [
+        ["2025-07-09T12:34:39Z", "09-07-2025 08:34:20", "09-07-2025 06:34:20"],
+        ["2026-01-10T13:45:59Z", "10-01-2026 08:46:00", "10-01-2026 08:46:00"],
+        ["2026-02-01T22:59:59Z", "01-02-2026 18:00:00", "01-02-2026 18:00:00"],
+        ["2026-03-08T06:59:58Z", "08-03-2026 01:59:29", "08-03-2026 01:59:29"],
+        ["2026-03-08T06:59:59Z", "08-03-2026 03:00:00", "08-03-2026 02:00:00"],
+        ["2026-03-08T07:00:00Z", "08-03-2026 03:00:00", "08-03-2026 01:00:00"],
+        ["2026-03-08T07:00:01Z", "08-03-2026 03:00:01", "08-03-2026 01:00:01"],
+        ["2026-11-01T05:59:58Z", "01-11-2026 01:59:29", "31-10-2026 23:59:29"],
+        ["2026-11-01T05:59:59Z", "01-11-2026 01:00:00", "01-11-2026 00:00:00"],
+        ["2026-11-01T06:00:00Z", "01-11-2026 01:00:00", "01-11-2026 01:00:00"],
+        ["2026-11-01T06:00:01Z", "01-11-2026 01:00:01", "01-11-2026 01:00:01"]
+      ]
+    },
+    {
+      "time_zone": "Lord Howe Standard Time",
+      "rows": [
+        ["2025-07-09T12:34:39Z", "09-07-2025 23:04:20", "09-07-2025 23:04:20"],
+        ["2026-01-10T13:45:59Z", "11-01-2026 00:46:00", "10-01-2026 23:46:00"],
+        ["2026-02-01T22:59:59Z", "02-02-2026 10:00:00", "02-02-2026 09:00:00"],
+        ["2026-04-04T14:59:58Z", "05-04-2026 01:59:29", "05-04-2026 00:59:29"],
+        ["2026-04-04T14:59:59Z", "05-04-2026 01:30:00", "05-04-2026 01:00:00"],
+        ["2026-04-04T15:00:00Z", "05-04-2026 01:30:00", "05-04-2026 01:30:00"],
+        ["2026-04-04T15:00:01Z", "05-04-2026 01:30:01", "05-04-2026 01:30:01"],
+        ["2026-10-03T15:29:58Z", "04-10-2026 01:59:29", "04-10-2026 01:59:29"],
+        ["2026-10-03T15:29:59Z", "04-10-2026 02:30:00", "04-10-2026 02:00:00"],
+        ["2026-10-03T15:30:00Z", "04-10-2026 02:30:00", "04-10-2026 01:30:00"],
+        ["2026-10-03T15:30:01Z", "04-10-2026 02:30:01", "04-10-2026 01:30:01"]
+      ]
+    },
+    {
+      "time_zone": "UTC",
+      "rows": [
+        ["2025-07-09T12:34:39Z", "09-07-2025 12:34:20", "09-07-2025 12:34:20"],
+        ["2026-01-10T13:45:59Z", "10-01-2026 13:46:00", "10-01-2026 13:46:00"],
+        ["2026-02-01T22:59:59Z", "01-02-2026 23:00:00", "01-02-2026 23:00:00"]
+      ]
+    }
+  ]
+}
