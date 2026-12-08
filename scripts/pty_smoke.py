@@ -2320,7 +2320,7 @@ def recovery_copy(binary: Path, directory: Path) -> None:
         session.send(CTRL_U, "Clear the restored copy draft")
         session.send(bracketed_paste(b"ignored\r" + F9), "Reject pasted save commands", expect_output=b"control characters")
         session.send(bracketed_paste(os.fsencode(output)[:-1] + b"x"), "Paste the copy path as data")
-        session.send(F1, "Open Save Copy As Help", expect_output=b"[StringEdit]")
+        session.send(CTRL_G, "Open Save Copy As Help without F1", expect_output=b"[StringEdit]")
         session.send(b"\r", "Close Help without writing the draft")
         if output.exists():
             session.fail("pasting a filename published a copy")
@@ -5628,6 +5628,12 @@ def prompt_fields(binary: Path, directory: Path) -> None:
         session.send(PAGE_UP + b"3+4\r", "Evaluate a second result")
         session.send(PAGE_UP + b"9+2" + LEFT, "Leave an unsubmitted expression at an interior caret")
         calculator_draft = capture()
+        session.send(CTRL_G, "Open Calculator Help without F1", expect_output=b"[Calculator]")
+        session.send(paste(b"NOPE\r" + F9), "Keep pasted keys out of Calculator Help",
+                     require_output=False)
+        session.send(b"\r", "Return without evaluating the draft")
+        if capture() != calculator_draft:
+            session.fail("Legacy Calculator Help changed the draft, result, or caret")
         session.send(page_down, "Open Calculator History", expect_output=b"History")
         entries = capture()[0]
         if not any("3+4" in row for row in entries) or not any("1+2" in row for row in entries):

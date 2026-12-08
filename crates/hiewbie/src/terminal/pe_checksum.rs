@@ -72,7 +72,9 @@ impl<S: ByteSource> Ui<S> {
             self.dialog = Some(Dialog::PeChecksum(dialog));
             return;
         };
-        if key.code == KeyCode::F(1) && key.modifiers.is_empty() && dialog.proposal.is_some() {
+        if super::modal_keys::action(super::modal_keys::HELP_KEYS, key).is_some()
+            && dialog.proposal.is_some()
+        {
             dialog.help = Some(Help::new(HelpTopic::PeChecksum));
             self.dialog = Some(Dialog::PeChecksum(dialog));
             return;

@@ -1396,8 +1396,8 @@ impl<S: ByteSource> Ui<S> {
             modal_keys::render(frame, area, input.functions(), Bar::Wide);
             return;
         }
-        if matches!(self.dialog, Some(Dialog::IntegerChoice(_))) {
-            render_full_function_bar(frame, area, &[""; 12], &[]);
+        if let Some(Dialog::IntegerChoice(choice)) = self.dialog.as_ref() {
+            modal_keys::render(frame, area, choice.functions(), Bar::Wide);
             return;
         }
         if let Some(Dialog::TextEncoding(picker)) = self.dialog.as_ref() {

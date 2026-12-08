@@ -447,7 +447,7 @@ impl FilePicker {
     fn bindings(&self) -> [Binding<FileCommand>; 12] {
         use FileCommand::*;
         [
-            Binding::new(1, "Help", ShowHelp),
+            Binding::help_key(ShowHelp),
             Binding::new(2, "Hidden", Hidden).documented("Show or hide hidden entries"),
             Binding::new(3, "byName", SortBy(Sort::Name)).documented("Sort by filename"),
             Binding::new(4, "byExt", SortBy(Sort::Extension)).documented("Sort by extension"),
@@ -557,7 +557,6 @@ impl FilePicker {
         let Some(key) = Help::route_key(&mut self.help, key) else {
             return Action::Continue;
         };
-        let key = modal_keys::with_help_fallback(key);
         if let Some(mut input) = self.filter_input.take() {
             if !input.has_caret() {
                 input.edit(key, &self.filter_history);

@@ -843,7 +843,9 @@ native bytes or UTF-16 units with visible hexadecimal escapes. On Unix they
 also escape literal backslashes to keep those labels distinct.
 F1 and Ctrl+G open the same contextual Help in Files, History, Search, and
 Strings, including their active filename mask, alternate path, search
-assembler, filter, and Store fields. Use the arrows and Space to run a listed
+assembler, filter, and Store fields. The same shortcut works in Calculator,
+CodePg, integer editing, assembly, block prompts, Save Copy As, and screen
+export when their context offers Help. Use the arrows and Space to run a listed
 action. For example, Files Help offers Filter and ReRead when F10 or Alt+F4
 is intercepted, and Strings Help offers Filter and Store. Unavailable rows
 show their reason. Enter or Esc closes Help and restores the active draft.

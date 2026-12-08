@@ -685,8 +685,8 @@ function Reject-ControlPaste {
     Send-Key V 22 $control # Ctrl+V
     Expect-Screen 'Paste contains control characters'
 }
-function Check-FieldHelp([string] $Topic, [string] $Draft) {
-    Send-Key F1 # F1
+function Check-FieldHelp([string] $Topic, [string] $Draft, [switch] $Legacy) {
+    if ($Legacy) { Send-Key G 7 $control } else { Send-Key F1 }
     Expect-Screen $Topic
     [PromptConsole]::Clipboard('unexpected clipboard text')
     Send-Key V 22 $control
@@ -1295,6 +1295,7 @@ try {
         [PromptConsole]::Clipboard('history-export.bin')
         Send-Key Insert 0 (0x100 -bor $shift)
         Expect-Screen 'history-export.bin'
+        Check-FieldHelp '[Read block]' 'history-export.bin' -Legacy
         Reject-ControlPaste
         Send-Key Escape 27
         Expect-Screen 'wb-hist.bin' 'Read block'
@@ -1717,7 +1718,7 @@ try {
         Expect-Screen 'No history exists'
         Send-Key Enter 13
         Expect-Screen 'codepage:1251' 'No history exists'
-        Check-FieldHelp '[StringEdit]' 'codepage:1251'
+        Check-FieldHelp '[StringEdit]' 'codepage:1251' -Legacy
         Send-Key Escape 27; Send-Key Escape 27
         Assert-Unchanged
     }

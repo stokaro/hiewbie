@@ -2063,6 +2063,70 @@ fn numeric_prompt_help_and_footer_keep_document_edit_commands_inactive() {
 }
 
 #[test]
+fn contextual_help_routes_keep_the_same_prompt_and_pending_edit() {
+    enum Context {
+        Calculator,
+        ReadBlock,
+        SaveCopy,
+        IntegerChoice,
+    }
+
+    for (context, title) in [
+        (Context::Calculator, "[Calculator]"),
+        (Context::ReadBlock, "[Read block]"),
+        (Context::SaveCopy, "[StringEdit]"),
+        (Context::IntegerChoice, "[Integer edit]"),
+    ] {
+        let mut view = ui(b"ABCDEFGH");
+        if !matches!(context, Context::ReadBlock) {
+            key(&mut view, KeyCode::F(3));
+            type_text(&mut view, "B");
+        }
+        match context {
+            Context::Calculator => {
+                view.dispatch(Command::OpenCalculator);
+                type_text(&mut view, "12+3");
+                key(&mut view, KeyCode::Left);
+            }
+            Context::ReadBlock => {
+                view.dispatch(Command::OpenBlockImport);
+                type_text(&mut view, "input.bin");
+                key(&mut view, KeyCode::Left);
+            }
+            Context::SaveCopy => {
+                view.dispatch(Command::SaveCopy);
+                type_text(&mut view, "copy.bin");
+                key(&mut view, KeyCode::Left);
+            }
+            Context::IntegerChoice => {
+                control(&mut view, KeyCode::Char('t'));
+                key(&mut view, KeyCode::Down);
+            }
+        }
+        let pending = view.pending_nibble;
+        let original = bytes(&mut view);
+        let generation = view.editor.document().generation();
+        let before = screen(&mut view, 100, 30);
+        assert!(before.lines().last().unwrap().contains("Help"), "{title}");
+        key(&mut view, KeyCode::F(1));
+        let physical = screen(&mut view, 100, 30);
+        assert!(physical.contains(title), "{title}: {physical}");
+        key(&mut view, KeyCode::Enter);
+        assert_eq!(screen(&mut view, 100, 30), before, "{title}");
+
+        control(&mut view, KeyCode::Char('g'));
+        assert_eq!(screen(&mut view, 100, 30), physical, "{title}");
+        view.paste("rejected\r\x1b[21~");
+        key(&mut view, KeyCode::Esc);
+        assert_eq!(screen(&mut view, 100, 30), before, "{title}");
+        assert_eq!(view.pending_nibble, pending, "{title}");
+        assert_eq!(view.editor.cursor(), FileOffset::new(0), "{title}");
+        assert_eq!(view.editor.document().generation(), generation, "{title}");
+        assert_eq!(bytes(&mut view), original, "{title}");
+    }
+}
+
+#[test]
 fn resize_confirmation_help_and_unbound_extension_keep_pending_edit_input() {
     let mut ui = ui(b"ABCD");
     key(&mut ui, KeyCode::F(3));
@@ -5106,6 +5170,12 @@ fn text_code_page_empty_history_uses_the_registered_alert_and_keeps_the_draft() 
     assert!(help.contains("[StringEdit]"));
     assert!(!help.contains("Recall a previous input"));
     key(&mut ui, KeyCode::Esc);
+    let draft = screen(&mut ui, 100, 30);
+    assert!(draft.lines().last().unwrap().contains("Help"));
+    control(&mut ui, KeyCode::Char('g'));
+    assert_eq!(screen(&mut ui, 100, 30), help);
+    key(&mut ui, KeyCode::Enter);
+    assert_eq!(screen(&mut ui, 100, 30), draft);
     key(&mut ui, KeyCode::Enter);
     assert!(screen(&mut ui, 100, 30).contains("Unicode 1251/Even"));
     assert_eq!(bytes(&mut ui), b"\xff\xfeA\0");

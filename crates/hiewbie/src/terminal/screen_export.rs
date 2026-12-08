@@ -122,7 +122,7 @@ enum ScreenCommand {
     Format,
 }
 
-const HELP_KEY: Binding<ScreenCommand> = Binding::new(1, "Help", ScreenCommand::Help);
+const HELP_KEY: Binding<ScreenCommand> = Binding::help_key(ScreenCommand::Help);
 const FORMAT_KEYS: &[Binding<ScreenCommand>] = &[
     HELP_KEY,
     Binding::new(2, "Format", ScreenCommand::Format)

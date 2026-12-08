@@ -70,7 +70,7 @@ pub(super) enum Function {
 }
 
 const INPUT_KEYS: &[Binding<Function>] = &[
-    Binding::new(1, "Help", Function::Help),
+    Binding::help_key(Function::Help),
     Binding::new(4, "Select", Function::Select).documented("Toggle the encoding-choice list"),
 ];
 

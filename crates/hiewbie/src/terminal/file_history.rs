@@ -774,7 +774,7 @@ impl List {
         use HistoryCommand::*;
         let entry = files.recent.get(self.selected);
         [
-            Binding::new(1, "Help", ShowHelp),
+            Binding::help_key(ShowHelp),
             Binding::new(2, "Path", Paths).documented("Toggle full file paths"),
             Binding::new(4, "AltPth", AlternatePath)
                 .documented("Edit the selected path (Ctrl-Enter / Ctrl-J)")
@@ -817,7 +817,6 @@ impl List {
         let Some(key) = Help::route_key(&mut self.help, key) else {
             return ListAction::Continue;
         };
-        let key = modal_keys::with_help_fallback(key);
         if let Some(input) = &mut self.alternate {
             if modal_keys::action(modal_keys::HELP_KEYS, key).is_some() {
                 self.help = Some(Help::new(HelpTopic::HistoryAlternate));

@@ -110,7 +110,7 @@ enum Shortcut {
     Replace,
 }
 
-const HELP: Binding<Shortcut> = Binding::new(1, "Help", Shortcut::Help);
+const HELP: Binding<Shortcut> = Binding::help_key(Shortcut::Help);
 const DIAGNOSTICS: Binding<Shortcut> =
     Binding::new(8, "Diag", Shortcut::Diagnostics).documented("Toggle the file-set diagnostics");
 
@@ -439,9 +439,7 @@ impl Panel {
             }
             return None;
         }
-        if matches!(key.code, KeyCode::F(_))
-            && let Some(shortcut) = modal_keys::action(&self.bindings(), key)
-        {
+        if let Some(shortcut) = modal_keys::action(&self.bindings(), key) {
             return Some(
                 shortcut.map_or(UiAction::Continue, |shortcut| self.run_shortcut(shortcut)),
             );

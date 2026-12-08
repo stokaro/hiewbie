@@ -249,7 +249,7 @@ impl<S: ByteSource> Ui<S> {
             self.dialog = Some(Dialog::CommandIndex(index));
             return UiAction::Continue;
         }
-        if (key.code, key.modifiers) == (KeyCode::F(1), KeyModifiers::NONE) {
+        if super::modal_keys::action(super::modal_keys::HELP_KEYS, key).is_some() {
             let topic = if index.arguments.is_some() {
                 HelpTopic::CommandArguments
             } else {

@@ -33,7 +33,7 @@ pub(super) enum ImportSource {
 const PREVIOUS_BLOCK: Binding<()> =
     Binding::new(2, "PrevBlk", ()).documented("Review the marked block from the previous file");
 const NO_PREVIOUS_BLOCK: &str = "No completed mark from the previous file";
-const PREVIOUS_BLOCK_KEYS: &[Binding<()>] = &[Binding::new(1, "Help", ()), PREVIOUS_BLOCK];
+const PREVIOUS_BLOCK_KEYS: &[Binding<()>] = &[Binding::help_key(()), PREVIOUS_BLOCK];
 
 pub(super) struct BlockRead {
     fields: [TextField; 3],

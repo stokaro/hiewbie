@@ -15,6 +15,7 @@ pub(super) struct Binding<Action> {
     description: Option<&'static str>,
     action: Action,
     unavailable: Option<&'static str>,
+    help_fallback: bool,
 }
 
 impl<Action> Binding<Action> {
@@ -26,7 +27,14 @@ impl<Action> Binding<Action> {
             description: None,
             action,
             unavailable: None,
+            help_fallback: false,
         }
+    }
+
+    pub(super) const fn help_key(action: Action) -> Self {
+        let mut binding = Self::new(1, "Help", action);
+        binding.help_fallback = true;
+        binding
     }
 
     pub(super) const fn modified(mut self, modifiers: KeyModifiers) -> Self {
@@ -66,12 +74,16 @@ pub(super) fn action<Action: Copy>(
     bindings: &[Binding<Action>],
     key: KeyEvent,
 ) -> Option<Result<Action, &'static str>> {
-    let KeyCode::F(slot) = key.code else {
-        return None;
+    let (slot, modifiers, help_only) = match key.code {
+        KeyCode::F(slot) => (slot, key.modifiers, false),
+        _ if super::is_control_char(key, 'g') => (1, KeyModifiers::NONE, true),
+        _ => return None,
     };
-    let binding = bindings
-        .iter()
-        .find(|binding| binding.slot == slot && binding.modifiers == key.modifiers)?;
+    let binding = bindings.iter().find(|binding| {
+        binding.slot == slot
+            && binding.modifiers == modifiers
+            && (!help_only || binding.help_fallback)
+    })?;
     Some(binding.unavailable.map_or(Ok(binding.action), Err))
 }
 
@@ -87,7 +99,7 @@ pub(super) fn with_help_fallback(key: KeyEvent) -> KeyEvent {
     }
 }
 
-pub(super) const HELP_KEYS: &[Binding<()>] = &[Binding::new(1, "Help", ())];
+pub(super) const HELP_KEYS: &[Binding<()>] = &[Binding::help_key(())];
 
 pub(super) enum Bar {
     Compact,
@@ -142,6 +154,23 @@ pub(super) fn render_layer<Action>(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn help_fallback_resolves_only_explicit_help_bindings() {
+        let fallback = KeyEvent::new(KeyCode::Char('g'), KeyModifiers::CONTROL);
+        let plain_f1 = KeyEvent::new(KeyCode::F(1), KeyModifiers::NONE);
+        let modified_f1 = KeyEvent::new(KeyCode::F(1), KeyModifiers::ALT);
+        let mode = [Binding::new(1, "Text", 1)];
+        let help = [
+            Binding::help_key(2),
+            Binding::new(1, "Roots", 3).modified(KeyModifiers::ALT),
+        ];
+        assert_eq!(action(&mode, plain_f1), Some(Ok(1)));
+        assert_eq!(action(&mode, fallback), None);
+        assert_eq!(action(&help, fallback), action(&help, plain_f1));
+        assert_eq!(action(&help, modified_f1), Some(Ok(3)));
+        assert_eq!(action(&help[..0], fallback), None);
+    }
 
     #[test]
     fn plain_function_keys_resolve_only_the_active_table() {
