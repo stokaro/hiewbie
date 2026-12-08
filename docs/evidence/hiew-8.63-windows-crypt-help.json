@@ -1,0 +1,59 @@
+{
+  "schema_version": 1,
+  "requirements": [
+    "UI-006",
+    "UI-012",
+    "TERM-008",
+    "TERM-009",
+    "KEY-006",
+    "KEY-007"
+  ],
+  "windows": {
+    "build": 20348,
+    "architecture": "x86_64",
+    "input": "Win32 console key records",
+    "dimensions": [
+      80,
+      25
+    ],
+    "reference": "licensed HIEW 8.63",
+    "candidate": {
+      "source_commit": "3c2e9cb83b450cbfc41cd508c87e02afb35360eb",
+      "target": "x86_64-pc-windows-msvc"
+    }
+  },
+  "generated_fixture": {
+    "source_hex": "000102030405060708090A0B0C0D0E0F",
+    "inclusive_block_hex": [
+      "0",
+      "3"
+    ],
+    "candidate_program": [
+      "XOR AL,55",
+      "LOOP 1"
+    ]
+  },
+  "reference": {
+    "f2_result": "Word/Forward",
+    "f3_result": "Word/Backward",
+    "draft_f6_caption": "GoErr",
+    "draft_f7_caption": "Exit",
+    "draft_f9_caption": "Store",
+    "draft_f10_caption": "Load",
+    "f1_reported_missing_help_file": true
+  },
+  "candidate": {
+    "ctrl_layer_did_not_offer_plain_commands": true,
+    "shift_insert_accepted_a_crlf_program": true,
+    "shift_insert_rejected_escape_and_preserved_the_program": true,
+    "nested_help_consumed_clipboard_input_and_preserved_the_program_and_error": true,
+    "draft_help_preview_output_hex": "55545756",
+    "preview_help_opened_export": true,
+    "file_help_consumed_clipboard_input_and_preserved_the_path": true,
+    "escape_restored_the_preview": true
+  },
+  "both": {
+    "source_bytes_and_modification_time_unchanged": true,
+    "preview_export_created": false
+  }
+}

@@ -108,6 +108,12 @@ path and preserves a valid path through nested Help. The licensed reference
 reported a missing Help file in Names and imported the same generated record
 with F12 at zero offset shift. Both kept the inspected file and NAMET input
 unchanged. The native PTY also verifies Merge, Replace, and explicit sidecar save.
+The [Windows Crypt replay](evidence/hiew-8.63-windows-crypt-help.json) verifies
+contextual F9 Store and Export labels, Shift+Insert in the program and export
+fields, and preservation of both drafts through Help. F1, arrows, and Space
+open Preview and Export without changing the source. The macOS PTY also
+checks exact Store, Apply, and read-only export results. The reference displayed
+F6 GoErr and F7 Exit. Their dispatch was outside this comparison.
 
 The native Files panel has separate [Windows observations][Files observation]
 and a [PTY replay][Files replay] of the startup and F9 workflow. For issue

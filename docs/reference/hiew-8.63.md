@@ -772,6 +772,13 @@ wrote 44, confirming preservation of the upper half. The generated unsigned
 multiply/divide and exchange vector in the hiewbie tests also produced FF
 in the Windows run. These are byte-level observations on synthetic programs.
 
+The [contextual Crypt replay](../evidence/hiew-8.63-windows-crypt-help.json)
+observed F2 changing Byte to Word and F3 changing Forward to Backward in
+CryBlk. F1 reported that the Help file was unavailable. The original bar
+showed F6 GoErr, F7 Exit, F9 Store, and F10 Load. The replay measured the
+captions for F6 and F7. It also checked the hiewbie Preview and Export paths
+through Help with generated program and clipboard input.
+
 **Implemented/tested:** hiewbie inserts bounded preview and explicit Apply ahead
 of the normal save, and offers cancellation and separate preview export. The
 reference exposes a one-instruction trace control and a register display.
