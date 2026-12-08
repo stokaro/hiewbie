@@ -563,6 +563,11 @@ pub(super) fn record_pe_inventory(output: &mut String) {
                 matches!(&viewer.dialog, Some(Dialog::Analysis(dialog)) if dialog.pe_import_picker.is_some())
             );
             observe(output, &mut viewer, "PE import DLL chooser", "H21", 1);
+            key(&mut viewer, KeyCode::Esc);
+            key(&mut viewer, KeyCode::F(8));
+            observe(output, &mut viewer, "PE delay DLL chooser", "H21", 1);
+            key(&mut viewer, KeyCode::Esc);
+            key(&mut viewer, KeyCode::F(7));
             key(&mut viewer, KeyCode::Enter);
             assert!(matches!(&viewer.dialog, Some(Dialog::Analysis(dialog))
                     if dialog.pe_imports.as_ref().and_then(|list| list.library()).is_some()));

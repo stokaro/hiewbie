@@ -105,6 +105,7 @@ pub(super) enum HelpTopic {
     ExecutableMetadata(AnalysisPage),
     PeHeader,
     PeImports,
+    PeImportPicker,
     PeExports,
     SymbolFilter,
     PeSections,
@@ -205,6 +206,7 @@ impl HelpTopic {
             Self::ExecutableMetadata(_) => "[Executable metadata]",
             Self::PeHeader => "[HeaderPE]",
             Self::PeImports => "[PE imports]",
+            Self::PeImportPicker => "[PE import DLL picker]",
             Self::PeExports => "[PE exports]",
             Self::SymbolFilter => "[Symbol mask]",
             Self::PeSections => "[PE Object]",
@@ -320,6 +322,7 @@ impl HelpTopic {
             }
             Self::PeHeader => [PE_HEADER, &[], &[]],
             Self::PeImports => [PE_IMPORTS, &[], &[]],
+            Self::PeImportPicker => [PE_IMPORT_PICKER, &[], &[]],
             Self::PeExports => [PE_EXPORTS, &[], &[]],
             Self::SymbolFilter => [SYMBOL_FILTER, FIELD_HISTORY, FIELD_EDITING],
             Self::PeSections => [PE_SECTIONS, &[], &[]],
@@ -1819,20 +1822,20 @@ const PE_HEADER: &[Entry] = &[
 ];
 
 const PE_IMPORTS: &[Entry] = &[
-    key(
-        "Enter",
-        "Find the first reference to an import, or apply the DLL selection in a picker",
-    ),
+    key("Enter", "Find the first reference to the selected import"),
     key("J", "Go to the checked import pointer slot"),
-    key(
-        "R",
-        "Go to the selected symbol or DLL descriptor's file bytes",
-    ),
+    key("R", "Go to the selected symbol's file bytes"),
     key("N", "Show all parsed symbols"),
-    key(
-        "Escape",
-        "Close the picker or mask, or return to the PE summary",
-    ),
+    key("Escape", "Return to the PE summary"),
+];
+
+const PE_IMPORT_PICKER: &[Entry] = &[
+    key("Up / Down", "Move between DLL descriptors"),
+    key("Page Up / Page Down", "Move by a page of descriptors"),
+    key("Home / End", "Select the first or last DLL"),
+    key("Enter", "Select the highlighted DLL and filter Imports"),
+    key("R", "Go to the selected DLL descriptor's file bytes"),
+    key("Escape", "Return to Imports without changing the filter"),
 ];
 
 const PE_EXPORTS: &[Entry] = &[

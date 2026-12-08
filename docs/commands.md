@@ -2014,6 +2014,10 @@ raw and cannot acquire invented fields.
 For PE, F7 includes ordinary imports, delay IAT slots, and DLL dependencies.
 Enter or F11 finds the first checked slot reference. J follows the local
 slot, and R follows the selected lookup or DLL descriptor.
+Within Imports, F7 lists ordinary DLL descriptors and F8 lists delay-load
+DLLs. F1 or Ctrl+G opens Help for the picker. Escape from Help restores the
+selected DLL. Enter filters Imports to that descriptor, and R follows its
+stored file record. Escape from the picker keeps the previous filter.
 In F9 Exports, Enter on a forwarded export opens the stored forwarder string
 in Hex. R follows the export table entry. The external definition stays
 unresolved. `--exports` prints the string and table entry file ranges separately.

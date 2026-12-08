@@ -1351,8 +1351,11 @@ impl<S: ByteSource> Ui<S> {
         area: Rect,
         dialog: &AnalysisDialog,
     ) -> bool {
-        if dialog.pe_import_picker.is_some() || dialog.has_filter_prompt() {
-            let bindings = if dialog.paste_limit().is_some() && self.held_modifiers.is_empty() {
+        let picker_active = dialog.pe_import_picker.is_some();
+        if picker_active || dialog.has_filter_prompt() {
+            let bindings = if self.held_modifiers.is_empty()
+                && (picker_active || dialog.paste_limit().is_some())
+            {
                 modal_keys::HELP_KEYS
             } else {
                 &[]
@@ -2326,7 +2329,9 @@ impl<S: ByteSource> Ui<S> {
         key: KeyEvent,
         mut picker: PeImportPicker,
     ) {
-        if key.code == KeyCode::Esc || is_control_char(key, 'c') {
+        if modal_keys::action(modal_keys::HELP_KEYS, key).is_some() {
+            dialog.help = Some(Help::new(HelpTopic::PeImportPicker));
+        } else if key.code == KeyCode::Esc || is_control_char(key, 'c') {
             dialog.pe_import_picker = None;
         } else if dialog.rows_stale(self.editor.executable()) {
             self.notice(STALE_IMAGE_ROWS);
