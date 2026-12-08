@@ -3064,6 +3064,51 @@ def reverse_and_other_search(binary: Path, directory: Path, *, record: bool = Fa
         return sanitized_events(session.events, str(path.parent.resolve()))
 
 
+def search_chunk_boundaries(binary: Path, directory: Path) -> None:
+    from terminal_screen import TerminalScreen
+
+    directory.mkdir()
+    literal = bytearray(b"x" * 0x30000)
+    for offset, match in ((0xFFFE, b"AQA"), (0x10020, b"A!A"), (0x1FFFF, b"AZA")):
+        literal[offset:offset + 3] = match
+    aligned = bytearray(b"q\0" * (0x30000 // 2))
+    for offset in (0xFFFE, 0x10020, 0x1FFFF, 0x2FFF9):
+        aligned[offset:offset + 4] = b"A\0B\0"
+
+    for mode, data, actions in (
+        ("hex", bytes(literal), (
+            (F7 + b"41 \x1b? 41\r", 0xFFFE),
+            (SHIFT_F7, 0x10020),
+            (SHIFT_F7, 0x1FFFF),
+            (b"\x1b[18;3~\x1b[1;5F" + SHIFT_F7, 0x1FFFF),
+            (SHIFT_F7, 0x10020),
+            (SHIFT_F7, 0xFFFE),
+        )),
+        ("text", bytes(aligned), (
+            (F8 + DOWN + b"\r" + F7 + b"AB\r", 0xFFFE),
+            (SHIFT_F7, 0x10020),
+            (b"\x1b[1;5H" + F7 + F6 + b"AB\r", 0x1FFFF),
+            (SHIFT_F7, 0x2FFF9),
+        )),
+    ):
+        path = directory / f"{mode}.bin"
+        path.write_bytes(data)
+        mtime_ns = path.stat().st_mtime_ns
+        with PtySession(binary, path, f"{mode} search spanning 64 KiB reads",
+                        editor_options=("--mode", mode)) as session:
+            screen = TerminalScreen(WIDTH, HEIGHT)
+            consumed = 0
+            for keys, expected in actions:
+                session.send(keys, f"Search to physical offset {expected:X}h", require_output=False)
+                screen.feed(session.output[consumed:])
+                consumed = len(session.output)
+                if f"{expected:08X}│" not in screen.lines()[0] or screen.contains("Target not found"):
+                    session.fail(f"wrong search result at a scan boundary, expected {expected:X}h")
+            session.send(F10, "Exit after search", expect_exit=True)
+            session.finish()
+            session.expect_file(data, mtime_ns=mtime_ns)
+
+
 def search_miss_boundary(binary: Path, directory: Path) -> None:
     directory.mkdir()
     path = directory / "search-miss.bin"
@@ -7536,6 +7581,8 @@ def main() -> int:
             print("PASS: backward Shift+F7 resumes from the last match after movement and Goto")
             search_masks(binary, root / "search-masks")
             print("PASS: Hex wildcard entry and repeat find the expected byte for an explicit save")
+            search_chunk_boundaries(binary, root / "search-chunk-boundaries")
+            print("PASS: masked Hex and even/odd Unicode searches retain matches across reads")
             text_search_placement(binary, root / "text-search-placement")
             print("PASS: Text search keeps visible context and centers offscreen results")
             text_search_from_last_page(binary, root / "text-search-last-page")

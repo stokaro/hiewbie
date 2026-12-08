@@ -339,6 +339,21 @@ that switched fields twice with Tab. A literal `3F` in Hex found `00`.
 The isolated input of one Hex digit followed by `?` or Alt+? did not find
 a match in either editor in this fixture.
 
+A [paired Windows replay](../evidence/hiew-8.63-windows-search-spans.json)
+verified forward and backward repeat on overlapping exact Hex hits and on
+masked hits straddling 64 KiB boundaries. Both editors required the entire
+match to fit in the marked block. Unicode OEM found separate even and odd
+UTF-16 hits at the expected file offsets. When the mark changed after a
+scoped hit, HIEW used the new mark on repeat. Hiewbie retained the block
+captured with the accepted query so changing a mark cannot silently change
+the repeat scope.
+
+Both editors displayed a cancellation notice after Escape during a backward
+scan of 256 MiB. Hiewbie restored the previously accepted forward search and
+its repeat found the next hit at offset `03`. In HIEW, repeat after cancellation
+ended with a miss at the backward file boundary. All generated inputs kept
+their original bytes and timestamps.
+
 In a file of 1,100 equal bytes, forward Other moved Hex from `100h` to
 `44Bh`, with the first row at `390h`, and Text to logical EOF at `44Ch`.
 Other at the last Hex byte left the position in place. Backward exhaustion

@@ -3,7 +3,7 @@ use std::io;
 use std::rc::Rc;
 use std::time::Instant;
 
-use hiewbie_core::formats::Endian;
+use hiewbie_core::formats::{Endian, FileRange};
 use hiewbie_core::instructions::DecodeMode;
 use hiewbie_core::{Document, MemorySource, SearchDirection, SearchRequest};
 use ratatui::backend::TestBackend;
@@ -8309,6 +8309,84 @@ fn search_history_only_remembers_accepted_queries() {
     assert_eq!(ui.editor.cursor(), FileOffset::new(5));
     assert_eq!(bytes(&mut ui), fixture);
     assert!(!ui.editor.document().is_dirty());
+}
+
+#[test]
+fn canceling_a_chunked_search_keeps_the_captured_mask_and_block() {
+    let cross_chunk = SEARCH_STEP_BYTES + 2;
+    let outside = 2 * SEARCH_STEP_BYTES + 2;
+    let mut source = vec![b'x'; 3 * SEARCH_STEP_BYTES];
+    source[..3].copy_from_slice(b"AQA");
+    source[cross_chunk..cross_chunk + 3].copy_from_slice(b"ABA");
+    source[outside..outside + 3].copy_from_slice(b"AZA");
+    let mut ui = ui(&source);
+    let captured = FileRange {
+        offset: FileOffset::new(0),
+        len: (cross_chunk + 3) as u64,
+    };
+    ui.dispatch(Command::SelectFileBlock(captured));
+    key(&mut ui, KeyCode::F(7));
+    key(&mut ui, KeyCode::F(4));
+    type_text(&mut ui, "41 ?? 41");
+    key(&mut ui, KeyCode::Enter);
+    ui.advance_search();
+    let first = ui.editor.highlighted_search_match().unwrap();
+    assert_eq!((first.offset.get(), first.len), (0, 3));
+
+    let end = FileOffset::new(source.len() as u64 - 1);
+    ui.dispatch(Command::Goto(end));
+    key(&mut ui, KeyCode::F(7));
+    key(&mut ui, KeyCode::F(2));
+    key(&mut ui, KeyCode::F(4));
+    type_text(&mut ui, "5A ?? 5A");
+    key(&mut ui, KeyCode::Enter);
+    ui.advance_search();
+    assert!(ui.editor.is_searching());
+    assert!(!ui.editor.search_uses_block());
+    key(&mut ui, KeyCode::Esc);
+    assert_eq!(ui.editor.cursor(), end);
+    assert_eq!(ui.editor.highlighted_search_match(), Some(first));
+    assert_eq!(ui.editor.search_direction(), SearchDirection::Forward);
+    assert!(ui.editor.search_uses_block());
+    key(&mut ui, KeyCode::Esc);
+
+    ui.dispatch(Command::SelectFileBlock(FileRange {
+        offset: FileOffset::new(outside as u64),
+        len: 3,
+    }));
+    control(&mut ui, KeyCode::Char('r'));
+    ui.advance_search();
+    assert!(ui.editor.is_searching());
+    ui.advance_search();
+    assert_eq!(ui.editor.cursor().get(), cross_chunk as u64);
+    assert_eq!(ui.editor.highlighted_search_match().unwrap().len, 3);
+    control(&mut ui, KeyCode::Char('r'));
+    ui.advance_search();
+    assert!(matches!(ui.dialog, Some(Dialog::SearchMiss(_))));
+    assert_eq!(
+        ui.editor.search_miss_boundary().unwrap().get(),
+        captured.len - 1
+    );
+    assert_eq!(ui.editor.document().generation(), 0);
+}
+
+#[test]
+fn invalid_utf8_conversion_keeps_the_exact_hex_query() {
+    let source = b"A\xc3\xa9\xc3";
+    let mut ui = ui(source);
+    key(&mut ui, KeyCode::F(7));
+    type_text(&mut ui, "C3");
+    key(&mut ui, KeyCode::Tab);
+    assert!(screen(&mut ui, 80, 25).contains("Hex query is not valid UTF-8"));
+    assert!(matches!(&ui.dialog, Some(Dialog::Search(search))
+        if search.field == SearchField::Hex && search.input().trim_end() == "C3"));
+    key(&mut ui, KeyCode::Enter);
+    ui.advance_search();
+    assert_eq!(ui.editor.last_search_hit(), Some(FileOffset::new(1)));
+    control(&mut ui, KeyCode::Char('r'));
+    ui.advance_search();
+    assert_eq!(ui.editor.last_search_hit(), Some(FileOffset::new(3)));
+    assert_eq!(bytes(&mut ui), source);
 }
 
 #[test]

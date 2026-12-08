@@ -645,6 +645,14 @@ starts at the visible origin, and repeat is independent of Goto. The
 checks vertical motion from the displayed first row and centering after a
 backward query from the last page or a backward repeat.
 
+For `SEARCH-001/002`, the [paired Windows span replay](evidence/hiew-8.63-windows-search-spans.json)
+checks exact overlap, wildcard spans crossing 64 KiB boundaries, both clipped
+block endpoints, Unicode OEM alignment, and Escape during an active scan.
+Hiewbie keeps the accepted block and continuation after a mark change or
+cancellation. Unix PTY regression coverage also checks the boundary hits.
+Terminal unit tests cover cancellation with a captured mask and block, and
+preserve the exact Hex query when UTF-8 conversion would be invalid.
+
 For `SEARCH-001` and `SEARCH-002`, the [native instruction-search replay][P]
 assembles an x86-32 slash sequence, checks three hits with different stored
 branch displacements, cancels an active scan, and repeats the prior accepted
