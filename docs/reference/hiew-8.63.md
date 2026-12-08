@@ -1716,8 +1716,16 @@ the raw OffTbl, raw and PE32+ GoCurs, and raw Jump frames. The paired cells
 cover borders, row text, and color attributes. In OffTbl, Backspace
 at a different row moved to that row's source offset, while Escape kept the
 original cursor. Hiewbie uses its bounded return history for successful
-selections and rejects partial reads. Pointer widths for additional formats
-and the original table's Help and mouse interactions remain unverified.
+selections and rejects partial reads.
+
+The [OffTbl Help replay](../evidence/hiew-8.63-windows-offset-help.json)
+compares both editors on generated raw pointers at 80×25. Each shows Help
+as the only labeled function key and restores its selected table after F1
+and Escape. Backspace then opens the selected pointer's source at 04h,
+preserving the bytes and modification time. Ctrl+G reproduces F1 and Escape
+in hiewbie. The candidate inventory also covers GoCurs and Jump. Mouse
+interactions and pointer widths for additional formats remain unverified.
+See [#373](https://github.com/stokaro/hiewbie/issues/373).
 
 ### H16 Goto address forms
 
@@ -1922,7 +1930,7 @@ I = `hiew8.ini`.
 | H15 | Distinguish argv file navigation from history navigation, including offset/state preservation settings. Exercise drive selection and all four directory slots. | H 253, 286-289, 803-814, 827-835; E 663; I 77-78 | UX-NAV-05, UX-OPS-01 | [#33](https://github.com/stokaro/hiewbie/issues/33), [#213](https://github.com/stokaro/hiewbie/issues/213) | [Windows: argv and History visits](../evidence/hiew-8.63-windows-file-visits.json), [Windows: Files lifecycle](../evidence/hiew-8.63-windows-files-lifecycle.json) |
 | H16 | Translate raw, VA and current-section-relative dotted addresses in generated executable fixtures. | E 345-379 | UX-NAV-02, UX-FMT-01 | [#32](https://github.com/stokaro/hiewbie/issues/32), [#213](https://github.com/stokaro/hiewbie/issues/213) | [Windows: address observations](#h16-goto-address-forms), [Windows: PE alignment and address forms](../evidence/hiew-8.63-windows-pe-goto-alignment.json), [Candidate: PE Goto](../evidence/native-pe-goto.cast) |
 | H17 | Change display base, including a current-position-relative base; verify bytes stay unchanged. | E 143-147; R 144-152 | UX-NAV-06 | [#212](https://github.com/stokaro/hiewbie/issues/212), [#213](https://github.com/stokaro/hiewbie/issues/213) | [Windows: Base controls](../evidence/hiew-8.63-windows-modal-help.json), [Candidate: Base display](../evidence/native-display-base.cast) |
-| H18 | Follow labelled direct/indirect branches and return, including nested targets and configured jump tables. | E 25-29, 220-227; R 224-238; H 426-428 | UX-CODE-01, UX-NAV-04 | [#75](https://github.com/stokaro/hiewbie/issues/75), [#210](https://github.com/stokaro/hiewbie/issues/210), [#213](https://github.com/stokaro/hiewbie/issues/213) | [Windows: bounded reference navigation](../evidence/hiew-8.63-windows-references.json), [Candidate: configured JumpTable](../evidence/native-jump-table.cast) |
+| H18 | Follow labelled direct/indirect branches and return, including nested targets and configured jump tables. | E 25-29, 220-227; R 224-238; H 426-428 | UX-CODE-01, UX-NAV-04 | [#75](https://github.com/stokaro/hiewbie/issues/75), [#210](https://github.com/stokaro/hiewbie/issues/210), [#213](https://github.com/stokaro/hiewbie/issues/213) | [Windows: bounded reference navigation](../evidence/hiew-8.63-windows-references.json), [Windows: OffTbl Help](../evidence/hiew-8.63-windows-offset-help.json), [Candidate: configured JumpTable](../evidence/native-jump-table.cast) |
 | H19 | Search instruction patterns and slash-separated sequences; distinguish forced assembly and command/byte stepping. | E 265-285; H 57-62, 388 | UX-CODE-02 | [#79](https://github.com/stokaro/hiewbie/issues/79), [#210](https://github.com/stokaro/hiewbie/issues/210) | [Windows: instruction search](#registered-windows-search-replay), [Candidate: instruction-search acceptance](../evidence/code-assembly-search-acceptance.md) |
 | H20 | Assemble an instruction, choose an encoding variant, NOP the current instruction and save/cancel; inspect lengths and bytes. | E 121-140; H `[CodeEdit]` | UX-EDIT-04 | [#210](https://github.com/stokaro/hiewbie/issues/210) | [Windows: assembly controls and bytes](../evidence/hiew-8.63-windows-x86-assembly.json), [Candidate: assembler replay](../evidence/native-assembly.cast) |
 | H21 | Browse generated PE/ELF/Mach-O and legacy headers, tables and byte ranges; include malformed input. | H header sections `[HeaderMZ]`, `[HeaderNE]`, `[HeaderLX]`, `[HeaderPE]`, `[HeaderELF]`, `[HeaderMacho]`, `[HeaderNLM]` | UX-FMT-01, UX-FMT-02, UX-FMT-03, UX-FMT-04 | [#66](https://github.com/stokaro/hiewbie/issues/66), [#67](https://github.com/stokaro/hiewbie/issues/67), [#68](https://github.com/stokaro/hiewbie/issues/68), [#70](https://github.com/stokaro/hiewbie/issues/70), [#218](https://github.com/stokaro/hiewbie/issues/218), [#219](https://github.com/stokaro/hiewbie/issues/219), [#222](https://github.com/stokaro/hiewbie/issues/222) | [Windows: PE header workflows](../evidence/hiew-8.63-windows-pe-workflows.json), [Candidate: format structures](../evidence/format-structures.cast), [Windows: DOS overlays](../evidence/hiew-8.63-windows-dos-mz.json), [Windows: NE headers and callbacks](../evidence/hiew-8.63-windows-ne-headers.json), [Windows: LE/LX header workflows](../evidence/hiew-8.63-windows-linear-headers.json), [Windows: NetWare header workflows](../evidence/hiew-8.63-windows-netware-headers.json) |

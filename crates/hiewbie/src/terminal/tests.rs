@@ -12628,6 +12628,10 @@ fn offset_dialogs_match_reference_dimensions_and_follow_checked_targets() {
     assert!(go.lines().nth(10).unwrap().contains(" Go to "));
     assert!(go.lines().nth(11).unwrap().contains("0040 │ Hex"));
     assert!(go.lines().nth(12).unwrap().contains("0040 │ Code"));
+    control(&mut ui, KeyCode::Char('g'));
+    assert!(screen(&mut ui, 80, 25).contains("[Go to cursor offset]"));
+    key(&mut ui, KeyCode::Esc);
+    assert_eq!(screen(&mut ui, 80, 25), go);
     key(&mut ui, KeyCode::Down);
     key(&mut ui, KeyCode::Enter);
     assert_eq!(
@@ -12659,6 +12663,10 @@ fn offset_dialogs_match_reference_dimensions_and_follow_checked_targets() {
             .collect();
         assert_eq!(row, format!("{digits:>9} "));
     }
+    control(&mut ui, KeyCode::Char('g'));
+    assert!(screen(&mut ui, 80, 25).contains("[Go to cursor offset]"));
+    key(&mut ui, KeyCode::Esc);
+    assert_eq!(screen(&mut ui, 80, 25), jump);
     key(&mut ui, KeyCode::Down);
     key(&mut ui, KeyCode::Enter);
     assert!(screen(&mut ui, 80, 25).contains("Jump out of file"));

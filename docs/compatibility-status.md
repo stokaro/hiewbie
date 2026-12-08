@@ -82,6 +82,13 @@ For `UI-006` and `UI-012`, the generated [native dialog inventory](reference/nat
 checks effective function-key bindings and availability from rendered frames
 and links each covered state to the reference scenario and owning issues.
 The paired Windows observations establish original behavior where recorded.
+[OffTbl Help](evidence/hiew-8.63-windows-offset-help.json) verifies the F1
+label, return to the same selection, and the exact physical offset followed
+on Backspace. Ctrl+G reaches the same Help from OffTbl, GoCurs, and Jump.
+The [executable review PTY cases][P] check the local Help and command
+ownership in a PE checksum review and an ELF logical section. The checksum
+is published only after Enter stages it and F9 saves. Modified navigation
+leaves the read-only ELF viewport unchanged.
 ELF, Mach-O, and TE header and metadata panels share their F-key bindings
 with contextual Help and accept Ctrl+G on legacy transports. Terminal tests
 compare the available commands, checked entry offsets, and document bytes.
