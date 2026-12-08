@@ -65,7 +65,9 @@ ARM64, broader endianness, and additional instruction sets are hiewbie additions
   For x86 Decode, End on startup and Ctrl+End show the last page. Page Down
   in the last viewport selects the start of its final instruction and retains
   the viewport. Goto and byte-search results place the selected byte around
-  the middle row without changing its physical offset.
+  the middle row without changing its physical offset. Centered x86
+  navigation resolves preceding rows from a full viewport of maximum-width
+  instructions, including compact padding within that bounded context.
   Following a numbered code target in the HIEW x86 profile starts the
   viewport at the destination. Branch return restores the originating
   viewport and selected byte.

@@ -3687,6 +3687,40 @@ fn x86_reference_hits_outside_decode_viewport_show_the_hit_rows() {
 }
 
 #[test]
+fn x86_centered_context_uses_the_rendered_page_height() {
+    let mut fixture = [0xcc; 2048];
+    for (target, padding) in [(600, 341), (1400, 486)] {
+        fixture[target - padding - 1] = 0xc3;
+        fixture[target..target + 2].copy_from_slice(&[0xeb, 0xfe]);
+    }
+
+    let mut ui = ui(&fixture);
+    ui.dispatch(Command::SetDecodeMode(Some(DecodeMode::X86_64)));
+    ui.dispatch(Command::SetMode(ViewMode::Code));
+    for (width, height, preceding, first_context, second_context) in
+        [(80, 25, 11, 161, 165), (100, 35, 16, 236, 231)]
+    {
+        screen(&mut ui, width, height);
+        for (target, context) in [(600, first_context), (1400, second_context)] {
+            key(&mut ui, KeyCode::F(5));
+            type_text(&mut ui, &format!("{target:X}"));
+            key(&mut ui, KeyCode::Enter);
+            let frame = screen(&mut ui, width, height);
+            assert_eq!(ui.top, target - context);
+            let selected = format!("{target:08X}: EBFE");
+            assert!(
+                frame
+                    .lines()
+                    .nth(preceding + 1)
+                    .unwrap()
+                    .contains(&selected)
+            );
+            assert_eq!(ui.editor.cursor(), FileOffset::new(target));
+        }
+    }
+}
+
+#[test]
 fn reference_preparation_updates_the_native_search_and_list_frames() {
     let image = dyld::modern(6);
     let mut ui = ui(&image);

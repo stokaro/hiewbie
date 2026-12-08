@@ -1787,6 +1787,8 @@ def mixed_mapped_navigation(binary: Path, directory: Path) -> None:
                 session.fail("the first reference did not use the same Code context as Goto")
             session.send(b"\x1b[17;5~", "Find the second reference", expect_output=b"jmp")
             recent = expect("00000001`40001040", marked=True)
+            if ".400001FA: 0000" not in recent:
+                session.fail("the second reference split the preceding mapped header rows")
             if ".40001040:" not in screen.lines()[12]:
                 session.fail("the second reference was not placed on the middle Code row")
             session.send(BACKSPACE, "Start cycling at the latest reference", require_output=False)
@@ -1819,6 +1821,17 @@ def mixed_mapped_navigation(binary: Path, directory: Path) -> None:
                 session.send(F4 + F2, "Inspect the resulting Hex viewport", expect_output=b"DatRef")
                 if f".{top}:" not in expect(f"00000001`{address}"):
                     session.fail(f"incorrect first Hex row after {description}")
+
+            for starting_mode in (F3, F2):
+                session.send(F4 + starting_mode + F5 + b".1400010A0\r" + F6,
+                             "Find the reference beyond the long padding run", expect_output=b"jmp")
+                if ".40001146:" not in expect("00000001`400011E0"):
+                    session.fail("reference context changed the grouping of preceding padding")
+                if ".400011E0:" not in screen.lines()[12]:
+                    session.fail("the late reference was not placed on the middle Code row")
+                session.send(F4 + F2, "Return to Hex after the late reference", expect_output=b"DatRef")
+                if ".40001120:" not in expect("00000001`400011E0"):
+                    session.fail("returning from the late reference lost the first Hex row")
 
             session.send(F5 + b"220\r", "Move to physical offset 220h in Hex")
             expect("00000001`40001020", marked=False)
@@ -6092,6 +6105,7 @@ def mixed_navigation_pe_bytes() -> bytes:
     struct.pack_into("<I", image, 0x190, 0x200)
     image[0x208:0x400] = b"\xcc" * (0x400 - 0x208)
     image[0x240:0x245] = b"\xe9" + struct.pack("<i", 0x206 - 0x245)
+    image[0x3E0:0x3E5] = b"\xe9" + struct.pack("<i", 0x2A0 - 0x3E5)
     for offset in (0x288, 0x2A8, 0x2C8):
         image[offset:offset + 4] = bytes.fromhex("D1 E2 F3 C4")
     return bytes(image)

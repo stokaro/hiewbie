@@ -1336,11 +1336,15 @@ impl<S: ByteSource> Editor<S> {
         self.decode_window(start, limit, true)
     }
 
-    /// Decode from a bounded x86 lookbehind and retain the requested rows
+    /// Decode from a bounded x86 lookbehind for this viewport and retain the requested rows
     /// whose first byte precedes the cursor, including its containing row
     /// when the cursor selects a later byte in that instruction.
-    pub fn code_context_origin(&mut self, preceding: usize) -> Result<Option<FileOffset>, Error> {
-        if preceding >= MAX_CODE_ROWS {
+    pub fn code_context_origin(
+        &mut self,
+        preceding: usize,
+        viewport_rows: usize,
+    ) -> Result<Option<FileOffset>, Error> {
+        if viewport_rows > MAX_CODE_ROWS || preceding >= viewport_rows {
             return Err(Error::LimitExceeded {
                 resource: "code viewport rows",
                 limit: MAX_CODE_ROWS,
@@ -1354,9 +1358,9 @@ impl<S: ByteSource> Editor<S> {
         if preceding == 0 {
             return Ok(Some(target));
         }
-        // x86 has no unambiguous reverse decoder. Start one maximum-width
-        // row earlier than the requested context and decode forward.
-        let lookbehind = (preceding + 1) * mode.max_instruction_len();
+        // Decoding up to one page of maximum-width rows gives the retained
+        // rows context even when the target is centered in compact padding.
+        let lookbehind = viewport_rows * mode.max_instruction_len();
         let mut start = target.get().saturating_sub(lookbehind as u64);
         let mut offsets = VecDeque::with_capacity(preceding);
         while start < target.get() {

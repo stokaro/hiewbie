@@ -689,10 +689,10 @@ JumpTable lives with the Decode state. It assigns viewport labels and maps
 keystrokes to the stable branch-follow or return command. The native adapter
 reads the selected INI once and supplies the table to each opened document.
 For x86 Decode positioning, the editor decodes forward from a bounded
-lookbehind sized by the requested row count and maximum instruction width.
-It counts displayed rows, including compact padding, and leaves the selected
-byte and navigation history intact. The native viewport chooses how many rows
-to place before the cursor for a centered target or the final page. Up can use
+lookbehind sized by the full viewport height and maximum instruction width.
+This keeps context before the retained rows, including the start of compact
+padding within that window. The native viewport chooses how many rows to
+retain before the cursor for a centered target or the final page. Up can use
 a previously rendered row boundary without guessing a reverse instruction.
 An accepted x86 Decode reference also gives the native mode switch a
 one-time Hex placement. It uses the current Hex row width and height, keeps
