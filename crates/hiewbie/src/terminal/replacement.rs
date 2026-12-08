@@ -15,11 +15,27 @@ use ratatui::{
 };
 
 use super::{
-    Dialog, Field, Ui, UiAction, escaped_text, is_control_char, multi_search,
+    Dialog, Field, Help, HelpTopic, Ui, UiAction, escaped_text, is_control_char,
+    modal_keys::{self, Bar, Binding},
+    multi_search,
     render::{PANEL, dialog_surface, render_edit_field, row},
 };
 
 const INPUT_LIMIT: usize = 3 * MAX_REPLACEMENT_BYTES;
+
+#[derive(Clone, Copy)]
+enum Shortcut {
+    Help,
+    Encoding,
+    ToggleFile,
+    Apply,
+}
+
+const HELP: Binding<Shortcut> = Binding::new(1, "Help", Shortcut::Help);
+const INPUT_BINDINGS: &[Binding<Shortcut>] = &[
+    HELP,
+    Binding::new(3, "Encode", Shortcut::Encoding).documented("Switch between Hex and UTF-8"),
+];
 
 pub(super) struct Panel {
     origin: Box<multi_search::Panel>,
@@ -31,6 +47,7 @@ pub(super) struct Panel {
     confirm: bool,
     must_reopen: bool,
     pub(super) working: Option<usize>,
+    pub(super) help: Option<Help>,
     message: String,
 }
 
@@ -46,12 +63,13 @@ impl Panel {
             confirm: false,
             must_reopen: false,
             working: None,
+            help: None,
             message: String::new(),
         }
     }
 
     pub(super) fn has_caret(&self) -> bool {
-        self.batch.is_none()
+        self.batch.is_none() && self.help.is_none()
     }
 
     pub(super) fn paste_limit(&self) -> Option<usize> {
@@ -96,13 +114,78 @@ impl Panel {
         }
     }
 
+    fn with_bindings<T>(&self, use_bindings: impl FnOnce(&[Binding<Shortcut>]) -> T) -> T {
+        if self.working.is_some() {
+            use_bindings(&[])
+        } else if self.confirm {
+            use_bindings(&[HELP])
+        } else if let Some(batch) = &self.batch {
+            let file = &batch.files[self.file];
+            use_bindings(&[
+                HELP,
+                Binding::new(4, "File", Shortcut::ToggleFile)
+                    .documented("Toggle inclusion of the selected file")
+                    .disabled_if(
+                        !file.can_change_inclusion(),
+                        "This file is unavailable for another replacement",
+                    ),
+                Binding::new(9, "Apply", Shortcut::Apply)
+                    .documented("Review the final confirmation before writing")
+                    .disabled_if(
+                        batch.next_file(0).is_none(),
+                        "No writable matches are included",
+                    ),
+            ])
+        } else {
+            use_bindings(INPUT_BINDINGS)
+        }
+    }
+
+    pub(super) fn render_functions(&self, frame: &mut Frame<'_>, area: Rect, held: KeyModifiers) {
+        let modifiers =
+            held.intersection(KeyModifiers::SHIFT | KeyModifiers::CONTROL | KeyModifiers::ALT);
+        self.with_bindings(|bindings| {
+            modal_keys::render_layer(frame, area, bindings, Bar::TwelveSlots, modifiers);
+        });
+    }
+
     fn key(&mut self, key: KeyEvent) -> Option<UiAction> {
+        let Some(key) = Help::route_key(&mut self.help, key) else {
+            return Some(UiAction::Continue);
+        };
         if key.code == KeyCode::Esc || is_control_char(key, 'c') {
             if self.confirm {
                 self.confirm = false;
                 return Some(UiAction::Continue);
             }
             return None;
+        }
+        if matches!(key.code, KeyCode::F(_))
+            && let Some(shortcut) = self.with_bindings(|bindings| modal_keys::action(bindings, key))
+        {
+            match shortcut {
+                Ok(Shortcut::Help) => {
+                    let topic = if self.confirm {
+                        HelpTopic::ReplacementConfirm
+                    } else if self.batch.is_some() {
+                        HelpTopic::ReplacementReview
+                    } else {
+                        HelpTopic::ReplacementInput
+                    };
+                    self.help = Some(
+                        self.with_bindings(|bindings| Help::new(topic).with_bindings(bindings)),
+                    );
+                }
+                Ok(Shortcut::Encoding) => self.text = !self.text,
+                Ok(Shortcut::ToggleFile) => {
+                    if let Some(batch) = &mut self.batch {
+                        batch.files[self.file].toggle_file();
+                    }
+                }
+                Ok(Shortcut::Apply) => self.confirm = true,
+                Err(_) => {}
+            }
+            return Some(UiAction::Continue);
         }
         let plain = key.modifiers == KeyModifiers::NONE;
         if let Some(batch) = &mut self.batch {
@@ -126,15 +209,11 @@ impl Panel {
                         self.hit = 0;
                     }
                     KeyCode::Char(' ') => batch.files[self.file].set_included(self.hit),
-                    KeyCode::F(4) => batch.files[self.file].toggle_file(),
-                    KeyCode::F(9) if batch.next_file(0).is_some() => self.confirm = true,
                     _ => {}
                 }
             }
         } else if key.code == KeyCode::Enter && plain {
             return Some(UiAction::ReviewReplacement);
-        } else if key.code == KeyCode::F(3) && plain {
-            self.text = !self.text;
         } else if !self.input.edits(key)
             && let KeyCode::Char(ch) = key.code
             && matches!(key.modifiers, KeyModifiers::NONE | KeyModifiers::SHIFT)
@@ -201,11 +280,11 @@ impl Panel {
             } else if self.confirm {
                 "Enter applies the selected ranges and saves recovery copies · Esc cancels".into()
             } else {
-                "↑↓ Hit · ←→ File · Space Exclude hit · F4 Exclude file · F9 Apply".into()
+                "↑↓ Hit · ←→ File · Space Toggle hit".into()
             }));
         } else {
             let encoding = if self.text { "UTF-8" } else { "Hex" };
-            lines.push(Line::raw(format!("F3 Encoding: {encoding} · Enter Review")));
+            lines.push(Line::raw(format!("Encoding: {encoding} · Enter Review")));
             lines.push(Line::default());
             lines.push(Line::raw(
                 "An empty replacement deletes each included match.",

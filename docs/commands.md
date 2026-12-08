@@ -1462,6 +1462,15 @@ switches to **Find in files**. F1 describes the active bindings. Select
 an available Help row and press Space to run it. The nested Search assembler
 has its own F2, F4, and F6 commands and leaves F10 inactive.
 
+Find in files has contextual Help in setup, file-set review, and results.
+Its function bar and Help share the active commands. F8 toggles diagnostics
+in review and results. F9 and F10 select the decoder and stepping only for
+an instruction query in setup. F9 in completed results opens replacement
+review if there are hits. In the replacement workflow, Help offers the input
+encoding, file inclusion, and the final confirmation from their respective
+panels. Opening that confirmation through Help keeps the same explicit Enter
+step before writing. Esc closes Help and preserves the draft or selection.
+
 Ctrl+F7 (Other) searches the file for the first byte different from the byte
 under the cursor, following the current direction. The saved pattern keeps
 its own block scope, repeat position, and GoLast hit. A forward miss from a

@@ -102,6 +102,12 @@ handlers. The native PTY verifies that pasted controls leave both Help
 panels in place and that I opens the same File information panel as F2.
 Chromium on the recorded source revision also verifies Calculator and Search
 paste handling, including invalid data and oversized Search input.
+The [native file-set and replacement replays][P] use F1, arrows, and Space
+to change the search and replacement encodings, toggle diagnostics, open
+replacement review, and exclude a target file. They verify that paste into
+Help cannot alter the drafts and that dismissing Help over the final
+confirmation cannot publish changes. The accepted plan writes the exact
+included bytes and leaves excluded files untouched.
 The [native symbol mask tests](../crates/hiewbie/src/terminal/tests.rs) compare
 the effective Filter command with its Help row for both PE import fields and
 the PE, NE, LE, and LX export lists. Field Help and History restore the same

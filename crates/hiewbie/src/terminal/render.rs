@@ -1394,6 +1394,14 @@ impl<S: ByteSource> Ui<S> {
             return;
         }
         match self.dialog.as_ref() {
+            Some(Dialog::MultiSearch(panel)) => {
+                panel.render_functions(frame, area, self.held_modifiers);
+                return;
+            }
+            Some(Dialog::Replacement(panel)) => {
+                panel.render_functions(frame, area, self.held_modifiers);
+                return;
+            }
             Some(Dialog::Mode(_)) => {
                 modal_keys::render(frame, area, super::MODE_KEYS, Bar::Compact);
                 return;

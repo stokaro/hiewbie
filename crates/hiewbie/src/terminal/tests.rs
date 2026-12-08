@@ -2410,6 +2410,55 @@ fn search_help_and_footer_share_the_active_function_bindings() {
 }
 
 #[test]
+fn file_set_and_replacement_help_keep_clipboard_input_in_the_active_field() {
+    let paste = KeyEvent::new(KeyCode::Insert, KeyModifiers::SHIFT);
+    for (replacement, row, description) in
+        [(false, 1, "Pattern: UTF-8"), (true, 0, "Encoding: UTF-8")]
+    {
+        let fixture = b"ABCD";
+        let mut direct = ui(fixture);
+        let mut fallback = ui(fixture);
+        for ui in [&mut direct, &mut fallback] {
+            let search = Box::new(super::multi_search::Panel::new());
+            ui.dialog = Some(if replacement {
+                Dialog::Replacement(Box::new(super::replacement::Panel::new(search)))
+            } else {
+                Dialog::MultiSearch(search)
+            });
+            assert!(
+                screen(ui, 80, 25)
+                    .lines()
+                    .last()
+                    .unwrap()
+                    .contains("3Encode")
+            );
+            assert!(ui.clipboard_key(paste, |_| Ok("left".into())));
+            key(ui, KeyCode::Left);
+        }
+
+        key(&mut fallback, KeyCode::F(1));
+        assert!(!fallback.clipboard_key(paste, |_| panic!("Help must not read the clipboard")));
+        fallback.paste("dropped\n");
+        for _ in 0..row {
+            key(&mut fallback, KeyCode::Down);
+        }
+        assert_eq!(
+            key(&mut fallback, KeyCode::Char(' ')),
+            key(&mut direct, KeyCode::F(3))
+        );
+        for ui in [&mut direct, &mut fallback] {
+            type_text(ui, "X");
+        }
+        let frame = screen(&mut fallback, 80, 25);
+        assert!(frame.contains(description), "{frame}");
+        assert!(frame.contains("lefXt"), "{frame}");
+        assert_eq!(frame, screen(&mut direct, 80, 25));
+        assert_eq!(bytes(&mut fallback), fixture);
+        assert!(!fallback.editor.document().is_dirty());
+    }
+}
+
+#[test]
 fn search_assembler_help_uses_its_own_scope_without_changing_the_pattern() {
     let fixture = b"ABCD";
     let mut direct = ui(fixture);

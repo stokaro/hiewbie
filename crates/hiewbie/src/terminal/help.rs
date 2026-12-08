@@ -29,6 +29,8 @@ impl<S: ByteSource> Ui<S> {
             Dialog::PeChecksum(dialog) => dialog.help.as_mut(),
             Dialog::LogicalSection(section) => section.help.as_mut(),
             Dialog::Search(search) => search.help.as_mut(),
+            Dialog::MultiSearch(panel) => panel.help.as_mut(),
+            Dialog::Replacement(panel) => panel.help.as_mut(),
             Dialog::CommandIndex(index) => index.help.as_mut(),
             Dialog::CursorOffsets(offsets) => offsets.help.as_mut(),
             Dialog::IntegerChoice(choice) => choice.help.as_mut(),
@@ -72,6 +74,12 @@ pub(super) enum HelpTopic {
     View(ViewMode),
     Edit(ViewMode),
     Search,
+    FileSetSetup,
+    FileSetReview,
+    FileSetResults,
+    ReplacementInput,
+    ReplacementReview,
+    ReplacementConfirm,
     UnicodeSearch,
     TextChart,
     TextTable,
@@ -152,6 +160,12 @@ impl HelpTopic {
             Self::Edit(ViewMode::Hex) => "[HexEdit]",
             Self::Edit(ViewMode::Code) => "[CodeEdit]",
             Self::Search | Self::UnicodeSearch => "[FindEdit]",
+            Self::FileSetSetup => "[File-set search setup]",
+            Self::FileSetReview => "[File-set review]",
+            Self::FileSetResults => "[File-set results]",
+            Self::ReplacementInput => "[Replacement input]",
+            Self::ReplacementReview => "[Replacement review]",
+            Self::ReplacementConfirm => "[Confirm replacement]",
             Self::TextChart => "[XlatChart]",
             Self::TextTable => "[XlatTable]",
             Self::TextEncoding => "[Encoding]",
@@ -233,6 +247,12 @@ impl HelpTopic {
             Self::Edit(ViewMode::Hex) => [HEX_EDIT, MODIFIER_FALLBACKS, &[]],
             Self::Edit(ViewMode::Code) => [CODE_EDIT, MODIFIER_FALLBACKS, &[]],
             Self::Search => [FIND, FIND_EDIT_KEYS, NATIVE_FIND_NOTE],
+            Self::FileSetSetup => [FILE_SET_SETUP, &[], &[]],
+            Self::FileSetReview => [FILE_SET_REVIEW, &[], &[]],
+            Self::FileSetResults => [FILE_SET_RESULTS, &[], &[]],
+            Self::ReplacementInput => [REPLACEMENT_INPUT, &[], &[]],
+            Self::ReplacementReview => [REPLACEMENT_REVIEW, &[], &[]],
+            Self::ReplacementConfirm => [REPLACEMENT_CONFIRM, &[], &[]],
             Self::UnicodeSearch => [UNICODE_FIND, FIND_EDIT_KEYS, &[]],
             Self::TextChart => [TEXT_CHART, &[], &[]],
             Self::TextTable => [TEXT_TABLE, &[], &[]],
@@ -1357,6 +1377,48 @@ const EXTENSION_LIST: &[Entry] = &[
     key("Up / Down", "Select a portable extension"),
     key("Enter", "Run the selected extension"),
     key("Escape", "Close the extension list"),
+];
+
+const FILE_SET_SETUP: &[Entry] = &[
+    key(
+        "Tab",
+        "Move between query, root, and mask in Directory scope",
+    ),
+    key("Enter", "Review the file set without starting the search"),
+    key("Escape", "Close the file-set search"),
+    INSERT_MODE,
+    CLIPBOARD_HELP,
+];
+
+const FILE_SET_REVIEW: &[Entry] = &[
+    key("Enter", "Scan the reviewed file set"),
+    key("Escape", "Return to the search draft"),
+];
+
+const FILE_SET_RESULTS: &[Entry] = &[
+    key("Enter", "Open the selected hit as read-only"),
+    key("Escape", "Return to the original document"),
+];
+
+const REPLACEMENT_INPUT: &[Entry] = &[
+    key("Enter", "Review the replacement bytes and target ranges"),
+    key("Escape", "Return to the search results"),
+    INSERT_MODE,
+    CLIPBOARD_HELP,
+];
+
+const REPLACEMENT_REVIEW: &[Entry] = &[
+    key("Arrow keys", "Select a file or hit"),
+    key("Space", "Toggle the selected hit"),
+    key("Escape", "Return to the search results"),
+];
+
+const REPLACEMENT_CONFIRM: &[Entry] = &[
+    key(
+        "Enter",
+        "Apply the included changes and retain recovery copies",
+    ),
+    key("Escape", "Return to the replacement review"),
 ];
 
 const SCREEN_EXPORT: &[Entry] = &[
