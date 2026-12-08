@@ -686,6 +686,14 @@ redaction. Kitty reports the same inherited cursor, screen, and input modes
 before launch, during suspension, and after exit. The replay also checks a
 refused screen export, exact saved bytes, and a usable shell after exit.
 
+The [Kitty publication recovery replay](evidence/kitty-screen-publication-recovery.json)
+extends UI-015, TERM-012, and H24 with a destination identity change after
+the overwrite prompt. It preserves both output files and their timestamps,
+the pending digit, viewport, marked range, and successful export history.
+The replay compares the cursor, primary screen, tty, and input modes after
+quitting and after the key report. It also checks suspend and resume under
+nondefault settings.
+
 The [Linux transport replay](evidence/linux-ssh-tmux-transport.json) checks
 TERM-004/006/008/010/011/012/013 on x64 and ARM64 through tmux, SSH, and SSH
 into tmux. It verifies legacy Help, Shift+F7, Alt+P, bare Escape, and the

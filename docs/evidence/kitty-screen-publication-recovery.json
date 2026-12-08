@@ -1,0 +1,143 @@
+{
+  "schema_version": 1,
+  "result": "passed",
+  "source_commit": "433bc5ce3e7611c41a5fe52de71e33a938dd4023",
+  "binary_sha256": "3633e84bef7bbead64caac74d37bb283d4209b238f0d3a13b31cfa84946f3da4",
+  "terminal": "Kitty",
+  "terminal_version": "0.51.1",
+  "system": "Darwin",
+  "system_release": "27.2.1",
+  "machine": "arm64",
+  "dimensions": [
+    [
+      80,
+      25
+    ],
+    [
+      96,
+      30
+    ],
+    [
+      23,
+      8
+    ],
+    [
+      120,
+      35
+    ],
+    [
+      96,
+      30
+    ]
+  ],
+  "nondefault_discipline_suspend_dimensions": [
+    [
+      80,
+      25
+    ],
+    [
+      96,
+      30
+    ],
+    [
+      23,
+      8
+    ],
+    [
+      120,
+      35
+    ],
+    [
+      96,
+      30
+    ],
+    [
+      100,
+      34
+    ]
+  ],
+  "default_terminal_modes": {
+    "before": {
+      "cursor_visible": true,
+      "alternate_screen": false,
+      "bracketed_paste": false,
+      "focus_reporting": false,
+      "mouse_reporting": false,
+      "sgr_mouse_coordinates": false,
+      "cursor_style": 1
+    },
+    "after": {
+      "cursor_visible": true,
+      "alternate_screen": false,
+      "bracketed_paste": false,
+      "focus_reporting": false,
+      "mouse_reporting": false,
+      "sgr_mouse_coordinates": false,
+      "cursor_style": 1
+    },
+    "after-key-report": {
+      "cursor_visible": true,
+      "alternate_screen": false,
+      "bracketed_paste": false,
+      "focus_reporting": false,
+      "mouse_reporting": false,
+      "sgr_mouse_coordinates": false,
+      "cursor_style": 1
+    }
+  },
+  "inherited_terminal_modes": {
+    "before": {
+      "cursor_visible": false,
+      "alternate_screen": false,
+      "bracketed_paste": true,
+      "focus_reporting": false,
+      "mouse_reporting": false,
+      "sgr_mouse_coordinates": false,
+      "cursor_style": 5
+    },
+    "suspended": {
+      "cursor_visible": false,
+      "alternate_screen": false,
+      "bracketed_paste": true,
+      "focus_reporting": false,
+      "mouse_reporting": false,
+      "sgr_mouse_coordinates": false,
+      "cursor_style": 5
+    },
+    "after": {
+      "cursor_visible": false,
+      "alternate_screen": false,
+      "bracketed_paste": true,
+      "focus_reporting": false,
+      "mouse_reporting": false,
+      "sgr_mouse_coordinates": false,
+      "cursor_style": 5
+    }
+  },
+  "input": "Kitty send-key",
+  "checks": [
+    "wide-and-combining-path",
+    "option-alt",
+    "bare-escape",
+    "shift-f7",
+    "ctrl-n-fallback",
+    "ctrl-b-insert-fallback",
+    "tiny-and-wide-resize-during-dialog",
+    "recoverable-export-refusal",
+    "screen-overwrite-identity-conflict",
+    "screen-draft-and-history-after-publication-failure",
+    "screen-selection-and-edit-caret-after-publication-failure",
+    "exact-saved-bytes",
+    "terminal-discipline",
+    "primary-screen",
+    "key-report-privacy-and-cleanup",
+    "key-report-shift-release-f7-f11-insert",
+    "key-report-option-alt",
+    "nondefault-discipline",
+    "queried-mode-restoration",
+    "suspend-resume",
+    "resized-resume-dialog-and-pending-digit",
+    "working-shell-after-exit",
+    "cmd-up-down"
+  ]
+}

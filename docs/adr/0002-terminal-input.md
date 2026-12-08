@@ -382,6 +382,18 @@ SGR mouse coordinates before launch, while suspended, and after exit.
 The supervisor checks the tty discipline before querying those modes so
 the measurement cannot substitute its own raw-mode state for the editor's.
 
+The [default-mode and export recovery replay](../evidence/kitty-screen-publication-recovery.json)
+also checks Kitty's default visible blinking block and disabled bracketed
+paste. All seven reported mode and cursor fields match before launch,
+after quitting the editor, and after running the key report. The same replay
+repeats the nondefault suspend and resume checks on the same executable.
+In both sessions, changing an existing export destination while its overwrite
+confirmation is open triggers a refusal. Both output files retain their
+bytes and timestamps. The editor restores the export draft, caret, history,
+and the pending Hex digit. The rendered viewport and the marked byte range
+survive the refusal. After canceling the export, F9 saves only the intended
+byte and the shell remains usable.
+
 [kitty-send-key]: https://sw.kovidgoyal.net/kitty/remote-control/#kitten-send-key
 
 ## Unresolved terminal work

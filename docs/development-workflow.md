@@ -196,9 +196,13 @@ python3 scripts/kitty_terminal_smoke.py --binary target/debug/hiewbie \
 
 The replay creates an isolated Kitty window with a private control socket. It
 asserts visible cells at narrow and wide sizes, synthetic key delivery through
-Kitty, exact saved bytes, and keyboard report redaction. Its job-control run
-compares tty discipline and the reported cursor, screen, and DEC input modes
-before launch, at suspend, and after exit. The JSON report identifies the
+Kitty, exact saved bytes, and keyboard report redaction. Both sessions exercise
+a screen export whose existing destination changes during confirmation. The
+replay checks the bytes and timestamps of both output files, the restored
+draft and caret, and the last successful path in history. The default-mode
+session compares tty and the reported cursor, screen, and DEC input modes
+before launch, after exit, and after the key report. Its job-control session
+also checks nondefault state while suspended. The JSON report identifies the
 executable, terminal version, architecture, observed modes, and measured
 viewport sizes. Physical keys and OS shortcut interception require their own
 observations.
