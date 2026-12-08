@@ -346,6 +346,9 @@ each reportable shortcut when the parser completes it. Split reads therefore
 produce one sequence paired with its decoded event. Plain text, paste data,
 and Kitty associated-text fields are excluded. Unrecognized sequences and
 terminal negotiation replies are handled by the existing input decoder.
+The [Option and Alt privacy replay](../evidence/native-key-report-text-privacy.json)
+checks the displayed report and captured bytes over legacy VT and Kitty CSI-u.
+The real Kitty session also checks inherited mode restoration after the report.
 [Crossterm source and local changes](../../vendor/crossterm/UPSTREAM.md)
 
 Both Unix event readers give a lone legacy Esc 35 milliseconds to begin
