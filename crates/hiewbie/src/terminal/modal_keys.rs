@@ -140,6 +140,8 @@ pub(super) fn render_layer<Action>(
         }
     }
     let disabled = &disabled[..count];
+    #[cfg(test)]
+    inventory::record(bindings, &style, modifiers);
     match style {
         Bar::Compact => render_function_slots(frame, area, &labels[..10], disabled),
         Bar::TwelveSlots => render_function_slots(frame, area, &labels, disabled),
@@ -150,6 +152,9 @@ pub(super) fn render_layer<Action>(
         Bar::WideWithGrayInactive => render_wide_function_bar(frame, area, &labels, disabled, true),
     }
 }
+
+#[cfg(test)]
+pub(super) mod inventory;
 
 #[cfg(test)]
 mod tests {

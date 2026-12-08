@@ -4,8 +4,9 @@ crates/hiewbie-core/src/encoding/*.bin -text
 crates/hiewbie-core/src/encoding/catalog_data.rs text eol=lf
 docs/encoding-support.md text eol=lf
 
-# The generated command inventory is compared byte for byte with LF output.
+# The generated command inventories are compared byte for byte with LF output.
 docs/reference/native-document-functions.md text eol=lf
+docs/reference/native-dialog-functions.md text eol=lf
 
 # Verbatim UCM headers retain upstream CRLF and trailing spaces.
 data/encodings/source-notices.txt -whitespace

@@ -91,9 +91,11 @@ console. Hiewbie clips the panel and keeps paging available in narrow terminals.
 
 The [native document inventory](native-document-functions.md) is checked against
 the current function-key resolver. It covers plain, Shift, Ctrl, and Alt for the
-three view and edit modes, with selection and access differences. The following
-guides record non-function keys, contextual transitions, and frontend entries
-outside those document columns.
+three view and edit modes, with selection and access differences. The
+[native dialog inventory](native-dialog-functions.md) is checked against the
+binding tables used by the rendered footer and records availability in specific
+dialog states. The following guides record additional contexts, non-function
+keys, and frontend entry points.
 
 | Context | Command and evidence source | Acceptance owner |
 | --- | --- | --- |

@@ -78,6 +78,11 @@ compatibility or release requirements below.
 | UI-015 | Partial | [P], [Input]: mode tests verify setup diagnostics and cleanup after a failed command or a Rust panic with an active caret. Unix PTY and Windows x64 ConPTY cover render and save failures, terminal cleanup, and a subsequent shell command. macOS also covers input errors and EOF. Windows x64 covers session input errors, normal exit, startup macro failure, and delivered Ctrl+C/Ctrl+Break. Native Windows ARM64 also passes the attached lifecycle regression. Terminal application verification remains open. |
 | UI-016 | Implemented | [Settings profiles](settings.md), native CLI tests, PTY replay, and the Windows ConPTY settings scenario cover versioned preferences, HIEW INI migration, isolated state, key collision handling, CLI precedence, safe fallback, and KbdFlush. Ctrl+F10 and clean shutdown publish state separately from F9. |
 
+For `UI-006` and `UI-012`, the generated [native dialog inventory](reference/native-dialog-functions.md)
+checks effective function-key bindings and availability from rendered frames
+and links each covered state to the reference scenario and owning issues.
+The paired Windows observations establish original behavior where recorded.
+
 For `UI-004`, `UI-008`, and `EDIT-017`, the [native viewport replay][P]
 checks a tab beyond the Text read window and a pending Hex digit at a row
 boundary. The Apple Silicon macOS and Linux x64 PTY cases verify the exact
