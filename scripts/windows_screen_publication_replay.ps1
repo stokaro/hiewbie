@@ -82,6 +82,7 @@ try {
     if ($machines[0] -ne 0 -or $machines[1] -ne 0x8664) { throw 'Expected a native Windows x64 process.' }
     $null = Wait-Frame { param($frame) $frame.Contains('41 42 43') -and $frame.Contains('source.bin') } 'Hex startup'
     Tap 75 11 8
+    $null = Wait-Frame { param($frame) $frame.Contains('Block marked') } 'mark the source block'
     Tap 114
     Type-Text '44a'
     $editor = Wait-Frame { param($frame) $frame.Contains('44 A2 43') -and $frame.Contains('EDITMODE') } 'staged byte and pending nibble'
@@ -132,12 +133,7 @@ try {
     $null = Wait-Frame { param($frame) $frame.Contains('History') -and $frame.Contains('prior.txt') } 'successful output in history'
     Tap 13 13
     $null = Wait-Frame { param($frame) $frame -match 'File:\s*prior\.txt' } 'recall the last successful destination'
-    Tap 27 27
-    $restored = Wait-Frame { param($frame) !$frame.Contains('Save screen') -and $frame.Contains('44 A2 43') } 'restore the pending Hex edit'
-    if ((Body $restored) -cne (Body $editor) -or [PromptConsole]::Caret() -ne $editorCaret -or
-            (Edit-Attributes) -cne $editorAttrs) { throw 'The export changed editor cells, selection colors or caret.' }
-
-    Open-Export
+    Tap 33
     Type-Text 'occupied.txt'
     Tap 13 13
     $null = Wait-Frame { param($frame) $frame.Contains('Y replaces') } 'retry overwrite confirmation'
@@ -148,6 +144,9 @@ try {
         throw 'The retried export wrote different bytes from the original frozen frame.'
     }
     if (!(File-Is $source $original $sourceTime)) { throw 'Export retry changed the source.' }
+    $restored = Wait-Frame { param($frame) !$frame.Contains('Save screen') -and $frame.Contains('44 A2 43') } 'restore the pending Hex edit'
+    if ((Body $restored) -cne (Body $editor) -or [PromptConsole]::Caret() -ne $editorCaret -or
+            (Edit-Attributes) -cne $editorAttrs) { throw 'The export changed editor cells, selection colors or caret.' }
 
     Tap 53 53
     $null = Wait-Frame { param($frame) $frame.Contains('44 A5 43') } 'complete the pending nibble'
@@ -156,6 +155,10 @@ try {
     $saved = [byte[]](0x44, 0xa5, 0x43)
     $savedTime = [IO.File]::GetLastWriteTimeUtc($source)
     if (!(File-Is $source $saved $savedTime)) { throw 'F9 did not save exactly the intended bytes.' }
+    Tap 219 91
+    $null = Wait-Frame { param($frame) ($frame -split '\r?\n')[0] -match '00000000\u2502' } 'first selected block byte'
+    Tap 221 93
+    $null = Wait-Frame { param($frame) ($frame -split '\r?\n')[0] -match '00000002\u2502' } 'last selected block byte'
     $null = New-Item -ItemType HardLink -Path $alias -Target $source
     Open-Export
     Type-Text 'source-alias.bin'
@@ -176,7 +179,8 @@ try {
         publication_sharing_failure_preserved_destination_and_removed_stage = $true
         path_draft_and_caret_restored = $true; history_remembers_successful_path = $true
         editor_cells_edit_caret_and_selection_attributes_restored = $true
-        retry_published_identical_snapshot = $true; source_alias_refused = $true
+        same_prompt_retry_published_identical_snapshot = $true; source_alias_refused = $true
+        block_endpoints_hex = @('0', '2')
         primary_buffer_and_input_mode_restored = $true
     } | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath $reportPath -Encoding UTF8
     Write-Output 'SCREEN PUBLICATION REPLAY PASSED'
