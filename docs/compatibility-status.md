@@ -277,6 +277,11 @@ and check that the Goto result follows the rendered page height.
 
 ### Native Text and Hex follow-up (#213)
 
+The [current native qualification](evidence/native-text-hex-current-qualification.json)
+records all five workflow groups on macOS and the paired Windows long-line
+comparison. The viewport and byte offsets match in that comparison. The
+remaining one-cell PercentBar differences are recorded there by layout.
+
 | Acceptance | Generated replay and evidence |
 |---|---|
 | Viewport and edit boundaries | [Text delimiter and backward tab observations](reference/hiew-8.63.md#text-is-a-line-oriented-view-with-encoding-and-layout-settings) and the [native replay][P] cover wrap, resize, exact rows and offsets, the PercentBar, and a pending Hex digit across a row, Help, source restore, and a refused save. |

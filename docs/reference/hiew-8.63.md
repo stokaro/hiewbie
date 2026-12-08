@@ -1101,7 +1101,12 @@ offset `3000h` inside a generated long line. The preceding CRLF lies outside
 the backward read window. At 80×25 and after resize to 100×35, the replay
 checks the exact raw offset, both leading display rows, the complete
 PercentBar track, and unchanged source bytes and timestamp with wrap on
-and off.
+and off. A [paired replay on the same long line](../evidence/native-text-hex-current-qualification.json)
+started both Windows editors at `3000h`. After Up, both selected `2E04h`
+without wrapping, `2FB5h` at 80 columns with wrapping, and `2FA1h` at
+100 columns with wrapping. The first two visible rows matched throughout.
+The PercentBar fill differed by one cell in selected layouts. The evidence
+records each track count and the unchanged source bytes and timestamp.
 
 For generated single-byte CR/LF files, a model matched all 119 demo Goto
 origins at these two sizes. It first completes CR/LF when the requested byte
