@@ -48,9 +48,9 @@ pub use command::{
     AssemblySpan, BlockImportPlan, COMMAND_SCHEMA_VERSION, COMMANDS, Command, CommandExecution,
     CommandInfo, CommandRequest, CommandRequestError, CommandScript, CursorOffsetMenu,
     CursorOffsetTarget, Editor, Effect, EncodedCharacter, FileLayoutSnapshot, FileNavigation,
-    HeaderFieldTarget, IntegerEditor, IntegerTarget, IntegerWidth, MAX_SCRIPT_BYTES,
-    NamedCommandError, PeChecksumProgress, PeChecksumProposal, PeChecksumRun, ScriptPlayback,
-    ScriptStep, ViewControl, ViewMode, command_info, resolve_command,
+    FileVisitState, HeaderFieldTarget, IntegerEditor, IntegerTarget, IntegerWidth,
+    MAX_SCRIPT_BYTES, NamedCommandError, PeChecksumProgress, PeChecksumProposal, PeChecksumRun,
+    ScriptPlayback, ScriptStep, ViewControl, ViewMode, command_info, resolve_command,
 };
 pub use display_base::{DisplayBase, DisplayBaseRequest};
 pub use document::patch;

@@ -31,7 +31,7 @@ use crate::references::{
     ReferenceSearch,
 };
 use crate::search::{
-    InstructionPatternPlan, InstructionSearchContext, InstructionSearchData,
+    ByteSearchVisit, InstructionPatternPlan, InstructionSearchContext, InstructionSearchData,
     InstructionSearchMapping, InstructionSearchRevision, SearchSession,
 };
 use crate::strings::{StringProgress, StringRequest, StringScan, StringScope};
@@ -397,6 +397,14 @@ pub struct Editor<S: ByteSource> {
     display_base: DisplayBase,
     show_file_offsets: bool,
     recording: Option<script::Recording>,
+}
+
+/// In-memory state for revisiting an unchanged document through file history.
+#[derive(Debug)]
+pub struct FileVisitState {
+    len: u64,
+    bookmarks: Bookmarks,
+    search: Option<ByteSearchVisit>,
 }
 
 impl<S: ByteSource> Editor<S> {
@@ -1538,6 +1546,41 @@ impl<S: ByteSource> Editor<S> {
         self.navigation.different_byte_origin = None;
         let context = self.instruction_search_context();
         self.search.repeat(self.cursor, &self.document, context)
+    }
+
+    /// Take transient bookmarks and the accepted byte search when leaving a clean document.
+    pub fn take_file_visit_state(&mut self) -> Option<FileVisitState> {
+        if self.is_editing() || self.document.is_dirty() {
+            return None;
+        }
+        let bookmarks = if self.persist_bookmarks {
+            Bookmarks::default()
+        } else {
+            std::mem::take(&mut self.bookmarks)
+        };
+        let search = self
+            .search
+            .take_byte_visit(self.cursor, self.document.generation());
+        (search.is_some() || bookmarks != Bookmarks::default()).then_some(FileVisitState {
+            len: self.document.len(),
+            bookmarks,
+            search,
+        })
+    }
+
+    /// Restore a visit in a newly opened editor after the adapter has verified
+    /// that it contains the same unchanged source bytes.
+    pub fn restore_file_visit_state(&mut self, visit: FileVisitState) {
+        if self.is_editing() || self.document.is_dirty() || self.document.len() != visit.len {
+            return;
+        }
+        if !self.persist_bookmarks && visit.bookmarks.validate(visit.len) {
+            self.bookmarks = visit.bookmarks;
+        }
+        if let Some(search) = visit.search {
+            self.search
+                .restore_byte_visit(search, self.document.generation());
+        }
     }
 
     #[must_use]

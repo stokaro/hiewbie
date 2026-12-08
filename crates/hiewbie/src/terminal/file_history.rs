@@ -4,8 +4,8 @@ use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 use std::time::Instant;
 
-use hiewbie::file::{FileSource, PreviousBlockSource};
-use hiewbie_core::{Command, FileNavigation, FileOffset, ViewMode};
+use hiewbie::file::{FileSource, PreviousBlockSource, multi_search::SourceStamp};
+use hiewbie_core::{Command, FileNavigation, FileOffset, FileVisitState, ViewMode};
 use ratatui::crossterm::event::{Event, KeyCode, KeyEvent, KeyEventKind, KeyModifiers, MouseEvent};
 use ratatui::layout::{Margin, Rect};
 use ratatui::style::{Color, Style};
@@ -97,10 +97,17 @@ impl Position {
 struct Visit {
     path: PathBuf,
     position: Position,
+    resume: Option<Box<SavedVisit>>,
     marked: bool,
     startup_applied: bool,
     from_disk: bool,
     activation: u64,
+}
+
+#[derive(Debug)]
+struct SavedVisit {
+    source: SourceStamp,
+    state: FileVisitState,
 }
 
 struct Argument {
@@ -160,6 +167,7 @@ impl FileSession {
                 .then(|| Visit {
                     path: active_path(ui).to_path_buf(),
                     position: Position::save(ui),
+                    resume: None,
                     marked: false,
                     startup_applied: first_argument.is_some(),
                     from_disk: false,
@@ -216,6 +224,7 @@ impl FileSession {
                 self.recent.push(Visit {
                     path: entry.path,
                     position,
+                    resume: None,
                     marked: entry.marked,
                     startup_applied: false,
                     from_disk: true,
@@ -297,7 +306,7 @@ impl FileSession {
         ui: &mut Ui<FileSource>,
         source: FileSource,
     ) -> Result<(), String> {
-        self.switch(ui, source, true, None)
+        self.switch(ui, source, true, None, false)
     }
 
     pub(super) fn refresh(&mut self, ui: &mut Ui<FileSource>, reread: bool) {
@@ -310,7 +319,7 @@ impl FileSession {
         };
         let result = reopened
             .map_err(|error| format!("Refresh failed. {error}"))
-            .and_then(|next| self.switch(ui, next, false, None));
+            .and_then(|next| self.switch(ui, next, false, None, false));
         if let Err(error) = result {
             ui.notice(error);
         }
@@ -348,7 +357,7 @@ impl FileSession {
                 _ => OpenError::Other(message),
             }
         })?;
-        self.switch(ui, source, promote, argument)
+        self.switch(ui, source, promote, argument, argument.is_none())
             .map_err(OpenError::Other)
     }
 
@@ -386,6 +395,7 @@ impl FileSession {
         source: FileSource,
         promote: bool,
         argument: Option<usize>,
+        restore_visit: bool,
     ) -> Result<(), String> {
         if ui.editor.is_editing() || ui.editor.document().is_dirty() {
             return Err(
@@ -427,6 +437,14 @@ impl FileSession {
         if switched_path {
             self.activation = self.activation.saturating_add(1);
             if !current_is_device {
+                if let Some(index) = self.visit_index(active_path(ui)) {
+                    self.recent[index].resume =
+                        ui.editor.take_file_visit_state().and_then(|state| {
+                            SourceStamp::capture(ui.editor.document().source())
+                                .ok()
+                                .map(|source| Box::new(SavedVisit { source, state }))
+                        });
+                }
                 next.previous_block = ui
                     .editor
                     .block_selection()
@@ -490,6 +508,13 @@ impl FileSession {
             {
                 visit.position.restore(&mut next);
             }
+            if let Some(saved) = visit.resume.take()
+                && restore_visit
+                && switched_path
+                && saved.source.check(next.editor.document().source()).is_ok()
+            {
+                next.editor.restore_file_visit_state(saved.state);
+            }
             visit.from_disk = false;
             visit.activation = self.activation;
             if promote {
@@ -502,6 +527,7 @@ impl FileSession {
                 Visit {
                     path,
                     position: Position::save(&next),
+                    resume: None,
                     marked: false,
                     startup_applied: apply_startup,
                     from_disk: false,

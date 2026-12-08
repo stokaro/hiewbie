@@ -1493,6 +1493,13 @@ struct CompletedSearch {
     generation: u64,
 }
 
+#[derive(Debug)]
+pub(crate) struct ByteSearchVisit {
+    completed: CompletedSearch,
+    last_hit: Option<SearchHit>,
+    hide_match_highlight: bool,
+}
+
 #[derive(Clone, Copy, Debug)]
 enum SearchResume {
     At(FileOffset),
@@ -1502,6 +1509,46 @@ enum SearchResume {
 }
 
 impl SearchSession {
+    pub(crate) fn take_byte_visit(
+        &mut self,
+        cursor: FileOffset,
+        generation: u64,
+    ) -> Option<ByteSearchVisit> {
+        let mut completed = self.completed.take()?;
+        if !matches!(
+            &completed.request.pattern,
+            SearchPattern::Literal(_) | SearchPattern::Masked(_)
+        ) {
+            return None;
+        }
+        if completed.generation != generation {
+            completed.resume = SearchResume::At(cursor);
+        }
+        let last_hit = self
+            .last_hit
+            .take()
+            .filter(|hit| hit.generation == generation && hit.instruction_revision.is_none());
+        Some(ByteSearchVisit {
+            completed,
+            last_hit,
+            hide_match_highlight: self.hide_match_highlight,
+        })
+    }
+
+    pub(crate) fn restore_byte_visit(&mut self, mut visit: ByteSearchVisit, generation: u64) {
+        visit.completed.generation = generation;
+        if let Some(hit) = &mut visit.last_hit {
+            hit.generation = generation;
+        }
+        *self = Self {
+            direction: visit.completed.request.direction,
+            completed: Some(visit.completed),
+            last_hit: visit.last_hit,
+            hide_match_highlight: visit.hide_match_highlight,
+            ..Self::default()
+        };
+    }
+
     pub(crate) fn pending_elf_mappings<S: ByteSource>(
         &self,
         document: &Document<S>,

@@ -1,5 +1,8 @@
 use std::fs;
 
+use hiewbie_core::{
+    BookmarkCommand, BookmarkMark, BookmarkViewport, SearchProgress, SearchRepeat, SearchRequest,
+};
 use ratatui::backend::TestBackend;
 
 use super::*;
@@ -13,6 +16,107 @@ fn fixture(path: &Path, name: &str, data: &[u8]) -> PathBuf {
 
 fn open(path: &Path, read_only: bool) -> Ui<FileSource> {
     ui_for_picked_file(FileSource::open(path).unwrap(), read_only)
+}
+
+#[test]
+fn recent_visits_resume_their_own_search_and_bookmarks() {
+    let root = tempfile::tempdir().unwrap();
+    let first = fixture(root.path(), "first.bin", b"-A--A--A");
+    let second = fixture(root.path(), "second.bin", b"--B--B--");
+    let mut ui = open(&first, true);
+    let mut files = FileSession::new(
+        &ui,
+        Some(&first),
+        vec![second.clone()],
+        true,
+        FileStartup::default(),
+    );
+    let mark = BookmarkViewport {
+        top: FileOffset::new(0),
+        column: 0,
+    };
+
+    ui.dispatch(Command::SetMode(ViewMode::Hex));
+    ui.dispatch(Command::Goto(FileOffset::new(1)));
+    ui.dispatch(Command::Bookmark(BookmarkCommand::Store(mark)));
+    ui.editor
+        .start_search(SearchRequest::bytes(vec![b'A']).unwrap());
+    assert_eq!(
+        ui.editor.step_search(1024).unwrap(),
+        Some(SearchProgress::Found(FileOffset::new(1)))
+    );
+    ui.dispatch(Command::Goto(FileOffset::new(0)));
+    files.advance(&mut ui, FileNavigation::NextArgument);
+    assert_eq!(active_path(&ui), second);
+    assert_eq!(ui.editor.repeat_search(), SearchRepeat::NoQuery);
+    assert_eq!(ui.editor.bookmark_marks()[0], BookmarkMark::Empty);
+
+    ui.dispatch(Command::SetMode(ViewMode::Hex));
+    ui.editor
+        .start_search(SearchRequest::bytes(vec![b'B']).unwrap());
+    assert_eq!(
+        ui.editor.step_search(1024).unwrap(),
+        Some(SearchProgress::Found(FileOffset::new(2)))
+    );
+    ui.dispatch(Command::Bookmark(BookmarkCommand::Store(mark)));
+    files.advance(&mut ui, FileNavigation::NextRecent);
+    assert_eq!(active_path(&ui), first);
+    assert_eq!(ui.editor.bookmark_marks()[0], BookmarkMark::Current);
+    assert_eq!(ui.editor.last_search_hit(), Some(FileOffset::new(1)));
+    assert_eq!(ui.editor.repeat_search(), SearchRepeat::Started);
+    assert_eq!(
+        ui.editor.step_search(1024).unwrap(),
+        Some(SearchProgress::Found(FileOffset::new(4)))
+    );
+    ui.dispatch(Command::Bookmark(BookmarkCommand::Select(1)));
+    assert_eq!(ui.editor.cursor(), FileOffset::new(1));
+    assert!(ui.editor.persistent_bookmarks().is_none());
+
+    // Choosing an existing History row, like Tab, resumes that visit.
+    files.select_path(&mut ui, &second, true, None).unwrap();
+    assert_eq!(ui.editor.bookmark_marks()[0], BookmarkMark::Current);
+    assert_eq!(ui.editor.repeat_search(), SearchRepeat::Started);
+    assert_eq!(
+        ui.editor.step_search(1024).unwrap(),
+        Some(SearchProgress::Found(FileOffset::new(5)))
+    );
+
+    files.advance(&mut ui, FileNavigation::PreviousArgument);
+    assert_eq!(active_path(&ui), first);
+    assert_eq!(ui.editor.repeat_search(), SearchRepeat::NoQuery);
+    ui.dispatch(Command::SetMode(ViewMode::Hex));
+    assert_eq!(ui.editor.bookmark_marks()[0], BookmarkMark::Empty);
+}
+
+#[test]
+fn replacement_at_the_same_path_invalidates_the_saved_visit() {
+    let root = tempfile::tempdir().unwrap();
+    let path = fixture(root.path(), "first.bin", b"-A--A--A");
+    let next = fixture(root.path(), "second.bin", b"--------");
+    let original = root.path().join("original.bin");
+    let mut ui = open(&path, true);
+    let mut files = FileSession::new(&ui, Some(&path), vec![next], true, FileStartup::default());
+    ui.dispatch(Command::SetMode(ViewMode::Hex));
+    ui.editor
+        .start_search(SearchRequest::bytes(vec![b'A']).unwrap());
+    ui.editor.step_search(1024).unwrap();
+    ui.dispatch(Command::Bookmark(BookmarkCommand::Store(
+        BookmarkViewport {
+            top: FileOffset::new(0),
+            column: 0,
+        },
+    )));
+    files.advance(&mut ui, FileNavigation::NextArgument);
+    fs::rename(&path, &original).unwrap();
+    fs::write(&path, b"-A--A--A").unwrap();
+
+    files.advance(&mut ui, FileNavigation::NextRecent);
+    assert_eq!(active_path(&ui), path);
+    assert_eq!(ui.editor.repeat_search(), SearchRepeat::NoQuery);
+    assert_eq!(ui.editor.last_search_hit(), None);
+    assert_eq!(ui.editor.bookmark_marks()[0], BookmarkMark::Empty);
+    assert_eq!(fs::read(path).unwrap(), b"-A--A--A");
+    assert_eq!(fs::read(original).unwrap(), b"-A--A--A");
 }
 
 #[test]
