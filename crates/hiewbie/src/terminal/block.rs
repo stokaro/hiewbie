@@ -58,7 +58,7 @@ pub(super) struct BlockWrite {
 }
 
 const OUTPUT_KEYS: &[Binding<()>] = &[
-    Binding::new(1, "Help", ()),
+    Binding::help_key(()),
     Binding::new(9, "Files", ())
         .documented("Choose an output file")
         .disabled_if(true, "Type the output file path directly"),

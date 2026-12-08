@@ -206,6 +206,7 @@ impl<S: ByteSource> Ui<S> {
         if is_control_char(key, 'c') {
             return UiAction::Continue;
         }
+        let key = super::modal_keys::with_help_fallback(key);
         if key.modifiers.is_empty() {
             match key.code {
                 KeyCode::F(1) => {

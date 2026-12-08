@@ -903,7 +903,7 @@ pub(super) enum PickerFunction {
     Table,
 }
 
-const CHART_KEYS: &[Binding<PickerFunction>] = &[Binding::new(1, "Help", PickerFunction::Help)];
+const CHART_KEYS: &[Binding<PickerFunction>] = &[Binding::help_key(PickerFunction::Help)];
 
 impl<S: ByteSource> Ui<S> {
     pub(super) fn open_text_encoding(&mut self, extended: bool) {
@@ -1009,7 +1009,7 @@ impl<S: ByteSource> Ui<S> {
                 input.error = Some(NO_CODE_PAGE_HISTORY);
             } else if cancel {
                 picker.code_page = None;
-            } else if (key.code, key.modifiers) == (KeyCode::F(1), KeyModifiers::NONE) {
+            } else if modal_keys::action(modal_keys::HELP_KEYS, key).is_some() {
                 picker.help = Some(Help::new(HelpTopic::CodePage));
             } else if (key.code, key.modifiers) == (KeyCode::Enter, KeyModifiers::NONE) {
                 match input.field.text().parse::<u16>().ok().filter(|&number| {
@@ -1040,6 +1040,8 @@ impl<S: ByteSource> Ui<S> {
         if let Some(chart) = &mut picker.chart {
             if cancel || key.modifiers.is_empty() && key.code == KeyCode::Enter {
                 picker.chart = None;
+            } else if modal_keys::action(CHART_KEYS, key).is_some() {
+                picker.help = Some(Help::new(HelpTopic::TextChart));
             } else if key.modifiers.is_empty() {
                 let detected = self.text.detected_encoding();
                 let encoding = &mut self.text.encoding;
@@ -1056,9 +1058,6 @@ impl<S: ByteSource> Ui<S> {
                 };
                 let row = chart.selected;
                 match key.code {
-                    _ if modal_keys::action(CHART_KEYS, key).is_some() => {
-                        picker.help = Some(Help::new(HelpTopic::TextChart));
-                    }
                     KeyCode::PageUp => {
                         if let Some(index) = picker.choices[..row].iter().rposition(is_byte_table) {
                             chart.selected = index;
@@ -1243,7 +1242,7 @@ impl<S: ByteSource> Ui<S> {
         let utf16 = matches!(decoder, TextDecoder::Utf16(_));
         let alignment = if picker.selected.odd { "Even" } else { "Odd" };
         let mut bindings = vec![
-            Binding::new(1, "Help", Help),
+            Binding::help_key(Help),
             Binding::new(
                 4,
                 if picker.kind.extended() { "" } else { "CodePg" },
@@ -1312,8 +1311,15 @@ impl<S: ByteSource> Ui<S> {
         area: Rect,
         picker: &EncodingPicker,
     ) {
-        if picker.code_page.is_some() || picker.help.is_some() {
-            modal_keys::render::<PickerFunction>(frame, area, &[], Bar::WideWithGrayInactive);
+        if picker.help.is_some() {
+            modal_keys::render::<()>(frame, area, &[], Bar::WideWithGrayInactive);
+        } else if let Some(input) = &picker.code_page {
+            let bindings = if input.error.is_none() {
+                modal_keys::HELP_KEYS
+            } else {
+                &[]
+            };
+            modal_keys::render(frame, area, bindings, Bar::WideWithGrayInactive);
         } else if picker.chart.is_some() {
             modal_keys::render(frame, area, CHART_KEYS, Bar::WideWithGrayInactive);
         } else {

@@ -22,9 +22,9 @@ enum PatchCommand {
     Export,
 }
 
-const PATH_BINDINGS: &[Binding<PatchCommand>] = &[Binding::new(1, "Help", PatchCommand::Help)];
+const PATH_BINDINGS: &[Binding<PatchCommand>] = &[Binding::help_key(PatchCommand::Help)];
 const REVIEW_BINDINGS: &[Binding<PatchCommand>] = &[
-    Binding::new(1, "Help", PatchCommand::Help),
+    Binding::help_key(PatchCommand::Help),
     Binding::new(2, "Export", PatchCommand::Export)
         .documented("Export a versioned SHA-256 checked patch"),
     Binding::new(2, "Export", PatchCommand::Export).modified(KeyModifiers::SHIFT),

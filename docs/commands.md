@@ -843,7 +843,9 @@ native bytes or UTF-16 units with visible hexadecimal escapes. On Unix they
 also escape literal backslashes to keep those labels distinct.
 F1 and Ctrl+G open the same contextual Help in Files, History, Search, and
 Strings, including their active filename mask, alternate path, search
-assembler, filter, and Store fields. Use the arrows and Space to run a listed
+assembler, filter, and Store fields. The same shortcut works in Calculator,
+CodePg, integer editing, assembly, block prompts, Save Copy As, and screen
+export when their context offers Help. Use the arrows and Space to run a listed
 action. For example, Files Help offers Filter and ReRead when F10 or Alt+F4
 is intercepted, and Strings Help offers Filter and Store. Unavailable rows
 show their reason. Enter or Esc closes Help and restores the active draft.
@@ -1288,11 +1290,11 @@ F6 selects CR/LF, CR, LF, or NULL (a zero byte). Function keys
 F1–F4 select a delimiter directly in that dialog. F6 advances to the next
 delimiter, arrows move the selection, Enter applies it, and Esc cancels.
 Ctrl+F6 toggles eight-column tab expansion. Text navigation retains byte
-offsets for Goto, Search, and mode changes. The left scrollbar uses
-whole-byte steps for physical rows. When a line wraps within the viewport,
-it scales the exact byte ratio through the final row's content. The last
-row contributes up to one screen width of bytes, and reaching EOF fills the
-track. Horizontal scrolling keeps progress tied to the viewport's file offset.
+offsets for Goto, Search, and mode changes. The left scrollbar scales the
+whole file percentage through the end of the displayed rows plus 15 bytes.
+This calculation uses byte offsets with wrapping on or off. Reaching EOF
+fills the track. Horizontal scrolling keeps progress tied to the viewport's
+file offset.
 
 A raw move can place the Text origin on CR or LF in a recognized CR/LF pair. The
 first backward row step then completes the pair, positioning the view just

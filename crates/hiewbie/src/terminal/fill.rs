@@ -26,7 +26,7 @@ enum PatternCommand {
     Assembly,
 }
 
-const HELP_BINDING: [Binding<PatternCommand>; 1] = [Binding::new(1, "Help", PatternCommand::Help)];
+const HELP_BINDING: [Binding<PatternCommand>; 1] = [Binding::help_key(PatternCommand::Help)];
 
 fn pattern_bindings(xor: bool, can_assemble: bool) -> [Binding<PatternCommand>; 2] {
     [

@@ -21,12 +21,14 @@ inspection with unsupported metadata is not successful ABI verification.
 The separate `agent-tooling.yml` workflow runs the CI helper's offline
 regressions when that helper or its workflow changes.
 
-When a document function binding changes, generate and review the table
-before rerunning the matching native unit test without the update flag.
+When a native document or dialog function binding changes, generate and review
+the affected table before rerunning its unit test without the update flag.
 
 ```sh
 HIEWBIE_UPDATE_FUNCTION_INVENTORY=1 cargo test --locked -p hiewbie --bin hiewbie native_document_function_inventory_matches_resolver
 cargo test --locked -p hiewbie --bin hiewbie native_document_function_inventory_matches_resolver
+HIEWBIE_UPDATE_DIALOG_INVENTORY=1 cargo test --locked -p hiewbie --bin hiewbie native_dialog_function_inventory_matches_rendered_bindings
+cargo test --locked -p hiewbie --bin hiewbie native_dialog_function_inventory_matches_rendered_bindings
 ```
 
 Ordinary workspace builds treat Rust compiler warnings as errors in project

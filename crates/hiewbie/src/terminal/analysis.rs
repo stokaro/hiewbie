@@ -193,7 +193,7 @@ fn pe_summary_bindings(has_tls: bool) -> [Binding<AnalysisAction>; 14] {
     use AnalysisAction::{Entry, Header, Help, Page, Timestamp, Tls};
     use AnalysisPage::{Exports, Imports, PeDirectories, PeResources, Regions};
     [
-        Binding::new(1, "Help", Help),
+        Binding::help_key(Help),
         unavailable(2, "Flags", "PE header flag editing is unavailable"),
         unavailable(3, "Edit", "General PE header editing is unavailable"),
         Binding::new(4, "GoHdr", Header).documented("Go to the PE signature"),
@@ -218,7 +218,7 @@ fn pe_summary_bindings(has_tls: bool) -> [Binding<AnalysisAction>; 14] {
 }
 
 const PE_DIRECTORY_BINDINGS: &[Binding<AnalysisAction>] = &[
-    Binding::new(1, "Help", AnalysisAction::Help),
+    Binding::help_key(AnalysisAction::Help),
     Binding::new(5, "RVA", AnalysisAction::PeDirectoryTarget)
         .documented("Follow the selected directory's checked bytes in Hex"),
 ];
@@ -343,7 +343,7 @@ const PE_RESOURCE_STRING_BINDINGS: &[Binding<AnalysisAction>] =
         .documented("Filter PE string values with a wildcard mask")];
 
 const PE_SECTION_BINDINGS: [Binding<AnalysisAction>; 9] = [
-    Binding::new(1, "Help", AnalysisAction::Help),
+    Binding::help_key(AnalysisAction::Help),
     unavailable(2, "Flags", "Section flag editing is unavailable"),
     unavailable(3, "Edit", "Section editing is unavailable"),
     unavailable(4, "Add", "Adding sections is unavailable"),
@@ -358,7 +358,7 @@ const PE_SECTION_BINDINGS: [Binding<AnalysisAction>; 9] = [
     unavailable(9, "Update", "Saving section edits is unavailable"),
 ];
 
-const ANALYSIS_HELP: Binding<AnalysisAction> = Binding::new(1, "Help", AnalysisAction::Help);
+const ANALYSIS_HELP: Binding<AnalysisAction> = Binding::help_key(AnalysisAction::Help);
 const ENTRY: Binding<AnalysisAction> = Binding::new(5, "Entry", AnalysisAction::Entry)
     .documented("Follow the file-backed entry point");
 
@@ -1910,6 +1910,11 @@ impl<S: ByteSource> Ui<S> {
             self.editor.refresh_symbols();
         }
         let ne = self.editor.executable().and_then(|image| image.ne);
+        let key = if dialog.page == AnalysisPage::Profiles {
+            modal_keys::with_help_fallback(key)
+        } else {
+            key
+        };
         if key.modifiers.intersects(
             KeyModifiers::CONTROL
                 | KeyModifiers::ALT

@@ -70,7 +70,7 @@ enum Shortcut {
     Export,
 }
 
-const HELP: Binding<Shortcut> = Binding::new(1, "Help", Shortcut::Help);
+const HELP: Binding<Shortcut> = Binding::help_key(Shortcut::Help);
 const FILE_BINDINGS: &[Binding<Shortcut>] = &[HELP];
 const PREVIEW_BINDINGS: &[Binding<Shortcut>] = &[
     HELP,
@@ -574,7 +574,7 @@ impl<S: ByteSource> Ui<S> {
     }
 
     pub(super) fn transform_key(&mut self, mut panel: Box<Panel>, key: KeyEvent) -> UiAction {
-        if panel.help.is_some() && key.code == KeyCode::F(1) && key.modifiers.is_empty() {
+        if panel.help.is_some() && modal_keys::action(modal_keys::HELP_KEYS, key).is_some() {
             panel.help = None;
             self.dialog = Some(Dialog::Crypt(panel));
             return UiAction::Continue;

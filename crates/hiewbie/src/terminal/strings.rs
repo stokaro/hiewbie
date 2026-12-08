@@ -46,7 +46,7 @@ enum ListCommand {
 }
 
 const LIST_BINDINGS: &[Binding<ListCommand>] = &[
-    Binding::new(1, "Help", ListCommand::Help),
+    Binding::help_key(ListCommand::Help),
     Binding::new(2, "Offset", ListCommand::Offset).documented("Toggle file offsets"),
     Binding::new(4, "ReRead", ListCommand::Reread).documented("Collect again from the beginning"),
     Binding::new(6, "Type", ListCommand::Type)
@@ -60,7 +60,7 @@ const LIST_BINDINGS: &[Binding<ListCommand>] = &[
         .documented("Save the complete filtered string list to a file"),
 ];
 
-const FIELD_HELP_BINDINGS: &[Binding<ListCommand>] = &[Binding::new(1, "Help", ListCommand::Help)];
+const FIELD_HELP_BINDINGS: &[Binding<ListCommand>] = &[Binding::help_key(ListCommand::Help)];
 
 pub(super) struct StringBrowser {
     request: StringRequest,
@@ -204,7 +204,6 @@ impl<S: ByteSource> Ui<S> {
             self.dialog = Some(Dialog::Strings(browser));
             return UiAction::Continue;
         };
-        let key = modal_keys::with_help_fallback(key);
         if let Pane::Filter(input) = &mut browser.pane
             && input.history_key(key, &self.string_filter_history)
         {

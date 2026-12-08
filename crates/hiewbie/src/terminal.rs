@@ -3514,8 +3514,7 @@ impl<S: ByteSource> Ui<S> {
                 self.dialog = Some(dialog);
                 return UiAction::Continue;
             }
-            if modal_keys::action(modal_keys::HELP_KEYS, key).is_some() || is_control_char(key, 'g')
-            {
+            if modal_keys::action(modal_keys::HELP_KEYS, key).is_some() {
                 *help = Some(Help::new(topic));
                 self.dialog = Some(dialog);
                 return UiAction::Continue;
@@ -3748,8 +3747,7 @@ impl<S: ByteSource> Ui<S> {
                 .map(|dialog| Dialog::Analysis(*dialog));
             self.hint("Dialog canceled");
             return UiAction::Continue;
-        } else if modal_keys::action(input.functions(), key).is_some() || is_control_char(key, 'g')
-        {
+        } else if modal_keys::action(input.functions(), key).is_some() {
             input.help = Some(Help::new(input.help_topic()));
         } else {
             match (key.code, key.modifiers) {

@@ -1,0 +1,53 @@
+# Native dialog function keys
+
+Generated from the binding tables used to render the native terminal footer.
+Each row identifies a dialog state, the active modifier layer when applicable,
+and the matching scenario in the [HIEW 8.63 reference inventory](hiew-8.63.md#differential-scenario-inventory).
+Those scenarios link to runtime observations and acceptance owners. This table
+records current hiewbie behavior at 100×30 on generated input.
+
+Unlisted slots have no binding in the captured layer. **Unavailable** records
+the reason from the binding. **Unlabeled** identifies a binding with an empty
+footer label, and **outside footer** identifies bindings outside that style's
+displayed slots. Ctrl+G is shown when the binding explicitly registers the
+shared Help alias. Non-function controls and custom footer text are covered in
+the [command guide](../commands.md). For Text, Hex, and Decode outside a dialog,
+see the [document function keys](native-document-functions.md).
+
+| Context | Reference | Footer bindings |
+| --- | --- | --- |
+| Mode chooser | H01 | `F1` Text<br>`F2` Hex<br>`F3` Decode<br>`F4` Next |
+| Goto address | H16 | `F1` / `Ctrl+G` Help |
+| Display Base list | H17 | `F5` This |
+| Display Base value | H17 | Empty binding table |
+| Hex Search before the first hit | H06–H10 | `F1` / `Ctrl+G` Help<br>`F2` Direct<br>`F4` Area<br>`F5` GoLast **Unavailable** (No match recorded for the current document bytes)<br>`F6` Even **Unavailable** (Select a UTF-16 Text encoding to change alignment)<br>`F7` Asm<br>`F10` Files |
+| Search assembler | H19 | `F1` / `Ctrl+G` Help<br>`F2` OpSize<br>`F4` Select<br>`F6` ByCmd |
+| Hex Search with hit and marked block | H06–H10 | `F1` / `Ctrl+G` Help<br>`F2` Direct<br>`F4` Area<br>`F5` GoLast<br>`F6` Even **Unavailable** (Select a UTF-16 Text encoding to change alignment)<br>`F7` Asm<br>`F10` Files |
+| Search history | H10 | No shared binding table |
+| Text Search | H06–H10 | `F1` / `Ctrl+G` Help<br>`F2` Direct<br>`F3` Case<br>`F4` Area<br>`F5` GoLast **Unavailable** (No match recorded for the current document bytes)<br>`F6` Even **Unavailable** (Select a UTF-16 Text encoding to change alignment)<br>`F7` Asm<br>`F10` Files |
+| Search Files | H08 | `F1` / `Ctrl+G` Help<br>`F2` Source<br>`F3` Encode<br>`F4` Hidden<br>`F5` Recur<br>`F6` Direct<br>`F7` Case<br>`F9` **Unlabeled** **Unavailable** (Choose Instructions as the query representation first)<br>`F10` **Unlabeled** **Unavailable** (Choose Instructions as the query representation first) |
+| Search Files with Shift held | H08 | Empty binding table |
+| Replace Files input | H08 | `F1` / `Ctrl+G` Help<br>`F3` Encode |
+| Read block | H13 | `F1` / `Ctrl+G` Help |
+| Write block | H13 | `F1` / `Ctrl+G` Help<br>`F9` Files **Unavailable** (Type the output file path directly) |
+| Fill block before input | H14 | Empty binding table |
+| Fill block with a pattern | H14 | `F1` / `Ctrl+G` Help<br>`F7` Asm |
+| Integer edit chooser | H10 | `F1` / `Ctrl+G` Help |
+| Integer bits | H10 | `F1` / `Ctrl+G` Help<br>`F2` Not<br>`F3` Undo<br>`F9` Update |
+| Integer value | H10 | `F1` / `Ctrl+G` Help<br>`F9` Update |
+| Save Copy As | H05, H10 | `F1` / `Ctrl+G` Help |
+| Edit instruction | H20 | `F1` / `Ctrl+G` Help<br>`F4` Select |
+| LineFeed chooser | H25 | `F1` CR/LF<br>`F2` CR<br>`F3` LF<br>`F4` NULL<br>`F6` Next |
+| Text encoding chooser | H25 | `F1` / `Ctrl+G` Help<br>`F2` Native<br>`F4` CodePg **Unavailable** (Code page is available for Unicode OEM and user XLT)<br>`F6` Odd **Unavailable** (Alignment is available for UTF-16)<br>`F8` Next<br>`F9` Table |
+| Byte chart | H25 | `F1` / `Ctrl+G` Help |
+| CodePg value | H10, H25 | `F1` / `Ctrl+G` Help |
+| CodePg empty history | H10, H25 | Empty binding table |
+| Calculator expression | H23 | `F1` / `Ctrl+G` Help |
+| Calculator history | H23 | Empty binding table |
+| Strings list | H22 | `F1` / `Ctrl+G` Help<br>`F2` Offset<br>`F4` ReRead<br>`F6` Type<br>`F9` Filter<br>`F10` Store |
+| Strings filter | H10, H22 | `F1` / `Ctrl+G` Help |
+| Strings store path | H22 | `F1` / `Ctrl+G` Help |
+| Save screen | H24 | `F1` / `Ctrl+G` Help<br>`F2` Format |
+| Crypt program | H14 | `F1` / `Ctrl+G` Help<br>`F2` Size<br>`F3` Direct<br>`F4` Clear<br>`F5` ClrReg<br>`F6` GoErr **Unavailable** (No instruction error for the current draft)<br>`F7` Prevw<br>`F9` Store<br>`F10` Load |
+| Crypt preview | H14 | `F1` / `Ctrl+G` Help<br>`F9` Export |
+| Crypt export path | H14 | `F1` / `Ctrl+G` Help |

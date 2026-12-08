@@ -47,292 +47,7 @@ if ($inspectionRecord.identity.target -ne $ExpectedTarget -or
     throw 'PE inspection identity does not match the candidate under test.'
 }
 
-Add-Type -TypeDefinition @'
-using System;
-using System.Collections.Generic;
-using System.ComponentModel;
-using System.Runtime.InteropServices;
-using System.Text;
-using Microsoft.Win32.SafeHandles;
-
-public static class PromptConsole {
-    [StructLayout(LayoutKind.Sequential)]
-    struct Point { public short x, y; }
-    [StructLayout(LayoutKind.Sequential)]
-    struct Rect { public short left, top, right, bottom; }
-    [StructLayout(LayoutKind.Sequential)]
-    struct BufferInfo {
-        public Point size, cursor; public ushort attributes; public Rect window; public Point max;
-    }
-    [StructLayout(LayoutKind.Explicit, Size = 20)]
-    struct KeyRecord {
-        [FieldOffset(0)] public ushort type;
-        [FieldOffset(4)] public int down;
-        [FieldOffset(4)] public short mouseX;
-        [FieldOffset(6)] public short mouseY;
-        [FieldOffset(8)] public ushort repeat;
-        [FieldOffset(8)] public uint buttons;
-        [FieldOffset(10)] public ushort key;
-        [FieldOffset(12)] public ushort scan;
-        [FieldOffset(12)] public uint mouseState;
-        [FieldOffset(14)] public ushort text;
-        [FieldOffset(16)] public uint state;
-        [FieldOffset(16)] public uint mouseFlags;
-    }
-    [StructLayout(LayoutKind.Sequential)]
-    struct KeyboardInput {
-        public ushort virtualKey;
-        public ushort scanCode;
-        public uint flags;
-        public uint time;
-        public IntPtr extraInfo;
-    }
-    [StructLayout(LayoutKind.Explicit)]
-    struct InputUnion {
-        [FieldOffset(0)] public KeyboardInput keyboard;
-    }
-    [StructLayout(LayoutKind.Sequential)]
-    struct NativeInput {
-        public uint type;
-        public InputUnion data;
-    }
-
-    [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
-    static extern SafeFileHandle CreateFile(string name, uint access, uint share,
-        IntPtr security, uint disposition, uint flags, IntPtr template);
-    [DllImport("kernel32.dll", SetLastError = true)]
-    static extern bool GetConsoleMode(SafeFileHandle handle, out uint mode);
-    [DllImport("kernel32.dll")] public static extern uint GetConsoleCP();
-    [DllImport("kernel32.dll")] public static extern uint GetConsoleOutputCP();
-    [DllImport("kernel32.dll")] public static extern bool SetConsoleCP(uint codePage);
-    [DllImport("kernel32.dll")] public static extern bool SetConsoleOutputCP(uint codePage);
-    [DllImport("kernel32.dll", SetLastError = true)]
-    static extern bool GetConsoleScreenBufferInfo(SafeFileHandle output, out BufferInfo info);
-    [DllImport("kernel32.dll", SetLastError = true)]
-    static extern bool IsWow64Process2(IntPtr process, out ushort processMachine, out ushort nativeMachine);
-    [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
-    static extern bool ReadConsoleOutputCharacter(SafeFileHandle output, [Out] ushort[] text,
-        uint length, Point start, out uint read);
-    [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
-    static extern bool WriteConsoleOutputCharacter(SafeFileHandle output, string text,
-        uint length, Point start, out uint written);
-    [DllImport("kernel32.dll", EntryPoint = "WriteConsoleInputW", SetLastError = true)]
-    static extern bool WriteConsoleInput(SafeFileHandle input, KeyRecord[] records,
-        uint length, out uint written);
-
-    [DllImport("user32.dll")] static extern uint MapVirtualKeyW(uint key, uint kind);
-    [DllImport("user32.dll", SetLastError = true)]
-    static extern uint SendInput(uint count, NativeInput[] inputs, int size);
-    [DllImport("user32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
-    static extern IntPtr CreateWindowEx(int ex, string type, string name, int style, int x, int y,
-        int width, int height, IntPtr parent, IntPtr menu, IntPtr instance, IntPtr parameters);
-    [DllImport("user32.dll")] static extern bool DestroyWindow(IntPtr window);
-    [DllImport("user32.dll", SetLastError = true)] static extern bool OpenClipboard(IntPtr owner);
-    [DllImport("user32.dll", SetLastError = true)] static extern bool EmptyClipboard();
-    [DllImport("user32.dll")] static extern bool CloseClipboard();
-    [DllImport("user32.dll", SetLastError = true)] static extern uint EnumClipboardFormats(uint previous);
-    [DllImport("user32.dll", SetLastError = true)] static extern IntPtr GetClipboardData(uint format);
-    [DllImport("user32.dll", SetLastError = true)] static extern IntPtr SetClipboardData(uint format, IntPtr memory);
-    [DllImport("kernel32.dll", SetLastError = true)] static extern IntPtr GlobalAlloc(uint flags, UIntPtr size);
-    [DllImport("kernel32.dll", SetLastError = true)] static extern IntPtr GlobalLock(IntPtr memory);
-    [DllImport("kernel32.dll")] static extern bool GlobalUnlock(IntPtr memory);
-    [DllImport("kernel32.dll")] static extern IntPtr GlobalFree(IntPtr memory);
-    [DllImport("kernel32.dll", SetLastError = true)] static extern UIntPtr GlobalSize(IntPtr memory);
-
-    static Exception LastError() { return new Win32Exception(Marshal.GetLastWin32Error()); }
-
-    static SafeFileHandle Open(string device, uint access) {
-        SafeFileHandle handle = CreateFile(device, access, 3, IntPtr.Zero, 3, 0, IntPtr.Zero);
-        if (handle.IsInvalid) {
-            var error = LastError();
-            handle.Dispose();
-            throw error;
-        }
-        return handle;
-    }
-
-    public static uint InputMode() {
-        using (var input = Open("CONIN$", 0x80000000)) {
-            uint mode;
-            if (!GetConsoleMode(input, out mode)) throw LastError();
-            return mode;
-        }
-    }
-
-    public static ushort[] ProcessMachines(IntPtr process) {
-        ushort processMachine, nativeMachine;
-        if (!IsWow64Process2(process, out processMachine, out nativeMachine)) throw LastError();
-        return new ushort[] { processMachine, nativeMachine };
-    }
-
-    public static int[] Dimensions() {
-        using (var output = Open("CONOUT$", 0x80000000)) {
-            BufferInfo info;
-            if (!GetConsoleScreenBufferInfo(output, out info)) throw LastError();
-            return new int[] { info.window.right - info.window.left + 1,
-                info.window.bottom - info.window.top + 1 };
-        }
-    }
-
-    public static string Caret() {
-        using (var output = Open("CONOUT$", 0x80000000)) {
-            BufferInfo info;
-            if (!GetConsoleScreenBufferInfo(output, out info)) throw LastError();
-            return (info.cursor.x - info.window.left) + "," + (info.cursor.y - info.window.top);
-        }
-    }
-
-    public static string Screen() {
-        using (var output = Open("CONOUT$", 0x80000000)) {
-            BufferInfo info;
-            if (!GetConsoleScreenBufferInfo(output, out info)) throw LastError();
-            Rect box = info.window;
-            int width = box.right - box.left + 1;
-            int height = box.bottom - box.top + 1;
-            if (width < 1 || height < 1 || (long)width * height > 65536)
-                throw new InvalidOperationException("Unsupported test console dimensions.");
-            var result = new StringBuilder();
-            var line = new ushort[width];
-            for (int y = box.top; y <= box.bottom; y++) {
-                uint read;
-                if (!ReadConsoleOutputCharacter(output, line, (uint)width,
-                        new Point { x = box.left, y = (short)y }, out read))
-                    throw LastError();
-                if (read != width) throw new InvalidOperationException("Incomplete console row.");
-                foreach (ushort unit in line) result.Append((char)unit);
-                result.AppendLine();
-            }
-            return result.ToString();
-        }
-    }
-
-    public static void MarkPrimary(string marker) {
-        using (var output = Open("CONOUT$", 0xC0000000)) {
-            BufferInfo info;
-            if (!GetConsoleScreenBufferInfo(output, out info)) throw LastError();
-            var start = new Point { x = info.window.left, y = info.window.top };
-            uint written;
-            if (!WriteConsoleOutputCharacter(output, marker, (uint)marker.Length, start, out written))
-                throw LastError();
-            if (written != marker.Length) throw new InvalidOperationException("Incomplete console marker.");
-        }
-    }
-
-    public static void Key(ushort key, ushort text, uint state) {
-        KeyBurst(key, text, state, 1);
-    }
-
-    public static void KeyBurst(ushort key, ushort text, uint state, int count) {
-        if (count < 1 || count > 16) throw new ArgumentOutOfRangeException("count");
-        var down = new KeyRecord { type = 1, down = 1, repeat = 1, key = key,
-            scan = (ushort)MapVirtualKeyW(key, 0), text = text, state = state };
-        var up = down;
-        up.down = 0;
-        var records = new KeyRecord[count * 2];
-        for (int i = 0; i < records.Length; i += 2) {
-            records[i] = down;
-            records[i + 1] = up;
-        }
-        using (var input = Open("CONIN$", 0x40000000)) {
-            uint written;
-            if (!WriteConsoleInput(input, records, (uint)records.Length, out written))
-                throw LastError();
-            if (written != records.Length) throw new InvalidOperationException("Incomplete console input.");
-        }
-    }
-
-    static NativeInput PhysicalKeyRecord(ushort key, bool keyUp) {
-        return new NativeInput { type = 1, data = new InputUnion {
-            keyboard = new KeyboardInput { virtualKey = key,
-                scanCode = (ushort)MapVirtualKeyW(key, 0), flags = keyUp ? 2u : 0u }
-        } };
-    }
-
-    public static void PhysicalKey(ushort key, uint state) {
-        var records = new List<NativeInput>();
-        bool shift = (state & 0x10) != 0;
-        bool control = (state & 0x0C) != 0;
-        bool alt = (state & 0x03) != 0;
-        if (shift) records.Add(PhysicalKeyRecord(0x10, false));
-        if (control) records.Add(PhysicalKeyRecord(0x11, false));
-        if (alt) records.Add(PhysicalKeyRecord(0x12, false));
-        records.Add(PhysicalKeyRecord(key, false));
-        records.Add(PhysicalKeyRecord(key, true));
-        if (alt) records.Add(PhysicalKeyRecord(0x12, true));
-        if (control) records.Add(PhysicalKeyRecord(0x11, true));
-        if (shift) records.Add(PhysicalKeyRecord(0x10, true));
-        var input = records.ToArray();
-        uint sent = SendInput((uint)input.Length, input, Marshal.SizeOf(typeof(NativeInput)));
-        if (sent != input.Length) throw LastError();
-    }
-
-    public static void Mouse(short x, short y, uint buttons, uint state, uint flags) {
-        var records = new KeyRecord[] { new KeyRecord { type = 2, mouseX = x, mouseY = y,
-            buttons = buttons, mouseState = state, mouseFlags = flags } };
-        using (var input = Open("CONIN$", 0x40000000)) {
-            uint written;
-            if (!WriteConsoleInput(input, records, 1, out written)) throw LastError();
-            if (written != 1) throw new InvalidOperationException("Incomplete console mouse input.");
-        }
-    }
-
-    public static void MouseWheel(short x, short y, short delta) {
-        Mouse(x, y, (uint)(ushort)delta << 16, 0, 4);
-    }
-
-    public static void Clipboard(string value) {
-        var bytes = Encoding.Unicode.GetBytes(value + "\0");
-        // A message-only window can own CF_UNICODETEXT without appearing on screen.
-        var owner = CreateWindowEx(0, "STATIC", "Prompt test", 0, 0, 0, 0, 0,
-            new IntPtr(-3), IntPtr.Zero, IntPtr.Zero, IntPtr.Zero);
-        if (owner == IntPtr.Zero) throw LastError();
-        IntPtr memory = IntPtr.Zero;
-        try {
-            memory = GlobalAlloc(2, (UIntPtr)bytes.Length);
-            if (memory == IntPtr.Zero) throw LastError();
-            var data = GlobalLock(memory);
-            if (data == IntPtr.Zero) throw LastError();
-            try { Marshal.Copy(bytes, 0, data, bytes.Length); }
-            finally { GlobalUnlock(memory); }
-            if (!OpenClipboard(owner)) throw LastError();
-            try {
-                if (!EmptyClipboard()) throw LastError();
-                if (SetClipboardData(13, memory) == IntPtr.Zero) throw LastError();
-                memory = IntPtr.Zero; // Clipboard now owns the block.
-            } finally {
-                CloseClipboard();
-            }
-        } finally {
-            if (memory != IntPtr.Zero) GlobalFree(memory);
-            DestroyWindow(owner);
-        }
-    }
-    public static uint FirstClipboardFormat() {
-        if (!OpenClipboard(IntPtr.Zero)) throw LastError();
-        try { return EnumClipboardFormats(0); }
-        finally { CloseClipboard(); }
-    }
-
-    public static byte[] ClipboardBytes(uint format) {
-        if (!OpenClipboard(IntPtr.Zero)) throw LastError();
-        try {
-            var memory = GetClipboardData(format);
-            if (memory == IntPtr.Zero) throw LastError();
-            ulong size = GlobalSize(memory).ToUInt64();
-            if (size < 1 || size > 65536)
-                throw new InvalidOperationException("Unexpected clipboard size.");
-            var data = GlobalLock(memory);
-            if (data == IntPtr.Zero) throw LastError();
-            try {
-                var bytes = new byte[(int)size];
-                Marshal.Copy(data, bytes, 0, bytes.Length);
-                return bytes;
-            } finally { GlobalUnlock(memory); }
-        } finally { CloseClipboard(); }
-    }
-
-}
-'@
+. (Join-Path $PSScriptRoot 'windows_prompt_console.ps1')
 
 $initialDimensions = [PromptConsole]::Dimensions()
 if ($initialDimensions[0] -ne 80 -or $initialDimensions[1] -ne 25) {
@@ -685,8 +400,8 @@ function Reject-ControlPaste {
     Send-Key V 22 $control # Ctrl+V
     Expect-Screen 'Paste contains control characters'
 }
-function Check-FieldHelp([string] $Topic, [string] $Draft) {
-    Send-Key F1 # F1
+function Check-FieldHelp([string] $Topic, [string] $Draft, [switch] $Legacy) {
+    if ($Legacy) { Send-Key G 7 $control } else { Send-Key F1 }
     Expect-Screen $Topic
     [PromptConsole]::Clipboard('unexpected clipboard text')
     Send-Key V 22 $control
@@ -1295,6 +1010,7 @@ try {
         [PromptConsole]::Clipboard('history-export.bin')
         Send-Key Insert 0 (0x100 -bor $shift)
         Expect-Screen 'history-export.bin'
+        Check-FieldHelp '[Read block]' 'history-export.bin' -Legacy
         Reject-ControlPaste
         Send-Key Escape 27
         Expect-Screen 'wb-hist.bin' 'Read block'
@@ -1717,7 +1433,7 @@ try {
         Expect-Screen 'No history exists'
         Send-Key Enter 13
         Expect-Screen 'codepage:1251' 'No history exists'
-        Check-FieldHelp '[StringEdit]' 'codepage:1251'
+        Check-FieldHelp '[StringEdit]' 'codepage:1251' -Legacy
         Send-Key Escape 27; Send-Key Escape 27
         Assert-Unchanged
     }

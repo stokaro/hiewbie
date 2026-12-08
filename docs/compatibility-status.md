@@ -78,6 +78,11 @@ compatibility or release requirements below.
 | UI-015 | Partial | [P], [Input]: mode tests verify setup diagnostics and cleanup after a failed command or a Rust panic with an active caret. Unix PTY and Windows x64 ConPTY cover render and save failures, terminal cleanup, and a subsequent shell command. macOS also covers input errors and EOF. Windows x64 covers session input errors, normal exit, startup macro failure, and delivered Ctrl+C/Ctrl+Break. Native Windows ARM64 also passes the attached lifecycle regression. Terminal application verification remains open. |
 | UI-016 | Implemented | [Settings profiles](settings.md), native CLI tests, PTY replay, and the Windows ConPTY settings scenario cover versioned preferences, HIEW INI migration, isolated state, key collision handling, CLI precedence, safe fallback, and KbdFlush. Ctrl+F10 and clean shutdown publish state separately from F9. |
 
+For `UI-006` and `UI-012`, the generated [native dialog inventory](reference/native-dialog-functions.md)
+checks effective function-key bindings and availability from rendered frames
+and links each covered state to the reference scenario and owning issues.
+The paired Windows observations establish original behavior where recorded.
+
 For `UI-004`, `UI-008`, and `EDIT-017`, the [native viewport replay][P]
 checks a tab beyond the Text read window and a pending Hex digit at a row
 boundary. The Apple Silicon macOS and Linux x64 PTY cases verify the exact
@@ -100,6 +105,11 @@ compares Base and previous block selection with licensed HIEW on Windows.
 Hiewbie's Base and Read block Help send Space through the existing function
 handlers. The native PTY verifies that pasted controls leave both Help
 panels in place and that I opens the same File information panel as F2.
+The [shared Help replay](evidence/legacy-modal-help-acceptance.json) verifies
+Ctrl+G in Calculator, Save Copy As, Read block, and CodePg on macOS PTY or
+Windows ConPTY. The context advertises Help when it can run it. The tests
+keep Goto on Ctrl+G in the document view, and cover draft preservation,
+paste rejection, and explicit acceptance after leaving Help.
 Chromium on the recorded source revision also verifies Calculator and Search
 paste handling, including invalid data and oversized Search input.
 The [native file-set and replacement replays][P] use F1, arrows, and Space
@@ -279,8 +289,14 @@ and check that the Goto result follows the rendered page height.
 
 The [current native qualification](evidence/native-text-hex-current-qualification.json)
 records all five workflow groups on macOS and the paired Windows long-line
-comparison. The viewport and byte offsets match in that comparison. The
-remaining one-cell PercentBar differences are recorded there by layout.
+comparison. The [local reference replay](evidence/hiew-8.63-windows-local-reference-replay.json)
+checks the active editing caret, exact saved bytes, mode and truncate
+cancellation, and the Escape and F10 timestamp policies. All 212 Windows
+long-line frames match the title offset, first two body
+rows, and complete PercentBar track. The Windows reference captures 76 exact
+fill transitions on long and CR/LF rows at four console sizes. Rust and
+macOS PTY regressions cover the measured thresholds and navigation across the
+backward read limit. Both editors preserve source bytes and timestamps.
 
 | Acceptance | Generated replay and evidence |
 |---|---|

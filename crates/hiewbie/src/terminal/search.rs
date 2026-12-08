@@ -64,7 +64,7 @@ impl SearchAssembly {
             return Vec::new();
         }
         vec![
-            Binding::new(1, "Help", Help),
+            Binding::help_key(Help),
             Binding::new(2, "OpSize", OperandSize)
                 .documented("Cycle the x86 instruction mode")
                 .disabled_if(
@@ -298,7 +298,7 @@ impl SearchDialog {
             return input.functions();
         }
         let mut bindings = vec![
-            Binding::new(1, "Help", Help),
+            Binding::help_key(Help),
             Binding::new(2, "Direct", Direction).documented("Reverse the search direction"),
             Binding::new(4, "Area", Area).documented("Switch between file and block search"),
             Binding::new(5, "GoLast", LastHit)
@@ -919,7 +919,6 @@ impl<S: ByteSource> Ui<S> {
             self.dialog = Some(Dialog::Search(dialog));
             return;
         };
-        let key = modal_keys::with_help_fallback(key);
         if dialog.assembly.is_some() {
             self.search_assembly_key(&mut dialog, key);
         } else if dialog.history.is_some() {

@@ -1,0 +1,289 @@
+use std::fmt::Write as _;
+
+use super::*;
+
+const HEADING: &str = "# Native dialog function keys
+
+Generated from the binding tables used to render the native terminal footer.
+Each row identifies a dialog state, the active modifier layer when applicable,
+and the matching scenario in the [HIEW 8.63 reference inventory](hiew-8.63.md#differential-scenario-inventory).
+Those scenarios link to runtime observations and acceptance owners. This table
+records current hiewbie behavior at 100×30 on generated input.
+
+Unlisted slots have no binding in the captured layer. **Unavailable** records
+the reason from the binding. **Unlabeled** identifies a binding with an empty
+footer label, and **outside footer** identifies bindings outside that style's
+displayed slots. Ctrl+G is shown when the binding explicitly registers the
+shared Help alias. Non-function controls and custom footer text are covered in
+the [command guide](../commands.md). For Text, Hex, and Decode outside a dialog,
+see the [document function keys](native-document-functions.md).
+
+| Context | Reference | Footer bindings |
+| --- | --- | --- |
+";
+
+fn observe(
+    output: &mut String,
+    app: &mut Ui<MemorySource>,
+    context: &str,
+    reference: &str,
+    expected_tables: usize,
+) -> String {
+    let (screen, tables) = modal_keys::inventory::capture(|| screen(app, 100, 30));
+    assert_eq!(tables.len(), expected_tables, "{context}:\n{screen}");
+    write!(output, "| {context} | {reference} | ").unwrap();
+    if let Some(table) = tables.first() {
+        let prefix = match table.modifiers {
+            KeyModifiers::NONE => "",
+            KeyModifiers::CONTROL => "Ctrl+",
+            KeyModifiers::ALT => "Alt+",
+            KeyModifiers::SHIFT => "Shift+",
+            other => panic!("Unhandled modifier layer {other:?} in {context}"),
+        };
+        let mut previous = 0;
+        for binding in &table.bindings {
+            assert!(binding.slot > previous, "Duplicate slot in {context}");
+            if previous != 0 {
+                output.push_str("<br>");
+            }
+            previous = binding.slot;
+            write!(output, "`{prefix}F{}`", binding.slot).unwrap();
+            if binding.help_fallback {
+                output.push_str(" / `Ctrl+G`");
+            }
+            if binding.label.is_empty() {
+                output.push_str(" **Unlabeled**");
+            } else {
+                write!(output, " {}", binding.label).unwrap();
+            }
+            if binding.slot > table.slots {
+                output.push_str(" **Outside footer**");
+            }
+            if let Some(reason) = binding.unavailable {
+                write!(output, " **Unavailable** ({})", reason.replace('|', "\\|")).unwrap();
+            }
+        }
+        if table.bindings.is_empty() {
+            output.push_str("Empty binding table");
+        }
+    } else {
+        output.push_str("No shared binding table");
+    }
+    output.push_str(" |\n");
+    screen
+}
+
+fn navigation(output: &mut String) {
+    let mut app = ui(b"ABCDEFGH\n");
+    key(&mut app, KeyCode::F(4));
+    assert!(matches!(app.dialog, Some(Dialog::Mode(_))));
+    observe(output, &mut app, "Mode chooser", "H01", 1);
+    key(&mut app, KeyCode::Esc);
+
+    key(&mut app, KeyCode::F(5));
+    assert!(matches!(app.dialog, Some(Dialog::Input(_))));
+    observe(output, &mut app, "Goto address", "H16", 1);
+    key(&mut app, KeyCode::Esc);
+
+    app.dispatch(Command::OpenDisplayBase);
+    assert!(matches!(app.dialog, Some(Dialog::Base(_))));
+    observe(output, &mut app, "Display Base list", "H17", 1);
+    key(&mut app, KeyCode::Char('1'));
+    observe(output, &mut app, "Display Base value", "H17", 1);
+}
+
+fn search(output: &mut String) {
+    let mut app = ui(b"-A-A");
+    key(&mut app, KeyCode::F(7));
+    assert!(matches!(app.dialog, Some(Dialog::Search(_))));
+    observe(
+        output,
+        &mut app,
+        "Hex Search before the first hit",
+        "H06–H10",
+        1,
+    );
+    key(&mut app, KeyCode::F(7));
+    assert!(observe(output, &mut app, "Search assembler", "H19", 1).contains("CommandSelect"));
+    key(&mut app, KeyCode::Esc);
+    type_text(&mut app, "41");
+    key(&mut app, KeyCode::Enter);
+    app.advance_search();
+    assert_eq!(app.editor.cursor().get(), 1);
+    control(&mut app, KeyCode::Char('k'));
+    control(&mut app, KeyCode::Home);
+    key(&mut app, KeyCode::F(7));
+    observe(
+        output,
+        &mut app,
+        "Hex Search with hit and marked block",
+        "H06–H10",
+        1,
+    );
+    type_text(&mut app, "42");
+    key(&mut app, KeyCode::PageDown);
+    assert!(observe(output, &mut app, "Search history", "H10", 0).contains("History"));
+
+    let mut app = ui(b"ABC\nDEF\n");
+    app.dispatch(Command::SetMode(ViewMode::Text));
+    key(&mut app, KeyCode::F(7));
+    assert!(matches!(app.dialog, Some(Dialog::Search(_))));
+    observe(output, &mut app, "Text Search", "H06–H10", 1);
+    key(&mut app, KeyCode::F(10));
+    assert!(matches!(app.dialog, Some(Dialog::MultiSearch(_))));
+    observe(output, &mut app, "Search Files", "H08", 1);
+    app.update_held_modifiers(KeyModifiers::SHIFT, true);
+    observe(output, &mut app, "Search Files with Shift held", "H08", 1);
+    app.update_held_modifiers(KeyModifiers::NONE, false);
+
+    let Some(Dialog::MultiSearch(panel)) = app.dialog.take() else {
+        unreachable!();
+    };
+    app.dialog = Some(Dialog::Replacement(Box::new(replacement::Panel::new(
+        panel,
+    ))));
+    observe(output, &mut app, "Replace Files input", "H08", 1);
+}
+
+fn editing(output: &mut String) {
+    let mut app = ui(&[0x90; 32]);
+    app.dispatch(Command::OpenBlockImport);
+    assert!(matches!(app.dialog, Some(Dialog::BlockRead(_))));
+    observe(output, &mut app, "Read block", "H13", 1);
+    key(&mut app, KeyCode::Esc);
+
+    app.dispatch(Command::SelectWholeBlock);
+    key(&mut app, KeyCode::F(2));
+    assert!(matches!(app.dialog, Some(Dialog::BlockWrite(_))));
+    observe(output, &mut app, "Write block", "H13", 1);
+    key(&mut app, KeyCode::Esc);
+    app.key(KeyEvent::new(KeyCode::F(2), KeyModifiers::ALT));
+    assert!(matches!(app.dialog, Some(Dialog::BytePattern(_))));
+    observe(output, &mut app, "Fill block before input", "H14", 1);
+    type_text(&mut app, "0A");
+    observe(output, &mut app, "Fill block with a pattern", "H14", 1);
+    key(&mut app, KeyCode::Esc);
+
+    key(&mut app, KeyCode::F(3));
+    control(&mut app, KeyCode::Char('t'));
+    assert!(matches!(app.dialog, Some(Dialog::IntegerChoice(_))));
+    observe(output, &mut app, "Integer edit chooser", "H10", 1);
+    key(&mut app, KeyCode::Enter);
+    assert!(matches!(&app.dialog, Some(Dialog::Integer(panel)) if panel.is_bits()));
+    observe(output, &mut app, "Integer bits", "H10", 1);
+    key(&mut app, KeyCode::Esc);
+    control(&mut app, KeyCode::Char('t'));
+    key(&mut app, KeyCode::Char('4'));
+    assert!(matches!(&app.dialog, Some(Dialog::Integer(panel)) if !panel.is_bits()));
+    observe(output, &mut app, "Integer value", "H10", 1);
+    key(&mut app, KeyCode::Esc);
+    app.dispatch(Command::SaveCopy);
+    assert!(matches!(app.save_display, Some(SaveDisplay::CopyPath(_))));
+    observe(output, &mut app, "Save Copy As", "H05, H10", 1);
+
+    let mut app = ui(&[0x90; 32]);
+    app.dispatch(Command::SetMode(ViewMode::Code));
+    key(&mut app, KeyCode::F(3));
+    key(&mut app, KeyCode::Tab);
+    assert!(matches!(app.dialog, Some(Dialog::Assembly(_))));
+    observe(output, &mut app, "Edit instruction", "H20", 1);
+}
+
+fn text_options(output: &mut String) {
+    let mut app = ui(b"\xff\xfeA\0");
+    app.dispatch(Command::SetMode(ViewMode::Text));
+    app.dispatch(Command::ViewControl(ViewControl::TextLineFeed));
+    assert!(matches!(app.dialog, Some(Dialog::LineFeed(_))));
+    observe(output, &mut app, "LineFeed chooser", "H25", 1);
+    key(&mut app, KeyCode::Esc);
+
+    key(&mut app, KeyCode::F(8));
+    assert!(matches!(app.dialog, Some(Dialog::TextEncoding(_))));
+    observe(output, &mut app, "Text encoding chooser", "H25", 1);
+    key(&mut app, KeyCode::F(9));
+    assert!(observe(output, &mut app, "Byte chart", "H25", 1).contains("80"));
+    key(&mut app, KeyCode::Esc);
+    key(&mut app, KeyCode::Down);
+    key(&mut app, KeyCode::F(4));
+    assert!(app.has_input_caret());
+    observe(output, &mut app, "CodePg value", "H10, H25", 1);
+    key(&mut app, KeyCode::PageDown);
+    assert!(
+        observe(output, &mut app, "CodePg empty history", "H10, H25", 1)
+            .contains("No history exists")
+    );
+}
+
+fn utilities(output: &mut String) {
+    let mut app = ui(b"first-name\0second-name\0");
+    app.dispatch(Command::OpenCalculator);
+    assert!(matches!(app.dialog, Some(Dialog::Calculator)));
+    observe(output, &mut app, "Calculator expression", "H23", 1);
+    type_text(&mut app, "12+3");
+    key(&mut app, KeyCode::Enter);
+    key(&mut app, KeyCode::PageDown);
+    assert!(observe(output, &mut app, "Calculator history", "H23", 1).contains("History"));
+    key(&mut app, KeyCode::Esc);
+    key(&mut app, KeyCode::Esc);
+
+    app.dispatch(Command::OpenStrings);
+    assert!(matches!(app.dialog, Some(Dialog::Strings(_))));
+    app.advance_strings();
+    observe(output, &mut app, "Strings list", "H22", 1);
+    key(&mut app, KeyCode::F(9));
+    assert!(app.has_input_caret());
+    observe(output, &mut app, "Strings filter", "H10, H22", 1);
+    key(&mut app, KeyCode::Esc);
+    key(&mut app, KeyCode::F(10));
+    assert!(app.has_input_caret());
+    observe(output, &mut app, "Strings store path", "H22", 1);
+    key(&mut app, KeyCode::Esc);
+    key(&mut app, KeyCode::Esc);
+
+    let mut terminal = Terminal::new(TestBackend::new(100, 30)).unwrap();
+    let frame = terminal.draw(|frame| app.render(frame)).unwrap();
+    let snapshot = screen_export::snapshot(frame.buffer).unwrap();
+    app.screen_export = Some(ScreenPrompt::new(snapshot));
+    observe(output, &mut app, "Save screen", "H24", 1);
+}
+
+fn crypt(output: &mut String) {
+    use hiewbie_core::TransformAction;
+
+    let mut app = ui(&[0x00, 0x55, 0xaa, 0xff]);
+    key(&mut app, KeyCode::F(3));
+    app.open_transform(TransformAction::Value);
+    assert!(matches!(app.dialog, Some(Dialog::Crypt(_))));
+    app.paste("XOR AL,55");
+    observe(output, &mut app, "Crypt program", "H14", 1);
+
+    key(&mut app, KeyCode::F(7));
+    let finished = app.editor.advance_transform().unwrap();
+    assert!(finished);
+    app.report_transform_progress(Ok(finished));
+    assert!(observe(output, &mut app, "Crypt preview", "H14", 1).contains("+0000  55"));
+    key(&mut app, KeyCode::F(9));
+    assert!(
+        observe(output, &mut app, "Crypt export path", "H14", 1).contains("Export Crypt preview")
+    );
+}
+
+#[test]
+fn native_dialog_function_inventory_matches_rendered_bindings() {
+    let mut output = HEADING.to_owned();
+    for contexts in [navigation, search, editing, text_options, utilities, crypt] {
+        contexts(&mut output);
+    }
+
+    let checked_in = include_str!("../../../../docs/reference/native-dialog-functions.md");
+    if std::env::var_os("HIEWBIE_UPDATE_DIALOG_INVENTORY").as_deref() == Some("1".as_ref()) {
+        let destination = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../docs/reference/native-dialog-functions.md");
+        std::fs::write(destination, output).unwrap();
+        return;
+    }
+    assert_eq!(
+        checked_in, output,
+        "Regenerate the dialog inventory with HIEWBIE_UPDATE_DIALOG_INVENTORY=1 after reviewing the changes."
+    );
+}

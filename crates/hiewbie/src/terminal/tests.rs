@@ -2063,6 +2063,70 @@ fn numeric_prompt_help_and_footer_keep_document_edit_commands_inactive() {
 }
 
 #[test]
+fn contextual_help_routes_keep_the_same_prompt_and_pending_edit() {
+    enum Context {
+        Calculator,
+        ReadBlock,
+        SaveCopy,
+        IntegerChoice,
+    }
+
+    for (context, title) in [
+        (Context::Calculator, "[Calculator]"),
+        (Context::ReadBlock, "[Read block]"),
+        (Context::SaveCopy, "[StringEdit]"),
+        (Context::IntegerChoice, "[Integer edit]"),
+    ] {
+        let mut view = ui(b"ABCDEFGH");
+        if !matches!(context, Context::ReadBlock) {
+            key(&mut view, KeyCode::F(3));
+            type_text(&mut view, "B");
+        }
+        match context {
+            Context::Calculator => {
+                view.dispatch(Command::OpenCalculator);
+                type_text(&mut view, "12+3");
+                key(&mut view, KeyCode::Left);
+            }
+            Context::ReadBlock => {
+                view.dispatch(Command::OpenBlockImport);
+                type_text(&mut view, "input.bin");
+                key(&mut view, KeyCode::Left);
+            }
+            Context::SaveCopy => {
+                view.dispatch(Command::SaveCopy);
+                type_text(&mut view, "copy.bin");
+                key(&mut view, KeyCode::Left);
+            }
+            Context::IntegerChoice => {
+                control(&mut view, KeyCode::Char('t'));
+                key(&mut view, KeyCode::Down);
+            }
+        }
+        let pending = view.pending_nibble;
+        let original = bytes(&mut view);
+        let generation = view.editor.document().generation();
+        let before = screen(&mut view, 100, 30);
+        assert!(before.lines().last().unwrap().contains("Help"), "{title}");
+        key(&mut view, KeyCode::F(1));
+        let physical = screen(&mut view, 100, 30);
+        assert!(physical.contains(title), "{title}: {physical}");
+        key(&mut view, KeyCode::Enter);
+        assert_eq!(screen(&mut view, 100, 30), before, "{title}");
+
+        control(&mut view, KeyCode::Char('g'));
+        assert_eq!(screen(&mut view, 100, 30), physical, "{title}");
+        view.paste("rejected\r\x1b[21~");
+        key(&mut view, KeyCode::Esc);
+        assert_eq!(screen(&mut view, 100, 30), before, "{title}");
+        assert_eq!(view.pending_nibble, pending, "{title}");
+        assert_eq!(view.editor.cursor(), FileOffset::new(0), "{title}");
+        assert_eq!(view.editor.document().generation(), generation, "{title}");
+        assert_eq!(bytes(&mut view), original, "{title}");
+    }
+}
+
+#[test]
 fn resize_confirmation_help_and_unbound_extension_keep_pending_edit_input() {
     let mut ui = ui(b"ABCD");
     key(&mut ui, KeyCode::F(3));
@@ -5106,6 +5170,12 @@ fn text_code_page_empty_history_uses_the_registered_alert_and_keeps_the_draft() 
     assert!(help.contains("[StringEdit]"));
     assert!(!help.contains("Recall a previous input"));
     key(&mut ui, KeyCode::Esc);
+    let draft = screen(&mut ui, 100, 30);
+    assert!(draft.lines().last().unwrap().contains("Help"));
+    control(&mut ui, KeyCode::Char('g'));
+    assert_eq!(screen(&mut ui, 100, 30), help);
+    key(&mut ui, KeyCode::Enter);
+    assert_eq!(screen(&mut ui, 100, 30), draft);
     key(&mut ui, KeyCode::Enter);
     assert!(screen(&mut ui, 100, 30).contains("Unicode 1251/Even"));
     assert_eq!(bytes(&mut ui), b"\xff\xfeA\0");
@@ -6518,6 +6588,46 @@ fn text_scrollbar_matches_reference_thresholds_with_and_without_soft_wraps() {
     assert_eq!(filled(&mut short_text, 80, 25), 10);
     key(&mut short_text, KeyCode::F(2));
     assert_eq!(filled(&mut short_text, 80, 25), 10);
+}
+
+#[test]
+fn text_percentbar_advances_at_measured_file_byte_thresholds() {
+    use crate::startup::{FileStartup, InitialPosition};
+
+    // Licensed HIEW 8.63 raw ConPTY measurements. Each position is the
+    // first byte where the next filled cell appears.
+    let cases = [
+        (32_782, 80, 25, false, 0x31fc, 16),
+        (32_782, 100, 25, false, 0x31fc, 16),
+        (61_486, 100, 35, false, 0x3608, 15),
+        (40_001, 120, 45, false, 0x1c02, 30),
+        (32_782, 100, 35, true, 0x30a6, 14),
+    ];
+    for (length, width, height, wrap, threshold, filled) in cases {
+        let mut fixture = b"Header\r\n".to_vec();
+        fixture.resize(length - b"\r\nEnd\r\n".len(), b'a');
+        fixture.extend_from_slice(b"\r\nEnd\r\n");
+        for (offset, expected) in [(threshold - 1, filled - 1), (threshold, filled)] {
+            let mut view = ui(&fixture);
+            let startup = FileStartup {
+                mode: Some(ViewMode::Text),
+                position: InitialPosition::TextOffset(format!("{offset:X}")),
+                ..FileStartup::default()
+            };
+            startup.apply(&mut view.editor).unwrap();
+            view.apply_startup_viewport(&startup.position, Rect::new(0, 0, width, height));
+            if wrap {
+                key(&mut view, KeyCode::F(2));
+            }
+            let frame = screen(&mut view, width, height);
+            let track = frame.lines().filter(|row| row.starts_with('▓')).count();
+            assert_eq!(view.editor.cursor(), FileOffset::new(offset));
+            assert_eq!(
+                track, expected,
+                "{width}×{height}, {length} bytes at {offset:X}h"
+            );
+        }
+    }
 }
 
 #[test]
@@ -10345,6 +10455,9 @@ fn aarch64_code_labels_backed_data_and_restores_code_after_hex() {
 
 #[path = "assembly_tests.rs"]
 mod assembly_tests;
+
+#[path = "dialog_inventory_tests.rs"]
+mod dialog_inventory;
 
 #[path = "strings_tests.rs"]
 mod strings_tests;

@@ -31,7 +31,7 @@ enum Shortcut {
     Apply,
 }
 
-const HELP: Binding<Shortcut> = Binding::new(1, "Help", Shortcut::Help);
+const HELP: Binding<Shortcut> = Binding::help_key(Shortcut::Help);
 const INPUT_BINDINGS: &[Binding<Shortcut>] = &[
     HELP,
     Binding::new(3, "Encode", Shortcut::Encoding).documented("Switch between Hex and UTF-8"),
@@ -160,9 +160,7 @@ impl Panel {
             }
             return None;
         }
-        if matches!(key.code, KeyCode::F(_))
-            && let Some(shortcut) = self.with_bindings(|bindings| modal_keys::action(bindings, key))
-        {
+        if let Some(shortcut) = self.with_bindings(|bindings| modal_keys::action(bindings, key)) {
             match shortcut {
                 Ok(Shortcut::Help) => {
                     let topic = if self.confirm {

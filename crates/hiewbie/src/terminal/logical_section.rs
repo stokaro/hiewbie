@@ -177,8 +177,7 @@ impl<S: ByteSource> Ui<S> {
             self.dialog = Some(Dialog::LogicalSection(section));
             return;
         };
-        if key.code == KeyCode::F(1)
-            && key.modifiers.is_empty()
+        if super::modal_keys::action(super::modal_keys::HELP_KEYS, key).is_some()
             && !matches!(section.state, State::Decoding(_))
         {
             section.help = Some(Help::new(match section.kind {

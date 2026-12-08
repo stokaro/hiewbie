@@ -46,5 +46,70 @@
       "search-help.bin": "Use Ctrl+G for Search Help, reject covered clipboard input, and run the existing Area binding. F1 still opens the same Help to run Direction, and the missing-block error appears on explicit submission.",
       "filter.bin": "Use Ctrl+G and Space to run Filter from Strings Help. The active field shows Help and keeps its accepted wildcard after clipboard delivery while either Help route is open. Filter History owns F1 and Ctrl+G while open."
     }
+  },
+  "shared_help_binding_followup": {
+    "candidate_source_commit": "6d40c2637e507a3fe4045ef7802f74bdc9f3d54c",
+    "scope": "Only dialogs with an explicit Help binding accept Ctrl+G as an alternative to F1. The document view keeps Ctrl+G for Goto. An active modal Help or History handles its own input.",
+    "calculator_reference": {
+      "reference": "Licensed HIEW 8.63",
+      "build": 20348,
+      "terminal": "Raw ConPTY with Win32 console key records",
+      "columns": 80,
+      "rows": 25,
+      "input": "Open Calculator in Hex, type 9+2, move Left, and press Ctrl+G.",
+      "draft_before": "9+2",
+      "draft_after": "9+•",
+      "caret_before": [
+        8,
+        10
+      ],
+      "caret_after": [
+        9,
+        10
+      ],
+      "calculator_stayed_open": true,
+      "source_bytes_unchanged": true
+    },
+    "rust": {
+      "workspace_check": "passed",
+      "native_terminal_unit_tests": 600,
+      "test_names": [
+        "contextual_help_routes_keep_the_same_prompt_and_pending_edit",
+        "help_fallback_resolves_only_explicit_help_bindings",
+        "text_code_page_empty_history_uses_the_registered_alert_and_keeps_the_draft",
+        "goto_dialog_validates_and_preserves_context_on_error"
+      ]
+    },
+    "macos": {
+      "target": "aarch64-apple-darwin",
+      "terminal": "native PTY",
+      "replay_script": "../../scripts/pty_smoke.py",
+      "passed_cases": [
+        "prompt_fields",
+        "numeric_prompt_help",
+        "recovery_copy",
+        "modifier_help"
+      ],
+      "checks": "Ctrl+G opens Calculator and Save Copy As Help without F1. Paste under Help is blocked. Enter restores the expression, previous result, and caret. Closing Save Copy As Help cannot create the output. Correcting and explicitly accepting the path writes the expected bytes to a new file."
+    },
+    "windows": {
+      "target": "x86_64-pc-windows-msvc",
+      "build": 20348,
+      "terminal": {
+        "backend": "RawConPTY",
+        "transport": "ConPTY",
+        "windows_terminal_host": false,
+        "input_transport": "Win32 console records and optional ConPTY VT fixtures",
+        "columns": 80,
+        "rows": 25,
+        "resize_requests": 3
+      },
+      "native_process": true,
+      "scenario_count": 41,
+      "result": "passed",
+      "replay_script": "../../scripts/windows_prompt_smoke.ps1",
+      "checks": "Ctrl+G in Read block and CodePg opens their field Help. Windows clipboard input sent while Help is open leaves the draft unchanged. Existing Files, History, Search, and Strings replays retain the earlier Help routes.",
+      "inspection_scope": "PE header machine and binary identity matched the native process. The host lacked llvm-readobj, so this run supplies runtime evidence and no ABI baseline verdict."
+    }
   }
 }

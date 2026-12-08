@@ -45,9 +45,9 @@ enum Action {
     Apply(ImportChoice),
 }
 
-const PATH_KEYS: &[Binding<Action>] = &[Binding::new(1, "Help", Action::Help)];
+const PATH_KEYS: &[Binding<Action>] = &[Binding::help_key(Action::Help)];
 const REVIEW_KEYS: &[Binding<Action>] = &[
-    Binding::new(1, "Help", Action::Help),
+    Binding::help_key(Action::Help),
     Binding::new(2, "Merge", Action::Apply(ImportChoice::Merge))
         .documented("Merge the reviewed names and comments"),
     Binding::new(3, "Replac", Action::Apply(ImportChoice::Replace))

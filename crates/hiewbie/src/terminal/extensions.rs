@@ -23,10 +23,9 @@ pub(super) enum ExtensionAction {
     Load,
 }
 
-const MANIFEST_KEYS: &[Binding<ExtensionAction>] =
-    &[Binding::new(1, "Help", ExtensionAction::Help)];
+const MANIFEST_KEYS: &[Binding<ExtensionAction>] = &[Binding::help_key(ExtensionAction::Help)];
 const LIST_KEYS: &[Binding<ExtensionAction>] = &[
-    Binding::new(1, "Help", ExtensionAction::Help),
+    Binding::help_key(ExtensionAction::Help),
     Binding::new(2, "Load", ExtensionAction::Load).documented("Load a local .hxe manifest"),
 ];
 

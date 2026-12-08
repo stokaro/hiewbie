@@ -110,7 +110,7 @@ enum ListAction {
 
 const DOMAIN: Binding<()> =
     Binding::new(2, "Domain", ()).documented("Cycle file, virtual, and slice addresses");
-const TEXT_KEYS: &[Binding<()>] = &[Binding::new(1, "Help", ()), DOMAIN];
+const TEXT_KEYS: &[Binding<()>] = &[Binding::help_key(()), DOMAIN];
 
 impl<S: ByteSource> Ui<S> {
     pub(super) fn open_annotations(&mut self, dialog: AnnotationDialog) {
@@ -172,7 +172,7 @@ impl<S: ByteSource> Ui<S> {
         let stale = self.annotation_visit.is_stale();
         let transfer_unavailable = "Reconcile the current sidecar before transferring names";
         [
-            Binding::new(1, "Help", ListAction::Help),
+            Binding::help_key(ListAction::Help),
             Binding::new(2, "Save", ListAction::Save).documented("Save the annotation sidecar"),
             Binding::new(3, "Bkmark", ListAction::Bookmarks)
                 .documented("Toggle bookmark persistence for this file"),

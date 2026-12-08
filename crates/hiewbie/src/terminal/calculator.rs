@@ -41,7 +41,7 @@ impl Default for Calculator {
     }
 }
 
-const CALCULATOR_KEYS: &[Binding<()>] = &[Binding::new(1, "Help", ())];
+const CALCULATOR_KEYS: &[Binding<()>] = &[Binding::help_key(())];
 
 impl Calculator {
     pub(super) fn functions(&self) -> &'static [Binding<()>] {

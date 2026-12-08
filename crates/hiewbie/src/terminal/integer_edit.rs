@@ -41,7 +41,7 @@ pub(super) enum Function {
     Update,
 }
 
-const HELP: Binding<Function> = Binding::new(1, "Help", Function::Help);
+const HELP: Binding<Function> = Binding::help_key(Function::Help);
 const VALUE_KEYS: &[Binding<Function>] = &[
     HELP,
     Binding::new(9, "Update", Function::Update)
@@ -242,6 +242,14 @@ pub(super) struct IntegerChoice {
 }
 
 impl IntegerChoice {
+    pub(super) fn functions(&self) -> &'static [Binding<()>] {
+        if self.help.is_none() {
+            modal_keys::HELP_KEYS
+        } else {
+            &[]
+        }
+    }
+
     pub(super) fn render(&self, frame: &mut Frame<'_>, area: Rect) {
         let body = dialog_surface(frame, area, 29, 9, " Integer edit ", PANEL);
         for (index, (_, label)) in CHOICES.iter().take(body.height.into()).enumerate() {
@@ -339,9 +347,10 @@ impl<S: ByteSource> Ui<S> {
         if key.code == KeyCode::Esc || is_control_char(key, 'c') {
             return UiAction::Continue;
         }
-        if key.modifiers.is_empty() {
+        if modal_keys::action(choice.functions(), key).is_some() {
+            choice.help = Some(Help::new(HelpTopic::IntegerChoice));
+        } else if key.modifiers.is_empty() {
             match key.code {
-                KeyCode::F(1) => choice.help = Some(Help::new(HelpTopic::IntegerChoice)),
                 KeyCode::Up => choice.selected = choice.selected.saturating_sub(1),
                 KeyCode::Down => choice.selected = (choice.selected + 1).min(CHOICES.len() - 1),
                 KeyCode::Enter => {
