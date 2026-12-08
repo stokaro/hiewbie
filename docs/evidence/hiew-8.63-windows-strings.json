@@ -1,0 +1,195 @@
+{
+  "schema_version": 1,
+  "scenario": "H22",
+  "requirements": [
+    "SEARCH-003",
+    "IO-002",
+    "IO-006"
+  ],
+  "windows": {
+    "build": 20348,
+    "architecture": "x86_64",
+    "input": "Win32 console key records",
+    "dimensions": [
+      80,
+      25
+    ],
+    "reference": "licensed HIEW 8.63",
+    "candidate": {
+      "source_commit": "21d94b48c3969c1bae8c91e1da96d20bbeda39ed",
+      "target": "x86_64-pc-windows-msvc"
+    }
+  },
+  "generated_fixtures": {
+    "mixed": {
+      "byte_length": 128,
+      "background_byte_hex": "00",
+      "inclusive_hex_mark": [
+        "00",
+        "70"
+      ],
+      "writes": [
+        [
+          "00",
+          "414243"
+        ],
+        [
+          "08",
+          "57494445"
+        ],
+        [
+          "18",
+          "414c504841313233"
+        ],
+        [
+          "30",
+          "436166824c656e"
+        ],
+        [
+          "50",
+          "55004e00490043004f0044004500"
+        ],
+        [
+          "61",
+          "4f0044004400530054005200"
+        ]
+      ]
+    },
+    "minimum_and_store": {
+      "byte_length": 96,
+      "background_byte_hex": "00",
+      "writes": [
+        [
+          "00",
+          "414243"
+        ],
+        [
+          "08",
+          "58595a82504f5354"
+        ],
+        [
+          "18",
+          "52554e34825441494c"
+        ],
+        [
+          "30",
+          "540048005200"
+        ],
+        [
+          "41",
+          "4f0044004400"
+        ]
+      ]
+    }
+  },
+  "reference": {
+    "initial_type_in_text_hex_and_decode": "A01",
+    "initial_collection_minimum": 4,
+    "initial_hex_result_offsets_and_text": [
+      [
+        "00000000",
+        "ABC"
+      ],
+      [
+        "00000008",
+        "WIDE"
+      ],
+      [
+        "00000018",
+        "ALPHA123"
+      ],
+      [
+        "00000034",
+        "Len"
+      ],
+      [
+        "00000050",
+        "UNICODE"
+      ],
+      [
+        "00000061",
+        "ODDSTR"
+      ]
+    ],
+    "hex_f6_type_cycle": [
+      {
+        "caption": "A--",
+        "results": [
+          "ABC",
+          "WIDE",
+          "ALPHA123",
+          "Len"
+        ]
+      },
+      {
+        "caption": "-0-",
+        "results": [
+          "UNICODE"
+        ]
+      },
+      {
+        "caption": "--1",
+        "results": [
+          "ODDSTR"
+        ]
+      },
+      {
+        "caption": "-01",
+        "results": [
+          "UNICODE",
+          "ODDSTR"
+        ]
+      },
+      {
+        "caption": "A01",
+        "results": [
+          "ABC",
+          "WIDE",
+          "ALPHA123",
+          "Len",
+          "UNICODE",
+          "ODDSTR"
+        ]
+      }
+    ],
+    "hex_filter_al_star_selected_offset_hex": "18",
+    "hex_backspace_after_following_result": {
+      "view": "Hex",
+      "offset_hex": "00"
+    },
+    "text_and_decode_escape_kept_the_original_offset": true,
+    "minimum_observations": {
+      "abc_nul": "included",
+      "xyz_non_nul": "omitted",
+      "run4_non_nul": "included",
+      "three_character_utf16le_nul_even_and_odd": "included"
+    },
+    "store": {
+      "cancel_kept_list": true,
+      "offset_display_toggle_kept_export_bytes_identical": true,
+      "export_text_with_controls": " 00000000: ABC\u0007\r\n 0000000C: POST\u0007\r\n 00000018: RUN4\r\n 0000001D: TAIL\u0007\r\n 00000030: THR\u0007\r\n 00000041: ODD\u0007\r\n"
+    }
+  },
+  "candidate": {
+    "initial_hex_type": "ASCII",
+    "initial_hex_result_offsets_and_text": [
+      [
+        "00000008",
+        "WIDE"
+      ],
+      [
+        "00000018",
+        "ALPHA123"
+      ]
+    ],
+    "hex_f6_opened_explicit_type_picker": true,
+    "hex_filter_al_star_selected_offset_hex": "18",
+    "hex_backspace_after_following_result": {
+      "view": "Strings",
+      "selected_offset_hex": "18"
+    }
+  },
+  "both": {
+    "source_bytes_and_modification_time_unchanged": true
+  }
+}

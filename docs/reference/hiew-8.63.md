@@ -1810,7 +1810,7 @@ I = `hiew8.ini`.
 | H19 | Search instruction patterns and slash-separated sequences; distinguish forced assembly and command/byte stepping. | E 265-285; H 57-62, 388 | UX-CODE-02 | [#79](https://github.com/stokaro/hiewbie/issues/79), [#210](https://github.com/stokaro/hiewbie/issues/210) | [Windows: instruction search](#registered-windows-search-replay), [Candidate: instruction-search acceptance](../evidence/code-assembly-search-acceptance.md) |
 | H20 | Assemble an instruction, choose an encoding variant, NOP the current instruction and save/cancel; inspect lengths and bytes. | E 121-140; H `[CodeEdit]` | UX-EDIT-04 | [#210](https://github.com/stokaro/hiewbie/issues/210) | [Windows: assembly controls and bytes](../evidence/hiew-8.63-windows-x86-assembly.json), [Candidate: assembler replay](../evidence/native-assembly.cast) |
 | H21 | Browse generated PE/ELF/Mach-O and legacy headers, tables and byte ranges; include malformed input. | H header sections `[HeaderMZ]`, `[HeaderNE]`, `[HeaderLX]`, `[HeaderPE]`, `[HeaderELF]`, `[HeaderMacho]`, `[HeaderNLM]` | UX-FMT-01, UX-FMT-02, UX-FMT-03, UX-FMT-04 | [#218](https://github.com/stokaro/hiewbie/issues/218), [#222](https://github.com/stokaro/hiewbie/issues/222) | [Windows: PE header workflows](../evidence/hiew-8.63-windows-pe-workflows.json), [Candidate: format structures](../evidence/format-structures.cast) |
-| H22 | Extract strings by encoding/length/scope; distinguish string goto from reference search; persist annotations separately. | E 432-470; H 881-906 | UX-ADV-01, UX-NAV-04 | [#24](https://github.com/stokaro/hiewbie/issues/24), [#51](https://github.com/stokaro/hiewbie/issues/51), [#54](https://github.com/stokaro/hiewbie/issues/54) | [Candidate: extracted strings](../evidence/native-strings.cast), [Candidate: encoded strings](../evidence/native-encoded-strings.cast), [Open oracle: original list and coding filter](#h22-open-reference-cases) |
+| H22 | Extract strings by encoding/length/scope; distinguish string goto from reference search; persist annotations separately. | E 432-470; H 881-906 | UX-SRCH-06, UX-ADV-01, UX-NAV-04 | [#24](https://github.com/stokaro/hiewbie/issues/24), [#51](https://github.com/stokaro/hiewbie/issues/51), [#54](https://github.com/stokaro/hiewbie/issues/54), [#362](https://github.com/stokaro/hiewbie/issues/362) | [Candidate: extracted strings](../evidence/native-strings.cast), [Candidate: encoded strings](../evidence/native-encoded-strings.cast), [Windows: mixed types and Store](../evidence/hiew-8.63-windows-strings.json) |
 | H23 | Evaluate 64-bit expressions and typed dereferences; measure overflow, division and invalid-address handling. | H `[Calculator]` | UX-ADV-02 | [#56](https://github.com/stokaro/hiewbie/issues/56), [#212](https://github.com/stokaro/hiewbie/issues/212) | [Windows: Calculator cases](../evidence/hiew-8.63-windows-calculator.json), [Candidate: Calculator and pending edit](../evidence/calculator.cast) |
 | H24 | Record/save/replay a macro, use startup macro/config/state options, capture the screen and compare fixture bytes. | E 391-429, 500-504, 528-558; H 205, 254, 361 | UX-ADV-03, UX-OPS-01, UX-OPS-04 | [#58](https://github.com/stokaro/hiewbie/issues/58), [#216](https://github.com/stokaro/hiewbie/issues/216) | [Windows: macro files](#h24-macro-files), [Windows: screen export code pages](../evidence/hiew-8.63-windows-screen-export-code-pages.json), [Candidate: screen export](../evidence/native-screen.cast) |
 | H25 | Empty/truncated/large files, odd Unicode offsets, line endings/tabs/wrapping and resizing; measure resource bounds. | E 382-388, 659; H 25, 871-875; I 19-44 | UX-FRM-03, UX-OPS-03, UX-TEXT-01 | [#40](https://github.com/stokaro/hiewbie/issues/40), [#47](https://github.com/stokaro/hiewbie/issues/47), [#213](https://github.com/stokaro/hiewbie/issues/213) | [Windows: Text viewport and reflow](../evidence/hiew-8.63-windows-text.json), [Candidate: native encodings](../evidence/encodings/native-encodings.cast) |
@@ -1848,6 +1848,7 @@ records. The Help and dispatch checks are hiewbie evidence.
 | Alt+F3 in Files | Opens the native device prompt through the same command in the file list and its Help. Native device review and permissions are documented in [#358](https://github.com/stokaro/hiewbie/pull/358). |
 | Filename mask sets, ranges, and exclusions | Files accepts the four operators in H10. See [File listing](#file-listing) and [#213](https://github.com/stokaro/hiewbie/issues/213). |
 | F7 Asm and instruction-size selection | Search uses F7 to open the assembler when available. The nested Search assembler uses F2 OpSize. Its Help and footer share that binding. See H19 and [#212](https://github.com/stokaro/hiewbie/issues/212). |
+| F10 Store in Strings | HIEW opens a filename prompt and saves the measured list format. Hiewbie marks Store unavailable. [H22](#h22-mixed-string-lists) records the observed payload and [#362](https://github.com/stokaro/hiewbie/issues/362) owns implementation. |
 
 H10 was observed on a generated byte fixture at 80×25 using Win32 key
 records. In Hex Goto, typing `1234`, moving two cells left, pressing Insert,
@@ -2410,23 +2411,37 @@ follows the PE signature. Escape from a child view returns to the summary.
 The section header spacing, local time on the original, unavailable actions,
 and a new side-by-side Windows console run remain open.
 
-### H22 open reference cases
+### H22 Mixed string lists
 
 The bundled H22 documentation identifies Alt+F6 and distinguishes following
-the string in Text and Hex from searching for its references in Code. It
-describes the marked-block default, a length floor of four, and wildcard
-filtering over the first 1,000 characters. These command facts do not
-establish the shape of the original list or its coding filter.
+a string in Text and Hex from searching for references to it in Decode.
+It describes the marked-block default, a minimum-length control, and wildcard
+filtering over the first 1,000 characters.
 
-For [#24](https://github.com/stokaro/hiewbie/issues/24), use a generated raw
-file with printable ASCII, CP437, and UTF-16LE strings at disjoint offsets.
-At 80×25, mark a range containing strings of three, four, and eight bytes.
-Open Alt+F6 in Text, Hex, and Decode and record the title, available encoding
-choices, displayed rows and offsets, the selected row after filtering, and
-the destination and return state after Enter and Backspace. Compare Escape
-from the filter with Escape from the list. Retain the source bytes and mtime
-and identify the independent candidate replay under
-[#51](https://github.com/stokaro/hiewbie/issues/51).
+The [paired Windows replay](../evidence/hiew-8.63-windows-strings.json) used
+an independent 128-byte fixture at 80×25. Text, Hex, and Decode opened all six
+results in `A01`. In Hex, F6 cycled `A--`, `-0-`, `--1`, `-01`, and `A01`.
+The even and odd UTF-16LE results appeared at absolute offsets `50h` and `61h`
+respectively. The Hex mark limited collection to `00h` through `70h`. `AL*`
+left just `ALPHA123`, and Enter followed it to `18h` in both applications.
+Backspace returned to byte zero in the HIEW Hex view and to the filtered
+Strings list in hiewbie. Escape from the original's Text and Decode lists
+kept their previous offsets. Hiewbie initially collected ASCII on this Hex
+fixture and opened an explicit encoding picker with F6.
+
+A second generated fixture isolated the minimum. At `minlen=4`, HIEW included
+three characters followed by NUL for ASCII and for both UTF-16LE alignments.
+It omitted `XYZ` before a non-NUL delimiter and included `RUN4` before that
+same delimiter. F10 opened a filename prompt, and Escape returned to the
+unchanged list. Store wrote CRLF rows with eight hexadecimal offset digits,
+including when the offset display was off. The output added byte `07h` to
+terminated rows. Both inputs kept their original bytes and modification times.
+
+[#362](https://github.com/stokaro/hiewbie/issues/362) owns the combined scan,
+minimum-length semantics, native F6 cycle, and Store. [#51](https://github.com/stokaro/hiewbie/issues/51)
+remains the implementation record for the existing bounded scanner and
+navigation. [#54](https://github.com/stokaro/hiewbie/issues/54) owns Names and
+comments, including their separate persistence.
 
 ### Follow-up ownership for edit, search, and navigation
 
