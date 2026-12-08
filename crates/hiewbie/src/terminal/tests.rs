@@ -4622,7 +4622,7 @@ fn ansi_and_oem_views_search_the_same_physical_utf16_bytes() {
         key(&mut ui, KeyCode::Enter);
         key(&mut ui, KeyCode::F(7));
         type_text(&mut ui, "Ж");
-        assert!(screen(&mut ui, 80, 25).contains("Hex: 16 04"));
+        assert!(screen(&mut ui, 80, 25).contains("Unic: Ж"));
         key(&mut ui, KeyCode::Enter);
         ui.advance_search();
         assert_eq!(ui.editor.last_search_hit(), Some(FileOffset::new(expected)));
