@@ -1073,8 +1073,9 @@ and file export use CP437.
 The browser's Alt+P or Help's **Save screen** action offers a separate
 `.screen.txt` download containing the document body visible when the command
 was invoked. A later worker frame from resizing or navigation cannot change
-the captured rows. The download leaves the selected file and edit transaction
-untouched.
+the captured rows. The CP437 export uses one byte per cell. In Text, a cell
+with multiple Unicode scalars uses the leading scalar, as in the native
+capture. The download leaves the selected file and edit transaction untouched.
 
 ### Prompt editing and history
 

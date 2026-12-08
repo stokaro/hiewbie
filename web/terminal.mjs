@@ -3604,12 +3604,16 @@ function offerDownload(blob, name, kind) {
 function saveScreen() {
     if (frame && !exporting) {
         pendingEditExit = null;
+        const textView = frame.mode === "Text";
         worker.postMessage({
             kind: "screen",
             version: documentVersion,
             body: {
                 columns: frame.columns - 1,
-                rows: frame.lines.map((row) => row.slice(1).map(({ text }) => text).join("")),
+                // Text units occupy one cell. Hex and Decode also use runs spanning multiple cells.
+                rows: frame.lines.map((row) => row.slice(1)
+                    .map(({ text }) => textView ? String.fromCodePoint(text.codePointAt(0) ?? 0x20) : text)
+                    .join("")),
             },
         });
     }

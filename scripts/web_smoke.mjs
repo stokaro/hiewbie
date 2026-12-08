@@ -1961,6 +1961,43 @@ try {
     assert.deepEqual(await readFile(nativeTextFixture), nativeTextBytes);
     console.log("PASS: Chromium used the shared 80+ native catalog, canceled alias filtering without mutation, and kept UTF-32 search/Strings byte offsets.");
 
+    const big5Fixture = join(directory, "big5-screen.bin");
+    const big5Bytes = Buffer.of(0x41, 0x88, 0xa3, 0x42, 0x0d, 0x0a, 0x43);
+    await writeFile(big5Fixture, big5Bytes);
+    await selectFile("#file", big5Fixture);
+    await mode("Text");
+    await configureText({ encoding: "whatwg-big5" });
+    await poll("Big5 decoding two scalars into one displayed cell", async () =>
+        (await text("#viewport")).includes("Aê\u0304B"));
+    await goto("3");
+    await key("e", true);
+    await poll("the Big5 Text edit transaction", async () => (await text("#position")).includes("EDITMODE"));
+    await key("Z");
+    await poll("the staged change after the combined Big5 cell", async () =>
+        (await text("#viewport")).includes("Aê\u0304Z"));
+    assert.deepEqual(await evaluate(`[...document.querySelector("#viewport .row").children]
+        .slice(1, 4).map((cell) => cell.textContent)`), ["A", "ê\u0304", "Z"]);
+    const big5EditPosition = await text("#position");
+    const big5Screen = "big5-screen.bin.screen.txt";
+    await requestScreenDownload(big5Screen, () => runMenuAction("File", "view.export-screen"));
+    await click("#download");
+    const big5Snapshot = await downloadBytes(big5Screen, 7);
+    const firstLineEnd = big5Snapshot.indexOf("\r\n");
+    assert(firstLineEnd >= 3);
+    assert.deepEqual(big5Snapshot.subarray(0, 3), Buffer.of(0x41, 0x88, 0x5a));
+    assert(big5Snapshot.subarray(3, firstLineEnd).every((byte) => byte === 0x20));
+    assert.equal(big5Snapshot[firstLineEnd + 2], 0x43);
+    assert.equal(await text("#position"), big5EditPosition);
+    await runMenuAction("File", "file.save-copy");
+    await waitStatus("Patched copy ready");
+    await click("#download");
+    assert.deepEqual(await downloadBytes("big5-screen.bin.patched", big5Bytes.length),
+        Buffer.of(0x41, 0x88, 0xa3, 0x5a, 0x0d, 0x0a, 0x43));
+    assert.deepEqual(await readFile(big5Fixture), big5Bytes);
+    await discardEdits();
+    await waitEditExit();
+    console.log("PASS: Chromium exports one byte per Big5 display cell and downloads the staged source edit separately.");
+
     const lowNibbleInput = Buffer.from([0x91, 0x40, 0x41]);
     const lowNibbleFixture = join(directory, "low-nibble.bin");
     await writeFile(lowNibbleFixture, lowNibbleInput);
