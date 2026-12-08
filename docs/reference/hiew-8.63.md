@@ -1696,8 +1696,8 @@ sections, and full VAs reached the same bytes. Hiewbie matches those results.
 The explicit hiewbie form `..400` reached file offset `600h` from `.text`
 and `E00h` from `.data`. HIEW rejected that syntax in the measured contexts.
 After dismissing each rejection, both editors showed the prior selected address
-and all 23 prior body rows. The read-only replay preserved the fixture bytes
-and modification times. In the PE32+ Decode `.2040` case, the
+and all 23 prior body rows. The replay stayed in view mode and preserved the
+fixture bytes and modification times. In the PE32+ Decode `.2040` case, the
 cursor address matched and hiewbie's first visible address was one byte earlier.
 The native PTY regression also checks refusal past a section boundary, in
 zero-fill memory, and from the file overlay.
