@@ -100,6 +100,11 @@ compares Base and previous block selection with licensed HIEW on Windows.
 Hiewbie's Base and Read block Help send Space through the existing function
 handlers. The native PTY verifies that pasted controls leave both Help
 panels in place and that I opens the same File information panel as F2.
+The [shared Help replay](evidence/legacy-modal-help-acceptance.json) verifies
+Ctrl+G in Calculator, Save Copy As, Read block, and CodePg on macOS PTY or
+Windows ConPTY. The context advertises Help when it can run it. The tests
+keep Goto on Ctrl+G in the document view, and cover draft preservation,
+paste rejection, and explicit acceptance after leaving Help.
 Chromium on the recorded source revision also verifies Calculator and Search
 paste handling, including invalid data and oversized Search input.
 The [native file-set and replacement replays][P] use F1, arrows, and Space

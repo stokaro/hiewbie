@@ -2026,7 +2026,11 @@ verifies the corresponding Ctrl+G routes in History, Search, and Strings.
 Space runs the alternate-path, Asm, Filter, and Store commands from their
 contextual Help. The nested search assembler and Strings fields have their
 own Help. The replays check exact search offsets and Store bytes after
-leaving Help, along with draft preservation and explicit submission.
+leaving Help, along with draft preservation and explicit submission. The
+follow-up replay verifies the shared Help shortcut in Calculator, Save Copy
+As, Read block, and CodePg. In the licensed Calculator, pressing Ctrl+G with
+the caret on the `2` in `9+2` replaced it with a bullet glyph and moved the
+caret right. Hiewbie opens Help and preserves the draft and caret on return.
 
 The [paired assembly and block prompt replay](../evidence/hiew-8.63-windows-assembly-block-prompts.json)
 compared the Code assembler and the Write block and Read block filenames at
