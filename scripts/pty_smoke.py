@@ -2581,6 +2581,11 @@ def text_search_placement(binary: Path, directory: Path, *, record: bool = False
         session.resize(WIDTH, HEIGHT)
         if b"line 31 plain text" not in session.output[phase:] or b"0000026F" not in session.output[phase:]:
             session.fail("Page Up did not page from the displayed rows")
+        session.send(SHIFT_F7, "Repeat backward to the preceding visible hit")
+        phase = len(session.output)
+        session.resize(WIDTH + 1, HEIGHT)
+        if b"line 24 plain text" not in session.output[phase:] or b"000002CA" not in session.output[phase:]:
+            session.fail("backward repeat did not center its visible hit")
         session.send(F10, "Exit the viewer", expect_exit=True)
         session.finish()
         session.expect_file(original, mtime_ns=mtime_ns)

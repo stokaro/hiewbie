@@ -1293,6 +1293,7 @@ impl<S: ByteSource> Ui<S> {
         progress: Result<Option<SearchProgress>, hiewbie::file::SaveError>,
     ) {
         let from_text_end = self.text.end_search_anchor.is_some();
+        let repeat = self.pending_search_history.is_none();
         if matches!(progress, Ok(Some(SearchProgress::Found(_)))) {
             self.text.end_search_anchor = None;
         }
@@ -1364,7 +1365,7 @@ impl<S: ByteSource> Ui<S> {
             }
             Ok(Some(SearchProgress::Found(offset))) => {
                 if previous_mode == ViewMode::Text {
-                    let center = from_text_end
+                    let center = (from_text_end || repeat)
                         && self.editor.search_direction() == SearchDirection::Backward;
                     self.place_text_search_hit(offset, center);
                 } else if previous_mode == ViewMode::Hex {

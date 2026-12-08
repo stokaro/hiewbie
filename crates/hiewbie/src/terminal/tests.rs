@@ -8472,6 +8472,14 @@ fn text_scroll_after_search_moves_the_displayed_page() {
     control(&mut ui, KeyCode::Char('r'));
     ui.advance_search();
     assert_eq!(ui.editor.cursor(), FileOffset::new(0x2CA));
+    let repeated = screen(&mut ui, 80, 25);
+    assert!(
+        repeated
+            .lines()
+            .nth(1)
+            .unwrap()
+            .contains("line 24 plain text")
+    );
     assert_eq!(bytes(&mut ui), fixture.as_bytes());
 }
 
