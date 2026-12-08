@@ -599,6 +599,10 @@ checks a recorded AArch64 branch and NOP, and rejects a changed byte in the
 reviewed span outside the initial sample. Chromium replays a reviewed x86
 overwrite, checks exact download and one-step undo, and rejects changed bytes.
 
+For `SEARCH-002`, the [native PTY replay][P] verifies new Text searches
+after Ctrl+End. A backward query includes the last page, a forward query
+starts at the visible origin, and repeat is independent of Goto.
+
 For `SEARCH-001` and `SEARCH-002`, the [native instruction-search replay][P]
 assembles an x86-32 slash sequence, checks three hits with different stored
 branch displacements, cancels an active scan, and repeats the prior accepted

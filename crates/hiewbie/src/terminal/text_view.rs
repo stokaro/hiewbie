@@ -195,6 +195,7 @@ pub(super) struct TextView {
     columns: usize,
     horizontal: usize,
     placed: Option<(u64, u64)>,
+    pub(super) end_search_anchor: Option<FileOffset>,
     rendered: std::ops::Range<u64>,
     native: RefCell<NativeViewDecoder>,
 }
@@ -208,6 +209,7 @@ impl Default for TextView {
             columns: 79,
             horizontal: 0,
             placed: None,
+            end_search_anchor: None,
             rendered: 0..0,
             native: RefCell::default(),
         }
@@ -1091,6 +1093,7 @@ impl<S: ByteSource> Ui<S> {
     }
 
     pub(super) fn align_text_entry(&mut self, entry: FileOffset) {
+        self.text.end_search_anchor = None;
         let options = self.text_options();
         let layout = self.text.layout(options);
         let document = self.editor.document_mut();
@@ -1364,6 +1367,8 @@ impl<S: ByteSource> Ui<S> {
         let found = offset.is_ok();
         let action = self.apply_text_position(offset);
         if found {
+            self.text.placed = None;
+            self.text.end_search_anchor = Some(self.editor.cursor());
             self.editor.restart_search_at_boundary();
         }
         action
@@ -1395,6 +1400,7 @@ impl<S: ByteSource> Ui<S> {
     }
 
     pub(super) fn place_text_goto(&mut self, target: FileOffset) {
+        self.text.end_search_anchor = None;
         self.mode_viewports.forget_text_entry();
         self.place_text_context(target, self.visible_rows / 2);
     }

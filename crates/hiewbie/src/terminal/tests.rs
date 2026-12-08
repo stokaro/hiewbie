@@ -8398,6 +8398,63 @@ fn backward_text_search_uses_last_hit_and_explicit_origin_resets() {
 }
 
 #[test]
+fn new_backward_text_search_uses_the_file_end_from_the_last_page() {
+    let fixture = b"A0\r\nxA1\r\nxyA\r\nA3\r\nAA4\r\nend\r\n";
+    let mut ui = ui(fixture);
+    key(&mut ui, KeyCode::F(4));
+    key(&mut ui, KeyCode::F(1));
+    let first_page = screen(&mut ui, 80, 25);
+    control(&mut ui, KeyCode::End);
+    assert_eq!(screen(&mut ui, 80, 25), first_page);
+    assert_eq!(ui.editor.cursor(), FileOffset::new(0));
+    key(&mut ui, KeyCode::F(7));
+    type_text(&mut ui, "a");
+    key(&mut ui, KeyCode::Enter);
+    ui.advance_search();
+    assert_eq!(
+        ui.editor.last_search_match().unwrap().offset,
+        FileOffset::new(0)
+    );
+
+    control(&mut ui, KeyCode::End);
+    key(&mut ui, KeyCode::F(7));
+    key(&mut ui, KeyCode::Esc);
+    assert_eq!(ui.editor.cursor(), FileOffset::new(0));
+    key(&mut ui, KeyCode::F(7));
+    type_text(&mut ui, "a");
+    key(&mut ui, KeyCode::F(2));
+    key(&mut ui, KeyCode::Enter);
+    assert_eq!(ui.editor.cursor(), FileOffset::new(0));
+    ui.advance_search();
+    assert_eq!(ui.editor.cursor(), FileOffset::new(0x13));
+
+    key(&mut ui, KeyCode::F(5));
+    type_text(&mut ui, "0");
+    key(&mut ui, KeyCode::Enter);
+    control(&mut ui, KeyCode::Char('r'));
+    ui.advance_search();
+    assert_eq!(ui.editor.cursor(), FileOffset::new(0x12));
+
+    for edge in [KeyCode::Home, KeyCode::End] {
+        control(&mut ui, edge);
+        control(&mut ui, KeyCode::Char('r'));
+        ui.advance_search();
+        assert_eq!(ui.editor.cursor(), FileOffset::new(0x13));
+    }
+
+    // Equal page offsets do not interact with the new search start.
+    control(&mut ui, KeyCode::End);
+    control(&mut ui, KeyCode::Home);
+    key(&mut ui, KeyCode::F(7));
+    type_text(&mut ui, "a");
+    key(&mut ui, KeyCode::Enter);
+    ui.advance_search();
+    assert_eq!(ui.editor.cursor(), FileOffset::new(0));
+    assert_eq!(bytes(&mut ui), fixture);
+    assert!(!ui.editor.document().is_dirty());
+}
+
+#[test]
 fn structural_prompts_stage_only_confirmed_lengths_and_keep_focus() {
     let mut ui = ui(b"ABCDE");
     key(&mut ui, KeyCode::F(3));

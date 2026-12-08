@@ -267,6 +267,15 @@ still reported `Target not found`. Ctrl+Home and Ctrl+End both restarted
 forward repeat at `00` and backward repeat at `11`, regardless of where
 the navigation chord placed the cursor.
 
+On a short generated CRLF file, Text Ctrl+End kept the visible origin at
+`00h`. A new backward F7 query found the last `A` at `13h`. A new
+forward F7 query found the first `A` at `00h`. In Hex, Ctrl+End moved
+to the blank cell at `1Bh`. From there a new backward query found
+`13h`, and a new forward query reached the no-match alert. After a
+backward hit at `13h`, Goto to `00h` and Shift+F7 found `12h`
+in both views. The reset keys restarted repeat from the query's saved
+direction in both views.
+
 With a completed block from `03` through `06`, backward repeat after either
 chord found `06`. The forward run found `00` outside the mark after a reset
 while the title still indicated Block. Hiewbie keeps the captured block

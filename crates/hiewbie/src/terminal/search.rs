@@ -8,9 +8,9 @@ use hiewbie_core::formats::FileRange;
 use hiewbie_core::instructions::DecodeMode;
 use hiewbie_core::translation::TranslationTable;
 use hiewbie_core::{
-    ByteSource, Command, Editor, HexSearchPattern, InstructionSearchPart, InstructionSearchStep,
-    MAX_SEARCH_PATTERN_BYTES, SearchCase, SearchDirection, SearchProgress, SearchRepeat,
-    SearchRequest, SelectedInstructionSearchPart, ViewMode,
+    ByteSource, Command, Editor, FileOffset, HexSearchPattern, InstructionSearchPart,
+    InstructionSearchStep, MAX_SEARCH_PATTERN_BYTES, SearchCase, SearchDirection, SearchProgress,
+    SearchRepeat, SearchRequest, SelectedInstructionSearchPart, ViewMode,
 };
 use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 
@@ -1007,7 +1007,18 @@ impl<S: ByteSource> Ui<S> {
                 ) {
                     Ok((request, entry)) => {
                         self.pending_search_history = Some(entry);
-                        self.editor.start_search(request);
+                        let cursor = self.editor.cursor();
+                        // Ctrl+End displays the last Text page. A new
+                        // backward query still includes the whole page.
+                        let origin = if request.direction == SearchDirection::Backward
+                            && self.text_navigation()
+                            && self.text.end_search_anchor == Some(cursor)
+                        {
+                            FileOffset::new(self.editor.document().len())
+                        } else {
+                            cursor
+                        };
+                        self.editor.start_search_at(request, origin);
                         self.scan_position = None;
                         self.hint("Searching; Esc cancels");
                         return;
@@ -1281,6 +1292,9 @@ impl<S: ByteSource> Ui<S> {
         previous_mode: ViewMode,
         progress: Result<Option<SearchProgress>, hiewbie::file::SaveError>,
     ) {
+        if matches!(progress, Ok(Some(SearchProgress::Found(_)))) {
+            self.text.end_search_anchor = None;
+        }
         if !matches!(progress, Ok(Some(SearchProgress::Pending { .. }))) {
             let entry = self.pending_search_history.take();
             if matches!(

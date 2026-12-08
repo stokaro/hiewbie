@@ -1520,11 +1520,16 @@ impl<S: ByteSource> Editor<S> {
     }
 
     pub fn start_search(&mut self, request: SearchRequest) {
+        self.start_search_at(request, self.cursor);
+    }
+
+    /// Begin a fresh query at a physical file offset without moving the editor.
+    pub fn start_search_at(&mut self, request: SearchRequest, origin: FileOffset) {
         self.interrupt_recording("This recording contains a search, which has no portable command");
         self.references.cancel();
         self.navigation.different_byte_origin = None;
         self.search
-            .start(request, self.cursor, self.document.generation());
+            .start(request, origin, self.document.generation());
     }
 
     pub fn repeat_search(&mut self) -> SearchRepeat {

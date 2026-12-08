@@ -694,6 +694,10 @@ It counts displayed rows, including compact padding, and leaves the selected
 byte and navigation history intact. The native viewport chooses how many rows
 to place before the cursor for a centered target or the final page. Up can use
 a previously rendered row boundary without guessing a reverse instruction.
+Text Ctrl+End places the last page and records its position as a search anchor.
+A new backward query can start at physical EOF while the visible page stays
+in place until a hit. A new forward query uses the visible origin. Explicit
+navigation retires the anchor, and the saved query owns repeat independently.
 
 The native editor resolves plain, Shift, Ctrl, and Alt function-key bindings
 against the active document state. The modifier bar, executable index, and

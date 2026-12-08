@@ -1974,22 +1974,32 @@ impl<S: ByteSource> Ui<S> {
         if matches!(command, Command::WriteByte(_)) {
             self.clear_hex_entry();
         }
-        if self.editor.document().generation() != previous_generation
-            || matches!(command, Command::SelectSlice(_))
+        let changed_document = self.editor.document().generation() != previous_generation
+            || matches!(command, Command::SelectSlice(_));
+        let moved_text_cursor = previous_mode == ViewMode::Text
+            && self.editor.mode() == ViewMode::Text
+            && (self.editor.cursor() != previous_cursor
+                || matches!(
+                    command,
+                    Command::Goto(_)
+                        | Command::GotoTextEof
+                        | Command::GotoFileTarget(_)
+                        | Command::Move(_)
+                ));
+        if self.text.end_search_anchor.is_some()
+            && (!self.text_navigation()
+                || changed_document
+                || moved_text_cursor
+                || matches!(
+                    effect,
+                    Effect::RestoreBookmark(_) | Effect::RestoreNavigation(_)
+                ))
         {
+            self.text.end_search_anchor = None;
+        }
+        if changed_document {
             self.mode_viewports = mode_view::ModeViewports::default();
-        } else if matches!(command, Command::GotoStructureInCode(_))
-            || (previous_mode == ViewMode::Text
-                && self.editor.mode() == ViewMode::Text
-                && (self.editor.cursor() != previous_cursor
-                    || matches!(
-                        command,
-                        Command::Goto(_)
-                            | Command::GotoTextEof
-                            | Command::GotoFileTarget(_)
-                            | Command::Move(_)
-                    )))
-        {
+        } else if matches!(command, Command::GotoStructureInCode(_)) || moved_text_cursor {
             self.mode_viewports.forget_text_entry();
         }
         Ok(match effect {

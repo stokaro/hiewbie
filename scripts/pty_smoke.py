@@ -2563,6 +2563,55 @@ def text_search_placement(binary: Path, directory: Path, *, record: bool = False
 
 
 
+def text_search_from_last_page(binary: Path, directory: Path) -> None:
+    from terminal_screen import TerminalScreen
+
+    directory.mkdir()
+    path = directory / "nav-search.bin"
+    original = b"A0\r\nxA1\r\nxyA\r\nA3\r\nAA4\r\nend\r\n"
+    path.write_bytes(original)
+    mtime_ns = path.stat().st_mtime_ns
+    with PtySession(binary, path, "Text search from the short file's last page",
+                    read_only=True, editor_options=("--mode", "text")) as session:
+        screen = TerminalScreen(WIDTH, HEIGHT)
+        consumed = 0
+
+        def wait_for_offset(offset: int) -> tuple[str, ...]:
+            nonlocal consumed
+            deadline = min(session.deadline, time.monotonic() + ACTION_SECONDS)
+            while time.monotonic() < deadline:
+                screen.feed(session.output[consumed:])
+                consumed = len(session.output)
+                lines = screen.lines()
+                if f"{offset:08X}" in lines[0]:
+                    return lines
+                session.read_available(0.025)
+            session.fail(f"the Text title did not show offset {offset:X}")
+
+        first_page = wait_for_offset(0)[1:7]
+        if [line[1:].rstrip() for line in first_page] != ["A0", "xA1", "xyA", "A3", "AA4", "end"]:
+            session.fail("the fixture did not display the six complete Text rows")
+        session.send(b"\x1b[1;5F", "Display the last Text page", require_output=False)
+        if wait_for_offset(0)[1:7] != first_page:
+            session.fail("Ctrl+End changed the visible body of the short file")
+        session.send(F7 + F2 + b"a\r", "Start a new backward query from the last page")
+        if wait_for_offset(0x13)[1:7] != first_page:
+            session.fail("the backward hit changed the visible body")
+        session.send(F5 + PAGE_UP + b"0\r", "Goto zero without changing repeat")
+        wait_for_offset(0)
+        session.send(SHIFT_F7, "Find the preceding A after Goto")
+        wait_for_offset(0x12)
+        session.send(b"\x1b[1;5F", "Return to the last Text page")
+        wait_for_offset(0)
+        session.send(F7 + F2 + b"a\r", "Start a new forward query at the visible start",
+                     expect_output=b"38;5;4;48;5;7mA")
+        if wait_for_offset(0)[1:7] != first_page:
+            session.fail("the forward hit changed the visible body")
+        session.send(F10, "Exit the read-only file", expect_exit=True)
+        session.finish()
+        session.expect_file(original, mtime_ns=mtime_ns)
+
+
 def search_assembly_workflow(binary: Path, directory: Path) -> None:
     directory.mkdir()
     path = directory / "assembled-search.bin"
@@ -7108,6 +7157,8 @@ def main() -> int:
             print("PASS: Hex wildcard entry and repeat find the expected byte for an explicit save")
             text_search_placement(binary, root / "text-search-placement")
             print("PASS: Text search keeps visible context and centers offscreen results")
+            text_search_from_last_page(binary, root / "text-search-last-page")
+            print("PASS: new Text queries use different starting offsets by direction after Ctrl+End")
             search_assembly_workflow(binary, root / "search-assembly")
             print("PASS: Search assembler appends to Hex and finds the assembled instruction range")
             semantic_instruction_search(binary, root / "semantic-search")

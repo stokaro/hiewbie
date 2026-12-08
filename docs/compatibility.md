@@ -375,8 +375,10 @@ each capability requires independent fixtures and acceptance evidence.
   The Russian manual describes continuation independently of cursor movement.
   In the registered 8.63 replay, F5 preserves the last hit as the repeat
   origin, while Ctrl+Home and Ctrl+End restart repeat from the edge in its
-  saved direction. A confirmed F7 query starts its own scan. An explicitly
-  scoped request remains bounded by its captured block after a reset [S12].
+  saved direction. A confirmed F7 query starts its own scan. After Ctrl+End
+  in Text, a new backward query starts from the end of the file, and a new
+  forward query starts from the first visible row. An explicitly scoped
+  request remains bounded by its captured block after a reset [S12].
   The native miss alert shows the scanned boundary and retains the original
   viewport. Dismissing it restores the ordinary title and cursor position.
   Other scans independently of the retained pattern and its block bounds.
