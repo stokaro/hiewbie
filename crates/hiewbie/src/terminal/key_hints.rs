@@ -284,7 +284,7 @@ impl<S: ByteSource> Ui<S> {
         if slot == 1 {
             return Some(self.view_binding("Help", ViewControl::Help));
         }
-        if slot == HEM_SLOT {
+        if slot == HEM_SLOT && !self.editor.is_editing() {
             return Some(Binding::new(
                 "Hem",
                 "Open portable extensions (Ctrl+N)",
@@ -396,6 +396,7 @@ impl<S: ByteSource> Ui<S> {
         };
         self.document_binding(slot)
             .map(|binding| self.run_binding(binding))
+            .or((slot == HEM_SLOT).then_some(UiAction::Continue))
     }
 
     fn modifier_binding(&self, layer: Layer, slot: u8) -> Option<Binding> {

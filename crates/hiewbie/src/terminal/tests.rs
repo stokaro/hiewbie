@@ -2001,6 +2001,91 @@ fn typed_integer_field_pastes_safely_and_recalls_only_the_same_width() {
 }
 
 #[test]
+fn numeric_prompt_help_and_footer_keep_document_edit_commands_inactive() {
+    for (kind, title, action_text) in [
+        (
+            PromptKind::Goto,
+            "[StringEdit]",
+            "Resolve the address and move the cursor",
+        ),
+        (
+            PromptKind::RawBase,
+            "[StringEdit]",
+            "Set the raw base address",
+        ),
+        (
+            PromptKind::Insert,
+            "[Insert bytes]",
+            "Stage an insertion at the cursor",
+        ),
+    ] {
+        let mut ui = ui(b"ABCD");
+        key(&mut ui, KeyCode::F(3));
+        type_text(&mut ui, "B");
+        assert_eq!(ui.pending_nibble, Some(0xb));
+        ui.open_prompt(kind);
+        type_text(&mut ui, "12");
+        key(&mut ui, KeyCode::Left);
+        let width = 80;
+        let height = 25;
+        let mut terminal = Terminal::new(TestBackend::new(width, height)).unwrap();
+        terminal.draw(|frame| ui.render(frame)).unwrap();
+        let caret = terminal.get_cursor_position().unwrap();
+        let draft = screen(&mut ui, width, height);
+        let footer = draft.lines().last().unwrap();
+        assert!(footer.contains("Help"));
+        for label in ["Undo", "Xor", "Update", "Trunc"] {
+            assert!(!footer.contains(label), "{kind:?}: {footer}");
+        }
+        for slot in [2, 3, 8, 9, 10] {
+            assert_eq!(key(&mut ui, KeyCode::F(slot)), UiAction::Continue);
+        }
+        assert_eq!(screen(&mut ui, width, height), draft);
+        key(&mut ui, KeyCode::F(1));
+        let help = screen(&mut ui, width, height);
+        assert!(help.contains(title) && help.contains(action_text), "{help}");
+        ui.paste("C\r");
+        key(&mut ui, KeyCode::Enter);
+        assert_eq!(screen(&mut ui, width, height), draft);
+        control(&mut ui, KeyCode::Char('g'));
+        assert_eq!(screen(&mut ui, width, height), help);
+        key(&mut ui, KeyCode::Esc);
+        terminal.draw(|frame| ui.render(frame)).unwrap();
+        assert_eq!(terminal.get_cursor_position().unwrap(), caret);
+        key(&mut ui, KeyCode::Backspace);
+        assert!(matches!(ui.dialog, Some(Dialog::Input(ref input)) if input.input.text() == "2"));
+        key(&mut ui, KeyCode::Esc);
+        assert!(ui.editor.is_editing());
+        assert_eq!(ui.pending_nibble, Some(0xb));
+        assert_eq!(ui.editor.cursor(), FileOffset::new(0));
+        assert_eq!(bytes(&mut ui), b"ABCD");
+    }
+}
+
+#[test]
+fn resize_confirmation_help_and_unbound_extension_keep_pending_edit_input() {
+    let mut ui = ui(b"ABCD");
+    key(&mut ui, KeyCode::F(3));
+    type_text(&mut ui, "B");
+    key(&mut ui, KeyCode::F(11));
+    control(&mut ui, KeyCode::Char('n'));
+    assert!(ui.dialog.is_none());
+    assert_eq!(ui.pending_nibble, Some(0xb));
+    key(&mut ui, KeyCode::F(10));
+    let prompt = screen(&mut ui, 100, 30);
+    assert!(prompt.lines().last().unwrap().contains("Help"));
+    control(&mut ui, KeyCode::Char('g'));
+    let help = screen(&mut ui, 100, 30);
+    assert!(help.contains("Stage the displayed length change"));
+    assert_eq!(key(&mut ui, KeyCode::Enter), UiAction::Continue);
+    assert_eq!(screen(&mut ui, 100, 30), prompt);
+    key(&mut ui, KeyCode::Esc);
+    assert_eq!(ui.pending_nibble, Some(0xb));
+    assert_eq!(bytes(&mut ui), b"ABCD");
+    assert!(ui.dialog.is_none());
+}
+
+#[test]
 fn goto_field_preserves_accepted_history_and_nested_caret() {
     let raw = [0x90; 64];
     let mut ui = ui(&raw);

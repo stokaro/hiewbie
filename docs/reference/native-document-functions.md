@@ -25,7 +25,7 @@ the same action.
 | F8 | `Table` `text.choose-table` | `Header` `analysis.open-header` | `Header` `analysis.open-header` | — | `Xor` Apply the XOR pattern at the cursor or enter the first pattern | `Xor` Apply the XOR pattern at the cursor or enter the first pattern |
 | F9 | `Files` `file.browse` | `Files` `file.browse` | `Files` `file.browse` | `Save` `file.save` | `Update` `file.save` | `Update` `file.save` |
 | F10 | `Quit` `view.quit` | `Quit` `view.quit` | `Quit` `view.quit` | — | `Trunc` `edit.truncate` | `Trunc` `edit.truncate` |
-| F11 | `Hem` `extensions.open` | `Hem` `extensions.open` | `Hem` `extensions.open` | `Hem` `extensions.open` | `Hem` `extensions.open` | `Hem` `extensions.open` |
+| F11 | `Hem` `extensions.open` | `Hem` `extensions.open` | `Hem` `extensions.open` | — | — | — |
 | F12 | — | `Names` `annotations.open` | `Names` `annotations.open` | — | — | — |
 | Shift+F1 | `Profil` `analysis.choose-profile` | `Profil` `analysis.choose-profile` | `Profil` `analysis.choose-profile` | — | — | — |
 | Shift+F2 | — | `DelBlk` (unavailable: Finish marking a block first) | `DelBlk` (unavailable: Finish marking a block first) | — | — | — |

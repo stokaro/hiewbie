@@ -1577,7 +1577,6 @@ struct InputDialog {
     kind: PromptKind,
     analysis_origin: Option<Box<AnalysisDialog>>,
     input: Field<char>,
-    replace_prefill: bool,
     history: Option<HistoryMenu>,
     help: Option<Help>,
     error: Option<String>,
@@ -1591,18 +1590,32 @@ struct HeaderFieldPrompt {
 }
 
 impl InputDialog {
+    fn functions(&self) -> &'static [modal_keys::Binding<()>] {
+        if self.history.is_some() {
+            &[]
+        } else {
+            modal_keys::HELP_KEYS
+        }
+    }
+
+    fn help_topic(&self) -> HelpTopic {
+        match self.kind {
+            PromptKind::Goto => HelpTopic::GotoInput,
+            PromptKind::RawBase => HelpTopic::RawBaseInput,
+            PromptKind::Insert => HelpTopic::InsertInput,
+            PromptKind::HeaderField => HelpTopic::HeaderFieldInput,
+        }
+    }
+
     fn put(&mut self, text: &str) -> Result<(), &'static str> {
         if text.is_empty() {
             return Ok(());
         }
-        if self.replace_prefill {
-            self.input.reset(Vec::new(), 0);
-            self.replace_prefill = false;
-        }
+        self.input.put_text(text, PROMPT_LIMIT)?;
         if let Some(header) = &mut self.header_field {
             header.preview = None;
         }
-        self.input.put_text(text, PROMPT_LIMIT)
+        Ok(())
     }
 }
 
@@ -2705,7 +2718,9 @@ impl<S: ByteSource> Ui<S> {
             return action;
         }
         if key.modifiers == KeyModifiers::CONTROL && is_control_char(key, 'n') {
-            return self.dispatch(Command::OpenExtensions);
+            return self
+                .plain_function(KeyCode::F(11))
+                .unwrap_or(UiAction::Continue);
         }
         if matches!(
             (key.code, key.modifiers),
@@ -3477,11 +3492,12 @@ impl<S: ByteSource> Ui<S> {
         } else {
             None
         };
+        let mut input = Field::new(prefill.unwrap_or_default().chars().collect());
+        input.replace_on_next_input();
         self.dialog = Some(Dialog::Input(InputDialog {
             kind,
             analysis_origin: origin.map(Box::new),
-            input: Field::new(prefill.unwrap_or_default().chars().collect()),
-            replace_prefill: prefill.is_some(),
+            input,
             history: None,
             help: None,
             error: None,
@@ -3498,7 +3514,8 @@ impl<S: ByteSource> Ui<S> {
                 self.dialog = Some(dialog);
                 return UiAction::Continue;
             }
-            if modal_keys::action(modal_keys::HELP_KEYS, key).is_some() {
+            if modal_keys::action(modal_keys::HELP_KEYS, key).is_some() || is_control_char(key, 'g')
+            {
                 *help = Some(Help::new(topic));
                 self.dialog = Some(dialog);
                 return UiAction::Continue;
@@ -3723,7 +3740,6 @@ impl<S: ByteSource> Ui<S> {
         } else if input.history.is_some() {
             if let Some(value) = self.prompt_histories[index].pick(&mut input.history, key) {
                 input.input.set(value.chars().collect());
-                input.replace_prefill = false;
                 input.error = None;
             }
         } else if key.code == KeyCode::Esc || is_control_char(key, 'c') {
@@ -3732,6 +3748,9 @@ impl<S: ByteSource> Ui<S> {
                 .map(|dialog| Dialog::Analysis(*dialog));
             self.hint("Dialog canceled");
             return UiAction::Continue;
+        } else if modal_keys::action(input.functions(), key).is_some() || is_control_char(key, 'g')
+        {
+            input.help = Some(Help::new(input.help_topic()));
         } else {
             match (key.code, key.modifiers) {
                 (KeyCode::Enter, KeyModifiers::NONE) => {
@@ -3792,13 +3811,6 @@ impl<S: ByteSource> Ui<S> {
                         Err(error) => input.error = Some(escaped_text(&error)),
                     }
                 }
-                (KeyCode::F(1), KeyModifiers::NONE) => {
-                    input.help = Some(Help::new(if input.kind == PromptKind::HeaderField {
-                        HelpTopic::IntegerValue
-                    } else {
-                        HelpTopic::StringInput
-                    }));
-                }
                 (KeyCode::PageDown, KeyModifiers::NONE)
                     if input.kind != PromptKind::HeaderField =>
                 {
@@ -3814,7 +3826,6 @@ impl<S: ByteSource> Ui<S> {
                         .map(str::to_owned);
                 }
                 _ if input.input.edits(key) => {
-                    input.replace_prefill = false;
                     input.error = None;
                     if let Some(header) = &mut input.header_field {
                         header.preview = None;

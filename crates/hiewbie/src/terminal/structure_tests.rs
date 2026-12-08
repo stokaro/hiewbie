@@ -892,6 +892,46 @@ fn dos_header_field_edit_previews_cancels_and_commits_one_reversible_word() {
 }
 
 #[test]
+fn header_field_help_and_rejected_paste_keep_the_preview_unapplied() {
+    let original = dos::mz();
+    let mut ui = ui(&original);
+    key(&mut ui, KeyCode::F(8));
+    key(&mut ui, KeyCode::F(3));
+    let row = ui
+        .editor
+        .executable()
+        .unwrap()
+        .header_fields()
+        .position(|field| field.name == "DOS.e_ip")
+        .unwrap();
+    for _ in 0..row {
+        key(&mut ui, KeyCode::Down);
+    }
+    key(&mut ui, KeyCode::Enter);
+    type_text(&mut ui, "0008");
+    key(&mut ui, KeyCode::Enter);
+    ui.paste(&"A".repeat(64));
+    assert!(matches!(ui.dialog, Some(Dialog::Input(ref input))
+        if input.input.text() == "0008"
+            && input.header_field.as_ref().unwrap().preview == Some(8)
+            && input.error.as_deref() == Some("Input limit reached")));
+    control(&mut ui, KeyCode::Char('g'));
+    let help = screen(&mut ui, 100, 35);
+    assert!(help.contains("[Header field]"));
+    assert!(help.contains("Preview the new value"));
+    assert!(!help.contains("Update"));
+    key(&mut ui, KeyCode::Enter);
+    key(&mut ui, KeyCode::F(9));
+    assert_eq!(bytes(&mut ui), original);
+    assert!(!ui.editor.is_editing());
+    key(&mut ui, KeyCode::Enter);
+    let mut expected = original;
+    dos::put16(&mut expected, 20, 8);
+    assert_eq!(bytes(&mut ui), expected);
+    assert!(ui.editor.is_editing());
+}
+
+#[test]
 fn dos_and_netware_header_edit_controls_render_at_reference_sizes() {
     for (original, field) in [
         (dos::mz(), "DOS.e_magic = 5A4D"),

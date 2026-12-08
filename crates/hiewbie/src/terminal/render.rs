@@ -1334,6 +1334,32 @@ impl<S: ByteSource> Ui<S> {
             panel.render_functions(frame, area);
             return;
         }
+        if let Some(Dialog::Input(input)) = &self.dialog {
+            let bindings = input.functions();
+            let hint = match input.kind {
+                PromptKind::Goto => None,
+                PromptKind::RawBase => Some(" Enter sets raw base | F1/Ctrl+G Help | Esc cancels "),
+                PromptKind::Insert => {
+                    Some(" Enter stages insertion | F1/Ctrl+G Help | Esc cancels ")
+                }
+                PromptKind::HeaderField => {
+                    Some(" Enter previews/confirms | F1/Ctrl+G Help | Esc cancels ")
+                }
+            };
+            if let Some(hint) = hint.filter(|_| !bindings.is_empty()) {
+                frame.render_widget(Paragraph::new(hint).style(HEADER), area);
+            } else {
+                modal_keys::render(frame, area, bindings, Bar::Compact);
+            }
+            return;
+        }
+        if matches!(
+            self.dialog,
+            Some(Dialog::Resize(_) | Dialog::BlockTransfer(_))
+        ) {
+            modal_keys::render(frame, area, modal_keys::HELP_KEYS, Bar::Compact);
+            return;
+        }
         if self.render_held_modifiers(frame, area) {
             return;
         }
@@ -1447,13 +1473,7 @@ impl<S: ByteSource> Ui<S> {
             Some([""; 10])
         } else {
             match self.dialog.as_ref() {
-                Some(
-                    Dialog::SearchNotice(_)
-                    | Dialog::ReferenceMiss
-                    | Dialog::Resize(_)
-                    | Dialog::BlockTransfer(_),
-                ) => Some([""; 10]),
-                Some(Dialog::Input(input)) if input.kind == PromptKind::Goto => Some([""; 10]),
+                Some(Dialog::SearchNotice(_) | Dialog::ReferenceMiss) => Some([""; 10]),
                 _ => None,
             }
         };
@@ -1477,12 +1497,6 @@ impl<S: ByteSource> Ui<S> {
                 }
                 Some(Dialog::Analysis(_)) => {
                     Some(" F5 entry | F6 regions | F7 imports | F9 exports | N symbols | Esc ")
-                }
-                Some(Dialog::Input(input)) if input.kind == PromptKind::RawBase => {
-                    Some(" Enter sets raw base | Ctrl+U clear | Esc cancel ")
-                }
-                Some(Dialog::Input(input)) if input.kind == PromptKind::HeaderField => {
-                    Some(" Enter previews/confirms | F1 Help | Esc cancel ")
                 }
                 _ => None,
             }

@@ -63,6 +63,10 @@ pub(super) enum HelpTopic {
     HistoryFiles,
     FileFilter,
     StringInput,
+    GotoInput,
+    RawBaseInput,
+    InsertInput,
+    HeaderFieldInput,
     DisplayBase,
     Names,
     NameText,
@@ -147,7 +151,11 @@ impl HelpTopic {
             Self::Files { .. } => "[FileList]",
             Self::HistoryFiles => "[HistoryFiles]",
             Self::FileFilter => "[GetStringPattern]",
-            Self::StringInput | Self::CodePage => "[StringEdit]",
+            Self::StringInput | Self::GotoInput | Self::RawBaseInput | Self::CodePage => {
+                "[StringEdit]"
+            }
+            Self::InsertInput => "[Insert bytes]",
+            Self::HeaderFieldInput => "[Header field]",
             Self::DisplayBase => "[Base]",
             Self::Names => "[Names]",
             Self::NameText => "[Annotation text]",
@@ -236,6 +244,10 @@ impl HelpTopic {
             Self::HistoryFiles => [FILE_HISTORY_HELP, &[], &[]],
             Self::FileFilter => [FILE_FILTER, &[], &[]],
             Self::StringInput => [FIELD_KEYS, FIELD_HISTORY, FIELD_EDITING],
+            Self::GotoInput => [GOTO_INPUT, FIELD_HISTORY, NUMERIC_FIELD_EDITING],
+            Self::RawBaseInput => [RAW_BASE_INPUT, FIELD_HISTORY, NUMERIC_FIELD_EDITING],
+            Self::InsertInput => [INSERT_INPUT, FIELD_HISTORY, NUMERIC_FIELD_EDITING],
+            Self::HeaderFieldInput => [HEADER_FIELD_INPUT, NUMERIC_FIELD_EDITING, &[]],
             Self::DisplayBase => [DISPLAY_BASE, FIELD_EDITING, &[]],
             Self::Names => [NAMES_LIST, &[], &[]],
             Self::NameText => [NAME_TEXT, FIELD_EDITING, &[]],
@@ -1535,6 +1547,47 @@ const FIELD_KEYS: &[Entry] = &[
 ];
 
 const FIELD_HISTORY: &[Entry] = &[key("PgDn", "Recall a previous input")];
+
+const GOTO_INPUT: &[Entry] = &[
+    key("Enter", "Resolve the address and move the cursor"),
+    key("Escape", "Keep the current position"),
+];
+
+const RAW_BASE_INPUT: &[Entry] = &[
+    key("Enter", "Set the raw base address"),
+    key(
+        "Escape",
+        "Keep the current base and return to the decoder settings",
+    ),
+];
+
+const INSERT_INPUT: &[Entry] = &[
+    key("Enter", "Stage an insertion at the cursor"),
+    key(
+        "Count [byte]",
+        "Use a hexadecimal count and an optional two-digit fill byte. The default byte is 00.",
+    ),
+    key("Escape", "Cancel the insertion draft"),
+];
+
+const HEADER_FIELD_INPUT: &[Entry] = &[
+    key(
+        "Enter",
+        "Preview the new value. Press Enter again to stage it.",
+    ),
+    key("Escape", "Return to the header without applying the draft"),
+    key("Hex / decimal", "Use hexadecimal or append t for decimal"),
+    key("Minus", "Enter a signed value within the selected width"),
+];
+
+const NUMERIC_FIELD_EDITING: &[Entry] = &[
+    key("Left / Right", "Move one character"),
+    key("Home / End", "Move to the start or end"),
+    key("Ctrl-U / PgUp", "Clear the field"),
+    INSERT_MODE,
+    key("Ctrl-End / Alt-X", "Erase from the caret to the end"),
+    CLIPBOARD_HELP,
+];
 
 const SYMBOL_FILTER: &[Entry] = &[
     key("Enter", "Apply the mask"),

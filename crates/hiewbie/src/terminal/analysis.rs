@@ -1621,11 +1621,12 @@ impl<S: ByteSource> Ui<S> {
             target.expected,
             width = target.width.bytes() * 2
         );
+        let mut input = Field::new(value.chars().collect());
+        input.replace_on_next_input();
         self.dialog = Some(Dialog::Input(InputDialog {
             kind: PromptKind::HeaderField,
             analysis_origin: Some(Box::new(dialog)),
-            input: Field::new(value.chars().collect()),
-            replace_prefill: true,
+            input,
             history: None,
             help: None,
             error: None,

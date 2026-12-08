@@ -5406,6 +5406,54 @@ def calculator(binary: Path, directory: Path, *, record: bool) -> list[list]:
         return sanitized_events(session.events, str(path.parent.resolve()))
 
 
+def numeric_prompt_help(binary: Path, directory: Path) -> None:
+    from terminal_screen import TerminalScreen
+
+    directory.mkdir()
+    path = directory / "numeric.bin"
+    original = b"!BCD" * 16
+    path.write_bytes(original)
+    ctrl_g = b"\x07"
+    with PtySession(binary, path, "numeric prompts and legacy Help fallback") as session:
+        def capture() -> tuple[tuple[str, ...], tuple[int, int]]:
+            screen = TerminalScreen(WIDTH, HEIGHT)
+            screen.feed(session.output)
+            return screen.lines(), screen.cursor()
+
+        def check_help(title: bytes) -> None:
+            draft = capture()
+            if "Help" not in draft[0][-1]:
+                session.fail("the numeric prompt footer did not expose Help")
+            session.send(F2 + F3 + F8 + F9 + F10, "Ignore the covered editor commands", require_output=False)
+            if capture() != draft:
+                session.fail("a covered editor command changed the field or caret")
+            session.send(ctrl_g, "Open contextual Help without F1", expect_output=title)
+            session.send(b"\x1b[200~123\r\x1b[201~", "Keep pasted data outside the covered field", require_output=False)
+            session.send(b"\r", "Return from Help without submitting the field")
+            if capture() != draft:
+                session.fail("Help changed the numeric draft, footer, or active caret")
+            session.expect_file(original)
+
+        session.send(F5 + b"12" + LEFT, "Open Goto and leave the caret inside the expression")
+        check_help(b"[StringEdit]")
+        session.send(ESC, "Cancel Goto")
+        session.send(F3 + b"B", "Begin editing with one pending high digit", expect_output=b"EDITMODE")
+        session.send(b"\x1b[1;2R" + b"02" + LEFT, "Open Insert and leave the caret inside the count")
+        check_help(b"[Insert bytes]")
+        session.send(ESC, "Cancel Insert without discarding the pending digit")
+        session.send(F10, "Open the truncation confirmation")
+        rows = capture()[0]
+        session.send(ctrl_g, "Open truncation Help without F1", expect_output=b"[Resize confirmation]")
+        session.send(b"\r", "Return from Help without truncating")
+        if capture()[0] != rows or session.output.rfind(b"\x1b[?25h") > session.output.rfind(b"\x1b[?25l"):
+            session.fail("Help did not restore the pending confirmation")
+        session.send(ESC, "Cancel truncation")
+        session.send(F9, "Save just the original high-digit edit", commit_path=path)
+        session.expect_file(b"\xb1" + original[1:])
+        session.send(F10, "Exit", expect_exit=True)
+        session.finish()
+
+
 def prompt_fields(binary: Path, directory: Path) -> None:
     from terminal_screen import TerminalScreen
 
@@ -7899,6 +7947,8 @@ def main() -> int:
             screen_export_edit_state(binary, root / "screen-edit-state")
             print("PASS: screen export preserves a pending Hex edit and refuses read-only, aliased, or replaced destinations")
             prompt_fields(binary, root / "prompt-fields")
+            numeric_prompt_help(binary, root / "numeric-prompt-help")
+            print("PASS: native numeric prompts retain drafts and pending edits through legacy Help")
             print("PASS: Goto, Search, Calculator and mask fields protect histories and pasted data")
             search_overwrite_and_help(binary, root / "search-overwrite")
             print("PASS: Search overwrites the active query byte and restores its draft and caret after Help")
