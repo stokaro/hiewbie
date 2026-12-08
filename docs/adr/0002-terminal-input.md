@@ -389,8 +389,13 @@ the measurement cannot substitute its own raw-mode state for the editor's.
 Configurable bindings and context-specific actions outside the catalog remain
 open. The Kitty replay covers one Apple Silicon OS and application version.
 Terminal.app still needs an application replay, and iTerm2 still needs
-coverage beyond the Cmd-arrow trials. The Linux transport replays cover direct
-tmux, direct OpenSSH, and SSH into tmux on both x64 and ARM64. The
+coverage beyond the Cmd-arrow trials. The [Linux transport replays](../evidence/linux-ssh-tmux-transport.json)
+cover direct tmux, direct OpenSSH, and SSH into tmux on both x64 and ARM64.
+The extended replay starts with echo disabled and Ctrl+H as the erase key.
+Search keeps its draft while resizing from 80×25 through 23×8 and 120×35
+and back. A pending Hex digit survives another resize and a refused screen
+export to the open source. F9 publishes only the intended byte, and both
+shells retain their original tty settings. The
 [Jammy guest replay](../evidence/linux-gnu-minimum.md) checks both Linux GNU
 architectures at the selected kernel and glibc baseline through a guest PTY.
 The Windows x64 replay covers raw ConPTY. Windows Terminal physical input and

@@ -217,8 +217,11 @@ The test uses temporary keys, a listener bound to loopback, and private tmux
 sockets. It also works with external container networking disabled. The same
 fixture runs through tmux, SSH, and SSH into tmux. The replay verifies the
 ordinary-key Help path, modified keys, exact saved bytes, tty restoration,
-and diagnostic redaction. Keep the JSON result with its editor revision,
-runtime versions, and architecture.
+and diagnostic redaction. Add `--extended` to resize the active Search and
+screen export dialogs, verify the retained search draft and pending Hex digit,
+and check restoration from a nondefault tty with echo disabled and Ctrl+H as
+the erase key. Keep the JSON result with its editor revision, runtime versions,
+and architecture.
 
 To record the generated universal Mach-O signature-review scenario separately,
 use:

@@ -655,10 +655,13 @@ before launch, during suspension, and after exit. The replay also checks a
 refused screen export, exact saved bytes, and a usable shell after exit.
 
 The [Linux transport replay](evidence/linux-ssh-tmux-transport.json) checks
-TERM-004/006/008/012/013 on x64 and ARM64 through tmux, SSH, and SSH into tmux.
-It verifies legacy Help, Shift+F7, Alt+P, bare Escape, and the Ctrl+B Insert
-fallback. It also checks diagnostic redaction, exact saved bytes, and return
-to the inner and outer shells with their previous tty settings.
+TERM-004/006/008/010/011/012/013 on x64 and ARM64 through tmux, SSH, and SSH
+into tmux. It verifies legacy Help, Shift+F7, Alt+P, bare Escape, and the
+Ctrl+B Insert fallback. The extended replay opens a wide, combining filename,
+keeps the Search draft across 23×8 and 120×35 resize, and keeps a pending Hex
+digit through a refused export to the open source. It checks diagnostic
+redaction, exact saved bytes, and return to the inner and outer shells with
+their previous tty settings, including a nondefault inner discipline.
 
 | Requirement | Status | Evidence and remaining difference |
 | --- | --- | --- |
