@@ -7252,7 +7252,7 @@ fn pe_header_snapshot_preserves_two_columns_frame_and_shadow() {
     assert!(
         lines[5].contains("Count of sections              1 │ Machine                    AMD64")
     );
-    assert!(lines[6].contains("00000000[00000000] │         Thu Jan 01 00:00:00 1970"));
+    assert!(lines[6].contains("00000000[00000000] │ UTC     Thu Jan 01 00:00:00 1970"));
     assert!(lines[8].contains("Linker version              3.14"));
     assert!(lines[14].contains("00000001`40000000 │ Subsystem                Console"));
     assert!(lines[16].contains("Stack          00000008`00200000"));

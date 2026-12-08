@@ -1751,7 +1751,8 @@ PE signature, F5 Entry follows the entry point, and F6 ObjTbl opens the section
 table. Enter follows the selected section's file bytes. Escape returns one
 level at a time. F1 opens contextual Help, H opens numeric header fields and
 Alt+F9 toggles the timestamp between local time and UTC when the host supplies
-a local offset. The compact layout shows one column below 75 cells.
+a local offset. The summary labels the explicit UTC mode beside the timestamp.
+The compact layout shows one column below 75 cells.
 
 For other supported formats, F5 follows the entry point, F6 lists TE sections
 or ELF/Mach-O load regions, F4 lists fields, and S lists fat Mach-O slices.

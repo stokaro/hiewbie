@@ -7,6 +7,44 @@ mod fixtures;
 mod ilp32;
 
 #[test]
+fn pe_summary_labels_utc_for_the_shortcut_and_help_action() {
+    use super::dialog_inventory::{help_binding_index, select_help_binding};
+
+    let timestamp = KeyEvent::new(KeyCode::F(9), KeyModifiers::ALT);
+    for (bits, width, height) in [(32, 80, 25), (64, 100, 35)] {
+        let mut original = coff::image(bits, false);
+        original[0x88..0x8c].copy_from_slice(&1_704_164_645_u32.to_le_bytes());
+        let mut viewer = ui(&original);
+        let selected = FileOffset::new(0x24);
+        viewer.editor.dispatch(Command::Goto(selected)).unwrap();
+        let viewport = screen(&mut viewer, width, height);
+        let generation = viewer.editor.document().generation();
+
+        key(&mut viewer, KeyCode::F(8));
+        let local = screen(&mut viewer, width, height);
+        assert!(!local.contains("│ UTC"));
+        viewer.key(timestamp);
+        let utc = screen(&mut viewer, width, height);
+        assert!(utc.contains("│ UTC     Tue Jan 02 03:04:05 2024"), "{utc}");
+        for expected in [local, utc] {
+            control(&mut viewer, KeyCode::Char('g'));
+            let index = help_binding_index(viewer.active_help().unwrap(), timestamp);
+            select_help_binding(index, |code| {
+                key(&mut viewer, code);
+            });
+            assert_eq!(screen(&mut viewer, width, height), expected);
+        }
+
+        key(&mut viewer, KeyCode::Esc);
+        assert_eq!(screen(&mut viewer, width, height), viewport);
+        assert_eq!(viewer.editor.cursor(), selected);
+        assert_eq!(viewer.editor.document().generation(), generation);
+        assert!(!viewer.editor.document().is_dirty());
+        assert_eq!(bytes(&mut viewer), original);
+    }
+}
+
+#[test]
 fn pe_symbol_mask_prompts_restore_drafts_and_share_the_help_fallback() {
     let image = fixtures::pe64();
     for (list_slot, filter_slot, row) in [(7, 9, 6), (7, 10, 7), (9, 9, 3)] {

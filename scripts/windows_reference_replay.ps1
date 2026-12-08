@@ -1,4 +1,4 @@
-# Run H01/H02/H05, H13, H15, H18, H25, or UX-FRM-01 with locally supplied executables in a Windows ConPTY.
+# Run H01/H02/H05, H13, H15, H18, H21, H25, or UX-FRM-01 with locally supplied executables in a Windows ConPTY.
 [CmdletBinding()]
 param(
     [Parameter(Mandatory = $true)][string] $Reference,
@@ -11,7 +11,8 @@ param(
     [switch] $AccessOnly,
     [switch] $TextDelimitersOnly,
     [switch] $ArgumentsOnly,
-    [switch] $BlockPickerOnly
+    [switch] $BlockPickerOnly,
+    [string] $PeSummaryFixtures
 )
 $ErrorActionPreference = 'Stop'
 if (!$IsolatedConsole) { throw 'A dedicated Windows ConPTY is required.' }
@@ -663,7 +664,144 @@ function Replay-BlockPicker([string] $Side) {
     }
 }
 
+function Pe-SummaryTime([string] $Screen) {
+    $match = [regex]::Match($Screen, 'Symbol table\s+00000900\[00000004\]\s+\u2502\s+(?:(UTC)\s+)?([A-Za-z]{3} [A-Za-z]{3} \d{2} \d{2}:\d{2}:\d{2} \d{4})')
+    if (!$match.Success) { throw 'The PE COFF timestamp is missing from the summary.' }
+    return [ordered]@{ value = $match.Groups[2].Value; utc_label = $match.Groups[1].Success }
+}
+
+function Press-AltF9 {
+    [PromptConsole]::Modifier(18, $true, 2)
+    try {
+        [PromptConsole]::Key(120, 0, 2)
+        Start-Sleep -Milliseconds 100
+    } finally { [PromptConsole]::Modifier(18, $false, 0) }
+}
+
+function Replay-PeSummary([string] $Side, [int] $Bits, [uint32] $Timestamp) {
+    $folder = Join-Path $workspace "$Side-pe-$Bits"
+    [IO.Directory]::CreateDirectory($folder) | Out-Null
+    $file = Join-Path $folder 'probe.exe'
+    $ini = Join-Path $folder 'probe.ini'
+    $state = Join-Path $folder 'probe.sav'
+    $bytes = [IO.File]::ReadAllBytes((Join-Path $PeSummaryFixtures "coverage-$Bits.exe"))
+    [BitConverter]::GetBytes($Timestamp).CopyTo($bytes, 0x88)
+    [IO.File]::WriteAllBytes($file, $bytes)
+    [IO.File]::SetLastWriteTimeUtc($file, $openingTime)
+    [IO.File]::WriteAllText($ini, "[HiewIni 5.03]`r`nKbdFlush=Off`r`n", [Text.Encoding]::ASCII)
+    if ($Side -eq 'reference') {
+        $binary = $referencePath
+        $arguments = @('/Oh=0', ('"/INI=' + $ini + '"'), ('"/SAV=' + $state + '"'), 'probe.exe')
+        $product = 'Hiew 8.63'
+    } else {
+        $binary = $candidatePath
+        $arguments = @('--mode', 'hex', '--kbd-flush', 'off', 'probe.exe')
+        $product = 'hiewbie'
+    }
+    [PromptConsole]::MarkPrimary('H21 summary replay start')
+    $editor = Start-Process -FilePath $binary -ArgumentList $arguments -WorkingDirectory $folder -NoNewWindow -PassThru
+    try {
+        $machines = [PromptConsole]::ProcessMachines($editor.Handle)
+        $machine = if ($machines[0] -eq 0) { $machines[1] } else { $machines[0] }
+        $expected = if ($CandidateTarget -eq 'x86_64-pc-windows-msvc') { 0x8664 } else { 0xaa64 }
+        if ($Side -eq 'candidate' -and $machine -ne $expected) {
+            throw 'The candidate process architecture disagrees with CandidateTarget.'
+        }
+        $start = Wait-Frame { param($screen) $screen.Contains($product) -and $screen.Contains('probe.exe') } "$Side PE Hex startup"
+        if ($Side -eq 'reference' -and $start -match '(?i)demonstration version|personal keyfile|demo version') {
+            throw 'The reference reported a demo or missing-key prompt.'
+        }
+        Press-Key Right
+        Press-Key Right
+        $before = Wait-Frame { param($screen) ($screen -split '\r?\n')[0] -match '00400002[\u2502|]' } "$Side Hex cursor at offset 2"
+        [PromptConsole]::Key(119, 0, 0)
+        $summary = Wait-Frame { param($screen) $screen.Contains('Count of sections') } "$Side PE summary"
+        $local = Pe-SummaryTime $summary
+        $instant = [DateTimeOffset]::FromUnixTimeSeconds($Timestamp)
+        $format = 'ddd MMM dd HH:mm:ss yyyy'
+        $english = [Globalization.CultureInfo]::GetCultureInfo('en-US')
+        if ($local.utc_label -or $local.value -cne $instant.ToLocalTime().ToString($format, $english)) {
+            throw "$Side showed an unexpected local timestamp."
+        }
+        Press-AltF9
+        $utcScreen = Wait-Frame { param($screen) $screen -match 'Symbol table[^\r\n]+\u2502\s+UTC\s+' } "$Side labeled UTC timestamp"
+        $utc = Pe-SummaryTime $utcScreen
+        if ($utc.value -cne $instant.UtcDateTime.ToString($format, $english)) {
+            throw "$Side showed an unexpected UTC timestamp."
+        }
+        Press-AltF9
+        $null = Wait-Frame { param($screen) $screen -ceq $summary } "$Side local timestamp restored"
+        [PromptConsole]::Key(122, 0, 0)
+        $tls = Wait-Frame { param($screen) $screen.Contains('Count of sections') } "$Side stays in summary after absent TLS"
+
+        [PromptConsole]::Key(117, 0, 0)
+        $objects = Wait-Frame {
+            param($screen)
+            $screen.Contains('VirtSize') -and $screen -match '1\s+\.text\s+00001000 00001000 00001000 00000200 E0000020'
+        } "$Side section labels and file-backed row"
+        $header = ($objects -split '\r?\n') | Where-Object { $_.Contains('VirtSize') } | Select-Object -First 1
+        Press-Key Esc
+        $null = Wait-Frame { param($screen) $screen.Contains('Count of sections') } "$Side returns to PE summary"
+        Press-Key Esc
+        $null = Wait-Frame { param($screen) $screen -ceq $before } "$Side restores the exact Hex character frame"
+        Press-Key F10
+        if (!$editor.WaitForExit(5000) -or $editor.ExitCode -ne 0) { throw "$Side did not exit after H21." }
+        if ([Convert]::ToBase64String([IO.File]::ReadAllBytes($file)) -cne [Convert]::ToBase64String($bytes) -or
+                [IO.File]::GetLastWriteTimeUtc($file) -ne $openingTime) {
+            throw "$Side changed the generated PE bytes or timestamp."
+        }
+        return [ordered]@{
+            editor = $Side
+            pe_bits = $Bits
+            process_machine = ('0x{0:X4}' -f $machine)
+            native_process = ($machines[0] -eq 0)
+            local = $local
+            explicit_utc = $utc
+            absent_tls_keeps_summary = $true
+            absent_tls_reports_refusal = $tls.Contains('No stored TLS callback is available')
+            section_header_columns = [ordered]@{
+                number = $header.IndexOf($(if ($Side -eq 'reference') { 'Number' } else { '#' }))
+                name = $header.IndexOf('Name')
+                virtual_size = $header.IndexOf('VirtSize')
+                rva = $header.IndexOf('RVA')
+                physical_size = $header.IndexOf('PhysSize')
+                offset = $header.IndexOf('Offset')
+                flags = $header.IndexOf('Flag')
+            }
+            section_payload = '1 .text 00001000 00001000 00001000 00000200 E0000020'
+            hex_offset_before_and_after = 2
+            exact_hex_character_frame_restored = $true
+            original_bytes_and_mtime_unchanged = $true
+        }
+    } finally {
+        if (!$editor.HasExited) { $editor.Kill(); $editor.WaitForExit() }
+        $editor.Dispose()
+    }
+}
+
 try {
+    if ($PeSummaryFixtures) {
+        $timestamp = [uint32]1704164645
+        $cases = foreach ($bits in 32,64) {
+            Replay-PeSummary 'reference' $bits $timestamp
+            Replay-PeSummary 'candidate' $bits $timestamp
+        }
+        [ordered]@{
+            schema_version = 1
+            scenarios = @('H21')
+            reference = 'Registered HIEW 8.63'
+            candidate_source_commit = $CandidateCommit
+            candidate_target = $CandidateTarget
+            windows_build = [Environment]::OSVersion.Version.Build
+            console = [ordered]@{ transport = 'Win32 console records'; columns = $geometry[0]; rows = $geometry[1] }
+            time_zone = (Get-TimeZone).Id
+            fixture_generator = 'tests/fixtures/pe_workflows.rs'
+            coff_timestamp_at_88h = $timestamp
+            cases = @($cases)
+        } | ConvertTo-Json -Depth 8 | Set-Content -LiteralPath $reportPath -Encoding UTF8
+        Write-Output 'WINDOWS REFERENCE REPLAY PASSED'
+        return
+    }
     if ($BlockPickerOnly) {
         $candidateCase = Replay-BlockPicker 'candidate'
         $cases = @(Replay-BlockPicker 'reference'; $candidateCase)

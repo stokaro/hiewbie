@@ -91,7 +91,10 @@ fn summary_rows(image: &Executable, utc: bool) -> [[(&'static str, String); 2]; 
                     hex("COFF.NumberOfSymbols", 8)
                 ),
             ),
-            ("", timestamp(value("COFF.TimeDateStamp"), utc)),
+            (
+                if utc { "UTC" } else { "" },
+                timestamp(value("COFF.TimeDateStamp"), utc),
+            ),
         ],
         [
             (
