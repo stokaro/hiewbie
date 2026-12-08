@@ -2366,10 +2366,12 @@ imports and R to open the DLL descriptor's file bytes. The contemporary
 candidate used Enter to open the checked slot from the Imports list. The
 [DLL picker replay](../evidence/hiew-8.63-windows-pe-dll-pickers.json)
 checks the three transitions on both PE classes at both window sizes.
-With the Help companion installed, F1 left both DLL pickers unchanged at
-80×25 and 100×35 on PE32 and PE32+. Hiewbie also offers picker-specific Help
-on F1 and Ctrl+G. It documents descriptor selection and raw navigation.
-Escape returns to the selected DLL before Enter applies the filter.
+A [paired DLL Help replay](../evidence/hiew-8.63-windows-pe-dll-picker-help.json)
+with the Help companion installed found that F1 left both HIEW pickers
+unchanged at 80×25 and 100×35 on PE32 and PE32+. Hiewbie offers
+picker-specific Help on F1 and Ctrl+G. It documents descriptor selection and
+raw navigation. Escape returns to the selected DLL before Enter applies the
+filter.
 The [PE table acceptance replay](../evidence/pe-elf-loader-acceptance.md#windows-h21-workflows)
 records a current comparison of F10 Dir, F7 Imports, F9 Exports, and F12 Resources.
 

@@ -129,6 +129,11 @@ compare the available commands, checked entry offsets, and document bytes.
 The [native PTY replay][P] runs TE Entry through Help, saves the exact byte,
 and verifies that dismissing Help keeps the selected relocation.
 See [#367](https://github.com/stokaro/hiewbie/issues/367).
+For `UI-005`, `UI-006`, and `TERM-008`, the ordinary and delay-load PE DLL
+pickers show their own Help binding. The native regression checks F1 and
+Ctrl+G, exact picker restoration, filter application, and unchanged cursor,
+navigation history, and source bytes. The [paired Windows replay](evidence/hiew-8.63-windows-pe-dll-picker-help.json)
+covers both PE classes at 80×25 and 100×35.
 The PE resource string mask uses the native input cursor shape only while
 the field owns focus. Its regression checks that Help and history relinquish
 the shape, then restore the field without changing its draft or source bytes.
