@@ -3,7 +3,7 @@ use super::*;
 #[path = "strings_mouse_tests.rs"]
 mod mouse;
 
-fn open(ui: &mut Ui<MemorySource>) {
+fn open<S: ByteSource>(ui: &mut Ui<S>) {
     control(ui, KeyCode::Char('w'));
     assert!(matches!(ui.dialog, Some(Dialog::Strings(_))));
 }
@@ -12,7 +12,7 @@ fn options(ui: &mut Ui<MemorySource>) {
     ui.key(KeyEvent::new(KeyCode::F(6), KeyModifiers::SHIFT));
 }
 
-fn finish(ui: &mut Ui<MemorySource>) {
+fn finish<S: ByteSource>(ui: &mut Ui<S>) {
     while ui.strings_scanning() {
         ui.advance_strings();
     }
@@ -192,6 +192,55 @@ fn strings_from_text_use_xlt_for_the_preview_and_filter() {
     key(&mut ui, KeyCode::Enter);
     assert_eq!(ui.editor.cursor(), FileOffset::new(1));
     assert_eq!(bytes(&mut ui), fixture);
+    assert!(!ui.editor.document().is_dirty());
+}
+
+#[test]
+fn strings_store_requires_plain_press_and_keeps_failed_write_editable() {
+    let original = b"first-name\0second-name\0";
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("strings.bin");
+    std::fs::write(&path, original).unwrap();
+    let document = Document::new(FileSource::open(&path).unwrap());
+    let mut ui = Ui::new(Editor::new(document, false), "strings.bin".into());
+    open(&mut ui);
+    finish(&mut ui);
+    key(&mut ui, KeyCode::F(10));
+    type_text(&mut ui, "retry.txt");
+    key(&mut ui, KeyCode::Left);
+    let mut terminal = Terminal::new(TestBackend::new(80, 25)).unwrap();
+    terminal.draw(|frame| ui.render(frame)).unwrap();
+    let caret = terminal.get_cursor_position().unwrap();
+    let before = terminal.backend().buffer().clone();
+
+    for modifiers in [
+        KeyModifiers::SHIFT,
+        KeyModifiers::CONTROL,
+        KeyModifiers::ALT,
+    ] {
+        assert_eq!(
+            ui.key(KeyEvent::new(KeyCode::Enter, modifiers)),
+            UiAction::Continue
+        );
+    }
+    let repeat = KeyEvent::new_with_kind(KeyCode::Enter, KeyModifiers::NONE, KeyEventKind::Repeat);
+    assert_eq!(ui.key(repeat), UiAction::Continue);
+    terminal.draw(|frame| ui.render(frame)).unwrap();
+    assert_eq!(terminal.backend().buffer(), &before);
+
+    for error in [
+        SaveError::Canceled,
+        SaveError::Unsupported("injected write failure"),
+    ] {
+        assert_eq!(key(&mut ui, KeyCode::Enter), UiAction::SaveStrings);
+        ui.finish_write(FileWrite::Strings, Err(error));
+        assert!(ui.has_input_caret());
+        assert_eq!(ui.strings_store_path().unwrap().as_os_str(), "retry.txt");
+        terminal.draw(|frame| ui.render(frame)).unwrap();
+        assert_eq!(terminal.get_cursor_position().unwrap(), caret);
+    }
+    assert!(screen(&mut ui, 80, 25).contains("injected write failure"));
+    assert_eq!(bytes(&mut ui), original);
     assert!(!ui.editor.document().is_dirty());
 }
 

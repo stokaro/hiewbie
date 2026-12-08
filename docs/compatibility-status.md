@@ -99,6 +99,12 @@ and equivalent validation through F3 and Ctrl+G followed by Space. The
 unit tests also check read-only unavailability and keep review adoption
 behind an explicit Enter after closing Help. The fixtures need no actual
 device. See [#375](https://github.com/stokaro/hiewbie/issues/375).
+The same requirements cover the Strings Store path. The unit and
+[native prompt replay][P] check exact caret recovery, plain Enter submission,
+and the separate overwrite confirmation. The native PTY also verifies
+successful output bytes and that failed paths stay out of history.
+See [#376](https://github.com/stokaro/hiewbie/issues/376) and the
+[registered HIEW observation](reference/hiew-8.63.md#h22-mixed-string-lists).
 ELF, Mach-O, and TE header and metadata panels share their F-key bindings
 with contextual Help and accept Ctrl+G on legacy transports. Terminal tests
 compare the available commands, checked entry offsets, and document bytes.

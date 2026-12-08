@@ -465,7 +465,14 @@ fn utilities(output: &mut String) {
     key(&mut app, KeyCode::Esc);
     key(&mut app, KeyCode::F(10));
     assert!(app.has_input_caret());
-    observe(output, &mut app, "Strings store path", "H22", 1);
+    observe(output, &mut app, "Strings store path", "H10, H22", 1);
+    type_text(&mut app, "strings-output.txt");
+    app.complete_strings_store(2);
+    key(&mut app, KeyCode::F(10));
+    key(&mut app, KeyCode::PageDown);
+    let history = observe(output, &mut app, "Strings store history", "H10, H22", 1);
+    assert!(history.contains("strings-output.txt"));
+    key(&mut app, KeyCode::Esc);
     key(&mut app, KeyCode::Esc);
     key(&mut app, KeyCode::Esc);
 

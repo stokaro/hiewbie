@@ -2675,6 +2675,15 @@ unchanged list. Store wrote CRLF rows with eight hexadecimal offset digits,
 including when the offset display was off. Both inputs kept their original
 bytes and modification times.
 
+The [Windows Store prompt replay](../evidence/hiew-8.63-windows-strings-store-prompt.json)
+used a separate nine-byte fixture at 80×25. In registered HIEW, the successful
+path prefilled the next Store. Page Down referred to history without listing
+that path in the observed result. Shift+Insert populated the path field.
+After submitting a path whose parent directory was missing, the examined
+frame no longer showed that draft, and there was no output. Hiewbie keeps
+the path and caret editable after a failed export and lists completed paths
+in its session history.
+
 A separate Windows run tested every byte in ASCII and the corresponding
 CP437 scalar in UTF-16LE, each between printable three-character prefixes
 and suffixes. The accepted ASCII byte ranges were `20h–5Dh`, `5Fh`, and

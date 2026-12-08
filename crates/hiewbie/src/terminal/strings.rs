@@ -5,7 +5,7 @@ use hiewbie_core::strings::{
 };
 use hiewbie_core::{ByteSource, Command, Effect, FileOffset, ViewMode};
 use ratatui::Frame;
-use ratatui::crossterm::event::MouseEvent;
+use ratatui::crossterm::event::{KeyEventKind, MouseEvent};
 use ratatui::layout::{Margin, Rect};
 use ratatui::style::Color;
 use ratatui::text::Line;
@@ -204,19 +204,25 @@ impl<S: ByteSource> Ui<S> {
             self.dialog = Some(Dialog::Strings(browser));
             return UiAction::Continue;
         };
-        if let Pane::Filter(input) = &mut browser.pane
-            && input.history_key(key, &self.string_filter_history)
-        {
+        let editing_history = match &mut browser.pane {
+            Pane::Filter(input) => input.history_key(key, &self.string_filter_history),
+            Pane::Store(input, None) => input.history_key(key, &self.strings_store_history),
+            _ => false,
+        };
+        if editing_history {
             self.dialog = Some(Dialog::Strings(browser));
             return UiAction::Continue;
         }
         let cancel = key.code == KeyCode::Esc || is_control_char(key, 'c');
         if cancel {
-            if matches!(browser.pane, Pane::List) {
-                self.editor.cancel_strings();
-                return UiAction::Continue;
+            match &mut browser.pane {
+                Pane::List => {
+                    self.editor.cancel_strings();
+                    return UiAction::Continue;
+                }
+                Pane::Store(_, destination) if destination.is_some() => *destination = None,
+                _ => browser.pane = Pane::List,
             }
-            browser.pane = Pane::List;
             browser.error = None;
             self.dialog = Some(Dialog::Strings(browser));
             return UiAction::Continue;
@@ -224,9 +230,11 @@ impl<S: ByteSource> Ui<S> {
 
         let command = modal_keys::action(browser.bindings(), key);
         if matches!(command, Some(Ok(ListCommand::Help))) {
-            let help = match browser.pane {
+            let help = match &browser.pane {
                 Pane::Filter(_) => Help::new(HelpTopic::StringInput),
-                Pane::Store(..) => Help::new(HelpTopic::StringsStore),
+                Pane::Store(_, destination) => Help::new(HelpTopic::StringsStore {
+                    confirming: destination.is_some(),
+                }),
                 _ => Help::new(HelpTopic::Strings).with_bindings(LIST_BINDINGS),
             };
             browser.help = Some(help);
@@ -234,34 +242,39 @@ impl<S: ByteSource> Ui<S> {
             return UiAction::Continue;
         }
         if let Pane::Store(input, confirmation) = &mut browser.pane {
-            let action = if matches!(key.modifiers, KeyModifiers::NONE | KeyModifiers::SHIFT) {
-                match (key.code, confirmation.is_some()) {
-                    (KeyCode::Char('y' | 'Y'), true) => UiAction::SaveStrings,
-                    (KeyCode::Char('n' | 'N'), true) => {
-                        browser.pane = Pane::List;
+            let pressed = key.kind == KeyEventKind::Press;
+            let action = if confirmation.is_some() {
+                match (key.code, key.modifiers) {
+                    (KeyCode::Char('y' | 'Y'), KeyModifiers::NONE | KeyModifiers::SHIFT)
+                        if pressed =>
+                    {
+                        UiAction::SaveStrings
+                    }
+                    (KeyCode::Char('n' | 'N'), KeyModifiers::NONE | KeyModifiers::SHIFT)
+                        if pressed =>
+                    {
+                        *confirmation = None;
                         browser.error = None;
                         UiAction::Continue
                     }
-                    (KeyCode::Enter, false) if input.text().is_empty() => {
-                        browser.pane = Pane::List;
-                        browser.error = None;
-                        UiAction::Continue
-                    }
-                    (KeyCode::Enter, false) => UiAction::SaveStrings,
                     _ => UiAction::Continue,
                 }
+            } else if pressed && (key.code, key.modifiers) == (KeyCode::Enter, KeyModifiers::NONE) {
+                if input.is_empty() {
+                    browser.pane = Pane::List;
+                    browser.error = None;
+                    UiAction::Continue
+                } else {
+                    UiAction::SaveStrings
+                }
             } else {
-                UiAction::Continue
-            };
-            if let Pane::Store(input, None) = &mut browser.pane
-                && action == UiAction::Continue
-            {
                 match input.edit(key) {
                     Ok(true) => browser.error = None,
                     Ok(false) => {}
                     Err(error) => browser.error = Some(error.into()),
                 }
-            }
+                UiAction::Continue
+            };
             self.dialog = Some(Dialog::Strings(browser));
             return action;
         }
@@ -404,9 +417,21 @@ impl<S: ByteSource> Ui<S> {
         }
     }
 
-    pub(super) fn report_strings_store(&mut self, message: impl Into<String>) {
-        if let Some(Dialog::Strings(browser)) = &mut self.dialog {
+    pub(super) fn complete_strings_store(&mut self, rows: u64) {
+        if let Some(Dialog::Strings(browser)) = &mut self.dialog
+            && let Pane::Store(input, _) = &browser.pane
+        {
+            input.remember(&mut self.strings_store_history);
             browser.pane = Pane::List;
+            browser.error = Some(format!("Stored {rows} string rows"));
+        }
+    }
+
+    pub(super) fn report_strings_store_failure(&mut self, message: impl Into<String>) {
+        if let Some(Dialog::Strings(browser)) = &mut self.dialog
+            && let Pane::Store(_, destination) = &mut browser.pane
+        {
+            *destination = None;
             browser.error = Some(escaped_text(&message.into()));
         }
     }
@@ -419,7 +444,8 @@ impl<S: ByteSource> Ui<S> {
         let Some(Dialog::Strings(browser)) = &mut self.dialog else {
             return None;
         };
-        if matches!(&browser.pane, Pane::Filter(input) if input.browsing_history()) {
+        if matches!(&browser.pane, Pane::Filter(input) | Pane::Store(input, None) if input.browsing_history())
+        {
             browser.clear_pointer();
             return None;
         }
@@ -562,8 +588,9 @@ impl StringBrowser {
     fn bindings(&self) -> &'static [Binding<ListCommand>] {
         match &self.pane {
             Pane::List => LIST_BINDINGS,
-            Pane::Filter(input) if !input.browsing_history() => FIELD_HELP_BINDINGS,
-            Pane::Store(..) => FIELD_HELP_BINDINGS,
+            Pane::Filter(input) | Pane::Store(input, _) if !input.browsing_history() => {
+                FIELD_HELP_BINDINGS
+            }
             _ => &[],
         }
     }
@@ -582,7 +609,8 @@ impl StringBrowser {
         frame: &mut Frame<'_>,
         area: Rect,
         scan: Option<&StringScan>,
-        history: &History<String>,
+        filter_history: &History<String>,
+        store_history: &History<String>,
     ) {
         match &self.pane {
             Pane::Filter(input) => {
@@ -600,18 +628,23 @@ impl StringBrowser {
                 if let Some(error) = self.error.as_deref().filter(|_| content.height >= 2) {
                     frame.render_widget(Paragraph::new(error).style(PANEL), row(content, 1));
                 }
-                input.render_history(frame, area, history);
+                input.render_history(frame, area, filter_history);
             }
             Pane::Store(input, destination) => {
                 let surface = dialog_surface_layout(frame, area, 72, 6, " Store ", PANEL);
                 let content = surface.content;
-                self.pointer.frame(Rect::default(), 0, 0, surface.close);
+                let close = if input.browsing_history() {
+                    Rect::default()
+                } else {
+                    surface.close
+                };
+                self.pointer.frame(Rect::default(), 0, 0, close);
                 if content.height == 0 {
                     return;
                 }
                 if destination.is_some() {
                     frame.render_widget(
-                        Paragraph::new("Replace the existing output? Y replaces | N cancels")
+                        Paragraph::new("Replace output? Y replaces | N or Esc returns to path")
                             .style(PANEL),
                         row(content, 0),
                     );
@@ -621,6 +654,7 @@ impl StringBrowser {
                 if let Some(error) = self.error.as_deref().filter(|_| content.height >= 2) {
                     frame.render_widget(Paragraph::new(error).style(PANEL), row(content, 1));
                 }
+                input.render_history(frame, area, store_history);
             }
             Pane::Type(_) => self.render_type(frame, area),
             Pane::List => self.render_list(frame, area, scan),

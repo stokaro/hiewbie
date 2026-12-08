@@ -450,6 +450,7 @@ impl<S: ByteSource> Ui<S> {
                 area,
                 self.editor.strings(),
                 &self.string_filter_history,
+                &self.strings_store_history,
             );
         } else if let Some(Dialog::References(browser)) = &mut self.dialog {
             browser.render(
@@ -844,6 +845,7 @@ impl<S: ByteSource> Ui<S> {
                 area,
                 self.editor.strings(),
                 &self.string_filter_history,
+                &self.strings_store_history,
             );
             return;
         }

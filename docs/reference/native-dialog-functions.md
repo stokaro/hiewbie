@@ -70,7 +70,8 @@ The labels remain visible in those measured states.
 | Calculator history | H23 | Empty binding table |
 | Strings list | H22 | `F1` / `Ctrl+G` Help<br>`F2` Offset<br>`F4` ReRead<br>`F6` Type<br>`F9` Filter<br>`F10` Store |
 | Strings filter | H10, H22 | `F1` / `Ctrl+G` Help |
-| Strings store path | H22 | `F1` / `Ctrl+G` Help |
+| Strings store path | H10, H22 | `F1` / `Ctrl+G` Help |
+| Strings store history | H10, H22 | Empty binding table |
 | Save screen | H24 | `F1` / `Ctrl+G` Help<br>`F2` Format |
 | Crypt program | H14 | `F1` / `Ctrl+G` Help<br>`F2` Size<br>`F3` Direct<br>`F4` Clear<br>`F5` ClrReg<br>`F6` GoErr **Unavailable** (No instruction error for the current draft)<br>`F7` Prevw<br>`F9` Store<br>`F10` Load |
 | Crypt preview | H14 | `F1` / `Ctrl+G` Help<br>`F9` Export |

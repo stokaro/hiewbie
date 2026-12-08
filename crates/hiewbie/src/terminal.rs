@@ -1222,7 +1222,10 @@ fn run_session(
                         ui.save_display = Some(SaveDisplay::Finishing(FileWrite::Strings));
                     }
                     Err(error) => {
-                        ui.report_strings_store(staging::failure(error, "Strings Store canceled"));
+                        ui.report_strings_store_failure(staging::failure(
+                            error,
+                            "Strings Store canceled",
+                        ));
                     }
                 }
             }
@@ -1773,6 +1776,7 @@ struct Ui<S: ByteSource> {
     block_write_histories: [History<String>; 2],
     patch_export_history: History<String>,
     string_filter_history: History<String>,
+    strings_store_history: History<String>,
     extension_path_history: History<String>,
     integer_value_histories: [History<String>; 2],
     macro_histories: [History<String>; 3],
@@ -1880,6 +1884,7 @@ impl<S: ByteSource> Ui<S> {
             block_write_histories: Default::default(),
             patch_export_history: History::default(),
             string_filter_history: History::default(),
+            strings_store_history: History::default(),
             extension_path_history: History::default(),
             integer_value_histories: Default::default(),
             macro_histories: Default::default(),

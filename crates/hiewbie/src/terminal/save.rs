@@ -404,9 +404,7 @@ impl Ui<FileSource> {
             Ok(CompletedWrite::Save(saved)) => self.finish_save(Ok(*saved)),
             Ok(CompletedWrite::Block(bytes)) => self.report_export_success(bytes),
             Ok(CompletedWrite::Patch) => self.complete_patch_export(),
-            Ok(CompletedWrite::Strings(rows)) => {
-                self.report_strings_store(format!("Stored {rows} string rows"));
-            }
+            Ok(CompletedWrite::Strings(rows)) => self.complete_strings_store(rows),
             Ok(CompletedWrite::Screen) => {
                 if let Some(prompt) = self.screen_export.take() {
                     self.screen_history.remember(prompt.destination_path());
@@ -419,7 +417,7 @@ impl Ui<FileSource> {
                 }
                 FileWrite::Block => self.report_export_failure("Block export canceled."),
                 FileWrite::Patch => self.report_patch_export("Patch export canceled."),
-                FileWrite::Strings => self.report_strings_store("Strings Store canceled"),
+                FileWrite::Strings => self.report_strings_store_failure("Strings Store canceled"),
                 FileWrite::Screen => {
                     self.screen_export = None;
                     self.notice("Screen export canceled");
@@ -440,7 +438,7 @@ impl Ui<FileSource> {
                 FileWrite::Device { .. } => self.notice(error.to_string()),
                 FileWrite::Block => self.report_export_failure(error.to_string()),
                 FileWrite::Patch => self.patch_export_failed(error),
-                FileWrite::Strings => self.report_strings_store(error.to_string()),
+                FileWrite::Strings => self.report_strings_store_failure(error.to_string()),
                 FileWrite::Screen => {
                     if let Some(prompt) = &mut self.screen_export {
                         prompt.report_failure(error);

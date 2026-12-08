@@ -6466,6 +6466,8 @@ def string_browser(binary: Path, directory: Path, *, record: bool) -> list[list]
 
 
 def strings_store(binary: Path, directory: Path) -> None:
+    from terminal_screen import TerminalScreen
+
     directory.mkdir()
     path = directory / "input.bin"
     output = directory / "strings.txt"
@@ -6505,12 +6507,49 @@ def strings_store(binary: Path, directory: Path) -> None:
 
         session.send(F10 + b"strings.txt\r", "Review an existing destination")
         session.expect_current_frame(b"Y replaces", "the replacement confirmation")
-        session.send(ESC, "Cancel replacement")
+        session.send(ESC, "Cancel replacement and return to the same path")
+        session.expect_current_frame(b"strings.txt", "the path after rejecting replacement")
         if output.read_bytes() != expected:
             session.fail("Cancel replaced the existing output")
-        session.send(F10 + b"input.bin\r", "Reject the open source as output")
-        session.expect_current_frame(b"distinct", "the retained list after the output error")
+        session.send(CTRL_U + b"input.bin" + LEFT * 2, "Edit the source alias with an interior caret")
+
+        def capture() -> tuple[tuple[str, ...], tuple[int, int]]:
+            screen = TerminalScreen(WIDTH, HEIGHT)
+            screen.feed(session.output)
+            return screen.lines(), screen.cursor()
+
+        _, before_caret = capture()
+        session.send(b"\r", "Reject the open source as output")
+        rows, after_caret = capture()
+        if (not any(" Store " in row for row in rows) or not any("input.bin" in row for row in rows[1:])
+                or not any("distinct" in row for row in rows) or after_caret != before_caret):
+            session.fail("A failed Strings export lost the active path or its interior caret")
         session.expect_file(bytes(original), mtime_ns=mtime_ns)
+        session.send(bracketed_paste(b"wrong.txt\r" + F10), "Reject controls pasted into the output path")
+        rows, after_caret = capture()
+        if after_caret != before_caret or not any("input.bin" in row for row in rows[1:]):
+            session.fail("Rejected path paste changed the retained draft or caret")
+        corrected = directory / "corrected.txt"
+        session.send(CTRL_U + b"corrected.txt\r", "Publish a corrected path without reopening the prompt",
+                     commit_path=corrected)
+        if corrected.read_bytes() != expected:
+            session.fail("Retrying Strings Store changed the collected bytes")
+        output_mtime = corrected.stat().st_mtime_ns
+        session.send(F10 + b"unsubmitted.txt" + LEFT, "Build another draft at an interior caret")
+        before_history = capture()
+        session.send(PAGE_DOWN, "Open the published Store path history", expect_output=b"History")
+        rows, _ = capture()
+        if not any("corrected.txt" in row for row in rows) or any("input.bin" in row for row in rows[1:]):
+            session.fail("Store history did not distinguish completed outputs from refused paths")
+        session.send(ESC, "Close Store history without taking a path")
+        if capture() != before_history:
+            session.fail("Canceling Store history changed the draft or its caret")
+        session.send(PAGE_DOWN + b"\r", "Recall the last output without confirming replacement")
+        rows, _ = capture()
+        if (not any("corrected.txt" in row for row in rows) or any("Y replaces" in row for row in rows)
+                or corrected.read_bytes() != expected or corrected.stat().st_mtime_ns != output_mtime):
+            session.fail("Recalling the Store history submitted or changed the existing output")
+        session.send(ESC, "Cancel the recalled path")
         session.send(ESC, "Close the collection")
         session.send(ESC, "Exit the read-only editor", expect_exit=True)
         session.finish()

@@ -1578,6 +1578,57 @@ try {
         Assert-Bytes $savedInteger
     } $savedInteger
 
+    Exercise 'strings-store.bin' ([byte[]](0,65,66,67,0,68,69,70,0)) {
+        $output = Join-Path $root 'strings-store-output.txt'
+        $expected = [Text.Encoding]::ASCII.GetBytes(" 00000001: ABC`a`r`n 00000005: DEF`a`r`n")
+        Send-Key W 23 $control
+        Expect-Screen 'A01  File'
+        Send-Key F10
+        Expect-Screen ' Store '
+        $start = [PromptConsole]::Caret().Split(',')
+        [PromptConsole]::Clipboard('strings-store.bin')
+        Send-Key V 22 $control
+        $end = [int]$start[0] + 'strings-store.bin'.Length
+        Expect-Caret ('{0},{1}' -f $end, $start[1])
+        $interior = '{0},{1}' -f ($end - 1), $start[1]
+        Send-Key LeftArrow
+        Expect-Caret $interior
+        Send-Key Enter 13 $shift
+        Expect-Screen ' Store ' 'distinct from the open document'
+        Expect-Caret $interior
+        Send-Key Enter 13
+        Expect-Screen 'distinct from the open document'
+        Expect-Caret $interior
+        Assert-Unchanged
+        Send-Key G 7 $control
+        Expect-Screen '[Strings Store]'
+        [PromptConsole]::Clipboard('discarded-store.txt')
+        Send-Key V 22 $control
+        Send-Key Escape 27
+        Expect-Screen ' Store ' 'discarded-store.txt'
+        Expect-Caret $interior
+        Send-Key U 21 $control
+        [PromptConsole]::Clipboard('strings-store-output.txt')
+        Send-Key V 22 $control
+        Send-Key Enter 13
+        Expect-Screen 'Stored 2 string rows'
+        if ([Convert]::ToBase64String([IO.File]::ReadAllBytes($output)) -cne
+            [Convert]::ToBase64String($expected)) { throw 'Strings Store retry wrote unexpected bytes.' }
+        $outputStamp = [IO.File]::GetLastWriteTimeUtc($output)
+        Send-Key F10; Send-Key PageDown
+        Expect-Screen 'History'
+        Expect-Screen 'strings-store-output.txt'
+        Send-Key Enter 13
+        Expect-Screen 'strings-store-output.txt' 'History'
+        Expect-Screen ' Store ' 'Y replaces'
+        if ([IO.File]::GetLastWriteTimeUtc($output) -ne $outputStamp) {
+            throw 'Recalling a Strings Store path rewrote the output.'
+        }
+        Send-Key Escape 27
+        Expect-Screen 'A01  File'
+        Send-Key Escape 27
+        Expect-Screen 'strings-store.bin' 'A01  File'
+    }
     $savedScreenBytes = [byte[]](68,165,67)
     Exercise 'screen.bin' ([byte[]](65,66,67)) {
         Send-Key F4; Send-Key F2

@@ -131,7 +131,7 @@ pub(super) enum HelpTopic {
     BitsEdit,
     IntegerValue,
     Strings,
-    StringsStore,
+    StringsStore { confirming: bool },
     ReferenceResults,
     Patches,
     PatchReplace,
@@ -227,7 +227,8 @@ impl HelpTopic {
             Self::BitsEdit => "[BitsEdit]",
             Self::IntegerValue => "[IntegerEdit]",
             Self::Strings => "[Strings]",
-            Self::StringsStore => "[Strings Store]",
+            Self::StringsStore { confirming: false } => "[Strings Store]",
+            Self::StringsStore { confirming: true } => "[Replace Strings output]",
             Self::ReferenceResults => "[Reference results]",
             Self::Patches => "[Patches]",
             Self::PatchReplace => "[Replace patch file]",
@@ -335,7 +336,8 @@ impl HelpTopic {
             Self::BitsEdit => [BITS_EDIT, &[], &[]],
             Self::IntegerValue => [INTEGER_VALUE, &[], &[]],
             Self::Strings => [STRING_BROWSER, &[], &[]],
-            Self::StringsStore => [STRING_STORE, &[], &[]],
+            Self::StringsStore { confirming: false } => [STRING_STORE, FIELD_EDITING, &[]],
+            Self::StringsStore { confirming: true } => [STRING_STORE_REPLACE, &[], &[]],
             Self::ReferenceResults => [REFERENCE_RESULTS, &[], &[]],
             Self::Patches => [PATCH_REVIEW, &[], &[]],
             Self::PatchReplace => [PATCH_REPLACE, &[], &[]],
@@ -1854,11 +1856,13 @@ const DECODER: &[Entry] = &[
 
 const STRING_STORE: &[Entry] = &[
     key("Enter", "Store matching rows at the entered path"),
-    key(
-        "Y / N",
-        "Confirm or decline replacement of an existing output",
-    ),
+    key("PgDn", "Recall a path from a completed Store"),
     key("Esc", "Cancel Store and return to the result list"),
+];
+
+const STRING_STORE_REPLACE: &[Entry] = &[
+    key("Y", "Replace the reviewed output"),
+    key("N / Esc", "Return to the same output path"),
 ];
 
 const STRING_BROWSER: &[Entry] = &[
