@@ -4488,7 +4488,7 @@ def backward_text_at_tab(binary: Path, directory: Path) -> None:
         (80, 25, False, 11780, 12286, 14),
         (100, 35, False, 11780, 12286, 27),
         (80, 25, True, 12213, 12285, 8),
-        (100, 35, True, 12193, 12289, 14),
+        (100, 35, True, 12193, 12289, 13),
     )
     for width, height, wrap, previous, next_row, filled in cases:
         policy = "wrapped" if wrap else "unwrapped"

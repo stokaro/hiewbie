@@ -1603,11 +1603,12 @@ impl<S: ByteSource> Ui<S> {
             let window_bytes = u64::from(body.width.saturating_sub(1));
             let window_end = last_row_start.saturating_add(window_bytes);
             let steps = u64::from(body.height) + 1;
-            // A soft-wrapped viewport uses the exact byte ratio through its
+            // A soft-wrapped viewport scales the whole percent through its
             // final visible row. Whole physical rows use whole-byte steps.
             let progress = if saw_soft_wrap {
                 let end = last_row_content_end.min(window_end);
-                u128::from(end) * u128::from(steps) / u128::from(length)
+                let percent = u128::from(end) * 100 / u128::from(length);
+                percent * u128::from(steps) / 100
             } else {
                 let bytes_per_step = (length / steps).max(1);
                 u128::from(offset.min(window_end) / bytes_per_step)

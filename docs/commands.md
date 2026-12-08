@@ -1290,9 +1290,10 @@ delimiter, arrows move the selection, Enter applies it, and Esc cancels.
 Ctrl+F6 toggles eight-column tab expansion. Text navigation retains byte
 offsets for Goto, Search, and mode changes. The left scrollbar uses
 whole-byte steps for physical rows. When a line wraps within the viewport,
-it scales the exact byte ratio through the final row's content. The last
-row contributes up to one screen width of bytes, and reaching EOF fills the
-track. Horizontal scrolling keeps progress tied to the viewport's file offset.
+it scales the whole percentage of the file through the final row's content.
+The last row contributes up to one screen width of bytes, and reaching EOF
+fills the track. Horizontal scrolling keeps progress tied to the viewport's
+file offset.
 
 A raw move can place the Text origin on CR or LF in a recognized CR/LF pair. The
 first backward row step then completes the pair, positioning the view just
