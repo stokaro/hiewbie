@@ -1698,7 +1698,10 @@ Alt+F8 opened the edit list, but Enter in that list did not dismiss it in the
 injected-console replay. Hiewbie applies the highlighted single-byte table
 and closes the chooser. It displays valid three- and four-byte UTF-8 scalars
 that fit one cell, and displays `?` when a scalar does not fit. It addresses
-word digits by physical byte, including when beginning a nibble edit.
+word digits by physical byte, including when beginning a nibble edit. HIEW
+zero-padded the incomplete final word in the even view. Hiewbie leaves the
+missing digits blank. The [paired Windows replay](../evidence/hiew-8.63-windows-binary-tables.json)
+records Unicode word rows, UTF-8 byte cells, and the saved XLT bytes.
 
 ### Contextual Help audit
 
