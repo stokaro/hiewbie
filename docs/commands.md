@@ -828,9 +828,10 @@ Windows Files shows the actual read-only, archive, system, and hidden flags in
 the four-cell Attr column. Unix Files shows file type and permission bits,
 including special mode bits, in a Mode column. A symbolic link to a listed
 file or directory displays its own mode and follows the target on Enter.
-Files preserves the observed Windows DOS time columns. Those columns round
-odd seconds upward and display two-second units. The file information panel
-reports its modification time in UTC with whole-second precision.
+The Files time columns round odd seconds upward and display two-second DOS
+units. Windows uses the host's local time zone at the rounded instant. Other
+hosts use UTC. The file information panel reports its modification time in
+UTC with whole-second precision.
 
 F2 toggles hidden entries. F3 through F7 select name, extension,
 modification time, size, or filesystem listing order. In sorted views

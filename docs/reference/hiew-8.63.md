@@ -1292,20 +1292,17 @@ Hiewbie displays a hexadecimal escape for each undecodable Unix filename
 byte or unpaired Windows UTF-16 unit. The displayed label never supplies
 the path used to open a selected row.
 
-With controlled NTFS timestamps in the Windows test zone, winter times
-used the local standard offset and summer times subtracted the daylight
-advance from that same offset. Odd seconds round upward and the displayed
-seconds field uses the resulting two-second DOS units. This includes
-minute rollover at 59 seconds. Behavior in other Windows time zones
-was compared in a [paired timestamp replay](../evidence/hiew-8.63-windows-files-lifecycle.json).
-Central Europe and US Eastern matched on the ordinary winter, summer,
-and date-rollover fixtures. Around daylight transitions, HIEW showed
-different times for the same NTFS timestamps in the two directory fixtures.
-Lord Howe also differed on ordinary seasonal dates, while both editors
-retained the original timestamps and the two-second counter. The current
-hiewbie conversion remains deterministic for the tested host and fixed
-timestamp. The recorded differences do not establish an exact Windows
-conversion rule for HIEW.
+The [historical paired timestamp replay](../evidence/hiew-8.63-windows-files-lifecycle.json)
+used controlled NTFS modification times. In the first Windows test zone,
+HIEW displayed the standard offset in winter and subtracted the daylight
+advance from it in summer. The earlier hiewbie candidate followed that
+pattern. HIEW also showed different times for identical NTFS timestamps
+near daylight transitions in two directory fixtures. Both editors retained
+the source timestamps.
+
+Windows hiewbie uses the host's local offset at the rounded instant.
+The DOS field still displays two-second units. An odd second rounds up,
+including minute, date, and daylight-saving transitions.
 
 [Paired Windows observations](../evidence/hiew-8.63-windows-files.json)
 
