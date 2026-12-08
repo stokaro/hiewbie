@@ -60,7 +60,7 @@ const LIST_BINDINGS: &[Binding<ListCommand>] = &[
         .documented("Save the complete filtered string list to a file"),
 ];
 
-const STORE_BINDINGS: &[Binding<ListCommand>] = &[Binding::new(1, "Help", ListCommand::Help)];
+const FIELD_HELP_BINDINGS: &[Binding<ListCommand>] = &[Binding::new(1, "Help", ListCommand::Help)];
 
 pub(super) struct StringBrowser {
     request: StringRequest,
@@ -204,6 +204,7 @@ impl<S: ByteSource> Ui<S> {
             self.dialog = Some(Dialog::Strings(browser));
             return UiAction::Continue;
         };
+        let key = modal_keys::with_help_fallback(key);
         if let Pane::Filter(input) = &mut browser.pane
             && input.history_key(key, &self.string_filter_history)
         {
@@ -222,13 +223,14 @@ impl<S: ByteSource> Ui<S> {
             return UiAction::Continue;
         }
 
-        if matches!(browser.pane, Pane::Store(..))
-            && matches!(
-                modal_keys::action(browser.bindings(), key),
-                Some(Ok(ListCommand::Help))
-            )
-        {
-            browser.help = Some(Help::new(HelpTopic::StringsStore));
+        let command = modal_keys::action(browser.bindings(), key);
+        if matches!(command, Some(Ok(ListCommand::Help))) {
+            let help = match browser.pane {
+                Pane::Filter(_) => Help::new(HelpTopic::StringInput),
+                Pane::Store(..) => Help::new(HelpTopic::StringsStore),
+                _ => Help::new(HelpTopic::Strings).with_bindings(LIST_BINDINGS),
+            };
+            browser.help = Some(help);
             self.dialog = Some(Dialog::Strings(browser));
             return UiAction::Continue;
         }
@@ -265,17 +267,11 @@ impl<S: ByteSource> Ui<S> {
             return action;
         }
 
-        if matches!(browser.pane, Pane::Filter(_))
-            && (key.code, key.modifiers) == (KeyCode::F(1), KeyModifiers::NONE)
-        {
-            browser.help = Some(Help::new(HelpTopic::StringInput));
-        } else if let Some(request) = browser.draft_key(key) {
+        if let Some(request) = browser.draft_key(key) {
             self.refresh_strings(&mut browser, request);
-        } else if let Some(command) = modal_keys::action(browser.bindings(), key) {
+        } else if let Some(command) = command {
             match command {
-                Ok(ListCommand::Help) => {
-                    browser.help = Some(Help::new(HelpTopic::Strings).with_bindings(LIST_BINDINGS));
-                }
+                Ok(ListCommand::Help) => {}
                 Ok(ListCommand::Offset) => browser.offsets = !browser.offsets,
                 Ok(ListCommand::Reread) => {
                     let request = browser.request.clone();
@@ -565,15 +561,21 @@ impl StringBrowser {
     }
 
     fn bindings(&self) -> &'static [Binding<ListCommand>] {
-        match self.pane {
+        match &self.pane {
             Pane::List => LIST_BINDINGS,
-            Pane::Store(..) => STORE_BINDINGS,
+            Pane::Filter(input) if !input.browsing_history() => FIELD_HELP_BINDINGS,
+            Pane::Store(..) => FIELD_HELP_BINDINGS,
             _ => &[],
         }
     }
 
     pub(super) fn render_functions(&self, frame: &mut Frame<'_>, area: Rect) {
-        modal_keys::render(frame, area, self.bindings(), Bar::Wide);
+        let bindings = if self.help.is_some() {
+            &[]
+        } else {
+            self.bindings()
+        };
+        modal_keys::render(frame, area, bindings, Bar::Wide);
     }
 
     pub(super) fn render(

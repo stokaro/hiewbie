@@ -982,7 +982,7 @@ try {
         Expect-Screen $fieldPadding '4AltPth'
         Send-Key Escape 27
         Expect-Screen '4AltPth'
-        Send-Key F1
+        Send-Key G 7 $control
         Expect-Screen '[HistoryFiles]'
         Expect-Screen 'Edit the selected path'
         Send-Key DownArrow; Send-Key Spacebar 32
@@ -1121,11 +1121,14 @@ try {
         Send-Key F4; Send-Key F2
         Send-Key F7; Send-Key Tab 9; Send-Key A 65
         Expect-Screen 'Forward'
-        Send-Key F1
+        Send-Key G 7 $control
         Expect-Screen '[FindEdit]'
+        [PromptConsole]::Clipboard('wrong' + [char]13 + [char]27 + '[21~')
+        Send-Key V 22 $control
         Send-Key DownArrow
         Send-Key Spacebar 32
         Expect-Screen 'Block' '[FindEdit]'
+        Expect-Screen 'ASCII:' 'wrong'
         Send-Key F1
         Expect-Screen '[FindEdit]'
         Send-Key Spacebar 32
@@ -1722,17 +1725,29 @@ try {
     Exercise 'filter.bin' ([Text.Encoding]::ASCII.GetBytes($strings)) {
         Send-Key W 23 $control # Ctrl+W
         Expect-Screen ' Strings '
-        Send-Key F9 # F9
-        Expect-Screen ' Filter '
+        Send-Key G 7 $control
+        Expect-Screen '[Strings]'
+        for ($row = 0; $row -lt 4; $row++) { Send-Key DownArrow }
+        Send-Key Spacebar 32
+        Expect-Screen ' Filter ' '[Strings]'
+        Expect-Screen '1Help'
         [PromptConsole]::Clipboard('needle-*')
         Send-Key V 118 $alt # Alt+V
         Expect-Screen 'needle-*'
         Reject-ControlPaste
         Check-FieldHelp '[StringEdit]' 'needle-*'
+        Send-Key G 7 $control
+        Expect-Screen '[StringEdit]'
+        [PromptConsole]::Clipboard('wrong-filter')
+        Send-Key V 22 $control
+        Send-Key Escape 27
+        Expect-Screen 'needle-*' 'wrong-filter'
         Send-Key Enter 13
         Expect-Screen '1 string'
         Send-Key F9; Send-Key PageDown
-        Expect-Screen 'History'
+        Expect-Screen 'History' '1Help'
+        Send-Key G 7 $control; Send-Key F1
+        Expect-Screen 'History' '[StringEdit]'
         Send-Key Enter 13
         Expect-Screen 'needle-*' 'History'
         Send-Key Escape 27; Send-Key Escape 27

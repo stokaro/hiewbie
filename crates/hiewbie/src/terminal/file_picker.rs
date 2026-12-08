@@ -557,11 +557,7 @@ impl FilePicker {
         let Some(key) = Help::route_key(&mut self.help, key) else {
             return Action::Continue;
         };
-        let key = if is_control_char(key, 'g') {
-            KeyEvent::new(KeyCode::F(1), KeyModifiers::NONE)
-        } else {
-            key
-        };
+        let key = modal_keys::with_help_fallback(key);
         if let Some(mut input) = self.filter_input.take() {
             if !input.has_caret() {
                 input.edit(key, &self.filter_history);

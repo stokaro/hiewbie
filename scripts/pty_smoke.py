@@ -1309,7 +1309,7 @@ def history_alternate_and_file_information(binary: Path, directory: Path, *, rec
         session.send(ESC, "Cancel the alternate field and keep the selected visit")
         session.send(F4, "Reopen the field with the legacy fallback", expect_output="░".encode())
         session.send(ESC, "Return to the selected History row")
-        session.send(F1, "Open History Help", expect_output=b"[HistoryFiles]")
+        session.send(CTRL_G, "Open History Help without F1", expect_output=b"[HistoryFiles]")
         session.send(DOWN + b" ", "Open the alternate path from Help", expect_output="░".encode())
         session.send(b"missing.bin\r", "Replace the prefilled path and reject the missing target", expect_output=b"File not found")
         session.send(ESC, "Dismiss the alert and recover the same path draft", expect_output=b"missing.bin")
@@ -3029,7 +3029,11 @@ def semantic_instruction_search(binary: Path, directory: Path) -> None:
             if f"{offset:08X}".encode() not in session.output[start:]:
                 session.fail(f"expected the semantic search hit at {offset:X}")
 
-        session.send(F7 + F7, "Open the 32-bit search assembler", expect_output=b"ByCmd")
+        session.send(F7, "Open Search", expect_output=b"Hex:")
+        session.send(CTRL_G, "Open Search Help without F1", expect_output=b"[FindEdit]")
+        session.send(DOWN * 3 + b" ", "Run Asm through Search Help without F7", expect_output=b"ByCmd")
+        session.send(CTRL_G, "Open assembler Help without F1", expect_output=b"[Search assembler]")
+        session.send(ESC, "Return to the same search assembler", expect_output=b"ByCmd")
         session.send(b"jmp 80 / ret\r", "Preview the slash sequence at offset zero",
                      expect_output=b"E9 7B 00 00 00 C3")
         session.send(ESC, "Close the assembler and keep the sequence")
@@ -5724,7 +5728,9 @@ def search_overwrite_and_help(binary: Path, directory: Path) -> None:
             caret = cursor_moves[-1]
 
             before = len(session.output)
-            session.send(F1, "Open Help above the edited Search field", expect_output=b"[FindEdit]")
+            session.send(CTRL_G, "Open Help above the edited Search field without F1", expect_output=b"[FindEdit]")
+            session.send(bracketed_paste(b"wrong\r" + F9), "Keep pasted input inside Search Help",
+                         require_output=False)
             session.send(ESC, "Cancel Help and return to the same draft", expect_output=caret)
             screen.feed(session.output[before:])
             restored = [row for row in screen.lines() if "ASCII:" in row or "Hex:" in row]
@@ -6354,11 +6360,16 @@ def strings_store(binary: Path, directory: Path) -> None:
     mtime_ns = path.stat().st_mtime_ns
     with PtySession(binary, path, "Strings Store writes independent checked output", read_only=True) as session:
         session.send(b"\x17", "Collect the mixed ASCII and UTF-16LE rows", expect_output=b"A01  File")
-        session.send(F10, "Open the Strings Store filename", expect_output=b" Store ")
-        session.send(b"canceled.txt", "Enter an uncommitted output path")
+        session.send(CTRL_G, "Open Strings Help without F1", expect_output=b"[Strings]")
+        session.send(DOWN * 5 + b" ", "Run Store from Help without F10", expect_output=b" Store ")
+        session.send(b"canceled.txt" + LEFT * 2, "Enter an uncommitted output path")
+        session.send(CTRL_G, "Open Store Help without F1", expect_output=b"[Strings Store]")
+        session.send(bracketed_paste(b"unwanted.txt\r" + F10), "Keep pasted input inside Store Help",
+                     require_output=False)
+        session.send(ESC, "Return to the uncommitted Store draft", expect_output=b"canceled.txt")
         session.send(ESC, "Cancel the Store prompt")
-        if (directory / "canceled.txt").exists():
-            session.fail("Cancel wrote the uncommitted output")
+        if any((directory / name).exists() for name in ("canceled.txt", "unwanted.txt")):
+            session.fail("Store Help or Cancel wrote an uncommitted output")
         session.expect_current_frame(b"A01  File", "the retained list after canceled Store")
 
         session.send(F10 + b"strings.txt\r", "Store the mixed list", commit_path=output)
@@ -6410,8 +6421,10 @@ def strings_mouse(binary: Path, directory: Path, *, record: bool = False) -> lis
 
         session.send(F9 + b"needle-*\r", "Apply a filter before testing nested modal input",
                      expect_output=b"needle-target")
-        session.send(F9, "Open a new filter draft", expect_output=b" Filter ")
-        session.send(F1, "Open Help above the filter", expect_output=b"[StringEdit]")
+        session.send(CTRL_G, "Open Strings Help without F1", expect_output=b"[Strings]")
+        session.send(DOWN * 4 + b" ", "Run Filter through Help without F9", expect_output=b" Filter ")
+        session.expect_current_frame(b"Help", "the active Strings Filter footer")
+        session.send(CTRL_G, "Open Help above the filter without F1", expect_output=b"[StringEdit]")
         session.send(mouse_click(74, 6), "Close only the topmost Help", expect_output=b" Filter ")
         session.send(PAGE_DOWN, "Open accepted filter history", expect_output=b"History")
         session.send(mouse_click(74, 9), "Ignore the covered filter close control",

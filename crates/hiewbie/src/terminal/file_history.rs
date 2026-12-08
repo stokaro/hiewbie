@@ -817,10 +817,9 @@ impl List {
         let Some(key) = Help::route_key(&mut self.help, key) else {
             return ListAction::Continue;
         };
+        let key = modal_keys::with_help_fallback(key);
         if let Some(input) = &mut self.alternate {
-            if (key.code, key.modifiers) == (KeyCode::F(1), KeyModifiers::NONE)
-                || is_control_char(key, 'g')
-            {
+            if modal_keys::action(modal_keys::HELP_KEYS, key).is_some() {
                 self.help = Some(Help::new(HelpTopic::HistoryAlternate));
                 return ListAction::Continue;
             }

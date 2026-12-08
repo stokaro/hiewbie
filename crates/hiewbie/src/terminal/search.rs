@@ -919,6 +919,7 @@ impl<S: ByteSource> Ui<S> {
             self.dialog = Some(Dialog::Search(dialog));
             return;
         };
+        let key = modal_keys::with_help_fallback(key);
         if dialog.assembly.is_some() {
             self.search_assembly_key(&mut dialog, key);
         } else if dialog.history.is_some() {

@@ -841,12 +841,13 @@ semicolons, and spaces are literal. Opening a match uses its original native
 path. Files, History, the argument list, and editor titles show undecodable
 native bytes or UTF-16 units with visible hexadecimal escapes. On Unix they
 also escape literal backslashes to keep those labels distinct.
-In Files, History, Search, and Strings,
-F1 opens the current topic. In Files and its filename-mask field, Ctrl+G opens
-that same topic. Use the arrows and Space to run a listed action. The Filter
-and ReRead rows in Files Help are available when F10 or Alt+F4 is intercepted.
-Unavailable rows display their reason. Enter or Esc closes Help. The active
-mask and caret are preserved, and mask History owns its keys while open.
+F1 and Ctrl+G open the same contextual Help in Files, History, Search, and
+Strings, including their active filename mask, alternate path, search
+assembler, filter, and Store fields. Use the arrows and Space to run a listed
+action. For example, Files Help offers Filter and ReRead when F10 or Alt+F4
+is intercepted, and Strings Help offers Filter and Store. Unavailable rows
+show their reason. Enter or Esc closes Help and restores the active draft.
+A field's History owns its keys while open.
 `--read-only` applies to every file opened by the session.
 
 Alt+F1 or Alt+F2 opens the root chooser. Windows lists the host's assigned
