@@ -1,0 +1,44 @@
+{
+  "schema_version": 1,
+  "issue": 368,
+  "related_issue": 212,
+  "scenario": "H10",
+  "requirements": [
+    "TERM-009",
+    "TERM-010"
+  ],
+  "artifact": {
+    "commit": "f5f226077133dc032264e4448c4fec2ed7e1f42a",
+    "channel": "release-candidate",
+    "sha256": "f99d0608fb1ecf8ca1972489c82ad20e586fe845fd692fbe19da9f6b9b0ea776"
+  },
+  "runtime": {
+    "system": "macOS",
+    "architecture": "arm64",
+    "browser": "Google Chrome",
+    "browser_version": "158.0.8127.108",
+    "process_sandbox": "browser-default"
+  },
+  "replay_script": "../../scripts/web_smoke.mjs",
+  "replay_sha256": "a4a3f32f1aa2e389795e2af2fd1367bf83475b29462891fee7f73933438e5c44",
+  "input_transport": "Generated ClipboardEvent text sent to the active packaged-editor field",
+  "result": "passed",
+  "windows_reference": "Use the separate H10 records for registered Windows prompt behavior.",
+  "text_character": {
+    "source_hex": "41 C3 A9 42",
+    "download_hex": "41 F0 9F 99 82 42 21",
+    "checks": [
+      "A three-byte UTF-8 scalar and a four-byte UTF-8 scalar replace the selected character draft.",
+      "Controls, multiple scalars, and a lone surrogate preserve the draft, selection, and focus.",
+      "Help and Escape preserve the accepted scalar and its caret position.",
+      "Only explicit submission stages replacement. The downloaded file contains the exact edit and the inserted final byte. The original source is unchanged."
+    ]
+  },
+  "assembler": {
+    "checks": [
+      "Controls, non-ASCII source, and input exceeding 256 bytes preserve the seeded instruction and selected range.",
+      "Valid ASCII paste changes the draft and is retained after choosing Keep editing.",
+      "Pasting and reviewing preserve the document position and bytes. The existing patch replay verifies exact bytes after explicit Apply."
+    ]
+  }
+}

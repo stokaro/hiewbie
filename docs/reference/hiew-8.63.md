@@ -2089,8 +2089,8 @@ assembler rejects control characters, non-ASCII source, and input over
 256 bytes while keeping its draft and caret. Enter appends the assembled
 byte, a separate Enter stages the fill, and F9 writes the exact marked bytes.
 
-The [packaged Chromium replay](../../scripts/web_smoke.mjs) checks paste in
-Write character and Assembler. It replaces a selected draft with a three-byte
+The [packaged Chromium paste record](../evidence/browser-prompt-paste-acceptance.json)
+checks Write character and Assembler. It replaces a selected draft with a three-byte
 UTF-8 character and then a four-byte character, compares the caret and draft
 before and after Help, and verifies the exact edited Text download. Rejected
 pastes preserve the instruction draft and selection. Pasting valid assembly
