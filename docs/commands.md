@@ -1038,8 +1038,10 @@ page independently set to CP437 and CP866. Hiewbie's default rendered glyphs
 and file export use CP437.
 
 The browser's Alt+P or Help's **Save screen** action offers a separate
-`.screen.txt` download containing the displayed document body. It leaves
-the selected file and the edit transaction untouched.
+`.screen.txt` download containing the document body visible when the command
+was invoked. A later worker frame from resizing or navigation cannot change
+the captured rows. The download leaves the selected file and edit transaction
+untouched.
 
 ### Prompt editing and history
 

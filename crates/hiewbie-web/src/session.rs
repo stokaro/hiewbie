@@ -13,7 +13,7 @@ use hiewbie_core::formats::{
     LinearRangeOrigin, StructureKind,
 };
 use hiewbie_core::instructions::AddressOperand;
-use hiewbie_core::screen::encode_body;
+use hiewbie_core::screen::{MAX_SCREEN_BYTES, encode_body};
 use hiewbie_core::strings::{
     HiewStringType, StringEncoding, StringPolicy, StringProgress, StringRequest, StringScope,
 };
@@ -1126,14 +1126,19 @@ pub(crate) struct Frame {
     lines: Vec<Vec<Cell>>,
 }
 
-impl Frame {
-    pub(crate) fn export_screen(&self) -> Result<Vec<u8>, &'static str> {
-        let rows = self
-            .lines
-            .iter()
-            .map(|cells| cells.iter().skip(1).flat_map(|cell| cell.text.chars()));
-        encode_body(self.columns - 1, rows)
+/// Encode the body that was visible when the browser accepted the command.
+pub(crate) fn encode_screen_snapshot(input: &[u8]) -> Option<Vec<u8>> {
+    #[derive(Deserialize)]
+    struct ScreenBody {
+        columns: usize,
+        rows: Vec<String>,
     }
+
+    if input.len() > MAX_SCREEN_BYTES {
+        return None;
+    }
+    let body: ScreenBody = serde_json::from_slice(input).ok()?;
+    encode_body(body.columns, body.rows.iter().map(|row| row.chars())).ok()
 }
 
 pub(crate) struct Session<S: ByteSource> {
@@ -6391,7 +6396,19 @@ mod tests {
         expected.extend_from_slice(b"\r\n");
         expected.extend([b' '; 27]);
         expected.extend_from_slice(b"\r\n");
-        assert_eq!(before.export_screen().unwrap(), expected);
+        let visible_rows: Vec<String> = before
+            .lines
+            .iter()
+            .map(|row| row.iter().skip(1).map(|cell| cell.text.as_str()).collect())
+            .collect();
+        let captured = serde_json::to_vec(&serde_json::json!({
+            "columns": before.columns - 1,
+            "rows": visible_rows,
+        }))
+        .unwrap();
+        assert_eq!(encode_screen_snapshot(&captured).unwrap(), expected);
+        assert!(encode_screen_snapshot(br#"{"columns":0,"rows":["test"]}"#).is_none());
+        assert!(encode_screen_snapshot(br#"{"columns":240,"rows":[]}"#).is_none());
         assert_eq!(session.editor.document().generation(), generation);
         assert_eq!(session.editor.cursor(), FileOffset::new(0));
         assert!(!session.dirty());

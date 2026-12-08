@@ -5805,6 +5805,8 @@ def screen_export_nested_caret(binary: Path, directory: Path) -> None:
 
 
 def screen_export_edit_state(binary: Path, directory: Path) -> None:
+    from terminal_screen import TerminalScreen
+
     directory.mkdir()
     source = directory / "source.bin"
     snapshot = directory / "снимок.txt"
@@ -5818,7 +5820,16 @@ def screen_export_edit_state(binary: Path, directory: Path) -> None:
         def paste(data: bytes) -> bytes:
             return b"\x1b[200~" + data + b"\x1b[201~"
 
-        session.send(F4 + F2 + F3 + b"44A", "Stage one byte and the next high nibble")
+        screen = TerminalScreen(WIDTH, HEIGHT)
+        seen = 0
+
+        def current_screen() -> TerminalScreen:
+            nonlocal seen
+            screen.feed(session.output[seen:])
+            seen = len(session.output)
+            return screen
+
+        session.send(F4 + F2 + b"\x0b" + F3 + b"44A", "Mark all bytes, then stage one byte and the next nibble")
         session.send(b"\x1bp", "Capture the dirty frame and pending nibble with Alt+P")
         session.send(paste(b"ignored\r" + ESC + F9), "Reject pasted control characters",
                      expect_output=b"contains cont")
@@ -5862,18 +5873,34 @@ def screen_export_edit_state(binary: Path, directory: Path) -> None:
         occupied = directory / "occupied.txt"
         retained = directory / "retained.txt"
         occupied.write_bytes(b"first output")
-        session.send(b"\x10occupied.txt\r", "Review replacement of the existing screen output",
-                     expect_output=b"Y replaces")
+        editor_before = current_screen().lines()[:-2]
+        caret_before = current_screen().cursor()
+        session.send(b"\x10occupied.txt", "Draft the existing screen output path")
+        if not current_screen().contains("occupied.txt"):
+            session.fail("the screen export path was not displayed before confirmation")
+        path_caret = current_screen().cursor()
+        session.send(b"\r", "Review replacement of the existing screen output", expect_output=b"Y replaces")
         occupied.rename(retained)
         occupied.write_bytes(b"replacement from another session")
+        occupied_mtime = occupied.stat().st_mtime_ns
+        retained_mtime = retained.stat().st_mtime_ns
         session.send(b"y", "Refuse publication after the destination changed",
                      expect_output=b"checking source identity")
         if (occupied.read_bytes() != b"replacement from another session"
                 or retained.read_bytes() != b"first output"
+                or occupied.stat().st_mtime_ns != occupied_mtime
+                or retained.stat().st_mtime_ns != retained_mtime
                 or list(directory.glob(".hiewbie-screen-*"))):
             session.fail("failed screen publication changed an output or retained a temporary stage")
         session.expect_file(original, mtime_ns=mtime)
+        if current_screen().cursor() != path_caret or not current_screen().contains("occupied.txt"):
+            session.fail("failed publication did not restore the destination draft and caret")
+        session.send(b"\x1b[6~\r", "Recall the last successful destination without publishing")
+        if not current_screen().contains("draft.txt"):
+            session.fail("failed publication replaced the last successful path in history")
         session.send(ESC, "Leave the failed export with the pending nibble intact")
+        if current_screen().lines()[:-2] != editor_before or current_screen().cursor() != caret_before:
+            session.fail("failed publication changed the editor viewport or edit caret")
 
         catalog = directory / "catalog.txt"
         session.send(F1 + b"/view.export-screen\r", "Capture the dirty frame through the command catalog")

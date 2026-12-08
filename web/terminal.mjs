@@ -778,7 +778,7 @@ function handleWorkerMessage(session, data) {
         break;
     case "screen_unavailable":
         if (session === activeSession && data.version === documentVersion && !exporting) {
-            status.textContent = "The screen changed. Press Alt+P again.";
+            status.textContent = "Could not capture the displayed screen.";
         }
         break;
     case "error":
@@ -3591,7 +3591,14 @@ function offerDownload(blob, name, kind) {
 function saveScreen() {
     if (frame && !exporting) {
         pendingEditExit = null;
-        worker.postMessage({ kind: "screen", frameId, version: documentVersion });
+        worker.postMessage({
+            kind: "screen",
+            version: documentVersion,
+            body: {
+                columns: frame.columns - 1,
+                rows: frame.lines.map((row) => row.slice(1).map(({ text }) => text).join("")),
+            },
+        });
     }
 }
 

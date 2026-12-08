@@ -1127,7 +1127,10 @@ the same editor dispatcher. Fixed-length and structural editor commands use
 the shared transaction. Confirmed truncation, block deletion, and block
 copy/move use browser controls; transfer validation advances through the same
 bounded core job before one edit is published. File pickers and downloads stay
-separate browser effects.
+separate browser effects. A screen request copies the displayed body's text
+rows and width to the worker on demand. The worker encodes those cells with the
+shared CP437 body encoder. A newer layout or cursor frame cannot replace the
+captured body. Session and document version checks guard the resulting link.
 
 Prompts and file selection run on the main thread. A panel stack snapshots the
 covered control, value, selection, options, focus, and internal scroll position.

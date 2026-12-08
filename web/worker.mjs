@@ -591,8 +591,11 @@ self.onmessage = async ({ data: message }) => {
             await releaseAllSnapshots();
             self.close();
             break;
-        case "screen":
-            if (message.frameId !== frameId || !wasm.hx_screen()) {
+        case "screen": {
+            const bytes = encoder.encode(JSON.stringify(message.body));
+            const pointer = wasm.hx_reserve_screen(bytes.length) >>> 0;
+            if (pointer) new Uint8Array(wasm.memory.buffer, pointer, bytes.length).set(bytes);
+            if (!pointer || !wasm.hx_screen()) {
                 postMessage({ kind: "screen_unavailable", version: message.version });
                 break;
             }
@@ -603,6 +606,7 @@ self.onmessage = async ({ data: message }) => {
                 version: message.version,
             });
             break;
+        }
         case "cancel":
             if (operationTimer !== undefined) {
                 clearTimeout(operationTimer);

@@ -555,7 +555,6 @@ try {
     }
     async function requestScreenDownload(name, trigger) {
         const previous = await evaluate('document.querySelector("#download").getAttribute("href")');
-        let retried = false;
         await trigger();
         await poll(`the new ${name} download`, async () => {
             const result = await evaluate(`(() => {
@@ -565,12 +564,9 @@ try {
                     href && href !== ${JSON.stringify(previous)}) return "ready";
                 return document.querySelector("#status").textContent;
             })()`);
-            if (result === "ready") return true;
-            if (!retried && result === "The screen changed. Press Alt+P again.") {
-                retried = true;
-                await key("p", false, true);
-            }
-            return false;
+            assert(!["The screen changed. Press Alt+P again.", "Could not capture the displayed screen."].includes(result),
+                "One request must capture the visible frame");
+            return result === "ready";
         });
     }
     const click = (selector) => evaluate(`document.querySelector(${JSON.stringify(selector)}).click()`);
@@ -3308,13 +3304,44 @@ try {
     }
 
     const localRequestsBeforeExport = requests.length;
+    const screenName = "tiny.bin.screen.txt";
+    await rm(join(downloads, screenName));
     await key("F1");
-    await requestScreenDownload("tiny.bin.screen.txt", () => evaluate(`
-        [...document.querySelectorAll("#dialog-form button")]
-            .find((button) => button.textContent === "Save screen").click()
-    `));
+    const saveFromHelp = `[...document.querySelectorAll("#dialog-form button")]
+        .find((button) => button.textContent === "Save screen").click()`;
+    await requestScreenDownload(screenName, () => evaluate(saveFromHelp));
+    await click("#download");
+    const dirtyScreen = await downloadBytes(screenName, 1);
+    assert.match(dirtyScreen.toString("latin1").split("\r\n")[0], /41 5A[ -]00 80/);
+    const lineLength = dirtyScreen.indexOf("\r\n") + 2;
+    assert(lineLength > 28 && dirtyScreen.length % lineLength === 0);
+    await rm(join(downloads, screenName));
+
+    await key("F1");
+    await poll("Help before the racing screen capture", async () => (await text("#dialog-title")) === "Help");
+    await requestScreenDownload(screenName, () => evaluate(`(() => {
+        const post = Worker.prototype.postMessage;
+        Worker.prototype.postMessage = function(message, ...options) {
+            if (message.kind === "screen") {
+                globalThis.screenRaceWorker = this;
+                post.call(this, { kind: "command", command: { action: "resize", columns: 28, rows: 2 } });
+            }
+            return post.call(this, message, ...options);
+        };
+        try { ${saveFromHelp}; }
+        finally { Worker.prototype.postMessage = post; }
+    })()`));
+    await poll("the newer two-row worker frame", () => evaluate('document.querySelectorAll("#viewport .row").length === 2'));
+    await click("#download");
+    assert.deepEqual(await downloadBytes(screenName, dirtyScreen.length), dirtyScreen);
+    await evaluate(`(() => {
+        globalThis.screenRaceWorker.postMessage({ kind: "command", command: {
+            action: "resize", columns: ${lineLength - 1}, rows: ${dirtyScreen.length / lineLength},
+        } });
+        delete globalThis.screenRaceWorker;
+    })()`);
     assert((await text("#position")).includes("EDITMODE *"));
-    assert.equal(await evaluate('document.querySelector("#download").download'), "tiny.bin.screen.txt");
+    assert.equal(await evaluate('document.querySelector("#download").download'), screenName);
     await evaluate(`
         for (const key of ["F9", "Escape"]) {
             document.activeElement.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true }));
@@ -3332,6 +3359,7 @@ try {
     assert.deepEqual(patched, expected);
     assert.deepEqual(await readFile(fixture), original);
     assert.equal(requests.length, localRequestsBeforeExport);
+    console.log("PASS: Chromium downloaded the exact displayed dirty frame after a worker resize and exported the edited file independently.");
     assert((await text("#position")).includes("EDITMODE"));
     await discardEdits();
     await poll("discarded edit", async () => !(await text("#position")).includes("EDITMODE"));
