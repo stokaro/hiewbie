@@ -162,6 +162,10 @@ ordered file rows for 12 filename masks. The native regression also checks
 wildcard width and path preservation for Unicode names. The
 [history observations][History observation] and [history replay][History replay]
 cover visiting, switching, and reopening files.
+The [alternate path replay](evidence/history-alternate-acceptance.json)
+checks that the History footer, physical keys, and runnable Help agree on
+the selected path action. Windows ConPTY and macOS PTY both verify that
+the draft survives a missing-file error and Escape retains the active file.
 The [H24 Windows observation](reference/hiew-8.63.md#h24-screen-export)
 records the original padded single-byte body with CRLF. [P] verifies the native
 default byte format in Text, Hex, and Decode, plus explicit full-frame UTF-8,

@@ -1,0 +1,58 @@
+{
+  "schema_version": 1,
+  "issue": 212,
+  "requirements": [
+    "UI-006",
+    "UI-012",
+    "TERM-008"
+  ],
+  "source_commit": "48abf9ab62dbb93596a0b052fd08b18732007bc6",
+  "windows": {
+    "result": "passed",
+    "target": "x86_64-pc-windows-msvc",
+    "system": "Windows Server 2022 Server Core",
+    "system_build": 20348,
+    "cpu": {
+      "expected": "x86_64",
+      "process_machine": "0x0000",
+      "native_machine": "0x8664",
+      "native_process": true
+    },
+    "terminal": {
+      "backend": "RawConPTY",
+      "transport": "ConPTY",
+      "windows_terminal_host": false,
+      "input_transport": "Win32 console records and optional ConPTY VT fixtures",
+      "columns": 80,
+      "rows": 25,
+      "resize_requests": 3
+    },
+    "replay_script": "../../scripts/windows_prompt_smoke.ps1",
+    "suite_scenario_count": 41,
+    "fixture": "hist-alt.bin",
+    "checks": [
+      "The History footer exposes F4 AltPth and Help lists the same action.",
+      "Ctrl+Enter, F4, and Space in History Help each open the alternate path prompt.",
+      "Win32 clipboard paste edits only the draft; an explicit Enter on a missing file shows the error.",
+      "Escape restores the same draft after the error, returns to History on cancellation, and then returns to the original document.",
+      "The source bytes and modification time, inherited console input mode, and primary buffer are preserved."
+    ]
+  },
+  "native_pty": {
+    "result": "passed",
+    "system": "macOS 27.2.1",
+    "architecture": "arm64",
+    "transport": "Unix PTY, encoded keys and bracketed paste",
+    "replay_script": "../../scripts/pty_smoke.py",
+    "scenario_functions": [
+      "history_alternate_and_file_information",
+      "file_panel_commands"
+    ],
+    "checks": [
+      "The preceding candidate failed to open the alternate path through Help.",
+      "The revised candidate opens it through Help and direct bindings.",
+      "The failed-path draft survives dismissal of the error. A corrected relative path opens the expected file.",
+      "All generated source bytes and timestamps stay unchanged. History Help still returns to Files."
+    ]
+  }
+}

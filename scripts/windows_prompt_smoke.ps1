@@ -923,7 +923,7 @@ try {
         Expect-Screen 'FUO' 'EDITMODE'
     } ([byte[]](65,0xC4,0xF9,0xC4,69,70)) -HexOptions '--arch x86-16 --raw'
 
-    Exercise 'history-alternate-fallback.bin' ([byte[]](65,66,67)) {
+    Exercise 'hist-alt.bin' ([byte[]](65,66,67)) {
         $fieldPadding = [string][char]0x2591
         Send-Key F9; Send-Key F9
         Expect-Screen '4AltPth'
