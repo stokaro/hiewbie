@@ -15,7 +15,7 @@ use hiewbie_core::formats::{
 use hiewbie_core::instructions::AddressOperand;
 use hiewbie_core::screen::encode_body;
 use hiewbie_core::strings::{
-    StringEncoding, StringPolicy, StringProgress, StringRequest, StringScope,
+    HiewStringType, StringEncoding, StringPolicy, StringProgress, StringRequest, StringScope,
 };
 use hiewbie_core::{
     AssemblyPadding, AssemblyPatch, AssemblySpan, BRANCH_LABELS, BlockPlacement, BlockTransfer,
@@ -752,6 +752,7 @@ struct StringRowFrame {
     offset: String,
     length: String,
     characters: String,
+    encoding: String,
     preview: String,
 }
 
@@ -2325,6 +2326,11 @@ impl<S: ByteSource> Session<S> {
                     "utf8" => StringEncoding::Utf8,
                     "utf16le" => StringEncoding::Utf16Le,
                     "utf16be" => StringEncoding::Utf16Be,
+                    "A01" => StringEncoding::Hiew(HiewStringType::AsciiAndUnicode),
+                    "A--" => StringEncoding::Hiew(HiewStringType::Ascii),
+                    "-0-" => StringEncoding::Hiew(HiewStringType::Utf16Even),
+                    "--1" => StringEncoding::Hiew(HiewStringType::Utf16Odd),
+                    "-01" => StringEncoding::Hiew(HiewStringType::Utf16Both),
                     _ => StringEncoding::Native(hiewbie_core::encoding::resolve(&encoding).ok_or(
                         hiewbie_core::Error::InvalidPattern("choose a supported string encoding"),
                     )?),
@@ -3677,6 +3683,7 @@ impl<S: ByteSource> Session<S> {
                     offset: format!("{:016X}", hit.range.offset.get()),
                     length: format!("{:X}", hit.range.len),
                     characters: hit.characters.to_string(),
+                    encoding: hit.encoding.to_string(),
                     preview: hit.preview.clone(),
                 })
                 .collect(),
@@ -7945,6 +7952,59 @@ mod tests {
             assert_eq!(frame.rows[0].preview, preview, "{encoding}");
             assert!(!session.dirty());
         }
+    }
+
+    #[test]
+    fn browser_strings_select_hiew_masks_with_exact_byte_spans() {
+        let mut bytes = vec![0; 96];
+        bytes[..3].copy_from_slice(b"ABC");
+        bytes[16..24].copy_from_slice(b"E\0v\0e\0n\0");
+        bytes[33..39].copy_from_slice(b"O\0d\0d\0");
+        let all: &[(&str, &str, &str, &str)] = &[
+            ("0000000000000000", "3", "ASCII", "ABC"),
+            ("0000000000000010", "8", "Unicode/Even", "Even"),
+            ("0000000000000021", "6", "Unicode/Odd", "Odd"),
+        ];
+        let mut session = Session::new(MemorySource::new(bytes));
+        for (index, (mask, expected)) in [
+            ("A01", all),
+            ("A--", &all[..1]),
+            ("-0-", &all[1..2]),
+            ("--1", &all[2..]),
+            ("-01", &all[1..]),
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            let ticket = index as u32 + 1;
+            request(
+                &mut session,
+                &format!(
+                    r#"{{"action":"strings_open","ticket":{ticket},"encoding":"{mask}","minimum":4,"scope":"file","policy":"printable","filter":""}}"#
+                ),
+            );
+            session.request(Request::StringsStep { ticket });
+            let frame = session.frame().strings.unwrap();
+            assert_eq!(frame.state, "complete");
+            assert_eq!(frame.encoding, mask);
+            assert_eq!(
+                frame
+                    .rows
+                    .iter()
+                    .map(|row| (
+                        row.offset.as_str(),
+                        row.length.as_str(),
+                        row.encoding.as_str(),
+                        row.preview.as_str(),
+                    ))
+                    .collect::<Vec<_>>(),
+                expected,
+            );
+        }
+        session.request(Request::StringsCancel);
+        assert!(session.frame().strings.is_none());
+        assert_eq!(session.editor.cursor(), FileOffset::new(0));
+        assert!(!session.dirty());
     }
 
     #[test]

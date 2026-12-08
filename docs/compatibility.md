@@ -399,8 +399,10 @@ each capability requires independent fixtures and acceptance evidence.
   Dismissing either notice consumes the key and retains the viewport and
   saved pattern.
 - **SEARCH-003**: Support strings browsing and navigation from results.
-  Inherit the active Text encoding for collection from Text and retain physical
-  file spans through alignment, display conversion, filtering, and navigation.
+  Collect the default ASCII and absolute even/odd UTF-16LE masks in physical
+  offset order and preserve the original Type cycle. Preserve the active Text
+  profile for configured encodings and detected Unicode. Retain physical file spans
+  through alignment, display conversion, filtering, and navigation.
 - **SEARCH-004**: Support reviewed multi-file search and replacement [S1].
   Native file search reviews the argument list, visit history, or a filename
   mask before scanning. The results preserve exact raw file ranges and return

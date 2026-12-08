@@ -8,6 +8,10 @@ fn open(ui: &mut Ui<MemorySource>) {
     assert!(matches!(ui.dialog, Some(Dialog::Strings(_))));
 }
 
+fn options(ui: &mut Ui<MemorySource>) {
+    ui.key(KeyEvent::new(KeyCode::F(6), KeyModifiers::SHIFT));
+}
+
 fn finish(ui: &mut Ui<MemorySource>) {
     while ui.strings_scanning() {
         ui.advance_strings();
@@ -28,7 +32,7 @@ fn strings_draws_the_scope_result_and_contextual_bar_and_restores_the_origin() {
     finish(&mut ui);
     let result = screen(&mut ui, 80, 25);
     assert!(result.contains("╔"));
-    assert!(result.contains("ASCII  File  min 4"));
+    assert!(result.contains("A01  File  min 4"));
     assert!(result.contains("00000003      10  ASCII  first-name"));
     assert!(result.contains("00000014      11  ASCII  second-name"));
     assert!(result.lines().last().unwrap().contains("9Filter"));
@@ -197,7 +201,7 @@ fn strings_help_runs_filter_and_keeps_unavailable_export_in_help() {
     open(&mut ui);
     finish(&mut ui);
     key(&mut ui, KeyCode::F(1));
-    for _ in 0..4 {
+    for _ in 0..5 {
         key(&mut ui, KeyCode::Down);
     }
     key(&mut ui, KeyCode::Char(' '));
@@ -224,17 +228,18 @@ fn strings_filter_and_type_are_transactional_and_have_safe_resize() {
     let mut ui = ui(b"\0Caf\x82\0word!\0test\0");
     open(&mut ui);
     finish(&mut ui);
-    key(&mut ui, KeyCode::F(6));
-    key(&mut ui, KeyCode::Down);
-    for _ in 0..4 {
+    options(&mut ui);
+    for _ in 0..10 {
         key(&mut ui, KeyCode::Down);
     }
     assert!(screen(&mut ui, 40, 8).contains("UTF-16BE"));
     let _ = screen(&mut ui, 15, 4);
     key(&mut ui, KeyCode::Esc);
-    assert!(screen(&mut ui, 80, 25).contains("ASCII  File"));
-    key(&mut ui, KeyCode::F(6));
-    key(&mut ui, KeyCode::Down);
+    assert!(screen(&mut ui, 80, 25).contains("A01  File"));
+    options(&mut ui);
+    for _ in 0..6 {
+        key(&mut ui, KeyCode::Down);
+    }
     key(&mut ui, KeyCode::Enter);
     finish(&mut ui);
     assert!(screen(&mut ui, 80, 25).contains("Café"));
@@ -299,7 +304,7 @@ fn strings_cancellation_preserves_a_marked_block_and_the_cursor() {
     ui.key(KeyEvent::new(KeyCode::F(6), KeyModifiers::ALT));
     ui.advance_strings();
     assert!(ui.strings_scanning());
-    assert!(screen(&mut ui, 80, 25).contains("ASCII  Block"));
+    assert!(screen(&mut ui, 80, 25).contains("A01  Block"));
     key(&mut ui, KeyCode::Esc);
     assert!(ui.dialog.is_none());
     assert!(ui.editor.strings().is_none());
@@ -357,4 +362,50 @@ fn decode_enter_searches_for_the_string_reference_and_backspace_reopens_the_resu
     key(&mut ui, KeyCode::Char('g'));
     assert_eq!(ui.editor.cursor().get(), 16);
     assert!(!ui.editor.is_searching());
+}
+
+#[test]
+fn strings_starts_in_a01_and_cycles_types_in_all_default_modes() {
+    let mut source = [0; 128];
+    source[..3].copy_from_slice(b"ABC");
+    for (offset, word) in [(0x50, "EVEN"), (0x61, "ODD")] {
+        for (index, unit) in word.encode_utf16().enumerate() {
+            let at = offset + index * 2;
+            source[at..at + 2].copy_from_slice(&unit.to_le_bytes());
+        }
+    }
+
+    for mode in [ViewMode::Text, ViewMode::Hex, ViewMode::Code] {
+        let mut ui = ui(&source);
+        ui.dispatch(Command::SetMode(mode));
+        open(&mut ui);
+        let all: &[u64] = &[0, 0x50, 0x61];
+        for (label, expected) in [
+            ("A01", all),
+            ("A--", &all[..1]),
+            ("-0-", &all[1..2]),
+            ("--1", &all[2..]),
+            ("-01", &all[1..]),
+            ("A01", all),
+        ] {
+            finish(&mut ui);
+            let scan = ui.editor.strings().unwrap();
+            assert_eq!(scan.encoding().to_string(), label);
+            assert_eq!(
+                scan.hits()
+                    .iter()
+                    .map(|hit| hit.range.offset.get())
+                    .collect::<Vec<_>>(),
+                expected,
+                "{mode:?} {label}"
+            );
+            key(&mut ui, KeyCode::F(6));
+        }
+        key(&mut ui, KeyCode::Esc);
+        assert!(ui.dialog.is_none());
+        assert_eq!(ui.editor.mode(), mode);
+        assert_eq!(ui.editor.cursor(), FileOffset::new(0));
+        assert_eq!(bytes(&mut ui), source);
+        assert!(!ui.editor.document().is_dirty());
+    }
 }

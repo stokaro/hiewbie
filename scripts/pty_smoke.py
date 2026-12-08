@@ -6023,7 +6023,16 @@ def string_browser(binary: Path, directory: Path, *, record: bool) -> list[list]
 
         session.send(F4, "Select the Hex view")
         session.send(F2, "Confirm Hex")
-        step(b"\x1b[17;3~", "Alt+F6 collects strings from the file", b" Strings ")
+        step(b"\x1b[17;3~", "Alt+F6 collects strings from the file", b"A01  File")
+        for mask, label in [
+            (b"A--", "Collect ASCII only"),
+            (b"-0-", "Collect even UTF-16LE only"),
+            (b"--1", "Collect odd UTF-16LE only"),
+            (b"-01", "Collect both UTF-16LE alignments"),
+            (b"A01", "Return to the combined collection"),
+        ]:
+            session.send(F6, label)
+            session.expect_current_frame(mask + b"  File", label)
         step(F9, "Open the wildcard filter", b" Filter ")
         session.send(bracketed_paste(b"needle-*"), "Paste the wildcard draft")
         session.send(bracketed_paste(b"\r\x1b[21~"), "Reject pasted terminal commands in the filter",
@@ -6077,12 +6086,13 @@ def strings_mouse(binary: Path, directory: Path, *, record: bool = False) -> lis
         session.send(b"\r", "Follow the wheel-selected string", expect_output=b"PutBlk")
         session.send(BACKSPACE, "Restore the list after wheel navigation", expect_output=b" Strings ")
 
-        session.send(F6, "Open the Strings Type chooser", expect_output=b" Type ")
-        session.send(mouse_click(30, 10), "Stage CP866 with a single click")
-        session.send(mouse_click(65, 6), "Cancel the staged type using its close control",
-                     expect_output=b"ASCII  File")
-        session.send(F6, "Reopen Type", expect_output=b" Type ")
-        session.send(mouse_click(30, 9) * 2, "Apply CP437 with two complete clicks",
+        type_options = b"\x1b[17;2~"
+        session.send(type_options, "Open the Strings Type chooser", expect_output=b" Type ")
+        session.send(mouse_click(30, 13), "Stage CP866 with a single click")
+        session.send(mouse_click(65, 4), "Cancel the staged type using its close control",
+                     expect_output=b"A01  File")
+        session.send(type_options, "Reopen Type", expect_output=b" Type ")
+        session.send(mouse_click(30, 12) * 2, "Apply CP437 with two complete clicks",
                      expect_output=b"CP437  File")
 
         session.send(F9 + b"needle-*\r", "Apply a filter before testing nested modal input",

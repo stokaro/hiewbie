@@ -34,6 +34,17 @@ impl HiewStringType {
         }
     }
 
+    #[must_use]
+    pub const fn next(self) -> Self {
+        match self {
+            Self::AsciiAndUnicode => Self::Ascii,
+            Self::Ascii => Self::Utf16Even,
+            Self::Utf16Even => Self::Utf16Odd,
+            Self::Utf16Odd => Self::Utf16Both,
+            Self::Utf16Both => Self::AsciiAndUnicode,
+        }
+    }
+
     fn lanes(self) -> &'static [LaneKind] {
         use LaneKind::{Ascii, Utf16Even, Utf16Odd};
         match self {

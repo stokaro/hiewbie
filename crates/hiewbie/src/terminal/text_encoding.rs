@@ -166,6 +166,10 @@ impl Default for TextEncoding {
 }
 
 impl TextEncoding {
+    pub(super) fn uses_automatic_detection(&self) -> bool {
+        self.selection.index == 0
+    }
+
     #[cfg(test)]
     pub(super) fn use_portable_code_pages(&mut self) {
         self.code_pages = CodePageAliases::PORTABLE;

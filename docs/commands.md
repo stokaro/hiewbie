@@ -647,17 +647,22 @@ The file extension alone leaves the file under the normal detection rules.
 
 ### String collection
 
-Press Alt+F6 or Ctrl+W while viewing a file. Collection starts with the
-current encoding in Text and with ASCII in Hex and Decode. It scans the whole
-file or a completed marked block, with a minimum of four characters.
+Press Alt+F6 or Ctrl+W while viewing a file. The native default is `A01`,
+which collects ASCII and UTF-16LE at both absolute byte alignments. Text
+continues to inherit its configured profile and any recognized Unicode
+encoding when automatic detection selects one. Collection scans the whole
+file or a completed marked block, with a default minimum of four. The HIEW
+types count a complete NUL in the scan scope toward that minimum.
 The list gives the file offset, encoded byte length, encoding, and preview.
-F2 toggles the offsets and F4 rereads the collection. F6 selects ASCII, CP437,
-CP866, UTF-8, UTF-16LE, or UTF-16BE, and keeps any inherited XLT or aligned
-UTF-16 profile available. A native profile selected through F8 → F2 is also
-inherited, including UTF-32, legacy single-byte, CJK, and ISO-2022-JP codecs.
-The browser picker exposes the same full catalog. Native collection and
-explicit UTF-8 export reconstruct the selected range's source state; an
-incomplete initial character is excluded from Strings and rejected by export.
+F2 toggles the offsets and F4 rereads the collection. F6 cycles the HIEW
+types `A01`, `A--`, `-0-`, `--1`, and `-01`. Shift+F6 opens the Type
+chooser with ASCII, CP437, CP866, UTF-8, UTF-16LE, UTF-16BE, and any inherited
+Text profile. For an explicit encoding, F6 also opens this chooser.
+A Text profile selected through F8 → F2 can be inherited, including UTF-32,
+legacy single-byte, CJK, and ISO-2022-JP codecs. The browser picker exposes
+the same HIEW masks and explicit encodings. Native collection and explicit UTF-8 export
+reconstruct the selected range's source state. An incomplete initial
+character is excluded from Strings and rejected by export.
 In that dialog, S selects file, completed block, or
 the selected executable image and P switches between printable and
 alphanumeric characters. Enter applies the settings and Esc restores the list.

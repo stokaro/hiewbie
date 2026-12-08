@@ -2189,6 +2189,9 @@ function showStrings(start = true, current = null) {
         ["ascii", "ASCII"], ["cp437", "CP437"], ["cp866", "CP866"],
         ["utf8", "UTF-8"], ["utf16le", "UTF-16LE"], ["utf16be", "UTF-16BE"],
     ]) encoding.append(new Option(label, value));
+    for (const mask of ["A01", "A--", "-0-", "--1", "-01"]) {
+        encoding.append(new Option(mask, mask));
+    }
     appendNativeEncodings(encoding);
     const encodingLabel = document.createElement("label");
     encodingLabel.append("Encoding", encoding);
@@ -2246,14 +2249,16 @@ function showStrings(start = true, current = null) {
     };
     if (current) {
         const native = encodingCatalog.find((profile) => profile.name === current.encoding || profile.id === current.encoding);
-        encoding.value = native?.id ?? current.encoding.toLowerCase().replaceAll("-", "");
+        const exactValue = [...encoding.options].find((item) => item.value === current.encoding)?.value;
+        encoding.value = native?.id ?? exactValue ?? current.encoding.toLowerCase().replaceAll("-", "");
         scope.value = current.scope.toLowerCase();
         policy.value = current.policy.toLowerCase();
     } else {
         const resolved = frame.text?.resolved_encoding;
         const legacy = resolved?.replaceAll("-", "");
-        encoding.value = encodingCatalog.some((profile) => profile.id === resolved) ? resolved
-            : ["cp437", "cp866", "utf8", "utf16le", "utf16be"].includes(legacy) ? legacy : "ascii";
+        const usesMixed = frame.mode !== "Text" || (frame.text?.encoding === "auto" && legacy === "cp437");
+        const inherited = [...encoding.options].find((item) => item.value === resolved || item.value === legacy)?.value;
+        encoding.value = usesMixed ? "A01" : inherited ?? "A01";
         scope.value = frame.block_marked ? "selection" : "file";
     }
     openPanel("Strings", [encodingLabel, scopeLabel, policyLabel, minimum.wrapper, filter.wrapper,
@@ -2313,7 +2318,7 @@ function renderStrings(data) {
     const selected = panel.page === data.page ? panel.rows.selectedIndex : data.selected;
     panel.page = data.page;
     panel.rows.replaceChildren(...data.rows.map((row) =>
-        new Option(`${row.offset}+${row.length}  ${row.characters}c  ${row.preview}`, row.index)));
+        new Option(`${row.offset}+${row.length}  ${row.characters}c  ${row.encoding}  ${row.preview}`, row.index)));
     if (data.rows.length) panel.rows.selectedIndex = Math.max(0, Math.min(selected, data.rows.length - 1));
     panel.openBytes.disabled = !data.rows.length || data.state === "stale";
     panel.findReferences.disabled = !data.rows.length || data.state === "stale";

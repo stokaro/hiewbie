@@ -144,14 +144,14 @@ fn strings_mouse_type_stages_wheels_cancels_and_applies_encoding() {
     open(&mut ui);
     finish(&mut ui);
     let list = screen(&mut ui, 80, 25);
-    key(&mut ui, KeyCode::F(6));
+    options(&mut ui);
     let frame = screen(&mut ui, 80, 25);
     let cp437 = at(&frame, "CP437");
     let close = close_control(&frame);
     let now = Instant::now();
     click(&mut ui, cp437, now);
     selected(&mut ui, "CP437", 80, 25);
-    assert_eq!(ui.editor.strings().unwrap().encoding().to_string(), "ASCII");
+    assert_eq!(ui.editor.strings().unwrap().encoding().to_string(), "A01");
     event(&mut ui, ScrollDown, cp437, now);
     selected(&mut ui, "CP866", 80, 25);
     event(&mut ui, ScrollUp, cp437, now);
@@ -159,7 +159,7 @@ fn strings_mouse_type_stages_wheels_cancels_and_applies_encoding() {
     assert_eq!(click(&mut ui, close, now), Some(UiAction::Continue));
     assert_eq!(screen(&mut ui, 80, 25), list);
 
-    key(&mut ui, KeyCode::F(6));
+    options(&mut ui);
     screen(&mut ui, 80, 25);
     click(&mut ui, cp437, now);
     assert_eq!(click(&mut ui, cp437, now), Some(UiAction::Continue));
@@ -252,7 +252,7 @@ fn strings_mouse_ignores_summary_padding_blank_rows_and_modified_clicks() {
     finish(&mut ui);
     let frame = screen(&mut ui, 80, 25);
     let second = at(&frame, "second-name");
-    let summary = at(&frame, "ASCII  File");
+    let summary = at(&frame, "A01  File");
     let now = Instant::now();
     for position in [summary, (1, second.1), (second.0, second.1 + 1), (0, 0)] {
         assert_eq!(click(&mut ui, position, now), None);

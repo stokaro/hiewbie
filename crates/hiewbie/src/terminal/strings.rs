@@ -1,6 +1,6 @@
 use hiewbie_core::strings::{
-    MIN_STRING_CHARS, StringEncoding, StringPolicy, StringProgress, StringRequest, StringScan,
-    StringScope,
+    HiewStringType, MIN_STRING_CHARS, StringEncoding, StringPolicy, StringProgress, StringRequest,
+    StringScan, StringScope,
 };
 use hiewbie_core::{ByteSource, Command, Effect, FileOffset, ViewMode};
 use ratatui::Frame;
@@ -38,6 +38,7 @@ enum ListCommand {
     Offset,
     Reread,
     Type,
+    TypeOptions,
     Filter,
 }
 
@@ -47,7 +48,10 @@ const LIST_BINDINGS: &[Binding<Option<ListCommand>>] = &[
     Binding::new(4, "ReRead", Some(ListCommand::Reread))
         .documented("Collect again from the beginning"),
     Binding::new(6, "Type", Some(ListCommand::Type))
-        .documented("Select encoding, scope, or printable policy"),
+        .documented("Cycle HIEW collection types or choose an explicit encoding"),
+    Binding::new(6, "Options", Some(ListCommand::TypeOptions))
+        .modified(KeyModifiers::SHIFT)
+        .documented("Choose encoding, scope, or printable policy"),
     Binding::new(9, "Filter", Some(ListCommand::Filter))
         .documented("Use a case-sensitive * and ? filter"),
     Binding::new(10, "Store", None)
@@ -57,7 +61,7 @@ const LIST_BINDINGS: &[Binding<Option<ListCommand>>] = &[
 
 pub(super) struct StringBrowser {
     request: StringRequest,
-    text_encoding: Option<StringEncoding>,
+    encodings: Vec<StringEncoding>,
     pane: Pane,
     selected: usize,
     first: usize,
@@ -91,12 +95,22 @@ impl<S: ByteSource> Ui<S> {
         } else {
             StringScope::File
         };
-        let encoding = if self.editor.mode() == ViewMode::Text {
-            self.current_text_profile()
-        } else {
-            StringEncoding::Ascii
-        };
-        let text_encoding = (!StringEncoding::ALL.contains(&encoding)).then(|| encoding.clone());
+        let text_encoding =
+            (self.editor.mode() == ViewMode::Text).then(|| self.current_text_profile());
+        let encoding = text_encoding
+            .clone()
+            .filter(|profile| {
+                *profile != StringEncoding::Cp437 || !self.text.encoding.uses_automatic_detection()
+            })
+            .unwrap_or(StringEncoding::Hiew(HiewStringType::default()));
+        let mut encodings: Vec<_> = HiewStringType::ALL
+            .into_iter()
+            .map(StringEncoding::Hiew)
+            .chain(StringEncoding::ALL)
+            .collect();
+        if let Some(profile) = text_encoding.filter(|profile| !encodings.contains(profile)) {
+            encodings.push(profile);
+        }
         let request = StringRequest {
             encoding,
             scope,
@@ -107,7 +121,7 @@ impl<S: ByteSource> Ui<S> {
                 self.string_return = None;
                 self.dialog = Some(Dialog::Strings(Box::new(StringBrowser {
                     request,
-                    text_encoding,
+                    encodings,
                     pane: Pane::List,
                     selected: 0,
                     first: 0,
@@ -218,9 +232,17 @@ impl<S: ByteSource> Ui<S> {
                     self.refresh_strings(&mut browser, request);
                 }
                 Ok(Some(ListCommand::Type)) => {
-                    browser.error = None;
-                    browser.pane = Pane::Type(browser.request.clone());
+                    if let StringEncoding::Hiew(kind) = browser.request.encoding {
+                        let request = StringRequest {
+                            encoding: StringEncoding::Hiew(kind.next()),
+                            ..browser.request.clone()
+                        };
+                        self.refresh_strings(&mut browser, request);
+                    } else {
+                        browser.open_type_options();
+                    }
                 }
+                Ok(Some(ListCommand::TypeOptions)) => browser.open_type_options(),
                 Ok(Some(ListCommand::Filter)) => {
                     browser.error = None;
                     browser.pane = Pane::Filter(TextField::filter(&browser.request.filter));
@@ -336,12 +358,7 @@ impl<S: ByteSource> Ui<S> {
                         browser.selected = row;
                     }
                     Pane::Type(draft) => {
-                        let encodings = StringEncoding::ALL;
-                        draft.encoding = encodings
-                            .iter()
-                            .chain(browser.text_encoding.iter())
-                            .nth(row)?
-                            .clone();
+                        draft.encoding = browser.encodings.get(row)?.clone();
                         browser.error = None;
                     }
                     Pane::Filter(_) => return None,
@@ -376,6 +393,11 @@ impl<S: ByteSource> Ui<S> {
 }
 
 impl StringBrowser {
+    fn open_type_options(&mut self) {
+        self.error = None;
+        self.pane = Pane::Type(self.request.clone());
+    }
+
     pub(super) fn clear_pointer(&mut self) {
         self.pointer = ListPointer::default();
         self.pointer_page = None;
@@ -407,11 +429,10 @@ impl StringBrowser {
         match &mut self.pane {
             Pane::List => {}
             Pane::Type(draft) if plain => {
-                let encodings = StringEncoding::ALL;
-                let choices: Vec<_> = encodings.iter().chain(self.text_encoding.iter()).collect();
+                let choices = &self.encodings;
                 let index = choices
                     .iter()
-                    .position(|&encoding| *encoding == draft.encoding)
+                    .position(|encoding| *encoding == draft.encoding)
                     .unwrap_or(0);
                 match key.code {
                     KeyCode::Enter => return Some(draft.clone()),
@@ -498,8 +519,15 @@ impl StringBrowser {
         let Pane::Type(draft) = &self.pane else {
             return;
         };
-        let surface =
-            dialog_surface_layout(frame, area, 55, 13, Line::from(" Type ").centered(), HEADER);
+        let height = self.encodings.len() as u16 + 5;
+        let surface = dialog_surface_layout(
+            frame,
+            area,
+            55,
+            height,
+            Line::from(" Type ").centered(),
+            HEADER,
+        );
         let content = surface.content;
         let scope_line = format!(
             "S scope  {}     P policy  {}",
@@ -507,17 +535,18 @@ impl StringBrowser {
             policy_name(draft.policy)
         );
         let count = usize::from(content.height);
-        let encodings = StringEncoding::ALL;
-        let choices = encodings.iter().chain(self.text_encoding.iter());
-        let choice_count = encodings.len() + usize::from(self.text_encoding.is_some());
-        let highlighted = choices
-            .clone()
+        let reserve = usize::from(count > 1) + usize::from(count > 2 && self.error.is_some());
+        let visible = count - reserve;
+        let highlighted = self
+            .encodings
+            .iter()
             .position(|encoding| *encoding == draft.encoding)
             .unwrap_or_default();
-        let first = (highlighted + 1).saturating_sub(count);
+        let first = (highlighted + 1).saturating_sub(visible);
+        let list = Rect::new(content.x, content.y, content.width, visible as u16);
         self.pointer
-            .frame(content, first, choice_count, surface.close);
-        for (i, mode) in choices.skip(first).take(count).enumerate() {
+            .frame(list, first, self.encodings.len(), surface.close);
+        for (i, mode) in self.encodings.iter().skip(first).take(visible).enumerate() {
             let style = if *mode == draft.encoding {
                 FOCUSED_ROW
             } else {
@@ -528,18 +557,18 @@ impl StringBrowser {
                 row(content, i as u16),
             );
         }
-        if count > choice_count {
+        if reserve > 0 {
             frame.render_widget(
                 Paragraph::new(scope_line).style(HEADER),
-                row(content, choice_count as u16),
+                row(content, visible as u16),
             );
         }
-        if count > choice_count + 1
+        if reserve > 1
             && let Some(error) = &self.error
         {
             frame.render_widget(
                 Paragraph::new(error.as_str()).style(HEADER),
-                row(content, choice_count as u16 + 1),
+                row(content, visible as u16 + 1),
             );
         }
     }
@@ -629,8 +658,7 @@ impl StringBrowser {
             };
             let line = format!(
                 "{address}{:>6}  {}  {preview}{ellipsis}",
-                hit.range.len,
-                scan.encoding()
+                hit.range.len, hit.encoding
             );
             frame.render_widget(
                 Paragraph::new(line).style(style),

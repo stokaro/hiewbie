@@ -6687,10 +6687,12 @@ try {
     console.log("PASS: Chromium followed complete flat x86-32 sources and declined sources crossing the address limit.");
 
     const stringsFixture = join(directory, "strings-and-reference.bin");
-    const stringsBytes = Buffer.alloc(0x50);
+    const stringsBytes = Buffer.alloc(0x60);
     Buffer.from("E91B000000", "hex").copy(stringsBytes, 0);
     stringsBytes.write("Alpha", 0x20, "ascii");
     stringsBytes.write("Beta", 0x30, "ascii");
+    stringsBytes.write("Even", 0x40, "utf16le");
+    stringsBytes.write("Odd", 0x51, "utf16le");
     await writeFile(stringsFixture, stringsBytes);
     await selectFile("#file", stringsFixture);
     await mode("Hex");
@@ -6711,10 +6713,13 @@ try {
     }))()`);
     assert.deepEqual(stringsControls.encodings.slice(0, 6),
         ["ASCII", "CP437", "CP866", "UTF-8", "UTF-16LE", "UTF-16BE"]);
-    assert(stringsControls.encodings.length >= 86);
+    assert.deepEqual(stringsControls.encodings.slice(6, 11), ["A01", "A--", "-0-", "--1", "-01"]);
+    assert(stringsControls.encodings.length >= 91);
     assert.deepEqual(stringsControls.scopes, ["File", "Completed selection", "Selected image"]);
     assert.deepEqual(stringsControls.policies, ["Printable", "Alphanumeric"]);
     assert(stringsControls.rows.some((row) => /0000000000000020\+5.*Alpha/.test(row)));
+    assert(stringsControls.rows.some((row) => /0000000000000040\+8.*Unicode\/Even.*Even/.test(row)));
+    assert(stringsControls.rows.some((row) => /0000000000000051\+6.*Unicode\/Odd.*Odd/.test(row)));
     await evaluate(`(() => {
         const rows = document.querySelector('select[aria-label="Collected strings"]');
         rows.selectedIndex = [...rows.options].findIndex((option) => option.textContent.includes("Alpha"));
@@ -6726,7 +6731,7 @@ try {
     await poll("the restored Strings page", async () =>
         (await text("#dialog-title")) === "Strings" &&
         (await text('select[aria-label="Collected strings"]')).includes("Alpha"));
-    assert.match(await text("#dialog-form"), /ASCII.*File.*Printable.*minimum 4.*page 1/);
+    assert.match(await text("#dialog-form"), /A01.*File.*Printable.*minimum 4.*page 1/);
     await clickFormButton("Find references");
     await waitPosition("0000000000000000");
     await poll("the checked x86-64 string reference", async () =>
