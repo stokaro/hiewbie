@@ -61,6 +61,7 @@ impl<S: ByteSource> Ui<S> {
 pub(super) enum HelpTopic {
     Files { more: bool },
     HistoryFiles,
+    HistoryAlternate,
     FileFilter,
     StringInput,
     GotoInput,
@@ -150,6 +151,7 @@ impl HelpTopic {
         match self {
             Self::Files { .. } => "[FileList]",
             Self::HistoryFiles => "[HistoryFiles]",
+            Self::HistoryAlternate => "[History path]",
             Self::FileFilter => "[GetStringPattern]",
             Self::StringInput | Self::GotoInput | Self::RawBaseInput | Self::CodePage => {
                 "[StringEdit]"
@@ -242,6 +244,7 @@ impl HelpTopic {
             Self::Files { more: true } => [FILE_PICKER, FILE_PICKER_MORE, &[]],
             Self::Files { more: false } => [FILE_PICKER, &[], &[]],
             Self::HistoryFiles => [&[], &[], &[]],
+            Self::HistoryAlternate => [HISTORY_ALTERNATE, FIELD_EDITING, &[]],
             Self::FileFilter => [FILE_FILTER, &[], &[]],
             Self::StringInput => [FIELD_KEYS, FIELD_HISTORY, FIELD_EDITING],
             Self::GotoInput => [GOTO_INPUT, FIELD_HISTORY, NUMERIC_FIELD_EDITING],
@@ -1257,6 +1260,18 @@ const ASSEMBLY: &[Entry] = &[
     FUNCTIONS,
     function("F4", "Select", "Toggle the encoding-choice list"),
     INSERT_MODE,
+];
+
+const HISTORY_ALTERNATE: &[Entry] = &[
+    key("Enter", "Open the entered path"),
+    key("Escape", "Return to the same History row"),
+    key(
+        "Relative path",
+        "Resolve from the selected file's directory",
+    ),
+    key("Left / Right", "Move one character"),
+    key("Home / End", "Move to the start or end"),
+    key("Ctrl-U / PgUp", "Clear the path"),
 ];
 
 const FILE_PICKER: &[Entry] = &[

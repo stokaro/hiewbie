@@ -921,6 +921,9 @@ blank field opens its original native path. The first typed character replaces
 the prefilled path. Escape returns to the selected History row. A failed open
 shows an alert. Dismiss it to correct the draft in place. The active document
 and original History entry remain available.
+F1 or Ctrl+G opens Help in the alternate path field. Enter and Escape return
+to the draft at the same caret. Help keeps clipboard and terminal paste out
+of the field until it closes.
 
 Launch with `hiewbie first.bin second.bin` to use argument navigation. Ctrl+F9
 shows the supplied names in order. Enter opens the selected file. Esc leaves

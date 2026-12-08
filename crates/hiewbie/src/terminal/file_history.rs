@@ -626,7 +626,9 @@ impl FileSession {
         let current = active_path(ui).to_path_buf();
         let mut dialog = List::new(kind, selected.unwrap_or(0));
         loop {
-            guard.set_input_caret(dialog.alternate.is_some() && dialog.error.is_none())?;
+            guard.set_input_caret(
+                dialog.alternate.is_some() && dialog.alternate_field_available(),
+            )?;
             terminal.draw(|frame| {
                 ui.render(frame);
                 dialog.render(frame, self, &current);
@@ -634,22 +636,14 @@ impl FileSession {
             let action = loop {
                 match guard.wait_for_input()? {
                     InputEvent::Terminal(Event::Key(key)) => break dialog.key(self, &current, key),
-                    InputEvent::Terminal(Event::Paste(text)) => {
-                        if dialog.error.is_none()
-                            && let Some(input) = &mut dialog.alternate
-                        {
-                            input.paste(Ok(&text));
-                            break ListAction::Continue;
-                        }
+                    InputEvent::Terminal(Event::Paste(text))
+                        if dialog.paste_alternate(Ok(&text)) =>
+                    {
+                        break ListAction::Continue;
                     }
                     #[cfg(windows)]
-                    InputEvent::PasteRejected(error) => {
-                        if dialog.error.is_none()
-                            && let Some(input) = &mut dialog.alternate
-                        {
-                            input.paste(Err(error));
-                            break ListAction::Continue;
-                        }
+                    InputEvent::PasteRejected(error) if dialog.paste_alternate(Err(error)) => {
+                        break ListAction::Continue;
                     }
                     InputEvent::Terminal(Event::Mouse(event)) if guard.mouse_enabled => {
                         if let Some(action) = dialog.mouse(self, &current, event, Instant::now()) {
@@ -762,6 +756,20 @@ impl List {
         });
     }
 
+    fn alternate_field_available(&self) -> bool {
+        self.error.is_none() && self.help.is_none()
+    }
+
+    fn paste_alternate(&mut self, data: Result<&str, &'static str>) -> bool {
+        if self.alternate_field_available()
+            && let Some(input) = &mut self.alternate
+        {
+            input.paste(data);
+            return true;
+        }
+        false
+    }
+
     fn bindings(&self, files: &FileSession, current: &Path) -> [Binding<HistoryCommand>; 9] {
         use HistoryCommand::*;
         let entry = files.recent.get(self.selected);
@@ -806,7 +814,16 @@ impl List {
         if self.error.take().is_some() {
             return ListAction::Continue;
         }
+        let Some(key) = Help::route_key(&mut self.help, key) else {
+            return ListAction::Continue;
+        };
         if let Some(input) = &mut self.alternate {
+            if (key.code, key.modifiers) == (KeyCode::F(1), KeyModifiers::NONE)
+                || is_control_char(key, 'g')
+            {
+                self.help = Some(Help::new(HelpTopic::HistoryAlternate));
+                return ListAction::Continue;
+            }
             return match input.key(key) {
                 alternate::Action::Continue => ListAction::Continue,
                 alternate::Action::Cancel => {
@@ -816,9 +833,6 @@ impl List {
                 alternate::Action::Open(path) => ListAction::OpenAlternate(path),
             };
         }
-        let Some(key) = Help::route_key(&mut self.help, key) else {
-            return ListAction::Continue;
-        };
         if is_control_char(key, 'c') || key.code == KeyCode::Esc && key.modifiers.is_empty() {
             if self.kind == ListKind::Arguments && files.row_count(self.kind) != 0 {
                 files.argument_index = Some(self.selected);
@@ -1015,7 +1029,7 @@ impl List {
             render_full_function_bar(frame, bar, &[""; 12], &[]);
             help.render(frame, area);
         } else if let Some(input) = &self.alternate {
-            render_full_function_bar(frame, bar, &[""; 12], &[]);
+            modal_keys::render(frame, bar, modal_keys::HELP_KEYS, Bar::Wide);
             let close = input.render(frame, area);
             self.pointer.frame(Rect::default(), 0, 0, close);
         } else if self.kind == ListKind::Recent {

@@ -1244,6 +1244,9 @@ offset. Windows VT converts the LF press to Ctrl+J. Hiewbie accepts it as
 Ctrl+Enter in History and also accepts the directly reported chord. Hiewbie
 labels its F4 fallback AltPth. History Help runs the same action with Space
 on that row.
+Pressing F1 in an edited alternate-path field on licensed HIEW 8.63 left
+its cells and caret unchanged at 80×25. Hiewbie adds field Help on F1
+and Ctrl+G. Returning from Help restores the same draft and caret.
 
 Ctrl+F9 presents a separate compact menu of the names as passed on the
 command line. Its footer counts the arguments. Ctrl+F11 and Ctrl+F12

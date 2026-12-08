@@ -1270,6 +1270,8 @@ def stored_file_paths(binary: Path, directory: Path, *, record: bool = False) ->
 
 
 def history_alternate_and_file_information(binary: Path, directory: Path, *, record: bool = False) -> list[list]:
+    from terminal_screen import TerminalScreen
+
     path, mtime_ns = fixture(directory)
     previous = directory / "prior.bin"
     alternate = directory / "alternate.bin"
@@ -1311,6 +1313,21 @@ def history_alternate_and_file_information(binary: Path, directory: Path, *, rec
         session.send(DOWN + b" ", "Open the alternate path from Help", expect_output="░".encode())
         session.send(b"missing.bin\r", "Replace the prefilled path and reject the missing target", expect_output=b"File not found")
         session.send(ESC, "Dismiss the alert and recover the same path draft", expect_output=b"missing.bin")
+        session.send(LEFT * 2, "Move the caret inside the recovered draft")
+        before_help = TerminalScreen(WIDTH, HEIGHT)
+        before_help.feed(session.output)
+        for help_key in (F1, CTRL_G):
+            session.send(help_key, "Open Help for the alternate path field", expect_output=b"[History path]")
+            session.send(bracketed_paste(b"unwanted.bin\r" + F9), "Keep pasted input inside Help",
+                         require_output=False)
+            session.send(b"\r", "Close Help without opening the draft", expect_output=b"missing.bin")
+            restored = TerminalScreen(WIDTH, HEIGHT)
+            restored.feed(session.output)
+            if (restored.cursor() != before_help.cursor()
+                    or not restored.contains("missing.bin")
+                    or restored.contains("unwanted.bin")):
+                session.fail("History path Help changed the draft or its caret")
+            session.expect_file(FIXTURE_BYTES, mtime_ns=mtime_ns)
         session.send(CTRL_U + bracketed_paste(b"alternate.bin"), "Replace the invalid draft")
         session.send(b"\r", "Open the confirmed alternate file", expect_output=b"alternate.bin")
         session.expect_current_frame(b"new target", "alternate file contents were not displayed")

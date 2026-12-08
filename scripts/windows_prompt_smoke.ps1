@@ -948,6 +948,19 @@ try {
         Expect-Screen 'File not found'
         Send-Key Escape 27
         Expect-Screen 'missing-alternate.bin' 'File not found'
+        Expect-Screen '1Help'
+        $draftCaret = [PromptConsole]::Caret()
+        Check-FieldHelp '[History path]' 'missing-alternate.bin'
+        if ([PromptConsole]::Caret() -ne $draftCaret) { throw 'Closing Help moved the path caret.' }
+        Send-Key G 7 $control
+        Expect-Screen '[History path]'
+        [PromptConsole]::Clipboard(('wrong.bin' + [char]13 + [char]27 + '[20~'))
+        Send-Key V 22 $control
+        Send-Key Enter 13
+        Expect-Screen 'missing-alternate.bin' '[History path]'
+        if ([PromptConsole]::Caret() -ne $draftCaret) { throw 'Returning from shortcut Help moved the path caret.' }
+        Expect-Screen 'missing-alternate.bin' 'wrong.bin'
+        Expect-Screen 'missing-alternate.bin' 'File not found'
         Assert-Unchanged
         Send-Key Escape 27
         Expect-Screen '4AltPth' 'missing-alternate.bin'
