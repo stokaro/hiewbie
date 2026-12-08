@@ -1347,9 +1347,9 @@ impl<S: ByteSource> Ui<S> {
                         record.offset.get()
                     ));
                 } else {
-                    if previous_mode == ViewMode::Hex {
-                        self.top = offset.get();
-                    }
+                    self.place_code_context(self.visible_rows / 2);
+                    self.editor
+                        .set_reference_viewport_top(FileOffset::new(self.top));
                     self.hint(format!(
                         "Reference at {:016X}; Ctrl+F6 finds the next",
                         offset.get()

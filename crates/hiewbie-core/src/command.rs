@@ -1860,6 +1860,7 @@ impl<S: ByteSource> Editor<S> {
                     }
                     self.remember_code_location(LocationKind::ReferenceHit {
                         thumb_it: hit.and_then(|hit| hit.thumb_it),
+                        top: None,
                     });
                     if let Some(origin) =
                         origin.filter(|origin| origin.kind != NavigationKind::HexReference)
@@ -3398,6 +3399,17 @@ impl<S: ByteSource> Editor<S> {
             .set_viewport(self.mode, self.cursor, viewport);
     }
 
+    /// Remember the first rendered row of a newly displayed Decode reference hit.
+    pub fn set_reference_viewport_top(&mut self, top: FileOffset) {
+        if self.mode == ViewMode::Code
+            && let Some(location) = self.analysis.history.back_mut()
+            && location.offset == self.cursor
+            && let LocationKind::ReferenceHit { top: saved, .. } = &mut location.kind
+        {
+            *saved = Some(top.min(self.cursor));
+        }
+    }
+
     /// Capture the ordering position of an adapter's local return target.
     #[must_use]
     pub fn navigation_order(&self) -> u64 {
@@ -3558,6 +3570,7 @@ impl<S: ByteSource> Editor<S> {
             self.analysis.symbol_mode = location.symbol_mode;
             if let LocationKind::ReferenceHit {
                 thumb_it: Some((address, state)),
+                ..
             } = location.kind
             {
                 self.analysis
@@ -3575,9 +3588,12 @@ impl<S: ByteSource> Editor<S> {
             self.set_navigation_viewport(viewport);
             return Ok(Effect::RestoreNavigation(viewport));
         }
-        if matches!(location.kind, LocationKind::ReferenceHit { .. }) {
+        if let LocationKind::ReferenceHit { top, .. } = location.kind {
             // HIEW cycles through reference hits, starting with the most recent hit.
             self.analysis.history.push_front(location);
+            if let Some(top) = top {
+                return Ok(Effect::PositionViewport(top));
+            }
         }
         Ok(Effect::None)
     }

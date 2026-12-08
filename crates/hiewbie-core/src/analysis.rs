@@ -175,6 +175,7 @@ pub(crate) enum LocationKind {
     CodeViewportBranch(crate::BookmarkViewport),
     ReferenceHit {
         thumb_it: Option<(VirtualAddress, ThumbItState)>,
+        top: Option<FileOffset>,
     },
     DataOperand {
         top: FileOffset,
