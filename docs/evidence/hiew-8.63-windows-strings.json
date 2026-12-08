@@ -167,7 +167,60 @@
     "store": {
       "cancel_kept_list": true,
       "offset_display_toggle_kept_export_bytes_identical": true,
-      "export_text_with_controls": " 00000000: ABC\u0007\r\n 0000000C: POST\u0007\r\n 00000018: RUN4\r\n 0000001D: TAIL\u0007\r\n 00000030: THR\u0007\r\n 00000041: ODD\u0007\r\n"
+      "export_text_with_controls": " 00000000: ABC\u0007\r\n 0000000C: POST\u0007\r\n 00000018: RUN4\r\n 0000001D: TAIL\u0007\r\n 00000030: THR\u0007\r\n 00000041: ODD\u0007\r\n",
+      "row_payload_cap_bytes": 1024,
+      "terminated_run_lengths_tested_in_ascii_and_even_utf16le": [
+        1022,
+        1023,
+        1024,
+        1025,
+        2000
+      ],
+      "marker_present_for_tested_lengths": [
+        1022,
+        1023
+      ],
+      "filtered_export": {
+        "filter": "FILTER*",
+        "generated_ascii_rows": 520,
+        "first_offset_hex": "E000",
+        "stride_bytes": 8,
+        "last_offset_hex": "F038",
+        "exported_rows": 520
+      },
+      "boundary_observation": "A separate fixture with a NUL gap before an ASCII run at 10000h exported a leading 07h before the run as well as a trailing marker."
+    },
+    "oem_character_boundaries": {
+      "code_page": 437,
+      "probe": "Each of the 256 input byte values was placed between ABC and DEF, followed by NUL. For UTF-16LE, each slot used the corresponding CP437 scalar and a complete NUL word.",
+      "ascii_accepted_hex": [
+        "20-5D",
+        "5F",
+        "61-7D"
+      ],
+      "utf16le_oem_accepted_hex": [
+        "20-3E",
+        "40-5D",
+        "5F",
+        "61-7D",
+        "80-AF",
+        "E0-F1"
+      ],
+      "measured_utf16le_projection": [
+        [
+          "00E9",
+          "82"
+        ],
+        [
+          "03A9",
+          "EA"
+        ],
+        [
+          "0100",
+          "41"
+        ]
+      ],
+      "tested_unmappable_run_omitted": "Cyrillic sample"
     }
   },
   "candidate": {

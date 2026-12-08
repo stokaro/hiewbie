@@ -2103,6 +2103,15 @@ impl<S: ByteSource> Editor<S> {
         Ok(())
     }
 
+    /// Capture the current search for independent, bounded Strings Store output.
+    pub fn begin_string_store(&mut self) -> Result<crate::strings::StringStore, Error> {
+        self.validate_strings()?;
+        let scan = self
+            .strings()
+            .ok_or_else(|| analysis_error("no active string collection"))?;
+        crate::strings::StringStore::new(scan, self.document.len())
+    }
+
     /// Drop the current page and all pending string work without moving.
     pub fn cancel_strings(&mut self) {
         self.strings = None;

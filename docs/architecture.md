@@ -763,6 +763,17 @@ Strings opened from Text snapshot the active encoding, including XLT output
 mapping, UTF-16 file alignment, and any display code page. The shared scanner
 keeps physical offsets separately from projected glyphs. The same selection
 feeds rescans and filters until the user applies another Strings type.
+The shared scanner also supports HIEW masks for ASCII and either absolute
+UTF-16LE alignment. Each enabled encoding retains its own cursor and at most
+one ready result. The smallest possible source offset determines which
+encoding advances next, so a long run cannot reorder the list or grow a queue
+of later results. The total read and scan work are each bounded per step.
+The compatibility types project UTF-16LE with the bundled Windows OEM 437
+mapping and count an in-scope, complete NUL toward the collection minimum.
+Strings Store replays the captured scan independently, with 1,024 cells of
+payload per row and bounded output chunks. Physical offsets and the original
+document generation stay attached to the replay. The consumer stages chunks
+until successful completion.
 The browser also runs this scanner in ticketed worker steps for File, Selection,
 or Image scope. It retains capped result pages and exact `u64` spans, rejects
 stale generation or image selections, and restores the list configuration after

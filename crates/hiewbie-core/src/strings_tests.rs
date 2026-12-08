@@ -423,3 +423,414 @@ fn filter_window_and_printable_policy_are_explicit() {
         [(1005, 5, 5, "there"), (1011, 5, 5, "Alpha")]
     );
 }
+
+fn put_utf16le(bytes: &mut [u8], offset: usize, text: &str) {
+    for (index, word) in text.encode_utf16().enumerate() {
+        let start = offset + index * 2;
+        bytes[start..start + 2].copy_from_slice(&word.to_le_bytes());
+    }
+}
+
+#[test]
+fn hiew_types_merge_ascii_and_absolute_utf16_alignments_in_source_order() {
+    // The generated H22 fixture used for the Windows observation.
+    let mut bytes = [0; 128];
+    bytes[..3].copy_from_slice(b"ABC");
+    bytes[8..12].copy_from_slice(b"WIDE");
+    bytes[0x18..0x20].copy_from_slice(b"ALPHA123");
+    bytes[0x30..0x37].copy_from_slice(b"Caf\x82Len");
+    put_utf16le(&mut bytes, 0x50, "UNICODE");
+    put_utf16le(&mut bytes, 0x61, "ODDSTR");
+    let expected = [
+        (0, 3, 3, "ABC"),
+        (8, 4, 4, "WIDE"),
+        (0x18, 8, 8, "ALPHA123"),
+        (0x34, 3, 3, "Len"),
+        (0x50, 14, 7, "UNICODE"),
+        (0x61, 12, 6, "ODDSTR"),
+    ];
+
+    for (kind, (label, rows)) in HiewStringType::ALL.into_iter().zip([
+        ("A01", &expected[..]),
+        ("A--", &expected[..4]),
+        ("-0-", &expected[4..5]),
+        ("--1", &expected[5..]),
+        ("-01", &expected[4..]),
+    ]) {
+        assert_eq!(StringEncoding::Hiew(kind).to_string(), label);
+        for budget in [1, 2, 7, 32, MAX_READ_BYTES] {
+            let mut editor = memory(&bytes);
+            editor
+                .start_strings(&StringRequest {
+                    encoding: StringEncoding::Hiew(kind),
+                    ..StringRequest::default()
+                })
+                .unwrap();
+            assert_eq!(page(&mut editor, budget), StringProgress::Complete);
+            assert_eq!(hits(&editor), rows, "{label}, budget {budget}");
+            let scan = editor.strings().unwrap();
+            assert_eq!(scan.scanned(), bytes.len() as u64);
+            for hit in scan.hits() {
+                assert!(hit.zero_terminated);
+                match hit.encoding {
+                    StringEncoding::Ascii => assert!(hit.range.offset.get() < 0x50),
+                    StringEncoding::AlignedUtf16 { odd, .. } => {
+                        assert_eq!(hit.range.offset.get() & 1, u64::from(odd));
+                    }
+                    ref other => panic!("unexpected hit encoding {other:?}"),
+                }
+            }
+        }
+    }
+}
+
+fn h22_store_fixture() -> [u8; 96] {
+    let mut bytes = [0; 96];
+    bytes[..3].copy_from_slice(b"ABC");
+    bytes[8..0x10].copy_from_slice(b"XYZ\x82POST");
+    bytes[0x18..0x21].copy_from_slice(b"RUN4\x82TAIL");
+    put_utf16le(&mut bytes, 0x30, "THR");
+    put_utf16le(&mut bytes, 0x41, "ODD");
+    bytes
+}
+
+#[test]
+fn hiew_minimum_includes_only_a_complete_in_scope_zero_terminator() {
+    let mut editor = memory(&h22_store_fixture());
+    let mut request = StringRequest {
+        encoding: StringEncoding::Hiew(HiewStringType::AsciiAndUnicode),
+        ..StringRequest::default()
+    };
+    editor.start_strings(&request).unwrap();
+    page(&mut editor, 3);
+    assert_eq!(
+        hits(&editor),
+        [
+            (0, 3, 3, "ABC"),
+            (0x0c, 4, 4, "POST"),
+            (0x18, 4, 4, "RUN4"),
+            (0x1d, 4, 4, "TAIL"),
+            (0x30, 6, 3, "THR"),
+            (0x41, 6, 3, "ODD"),
+        ]
+    );
+    let marks: Vec<_> = editor
+        .strings()
+        .unwrap()
+        .hits()
+        .iter()
+        .map(|hit| hit.zero_terminated)
+        .collect();
+    assert_eq!(marks, [true, true, false, true, true, true]);
+
+    for (len, present) in [(6, false), (7, false), (8, true)] {
+        request.scope = StringScope::Range(FileRange {
+            offset: FileOffset::new(0x41),
+            len,
+        });
+        editor.start_strings(&request).unwrap();
+        page(&mut editor, 1);
+        assert_eq!(hits(&editor).len(), usize::from(present));
+    }
+
+    request.scope = StringScope::File;
+    request.filter = "T*".into();
+    editor.start_strings(&request).unwrap();
+    page(&mut editor, 5);
+    assert_eq!(hits(&editor), [(0x1d, 4, 4, "TAIL"), (0x30, 6, 3, "THR")]);
+}
+
+#[test]
+fn hiew_unicode_uses_oem_best_fit_without_matching_substitutions_as_text() {
+    let mut bytes = [0; 256];
+    // These UTF-16LE runs were exercised with the licensed Windows editor.
+    for (offset, text) in [
+        (0x10, "EVEN"),
+        (0x21, "ODDEX"),
+        (0x30, "CaféLen"),
+        (0x50, "Привет"),
+        (0x70, "ABC\tDEF"),
+        (0x90, "ABC─DEF"),
+        (0xa8, "JKLΩMNO"),
+        (0xc0, "PQRĀSTU"),
+        (0xd8, "VWX\u{a0}YZA"),
+    ] {
+        put_utf16le(&mut bytes, offset, text);
+    }
+    let mut editor = memory(&bytes);
+    editor
+        .start_strings(&StringRequest {
+            encoding: StringEncoding::Hiew(HiewStringType::Utf16Both),
+            ..StringRequest::default()
+        })
+        .unwrap();
+    page(&mut editor, 13);
+    assert_eq!(
+        hits(&editor),
+        [
+            (0x10, 8, 4, "EVEN"),
+            (0x21, 10, 5, "ODDEX"),
+            (0x30, 14, 7, "CaféLen"),
+            (0x78, 6, 3, "DEF"),
+            (0x98, 6, 3, "DEF"),
+            (0xa8, 14, 7, "JKLΩMNO"),
+            (0xc0, 14, 7, "PQRASTU"),
+            (0xe0, 6, 3, "YZA"),
+        ]
+    );
+}
+
+#[test]
+fn hiew_pagination_preserves_interleaved_rows_and_bounds_every_step() {
+    struct CountBytes {
+        data: Vec<u8>,
+        bytes_read: usize,
+    }
+    impl ByteSource for CountBytes {
+        fn len(&self) -> u64 {
+            self.data.len() as u64
+        }
+
+        fn read_at(&mut self, offset: FileOffset, out: &mut [u8]) -> io::Result<usize> {
+            let start = offset.get() as usize;
+            out.copy_from_slice(&self.data[start..start + out.len()]);
+            self.bytes_read += out.len();
+            Ok(out.len())
+        }
+    }
+
+    let mut data = vec![b'X'; 8192];
+    let mut chunk = [0; 32];
+    chunk[2..6].copy_from_slice(b"BYTE");
+    put_utf16le(&mut chunk, 8, "EVEN");
+    put_utf16le(&mut chunk, 21, "ODD");
+    for _ in 0..171 {
+        data.extend_from_slice(&chunk);
+    }
+    let mut editor = Editor::new(
+        Document::new(CountBytes {
+            data,
+            bytes_read: 0,
+        }),
+        true,
+    );
+    editor
+        .start_strings(&StringRequest {
+            encoding: StringEncoding::Hiew(HiewStringType::AsciiAndUnicode),
+            ..StringRequest::default()
+        })
+        .unwrap();
+
+    let read_page = |editor: &mut Editor<CountBytes>, budget| {
+        for _ in 0..8192 {
+            let before = editor.document().source().bytes_read;
+            let progress = editor.step_strings(budget).unwrap();
+            assert!(editor.document().source().bytes_read - before <= budget);
+            if progress != StringProgress::Scanning {
+                return progress;
+            }
+        }
+        panic!("page did not complete");
+    };
+    let offsets = |editor: &Editor<CountBytes>| {
+        editor
+            .strings()
+            .unwrap()
+            .hits()
+            .iter()
+            .map(|hit| hit.range.offset.get())
+            .collect::<Vec<_>>()
+    };
+
+    let expected: Vec<_> = [0]
+        .into_iter()
+        .chain((0..171).flat_map(|index| [2, 8, 21].map(|start| 8192 + index * 32 + start)))
+        .collect();
+    assert_eq!(read_page(&mut editor, 11), StringProgress::More);
+    assert_eq!(offsets(&editor), expected[..PAGE_HITS]);
+    assert!(editor.next_string_page().unwrap());
+    assert_eq!(read_page(&mut editor, 64), StringProgress::Complete);
+    assert_eq!(offsets(&editor), expected[PAGE_HITS..]);
+    assert!(!editor.next_string_page().unwrap());
+    assert!(editor.previous_string_page().unwrap());
+    assert_eq!(read_page(&mut editor, 79), StringProgress::More);
+    assert_eq!(offsets(&editor), expected[..PAGE_HITS]);
+}
+
+#[test]
+fn hiew_character_boundaries_match_the_oem_437_store_probe() {
+    // At each slot the full run includes the test byte. A nonzero
+    // delimiter leaves only the NUL-terminated trailing three characters.
+    for (kind, width, printable) in [
+        (
+            HiewStringType::Ascii,
+            1,
+            &[(0x20, 0x5d), (0x5f, 0x5f), (0x61, 0x7d)][..],
+        ),
+        (
+            HiewStringType::Utf16Even,
+            2,
+            &[
+                (0x20, 0x3e),
+                (0x40, 0x5d),
+                (0x5f, 0x5f),
+                (0x61, 0x7d),
+                (0x80, 0xaf),
+                (0xe0, 0xf1),
+            ][..],
+        ),
+    ] {
+        let mut bytes = vec![0; 256 * width * 8];
+        let mut expected = Vec::new();
+        for byte in 0..=u8::MAX {
+            let at = usize::from(byte) * width * 8;
+            let glyph = cp437(byte);
+            if width == 1 {
+                bytes[at..at + 7].copy_from_slice(&[b'A', b'B', b'C', byte, b'D', b'E', b'F']);
+            } else {
+                put_utf16le(&mut bytes, at, &format!("ABC{glyph}DEF"));
+            }
+            if printable
+                .iter()
+                .any(|&(first, last)| (first..=last).contains(&byte))
+            {
+                expected.push((at as u64, format!("ABC{glyph}DEF")));
+            } else {
+                if byte == 0 {
+                    expected.push((at as u64, "ABC".to_owned()));
+                }
+                expected.push(((at + 4 * width) as u64, "DEF".to_owned()));
+            }
+        }
+        let mut editor = memory(&bytes);
+        editor
+            .start_strings(&StringRequest {
+                encoding: StringEncoding::Hiew(kind),
+                ..StringRequest::default()
+            })
+            .unwrap();
+        assert_eq!(page(&mut editor, 29), StringProgress::Complete);
+        let actual: Vec<_> = editor
+            .strings()
+            .unwrap()
+            .hits()
+            .iter()
+            .map(|hit| {
+                assert!(hit.zero_terminated);
+                (hit.range.offset.get(), hit.preview.clone())
+            })
+            .collect();
+        assert_eq!(actual, expected);
+    }
+}
+
+fn stored(editor: &mut Editor<MemorySource>, budget: usize) -> Vec<u8> {
+    let mut store = editor.begin_string_store().unwrap();
+    let mut chunk = Vec::new();
+    let mut file = Vec::new();
+    loop {
+        let progress = store
+            .step(editor.document_mut(), budget, &mut chunk)
+            .unwrap();
+        file.extend_from_slice(&chunk);
+        if matches!(progress, StringStoreProgress::Complete { .. }) {
+            break;
+        }
+    }
+    file
+}
+
+#[test]
+fn hiew_store_matches_the_windows_fixture_exactly() {
+    let mut editor = memory(&h22_store_fixture());
+    editor
+        .start_strings(&StringRequest {
+            encoding: StringEncoding::Hiew(HiewStringType::AsciiAndUnicode),
+            ..StringRequest::default()
+        })
+        .unwrap();
+    let expected = concat!(
+        " 00000000: ABC\x07\r\n",
+        " 0000000C: POST\x07\r\n",
+        " 00000018: RUN4\r\n",
+        " 0000001D: TAIL\x07\r\n",
+        " 00000030: THR\x07\r\n",
+        " 00000041: ODD\x07\r\n",
+    );
+    for budget in [1, 23, MAX_READ_BYTES] {
+        assert_eq!(stored(&mut editor, budget), expected.as_bytes());
+        assert_eq!(editor.strings().unwrap().scanned(), 0);
+        assert!(editor.strings().unwrap().hits().is_empty());
+        assert!(!editor.document().is_dirty());
+    }
+}
+
+#[test]
+fn hiew_store_caps_long_rows_and_writes_the_full_filtered_collection() {
+    let mut bytes = vec![0; 0x6000];
+    for (index, length) in [1022, 1023, 1024, 1025, 2000].into_iter().enumerate() {
+        let start = 0x1000 * index;
+        bytes[start..start + length].fill(b'X');
+    }
+    for index in 0..520 {
+        let start = 0x4800 + index * 8;
+        bytes[start..start + 7].copy_from_slice(b"FILTER1");
+    }
+    put_utf16le(&mut bytes, 0x5f00, "CaféLen");
+    let mut editor = memory(&bytes);
+    let mut request = StringRequest {
+        encoding: StringEncoding::Hiew(HiewStringType::AsciiAndUnicode),
+        ..StringRequest::default()
+    };
+    editor.start_strings(&request).unwrap();
+    let file = stored(&mut editor, 223);
+    let rows: Vec<_> = file.split(|&byte| byte == b'\n').collect();
+    for (index, length) in [1022, 1023, 1024, 1024, 1024].into_iter().enumerate() {
+        let line = rows[index];
+        assert_eq!(&line[..11], format!(" {:08X}: ", 0x1000 * index).as_bytes());
+        assert_eq!(&line[11..11 + length], vec![b'X'; length]);
+        let suffix: &[u8] = if length < 1024 { b"\x07\r" } else { b"\r" };
+        assert_eq!(&line[11 + length..], suffix);
+    }
+    assert_eq!(rows[525], b" 00005F00: Caf\x82Len\x07\r");
+
+    request.filter = "FILTER*".into();
+    editor.start_strings(&request).unwrap();
+    assert_eq!(page(&mut editor, 47), StringProgress::More);
+    assert!(editor.next_string_page().unwrap());
+    assert_eq!(page(&mut editor, 47), StringProgress::Complete);
+    let file = stored(&mut editor, 113);
+    let expected: String = (0..520)
+        .map(|index| format!(" {:08X}: FILTER1\x07\r\n", 0x4800 + index * 8))
+        .collect();
+    assert_eq!(file, expected.as_bytes());
+    assert_eq!(editor.strings().unwrap().page(), 2);
+    assert_eq!(editor.strings().unwrap().hits().len(), 8);
+}
+
+#[test]
+fn strings_store_rejects_an_edit_after_capture() {
+    let mut editor = Editor::new(
+        Document::new(MemorySource::new(b"original\0text".to_vec())),
+        false,
+    );
+    editor.start_strings(&StringRequest::default()).unwrap();
+    let mut store = editor.begin_string_store().unwrap();
+    assert!(matches!(
+        store
+            .step(editor.document_mut(), 1, &mut Vec::new())
+            .unwrap(),
+        StringStoreProgress::Collecting { .. }
+    ));
+    editor.dispatch(Command::BeginEdit).unwrap();
+    editor
+        .document_mut()
+        .overwrite(FileOffset::new(0), b"O")
+        .unwrap();
+    let mut output = vec![b'!'];
+    assert!(matches!(
+        store.step(editor.document_mut(), 1, &mut output),
+        Err(Error::StaleSearch { .. })
+    ));
+    assert!(output.is_empty());
+}

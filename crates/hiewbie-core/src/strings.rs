@@ -5,7 +5,13 @@ use crate::encoding::{DecodeStatus, Decoder, EncodingId};
 use crate::formats::{Endian, FileRange};
 use crate::translation::TranslationTable;
 use crate::{ByteSource, Document, Error, FileOffset, MAX_READ_BYTES};
-use std::{collections::VecDeque, fmt, sync::Arc};
+use std::{collections::VecDeque, fmt, ops::Range, sync::Arc};
+
+mod hiew;
+pub use hiew::HiewStringType;
+use hiew::{HiewScan, ReadAhead};
+mod store;
+pub use store::{StringStore, StringStoreProgress};
 
 const PAGE_HITS: usize = 512;
 const PAGE_HISTORY: usize = 32;
@@ -23,6 +29,8 @@ pub enum StringEncoding {
     Utf8,
     Utf16Le,
     Utf16Be,
+    /// A HIEW 8.63 collection type, which may combine more than one encoding.
+    Hiew(HiewStringType),
     /// An exact, versioned native codec shared by every frontend.
     Native(EncodingId),
     /// The active Text profile pairs code units by absolute file offset.
@@ -54,6 +62,7 @@ impl fmt::Display for StringEncoding {
             Self::Utf8 => "UTF-8",
             Self::Utf16Le => "UTF-16LE",
             Self::Utf16Be => "UTF-16BE",
+            Self::Hiew(kind) => kind.label(),
             Self::Native(id) => id.profile().name,
             Self::AlignedUtf16 {
                 endian,
@@ -131,11 +140,15 @@ impl Default for StringRequest {
     }
 }
 
-#[derive(Debug)]
+#[derive(Clone, Debug)]
 pub struct StringHit {
     pub range: FileRange,
     pub characters: u64,
     pub preview: String,
+    /// The encoding of this row, including its alignment when applicable.
+    pub encoding: StringEncoding,
+    /// A complete zero terminator followed the run inside the scan scope.
+    pub zero_terminated: bool,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -153,11 +166,68 @@ struct Run {
     prefix: String,
 }
 
+#[derive(Clone, Copy)]
+struct Criteria<'a> {
+    policy: StringPolicy,
+    minimum: u64,
+    filter: &'a [char],
+    preview_limit: usize,
+}
+
+impl Run {
+    fn push(&mut self, start: u64, end: u64, character: char, criteria: Criteria<'_>) {
+        if self.chars == 0 {
+            self.start = start;
+        }
+        let retain = if criteria.filter.is_empty() {
+            criteria.preview_limit
+        } else {
+            FILTER_WINDOW.max(criteria.preview_limit)
+        };
+        if self.chars < retain as u64 {
+            self.prefix.push(character);
+        }
+        self.chars += 1;
+        self.end = end;
+    }
+
+    fn finish(
+        &mut self,
+        criteria: Criteria<'_>,
+        encoding: &StringEncoding,
+        zero_terminated: bool,
+        minimum: u64,
+    ) -> Option<StringHit> {
+        let hit =
+            (self.chars >= minimum && matches_filter(criteria.filter, &self.prefix)).then(|| {
+                StringHit {
+                    range: FileRange {
+                        offset: FileOffset::new(self.start),
+                        len: self.end - self.start,
+                    },
+                    characters: self.chars,
+                    preview: self.prefix.chars().take(criteria.preview_limit).collect(),
+                    encoding: encoding.clone(),
+                    zero_terminated,
+                }
+            });
+        self.chars = 0;
+        self.prefix.clear();
+        hit
+    }
+}
+
 #[derive(Clone, Debug)]
-struct PageStart {
+struct DecodedScan {
     next: u64,
     run: Run,
     pending: Pending,
+}
+
+#[derive(Clone, Debug)]
+enum Cursor {
+    Decoded(DecodedScan),
+    Hiew(Box<HiewScan>),
 }
 
 #[derive(Debug)]
@@ -165,17 +235,18 @@ pub struct StringScan {
     range: FileRange,
     generation: u64,
     end: u64,
-    next: u64,
     encoding: StringEncoding,
     policy: StringPolicy,
     minimum: u64,
     filter: Vec<char>,
-    run: Run,
-    pending: Pending,
+    preview_limit: usize,
+    cursor: Cursor,
+    // Read-ahead is disposable. Page checkpoints only retain logical scan state.
+    hiew_cache: Option<[ReadAhead; 3]>,
     hits: Vec<StringHit>,
     page: u64,
-    history: VecDeque<PageStart>,
-    page_start: PageStart,
+    history: VecDeque<Cursor>,
+    page_start: Cursor,
     progress: StringProgress,
 }
 
@@ -215,31 +286,40 @@ impl StringScan {
                 "the string filter is too long or contains controls",
             ));
         }
-        let next = match request.encoding {
-            StringEncoding::AlignedUtf16 { odd, .. } if (first & 1 == 1) != odd && first < end => {
-                first + 1
+        let cursor = match request.encoding {
+            StringEncoding::Hiew(kind) => Cursor::Hiew(Box::new(HiewScan::new(kind, first, end)?)),
+            _ => {
+                let next = match request.encoding {
+                    StringEncoding::AlignedUtf16 { odd, .. }
+                        if (first & 1 == 1) != odd && first < end =>
+                    {
+                        first + 1
+                    }
+                    _ => first,
+                };
+                Cursor::Decoded(DecodedScan {
+                    next,
+                    run: Run::default(),
+                    pending: Pending::default(),
+                })
             }
-            _ => first,
         };
+        let hiew_cache = matches!(cursor, Cursor::Hiew(_)).then(Default::default);
         Ok(Self {
             range,
             generation,
             end,
-            next,
             encoding: request.encoding.clone(),
             policy: request.policy,
             minimum: request.minimum,
             filter: request.filter.chars().collect(),
-            run: Run::default(),
-            pending: Pending::default(),
+            preview_limit: PREVIEW_CHARS,
+            page_start: cursor.clone(),
+            cursor,
+            hiew_cache,
             hits: Vec::new(),
             page: 1,
             history: VecDeque::new(),
-            page_start: PageStart {
-                next,
-                run: Run::default(),
-                pending: Pending::default(),
-            },
             progress: StringProgress::Scanning,
         })
     }
@@ -255,8 +335,12 @@ impl StringScan {
     }
 
     #[must_use]
-    pub const fn scanned(&self) -> u64 {
-        self.next - self.range.offset.get()
+    pub fn scanned(&self) -> u64 {
+        let first = self.range.offset.get();
+        match &self.cursor {
+            Cursor::Decoded(decoded) => decoded.next - first,
+            Cursor::Hiew(hiew) => hiew.scanned(first),
+        }
     }
 
     #[must_use]
@@ -301,11 +385,7 @@ impl StringScan {
             self.history.pop_front();
         }
         self.history.push_back(self.page_start.clone());
-        self.page_start = PageStart {
-            next: self.next,
-            run: self.run.clone(),
-            pending: self.pending.clone(),
-        };
+        self.page_start = self.cursor.clone();
         self.hits.clear();
         self.page += 1;
         self.progress = StringProgress::Scanning;
@@ -317,9 +397,7 @@ impl StringScan {
             return false;
         };
         self.page_start = start;
-        self.next = self.page_start.next;
-        self.run = self.page_start.run.clone();
-        self.pending = self.page_start.pending.clone();
+        self.cursor = self.page_start.clone();
         self.hits.clear();
         self.page -= 1;
         self.progress = StringProgress::Scanning;
@@ -335,72 +413,126 @@ impl StringScan {
         if self.progress != StringProgress::Scanning {
             return Ok(self.progress);
         }
+        let budget = budget.min(MAX_READ_BYTES);
+        let criteria = Criteria {
+            policy: self.policy,
+            minimum: self.minimum,
+            filter: &self.filter,
+            preview_limit: self.preview_limit,
+        };
+        let range = self.range.offset.get()..self.end;
+        self.progress = match &mut self.cursor {
+            Cursor::Decoded(decoded) => decoded.step(
+                document,
+                budget,
+                range,
+                &self.encoding,
+                criteria,
+                &mut self.hits,
+            )?,
+            Cursor::Hiew(hiew) => hiew.step(
+                document,
+                budget,
+                self.end,
+                criteria,
+                self.hiew_cache
+                    .as_mut()
+                    .expect("HIEW scans retain read-ahead"),
+                &mut self.hits,
+            )?,
+        };
+        Ok(self.progress)
+    }
+}
+
+fn read_strings<S: ByteSource>(
+    document: &mut Document<S>,
+    start: u64,
+    bytes: &mut [u8],
+) -> Result<(), Error> {
+    if !bytes.is_empty() && document.read_at(FileOffset::new(start), bytes)? != bytes.len() {
+        return Err(Error::OutOfBounds {
+            offset: start,
+            length: bytes.len() as u64,
+            document_len: document.len(),
+        });
+    }
+    Ok(())
+}
+
+impl DecodedScan {
+    fn step<S: ByteSource>(
+        &mut self,
+        document: &mut Document<S>,
+        budget: usize,
+        range: Range<u64>,
+        encoding: &StringEncoding,
+        criteria: Criteria<'_>,
+        hits: &mut Vec<StringHit>,
+    ) -> Result<StringProgress, Error> {
         if self.pending.native.is_none()
-            && let StringEncoding::Native(id) = self.encoding
+            && let StringEncoding::Native(id) = *encoding
         {
             self.pending.native = Some(crate::encoding::decoder_at(document, id, self.next)?);
         }
-        let len = (self.end - self.next).min(budget.min(MAX_READ_BYTES) as u64) as usize;
+        let len = (range.end - self.next).min(budget as u64) as usize;
         let mut bytes = vec![0; len];
-        if len != 0 {
-            let read = document.read_at(FileOffset::new(self.next), &mut bytes)?;
-            if read != len {
-                return Err(Error::OutOfBounds {
-                    offset: self.next,
-                    length: len as u64,
-                    document_len: document.len(),
-                });
-            }
-        }
-
+        read_strings(document, self.next, &mut bytes)?;
         for byte in bytes {
             let at = self.next;
             self.next += 1;
             for unit in self
                 .pending
-                .units(&self.encoding, byte, at)?
+                .units(encoding, byte, at)?
                 .into_iter()
                 .flatten()
             {
-                self.collect(unit);
+                self.collect(unit, &range, encoding, criteria, hits);
             }
-            if self.hits.len() == PAGE_HITS {
-                self.progress = if self.next == self.end && self.run.chars < self.minimum {
-                    StringProgress::Complete
-                } else {
-                    StringProgress::More
-                };
-                return Ok(self.progress);
+            if hits.len() == PAGE_HITS {
+                return Ok(
+                    if self.next == range.end && self.run.chars < criteria.minimum {
+                        StringProgress::Complete
+                    } else {
+                        StringProgress::More
+                    },
+                );
             }
         }
-        if self.next == self.end {
+        if self.next == range.end {
             for unit in self.pending.finish_native()?.into_iter().flatten() {
-                self.collect(unit);
+                self.collect(unit, &range, encoding, criteria, hits);
             }
-            // Pending partial UTF code units are unclassified at EOF. The run
-            // ends at the last complete printable scalar, before those bytes.
-            self.finish_run();
-            self.progress = StringProgress::Complete;
+            // Incomplete UTF code units at EOF do not belong to the printable run.
+            hits.extend(self.run.finish(criteria, encoding, false, criteria.minimum));
+            return Ok(StringProgress::Complete);
         }
-        Ok(self.progress)
+        Ok(StringProgress::Scanning)
     }
 
-    fn collect(&mut self, unit: Unit) {
-        if unit.start < self.range.offset.get() || unit.end > self.end {
-            self.finish_run();
+    fn collect(
+        &mut self,
+        unit: Unit,
+        range: &Range<u64>,
+        encoding: &StringEncoding,
+        criteria: Criteria<'_>,
+        hits: &mut Vec<StringHit>,
+    ) {
+        if unit.start < range.start || unit.end > range.end {
+            hits.extend(self.run.finish(criteria, encoding, false, criteria.minimum));
             return;
         }
         if unit.control {
             return;
         }
         let Some(character) = unit.character else {
-            self.finish_run();
+            hits.extend(self.run.finish(criteria, encoding, false, criteria.minimum));
             return;
         };
         if let StringEncoding::AlignedUtf16 {
             output_page: Some(page),
             ..
-        } = self.encoding
+        } = encoding
         {
             let mut buffer = [0; 4];
             let projected = page
@@ -409,52 +541,29 @@ impl StringScan {
                 .copied()
                 .map(|byte| page.glyph(byte));
             if !StringPolicy::Printable.accepts(character)
-                || !projected.clone().all(|glyph| self.policy.accepts(glyph))
+                || !projected
+                    .clone()
+                    .all(|glyph| criteria.policy.accepts(glyph))
             {
-                self.finish_run();
+                hits.extend(self.run.finish(
+                    criteria,
+                    encoding,
+                    character == '\0',
+                    criteria.minimum,
+                ));
                 return;
             }
             for glyph in projected {
-                self.collect_character(unit, glyph);
+                self.run.push(unit.start, unit.end, glyph, criteria);
             }
-        } else if self.policy.accepts(character) {
-            self.collect_character(unit, character);
+        } else if criteria.policy.accepts(character) {
+            self.run.push(unit.start, unit.end, character, criteria);
         } else {
-            self.finish_run();
+            hits.extend(
+                self.run
+                    .finish(criteria, encoding, character == '\0', criteria.minimum),
+            );
         }
-    }
-
-    fn collect_character(&mut self, unit: Unit, c: char) {
-        if self.run.chars == 0 {
-            self.run.start = unit.start;
-        }
-        let limit = if self.filter.is_empty() {
-            PREVIEW_CHARS
-        } else {
-            FILTER_WINDOW
-        };
-        if self.run.chars < limit as u64 {
-            self.run.prefix.push(c);
-        }
-        self.run.chars += 1;
-        self.run.end = unit.end;
-    }
-
-    fn finish_run(&mut self) {
-        if self.run.chars >= self.minimum && matches_filter(&self.filter, &self.run.prefix) {
-            let range = FileRange {
-                offset: FileOffset::new(self.run.start),
-                len: self.run.end - self.run.start,
-            };
-            let preview = self.run.prefix.chars().take(PREVIEW_CHARS).collect();
-            self.hits.push(StringHit {
-                range,
-                characters: self.run.chars,
-                preview,
-            });
-        }
-        self.run.chars = 0;
-        self.run.prefix.clear();
     }
 }
 
@@ -462,7 +571,7 @@ fn matches_filter(pattern: &[char], prefix: &str) -> bool {
     if pattern.is_empty() {
         return true;
     }
-    let text: Vec<char> = prefix.chars().collect();
+    let text: Vec<char> = prefix.chars().take(FILTER_WINDOW).collect();
     let mut pattern_pos = 0;
     let mut text_pos = 0;
     let mut star = None;
@@ -504,6 +613,9 @@ impl TextUtf8Decoder {
     pub fn new(encoding: StringEncoding, range: FileRange) -> Result<Self, Error> {
         let start = range.offset.get();
         let end = range.end().map_err(crate::analysis::analysis_error)?.get();
+        if matches!(encoding, StringEncoding::Hiew(_)) {
+            return Err(Error::InvalidPattern("select one encoding for text export"));
+        }
         if matches!(encoding, StringEncoding::AlignedUtf16 { odd, .. } if (start & 1 == 1) != odd)
             || matches!(
                 encoding,
@@ -743,6 +855,9 @@ impl Pending {
         let scalar = match encoding {
             StringEncoding::Native(_) => {
                 unreachable!("native codecs use the bounded shared decoder")
+            }
+            StringEncoding::Hiew(_) => {
+                unreachable!("HIEW collection types use the mixed scanner")
             }
             StringEncoding::Ascii => byte.is_ascii().then_some(char::from(byte)),
             StringEncoding::Cp437 => Some(cp437(byte)),

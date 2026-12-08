@@ -71,20 +71,29 @@ impl LegacyCodePage {
         match self.converter {
             Converter::Utf8 => character.encode_utf8(buffer).as_bytes(),
             Converter::Table { entries, fallback } => {
-                let value = u16::try_from(u32::from(character))
-                    .ok()
-                    .and_then(|scalar| {
-                        entries
-                            .binary_search_by_key(&scalar, |entry| read_word(&entry[..2]))
-                            .ok()
-                    })
-                    .map_or(fallback, |index| read_word(&entries[index][2..]));
+                let value = mapped_word(entries, character).unwrap_or(fallback);
                 let [high, low] = value.to_be_bytes();
                 buffer[..2].copy_from_slice(&[high, low]);
                 &buffer[usize::from(high == 0)..2]
             }
         }
     }
+
+    /// Convert a character to one byte without substituting an unmapped scalar.
+    pub(crate) fn encode_single_byte(self, character: char) -> Option<u8> {
+        match self.converter {
+            Converter::Table { entries, .. } => u8::try_from(mapped_word(entries, character)?).ok(),
+            Converter::Utf8 => character.is_ascii().then_some(character as u8),
+        }
+    }
+}
+
+fn mapped_word(entries: &[[u8; 4]], character: char) -> Option<u16> {
+    let scalar = u16::try_from(u32::from(character)).ok()?;
+    let index = entries
+        .binary_search_by_key(&scalar, |entry| read_word(&entry[..2]))
+        .ok()?;
+    Some(read_word(&entries[index][2..]))
 }
 
 fn read_word(bytes: &[u8]) -> u16 {

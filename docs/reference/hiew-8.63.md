@@ -2434,8 +2434,22 @@ three characters followed by NUL for ASCII and for both UTF-16LE alignments.
 It omitted `XYZ` before a non-NUL delimiter and included `RUN4` before that
 same delimiter. F10 opened a filename prompt, and Escape returned to the
 unchanged list. Store wrote CRLF rows with eight hexadecimal offset digits,
-including when the offset display was off. The output added byte `07h` to
-terminated rows. Both inputs kept their original bytes and modification times.
+including when the offset display was off. Both inputs kept their original
+bytes and modification times.
+
+A separate Windows run tested every byte in ASCII and the corresponding
+CP437 scalar in UTF-16LE, each between printable three-character prefixes
+and suffixes. The accepted ASCII byte ranges were `20h–5Dh`, `5Fh`, and
+`61h–7Dh`. In UTF-16LE, the projected OEM bytes also included `80h–AFh` and
+`E0h–F1h`, with `3Fh` acting as a delimiter. Best-fit conversion emitted
+`82h` for `é`, `EAh` for `Ω`, and `41h` for `Ā`. Store recorded at most
+1,024 payload bytes per row in both ASCII and even UTF-16LE. The `07h` marker
+followed a NUL-terminated run when it fit in that limit. The row prefix and
+CRLF were outside the payload limit. A completed Store with the filter
+`FILTER*` exported all 520 matching rows. One separate fixture placed a run at
+`10000h` after a NUL gap. The original put an extra `07h` before that row.
+The shared hiewbie formatter ties the marker to the end of the row and its
+captured terminator.
 
 [#362](https://github.com/stokaro/hiewbie/issues/362) owns the combined scan,
 minimum-length semantics, native F6 cycle, and Store. [#51](https://github.com/stokaro/hiewbie/issues/51)
