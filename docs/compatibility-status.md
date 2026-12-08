@@ -114,7 +114,11 @@ Write block exposes Files from the native path field through F9 and Help.
 The native PTY checks exact draft and caret restoration on Escape, path
 selection without a write, and preservation of destination bytes outside
 the explicitly confirmed range. See [#378](https://github.com/stokaro/hiewbie/issues/378)
-and the [registered Windows observation](evidence/hiew-8.63-windows-block-output-picker.json).
+and the [paired Windows replay](evidence/hiew-8.63-windows-block-output-picker.json).
+Write block also exports UTF-16LE through the OEM code page from the first
+selected byte. The block export tests verify CP437, CP866, and refusal of
+invalid or unmappable input after staging. See [#380](https://github.com/stokaro/hiewbie/issues/380)
+and the [registered OEM replay](evidence/hiew-8.63-windows-block-oem-export.json).
 ELF, Mach-O, and TE header and metadata panels share their F-key bindings
 with contextual Help and accept Ctrl+G on legacy transports. Terminal tests
 compare the available commands, checked entry offsets, and document bytes.

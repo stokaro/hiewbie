@@ -1,21 +1,81 @@
 {
-  "scenario": "H13",
+  "schema_version": 1,
+  "scenarios": [
+    "H13"
+  ],
   "reference": "Registered HIEW 8.63",
-  "transport": "Windows raw ConPTY with Win32 console input records",
-  "console": [80, 25],
+  "candidate_source_commit": "a665f3ed73237d8e1e1704d838ee7987f858410f",
+  "candidate_target": "x86_64-pc-windows-msvc",
   "windows_build": 20348,
-  "fixture": {
-    "source": "input.bin with the ASCII bytes ABCDEFGH",
-    "existing_destination": "output.bin with the ASCII bytes OUTPUT",
-    "marked_offsets_inclusive": [0, 1]
-  },
-  "observations": {
-    "footer_labels_f9_files": true,
-    "f9_opened_picker": true,
-    "picker_listed_existing_destination": true,
-    "escape_restored_write_form_character_frame": true,
-    "source_bytes_and_modification_time_unchanged": true,
-    "destination_bytes_and_modification_time_unchanged": true
-  },
-  "scope": "The replay canceled the original picker. It did not submit a destination, choose an export format, or write a file."
+  "source_hex": "41-42-43-44-45-46-47-48",
+  "destination_ascii": "OUTPUT",
+  "marked_offsets_inclusive": [
+    0,
+    1
+  ],
+  "scope": "The replay selects the destination, enters the table chooser, and cancels before either editor writes.",
+  "runs": [
+    {
+      "console": {
+        "transport": "Win32 console records",
+        "columns": 80,
+        "rows": 25
+      },
+      "cases": [
+        {
+          "editor": "reference",
+          "process_machine": "0x014C",
+          "native_process": false,
+          "footer_labels_f9_files": true,
+          "escape_restores_form_cells": true,
+          "selection_fills_path_and_retains_source": true,
+          "enter_presses_from_selection_to_table": 2,
+          "original_bytes_and_mtime_unchanged": true,
+          "destination_bytes_and_mtime_unchanged": true
+        },
+        {
+          "editor": "candidate",
+          "process_machine": "0x8664",
+          "native_process": true,
+          "footer_labels_f9_files": true,
+          "escape_restores_form_cells": true,
+          "selection_fills_path_and_retains_source": true,
+          "enter_presses_from_selection_to_table": 2,
+          "original_bytes_and_mtime_unchanged": true,
+          "destination_bytes_and_mtime_unchanged": true
+        }
+      ]
+    },
+    {
+      "console": {
+        "transport": "Win32 console records",
+        "columns": 100,
+        "rows": 35
+      },
+      "cases": [
+        {
+          "editor": "reference",
+          "process_machine": "0x014C",
+          "native_process": false,
+          "footer_labels_f9_files": true,
+          "escape_restores_form_cells": true,
+          "selection_fills_path_and_retains_source": true,
+          "enter_presses_from_selection_to_table": 2,
+          "original_bytes_and_mtime_unchanged": true,
+          "destination_bytes_and_mtime_unchanged": true
+        },
+        {
+          "editor": "candidate",
+          "process_machine": "0x8664",
+          "native_process": true,
+          "footer_labels_f9_files": true,
+          "escape_restores_form_cells": true,
+          "selection_fills_path_and_retains_source": true,
+          "enter_presses_from_selection_to_table": 2,
+          "original_bytes_and_mtime_unchanged": true,
+          "destination_bytes_and_mtime_unchanged": true
+        }
+      ]
+    }
+  ]
 }

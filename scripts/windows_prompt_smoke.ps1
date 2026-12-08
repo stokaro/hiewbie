@@ -1147,6 +1147,26 @@ try {
         Assert-Unchanged
     }
 
+    Exercise 'oem-blk.bin' ([byte[]](0xff,0x41,0,0x42,0)) {
+        $output = Join-Path $root 'oem-output.bin'
+        Send-Key RightArrow
+        Send-Key Multiply 42
+        Send-Key RightArrow; Send-Key RightArrow; Send-Key RightArrow
+        Send-Key Multiply 42
+        Send-Key F2
+        Expect-Screen 'Write block'
+        [PromptConsole]::Clipboard('oem-output.bin')
+        Send-Key V 22 $control
+        Send-Key Enter 13; Send-Key Enter 13
+        Expect-Screen 'Unicode OEM/Even'
+        Send-Key DownArrow; Send-Key Enter 13
+        Expect-Screen 'Exported 2 block bytes'
+        if ([BitConverter]::ToString([IO.File]::ReadAllBytes($output)) -cne '41-42') {
+            throw 'The OEM block export did not pair from the selected offset.'
+        }
+        Assert-Unchanged
+    }
+
     Exercise 'asm-mem.bin' ([byte[]](0x0f,0x1f,0,0xcc,0xc3)) {
         Send-Key Enter 13; Send-Key F3; Send-Key Tab 9
         Expect-Screen 'nop [eax]'

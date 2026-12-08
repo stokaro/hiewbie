@@ -219,6 +219,11 @@ impl TextEncoding {
         self.tables.clone()
     }
 
+    pub(super) fn oem_export_encoding(&self) -> Option<EncodingId> {
+        encoding::resolve(&self.code_pages.oem.to_string())
+            .filter(|id| id.profile().capabilities.encode)
+    }
+
     pub(super) fn copy_tables_from(&mut self, other: &Self) {
         self.set_tables(other.tables.clone());
         self.chart_color = other.chart_color;

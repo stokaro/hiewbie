@@ -10177,7 +10177,7 @@ fn block_export_from_text_offers_utf8_with_the_active_file_alignment() {
     key(&mut ui, KeyCode::Enter);
     key(&mut ui, KeyCode::Enter);
     assert!(screen(&mut ui, 80, 25).contains("Utf-8"));
-    key(&mut ui, KeyCode::Down);
+    key(&mut ui, KeyCode::End);
     let UiAction::ExportBlock(request) = key(&mut ui, KeyCode::Enter) else {
         panic!("expected an explicit text export");
     };
@@ -10191,6 +10191,29 @@ fn block_export_from_text_offers_utf8_with_the_active_file_alignment() {
             output_page: None,
         })
     );
+    assert_eq!(bytes(&mut ui), fixture);
+    assert!(!ui.editor.document().is_dirty());
+}
+
+#[test]
+fn block_export_confirmation_keeps_the_selected_oem_format_visible() {
+    use hiewbie::file::ExportFormat;
+
+    let fixture = b"A\0B\0";
+    let mut ui = ui(fixture);
+    control(&mut ui, KeyCode::Char('k'));
+    key(&mut ui, KeyCode::F(2));
+    type_text(&mut ui, "output.txt");
+    key(&mut ui, KeyCode::Enter);
+    key(&mut ui, KeyCode::Enter);
+    key(&mut ui, KeyCode::Down);
+    let UiAction::ExportBlock(request) = key(&mut ui, KeyCode::Enter) else {
+        panic!("the chooser must stage the selected OEM format");
+    };
+    assert!(matches!(request.format, ExportFormat::UnicodeOem(_)));
+    ui.confirm_block_output();
+    assert!(screen(&mut ui, 80, 25).contains("Table: Unicode OEM/Even"));
+    key(&mut ui, KeyCode::Esc);
     assert_eq!(bytes(&mut ui), fixture);
     assert!(!ui.editor.document().is_dirty());
 }
@@ -10218,7 +10241,11 @@ fn block_export_xlt_picker_warns_and_captures_the_selected_output_map() {
     key(&mut ui, KeyCode::Enter);
     let picker = screen(&mut ui, 80, 25);
     assert!(picker.lines().nth(12).unwrap().contains("Demo"));
-    assert_eq!(pointer(&mut ui, Down(Left), 32, 13), None);
+    assert_eq!(pointer(&mut ui, Down(Left), 32, 14), None);
+    assert_eq!(
+        pointer(&mut ui, Down(Left), 32, 13),
+        Some(UiAction::Continue)
+    );
     assert_eq!(
         pointer(&mut ui, Down(Left), 32, 12),
         Some(UiAction::Continue)

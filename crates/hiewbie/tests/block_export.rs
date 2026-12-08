@@ -4,6 +4,7 @@ use std::path::Path;
 use hiewbie::file::{
     BlockExport, ExportFormat, ExportOffset, ExportProgress, FileSource, Publication, SaveError,
 };
+use hiewbie_core::encoding;
 use hiewbie_core::formats::{Endian, FileRange};
 use hiewbie_core::strings::StringEncoding;
 use hiewbie_core::{Document, FileOffset, MAX_READ_BYTES};
@@ -121,6 +122,104 @@ fn utf8_text_export_crosses_input_chunks_and_preserves_the_output_suffix() {
     assert_eq!(fs::read(&source).unwrap(), original);
     assert_eq!(fs::metadata(&source).unwrap().modified().unwrap(), mtime);
     assert!(!document.is_dirty());
+}
+
+#[test]
+fn unicode_oem_export_starts_at_the_mark_and_keeps_bytes_outside_the_output() {
+    let workspace = tempfile::tempdir().unwrap();
+    let source = workspace.path().join("source.bin");
+    let output = workspace.path().join("output.bin");
+    for (number, words, expected) in [
+        ("cp437", [0x0041u16, 0x00e9, 0x0393, 0x0042], b"A\x82\xe2B"),
+        ("cp866", [0x0041u16, 0x0410, 0x0401, 0x0042], b"A\x80\xf0B"),
+    ] {
+        let input: Vec<u8> = [0xff]
+            .into_iter()
+            .chain(words.into_iter().flat_map(u16::to_le_bytes))
+            .collect();
+        fs::write(&source, &input).unwrap();
+        fs::write(&output, b"left----right").unwrap();
+        let stamp = fs::metadata(&source).unwrap().modified().unwrap();
+        let mut document = Document::new(FileSource::open(&source).unwrap());
+        let page = encoding::resolve(number).unwrap();
+        for (offset, start) in [(absolute(4), 4), (ExportOffset::Append, 13)] {
+            let mut export = BlockExport::begin_with_format(
+                &document,
+                range(1, 8),
+                &output,
+                offset,
+                true,
+                ExportFormat::UnicodeOem(page),
+            )
+            .unwrap()
+            .unwrap();
+            let previous = fs::read(&output).unwrap();
+            while !export.is_staged() {
+                export.step(&mut document).unwrap();
+                assert_eq!(fs::read(&output).unwrap(), previous);
+            }
+            assert_eq!(export.publish(&document).unwrap(), 4);
+            let mut published = previous;
+            published.resize(published.len().max(start + expected.len()), 0);
+            published[start..start + expected.len()].copy_from_slice(expected);
+            assert_eq!(fs::read(&output).unwrap(), published);
+        }
+        assert_eq!(fs::read(&source).unwrap(), input);
+        assert_eq!(fs::metadata(&source).unwrap().modified().unwrap(), stamp);
+        assert!(!document.is_dirty());
+    }
+}
+
+#[test]
+fn unicode_oem_export_refuses_partial_or_late_invalid_text_without_publication() {
+    let workspace = tempfile::tempdir().unwrap();
+    let source = workspace.path().join("source.bin");
+    let output = workspace.path().join("output.bin");
+    let mut bytes = [b'A', 0].repeat(MAX_READ_BYTES / 2 - 1);
+    bytes.extend_from_slice(&[0x3d, 0xd8]);
+    fs::write(&output, b"keep me").unwrap();
+    let output_stamp = fs::metadata(&output).unwrap().modified().unwrap();
+    let cp437 = encoding::resolve("cp437").unwrap();
+    for tail in [[0x80, 0xde], [0x41, 0x00]] {
+        let mut input = bytes.clone();
+        input.extend_from_slice(&tail);
+        fs::write(&source, &input).unwrap();
+        let stamp = fs::metadata(&source).unwrap().modified().unwrap();
+        let mut document = Document::new(FileSource::open(&source).unwrap());
+        let result = BlockExport::begin_with_format(
+            &document,
+            range(0, 3),
+            &output,
+            absolute(0),
+            true,
+            ExportFormat::UnicodeOem(cp437),
+        );
+        assert!(result.is_err());
+        let mut export = BlockExport::begin_with_format(
+            &document,
+            range(0, input.len() as u64),
+            &output,
+            absolute(0),
+            true,
+            ExportFormat::UnicodeOem(cp437),
+        )
+        .unwrap()
+        .unwrap();
+        assert!(matches!(
+            export.step(&mut document).unwrap(),
+            ExportProgress::Staging { .. }
+        ));
+        assert!(export.step(&mut document).is_err());
+        assert_eq!(fs::read_dir(workspace.path()).unwrap().count(), 2);
+        assert_eq!(fs::read(&output).unwrap(), b"keep me");
+        assert_eq!(
+            fs::metadata(&output).unwrap().modified().unwrap(),
+            output_stamp
+        );
+        assert_eq!(fs::read(&source).unwrap(), input);
+        assert_eq!(fs::metadata(&source).unwrap().modified().unwrap(), stamp);
+        assert!(!document.is_dirty());
+    }
 }
 
 #[test]

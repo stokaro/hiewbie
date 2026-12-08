@@ -6433,6 +6433,28 @@ def encoded_text_strings(binary: Path, directory: Path, *, record: bool = False)
         return sanitized_events(session.events, str(path.parent.resolve()))
 
 
+def oem_block_export(binary: Path, directory: Path) -> None:
+    directory.mkdir()
+    path = directory / "source.bin"
+    output = directory / "oem.txt"
+    original = b"\xff" + "AéΓB".encode("utf-16-le")
+    path.write_bytes(original)
+    mtime_ns = path.stat().st_mtime_ns
+    output.write_bytes(b"HEAD----TAIL")
+    with PtySession(binary, path, "export a marked block as OEM") as session:
+        session.send(F5 + b"1\r*" + RIGHT * 7 + b"*", "Mark the UTF-16LE bytes starting at offset one")
+        session.send(F2 + b"oem.txt\r4\r", "Open the output table chooser", expect_output=b"Unicode OEM/Even")
+        session.send(DOWN + b"\r", "Review the existing destination", expect_output=b"Enter confirms")
+        if output.read_bytes() != b"HEAD----TAIL":
+            session.fail("reviewing an OEM export changed the destination")
+        session.send(b"\r", "Write the exact OEM bytes only after confirmation", commit_path=output)
+        if output.read_bytes() != b"HEADA\x82\xe2BTAIL":
+            session.fail("OEM export did not preserve the destination prefix and suffix")
+        session.expect_file(original, mtime_ns=mtime_ns)
+        session.send(F10, "Exit", expect_exit=True)
+        session.finish()
+
+
 def encoded_block_export(binary: Path, directory: Path, *, record: bool = False) -> list[list]:
     directory.mkdir()
     path = directory / "encoded-block.bin"
@@ -8578,6 +8600,8 @@ def main() -> int:
             print("PASS: Strings inherits Text encoding and absolute alignment with exact source navigation")
             encoded_block_export(binary, root / "encoded-block-export")
             print("PASS: explicit UTF-8 block export from Text preserves the exact source bytes")
+            oem_block_export(binary, root / "oem-block-export")
+            print("PASS: OEM block export from an odd offset preserves the source and unrelated output bytes")
             malformed_text_block_export(binary, root / "malformed-text-block-export")
             print("PASS: raw Text export preserves malformed UTF-8 and UTF-16, NULs, and source timestamps")
             cancel_sparse_scans(binary, root / "scan-cancel")

@@ -2174,6 +2174,7 @@ impl<S: ByteSource> Ui<S> {
                     range,
                     self.text.encoding.loaded_tables(),
                     text_encoding,
+                    self.text.encoding.oem_export_encoding(),
                 )));
                 UiAction::Continue
             }

@@ -741,18 +741,29 @@ modifier testing. See the [sanitized block observation](../evidence/hiew-8.63-wi
 Hiewbie retains a completed block when changing views or editing. It uses the
 marked range captured on search confirmation and asks for an additional
 confirmation before updating an existing export file. Its export offers raw
-bytes, user XLT output maps, and the active Text profile converted to UTF-8.
+bytes, user XLT output maps, UTF-16LE converted to OEM, and the active Text
+profile converted to UTF-8.
 Hiewbie warns before confirming an XLT map that can merge byte values. Exact
-XLT map execution in original HIEW, both built-in Unicode export formats, and
-cross-file block history remain open.
+XLT map execution in original HIEW and original UTF-8 table semantics in
+other input profiles remain open. The previous-file import replay below
+records one cross-file block history case.
 
-In the [registered Windows picker observation](../evidence/hiew-8.63-windows-block-output-picker.json),
-F9 was labeled **Files** in the Write block form. It opened a chooser listing
-the existing output fixture. Escape restored the exact character frame of
-the form. The source and existing destination retained their bytes and
-modification times. Selecting a file in the original chooser remains to be
-measured. In hiewbie the selected path fills the draft for explicit offset,
-table, and overwrite confirmation.
+In the [paired Windows picker replay](../evidence/hiew-8.63-windows-block-output-picker.json),
+F9 was labeled **Files** in the Write block form at 80×25 and 100×35.
+In each editor, Escape from the picker restored the exact character frame
+of its form. Enter on the existing destination filled the path field and
+kept the source open. Two further Enter presses reached the table chooser.
+The replay canceled before publication, and both files retained their bytes
+and modification times.
+
+In the [registered OEM conversion replay](../evidence/hiew-8.63-windows-block-oem-export.json),
+**Unicode OEM/Even** interpreted pairs as UTF-16LE starting at the first
+selected byte. Under system OEM CP437, `41 00 E9 00 93 03 42 00` produced
+`41 82 E2 42`. Starting the selected range at an odd file offset still used
+the first selected byte. HIEW omitted a final unpaired byte and produced two
+question marks for a supplementary character in the CP437 test. Hiewbie
+reports either conversion failure before publication and preserves the
+destination intact. See [#380](https://github.com/stokaro/hiewbie/issues/380).
 
 The author documentation assigns Ctrl+F2 to importing a block at the current
 position in Hex and Decode. In the [paired Windows Hex replay](../evidence/hiew-8.63-windows-assembly-block-prompts.json),
@@ -1994,7 +2005,7 @@ I = `hiew8.ini`.
 | H10 | Input dialog clearing/history/insertion/cancel; record whether representation switches preserve one query. | H `[StringEdit]`, `[FindEdit]` | UX-FRM-02, UX-FRM-06, UX-SRCH-01, UX-NAV-05 | [#212](https://github.com/stokaro/hiewbie/issues/212) | [Windows: overwrite and caret](../evidence/hiew-8.63-windows-search-overwrite.json), [Windows: prompt history](../evidence/hiew-8.63-windows-prompt-history.json), [Windows: PE symbol masks](../evidence/hiew-8.63-windows-symbol-mask-help.json), [Windows: numeric prompts](../evidence/hiew-8.63-windows-numeric-prompts.json), [Windows: fill prompts](../evidence/hiew-8.63-windows-fill-prompts.json), [Candidate: History alternate path](../evidence/history-alternate-acceptance.json), [Candidate: data-only Fill paste](../evidence/fill-paste-acceptance.json), [Candidate: Files and filename-mask Help](../evidence/files-filter-help-acceptance.json), [Candidate: History Search and Strings Help](../evidence/legacy-modal-help-acceptance.json), [Windows: Strings Store prompt](../evidence/hiew-8.63-windows-strings-store-prompt.json) |
 | H11 | Store/restore/delete eight screen bookmarks per mode; test navigation return and slot rollover. | E 211-217; H `[Bookmark]` | UX-NAV-03, UX-NAV-04 | [#54](https://github.com/stokaro/hiewbie/issues/54), [#213](https://github.com/stokaro/hiewbie/issues/213) | [Windows: saved screen positions](../evidence/hiew-8.63-windows-bookmarks.json), [Candidate: bookmark and return replay](../evidence/bookmarks.cast) |
 | H12 | Select/resize/all-select a block; measure endpoint inclusion and reversed ranges. | H `[Block]` | UX-BLK-01 | [#43](https://github.com/stokaro/hiewbie/issues/43), [#132](https://github.com/stokaro/hiewbie/issues/132) | [Windows: marked range endpoints](../evidence/hiew-8.63-windows-blocks.json), [Candidate: block workflow](../evidence/block-workflow.cast) |
-| H13 | Export/append/import a block; test the previous-file block source and destination mode. | E 150-161; I 94-97, 113-116 | UX-BLK-03, UX-FRM-06 | [#43](https://github.com/stokaro/hiewbie/issues/43), [#212](https://github.com/stokaro/hiewbie/issues/212), [#378](https://github.com/stokaro/hiewbie/issues/378) | [Windows: previous block review](../evidence/hiew-8.63-windows-modal-help.json), [Windows: block path input](../evidence/hiew-8.63-windows-assembly-block-prompts.json), [Windows: output picker](../evidence/hiew-8.63-windows-block-output-picker.json) |
+| H13 | Export/append/import a block; test the previous-file block source and destination mode. | E 150-161; I 94-97, 113-116 | UX-BLK-03, UX-FRM-06 | [#43](https://github.com/stokaro/hiewbie/issues/43), [#212](https://github.com/stokaro/hiewbie/issues/212), [#378](https://github.com/stokaro/hiewbie/issues/378), [#380](https://github.com/stokaro/hiewbie/issues/380) | [Windows: previous block review](../evidence/hiew-8.63-windows-modal-help.json), [Windows: block path input](../evidence/hiew-8.63-windows-assembly-block-prompts.json), [Windows: output picker](../evidence/hiew-8.63-windows-block-output-picker.json), [Windows: OEM conversion](../evidence/hiew-8.63-windows-block-oem-export.json) |
 | H14 | Copy/move/delete/fill/insert blocks and exercise Crypt; compare bytes, ranges, and cancellation. | H 273, 290–342 | UX-BLK-02, UX-BLK-04 | [#42](https://github.com/stokaro/hiewbie/issues/42), [#43](https://github.com/stokaro/hiewbie/issues/43), [#57](https://github.com/stokaro/hiewbie/issues/57), [#361](https://github.com/stokaro/hiewbie/issues/361), [#363](https://github.com/stokaro/hiewbie/issues/363) | [Windows: block transfer](../evidence/hiew-8.63-windows-block-transfer.json), [Windows: Crypt Exit and GoErr](../evidence/hiew-8.63-windows-crypt-goerr.json), [Windows: edit-mode XOR](../evidence/hiew-8.63-windows-edit-xor.json), [Candidate: block fill](../evidence/block-fill.cast) |
 | H15 | Distinguish argv file navigation from history navigation, including offset/state preservation settings. Exercise drive selection and all four directory slots. | H 253, 286-289, 803-814, 827-835; E 663; I 77-78 | UX-NAV-05, UX-OPS-01 | [#33](https://github.com/stokaro/hiewbie/issues/33), [#213](https://github.com/stokaro/hiewbie/issues/213) | [Windows: argv and History visits](../evidence/hiew-8.63-windows-file-visits.json), [Windows: argument-list controls](../evidence/hiew-8.63-windows-argument-list.json), [Windows: Files lifecycle](../evidence/hiew-8.63-windows-files-lifecycle.json) |
 | H16 | Translate raw, VA and current-section-relative dotted addresses in generated executable fixtures. | E 345-379 | UX-NAV-02, UX-FMT-01 | [#32](https://github.com/stokaro/hiewbie/issues/32), [#213](https://github.com/stokaro/hiewbie/issues/213) | [Windows: address observations](#h16-goto-address-forms), [Windows: PE alignment and address forms](../evidence/hiew-8.63-windows-pe-goto-alignment.json), [Candidate: PE Goto](../evidence/native-pe-goto.cast) |
@@ -2822,6 +2833,12 @@ For the H15 argument list, append `-ArgumentsOnly` instead. Use 80×25 and
 100×35 to exercise F1, Enter, Escape, and wrapping from the retained highlight
 through Ctrl+F12. The replay creates all three argument files in its temporary
 workspace and checks the exact content and timestamp of each after exit.
+
+For the H13 Write block picker, use `-BlockPickerOnly`. At 80×25 and 100×35,
+the replay marks bytes zero through one, cancels and then selects an existing
+destination through F9, and advances to the table chooser. It compares each
+editor's own form before and after cancellation and checks the bytes and
+timestamps of both generated files.
 
 The author documents `/Oh=0` (Hex at offset zero), `/Ot=END`, `/Oc=OEP`, separate
 `/INI=` and `/SAV=` paths, `/MACRO0=` startup playback and Alt-P screen export.

@@ -1678,11 +1678,16 @@ zero, a number is an absolute file position, and `*` appends. **As Is** is
 the default and writes the raw logical bytes. Select a named XLT to apply
 its output map to each byte of the marked range. The result has the same
 length. The chooser warns if the map can merge distinct source bytes.
+**Unicode OEM/Even** decodes UTF-16LE starting at the first selected byte
+and writes the Windows system OEM code page, with CP437 as the portable
+fallback. The first pair can start at an odd file offset. An incomplete
+word, malformed UTF-16LE, or unmappable character cancels the export before
+publication. The selected output offset still counts bytes.
 From Text, select **Utf-8** to export the marked range using the captured
 encoding, XLT display map, or aligned UTF-16 profile. The output preserves
 decoded line endings and NULs. A split code unit, malformed sequence, or
 incomplete character cancels the conversion before publication. Select
-**As Is** for a raw export of such a range. Unicode OEM export remains planned.
+**As Is** for a raw export of such a range.
 
 In native Write block, press F9 in the File field to choose an existing file.
 F1 or Ctrl+G opens Help, where Space on **Files** runs the same command.

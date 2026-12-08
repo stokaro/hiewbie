@@ -1,3 +1,4 @@
+use hiewbie_core::encoding::{self, EncodingId};
 use hiewbie_core::strings::{StringEncoding, TextUtf8Decoder};
 use hiewbie_core::{DocumentRevision, Editor, formats::FileRange};
 
@@ -17,6 +18,8 @@ pub enum ExportFormat {
     Xlt(Box<[u8; 256]>),
     /// Decode using the captured Text profile and write UTF-8.
     Utf8Text(StringEncoding),
+    /// Decode UTF-16LE starting at the first selected byte and encode as OEM.
+    UnicodeOem(EncodingId),
     /// Fixed 16-byte rows with file offsets, hexadecimal bytes, and character cells.
     PrintHex,
     /// File offsets, instruction bytes, and disassembly from the active profile.
@@ -55,7 +58,7 @@ pub struct BlockExport {
     buffer: Vec<u8>,
 }
 
-#[derive(Debug)]
+#[derive(Debug, Default)]
 struct TextStage {
     decoder: Option<TextUtf8Decoder>,
     consumed: u64,
@@ -185,14 +188,13 @@ impl BlockExport {
         let text = match &format {
             ExportFormat::Utf8Text(encoding) => Some(TextStage {
                 decoder: Some(TextUtf8Decoder::new(encoding.clone(), source_range)?),
-                consumed: 0,
-                output: Vec::new(),
+                ..TextStage::default()
             }),
-            ExportFormat::PrintHex | ExportFormat::PrintCode => Some(TextStage {
-                decoder: None,
-                consumed: 0,
-                output: Vec::new(),
+            ExportFormat::UnicodeOem(_) => Some(TextStage {
+                decoder: Some(TextUtf8Decoder::new(StringEncoding::Utf16Le, source_range)?),
+                ..TextStage::default()
             }),
+            ExportFormat::PrintHex | ExportFormat::PrintCode => Some(TextStage::default()),
             _ => None,
         };
         let destination_end = if text.is_some() {
@@ -433,15 +435,23 @@ impl BlockExport {
                 ));
             }
             text.consumed += count as u64;
-            let end =
-                position
-                    .checked_add(text.output.len() as u64)
-                    .ok_or(SaveError::Unsupported(
-                        "block output exceeds the maximum file offset",
-                    ))?;
+            let encoded;
+            let output = if let ExportFormat::UnicodeOem(page) = self.format {
+                let decoded = std::str::from_utf8(&text.output).map_err(io::Error::other)?;
+                encoded = encoding::encode(page, decoded)
+                    .map_err(|error| io::Error::new(io::ErrorKind::InvalidData, error))?;
+                &encoded
+            } else {
+                &text.output
+            };
+            let end = position
+                .checked_add(output.len() as u64)
+                .ok_or(SaveError::Unsupported(
+                    "block output exceeds the maximum file offset",
+                ))?;
             save_io(
                 "writing the temporary text output",
-                temporary.as_file_mut().write_all(&text.output),
+                temporary.as_file_mut().write_all(output),
             )?;
             self.position = end;
             self.destination_end = end;

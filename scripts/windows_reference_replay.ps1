@@ -1,4 +1,4 @@
-# Run H01/H02/H05, H15, H18, H25, or UX-FRM-01 with locally supplied executables in a Windows ConPTY.
+# Run H01/H02/H05, H13, H15, H18, H25, or UX-FRM-01 with locally supplied executables in a Windows ConPTY.
 [CmdletBinding()]
 param(
     [Parameter(Mandatory = $true)][string] $Reference,
@@ -10,7 +10,8 @@ param(
     [switch] $OffsetHelpOnly,
     [switch] $AccessOnly,
     [switch] $TextDelimitersOnly,
-    [switch] $ArgumentsOnly
+    [switch] $ArgumentsOnly,
+    [switch] $BlockPickerOnly
 )
 $ErrorActionPreference = 'Stop'
 if (!$IsolatedConsole) { throw 'A dedicated Windows ConPTY is required.' }
@@ -28,8 +29,9 @@ $openingTime = [DateTime]::new(2020, 2, 4, 12, 0, 0, [DateTimeKind]::Utc)
 $originalBytes = '41-42-43-44-45-46-47-48'
 $savedBytes = 'B1-42-43-44-45-46-47-48'
 $keys = @{
-    F3 = @(114, 0); F4 = @(115, 0); F9 = @(120, 0); F10 = @(121, 0)
+    F2 = @(113, 0); F3 = @(114, 0); F4 = @(115, 0); F9 = @(120, 0); F10 = @(121, 0)
     Esc = @(27, 27); B = @(66, 66); Insert = @(45, 0)
+    Enter = @(13, 13); End = @(35, 0); Right = @(39, 0); Multiply = @(106, 42)
 }
 $accessOracle = @{
     'startup' = 'FRO'; 'view insert preference' = 'FRI'; 'chooser-canceled' = 'FRO'
@@ -569,7 +571,118 @@ function Replay-Arguments([string] $Side) {
     }
 }
 
+function Replay-BlockPicker([string] $Side) {
+    $folder = Join-Path $workspace "$Side-block-picker"
+    [IO.Directory]::CreateDirectory($folder) | Out-Null
+    $source = Join-Path $folder 'input.bin'
+    $destination = Join-Path $folder 'picked.bin'
+    $ini = Join-Path $workspace "$Side-block-picker.ini"
+    $state = Join-Path $workspace "$Side-block-picker.sav"
+    [IO.File]::WriteAllBytes($source, $fixture)
+    [IO.File]::WriteAllText($destination, 'OUTPUT', [Text.Encoding]::ASCII)
+    [IO.File]::SetLastWriteTimeUtc($source, $openingTime)
+    [IO.File]::SetLastWriteTimeUtc($destination, $openingTime)
+    [IO.File]::WriteAllText($ini, "[HiewIni 5.03]`r`nKbdFlush=Off`r`n", [Text.Encoding]::ASCII)
+    if ($Side -eq 'reference') {
+        $binary = $referencePath
+        $arguments = @('/Oh=0', ('"/INI=' + $ini + '"'), ('"/SAV=' + $state + '"'), 'input.bin')
+    } else {
+        $binary = $candidatePath
+        $arguments = @('--mode', 'hex', '--kbd-flush', 'off', 'input.bin')
+    }
+    [PromptConsole]::MarkPrimary('H13 replay start')
+    $editor = Start-Process -FilePath $binary -ArgumentList $arguments -WorkingDirectory $folder -NoNewWindow -PassThru
+    try {
+        $machines = [PromptConsole]::ProcessMachines($editor.Handle)
+        $machine = if ($machines[0] -eq 0) { $machines[1] } else { $machines[0] }
+        $expected = if ($CandidateTarget -eq 'x86_64-pc-windows-msvc') { 0x8664 } else { 0xaa64 }
+        if ($Side -eq 'candidate' -and $machine -ne $expected) {
+            throw 'The candidate process architecture disagrees with CandidateTarget.'
+        }
+        $start = Wait-Frame {
+            param($screen)
+            ($screen -split "`n")[0].Contains('input.bin') -and $screen -match '(?m)^.{0,3}00000000:'
+        } "$Side Hex startup"
+        if ($Side -eq 'reference' -and $start -match '(?i)demonstration version|personal keyfile|demo version') {
+            throw 'The reference reported a demo or missing-key prompt.'
+        }
+        Press-Key Multiply
+        Press-Key Right
+        Press-Key Multiply
+        Press-Key F2
+        $form = Wait-Frame { param($screen) $screen.Contains('Offset') } "$Side Write block"
+        if (($form.TrimEnd("`r", "`n") -split "`n")[-1] -notmatch '9\s*Files') {
+            throw "$Side did not advertise Files in Write block."
+        }
+        Press-Key F9
+        $null = Wait-Frame { param($screen) $screen.Contains('picked.bin') } "$Side output picker"
+        Press-Key Esc
+        $null = Wait-Frame { param($screen) $screen -ceq $form } "$Side exact form after canceling the picker"
+
+        Press-Key F9
+        $null = Wait-Frame { param($screen) $screen.Contains('picked.bin') } "$Side reopened output picker"
+        Press-Key End
+        Press-Key Enter
+        $null = Wait-Frame {
+            param($screen)
+            $screen.Contains('Offset') -and $screen.Contains('picked.bin') -and
+                ($screen -split "`n")[0].Contains('input.bin')
+        } "$Side selection fills the output field and retains the source"
+        $outputBytes = '4F-55-54-50-55-54'
+        $null = Check-Bytes $destination $outputBytes "$Side after selecting the destination"
+        if ([IO.File]::GetLastWriteTimeUtc($destination) -ne $openingTime) {
+            throw "$Side changed the destination timestamp during selection."
+        }
+        Press-Key Enter
+        Press-Key Enter
+        $null = Wait-Frame { param($screen) $screen.Contains('Unicode OEM/Even') -and $screen.Contains('As Is') } "$Side table chooser"
+        Press-Key Esc
+        $null = Wait-Frame { param($screen) !$screen.Contains('Unicode OEM/Even') } "$Side closed table chooser"
+        Press-Key Esc
+        Press-Key F10
+        if (!$editor.WaitForExit(5000) -or $editor.ExitCode -ne 0) { throw "$Side did not exit after H13." }
+        $null = Check-Bytes $source $originalBytes "$Side unchanged source"
+        $null = Check-Bytes $destination $outputBytes "$Side unchanged destination after cancellation"
+        foreach ($path in @($source, $destination)) {
+            if ([IO.File]::GetLastWriteTimeUtc($path) -ne $openingTime) { throw "$Side changed a fixture timestamp." }
+        }
+        return [ordered]@{
+            editor = $Side
+            process_machine = ('0x{0:X4}' -f $machine)
+            native_process = ($machines[0] -eq 0)
+            footer_labels_f9_files = $true
+            escape_restores_form_cells = $true
+            selection_fills_path_and_retains_source = $true
+            enter_presses_from_selection_to_table = 2
+            original_bytes_and_mtime_unchanged = $true
+            destination_bytes_and_mtime_unchanged = $true
+        }
+    } finally {
+        if (!$editor.HasExited) { $editor.Kill(); $editor.WaitForExit() }
+        $editor.Dispose()
+    }
+}
+
 try {
+    if ($BlockPickerOnly) {
+        $candidateCase = Replay-BlockPicker 'candidate'
+        $cases = @(Replay-BlockPicker 'reference'; $candidateCase)
+        [ordered]@{
+            schema_version = 1
+            scenarios = @('H13')
+            reference = 'Registered HIEW 8.63'
+            candidate_source_commit = $CandidateCommit
+            candidate_target = $CandidateTarget
+            windows_build = [Environment]::OSVersion.Version.Build
+            console = [ordered]@{ transport = 'Win32 console records'; columns = $geometry[0]; rows = $geometry[1] }
+            source_hex = $originalBytes
+            destination_ascii = 'OUTPUT'
+            marked_offsets_inclusive = @(0, 1)
+            cases = $cases
+        } | ConvertTo-Json -Depth 7 | Set-Content -LiteralPath $reportPath -Encoding UTF8
+        Write-Output 'WINDOWS REFERENCE REPLAY PASSED'
+        return
+    }
     if ($ArgumentsOnly) {
         $cases = @(Replay-Arguments 'reference'; Replay-Arguments 'candidate')
         [ordered]@{

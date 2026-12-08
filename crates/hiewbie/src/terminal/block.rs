@@ -2,6 +2,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use hiewbie::file::{ExportFormat, ExportOffset};
+use hiewbie_core::encoding::EncodingId;
 use hiewbie_core::formats::FileRange;
 use hiewbie_core::strings::StringEncoding;
 use hiewbie_core::translation::TranslationTable;
@@ -47,6 +48,7 @@ pub(super) struct BlockWrite {
     message: Option<String>,
     tables: Arc<[TranslationTable]>,
     text_encoding: Option<StringEncoding>,
+    oem_page: Option<EncodingId>,
     selected: usize,
     first: usize,
     pub(super) pointer: ListPointer,
@@ -65,6 +67,7 @@ pub(super) enum OutputCommand {
 }
 
 const OUTPUT_HELP: Binding<OutputCommand> = Binding::help_key(OutputCommand::Help);
+const UNICODE_OEM_LABEL: &str = "Unicode OEM/Even";
 const OUTPUT_KEYS: &[Binding<OutputCommand>] = &[
     OUTPUT_HELP,
     Binding::new(9, "Files", OutputCommand::Browse).documented("Choose an output file"),
@@ -110,6 +113,7 @@ impl BlockWrite {
         range: FileRange,
         tables: TextTables,
         text_encoding: Option<StringEncoding>,
+        oem_page: Option<EncodingId>,
     ) -> Self {
         let (tables, message) = match tables {
             Ok(tables) => (tables, None),
@@ -123,6 +127,7 @@ impl BlockWrite {
             message,
             tables,
             text_encoding,
+            oem_page,
             selected: 0,
             first: 0,
             pointer: ListPointer::default(),
@@ -136,7 +141,7 @@ impl BlockWrite {
     }
 
     pub(super) fn for_resource(range: FileRange, filename: &str, origin: AnalysisDialog) -> Self {
-        let mut dialog = Self::new(range, Ok(Arc::default()), None);
+        let mut dialog = Self::new(range, Ok(Arc::default()), None, None);
         if let Ok(field) = TextField::prefilled_path(filename) {
             dialog.file = field;
         }
@@ -145,7 +150,7 @@ impl BlockWrite {
     }
 
     pub(super) fn for_print(range: FileRange, mode: ViewMode) -> Self {
-        let mut dialog = Self::new(range, Ok(Arc::default()), None);
+        let mut dialog = Self::new(range, Ok(Arc::default()), None, None);
         dialog.print_view = Some(mode);
         dialog
     }
@@ -164,20 +169,28 @@ impl BlockWrite {
             .and_then(|index| self.tables.get(index))
     }
 
+    fn oem_row(&self) -> usize {
+        self.tables.len() + 1
+    }
+
     fn utf8_row(&self) -> usize {
-        self.tables.len() + 2
+        self.oem_row() + 1
     }
 
     fn max_selection(&self) -> usize {
         if self.text_encoding.is_some() {
             self.utf8_row()
+        } else if self.oem_page.is_some() {
+            self.oem_row()
         } else {
             self.tables.len()
         }
     }
 
     fn selectable(&self, row: usize) -> bool {
-        row <= self.tables.len() || row == self.max_selection()
+        row <= self.tables.len()
+            || (row == self.oem_row() && self.oem_page.is_some())
+            || (row == self.utf8_row() && self.text_encoding.is_some())
     }
 
     fn move_selection(&mut self, forward: bool) {
@@ -284,6 +297,8 @@ impl BlockWrite {
         let length = self.range.len;
         let format = if self.selected == self.utf8_row() {
             "Utf-8"
+        } else if self.selected == self.oem_row() {
+            UNICODE_OEM_LABEL
         } else {
             self.selected_table()
                 .map_or("As Is", TranslationTable::name)
@@ -361,7 +376,7 @@ impl BlockWrite {
             let (label, disabled) = match index {
                 0 => ("As Is", false),
                 index if index <= self.tables.len() => (self.tables[index - 1].name(), false),
-                index if index == self.tables.len() + 1 => ("Unicode OEM/Even", true),
+                index if index == self.oem_row() => (UNICODE_OEM_LABEL, self.oem_page.is_none()),
                 _ => ("Utf-8", self.text_encoding.is_none()),
             };
             let style = if index == self.selected {
@@ -406,6 +421,8 @@ impl BlockWrite {
                     ViewMode::Code => ExportFormat::PrintCode,
                     _ => ExportFormat::PrintHex,
                 }
+            } else if self.selected == self.oem_row() {
+                ExportFormat::UnicodeOem(self.oem_page.ok_or("The OEM code page is unavailable")?)
             } else if self.selected == self.utf8_row() {
                 let encoding = self
                     .text_encoding
