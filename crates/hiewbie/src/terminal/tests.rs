@@ -1799,6 +1799,18 @@ fn mode_picker_cancels_and_restores_the_binary_offset_after_text() {
             format!("╚{}╝", "═".repeat(23)),
         ]
     );
+    for modifier in [
+        KeyModifiers::ALT,
+        KeyModifiers::SHIFT,
+        KeyModifiers::CONTROL,
+        KeyModifiers::SUPER,
+    ] {
+        assert_eq!(
+            ui.key(KeyEvent::new(KeyCode::Esc, modifier)),
+            UiAction::Continue
+        );
+        assert_eq!(screen(&mut ui, 80, 25), output);
+    }
     assert_eq!(key(&mut ui, KeyCode::Esc), UiAction::Continue);
     assert!(ui.dialog.is_none());
     assert_eq!(ui.editor.mode(), ViewMode::Hex);

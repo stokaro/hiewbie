@@ -185,6 +185,27 @@ try {
                 $openedCommands[$step.name] = $opened
             }
 
+            $modifiedEscape = $null
+            if ($mode.name -eq 'hex') {
+                Tap 116
+                foreach ($digit in '1A2B'.ToCharArray()) { Tap ([int]$digit) ([int]$digit) }
+                Tap 37 0 256
+                $draft = Stable-Screen
+                $draftCaret = [PromptConsole]::Caret()
+                if (!$draft.Contains('1A2B')) { throw 'Expected a Goto draft.' }
+                Tap 27 27 2
+                $after = Stable-Screen
+                $modifiedEscape = [ordered]@{
+                    goto_draft_preserved=$after.Contains('1A2B')
+                    caret_preserved=[PromptConsole]::Caret() -eq $draftCaret
+                }
+                if ($Editor -eq 'Candidate' -and (!$modifiedEscape.goto_draft_preserved -or !$modifiedEscape.caret_preserved)) {
+                    throw 'Alt+Escape did not preserve the Goto draft and caret.'
+                }
+                if ($modifiedEscape.goto_draft_preserved) { Tap 27 27 }
+                Assert-Restored $origin $plainFooter 'Goto Escape'
+            }
+
             Tap 118
             $search = Stable-Screen
             if ($search -notmatch 'ASCII|Hex:' -or $app.HasExited) { throw 'Expected a Search dialog.' }
@@ -207,6 +228,7 @@ try {
             }
             [ordered]@{
                 mode=$mode.name; baseline=$initial; held_layers=$chords; opened_commands=$openedCommands
+                modified_escape=$modifiedEscape
                 search_first=$firstHit; search_repeat=$repeatHit; source_unchanged=$true
             }
         } finally {

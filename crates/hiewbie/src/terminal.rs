@@ -3523,6 +3523,11 @@ impl<S: ByteSource> Ui<S> {
     }
 
     fn dialog_key(&mut self, key: KeyEvent) -> UiAction {
+        // A terminal that distinguishes modified Escape must not cancel an
+        // editor dialog or discard its draft when that chord arrives.
+        if key.code == KeyCode::Esc && !key.modifiers.is_empty() {
+            return UiAction::Continue;
+        }
         let Some(mut dialog) = self.dialog.take() else {
             return UiAction::Continue;
         };

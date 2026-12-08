@@ -5577,6 +5577,41 @@ def unix_legacy_escape(binary: Path, directory: Path) -> None:
         session.finish()
         session.expect_file(FIXTURE_BYTES, mtime_ns=mtime_ns)
 
+
+def kitty_modified_dialog_escape(binary: Path, directory: Path) -> None:
+    from terminal_screen import TerminalScreen
+
+    path, mtime_ns = fixture(directory)
+    with PtySession(binary, path, "Kitty Escape in editor dialogs", kitty_keyboard=True) as session:
+        def capture() -> tuple[tuple[str, ...], tuple[int, int]]:
+            screen = TerminalScreen(WIDTH, HEIGHT)
+            screen.feed(session.output)
+            return screen.lines(), screen.cursor()
+
+        session.send(F4 + F2, "Select Hex")
+        session.send(F5 + b"1A2B" + LEFT, "Type a Goto draft and move its caret left")
+        draft = capture()
+        session.send(b"\x1b[27;3u", "Press Alt+Escape in Goto", require_output=False)
+        if not any("1A2B" in row for row in draft[0]) or capture() != draft:
+            session.fail("Alt+Escape changed the Goto draft or caret")
+        session.send(KITTY_ESC, "Cancel Goto with unmodified Escape")
+        if any("1A2B" in row for row in capture()[0]):
+            session.fail("unmodified Escape did not discard the Goto draft")
+
+        session.send(F4 + DOWN, "Select Decode in the mode chooser")
+        chooser = capture()[0]
+        session.send(b"\x1b[27;2u", "Press Shift+Escape in the mode chooser", require_output=False)
+        if not any("Select mode" in row for row in chooser) or capture()[0] != chooser:
+            session.fail("Shift+Escape changed the mode chooser or selected option")
+        session.send(KITTY_ESC, "Cancel the mode chooser with unmodified Escape")
+        view = capture()[0]
+        if any("Select mode" in row for row in view) or "00 01 02 03-04" not in view[1]:
+            session.fail("unmodified Escape did not return to Hex")
+        session.send(KITTY_ESC, "Exit from Hex", expect_exit=True)
+        session.finish()
+        session.expect_file(FIXTURE_BYTES, mtime_ns=mtime_ns)
+
+
 def unix_job_control(binary: Path, directory: Path) -> None:
     path, mtime_ns = fixture(directory)
     with PtySession(binary, path, "Unix job control during a pending edit", kitty_keyboard=True) as session:
@@ -8704,6 +8739,8 @@ def main() -> int:
             print("PASS: key report on Kitty and silent legacy VT, privacy, and terminal restoration")
             unix_legacy_escape(binary, root / "legacy-escape")
             print("PASS: legacy Escape, consecutive cancellations, and an immediate function key")
+            kitty_modified_dialog_escape(binary, root / "kitty-dialog-escape")
+            print("PASS: enhanced Escape chords preserve editor dialogs, drafts, and caret")
             unix_job_control(binary, root / "job-control")
             print("PASS: Unix suspension, resized resume with pending Hex edit, and signal exit")
             configured_mtime_on_close(binary, root / "timestamp-setting")
