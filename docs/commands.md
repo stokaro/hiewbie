@@ -1137,8 +1137,11 @@ a text field consumes paste while preserving the covered draft and pending
 Hex digit. Browser Goto, Search, Write character, and Assembler validate paste
 without submitting the form. Write character accepts one Unicode scalar and
 applies the active encoding when submitted. Assembler accepts up to 256 bytes
-of printable ASCII. The [Chromium replay](../scripts/web_smoke.mjs) checks
-rejected input, draft and selection retention, and exact Text download bytes.
+of printable ASCII. The browser's assembly review span accepts 1 through
+65,536 decimal bytes. Leave it blank to use the current instruction size.
+A pasted span stays in the field until review. Apply stages the reviewed
+bytes. The [Chromium replay](../scripts/web_smoke.mjs) checks rejected input,
+draft and selection retention, and exact download bytes.
 The [H10 observations](reference/hiew-8.63.md#differential-scenario-inventory)
 cover selected native Goto and Search behavior.
 

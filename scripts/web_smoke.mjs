@@ -3636,13 +3636,14 @@ try {
     assert(!await confirmationVisible());
     assert.deepEqual([await text("#position"), await text("#viewport .row")], assemblyDialogBaseline);
 
+    const assemblySpanField = '#dialog-form input:not([type="checkbox"])';
     const setAssemblySpan = (length) => evaluate(`(() => {
-        const span = document.querySelector('#dialog-form input[type="number"]');
+        const span = document.querySelector(${JSON.stringify(assemblySpanField)});
         span.value = ${JSON.stringify(String(length))};
         span.dispatchEvent(new Event("input"));
         span.dispatchEvent(new Event("change"));
     })()`);
-    const preparePaddedPatch = async () => {
+    const preparePaddedPatch = async ({ testPaste = false } = {}) => {
         await clickLabel("F2 Asm");
         await submit("nop");
         await poll("the alternate encoding list", () => evaluate('document.querySelector("#dialog-form select")?.options.length > 2'));
@@ -3655,18 +3656,51 @@ try {
             (await text('#dialog-form [role="alert"]')).includes("Encoding needs 3 bytes"));
         assert(await evaluate(`[...document.querySelectorAll("#dialog-form button")]
             .find((button) => button.textContent === "Apply").disabled`));
-        await setAssemblySpan(4);
-        await poll("the explicitly widened preview", async () =>
-            (await text(".assembly-comparison")) === "Before\nEB 03 CC C3\nAfter\n0F 1F 00 C3");
+        if (testPaste) {
+            assert.equal(await evaluate(`(() => {
+                const span = document.querySelector(${JSON.stringify(assemblySpanField)});
+                span.focus();
+                const data = new DataTransfer();
+                data.setData("text/plain", "4\\n");
+                const event = new ClipboardEvent("paste", { clipboardData: data, bubbles: true, cancelable: true });
+                span.dispatchEvent(event);
+                return event.defaultPrevented;
+            })()`), true, "Assembly span must handle clipboard data explicitly");
+            for (const [invalid, error] of [
+                ["4\n", "Paste contains control characters"],
+                ["123456", "Paste exceeds the field limit"],
+                ["é", "Paste is outside the active field syntax"],
+                ["1e1", "Paste is outside the active field syntax"],
+                ["0", "Paste is outside the active field syntax"],
+                ["65537", "Paste is outside the active field syntax"],
+            ]) {
+                assert.deepEqual(await pasteActiveDialogText(invalid), ["", 0, 0, true, true, error]);
+            }
+            assert.deepEqual(await pasteActiveDialogText("4"), ["4", 1, 1, true, true, ""]);
+            assert(await evaluate(`document.querySelector(".assembly-comparison").hidden &&
+                [...document.querySelectorAll("#dialog-form button")].find((button) => button.textContent === "Apply").disabled`));
+            assert.deepEqual([await text("#position"), await text("#viewport .row")], assemblyDialogBaseline);
+            await clickFormButton("Review");
+        } else {
+            await setAssemblySpan(4);
+        }
+        const widenedPreview = "Before\nEB 03 CC C3\nAfter\n0F 1F 00 C3";
+        await poll("the explicitly widened preview", async () => (await text(".assembly-comparison")) === widenedPreview);
+        if (testPaste) {
+            await selectDialogText(0, 0, 1);
+            assert.deepEqual(await pasteActiveDialogText("65537"),
+                ["4", 0, 1, true, true, "Paste is outside the active field syntax"]);
+            assert.equal(await text(".assembly-comparison"), widenedPreview);
+        }
         await click('#dialog-form input[type="checkbox"]');
         await poll("the widened and padded preview", async () =>
             (await text(".assembly-comparison")) === "Before\nEB 03 CC C3\nAfter\n0F 1F 00 90");
         assert(!(await text("#position")).includes("EDITMODE *"));
     };
-    await preparePaddedPatch();
+    await preparePaddedPatch({ testPaste: true });
     const assemblyReviewDraft = () => evaluate(`({
         encoding: document.querySelector("#dialog-form select").value,
-        span: document.querySelector('#dialog-form input[type="number"]').value,
+        span: document.querySelector(${JSON.stringify(assemblySpanField)}).value,
         pad: document.querySelector('#dialog-form input[type="checkbox"]').checked,
     })`);
     const changedAssemblyReview = await assemblyReviewDraft();
@@ -3680,7 +3714,7 @@ try {
     await waitPosition("0000000000000000");
     assert(await evaluate('document.querySelector("#popup").hidden'));
     assert(!(await text("#position")).includes("EDITMODE *"));
-    console.log("PASS: Chromium validated ASCII assembly paste and preserved the instruction and review drafts without staging bytes.");
+    console.log("PASS: Chromium validated instruction and assembly span paste and preserved the review drafts without staging bytes.");
     await preparePaddedPatch();
     await clickFormButton("Apply");
     await waitPosition("0000000000000004");

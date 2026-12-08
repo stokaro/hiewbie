@@ -1921,15 +1921,18 @@ function openAssemblyReview(source) {
     const encoding = document.createElement("label");
     encoding.append("Encoding", candidate);
     const span = input("Span (bytes)");
-    span.field.type = "number";
-    span.field.min = "1";
-    span.field.max = "65536";
+    const maxSpan = 65_536;
+    const validSpan = (value) => value === "" ||
+        (/^[0-9]+$/.test(value) && Number(value) >= 1 && Number(value) <= maxSpan);
+    span.field.inputMode = "numeric";
+    span.field.maxLength = String(maxSpan).length;
     const pad = option("Pad with NOPs");
     const address = document.createElement("div");
     const comparison = document.createElement("pre");
     comparison.className = "assembly-comparison";
     const error = document.createElement("div");
     error.setAttribute("role", "alert");
+    bindDataOnlyPaste(span.field, error, { validate: (_pasted, value) => validSpan(value) });
     const apply = button("Apply", () => {
         apply.disabled = true;
         send("assembly_apply", { ticket: panel.ticket });
@@ -1943,13 +1946,17 @@ function openAssemblyReview(source) {
     }
     function preview() {
         invalidate();
-        if (!span.field.reportValidity()) return;
+        if (!validSpan(span.field.value)) {
+            error.textContent = `Enter a whole number from 1 to ${maxSpan} or leave the span blank.`;
+            error.hidden = false;
+            return;
+        }
         panel.ticket = ++assemblyTicket;
         send("assembly_review", {
             ticket: panel.ticket,
             input: source,
             candidate: Number(candidate.value),
-            span: span.field.value === "" ? null : span.field.valueAsNumber,
+            span: span.field.value === "" ? null : Number(span.field.value),
             pad: pad.field.checked,
         });
     }
