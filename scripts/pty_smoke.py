@@ -754,7 +754,7 @@ def file_recording_workspace(parent: Path) -> Iterator[Path]:
         shutil.rmtree(directory)
 
 
-def file_picker(binary: Path, directory: Path, *, record: bool) -> list[list]:
+def file_picker(binary: Path, directory: Path, *, record: bool = False) -> list[list]:
     path, mtime_ns = fixture(directory)
     nested = directory / "alpha"
     nested.mkdir()
@@ -859,7 +859,7 @@ def file_picker_changed_entry(binary: Path, directory: Path) -> None:
             session.fail("retrying Files changed the replacement")
 
 
-def file_history(binary: Path, directory: Path, *, record: bool) -> list[list]:
+def file_history(binary: Path, directory: Path, *, record: bool = False) -> list[list]:
     from terminal_screen import TerminalScreen
 
     first, mtime_ns = fixture(directory)
@@ -8485,6 +8485,37 @@ def write_recording(
         temporary.unlink(missing_ok=True)
 
 
+def native_text_hex_qualification(binary: Path, directory: Path) -> None:
+    """Replay the native Text, Hex, navigation, file, and search cases from #213."""
+    scenarios = (
+        backward_text_at_tab,
+        hex_pending_digit_at_row_boundary,
+        unicode_text_lines,
+        utf16_text_lines,
+        malformed_text_raw_edit,
+        malformed_text_block_export,
+        native_encoding_catalog,
+        mixed_mapped_navigation,
+        executable_navigation_return,
+        percentbar_mouse,
+        empty_percentbar,
+        file_picker,
+        file_picker_continuation,
+        file_picker_changed_entry,
+        file_lifecycle,
+        stored_file_paths,
+        history_alternate_and_file_information,
+        file_history,
+        search_chunk_boundaries,
+        encoded_text_search,
+        text_search_from_last_page,
+        reverse_and_other_search,
+    )
+    for scenario in scenarios:
+        scenario(binary, directory / scenario.__name__)
+        print(f"PASS: {scenario.__name__}", flush=True)
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--legacy-header-help-fixtures", type=Path, help="only replay NE, LE/LX, and NetWare Help with fixtures from legacy_header_help.rs")
@@ -8509,6 +8540,10 @@ def main() -> int:
         help="only run universal Mach-O all-member signature review and exact save/reopen",
     )
     parser.add_argument("--only-native-encodings", action="store_true", help="only run the native encoding catalog, UTF-32, and discard checks")
+    parser.add_argument(
+        "--only-native-text-hex", action="store_true",
+        help="run the Text, Hex, navigation, Files, and Search acceptance cases from #213",
+    )
     parser.add_argument("--record-native-encodings", type=Path, help="record native catalog filtering, preview, UTF-32 selection and reversible editing")
     parser.add_argument("--record", type=Path, help="write a successful asciicast v2 recording")
     parser.add_argument("--record-pe-goto", type=Path, help="record PE section-local and absolute goto")
@@ -8589,6 +8624,9 @@ def main() -> int:
                 peak = resource.getrusage(resource.RUSAGE_CHILDREN).ru_maxrss
                 peak_bytes = peak if sys.platform == "darwin" else peak * 1024
                 print(f"Peak resident memory across the editor and its PTY supervisor: {peak_bytes} bytes")
+                return 0
+            if options.only_native_text_hex:
+                native_text_hex_qualification(binary, root)
                 return 0
             if options.only_native_encodings:
                 native_events = native_encoding_catalog(binary, root / "native-encodings", record=options.record_native_encodings is not None)
