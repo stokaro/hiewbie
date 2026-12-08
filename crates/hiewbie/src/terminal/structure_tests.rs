@@ -22,6 +22,17 @@ mod netware;
 #[allow(dead_code)]
 mod te;
 
+#[test]
+fn legacy_symbol_mask_prompts_restore_drafts_and_share_the_help_fallback() {
+    for image in [
+        ne::with_named_exports(),
+        linear::with_tables(false),
+        linear::with_tables(true),
+    ] {
+        assert_symbol_mask_prompt(&image, 9, 9, 3);
+    }
+}
+
 fn stage_header_field(ui: &mut Ui<MemorySource>, name: &str, value: &str) {
     key(ui, KeyCode::F(8));
     key(ui, KeyCode::F(3));

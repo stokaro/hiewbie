@@ -6693,6 +6693,69 @@ def symbol_fixture_bytes() -> bytes:
     return bytes(data)
 
 
+def symbol_mask_prompts(binary: Path, directory: Path) -> None:
+    from terminal_screen import TerminalScreen
+
+    directory.mkdir()
+    path = directory / "masks.exe"
+    original = symbol_fixture_bytes()
+    path.write_bytes(original)
+    mtime = path.stat().st_mtime_ns
+
+    with PtySession(binary, path, "PE import and export mask Help and paste") as session:
+        screen = TerminalScreen(WIDTH, HEIGHT)
+        consumed = 0
+
+        def capture() -> tuple[tuple[str, ...], tuple[int, int]]:
+            nonlocal consumed
+            screen.feed(session.output[consumed:])
+            consumed = len(session.output)
+            return screen.lines(), screen.cursor()
+
+        def paste(data: bytes) -> bytes:
+            return b"\x1b[200~" + data + b"\x1b[201~"
+
+        session.send(F8 + F7, "Open the PE import list")
+        for filter_key, row, title in [
+            (F9, 6, "Import name mask"),
+            (F10, 7, "Import DLL mask"),
+            (F9, 3, "Enter filter"),
+        ]:
+            if title == "Enter filter":
+                session.send(ESC, "Return to the PE header")
+                session.send(F9, "Open the PE export list")
+            session.send(F1, "Open Help for the current symbol list")
+            session.send(DOWN * row + b" ", "Open the mask through Help")
+            if not any(title in line for line in capture()[0]):
+                session.fail("Help did not open the expected mask field")
+            session.send(paste(b"?*"), "Paste an ASCII mask", expect_output=b"?*")
+            session.send(b"\r", "Apply the mask to the list")
+            applied, _ = capture()
+            session.send(filter_key, "Open the same mask through its function key")
+            if not any(title in line for line in capture()[0]):
+                session.fail("the function key did not open the expected mask field")
+            session.send(paste(b"draft*") + LEFT, "Leave the caret inside a new mask draft")
+            draft = capture()
+            session.send(F1, "Open field Help", expect_output=b"[Symbol mask]")
+            session.send(paste(b"\r\x1b[21~"), "Paste while Help owns input", require_output=False)
+            session.send(ESC, "Restore the mask draft")
+            session.send(PAGE_DOWN, "Open accepted mask history", expect_output=b"History")
+            session.send(paste(b"BAD"), "Paste while History owns input", require_output=False)
+            session.send(ESC, "Dismiss History without recalling a mask")
+            if capture() != draft:
+                session.fail("nested panels changed the mask draft or caret")
+            session.send(paste(b"\r\x1b[21~"), "Reject commands in mask paste", expect_output=b"control")
+            session.send(RIGHT + LEFT, "Clear the error and restore the previous caret")
+            if capture() != draft:
+                session.fail("rejected paste changed the mask draft or caret")
+            session.send(ESC, "Cancel the mask draft")
+            if capture()[0] != applied:
+                session.fail("canceling the draft changed the filtered symbol list")
+        session.send(ESC * 3, "Leave the export list, header, and editor", expect_exit=True)
+        session.finish()
+        session.expect_file(original, mtime_ns=mtime)
+
+
 def decode_import_names(binary: Path, directory: Path) -> None:
     directory.mkdir()
     path = directory / "import-names.exe"
@@ -7722,6 +7785,8 @@ def main() -> int:
             decode_opcode_column(binary, root / "decode-opcode-column")
             print("PASS: Decode opcode columns cycle and editing restores the full byte row")
             decode_import_names(binary, root / "decode-import-names")
+            symbol_mask_prompts(binary, root / "symbol-mask-prompts")
+            print("PASS: PE symbol mask Help, accepted history, and bounded paste preserve drafts and source bytes")
             print("PASS: Alt+F11 toggles checked PE import labels and preserves the Decode viewport")
             held_shift_search(binary, root / "held-shift-search")
             print("PASS: Shift flags and standalone Shift edges each repeat the exact search")

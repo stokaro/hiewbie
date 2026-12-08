@@ -102,6 +102,13 @@ handlers. The native PTY verifies that pasted controls leave both Help
 panels in place and that I opens the same File information panel as F2.
 Chromium on the recorded source revision also verifies Calculator and Search
 paste handling, including invalid data and oversized Search input.
+The [native symbol mask tests](../crates/hiewbie/src/terminal/tests.rs) compare
+the effective Filter command with its Help row for both PE import fields and
+the PE, NE, LE, and LX export lists. Field Help and History restore the same
+draft and caret. Control bytes, oversized data, and non-ASCII paste preserve
+the draft, selection, and source. The [native PTY replay][P] exercises the
+PE fields with terminal paste. The [resource-string mask](commands.md#analysis-contexts)
+has its own UTF-16 matching rules and paired Windows evidence.
 The [Windows Names replay](evidence/hiew-8.63-windows-names-help.json) checks
 F1 and Space in Names and in the import review. It rejects a multiline clipboard
 path and preserves a valid path through nested Help. The licensed reference

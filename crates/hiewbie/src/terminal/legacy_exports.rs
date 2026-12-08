@@ -144,26 +144,18 @@ impl ExportList {
             .unwrap_or(0);
     }
 
-    pub(super) fn filter_open(&self) -> bool {
-        self.input.is_some()
+    pub(super) fn filter(&self) -> Option<&FilterInput> {
+        self.input.as_ref()
+    }
+
+    pub(super) fn filter_mut(&mut self) -> Option<&mut FilterInput> {
+        self.input.as_mut()
     }
 
     pub(super) fn open_filter(&mut self) {
         let mut input = FilterInput::new(&self.mask);
         input.replace_on_next_input();
         self.input = Some(input);
-    }
-
-    pub(super) fn clipboard_key(&mut self, key: KeyEvent) -> bool {
-        self.input
-            .as_mut()
-            .is_some_and(|input| input.clipboard_key(key))
-    }
-
-    pub(super) fn paste(&mut self, data: Result<&str, &'static str>) {
-        if let Some(input) = &mut self.input {
-            input.paste(data);
-        }
     }
 
     pub(super) fn filter_key(&mut self, image: &Executable, key: KeyEvent) {
@@ -205,6 +197,7 @@ impl ExportList {
         area: Rect,
         image: &Executable,
         logical: bool,
+        show_caret: bool,
     ) {
         let outer = popup(
             area,
@@ -269,7 +262,7 @@ impl ExportList {
             }
         }
         if let Some(input) = &self.input {
-            input.render(frame, area, true, &self.history);
+            input.render(frame, area, show_caret, &self.history);
         }
     }
 }

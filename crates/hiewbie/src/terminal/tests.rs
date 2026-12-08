@@ -85,6 +85,85 @@ fn type_text<S: ByteSource>(ui: &mut Ui<S>, text: &str) {
     }
 }
 
+fn assert_symbol_mask_prompt(original: &[u8], list_slot: u8, filter_slot: u8, help_row: usize) {
+    let mut app = ui(original);
+    let cursor = app.editor.cursor();
+    let history = app.editor.navigation_order();
+    let generation = app.editor.document().generation();
+    key(&mut app, KeyCode::F(8));
+    key(&mut app, KeyCode::F(list_slot));
+    key(&mut app, KeyCode::F(filter_slot));
+    let field = screen(&mut app, 100, 25);
+    assert!(field.lines().last().unwrap().contains("1Help"), "{field}");
+    key(&mut app, KeyCode::Esc);
+
+    key(&mut app, KeyCode::F(1));
+    for _ in 0..help_row {
+        key(&mut app, KeyCode::Down);
+    }
+    key(&mut app, KeyCode::Char(' '));
+    assert_eq!(screen(&mut app, 100, 25), field);
+
+    app.paste("?*");
+    key(&mut app, KeyCode::Enter);
+    let applied = screen(&mut app, 100, 25);
+    key(&mut app, KeyCode::F(filter_slot));
+    let paste_key = KeyEvent::new(KeyCode::Insert, KeyModifiers::SHIFT);
+    assert!(app.clipboard_key(paste_key, |limit| {
+        assert_eq!(limit, 40);
+        Ok("Ab*".to_owned())
+    }));
+    key(&mut app, KeyCode::Left);
+
+    let mut terminal = Terminal::new(TestBackend::new(100, 25)).unwrap();
+    terminal.draw(|frame| app.render(frame)).unwrap();
+    let draft = terminal.backend().buffer().clone();
+    let caret = terminal.get_cursor_position().unwrap();
+    assert!(app.has_input_caret());
+
+    key(&mut app, KeyCode::F(1));
+    assert!(screen(&mut app, 100, 25).contains("[Symbol mask]"));
+    assert!(!app.has_input_caret());
+    assert!(!app.clipboard_key(paste_key, |_| panic!("Help must not read the clipboard")));
+    app.paste("\r\x1b[20~");
+    key(&mut app, KeyCode::Esc);
+
+    key(&mut app, KeyCode::PageDown);
+    assert!(screen(&mut app, 100, 25).contains("History"));
+    assert!(!app.has_input_caret());
+    assert!(!app.clipboard_key(paste_key, |_| panic!("History must not read the clipboard")));
+    app.paste("BAD");
+    key(&mut app, KeyCode::Esc);
+    terminal.draw(|frame| app.render(frame)).unwrap();
+    assert_eq!(terminal.backend().buffer(), &draft);
+    assert_eq!(terminal.get_cursor_position().unwrap(), caret);
+
+    for (paste, error) in [
+        ("\r\x1b[20~".into(), "control"),
+        ("?".repeat(41), "exceeds"),
+        ("é".into(), "ASCII wildcard"),
+    ] {
+        app.paste(&paste);
+        assert!(screen(&mut app, 100, 25).contains(error));
+        key(&mut app, KeyCode::Right);
+        key(&mut app, KeyCode::Left);
+        terminal.draw(|frame| app.render(frame)).unwrap();
+        assert_eq!(terminal.backend().buffer(), &draft);
+        assert_eq!(terminal.get_cursor_position().unwrap(), caret);
+    }
+    key(&mut app, KeyCode::PageDown);
+    key(&mut app, KeyCode::Enter);
+    let recalled = screen(&mut app, 100, 25);
+    assert!(recalled.contains("?*"));
+    assert!(app.has_input_caret());
+    key(&mut app, KeyCode::Esc);
+    assert_eq!(screen(&mut app, 100, 25), applied);
+    assert_eq!(app.editor.cursor(), cursor);
+    assert_eq!(app.editor.navigation_order(), history);
+    assert_eq!(app.editor.document().generation(), generation);
+    assert_eq!(bytes(&mut app), original);
+}
+
 const HEM_BAR_LABEL: &str = if cfg!(target_os = "macos") {
     "C-n Hem"
 } else {

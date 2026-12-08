@@ -2394,27 +2394,7 @@ impl<S: ByteSource> Ui<S> {
                 Some(Dialog::BlockWrite(form)) => form.paste_limit(),
                 Some(Dialog::Patches(browser)) => browser.paste_limit(),
                 Some(Dialog::TextEncoding(picker)) => picker.paste_limit(),
-                Some(Dialog::Analysis(dialog))
-                    if dialog.help.is_none() && dialog.pe_imports.is_some() =>
-                {
-                    dialog
-                        .pe_imports
-                        .as_ref()
-                        .and_then(|list| list.paste_limit())
-                }
-                Some(Dialog::Analysis(dialog))
-                    if dialog.help.is_none() && dialog.pe_exports.is_some() =>
-                {
-                    dialog
-                        .pe_exports
-                        .as_ref()
-                        .and_then(|list| list.paste_limit())
-                }
-                Some(Dialog::Analysis(dialog)) if dialog.help.is_none() => dialog
-                    .resource_filter_input
-                    .as_ref()
-                    .filter(|input| input.active_caret().is_some())
-                    .map(|input| input.limit()),
+                Some(Dialog::Analysis(dialog)) => dialog.paste_limit(),
                 Some(Dialog::Strings(browser)) => browser.paste_limit(),
                 Some(Dialog::Extensions(picker)) => picker.paste_limit(),
                 Some(Dialog::Integer(panel)) => panel.paste_limit(),
@@ -2479,31 +2459,8 @@ impl<S: ByteSource> Ui<S> {
             Some(Dialog::BlockWrite(form)) => form.paste(data),
             Some(Dialog::Patches(browser)) => browser.paste(data),
             Some(Dialog::TextEncoding(picker)) => picker.paste(data),
-            Some(Dialog::Analysis(dialog)) if dialog.legacy_exports.is_some() => {
-                if let Some(list) = &mut dialog.legacy_exports {
-                    list.paste(data);
-                }
-            }
-            Some(Dialog::Analysis(dialog)) if dialog.pe_imports.is_some() => {
-                if dialog.help.is_none()
-                    && let Some(list) = &mut dialog.pe_imports
-                {
-                    list.paste(data);
-                }
-            }
-            Some(Dialog::Analysis(dialog)) if dialog.pe_exports.is_some() => {
-                if dialog.help.is_none()
-                    && let Some(list) = &mut dialog.pe_exports
-                {
-                    list.paste(data);
-                }
-            }
-            Some(Dialog::Analysis(dialog)) if dialog.resource_filter_input.is_some() => {
-                if dialog.help.is_none()
-                    && let Some(input) = &mut dialog.resource_filter_input
-                    && input.active_caret().is_some()
-                    && let Err(error) = input.paste(data)
-                {
+            Some(Dialog::Analysis(dialog)) if dialog.has_filter_prompt() => {
+                if let Err(error) = dialog.paste(data) {
                     self.notice(error);
                 }
             }
@@ -2988,17 +2945,7 @@ impl<S: ByteSource> Ui<S> {
             Some(Dialog::Extensions(picker)) => picker.paste_limit().is_some(),
             Some(Dialog::BlockWrite(dialog)) => dialog.has_caret(),
             Some(Dialog::BlockRead(form)) => form.has_caret(),
-            Some(Dialog::Analysis(dialog)) => {
-                dialog.help.is_none()
-                    && (dialog
-                        .pe_imports
-                        .as_ref()
-                        .is_some_and(|list| list.paste_limit().is_some())
-                        || dialog
-                            .pe_exports
-                            .as_ref()
-                            .is_some_and(|list| list.paste_limit().is_some()))
-            }
+            Some(Dialog::Analysis(dialog)) => dialog.wildcard_paste_limit().is_some(),
             None => {
                 self.editor.is_editing()
                     && (!self.editor.document().is_empty() || self.editor.is_inserting())

@@ -87,6 +87,7 @@ pub(super) enum HelpTopic {
     PeHeader,
     PeImports,
     PeExports,
+    SymbolFilter,
     PeSections,
     PeResources,
     PeResourceFilter,
@@ -165,6 +166,7 @@ impl HelpTopic {
             Self::PeHeader => "[HeaderPE]",
             Self::PeImports => "[PE imports]",
             Self::PeExports => "[PE exports]",
+            Self::SymbolFilter => "[Symbol mask]",
             Self::PeSections => "[PE Object]",
             Self::PeResources => "[PE resources]",
             Self::PeResourceFilter => "[Resource filter]",
@@ -246,6 +248,7 @@ impl HelpTopic {
             Self::PeHeader => [PE_HEADER, &[], &[]],
             Self::PeImports => [PE_IMPORTS, &[], &[]],
             Self::PeExports => [PE_EXPORTS, &[], &[]],
+            Self::SymbolFilter => [SYMBOL_FILTER, FIELD_HISTORY, FIELD_EDITING],
             Self::PeSections => [PE_SECTIONS, &[], &[]],
             Self::PeResources => [PE_RESOURCES, &[], &[]],
             Self::PeResourceFilter => [PE_RESOURCE_FILTER, FIELD_HISTORY, FIELD_EDITING],
@@ -1443,6 +1446,16 @@ const FIELD_KEYS: &[Entry] = &[
 ];
 
 const FIELD_HISTORY: &[Entry] = &[key("PgDn", "Recall a previous input")];
+
+const SYMBOL_FILTER: &[Entry] = &[
+    key("Enter", "Apply the mask"),
+    key("Escape", "Keep the current mask and selection"),
+    key("* / ?", "Match any sequence or a single character"),
+    key("Letters", "Use ASCII. Matching ignores ASCII letter case."),
+    key("Left / Right", "Move one character"),
+    key("Home / End", "Move to the start or end"),
+    key("Ctrl-U / PgUp", "Clear the field"),
+];
 
 const FIELD_EDITING: &[Entry] = &[
     INSERT_MODE,

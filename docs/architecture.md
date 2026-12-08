@@ -854,6 +854,9 @@ parent dialog. Enter and Esc close Help. A nested Help or history panel
 controls its own input and suppresses the underlying field's caret and
 function bar while it owns focus. Paste in a panel without an active field
 leaves the covered draft and pending Hex digit intact.
+The PE import name and DLL masks and the PE, NE, LE, and LX export masks use
+the same native wildcard field for caret, Help, history, and bounded ASCII
+paste. Their lists retain the format-specific masks and selection rules.
 Native structural confirmations and macro management use informational Help.
 Closing it keeps the original confirmation or step selection so the parent
 dialog still receives the explicit confirmation or modification key.

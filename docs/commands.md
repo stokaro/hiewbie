@@ -1910,6 +1910,16 @@ slot, and R follows the selected lookup or DLL descriptor.
 In F9 Exports, Enter on a forwarded export opens the stored forwarder string
 in Hex. R follows the export table entry. The external definition stays
 unresolved. `--exports` prints the string and table entry file ranges separately.
+
+In PE imports, F9 filters names and F10 filters DLLs. In PE, NE, LE, and LX
+exports, F9 filters exports. In each list, F1 opens Help and Space on the
+desired Filter row opens the same mask field. Inside the field, F1 explains
+the wildcard syntax, and Esc returns from Help to the same draft and caret.
+Page Down recalls an accepted mask for that field. Enter applies it. Esc
+cancels the draft and keeps the previous filter and selection. Paste accepts
+up to 40 ASCII bytes in the mask field. Help and History leave the draft alone
+while either panel is open.
+
 F10 Dir shows stored directory addresses and sizes. F5 or Enter opens a checked
 payload in Hex, including a file-backed certificate. A GlobalPtr row with zero
 size opens its checked file position and shows that it declares an address only.

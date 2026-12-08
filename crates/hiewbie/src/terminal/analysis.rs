@@ -17,7 +17,7 @@ use ratatui::widgets::Paragraph;
 use super::field::{Field, History, TextField};
 use super::modal_keys::{self, Bar, Binding};
 use super::symbols::PeImportPicker;
-use super::wildcard_filter::ResourceMask;
+use super::wildcard_filter::{FilterInput, ResourceMask};
 use super::{
     AnalysisPreparation, ByteSource, Command, Dialog, Effect, FileOffset, HeaderFieldPrompt, Help,
     HelpTopic, InputDialog, KeyCode, KeyEvent, KeyModifiers, PromptKind, Ui, UiAction, ViewMode,
@@ -710,6 +710,61 @@ pub(super) struct AnalysisDialog {
 }
 
 impl AnalysisDialog {
+    fn wildcard_filter(&self) -> Option<&FilterInput> {
+        match self.page {
+            AnalysisPage::Imports => self.pe_imports.as_ref()?.filter(),
+            AnalysisPage::Exports => self.pe_exports.as_ref()?.filter(),
+            AnalysisPage::NeExports | AnalysisPage::LinearExports => {
+                self.legacy_exports.as_ref()?.filter()
+            }
+            _ => None,
+        }
+    }
+
+    fn wildcard_filter_mut(&mut self) -> Option<&mut FilterInput> {
+        match self.page {
+            AnalysisPage::Imports => self.pe_imports.as_mut()?.filter_mut(),
+            AnalysisPage::Exports => self.pe_exports.as_mut()?.filter_mut(),
+            AnalysisPage::NeExports | AnalysisPage::LinearExports => {
+                self.legacy_exports.as_mut()?.filter_mut()
+            }
+            _ => None,
+        }
+    }
+
+    pub(super) fn wildcard_paste_limit(&self) -> Option<usize> {
+        if self.help.is_some() {
+            return None;
+        }
+        self.wildcard_filter()?.paste_limit()
+    }
+
+    pub(super) fn has_filter_prompt(&self) -> bool {
+        self.wildcard_filter().is_some() || self.resource_filter_input.is_some()
+    }
+
+    pub(super) fn paste_limit(&self) -> Option<usize> {
+        if self.help.is_some() {
+            return None;
+        }
+        if let Some(input) = &self.resource_filter_input {
+            return input.active_caret().map(|_| input.limit());
+        }
+        self.wildcard_paste_limit()
+    }
+
+    pub(super) fn paste(&mut self, data: Result<&str, &'static str>) -> Result<(), &'static str> {
+        if self.paste_limit().is_none() {
+            return Ok(());
+        }
+        if let Some(input) = &mut self.resource_filter_input {
+            input.paste(data)?;
+        } else if let Some(input) = self.wildcard_filter_mut() {
+            input.paste(data);
+        }
+        Ok(())
+    }
+
     fn show_page(&mut self, page: AnalysisPage, image: Option<&Executable>) {
         self.page = page;
         self.selected = 0;
@@ -1222,21 +1277,14 @@ impl<S: ByteSource> Ui<S> {
         area: Rect,
         dialog: &AnalysisDialog,
     ) -> bool {
-        if dialog.pe_import_picker.is_some()
-            || dialog
-                .pe_imports
-                .as_ref()
-                .is_some_and(|list| list.filter_open())
-            || dialog
-                .pe_exports
-                .as_ref()
-                .is_some_and(|list| list.filter_open())
-            || dialog
-                .legacy_exports
-                .as_ref()
-                .is_some_and(|list| list.filter_open())
-        {
-            modal_keys::render::<AnalysisAction>(frame, area, &[], Bar::TwelveSlots);
+        if dialog.pe_import_picker.is_some() || dialog.wildcard_filter().is_some() {
+            let bindings =
+                if dialog.wildcard_paste_limit().is_some() && self.held_modifiers.is_empty() {
+                    modal_keys::HELP_KEYS
+                } else {
+                    &[]
+                };
+            modal_keys::render(frame, area, bindings, Bar::TwelveSlots);
             return true;
         }
         if dialog.page == AnalysisPage::PeResourceStrings {
@@ -1610,8 +1658,16 @@ impl<S: ByteSource> Ui<S> {
             return;
         }
         let current = !dialog.rows_stale(self.editor.executable());
+        if current
+            && dialog.wildcard_paste_limit().is_some()
+            && modal_keys::action(modal_keys::HELP_KEYS, key).is_some()
+        {
+            dialog.help = Some(Help::new(HelpTopic::SymbolFilter));
+            self.dialog = Some(Dialog::Analysis(dialog));
+            return;
+        }
         if let Some(list) = &mut dialog.pe_imports
-            && list.filter_open()
+            && list.filter().is_some()
         {
             if current && let Some(table) = self.editor.symbols() {
                 if let Some(selected) = list.filter_key(table, dialog.selected, key) {
@@ -1627,7 +1683,7 @@ impl<S: ByteSource> Ui<S> {
             return;
         }
         if let Some(list) = &mut dialog.pe_exports
-            && list.filter_open()
+            && list.filter().is_some()
         {
             if current && let Some(table) = self.editor.symbols() {
                 let selected = list.filter_key(table, dialog.selected, key);
@@ -2311,12 +2367,10 @@ impl<S: ByteSource> Ui<S> {
         };
         let image = self.editor.executable();
         let current = image.filter(|image| list.is_current(image));
-        if list.filter_open()
+        if list.filter().is_some()
             && let Some(image) = current
         {
-            if !list.clipboard_key(key) {
-                list.filter_key(image, key);
-            }
+            list.filter_key(image, key);
         } else if key.code == KeyCode::Esc || is_control_char(key, 'c') {
             dialog.page = AnalysisPage::Overview;
             dialog.legacy_exports = None;
@@ -2424,7 +2478,7 @@ impl<S: ByteSource> Ui<S> {
                     if let Some(list) = &dialog.legacy_exports
                         && list.is_current(image)
                     {
-                        list.render(frame, area, image, false);
+                        list.render(frame, area, image, false, dialog.help.is_none());
                     }
                 }
                 AnalysisPage::LinearImports => render_legacy_name_list(
@@ -2448,7 +2502,13 @@ impl<S: ByteSource> Ui<S> {
                 && list.is_current(image)
             {
                 ne_header::render(frame, area, image, ne, None, self.editor.cursor());
-                list.render(frame, area, image, self.editor.mode() == ViewMode::Code);
+                list.render(
+                    frame,
+                    area,
+                    image,
+                    self.editor.mode() == ViewMode::Code,
+                    dialog.help.is_none(),
+                );
             }
             return;
         }

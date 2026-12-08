@@ -161,12 +161,12 @@ impl ImportList {
             .filter(|&(_, value)| value != "*")
     }
 
-    pub(super) fn filter_open(&self) -> bool {
-        self.input.is_some()
+    pub(super) fn filter(&self) -> Option<&FilterInput> {
+        self.input.as_ref().map(|(_, input)| input)
     }
 
-    pub(super) fn paste_limit(&self) -> Option<usize> {
-        self.input.as_ref()?.1.paste_limit()
+    pub(super) fn filter_mut(&mut self) -> Option<&mut FilterInput> {
+        self.input.as_mut().map(|(_, input)| input)
     }
 
     pub(super) fn open_filter(&mut self, field: MaskField) {
@@ -177,14 +177,6 @@ impl ImportList {
 
     pub(super) fn close_filter(&mut self) {
         self.input = None;
-    }
-
-    pub(super) fn paste(&mut self, data: Result<&str, &'static str>) {
-        if let Some((_, input)) = &mut self.input
-            && input.has_caret()
-        {
-            input.paste(data);
-        }
     }
 
     pub(super) fn filter_key(
