@@ -1931,6 +1931,7 @@ def mixed_mapped_navigation(binary: Path, directory: Path) -> None:
 def edit_save(binary: Path, directory: Path, *, record: bool) -> list[list]:
     path, mtime_ns = fixture(directory)
     with PtySession(binary, path, "edit/save and paste rejection", record=record) as session:
+        session.expect_current_frame(b"FRO", "fresh document did not show FRO")
         session.send(F4, "F4: choose view without switching immediately")
         if b"\x1b[6n" in session.output:
             session.fail("full-screen startup queried the terminal cursor position")
@@ -1943,6 +1944,7 @@ def edit_save(binary: Path, directory: Path, *, record: bool) -> list[list]:
         session.send(F5, "F5: goto dialog")
         session.send(b"10\r", "goto hexadecimal offset 10")
         session.send(F3, "F3: begin hex editing")
+        session.expect_current_frame(b"FWO EDITMODE", "first edit did not show FWO and the edit state")
         session.send(b"7F", "overwrite one byte with 7F")
         session.send(b"AA", "overwrite a second byte for Backspace restoration")
         session.send(BACKSPACE, "Backspace: restore the previous original byte")
@@ -1954,6 +1956,7 @@ def edit_save(binary: Path, directory: Path, *, record: bool) -> list[list]:
         session.send(PASTE, "reject bracketed paste containing save and Escape keys")
         session.expect_file(FIXTURE_BYTES, mtime_ns=mtime_ns)
         session.send(F9, "F9: save the one-byte transaction", commit_path=path, expect_output=b"Quit")
+        session.expect_current_frame(b"FUO", "verified save did not show FUO")
         expected = bytearray(FIXTURE_BYTES)
         expected[0x10] = 0x7F
         session.expect_file(bytes(expected))
@@ -1961,6 +1964,7 @@ def edit_save(binary: Path, directory: Path, *, record: bool) -> list[list]:
         session.send(CTRL_G, "Ctrl+G: goto dialog fallback")
         session.send(b"32t\r", "goto decimal offset 32")
         session.send(CTRL_E, "Ctrl+E: begin edit fallback")
+        session.expect_current_frame(b"FUO EDITMODE", "a second edit lost the updated access token")
         session.send(b"\t", "Tab: ASCII entry")
         session.send(b"Z", "overwrite one ASCII byte with Z")
         session.expect_file(bytes(expected))
@@ -1971,7 +1975,14 @@ def edit_save(binary: Path, directory: Path, *, record: bool) -> list[list]:
         session.send(ESC, "Escape: exit from view and restore opening mtime", expect_exit=True)
         session.finish()
         session.expect_file(bytes(expected), mtime_ns=mtime_ns)
-        return sanitized_events(session.events, str(path.parent.resolve()))
+        events = sanitized_events(session.events, str(path.parent.resolve()))
+
+    with PtySession(binary, path, "reopen saved document") as reopened:
+        reopened.expect_current_frame(b"FRO", "reopening a saved file did not reset the access token")
+        reopened.send(ESC, "Exit the reopened document", expect_exit=True)
+        reopened.finish()
+        reopened.expect_file(bytes(expected), mtime_ns=mtime_ns)
+    return events
 
 
 def quit_with_saved_timestamp(binary: Path, directory: Path) -> None:
@@ -6575,6 +6586,8 @@ def read_only(binary: Path, directory: Path) -> None:
         session.send(F9, "Open file picker in read-only view")
         session.send(ESC, "Return to the same read-only file")
         session.send(CTRL_E, "Ctrl+E: refused read-only edit fallback")
+        session.expect_current_frame(b"FRO", "a refused edit changed the access token")
+        session.expect_current_frame(b"open read-only", "the edit refusal did not identify read-only mode")
         session.send(b"AD", "typed hex remains inert", require_output=False)
         session.send(CTRL_S, "Ctrl+S: refused read-only save", require_output=False)
         session.expect_file(FIXTURE_BYTES, mtime_ns=mtime_ns)

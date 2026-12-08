@@ -1,4 +1,4 @@
-# Run H01/H02/H05 or H18 with locally supplied executables in a dedicated Windows ConPTY.
+# Run H01/H02/H05, H18, or UX-FRM-01 with locally supplied executables in a Windows ConPTY.
 [CmdletBinding()]
 param(
     [Parameter(Mandatory = $true)][string] $Reference,
@@ -7,7 +7,8 @@ param(
     [Parameter(Mandatory = $true)][ValidateSet('x86_64-pc-windows-msvc', 'aarch64-pc-windows-msvc')][string] $CandidateTarget,
     [Parameter(Mandatory = $true)][string] $Report,
     [Parameter(Mandatory = $true)][switch] $IsolatedConsole,
-    [switch] $OffsetHelpOnly
+    [switch] $OffsetHelpOnly,
+    [switch] $AccessOnly
 )
 $ErrorActionPreference = 'Stop'
 if (!$IsolatedConsole) { throw 'A dedicated Windows ConPTY is required.' }
@@ -26,7 +27,12 @@ $originalBytes = '41-42-43-44-45-46-47-48'
 $savedBytes = 'B1-42-43-44-45-46-47-48'
 $keys = @{
     F3 = @(114, 0); F4 = @(115, 0); F9 = @(120, 0); F10 = @(121, 0)
-    Esc = @(27, 27); B = @(66, 66)
+    Esc = @(27, 27); B = @(66, 66); Insert = @(45, 0)
+}
+$accessOracle = @{
+    'startup' = 'FRO'; 'view insert preference' = 'FRI'; 'chooser-canceled' = 'FRO'
+    'edit' = 'FWO'; 'high-nibble' = 'FWO'; 'truncate-canceled' = 'FWO'; 'discard' = 'FWO'
+    'saved' = 'FUO'; 'reopen' = 'FRO'; 'read-only edit request' = 'FRO'; 'read-only fallback notice' = 'FRO'
 }
 
 function Wait-Frame([scriptblock] $Condition, [string] $Phase) {
@@ -50,17 +56,23 @@ function Hex-Frame([string] $Screen, [string] $Phase, [string] $ExpectedBytes, [
     $lines = $Screen -split "`r?`n"
     $title = [regex]::Match($lines[0], '([0-9A-F]{8})[\u2502|]')
     $row = [regex]::Match($lines[1], '^.{0,3}([0-9A-F]{8}):\s+((?:[0-9A-F]{2}[ -]){7}[0-9A-F]{2})')
-    if (!$title.Success -or !$row.Success) { throw "Hex addresses or bytes are missing in phase $Phase." }
+    $access = [regex]::Match($lines[0], '[FB][RWU][OI](?= )')
+    if (!$title.Success -or !$row.Success -or !$access.Success) { throw "Hex addresses or bytes are missing in phase $Phase." }
     $bytes = $row.Groups[2].Value -replace '[ -]', ''
     $editMode = $lines[0].Contains('EDITMODE')
     if ($bytes -cne $ExpectedBytes -or $editMode -ne $Editing) {
         throw "Hex state disagrees with the generated oracle in phase $Phase."
+    }
+    if ($AccessOnly -and ($access.Value -cne $accessOracle[$Phase] -or
+            $title.Groups[1].Value -cne '00000000' -or $row.Groups[1].Value -cne '00000000')) {
+        throw "Access token or address disagrees with the generated oracle in phase $Phase."
     }
     return [ordered]@{
         phase = $Phase
         physical_offset_hex = $title.Groups[1].Value
         first_row_offset_hex = $row.Groups[1].Value
         first_eight_bytes_hex = $bytes
+        access_token = $access.Value
         edit_mode = $editMode
         caret = [PromptConsole]::Caret()
     }
@@ -97,8 +109,14 @@ function Replay([string] $Side, [string] $Case) {
         $product = 'hiewbie'
         $arguments = @('--mode', 'hex', '--offset', '0', '--kbd-flush', 'off', '--', ('"' + $file + '"'))
     }
-    $editor = Start-Process -FilePath $binary -ArgumentList $arguments -WorkingDirectory $workdir -NoNewWindow -PassThru
+    $lock = $null
+    $editor = $null
     try {
+        if ($Case -eq 'read-only') {
+            $lock = [IO.File]::Open($file, [IO.FileMode]::Open, [IO.FileAccess]::Read, [IO.FileShare]::Read)
+            if ($Side -eq 'candidate') { $arguments = @('--read-only') + $arguments }
+        }
+        $editor = Start-Process -FilePath $binary -ArgumentList $arguments -WorkingDirectory $workdir -NoNewWindow -PassThru
         # Acquire the process handle before exit so .NET can retain the exit code.
         $machines = [PromptConsole]::ProcessMachines($editor.Handle)
         $effectiveMachine = if ($machines[0] -eq 0) { $machines[1] } else { $machines[0] }
@@ -113,7 +131,59 @@ function Replay([string] $Side, [string] $Case) {
         $frames = [Collections.Generic.List[object]]::new()
         $startup = Hex-Frame $start 'startup' '4142434445464748' $false
         $frames.Add($startup)
+        if ($Case -eq 'read-only') {
+            Press-Key F3
+            $reason = if ($Side -eq 'reference') { 'Sharing violation' } else { 'open read-only' }
+            $refused = Wait-Frame {
+                param($screen)
+                $screen.Contains($product) -and $screen.Contains($reason)
+            } 'read-only edit refusal'
+            $frames.Add((Hex-Frame $refused 'read-only edit request' '4142434445464748' $false))
+            if ($Side -eq 'reference') {
+                Press-Key Esc
+                $fallback = Wait-Frame {
+                    param($screen)
+                    $screen.Contains($product) -and $screen.Contains('Read-only mode')
+                } 'read-only fallback notice'
+                $frames.Add((Hex-Frame $fallback 'read-only fallback notice' '4142434445464748' $false))
+                Press-Key Esc
+                $null = Wait-Frame {
+                    param($screen)
+                    $screen.Contains($product) -and !$screen.Contains('Read-only mode')
+                } 'read-only fallback dismissed'
+            }
+            $null = Check-Bytes $file $originalBytes 'while write sharing is denied'
+            if ([IO.File]::GetLastWriteTimeUtc($file) -ne $openingTime) {
+                throw "$Side changed the locked fixture timestamp."
+            }
+            # The reference read-only control measures the refusal, not its quit workflow.
+            if ($Side -eq 'reference') { $editor.Kill() } else { Press-Key Esc }
+            if (!$editor.WaitForExit(5000)) { throw "$Side did not exit after the read-only control." }
+            $null = Check-Bytes $file $originalBytes 'read-only exit'
+            if ([IO.File]::GetLastWriteTimeUtc($file) -ne $openingTime) {
+                throw "$Side changed the read-only fixture timestamp."
+            }
+            return [ordered]@{
+                editor = $Side
+                case = $Case
+                process_machine = ('0x{0:X4}' -f $effectiveMachine)
+                native_process = ($machines[0] -eq 0)
+                source_held_without_write_sharing = $true
+                session_read_only = ($Side -eq 'candidate')
+                refusal = if ($Side -eq 'reference') { 'sharing_violation' } else { 'read_only_mode' }
+                exit = if ($Side -eq 'reference') { 'harness_terminated' } else { 'escape' }
+                frames = $frames.ToArray()
+                original_bytes_and_mtime_unchanged = $true
+            }
+        }
         $chooser = $null
+        if ($AccessOnly) {
+            Press-Key Insert
+            $insert = Wait-Frame { param($screen) $screen -match 'FRI(?= )' } 'insertion preference'
+            $frames.Add((Hex-Frame $insert 'view insert preference' '4142434445464748' $false))
+            Press-Key Insert
+            $null = Wait-Frame { param($screen) $screen -match 'FRO(?= )' } 'overwrite preference'
+        }
         if ($Case -eq 'discard') {
             Press-Key F4
             $null = Wait-Frame { param($screen) $screen -match '(?i)select mode' } 'mode chooser'
@@ -164,6 +234,25 @@ function Replay([string] $Side, [string] $Case) {
         $finalBytes = Check-Bytes $file $expectedFinal 'exit'
         $exitTime = [IO.File]::GetLastWriteTimeUtc($file)
         $exitKeepsSavedTime = if ($null -eq $savedTime) { $null } else { $exitTime -eq $savedTime }
+        if ($AccessOnly) {
+            $expectedTime = if ($Case -eq 'discard') { $openingTime } else { $savedTime }
+            if ($exitTime -ne $expectedTime) { throw "$Side changed the expected exit modification time." }
+            $editor.Dispose()
+            $editor = $null
+            $editor = Start-Process -FilePath $binary -ArgumentList $arguments -WorkingDirectory $workdir -NoNewWindow -PassThru
+            $reopened = Wait-Frame {
+                param($screen)
+                $screen.Contains($product) -and $screen -match '(?m)^.{0,3}00000000:'
+            } 'reopen after exit'
+            $expectedRow = $expectedFinal -replace '-', ''
+            $frames.Add((Hex-Frame $reopened 'reopen' $expectedRow $false))
+            Press-Key F10
+            if (!$editor.WaitForExit(5000)) { throw "$Side did not exit after reopening." }
+            $null = Check-Bytes $file $expectedFinal 'reopen exit'
+            if ([IO.File]::GetLastWriteTimeUtc($file) -ne $exitTime) {
+                throw "$Side changed the modification time during read-only reopen."
+            }
+        }
         return [ordered]@{
             editor = $Side
             case = $Case
@@ -179,8 +268,11 @@ function Replay([string] $Side, [string] $Case) {
             exit_retains_f9_mtime = $exitKeepsSavedTime
         }
     } finally {
-        if (!$editor.HasExited) { $editor.Kill(); $editor.WaitForExit() }
-        $editor.Dispose()
+        if ($lock) { $lock.Dispose() }
+        if ($editor) {
+            if (!$editor.HasExited) { $editor.Kill(); $editor.WaitForExit() }
+            $editor.Dispose()
+        }
     }
 }
 
@@ -291,13 +383,17 @@ try {
         return
     }
 
-    $cases = foreach ($case in @('discard', 'save-escape', 'save-f10')) {
+    $selection = if ($AccessOnly) { @('discard', 'save-f10', 'read-only') }
+        else { @('discard', 'save-escape', 'save-f10') }
+    $scenarioIds = if ($AccessOnly) { @('H02', 'H05', 'UX-FRM-01') }
+        else { @('H01', 'H02', 'H05') }
+    $cases = foreach ($case in $selection) {
         Replay 'reference' $case
         Replay 'candidate' $case
     }
     [ordered]@{
         schema_version = 1
-        scenarios = @('H01', 'H02', 'H05')
+        scenarios = $scenarioIds
         reference_version = '8.63'
         candidate_source_commit = $CandidateCommit
         candidate_target = $CandidateTarget

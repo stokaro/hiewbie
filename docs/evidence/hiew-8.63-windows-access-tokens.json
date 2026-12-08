@@ -1,0 +1,812 @@
+{
+  "schema_version": 1,
+  "scenarios": [
+    "H02",
+    "H05",
+    "UX-FRM-01"
+  ],
+  "reference_version": "8.63",
+  "candidate_source_commit": "16d36400ab4bede50781a45d0b34245cfc061d4a",
+  "candidate_target": "x86_64-pc-windows-msvc",
+  "windows_build": 20348,
+  "fixture_initial_bytes": "41-42-43-44-45-46-47-48",
+  "fixture_opening_mtime_utc": "2020-02-04T12:00:00Z",
+  "reference_keyboard_flush": "Off",
+  "candidate_keyboard_flush": "off",
+  "replay_script": "scripts/windows_reference_replay.ps1 -AccessOnly",
+  "environment": {
+    "platform": "Windows Server Core",
+    "transport": "Raw ConPTY with Win32 input records",
+    "fixture_character_scope": "ASCII",
+    "palette": "application defaults"
+  },
+  "matching_access_address_data_and_edit_frames": 32,
+  "matching_active_caret_frames": 10,
+  "scope": "The reference read-only control captures edit refusal and then terminates the isolated process. Normal quit and reopen use the writable fixtures. The console reports an arbitrary position when the caret is hidden.",
+  "runs": [
+    {
+      "console": {
+        "transport": "Win32 console records",
+        "columns": 80,
+        "rows": 25
+      },
+      "cases": [
+        {
+          "editor": "reference",
+          "case": "discard",
+          "process_machine": "0x014C",
+          "native_process": false,
+          "mode_cancel_preserves_position": true,
+          "frames": [
+            {
+              "phase": "startup",
+              "physical_offset_hex": "00000000",
+              "first_row_offset_hex": "00000000",
+              "first_eight_bytes_hex": "4142434445464748",
+              "access_token": "FRO",
+              "edit_mode": false,
+              "caret": "0,0"
+            },
+            {
+              "phase": "view insert preference",
+              "physical_offset_hex": "00000000",
+              "first_row_offset_hex": "00000000",
+              "first_eight_bytes_hex": "4142434445464748",
+              "access_token": "FRI",
+              "edit_mode": false,
+              "caret": "0,0"
+            },
+            {
+              "phase": "chooser-canceled",
+              "physical_offset_hex": "00000000",
+              "first_row_offset_hex": "00000000",
+              "first_eight_bytes_hex": "4142434445464748",
+              "access_token": "FRO",
+              "edit_mode": false,
+              "caret": "0,0"
+            },
+            {
+              "phase": "edit",
+              "physical_offset_hex": "00000000",
+              "first_row_offset_hex": "00000000",
+              "first_eight_bytes_hex": "4142434445464748",
+              "access_token": "FWO",
+              "edit_mode": true,
+              "caret": "13,1"
+            },
+            {
+              "phase": "high-nibble",
+              "physical_offset_hex": "00000000",
+              "first_row_offset_hex": "00000000",
+              "first_eight_bytes_hex": "B142434445464748",
+              "access_token": "FWO",
+              "edit_mode": true,
+              "caret": "14,1"
+            },
+            {
+              "phase": "truncate-canceled",
+              "physical_offset_hex": "00000000",
+              "first_row_offset_hex": "00000000",
+              "first_eight_bytes_hex": "B142434445464748",
+              "access_token": "FWO",
+              "edit_mode": true,
+              "caret": "14,1"
+            },
+            {
+              "phase": "discard",
+              "physical_offset_hex": "00000000",
+              "first_row_offset_hex": "00000000",
+              "first_eight_bytes_hex": "4142434445464748",
+              "access_token": "FWO",
+              "edit_mode": false,
+              "caret": "14,1"
+            },
+            {
+              "phase": "reopen",
+              "physical_offset_hex": "00000000",
+              "first_row_offset_hex": "00000000",
+              "first_eight_bytes_hex": "4142434445464748",
+              "access_token": "FRO",
+              "edit_mode": false,
+              "caret": "0,0"
+            }
+          ],
+          "disk_before_save": "41-42-43-44-45-46-47-48",
+          "disk_after_exit": "41-42-43-44-45-46-47-48",
+          "exit_code": 0,
+          "saved_time_advanced": null,
+          "exit_retains_opening_mtime": true,
+          "exit_retains_f9_mtime": null
+        },
+        {
+          "editor": "candidate",
+          "case": "discard",
+          "process_machine": "0x8664",
+          "native_process": true,
+          "mode_cancel_preserves_position": true,
+          "frames": [
+            {
+              "phase": "startup",
+              "physical_offset_hex": "00000000",
+              "first_row_offset_hex": "00000000",
+              "first_eight_bytes_hex": "4142434445464748",
+              "access_token": "FRO",
+              "edit_mode": false,
+              "caret": "79,24"
+            },
+            {
+              "phase": "view insert preference",
+              "physical_offset_hex": "00000000",
+              "first_row_offset_hex": "00000000",
+              "first_eight_bytes_hex": "4142434445464748",
+              "access_token": "FRI",
+              "edit_mode": false,
+              "caret": "26,0"
+            },
+            {
+              "phase": "chooser-canceled",
+              "physical_offset_hex": "00000000",
+              "first_row_offset_hex": "00000000",
+              "first_eight_bytes_hex": "4142434445464748",
+              "access_token": "FRO",
+              "edit_mode": false,
+              "caret": "78,24"
+            },
+            {
+              "phase": "edit",
+              "physical_offset_hex": "00000000",
+              "first_row_offset_hex": "00000000",
+              "first_eight_bytes_hex": "4142434445464748",
+              "access_token": "FWO",
+              "edit_mode": true,
+              "caret": "13,1"
+            },
+            {
+              "phase": "high-nibble",
+              "physical_offset_hex": "00000000",
+              "first_row_offset_hex": "00000000",
+              "first_eight_bytes_hex": "B142434445464748",
+              "access_token": "FWO",
+              "edit_mode": true,
+              "caret": "14,1"
+            },
+            {
+              "phase": "truncate-canceled",
+              "physical_offset_hex": "00000000",
+              "first_row_offset_hex": "00000000",
+              "first_eight_bytes_hex": "B142434445464748",
+              "access_token": "FWO",
+              "edit_mode": true,
+              "caret": "14,1"
+            },
+            {
+              "phase": "discard",
+              "physical_offset_hex": "00000000",
+              "first_row_offset_hex": "00000000",
+              "first_eight_bytes_hex": "4142434445464748",
+              "access_token": "FWO",
+              "edit_mode": false,
+              "caret": "79,24"
+            },
+            {
+              "phase": "reopen",
+              "physical_offset_hex": "00000000",
+              "first_row_offset_hex": "00000000",
+              "first_eight_bytes_hex": "4142434445464748",
+              "access_token": "FRO",
+              "edit_mode": false,
+              "caret": "79,24"
+            }
+          ],
+          "disk_before_save": "41-42-43-44-45-46-47-48",
+          "disk_after_exit": "41-42-43-44-45-46-47-48",
+          "exit_code": 0,
+          "saved_time_advanced": null,
+          "exit_retains_opening_mtime": true,
+          "exit_retains_f9_mtime": null
+        },
+        {
+          "editor": "reference",
+          "case": "save-f10",
+          "process_machine": "0x014C",
+          "native_process": false,
+          "mode_cancel_preserves_position": null,
+          "frames": [
+            {
+              "phase": "startup",
+              "physical_offset_hex": "00000000",
+              "first_row_offset_hex": "00000000",
+              "first_eight_bytes_hex": "4142434445464748",
+              "access_token": "FRO",
+              "edit_mode": false,
+              "caret": "0,0"
+            },
+            {
+              "phase": "view insert preference",
+              "physical_offset_hex": "00000000",
+              "first_row_offset_hex": "00000000",
+              "first_eight_bytes_hex": "4142434445464748",
+              "access_token": "FRI",
+              "edit_mode": false,
+              "caret": "0,0"
+            },
+            {
+              "phase": "edit",
+              "physical_offset_hex": "00000000",
+              "first_row_offset_hex": "00000000",
+              "first_eight_bytes_hex": "4142434445464748",
+              "access_token": "FWO",
+              "edit_mode": true,
+              "caret": "13,1"
+            },
+            {
+              "phase": "high-nibble",
+              "physical_offset_hex": "00000000",
+              "first_row_offset_hex": "00000000",
+              "first_eight_bytes_hex": "B142434445464748",
+              "access_token": "FWO",
+              "edit_mode": true,
+              "caret": "14,1"
+            },
+            {
+              "phase": "saved",
+              "physical_offset_hex": "00000000",
+              "first_row_offset_hex": "00000000",
+              "first_eight_bytes_hex": "B142434445464748",
+              "access_token": "FUO",
+              "edit_mode": false,
+              "caret": "14,1"
+            },
+            {
+              "phase": "reopen",
+              "physical_offset_hex": "00000000",
+              "first_row_offset_hex": "00000000",
+              "first_eight_bytes_hex": "B142434445464748",
+              "access_token": "FRO",
+              "edit_mode": false,
+              "caret": "0,0"
+            }
+          ],
+          "disk_before_save": "41-42-43-44-45-46-47-48",
+          "disk_after_exit": "B1-42-43-44-45-46-47-48",
+          "exit_code": 0,
+          "saved_time_advanced": true,
+          "exit_retains_opening_mtime": false,
+          "exit_retains_f9_mtime": true
+        },
+        {
+          "editor": "candidate",
+          "case": "save-f10",
+          "process_machine": "0x8664",
+          "native_process": true,
+          "mode_cancel_preserves_position": null,
+          "frames": [
+            {
+              "phase": "startup",
+              "physical_offset_hex": "00000000",
+              "first_row_offset_hex": "00000000",
+              "first_eight_bytes_hex": "4142434445464748",
+              "access_token": "FRO",
+              "edit_mode": false,
+              "caret": "79,24"
+            },
+            {
+              "phase": "view insert preference",
+              "physical_offset_hex": "00000000",
+              "first_row_offset_hex": "00000000",
+              "first_eight_bytes_hex": "4142434445464748",
+              "access_token": "FRI",
+              "edit_mode": false,
+              "caret": "26,0"
+            },
+            {
+              "phase": "edit",
+              "physical_offset_hex": "00000000",
+              "first_row_offset_hex": "00000000",
+              "first_eight_bytes_hex": "4142434445464748",
+              "access_token": "FWO",
+              "edit_mode": true,
+              "caret": "13,1"
+            },
+            {
+              "phase": "high-nibble",
+              "physical_offset_hex": "00000000",
+              "first_row_offset_hex": "00000000",
+              "first_eight_bytes_hex": "B142434445464748",
+              "access_token": "FWO",
+              "edit_mode": true,
+              "caret": "14,1"
+            },
+            {
+              "phase": "saved",
+              "physical_offset_hex": "00000000",
+              "first_row_offset_hex": "00000000",
+              "first_eight_bytes_hex": "B142434445464748",
+              "access_token": "FUO",
+              "edit_mode": false,
+              "caret": "79,24"
+            },
+            {
+              "phase": "reopen",
+              "physical_offset_hex": "00000000",
+              "first_row_offset_hex": "00000000",
+              "first_eight_bytes_hex": "B142434445464748",
+              "access_token": "FRO",
+              "edit_mode": false,
+              "caret": "79,24"
+            }
+          ],
+          "disk_before_save": "41-42-43-44-45-46-47-48",
+          "disk_after_exit": "B1-42-43-44-45-46-47-48",
+          "exit_code": 0,
+          "saved_time_advanced": true,
+          "exit_retains_opening_mtime": false,
+          "exit_retains_f9_mtime": true
+        },
+        {
+          "editor": "reference",
+          "case": "read-only",
+          "process_machine": "0x014C",
+          "native_process": false,
+          "source_held_without_write_sharing": true,
+          "session_read_only": false,
+          "refusal": "sharing_violation",
+          "exit": "harness_terminated",
+          "frames": [
+            {
+              "phase": "startup",
+              "physical_offset_hex": "00000000",
+              "first_row_offset_hex": "00000000",
+              "first_eight_bytes_hex": "4142434445464748",
+              "access_token": "FRO",
+              "edit_mode": false,
+              "caret": "0,0"
+            },
+            {
+              "phase": "read-only edit request",
+              "physical_offset_hex": "00000000",
+              "first_row_offset_hex": "00000000",
+              "first_eight_bytes_hex": "4142434445464748",
+              "access_token": "FRO",
+              "edit_mode": false,
+              "caret": "0,0"
+            },
+            {
+              "phase": "read-only fallback notice",
+              "physical_offset_hex": "00000000",
+              "first_row_offset_hex": "00000000",
+              "first_eight_bytes_hex": "4142434445464748",
+              "access_token": "FRO",
+              "edit_mode": false,
+              "caret": "0,0"
+            }
+          ],
+          "original_bytes_and_mtime_unchanged": true
+        },
+        {
+          "editor": "candidate",
+          "case": "read-only",
+          "process_machine": "0x8664",
+          "native_process": true,
+          "source_held_without_write_sharing": true,
+          "session_read_only": true,
+          "refusal": "read_only_mode",
+          "exit": "escape",
+          "frames": [
+            {
+              "phase": "startup",
+              "physical_offset_hex": "00000000",
+              "first_row_offset_hex": "00000000",
+              "first_eight_bytes_hex": "4142434445464748",
+              "access_token": "FRO",
+              "edit_mode": false,
+              "caret": "79,24"
+            },
+            {
+              "phase": "read-only edit request",
+              "physical_offset_hex": "00000000",
+              "first_row_offset_hex": "00000000",
+              "first_eight_bytes_hex": "4142434445464748",
+              "access_token": "FRO",
+              "edit_mode": false,
+              "caret": "79,23"
+            }
+          ],
+          "original_bytes_and_mtime_unchanged": true
+        }
+      ]
+    },
+    {
+      "console": {
+        "transport": "Win32 console records",
+        "columns": 100,
+        "rows": 35
+      },
+      "cases": [
+        {
+          "editor": "reference",
+          "case": "discard",
+          "process_machine": "0x014C",
+          "native_process": false,
+          "mode_cancel_preserves_position": true,
+          "frames": [
+            {
+              "phase": "startup",
+              "physical_offset_hex": "00000000",
+              "first_row_offset_hex": "00000000",
+              "first_eight_bytes_hex": "4142434445464748",
+              "access_token": "FRO",
+              "edit_mode": false,
+              "caret": "0,0"
+            },
+            {
+              "phase": "view insert preference",
+              "physical_offset_hex": "00000000",
+              "first_row_offset_hex": "00000000",
+              "first_eight_bytes_hex": "4142434445464748",
+              "access_token": "FRI",
+              "edit_mode": false,
+              "caret": "0,0"
+            },
+            {
+              "phase": "chooser-canceled",
+              "physical_offset_hex": "00000000",
+              "first_row_offset_hex": "00000000",
+              "first_eight_bytes_hex": "4142434445464748",
+              "access_token": "FRO",
+              "edit_mode": false,
+              "caret": "0,0"
+            },
+            {
+              "phase": "edit",
+              "physical_offset_hex": "00000000",
+              "first_row_offset_hex": "00000000",
+              "first_eight_bytes_hex": "4142434445464748",
+              "access_token": "FWO",
+              "edit_mode": true,
+              "caret": "13,1"
+            },
+            {
+              "phase": "high-nibble",
+              "physical_offset_hex": "00000000",
+              "first_row_offset_hex": "00000000",
+              "first_eight_bytes_hex": "B142434445464748",
+              "access_token": "FWO",
+              "edit_mode": true,
+              "caret": "14,1"
+            },
+            {
+              "phase": "truncate-canceled",
+              "physical_offset_hex": "00000000",
+              "first_row_offset_hex": "00000000",
+              "first_eight_bytes_hex": "B142434445464748",
+              "access_token": "FWO",
+              "edit_mode": true,
+              "caret": "14,1"
+            },
+            {
+              "phase": "discard",
+              "physical_offset_hex": "00000000",
+              "first_row_offset_hex": "00000000",
+              "first_eight_bytes_hex": "4142434445464748",
+              "access_token": "FWO",
+              "edit_mode": false,
+              "caret": "14,1"
+            },
+            {
+              "phase": "reopen",
+              "physical_offset_hex": "00000000",
+              "first_row_offset_hex": "00000000",
+              "first_eight_bytes_hex": "4142434445464748",
+              "access_token": "FRO",
+              "edit_mode": false,
+              "caret": "0,0"
+            }
+          ],
+          "disk_before_save": "41-42-43-44-45-46-47-48",
+          "disk_after_exit": "41-42-43-44-45-46-47-48",
+          "exit_code": 0,
+          "saved_time_advanced": null,
+          "exit_retains_opening_mtime": true,
+          "exit_retains_f9_mtime": null
+        },
+        {
+          "editor": "candidate",
+          "case": "discard",
+          "process_machine": "0x8664",
+          "native_process": true,
+          "mode_cancel_preserves_position": true,
+          "frames": [
+            {
+              "phase": "startup",
+              "physical_offset_hex": "00000000",
+              "first_row_offset_hex": "00000000",
+              "first_eight_bytes_hex": "4142434445464748",
+              "access_token": "FRO",
+              "edit_mode": false,
+              "caret": "99,34"
+            },
+            {
+              "phase": "view insert preference",
+              "physical_offset_hex": "00000000",
+              "first_row_offset_hex": "00000000",
+              "first_eight_bytes_hex": "4142434445464748",
+              "access_token": "FRI",
+              "edit_mode": false,
+              "caret": "46,0"
+            },
+            {
+              "phase": "chooser-canceled",
+              "physical_offset_hex": "00000000",
+              "first_row_offset_hex": "00000000",
+              "first_eight_bytes_hex": "4142434445464748",
+              "access_token": "FRO",
+              "edit_mode": false,
+              "caret": "99,34"
+            },
+            {
+              "phase": "edit",
+              "physical_offset_hex": "00000000",
+              "first_row_offset_hex": "00000000",
+              "first_eight_bytes_hex": "4142434445464748",
+              "access_token": "FWO",
+              "edit_mode": true,
+              "caret": "13,1"
+            },
+            {
+              "phase": "high-nibble",
+              "physical_offset_hex": "00000000",
+              "first_row_offset_hex": "00000000",
+              "first_eight_bytes_hex": "B142434445464748",
+              "access_token": "FWO",
+              "edit_mode": true,
+              "caret": "14,1"
+            },
+            {
+              "phase": "truncate-canceled",
+              "physical_offset_hex": "00000000",
+              "first_row_offset_hex": "00000000",
+              "first_eight_bytes_hex": "B142434445464748",
+              "access_token": "FWO",
+              "edit_mode": true,
+              "caret": "14,1"
+            },
+            {
+              "phase": "discard",
+              "physical_offset_hex": "00000000",
+              "first_row_offset_hex": "00000000",
+              "first_eight_bytes_hex": "4142434445464748",
+              "access_token": "FWO",
+              "edit_mode": false,
+              "caret": "99,34"
+            },
+            {
+              "phase": "reopen",
+              "physical_offset_hex": "00000000",
+              "first_row_offset_hex": "00000000",
+              "first_eight_bytes_hex": "4142434445464748",
+              "access_token": "FRO",
+              "edit_mode": false,
+              "caret": "99,34"
+            }
+          ],
+          "disk_before_save": "41-42-43-44-45-46-47-48",
+          "disk_after_exit": "41-42-43-44-45-46-47-48",
+          "exit_code": 0,
+          "saved_time_advanced": null,
+          "exit_retains_opening_mtime": true,
+          "exit_retains_f9_mtime": null
+        },
+        {
+          "editor": "reference",
+          "case": "save-f10",
+          "process_machine": "0x014C",
+          "native_process": false,
+          "mode_cancel_preserves_position": null,
+          "frames": [
+            {
+              "phase": "startup",
+              "physical_offset_hex": "00000000",
+              "first_row_offset_hex": "00000000",
+              "first_eight_bytes_hex": "4142434445464748",
+              "access_token": "FRO",
+              "edit_mode": false,
+              "caret": "0,0"
+            },
+            {
+              "phase": "view insert preference",
+              "physical_offset_hex": "00000000",
+              "first_row_offset_hex": "00000000",
+              "first_eight_bytes_hex": "4142434445464748",
+              "access_token": "FRI",
+              "edit_mode": false,
+              "caret": "0,0"
+            },
+            {
+              "phase": "edit",
+              "physical_offset_hex": "00000000",
+              "first_row_offset_hex": "00000000",
+              "first_eight_bytes_hex": "4142434445464748",
+              "access_token": "FWO",
+              "edit_mode": true,
+              "caret": "13,1"
+            },
+            {
+              "phase": "high-nibble",
+              "physical_offset_hex": "00000000",
+              "first_row_offset_hex": "00000000",
+              "first_eight_bytes_hex": "B142434445464748",
+              "access_token": "FWO",
+              "edit_mode": true,
+              "caret": "14,1"
+            },
+            {
+              "phase": "saved",
+              "physical_offset_hex": "00000000",
+              "first_row_offset_hex": "00000000",
+              "first_eight_bytes_hex": "B142434445464748",
+              "access_token": "FUO",
+              "edit_mode": false,
+              "caret": "14,1"
+            },
+            {
+              "phase": "reopen",
+              "physical_offset_hex": "00000000",
+              "first_row_offset_hex": "00000000",
+              "first_eight_bytes_hex": "B142434445464748",
+              "access_token": "FRO",
+              "edit_mode": false,
+              "caret": "0,0"
+            }
+          ],
+          "disk_before_save": "41-42-43-44-45-46-47-48",
+          "disk_after_exit": "B1-42-43-44-45-46-47-48",
+          "exit_code": 0,
+          "saved_time_advanced": true,
+          "exit_retains_opening_mtime": false,
+          "exit_retains_f9_mtime": true
+        },
+        {
+          "editor": "candidate",
+          "case": "save-f10",
+          "process_machine": "0x8664",
+          "native_process": true,
+          "mode_cancel_preserves_position": null,
+          "frames": [
+            {
+              "phase": "startup",
+              "physical_offset_hex": "00000000",
+              "first_row_offset_hex": "00000000",
+              "first_eight_bytes_hex": "4142434445464748",
+              "access_token": "FRO",
+              "edit_mode": false,
+              "caret": "99,34"
+            },
+            {
+              "phase": "view insert preference",
+              "physical_offset_hex": "00000000",
+              "first_row_offset_hex": "00000000",
+              "first_eight_bytes_hex": "4142434445464748",
+              "access_token": "FRI",
+              "edit_mode": false,
+              "caret": "46,0"
+            },
+            {
+              "phase": "edit",
+              "physical_offset_hex": "00000000",
+              "first_row_offset_hex": "00000000",
+              "first_eight_bytes_hex": "4142434445464748",
+              "access_token": "FWO",
+              "edit_mode": true,
+              "caret": "13,1"
+            },
+            {
+              "phase": "high-nibble",
+              "physical_offset_hex": "00000000",
+              "first_row_offset_hex": "00000000",
+              "first_eight_bytes_hex": "B142434445464748",
+              "access_token": "FWO",
+              "edit_mode": true,
+              "caret": "14,1"
+            },
+            {
+              "phase": "saved",
+              "physical_offset_hex": "00000000",
+              "first_row_offset_hex": "00000000",
+              "first_eight_bytes_hex": "B142434445464748",
+              "access_token": "FUO",
+              "edit_mode": false,
+              "caret": "99,34"
+            },
+            {
+              "phase": "reopen",
+              "physical_offset_hex": "00000000",
+              "first_row_offset_hex": "00000000",
+              "first_eight_bytes_hex": "B142434445464748",
+              "access_token": "FRO",
+              "edit_mode": false,
+              "caret": "99,34"
+            }
+          ],
+          "disk_before_save": "41-42-43-44-45-46-47-48",
+          "disk_after_exit": "B1-42-43-44-45-46-47-48",
+          "exit_code": 0,
+          "saved_time_advanced": true,
+          "exit_retains_opening_mtime": false,
+          "exit_retains_f9_mtime": true
+        },
+        {
+          "editor": "reference",
+          "case": "read-only",
+          "process_machine": "0x014C",
+          "native_process": false,
+          "source_held_without_write_sharing": true,
+          "session_read_only": false,
+          "refusal": "sharing_violation",
+          "exit": "harness_terminated",
+          "frames": [
+            {
+              "phase": "startup",
+              "physical_offset_hex": "00000000",
+              "first_row_offset_hex": "00000000",
+              "first_eight_bytes_hex": "4142434445464748",
+              "access_token": "FRO",
+              "edit_mode": false,
+              "caret": "0,0"
+            },
+            {
+              "phase": "read-only edit request",
+              "physical_offset_hex": "00000000",
+              "first_row_offset_hex": "00000000",
+              "first_eight_bytes_hex": "4142434445464748",
+              "access_token": "FRO",
+              "edit_mode": false,
+              "caret": "0,0"
+            },
+            {
+              "phase": "read-only fallback notice",
+              "physical_offset_hex": "00000000",
+              "first_row_offset_hex": "00000000",
+              "first_eight_bytes_hex": "4142434445464748",
+              "access_token": "FRO",
+              "edit_mode": false,
+              "caret": "0,0"
+            }
+          ],
+          "original_bytes_and_mtime_unchanged": true
+        },
+        {
+          "editor": "candidate",
+          "case": "read-only",
+          "process_machine": "0x8664",
+          "native_process": true,
+          "source_held_without_write_sharing": true,
+          "session_read_only": true,
+          "refusal": "read_only_mode",
+          "exit": "escape",
+          "frames": [
+            {
+              "phase": "startup",
+              "physical_offset_hex": "00000000",
+              "first_row_offset_hex": "00000000",
+              "first_eight_bytes_hex": "4142434445464748",
+              "access_token": "FRO",
+              "edit_mode": false,
+              "caret": "99,34"
+            },
+            {
+              "phase": "read-only edit request",
+              "physical_offset_hex": "00000000",
+              "first_row_offset_hex": "00000000",
+              "first_eight_bytes_hex": "4142434445464748",
+              "access_token": "FRO",
+              "edit_mode": false,
+              "caret": "99,33"
+            }
+          ],
+          "original_bytes_and_mtime_unchanged": true
+        }
+      ]
+    }
+  ]
+}

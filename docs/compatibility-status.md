@@ -109,6 +109,13 @@ The PE resource string mask uses the native input cursor shape only while
 the field owns focus. Its regression checks that Help and history relinquish
 the shape, then restore the field without changing its draft or source bytes.
 
+For `UI-003`, `UI-011`, `TEST-002`, and `TEST-003`, the
+[paired Windows access-token replay](evidence/hiew-8.63-windows-access-tokens.json)
+compares FRO, FRI, FWO, and FUO, including the read-only edit refusal and
+writable save and reopen. Both editors preserve the original bytes during
+editing, then publish the same single-byte change on F9. The macOS PTY also
+checks title tokens, the exact saved bytes after reopen, and read-only refusal.
+
 For `UI-004`, `UI-008`, and `EDIT-017`, the [native viewport replay][P]
 checks a tab beyond the Text read window and a pending Hex digit at a row
 boundary. The Apple Silicon macOS and Linux x64 PTY cases verify the exact

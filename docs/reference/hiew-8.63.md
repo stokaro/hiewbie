@@ -629,6 +629,24 @@ append, and a later change to its low digit records an overwrite. In one
 the edit indicator. The offset and Hex body were already unchanged, and the
 next sample and saved file matched the expected result.
 
+The [paired access-token replay](../evidence/hiew-8.63-windows-access-tokens.json)
+compares licensed HIEW 8.63 and hiewbie at 80×25 and 100×35. Both start at
+`FRO`, show `FRI` for the insertion preference, and show `FWO` on the first
+edit. Escape clears edit mode and restores the original byte while leaving
+`FWO` for the visit. F9 publishes the edited byte and shows `FUO`. Reopening
+resets the token to `FRO` and displays the saved byte. The replay verifies the
+physical cursor, first visible row, file bytes, and modification time. The
+active Hex-edit caret matches in the measured states. The reported cursor
+coordinates differ outside edit mode.
+
+The reference read-only control holds the generated file with write sharing
+denied. F3 displays a sharing error and then a read-only notice. Hiewbie also
+uses an explicit read-only session for its control, where F3 reports that
+restriction directly. Both keep `FRO`, the file bytes, and the modification
+time. The harness stops the reference after observing the returned Hex screen.
+The hiewbie control exits through Escape. Normal quit and reopen are checked
+on the writable fixtures.
+
 #### Incomplete Hex bytes
 
 In the registered 8.63 Windows run, entering only the high digit `F` over
@@ -1963,7 +1981,7 @@ work and the owners of the remaining verification.
 | UX scenario | Verified scope and remaining work | Issues | Evidence |
 | --- | --- | --- | --- |
 | UX-ADV-04 | Portable WASM is a hiewbie extension boundary. The research record covers the proposed host interface. The device ledger tracks native platform-specific access, and extension admission and Windows HEM compatibility have separate acceptance criteria. | [#82](https://github.com/stokaro/hiewbie/issues/82), [#83](https://github.com/stokaro/hiewbie/issues/83), [#85](https://github.com/stokaro/hiewbie/issues/85), [#159](https://github.com/stokaro/hiewbie/issues/159) | [Candidate: extension research](../evidence/wasm-plugin-research.json), [Open oracle: contextual and version-specific boundaries](#preserve-contextual-and-version-specific-scope) |
-| UX-FRM-01 | The Hex replay covers representative access and edit transitions. Exercise each access token across writable and read-only files, including save and reopen. | [#24](https://github.com/stokaro/hiewbie/issues/24) | [Windows: paired Hex transitions](../evidence/hiew-8.63-windows-hex.json), [Candidate: native editing](../evidence/native-editor.cast) |
+| UX-FRM-01 | The paired Windows runs verify FRO, FRI, FWO, and FUO across view, edit, discard, save, reopen, and edit refusal. The native PTY also asserts the overwrite title transitions, exact saved bytes, and explicit read-only refusal. | [#24](https://github.com/stokaro/hiewbie/issues/24) | [Windows: access tokens and read-only controls](../evidence/hiew-8.63-windows-access-tokens.json), [Candidate: native editing](../evidence/native-editor.cast) |
 | UX-FRM-04 | Windows records representative Classic color roles. The hiewbie accessible palettes need their own checks for redundant cues across the interaction states. | [#24](https://github.com/stokaro/hiewbie/issues/24), [#34](https://github.com/stokaro/hiewbie/issues/34) | [Windows: representative Classic cells](../evidence/hiew-8.63-windows-observation.json), [Candidate: editing styles](../evidence/native-editor.cast) |
 | UX-FRM-05 | The native replay checks contextual bars and Kitty transport. Capture the additional modifier chords on the remaining terminal configurations and document intercepted combinations. | [#40](https://github.com/stokaro/hiewbie/issues/40), [#212](https://github.com/stokaro/hiewbie/issues/212) | [Candidate: function bar](../evidence/native-function-bar.cast), [Candidate: Kitty keyboard modes](../evidence/kitty-native-terminal-modes.json) |
 | UX-FRM-07 | The listed captures cover selected Kitty lifecycle and Windows ConPTY paths. The full acquired-mode and failure-path matrix remains a terminal qualification requirement. | [#40](https://github.com/stokaro/hiewbie/issues/40), [#216](https://github.com/stokaro/hiewbie/issues/216) | [Candidate: Kitty suspend and resume](../evidence/kitty-native-suspend-resume.json), [Candidate: Windows ConPTY lifecycle](../evidence/windows-x64-conpty-1809.json) |

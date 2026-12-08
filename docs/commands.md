@@ -361,6 +361,15 @@ and keeps its saved modification time. Access time follows the filesystem. If re
 checks or write permissions prevent restoration, the editor reports the
 failure and F10 can still quit. See the [F10 terminal recording](evidence/native-save-timestamp.cast).
 
+The native title uses `FRO` for a fresh file view and `FRI` when insertion
+is selected. The first edit uses `FWO`. Discard keeps that visit's `FWO`
+while clearing edit mode and restoring the original bytes. A verified save
+sets `FUO`. Reopening starts a new visit at `FRO`. These tokens describe the
+editor state and insertion preference. An explicit read-only session keeps
+`FRO` when it refuses an edit. A file that allows in-memory editing but
+prevents replacement has a separate save restriction and can use Save Copy As.
+[Windows access-token replay](evidence/hiew-8.63-windows-access-tokens.json)
+
 ### Size-changing edits
 
 In Hex edit, Insert or Ctrl+B toggles the visible `INSERT` state. Typing then
