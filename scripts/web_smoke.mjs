@@ -3177,12 +3177,17 @@ try {
         await runNamed("block.import", "{}");
         await poll("the block import form", async () => (await text("#dialog-title")) === "Import block");
         await setFileInput("#dialog-form input[type=file]", [importSource]);
-        await evaluate(`(() => {
-            const form = document.querySelector("#dialog-form");
-            form.querySelector('input[type=text]').value = "2";
-            form.querySelectorAll('input[type=text]')[1].value = "1000000";
-            form.querySelector("select").value = "insert";
-        })()`);
+        await selectDialogText(0, 0, 1);
+        assert.deepEqual(await pasteActiveDialogText("2\r\u001b[21~"),
+            ["0", 0, 1, true, true, "Paste contains control characters"]);
+        assert.deepEqual(await pasteActiveDialogText("2"), ["2", 1, 1, true, true, ""]);
+        await selectDialogText(1, 0, 0);
+        assert.deepEqual(await pasteActiveDialogText("1".repeat(25)),
+            ["", 0, 0, true, true, "Paste exceeds the field limit"]);
+        assert.deepEqual(await pasteActiveDialogText("1000000"), ["1000000", 7, 7, true, true, ""]);
+        assert.equal(await evaluate(`[...document.querySelectorAll("#dialog-form button")]
+            .find((button) => button.textContent === "Import block").disabled`), true);
+        await evaluate('document.querySelector("#dialog-form select").value = "insert"');
         await clickFormButton("Review import");
         await poll("the exact reviewed insertion", async () =>
             (await text('#dialog-form [role="alert"]')) === "Insert 16777216 bytes at 1.");
@@ -6904,6 +6909,22 @@ try {
     assert(stringsControls.rows.some((row) => /0000000000000020\+5.*Alpha/.test(row)));
     assert(stringsControls.rows.some((row) => /0000000000000040\+8.*Unicode\/Even.*Even/.test(row)));
     assert(stringsControls.rows.some((row) => /0000000000000051\+6.*Unicode\/Odd.*Odd/.test(row)));
+    await selectDialogText(0, 0, 1);
+    assert.deepEqual(await pasteActiveDialogText("é"),
+        ["4", 0, 1, true, true, "Paste is outside the active field syntax"]);
+    assert.deepEqual(await pasteActiveDialogText("4"), ["4", 1, 1, true, true, ""]);
+    await selectDialogText(1, 0, 0);
+    assert.deepEqual(await pasteActiveDialogText("Al*\n"),
+        ["", 0, 0, true, true, "Paste contains control characters"]);
+    assert.deepEqual(await pasteActiveDialogText("a".repeat(129)),
+        ["", 0, 0, true, true, "Paste exceeds the field limit"]);
+    assert.deepEqual(await pasteActiveDialogText("Al*"), ["Al*", 3, 3, true, true, ""]);
+    assert.match(await text('select[aria-label="Collected strings"]'), /Even/);
+    await clickFormButton("Collect");
+    await poll("Strings collected with the pasted filter", async () => {
+        const rows = await text('select[aria-label="Collected strings"]');
+        return rows.includes("Alpha") && !rows.includes("Even");
+    });
     await evaluate(`(() => {
         const rows = document.querySelector('select[aria-label="Collected strings"]');
         rows.selectedIndex = [...rows.options].findIndex((option) => option.textContent.includes("Alpha"));
@@ -6928,7 +6949,7 @@ try {
     await key("Escape");
     await poll("the canceled Strings collection", () => evaluate('document.querySelector("#popup").hidden'));
     assert.deepEqual(await readFile(stringsFixture), stringsBytes);
-    console.log("PASS: Chromium collected, opened, referenced, restored, and canceled a bounded Strings page.");
+    console.log("PASS: Chromium bounded paste in Strings and block import, kept confirmation separate, and collected, opened, referenced, restored, and canceled a filtered Strings page.");
 
     const peImportFixture = join(directory, "pe-import-pointer.exe");
     const peImportBytes = Buffer.alloc(0x400);

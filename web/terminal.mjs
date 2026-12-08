@@ -2240,6 +2240,8 @@ function showStrings(start = true, current = null) {
     const note = document.createElement("p");
     note.setAttribute("role", "alert");
     note.hidden = true;
+    bindDataOnlyPaste(minimum.field, note, (text) => /^[0-9]+$/.test(text));
+    bindDataOnlyPaste(filter.field, note, undefined, filter.field.maxLength * 4);
     const collect = button("Collect", null, "submit");
     const openBytes = button("Open byte span", null);
     const findReferences = button("Find references", null);
@@ -3394,6 +3396,13 @@ function showBlockImport() {
     placement.value = frame.insert_mode ? "insert" : "overwrite";
     const note = document.createElement("p");
     note.setAttribute("role", "alert");
+    note.hidden = true;
+    bindDataOnlyPaste(offset.field, note, isPrintableAscii);
+    bindDataOnlyPaste(length.field, note, isPrintableAscii);
+    const showNotice = (message) => {
+        note.textContent = message;
+        note.hidden = false;
+    };
     let reviewed = null;
     const check = button("Review import", null, "submit");
     const apply = button("Import block", () => {
@@ -3415,6 +3424,7 @@ function showBlockImport() {
     const invalidate = () => {
         reviewed = null;
         note.textContent = "";
+        note.hidden = true;
         apply.disabled = true;
     };
     for (const field of [file, offset.field, length.field, placement]) {
@@ -3432,7 +3442,7 @@ function showBlockImport() {
         if (check.disabled) return;
         const values = readForm();
         if (!values.file) {
-            note.textContent = "Choose a local file to import.";
+            showNotice("Choose a local file to import.");
             return;
         }
         const ticket = ++blockImportTicket;
@@ -3447,13 +3457,13 @@ function showBlockImport() {
         const current = readForm();
         if (Object.keys(current).some((key) => current[key] !== values[key])) return;
         if (!next?.block_import || next.request_failed) {
-            note.textContent = next?.status ?? "The import review was interrupted.";
+            showNotice(next?.status ?? "The import review was interrupted.");
             return;
         }
         const review = next.block_import;
         reviewed = { ticket, file: values.file };
-        note.textContent = (values.insertion ? "Insert " : "Overwrite ") + review.length + " bytes at "
-            + review.destination_offset.toString(16).toUpperCase() + ".";
+        showNotice((values.insertion ? "Insert " : "Overwrite ") + review.length + " bytes at "
+            + review.destination_offset.toString(16).toUpperCase() + ".");
         apply.disabled = false;
     };
 }
