@@ -1,0 +1,262 @@
+{
+  "schema_version": 1,
+  "scenario": "H18 pointer selection in OffTbl, GoCurs, and Jump",
+  "issue": 384,
+  "reference": "Registered HIEW 8.63",
+  "candidate_source_commit": "acdc3be632dba73659d7569e5ebf3c54e3796ba0",
+  "baseline_candidate_source_commit": "e36e971075f475183548f7fbdf79638f8b7b1008",
+  "windows_build": 20348,
+  "candidate_target": "x86_64-pc-windows-msvc",
+  "transport": "Raw ConPTY with Win32 mouse and keyboard records",
+  "fixture_generator": "../../tests/fixtures/pe_offset_pointers.rs",
+  "replay_script": "../../scripts/windows_offset_pointer_replay.ps1",
+  "requirements": [
+    "UI-005",
+    "UI-007",
+    "KEY-004",
+    "UX-NAV-04"
+  ],
+  "checks": {
+    "single_click": "The selected or adjacent row remains in the picker. Escape restores the prior cursor and first document row.",
+    "double_click": "GoCurs and Jump activate. OffTbl uses explicit Enter after selecting the row. The GoCurs Code row displays decoded instructions at the chosen target.",
+    "return": "After activation, Backspace restores the earlier cursor and first document row.",
+    "fixture": "Both generated PE32 and PE32+ files retain their opening bytes and modification time. A partial trailing pointer leaves the final complete OffTbl row available."
+  },
+  "dimensions": [
+    {
+      "columns": 80,
+      "rows": 25,
+      "paired_journeys": 28,
+      "destination_top_row_differences": [
+        [
+          32,
+          "table-selected",
+          "004001C0",
+          "00401040"
+        ],
+        [
+          32,
+          "table-adjacent",
+          "004001D0",
+          "00401040"
+        ],
+        [
+          32,
+          "absolute-selected",
+          "004001C0",
+          "00401040"
+        ],
+        [
+          32,
+          "relative-selected",
+          "004001D0",
+          "00401050"
+        ],
+        [
+          32,
+          "relative-adjacent",
+          "004010D0",
+          "00401050"
+        ],
+        [
+          32,
+          "table-partial",
+          "004001D0",
+          "00401090"
+        ],
+        [
+          64,
+          "table-selected",
+          "400001C0",
+          "40001040"
+        ],
+        [
+          64,
+          "table-adjacent",
+          "400001D0",
+          "40001040"
+        ],
+        [
+          64,
+          "absolute-selected",
+          "400001C0",
+          "40001040"
+        ],
+        [
+          64,
+          "relative-selected",
+          "400001D0",
+          "40001050"
+        ],
+        [
+          64,
+          "relative-adjacent",
+          "400010D0",
+          "40001050"
+        ],
+        [
+          64,
+          "table-partial",
+          "400001D0",
+          "40001090"
+        ]
+      ]
+    },
+    {
+      "columns": 100,
+      "rows": 35,
+      "paired_journeys": 28,
+      "destination_top_row_differences": [
+        [
+          32,
+          "table-selected",
+          "00400170",
+          "00401040"
+        ],
+        [
+          32,
+          "table-adjacent",
+          "00400180",
+          "00401040"
+        ],
+        [
+          32,
+          "absolute-selected",
+          "00400170",
+          "00401040"
+        ],
+        [
+          32,
+          "relative-selected",
+          "00400180",
+          "00401050"
+        ],
+        [
+          32,
+          "relative-adjacent",
+          "00401080",
+          "00401050"
+        ],
+        [
+          32,
+          "table-partial",
+          "00400180",
+          "00401090"
+        ],
+        [
+          64,
+          "table-selected",
+          "00000001`40000170",
+          "00000001`40001040"
+        ],
+        [
+          64,
+          "table-adjacent",
+          "00000001`40000180",
+          "00000001`40001040"
+        ],
+        [
+          64,
+          "absolute-selected",
+          "00000001`40000170",
+          "00000001`40001040"
+        ],
+        [
+          64,
+          "relative-selected",
+          "00000001`40000180",
+          "00000001`40001050"
+        ],
+        [
+          64,
+          "relative-adjacent",
+          "00000001`40001080",
+          "00000001`40001050"
+        ],
+        [
+          64,
+          "table-partial",
+          "00000001`40000180",
+          "00000001`40001090"
+        ]
+      ]
+    }
+  ],
+  "destination_fields": [
+    "pe_bits",
+    "case",
+    "physical_offset_hex"
+  ],
+  "paired_destinations": [
+    [
+      32,
+      "table-selected",
+      "280"
+    ],
+    [
+      32,
+      "table-adjacent",
+      "290"
+    ],
+    [
+      32,
+      "absolute-selected",
+      "280"
+    ],
+    [
+      32,
+      "absolute-adjacent",
+      "280"
+    ],
+    [
+      32,
+      "relative-selected",
+      "290"
+    ],
+    [
+      32,
+      "relative-adjacent",
+      "390"
+    ],
+    [
+      32,
+      "table-partial",
+      "290"
+    ],
+    [
+      64,
+      "table-selected",
+      "280"
+    ],
+    [
+      64,
+      "table-adjacent",
+      "290"
+    ],
+    [
+      64,
+      "absolute-selected",
+      "280"
+    ],
+    [
+      64,
+      "absolute-adjacent",
+      "280"
+    ],
+    [
+      64,
+      "relative-selected",
+      "290"
+    ],
+    [
+      64,
+      "relative-adjacent",
+      "390"
+    ],
+    [
+      64,
+      "table-partial",
+      "290"
+    ]
+  ]
+}
