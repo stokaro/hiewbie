@@ -1853,7 +1853,7 @@ I = `hiew8.ini`.
 | H07 | Move the cursor after a search hit and repeat; test continuation resets with Ctrl+Home/End, F5 and F7. | R 271-274 | UX-SRCH-03, UX-NAV-04 | [#213](https://github.com/stokaro/hiewbie/issues/213) | [Windows: repeat origin and offsets](../evidence/hiew-8.63-windows-search-origin.json), [Candidate: logical repeat](../evidence/search-repeat.cast) |
 | H08 | Exercise search direction, selection scope and multiple input files; discover end-of-search behavior. | H 21-29, 277; E 262-263, 294-300 | UX-SRCH-04, UX-SRCH-05 | [#52](https://github.com/stokaro/hiewbie/issues/52), [#213](https://github.com/stokaro/hiewbie/issues/213), [#314](https://github.com/stokaro/hiewbie/issues/314) | [Windows: block and boundary cases](../evidence/hiew-8.63-windows-search-spans.json), [Candidate: packaged file-set acceptance](../evidence/browser-file-set-parity-acceptance.md) |
 | H09 | Search an arbitrary-byte wildcard between exact bytes; record insertion and matching semantics. | H 28; E 298-300 | UX-SRCH-01, UX-SRCH-04 | [#50](https://github.com/stokaro/hiewbie/issues/50), [#213](https://github.com/stokaro/hiewbie/issues/213) | [Windows: Alt+? and literal input](#registered-windows-search-replay), [Candidate: wildcard fields](../evidence/native-search-wildcard-fields.cast) |
-| H10 | Input dialog clearing/history/insertion/cancel; record whether representation switches preserve one query. | H `[StringEdit]`, `[FindEdit]` | UX-FRM-02, UX-FRM-06, UX-SRCH-01, UX-NAV-05 | [#212](https://github.com/stokaro/hiewbie/issues/212) | [Windows: overwrite and caret](../evidence/hiew-8.63-windows-search-overwrite.json), [Windows: prompt history](../evidence/hiew-8.63-windows-prompt-history.json), [Windows: PE symbol masks](../evidence/hiew-8.63-windows-symbol-mask-help.json), [Windows: numeric prompts](../evidence/hiew-8.63-windows-numeric-prompts.json) |
+| H10 | Input dialog clearing/history/insertion/cancel; record whether representation switches preserve one query. | H `[StringEdit]`, `[FindEdit]` | UX-FRM-02, UX-FRM-06, UX-SRCH-01, UX-NAV-05 | [#212](https://github.com/stokaro/hiewbie/issues/212) | [Windows: overwrite and caret](../evidence/hiew-8.63-windows-search-overwrite.json), [Windows: prompt history](../evidence/hiew-8.63-windows-prompt-history.json), [Windows: PE symbol masks](../evidence/hiew-8.63-windows-symbol-mask-help.json), [Windows: numeric prompts](../evidence/hiew-8.63-windows-numeric-prompts.json), [Windows: fill prompts](../evidence/hiew-8.63-windows-fill-prompts.json) |
 | H11 | Store/restore/delete eight screen bookmarks per mode; test navigation return and slot rollover. | E 211-217; H `[Bookmark]` | UX-NAV-03, UX-NAV-04 | [#54](https://github.com/stokaro/hiewbie/issues/54), [#213](https://github.com/stokaro/hiewbie/issues/213) | [Windows: saved screen positions](../evidence/hiew-8.63-windows-bookmarks.json), [Candidate: bookmark and return replay](../evidence/bookmarks.cast) |
 | H12 | Select/resize/all-select a block; measure endpoint inclusion and reversed ranges. | H `[Block]` | UX-BLK-01 | [#43](https://github.com/stokaro/hiewbie/issues/43), [#132](https://github.com/stokaro/hiewbie/issues/132) | [Windows: marked range endpoints](../evidence/hiew-8.63-windows-blocks.json), [Candidate: block workflow](../evidence/block-workflow.cast) |
 | H13 | Export/append/import a block; test the previous-file block source and destination mode. | E 150-161; I 94-97, 113-116 | UX-BLK-03, UX-FRM-06 | [#43](https://github.com/stokaro/hiewbie/issues/43), [#212](https://github.com/stokaro/hiewbie/issues/212) | [Windows: previous block review](../evidence/hiew-8.63-windows-modal-help.json), [Windows: block path input](../evidence/hiew-8.63-windows-assembly-block-prompts.json) |
@@ -1974,10 +1974,24 @@ import, it listed the new input filename first. Hiewbie's separate Read block
 history started empty. Canceling the input prompt preserved the source bytes
 in both editors.
 
-The fill assembler and block fill pattern also use the candidate's field
-editing and safe-paste rules. The block-fill observations establish their
-initial fields and confirmation workflow. Their original history, trim,
-and paste behavior remain unmeasured.
+The [paired fill prompt replay](../evidence/hiew-8.63-windows-fill-prompts.json)
+used a generated three-byte mark in a 16-byte file at 80×25 in Windows
+ConPTY. Alt+X trimmed the ASCII pattern `BDZZ` to `BD` at the caret.
+Page Down opened an empty history. Esc returned to the draft at the same
+caret, and Enter cleared the draft without filling. After accepting and
+reopening a fill with `7E`, both editors showed `7E`. Typing `A2` replaced
+that draft, Esc from history restored `A2`, and Enter recalled `7E`.
+
+F7 opened the nested assembler. Both editors appended `F8` for `clc`.
+Ctrl+End trimmed `stcZZ` to `stc`. Page Down listed `clc`, and Esc left `stc`
+and its interior position intact. Shift+Insert pasted into both prompts.
+In the cleared fields, Ctrl+V inserted into hiewbie and left HIEW's fields
+empty. Esc from the nested assembler retained the appended `F8` in the fill
+form. Canceling preserved the source bytes and timestamp. HIEW applied the
+three `7E` bytes on Enter. Hiewbie staged them on Enter and published them
+on F9. The [macOS PTY replay](../../scripts/pty_smoke.py) also checks rejected
+control, oversized, and unrepresentable input, restores the draft caret
+after Help and history, and checks the exact file bytes before and after F9.
 
 Save Copy As and Export patch also use hiewbie's field editing and history.
 Recovery copies and patch exports are hiewbie workflows.
