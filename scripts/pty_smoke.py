@@ -7274,13 +7274,18 @@ def fat_structure_fixture_bytes() -> bytes:
 
 
 def structures_edit_save(binary: Path, directory: Path, *, record: bool) -> list[list]:
+    from terminal_screen import TerminalScreen
+
     directory.mkdir()
     path = directory / "firmware.te"
     original = te_fixture_bytes()
     path.write_bytes(original)
     expected = bytearray(original)
     with PtySession(binary, path, "TE structure source and target bytes", record=record) as session:
-        session.send(F8 + F5, "Headers: follow TE entry through stripped-header bias")
+        session.send(F8 + F1, "Open contextual TE header Help", expect_output=b"[Executable metadata]")
+        session.send(ESC, "Return to the TE header")
+        session.send(CTRL_G, "Open the same Help with Ctrl+G", expect_output=b"[Executable metadata]")
+        session.send(HOME + DOWN + b" ", "Run Entry from Help through the stripped-header bias")
         session.save_hex_patch(b"CC", "Patch and save exactly entry byte F18", path)
         expected[0xF18] = 0xCC
         session.expect_file(bytes(expected))
@@ -7294,6 +7299,15 @@ def structures_edit_save(binary: Path, directory: Path, *, record: bool) -> list
         session.expect_file(bytes(expected))
         session.send(F8 + b"t", "Open TE structure records", expect_output=b"28+28")
         session.send(END, "Select the final, unsupported relocation", expect_output=b"type 15")
+        screen = TerminalScreen(WIDTH, HEIGHT)
+        screen.feed(session.output)
+        selected = screen.lines()
+        before_help = len(session.output)
+        session.send(CTRL_G, "Open Help from the selected relocation", expect_output=b"[Executable metadata]")
+        session.send(ESC, "Close only Help and keep the selected relocation")
+        screen.feed(session.output[before_help:])
+        if screen.lines() != selected:
+            session.fail("closing Help changed the structure page or the selected relocation")
         session.send(b"\r", "Enter leaves the unknown relocation selected", require_output=False)
         session.expect_file(bytes(expected))
         session.send(b"r", "R still follows raw relocation record 1F12")

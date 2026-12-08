@@ -1868,8 +1868,12 @@ high-VM backing, relocation records, stripped TE addresses and raw save/reopen.
 [ELF scenarios](../elf-structures.md#verification) add extended indices,
 ET_REL versus mapped targets, raw symbol dependencies, RELR bitmap provenance,
 and explicit compressed-data limitations in both classes and byte orders.
-These are hiewbie implementation tests; the record layout, added T control and
-TE/TE64 machine-width labels have no paired original-runtime observation.
+The [native dialog inventory](native-dialog-functions.md) records hiewbie's
+ELF, Mach-O, and TE footer commands and their contextual Help route. The
+[TE native replay](../../scripts/pty_smoke.py) executes Entry through Help and
+checks the exact saved byte. Closing Help retains the selected relocation.
+[#222](https://github.com/stokaro/hiewbie/issues/222) tracks the remaining paired
+observations. The shared T control and TE/TE64 labels are hiewbie behavior.
 
 The distribution's `file_id.diz` predates documented Mach-O support (8.51) and
 TE support (8.60). Use the manuals, contextual help and release notes together.

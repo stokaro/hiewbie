@@ -1716,7 +1716,11 @@ a local offset. The compact layout shows one column below 75 cells.
 
 For other supported formats, F5 follows the entry point, F6 lists TE sections
 or ELF/Mach-O load regions, F4 lists fields, and S lists fat Mach-O slices.
-Enter follows the selected backed range or selects a slice.
+Enter follows the selected backed range or selects a slice. In ELF, Mach-O,
+and TE metadata, F1 or Ctrl+G opens contextual Help. Press Space on a function
+command to run it through the same checks as its key. Entry is disabled when
+the image declares no supported entry point. Escape from Help keeps the
+current metadata page and selected row.
 F7 lists parsed imports, F9 exports, and N all parsed entries. These pages load
 symbols lazily. Enter dispatches `navigate.symbol`; R dispatches
 `navigate.symbol-record`. Filtered rows retain their global entry indices, which

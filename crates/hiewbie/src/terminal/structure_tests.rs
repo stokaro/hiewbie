@@ -27,6 +27,186 @@ mod netware;
 mod te;
 
 #[test]
+fn portable_image_headers_open_contextual_help() {
+    for (name, image) in [
+        ("ELF", elf::file_tail_sample(64, false)),
+        ("Mach-O", macho_images::fat_objects(true, true)),
+        ("TE", te::te64()),
+    ] {
+        let mut app = ui(&image);
+        key(&mut app, KeyCode::F(8));
+        let header = screen(&mut app, 100, 30);
+        assert!(header.contains("Executable headers"), "{name}: {header}");
+        key(&mut app, KeyCode::F(1));
+        assert!(app.active_help().is_some(), "{name} F1 must open Help");
+        key(&mut app, KeyCode::Esc);
+        assert_eq!(screen(&mut app, 100, 30), header);
+        control(&mut app, KeyCode::Char('g'));
+        assert!(app.active_help().is_some(), "{name} Ctrl+G must open Help");
+        key(&mut app, KeyCode::Esc);
+        assert_eq!(screen(&mut app, 100, 30), header);
+    }
+}
+
+#[test]
+fn portable_metadata_help_uses_the_same_commands_as_physical_keys() {
+    use crate::terminal::analysis::AnalysisPage;
+    use crate::terminal::tests::dialog_inventory::{help_binding_index, select_help_binding};
+
+    for (image, entry) in [
+        (elf::file_tail_sample(64, false), Some(0x200)),
+        (macho_images::fat_objects(true, true), None),
+        (te::te64(), Some(te::ENTRY as u64)),
+    ] {
+        let origin = FileOffset::new(0x10);
+        for (slot, page, label) in [
+            (4, Some(AnalysisPage::Fields), "Fields"),
+            (5, None, "Entry"),
+            (6, Some(AnalysisPage::Regions), "Region"),
+            (7, Some(AnalysisPage::Imports), "Import"),
+            (8, Some(AnalysisPage::Overview), "Header"),
+            (9, Some(AnalysisPage::Exports), "Export"),
+        ] {
+            let event = KeyEvent::new(KeyCode::F(slot), KeyModifiers::NONE);
+            let mut direct = ui(&image);
+            let mut fallback = ui(&image);
+            for app in [&mut direct, &mut fallback] {
+                app.editor.dispatch(Command::Goto(origin)).unwrap();
+                key(app, KeyCode::F(8));
+                key(app, KeyCode::Char('t'));
+                key(app, KeyCode::Down);
+            }
+            let records = screen(&mut fallback, 100, 30);
+            assert!(records.contains("Format structure records"));
+            assert!(records.lines().last().unwrap().contains(label));
+            control(&mut fallback, KeyCode::Char('g'));
+            let help = fallback.active_help().unwrap();
+            let row = help_binding_index(help, event);
+            let (_, binding) = help
+                .binding_rows()
+                .find(|(index, _)| *index == row)
+                .unwrap();
+            assert_eq!(binding.label, label);
+            assert_eq!(binding.available, slot != 5 || entry.is_some());
+            select_help_binding(row, |code| {
+                key(&mut fallback, code);
+            });
+            direct.key(event);
+            if let Some(page) = page {
+                assert!(
+                    matches!(&direct.dialog, Some(Dialog::Analysis(dialog)) if dialog.page == page)
+                );
+                assert_eq!(screen(&mut direct, 100, 30), screen(&mut fallback, 100, 30));
+                assert_eq!(fallback.editor.cursor(), origin);
+            } else if let Some(entry) = entry {
+                assert_eq!(direct.editor.cursor().get(), entry);
+                assert_eq!(fallback.editor.cursor(), direct.editor.cursor());
+                assert!(fallback.dialog.is_none());
+            } else {
+                assert!(fallback.active_help().is_some());
+                key(&mut fallback, KeyCode::Esc);
+                assert_eq!(screen(&mut fallback, 100, 30), records);
+                assert!(direct.message.contains("no supported entry point"));
+                assert_eq!(direct.editor.cursor(), origin);
+                assert_eq!(fallback.editor.cursor(), origin);
+            }
+            assert_eq!(
+                direct.editor.navigation_order(),
+                fallback.editor.navigation_order()
+            );
+            assert_eq!(bytes(&mut direct), image);
+            assert_eq!(bytes(&mut fallback), image);
+            assert!(!fallback.editor.document().is_dirty());
+        }
+    }
+}
+
+#[test]
+fn portable_metadata_help_rejects_an_unmapped_entry() {
+    use crate::terminal::analysis::AnalysisPage;
+    use crate::terminal::tests::dialog_inventory::{help_binding_index, select_help_binding};
+
+    let mut image = te::te64();
+    te::put32(&mut image, 8, 0x5000);
+    let mut app = ui(&image);
+    let origin = FileOffset::new(0x20);
+    app.editor.dispatch(Command::Goto(origin)).unwrap();
+    key(&mut app, KeyCode::F(8));
+    key(&mut app, KeyCode::F(5));
+    let direct = app.message.clone();
+    assert!(direct.contains("no file-backed mapping"), "{direct}");
+    assert_eq!(app.editor.cursor(), origin);
+    let navigation = app.editor.navigation_order();
+
+    control(&mut app, KeyCode::Char('g'));
+    let help = app.active_help().unwrap();
+    let entry = KeyEvent::new(KeyCode::F(5), KeyModifiers::NONE);
+    let row = help_binding_index(help, entry);
+    select_help_binding(row, |code| {
+        key(&mut app, code);
+    });
+    assert!(app.active_help().is_none());
+    assert!(
+        matches!(&app.dialog, Some(Dialog::Analysis(dialog)) if dialog.page == AnalysisPage::Overview)
+    );
+    assert_eq!(app.message, direct);
+    assert_eq!(app.editor.cursor(), origin);
+    assert_eq!(app.editor.navigation_order(), navigation);
+    assert_eq!(bytes(&mut app), image);
+    assert!(!app.editor.document().is_dirty());
+}
+
+pub(super) fn record_portable_metadata_inventory(output: &mut String) {
+    use crate::terminal::tests::dialog_inventory::observe;
+
+    let mut elf = ui(&elf::file_tail_sample(64, false));
+    key(&mut elf, KeyCode::F(8));
+    for (open, name, title) in [
+        (
+            KeyCode::F(8),
+            "ELF executable overview",
+            "Executable headers",
+        ),
+        (
+            KeyCode::F(4),
+            "ELF header fields",
+            "Header fields and backing bytes",
+        ),
+        (KeyCode::F(6), "ELF regions", "Sections / load regions"),
+        (KeyCode::F(7), "ELF imports", "Parsed imports"),
+        (KeyCode::F(9), "ELF exports", "Parsed exports"),
+        (KeyCode::Char('n'), "ELF symbols", "Parsed symbols"),
+        (KeyCode::Char('g'), "ELF file ranges", "Image file ranges"),
+        (
+            KeyCode::Char('t'),
+            "ELF structure records",
+            "Format structure records",
+        ),
+    ] {
+        key(&mut elf, open);
+        let frame = observe(output, &mut elf, name, "H21", 1);
+        assert!(frame.contains(title), "{name}: {frame}");
+    }
+
+    let mut macho = ui(&macho_images::fat_objects(true, true));
+    key(&mut macho, KeyCode::F(8));
+    assert!(observe(output, &mut macho, "Mach-O object overview", "H21", 1).contains("Mach-O64"));
+    key(&mut macho, KeyCode::Char('s'));
+    assert!(
+        observe(output, &mut macho, "Universal Mach-O slices", "H21", 1)
+            .contains("Universal Mach-O slices")
+    );
+
+    let mut te = ui(&te::te64());
+    key(&mut te, KeyCode::F(8));
+    assert!(observe(output, &mut te, "TE64 executable overview", "H21", 1).contains("Format TE64"));
+    key(&mut te, KeyCode::Char('t'));
+    assert!(
+        observe(output, &mut te, "TE64 structure records", "H21", 1).contains("Record FO 28+28")
+    );
+}
+
+#[test]
 fn legacy_symbol_mask_prompts_restore_drafts_and_share_the_help_fallback() {
     for image in [
         ne::with_named_exports(),

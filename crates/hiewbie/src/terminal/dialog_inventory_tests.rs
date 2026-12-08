@@ -391,6 +391,7 @@ fn native_dialog_function_inventory_matches_rendered_bindings() {
     symbols::record_pe_inventory(&mut output);
     structures::record_pe_resource_inventory(&mut output);
     structures::record_legacy_inventory(&mut output);
+    structures::record_portable_metadata_inventory(&mut output);
 
     let checked_in = include_str!("../../../../docs/reference/native-dialog-functions.md");
     if std::env::var_os("HIEWBIE_UPDATE_DIALOG_INVENTORY").as_deref() == Some("1".as_ref()) {

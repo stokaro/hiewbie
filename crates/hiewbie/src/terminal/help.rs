@@ -9,7 +9,7 @@ use ratatui::widgets::Paragraph;
 use super::modal_keys::{Binding, HelpBinding};
 use super::mouse::{ListGesture, ListPointer};
 use super::render::{dialog_surface_layout, dialog_surface_with_tinted_shadow};
-use super::{Dialog, Ui, is_control_char};
+use super::{AnalysisPage, Dialog, Ui, is_control_char};
 
 const PANEL: Style = Style::new().fg(Color::Black).bg(Color::Green);
 const BODY: Style = PANEL.fg(Color::LightYellow);
@@ -99,6 +99,7 @@ pub(super) enum HelpTopic {
     CryptPreview,
     CryptPath,
     SearchAssembly,
+    ExecutableMetadata(AnalysisPage),
     PeHeader,
     PeImports,
     PeExports,
@@ -191,6 +192,7 @@ impl HelpTopic {
             Self::CryptPreview => "[Crypt preview]",
             Self::CryptPath => "[Crypt file]",
             Self::SearchAssembly => "[Search assembler]",
+            Self::ExecutableMetadata(_) => "[Executable metadata]",
             Self::PeHeader => "[HeaderPE]",
             Self::PeImports => "[PE imports]",
             Self::PeExports => "[PE exports]",
@@ -286,6 +288,18 @@ impl HelpTopic {
             Self::CryptPreview => [CRYPT_PREVIEW, &[], &[]],
             Self::CryptPath => [CRYPT_PATH, FIELD_EDITING, &[]],
             Self::SearchAssembly => [SEARCH_ASSEMBLY, &[], &[]],
+            Self::ExecutableMetadata(page) => {
+                let selection = match page {
+                    AnalysisPage::Fields => METADATA_FIELDS,
+                    AnalysisPage::Regions => METADATA_REGIONS,
+                    AnalysisPage::FileLayout => METADATA_RANGES,
+                    AnalysisPage::Slices => METADATA_SLICES,
+                    AnalysisPage::Structures => METADATA_RECORDS,
+                    page if page.is_symbols() => METADATA_SYMBOLS,
+                    _ => &[],
+                };
+                [selection, METADATA_NAVIGATION, &[]]
+            }
             Self::PeHeader => [PE_HEADER, &[], &[]],
             Self::PeImports => [PE_IMPORTS, &[], &[]],
             Self::PeExports => [PE_EXPORTS, &[], &[]],
@@ -1712,6 +1726,38 @@ const MACRO_STEPS: &[Entry] = &[
     key("U / D", "Move the selected step up or down"),
     key("X / Delete", "Remove the selected step if others remain"),
     key("Escape", "Return to the macro manager"),
+];
+
+const METADATA_NAVIGATION: &[Entry] = &[
+    key("G", "Browse checked file and virtual ranges"),
+    key("N", "Browse all parsed symbols"),
+    key("S", "Browse universal Mach-O slices when present"),
+    key("T", "Browse parsed structure records"),
+    key("Escape", "Return to the document"),
+];
+
+const METADATA_FIELDS: &[Entry] = &[key("Enter", "Follow the selected field's backing bytes")];
+const METADATA_REGIONS: &[Entry] = &[key("Enter", "Follow the selected file-backed region")];
+const METADATA_RANGES: &[Entry] = &[
+    key("Enter", "Follow the selected backed range"),
+    key("B", "Mark the selected file range for export"),
+];
+const METADATA_SLICES: &[Entry] = &[key("Enter", "Select the current Mach-O slice")];
+const METADATA_RECORDS: &[Entry] = &[
+    key("Enter", "Follow the selected record's checked target"),
+    key("R", "Follow the record's backing bytes"),
+    key(
+        "D / Shift+D",
+        "Open logical bytes or their source when available",
+    ),
+];
+const METADATA_SYMBOLS: &[Entry] = &[
+    key("Enter", "Follow the selected symbol's checked target"),
+    key("R", "Follow the symbol record's backing bytes"),
+    key(
+        "D / Shift+D",
+        "Open logical bytes or their source when available",
+    ),
 ];
 
 const PE_HEADER: &[Entry] = &[

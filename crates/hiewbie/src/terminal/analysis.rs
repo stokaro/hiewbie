@@ -164,6 +164,25 @@ enum FieldScope {
     Netware,
 }
 
+fn metadata_bindings(has_entry: bool) -> [Binding<AnalysisAction>; 7] {
+    [
+        ANALYSIS_HELP,
+        Binding::new(4, "Fields", AnalysisAction::Page(AnalysisPage::Fields))
+            .documented("Browse header fields and their backing bytes"),
+        Binding::new(5, "Entry", AnalysisAction::Entry)
+            .documented("Follow the checked file-backed entry point")
+            .disabled_if(!has_entry, "This image declares no supported entry point"),
+        Binding::new(6, "Region", AnalysisAction::Page(AnalysisPage::Regions))
+            .documented("Browse sections and load regions"),
+        Binding::new(7, "Import", AnalysisAction::Page(AnalysisPage::Imports))
+            .documented("Browse parsed imports and coverage notes"),
+        Binding::new(8, "Header", AnalysisAction::Page(AnalysisPage::Overview))
+            .documented("Return to the executable overview"),
+        Binding::new(9, "Export", AnalysisAction::Page(AnalysisPage::Exports))
+            .documented("Browse parsed exports and coverage notes"),
+    ]
+}
+
 fn field_bindings(read_only: bool) -> [Binding<AnalysisAction>; 2] {
     [
         ANALYSIS_HELP,
@@ -1087,6 +1106,24 @@ impl<S: ByteSource> Ui<S> {
     ) -> Option<T> {
         let image = self.editor.executable()?;
         let page = dialog.page;
+        if page != AnalysisPage::Profiles
+            && matches!(
+                image.format,
+                BinaryFormat::Elf32
+                    | BinaryFormat::Elf64
+                    | BinaryFormat::MachO32
+                    | BinaryFormat::MachO64
+                    | BinaryFormat::Te32
+                    | BinaryFormat::Te64
+                    | BinaryFormat::TeUnknown
+            )
+        {
+            return Some(use_bindings(
+                &metadata_bindings(image.entry.is_some()),
+                Bar::TwelveSlots,
+                HelpTopic::ExecutableMetadata(page),
+            ));
+        }
         if page == AnalysisPage::Fields && (image.dos.is_some() || image.netware.is_some()) {
             let topic = if image.netware.is_some() {
                 HelpTopic::NetwareHeader
