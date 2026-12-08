@@ -1331,6 +1331,7 @@ impl<S: ByteSource> Ui<S> {
                 self.hint(format!("Scanning {:016X}; Esc cancels", next.get()));
             }
             Ok(Some(SearchProgress::Found(offset))) if references => {
+                self.mode_viewports.reference_cursor = None;
                 if let Some(origin) = &mut self.string_return
                     && origin.references
                 {
@@ -1357,6 +1358,7 @@ impl<S: ByteSource> Ui<S> {
                         .is_some_and(DecodeMode::is_x86)
                     {
                         self.place_code_context(self.visible_rows / 2);
+                        self.mode_viewports.reference_cursor = Some(offset);
                         self.editor
                             .set_reference_viewport_top(FileOffset::new(self.top));
                     }

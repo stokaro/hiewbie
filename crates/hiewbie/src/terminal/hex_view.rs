@@ -17,6 +17,11 @@ const SELECTED: Style = Style::new().fg(Color::Blue).bg(Color::Gray);
 const CHANGED: Style = BYTE_BODY.fg(Color::LightYellow);
 const SCROLLBAR: Style = Style::new().fg(Color::Green).bg(Color::Black);
 
+pub(super) fn centered_hex_origin(offset: FileOffset, stride: u64, rows: u64) -> u64 {
+    let half_page = rows * stride / 2;
+    offset.get().saturating_sub(half_page) / stride * stride
+}
+
 pub(super) struct HexLayout {
     address_width: usize,
     pub(super) bytes_per_row: usize,
@@ -221,14 +226,8 @@ impl<S: ByteSource> Ui<S> {
         }
     }
 
-    fn centered_hex_origin(&self, offset: FileOffset) -> u64 {
-        let stride = self.bytes_per_row as u64;
-        let half_page = self.visible_rows as u64 * stride / 2;
-        offset.get().saturating_sub(half_page) / stride * stride
-    }
-
     pub(super) fn center_hex_position(&mut self, offset: FileOffset) {
-        self.top = self.centered_hex_origin(offset);
+        self.top = centered_hex_origin(offset, self.bytes_per_row as u64, self.visible_rows as u64);
         self.hex_unaligned = false;
     }
 
@@ -243,7 +242,7 @@ impl<S: ByteSource> Ui<S> {
         match action {
             Start => (FileOffset::new(0), 0),
             End => (FileOffset::new(last), last_page),
-            Byte(offset) => (offset, self.centered_hex_origin(offset)),
+            Byte(offset) => (offset, centered_hex_origin(offset, stride, visible)),
             PreviousPage | NextPage => {
                 let origin = if matches!(action, NextPage) {
                     self.top.saturating_add(page)

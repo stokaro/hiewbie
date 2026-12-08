@@ -2002,6 +2002,15 @@ impl<S: ByteSource> Ui<S> {
         } else if matches!(command, Command::GotoStructureInCode(_)) || moved_text_cursor {
             self.mode_viewports.forget_text_entry();
         }
+        if previous_mode == ViewMode::Code
+            && (self.editor.mode() == ViewMode::Code && self.editor.cursor() != previous_cursor
+                || matches!(
+                    effect,
+                    Effect::RestoreBookmark(_) | Effect::RestoreNavigation(_)
+                ))
+        {
+            self.mode_viewports.reference_cursor = None;
+        }
         Ok(match effect {
             Effect::None => {
                 let changed_mode = previous_mode != self.editor.mode();
@@ -3597,6 +3606,9 @@ impl<S: ByteSource> Ui<S> {
             Dialog::ReferenceMiss if self.return_from_string_reference() => UiAction::Continue,
             Dialog::SearchMiss(_) | Dialog::OtherMiss(_) => UiAction::Continue,
             _ if key.code == KeyCode::Esc || is_control_char(key, 'c') => {
+                if matches!(dialog, Dialog::Mode(_)) {
+                    self.mode_viewports.reference_cursor = None;
+                }
                 self.hint("Dialog canceled");
                 UiAction::Continue
             }

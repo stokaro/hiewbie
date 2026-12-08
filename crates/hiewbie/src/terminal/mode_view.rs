@@ -1,6 +1,6 @@
 use hiewbie_core::{ByteSource, Command, FileOffset, ViewMode};
 
-use super::Ui;
+use super::{Ui, hex_view::centered_hex_origin};
 
 #[derive(Clone, Copy)]
 struct BinaryViewport {
@@ -14,6 +14,7 @@ pub(super) struct ModeViewports {
     hex: Option<BinaryViewport>,
     code: Option<BinaryViewport>,
     text_entry: Option<FileOffset>,
+    pub(super) reference_cursor: Option<FileOffset>,
 }
 
 impl ModeViewports {
@@ -63,7 +64,12 @@ impl<S: ByteSource> Ui<S> {
             let _ = self.editor.dispatch(navigation);
         }
         let cursor = self.editor.cursor();
-        if entry.is_some()
+        let reference_cursor = self.mode_viewports.reference_cursor.take();
+        if mode == ViewMode::Hex && reference_cursor == Some(cursor) {
+            let stride = self.hex_layout(self.viewport_area.width).bytes_per_row as u64;
+            let rows = u64::from(self.viewport_area.height.saturating_sub(2).max(1));
+            self.top = centered_hex_origin(cursor, stride, rows);
+        } else if entry.is_some()
             && let Some(saved) = self
                 .mode_viewports
                 .binary(mode)

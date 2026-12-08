@@ -1796,7 +1796,31 @@ def mixed_mapped_navigation(binary: Path, directory: Path) -> None:
             if expect("00000001`40001000") != entry:
                 session.fail("cycling references did not restore the earlier viewport")
 
-            session.send(F4 + F2 + F5 + b"220\r", "Move to physical offset 220h in Hex")
+            session.send(F4 + F2 + F5 + b"206\r", "Use the mapped destination as a Hex reference target")
+            before_reference = expect("00000001`40001006")
+            if ".40000140:" not in before_reference:
+                session.fail("Hex Goto did not put the reference target on the expected page")
+            session.send(F6, "Find a Code reference from the Hex destination", expect_output=b"jmp")
+            expect("00000001`40001000")
+            session.send(F4 + F2, "Return to Hex with the Code reference selected", expect_output=b"DatRef")
+            if ".40000140:" not in expect("00000001`40001000"):
+                session.fail("returning from the Code reference lost the first Hex row")
+
+            for action, description, address, top in (
+                (b"\x1b[17;5~", "Next reference", "40001040", "40000180"),
+                (F4 + F1, "Immediate Text visit", "40001000", "40000140"),
+                (F5 + b".140001000\r", "Explicit Goto to the same byte", "40001000", "400001E0"),
+                (DOWN + UP, "Move away and back", "40001000", "400001E0"),
+                (F4 + ESC, "Cancel the mode chooser", "40001000", "400001E0"),
+            ):
+                session.send(F4 + F3 + F5 + b".140001006\r" + F6, "Find a reference from Code")
+                expect("00000001`40001000")
+                session.send(action, description)
+                session.send(F4 + F2, "Inspect the resulting Hex viewport", expect_output=b"DatRef")
+                if f".{top}:" not in expect(f"00000001`{address}"):
+                    session.fail(f"incorrect first Hex row after {description}")
+
+            session.send(F5 + b"220\r", "Move to physical offset 220h in Hex")
             expect("00000001`40001020", marked=False)
             session.send(b"+", "Save a different position in Hex slot one")
             hex_bookmark = expect("00000001`40001020", marked=True)

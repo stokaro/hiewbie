@@ -694,6 +694,11 @@ It counts displayed rows, including compact padding, and leaves the selected
 byte and navigation history intact. The native viewport chooses how many rows
 to place before the cursor for a centered target or the final page. Up can use
 a previously rendered row boundary without guessing a reverse instruction.
+An accepted x86 Decode reference also gives the native mode switch a
+one-time Hex placement. It uses the current Hex row width and height, keeps
+the physical cursor, and can survive an immediate Text visit through the
+existing exact-byte handoff. Navigation or canceling the mode chooser
+discards the pending placement.
 Text Ctrl+End places the last page and records its position as a search anchor.
 A new backward query can start at physical EOF while the visible page stays
 in place until a hit. A backward hit from that anchor or from repeat is

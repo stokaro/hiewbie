@@ -71,6 +71,10 @@ ARM64, broader endianness, and additional instruction sets are hiewbie additions
   viewport and selected byte.
   When switching from Hex to Decode, keep the first Decode page if it contains
   the selected byte. Otherwise decode from the selected byte.
+  Switching to Hex immediately after an x86 Decode reference hit centers the
+  selected byte using the Hex page geometry. A visit to Text keeps that
+  placement until the next navigation action. Cursor movement, Goto, and
+  canceling the mode chooser clear it.
 - **UI-005**: Resolve commands by state: viewing, editing, selection, or active dialog.
 - **UI-006**: Show the effective bindings for the current state and modifiers.
 - **UI-007**: Support keyboard-only operation; mouse operation is supplementary.
