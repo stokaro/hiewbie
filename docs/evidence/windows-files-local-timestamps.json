@@ -20,7 +20,7 @@
   "actions": "Open the first generated file in Hex, press F9, compare each complete Files date and time cell, Escape to Hex, and exit with F10.",
   "source_bytes_and_mtime_unchanged_in_all_runs": true,
   "current_recheck": {
-    "candidate_source_commit": "0051290f3e4e37fd0a8402a88983f9fb5d98ae0b",
+    "candidate_source_commit": "4600a6f97879f950991415b9cfab44821c494e80",
     "matching_rows": 72,
     "source_bytes_and_mtime_unchanged": true,
     "columns": ["time_zone", "console_size", "matching_rows"],

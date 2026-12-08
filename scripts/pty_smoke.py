@@ -4633,10 +4633,18 @@ def backward_text_at_tab(binary: Path, directory: Path) -> None:
             rows = screen.lines()
             if f"{previous:08X}" not in rows[0]:
                 session.fail(f"Up did not reach the expected raw offset {previous:X}")
+            columns = width - 1
             first = original[previous:next_row].decode("ascii").expandtabs(8)
-            second = original[next_row:next_row + width - 1].decode("ascii")
-            if (rows[1][1:], rows[2][1:]) != (first[:width - 1], second):
-                session.fail("the previous row or its successor lost the tab alignment")
+            # The remaining visible rows contain only printable ASCII. With
+            # wrap off, each synthetic row advances by 512 source bytes.
+            stride = columns if wrap else 512
+            expected = [first[:columns]]
+            for index in range(height - 3):
+                start = next_row + index * stride
+                expected.append(original[start:start + columns].decode("ascii"))
+            for index, (row, want) in enumerate(zip(rows[1:-1], expected, strict=True), start=1):
+                if row[1:] != want:
+                    session.fail(f"Text row {index} at {width}x{height} lost its alignment")
             track = "".join(row[0] for row in rows[1:-1])
             if track != "↑" + "▓" * filled + "░" * (height - 5 - filled) + "↓▼":
                 session.fail(f"unexpected PercentBar after Up: {track}")
