@@ -1,0 +1,313 @@
+{
+  "date": "2026-12-08",
+  "reference": "Licensed HIEW 8.63",
+  "environment": "Windows Server 2022 x64 build 20348, legacy console input records",
+  "console_columns_rows": [
+    80,
+    25
+  ],
+  "fixture": "00 01 7F 80 AA 55 FE FF 41 42 43 44",
+  "fixture_provenance": "Generated in each test. No proprietary inputs or terminal frame dumps are included.",
+  "steps": [
+    "Open the file in Hex and enter edit at byte 3. Set a completed block from bytes 0 through 3 in marked cases.",
+    "Press F8 once and enter the pattern. Confirm with Enter.",
+    "Press F8 twice. In save cases, move Right once to the low nibble before a third F8, then save with F9. In discard cases, leave editing with Escape."
+  ],
+  "cancellation": [
+    {
+      "completed_block": null,
+      "restored_console_cursor": [
+        13,
+        1
+      ],
+      "source_unchanged": true
+    },
+    {
+      "completed_block": [
+        0,
+        3
+      ],
+      "restored_console_cursor": [
+        22,
+        1
+      ],
+      "source_unchanged": true
+    }
+  ],
+  "application": [
+    {
+      "case": "plain-save",
+      "completed_block": null,
+      "field": "ASCII",
+      "pattern": "51 5A",
+      "after_enter": {
+        "bytes": "00 01 7F 80 AA 55 FE FF 41 42 43 44",
+        "console_cursor": [
+          22,
+          1
+        ]
+      },
+      "after_f8_at_3": {
+        "bytes": "00 01 7F D1 F0 55 FE FF 41 42 43 44",
+        "console_cursor": [
+          28,
+          1
+        ]
+      },
+      "after_f8_at_5": {
+        "bytes": "00 01 7F D1 F0 04 A4 FF 41 42 43 44",
+        "console_cursor": [
+          34,
+          1
+        ]
+      },
+      "after_right_and_f8_at_7": {
+        "bytes": "00 01 7F D1 F0 04 A4 AE 1B 42 43 44",
+        "console_cursor": [
+          41,
+          1
+        ]
+      },
+      "on_disk": "00 01 7F D1 F0 04 A4 AE 1B 42 43 44",
+      "source_timestamp_unchanged": false
+    },
+    {
+      "case": "plain-discard",
+      "completed_block": null,
+      "field": "ASCII",
+      "pattern": "51 5A",
+      "after_enter": {
+        "bytes": "00 01 7F 80 AA 55 FE FF 41 42 43 44",
+        "console_cursor": [
+          22,
+          1
+        ]
+      },
+      "after_f8_at_3": {
+        "bytes": "00 01 7F D1 F0 55 FE FF 41 42 43 44",
+        "console_cursor": [
+          28,
+          1
+        ]
+      },
+      "after_f8_at_5": {
+        "bytes": "00 01 7F D1 F0 04 A4 FF 41 42 43 44",
+        "console_cursor": [
+          34,
+          1
+        ]
+      },
+      "on_disk": "00 01 7F 80 AA 55 FE FF 41 42 43 44",
+      "source_timestamp_unchanged": true
+    },
+    {
+      "case": "mark-save",
+      "completed_block": [
+        0,
+        3
+      ],
+      "field": "Hex",
+      "pattern": "A5 3C",
+      "after_enter": {
+        "bytes": "00 01 7F 80 AA 55 FE FF 41 42 43 44",
+        "console_cursor": [
+          22,
+          1
+        ]
+      },
+      "after_f8_at_3": {
+        "bytes": "00 01 7F 25 96 55 FE FF 41 42 43 44",
+        "console_cursor": [
+          28,
+          1
+        ]
+      },
+      "after_f8_at_5": {
+        "bytes": "00 01 7F 25 96 F0 C2 FF 41 42 43 44",
+        "console_cursor": [
+          34,
+          1
+        ]
+      },
+      "after_right_and_f8_at_7": {
+        "bytes": "00 01 7F 25 96 F0 C2 5A 7D 42 43 44",
+        "console_cursor": [
+          41,
+          1
+        ]
+      },
+      "on_disk": "00 01 7F 25 96 F0 C2 5A 7D 42 43 44",
+      "source_timestamp_unchanged": false
+    },
+    {
+      "case": "mark-discard",
+      "completed_block": [
+        0,
+        3
+      ],
+      "field": "Hex",
+      "pattern": "A5 3C",
+      "after_enter": {
+        "bytes": "00 01 7F 80 AA 55 FE FF 41 42 43 44",
+        "console_cursor": [
+          22,
+          1
+        ]
+      },
+      "after_f8_at_3": {
+        "bytes": "00 01 7F 25 96 55 FE FF 41 42 43 44",
+        "console_cursor": [
+          28,
+          1
+        ]
+      },
+      "after_f8_at_5": {
+        "bytes": "00 01 7F 25 96 F0 C2 FF 41 42 43 44",
+        "console_cursor": [
+          34,
+          1
+        ]
+      },
+      "on_disk": "00 01 7F 80 AA 55 FE FF 41 42 43 44",
+      "source_timestamp_unchanged": true
+    }
+  ],
+  "additional_controls": {
+    "control_f8": {
+      "reopened_existing_pattern": true,
+      "pattern": "51 5A",
+      "cancel_restored_console_cursor": [
+        22,
+        1
+      ]
+    },
+    "f8_at_last_byte_with_two_byte_pattern": {
+      "start_offset": 11,
+      "bytes_unchanged": true,
+      "console_cursor": [
+        46,
+        1
+      ]
+    },
+    "f7_in_pattern_prompt": {
+      "opened_assembler": true,
+      "initial_code_size": 32,
+      "escape_restored_pattern_prompt": true
+    },
+    "accepted_assembled_nop": {
+      "pattern": "90",
+      "after_configure": {
+        "bytes": "00 01 7F 80 AA 55 FE FF 41 42 43 44",
+        "console_cursor": [
+          22,
+          1
+        ]
+      },
+      "after_application_at_3": {
+        "bytes": "00 01 7F 10 AA 55 FE FF 41 42 43 44",
+        "console_cursor": [
+          25,
+          1
+        ]
+      },
+      "after_discard": {
+        "bytes": "00 01 7F 80 AA 55 FE FF 41 42 43 44",
+        "console_cursor": [
+          25,
+          1
+        ]
+      }
+    },
+    "repeat_in_decode_edit": {
+      "after_configure": {
+        "bytes": "00 01 7F 80 AA 55 FE FF 41 42 43 44",
+        "console_cursor": [
+          14,
+          2
+        ]
+      },
+      "after_application_at_3": {
+        "bytes": "00 01 7F D1 F0 55 FE FF 41 42 43 44",
+        "console_cursor": [
+          14,
+          3
+        ]
+      },
+      "after_discard": {
+        "bytes": "00 01 7F 80 AA 55 FE FF 41 42 43 44",
+        "console_cursor": [
+          14,
+          3
+        ]
+      }
+    },
+    "new_edit_after_f9": {
+      "after_application_at_3": {
+        "bytes": "00 01 7F D1 F0 55 FE FF 41 42 43 44",
+        "console_cursor": [
+          28,
+          1
+        ]
+      }
+    },
+    "next_file_in_same_process": {
+      "after_application_at_0": {
+        "bytes": "51 5B 7F 80 AA 55 FE FF 41 42 43 44",
+        "console_cursor": [
+          19,
+          1
+        ]
+      }
+    },
+    "accept_an_empty_pattern": {
+      "f8_reopened_an_empty_prompt": true,
+      "document_bytes_unchanged": true
+    }
+  },
+  "candidate_checks": {
+    "windows_x64_msvc": {
+      "environment": "Windows Server 2022 x64 build 20348, legacy console input records",
+      "console_columns_rows": [
+        80,
+        25
+      ],
+      "pattern": "51 5A",
+      "offset": 3,
+      "cases": [
+        {
+          "mode": "hex",
+          "bytes_after_f9_and_second_edit_discard": "00 01 7F D1 F0 55 FE FF 41 42 43 44",
+          "ctrl_f8_prefilled": true
+        },
+        {
+          "mode": "decode",
+          "bytes_after_f9_and_second_edit_discard": "00 01 7F D1 F0 55 FE FF 41 42 43 44",
+          "ctrl_f8_prefilled": true
+        }
+      ],
+      "console_cursor_hex_after_confirm_and_apply": [
+        [
+          22,
+          1
+        ],
+        [
+          28,
+          1
+        ]
+      ]
+    },
+    "macos_arm64_pty": {
+      "scenario": "scripts/pty_smoke.py xor_edit_patterns",
+      "modes": [
+        "Hex",
+        "Decode"
+      ],
+      "checks": [
+        "Confirmed pattern separately from repeat",
+        "Saved exact XOR at offset 3",
+        "Canceled a subsequent transaction",
+        "Retained accepted pattern in an independently opened file"
+      ]
+    }
+  }
+}

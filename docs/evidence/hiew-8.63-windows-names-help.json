@@ -1,0 +1,52 @@
+{
+  "schema_version": 1,
+  "requirements": [
+    "UI-006",
+    "UI-012",
+    "TERM-008",
+    "TERM-009"
+  ],
+  "windows": {
+    "build": 20348,
+    "architecture": "x86_64",
+    "input": "Win32 console key records",
+    "dimensions": [
+      80,
+      25
+    ],
+    "reference": "licensed HIEW 8.63",
+    "candidate": {
+      "source_commit": "c11af5050f2310467eff50c78cef314bdf1ecd01",
+      "target": "x86_64-pc-windows-msvc"
+    }
+  },
+  "generated_fixtures": {
+    "source_ascii": "0123456789ABCDEF",
+    "namet": {
+      "name": "SampleName",
+      "physical_offset_hex": "2",
+      "line_ending": "CRLF"
+    }
+  },
+  "reference": {
+    "direct_f12_to_import_path": true,
+    "names_f1_reported_missing_help_file": true,
+    "confirmed_offset_shift_hex": "0",
+    "imported_names": 1,
+    "listed_name_at_physical_offset_hex": "2"
+  },
+  "candidate": {
+    "names_f1_space_opened_the_selected_import_command": true,
+    "modifier_press_and_release_changed_the_visible_function_layer": true,
+    "shift_insert_rejected_a_multiline_path": true,
+    "shift_insert_accepted_a_plain_path": true,
+    "nested_help_consumed_clipboard_input_and_preserved_the_path": true,
+    "review_showed_name_at_physical_offset_hex": "2",
+    "review_help_space_merged_name_at_physical_offset_hex": "2"
+  },
+  "both": {
+    "source_bytes_and_modification_time_unchanged": true,
+    "namet_bytes_and_modification_time_unchanged": true,
+    "sidecar_created": false
+  }
+}

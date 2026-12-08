@@ -1,0 +1,66 @@
+{
+  "schema_version": 1,
+  "result": "passed",
+  "source_commit": "5f6c35fea2ef9de3076a9d92bf5257ec99bd634b",
+  "binary_sha256": "4edd99ed89cd7ec3ea289af7a16c4379ae5e14ccd29d90721d5e9921ff196e5a",
+  "terminal": "Kitty",
+  "terminal_version": "0.51.1",
+  "system": "Darwin",
+  "system_release": "27.2.1",
+  "machine": "arm64",
+  "dimensions": [
+    [
+      80,
+      25
+    ],
+    [
+      96,
+      30
+    ]
+  ],
+  "nondefault_discipline_suspend_dimensions": [
+    [
+      80,
+      25
+    ],
+    [
+      96,
+      30
+    ],
+    [
+      100,
+      34
+    ]
+  ],
+  "input": "Kitty send-key",
+  "checks": [
+    "unicode-path",
+    "option-alt",
+    "bare-escape",
+    "shift-f7",
+    "ctrl-n-fallback",
+    "resize-during-dialog",
+    "exact-saved-bytes",
+    "terminal-discipline",
+    "primary-screen",
+    "nondefault-discipline",
+    "suspend-resume",
+    "resized-resume-dialog-and-pending-digit",
+    "working-shell-after-exit"
+  ],
+  "nondefault_terminal_discipline": [
+    "echo disabled",
+    "Backspace configured as erase"
+  ],
+  "suspend_resize": {
+    "open_dialog": "Save screen",
+    "draft": "draft",
+    "pending_byte_hex": "A1",
+    "resumed_dimensions": [
+      100,
+      34
+    ],
+    "final_saved_byte_hex": "A5",
+    "physical_offset": 8
+  }
+}

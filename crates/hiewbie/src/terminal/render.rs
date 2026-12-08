@@ -99,6 +99,7 @@ pub(super) enum FilePreparation {
     BlockExport,
     PatchExport,
     ScreenExport,
+    StringsExport,
     ImportReview,
     ImportStart,
     ImportVerify,
@@ -138,6 +139,11 @@ pub(super) fn render_file_preparation(
             " Export ",
             "Checking the screen export path",
             "Canceling screen export",
+        ),
+        StringsExport => (
+            " Store ",
+            "Checking the Strings output path",
+            "Canceling Strings Store",
         ),
         ImportReview => (
             " Import ",
@@ -278,13 +284,20 @@ fn render_finishing_feedback(
             "Finishing screen export",
             "Published screen export",
         ),
+        FileWrite::Strings => (
+            " Store ",
+            "Collecting and storing strings",
+            "Published Strings output",
+        ),
     };
     let lines = match phase {
         PublicationPhase::Preparing => [finishing, "Esc cancels"],
         PublicationPhase::Canceled => [
             match write {
                 FileWrite::Replace | FileWrite::Copy | FileWrite::Device { .. } => "Canceling save",
-                FileWrite::Block | FileWrite::Patch | FileWrite::Screen => "Canceling export",
+                FileWrite::Block | FileWrite::Patch | FileWrite::Screen | FileWrite::Strings => {
+                    "Canceling export"
+                }
             },
             "Waiting for pending file I/O",
         ],
@@ -294,7 +307,9 @@ fn render_finishing_feedback(
             match write {
                 FileWrite::Replace | FileWrite::Copy => "Verifying saved file",
                 FileWrite::Device { .. } => "Readback complete",
-                FileWrite::Block | FileWrite::Patch | FileWrite::Screen => "Completing export",
+                FileWrite::Block | FileWrite::Patch | FileWrite::Screen | FileWrite::Strings => {
+                    "Completing export"
+                }
             },
         ],
     };
@@ -956,11 +971,15 @@ impl<S: ByteSource> Ui<S> {
                     &self.block_read_histories,
                 );
             }
-            Some(Dialog::Fill(input)) => super::fill::render_fill(
+            Some(Dialog::BytePattern(input)) => super::fill::render_byte_pattern(
                 frame,
                 area,
                 input,
-                &self.fill_assembly_history,
+                if input.is_xor() {
+                    &self.xor_assembly_history
+                } else {
+                    &self.fill_assembly_history
+                },
                 &self.fill_history,
             ),
             Some(Dialog::Crypt(panel)) => panel.render(
@@ -1133,6 +1152,9 @@ impl<S: ByteSource> Ui<S> {
             let rows = cursor_row.saturating_sub(self.visible_rows as u64 - 1);
             self.top += rows * per_row;
         }
+        if self.editor.mode() == ViewMode::Hex {
+            self.align_unicode_hex_viewport(cursor);
+        }
     }
 
     pub(super) fn render_bytes(&mut self, frame: &mut Frame<'_>, area: Rect) {
@@ -1304,6 +1326,40 @@ impl<S: ByteSource> Ui<S> {
             base.render_functions(frame, area);
             return;
         }
+        if let Some(Dialog::Annotations(panel)) = &self.dialog {
+            self.render_annotation_functions(frame, area, panel);
+            return;
+        }
+        if let Some(Dialog::NameTransfer(panel)) = &self.dialog {
+            panel.render_functions(frame, area);
+            return;
+        }
+        if let Some(Dialog::Input(input)) = &self.dialog {
+            let bindings = input.functions();
+            let hint = match input.kind {
+                PromptKind::Goto => None,
+                PromptKind::RawBase => Some(" Enter sets raw base | F1/Ctrl+G Help | Esc cancels "),
+                PromptKind::Insert => {
+                    Some(" Enter stages insertion | F1/Ctrl+G Help | Esc cancels ")
+                }
+                PromptKind::HeaderField => {
+                    Some(" Enter previews/confirms | F1/Ctrl+G Help | Esc cancels ")
+                }
+            };
+            if let Some(hint) = hint.filter(|_| !bindings.is_empty()) {
+                frame.render_widget(Paragraph::new(hint).style(HEADER), area);
+            } else {
+                modal_keys::render(frame, area, bindings, Bar::Compact);
+            }
+            return;
+        }
+        if matches!(
+            self.dialog,
+            Some(Dialog::Resize(_) | Dialog::BlockTransfer(_))
+        ) {
+            modal_keys::render(frame, area, modal_keys::HELP_KEYS, Bar::Compact);
+            return;
+        }
         if self.render_held_modifiers(frame, area) {
             return;
         }
@@ -1324,12 +1380,12 @@ impl<S: ByteSource> Ui<S> {
             browser.render_functions(frame, area, self.patch_export_in_progress);
             return;
         }
-        if matches!(self.dialog, Some(Dialog::Crypt(_))) {
-            render_full_function_bar(frame, area, &[""; 12], &[]);
+        if let Some(Dialog::Crypt(panel)) = &self.dialog {
+            panel.render_functions(frame, area, self.held_modifiers);
             return;
         }
-        if let Some(Dialog::Fill(input)) = self.dialog.as_ref() {
-            input.render_functions(frame, area, self.editor.block_assembly_mode().is_some());
+        if let Some(Dialog::BytePattern(input)) = self.dialog.as_ref() {
+            input.render_functions(frame, area, input.assembly_mode(self).is_some());
             return;
         }
         if let Some(Dialog::Assembly(input)) = self.dialog.as_ref() {
@@ -1368,6 +1424,14 @@ impl<S: ByteSource> Ui<S> {
             return;
         }
         match self.dialog.as_ref() {
+            Some(Dialog::MultiSearch(panel)) => {
+                panel.render_functions(frame, area, self.held_modifiers);
+                return;
+            }
+            Some(Dialog::Replacement(panel)) => {
+                panel.render_functions(frame, area, self.held_modifiers);
+                return;
+            }
             Some(Dialog::Mode(_)) => {
                 modal_keys::render(frame, area, super::MODE_KEYS, Bar::Compact);
                 return;
@@ -1409,13 +1473,7 @@ impl<S: ByteSource> Ui<S> {
             Some([""; 10])
         } else {
             match self.dialog.as_ref() {
-                Some(
-                    Dialog::SearchNotice(_)
-                    | Dialog::ReferenceMiss
-                    | Dialog::Resize(_)
-                    | Dialog::BlockTransfer(_),
-                ) => Some([""; 10]),
-                Some(Dialog::Input(input)) if input.kind == PromptKind::Goto => Some([""; 10]),
+                Some(Dialog::SearchNotice(_) | Dialog::ReferenceMiss) => Some([""; 10]),
                 _ => None,
             }
         };
@@ -1439,12 +1497,6 @@ impl<S: ByteSource> Ui<S> {
                 }
                 Some(Dialog::Analysis(_)) => {
                     Some(" F5 entry | F6 regions | F7 imports | F9 exports | N symbols | Esc ")
-                }
-                Some(Dialog::Input(input)) if input.kind == PromptKind::RawBase => {
-                    Some(" Enter sets raw base | Ctrl+U clear | Esc cancel ")
-                }
-                Some(Dialog::Input(input)) if input.kind == PromptKind::HeaderField => {
-                    Some(" Enter previews/confirms | F1 Help | Esc cancel ")
                 }
                 _ => None,
             }

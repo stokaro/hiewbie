@@ -29,6 +29,8 @@ impl<S: ByteSource> Ui<S> {
             Dialog::PeChecksum(dialog) => dialog.help.as_mut(),
             Dialog::LogicalSection(section) => section.help.as_mut(),
             Dialog::Search(search) => search.help.as_mut(),
+            Dialog::MultiSearch(panel) => panel.help.as_mut(),
+            Dialog::Replacement(panel) => panel.help.as_mut(),
             Dialog::CommandIndex(index) => index.help.as_mut(),
             Dialog::CursorOffsets(offsets) => offsets.help.as_mut(),
             Dialog::IntegerChoice(choice) => choice.help.as_mut(),
@@ -41,11 +43,14 @@ impl<S: ByteSource> Ui<S> {
             Dialog::BlockTransfer(confirmation) => confirmation.help.as_mut(),
             Dialog::BlockRead(form) => form.help.as_mut(),
             Dialog::BlockWrite(form) => form.help.as_mut(),
+            Dialog::Annotations(panel) => panel.help()?.as_mut(),
+            Dialog::NameTransfer(panel) => panel.help.as_mut(),
+            Dialog::Crypt(panel) => panel.help.as_mut(),
             Dialog::Macro(panel) => panel.help().as_mut(),
             Dialog::Extensions(picker) => picker.help.as_mut(),
             Dialog::Calculator => self.calculator.help.as_mut(),
             Dialog::Assembly(input) => input.help.as_mut(),
-            Dialog::Fill(input) => input.help.as_mut(),
+            Dialog::BytePattern(input) => input.help.as_mut(),
             Dialog::Integer(input) => input.help.as_mut(),
             _ => None,
         }
@@ -56,14 +61,30 @@ impl<S: ByteSource> Ui<S> {
 pub(super) enum HelpTopic {
     Files { more: bool },
     HistoryFiles,
+    HistoryAlternate,
     FileFilter,
     StringInput,
+    GotoInput,
+    RawBaseInput,
+    InsertInput,
+    HeaderFieldInput,
+    DisplayBase,
+    Names,
+    NameText,
+    NamesTransferPath,
+    NamesTransferReview,
     CodePage,
     CommandFilter,
     CommandArguments,
     View(ViewMode),
     Edit(ViewMode),
     Search,
+    FileSetSetup,
+    FileSetReview,
+    FileSetResults,
+    ReplacementInput,
+    ReplacementReview,
+    ReplacementConfirm,
     UnicodeSearch,
     TextChart,
     TextTable,
@@ -71,10 +92,17 @@ pub(super) enum HelpTopic {
     Assembly,
     Fill,
     FillAssembly,
+    XorPattern,
+    XorAssembly,
+    CryptDraft,
+    CryptSettings,
+    CryptPreview,
+    CryptPath,
     SearchAssembly,
     PeHeader,
     PeImports,
     PeExports,
+    SymbolFilter,
     PeSections,
     PeResources,
     PeResourceFilter,
@@ -99,6 +127,7 @@ pub(super) enum HelpTopic {
     BitsEdit,
     IntegerValue,
     Strings,
+    StringsStore,
     Patches,
     PatchReplace,
     Resize,
@@ -122,8 +151,18 @@ impl HelpTopic {
         match self {
             Self::Files { .. } => "[FileList]",
             Self::HistoryFiles => "[HistoryFiles]",
+            Self::HistoryAlternate => "[History path]",
             Self::FileFilter => "[GetStringPattern]",
-            Self::StringInput | Self::CodePage => "[StringEdit]",
+            Self::StringInput | Self::GotoInput | Self::RawBaseInput | Self::CodePage => {
+                "[StringEdit]"
+            }
+            Self::InsertInput => "[Insert bytes]",
+            Self::HeaderFieldInput => "[Header field]",
+            Self::DisplayBase => "[Base]",
+            Self::Names => "[Names]",
+            Self::NameText => "[Annotation text]",
+            Self::NamesTransferPath => "[Names path]",
+            Self::NamesTransferReview => "[Names review]",
             Self::CommandFilter => "[Command filter]",
             Self::CommandArguments => "[Command arguments]",
             Self::View(ViewMode::Text) => "[Text]",
@@ -133,16 +172,29 @@ impl HelpTopic {
             Self::Edit(ViewMode::Hex) => "[HexEdit]",
             Self::Edit(ViewMode::Code) => "[CodeEdit]",
             Self::Search | Self::UnicodeSearch => "[FindEdit]",
+            Self::FileSetSetup => "[File-set search setup]",
+            Self::FileSetReview => "[File-set review]",
+            Self::FileSetResults => "[File-set results]",
+            Self::ReplacementInput => "[Replacement input]",
+            Self::ReplacementReview => "[Replacement review]",
+            Self::ReplacementConfirm => "[Confirm replacement]",
             Self::TextChart => "[XlatChart]",
             Self::TextTable => "[XlatTable]",
             Self::TextEncoding => "[Encoding]",
             Self::Assembly => "[Assembler]",
             Self::Fill => "[Fill block]",
             Self::FillAssembly => "[Fill assembler]",
+            Self::XorPattern => "[XOR string]",
+            Self::XorAssembly => "[XOR assembler]",
+            Self::CryptDraft => "[Crypt program]",
+            Self::CryptSettings => "[Crypt settings]",
+            Self::CryptPreview => "[Crypt preview]",
+            Self::CryptPath => "[Crypt file]",
             Self::SearchAssembly => "[Search assembler]",
             Self::PeHeader => "[HeaderPE]",
             Self::PeImports => "[PE imports]",
             Self::PeExports => "[PE exports]",
+            Self::SymbolFilter => "[Symbol mask]",
             Self::PeSections => "[PE Object]",
             Self::PeResources => "[PE resources]",
             Self::PeResourceFilter => "[Resource filter]",
@@ -167,6 +219,7 @@ impl HelpTopic {
             Self::BitsEdit => "[BitsEdit]",
             Self::IntegerValue => "[IntegerEdit]",
             Self::Strings => "[Strings]",
+            Self::StringsStore => "[Strings Store]",
             Self::Patches => "[Patches]",
             Self::PatchReplace => "[Replace patch file]",
             Self::Resize => "[Resize confirmation]",
@@ -190,9 +243,19 @@ impl HelpTopic {
         match self {
             Self::Files { more: true } => [FILE_PICKER, FILE_PICKER_MORE, &[]],
             Self::Files { more: false } => [FILE_PICKER, &[], &[]],
-            Self::HistoryFiles => [FILE_HISTORY_HELP, &[], &[]],
+            Self::HistoryFiles => [&[], &[], &[]],
+            Self::HistoryAlternate => [HISTORY_ALTERNATE, FIELD_EDITING, &[]],
             Self::FileFilter => [FILE_FILTER, &[], &[]],
             Self::StringInput => [FIELD_KEYS, FIELD_HISTORY, FIELD_EDITING],
+            Self::GotoInput => [GOTO_INPUT, FIELD_HISTORY, NUMERIC_FIELD_EDITING],
+            Self::RawBaseInput => [RAW_BASE_INPUT, FIELD_HISTORY, NUMERIC_FIELD_EDITING],
+            Self::InsertInput => [INSERT_INPUT, FIELD_HISTORY, NUMERIC_FIELD_EDITING],
+            Self::HeaderFieldInput => [HEADER_FIELD_INPUT, NUMERIC_FIELD_EDITING, &[]],
+            Self::DisplayBase => [DISPLAY_BASE, FIELD_EDITING, &[]],
+            Self::Names => [NAMES_LIST, &[], &[]],
+            Self::NameText => [NAME_TEXT, FIELD_EDITING, &[]],
+            Self::NamesTransferPath => [NAMES_TRANSFER_PATH, FIELD_EDITING, &[]],
+            Self::NamesTransferReview => [NAMES_TRANSFER_REVIEW, &[], &[]],
             Self::CodePage => [FIELD_KEYS, &[], FIELD_EDITING],
             Self::CommandFilter => [COMMAND_FILTER_KEYS, COMMAND_FIELD_EDITING, &[]],
             Self::CommandArguments => [COMMAND_ARGUMENT_KEYS, COMMAND_FIELD_EDITING, &[]],
@@ -203,6 +266,12 @@ impl HelpTopic {
             Self::Edit(ViewMode::Hex) => [HEX_EDIT, MODIFIER_FALLBACKS, &[]],
             Self::Edit(ViewMode::Code) => [CODE_EDIT, MODIFIER_FALLBACKS, &[]],
             Self::Search => [FIND, FIND_EDIT_KEYS, NATIVE_FIND_NOTE],
+            Self::FileSetSetup => [FILE_SET_SETUP, &[], &[]],
+            Self::FileSetReview => [FILE_SET_REVIEW, &[], &[]],
+            Self::FileSetResults => [FILE_SET_RESULTS, &[], &[]],
+            Self::ReplacementInput => [REPLACEMENT_INPUT, &[], &[]],
+            Self::ReplacementReview => [REPLACEMENT_REVIEW, &[], &[]],
+            Self::ReplacementConfirm => [REPLACEMENT_CONFIRM, &[], &[]],
             Self::UnicodeSearch => [UNICODE_FIND, FIND_EDIT_KEYS, &[]],
             Self::TextChart => [TEXT_CHART, &[], &[]],
             Self::TextTable => [TEXT_TABLE, &[], &[]],
@@ -210,10 +279,17 @@ impl HelpTopic {
             Self::Assembly => [ASSEMBLY, &[], &[]],
             Self::Fill => [FILL_PATTERN, &[], &[]],
             Self::FillAssembly => [FILL_ASSEMBLY, &[], &[]],
+            Self::XorPattern => [XOR_PATTERN, &[], &[]],
+            Self::XorAssembly => [XOR_ASSEMBLY, FIELD_HISTORY, FIELD_EDITING],
+            Self::CryptDraft => [CRYPT_PROGRAM, CRYPT_RANGE, &[]],
+            Self::CryptSettings => [CRYPT_PROGRAM, &[], &[]],
+            Self::CryptPreview => [CRYPT_PREVIEW, &[], &[]],
+            Self::CryptPath => [CRYPT_PATH, FIELD_EDITING, &[]],
             Self::SearchAssembly => [SEARCH_ASSEMBLY, &[], &[]],
             Self::PeHeader => [PE_HEADER, &[], &[]],
             Self::PeImports => [PE_IMPORTS, &[], &[]],
             Self::PeExports => [PE_EXPORTS, &[], &[]],
+            Self::SymbolFilter => [SYMBOL_FILTER, FIELD_HISTORY, FIELD_EDITING],
             Self::PeSections => [PE_SECTIONS, &[], &[]],
             Self::PeResources => [PE_RESOURCES, &[], &[]],
             Self::PeResourceFilter => [PE_RESOURCE_FILTER, FIELD_HISTORY, FIELD_EDITING],
@@ -236,6 +312,7 @@ impl HelpTopic {
             Self::BitsEdit => [BITS_EDIT, &[], &[]],
             Self::IntegerValue => [INTEGER_VALUE, &[], &[]],
             Self::Strings => [STRING_BROWSER, &[], &[]],
+            Self::StringsStore => [STRING_STORE, &[], &[]],
             Self::Patches => [PATCH_REVIEW, &[], &[]],
             Self::PatchReplace => [PATCH_REPLACE, &[], &[]],
             Self::Resize => [RESIZE_CONFIRMATION, &[], &[]],
@@ -522,7 +599,7 @@ const fn section(lead: usize, title: &'static str) -> Entry {
 
 impl Entry {
     fn with_function_binding(self, bindings: &[HelpBinding]) -> Self {
-        let Self::Function(chord, label, description) = self else {
+        let Self::Function(chord, label, _) = self else {
             return self;
         };
         if bindings.is_empty() {
@@ -540,8 +617,6 @@ impl Entry {
                 },
                 ..binding
             })
-        } else if description.ends_with("(planned)") {
-            self
         } else {
             Self::Function(chord, label, "Unavailable in this context")
         }
@@ -750,7 +825,7 @@ const FILL: Entry = function(
 const RELOAD: Entry = function("Alt-F4", "ReLoad", "Reopen the current path");
 const STRINGS: Entry = function("Alt-F6", "String", "List readable strings (also Ctrl-W)");
 const DIRECTION: Entry = function("Alt-F7", "Direct", "Reverse search direction");
-const TABLE: Entry = function("Alt-F8", "Table", "Select a character table (planned)");
+const TABLE: Entry = function("Alt-F8", "Table", "Choose a display translation table");
 const LEAVE: Entry = function(
     "Alt-F10",
     "Leave",
@@ -766,7 +841,11 @@ const IMPORT: Entry = function(
     "GetBlk",
     "Review and stage bytes from another file",
 );
-const REPLACE: Entry = function("Ctrl-F3", "Replac", "Replace matching bytes (planned)");
+const REPLACE: Entry = function(
+    "Ctrl-F3",
+    "Replce",
+    "Review replacements in the current file",
+);
 const REREAD: Entry = function("Ctrl-F4", "ReRead", "Read the same file again");
 const BASE: Entry = function("Ctrl-F5", "Base", "Adjust displayed addresses");
 const OTHER: Entry = function("Ctrl-F7", "Other", "Find a different byte");
@@ -776,16 +855,8 @@ const SAVE_STATE: Entry = function(
     "SavSta",
     "Save staged annotations and configured session positions",
 );
-const PREV_FILE: Entry = function(
-    "Ctrl-F11",
-    "PrvFil",
-    "Open the preceding argument (planned)",
-);
-const FOLLOWING_FILE: Entry = function(
-    "Ctrl-F12",
-    "NxtFil",
-    "Open the following argument (planned)",
-);
+const PREV_FILE: Entry = function("Ctrl-F11", "PrvFil", "Open the previous command-line file");
+const FOLLOWING_FILE: Entry = function("Ctrl-F12", "NxtFil", "Open the next command-line file");
 const NEXT_SEARCH: Entry = function("Shift-F7", "NextSr", "Repeat in the same direction");
 const FIRST_FILE_KEY: &str = if cfg!(target_os = "macos") {
     "Cmd-Up"
@@ -924,6 +995,7 @@ const TEXT: &[Entry] = &[
     RELOAD,
     STRINGS,
     DIRECTION,
+    TABLE,
     LEAVE,
     REPLACE,
     REREAD,
@@ -947,7 +1019,7 @@ const TEXT_MORE: &[Entry] = &[
     key("Ctrl-PgDn", "Scroll forward by one row"),
     key("Ctrl-PgUp", "Scroll backward by one row"),
     section(26, "Mouse"),
-    key("Wheel click", "Return to the former position (planned)"),
+    key("Wheel click", "Return to the former position"),
 ];
 
 const CODE: &[Entry] = &[
@@ -1190,14 +1262,22 @@ const ASSEMBLY: &[Entry] = &[
     INSERT_MODE,
 ];
 
-const FILE_HISTORY_HELP: &[Entry] = &[key(
-    "Ctrl-Enter / F4",
-    "Edit the highlighted path before opening it",
-)];
+const HISTORY_ALTERNATE: &[Entry] = &[
+    key("Enter", "Open the entered path"),
+    key("Escape", "Return to the same History row"),
+    key(
+        "Relative path",
+        "Resolve from the selected file's directory",
+    ),
+    key("Left / Right", "Move one character"),
+    key("Home / End", "Move to the start or end"),
+    key("Ctrl-U / PgUp", "Clear the path"),
+];
+
 const FILE_PICKER: &[Entry] = &[
     function("Alt-F1", "Drive", "Choose a filesystem root"),
     function("Alt-F2", "Drive", "Choose a filesystem root"),
-    function("Alt-F3", "Device", "Choose a device (planned)"),
+    function("Alt-F3", "Device", "Select an explicit native device"),
     function("Ctrl-F1", "Store1", "Store the first path"),
     function("Ctrl-F2", "Path1", "Recall the first path"),
     function("Ctrl-F3", "Store2", "Store the second path"),
@@ -1222,7 +1302,6 @@ const CLIPBOARD_HELP: Entry = Entry::Text("Use terminal paste to insert text wit
 const BLOCK_READ: &[Entry] = &[
     key("Tab / Shift-Tab", "Move among the path, offset, and length"),
     key("Enter", "Advance or review the requested source range"),
-    key("F2", "Review the captured mark from the previous file"),
     key("Escape", "Cancel the import"),
     key(
         "Insert / Ctrl-B",
@@ -1236,6 +1315,53 @@ const BLOCK_READ: &[Entry] = &[
     key("Ctrl-End / Alt-X", "Erase from the caret to the end"),
     key("PgDn", "Recall a successful field value"),
     CLIPBOARD_HELP,
+];
+
+const DISPLAY_BASE: &[Entry] = &[
+    key("Enter", "Apply the selected preset or the edited value"),
+    key("Ctrl-X", "Display the current byte at address zero"),
+    key("Escape", "Discard the draft or close the preset list"),
+];
+
+const CRYPT_PROGRAM: &[Entry] = &[
+    key("Enter", "Add a program line"),
+    key("Up/Down", "Move between program lines"),
+    key("Esc", "Close Help and keep the draft"),
+];
+const CRYPT_RANGE: &[Entry] = &[key("Tab", "Select the program, offset, or length")];
+const CRYPT_PREVIEW: &[Entry] = &[
+    key("Enter", "Apply the preview in a writable session"),
+    key("Esc", "Close Help and keep the preview"),
+];
+const CRYPT_PATH: &[Entry] = &[
+    key("Enter", "Confirm the path after closing Help"),
+    key("Esc", "Close Help and keep the path"),
+];
+
+const NAMES_LIST: &[Entry] = &[
+    key("Enter", "Go to the selected annotation"),
+    key("Delete", "Remove the selected annotation"),
+    key("R", "Reattach the selected annotation at the cursor"),
+    key("Escape", "Close Names"),
+];
+
+const NAME_TEXT: &[Entry] = &[
+    key("Enter", "Stage the name or comment"),
+    key("Escape", "Cancel the draft"),
+];
+
+const NAMES_TRANSFER_PATH: &[Entry] = &[
+    key("Enter", "Review the import or write the export"),
+    key("Escape", "Return to Names"),
+];
+
+const NAMES_TRANSFER_REVIEW: &[Entry] = &[
+    key("Up / Down", "Scroll through the reviewed entries"),
+    key(
+        "Space",
+        "Toggle the flagged alias at the first displayed row",
+    ),
+    key("Escape", "Cancel the transfer"),
 ];
 
 const BLOCK_READ_REVIEW: &[Entry] = &[
@@ -1282,6 +1408,48 @@ const EXTENSION_LIST: &[Entry] = &[
     key("Escape", "Close the extension list"),
 ];
 
+const FILE_SET_SETUP: &[Entry] = &[
+    key(
+        "Tab",
+        "Move between query, root, and mask in Directory scope",
+    ),
+    key("Enter", "Review the file set without starting the search"),
+    key("Escape", "Close the file-set search"),
+    INSERT_MODE,
+    CLIPBOARD_HELP,
+];
+
+const FILE_SET_REVIEW: &[Entry] = &[
+    key("Enter", "Scan the reviewed file set"),
+    key("Escape", "Return to the search draft"),
+];
+
+const FILE_SET_RESULTS: &[Entry] = &[
+    key("Enter", "Open the selected hit as read-only"),
+    key("Escape", "Return to the original document"),
+];
+
+const REPLACEMENT_INPUT: &[Entry] = &[
+    key("Enter", "Review the replacement bytes and target ranges"),
+    key("Escape", "Return to the search results"),
+    INSERT_MODE,
+    CLIPBOARD_HELP,
+];
+
+const REPLACEMENT_REVIEW: &[Entry] = &[
+    key("Arrow keys", "Select a file or hit"),
+    key("Space", "Toggle the selected hit"),
+    key("Escape", "Return to the search results"),
+];
+
+const REPLACEMENT_CONFIRM: &[Entry] = &[
+    key(
+        "Enter",
+        "Apply the included changes and retain recovery copies",
+    ),
+    key("Escape", "Return to the replacement review"),
+];
+
 const SCREEN_EXPORT: &[Entry] = &[
     key("Enter", "Save the captured frame to the entered path"),
     #[cfg(windows)]
@@ -1317,6 +1485,27 @@ const FILL_PATTERN: &[Entry] = &[
     INSERT_MODE,
     key("Ctrl-End / Alt-X", "Erase from the caret to the end"),
     CLIPBOARD_HELP,
+];
+
+const XOR_PATTERN: &[Entry] = &[
+    key("Tab", "Switch between ASCII and Hex fields"),
+    key("Enter", "Accept the pattern for subsequent F8 presses"),
+    key("Escape", "Keep the previous pattern and close this dialog"),
+    key(
+        "Ctrl-U / PgUp",
+        "Clear the draft. Enter removes the previous pattern",
+    ),
+    INSERT_MODE,
+    key("Ctrl-End / Alt-X", "Erase from the caret to the end"),
+    CLIPBOARD_HELP,
+];
+
+const XOR_ASSEMBLY: &[Entry] = &[
+    key(
+        "Enter",
+        "Assemble and append instruction bytes to the draft",
+    ),
+    key("Escape", "Return to the XOR pattern"),
 ];
 
 const SEARCH_ASSEMBLY: &[Entry] = &[
@@ -1370,6 +1559,57 @@ const FIELD_KEYS: &[Entry] = &[
 
 const FIELD_HISTORY: &[Entry] = &[key("PgDn", "Recall a previous input")];
 
+const GOTO_INPUT: &[Entry] = &[
+    key("Enter", "Resolve the address and move the cursor"),
+    key("Escape", "Keep the current position"),
+];
+
+const RAW_BASE_INPUT: &[Entry] = &[
+    key("Enter", "Set the raw base address"),
+    key(
+        "Escape",
+        "Keep the current base and return to the decoder settings",
+    ),
+];
+
+const INSERT_INPUT: &[Entry] = &[
+    key("Enter", "Stage an insertion at the cursor"),
+    key(
+        "Count [byte]",
+        "Use a hexadecimal count and an optional two-digit fill byte. The default byte is 00.",
+    ),
+    key("Escape", "Cancel the insertion draft"),
+];
+
+const HEADER_FIELD_INPUT: &[Entry] = &[
+    key(
+        "Enter",
+        "Preview the new value. Press Enter again to stage it.",
+    ),
+    key("Escape", "Return to the header without applying the draft"),
+    key("Hex / decimal", "Use hexadecimal or append t for decimal"),
+    key("Minus", "Enter a signed value within the selected width"),
+];
+
+const NUMERIC_FIELD_EDITING: &[Entry] = &[
+    key("Left / Right", "Move one character"),
+    key("Home / End", "Move to the start or end"),
+    key("Ctrl-U / PgUp", "Clear the field"),
+    INSERT_MODE,
+    key("Ctrl-End / Alt-X", "Erase from the caret to the end"),
+    CLIPBOARD_HELP,
+];
+
+const SYMBOL_FILTER: &[Entry] = &[
+    key("Enter", "Apply the mask"),
+    key("Escape", "Keep the current mask and selection"),
+    key("* / ?", "Match any sequence or a single character"),
+    key("Letters", "Use ASCII. Matching ignores ASCII letter case."),
+    key("Left / Right", "Move one character"),
+    key("Home / End", "Move to the start or end"),
+    key("Ctrl-U / PgUp", "Clear the field"),
+];
+
 const FIELD_EDITING: &[Entry] = &[
     INSERT_MODE,
     key("Ctrl-End / Alt-X", "Erase from the caret to the end"),
@@ -1398,24 +1638,13 @@ const FILE_FILTER: &[Entry] = &[
     section(14, "Wildcard symbols"),
     key("?", "Match one character"),
     key("*", "Match any number of characters"),
-    key("{ABC}", "Match one member of a set (planned)"),
-    key("{A-C}", "Match one member of a range (planned)"),
-    key("{!ABC}", "Match outside a set (planned)"),
-    key("!", "Negate a mask (planned)"),
+    key("{ABC}", "Match one member of a set"),
+    key("{A-C}", "Match one member of a range"),
+    key("{!ABC}", "Match one character outside the set"),
+    key("! at start", "Exclude files matching the rest of the mask"),
 ];
 
 const FIND: &[Entry] = &[
-    function(
-        "F6",
-        "Even/Odd",
-        "Select alignment in a UTF-16 character field",
-    ),
-    function("F7", "Asm", "Enter an instruction pattern (planned)"),
-    function(
-        "Ctrl-F1",
-        "OpSize",
-        "Change the pattern instruction width (planned)",
-    ),
     key("Alt-? or ??", "Match any byte in Hex. ? matches one digit"),
     key("Tab, Up, Down", "Switch between ASCII and Hex"),
     key(
@@ -1533,6 +1762,15 @@ const DECODER: &[Entry] = &[
     key("R", "Toggle raw addressing"),
     key("V", "Edit the raw address base"),
     key("Escape", "Close the decoder picker"),
+];
+
+const STRING_STORE: &[Entry] = &[
+    key("Enter", "Store matching rows at the entered path"),
+    key(
+        "Y / N",
+        "Confirm or decline replacement of an existing output",
+    ),
+    key("Esc", "Cancel Store and return to the result list"),
 ];
 
 const STRING_BROWSER: &[Entry] = &[

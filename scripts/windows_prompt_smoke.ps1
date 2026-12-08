@@ -102,6 +102,10 @@ public static class PromptConsole {
         IntPtr security, uint disposition, uint flags, IntPtr template);
     [DllImport("kernel32.dll", SetLastError = true)]
     static extern bool GetConsoleMode(SafeFileHandle handle, out uint mode);
+    [DllImport("kernel32.dll")] public static extern uint GetConsoleCP();
+    [DllImport("kernel32.dll")] public static extern uint GetConsoleOutputCP();
+    [DllImport("kernel32.dll")] public static extern bool SetConsoleCP(uint codePage);
+    [DllImport("kernel32.dll")] public static extern bool SetConsoleOutputCP(uint codePage);
     [DllImport("kernel32.dll", SetLastError = true)]
     static extern bool GetConsoleScreenBufferInfo(SafeFileHandle output, out BufferInfo info);
     [DllImport("kernel32.dll", SetLastError = true)]
@@ -167,6 +171,14 @@ public static class PromptConsole {
             if (!GetConsoleScreenBufferInfo(output, out info)) throw LastError();
             return new int[] { info.window.right - info.window.left + 1,
                 info.window.bottom - info.window.top + 1 };
+        }
+    }
+
+    public static string Caret() {
+        using (var output = Open("CONOUT$", 0x80000000)) {
+            BufferInfo info;
+            if (!GetConsoleScreenBufferInfo(output, out info)) throw LastError();
+            return (info.cursor.x - info.window.left) + "," + (info.cursor.y - info.window.top);
         }
     }
 
@@ -357,6 +369,15 @@ function Expect-Screen([string] $Marker, [string] $Absent = '', [int] $Seconds =
         Start-Sleep -Milliseconds 40
     } while ($deadline.Elapsed.TotalSeconds -lt $Seconds)
     throw ("Timed out waiting for '{0}' (without '{1}').{2}{3}" -f $Marker, $Absent, $newline, $frame)
+}
+function Expect-Caret([string] $Position) {
+    $deadline = [Diagnostics.Stopwatch]::StartNew()
+    do {
+        $actual = [PromptConsole]::Caret()
+        if ($actual -eq $Position) { return }
+        Start-Sleep -Milliseconds 40
+    } while ($deadline.Elapsed.TotalSeconds -lt 5)
+    throw "Timed out waiting for caret $Position. Saw $actual."
 }
 function Assert-Bytes([byte[]] $Expected) {
     if ([Convert]::ToBase64String([IO.File]::ReadAllBytes($file)) -ne
@@ -592,6 +613,44 @@ function Exercise-FilePicker {
         Expect-Screen 'PICKED-FILE'
         Send-Key F9
         Expect-Screen '>UP---DIR<'
+        Send-Key G 7 $control
+        Expect-Screen '[FileList]'
+        Expect-Screen 'Edit the filename mask'
+        for ($row = 0; $row -lt 8; $row++) { Send-Key DownArrow }
+        Send-Key Spacebar 32
+        Expect-Screen 'Enter filter' '[FileList]'
+        Send-Key PageUp
+        [PromptConsole]::Clipboard('*.bin')
+        Send-Key V 22 $control
+        Expect-Screen '*.bin'
+        Send-Key Enter 13
+        Expect-Screen '>UP---DIR<' 'Enter filter'
+
+        Send-Key F10; Send-Key PageUp
+        [PromptConsole]::Clipboard('*.txt')
+        Send-Key V 22 $control
+        Expect-Screen '*.txt'
+        Send-Key LeftArrow
+        Expect-Caret '24,12'
+        Send-Key G 7 $control
+        Expect-Screen '[GetStringPattern]'
+        [PromptConsole]::Clipboard('blocked-mask')
+        Send-Key V 22 $control
+        [PromptConsole]::Clipboard([string][char]13 + [char]27 + '[21~')
+        Send-Key V 22 $control
+        Send-Key Enter 13
+        Expect-Screen '*.txt' 'blocked-mask'
+        Expect-Screen 'Enter filter' '[GetStringPattern]'
+        Expect-Caret '24,12'
+        Send-Key PageDown
+        Expect-Screen 'History' '1Help'
+        Send-Key G 7 $control; Send-Key F1
+        Expect-Screen 'History' '[GetStringPattern]'
+        Send-Key Escape 27
+        Expect-Screen '*.txt' 'History'
+        Expect-Caret '24,12'
+        Send-Key Escape 27
+        Expect-Screen '*.bin' 'Enter filter'
         Send-Key F9
         Expect-Screen 'Mode  Offset'
         Send-Key Escape 27
@@ -685,6 +744,102 @@ try {
         Assert-Bytes $workflowSaved
     } $workflowSaved -HexOptions '--arch x86-32 --raw'
     Exercise-FilePicker
+    $fileSetOriginal = [byte[]](0x6D, 0x5F, 0x6D)
+    $fileSetOutput = [byte[]](0x6D, 0x5F, 0x62, 0x62)
+    $excludedFile = Join-Path $root 'fs-other.bin'
+    [IO.File]::WriteAllBytes($excludedFile, [byte[]](0x6D))
+    $excludedStamp = [IO.File]::GetLastWriteTimeUtc($excludedFile)
+    Exercise 'fs-main.bin' $fileSetOriginal {
+        Send-Key F7
+        Expect-Screen 'Forward'
+        Send-Key F10
+        Expect-Screen 'Find in files'
+        Send-Key F2; Send-Key F2
+        Expect-Screen 'Source: Directory'
+        Send-Key Tab 9; Send-Key Tab 9; Send-Key PageUp
+        [PromptConsole]::Clipboard('fs-*.bin')
+        Send-Key Insert 0 $shift
+        Expect-Screen 'Mask: fs-*.bin'
+        Send-Key Tab 9
+        [PromptConsole]::Clipboard('mx')
+        Send-Key V 22 $control
+        Expect-Screen 'Query: mx'
+        Reject-ControlPaste
+        Expect-Screen 'Query: mx'
+        Send-Key LeftArrow
+        Send-Key F1
+        Expect-Screen 'File-set search setup'
+        [PromptConsole]::Clipboard('unexpected query text')
+        Send-Key V 22 $control
+        Send-Key DownArrow; Send-Key Spacebar 32
+        Expect-Screen 'Pattern: UTF-8' 'unexpected query text'
+        Send-Key Delete
+        Send-Key Enter 13
+        Expect-Screen 'Review 2 files'
+        Expect-Screen 'hiewbie-prompts-'
+        Send-Key F1
+        Expect-Screen 'File-set review'
+        Send-Key Spacebar 32
+        Expect-Screen 'Review 2 files' 'hiewbie-prompts-'
+        Send-Key F8
+        Expect-Screen 'hiewbie-prompts-'
+        Send-Key Enter 13
+        Expect-Screen 'Complete: 2/2 files'
+        Expect-Screen '3 hits'
+        Send-Key F1
+        Expect-Screen 'File-set results'
+        Send-Key DownArrow; Send-Key Spacebar 32
+        Expect-Screen 'Review replacements'
+        [PromptConsole]::Clipboard('bq')
+        Send-Key Insert 0 $shift
+        Expect-Screen 'bq'
+        Reject-ControlPaste
+        Expect-Screen 'bq'
+        Send-Key LeftArrow
+        Send-Key F1
+        Expect-Screen 'Replacement input'
+        [PromptConsole]::Clipboard('unexpected replacement text')
+        Send-Key V 22 $control
+        Send-Key Spacebar 32
+        Expect-Screen 'Encoding: UTF-8' 'unexpected replacement text'
+        Send-Key Delete
+        Send-Key B 98
+        Send-Key Enter 13
+        Expect-Screen 'Replacement: 2 bytes  62 62'
+        Send-Key Spacebar 32
+        Send-Key RightArrow
+        Expect-Screen 'File 2/2'
+        Send-Key F1
+        Expect-Screen 'Replacement review'
+        Send-Key Spacebar 32
+        Expect-Screen 'Excluded'
+        Send-Key F1
+        Expect-Screen 'Replacement review'
+        Send-Key DownArrow; Send-Key Spacebar 32
+        Expect-Screen 'Enter applies'
+        Send-Key F1
+        Expect-Screen 'Confirm replacement'
+        Send-Key Enter 13
+        Expect-Screen 'Enter applies' 'Confirm replacement'
+        Assert-Unchanged
+        $backup = Join-Path $root '.fs-main.bin.hiewbie-replace-backup'
+        if ([IO.File]::Exists($backup)) { throw 'Closing Help published a replacement backup.' }
+        Send-Key Enter 13
+        Expect-Screen 'Selected files finished.'
+        Assert-Bytes $fileSetOutput
+        if ([BitConverter]::ToString([IO.File]::ReadAllBytes($backup)) -ne '6D-5F-6D') {
+            throw 'The replacement backup did not preserve the source bytes.'
+        }
+        if ([BitConverter]::ToString([IO.File]::ReadAllBytes($excludedFile)) -ne '6D' -or
+                [IO.File]::GetLastWriteTimeUtc($excludedFile) -ne $excludedStamp -or
+                [IO.File]::Exists((Join-Path $root '.fs-other.bin.hiewbie-replace-backup'))) {
+            throw 'The excluded file or its recovery path changed.'
+        }
+        Send-Key Escape 27
+        Expect-Screen 'Find in files'
+        Send-Key Escape 27
+        Expect-Screen 'PutBlk' 'Find in files'
+    } $fileSetOutput -HexOptions '--kbd-flush off'
     $iniText = "[HiewIni 5.03]`r`nStartMode=Hex`r`nKbdFlush=On`r`n"
     [IO.File]::WriteAllText((Join-Path $root 'settings.ini'), $iniText, [Text.Encoding]::ASCII)
     foreach ($flush in @('on', 'off')) {
@@ -756,6 +911,110 @@ try {
             Expect-Screen 'FUO' 'EDITMODE'
         } ([byte[]](164,66,67))
     }
+    Exercise 'fill-paste.bin' ([byte[]](65,66,67,68,69,70)) {
+        Send-Key RightArrow 0 0x100
+        Send-Key Multiply 42
+        Send-Key RightArrow 0 0x100; Send-Key RightArrow 0 0x100
+        Send-Key Multiply 42
+        Send-Key F2 0 $alt
+        Expect-Screen 'Hex:'
+        [PromptConsole]::Clipboard('C4')
+        Send-Key V 22 $control
+        Expect-Screen 'Hex: C4'
+        $patternCaret = [PromptConsole]::Caret()
+        [PromptConsole]::Clipboard('AB?')
+        Send-Key V 118 $alt
+        Expect-Screen 'Paste requires hex digits and spaces'
+        Expect-Screen 'Hex: C4' 'C4 AB'
+        if ([PromptConsole]::Caret() -ne $patternCaret) { throw 'Malformed Hex paste moved the fill caret.' }
+        Assert-Unchanged
+
+        Send-Key Tab 9
+        [PromptConsole]::Clipboard(('A' + [string][char]0x0416))
+        Send-Key Insert 0 (0x100 -bor $shift)
+        Expect-Screen 'Character is unavailable in CP437'
+        Expect-Screen 'Hex: C4' 'C4 41'
+        Assert-Unchanged
+        Send-Key Tab 9
+
+        Send-Key F7
+        Expect-Screen 'CodeSize: 16'
+        [PromptConsole]::Clipboard('stc')
+        Send-Key Insert 0 (0x100 -bor $shift)
+        Expect-Screen 'stc'
+        $assemblyCaret = [PromptConsole]::Caret()
+        $rejectedAssembly = [ordered]@{
+            'Paste contains control characters' = ('nop' + [char]13 + [char]27 + '[20~')
+            'Paste requires ASCII assembly source' = [string][char]0x00E9
+            'Paste exceeds the field limit' = ('n' * 257)
+        }
+        foreach ($attempt in $rejectedAssembly.GetEnumerator()) {
+            [PromptConsole]::Clipboard($attempt.Value)
+            Send-Key V 22 $control
+            Expect-Screen $attempt.Key
+            Expect-Screen 'stc' 'C4 F9'
+            if ([PromptConsole]::Caret() -ne $assemblyCaret) { throw 'Rejected paste moved the assembly caret.' }
+            Assert-Unchanged
+        }
+        Check-FieldHelp '[Fill assembler]' 'stc'
+        if ([PromptConsole]::Caret() -ne $assemblyCaret) { throw 'Closing Help moved the assembly caret.' }
+        Send-Key Enter 13
+        Expect-Screen 'Hex: C4 F9'
+        Assert-Unchanged
+        Send-Key Escape 27
+        Expect-Screen 'Hex: C4 F9' 'CodeSize:'
+        Send-Key Enter 13
+        Expect-Screen '41 C4 F9 C4-45 46'
+        Assert-Unchanged
+        Send-Key F9
+        Expect-Screen 'FUO' 'EDITMODE'
+    } ([byte[]](65,0xC4,0xF9,0xC4,69,70)) -HexOptions '--arch x86-16 --raw'
+
+    Exercise 'hist-alt.bin' ([byte[]](65,66,67)) {
+        $fieldPadding = [string][char]0x2591
+        Send-Key F9; Send-Key F9
+        Expect-Screen '4AltPth'
+        Send-Key Enter 10 $control
+        Expect-Screen $fieldPadding '4AltPth'
+        Send-Key Escape 27
+        Expect-Screen '4AltPth'
+        Send-Key F4
+        Expect-Screen $fieldPadding '4AltPth'
+        Send-Key Escape 27
+        Expect-Screen '4AltPth'
+        Send-Key G 7 $control
+        Expect-Screen '[HistoryFiles]'
+        Expect-Screen 'Edit the selected path'
+        Send-Key DownArrow; Send-Key Spacebar 32
+        Expect-Screen $fieldPadding '[HistoryFiles]'
+        Send-Key PageUp
+        [PromptConsole]::Clipboard('missing-alternate.bin')
+        Send-Key V 22 $control
+        Expect-Screen 'missing-alternate.bin'
+        Send-Key Enter 13
+        Expect-Screen 'File not found'
+        Send-Key Escape 27
+        Expect-Screen 'missing-alternate.bin' 'File not found'
+        Expect-Screen '1Help'
+        $draftCaret = [PromptConsole]::Caret()
+        Check-FieldHelp '[History path]' 'missing-alternate.bin'
+        if ([PromptConsole]::Caret() -ne $draftCaret) { throw 'Closing Help moved the path caret.' }
+        Send-Key G 7 $control
+        Expect-Screen '[History path]'
+        [PromptConsole]::Clipboard(('wrong.bin' + [char]13 + [char]27 + '[20~'))
+        Send-Key V 22 $control
+        Send-Key Enter 13
+        Expect-Screen 'missing-alternate.bin' '[History path]'
+        if ([PromptConsole]::Caret() -ne $draftCaret) { throw 'Returning from shortcut Help moved the path caret.' }
+        Expect-Screen 'missing-alternate.bin' 'wrong.bin'
+        Expect-Screen 'missing-alternate.bin' 'File not found'
+        Assert-Unchanged
+        Send-Key Escape 27
+        Expect-Screen '4AltPth' 'missing-alternate.bin'
+        Send-Key Escape 27
+        Expect-Screen '41 42 43' 'Mode  Offset'
+    }
+
     $structuralBytes = [byte[]](0x90,0x91,0x92,0x93,0x94,0x95,0x96,0x97)
     Exercise 'block-edit.bin' $structuralBytes {
         Send-Key F5; Send-Key D2 50; Send-Key Enter 13
@@ -862,11 +1121,14 @@ try {
         Send-Key F4; Send-Key F2
         Send-Key F7; Send-Key Tab 9; Send-Key A 65
         Expect-Screen 'Forward'
-        Send-Key F1
+        Send-Key G 7 $control
         Expect-Screen '[FindEdit]'
+        [PromptConsole]::Clipboard('wrong' + [char]13 + [char]27 + '[21~')
+        Send-Key V 22 $control
         Send-Key DownArrow
         Send-Key Spacebar 32
         Expect-Screen 'Block' '[FindEdit]'
+        Expect-Screen 'ASCII:' 'wrong'
         Send-Key F1
         Expect-Screen '[FindEdit]'
         Send-Key Spacebar 32
@@ -962,6 +1224,106 @@ try {
         Send-Key Escape 27; Send-Key Escape 27
         Expect-Screen '0F1F00' 'EDITMODE'
     } ([byte[]](0x0f,0x1f,0,3,4,0xcc,0xc3,0x5a)) -HexOptions '--arch x86-32 --raw'
+
+    Exercise 'asm-hist.bin' ([byte[]](0x90,0x90,0x90,0x90)) {
+        Send-Key Enter 13; Send-Key F3; Send-Key Tab 9
+        Expect-Screen 'CommandSelect: Off'
+        Send-Key PageUp
+        [PromptConsole]::Clipboard('int3')
+        Send-Key Insert 0 (0x100 -bor $shift)
+        Expect-Screen 'int3'
+        Send-Key X 120; Send-Key LeftArrow
+        Expect-Screen 'int3x'
+        Send-Key X 120 $alt
+        Expect-Screen 'int3' 'int3x'
+        Reject-ControlPaste
+        Send-Key Escape 27
+        Expect-Screen 'int3' 'Paste contains control characters'
+        Assert-Unchanged
+        Send-Key Enter 13
+        Expect-Screen '00000000: CC'
+
+        Send-Key PageDown
+        Expect-Screen ' History '
+        Send-Key Escape 27
+        Expect-Screen 'CommandSelect: Off' ' History '
+        Send-Key PageDown; Send-Key Enter 13
+        Expect-Screen 'CommandSelect: Off' ' History '
+        Expect-Screen '00000001: 90'
+        Send-Key Enter 13
+        Expect-Screen '00000000: CCCC'
+        Assert-Unchanged
+        Send-Key Escape 27; Send-Key Escape 27
+        Expect-Screen '00000000: 90' 'EDITMODE'
+    } -HexOptions '--arch x86-32 --raw'
+
+    Exercise 'wb-hist.bin' ([byte[]](65,66,67,68)) {
+        $output = Join-Path $root 'history-export.bin'
+        $draft = Join-Path $root 'discarded.bin'
+        Send-Key Multiply 42; Send-Key RightArrow 0 0x100; Send-Key Multiply 42
+        Send-Key F2
+        Expect-Screen 'Write block'
+        [PromptConsole]::Clipboard('history-export.bin')
+        Send-Key Insert 0 (0x100 -bor $shift)
+        Expect-Screen 'history-export.bin'
+        Reject-ControlPaste
+        if ([IO.File]::Exists($output)) { throw 'Pasting an output path published a block.' }
+        Send-Key Enter 13; Send-Key Enter 13; Send-Key Enter 13
+        Expect-Screen 'Exported 2 block bytes'
+        if ([BitConverter]::ToString([IO.File]::ReadAllBytes($output)) -ne '41-42') {
+            throw 'Write block did not publish the exact selected bytes.'
+        }
+        $exportStamp = [IO.File]::GetLastWriteTimeUtc($output)
+
+        Send-Key F2; Send-Key PageUp
+        [PromptConsole]::Clipboard('discarded.binxx')
+        Send-Key V 22 $control
+        Expect-Screen 'discarded.binxx'
+        Send-Key LeftArrow; Send-Key LeftArrow; Send-Key End 0 (0x100 -bor $control)
+        Expect-Screen 'discarded.bin' 'discarded.binxx'
+        Send-Key PageDown
+        Expect-Screen ' History '
+        Send-Key Escape 27
+        Expect-Screen 'discarded.bin' ' History '
+        Send-Key PageDown; Send-Key Enter 13
+        Expect-Screen 'history-export.bin' ' History '
+        Expect-Screen 'Write block'
+        Send-Key Escape 27
+        Expect-Screen 'Block export dialog canceled'
+        Send-Key F2 0 $control
+        Expect-Screen 'Read block'
+        [PromptConsole]::Clipboard('history-export.bin')
+        Send-Key Insert 0 (0x100 -bor $shift)
+        Expect-Screen 'history-export.bin'
+        Reject-ControlPaste
+        Send-Key Escape 27
+        Expect-Screen 'wb-hist.bin' 'Read block'
+        $incoming = Join-Path $root 'incoming.bin'
+        [IO.File]::WriteAllBytes($incoming, [byte[]](88,89))
+        $incomingStamp = [IO.File]::GetLastWriteTimeUtc($incoming)
+        Send-Key F2 0 $control
+        Expect-Screen 'Read block'
+        [PromptConsole]::Clipboard('incoming.bin')
+        Send-Key Insert 0 (0x100 -bor $shift)
+        Expect-Screen 'incoming.bin'
+        Send-Key Enter 13; Send-Key Enter 13; Send-Key Enter 13
+        Expect-Screen 'Enter stages the import'
+        Assert-Unchanged
+        Send-Key Enter 13
+        Expect-Screen '2 imported bytes'
+        Expect-Screen '41 58 59 44'
+        Assert-Unchanged
+        Send-Key Escape 27
+        Expect-Screen '41 42 43 44' 'EDITMODE'
+        Assert-Unchanged
+        if ([BitConverter]::ToString([IO.File]::ReadAllBytes($incoming)) -ne '58-59' -or
+            [IO.File]::GetLastWriteTimeUtc($incoming) -ne $incomingStamp) {
+            throw 'Staging and canceling a block import changed its source.'
+        }
+        if ([IO.File]::Exists($draft) -or [IO.File]::GetLastWriteTimeUtc($output) -ne $exportStamp) {
+            throw 'Recalling or canceling a block path changed the published files.'
+        }
+    }
 
     Exercise 'asm-mem.bin' ([byte[]](0x0f,0x1f,0,0xcc,0xc3)) {
         Send-Key Enter 13; Send-Key F3; Send-Key Tab 9
@@ -1363,17 +1725,29 @@ try {
     Exercise 'filter.bin' ([Text.Encoding]::ASCII.GetBytes($strings)) {
         Send-Key W 23 $control # Ctrl+W
         Expect-Screen ' Strings '
-        Send-Key F9 # F9
-        Expect-Screen ' Filter '
+        Send-Key G 7 $control
+        Expect-Screen '[Strings]'
+        for ($row = 0; $row -lt 4; $row++) { Send-Key DownArrow }
+        Send-Key Spacebar 32
+        Expect-Screen ' Filter ' '[Strings]'
+        Expect-Screen '1Help'
         [PromptConsole]::Clipboard('needle-*')
         Send-Key V 118 $alt # Alt+V
         Expect-Screen 'needle-*'
         Reject-ControlPaste
         Check-FieldHelp '[StringEdit]' 'needle-*'
+        Send-Key G 7 $control
+        Expect-Screen '[StringEdit]'
+        [PromptConsole]::Clipboard('wrong-filter')
+        Send-Key V 22 $control
+        Send-Key Escape 27
+        Expect-Screen 'needle-*' 'wrong-filter'
         Send-Key Enter 13
         Expect-Screen '1 string'
         Send-Key F9; Send-Key PageDown
-        Expect-Screen 'History'
+        Expect-Screen 'History' '1Help'
+        Send-Key G 7 $control; Send-Key F1
+        Expect-Screen 'History' '[StringEdit]'
         Send-Key Enter 13
         Expect-Screen 'needle-*' 'History'
         Send-Key Escape 27; Send-Key Escape 27
@@ -1483,6 +1857,57 @@ try {
             throw 'The OEM clipboard text differs from the HIEW file export.'
         }
         Assert-Unchanged
+
+        Send-Key G 103 # Clear the clipboard notice while retaining the pending Hex digit.
+        Expect-Screen 'EDITMODE' 'Screen copied to the clipboard'
+        $inputPage = [PromptConsole]::GetConsoleCP()
+        $outputPage = [PromptConsole]::GetConsoleOutputCP()
+        try {
+            if (![PromptConsole]::SetConsoleCP(866) -or ![PromptConsole]::SetConsoleOutputCP(866)) {
+                throw 'Could not set the alternate console code page.'
+            }
+            $sentinel = 'previous screen'
+            [IO.File]::WriteAllText($capture, $sentinel, [Text.Encoding]::ASCII)
+            $captureStamp = [IO.File]::GetLastWriteTimeUtc($capture)
+            Send-Key P 112 $alt
+            Expect-Screen 'Save screen (HIEW)'
+            [PromptConsole]::Clipboard('capture.txt')
+            Send-Key V 22 $control; Send-Key Enter 13
+            Expect-Screen 'File exists. Y replaces it'
+            if ([IO.File]::ReadAllText($capture) -cne $sentinel -or
+                [IO.File]::GetLastWriteTimeUtc($capture) -ne $captureStamp) {
+                throw 'The output changed before accepting overwrite.'
+            }
+            Send-Key Y 121
+            $deadline = [Diagnostics.Stopwatch]::StartNew()
+            do {
+                Start-Sleep -Milliseconds 40
+                $alternate = [IO.File]::ReadAllBytes($capture)
+            } until ($alternate.Length -eq $expected.Length -or $deadline.Elapsed.TotalSeconds -ge 5)
+            Expect-Screen 'EDITMODE' 'Save screen (HIEW)'
+            if ([Convert]::ToBase64String($alternate) -cne [Convert]::ToBase64String($expected)) {
+                $difference = 0
+                while ($difference -lt [Math]::Min($alternate.Length, $expected.Length) -and
+                    $alternate[$difference] -eq $expected[$difference]) { $difference++ }
+                throw "The alternate export has $($alternate.Length) bytes (expected $($expected.Length)); first difference at byte $difference."
+            }
+            Send-Key P 112 $alt
+            Expect-Screen 'Save screen (HIEW)'
+            Send-Key D8 42 $shift; Send-Key Enter 13
+            Expect-Screen 'Screen copied to the clipboard' 'Save screen (HIEW)'
+            $alternateClipboard = [PromptConsole]::ClipboardBytes(7)
+            if ([PromptConsole]::FirstClipboardFormat() -ne 7 -or
+                $alternateClipboard.Length -le $expected.Length -or $alternateClipboard[$expected.Length] -ne 0 -or
+                [Convert]::ToBase64String([byte[]]$alternateClipboard[0..($expected.Length - 1)]) -cne
+                [Convert]::ToBase64String($expected)) {
+                throw 'The alternate console code page changed the OEM clipboard payload.'
+            }
+            Assert-Unchanged
+        } finally {
+            $inputRestored = [PromptConsole]::SetConsoleCP($inputPage)
+            $outputRestored = [PromptConsole]::SetConsoleOutputCP($outputPage)
+            if (!$inputRestored -or !$outputRestored) { throw 'Failed to restore the console code pages.' }
+        }
 
         Send-Key P 112 $alt
         Expect-Screen 'Save screen (HIEW)'

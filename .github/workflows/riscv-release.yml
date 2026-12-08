@@ -10,7 +10,7 @@ on:
       - 'crates/hiewbie-core/**'
       - 'scripts/patch_verify.py'
       - 'scripts/pty_smoke.py'
-      - 'scripts/riscv_guest_smoke.py'
+      - 'scripts/linux_guest_smoke.py'
       - 'xtask/**'
       - 'Cargo.toml'
       - 'Cargo.lock'

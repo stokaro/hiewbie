@@ -1,0 +1,50 @@
+{
+  "schema_version": 1,
+  "scenario": "H10 Native History, Search, and Strings Help without F1",
+  "candidate_source_commit": "b89db8cf133a8ac1be22a9055a0b917c0b390087",
+  "requirements": [
+    "UI-006",
+    "KEY-007",
+    "TERM-008",
+    "TERM-009",
+    "TEST-011"
+  ],
+  "scope": "These checks verify hiewbie's Ctrl+G access routes and the existing commands they reach. The original HIEW observations remain in their separate scenario records.",
+  "macos": {
+    "result": "passed",
+    "build_target": "aarch64-apple-darwin",
+    "system": "macOS 27.2.1",
+    "terminal": "native PTY, initially 80 by 25 cells",
+    "replay_script": "../../scripts/pty_smoke.py",
+    "cases": {
+      "history_alternate_and_file_information": "Open History Help with Ctrl+G and run the F4 alternate-path action with Space. After a refused open, Help and paste keep the recovered path draft and caret. Only explicit Enter opens the corrected file.",
+      "search_overwrite_and_help": "The baseline did not open Search Help on Ctrl+G. The revised replay keeps the overwritten ASCII and Hex fields and caret across Help and rejected paste, then finds the expected distinct offsets after Enter.",
+      "semantic_instruction_search": "Open the assembler with Space in Search Help, use Ctrl+G for its own Help, and return to the same assembly prompt. The slash sequence finds its known targets and cancellation preserves the completed search.",
+      "strings_store": "Run Store with Space in Strings Help. Help shields the uncommitted output path from paste, Escape creates neither uncommitted file, and explicit Store writes the exact independent fixture bytes.",
+      "strings_mouse": "Run Filter through the same Help route as F9. The active filter advertises Help, and nested Help and History keep pointer input out of the covered field. Canceling keeps the selected filter and the source bytes and modification time."
+    }
+  },
+  "windows": {
+    "result": "passed",
+    "build_target": "x86_64-pc-windows-msvc",
+    "system": "Windows Server 2022 Server Core",
+    "build": 20348,
+    "terminal": {
+      "backend": "RawConPTY",
+      "transport": "ConPTY",
+      "windows_terminal_host": false,
+      "input_transport": "Win32 console records and optional ConPTY VT fixtures",
+      "columns": 80,
+      "rows": 25,
+      "resize_requests": 3
+    },
+    "suite_scenario_count": 41,
+    "replay_script": "../../scripts/windows_prompt_smoke.ps1",
+    "cases": {
+      "files-history-unicode-path": "Retest Files and its filename-mask Help, the applied filter, and the unchanged source file.",
+      "hist-alt.bin": "Use Ctrl+G for History Help and Space for the alternate path. The path draft survives the nested F1 and Ctrl+G Help routes and clipboard input.",
+      "search-help.bin": "Use Ctrl+G for Search Help, reject covered clipboard input, and run the existing Area binding. F1 still opens the same Help to run Direction, and the missing-block error appears on explicit submission.",
+      "filter.bin": "Use Ctrl+G and Space to run Filter from Strings Help. The active field shows Help and keeps its accepted wildcard after clipboard delivery while either Help route is open. Filter History owns F1 and Ctrl+G while open."
+    }
+  }
+}

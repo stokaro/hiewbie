@@ -13,9 +13,9 @@ use hiewbie_core::formats::{
     LinearRangeOrigin, StructureKind,
 };
 use hiewbie_core::instructions::AddressOperand;
-use hiewbie_core::screen::encode_body;
+use hiewbie_core::screen::{MAX_SCREEN_BYTES, encode_body};
 use hiewbie_core::strings::{
-    StringEncoding, StringPolicy, StringProgress, StringRequest, StringScope,
+    HiewStringType, StringEncoding, StringPolicy, StringProgress, StringRequest, StringScope,
 };
 use hiewbie_core::{
     AssemblyPadding, AssemblyPatch, AssemblySpan, BRANCH_LABELS, BlockPlacement, BlockTransfer,
@@ -126,6 +126,16 @@ pub(crate) enum Request {
     Point {
         hit: PointerHit,
         anchor: Option<u64>,
+    },
+    PointerEdit {
+        hit: PointerHit,
+    },
+    PointerSeek {
+        row: usize,
+    },
+    PointerScroll {
+        hit: PointerHit,
+        direction: i8,
     },
     PointerReturn,
     Begin,
@@ -742,6 +752,7 @@ struct StringRowFrame {
     offset: String,
     length: String,
     characters: String,
+    encoding: String,
     preview: String,
 }
 
@@ -1115,14 +1126,19 @@ pub(crate) struct Frame {
     lines: Vec<Vec<Cell>>,
 }
 
-impl Frame {
-    pub(crate) fn export_screen(&self) -> Result<Vec<u8>, &'static str> {
-        let rows = self
-            .lines
-            .iter()
-            .map(|cells| cells.iter().skip(1).flat_map(|cell| cell.text.chars()));
-        encode_body(self.columns - 1, rows)
+/// Encode the body that was visible when the browser accepted the command.
+pub(crate) fn encode_screen_snapshot(input: &[u8]) -> Option<Vec<u8>> {
+    #[derive(Deserialize)]
+    struct ScreenBody {
+        columns: usize,
+        rows: Vec<String>,
     }
+
+    if input.len() > MAX_SCREEN_BYTES {
+        return None;
+    }
+    let body: ScreenBody = serde_json::from_slice(input).ok()?;
+    encode_body(body.columns, body.rows.iter().map(|row| row.chars())).ok()
 }
 
 pub(crate) struct Session<S: ByteSource> {
@@ -1698,6 +1714,23 @@ impl<S: ByteSource> Session<S> {
                 return Ok(());
             }
             Request::Point { hit, anchor } => return self.point(hit, anchor),
+            Request::PointerEdit { hit } => {
+                if self.editor.mode() != ViewMode::Hex
+                    || self.editor.is_editing()
+                    || hit.offset >= self.editor.document().len()
+                    || self.assembly_review.is_some()
+                    || self.reference_visible
+                {
+                    return Ok(());
+                }
+                self.point(hit, None)?;
+                self.dispatch(Command::BeginEdit)?;
+                return self.point(hit, None);
+            }
+            Request::PointerSeek { row } => return self.pointer_seek(row),
+            Request::PointerScroll { hit, direction } => {
+                return self.pointer_scroll(hit, direction);
+            }
             Request::PointerReturn if !self.editor.is_editing() => Command::ReturnNavigation,
             Request::PointerReturn => return Ok(()),
             Request::Move {
@@ -2298,6 +2331,11 @@ impl<S: ByteSource> Session<S> {
                     "utf8" => StringEncoding::Utf8,
                     "utf16le" => StringEncoding::Utf16Le,
                     "utf16be" => StringEncoding::Utf16Be,
+                    "A01" => StringEncoding::Hiew(HiewStringType::AsciiAndUnicode),
+                    "A--" => StringEncoding::Hiew(HiewStringType::Ascii),
+                    "-0-" => StringEncoding::Hiew(HiewStringType::Utf16Even),
+                    "--1" => StringEncoding::Hiew(HiewStringType::Utf16Odd),
+                    "-01" => StringEncoding::Hiew(HiewStringType::Utf16Both),
                     _ => StringEncoding::Native(hiewbie_core::encoding::resolve(&encoding).ok_or(
                         hiewbie_core::Error::InvalidPattern("choose a supported string encoding"),
                     )?),
@@ -3650,6 +3688,7 @@ impl<S: ByteSource> Session<S> {
                     offset: format!("{:016X}", hit.range.offset.get()),
                     length: format!("{:X}", hit.range.len),
                     characters: hit.characters.to_string(),
+                    encoding: hit.encoding.to_string(),
                     preview: hit.preview.clone(),
                 })
                 .collect(),
@@ -4280,10 +4319,16 @@ impl<S: ByteSource> Session<S> {
             self.dispatch(Command::GotoFileTarget(offset))?;
         }
         if let Some(anchor) = anchor {
+            let start = hit.offset.min(anchor);
             self.dispatch(Command::SelectFileBlock(FileRange {
-                offset: FileOffset::new(hit.offset.min(anchor)),
+                offset: FileOffset::new(start),
                 len: hit.offset.abs_diff(anchor) + 1,
             }))?;
+            // A scrolled drag can start above the visible rows. Leave the
+            // cursor at the visible endpoint instead of jumping to the start.
+            if self.editor.mode() == ViewMode::Hex && start < self.top {
+                self.editor.dispatch(Command::Goto(offset))?;
+            }
             return Ok(());
         }
         if self.editor.is_editing() && self.editor.mode() == ViewMode::Hex {
@@ -4292,6 +4337,39 @@ impl<S: ByteSource> Session<S> {
             self.low_nibble = hit.column == PointerColumn::Low;
         }
         Ok(())
+    }
+
+    fn pointer_seek(&mut self, row: usize) -> Result<(), hiewbie_core::Error> {
+        let length = self.editor.document().len();
+        if self.editor.is_editing()
+            || length == 0
+            || !(1..self.rows.saturating_sub(1)).contains(&row)
+        {
+            return Ok(());
+        }
+        let track = self.rows.saturating_sub(3).max(1);
+        let offset = u128::from(length - 1) * (row - 1) as u128 / track as u128;
+        self.dispatch(Command::GotoFileTarget(FileOffset::new(offset as u64)))
+    }
+
+    fn pointer_scroll(
+        &mut self,
+        hit: PointerHit,
+        direction: i8,
+    ) -> Result<(), hiewbie_core::Error> {
+        let length = self.editor.document().len();
+        if self.editor.is_editing() || self.editor.mode() != ViewMode::Hex || hit.offset >= length {
+            return Ok(());
+        }
+        let width = self.bytes_per_row() as u64;
+        let offset = match direction {
+            -1 if hit.offset >= width => hit.offset - width,
+            1 if hit.offset / width < (length - 1) / width => {
+                hit.offset.saturating_add(width).min(length - 1)
+            }
+            _ => return Ok(()),
+        };
+        self.dispatch(Command::Goto(FileOffset::new(offset)))
     }
 
     fn capture_viewport(&mut self) {
@@ -4744,11 +4822,19 @@ impl<S: ByteSource> Session<S> {
             lines,
         };
         frame.lines.resize_with(self.rows, Vec::new);
+        let length = self.editor.document().len();
+        let track = self.rows.saturating_sub(3);
+        let thumb = (length > 0).then(|| {
+            1 + (u128::from(cursor.min(length - 1)) * track as u128
+                / u128::from((length - 1).max(1))) as usize
+        });
         for (index, line) in frame.lines.iter_mut().enumerate() {
             let indicator = if index == 0 {
                 "↑"
             } else if index + 1 == self.rows {
                 "↓"
+            } else if thumb == Some(index) {
+                "▓"
             } else {
                 "░"
             };
@@ -6310,7 +6396,19 @@ mod tests {
         expected.extend_from_slice(b"\r\n");
         expected.extend([b' '; 27]);
         expected.extend_from_slice(b"\r\n");
-        assert_eq!(before.export_screen().unwrap(), expected);
+        let visible_rows: Vec<String> = before
+            .lines
+            .iter()
+            .map(|row| row.iter().skip(1).map(|cell| cell.text.as_str()).collect())
+            .collect();
+        let captured = serde_json::to_vec(&serde_json::json!({
+            "columns": before.columns - 1,
+            "rows": visible_rows,
+        }))
+        .unwrap();
+        assert_eq!(encode_screen_snapshot(&captured).unwrap(), expected);
+        assert!(encode_screen_snapshot(br#"{"columns":0,"rows":["test"]}"#).is_none());
+        assert!(encode_screen_snapshot(br#"{"columns":240,"rows":[]}"#).is_none());
         assert_eq!(session.editor.document().generation(), generation);
         assert_eq!(session.editor.cursor(), FileOffset::new(0));
         assert!(!session.dirty());
@@ -6415,6 +6513,24 @@ mod tests {
         request(&mut session, r#"{"action":"named","id":"edit.redo"}"#);
         assert_eq!(session.export().unwrap(), patch);
         assert_eq!(session.editor.document().source().as_slice(), b"ABCD");
+    }
+
+    #[test]
+    fn named_xor_pattern_uses_the_portable_browser_transaction() {
+        let mut session = Session::new(MemorySource::new(b"ABCD".to_vec()));
+        request(&mut session, r#"{"action":"named","id":"edit.begin"}"#);
+        request(
+            &mut session,
+            r#"{"action":"named","id":"edit.xor-pattern","arguments":{"pattern":[16,32]}}"#,
+        );
+        let mut patch = 0_u64.to_le_bytes().to_vec();
+        patch.extend(2_u32.to_le_bytes());
+        patch.extend([0x51, 0x62]);
+        assert_eq!(session.export().unwrap(), patch);
+        assert_eq!(session.editor.cursor(), FileOffset::new(2));
+        assert_eq!(session.editor.document().source().as_slice(), b"ABCD");
+        request(&mut session, r#"{"action":"undo"}"#);
+        assert!(!session.dirty());
     }
 
     #[test]
@@ -7871,6 +7987,59 @@ mod tests {
             assert_eq!(frame.rows[0].preview, preview, "{encoding}");
             assert!(!session.dirty());
         }
+    }
+
+    #[test]
+    fn browser_strings_select_hiew_masks_with_exact_byte_spans() {
+        let mut bytes = vec![0; 96];
+        bytes[..3].copy_from_slice(b"ABC");
+        bytes[16..24].copy_from_slice(b"E\0v\0e\0n\0");
+        bytes[33..39].copy_from_slice(b"O\0d\0d\0");
+        let all: &[(&str, &str, &str, &str)] = &[
+            ("0000000000000000", "3", "ASCII", "ABC"),
+            ("0000000000000010", "8", "Unicode/Even", "Even"),
+            ("0000000000000021", "6", "Unicode/Odd", "Odd"),
+        ];
+        let mut session = Session::new(MemorySource::new(bytes));
+        for (index, (mask, expected)) in [
+            ("A01", all),
+            ("A--", &all[..1]),
+            ("-0-", &all[1..2]),
+            ("--1", &all[2..]),
+            ("-01", &all[1..]),
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            let ticket = index as u32 + 1;
+            request(
+                &mut session,
+                &format!(
+                    r#"{{"action":"strings_open","ticket":{ticket},"encoding":"{mask}","minimum":4,"scope":"file","policy":"printable","filter":""}}"#
+                ),
+            );
+            session.request(Request::StringsStep { ticket });
+            let frame = session.frame().strings.unwrap();
+            assert_eq!(frame.state, "complete");
+            assert_eq!(frame.encoding, mask);
+            assert_eq!(
+                frame
+                    .rows
+                    .iter()
+                    .map(|row| (
+                        row.offset.as_str(),
+                        row.length.as_str(),
+                        row.encoding.as_str(),
+                        row.preview.as_str(),
+                    ))
+                    .collect::<Vec<_>>(),
+                expected,
+            );
+        }
+        session.request(Request::StringsCancel);
+        assert!(session.frame().strings.is_none());
+        assert_eq!(session.editor.cursor(), FileOffset::new(0));
+        assert!(!session.dirty());
     }
 
     #[test]

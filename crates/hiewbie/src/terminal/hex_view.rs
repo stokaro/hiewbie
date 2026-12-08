@@ -8,6 +8,8 @@ use ratatui::style::{Color, Style};
 use ratatui::text::{Line, Span};
 use ratatui::widgets::Paragraph;
 
+use super::mouse::PercentBarAction;
+use super::text_encoding::{HexTable, utf8_hex_glyphs};
 use super::{EntryColumn, FileAccess, Ui, UiAction, render};
 
 pub(super) const BYTE_BODY: Style = Style::new().fg(Color::LightCyan).bg(Color::Blue);
@@ -15,9 +17,15 @@ const SELECTED: Style = Style::new().fg(Color::Blue).bg(Color::Gray);
 const CHANGED: Style = BYTE_BODY.fg(Color::LightYellow);
 const SCROLLBAR: Style = Style::new().fg(Color::Green).bg(Color::Black);
 
+pub(super) fn centered_hex_origin(offset: FileOffset, stride: u64, rows: u64) -> u64 {
+    let half_page = rows * stride / 2;
+    offset.get().saturating_sub(half_page) / stride * stride
+}
+
 pub(super) struct HexLayout {
     address_width: usize,
     pub(super) bytes_per_row: usize,
+    words: bool,
 }
 
 impl HexLayout {
@@ -37,24 +45,33 @@ impl HexLayout {
         Self {
             address_width,
             bytes_per_row,
+            words: false,
         }
     }
 
     fn hex_column(&self, index: usize) -> usize {
-        self.address_width + 5 + index * 3
+        let digits = if self.words {
+            // File words are little endian, so the high byte is printed first.
+            (index / 2) * 5 + (1 - index % 2) * 2
+        } else {
+            index * 3
+        };
+        self.address_width + 5 + digits
     }
 
-    fn character_column(&self) -> usize {
-        self.hex_column(self.bytes_per_row) + 1
+    fn character_column(&self, index: usize) -> usize {
+        let (digits, cell) = if self.words {
+            (self.bytes_per_row / 2 * 5, index / 2)
+        } else {
+            (self.bytes_per_row * 3, index)
+        };
+        self.address_width + 6 + digits + cell
     }
 }
 
 impl<S: ByteSource> Ui<S> {
     pub(super) fn hex_digit_navigation(&self) -> bool {
-        matches!(
-            self.editor.mode(),
-            hiewbie_core::ViewMode::Hex | hiewbie_core::ViewMode::Code
-        ) && self.editor.is_editing()
+        self.editor.is_editing()
             && !self.editor.is_inserting()
             && self.entry_column == EntryColumn::Hex
     }
@@ -207,10 +224,34 @@ impl<S: ByteSource> Ui<S> {
     }
 
     pub(super) fn center_hex_position(&mut self, offset: FileOffset) {
-        let stride = self.bytes_per_row as u64;
-        let half_page = self.visible_rows as u64 * stride / 2;
-        self.top = offset.get().saturating_sub(half_page) / stride * stride;
+        self.top = centered_hex_origin(offset, self.bytes_per_row as u64, self.visible_rows as u64);
         self.hex_unaligned = false;
+    }
+
+    pub(super) fn hex_percentbar_position(&self, action: PercentBarAction) -> (FileOffset, u64) {
+        use PercentBarAction::*;
+        let stride = self.bytes_per_row as u64;
+        let visible = self.visible_rows as u64;
+        let page = visible * stride;
+        let last = self.editor.document().len().saturating_sub(1);
+        let last_row = last / stride * stride;
+        let last_page = last_row.saturating_sub(visible.saturating_sub(1) * stride);
+        match action {
+            Start => (FileOffset::new(0), 0),
+            End => (FileOffset::new(last), last_page),
+            Byte(offset) => (offset, centered_hex_origin(offset, stride, visible)),
+            PreviousPage | NextPage => {
+                let origin = if matches!(action, NextPage) {
+                    self.top.saturating_add(page)
+                } else {
+                    self.top.saturating_sub(page)
+                }
+                .min(last_row);
+                let column = self.editor.cursor().get().saturating_sub(self.top) % stride;
+                let offset = origin.saturating_add(column).min(last);
+                (FileOffset::new(offset), origin.min(last_page))
+            }
+        }
     }
 
     fn hex_format(&self) -> Option<BinaryFormat> {
@@ -241,6 +282,17 @@ impl<S: ByteSource> Ui<S> {
             }
         }
         self.editor.presentation_address(offset)
+    }
+
+    pub(super) fn align_unicode_hex_viewport(&mut self, cursor: u64) {
+        if let HexTable::Unicode { odd, .. } = self.text.encoding.hex_table()
+            && self.top % 2 != u64::from(odd)
+        {
+            let aligned = (self.top & !1) | u64::from(odd);
+            if aligned <= cursor {
+                self.top = aligned;
+            }
+        }
     }
 
     pub(super) fn hex_layout(&self, width: u16) -> HexLayout {
@@ -509,13 +561,27 @@ impl<S: ByteSource> Ui<S> {
             );
             return;
         }
-        let wanted = (self.visible_rows * layout.bytes_per_row).min(MAX_READ_BYTES);
-        let limit = length.saturating_sub(self.top).min(wanted as u64) as usize;
+        let mut layout = HexLayout { ..*layout };
+        let context = match self.text.encoding.hex_table() {
+            HexTable::Utf8 => 3,
+            HexTable::Unicode { odd, .. } => {
+                layout.words = layout.bytes_per_row >= 2 && self.top % 2 == u64::from(odd);
+                0
+            }
+            _ => 0,
+        };
+        let prefix = self.top.min(context) as usize;
+        let start = self.top - prefix as u64;
+        let wanted = (self.visible_rows * layout.bytes_per_row).min(MAX_READ_BYTES - prefix);
+        let limit = length
+            .saturating_sub(start)
+            .min((wanted + prefix + context as usize).min(MAX_READ_BYTES) as u64)
+            as usize;
         let mut bytes = vec![0; limit];
         let count = match self
             .editor
             .document_mut()
-            .read_at(FileOffset::new(self.top), &mut bytes)
+            .read_at(FileOffset::new(start), &mut bytes)
         {
             Ok(count) => count,
             Err(error) => {
@@ -524,7 +590,27 @@ impl<S: ByteSource> Ui<S> {
                 return;
             }
         };
-
+        bytes.truncate(count);
+        let relative = self.editor.cursor().get().saturating_sub(start);
+        let glyphs = (context != 0).then(|| {
+            // Render the staged digit in the same frame and decode sequences
+            // across row and viewport boundaries without moving a byte hit.
+            let pending = self
+                .pending_nibble
+                .zip(usize::try_from(relative).ok())
+                .and_then(|(digit, index)| {
+                    let byte = bytes.get_mut(index)?;
+                    let original = std::mem::replace(byte, (digit << 4) | (*byte & 15));
+                    Some((index, original))
+                });
+            let glyphs = utf8_hex_glyphs(&bytes);
+            if let Some((index, original)) = pending {
+                bytes[index] = original;
+            }
+            glyphs
+        });
+        let first = prefix.min(bytes.len());
+        let count = (bytes.len() - first).min(wanted);
         let at_eof = self.editor.cursor().get() == length;
         if self.editing_caret_visible() {
             let relative = self.editor.cursor().get().saturating_sub(self.top);
@@ -532,7 +618,7 @@ impl<S: ByteSource> Ui<S> {
                 let index = relative as usize % layout.bytes_per_row;
                 let row = relative as usize / layout.bytes_per_row;
                 let column = match self.entry_column {
-                    EntryColumn::Ascii => layout.character_column() + index,
+                    EntryColumn::Ascii => layout.character_column(index),
                     EntryColumn::Hex => {
                         layout.hex_column(index) + usize::from(self.hex_caret_on_low_digit())
                     }
@@ -541,21 +627,30 @@ impl<S: ByteSource> Ui<S> {
             }
         }
         let mut rows = Vec::new();
-        for (row, bytes) in bytes[..count].chunks(layout.bytes_per_row).enumerate() {
-            let offset = self.top + (row * layout.bytes_per_row) as u64;
+        for (row, bytes) in bytes[first..first + count]
+            .chunks(layout.bytes_per_row)
+            .enumerate()
+        {
+            let index = row * layout.bytes_per_row;
+            let offset = self.top + index as u64;
             for index in 0..bytes.len() {
                 let position = FileOffset::new(offset + index as u64);
                 let hex = layout.hex_column(index);
-                let ascii = layout.character_column() + index;
                 self.mouse_map
                     .add(row, hex..hex + 2, position, Some(EntryColumn::Hex));
-                self.mouse_map
-                    .add(row, ascii..ascii + 1, position, Some(EntryColumn::Ascii));
+                if !layout.words || index.is_multiple_of(2) {
+                    let ascii = layout.character_column(index);
+                    self.mouse_map
+                        .add(row, ascii..ascii + 1, position, Some(EntryColumn::Ascii));
+                }
             }
-            rows.push(self.hex_line(offset, bytes, layout));
+            let glyphs = glyphs
+                .as_ref()
+                .map(|glyphs| &glyphs[first + index..first + index + bytes.len()]);
+            rows.push(self.hex_line(offset, bytes, &layout, glyphs));
         }
         if at_eof && count.is_multiple_of(layout.bytes_per_row) && rows.len() < self.visible_rows {
-            rows.push(self.hex_line(self.top + count as u64, &[], layout));
+            rows.push(self.hex_line(self.top + count as u64, &[], &layout, None));
         }
         frame.render_widget(Paragraph::new(rows).style(BYTE_BODY), body);
         // The Hex bar scales the last offset of one extra display row.
@@ -569,7 +664,13 @@ impl<S: ByteSource> Ui<S> {
         self.draw_scrollbar(frame, body, 0..filled);
     }
 
-    fn hex_line(&self, offset: u64, bytes: &[u8], layout: &HexLayout) -> Line<'static> {
+    fn hex_line(
+        &self,
+        offset: u64,
+        bytes: &[u8],
+        layout: &HexLayout,
+        glyphs: Option<&[char]>,
+    ) -> Line<'static> {
         let editing = self.editor.is_editing();
         let (address, mapped) = self.hex_presentation_address(FileOffset::new(offset));
         let address = display_address(
@@ -581,58 +682,86 @@ impl<S: ByteSource> Ui<S> {
         let mut characters = Vec::with_capacity(bytes.len());
         let block = self.editor.block_selection().map(|block| block.range);
         let search_match = self.editor.highlighted_search_match();
-        for index in 0..layout.bytes_per_row {
-            let byte = bytes.get(index).copied();
-            let delimiter = if index + 1 < layout.bytes_per_row && index % 4 == 3 {
+        let table = self.text.encoding.hex_table();
+        let cell = |index: usize| {
+            let position = offset.checked_add(index as u64).map(FileOffset::new);
+            let Some(byte) = bytes.get(index).copied() else {
+                let eof = FileOffset::new(self.editor.document().len());
+                let selected = !editing && position == Some(eof) && self.editor.cursor() == eof;
+                return (None, if selected { SELECTED } else { BYTE_BODY }, BYTE_BODY);
+            };
+            let position = position.expect("a visible byte has a valid file offset");
+            let current = position == self.editor.cursor();
+            let shown = self
+                .pending_nibble
+                .filter(|_| current)
+                .map_or(byte, |nibble| (nibble << 4) | (byte & 15));
+            let modified =
+                editing && (shown != byte || self.editor.document().is_byte_modified(position));
+            let hit = !editing && search_match.is_some_and(|range| range.contains(position));
+            let style = if hit {
+                render::SEARCH_HIT
+            } else {
+                byte_style(editing, current, modified, block, position)
+            };
+            let style = if style == BYTE_BODY {
+                self.editor
+                    .annotation_color(position)
+                    .map_or(style, |color| super::annotations::mark_style(style, color))
+            } else {
+                style
+            };
+            let separator = if modified || style == render::MARK {
+                style
+            } else {
+                BYTE_BODY
+            };
+            (Some(shown), style, separator)
+        };
+        let digit_span = |byte: Option<u8>, style| {
+            Span::styled(
+                byte.map_or_else(|| "  ".to_owned(), |byte| format!("{byte:02X}")),
+                style,
+            )
+        };
+        let unit_width = if layout.words { 2 } else { 1 };
+        let units = layout.bytes_per_row / unit_width;
+        for unit in 0..units {
+            let index = unit * unit_width;
+            let (low, low_style, low_separator) = cell(index);
+            let mut separator = low_separator;
+            if layout.words {
+                let (high, high_style, high_separator) = cell(index + 1);
+                spans.push(digit_span(high, high_style));
+                if separator == BYTE_BODY {
+                    separator = high_separator;
+                }
+                if let Some(low) = low {
+                    let glyph = high.map_or('?', |high| {
+                        table.word_glyph(u16::from_le_bytes([low, high]))
+                    });
+                    let style = if low_style == BYTE_BODY {
+                        high_style
+                    } else {
+                        low_style
+                    };
+                    characters.push(Span::styled(glyph.to_string(), style));
+                } else if low_style == SELECTED {
+                    characters.push(Span::styled(" ", SELECTED));
+                }
+            } else if let Some(byte) = low {
+                let glyph = glyphs.map_or_else(|| table.byte_glyph(byte), |glyphs| glyphs[index]);
+                characters.push(Span::styled(glyph.to_string(), low_style));
+            } else if low_style == SELECTED {
+                characters.push(Span::styled(" ", SELECTED));
+            }
+            spans.push(digit_span(low, low_style));
+            let delimiter = if unit + 1 < units && unit % 4 == 3 {
                 "-"
             } else {
                 " "
             };
-            if let Some(byte) = byte {
-                let position = FileOffset::new(offset + index as u64);
-                let current = position == self.editor.cursor();
-                let pending = self.pending_nibble.filter(|_| current);
-                let shown = pending.map_or(byte, |nibble| (nibble << 4) | (byte & 0x0F));
-                let modified =
-                    editing && (shown != byte || self.editor.document().is_byte_modified(position));
-                let hit = !editing && search_match.is_some_and(|range| range.contains(position));
-                let style = if hit {
-                    render::SEARCH_HIT
-                } else {
-                    byte_style(editing, current, modified, block, position)
-                };
-                let style = if style == BYTE_BODY {
-                    self.editor
-                        .annotation_color(position)
-                        .map_or(style, |color| super::annotations::mark_style(style, color))
-                } else {
-                    style
-                };
-                spans.push(Span::styled(format!("{shown:02X}"), style));
-                // Changes and block marks include each byte's separator.
-                // The cursor and search highlight cover the digits and glyph.
-                spans.push(Span::styled(
-                    delimiter,
-                    if modified || style == render::MARK {
-                        style
-                    } else {
-                        BYTE_BODY
-                    },
-                ));
-                characters.push(Span::styled(pc_glyph(shown).to_string(), style));
-            } else {
-                let position = offset.checked_add(index as u64);
-                let selected_eof = !editing
-                    && position == Some(self.editor.document().len())
-                    && position == Some(self.editor.cursor().get());
-                if selected_eof {
-                    spans.push(Span::styled("  ", SELECTED));
-                    characters.push(Span::styled(" ", SELECTED));
-                } else {
-                    spans.push(Span::raw("  "));
-                }
-                spans.push(Span::raw(delimiter));
-            }
+            spans.push(Span::styled(delimiter, separator));
         }
         spans.push(Span::raw(" "));
         spans.extend(characters);

@@ -1,5 +1,9 @@
 use std::fs;
 
+use hiewbie_core::{
+    BookmarkCommand, BookmarkMark, BookmarkViewport, DisplayBaseRequest, SearchProgress,
+    SearchRepeat, SearchRequest,
+};
 use ratatui::backend::TestBackend;
 
 use super::*;
@@ -13,6 +17,217 @@ fn fixture(path: &Path, name: &str, data: &[u8]) -> PathBuf {
 
 fn open(path: &Path, read_only: bool) -> Ui<FileSource> {
     ui_for_picked_file(FileSource::open(path).unwrap(), read_only)
+}
+
+#[test]
+fn recent_visits_resume_their_own_search_and_bookmarks() {
+    let root = tempfile::tempdir().unwrap();
+    let first = fixture(root.path(), "first.bin", b"-A--A--A");
+    let second = fixture(root.path(), "second.bin", b"--B--B--");
+    let mut ui = open(&first, true);
+    let mut files = FileSession::new(
+        &ui,
+        Some(&first),
+        vec![second.clone()],
+        true,
+        FileStartup::default(),
+    );
+    let mark = BookmarkViewport {
+        top: FileOffset::new(0),
+        column: 0,
+    };
+
+    ui.dispatch(Command::SetMode(ViewMode::Hex));
+    ui.dispatch(Command::Goto(FileOffset::new(1)));
+    ui.dispatch(Command::Bookmark(BookmarkCommand::Store(mark)));
+    ui.editor
+        .start_search(SearchRequest::bytes(vec![b'A']).unwrap());
+    assert_eq!(
+        ui.editor.step_search(1024).unwrap(),
+        Some(SearchProgress::Found(FileOffset::new(1)))
+    );
+    ui.dispatch(Command::Goto(FileOffset::new(0)));
+    files.advance(&mut ui, FileNavigation::NextArgument);
+    assert_eq!(active_path(&ui), second);
+    assert_eq!(ui.editor.repeat_search(), SearchRepeat::NoQuery);
+    assert_eq!(ui.editor.bookmark_marks()[0], BookmarkMark::Empty);
+
+    ui.dispatch(Command::SetMode(ViewMode::Hex));
+    ui.editor
+        .start_search(SearchRequest::bytes(vec![b'B']).unwrap());
+    assert_eq!(
+        ui.editor.step_search(1024).unwrap(),
+        Some(SearchProgress::Found(FileOffset::new(2)))
+    );
+    ui.dispatch(Command::Bookmark(BookmarkCommand::Store(mark)));
+    files.advance(&mut ui, FileNavigation::NextRecent);
+    assert_eq!(active_path(&ui), first);
+    assert_eq!(ui.editor.bookmark_marks()[0], BookmarkMark::Current);
+    assert_eq!(ui.editor.last_search_hit(), Some(FileOffset::new(1)));
+    assert_eq!(ui.editor.repeat_search(), SearchRepeat::Started);
+    assert_eq!(
+        ui.editor.step_search(1024).unwrap(),
+        Some(SearchProgress::Found(FileOffset::new(4)))
+    );
+    ui.dispatch(Command::Bookmark(BookmarkCommand::Select(1)));
+    assert_eq!(ui.editor.cursor(), FileOffset::new(1));
+    assert!(ui.editor.persistent_bookmarks().is_none());
+
+    // Choosing an existing History row, like Tab, resumes that visit.
+    files.select_path(&mut ui, &second, true, None).unwrap();
+    assert_eq!(ui.editor.bookmark_marks()[0], BookmarkMark::Current);
+    assert_eq!(ui.editor.repeat_search(), SearchRepeat::Started);
+    assert_eq!(
+        ui.editor.step_search(1024).unwrap(),
+        Some(SearchProgress::Found(FileOffset::new(5)))
+    );
+
+    files.advance(&mut ui, FileNavigation::PreviousArgument);
+    assert_eq!(active_path(&ui), first);
+    assert_eq!(ui.editor.repeat_search(), SearchRepeat::NoQuery);
+    ui.dispatch(Command::SetMode(ViewMode::Hex));
+    assert_eq!(ui.editor.bookmark_marks()[0], BookmarkMark::Empty);
+}
+
+#[test]
+fn history_restores_mapped_slice_viewport_search_and_independent_slots() {
+    use hiewbie_core::{formats::VirtualAddress, instructions::DecodeMode};
+
+    let root = tempfile::tempdir().unwrap();
+    let mut image = crate::terminal::tests::mapped_universal_macho();
+    for position in [0x170, 0x270, 0x2d0] {
+        image[position..position + 4].copy_from_slice(b"find");
+    }
+    let universal = fixture(root.path(), "universal.bin", &image);
+    let other = fixture(root.path(), "other.bin", b"other");
+    let mut ui = open(&universal, true);
+    let mut terminal = Terminal::new(TestBackend::new(80, 25)).unwrap();
+    let mut files = FileSession::new(
+        &ui,
+        Some(&universal),
+        vec![other.clone()],
+        true,
+        FileStartup::default(),
+    );
+    let mut key = |ui: &mut Ui<FileSource>, code| {
+        ui.key(KeyEvent::new(code, KeyModifiers::NONE));
+        terminal.draw(|frame| ui.render(frame)).unwrap();
+    };
+    ui.dispatch(Command::SetMode(ViewMode::Code));
+    ui.dispatch(Command::Goto(FileOffset::new(0x174)));
+    let first_slot = BookmarkViewport {
+        top: FileOffset::new(0x168),
+        column: 0,
+    };
+    ui.dispatch(Command::Bookmark(BookmarkCommand::Store(first_slot)));
+    key(&mut ui, KeyCode::F(8));
+    key(&mut ui, KeyCode::Char('s'));
+    key(&mut ui, KeyCode::Down);
+    key(&mut ui, KeyCode::Enter);
+    key(&mut ui, KeyCode::Esc);
+    assert_eq!(ui.editor.executable().unwrap().selected_slice, Some(1));
+
+    ui.dispatch(Command::SetMode(ViewMode::Hex));
+    ui.dispatch(Command::Goto(FileOffset::new(0x260)));
+    let hex_slot = BookmarkViewport {
+        top: FileOffset::new(0x250),
+        column: 0,
+    };
+    ui.dispatch(Command::Bookmark(BookmarkCommand::Store(hex_slot)));
+    ui.editor
+        .start_search(SearchRequest::bytes(b"find".to_vec()).unwrap());
+    assert_eq!(
+        ui.editor.step_search(1024).unwrap(),
+        Some(SearchProgress::Found(FileOffset::new(0x270)))
+    );
+
+    let saved_cursor = FileOffset::new(0x290);
+    ui.dispatch(Command::SetMode(ViewMode::Code));
+    ui.dispatch(Command::Goto(saved_cursor));
+    ui.top = 0x280;
+    terminal.draw(|frame| ui.render(frame)).unwrap();
+    let saved_page = terminal.backend().buffer().clone();
+    let saved_top = ui.top;
+    let saved_decoder = ui.editor.decode_context();
+    assert_eq!(saved_decoder.mode, Some(DecodeMode::Aarch64));
+    files.advance(&mut ui, FileNavigation::NextArgument);
+    assert_eq!(active_path(&ui), other);
+    assert_eq!(ui.editor.last_search_hit(), None);
+    assert_eq!(ui.editor.bookmark_marks()[0], BookmarkMark::Empty);
+    files.advance(&mut ui, FileNavigation::NextRecent);
+    terminal.draw(|frame| ui.render(frame)).unwrap();
+    assert_eq!(active_path(&ui), universal);
+    assert_eq!(ui.editor.mode(), ViewMode::Code);
+    assert_eq!(ui.editor.cursor(), saved_cursor);
+    let executable = ui.editor.executable().unwrap();
+    assert_eq!(executable.selected_slice, Some(1));
+    assert_eq!(
+        executable.file_to_va(saved_cursor).unwrap(),
+        VirtualAddress::new(0x2_0000_0090)
+    );
+    assert_eq!(ui.editor.decode_context(), saved_decoder);
+    assert_eq!(ui.top, saved_top);
+    for row in 1..24 {
+        for column in 0..80 {
+            assert_eq!(
+                terminal.backend().buffer()[(column, row)],
+                saved_page[(column, row)]
+            );
+        }
+    }
+    assert_eq!(ui.editor.last_search_hit(), Some(FileOffset::new(0x270)));
+    assert_eq!(ui.editor.repeat_search(), SearchRepeat::Started);
+    assert_eq!(
+        ui.editor.step_search(1024).unwrap(),
+        Some(SearchProgress::Found(FileOffset::new(0x2d0)))
+    );
+
+    ui.dispatch(Command::Bookmark(BookmarkCommand::Recall));
+    assert_eq!(ui.editor.cursor(), FileOffset::new(0x174));
+    assert_eq!(ui.top, first_slot.top.get());
+    assert_eq!(ui.editor.executable().unwrap().selected_slice, Some(0));
+    assert_eq!(ui.editor.decode_context().mode, Some(DecodeMode::X86_64));
+    ui.dispatch(Command::SetMode(ViewMode::Hex));
+    ui.dispatch(Command::Bookmark(BookmarkCommand::Recall));
+    assert_eq!(ui.editor.cursor(), FileOffset::new(0x260));
+    assert_eq!(ui.top, hex_slot.top.get());
+    assert_eq!(ui.editor.executable().unwrap().selected_slice, Some(1));
+    assert_eq!(fs::read(universal).unwrap(), image);
+    assert_eq!(fs::read(other).unwrap(), b"other");
+}
+
+#[test]
+fn replacement_at_the_same_path_invalidates_the_saved_visit() {
+    let root = tempfile::tempdir().unwrap();
+    let path = fixture(root.path(), "first.bin", b"-A--A--A");
+    let next = fixture(root.path(), "second.bin", b"--------");
+    let original = root.path().join("original.bin");
+    let mut ui = open(&path, true);
+    let mut files = FileSession::new(&ui, Some(&path), vec![next], true, FileStartup::default());
+    ui.dispatch(Command::SetMode(ViewMode::Hex));
+    ui.dispatch(Command::SetDisplayBase(DisplayBaseRequest::Add(0x100)));
+    assert_eq!(ui.editor.display_base().delta(), 0x100);
+    ui.editor
+        .start_search(SearchRequest::bytes(vec![b'A']).unwrap());
+    ui.editor.step_search(1024).unwrap();
+    ui.dispatch(Command::Bookmark(BookmarkCommand::Store(
+        BookmarkViewport {
+            top: FileOffset::new(0),
+            column: 0,
+        },
+    )));
+    files.advance(&mut ui, FileNavigation::NextArgument);
+    fs::rename(&path, &original).unwrap();
+    fs::write(&path, b"-A--A--A").unwrap();
+
+    files.advance(&mut ui, FileNavigation::NextRecent);
+    assert_eq!(active_path(&ui), path);
+    assert_eq!(ui.editor.repeat_search(), SearchRepeat::NoQuery);
+    assert_eq!(ui.editor.last_search_hit(), None);
+    assert_eq!(ui.editor.display_base().delta(), 0);
+    assert_eq!(ui.editor.bookmark_marks()[0], BookmarkMark::Empty);
+    assert_eq!(fs::read(path).unwrap(), b"-A--A--A");
+    assert_eq!(fs::read(original).unwrap(), b"-A--A--A");
 }
 
 #[test]
@@ -95,8 +310,8 @@ fn alternate_open_preserves_the_list_and_uses_the_checked_open_path() {
     };
     assert_eq!(missing, root.path().join("missing.bin"));
     let error = files.open_path(&mut ui, &missing, true, None).unwrap_err();
-    list.reject_alternate(error);
-    assert!(matches!(list.error, Some(ListAlert::MissingAlternate)));
+    list.report_open_error(error);
+    assert!(matches!(list.error, Some(ListAlert::MissingFile)));
     let mut terminal = Terminal::new(TestBackend::new(80, 25)).unwrap();
     terminal
         .draw(|frame| list.render(frame, &files, &current))
@@ -538,6 +753,7 @@ fn revisiting_hex_preserves_a_shifted_view_and_a_still_valid_eof() {
     terminal.draw(|frame| ui.render(frame)).unwrap();
     ui.key(KeyEvent::new(KeyCode::Right, KeyModifiers::CONTROL));
     ui.dispatch(Command::GotoHexEof);
+    ui.dispatch(Command::SetDisplayBase(DisplayBaseRequest::Add(0x100)));
     terminal.draw(|frame| ui.render(frame)).unwrap();
     assert_eq!(ui.top, 1);
     let mut files = FileSession::new(&ui, Some(&a), vec![b], true, FileStartup::default());
@@ -548,6 +764,7 @@ fn revisiting_hex_preserves_a_shifted_view_and_a_still_valid_eof() {
     assert_eq!(active_path(&ui), a);
     assert_eq!(ui.top, 1);
     assert_eq!(ui.editor.cursor(), FileOffset::new(0x80));
+    assert_eq!(ui.editor.display_base().delta(), 0x100);
 
     fs::write(&a, [0xB2; 0x7f]).unwrap();
     files.refresh(&mut ui, true);
@@ -662,10 +879,13 @@ fn reopening_plain_arguments_starts_text_at_zero_but_history_restores_the_visit(
 }
 
 #[test]
-fn opening_a_file_directly_cannot_drop_edits_or_a_pending_digit() {
+fn opening_a_file_after_source_replacement_cannot_drop_pending_edits() {
     let root = tempfile::tempdir().unwrap();
     let a = fixture(root.path(), "a.bin", &[0x11, 0x22]);
     let b = fixture(root.path(), "b.bin", b"other");
+    let original = root.path().join("original.bin");
+    let original_mtime = fs::metadata(&a).unwrap().modified().unwrap();
+    let other_mtime = fs::metadata(&b).unwrap().modified().unwrap();
     let mut ui = open(&a, false);
     let mut files = FileSession::new(
         &ui,
@@ -682,13 +902,20 @@ fn opening_a_file_directly_cannot_drop_edits_or_a_pending_digit() {
     assert_eq!(ui.pending_nibble, Some(0xc));
     let generation = ui.editor.document().generation();
 
+    fs::rename(&a, &original).unwrap();
+    fs::write(&a, b"replacement").unwrap();
+    let replacement_mtime = fs::metadata(&a).unwrap().modified().unwrap();
+
     assert!(files.open_path(&mut ui, &b, true, Some(1)).is_err());
     assert!(
         files
             .open_source(&mut ui, FileSource::open(&b).unwrap())
             .is_err()
     );
+    files.refresh(&mut ui, true);
+    assert!(ui.message.contains("replacement file"));
     files.refresh(&mut ui, false);
+    assert!(ui.message.contains("Save or discard"));
     assert_eq!(active_path(&ui), a);
     assert_eq!(files.argument_index, Some(0));
     assert_eq!(files.recent.len(), 1);
@@ -697,14 +924,27 @@ fn opening_a_file_directly_cannot_drop_edits_or_a_pending_digit() {
     assert_eq!(ui.editor.document().generation(), generation);
     assert!(ui.editor.is_editing());
     assert!(ui.editor.document().is_dirty());
-    let mut bytes = [0; 2];
-    ui.editor
-        .document_mut()
-        .read_at(FileOffset::new(0), &mut bytes)
-        .unwrap();
-    assert_eq!(bytes, [0xab, 0x22]);
-    assert_eq!(fs::read(a).unwrap(), [0x11, 0x22]);
-    assert_eq!(fs::read(b).unwrap(), b"other");
+
+    let patches = ui.editor.document().patches();
+    assert_eq!(patches.len(), 1);
+    assert_eq!(patches[0].offset, FileOffset::new(0));
+    assert_eq!(patches[0].bytes, [0xab]);
+    ui.key(KeyEvent::new(KeyCode::Esc, KeyModifiers::NONE));
+    assert!(!ui.editor.is_editing());
+    assert_eq!(ui.pending_nibble, None);
+    assert!(ui.editor.document().patches().is_empty());
+    assert_eq!(fs::read(&original).unwrap(), [0x11, 0x22]);
+    assert_eq!(
+        fs::metadata(original).unwrap().modified().unwrap(),
+        original_mtime
+    );
+    assert_eq!(fs::read(&a).unwrap(), b"replacement");
+    assert_eq!(
+        fs::metadata(a).unwrap().modified().unwrap(),
+        replacement_mtime
+    );
+    assert_eq!(fs::read(&b).unwrap(), b"other");
+    assert_eq!(fs::metadata(b).unwrap().modified().unwrap(), other_mtime);
 }
 
 #[test]
@@ -819,6 +1059,7 @@ fn history_help_preserves_protected_entries_and_runs_modified_commands() {
     list.key(&mut files, &other, key(KeyCode::F(1)));
     list.key(&mut files, &other, key(KeyCode::Down));
     list.key(&mut files, &other, key(KeyCode::Down));
+    list.key(&mut files, &other, key(KeyCode::Down));
     assert!(matches!(
         list.key(&mut files, &other, key(KeyCode::Char(' '))),
         ListAction::Continue
@@ -879,6 +1120,7 @@ fn history_and_arguments_have_their_own_reference_geometry() {
     };
     assert!(row_text(buffer, 3).contains("═ Mode  Offset ═"));
     assert!(row_text(buffer, 4).contains(" Text│00000000│a.bin"));
+    assert!(row_text(buffer, 24).contains("4AltPth"));
     assert!(row_text(buffer, 24).contains("8Delete 9Files"));
 
     let mut arguments = List::new(ListKind::Arguments, 0);
@@ -903,7 +1145,8 @@ fn history_and_arguments_have_their_own_reference_geometry() {
         .unwrap();
     let buffer = terminal.backend().buffer();
     assert!(row_text(buffer, 8).contains("[HistoryFiles]"));
-    assert!(row_text(buffer, 16).contains("Ctrl-Enter"));
+    assert!(row_text(buffer, 10).contains("AltPth"));
+    assert!(row_text(buffer, 10).contains("Ctrl-Enter"));
     assert_eq!(buffer[(8, 9)].bg, Color::Black);
 }
 

@@ -11,10 +11,6 @@ permissions:
   contents: read
   pull-requests: read
 
-concurrency:
-  group: wasm-deploy-${{ github.event.workflow_run.pull_requests[0].number || github.ref }}
-  cancel-in-progress: true
-
 jobs:
   preview:
     name: Trigger labeled WASM preview
@@ -23,6 +19,9 @@ jobs:
       github.event.workflow_run.event == 'pull_request' &&
       github.event.workflow_run.conclusion == 'success' &&
       github.event.workflow_run.pull_requests[0].number != null
+    concurrency:
+      group: wasm-deploy-preview-${{ github.event.workflow_run.pull_requests[0].number }}
+      cancel-in-progress: true
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
@@ -56,6 +55,9 @@ jobs:
   production:
     name: Manually deploy WASM production
     if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+    concurrency:
+      group: wasm-deploy-production
+      cancel-in-progress: true
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:

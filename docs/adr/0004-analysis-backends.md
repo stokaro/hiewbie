@@ -30,12 +30,14 @@ Instruction decoding uses three exact-pinned Rust packages:
 | `yaxpeax-arm` | `=0.5.0` | ARM, Thumb, and AArch64 decode and formatting | 0BSD |
 | `yaxpeax-arch` | `=0.3.3` | Decoder traits, byte reader, and instruction lengths | 0BSD |
 
-Defaults are disabled for all three packages. iced-x86 enables `std`, `decoder`,
-`intel`, and `instr_info`; yaxpeax-arm enables `std`, `fmt`, and
-`non-exhaustive-enums`; yaxpeax-arch enables `std`. No assembler API is exposed.
-Exact source commits, archive provenance, transitive packages, and license-file
-distinctions are in the [dependency inventory](../dependencies.md). No engine
-source is copied, patched, or vendored.
+Defaults are disabled for all three packages. The initial decode-only slice
+selected `std`, `decoder`, `intel`, and `instr_info` for iced-x86, `std`, `fmt`,
+and `non-exhaustive-enums` for yaxpeax-arm, and `std` for yaxpeax-arch. The
+current workspace also enables iced-x86 `encoder` and `op_code_info` for the
+reviewed textual assembly in [ADR 0006](0006-text-assembler-selection.md).
+The [dependency inventory](../dependencies.md) records the current features,
+source commits, archive provenance, transitive packages, and license files.
+The engines are used through their pinned packages.
 
 ### Executable readers and address domains
 

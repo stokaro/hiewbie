@@ -5,8 +5,10 @@ UI-001..015, KEY-001..007, TERM-001..013, TEST-001/011.
 
 ## Decision
 
-Use Ratatui 0.30.2 with its Crossterm 0.29.0 re-export. The portable core has no
-terminal dependency. The CLI preserves OS-native paths through `args_os`; file
+Use Ratatui 0.30.2 with the Ratatui Crossterm backend 0.1.2 and one vendored
+Crossterm 0.29.0 instance. The lockfile and dependency ledger identify the
+resolved components and local patch. The portable core has no terminal
+dependency. The CLI preserves OS-native paths through `args_os`. File
 bytes and filename/error controls are escaped before rendering. Interactive
 operation requires terminal stdin and stdout. `--dump`, `--headers`, and
 `--disassemble` are bounded noninteractive paths through the same logical
@@ -16,14 +18,17 @@ APFS can reject non-UTF-8 names; the CLI reports that error without interpreting
 filename control bytes as terminal commands. Tests cover both accepted names
 and an explicit filesystem encoding rejection instead of assuming every Unix
 filesystem accepts arbitrary byte names.
+[Locked dependencies](../dependencies.md)
 
-The first UI is a blue/cyan, keyboard-driven byte grid. At 80 columns it shows
+Hex is a blue/cyan, keyboard-driven byte grid. At 80 columns it shows
 16 bytes per row, their fixed-width ASCII representation, a 64-bit file offset,
 mode, view/edit state, readonly capability, and dirty state. Narrow layouts
-reduce row width; extremely small terminals show a resize message. Text mode
-shows a printable-ASCII byte grid, not decoded Unicode text. Code adds bounded
-instruction rows with distinct file and interpreted address domains. All three
-views keep the same cursor and transaction.
+reduce row width. Extremely small terminals show a resize message. Text uses
+line endings, optional wrapping, and the selected encoding, retaining source
+byte spans for navigation and editing. Code adds bounded instruction rows with
+distinct file and interpreted address domains. All three views keep the same
+document and transaction. The per-view placement rules retain physical byte
+positions where applicable. [Text and Hex controls](../commands.md#text-view)
 
 Input resolves by context: active recovery state, incremental search, dialog,
 then view/edit commands. The frontend dispatches portable commands for mutations
@@ -32,14 +37,15 @@ effect. See [commands.md](../commands.md) for the actual inventory.
 
 ## Keys and transaction behavior
 
-- View F3 begins editing. Edit F9 saves; edit Esc discards. View F9 remains the
-  planned Open command and never silently becomes Save.
+- View F3 begins editing in Hex and Code. F9 opens Files while viewing and
+  saves while editing. Edit Esc discards. In Hex and Code edit, F10 reviews
+  truncation before changing the pending logical length.
 - Enter cycles Text, Hex, and Code. F4 opens a chooser for all three modes and
   dispatches the shared SetMode command on confirmation; Esc leaves the mode
   unchanged. Code uses the selected executable image or explicit raw profile;
-  unsupported interpretations retain raw-byte access. Hiew 8.63 documents F4
-  as mode selection; the explicit chooser is a hiewbie design decision, not
-  observed original behavior.
+  unsupported interpretations retain raw-byte access. The paired HIEW 8.63
+  observation records its F4 selector and the positions it preserves.
+  [View selection observation](../reference/hiew-8.63.md#search-progress-mode-chooser-and-cursor)
 - Edit F3 restores the source byte at the cursor. Backspace restores the
   preceding source byte and moves there. Hex overwrite at offset zero keeps the
   caret and digit preview. At other offsets Hex overwrite keeps the previewed
@@ -59,20 +65,23 @@ effect. See [commands.md](../commands.md) for the actual inventory.
 - Ctrl+E/G/F/S/Z/Y provide edit/goto/search/save/undo/redo alternatives. Shift+F7
   and Ctrl+Enter repeat search; Ctrl+R is an alternative because legacy terminals
   often cannot distinguish Ctrl+Enter. Context is resolved before these aliases.
-- F8/Ctrl+O opens headers, with F5 entry, F6 regions, F4 fields, and S slices.
-  Imports/exports remain explicitly unavailable in that context.
+- In Hex and Code, F8/Ctrl+O opens parsed headers. The PE overview has F5 Entry, F6 ObjTbl,
+  F7 Import, and F9 Export. Header commands depend on the active format and
+  selected slice. [Analysis contexts](../commands.md#analysis-contexts)
 - Shift+F1/Ctrl+A opens architecture/endian/raw-base settings. Ctrl+F1/Ctrl+B
   cycles x86 bitness in Code. Outside edit mode, Code branch numbers follow
   direct targets, Backspace returns, and `/` resynchronizes at the selected byte.
-- Esc cancels a search or dialog before discarding an edit, then exits from view.
-  Search is forward literal bytes or explicit UTF-8 text, with repeat and no
-  wrap. Wildcards, instructions, backward/selection search remain planned.
-- A recognized bracketed paste becomes field data only in Goto and related
-  address or length prompts, Search, Calculator, and the Files mask. These
-  fields reject controls, unsupported encodings, and oversized data before
-  mutation. Paste cannot submit the prompt or dispatch keys. Other native
-  contexts reject or ignore paste. Non-bracketed legacy input cannot
-  inherently be distinguished from typing.
+- Esc cancels a search or dialog before discarding an edit, then exits from
+  view. Search accepts exact bytes, nibble wildcards, selected character
+  encodings, and supported instruction queries. It supports both directions,
+  bounded block scope, and a continuation owned by the last completed query.
+  Searches stop at the scope edge. [Search commands](../commands.md#search)
+- Recognized bracketed paste becomes field data in prompts that expose an
+  active paste target. Each field validates its data and byte limit before
+  mutation. Bracketed paste never dispatches a key or confirms a prompt.
+  Other native contexts reject or ignore it. A terminal that sends only
+  ordinary keystrokes does not identify their origin.
+  [Prompt editing and history](../commands.md#prompt-editing-and-history)
 - Windows Ctrl+V, Shift+Insert, and Alt+V request Unicode clipboard text only
   when an eligible field is active. The adapter copies bounded UTF-16 while the
   clipboard-owned memory is locked and closes the clipboard before validating
@@ -81,15 +90,13 @@ effect. See [commands.md](../commands.md) for the actual inventory.
   also send bracketed paste through its input stream.
   [Win32 clipboard data](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-getclipboarddata)
 
-The contextual function bar marks unavailable commands with a dash. The initial
-help dialog lists commands and fallbacks. The
-[Hiew 8.63 reference audit](../reference/hiew-8.63.md) derives expectations from
-the supplied author documentation and a later selected Windows runtime capture.
-That capture records the mode selector, nibble editing, F3 restore, Escape
-discard, F9 save, and a transient Alt command layer. Buffer boundaries and the
-complete modifier matrix remain unobserved. Search still uses literal case-sensitive
-bytes and cursor-based continuation, unlike the original's documented
-character-field case policy and independent last-match state.
+The contextual bar mutes unavailable bindings. Help and the function-key
+index expose active command actions and include the reason for an unavailable
+action. The [native document inventory](../reference/native-document-functions.md)
+records the four function-key layers for Text, Hex, and Code. The
+[HIEW 8.63 reference audit](../reference/hiew-8.63.md) records the dated bundled
+documentation and Windows observations. The [compatibility ledger](../compatibility-status.md)
+retains the remaining behavioral and platform differences.
 
 ## Terminal lifecycle
 
@@ -259,14 +266,24 @@ install the optional profile once for future sessions without an approval
 prompt on every launch.
 [iTerm2 session profile properties](https://iterm2.com/3.7/documentation-escape-codes.html)
 
-The Linux ARM64 build of `315384a` ran in separate tmux 3.3a and loopback
-OpenSSH 9.2p1 sessions. The outer terminal sent F1, Tab, and Enter to choose
-Shift+F1 from the menu. Each session opened Decoder and raw addressing and
-returned to the document and shell on successive Escape presses. Compare
-`stty -g` before and after the editor inside the pane or SSH session and on
-the outer terminal. The replay checked equality for both PTYs and preserved
-the generated four-byte fixture and its modification time. Broader terminal
-and multiplexer coverage remains open.
+The [transport replay](../../scripts/ssh_tmux_smoke.py) passed through tmux,
+loopback SSH, and SSH into tmux on both Linux x64 and ARM64. Each run used an
+80×25 terminal in Debian 12 with glibc 2.36, tmux 3.3a, and OpenSSH 9.2p1.
+F1, Tab, and Enter open Decoder through Help without Shift+F1. F7 and
+Shift+F7 select the second exact byte match. Alt+P opens screen export and
+bare Escape dismisses it. Ctrl+B switches between Insert and Overwrite.
+The test sends the default tmux prefix twice to forward one Ctrl+B to the
+editor. F9 changes only the intended byte at offset eight in the file with
+a Unicode name.
+
+The key report identifies each transport and legacy VT. It decodes Shift+F7,
+Alt+P, and standalone Escape while omitting ordinary typing and bracketed
+paste content. Both the editor and diagnostic restore inner and outer tty
+discipline. The test observes the returned primary pane contents in tmux, the
+alternate-screen exit sequence over direct SSH, and usable inner and outer
+shells in all cases. The report binds both executables to the same source
+revision and records the fixture and runtime versions.
+[Paired Linux transport results](../evidence/linux-ssh-tmux-transport.json)
 
 Use Ctrl+T to switch typing between insertion and overwrite in native text and
 pattern fields when the keyboard lacks Insert. This is a field command. In
@@ -327,15 +344,59 @@ timeout with no flags leaves the terminal in legacy VT. The PTY diagnostic
 replays complete, flags-only, and missing replies. The report shows the
 events the editor receives and the original bytes of reportable shortcuts.
 
+## Kitty application replay
+
+Kitty 0.51.1 on native Apple Silicon macOS 27.2.1 ran the
+[window-based replay](../../scripts/kitty_terminal_smoke.py) against the editor
+built at `baeb764b808d88448b616e9b23747bcc89855b9b`. A generated fixture with
+a Unicode filename opened in Hex at 80×25. The Search dialog survived resize to
+96×30 and closed on bare Escape. Kitty's `send-key` delivered Option/Alt+P,
+Shift+F7, and the Ctrl+N fallback. The repeated search landed at offset eight.
+The next Hex edit changed just that byte, and exit restored the primary screen
+and inherited terminal discipline. The replay covers input generated by Kitty
+and records the terminal, OS, architecture, and viewport dimensions.
+
+The [native suspend and resume replay](../evidence/kitty-native-suspend-resume.json)
+also runs with echo disabled and Backspace configured as the erase key. A
+separate foreground editor job keeps a screen-export filename draft over a
+pending Hex digit. SIGTSTP restores the inherited terminal discipline and the
+primary screen. After resize to 100×34 and SIGCONT, the same dialog and draft
+reappear. Escape abandons the export. Entering the low digit and saving changes
+only the selected byte. The replay verifies terminal discipline and a shell
+command after exit.
+
+The [extended Apple Silicon replay](../evidence/kitty-native-terminal-modes.json)
+opens a generated filename containing a wide character and a combining mark.
+It preserves the exact Search draft at 96×30 after resizing through 23×8
+and 120×35, then recovers from a refused screen export to the open source.
+The same session verifies Cmd+Up/Down, Ctrl+N, Ctrl+B without Insert, and
+the exact saved byte after Shift+F7. A separate diagnostic phase in that
+window checks left Shift release, Shift+F7, Option/Alt+P, F11, and Insert.
+Ordinary typing and a bracketed paste produce redacted entries. Kitty's own
+remote-control interface delivers the [synthetic keys][kitty-send-key].
+
+The suspend session also starts with a hidden blinking bar and bracketed
+paste enabled. Kitty reported identical cursor shape and visibility,
+alternate screen, bracketed paste, focus reporting, mouse reporting, and
+SGR mouse coordinates before launch, while suspended, and after exit.
+The supervisor checks the tty discipline before querying those modes so
+the measurement cannot substitute its own raw-mode state for the editor's.
+
+[kitty-send-key]: https://sw.kovidgoyal.net/kitty/remote-control/#kitten-send-key
+
 ## Unresolved terminal work
 
-Configurable bindings, coverage for context-specific actions outside the
-catalog, and the Terminal.app, iTerm2, and Kitty application matrix remain
-open. The tested transport cases are Linux ARM64 tmux and OpenSSH and Windows
-x64 ConPTY. Windows Terminal physical input and the broader Option/Alt and
-modified-function-key matrix remain unmeasured. When macOS Fn/media keys or
-OS shortcuts intercept a function key, use a documented Ctrl alternative or
-run the action through Help without changing system settings.
+Configurable bindings and context-specific actions outside the catalog remain
+open. The Kitty replay covers one Apple Silicon OS and application version.
+Terminal.app still needs an application replay, and iTerm2 still needs
+coverage beyond the Cmd-arrow trials. The Linux transport replays cover direct
+tmux, direct OpenSSH, and SSH into tmux on both x64 and ARM64. The
+[Jammy guest replay](../evidence/linux-gnu-minimum.md) checks both Linux GNU
+architectures at the selected kernel and glibc baseline through a guest PTY.
+The Windows x64 replay covers raw ConPTY. Windows Terminal physical input and
+the broader Option/Alt and modified-function-key matrix remain open. When
+macOS Fn/media keys or OS shortcuts intercept a function key, use a documented
+Ctrl alternative or run the action through Help without changing system settings.
 
 ## Evidence
 

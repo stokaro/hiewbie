@@ -24,6 +24,7 @@ let exportTask;
 let frameId = 0;
 let pointerView = 0;
 let pointerFrame;
+let acceptedHexEditStart;
 let sessionModified = false;
 
 function readLocalFile(offset, destination, length) {
@@ -106,14 +107,14 @@ function request(command) {
 
 function samePointerRow(previous, row) {
     let index = 0;
-    for (const { hit, text } of row) {
+    for (const { hit, text, style } of row) {
         // Hex editing splits the active byte into digit spans as the caret
         // moves. It still covers the same two cells and targets the same byte.
         if (hit?.column === "low") continue;
         if (previous[index]?.hit?.column === "low") index++;
         const cell = previous[index++];
         if (!cell || hit?.offset !== cell.hit?.offset || hit?.column !== cell.hit?.column
-            || (hit?.column !== "high" && text !== cell.text)) return false;
+            || (style !== "edge" && hit?.column !== "high" && text !== cell.text)) return false;
     }
     return index === previous.length;
 }
@@ -128,10 +129,15 @@ function samePointerLayout(previous, frame) {
         && frame.lines.every((row, index) => samePointerRow(previous.lines[index], row));
 }
 
-function publish(requestId) {
+function publish(requestId, startsHexEdit) {
     if (!wasm.hx_frame()) return;
     const frame = JSON.parse(decoder.decode(output()));
     frame.session_modified = sessionModified;
+    if (!frame.editing || frame.mode !== "Hex") {
+        acceptedHexEditStart = undefined;
+    } else if (startsHexEdit && !pointerFrame?.editing && !frame.request_failed) {
+        acceptedHexEditStart = requestId;
+    }
     if (!samePointerLayout(pointerFrame, frame)) pointerView++;
     pointerFrame = frame;
     frame.pointer_view = pointerView;
@@ -294,7 +300,10 @@ async function prepareBatchDownload(requestId) {
 
 async function commitEdits() {
     if (!source) throw new Error("Open a local file first.");
-    if (!wasm.hx_dirty()) throw new Error("Stage a change before saving the browser session.");
+    if (!wasm.hx_dirty()) {
+        postMessage({ kind: "commit_canceled", unchanged: true });
+        return;
+    }
     const materialized = await materializeEditedSource("commit");
     if (!materialized) return;
     try {
@@ -473,6 +482,14 @@ self.onmessage = async ({ data: message }) => {
             if (message.kind === "cancel") exportTask.canceled = true;
             return;
         }
+        if (message.afterHexEditStart !== undefined && message.afterHexEditStart !== acceptedHexEditStart) {
+            if (message.kind === "commit") {
+                postMessage({ kind: "commit_canceled", message: "The Hex edit did not start. No changes were saved." });
+            } else {
+                postMessage({ kind: "request_skipped", requestId: message.requestId });
+            }
+            return;
+        }
         switch (message.kind) {
         case "open": {
             if (macroActive) throw new Error("Finish or cancel the macro before opening another file.");
@@ -506,16 +523,21 @@ self.onmessage = async ({ data: message }) => {
                 return;
             }
             request(message.command);
-            publish(message.requestId);
+            publish(message.requestId, message.startsHexEdit);
             break;
         case "gesture":
-            if (message.pointerView !== pointerView) return;
+            if (message.pointerView !== pointerView) {
+                if (message.requestId !== undefined) {
+                    postMessage({ kind: "gesture_canceled", requestId: message.requestId });
+                }
+                return;
+            }
             request(message.command);
-            publish();
+            publish(message.requestId, message.startsHexEdit);
             break;
         case "command":
             request(message.command);
-            publish(message.requestId);
+            publish(message.requestId, message.startsHexEdit);
             break;
         case "macro": {
             if (!source || macroActive) return;
@@ -569,8 +591,11 @@ self.onmessage = async ({ data: message }) => {
             await releaseAllSnapshots();
             self.close();
             break;
-        case "screen":
-            if (message.frameId !== frameId || !wasm.hx_screen()) {
+        case "screen": {
+            const bytes = encoder.encode(JSON.stringify(message.body));
+            const pointer = wasm.hx_reserve_screen(bytes.length) >>> 0;
+            if (pointer) new Uint8Array(wasm.memory.buffer, pointer, bytes.length).set(bytes);
+            if (!pointer || !wasm.hx_screen()) {
                 postMessage({ kind: "screen_unavailable", version: message.version });
                 break;
             }
@@ -581,6 +606,7 @@ self.onmessage = async ({ data: message }) => {
                 version: message.version,
             });
             break;
+        }
         case "cancel":
             if (operationTimer !== undefined) {
                 clearTimeout(operationTimer);

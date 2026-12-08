@@ -51,6 +51,13 @@ class LargeFileBenchmarkTests(unittest.TestCase):
             ],
             "resources": {"peak_descendant_rss_bytes": 2},
         }
+        report["interactions"]["repetitive_search"] = {
+            "timings": {
+                name: [{"search_progress_seconds": 0.1, "cancel_seconds": cancel}
+                       for cancel in (0.1, 0.2, last)]
+                for name, last in (("masked_hex", 1.1), ("utf16le_text", 0.3))
+            }
+        }
         budgets = {
             "startup_seconds": 1.0,
             "goto_seconds": 1.0,
@@ -63,8 +70,9 @@ class LargeFileBenchmarkTests(unittest.TestCase):
 
         failures = benchmark.violations(report, budgets)
 
-        self.assertEqual(len(failures), 13)
+        self.assertEqual(len(failures), 14)
         self.assertTrue(any("sparse.startup_seconds" in item for item in failures))
+        self.assertTrue(any("repetitive_search.masked_hex.cancel_seconds" in item for item in failures))
         self.assertTrue(any("transfer.copy" in item for item in failures))
         self.assertTrue(any("peak descendant RSS" in item for item in failures))
 
@@ -73,6 +81,14 @@ class LargeFileBenchmarkTests(unittest.TestCase):
             benchmark.violations({}, benchmark.TIERS["fast"]),
             ["interaction measurements are missing"],
         )
+
+    def test_macos_uses_mount_type_for_the_measured_filesystem(self):
+        usage = "Filesystem Blocks Used Available Capacity Mounted on\n/dev/test 1 1 0 100% /Volumes/Test Data\n"
+        mounts = "/dev/other on / (apfs, local)\n/dev/test on /Volumes/Test Data (hfs, local)\n"
+        with mock.patch.object(benchmark.platform, "system", return_value="Darwin"), mock.patch.object(
+            benchmark.subprocess, "check_output", side_effect=[usage, mounts],
+        ):
+            self.assertEqual(benchmark.filesystem_type(self.root), "hfs")
 
     def test_source_commit_is_exact_and_can_be_supplied_without_git(self):
         commit = "a" * 40

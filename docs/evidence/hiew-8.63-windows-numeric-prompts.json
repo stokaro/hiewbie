@@ -1,0 +1,133 @@
+{
+  "date": "2026-12-08",
+  "reference": {
+    "product": "Licensed HIEW 8.63",
+    "environment": "Windows Server 2022 x64 build 20348, legacy console input records",
+    "columns_rows": [
+      80,
+      25
+    ],
+    "fixture": "00 01 7F 80 AA 55 FE FF 41 42 43 44",
+    "startup": "Hex at offset zero",
+    "scenarios": [
+      {
+        "prompt": "goto",
+        "draft": "12",
+        "unlabeled_function_slots": 10,
+        "draft_cursor_column_row": [
+          3,
+          1
+        ],
+        "f1_cursor_column_row": [
+          3,
+          1
+        ],
+        "f1_left_screen_unchanged": true,
+        "cancel_preserved_source_bytes": true,
+        "cancel_preserved_source_modification_time": true
+      },
+      {
+        "prompt": "insert",
+        "draft": "12",
+        "unlabeled_function_slots": 10,
+        "draft_cursor_column_row": [
+          30,
+          12
+        ],
+        "f1_cursor_column_row": [
+          30,
+          12
+        ],
+        "f1_left_screen_unchanged": true,
+        "cancel_preserved_source_bytes": true,
+        "cancel_preserved_source_modification_time": true
+      }
+    ]
+  },
+  "requirements": [
+    "UI-006",
+    "UI-012",
+    "TERM-008",
+    "TERM-009"
+  ],
+  "reference_scenario": "H10",
+  "hiewbie": {
+    "commit": "3a7176ab3ea8a8728b8b2b4abf854c1543edb6e3",
+    "windows_x64_msvc": {
+      "environment": "Windows Server 2022 x64 build 20348, legacy console input records",
+      "columns_rows": [
+        80,
+        25
+      ],
+      "fixture": "21 42 43 44 AA 55 FE FF 41 42 43 44",
+      "startup": "Hex at offset zero. Insert and Truncation exercised from edit with a pending high digit.",
+      "scenarios": [
+        {
+          "prompt": "goto",
+          "active_text_caret": true,
+          "editable_field_caret_before_after_column_row": [
+            [
+              3,
+              1
+            ],
+            [
+              3,
+              1
+            ]
+          ],
+          "f1_and_control_g_same_help": true,
+          "help_preserved_draft_and_footer": true,
+          "bytes_after_cancel_and_optional_digit_save": "21 42 43 44 AA 55 FE FF 41 42 43 44"
+        },
+        {
+          "prompt": "insert",
+          "active_text_caret": true,
+          "editable_field_caret_before_after_column_row": [
+            [
+              19,
+              11
+            ],
+            [
+              19,
+              11
+            ]
+          ],
+          "f1_and_control_g_same_help": true,
+          "help_preserved_draft_and_footer": true,
+          "bytes_after_cancel_and_optional_digit_save": "B1 42 43 44 AA 55 FE FF 41 42 43 44"
+        },
+        {
+          "prompt": "truncate",
+          "active_text_caret": false,
+          "editable_field_caret_before_after_column_row": null,
+          "f1_and_control_g_same_help": true,
+          "help_preserved_draft_and_footer": true,
+          "bytes_after_cancel_and_optional_digit_save": "B1 42 43 44 AA 55 FE FF 41 42 43 44"
+        }
+      ]
+    },
+    "macos_arm64_pty": {
+      "columns_rows": [
+        80,
+        25
+      ],
+      "checks": [
+        "Ctrl+G opened Goto, Insert, and Truncation Help over legacy input",
+        "Masked document function keys preserved the draft and caret",
+        "Paste inside Help was ignored",
+        "Enter returned the unchanged draft, or confirmation with the caret hidden",
+        "Saving preserved the pending high digit only"
+      ],
+      "regression_functions": [
+        "numeric_prompt_help",
+        "prompt_fields",
+        "structural_confirmation_matrix"
+      ]
+    },
+    "unit_cases": [
+      "numeric_prompt_help_and_footer_keep_document_edit_commands_inactive",
+      "resize_confirmation_help_and_unbound_extension_keep_pending_edit_input",
+      "header_field_help_and_rejected_paste_keep_the_preview_unapplied"
+    ]
+  }
+}

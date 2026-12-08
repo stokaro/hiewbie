@@ -555,7 +555,6 @@ try {
     }
     async function requestScreenDownload(name, trigger) {
         const previous = await evaluate('document.querySelector("#download").getAttribute("href")');
-        let retried = false;
         await trigger();
         await poll(`the new ${name} download`, async () => {
             const result = await evaluate(`(() => {
@@ -565,12 +564,9 @@ try {
                     href && href !== ${JSON.stringify(previous)}) return "ready";
                 return document.querySelector("#status").textContent;
             })()`);
-            if (result === "ready") return true;
-            if (!retried && result === "The screen changed. Press Alt+P again.") {
-                retried = true;
-                await key("p", false, true);
-            }
-            return false;
+            assert(!["The screen changed. Press Alt+P again.", "Could not capture the displayed screen."].includes(result),
+                "One request must capture the visible frame");
+            return result === "ready";
         });
     }
     const click = (selector) => evaluate(`document.querySelector(${JSON.stringify(selector)}).click()`);
@@ -1200,6 +1196,38 @@ try {
     assert.deepEqual(await readFile(keyboardFixture), keyboardOriginal);
     await setExitFunctionBar(editExitBarVisible);
     console.log("PASS: Chromium matched native one-key Escape discard for clean and dirty Hex edits, preserved pending bytes while nested menus/Help were open, cleared closed-transaction redo, and ordered fast begin/digit-to-Escape transitions with either function-bar setting.");
+
+    await goto("0");
+    const fastHexInput = await evaluate(`(() => {
+        const editor = document.querySelector("#terminal");
+        editor.focus();
+        // All four events run before this page can receive a new worker frame.
+        const prevented = ["F3", "5", "a", "F9"].map((key) => {
+            const event = new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true });
+            editor.dispatchEvent(event);
+            editor.dispatchEvent(new KeyboardEvent("keyup", { key, bubbles: true }));
+            return event.defaultPrevented;
+        });
+        return { prevented, editing: keyboardFrameForTest.frame.editing };
+    })()`);
+    assert.deepEqual(fastHexInput, { prevented: [true, true, true, true], editing: false });
+    await waitStatus("Modified in this browser session");
+    assert(!(await text("#position")).includes("EDITMODE"));
+    assert.equal(await text("#viewport .row"), keyboardEditedRow);
+    assert(await evaluate('document.querySelector("#download").hidden'));
+    await rm(join(downloads, "keyboard.bin.patched"));
+    await runMenuAction("File", "file.save-copy");
+    await waitStatus("Patched copy ready");
+    await click("#download");
+    assert.deepEqual(await downloadBytes("keyboard.bin.patched", 6), Buffer.from("ZBCDEF"));
+    assert.deepEqual(await readFile(keyboardFixture), keyboardOriginal);
+    await runMenuAction("File", "file.reload");
+    await poll("reload protects the fast Hex save", async () => (await text("#dialog-title")).includes("reload file"));
+    await clickFormButton("Discard edits");
+    await poll("the original Text session after reload", async () => (await text("#position")).includes(" Text "));
+    await mode("Hex");
+    assert.equal(await text("#viewport .row"), keyboardOriginalRow);
+    console.log("PASS: Chromium queued F3, both Hex digits, and F9 before the edit frame, saved exact bytes in session, and retained the original file.");
 
     // The existing scenarios use the visible function bar; its preference
     // changes only visibility, never bindings or the transaction's semantics.
@@ -2085,8 +2113,8 @@ try {
         const y = ${rowBottom} ? cell.parentElement.getBoundingClientRect().bottom - 0.8 : rect.y + rect.height / 2;
         return { x: rect.x + rect.width * ${fraction}, y };
     })()`);
-    const mouse = (type, where, button = "left", buttons = 0, clickCount = 1) => cdp("Input.dispatchMouseEvent", {
-        type, ...where, button, buttons, clickCount,
+    const mouse = (type, where, button = "left", buttons = 0, clickCount = 1, modifiers = 0) => cdp("Input.dispatchMouseEvent", {
+        type, ...where, button, buttons, clickCount, modifiers,
     });
     const press = async (where, button = "left") => {
         await mouse("mousePressed", where, button, { left: 1, right: 2, middle: 4 }[button]);
@@ -2130,9 +2158,11 @@ try {
     await poll("Text replacing the pointed Hex layout", async () => (await text("#position")).includes(" Text "));
     await mode("Hex");
     await waitPosition("0000000000000000");
-    const separator = await cellPoint(4);
-    await press(separator);
+    await press(await cellPoint(4, 0.2));
     await waitPosition("0000000000000000");
+    const separator = await cellPoint(4, 0.8);
+    await press(separator);
+    await waitPosition("0000000000000001");
     await mouse("mousePressed", byteThree, "left", 1);
     await mouse("mouseMoved", byteOne, "left", 1);
     await mouse("mouseReleased", byteOne);
@@ -2152,12 +2182,12 @@ try {
     await mouse("mousePressed", separator, "left", 1, 2);
     await mouse("mouseMoved", byteThree, "left", 1);
     await mouse("mouseReleased", byteThree, "left", 0, 2);
-    assert.deepEqual(await evaluate(`[...document.querySelectorAll("#viewport .marked")].map((cell) => cell.textContent)`),
-        ["43", "44", "C", "D"]);
+    await poll("the block selected from the separator", () => evaluate(`
+        String([...document.querySelectorAll("#viewport .marked")].map((cell) => cell.textContent)) === "43,44,C,D"`));
     assert.equal(await evaluate("getSelection().toString()"), "");
     await press(await cellPoint(7));
     await waitPosition("0000000000000002");
-    await press(await cellPoint(8));
+    await press(await cellPoint(8, 0.2));
     await waitPosition("0000000000000002");
     await cdp("Input.dispatchMouseEvent", { type: "mouseWheel", ...byteOne, deltaY: 120, deltaX: 0 });
     await waitPosition("0000000000000003");
@@ -2169,18 +2199,21 @@ try {
     await goto("1");
     await key("F3");
     await poll("pointer Hex edit", async () => (await text("#position")).includes("EDITMODE"));
-    await press(await cellPoint(6));
+    await press(await cellPoint(6, 0.2));
     await waitPosition("0000000000000001");
     await key("a");
     await waitPosition("0000000000000002");
+    await press(await cellPoint(6, 0.8));
+    await key("b");
+    await press(await cellPoint(10));
     await key("s", true);
     await waitStatus("Patched copy ready");
     await click("#download");
-    assert.deepEqual(await downloadBytes("pointer.bin.patched", 4), Buffer.from([0x41, 0x4A, 0x43, 0x44]));
+    assert.deepEqual(await downloadBytes("pointer.bin.patched", 4), Buffer.from([0x41, 0x4A, 0xB3, 0x44]));
     assert.deepEqual(await readFile(pointerFixture), pointerOriginal);
     await discardEdits();
     await poll("pointer edit discarded", async () => !(await text("#position")).includes("EDITMODE"));
-    console.log("PASS: Chromium hit the full Hex cell, preserved clicks across cursor-only frames, marked only the editor block, returned by middle-click, isolated Help, and edited only the pointed low digit.");
+    console.log("PASS: Chromium hit the full Hex cell and both separator halves, preserved clicks across cursor-only frames, isolated Help, and edited only the targeted high and low digits.");
 
     // The canvas owns right-click even where no byte action is available.
     // Use this short fixture so both row padding and rows beyond EOF are real.
@@ -2196,8 +2229,9 @@ try {
         };
         const blank = [...row.children].find((cell) => /^[- ]+$/.test(cell.textContent));
         return [
-            { name: "Hex address", ...center(row.children[1]), menu: true },
-            { name: "byte separator", ...center(blank), menu: false },
+            { name: "Hex address", ...center(row.children[1]), menu: true, offset: 0 },
+            { name: "separator left half", x: center(blank).x - 2, y: center(blank).y, menu: true, offset: 0 },
+            { name: "separator right half", x: center(blank).x + 2, y: center(blank).y, menu: true, offset: 1 },
             { name: "empty row tail", x: rect.right - 4, y: center(row).y, menu: false },
             { name: "empty rows beyond EOF", x: rect.x + rect.width / 2, y: rect.bottom - 4, menu: false },
             { name: "editor padding", x: stage.x + 3, y: stage.y + 3, menu: false },
@@ -2221,7 +2255,7 @@ try {
         await ownedContext({ x: point.x, y: point.y });
         assert.equal(await menuVisible("editor-context-menu"), point.menu, point.name);
         if (point.menu) {
-            assert.match(await text("#editor-context-menu .workspace-menu-heading"), /Byte at 0x0/);
+            assert.equal(await text("#editor-context-menu .workspace-menu-heading strong"), "Byte at 0x" + point.offset);
             const itemPoint = await evaluate(`(() => {
                 const rect = document.querySelector('#editor-context-menu [role="menuitem"]').getBoundingClientRect();
                 return { x: rect.x + rect.width / 2, y: rect.y + rect.height / 2 };
@@ -2260,8 +2294,8 @@ try {
 
     // Both Hex columns must mark the same inclusive range across a row
     // boundary, even when the browser would select text from a separator.
-    const firstRowByte = await cellPoint(11);
-    const secondRowByte = await cellPoint(11, 0.5, 2);
+    const firstRowByte = await cellPoint(10, 0.8);
+    const secondRowByte = await cellPoint(12, 0.2, 2);
     const rowWidth = await evaluate(`contextFrameForTest.frame.lines[0]
         .filter((cell) => cell.hit?.column === "high").length`);
     const blockIsRendered = () => evaluate(`(() => {
@@ -2279,22 +2313,105 @@ try {
             && String(offsets("high")) === String(expected)
             && String(offsets("ascii")) === String(expected);
     })()`);
-    for (const [start, end] of [[firstRowByte, secondRowByte], [secondRowByte, firstRowByte]]) {
+    const liveBlock = () => evaluate(`(() => {
+        const { block_marked, lines } = contextFrameForTest.frame;
+        const viewport = document.querySelector("#viewport");
+        const hex = [], ascii = [];
+        for (const [y, line] of lines.entries()) {
+            for (const [x, cell] of line.entries()) {
+                if (!viewport.children[y]?.children[x]?.hasAttribute("data-block-preview")) continue;
+                (cell.hit.column === "ascii" ? ascii : hex).push(cell.hit.offset);
+            }
+        }
+        return { hex, ascii, block_marked };
+    })()`);
+    const expectedDrag = Array.from({ length: rowWidth + 1 }, (_, index) => index + 4);
+    for (const [start, end, anchor] of [[firstRowByte, secondRowByte, 4], [secondRowByte, firstRowByte, rowWidth + 4]]) {
         await mouse("mousePressed", start, "left", 1);
+        await mouse("mouseMoved", end, "left", 1);
+        assert.deepEqual(await liveBlock(), { hex: expectedDrag, ascii: expectedDrag, block_marked: false });
+        await mouse("mouseMoved", start, "left", 1);
+        assert.deepEqual(await liveBlock(), { hex: [anchor], ascii: [anchor], block_marked: false });
         await mouse("mouseMoved", end, "left", 1);
         await mouse("mouseReleased", end);
         await poll("the matching marked bytes in both Hex columns", blockIsRendered);
-        const gap = await cellPoint(4);
-        await press(gap);
-        await mouse("mousePressed", gap, "left", 1, 2);
-        await mouse("mouseMoved", secondRowByte, "left", 1);
-        await mouse("mouseReleased", secondRowByte, "left", 0, 2);
-        assert(await blockIsRendered());
+        assert.equal((await liveBlock()).hex.length, 0);
         assert.equal(await evaluate("getSelection().toString()"), "");
         await runNamed("block.clear");
         await poll("the cleared Hex block", () => evaluate("!contextFrameForTest.frame.block_marked"));
     }
-    console.log("PASS: Chromium marked the same inclusive block across Hex rows in both directions with no browser text highlight.");
+    const edges = await evaluate(`(() => {
+        const viewport = document.querySelector("#viewport");
+        const { top, bottom } = viewport.getBoundingClientRect();
+        return { top: top - 4, bottom: Math.min(innerHeight - 2, bottom + 4), rows: viewport.children.length };
+    })()`);
+    assert(edges.rows >= 4, "the desktop viewport contains scrollbar arrows and a track");
+    const above = { ...firstRowByte, y: edges.top };
+    const below = { ...firstRowByte, y: edges.bottom };
+    const renderedStart = () => evaluate("contextFrameForTest.frame.lines[0].find((cell) => cell.hit)?.hit.offset");
+    const initialTop = await renderedStart();
+    await mouse("mousePressed", firstRowByte, "left", 1);
+    await mouse("mouseMoved", below, "left", 1);
+    await poll("multiple Hex rows auto-scrolled below the viewport", async () =>
+        (await renderedStart()) >= initialTop + 2 * rowWidth);
+    const belowPreview = await liveBlock();
+    assert.deepEqual(belowPreview.hex, belowPreview.ascii);
+    assert(!belowPreview.block_marked && belowPreview.hex[0] > initialTop);
+    await mouse("mouseReleased", below);
+    await poll("the block beyond the initial Hex viewport commits", () => evaluate(`
+        contextFrameForTest.frame.block_offset === "0000000000000004"
+        && parseInt(contextFrameForTest.frame.block_length, 16) > (${edges.rows} - 1) * ${rowWidth}`));
+    const blockBeforeCancel = await evaluate("contextFrameForTest.frame.block_length");
+    const scrolledTop = await renderedStart();
+    assert(scrolledTop > initialTop, "committing a block must keep the scrolled viewport");
+    await mouse("mousePressed", secondRowByte, "left", 1);
+    await mouse("mouseMoved", above, "left", 1);
+    await poll("Hex drag auto-scrolled upward", async () => (await renderedStart()) < scrolledTop);
+    await key("Escape");
+    await mouse("mouseReleased", above);
+    assert.equal((await liveBlock()).hex.length, 0);
+    assert.equal(await evaluate("contextFrameForTest.frame.block_length"), blockBeforeCancel);
+
+    const trackEnd = await cellPoint(1, 0.5, edges.rows - 1);
+    const trackStart = await cellPoint(1, 0.5, 2);
+    await press(trackEnd);
+    await waitPosition("0000000000000FFF");
+    assert.equal(await text(`#viewport .row:nth-child(${edges.rows - 1}) .edge`), "▓");
+    await mouse("mousePressed", trackEnd, "left", 1);
+    await mouse("mouseMoved", trackStart, "left", 1);
+    await mouse("mouseReleased", trackStart);
+    await waitPosition("0000000000000000");
+    await press(await cellPoint(1, 0.5, edges.rows));
+    await waitPosition(rowWidth.toString(16).toUpperCase().padStart(16, "0"));
+    await press(await cellPoint(1));
+    await waitPosition("0000000000000000");
+
+    const textStart = await cellPoint(3, 0.1);
+    const textEnd = await cellPoint(7, 0.9);
+    await mouse("mousePressed", textStart, "left", 1, 1, 8);
+    await mouse("mouseMoved", textEnd, "left", 1, 1, 8);
+    await mouse("mouseReleased", textEnd, "left", 0, 1, 8);
+    assert.match(await evaluate("getSelection().toString()"), /41 42 43/);
+    await evaluate(`document.addEventListener("copy", (event) => {
+        globalThis.hexCopyForTest = { trusted: event.isTrusted, text: getSelection().toString() };
+        event.preventDefault();
+    }, { once: true })`);
+    // Headless Chromium leaves application-level clipboard shortcuts to its
+    // host. Verify both chords are passed through, then invoke native copy.
+    for (const modifier of ["metaKey", "ctrlKey"]) {
+        assert(await evaluate(`document.querySelector("#terminal").dispatchEvent(new KeyboardEvent("keydown", {
+            key: "c", code: "KeyC", ${modifier}: true, bubbles: true, cancelable: true,
+        }))`));
+    }
+    assert(await evaluate("document.execCommand('copy')"));
+    const copied = await evaluate("globalThis.hexCopyForTest");
+    assert(copied.trusted && /41 42 43/.test(copied.text));
+    assert.equal(await evaluate("contextFrameForTest.frame.block_length"), blockBeforeCancel);
+    await press(textStart);
+    assert.equal(await evaluate("getSelection().toString()"), "");
+    await runNamed("block.clear");
+    await poll("the cleared scrolled Hex block", () => evaluate("!contextFrameForTest.frame.block_marked"));
+    console.log("PASS: Chromium previewed Hex blocks during both drag directions, shrank to one byte, auto-scrolled past the viewport, canceled cleanly, used the left scrollbar, and selected screen text only with Shift.");
 
     const contextItem = (id) => `#editor-context-menu [role="menuitem"][data-context-action="${id}"]`;
     const contextSnapshot = () => evaluate(`(() => {
@@ -2346,20 +2463,94 @@ try {
     await invokeContext("navigate.context-target");
     await waitPosition("0000000000000003");
     assert.deepEqual(await readFile(contextFixture), contextOriginal);
-    console.log("PASS: Chromium right-clicked real bytes without moving the cursor or completed block, kept unavailable Undo focusable and inert, and moved only through explicit Go to this byte.");
+    await openContext(await cellPoint(10, 0.8));
+    await invokeContext("context.mark-byte");
+    await poll("one physical byte marked from the Hex context menu", () => evaluate(`
+        contextFrameForTest.frame.block_offset === "0000000000000004"
+        && contextFrameForTest.frame.block_length === "1"`));
+    const editDigit = await cellPoint(10, 0.2);
+    await press(editDigit);
+    await mouse("mousePressed", editDigit, "left", 1, 2);
+    await mouse("mouseReleased", editDigit, "left", 0, 2);
+    await poll("a double-click enters Hex editing at the pointed low digit", () => evaluate(`
+        contextFrameForTest.frame.editing && contextFrameForTest.frame.low_nibble
+        && contextFrameForTest.frame.cursor === "0000000000000003"`));
+    await key("a");
+    await poll("double-click editing only changed the pointed low digit", async () =>
+        /41 42 43 4A/.test(await text("#viewport .row")));
+    await cdpKey("F9", "F9");
+    await waitStatus("Modified in this browser session");
+    assert.equal((await contextSnapshot()).editing, false);
+    await runMenuAction("File", "file.save-copy");
+    await waitStatus("Patched copy ready");
+    await click("#download");
+    const pointerSaved = Buffer.from(contextOriginal);
+    pointerSaved[3] = 0x4a;
+    assert.deepEqual(await downloadBytes("context-menu.bin.patched", pointerSaved.length), pointerSaved);
+    assert.deepEqual(await readFile(contextFixture), contextOriginal);
+    await rm(join(downloads, "context-menu.bin.patched"));
+    await runMenuAction("File", "file.reload");
+    await poll("reload protects the saved pointer edit", async () => (await text("#dialog-title")).includes("reload file"));
+    await clickFormButton("Discard edits");
+    await poll("the original Text session after pointer edit reload", async () => (await text("#position")).includes(" Text "));
+    await mode("Hex");
+    console.log("PASS: Chromium kept context clicks inert, marked one byte from the menu, and saved the exact low-nibble double-click edit without changing the original file.");
+
+    const beginContextEditAndType = (stale = false) => evaluate(`(() => {
+        const action = document.querySelector(${JSON.stringify(contextItem("edit.begin"))});
+        const post = Worker.prototype.postMessage;
+        if (${stale}) {
+            Worker.prototype.postMessage = function(message) {
+                if (message.startsHexEdit) {
+                    // This command publishes a new frame before the captured
+                    // pointer request reaches the same worker.
+                    post.call(this, { kind: "command", command: { action: "begin" } });
+                }
+                return post.call(this, message);
+            };
+        }
+        try {
+            action.click();
+            const editor = document.querySelector("#terminal");
+            const keys = ${stale} ? ["a", "F9"] : ["a"];
+            const prevented = keys.map((value) => {
+                const key = new KeyboardEvent("keydown", { key: value, bubbles: true, cancelable: true });
+                editor.dispatchEvent(key);
+                editor.dispatchEvent(new KeyboardEvent("keyup", { key: value, bubbles: true }));
+                return key.defaultPrevented;
+            });
+            return { prevented, editing: contextFrameForTest.frame.editing };
+        } finally {
+            Worker.prototype.postMessage = post;
+        }
+    })()`);
+    const beforeStaleEdit = await contextSnapshot();
+    await openContext(await cellPoint(5, 0.25));
+    assert.deepEqual(await beginContextEditAndType(true), { prevented: [true, true], editing: false });
+    await waitStatus("The Hex edit did not start. No changes were saved.");
+    const rejectedEdit = await contextSnapshot();
+    assert.equal(rejectedEdit.editing, true);
+    assert.equal(rejectedEdit.dirty, false);
+    assert.equal(rejectedEdit.generation, beforeStaleEdit.generation);
+    assert.equal(rejectedEdit.cursor, beforeStaleEdit.cursor);
+    assert.deepEqual(await readFile(contextFixture), contextOriginal);
+    await discardEdits();
+    await poll("the independent edit discarded", () => evaluate("!contextFrameForTest.frame.editing"));
 
     // Marking is a viewing command. The completed block then remains part of
     // the real edit transaction and must survive its menus and wide layouts.
     assert.equal(await runNamed("block.select-file-range", '{"offset":1,"length":3}'), "completed");
     await poll("the completed block before context editing", () => evaluate('contextFrameForTest.frame.block_marked && !contextFrameForTest.frame.editing'));
     await openContext(await cellPoint(5, 0.25));
-    await invokeContext("edit.begin");
+    assert.deepEqual(await beginContextEditAndType(), { prevented: [true], editing: false });
     await poll("context Begin editing targets the chosen byte", async () =>
         (await text("#position")).includes("EDITMODE") && (await text("#position")).includes("0000000000000001"));
-    await cdpKey("a", "KeyA", 0, "a");
+    await poll("the immediate high nibble changed the context byte", async () =>
+        /41[ -]A2[ -]43/.test(await text("#viewport .row")));
     await cdpKey("5", "Digit5", 0, "5");
     await waitPosition("0000000000000002");
     await poll("the context byte edit", async () => /41[ -]A5[ -]43/.test(await text("#viewport .row")));
+    console.log("PASS: Chromium retained the first digit after Begin editing here and refused queued input and save after a stale target.");
     const beforeMenuTyping = await contextSnapshot();
     await evaluate('document.querySelector("#application-menu [data-menu-group=File]").focus()');
     await cdpKey("e", "KeyE", 0, "e");
@@ -2567,7 +2758,8 @@ try {
     })()`);
     try {
         await invokeContext("edit.begin");
-        const held = await poll("the pending context target acknowledgement", () => evaluate('globalThis.heldContextPointerForTest'));
+        const held = await poll("the pending context edit request", () => evaluate('globalThis.heldContextPointerForTest'));
+        assert.equal(held.command.action, "pointer_edit");
         await click('[data-shell-mode="decode"]');
         await poll("a newer ordinary Code frame before the held target", async () => (await text("#position")).includes(" Decode "));
         const newer = await contextSnapshot();
@@ -2581,7 +2773,7 @@ try {
         assert.equal(await evaluate('contextSentForTest.some((message) => message.command?.action === "begin" || message.command?.id === "edit.begin")'), false);
         assert.deepEqual(await readFile(contextFixture), contextOriginal);
     } finally { await evaluate('globalThis.restoreContextPostForTest()'); }
-    console.log("PASS: Chromium rejected an intentionally delayed context target acknowledgement after a real view change and never applied its stale Begin editing action.");
+    console.log("PASS: Chromium rejected a delayed context edit request after a real view change and preserved the newer view.");
 
     const structuralInput = Buffer.from("ABCDEF");
     const structuralExpected = Buffer.from("ABCDXABEF");
@@ -2939,7 +3131,29 @@ try {
     await waitStatus("Raw block ready to download");
     await click("#download");
     assert.deepEqual(await downloadBytes("block-fill-large.bin.block.bin", importInput.length), importInput);
-    await runNamed("block.fill", '{"pattern":[102,127]}');
+    await runMenuAction("Edit", "block.fill");
+    const fillField = '#dialog-form input[type="text"]';
+    await poll("the block fill field", () => evaluate(`Boolean(document.querySelector(${JSON.stringify(fillField)}))`));
+    await evaluate(`document.querySelector(${JSON.stringify(fillField)}).setSelectionRange(0, 2)`);
+    const pasteFillPattern = (value) => evaluate(`(() => {
+        const field = document.querySelector(${JSON.stringify(fillField)});
+        const clipboard = new DataTransfer();
+        clipboard.setData("text/plain", ${JSON.stringify(value)});
+        field.dispatchEvent(new ClipboardEvent("paste", { clipboardData: clipboard, bubbles: true, cancelable: true }));
+        return [field.value, field.selectionStart, field.selectionEnd, document.activeElement === field];
+    })()`);
+    for (const [value, message] of [
+        ["66\r\x1b[20~", "Paste contains control characters"],
+        ["a".repeat(101), "Paste exceeds the field limit"],
+        ["7g", "Paste is outside the active field syntax"],
+    ]) {
+        assert.deepEqual(await pasteFillPattern(value), ["00", 0, 2, true]);
+        assert.equal(await text('#dialog-form [role="alert"]'), message);
+    }
+    assert.deepEqual(await pasteFillPattern("66 7f"), ["66 7f", 5, 5, true]);
+    assert.equal(await text("#dialog-title"), "Fill block");
+    assert(!(await text("#position")).includes("EDITMODE"));
+    await clickFormButton("Fill block");
     await waitStatus("Block fill staged");
     await key("s", true);
     await waitStatus("Patched copy ready");
@@ -2949,7 +3163,7 @@ try {
     assert.deepEqual(await readFile(fillFixture), importInput);
     await runNamed("edit.discard", "{}");
     await poll("the closed block edit", async () => !(await text("#position")).includes("EDITMODE"));
-    console.log("PASS: Chromium rejected an import quota failure, staged a 16 MiB undoable import in origin-private storage, released it after discard, and verified exact large raw and fill downloads.");
+    console.log("PASS: Chromium kept rejected fill paste and valid pasted bytes in the draft until submission, verified exact large raw and fill downloads, and released origin-private import staging after discard.");
 
     const original = Buffer.from([0xeb, 0x03, 0x90, 0x90, 0x90, 0xc3, 0x41, 0x42, 0, 0x80]);
     const fixture = join(directory, "tiny.bin");
@@ -3126,13 +3340,44 @@ try {
     }
 
     const localRequestsBeforeExport = requests.length;
+    const screenName = "tiny.bin.screen.txt";
+    await rm(join(downloads, screenName));
     await key("F1");
-    await requestScreenDownload("tiny.bin.screen.txt", () => evaluate(`
-        [...document.querySelectorAll("#dialog-form button")]
-            .find((button) => button.textContent === "Save screen").click()
-    `));
+    const saveFromHelp = `[...document.querySelectorAll("#dialog-form button")]
+        .find((button) => button.textContent === "Save screen").click()`;
+    await requestScreenDownload(screenName, () => evaluate(saveFromHelp));
+    await click("#download");
+    const dirtyScreen = await downloadBytes(screenName, 1);
+    assert.match(dirtyScreen.toString("latin1").split("\r\n")[0], /41 5A[ -]00 80/);
+    const lineLength = dirtyScreen.indexOf("\r\n") + 2;
+    assert(lineLength > 28 && dirtyScreen.length % lineLength === 0);
+    await rm(join(downloads, screenName));
+
+    await key("F1");
+    await poll("Help before the racing screen capture", async () => (await text("#dialog-title")) === "Help");
+    await requestScreenDownload(screenName, () => evaluate(`(() => {
+        const post = Worker.prototype.postMessage;
+        Worker.prototype.postMessage = function(message, ...options) {
+            if (message.kind === "screen") {
+                globalThis.screenRaceWorker = this;
+                post.call(this, { kind: "command", command: { action: "resize", columns: 28, rows: 2 } });
+            }
+            return post.call(this, message, ...options);
+        };
+        try { ${saveFromHelp}; }
+        finally { Worker.prototype.postMessage = post; }
+    })()`));
+    await poll("the newer two-row worker frame", () => evaluate('document.querySelectorAll("#viewport .row").length === 2'));
+    await click("#download");
+    assert.deepEqual(await downloadBytes(screenName, dirtyScreen.length), dirtyScreen);
+    await evaluate(`(() => {
+        globalThis.screenRaceWorker.postMessage({ kind: "command", command: {
+            action: "resize", columns: ${lineLength - 1}, rows: ${dirtyScreen.length / lineLength},
+        } });
+        delete globalThis.screenRaceWorker;
+    })()`);
     assert((await text("#position")).includes("EDITMODE *"));
-    assert.equal(await evaluate('document.querySelector("#download").download'), "tiny.bin.screen.txt");
+    assert.equal(await evaluate('document.querySelector("#download").download'), screenName);
     await evaluate(`
         for (const key of ["F9", "Escape"]) {
             document.activeElement.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true }));
@@ -3150,6 +3395,7 @@ try {
     assert.deepEqual(patched, expected);
     assert.deepEqual(await readFile(fixture), original);
     assert.equal(requests.length, localRequestsBeforeExport);
+    console.log("PASS: Chromium downloaded the exact displayed dirty frame after a worker resize and exported the edited file independently.");
     assert((await text("#position")).includes("EDITMODE"));
     await discardEdits();
     await poll("discarded edit", async () => !(await text("#position")).includes("EDITMODE"));
@@ -6505,10 +6751,12 @@ try {
     console.log("PASS: Chromium followed complete flat x86-32 sources and declined sources crossing the address limit.");
 
     const stringsFixture = join(directory, "strings-and-reference.bin");
-    const stringsBytes = Buffer.alloc(0x50);
+    const stringsBytes = Buffer.alloc(0x60);
     Buffer.from("E91B000000", "hex").copy(stringsBytes, 0);
     stringsBytes.write("Alpha", 0x20, "ascii");
     stringsBytes.write("Beta", 0x30, "ascii");
+    stringsBytes.write("Even", 0x40, "utf16le");
+    stringsBytes.write("Odd", 0x51, "utf16le");
     await writeFile(stringsFixture, stringsBytes);
     await selectFile("#file", stringsFixture);
     await mode("Hex");
@@ -6529,10 +6777,13 @@ try {
     }))()`);
     assert.deepEqual(stringsControls.encodings.slice(0, 6),
         ["ASCII", "CP437", "CP866", "UTF-8", "UTF-16LE", "UTF-16BE"]);
-    assert(stringsControls.encodings.length >= 86);
+    assert.deepEqual(stringsControls.encodings.slice(6, 11), ["A01", "A--", "-0-", "--1", "-01"]);
+    assert(stringsControls.encodings.length >= 91);
     assert.deepEqual(stringsControls.scopes, ["File", "Completed selection", "Selected image"]);
     assert.deepEqual(stringsControls.policies, ["Printable", "Alphanumeric"]);
     assert(stringsControls.rows.some((row) => /0000000000000020\+5.*Alpha/.test(row)));
+    assert(stringsControls.rows.some((row) => /0000000000000040\+8.*Unicode\/Even.*Even/.test(row)));
+    assert(stringsControls.rows.some((row) => /0000000000000051\+6.*Unicode\/Odd.*Odd/.test(row)));
     await evaluate(`(() => {
         const rows = document.querySelector('select[aria-label="Collected strings"]');
         rows.selectedIndex = [...rows.options].findIndex((option) => option.textContent.includes("Alpha"));
@@ -6544,7 +6795,7 @@ try {
     await poll("the restored Strings page", async () =>
         (await text("#dialog-title")) === "Strings" &&
         (await text('select[aria-label="Collected strings"]')).includes("Alpha"));
-    assert.match(await text("#dialog-form"), /ASCII.*File.*Printable.*minimum 4.*page 1/);
+    assert.match(await text("#dialog-form"), /A01.*File.*Printable.*minimum 4.*page 1/);
     await clickFormButton("Find references");
     await waitPosition("0000000000000000");
     await poll("the checked x86-64 string reference", async () =>

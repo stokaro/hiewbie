@@ -45,9 +45,13 @@ decision changes documented behavior. See `docs/development-workflow.md` for che
 selection and command status.
 
 For HIEW command changes, read only the relevant scenarios in
-`docs/reference/hiew-8.63.md`. Its author-documentation evidence and hiewbie tests
-are distinct from original runtime observations; the recorded launch was blocked.
+`docs/reference/hiew-8.63.md`. It records the initial Wine launch restriction
+and later licensed Windows observations. Keep the author documentation,
+original runtime observations, and hiewbie results distinct.
 Keep unresolved search, Text, navigation and contextual-key differences explicit.
+Use `Cargo.lock` and `docs/dependencies.md` for current terminal dependency
+versions. The versioned HIEW audit owns the historical baseline. The generated
+native function-key inventory records the current resolver.
 
 ## Select skills by task
 

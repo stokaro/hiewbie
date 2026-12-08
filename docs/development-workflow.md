@@ -21,6 +21,14 @@ inspection with unsupported metadata is not successful ABI verification.
 The separate `agent-tooling.yml` workflow runs the CI helper's offline
 regressions when that helper or its workflow changes.
 
+When a document function binding changes, generate and review the table
+before rerunning the matching native unit test without the update flag.
+
+```sh
+HIEWBIE_UPDATE_FUNCTION_INVENTORY=1 cargo test --locked -p hiewbie --bin hiewbie native_document_function_inventory_matches_resolver
+cargo test --locked -p hiewbie --bin hiewbie native_document_function_inventory_matches_resolver
+```
+
 Ordinary workspace builds treat Rust compiler warnings as errors in project
 crates. The Apple Silicon native CI job also runs `cargo +stable check
 --workspace --all-targets --locked` to catch diagnostics introduced after the
@@ -115,6 +123,34 @@ defines the schema, packaging workflow, and remaining platform gates.
 implementation catalog without opening a file or terminal. Runtime evidence
 and optional research probes remain separate from this report.
 
+## Minimum Linux GNU runtime replay
+
+Use the [Jammy builder](../build/linux/Dockerfile) on a Linux x64 Docker
+context. Copy the tracked source for the requested commit into the builder.
+From that source directory run both targets into a fresh output directory.
+
+```sh
+bash build/linux/qualify.sh "$commit" "$output_dir" x86_64-unknown-linux-gnu
+bash build/linux/qualify.sh "$commit" "$output_dir" aarch64-unknown-linux-gnu
+```
+
+The builder uses a Jammy GNU sysroot for each target, including the GNU ARM64
+cross linker. Each replay boots the corresponding Linux 5.15.0-203 kernel
+with an Ubuntu Base 22.04.5 root and glibc 2.35. QEMU uses full-system TCG
+with networking disabled. Before the replay, `xtask inspect` checks the
+executable and `xtask package` records it in the archive. The guest checks
+the extracted executable's SHA-256, exercises startup and native PTY edit,
+save, reopen, cancel, and cleanup, then reports its exact runtime versions.
+`xtask validate-evidence` and `xtask verify-package` validate the result
+against the executable and archive.
+
+Copy the entire output directory to artifact storage before removing the
+builder. It contains the signed APT release index hashes, installed builder
+package versions, guest input hashes, executable inspection, runtime log,
+and archive verification. The report identifies TCG as the runtime class.
+Use the separate terminal application and transport replays for physical
+keyboard evidence.
+
 ## Bounded fuzz campaigns and portable replay
 
 Routine workspace tests execute the deterministic corpus against the same
@@ -143,6 +179,39 @@ cargo build --locked --package hiewbie
 python3 -m unittest discover -s scripts -p 'test_pty_smoke.py' -v
 python3 scripts/pty_smoke.py --binary target/debug/hiewbie
 ```
+
+Run the window-based replay on a desktop with Kitty and `kitten` installed:
+
+```sh
+python3 scripts/kitty_terminal_smoke.py --binary target/debug/hiewbie \
+  --commit "$(git rev-parse HEAD)"
+```
+
+The replay creates an isolated Kitty window with a private control socket. It
+asserts visible cells at narrow and wide sizes, synthetic key delivery through
+Kitty, exact saved bytes, and keyboard report redaction. Its job-control run
+compares tty discipline and the reported cursor, screen, and DEC input modes
+before launch, at suspend, and after exit. The JSON report identifies the
+executable, terminal version, architecture, observed modes, and measured
+viewport sizes. Physical keys and OS shortcut interception require their own
+observations.
+
+Run the transport replay in a disposable Linux container with Python 3.11 or
+newer, tmux, and the OpenSSH client and server. Provide the editor built for the
+container architecture. Use a container user allowed to run the test server
+and provision its root-owned `/run/sshd` directory with mode 0755.
+
+```sh
+python3 scripts/ssh_tmux_smoke.py --binary target/debug/hiewbie \
+  --commit "$(git rev-parse HEAD)"
+```
+
+The test uses temporary keys, a listener bound to loopback, and private tmux
+sockets. It also works with external container networking disabled. The same
+fixture runs through tmux, SSH, and SSH into tmux. The replay verifies the
+ordinary-key Help path, modified keys, exact saved bytes, tty restoration,
+and diagnostic redaction. Keep the JSON result with its editor revision,
+runtime versions, and architecture.
 
 To record the generated universal Mach-O signature-review scenario separately,
 use:
@@ -376,11 +445,17 @@ scenario checks the bytes for Alt+F3 and Alt+P, confirms
 that typing and paste contents are omitted, and checks restoration of console
 input flags. The Windows MSVC jobs record their own results.
 
+The file-set search and replacement scenario uses the Windows clipboard and
+console key records in both profiles. It runs commands through contextual Help,
+rejects control input and clipboard reads under Help, and verifies that Enter
+in Help cannot confirm the write. A subsequent Enter publishes the included
+match and exact recovery copy. The excluded file retains its bytes and timestamp.
+
 Windows 10 1809 ConPTY consumes bracketed-paste delimiters before the attached
 application can read them: the same `ESC [ 200 ~` frame delivered as VT input
 on build 20348 becomes ordinary character, Enter, and function-key records on
 build 17763. The minimum x64 qualification therefore uses the explicit
-`Windows1809Minimum` profile. It runs all 33 non-VT-injection scenarios,
+`Windows1809Minimum` profile. It runs the non-VT-injection scenarios,
 including the selected baseline's startup, open, navigation, edit, save,
 reopen, cancel, and cleanup checks, while the full native CI profiles retain
 the raw bracketed-paste and key-report coverage. The profile rejects any OS
@@ -546,6 +621,25 @@ expectations and original-side observations still needed. Cite its scenario ID
 for affected commands; passing hiewbie tests does not promote a documented
 expectation into observed reference behavior. Do not retry an environment-blocked
 reference launch as part of routine code checks.
+
+Run `python3 scripts/check_parity_inventory.py` after changing the compatibility
+contract, status ledger, UX matrix, or HIEW scenario inventory. It checks unique
+IDs, ledger coverage of the contract, and UX requirement references. Every
+H01–H25 entry links to an existing UX row, an implementation issue, and local
+evidence or an open reference case. Every UX row must appear in H01–H25 or in
+an additional qualification case with a scope, an issue owner, and evidence.
+The checker resolves local files and headings and checks the spelling and
+destination of each GitHub issue link.
+When changing ownership, verify issue scope and status against GitHub. Include
+both open and closed issues in an issue index to check that each owner exists.
+
+```sh
+gh issue list --repo stokaro/hiewbie --state all --limit 400 --json number > issues.json
+python3 scripts/check_parity_inventory.py --issue-index issues.json
+```
+
+Run `python3 -m unittest discover -s scripts -p 'test_check_parity_inventory.py'`
+to exercise the checker with invalid links, missing owners, and duplicate rows.
 
 Record reused material's repository, path, exact commit, license, retained notice,
 destination, and changes. Record fixture provenance. GridCraft's MIT option does

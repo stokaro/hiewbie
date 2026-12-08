@@ -26,6 +26,15 @@ pub(super) struct MouseMap {
 }
 
 #[derive(Clone, Copy)]
+pub(super) enum PercentBarAction {
+    Start,
+    PreviousPage,
+    Byte(FileOffset),
+    NextPage,
+    End,
+}
+
+#[derive(Clone, Copy)]
 struct Hit {
     offset: FileOffset,
     column: u16,
@@ -211,15 +220,48 @@ impl MouseMap {
         self.scrollbar = true;
     }
 
-    fn scrollbar_target(&self, position: Position, length: u64) -> Option<FileOffset> {
+    fn percentbar_action(
+        &self,
+        position: Position,
+        length: u64,
+        mode: ViewMode,
+    ) -> Option<PercentBarAction> {
         let track = super::hex_view::scrollbar_track(self.body);
-        if !self.scrollbar || length == 0 || !track.contains(position) {
+        if !self.scrollbar
+            || length == 0
+            || position.x != track.x
+            || self.covered_row == Some(position.y)
+        {
             return None;
         }
-        let row = u128::from(position.y - track.y);
-        let last_row = u128::from(track.height.saturating_sub(1).max(1));
-        let offset = row * u128::from(length - 1) / last_row;
-        Some(FileOffset::new(offset as u64))
+        if mode == ViewMode::Code {
+            // Decode continues to place an arbitrary byte independently of
+            // instruction alignment and the native Hex/Text page gestures.
+            if !track.contains(position) {
+                return None;
+            }
+            let row = u128::from(position.y - track.y);
+            let last_row = u128::from(track.height.saturating_sub(1).max(1));
+            let offset = row * u128::from(length - 1) / last_row;
+            return Some(PercentBarAction::Byte(FileOffset::new(offset as u64)));
+        }
+        if track.contains(position) {
+            let step = length / (u64::from(track.height) + 1);
+            let row = u64::from(position.y - track.y) + 1;
+            return Some(PercentBarAction::Byte(FileOffset::new(step * row)));
+        }
+        use PercentBarAction::*;
+        if self.body.y.checked_sub(1) == Some(position.y) {
+            Some(Start)
+        } else if position.y == self.body.y {
+            Some(PreviousPage)
+        } else if self.body.bottom().checked_sub(2) == Some(position.y) {
+            Some(NextPage)
+        } else if self.body.bottom().checked_sub(1) == Some(position.y) {
+            Some(End)
+        } else {
+            None
+        }
     }
 
     pub(super) fn cover_row(&mut self, row: u16) {
@@ -359,24 +401,27 @@ impl<S: ByteSource> Ui<S> {
         if let Some(action) = self.block_pointer(event.kind, position, now) {
             return Some(action);
         }
+        if !self.editor.is_editing()
+            && let Some(action) = self.mouse_map.percentbar_action(
+                position,
+                self.editor.document().len(),
+                self.editor.mode(),
+            )
+        {
+            match event.kind {
+                MouseEventKind::Down(MouseButton::Left) => return self.navigate_percentbar(action),
+                MouseEventKind::Down(MouseButton::Middle) => {
+                    return Some(self.key(KeyEvent::new(KeyCode::Backspace, KeyModifiers::NONE)));
+                }
+                _ => {}
+            }
+        }
         if !self.mouse_map.accepts(position) {
             return None;
         }
 
         match event.kind {
             MouseEventKind::Down(MouseButton::Left) => {
-                if !self.editor.is_editing()
-                    && let Some(offset) = self
-                        .mouse_map
-                        .scrollbar_target(position, self.editor.document().len())
-                {
-                    if offset != self.editor.cursor() {
-                        self.show_hex_message = false;
-                        self.capture_navigation_viewport();
-                        return Some(self.dispatch(Command::GotoFileTarget(offset)));
-                    }
-                    return None;
-                }
                 self.select_hit(self.mouse_map.hit(position)?, position.x);
                 Some(UiAction::Continue)
             }
@@ -387,6 +432,53 @@ impl<S: ByteSource> Ui<S> {
             MouseEventKind::ScrollDown => Some(self.pointer_scroll(position.x, true)),
             _ => None,
         }
+    }
+
+    fn navigate_percentbar(&mut self, action: PercentBarAction) -> Option<UiAction> {
+        self.show_hex_message = false;
+        self.capture_navigation_viewport();
+        let mode = self.editor.mode();
+        let result = match mode {
+            ViewMode::Hex => {
+                let (offset, origin) = self.hex_percentbar_position(action);
+                if offset == self.editor.cursor() && origin == self.top {
+                    return None;
+                }
+                let result = self.dispatch_checked(Command::GotoFileTarget(offset));
+                if result.is_ok() {
+                    self.top = origin;
+                    self.hex_unaligned = false;
+                }
+                result
+            }
+            ViewMode::Text => {
+                let offset = match self.text_percentbar_target(action) {
+                    Ok(offset) if offset == self.editor.cursor() => return None,
+                    Ok(offset) => offset,
+                    Err(error) => {
+                        self.notice(format!("Cannot read navigation context: {error}"));
+                        return Some(UiAction::Continue);
+                    }
+                };
+                self.dispatch_checked(Command::GotoFileTarget(offset))
+            }
+            ViewMode::Code => {
+                let PercentBarAction::Byte(offset) = action else {
+                    return None;
+                };
+                if offset == self.editor.cursor() {
+                    return None;
+                }
+                self.dispatch_checked(Command::GotoFileTarget(offset))
+            }
+        };
+        Some(match result {
+            Ok(action) => action,
+            Err(error) => {
+                self.notice(error.to_string());
+                UiAction::Continue
+            }
+        })
     }
 
     fn drag_viewport(&mut self, kind: MouseEventKind, at: Position) -> Option<UiAction> {

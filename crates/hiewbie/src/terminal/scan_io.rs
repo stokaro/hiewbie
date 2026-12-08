@@ -139,7 +139,7 @@ impl Scan {
                     ui.dialog = None;
                 }
                 Self::Fill => ui.cancel_fill(),
-                Self::Crypt => ui.report_transform_progress(Err("Crypt preview canceled".into())),
+                Self::Crypt => ui.report_transform_progress(Err(SaveError::Canceled)),
                 Self::Transfer => ui.cancel_transfer(),
                 Self::LogicalSection { .. } => ui.cancel_logical_section(),
             }
@@ -184,10 +184,11 @@ impl Scan {
                 }
                 Ok(_) => {}
             },
-            Self::Crypt => ui.report_transform_progress(match result {
-                Ok(result) => Ok(matches!(result, ReadResult::BlockReady)),
-                Err(error) => Err(error.to_string()),
-            }),
+            Self::Crypt => {
+                ui.report_transform_progress(
+                    result.map(|result| matches!(result, ReadResult::BlockReady)),
+                );
+            }
             Self::Transfer => match result {
                 Ok(ReadResult::BlockReady) if events.is_empty() => ui.publish_transfer(),
                 Err(error) => {

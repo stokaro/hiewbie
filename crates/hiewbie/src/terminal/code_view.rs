@@ -43,7 +43,11 @@ impl<S: ByteSource> Ui<S> {
     }
 
     pub(super) fn place_code_context(&mut self, preceding: usize) {
-        if let Ok(Some(origin)) = self.editor.code_context_origin(preceding) {
+        self.mode_viewports.reference_cursor = None;
+        if let Ok(Some(origin)) = self
+            .editor
+            .code_context_origin(preceding, self.visible_rows)
+        {
             self.top = origin.get();
         }
     }

@@ -7,6 +7,14 @@ mod fixtures;
 mod ilp32;
 
 #[test]
+fn pe_symbol_mask_prompts_restore_drafts_and_share_the_help_fallback() {
+    let image = fixtures::pe64();
+    for (list_slot, filter_slot, row) in [(7, 9, 6), (7, 10, 7), (9, 9, 3)] {
+        assert_symbol_mask_prompt(&image, list_slot, filter_slot, row);
+    }
+}
+
+#[test]
 fn coff_auxiliary_dialog_follows_only_the_selected_records_current_bytes() {
     for bits in [32, 64] {
         let original = coff::image(bits, false);

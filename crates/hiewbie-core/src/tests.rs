@@ -957,6 +957,10 @@ fn command_registry_contains_every_stable_command_once() {
         Command::PrintBlock,
         Command::OpenBlockImport,
         Command::FillBlock(crate::BlockPattern::new(&[0]).unwrap()),
+        Command::XorPattern {
+            pattern: crate::BlockPattern::new(&[0x5a]).unwrap(),
+            high_digit: None,
+        },
         Command::ExportScreen,
         Command::ReviewPatches,
         Command::PreviewPeChecksum,

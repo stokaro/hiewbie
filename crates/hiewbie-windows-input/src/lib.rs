@@ -16,6 +16,7 @@ use std::{fs::File, io, os::windows::io::AsRawHandle, time::Duration};
 
 use windows_sys::Win32::{
     Foundation::{WAIT_FAILED, WAIT_OBJECT_0},
+    Globalization::{GetACP, GetOEMCP},
     System::{
         Console::{
             INPUT_RECORD, KEY_EVENT, KEY_EVENT_RECORD, LEFT_ALT_PRESSED, LEFT_CTRL_PRESSED,
@@ -25,6 +26,22 @@ use windows_sys::Win32::{
         Threading::WaitForSingleObject,
     },
 };
+
+pub struct SystemCodePages {
+    pub ansi: u32,
+    pub oem: u32,
+}
+
+/// Read the Windows system aliases independently of the attached console.
+pub fn system_code_pages() -> SystemCodePages {
+    // SAFETY: These queries take no pointers and do not change system state.
+    unsafe {
+        SystemCodePages {
+            ansi: GetACP(),
+            oem: GetOEMCP(),
+        }
+    }
+}
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct Modifiers {

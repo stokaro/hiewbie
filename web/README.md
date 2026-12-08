@@ -64,6 +64,18 @@ activates the focused available action. Escape closes the menu and restores
 focus. Tab closes it and continues ordinary focus navigation. Disabled actions
 remain focusable so their requirements can be read.
 
+Click a Hex digit to move to its byte. Spaces and hyphens between bytes target
+the nearest digit. Double-click a Hex digit or ASCII cell to enter editing
+there. F3 and **Begin editing** open the same edit mode at the cursor. Type
+immediately and press F9 to save the edited bytes in this browser session.
+The left scrollbar arrows move one row, and clicking or dragging the
+track jumps to the corresponding part of the file.
+
+Drag to mark a block in Hex. Both columns show the range as you drag.
+Pull above or below the viewport to continue marking through the file.
+Use **Mark this byte as a block** in the context menu for a single-byte block.
+Hold Shift while dragging to select screen text for Cmd+C or Ctrl+C.
+
 Right-click a rendered byte, address, or instruction to open its context menu.
 Opening or dismissing it does not move the cursor, alter a block, or discard
 edits. **Go to this byte** explicitly selects the clicked position. Actions on
@@ -71,9 +83,8 @@ a byte or instruction validate that target before selecting it; operations on
 the current block or transaction retain that scope. ContextMenu or Shift+F10
 opens the menu at the current cursor. Native text fields, links, and other
 ordinary controls retain the browser's own context menu.
-The editor background, spaces between bytes, and rows beyond the file do not
-open the browser menu. A byte menu appears only for an actual byte, instruction,
-or row address; blank space does not silently select a nearby byte.
+Right-clicking a separator between Hex bytes opens the menu for the nearest
+digit. The editor background and rows beyond the file have no byte menu.
 
 Touch input also has a 550 ms hold gesture; moving the finger or cancellation
 abandons the gesture, and release after an opened menu does not select a byte

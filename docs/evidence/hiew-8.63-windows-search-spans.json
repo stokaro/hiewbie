@@ -1,0 +1,128 @@
+{
+  "schema_version": 1,
+  "requirements": [
+    "SEARCH-001",
+    "SEARCH-002"
+  ],
+  "environment": {
+    "os": "Windows Server 2022",
+    "build": 20348,
+    "architecture": "x86_64",
+    "input": "Win32 console key records",
+    "dimensions": [
+      80,
+      25
+    ]
+  },
+  "reference": "licensed HIEW 8.63",
+  "candidate": {
+    "source_commit": "4a049e183cff2a999a78c09f2ff34a4f74fadc10",
+    "target": "x86_64-pc-windows-msvc",
+    "profile": "debug"
+  },
+  "fixtures": {
+    "overlap": {
+      "ascii": "AAAABAAACCCAAA",
+      "hex_query": "41 41"
+    },
+    "mask": {
+      "size_bytes": 196608,
+      "fill_byte_hex": "78",
+      "hex_query": "41 ?? 41",
+      "match_by_offset_hex": {
+        "FFFE": "AQA",
+        "10020": "A!A",
+        "1FFFF": "AZA"
+      },
+      "complete_mark_hex": [
+        "FFFE",
+        "10022"
+      ],
+      "clipped_mark_hex": [
+        "FFFE",
+        "10021"
+      ],
+      "replacement_mark_hex": [
+        "1FFFF",
+        "20002"
+      ]
+    },
+    "unicode": {
+      "size_bytes": 196608,
+      "fill_unit_hex": "7100",
+      "table": "Unicode OEM",
+      "query": "AB",
+      "even_match_offsets_hex": [
+        "FFFE",
+        "10020"
+      ],
+      "odd_match_offsets_hex": [
+        "1FFFF",
+        "2FFF9"
+      ]
+    }
+  },
+  "source_bytes_and_mtime_unchanged": true,
+  "position_fields": [
+    "reference_title_offset_hex",
+    "candidate_title_offset_hex",
+    "target_not_found"
+  ],
+  "observations": {
+    "overlap-forward-first": ["0", "0", false],
+    "overlap-forward-repeat-1": ["2", "2", false],
+    "overlap-forward-repeat-2": ["5", "5", false],
+    "overlap-forward-repeat-3": ["B", "B", false],
+    "overlap-backward-first": ["C", "C", false],
+    "overlap-backward-repeat-1": ["B", "B", false],
+    "overlap-backward-repeat-2": ["6", "6", false],
+    "overlap-backward-repeat-3": ["5", "5", false],
+    "mask-forward-first": ["FFFE", "FFFE", false],
+    "mask-forward-repeat-1": ["10020", "10020", false],
+    "mask-forward-repeat-2": ["1FFFF", "1FFFF", false],
+    "mask-forward-exhaustion": ["2FFFF", "2FFFF", true],
+    "mask-backward-first": ["1FFFF", "1FFFF", false],
+    "mask-backward-repeat-1": ["10020", "10020", false],
+    "mask-backward-repeat-2": ["FFFE", "FFFE", false],
+    "mask-backward-exhaustion": ["0", "0", true],
+    "mark-ends-first": ["FFFE", "FFFE", false],
+    "mark-ends-repeat-1": ["10020", "10020", false],
+    "mark-ends-repeat-2": ["10022", "10022", true],
+    "mark-cut-forward-first": ["FFFE", "FFFE", false],
+    "mark-cut-forward-repeat-1": ["10021", "10021", true],
+    "mark-cut-backward-first": ["FFFE", "FFFE", false],
+    "mark-cut-backward-repeat-1": ["FFFE", "FFFE", true],
+    "changed-mark-first": ["FFFE", "FFFE", false],
+    "changed-mark-repeat-after-replacement": ["1FFFF", "FFFE", false],
+    "unicode-even-first": ["FFFE", "FFFE", false],
+    "unicode-even-repeat": ["10020", "10020", false],
+    "unicode-even-exhaustion": ["2FFFF", "2FFFF", true],
+    "unicode-even-repeat-after-reset": ["FFFE", "FFFE", false],
+    "unicode-odd-first": ["1FFFF", "1FFFF", false],
+    "unicode-odd-repeat": ["2FFF9", "2FFF9", false],
+    "unicode-odd-exhaustion": ["2FFFF", "2FFFF", true],
+    "unicode-odd-repeat-after-reset": ["1FFFF", "1FFFF", false],
+    "unicode-backward-first": ["10020", "10020", false],
+    "unicode-backward-repeat": ["FFFE", "FFFE", false],
+    "unicode-backward-exhaustion": ["0", "0", true],
+    "unicode-backward-repeat-after-reset": ["10020", "10020", false]
+  },
+  "active_cancel": {
+    "size_bytes": 268435456,
+    "prefix_ascii": "A--A--A--",
+    "remaining_byte_hex": "00",
+    "accepted_hex_query": "41",
+    "accepted_hit_hex": "0",
+    "replacement_start_hex": "FFFFFFF",
+    "backward_replacement_hex_query": "5A ?? 5A",
+    "both_showed_cancellation": true,
+    "reference": {
+      "repeat_title_offset_hex": "0",
+      "repeat_found_match": false
+    },
+    "candidate": {
+      "repeat_title_offset_hex": "3",
+      "repeat_found_match": true
+    }
+  }
+}

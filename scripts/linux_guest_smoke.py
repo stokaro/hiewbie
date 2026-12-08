@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Qualify an extracted RISC-V release in the minimum Ubuntu guest."""
+"""Qualify an extracted GNU/Linux release in a minimum Ubuntu guest."""
 
 import hashlib
 import json
@@ -13,9 +13,13 @@ import tempfile
 
 import pty_smoke as pty
 
-LOADER = Path("/lib/ld-linux-riscv64-lp64d.so.1")
+LOADERS = {
+    "x86_64": "/lib64/ld-linux-x86-64.so.2",
+    "aarch64": "/lib/ld-linux-aarch64.so.1",
+    "riscv64": "/lib/ld-linux-riscv64-lp64d.so.1",
+}
 LARGE_OFFSET = 0x1_0000_0010
-MARKER = b"AFTER-4G-RISCV"
+MARKER = b"AFTER-4G-LINUX"
 CAPABILITY = "decode.x86-32"
 
 
@@ -29,10 +33,16 @@ def check(condition: bool, reason: str) -> None:
 
 
 def run(binary: Path, version: str, expected_digest: str) -> dict:
+    machine = os.uname().machine
+    loader = LOADERS.get(machine)
+    check(loader is not None, f"unsupported GNU/Linux guest machine {machine}")
+    digest = hashlib.sha256()
     with binary.open("rb") as file:
-        digest = hashlib.file_digest(file, "sha256").hexdigest()
-    check(digest == expected_digest, "guest binary differs from inspected artifact")
-    check(LOADER.is_file(), "GNU RISC-V dynamic loader is missing")
+        for chunk in iter(lambda: file.read(65536), b""):
+            digest.update(chunk)
+    identity = digest.hexdigest()
+    check(identity == expected_digest, "guest binary differs from inspected artifact")
+    check(Path(loader).is_file(), f"GNU {machine} dynamic loader is missing")
     check(output(binary, "--version").strip() == f"hiewbie {version}", "wrong version")
     check("--dump" in output(binary, "--help"), "help did not describe raw-file inspection")
     capabilities = json.loads(output(binary, "--capabilities", "--json"))["capabilities"]
@@ -43,7 +53,7 @@ def run(binary: Path, version: str, expected_digest: str) -> dict:
 
     pty.SESSION_SECONDS = 60.0
     pty.ACTION_SECONDS = 10.0
-    with tempfile.TemporaryDirectory(prefix="hiewbie-riscv-") as temp:
+    with tempfile.TemporaryDirectory(prefix="hiewbie-linux-") as temp:
         workspace = Path(temp)
         pty.decode_x86(binary, workspace / "decode", record=False)
         print("passed x86 Decode and branch navigation", flush=True)
@@ -91,9 +101,10 @@ def run(binary: Path, version: str, expected_digest: str) -> dict:
               "read-only navigation modified the sparse file")
         print(f"passed sparse file of {info.st_size} bytes at offset {LARGE_OFFSET:#x}", flush=True)
 
+    print(f"Kernel release: {os.uname().release}", flush=True)
     return {
-        "sha256": digest,
-        "machine": os.uname().machine,
+        "sha256": identity,
+        "machine": machine,
         "versions": {
             "os": platform.freedesktop_os_release()["VERSION_ID"],
             "kernel": os.uname().release.split("-", 1)[0],

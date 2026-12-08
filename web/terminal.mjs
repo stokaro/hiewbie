@@ -27,7 +27,10 @@ let activeSession;
 let nextSessionId = 1;
 const textMeter = document.createElement("canvas").getContext("2d");
 const pointerHits = new WeakMap();
+const pointerPreview = new Set();
 let pointerPress;
+let pointerCommit;
+let pointerClick;
 let frame;
 let frameId;
 let ready = false;
@@ -153,7 +156,8 @@ function openSessionFile(session, file = session.file, discard = true, startupMo
 function activateSession(session) {
     pendingEditExit = null;
     pendingContextTarget = null;
-    pointerPress = undefined;
+    cancelPointerGesture();
+    viewportTextSelection()?.removeAllRanges();
     contextMenu?.close({ restoreFocus: false });
     menuBar?.close();
     while (!popup.hidden) closePanel();
@@ -230,14 +234,33 @@ download.addEventListener("click", () => {
     setTimeout(continuation, 0);
 });
 
+function requestSession(session, message, requestId = nextRequestId++) {
+    const response = new Promise((resolve) => session.callbacks.set(requestId, resolve));
+    session.worker.postMessage({ ...message, requestId });
+    return response;
+}
+
 function sendToSession(session, action, args = {}) {
     if (!session?.ready || session.error || !session.frame || session.exporting
         || (session.frame.replaying && action !== "resize")) {
         return Promise.resolve(null);
     }
+    const afterHexEditStart = action === "key" ? session.hexEditStart?.requestId : undefined;
+    return requestSession(session, { kind: "command", command: { action, ...args }, afterHexEditStart });
+}
+
+function startHexEdit(session, message) {
+    if (session.hexEditStart) return session.hexEditStart.response;
+    invalidateDownload();
+    session.pendingDownload = null;
+    // The worker receives subsequent input after this request, even while the
+    // main thread is still displaying its last read-only frame.
     const requestId = nextRequestId++;
-    const response = new Promise((resolve) => session.callbacks.set(requestId, resolve));
-    session.worker.postMessage({ kind: "command", command: { action, ...args }, requestId });
+    const response = requestSession(session, { ...message, startsHexEdit: true }, requestId);
+    session.hexEditStart = { requestId, response };
+    response.then(() => {
+        if (session.hexEditStart?.requestId === requestId) session.hexEditStart = undefined;
+    });
     return response;
 }
 
@@ -246,6 +269,9 @@ function send(action, args = {}) {
     pendingContextTarget = null;
     if (!activeSession?.ready || activeSession.error || !frame || exporting || (frame.replaying && action !== "resize")) {
         return Promise.resolve(null);
+    }
+    if (action === "begin" && frame.mode === "Hex" && !frame.editing) {
+        return startHexEdit(activeSession, { kind: "command", command: { action } });
     }
     if (["key", "undo", "redo", "restore", "restore_previous", "assembly", "assembly_apply", "discard", "begin", "run_extension", "file_set_replace"].includes(action)
         || action === "named" && args.id === "block.fill") {
@@ -503,15 +529,26 @@ function renderViewport(lines, previousLines) {
     while (viewport.children.length > lines.length) viewport.lastElementChild.remove();
 }
 
-function renderFrame(next, name, id) {
+function renderFrame(next, name, id, requestId) {
     contextMenu?.close();
     menuBar?.close();
     if (["copy", "portable-patch", "raw-block"].includes(downloadKind) && frame && next.generation !== frame.generation) {
         invalidateDownload();
     }
+    const press = pointerPress;
+    const ownStep = press?.requestId !== undefined && press.requestId === requestId;
+    if (frame && frame.pointer_view !== next.pointer_view) {
+        viewportTextSelection()?.removeAllRanges();
+        if (press && !ownStep) cancelPointerGesture();
+    }
     renderViewport(next.lines, frame?.lines ?? []);
     frame = next;
     frameId = id;
+    viewport.toggleAttribute("data-scrollbar-enabled", !frame.editing);
+    if (pointerCommit !== undefined && pointerCommit === requestId) {
+        pointerCommit = undefined;
+        paintPointerPreview();
+    }
     filename.textContent = name;
     const { mode, profile, cursor, editing, dirty, ascii_input: asciiInput } = frame;
     const changed = hasSessionChanges(frame);
@@ -539,6 +576,14 @@ function renderFrame(next, name, id) {
                 : "");
     }
     updateKeys();
+    if (ownStep && pointerPress === press) {
+        press.scrollBlocked = press.view === next.pointer_view;
+        press.view = next.pointer_view;
+        press.requestId = undefined;
+        if (next.request_failed) cancelPointerGesture();
+        else if (press.released) finishPointerGesture(press);
+        else updatePointerGesture(press);
+    }
 }
 
 function handleWorkerMessage(session, data) {
@@ -570,7 +615,8 @@ function handleWorkerMessage(session, data) {
     case "opened":
         if (session === activeSession) {
             documentVersion++;
-            pointerPress = undefined;
+            cancelPointerGesture();
+            viewportTextSelection()?.removeAllRanges();
             invalidateDownload();
         }
         break;
@@ -581,7 +627,13 @@ function handleWorkerMessage(session, data) {
             session.callbacks.get(data.requestId)?.(data.frame);
             session.callbacks.delete(data.requestId);
         }
-        if (session === activeSession) renderFrame(data.frame, sessionLabel(session), data.frameId);
+        if (session === activeSession) renderFrame(data.frame, sessionLabel(session), data.frameId, data.requestId);
+        break;
+    case "request_skipped":
+    case "gesture_canceled":
+        session.callbacks.get(data.requestId)?.(null);
+        session.callbacks.delete(data.requestId);
+        if (session === activeSession && isPointerReply(data.requestId)) cancelPointerGesture();
         break;
     case "confirm_open":
         if (session !== activeSession) break;
@@ -630,11 +682,11 @@ function handleWorkerMessage(session, data) {
             exporting = false;
             exportCanceled = false;
             pendingAfterDownload = undefined;
-            status.textContent = data.kind === "commit_canceled"
-                ? "Browser-session save canceled"
+            status.textContent = data.message ?? (data.kind === "commit_canceled"
+                ? (data.unchanged ? "No changes to save" : "Browser-session save canceled")
                 : data.kind === "block_import_canceled"
                     ? "Block import canceled"
-                    : "Download preparation canceled";
+                    : "Download preparation canceled");
             updateKeys();
         }
         break;
@@ -726,7 +778,7 @@ function handleWorkerMessage(session, data) {
         break;
     case "screen_unavailable":
         if (session === activeSession && data.version === documentVersion && !exporting) {
-            status.textContent = "The screen changed. Press Alt+P again.";
+            status.textContent = "Could not capture the displayed screen.";
         }
         break;
     case "error":
@@ -737,6 +789,7 @@ function handleWorkerMessage(session, data) {
         }
         session.exporting = false;
         if (session === activeSession) {
+            if (isPointerReply(data.requestId)) cancelPointerGesture();
             exporting = false;
             status.textContent = data.text;
             updateKeys();
@@ -749,7 +802,10 @@ function handleWorkerMessage(session, data) {
 function handleWorkerError(session) {
     session.exporting = false;
     session.error = "The browser worker stopped. Your original file is unchanged.";
+    for (const resolve of session.callbacks.values()) resolve(null);
+    session.callbacks.clear();
     if (session !== activeSession) return;
+    cancelPointerGesture();
     pendingEditExit = null;
     pendingContextTarget = null;
     contextMenu?.close({ restoreFocus: false });
@@ -896,7 +952,7 @@ dialogBackdrop.addEventListener("contextmenu", (event) => event.preventDefault()
 
 function openPanel(title, controls, mode = false) {
     pendingEditExit = null;
-    pointerPress = undefined;
+    cancelPointerGesture();
     clearDialogDismissConfirmation();
     pendingContextTarget = null;
     contextMenu?.close({ restoreFocus: false });
@@ -2133,6 +2189,9 @@ function showStrings(start = true, current = null) {
         ["ascii", "ASCII"], ["cp437", "CP437"], ["cp866", "CP866"],
         ["utf8", "UTF-8"], ["utf16le", "UTF-16LE"], ["utf16be", "UTF-16BE"],
     ]) encoding.append(new Option(label, value));
+    for (const mask of ["A01", "A--", "-0-", "--1", "-01"]) {
+        encoding.append(new Option(mask, mask));
+    }
     appendNativeEncodings(encoding);
     const encodingLabel = document.createElement("label");
     encodingLabel.append("Encoding", encoding);
@@ -2190,14 +2249,16 @@ function showStrings(start = true, current = null) {
     };
     if (current) {
         const native = encodingCatalog.find((profile) => profile.name === current.encoding || profile.id === current.encoding);
-        encoding.value = native?.id ?? current.encoding.toLowerCase().replaceAll("-", "");
+        const exactValue = [...encoding.options].find((item) => item.value === current.encoding)?.value;
+        encoding.value = native?.id ?? exactValue ?? current.encoding.toLowerCase().replaceAll("-", "");
         scope.value = current.scope.toLowerCase();
         policy.value = current.policy.toLowerCase();
     } else {
         const resolved = frame.text?.resolved_encoding;
         const legacy = resolved?.replaceAll("-", "");
-        encoding.value = encodingCatalog.some((profile) => profile.id === resolved) ? resolved
-            : ["cp437", "cp866", "utf8", "utf16le", "utf16be"].includes(legacy) ? legacy : "ascii";
+        const usesMixed = frame.mode !== "Text" || (frame.text?.encoding === "auto" && legacy === "cp437");
+        const inherited = [...encoding.options].find((item) => item.value === resolved || item.value === legacy)?.value;
+        encoding.value = usesMixed ? "A01" : inherited ?? "A01";
         scope.value = frame.block_marked ? "selection" : "file";
     }
     openPanel("Strings", [encodingLabel, scopeLabel, policyLabel, minimum.wrapper, filter.wrapper,
@@ -2257,7 +2318,7 @@ function renderStrings(data) {
     const selected = panel.page === data.page ? panel.rows.selectedIndex : data.selected;
     panel.page = data.page;
     panel.rows.replaceChildren(...data.rows.map((row) =>
-        new Option(`${row.offset}+${row.length}  ${row.characters}c  ${row.preview}`, row.index)));
+        new Option(`${row.offset}+${row.length}  ${row.characters}c  ${row.encoding}  ${row.preview}`, row.index)));
     if (data.rows.length) panel.rows.selectedIndex = Math.max(0, Math.min(selected, data.rows.length - 1));
     panel.openBytes.disabled = !data.rows.length || data.state === "stale";
     panel.findReferences.disabled = !data.rows.length || data.state === "stale";
@@ -3530,7 +3591,14 @@ function offerDownload(blob, name, kind) {
 function saveScreen() {
     if (frame && !exporting) {
         pendingEditExit = null;
-        worker.postMessage({ kind: "screen", frameId, version: documentVersion });
+        worker.postMessage({
+            kind: "screen",
+            version: documentVersion,
+            body: {
+                columns: frame.columns - 1,
+                rows: frame.lines.map((row) => row.slice(1).map(({ text }) => text).join("")),
+            },
+        });
     }
 }
 
@@ -4117,7 +4185,9 @@ function startExport() {
 }
 
 function saveBrowserSession() {
-    if (!activeSession?.ready || activeSession.error || !frame?.editing || !frame.dirty
+    const queuedHexEdit = frame?.mode === "Hex" && (frame.editing || activeSession?.hexEditStart)
+        && activeSession?.callbacks.size;
+    if (!activeSession?.ready || activeSession.error || !frame || (!(frame.editing && frame.dirty) && !queuedHexEdit)
         || frame.replaying || exporting) return;
     pendingEditExit = null;
     invalidateDownload(false);
@@ -4127,7 +4197,7 @@ function saveBrowserSession() {
     activeSession.exportCanceled = false;
     status.textContent = "Saving changes in this browser session · Esc cancels";
     updateKeys();
-    worker.postMessage({ kind: "commit" });
+    worker.postMessage({ kind: "commit", afterHexEditStart: activeSession.hexEditStart?.requestId });
 }
 
 function cancelOperation() {
@@ -4282,7 +4352,7 @@ function contextTarget(event, keyboard) {
             ?? matches[0] ?? cells.find((cell) => cell.classList.contains("selected") || cell.classList.contains("caret"));
         return { hit: { offset, column }, anchor: (anchor ?? viewport).getBoundingClientRect() };
     }
-    const hit = pointerHit(event);
+    const hit = pointerHit(event.target, event.clientX);
     if (hit) return { hit: { ...hit } };
     // Address cells may display a mapped address. Derive their physical byte
     // from the rendered row's hit metadata instead of parsing that address.
@@ -4318,6 +4388,11 @@ function contextActions() {
         add("edit.discard");
     } else {
         add("edit.begin", true, "Begin editing here");
+        if (frame.mode === "Hex") actions.push({
+            id: "context.mark-byte", label: "Mark this byte as a block", group: "Block",
+            enabled: true, reason: "", shortcut: "", targeted: true,
+            description: "Select a one-byte block starting at the clicked byte.",
+        });
         add("edit.undo");
         add("edit.redo");
         for (const mode of ["text", "hex", "decode"]) {
@@ -4358,6 +4433,17 @@ async function executeContextAction(snapshot, id) {
         showActionPalette();
         return;
     }
+    if (id === "context.mark-byte") {
+        sendPointer("point", { hit: snapshot.hit, anchor: snapshot.hit.offset });
+        focusEditor();
+        return;
+    }
+    if (id === "edit.begin" && frame.mode === "Hex") {
+        startHexEdit(snapshot.session, { kind: "pointer", frameId: snapshot.frameId,
+            command: { action: "pointer_edit", hit: snapshot.hit } });
+        focusEditor();
+        return;
+    }
     if (action.targeted) {
         const requestId = nextRequestId++;
         const ticket = { snapshot, requestId };
@@ -4391,7 +4477,7 @@ async function executeContextAction(snapshot, id) {
 
 function requestContextMenu(event, { keyboard = false } = {}) {
     pendingEditExit = null;
-    pointerPress = undefined;
+    cancelPointerGesture();
     pendingContextTarget = null;
     if (!frame || !activeSession?.ready || activeSession.error || !popup.hidden || operationBusy()
         || textControl(event.target)) return null;
@@ -4411,57 +4497,250 @@ function requestContextMenu(event, { keyboard = false } = {}) {
 }
 
 function pointerAvailable(event) {
-    return frame && activeSession.ready && !activeSession.error && popup.hidden && !operationBusy()
+    return frame && activeSession?.ready && !activeSession.error && popup.hidden && !operationBusy()
         && !event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey;
 }
 
-function pointerHit(event) {
-    const hit = pointerHits.get(event.target);
-    if (!hit || !frame.editing || hit.column !== "high" || event.target.textContent.length !== 2) return hit;
-    const bounds = event.target.getBoundingClientRect();
-    return event.clientX >= bounds.left + bounds.width / 2 ? { ...hit, column: "low" } : hit;
+function pointerHit(cell, x) {
+    const hit = pointerHits.get(cell);
+    if (hit && (hit.column !== "high" || cell.textContent.length !== 2)) return hit;
+    if (!hit && (frame.mode !== "Hex" || !cell?.matches(".row > span") || ![" ", "-"].includes(cell.textContent))) return;
+    const bounds = cell.getBoundingClientRect();
+    const rightHalf = x >= bounds.left + bounds.width / 2;
+    if (hit) return rightHalf ? { ...hit, column: "low" } : hit;
+    const left = pointerHits.get(cell.previousElementSibling);
+    const right = pointerHits.get(cell.nextElementSibling);
+    if (left && (left.column === "high" || left.column === "low") && right?.column === "high"
+        && left.offset + 1 === right.offset) {
+        return rightHalf ? right : { offset: left.offset, column: "low" };
+    }
 }
 
-function sendPointer(action, args = {}) {
+function sendPointer(action, args = {}, requestId) {
     pendingEditExit = null;
     pendingContextTarget = null;
-    worker.postMessage({ kind: "gesture", pointerView: frame.pointer_view, command: { action, ...args } });
+    const message = { kind: "gesture", pointerView: frame.pointer_view, command: { action, ...args } };
+    if (action === "pointer_edit") startHexEdit(activeSession, message);
+    else worker.postMessage({ ...message, requestId });
+}
+
+function isPointerReply(id) {
+    return id !== undefined && (id === pointerCommit || id === pointerPress?.requestId);
+}
+
+function paintPointerPreview(anchor, end) {
+    const cells = new Set();
+    if (end !== undefined) {
+        const low = Math.min(anchor, end);
+        const high = Math.max(anchor, end);
+        for (const row of viewport.children) {
+            for (const cell of row.children) {
+                const offset = pointerHits.get(cell)?.offset;
+                if (offset >= low && offset <= high) cells.add(cell);
+            }
+        }
+    }
+    for (const cell of pointerPreview) {
+        if (!cells.has(cell)) {
+            cell.removeAttribute("data-block-preview");
+            pointerPreview.delete(cell);
+        }
+    }
+    for (const cell of cells) {
+        if (pointerPreview.has(cell)) continue;
+        cell.setAttribute("data-block-preview", "");
+        pointerPreview.add(cell);
+    }
+    viewport.toggleAttribute("data-block-drag", end !== undefined);
+}
+
+function cancelPointerGesture() {
+    const press = pointerPress;
+    pointerPress = undefined;
+    pointerClick = undefined;
+    pointerCommit = undefined;
+    clearTimeout(press?.timer);
+    if (press && viewport.hasPointerCapture(press.id)) viewport.releasePointerCapture(press.id);
+    paintPointerPreview();
+}
+
+function viewportTextSelection() {
+    const selection = document.getSelection();
+    return selection && !selection.isCollapsed && (viewport.contains(selection.anchorNode) || viewport.contains(selection.focusNode))
+        ? selection : null;
+}
+
+function dragTarget(press) {
+    const { x, y } = press.position;
+    if (frame.mode !== "Hex" || frame.editing) return { hit: pointerHit(document.elementFromPoint(x, y), x) };
+    const first = viewport.firstElementChild.getBoundingClientRect();
+    const last = viewport.lastElementChild.getBoundingClientRect();
+    const bottom = Math.min(last.bottom, viewport.getBoundingClientRect().bottom);
+    const direction = y < first.top ? -1 : y >= bottom ? 1 : 0;
+    if (direction === 0) return { hit: pointerHit(document.elementFromPoint(x, y), x) };
+    const hitInRow = (row) => {
+        const bounds = row.getBoundingClientRect();
+        return pointerHit(document.elementFromPoint(x, Math.min(bounds.top + bounds.height / 2, bottom - 0.5)), x);
+    };
+    if (direction < 0) return { hit: hitInRow(viewport.firstElementChild), direction };
+    let row = viewport.lastElementChild;
+    while (row.children.length === 1 && row.previousElementSibling) row = row.previousElementSibling;
+    let hit = hitInRow(row);
+    if (!hit && row.previousElementSibling) {
+        const column = hitInRow(row.previousElementSibling)?.column;
+        // A short final row can end to the left of the held pointer. Keep
+        // its last byte as the endpoint if the pointer is over a byte column.
+        if (column) {
+            const ascii = column === "ascii";
+            hit = [...row.children].map((cell) => pointerHits.get(cell))
+                .findLast((cell) => cell && (cell.column === "ascii") === ascii);
+        }
+    }
+    return { hit, direction };
+}
+
+function scrollTrack(press) {
+    const track = viewport.children;
+    if (track.length < 3) return;
+    const first = track[0].getBoundingClientRect();
+    const row = Math.max(1, Math.min(track.length - 2, Math.floor((press.position.y - first.top) / first.height)));
+    if (row === press.trackRow) return;
+    press.trackRow = row;
+    press.requestId = nextRequestId++;
+    sendPointer("pointer_seek", { row }, press.requestId);
+}
+
+function updatePointerGesture(press) {
+    if (press.scrollbar) {
+        if (press.requestId === undefined) scrollTrack(press);
+        return;
+    }
+    const { hit, direction } = dragTarget(press);
+    if (frame.mode !== "Hex" || frame.editing) return;
+    if (hit && hit.offset !== press.hit.offset) press.marking = true;
+    const end = press.marking ? hit?.offset : undefined;
+    if (end !== press.previewEnd || (end !== undefined && press.previewView !== frame.pointer_view)) {
+        paintPointerPreview(press.hit.offset, end);
+        press.previewEnd = end;
+        press.previewView = frame.pointer_view;
+    }
+    if (!hit || !direction || press.scrollBlocked) {
+        clearTimeout(press.timer);
+        press.timer = undefined;
+        return;
+    }
+    if (press.timer !== undefined || press.requestId !== undefined) return;
+    press.timer = setTimeout(() => {
+        press.timer = undefined;
+        const { hit, direction } = dragTarget(press);
+        if (!hit || !direction) return;
+        press.requestId = nextRequestId++;
+        sendPointer("pointer_scroll", { hit, direction }, press.requestId);
+    }, 65);
+}
+
+function finishPointerGesture(press) {
+    clearTimeout(press.timer);
+    if (press.scrollbar && press.requestId === undefined) scrollTrack(press);
+    if (press.requestId !== undefined) {
+        press.released = true;
+        return;
+    }
+    pointerPress = undefined;
+    if (press.scrollbar) return;
+    const hit = press.released ? press.releaseHit : dragTarget(press).hit;
+    if (hit && !frame.editing && frame.mode !== "Text" && (press.marking || press.hit.offset !== hit.offset)) {
+        if (frame.mode === "Hex") paintPointerPreview(press.hit.offset, hit.offset);
+        pointerCommit = nextRequestId++;
+        sendPointer("point", { hit, anchor: press.hit.offset }, pointerCommit);
+    } else {
+        paintPointerPreview();
+        if (!hit || press.hit.offset !== hit.offset) return;
+        if (press.hit.column === hit.column || frame.mode === "Hex" && press.hit.column !== "ascii" && hit.column !== "ascii") {
+            pointerClick = press.hit;
+            sendPointer("point", { hit: press.hit });
+        }
+    }
 }
 
 viewport.addEventListener("pointerdown", (event) => {
-    pointerPress = undefined;
+    cancelPointerGesture();
+    if (event.isPrimary && event.button === 0 && event.shiftKey && !event.altKey && !event.ctrlKey && !event.metaKey
+        && popup.hidden && !operationBusy()) {
+        viewport.setAttribute("data-copy-text", "");
+        const caret = document.caretPositionFromPoint?.(event.clientX, event.clientY);
+        const range = caret ? null : document.caretRangeFromPoint?.(event.clientX, event.clientY);
+        const node = caret?.offsetNode ?? range?.startContainer;
+        if (node && viewport.contains(node)) document.getSelection()?.collapse(node, caret?.offset ?? range.startOffset);
+        return;
+    }
+    if (event.isPrimary && event.button === 0) {
+        viewport.removeAttribute("data-copy-text");
+        viewportTextSelection()?.removeAllRanges();
+    }
     if (!pointerAvailable(event) || !event.isPrimary) return;
     if (event.button === 1 && !frame.editing) {
         event.preventDefault();
         sendPointer("pointer_return");
     }
-    const hit = pointerHit(event);
-    if (event.button !== 0 || !hit) return;
+    const scrollbar = !frame.editing && event.target.classList.contains("edge");
+    const hit = pointerHit(event.target, event.clientX);
+    if (event.button !== 0 || !(hit || scrollbar)) return;
     event.preventDefault();
     terminal.focus({ preventScroll: true });
-    pointerPress = { id: event.pointerId, view: frame.pointer_view, hit };
+    if (scrollbar && ["↑", "↓"].includes(event.target.textContent)) {
+        sendPointer("move", { direction: event.target.textContent === "↑" ? -1 : 1, row: true, page: false });
+        return;
+    }
+    const press = {
+        id: event.pointerId, view: frame.pointer_view, hit, scrollbar,
+        position: { x: event.clientX, y: event.clientY },
+    };
+    pointerPress = press;
+    viewport.setPointerCapture(event.pointerId);
+    if (scrollbar) scrollTrack(press);
+});
+
+viewport.addEventListener("pointermove", (event) => {
+    const press = pointerPress;
+    if (press?.id !== event.pointerId || press.released) return;
+    if (!pointerAvailable(event)) {
+        cancelPointerGesture();
+        return;
+    }
+    press.position = { x: event.clientX, y: event.clientY };
+    press.scrollBlocked = false;
+    updatePointerGesture(press);
 });
 
 viewport.addEventListener("pointerup", (event) => {
     const press = pointerPress;
-    pointerPress = undefined;
-    if (!pointerAvailable(event) || !press || press.id !== event.pointerId || press.view !== frame.pointer_view) return;
-    const hit = pointerHit(event);
-    if (event.button !== 0 || !hit) return;
-    if (press.hit.offset === hit.offset && (press.hit.column === hit.column
-        || frame.mode === "Hex" && press.hit.column !== "ascii" && hit.column !== "ascii")) {
-        sendPointer("point", { hit: press.hit });
-    } else if (press.hit.offset !== hit.offset && !frame.editing && frame.mode !== "Text") {
-        sendPointer("point", { hit, anchor: press.hit.offset });
+    if (press?.id !== event.pointerId || event.button !== 0) return;
+    if (!pointerAvailable(event) || press.view !== frame.pointer_view) {
+        cancelPointerGesture();
+        return;
     }
+    press.position = { x: event.clientX, y: event.clientY };
+    if (!press.scrollbar) press.releaseHit = dragTarget(press).hit;
+    press.released = true;
+    finishPointerGesture(press);
 });
 
-for (const name of ["pointercancel", "pointerleave"]) {
-    viewport.addEventListener(name, () => { pointerPress = undefined; });
+viewport.addEventListener("dblclick", (event) => {
+    if (!pointerClick || !pointerAvailable(event) || frame.editing || frame.mode !== "Hex") return;
+    const hit = pointerHit(document.elementFromPoint(event.clientX, event.clientY), event.clientX);
+    if (hit?.offset === pointerClick.offset) sendPointer("pointer_edit", { hit });
+    pointerClick = undefined;
+});
+
+for (const name of ["pointercancel", "lostpointercapture"]) {
+    viewport.addEventListener(name, (event) => {
+        if (pointerPress?.id === event.pointerId && !pointerPress.released) cancelPointerGesture();
+    });
 }
 
 viewport.addEventListener("wheel", (event) => {
-    pointerPress = undefined;
+    cancelPointerGesture();
     if (!pointerAvailable(event) || event.deltaY === 0) return;
     const page = event.target.classList.contains("edge");
     if (event.target === viewport) return;
@@ -4513,6 +4792,13 @@ document.addEventListener("keydown", (event) => {
     if (nativeControl && ["Enter", " ", "Tab"].includes(event.key)) return;
     const key = shortcutKey(event);
     const lower = key.toLowerCase();
+    if (key === "Escape" && pointerPress) {
+        event.preventDefault();
+        cancelPointerGesture();
+        return;
+    }
+    if (lower === "c" && (event.metaKey || event.ctrlKey) && !event.altKey && !event.shiftKey
+        && viewportTextSelection()) return;
     const layer = keyLayer(event);
     const fn = /^F(?:[1-9]|1[0-2])$/.test(key) ? Number(key.slice(1)) : 0;
     if (field && (event.metaKey || event.altKey || event.ctrlKey)) {
@@ -4551,7 +4837,8 @@ document.addEventListener("keydown", (event) => {
     // bindings with it hidden, and leave common browser/OS chords alone.
     if (event.metaKey || (event.ctrlKey && /^[wntruh]$/i.test(key))) return;
     if (fn && popup.hidden) {
-        const action = functionSlots(layer)[fn - 1][1];
+        const action = layer === "normal" && fn === 9 && activeSession?.hexEditStart && !operationBusy()
+            ? saveBrowserSession : functionSlots(layer)[fn - 1][1];
         if (action) {
             event.preventDefault();
             action();
@@ -4684,6 +4971,8 @@ document.addEventListener("keydown", (event) => {
                 if (key === "Tab" && !event.shiftKey) action = () => send("input_column");
                 else if (/^[ -~]$/.test(key)) action = () => send("key", { input: key });
             }
+        } else if (!event.ctrlKey && frame.mode === "Hex" && activeSession?.hexEditStart && /^[ -~]$/.test(key)) {
+            action = () => send("key", { input: key });
         } else if (!event.ctrlKey && key === "Backspace") action = () => send("named", { id: "navigate.return" });
         else if (!event.ctrlKey && key === ";" && frame.mode !== "Text") action = () => showAnnotations("comment");
         else if (!event.ctrlKey && key === "*" && frame.mode !== "Text" && !event.repeat) action = () => send("mark_block");
@@ -4712,7 +5001,7 @@ download.addEventListener("click", () => {
     // an acknowledgment that the original file was replaced.
 });
 new ResizeObserver(() => {
-    pointerPress = undefined;
+    cancelPointerGesture();
     if (frame && !exporting) send("resize", size());
 }).observe(viewport);
 document.fonts.ready.then(() => {
@@ -4752,7 +5041,7 @@ menuBar = createMenuBar(document.querySelector("#application-menu"), {
     onAction: executeBrowserAction,
     onBeforeOpen: () => {
         pendingEditExit = null;
-        pointerPress = undefined;
+        cancelPointerGesture();
         pendingContextTarget = null;
         contextMenu?.close({ restoreFocus: false });
     },
@@ -4760,7 +5049,7 @@ menuBar = createMenuBar(document.querySelector("#application-menu"), {
 contextMenu = createContextMenu(document.querySelector("#editor-stage"), {
     keyboardTarget: terminal,
     request: requestContextMenu,
-    onClose: () => { pointerPress = undefined; },
+    onClose: cancelPointerGesture,
 });
 activateSession(createSession());
 updateKeys();

@@ -1,0 +1,102 @@
+{
+  "schema_version": 1,
+  "scenarios": [
+    "H06",
+    "H25"
+  ],
+  "environment": {
+    "os": "Windows Server 2022",
+    "build": 20348,
+    "architecture": "x86_64",
+    "terminal": "ConPTY with Win32 console key records",
+    "dimensions": [
+      80,
+      25
+    ]
+  },
+  "reference": {
+    "version": "licensed HIEW 8.63",
+    "table_configuration": "built-ins with no custom XLT files"
+  },
+  "source_bytes_and_mtime_unchanged": true,
+  "shortcut_fixture_hex": "4180a0420d0a43",
+  "selection_fixture_hex": "41d096420d0a43",
+  "shortcut_cases": [
+    {
+      "context": "HexView",
+      "chord": "AltF8",
+      "selector_title": "Select table",
+      "visible_options": [
+        "As Is",
+        "Unicode OEM/Even",
+        "Utf-8"
+      ]
+    },
+    {
+      "context": "HexEdit",
+      "chord": "AltF8",
+      "selector_title": null,
+      "visible_options": [
+        "As Is"
+      ]
+    },
+    {
+      "context": "DecodeView",
+      "chord": "AltF8",
+      "selector_title": "Select table",
+      "visible_options": [
+        "As Is",
+        "Unicode OEM/Even",
+        "Utf-8"
+      ]
+    },
+    {
+      "context": "DecodeEdit",
+      "chord": "AltF8",
+      "selector_title": null,
+      "visible_options": [
+        "As Is"
+      ]
+    },
+    {
+      "context": "TextView",
+      "chord": "AltF8",
+      "selector_title": "Select table",
+      "visible_options": [
+        "As Is",
+        "Unicode OEM/Even",
+        "Utf-8"
+      ]
+    },
+    {
+      "context": "TextTable",
+      "chord": "F8",
+      "selector_title": "Select table",
+      "visible_options": [
+        "As Is",
+        "Unicode OEM/Even",
+        "Utf-8"
+      ]
+    }
+  ],
+  "selection_cases": [
+    {
+      "context": "HexView",
+      "selection": "Utf-8",
+      "text_after_entering_text_view": "A?B",
+      "hex_character_column_before": "A╨ûB",
+      "hex_character_column_after": "A?.B"
+    },
+    {
+      "context": "DecodeView",
+      "selection": "Utf-8",
+      "text_after_entering_text_view": "A?B",
+      "fixture_instruction_rows_unchanged": true
+    },
+    {
+      "context": "TextView",
+      "selection": "Utf-8",
+      "text_after_entering_text_view": "A?B"
+    }
+  ]
+}

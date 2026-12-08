@@ -1,0 +1,121 @@
+{
+  "schema_version": 1,
+  "result": "passed",
+  "source_commit": "ac2b2af3325f011078bd0f3ea701a1ae47485237",
+  "binary_sha256": "148e0d1860dff7dfef3c35176507f07f7227155fe97f965f0616b4dffa407bde",
+  "terminal": "Kitty",
+  "terminal_version": "0.51.1",
+  "system": "Darwin",
+  "system_release": "27.2.1",
+  "machine": "arm64",
+  "dimensions": [
+    [
+      80,
+      25
+    ],
+    [
+      96,
+      30
+    ],
+    [
+      23,
+      8
+    ],
+    [
+      120,
+      35
+    ],
+    [
+      96,
+      30
+    ]
+  ],
+  "nondefault_discipline_suspend_dimensions": [
+    [
+      80,
+      25
+    ],
+    [
+      96,
+      30
+    ],
+    [
+      23,
+      8
+    ],
+    [
+      120,
+      35
+    ],
+    [
+      96,
+      30
+    ],
+    [
+      100,
+      34
+    ]
+  ],
+  "inherited_terminal_modes": {
+    "before": {
+      "cursor_visible": false,
+      "alternate_screen": false,
+      "bracketed_paste": true,
+      "focus_reporting": false,
+      "mouse_reporting": false,
+      "sgr_mouse_coordinates": false,
+      "cursor_style": 5
+    },
+    "suspended": {
+      "cursor_visible": false,
+      "alternate_screen": false,
+      "bracketed_paste": true,
+      "focus_reporting": false,
+      "mouse_reporting": false,
+      "sgr_mouse_coordinates": false,
+      "cursor_style": 5
+    },
+    "after": {
+      "cursor_visible": false,
+      "alternate_screen": false,
+      "bracketed_paste": true,
+      "focus_reporting": false,
+      "mouse_reporting": false,
+      "sgr_mouse_coordinates": false,
+      "cursor_style": 5
+    }
+  },
+  "input": "Kitty send-key",
+  "checks": [
+    "wide-and-combining-path",
+    "option-alt",
+    "bare-escape",
+    "shift-f7",
+    "ctrl-n-fallback",
+    "ctrl-b-insert-fallback",
+    "tiny-and-wide-resize-during-dialog",
+    "recoverable-export-refusal",
+    "exact-saved-bytes",
+    "terminal-discipline",
+    "primary-screen",
+    "key-report-privacy-and-cleanup",
+    "key-report-shift-release-f7-f11-insert",
+    "key-report-option-alt",
+    "nondefault-discipline",
+    "queried-mode-restoration",
+    "suspend-resume",
+    "resized-resume-dialog-and-pending-digit",
+    "working-shell-after-exit",
+    "cmd-up-down"
+  ],
+  "date": "2026-12-08",
+  "build_target": "aarch64-apple-darwin",
+  "resume_fixture": {
+    "open_dialog": "Save screen",
+    "draft": "draft",
+    "pending_byte_hex": "A1",
+    "physical_offset": 8,
+    "final_saved_byte_hex": "A5"
+  },
+  "coverage_limit": "Input is generated through Kitty’s own control interface in an isolated window. Physical shortcut interception and repeated held-key events are outside this run."
+}

@@ -4,10 +4,11 @@
 use std::{cell::RefCell, io, sync::Arc};
 
 use hiewbie_core::annotations::sidecar::MAX_SIDECAR_BYTES;
+use hiewbie_core::screen::MAX_SCREEN_BYTES;
 use hiewbie_core::{ByteSource, EditSnapshot, FileOffset, MAX_READ_BYTES, MAX_SCRIPT_BYTES};
 
 use crate::session::blocks::MAX_BROWSER_FILE_BYTES;
-use crate::session::{CopyChunk, Frame, Request, Session};
+use crate::session::{CopyChunk, Frame, Request, Session, encode_screen_snapshot};
 
 // Crypt source is limited to 16 KiB before JSON escaping.
 const MAX_REQUEST_BYTES: usize = hiewbie_core::transform::MAX_TRANSFORM_SOURCE * 6 + 512;
@@ -273,17 +274,19 @@ pub extern "C" fn hx_frame() -> u32 {
 
 #[allow(unsafe_code)]
 #[unsafe(no_mangle)]
+pub extern "C" fn hx_reserve_screen(length: usize) -> *mut u8 {
+    reserve(length, MAX_SCREEN_BYTES)
+}
+
+#[allow(unsafe_code)]
+#[unsafe(no_mangle)]
 pub extern "C" fn hx_screen() -> u32 {
     with_session(|session| {
+        let encoded = INPUT.with_borrow(|input| encode_screen_snapshot(input));
+        let Some(bytes) = encoded else { return 0 };
         if !session.request_screen() {
             return 0;
         }
-        let encoded = DISPLAYED.with_borrow(|displayed| {
-            displayed
-                .as_ref()
-                .and_then(|frame| frame.export_screen().ok())
-        });
-        let Some(bytes) = encoded else { return 0 };
         OUTPUT.with_borrow_mut(|output| *output = bytes);
         1
     })

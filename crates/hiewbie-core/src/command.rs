@@ -5,7 +5,7 @@ use std::{
 };
 
 use crate::analysis::{
-    Analysis, CodeWindow, Location, LocationKind, PreparedAnalysis, analysis_error,
+    Analysis, CodeWindow, Interpretation, Location, LocationKind, PreparedAnalysis, analysis_error,
 };
 use crate::annotations::{
     AnnotationDialog, AnnotationDomain, AnnotationText, Annotations, MarkColor, TextAnnotation,
@@ -31,7 +31,7 @@ use crate::references::{
     ReferenceSearch,
 };
 use crate::search::{
-    InstructionPatternPlan, InstructionSearchContext, InstructionSearchData,
+    ByteSearchVisit, InstructionPatternPlan, InstructionSearchContext, InstructionSearchData,
     InstructionSearchMapping, InstructionSearchRevision, SearchSession,
 };
 use crate::strings::{StringProgress, StringRequest, StringScan, StringScope};
@@ -120,6 +120,7 @@ mod header_field_edit;
 mod integer_edit;
 mod pe_checksum;
 mod script;
+mod xor;
 
 use block_fill::BlockFill;
 use block_transfer::PendingTransfer;
@@ -135,6 +136,12 @@ pub use header_field_edit::HeaderFieldTarget;
 pub use integer_edit::{IntegerEditor, IntegerTarget, IntegerWidth};
 pub use pe_checksum::{PeChecksumProgress, PeChecksumProposal, PeChecksumRun};
 pub use script::{CommandScript, MAX_SCRIPT_BYTES, ScriptPlayback, ScriptStep};
+
+enum AssemblyPurpose {
+    Instruction,
+    FillPattern,
+    XorPattern,
+}
 
 /// One source-encoded character, at most four bytes in the supported profiles.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -169,6 +176,10 @@ pub enum Command {
     BeginEdit,
     DiscardEdit,
     WriteByte(u8),
+    XorPattern {
+        pattern: BlockPattern,
+        high_digit: Option<u8>,
+    },
     WriteCharacter {
         encoded: EncodedCharacter,
         replaced: u8,
@@ -397,6 +408,18 @@ pub struct Editor<S: ByteSource> {
     display_base: DisplayBase,
     show_file_offsets: bool,
     recording: Option<script::Recording>,
+}
+
+/// In-memory state for revisiting an unchanged document through file history.
+#[derive(Debug)]
+pub struct FileVisitState {
+    len: u64,
+    interpretation: Interpretation,
+    display_base: DisplayBase,
+    show_file_offsets: bool,
+    symbol_mode: Option<DecodeMode>,
+    bookmarks: Bookmarks,
+    search: Option<ByteSearchVisit>,
 }
 
 impl<S: ByteSource> Editor<S> {
@@ -924,7 +947,7 @@ impl<S: ByteSource> Editor<S> {
     /// Assemble at the current checked mapped or raw address without creating an edit.
     /// Executable symbol tables are consulted on demand for names in the source.
     pub fn assemble_at_cursor(&mut self, source: &str) -> Result<Vec<Vec<u8>>, Error> {
-        self.assemble_at_offset(source, self.cursor, false)
+        self.assemble_at_offset(source, self.cursor, AssemblyPurpose::Instruction)
     }
 
     /// Assemble a search pattern at its template address with a local instruction mode.
@@ -1231,18 +1254,19 @@ impl<S: ByteSource> Editor<S> {
         &mut self,
         source: &str,
         offset: FileOffset,
-        block_pattern: bool,
+        purpose: AssemblyPurpose,
     ) -> Result<Vec<Vec<u8>>, Error> {
         self.refresh_flat_assembly()?;
         let context = self.decode_context();
-        let mode = if block_pattern {
-            self.block_assembly_mode()
-        } else {
-            context.mode
+        let mode = match purpose {
+            AssemblyPurpose::Instruction => context.mode,
+            AssemblyPurpose::FillPattern => self.block_assembly_mode(),
+            AssemblyPurpose::XorPattern => self.xor_assembly_mode(),
         }
         .ok_or(Error::Assembly(AssemblyError::UnsupportedProfile))?;
         let (address, mapped) = self.analysis.address_at(offset)?;
-        if !mapped || (offset.get() >= self.document.len() && !(block_pattern && context.raw)) {
+        let raw_pattern = context.raw && !matches!(purpose, AssemblyPurpose::Instruction);
+        if !mapped || (offset.get() >= self.document.len() && !raw_pattern) {
             return Err(analysis_error(
                 "Current offset has no file-backed instruction address",
             ));
@@ -1328,11 +1352,15 @@ impl<S: ByteSource> Editor<S> {
         self.decode_window(start, limit, true)
     }
 
-    /// Decode from a bounded x86 lookbehind and retain the requested rows
+    /// Decode from a bounded x86 lookbehind for this viewport and retain the requested rows
     /// whose first byte precedes the cursor, including its containing row
     /// when the cursor selects a later byte in that instruction.
-    pub fn code_context_origin(&mut self, preceding: usize) -> Result<Option<FileOffset>, Error> {
-        if preceding >= MAX_CODE_ROWS {
+    pub fn code_context_origin(
+        &mut self,
+        preceding: usize,
+        viewport_rows: usize,
+    ) -> Result<Option<FileOffset>, Error> {
+        if viewport_rows > MAX_CODE_ROWS || preceding >= viewport_rows {
             return Err(Error::LimitExceeded {
                 resource: "code viewport rows",
                 limit: MAX_CODE_ROWS,
@@ -1346,9 +1374,9 @@ impl<S: ByteSource> Editor<S> {
         if preceding == 0 {
             return Ok(Some(target));
         }
-        // x86 has no unambiguous reverse decoder. Start one maximum-width
-        // row earlier than the requested context and decode forward.
-        let lookbehind = (preceding + 1) * mode.max_instruction_len();
+        // Decoding up to one page of maximum-width rows gives the retained
+        // rows context even when the target is centered in compact padding.
+        let lookbehind = viewport_rows * mode.max_instruction_len();
         let mut start = target.get().saturating_sub(lookbehind as u64);
         let mut offsets = VecDeque::with_capacity(preceding);
         while start < target.get() {
@@ -1520,11 +1548,16 @@ impl<S: ByteSource> Editor<S> {
     }
 
     pub fn start_search(&mut self, request: SearchRequest) {
+        self.start_search_at(request, self.cursor);
+    }
+
+    /// Begin a fresh query at a physical file offset without moving the editor.
+    pub fn start_search_at(&mut self, request: SearchRequest, origin: FileOffset) {
         self.interrupt_recording("This recording contains a search, which has no portable command");
         self.references.cancel();
         self.navigation.different_byte_origin = None;
         self.search
-            .start(request, self.cursor, self.document.generation());
+            .start(request, origin, self.document.generation());
     }
 
     pub fn repeat_search(&mut self) -> SearchRepeat {
@@ -1533,6 +1566,70 @@ impl<S: ByteSource> Editor<S> {
         self.navigation.different_byte_origin = None;
         let context = self.instruction_search_context();
         self.search.repeat(self.cursor, &self.document, context)
+    }
+
+    /// Take the interpretation, transient bookmarks, and accepted byte search of a clean visit.
+    pub fn take_file_visit_state(&mut self) -> Option<FileVisitState> {
+        if self.is_editing() || self.document.is_dirty() {
+            return None;
+        }
+        let bookmarks = if self.persist_bookmarks {
+            Bookmarks::default()
+        } else {
+            std::mem::take(&mut self.bookmarks)
+        };
+        let search = self
+            .search
+            .take_byte_visit(self.cursor, self.document.generation());
+        let generation = self.document.generation();
+        let mut interpretation = self.analysis.interpretation;
+        interpretation.dos_code_segment = interpretation
+            .dos_code_segment
+            .filter(|&(_, established)| generation != u64::MAX && established == generation);
+        Some(FileVisitState {
+            len: self.document.len(),
+            interpretation,
+            display_base: self.display_base,
+            show_file_offsets: self.show_file_offsets,
+            symbol_mode: self
+                .analysis
+                .symbol_mode
+                .filter(|_| self.analysis.is_current(&self.document)),
+            bookmarks,
+            search,
+        })
+    }
+
+    /// Restore a visit in a newly opened editor after the adapter has verified
+    /// that it contains the same unchanged source bytes.
+    pub fn restore_file_visit_state(&mut self, visit: FileVisitState) {
+        if self.is_editing() || self.document.is_dirty() || self.document.len() != visit.len {
+            return;
+        }
+        let mut interpretation = visit.interpretation;
+        let generation = self.document.generation();
+        interpretation.dos_code_segment = interpretation
+            .dos_code_segment
+            .map(|(segment, _)| (segment, generation));
+        if self.analysis.interpretation != interpretation {
+            self.analysis.interpretation = interpretation;
+            self.analysis.invalidate();
+        }
+        if interpretation != Interpretation::default() || visit.symbol_mode.is_some() {
+            self.analysis.refresh(&mut self.document);
+        }
+        if self.analysis.is_current(&self.document) {
+            self.analysis.symbol_mode = visit.symbol_mode;
+        }
+        self.display_base = visit.display_base;
+        self.show_file_offsets = visit.show_file_offsets;
+        if !self.persist_bookmarks && visit.bookmarks.validate(visit.len) {
+            self.bookmarks = visit.bookmarks;
+        }
+        if let Some(search) = visit.search {
+            self.search
+                .restore_byte_visit(search, self.document.generation());
+        }
     }
 
     #[must_use]
@@ -1855,6 +1952,7 @@ impl<S: ByteSource> Editor<S> {
                     }
                     self.remember_code_location(LocationKind::ReferenceHit {
                         thumb_it: hit.and_then(|hit| hit.thumb_it),
+                        top: None,
                     });
                     if let Some(origin) =
                         origin.filter(|origin| origin.kind != NavigationKind::HexReference)
@@ -2048,6 +2146,15 @@ impl<S: ByteSource> Editor<S> {
         let scan = StringScan::new(request, range, self.document.generation(), len)?;
         self.strings = Some((request.scope, scan));
         Ok(())
+    }
+
+    /// Capture the current search for independent, bounded Strings Store output.
+    pub fn begin_string_store(&mut self) -> Result<crate::strings::StringStore, Error> {
+        self.validate_strings()?;
+        let scan = self
+            .strings()
+            .ok_or_else(|| analysis_error("no active string collection"))?;
+        crate::strings::StringStore::new(scan, self.document.len())
     }
 
     /// Drop the current page and all pending string work without moving.
@@ -2246,6 +2353,10 @@ impl<S: ByteSource> Editor<S> {
                 });
             }
             Command::WriteInteger { target, value } => self.write_integer(target, value)?,
+            Command::XorPattern {
+                pattern,
+                high_digit,
+            } => self.apply_xor_pattern(pattern, high_digit)?,
             Command::WriteHeaderField { target, value } => {
                 self.write_header_field(target, value)?;
             }
@@ -3032,7 +3143,7 @@ impl<S: ByteSource> Editor<S> {
             self.refresh_analysis();
         }
         let slice = self.executable().and_then(|image| image.selected_slice);
-        let bookmarks = self.bookmarks.view_mut(self.mode);
+        let mut bookmarks = *self.bookmarks.view_mut(self.mode);
         let bookmark = match command {
             BookmarkCommand::Store(viewport) => {
                 bookmarks.store(Bookmark {
@@ -3052,19 +3163,20 @@ impl<S: ByteSource> Editor<S> {
             }
             BookmarkCommand::Clear => {
                 self.bookmarks = Bookmarks::default();
-                None
+                return Ok(Effect::None);
             }
         };
         let Some(bookmark) = bookmark else {
+            *self.bookmarks.view_mut(self.mode) = bookmarks;
             return Ok(Effect::None);
         };
-        if self.persist_bookmarks
-            && let Some(slice) = bookmark.slice
+        if let Some(slice) = bookmark.slice
             && self.executable().and_then(|image| image.selected_slice) != Some(slice)
         {
             self.analysis.select_slice(&mut self.document, slice)?;
             self.clear_navigation_history();
         }
+        *self.bookmarks.view_mut(self.mode) = bookmarks;
         self.cursor = if self.mode != ViewMode::Code && bookmark.offset.get() == self.document.len()
         {
             bookmark.offset
@@ -3393,6 +3505,17 @@ impl<S: ByteSource> Editor<S> {
             .set_viewport(self.mode, self.cursor, viewport);
     }
 
+    /// Remember the first rendered row of a newly displayed Decode reference hit.
+    pub fn set_reference_viewport_top(&mut self, top: FileOffset) {
+        if self.mode == ViewMode::Code
+            && let Some(location) = self.analysis.history.back_mut()
+            && location.offset == self.cursor
+            && let LocationKind::ReferenceHit { top: saved, .. } = &mut location.kind
+        {
+            *saved = Some(top.min(self.cursor));
+        }
+    }
+
     /// Capture the ordering position of an adapter's local return target.
     #[must_use]
     pub fn navigation_order(&self) -> u64 {
@@ -3553,6 +3676,7 @@ impl<S: ByteSource> Editor<S> {
             self.analysis.symbol_mode = location.symbol_mode;
             if let LocationKind::ReferenceHit {
                 thumb_it: Some((address, state)),
+                ..
             } = location.kind
             {
                 self.analysis
@@ -3570,9 +3694,12 @@ impl<S: ByteSource> Editor<S> {
             self.set_navigation_viewport(viewport);
             return Ok(Effect::RestoreNavigation(viewport));
         }
-        if matches!(location.kind, LocationKind::ReferenceHit { .. }) {
+        if let LocationKind::ReferenceHit { top, .. } = location.kind {
             // HIEW cycles through reference hits, starting with the most recent hit.
             self.analysis.history.push_front(location);
+            if let Some(top) = top {
+                return Ok(Effect::PositionViewport(top));
+            }
         }
         Ok(Effect::None)
     }

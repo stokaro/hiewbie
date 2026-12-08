@@ -3,7 +3,7 @@ use std::io;
 use std::rc::Rc;
 use std::time::Instant;
 
-use hiewbie_core::formats::Endian;
+use hiewbie_core::formats::{Endian, FileRange};
 use hiewbie_core::instructions::DecodeMode;
 use hiewbie_core::{Document, MemorySource, SearchDirection, SearchRequest};
 use ratatui::backend::TestBackend;
@@ -83,6 +83,88 @@ fn type_text<S: ByteSource>(ui: &mut Ui<S>, text: &str) {
     for character in text.chars() {
         key(ui, KeyCode::Char(character));
     }
+}
+
+fn assert_symbol_mask_prompt(original: &[u8], list_slot: u8, filter_slot: u8, help_row: usize) {
+    let mut app = ui(original);
+    let cursor = app.editor.cursor();
+    let history = app.editor.navigation_order();
+    let generation = app.editor.document().generation();
+    key(&mut app, KeyCode::F(8));
+    key(&mut app, KeyCode::F(list_slot));
+    key(&mut app, KeyCode::F(filter_slot));
+    let field = screen(&mut app, 100, 25);
+    assert!(field.lines().last().unwrap().contains("1Help"), "{field}");
+    key(&mut app, KeyCode::Esc);
+
+    key(&mut app, KeyCode::F(1));
+    for _ in 0..help_row {
+        key(&mut app, KeyCode::Down);
+    }
+    key(&mut app, KeyCode::Char(' '));
+    assert_eq!(screen(&mut app, 100, 25), field);
+
+    app.paste("?*");
+    key(&mut app, KeyCode::Enter);
+    let applied = screen(&mut app, 100, 25);
+    key(&mut app, KeyCode::F(filter_slot));
+    let paste_key = KeyEvent::new(KeyCode::Insert, KeyModifiers::SHIFT);
+    assert!(app.clipboard_key(paste_key, |limit| {
+        assert_eq!(limit, 40);
+        Ok("Ab*".to_owned())
+    }));
+    key(&mut app, KeyCode::Left);
+
+    let mut terminal = Terminal::new(TestBackend::new(100, 25)).unwrap();
+    terminal.draw(|frame| app.render(frame)).unwrap();
+    let draft = terminal.backend().buffer().clone();
+    let caret = terminal.get_cursor_position().unwrap();
+    assert!(app.has_input_caret());
+
+    key(&mut app, KeyCode::F(1));
+    assert!(screen(&mut app, 100, 25).contains("[Symbol mask]"));
+    assert!(!app.has_input_caret());
+    assert!(!app.clipboard_key(paste_key, |_| panic!("Help must not read the clipboard")));
+    app.paste("\r\x1b[20~");
+    key(&mut app, KeyCode::Esc);
+
+    key(&mut app, KeyCode::PageDown);
+    assert!(screen(&mut app, 100, 25).contains("History"));
+    assert!(!app.has_input_caret());
+    assert!(!app.clipboard_key(paste_key, |_| panic!("History must not read the clipboard")));
+    app.paste("BAD");
+    key(&mut app, KeyCode::Esc);
+    terminal.draw(|frame| app.render(frame)).unwrap();
+    assert_eq!(terminal.backend().buffer(), &draft);
+    assert_eq!(terminal.get_cursor_position().unwrap(), caret);
+
+    for (paste, error) in [
+        ("\r\x1b[20~".into(), "control"),
+        ("?".repeat(41), "exceeds"),
+        ("é".into(), "ASCII wildcard"),
+    ] {
+        app.paste(&paste);
+        assert!(screen(&mut app, 100, 25).contains(error));
+        key(&mut app, KeyCode::Right);
+        key(&mut app, KeyCode::Left);
+        terminal.draw(|frame| app.render(frame)).unwrap();
+        assert_eq!(terminal.backend().buffer(), &draft);
+        assert_eq!(terminal.get_cursor_position().unwrap(), caret);
+    }
+    key(&mut app, KeyCode::PageDown);
+    key(&mut app, KeyCode::Enter);
+    terminal.draw(|frame| app.render(frame)).unwrap();
+    let recalled = terminal.get_cursor_position().unwrap();
+    let cells = terminal.backend().buffer();
+    assert_eq!(cells[(recalled.x - 2, recalled.y)].symbol(), "?");
+    assert_eq!(cells[(recalled.x - 1, recalled.y)].symbol(), "*");
+    assert!(app.has_input_caret());
+    key(&mut app, KeyCode::Esc);
+    assert_eq!(screen(&mut app, 100, 25), applied);
+    assert_eq!(app.editor.cursor(), cursor);
+    assert_eq!(app.editor.navigation_order(), history);
+    assert_eq!(app.editor.document().generation(), generation);
+    assert_eq!(bytes(&mut app), original);
 }
 
 const HEM_BAR_LABEL: &str = if cfg!(target_os = "macos") {
@@ -1919,6 +2001,91 @@ fn typed_integer_field_pastes_safely_and_recalls_only_the_same_width() {
 }
 
 #[test]
+fn numeric_prompt_help_and_footer_keep_document_edit_commands_inactive() {
+    for (kind, title, action_text) in [
+        (
+            PromptKind::Goto,
+            "[StringEdit]",
+            "Resolve the address and move the cursor",
+        ),
+        (
+            PromptKind::RawBase,
+            "[StringEdit]",
+            "Set the raw base address",
+        ),
+        (
+            PromptKind::Insert,
+            "[Insert bytes]",
+            "Stage an insertion at the cursor",
+        ),
+    ] {
+        let mut ui = ui(b"ABCD");
+        key(&mut ui, KeyCode::F(3));
+        type_text(&mut ui, "B");
+        assert_eq!(ui.pending_nibble, Some(0xb));
+        ui.open_prompt(kind);
+        type_text(&mut ui, "12");
+        key(&mut ui, KeyCode::Left);
+        let width = 80;
+        let height = 25;
+        let mut terminal = Terminal::new(TestBackend::new(width, height)).unwrap();
+        terminal.draw(|frame| ui.render(frame)).unwrap();
+        let caret = terminal.get_cursor_position().unwrap();
+        let draft = screen(&mut ui, width, height);
+        let footer = draft.lines().last().unwrap();
+        assert!(footer.contains("Help"));
+        for label in ["Undo", "Xor", "Update", "Trunc"] {
+            assert!(!footer.contains(label), "{kind:?}: {footer}");
+        }
+        for slot in [2, 3, 8, 9, 10] {
+            assert_eq!(key(&mut ui, KeyCode::F(slot)), UiAction::Continue);
+        }
+        assert_eq!(screen(&mut ui, width, height), draft);
+        key(&mut ui, KeyCode::F(1));
+        let help = screen(&mut ui, width, height);
+        assert!(help.contains(title) && help.contains(action_text), "{help}");
+        ui.paste("C\r");
+        key(&mut ui, KeyCode::Enter);
+        assert_eq!(screen(&mut ui, width, height), draft);
+        control(&mut ui, KeyCode::Char('g'));
+        assert_eq!(screen(&mut ui, width, height), help);
+        key(&mut ui, KeyCode::Esc);
+        terminal.draw(|frame| ui.render(frame)).unwrap();
+        assert_eq!(terminal.get_cursor_position().unwrap(), caret);
+        key(&mut ui, KeyCode::Backspace);
+        assert!(matches!(ui.dialog, Some(Dialog::Input(ref input)) if input.input.text() == "2"));
+        key(&mut ui, KeyCode::Esc);
+        assert!(ui.editor.is_editing());
+        assert_eq!(ui.pending_nibble, Some(0xb));
+        assert_eq!(ui.editor.cursor(), FileOffset::new(0));
+        assert_eq!(bytes(&mut ui), b"ABCD");
+    }
+}
+
+#[test]
+fn resize_confirmation_help_and_unbound_extension_keep_pending_edit_input() {
+    let mut ui = ui(b"ABCD");
+    key(&mut ui, KeyCode::F(3));
+    type_text(&mut ui, "B");
+    key(&mut ui, KeyCode::F(11));
+    control(&mut ui, KeyCode::Char('n'));
+    assert!(ui.dialog.is_none());
+    assert_eq!(ui.pending_nibble, Some(0xb));
+    key(&mut ui, KeyCode::F(10));
+    let prompt = screen(&mut ui, 100, 30);
+    assert!(prompt.lines().last().unwrap().contains("Help"));
+    control(&mut ui, KeyCode::Char('g'));
+    let help = screen(&mut ui, 100, 30);
+    assert!(help.contains("Stage the displayed length change"));
+    assert_eq!(key(&mut ui, KeyCode::Enter), UiAction::Continue);
+    assert_eq!(screen(&mut ui, 100, 30), prompt);
+    key(&mut ui, KeyCode::Esc);
+    assert_eq!(ui.pending_nibble, Some(0xb));
+    assert_eq!(bytes(&mut ui), b"ABCD");
+    assert!(ui.dialog.is_none());
+}
+
+#[test]
 fn goto_field_preserves_accepted_history_and_nested_caret() {
     let raw = [0x90; 64];
     let mut ui = ui(&raw);
@@ -2275,6 +2442,136 @@ fn help_matches_the_hex_console_geometry_and_pages_without_dispatching_commands(
     assert_eq!(ui.editor.mode(), ViewMode::Hex);
     assert_eq!(bytes(&mut ui), b"ABCD");
     assert!(!ui.editor.document().is_dirty());
+}
+
+#[test]
+fn search_help_and_footer_share_the_active_function_bindings() {
+    let fixture = b"ABCD";
+    for (row, slot, label, description) in [
+        (0, 2, "Direct", "Reverse the search direction"),
+        (1, 4, "Area", "Switch between file and block search"),
+        (2, 5, "GoLast", "No match recorded"),
+        (3, 7, "Asm", "Append an assembled instruction"),
+        (4, 10, "Files", "Open file-set search"),
+        (5, 6, "Even", "Select a UTF-16 Text encoding"),
+    ] {
+        let mut direct = ui(fixture);
+        let mut fallback = ui(fixture);
+        for ui in [&mut direct, &mut fallback] {
+            key(ui, KeyCode::F(7));
+            type_text(ui, "41 42");
+            let prompt = screen(ui, 120, 27);
+            assert!(
+                prompt
+                    .lines()
+                    .last()
+                    .unwrap()
+                    .contains(&format!("{slot}{label}")),
+                "{prompt}"
+            );
+        }
+
+        key(&mut fallback, KeyCode::F(1));
+        for _ in 0..row {
+            key(&mut fallback, KeyCode::Down);
+        }
+        let help = screen(&mut fallback, 120, 35);
+        assert!(help.contains(description), "{help}");
+        assert_eq!(
+            key(&mut fallback, KeyCode::Char(' ')),
+            key(&mut direct, KeyCode::F(slot))
+        );
+        if matches!(slot, 5 | 6) {
+            assert_eq!(screen(&mut fallback, 120, 35), help);
+            key(&mut fallback, KeyCode::Esc);
+        }
+        assert_eq!(screen(&mut fallback, 120, 27), screen(&mut direct, 120, 27));
+        if slot == 10 {
+            assert!(matches!(fallback.dialog, Some(Dialog::MultiSearch(_))));
+        }
+        assert_eq!(bytes(&mut fallback), fixture);
+        assert!(!fallback.editor.document().is_dirty());
+    }
+}
+
+#[test]
+fn file_set_and_replacement_help_keep_clipboard_input_in_the_active_field() {
+    let paste = KeyEvent::new(KeyCode::Insert, KeyModifiers::SHIFT);
+    for (replacement, row, description) in
+        [(false, 1, "Pattern: UTF-8"), (true, 0, "Encoding: UTF-8")]
+    {
+        let fixture = b"ABCD";
+        let mut direct = ui(fixture);
+        let mut fallback = ui(fixture);
+        for ui in [&mut direct, &mut fallback] {
+            let search = Box::new(super::multi_search::Panel::new());
+            ui.dialog = Some(if replacement {
+                Dialog::Replacement(Box::new(super::replacement::Panel::new(search)))
+            } else {
+                Dialog::MultiSearch(search)
+            });
+            assert!(
+                screen(ui, 80, 25)
+                    .lines()
+                    .last()
+                    .unwrap()
+                    .contains("3Encode")
+            );
+            assert!(ui.clipboard_key(paste, |_| Ok("left".into())));
+            key(ui, KeyCode::Left);
+        }
+
+        key(&mut fallback, KeyCode::F(1));
+        assert!(!fallback.clipboard_key(paste, |_| panic!("Help must not read the clipboard")));
+        fallback.paste("dropped\n");
+        for _ in 0..row {
+            key(&mut fallback, KeyCode::Down);
+        }
+        assert_eq!(
+            key(&mut fallback, KeyCode::Char(' ')),
+            key(&mut direct, KeyCode::F(3))
+        );
+        for ui in [&mut direct, &mut fallback] {
+            type_text(ui, "X");
+        }
+        let frame = screen(&mut fallback, 80, 25);
+        assert!(frame.contains(description), "{frame}");
+        assert!(frame.contains("lefXt"), "{frame}");
+        assert_eq!(frame, screen(&mut direct, 80, 25));
+        assert_eq!(bytes(&mut fallback), fixture);
+        assert!(!fallback.editor.document().is_dirty());
+    }
+}
+
+#[test]
+fn search_assembler_help_uses_its_own_scope_without_changing_the_pattern() {
+    let fixture = b"ABCD";
+    let mut direct = ui(fixture);
+    let mut fallback = ui(fixture);
+    for ui in [&mut direct, &mut fallback] {
+        key(ui, KeyCode::F(7));
+        type_text(ui, "41 42");
+        key(ui, KeyCode::F(7));
+        type_text(ui, "nop");
+    }
+    key(&mut fallback, KeyCode::F(1));
+    let help = screen(&mut fallback, 120, 30);
+    assert!(help.contains("[Search assembler]"));
+    assert!(help.contains("F2       - OpSize"));
+    assert!(help.contains("F4       - Select"));
+    assert!(help.contains("F6       - ByCmd"));
+    assert!(!help.contains("Open file-set search"));
+    key(&mut fallback, KeyCode::Char(' '));
+    key(&mut direct, KeyCode::F(2));
+    assert_eq!(screen(&mut fallback, 120, 27), screen(&mut direct, 120, 27));
+    key(&mut fallback, KeyCode::F(10));
+    assert_eq!(screen(&mut fallback, 120, 27), screen(&mut direct, 120, 27));
+
+    key(&mut fallback, KeyCode::Esc);
+    let prompt = screen(&mut fallback, 120, 27);
+    assert!(prompt.contains("Hex: 41 42"));
+    assert!(prompt.lines().last().unwrap().contains("10Files"));
+    assert_eq!(bytes(&mut fallback), fixture);
 }
 
 #[test]
@@ -2850,6 +3147,189 @@ fn search_direction_and_other_are_available_in_view_and_keep_edit_keys_scoped() 
     );
     assert_eq!(bytes(&mut ui), b"aaabaaa");
     assert!(!ui.editor.document().is_dirty());
+}
+
+#[test]
+fn crypt_help_runs_the_same_actions_as_its_footer() {
+    use hiewbie_core::TransformAction;
+
+    let fixture = b"ABCD";
+    for (row, slot, label) in [
+        (0, 2, "Size"),
+        (1, 3, "Direct"),
+        (2, 4, "Clear"),
+        (3, 5, "ClrReg"),
+        (5, 7, "Done"),
+        (6, 9, "Store"),
+        (7, 10, "Load"),
+    ] {
+        let mut direct = ui(fixture);
+        let mut via_help = ui(fixture);
+        for ui in [&mut direct, &mut via_help] {
+            key(ui, KeyCode::F(3));
+            key(ui, KeyCode::Char('A'));
+            ui.open_transform(TransformAction::Settings);
+            ui.paste("XOR AL,55");
+        }
+        let draft = screen(&mut via_help, 80, 25);
+        assert!(
+            draft
+                .lines()
+                .last()
+                .unwrap()
+                .contains(&format!("{slot}{label}"))
+        );
+        key(&mut via_help, KeyCode::F(1));
+        assert!(screen(&mut via_help, 80, 25).contains("[Crypt settings]"));
+        for _ in 0..row {
+            key(&mut via_help, KeyCode::Down);
+        }
+        assert_eq!(
+            key(&mut via_help, KeyCode::Char(' ')),
+            key(&mut direct, KeyCode::F(slot))
+        );
+        assert_eq!(screen(&mut via_help, 80, 25), screen(&mut direct, 80, 25));
+        assert_eq!(via_help.crypt, direct.crypt);
+        assert_eq!(via_help.pending_nibble, Some(0xA));
+        assert_eq!(bytes(&mut via_help), fixture);
+        assert!(!via_help.editor.document().is_dirty());
+    }
+}
+
+#[test]
+fn crypt_help_preserves_focus_and_blocks_paste_in_program_preview_and_file() {
+    use hiewbie_core::TransformAction;
+    use hiewbie_core::transform::MAX_TRANSFORM_SOURCE;
+
+    let fixture = [0x00, 0x55, 0xAA, 0xFF];
+    let mut ui = ui(&fixture);
+    let clipboard = KeyEvent::new(KeyCode::Insert, KeyModifiers::SHIFT);
+    key(&mut ui, KeyCode::F(3));
+    ui.open_transform(TransformAction::Value);
+    assert!(ui.clipboard_key(clipboard, |limit| {
+        assert_eq!(limit, MAX_TRANSFORM_SOURCE);
+        Ok("XOR AL,55\r\nLOOP 1".into())
+    }));
+    key(&mut ui, KeyCode::Tab);
+    let draft = screen(&mut ui, 80, 25);
+    assert!(draft.contains("  2  LOOP 1"));
+    ui.update_held_modifiers(KeyModifiers::CONTROL, true);
+    let modified = screen(&mut ui, 80, 25);
+    assert!(!modified.lines().last().unwrap().contains("2Size"));
+    control(&mut ui, KeyCode::F(2));
+    ui.update_held_modifiers(KeyModifiers::NONE, false);
+    assert_eq!(screen(&mut ui, 80, 25), draft);
+    key(&mut ui, KeyCode::F(1));
+    ui.paste("\x1b[20~\n");
+    assert!(!ui.clipboard_key(clipboard, |_| panic!("Help may not access the clipboard")));
+    key(&mut ui, KeyCode::Esc);
+    assert_eq!(screen(&mut ui, 80, 25), draft);
+    key(&mut ui, KeyCode::Char('0'));
+    let edited_draft = screen(&mut ui, 80, 25);
+    assert!(edited_draft.contains("Offset (hex)  00"));
+
+    key(&mut ui, KeyCode::F(1));
+    for _ in 0..5 {
+        key(&mut ui, KeyCode::Down);
+    }
+    key(&mut ui, KeyCode::Char(' '));
+    let finished = ui.editor.advance_transform().unwrap();
+    assert!(finished);
+    ui.report_transform_progress(Ok(finished));
+    let preview = screen(&mut ui, 80, 25);
+    assert!(preview.contains("+0000  55"));
+    let footer = preview.lines().last().unwrap();
+    assert!(footer.contains("9Export"));
+    assert!(!footer.contains("9Store"));
+    assert!(!footer.contains("10Load"));
+    key(&mut ui, KeyCode::F(1));
+    assert!(screen(&mut ui, 80, 25).contains("[Crypt preview]"));
+    ui.paste("\n");
+    key(&mut ui, KeyCode::Char(' '));
+    assert!(screen(&mut ui, 80, 25).contains("Export Crypt preview"));
+    assert!(ui.clipboard_key(clipboard, |limit| {
+        assert_eq!(limit, 4096);
+        Ok("output.bin".into())
+    }));
+    let path = screen(&mut ui, 80, 25);
+    key(&mut ui, KeyCode::F(1));
+    assert!(screen(&mut ui, 80, 25).contains("[Crypt file]"));
+    ui.paste("other.bin\r");
+    assert!(!ui.clipboard_key(clipboard, |_| panic!("Help may not access the clipboard")));
+    assert_eq!(key(&mut ui, KeyCode::Enter), UiAction::Continue);
+    assert_eq!(screen(&mut ui, 80, 25), path);
+    assert_eq!(key(&mut ui, KeyCode::F(9)), UiAction::Continue);
+    assert_eq!(screen(&mut ui, 80, 25), path);
+    key(&mut ui, KeyCode::Esc);
+    assert_eq!(screen(&mut ui, 80, 25), preview);
+    assert_eq!(bytes(&mut ui), fixture);
+    assert!(!ui.editor.document().is_dirty());
+    key(&mut ui, KeyCode::Enter);
+    assert_eq!(bytes(&mut ui), [0x55, 0x55, 0xAA, 0xFF]);
+    assert!(ui.editor.document().is_dirty());
+}
+
+#[test]
+fn crypt_goerr_targets_physical_lines_for_syntax_and_runtime_errors() {
+    use hiewbie_core::TransformAction;
+
+    let fixture = [0x00, 0x55];
+    for (source, runtime, diagnostic, instruction) in [
+        (
+            "; note\nMOV BL,0\n\nBOGUS",
+            false,
+            "Unsupported Crypt opcode",
+            "BOGUS",
+        ),
+        (
+            "; café\r\nMOV BL,0\r\n\r\nDIV BL",
+            true,
+            "Division by zero",
+            "DIV BL",
+        ),
+    ] {
+        let mut direct = ui(&fixture);
+        let mut via_help = ui(&fixture);
+        for ui in [&mut direct, &mut via_help] {
+            key(ui, KeyCode::F(3));
+            ui.dispatch(Command::WriteByte(0xAA));
+            key(ui, KeyCode::Char('A'));
+            ui.open_transform(TransformAction::Value);
+            ui.paste(source);
+            key(ui, KeyCode::F(7));
+            if runtime {
+                let error = ui.editor.advance_transform().unwrap_err();
+                ui.report_transform_progress(Err(error.into()));
+            }
+            let failed = screen(ui, 80, 25);
+            assert!(failed.contains(diagnostic), "{failed}");
+            assert!(failed.contains("Line 2:"), "{failed}");
+            key(ui, KeyCode::Up);
+            key(ui, KeyCode::Up);
+            key(ui, KeyCode::Tab);
+        }
+        key(&mut direct, KeyCode::F(6));
+        key(&mut via_help, KeyCode::F(1));
+        for _ in 0..4 {
+            key(&mut via_help, KeyCode::Down);
+        }
+        assert!(screen(&mut via_help, 80, 25).contains("GoErr"));
+        key(&mut via_help, KeyCode::Char(' '));
+        assert_eq!(screen(&mut via_help, 80, 25), screen(&mut direct, 80, 25));
+        assert!(screen(&mut via_help, 80, 25).contains(diagnostic));
+        key(&mut via_help, KeyCode::Char(';'));
+        assert!(screen(&mut via_help, 80, 25).contains(&format!("4  ;{instruction}")));
+        key(&mut via_help, KeyCode::F(1));
+        for _ in 0..4 {
+            key(&mut via_help, KeyCode::Down);
+        }
+        let stale = screen(&mut via_help, 80, 25);
+        assert!(stale.contains("No instruction error for the current draft"));
+        key(&mut via_help, KeyCode::Char(' '));
+        assert_eq!(screen(&mut via_help, 80, 25), stale);
+        assert_eq!(bytes(&mut via_help), [0xAA, 0x55]);
+        assert_eq!(via_help.pending_nibble, Some(0xA));
+    }
 }
 
 #[cfg(target_os = "macos")]
@@ -3606,6 +4086,40 @@ fn x86_reference_hits_outside_decode_viewport_show_the_hit_rows() {
 }
 
 #[test]
+fn x86_centered_context_uses_the_rendered_page_height() {
+    let mut fixture = [0xcc; 2048];
+    for (target, padding) in [(600, 341), (1400, 486)] {
+        fixture[target - padding - 1] = 0xc3;
+        fixture[target..target + 2].copy_from_slice(&[0xeb, 0xfe]);
+    }
+
+    let mut ui = ui(&fixture);
+    ui.dispatch(Command::SetDecodeMode(Some(DecodeMode::X86_64)));
+    ui.dispatch(Command::SetMode(ViewMode::Code));
+    for (width, height, preceding, first_context, second_context) in
+        [(80, 25, 11, 161, 165), (100, 35, 16, 236, 231)]
+    {
+        screen(&mut ui, width, height);
+        for (target, context) in [(600, first_context), (1400, second_context)] {
+            key(&mut ui, KeyCode::F(5));
+            type_text(&mut ui, &format!("{target:X}"));
+            key(&mut ui, KeyCode::Enter);
+            let frame = screen(&mut ui, width, height);
+            assert_eq!(ui.top, target - context);
+            let selected = format!("{target:08X}: EBFE");
+            assert!(
+                frame
+                    .lines()
+                    .nth(preceding + 1)
+                    .unwrap()
+                    .contains(&selected)
+            );
+            assert_eq!(ui.editor.cursor(), FileOffset::new(target));
+        }
+    }
+}
+
+#[test]
 fn reference_preparation_updates_the_native_search_and_list_frames() {
     let image = dyld::modern(6);
     let mut ui = ui(&image);
@@ -3986,6 +4500,185 @@ fn text_f8_matches_the_picker_cells_and_keeps_modal_mouse_input_scoped() {
 }
 
 #[test]
+fn text_alt_f8_opens_the_same_table_as_f8() {
+    let fixture = "AЖB\n".as_bytes();
+    let mut plain = ui(fixture);
+    let mut alt = ui(fixture);
+    for ui in [&mut plain, &mut alt] {
+        key(ui, KeyCode::F(4));
+        key(ui, KeyCode::F(1));
+        key(ui, KeyCode::F(1));
+        let help = screen(ui, 120, 75);
+        assert!(help.contains("Alt-F8   - Table  - Choose a display translation table"));
+        key(ui, KeyCode::Esc);
+    }
+
+    key(&mut plain, KeyCode::F(8));
+    alt.key(KeyEvent::new(KeyCode::F(8), KeyModifiers::ALT));
+    assert!(matches!(alt.dialog, Some(Dialog::TextEncoding(_))));
+    assert_eq!(screen(&mut alt, 80, 25), screen(&mut plain, 80, 25));
+    key(&mut plain, KeyCode::Esc);
+    key(&mut alt, KeyCode::Esc);
+    assert_eq!(screen(&mut alt, 80, 25), screen(&mut plain, 80, 25));
+    assert_eq!(bytes(&mut alt), fixture);
+    assert!(!alt.editor.document().is_dirty());
+}
+
+#[test]
+fn binary_table_selection_applies_xlt_display_and_input_maps_independently() {
+    let source = b"ABCD";
+    let mut ui = ui(source);
+    let mut xlt = vec![0; 16 + 784];
+    xlt[..9].copy_from_slice(b"HiewXlat\0");
+    xlt[14..16].copy_from_slice(&[5, 0x40]);
+    xlt[16..23].copy_from_slice(b"Fixture");
+    for (index, byte) in xlt[32..].iter_mut().enumerate() {
+        *byte = (index % 256) as u8;
+    }
+    xlt[32 + usize::from(b'A')] = b'x';
+    xlt[32 + usize::from(b'B')] = b'y';
+    xlt[288 + usize::from(b'q')] = b'B';
+    ui.text
+        .encoding
+        .set_tables(Ok(hiewbie_core::translation::parse_xlt(&xlt)
+            .unwrap()
+            .into()));
+    let alt_f8 = KeyEvent::new(KeyCode::F(8), KeyModifiers::ALT);
+    let original = screen(&mut ui, 80, 25);
+    assert!(original.lines().nth(1).unwrap().ends_with("ABCD"));
+
+    key(&mut ui, KeyCode::F(3));
+    key(&mut ui, KeyCode::Char('f'));
+    ui.key(alt_f8);
+    let picker = screen(&mut ui, 80, 25);
+    assert!(picker.contains("As Is") && picker.contains("Fixture"));
+    assert!(!picker.contains("Select table") && !picker.contains("Utf-8"));
+    key(&mut ui, KeyCode::Down);
+    key(&mut ui, KeyCode::Esc);
+    assert_eq!(ui.pending_nibble, Some(15));
+    assert_eq!(ui.editor.cursor().get(), 0);
+    assert_eq!(bytes(&mut ui), source);
+
+    ui.key(alt_f8);
+    key(&mut ui, KeyCode::Down);
+    key(&mut ui, KeyCode::Enter);
+    assert!(ui.dialog.is_none());
+    assert!(ui.editor.is_editing());
+    assert_eq!(ui.pending_nibble, Some(15));
+    assert_eq!(bytes(&mut ui), source);
+    key(&mut ui, KeyCode::Esc);
+
+    key(&mut ui, KeyCode::F(4));
+    key(&mut ui, KeyCode::F(3));
+    let decode = screen(&mut ui, 80, 25);
+    ui.key(alt_f8);
+    assert!(screen(&mut ui, 80, 25).contains("Select table"));
+    key(&mut ui, KeyCode::Esc);
+    assert_eq!(screen(&mut ui, 80, 25), decode);
+    key(&mut ui, KeyCode::F(3));
+    ui.key(alt_f8);
+    assert!(!screen(&mut ui, 80, 25).contains("Utf-8"));
+    key(&mut ui, KeyCode::Esc);
+    assert!(ui.editor.is_editing());
+    key(&mut ui, KeyCode::Esc);
+    key(&mut ui, KeyCode::F(4));
+    key(&mut ui, KeyCode::F(2));
+    assert!(
+        screen(&mut ui, 80, 25)
+            .lines()
+            .nth(1)
+            .unwrap()
+            .ends_with("xyCD")
+    );
+    assert_eq!(bytes(&mut ui), source);
+    assert!(!ui.editor.document().is_dirty());
+
+    key(&mut ui, KeyCode::F(3));
+    key(&mut ui, KeyCode::Tab);
+    key(&mut ui, KeyCode::Char('q'));
+    assert_eq!(bytes(&mut ui), b"BBCD");
+    assert_eq!(ui.editor.cursor().get(), 1);
+    assert!(
+        screen(&mut ui, 80, 25)
+            .lines()
+            .nth(1)
+            .unwrap()
+            .ends_with("yyCD")
+    );
+    assert_eq!(key(&mut ui, KeyCode::F(9)), UiAction::Save);
+    key(&mut ui, KeyCode::Esc);
+    assert_eq!(bytes(&mut ui), source);
+}
+
+#[test]
+fn binary_utf8_table_retains_every_byte_cell_across_rows_and_shifted_viewports() {
+    let mut fixture = "é".as_bytes().to_vec();
+    fixture.extend_from_slice(b"CCCCCCCCCCCCC");
+    fixture.extend_from_slice("é€Жe\u{301}🙂".as_bytes());
+    fixture.extend_from_slice(b"\xffQ\xc2");
+    let mut ui = ui(&fixture);
+    let alt_f8 = KeyEvent::new(KeyCode::F(8), KeyModifiers::ALT);
+    ui.key(alt_f8);
+    key(&mut ui, KeyCode::End);
+    key(&mut ui, KeyCode::Enter);
+    let width = 80;
+    let data = screen(&mut ui, width, 25);
+    let glyphs = |row: &str| row.chars().skip(62).collect::<String>();
+    assert_eq!(glyphs(data.lines().nth(1).unwrap()), "é.CCCCCCCCCCCCCé");
+    assert_eq!(glyphs(data.lines().nth(2).unwrap()), ".€..Ж.e?.?....Q.");
+    ui.key(KeyEvent::new(KeyCode::Right, KeyModifiers::CONTROL));
+    let shifted = screen(&mut ui, width, 25);
+    assert!(shifted.lines().nth(1).unwrap().starts_with("↑ 00000001:"));
+    assert!(glyphs(shifted.lines().nth(1).unwrap()).starts_with('.'));
+    assert_eq!(bytes(&mut ui), fixture);
+    assert!(!ui.editor.document().is_dirty());
+}
+
+#[test]
+fn binary_unicode_table_projects_words_without_changing_physical_hex_edits() {
+    let fixture = b"A\0\xe9\0B\0C\0D\0E\0F\0G\0";
+    let mut ui = ui(fixture);
+    let alt_f8 = KeyEvent::new(KeyCode::F(8), KeyModifiers::ALT);
+    ui.key(alt_f8);
+    key(&mut ui, KeyCode::Down);
+    key(&mut ui, KeyCode::Enter);
+    let even = screen(&mut ui, 80, 25);
+    assert!(
+        even.lines()
+            .nth(1)
+            .unwrap()
+            .contains("0041 00E9 0042 0043-0044 0045 0046 0047  AéBCDEFG")
+    );
+    key(&mut ui, KeyCode::F(3));
+    key(&mut ui, KeyCode::Char('5'));
+    assert!(
+        screen(&mut ui, 80, 25)
+            .lines()
+            .nth(1)
+            .unwrap()
+            .starts_with("↑ 00000000:  0051")
+    );
+    assert_eq!(key(&mut ui, KeyCode::F(9)), UiAction::Save);
+    assert_eq!(bytes(&mut ui)[..3], [0x51, 0, 0xe9]);
+    key(&mut ui, KeyCode::Esc);
+    assert_eq!(bytes(&mut ui), fixture);
+
+    ui.key(alt_f8);
+    key(&mut ui, KeyCode::F(6));
+    key(&mut ui, KeyCode::Enter);
+    let odd = screen(&mut ui, 80, 25);
+    assert_eq!(ui.editor.cursor().get(), 1);
+    assert!(
+        odd.lines()
+            .nth(1)
+            .unwrap()
+            .starts_with("↑ 00000001:  E900 4200 4300 4400-4500 4600 4700")
+    );
+    assert_eq!(bytes(&mut ui), fixture);
+    assert!(!ui.editor.document().is_dirty());
+}
+
+#[test]
 fn text_f8_keeps_the_last_table_reachable_across_resize() {
     let mut xlt = vec![0; 16 + 15 * 784];
     xlt[..9].copy_from_slice(b"HiewXlat\0");
@@ -4240,6 +4933,7 @@ fn text_code_page_stages_changes_and_preserves_physical_utf16_offsets() {
     let mut fixture = vec![b'!'];
     fixture.extend(utf16_fixture("First\r\nЖé€░\r\n🙂", Endian::Little));
     let mut ui = ui(&fixture);
+    ui.text.encoding.use_portable_code_pages();
     ui.dispatch(Command::SetMode(ViewMode::Text));
     let initial = screen(&mut ui, 80, 25);
     let open = |ui: &mut Ui<MemorySource>| {
@@ -4342,6 +5036,32 @@ fn text_code_page_stages_changes_and_preserves_physical_utf16_offsets() {
     assert_eq!(ui.editor.cursor().get(), 15);
     assert_eq!(bytes(&mut ui), fixture);
     assert!(!ui.editor.document().is_dirty());
+}
+
+#[test]
+fn ansi_and_oem_views_search_the_same_physical_utf16_bytes() {
+    let prefix = "First\r\nSpot ";
+    let fixture = utf16_fixture(&format!("{prefix}Ж\r\nLast"), Endian::Little);
+    let expected = 2 * prefix.encode_utf16().count() as u64;
+    for (number, label) in [("0", "ANSI"), ("1", "OEM")] {
+        let mut ui = ui(&fixture);
+        ui.dispatch(Command::SetMode(ViewMode::Text));
+        for code in [KeyCode::F(8), KeyCode::Down, KeyCode::F(4)] {
+            key(&mut ui, code);
+        }
+        type_text(&mut ui, number);
+        key(&mut ui, KeyCode::Enter);
+        assert!(screen(&mut ui, 80, 25).contains(&format!("Unicode {label}/Even")));
+        key(&mut ui, KeyCode::Enter);
+        key(&mut ui, KeyCode::F(7));
+        type_text(&mut ui, "Ж");
+        assert!(screen(&mut ui, 80, 25).contains("Unic: Ж"));
+        key(&mut ui, KeyCode::Enter);
+        ui.advance_search();
+        assert_eq!(ui.editor.last_search_hit(), Some(FileOffset::new(expected)));
+        assert_eq!(ui.editor.document().generation(), 0);
+        assert_eq!(bytes(&mut ui), fixture);
+    }
 }
 
 #[test]
@@ -4487,6 +5207,49 @@ fn text_entry_respects_utf16_words_and_leaves_malformed_bytes_for_hex() {
     assert_eq!(bytes(&mut terminal), malformed);
     key(&mut terminal, KeyCode::Char('1'));
     assert_eq!(bytes(&mut terminal), [0xff, 0xfe, 0xf1, 0xd8, 0, 0, 0x78]);
+}
+
+#[test]
+fn text_raw_edit_selects_a_low_nibble_inside_malformed_unicode() {
+    for (original, offset, utf8) in [
+        (&b"\xc0\xae|e\xcc\x81"[..], 0, true),
+        (&b"\xff\xfe\x00\xd8x\x00"[..], 2, false),
+    ] {
+        let mut ui = ui(original);
+        ui.dispatch(Command::SetMode(ViewMode::Text));
+        if utf8 {
+            for code in [KeyCode::F(8), KeyCode::End, KeyCode::Enter] {
+                key(&mut ui, code);
+            }
+        }
+        ui.dispatch(Command::Goto(FileOffset::new(offset)));
+        control(&mut ui, KeyCode::Char('e'));
+        key(&mut ui, KeyCode::Char('Z'));
+        assert!(ui.message.contains("malformed"));
+        assert!(!ui.editor.document().is_dirty());
+
+        key(&mut ui, KeyCode::Tab);
+        let mut terminal = Terminal::new(TestBackend::new(80, 25)).unwrap();
+        terminal.draw(|frame| ui.render(frame)).unwrap();
+        let high = terminal.get_cursor_position().unwrap();
+        key(&mut ui, KeyCode::Right);
+        terminal.draw(|frame| ui.render(frame)).unwrap();
+        assert_eq!(
+            terminal.get_cursor_position().unwrap(),
+            (high.x + 1, high.y).into()
+        );
+        assert_eq!(ui.editor.cursor(), FileOffset::new(offset));
+        assert!(!ui.editor.document().is_dirty());
+
+        key(&mut ui, KeyCode::Char('2'));
+        let mut edited = original.to_vec();
+        edited[offset as usize] = (edited[offset as usize] & 0xf0) | 2;
+        assert_eq!(bytes(&mut ui), edited);
+        assert_eq!(ui.editor.cursor(), FileOffset::new(offset + 1));
+        key(&mut ui, KeyCode::Esc);
+        assert_eq!(bytes(&mut ui), original);
+        assert!(!ui.editor.document().is_dirty());
+    }
 }
 
 #[test]
@@ -7030,6 +7793,129 @@ fn names_is_bound_in_hex_and_decode_view() {
 }
 
 #[test]
+fn names_help_uses_the_same_bindings_and_availability_as_the_list() {
+    use hiewbie_core::annotations::{AnnotationDomain, AnnotationText, TextAnnotation};
+
+    let fixture = b"ABCD";
+    for (row, slot, modifiers, label) in [
+        (0, 2, KeyModifiers::NONE, "Save"),
+        (1, 3, KeyModifiers::NONE, "Bkmark"),
+        (3, 5, KeyModifiers::NONE, "Edit"),
+        (4, 12, KeyModifiers::NONE, "Import"),
+        (5, 12, KeyModifiers::SHIFT, "Export"),
+    ] {
+        let mut direct = ui(fixture);
+        let mut help = ui(fixture);
+        for ui in [&mut direct, &mut help] {
+            ui.dispatch(Command::SetAnnotationText {
+                kind: TextAnnotation::Name,
+                domain: AnnotationDomain::File,
+                text: AnnotationText::new("entry").unwrap(),
+                id: None,
+            });
+            key(ui, KeyCode::F(12));
+        }
+        let list = screen(&mut help, 100, 25);
+        let footer = list.lines().last().unwrap();
+        assert!(footer.contains("12Import"));
+        assert!(!footer.contains("10Quit"));
+        if modifiers.is_empty() {
+            assert!(footer.contains(&format!("{slot}{label}")));
+        } else {
+            direct.update_held_modifiers(modifiers, true);
+            let shifted = screen(&mut direct, 100, 25);
+            let footer = shifted.lines().last().unwrap();
+            assert!(footer.contains("12Export"));
+            assert!(!footer.contains("12Import"));
+        }
+        key(&mut help, KeyCode::F(1));
+        let index = screen(&mut help, 100, 25);
+        assert!(index.contains("[Names]"));
+        assert!(index.contains(label));
+        for _ in 0..row {
+            key(&mut help, KeyCode::Down);
+        }
+        assert_eq!(
+            key(&mut help, KeyCode::Char(' ')),
+            direct.key(KeyEvent::new(KeyCode::F(slot), modifiers)),
+            "{label}"
+        );
+        assert_eq!(screen(&mut help, 100, 25), screen(&mut direct, 100, 25));
+        assert_eq!(bytes(&mut help), fixture);
+        assert!(!help.editor.document().is_dirty());
+    }
+
+    let mut empty = ui(fixture);
+    key(&mut empty, KeyCode::F(12));
+    key(&mut empty, KeyCode::F(1));
+    for _ in 0..3 {
+        key(&mut empty, KeyCode::Down);
+    }
+    let inactive = screen(&mut empty, 100, 25);
+    assert!(inactive.contains("The sidecar is current"));
+    assert!(inactive.contains("Select a name or comment to edit"));
+    for action in [KeyCode::Char(' '), KeyCode::Enter] {
+        assert_eq!(key(&mut empty, action), UiAction::Continue);
+        if action == KeyCode::Char(' ') {
+            assert_eq!(screen(&mut empty, 100, 25), inactive);
+        }
+    }
+    assert!(matches!(empty.dialog, Some(Dialog::Annotations(_))));
+}
+
+#[test]
+fn names_help_preserves_the_field_and_limits_explicit_clipboard_reads() {
+    use hiewbie_core::annotations::{AnnotationDialog, MAX_ANNOTATION_TEXT, TextAnnotation};
+
+    let fixture = b"ABCD";
+    let paste = KeyEvent::new(KeyCode::Insert, KeyModifiers::SHIFT);
+    let mut ui = ui(fixture);
+    ui.dispatch(Command::OpenAnnotations(AnnotationDialog::Text(
+        TextAnnotation::Name,
+    )));
+    assert!(ui.clipboard_key(paste, |limit| {
+        assert_eq!(limit, MAX_ANNOTATION_TEXT);
+        Ok("Café".into())
+    }));
+    key(&mut ui, KeyCode::Left);
+    let draft = screen(&mut ui, 100, 25);
+    key(&mut ui, KeyCode::F(1));
+    let help = screen(&mut ui, 100, 25);
+    assert!(help.contains("F2       - Domain"));
+    assert!(!ui.has_input_caret());
+    assert!(!ui.clipboard_key(paste, |_| panic!("clipboard read while Help was open")));
+    ui.paste(" \r\u{1b}[21~");
+    assert_eq!(screen(&mut ui, 100, 25), help);
+    key(&mut ui, KeyCode::Esc);
+    assert_eq!(screen(&mut ui, 100, 25), draft);
+    key(&mut ui, KeyCode::F(1));
+    key(&mut ui, KeyCode::Char(' '));
+    assert!(screen(&mut ui, 100, 25).contains("Virtual address"));
+    assert!(screen(&mut ui, 100, 25).contains("Café"));
+    assert!(ui.editor.annotations().entries().is_empty());
+    key(&mut ui, KeyCode::Esc);
+
+    key(&mut ui, KeyCode::F(12));
+    key(&mut ui, KeyCode::F(12));
+    assert!(ui.clipboard_key(paste, |limit| {
+        assert!(limit > 0);
+        Ok("source.namet".into())
+    }));
+    let path_draft = screen(&mut ui, 100, 25);
+    key(&mut ui, KeyCode::F(1));
+    assert!(screen(&mut ui, 100, 25).contains("[Names path]"));
+    assert!(!ui.clipboard_key(paste, |_| panic!("clipboard read under path Help")));
+    ui.paste("\r\u{1b}[21~");
+    key(&mut ui, KeyCode::Enter);
+    assert_eq!(screen(&mut ui, 100, 25), path_draft);
+    assert_eq!(
+        key(&mut ui, KeyCode::Enter),
+        UiAction::NamesFile(name_transfer::Direction::Import, "source.namet".into())
+    );
+    assert_eq!(bytes(&mut ui), fixture);
+}
+
+#[test]
 fn text_pe_title_displays_a_mapped_address_without_moving_the_raw_cursor() {
     let mut ui = ui(&pe_fixture());
     ui.editor
@@ -7449,8 +8335,7 @@ fn raw_base_endian_and_malformed_headers_remain_explicit() {
     assert_eq!(analysis::parse_base(".10").unwrap(), 0x10);
 }
 
-#[test]
-fn universal_slice_picker_updates_the_actual_image_and_file_cursor() {
+pub(super) fn mapped_universal_macho() -> Vec<u8> {
     let mut bytes = vec![0; 768];
     bytes[..4].copy_from_slice(&0xcafe_babe_u32.to_be_bytes());
     bytes[4..8].copy_from_slice(&2_u32.to_be_bytes());
@@ -7470,12 +8355,18 @@ fn universal_slice_picker_updates_the_actual_image_and_file_cursor() {
         slice[32..36].copy_from_slice(&0x19_u32.to_le_bytes());
         slice[36..40].copy_from_slice(&72_u32.to_le_bytes());
         slice[40..46].copy_from_slice(b"__TEXT");
-        slice[56..64].copy_from_slice(&0x1_0000_0000_u64.to_le_bytes());
+        let address = ((index + 1) as u64) << 32;
+        slice[56..64].copy_from_slice(&address.to_le_bytes());
         slice[64..72].copy_from_slice(&256_u64.to_le_bytes());
         slice[80..88].copy_from_slice(&256_u64.to_le_bytes());
         slice[92..96].copy_from_slice(&5_u32.to_le_bytes());
     }
-    let mut ui = ui(&bytes);
+    bytes
+}
+
+#[test]
+fn universal_slice_picker_updates_the_actual_image_and_file_cursor() {
+    let mut ui = ui(&mapped_universal_macho());
     key(&mut ui, KeyCode::F(8));
     key(&mut ui, KeyCode::Char('s'));
     assert!(screen(&mut ui, 80, 25).contains("Universal Mach-O slices"));
@@ -7582,7 +8473,7 @@ fn search_cells_show_both_representations_direction_and_context() {
     );
     assert_eq!(
         cells.lines().last(),
-        Some(" 1Help   2Direct 3Case   4Area   5GoLast 6Even   7Asm    8       9      10")
+        Some(" 1Help   2Direct 3Case   4Area   5GoLast 6Even   7Asm    8       9      10Files")
     );
     key(&mut ui, KeyCode::F(1));
     assert!(screen(&mut ui, 80, 25).contains("ASCII uses the active encoding"));
@@ -7982,6 +8873,84 @@ fn search_history_only_remembers_accepted_queries() {
 }
 
 #[test]
+fn canceling_a_chunked_search_keeps_the_captured_mask_and_block() {
+    let cross_chunk = SEARCH_STEP_BYTES + 2;
+    let outside = 2 * SEARCH_STEP_BYTES + 2;
+    let mut source = vec![b'x'; 3 * SEARCH_STEP_BYTES];
+    source[..3].copy_from_slice(b"AQA");
+    source[cross_chunk..cross_chunk + 3].copy_from_slice(b"ABA");
+    source[outside..outside + 3].copy_from_slice(b"AZA");
+    let mut ui = ui(&source);
+    let captured = FileRange {
+        offset: FileOffset::new(0),
+        len: (cross_chunk + 3) as u64,
+    };
+    ui.dispatch(Command::SelectFileBlock(captured));
+    key(&mut ui, KeyCode::F(7));
+    key(&mut ui, KeyCode::F(4));
+    type_text(&mut ui, "41 ?? 41");
+    key(&mut ui, KeyCode::Enter);
+    ui.advance_search();
+    let first = ui.editor.highlighted_search_match().unwrap();
+    assert_eq!((first.offset.get(), first.len), (0, 3));
+
+    let end = FileOffset::new(source.len() as u64 - 1);
+    ui.dispatch(Command::Goto(end));
+    key(&mut ui, KeyCode::F(7));
+    key(&mut ui, KeyCode::F(2));
+    key(&mut ui, KeyCode::F(4));
+    type_text(&mut ui, "5A ?? 5A");
+    key(&mut ui, KeyCode::Enter);
+    ui.advance_search();
+    assert!(ui.editor.is_searching());
+    assert!(!ui.editor.search_uses_block());
+    key(&mut ui, KeyCode::Esc);
+    assert_eq!(ui.editor.cursor(), end);
+    assert_eq!(ui.editor.highlighted_search_match(), Some(first));
+    assert_eq!(ui.editor.search_direction(), SearchDirection::Forward);
+    assert!(ui.editor.search_uses_block());
+    key(&mut ui, KeyCode::Esc);
+
+    ui.dispatch(Command::SelectFileBlock(FileRange {
+        offset: FileOffset::new(outside as u64),
+        len: 3,
+    }));
+    control(&mut ui, KeyCode::Char('r'));
+    ui.advance_search();
+    assert!(ui.editor.is_searching());
+    ui.advance_search();
+    assert_eq!(ui.editor.cursor().get(), cross_chunk as u64);
+    assert_eq!(ui.editor.highlighted_search_match().unwrap().len, 3);
+    control(&mut ui, KeyCode::Char('r'));
+    ui.advance_search();
+    assert!(matches!(ui.dialog, Some(Dialog::SearchMiss(_))));
+    assert_eq!(
+        ui.editor.search_miss_boundary().unwrap().get(),
+        captured.len - 1
+    );
+    assert_eq!(ui.editor.document().generation(), 0);
+}
+
+#[test]
+fn invalid_utf8_conversion_keeps_the_exact_hex_query() {
+    let source = b"A\xc3\xa9\xc3";
+    let mut ui = ui(source);
+    key(&mut ui, KeyCode::F(7));
+    type_text(&mut ui, "C3");
+    key(&mut ui, KeyCode::Tab);
+    assert!(screen(&mut ui, 80, 25).contains("Hex query is not valid UTF-8"));
+    assert!(matches!(&ui.dialog, Some(Dialog::Search(search))
+        if search.field == SearchField::Hex && search.input().trim_end() == "C3"));
+    key(&mut ui, KeyCode::Enter);
+    ui.advance_search();
+    assert_eq!(ui.editor.last_search_hit(), Some(FileOffset::new(1)));
+    control(&mut ui, KeyCode::Char('r'));
+    ui.advance_search();
+    assert_eq!(ui.editor.last_search_hit(), Some(FileOffset::new(3)));
+    assert_eq!(bytes(&mut ui), source);
+}
+
+#[test]
 fn xlt_search_prefill_shows_stored_bytes_in_the_current_table() {
     let fixture = b"!\x80-\x80";
     let mut ui = ui(fixture);
@@ -8370,8 +9339,6 @@ fn backward_text_search_uses_last_hit_and_explicit_origin_resets() {
     assert_eq!(ui.editor.cursor(), FileOffset::new(8));
 
     key(&mut ui, KeyCode::Up);
-    assert_eq!(ui.editor.cursor(), FileOffset::new(4));
-    key(&mut ui, KeyCode::Up);
     assert_eq!(ui.editor.cursor(), FileOffset::new(0));
     control(&mut ui, KeyCode::Char('r'));
     ui.advance_search();
@@ -8393,6 +9360,151 @@ fn backward_text_search_uses_last_hit_and_explicit_origin_resets() {
     control(&mut ui, KeyCode::Char('r'));
     ui.advance_search();
     assert_eq!(ui.editor.cursor(), FileOffset::new(8));
+    assert_eq!(bytes(&mut ui), fixture);
+    assert!(!ui.editor.document().is_dirty());
+}
+
+#[test]
+fn text_scroll_after_search_moves_the_displayed_page() {
+    let fixture: String = (0..70)
+        .map(|line| {
+            let body = if matches!(line, 6 | 35 | 65) {
+                "xyzNEEDLEtail"
+            } else {
+                "plain text"
+            };
+            format!("line {line:02} {body}\r\n")
+        })
+        .collect();
+    let mut ui = ui(fixture.as_bytes());
+    key(&mut ui, KeyCode::F(4));
+    key(&mut ui, KeyCode::F(1));
+    screen(&mut ui, 80, 25);
+    key(&mut ui, KeyCode::F(7));
+    type_text(&mut ui, "NEEDLE");
+    key(&mut ui, KeyCode::Enter);
+    ui.advance_search();
+    assert_eq!(ui.editor.cursor(), FileOffset::new(0x83));
+    let first = screen(&mut ui, 80, 25);
+    assert!(first.lines().nth(1).unwrap().contains("line 00 plain text"));
+    key(&mut ui, KeyCode::Down);
+    assert_eq!(ui.editor.cursor(), FileOffset::new(0x14));
+    let down = screen(&mut ui, 80, 25);
+    assert!(down.lines().nth(1).unwrap().contains("line 01 plain text"));
+
+    control(&mut ui, KeyCode::Char('r'));
+    ui.advance_search();
+    assert_eq!(ui.editor.cursor(), FileOffset::new(0x2CA));
+    let second = screen(&mut ui, 80, 25);
+    assert!(
+        second
+            .lines()
+            .nth(1)
+            .unwrap()
+            .contains("line 24 plain text")
+    );
+    key(&mut ui, KeyCode::Up);
+    assert_eq!(ui.editor.cursor(), FileOffset::new(0x1CF));
+    let up = screen(&mut ui, 80, 25);
+    assert!(up.lines().nth(1).unwrap().contains("line 23 plain text"));
+
+    control(&mut ui, KeyCode::Char('r'));
+    ui.advance_search();
+    assert_eq!(ui.editor.cursor(), FileOffset::new(0x525));
+
+    control(&mut ui, KeyCode::End);
+    let tail = screen(&mut ui, 80, 25);
+    assert!(tail.lines().nth(1).unwrap().contains("line 47 plain text"));
+    key(&mut ui, KeyCode::F(7));
+    key(&mut ui, KeyCode::F(2));
+    key(&mut ui, KeyCode::Enter);
+    ui.advance_search();
+    assert_eq!(ui.editor.cursor(), FileOffset::new(0x525));
+    let centered = screen(&mut ui, 80, 25);
+    assert!(
+        centered
+            .lines()
+            .nth(1)
+            .unwrap()
+            .contains("line 54 plain text")
+    );
+    key(&mut ui, KeyCode::PageUp);
+    assert_eq!(ui.editor.cursor(), FileOffset::new(0x26F));
+    let previous_page = screen(&mut ui, 80, 25);
+    assert!(
+        previous_page
+            .lines()
+            .nth(1)
+            .unwrap()
+            .contains("line 31 plain text")
+    );
+    control(&mut ui, KeyCode::Char('r'));
+    ui.advance_search();
+    assert_eq!(ui.editor.cursor(), FileOffset::new(0x2CA));
+    let repeated = screen(&mut ui, 80, 25);
+    assert!(
+        repeated
+            .lines()
+            .nth(1)
+            .unwrap()
+            .contains("line 24 plain text")
+    );
+    assert_eq!(bytes(&mut ui), fixture.as_bytes());
+}
+
+#[test]
+fn new_backward_text_search_uses_the_file_end_from_the_last_page() {
+    let fixture = b"A0\r\nxA1\r\nxyA\r\nA3\r\nAA4\r\nend\r\n";
+    let mut ui = ui(fixture);
+    key(&mut ui, KeyCode::F(4));
+    key(&mut ui, KeyCode::F(1));
+    let first_page = screen(&mut ui, 80, 25);
+    control(&mut ui, KeyCode::End);
+    assert_eq!(screen(&mut ui, 80, 25), first_page);
+    assert_eq!(ui.editor.cursor(), FileOffset::new(0));
+    key(&mut ui, KeyCode::F(7));
+    type_text(&mut ui, "a");
+    key(&mut ui, KeyCode::Enter);
+    ui.advance_search();
+    assert_eq!(
+        ui.editor.last_search_match().unwrap().offset,
+        FileOffset::new(0)
+    );
+
+    control(&mut ui, KeyCode::End);
+    key(&mut ui, KeyCode::F(7));
+    key(&mut ui, KeyCode::Esc);
+    assert_eq!(ui.editor.cursor(), FileOffset::new(0));
+    key(&mut ui, KeyCode::F(7));
+    type_text(&mut ui, "a");
+    key(&mut ui, KeyCode::F(2));
+    key(&mut ui, KeyCode::Enter);
+    assert_eq!(ui.editor.cursor(), FileOffset::new(0));
+    ui.advance_search();
+    assert_eq!(ui.editor.cursor(), FileOffset::new(0x13));
+
+    key(&mut ui, KeyCode::F(5));
+    type_text(&mut ui, "0");
+    key(&mut ui, KeyCode::Enter);
+    control(&mut ui, KeyCode::Char('r'));
+    ui.advance_search();
+    assert_eq!(ui.editor.cursor(), FileOffset::new(0x12));
+
+    for edge in [KeyCode::Home, KeyCode::End] {
+        control(&mut ui, edge);
+        control(&mut ui, KeyCode::Char('r'));
+        ui.advance_search();
+        assert_eq!(ui.editor.cursor(), FileOffset::new(0x13));
+    }
+
+    // Equal page offsets do not interact with the new search start.
+    control(&mut ui, KeyCode::End);
+    control(&mut ui, KeyCode::Home);
+    key(&mut ui, KeyCode::F(7));
+    type_text(&mut ui, "a");
+    key(&mut ui, KeyCode::Enter);
+    ui.advance_search();
+    assert_eq!(ui.editor.cursor(), FileOffset::new(0));
     assert_eq!(bytes(&mut ui), fixture);
     assert!(!ui.editor.document().is_dirty());
 }
@@ -9324,6 +10436,89 @@ fn display_base_uses_file_offsets_for_pe_rows_and_preserves_dotted_goto() {
 }
 
 #[test]
+fn read_block_help_runs_prevblk_only_when_the_previous_mark_exists() {
+    let fixture = b"ABCD";
+    for previous in [None, Some(std::path::Path::new("prior.bin"))] {
+        let open = |ui: &mut Ui<MemorySource>| {
+            ui.dialog = Some(Dialog::BlockRead(BlockRead::new(
+                FileOffset::new(1),
+                true,
+                previous,
+            )));
+            type_text(ui, "draft.bin");
+        };
+        let mut direct = ui(fixture);
+        let mut fallback = ui(fixture);
+        open(&mut direct);
+        open(&mut fallback);
+        let form = screen(&mut fallback, 80, 25);
+        assert_eq!(
+            form.lines().last().unwrap().contains("2PrevBlk"),
+            previous.is_some()
+        );
+        key(&mut fallback, KeyCode::F(1));
+        let help = screen(&mut fallback, 100, 25);
+        assert!(help.contains("F2       - PrevBlk"));
+        fallback.paste(" \r\u{1b}[21~");
+        assert_eq!(screen(&mut fallback, 100, 25), help);
+        let action = key(&mut direct, KeyCode::F(2));
+        if previous.is_some() {
+            assert!(matches!(action, UiAction::ReviewBlockImport(_)));
+            assert_eq!(key(&mut fallback, KeyCode::Char(' ')), action);
+            assert_eq!(screen(&mut fallback, 80, 25), screen(&mut direct, 80, 25));
+        } else {
+            assert!(help.contains("No completed mark from the previous file"));
+            assert_eq!(key(&mut fallback, KeyCode::Char(' ')), UiAction::Continue);
+            assert_eq!(screen(&mut fallback, 100, 25), help);
+            key(&mut fallback, KeyCode::Esc);
+            assert_eq!(screen(&mut fallback, 80, 25), form);
+            assert!(
+                screen(&mut direct, 80, 25).contains("No completed mark from the previous file")
+            );
+        }
+        assert_eq!(bytes(&mut fallback), fixture);
+        assert!(!fallback.editor.is_editing());
+    }
+}
+
+#[test]
+fn display_base_help_runs_the_this_binding_for_each_input_state() {
+    let fixture = b"ABCD";
+    for (draft, modifiers) in [("", KeyModifiers::NONE), ("*95", KeyModifiers::CONTROL)] {
+        let mut direct = ui(fixture);
+        let mut fallback = ui(fixture);
+        for ui in [&mut direct, &mut fallback] {
+            ui.dispatch(Command::Goto(FileOffset::new(2)));
+            control(ui, KeyCode::F(5));
+            type_text(ui, draft);
+        }
+        let before = screen(&mut fallback, 80, 25);
+        assert_eq!(
+            before.lines().last().unwrap().contains("5This"),
+            draft.is_empty()
+        );
+        key(&mut fallback, KeyCode::F(1));
+        let help = screen(&mut fallback, 80, 25);
+        assert!(help.contains("[Base]"));
+        assert!(help.contains("Ctrl-F5  - This"));
+        fallback.paste(" \r\u{1b}[21~");
+        assert_eq!(screen(&mut fallback, 80, 25), help);
+        key(&mut fallback, KeyCode::Esc);
+        assert_eq!(screen(&mut fallback, 80, 25), before);
+        key(&mut fallback, KeyCode::F(1));
+        assert_eq!(
+            key(&mut fallback, KeyCode::Char(' ')),
+            direct.key(KeyEvent::new(KeyCode::F(5), modifiers))
+        );
+        assert_eq!(screen(&mut fallback, 80, 25), screen(&mut direct, 80, 25));
+        assert_eq!(fallback.editor.display_base().delta(), -2);
+        assert_eq!(fallback.editor.cursor(), FileOffset::new(2));
+        assert_eq!(bytes(&mut fallback), fixture);
+        assert!(!fallback.editor.document().is_dirty());
+    }
+}
+
+#[test]
 fn display_base_rejects_bad_input_preserves_caret_geometry_and_can_reset() {
     let original = [0x90; 64];
     let mut ui = ui(&original);
@@ -9975,6 +11170,102 @@ fn block_fill_draws_the_reference_frame_focus_and_shadow() {
 }
 
 #[test]
+fn xor_pattern_acceptance_and_repeat_preserve_the_mark_and_edit_transaction() {
+    let original = [0x00, 0x01, 0x7f, 0x80, 0xaa, 0x55, 0xfe, 0xff];
+    let mut ui = ui(&original);
+    ui.dispatch(Command::SetMode(ViewMode::Hex));
+    ui.dispatch(Command::SelectFileBlock(FileRange {
+        offset: FileOffset::new(0),
+        len: 4,
+    }));
+    ui.dispatch(Command::Goto(FileOffset::new(3)));
+    key(&mut ui, KeyCode::F(3));
+    key(&mut ui, KeyCode::Right);
+    let mark = ui.editor.block_selection();
+    assert!(ui.hex_caret_on_low_digit());
+
+    key(&mut ui, KeyCode::F(8));
+    let frame = screen(&mut ui, 80, 25);
+    assert!(frame.contains("XOR string"));
+    assert!(frame.lines().last().unwrap().contains("7Asm"));
+    type_text(&mut ui, "QZ");
+    assert!(screen(&mut ui, 80, 25).contains("Hex: 51 5A"));
+    key(&mut ui, KeyCode::F(1));
+    assert!(screen(&mut ui, 80, 25).contains("[XOR string]"));
+    key(&mut ui, KeyCode::Esc);
+    key(&mut ui, KeyCode::Enter);
+    assert_eq!(bytes(&mut ui), original);
+    assert!(ui.hex_caret_on_low_digit());
+    assert!(!ui.editor.document().is_dirty());
+
+    key(&mut ui, KeyCode::F(8));
+    assert_eq!(
+        bytes(&mut ui),
+        [0x00, 0x01, 0x7f, 0xd1, 0xf0, 0x55, 0xfe, 0xff]
+    );
+    assert!(ui.hex_caret_on_low_digit());
+    assert_eq!(ui.editor.cursor(), FileOffset::new(5));
+    assert_eq!(ui.editor.block_selection(), mark);
+    key(&mut ui, KeyCode::F(8));
+    assert_eq!(
+        bytes(&mut ui),
+        [0x00, 0x01, 0x7f, 0xd1, 0xf0, 0x04, 0xa4, 0xff]
+    );
+    assert_eq!(ui.editor.cursor(), FileOffset::new(7));
+    ui.dispatch(Command::Goto(FileOffset::new(7)));
+    type_text(&mut ui, "B");
+    assert_eq!(ui.pending_nibble, Some(0xb));
+    let before = bytes(&mut ui);
+    let generation = ui.editor.document().generation();
+    key(&mut ui, KeyCode::F(8));
+    assert_eq!(ui.pending_nibble, Some(0xb));
+    assert_eq!(ui.editor.document().generation(), generation);
+    assert_eq!(bytes(&mut ui), before);
+    assert_eq!(ui.editor.cursor(), FileOffset::new(7));
+    key(&mut ui, KeyCode::Esc);
+    assert_eq!(bytes(&mut ui), original);
+    assert!(!ui.editor.is_editing());
+}
+
+#[test]
+fn xor_pattern_reopens_assembles_and_clears_without_writing_a_draft() {
+    let original = [0x80, 0x41, 0x42, 0x43];
+    let mut ui = ui(&original);
+    ui.dispatch(Command::SetMode(ViewMode::Hex));
+    key(&mut ui, KeyCode::F(3));
+    control(&mut ui, KeyCode::F(8));
+    key(&mut ui, KeyCode::Tab);
+    ui.paste("A5 3C");
+    key(&mut ui, KeyCode::Enter);
+    control(&mut ui, KeyCode::F(8));
+    assert!(screen(&mut ui, 80, 25).contains("Hex: A5 3C"));
+    key(&mut ui, KeyCode::PageUp);
+    key(&mut ui, KeyCode::F(7));
+    assert!(screen(&mut ui, 80, 25).contains("CodeSize: 32, CommandSelect: Off"));
+    type_text(&mut ui, "nop");
+    key(&mut ui, KeyCode::Enter);
+    assert!(screen(&mut ui, 80, 25).contains("Hex: 90"));
+    key(&mut ui, KeyCode::Esc);
+    key(&mut ui, KeyCode::Enter);
+    assert_eq!(bytes(&mut ui), original);
+    key(&mut ui, KeyCode::F(8));
+    assert_eq!(bytes(&mut ui), [0x10, 0x41, 0x42, 0x43]);
+    control(&mut ui, KeyCode::F(8));
+    key(&mut ui, KeyCode::PageUp);
+    key(&mut ui, KeyCode::Esc);
+    key(&mut ui, KeyCode::F(8));
+    assert_eq!(bytes(&mut ui), [0x10, 0xd1, 0x42, 0x43]);
+    control(&mut ui, KeyCode::F(8));
+    key(&mut ui, KeyCode::PageUp);
+    key(&mut ui, KeyCode::Enter);
+    key(&mut ui, KeyCode::F(8));
+    assert!(screen(&mut ui, 80, 25).contains("XOR string"));
+    key(&mut ui, KeyCode::Esc);
+    assert_eq!(bytes(&mut ui), [0x10, 0xd1, 0x42, 0x43]);
+    assert_eq!(key(&mut ui, KeyCode::F(9)), UiAction::Save);
+}
+
+#[test]
 fn block_fill_tab_leaves_an_unfinished_hex_byte_under_the_ascii_caret() {
     let mut ui = ui(b"01234");
     ui.dispatch(Command::SelectWholeBlock);
@@ -10063,6 +11354,26 @@ fn block_fill_paste_and_history_preserve_the_canonical_pattern_and_transaction()
     key(&mut ui, KeyCode::Left);
     ui.key(KeyEvent::new(KeyCode::End, KeyModifiers::CONTROL));
     assert!(screen(&mut ui, 80, 25).contains("Hex: AB 10"));
+    key(&mut ui, KeyCode::PageDown);
+    assert!(screen(&mut ui, 80, 25).contains(" History "));
+    assert!(!ui.has_input_caret());
+    key(&mut ui, KeyCode::Down);
+    key(&mut ui, KeyCode::End);
+    key(&mut ui, KeyCode::PageDown);
+    ui.paste("CC");
+    key(&mut ui, KeyCode::Esc);
+    assert!(ui.has_input_caret());
+    assert!(screen(&mut ui, 80, 25).contains("Hex: AB 10"));
+    assert_eq!(bytes(&mut ui), original);
+    assert!(!ui.editor.document().is_dirty());
+    assert!(ui.editor.block_fill_position().is_none());
+    key(&mut ui, KeyCode::PageDown);
+    key(&mut ui, KeyCode::Enter);
+    assert!(ui.has_input_caret());
+    assert!(!screen(&mut ui, 80, 25).contains("AB 10"));
+    assert!(ui.editor.block_fill_position().is_none());
+    ui.paste("AB 10");
+    key(&mut ui, KeyCode::Left);
     ui.paste("99?");
     assert!(screen(&mut ui, 80, 25).contains("Hex: AB 10"));
     ui.paste("0".repeat(41).as_str());
@@ -10090,7 +11401,11 @@ fn block_fill_paste_and_history_preserve_the_canonical_pattern_and_transaction()
 
     ui.dispatch(Command::SelectWholeBlock);
     ui.key(open);
+    assert!(screen(&mut ui, 80, 25).contains("Hex: 82 41"));
+    ui.paste("FF?");
+    assert!(screen(&mut ui, 80, 25).contains("Hex: 82 41"));
     ui.paste("C8");
+    assert!(!screen(&mut ui, 80, 25).contains("82 41 C8"));
     key(&mut ui, KeyCode::PageDown);
     assert!(screen(&mut ui, 80, 25).contains(" History "));
     assert!(!ui.has_input_caret());
@@ -10549,34 +11864,117 @@ fn mouse_ignores_covered_bytes_and_preserves_a_pending_digit_at_its_cell() {
 }
 
 #[test]
-fn percentbar_jumps_and_restores_the_rendered_position_in_each_view() {
+fn decode_percentbar_keeps_byte_precise_targets_and_return() {
     use ratatui::crossterm::event::{MouseButton, MouseEventKind::Down};
 
-    for mode in [ViewMode::Text, ViewMode::Hex, ViewMode::Code] {
-        let mut ui = ui(&[b'A'; 400]);
-        ui.dispatch(Command::SetMode(mode));
-        ui.dispatch(Command::Goto(FileOffset::new(48)));
-        ui.top = 32;
-        screen(&mut ui, 80, 25);
-        if mode == ViewMode::Text {
-            key(&mut ui, KeyCode::Right);
+    let mut ui = ui(&[b'A'; 400]);
+    ui.dispatch(Command::SetMode(ViewMode::Code));
+    ui.dispatch(Command::Goto(FileOffset::new(48)));
+    ui.top = 32;
+    let before = screen(&mut ui, 80, 25);
+    let left = Down(MouseButton::Left);
+    assert_eq!(pointer(&mut ui, left, 0, 1), None);
+    assert_eq!(pointer(&mut ui, left, 0, 22), None);
+    assert_eq!(pointer(&mut ui, left, 0, 23), None);
+    assert_eq!(pointer(&mut ui, left, 0, 12), Some(UiAction::Continue));
+    assert_eq!(ui.editor.cursor().get(), 210);
+    screen(&mut ui, 80, 25);
+    pointer(&mut ui, Down(MouseButton::Middle), 0, 12).unwrap();
+    assert_eq!(ui.editor.cursor().get(), 48);
+    assert_eq!(ui.editor.mode(), ViewMode::Code);
+    assert_eq!(screen(&mut ui, 80, 25), before);
+}
+
+#[test]
+fn hex_and_text_percentbar_use_the_rendered_rows_and_restore_the_viewport() {
+    use ratatui::crossterm::event::{MouseButton, MouseEventKind::Down};
+
+    let cases = [
+        (
+            (80, 25),
+            ViewMode::Hex,
+            47,
+            [0, 5, 2, 4, 22, 38, 40, 37, 46],
+        ),
+        (
+            (100, 35),
+            ViewMode::Hex,
+            47,
+            [0, 5, 1, 2, 16, 29, 30, 37, 46],
+        ),
+        ((80, 25), ViewMode::Text, 47, [0; 9]),
+        ((100, 35), ViewMode::Text, 47, [0; 9]),
+        (
+            (80, 25),
+            ViewMode::Hex,
+            10003,
+            [0, 0xf, 0x1dc, 0x3b8, 0x1474, 0x2354, 0x2530, 0x26f, 0x2712],
+        ),
+        (
+            (100, 35),
+            ViewMode::Hex,
+            10003,
+            [0, 0xf, 0x142, 0x284, 0x1420, 0x247a, 0x25bc, 0x2bf, 0x2712],
+        ),
+        (
+            (80, 25),
+            ViewMode::Text,
+            10003,
+            [0, 0, 0xcf, 0x2b2, 0x1368, 0x2252, 0x2435, 0x2b2, 0x2504],
+        ),
+        (
+            (100, 35),
+            ViewMode::Text,
+            10003,
+            [0, 0, 0, 0x114, 0x12b0, 0x230a, 0x244c, 0x325, 0x241e],
+        ),
+    ];
+    for ((width, height), mode, length, expected) in cases {
+        let source: Vec<u8> = (0..length)
+            .map(|index| match index % 23 {
+                21 => b'\r',
+                22 => b'\n',
+                _ => b'A' + ((index + 7 * (index / 23)) % 26) as u8,
+            })
+            .collect();
+        let rows = [
+            0,
+            1,
+            2,
+            3,
+            height / 2,
+            height - 5,
+            height - 4,
+            height - 3,
+            height - 2,
+        ];
+        for (row, target) in rows.into_iter().zip(expected) {
+            let mut editor_ui = ui(&source);
+            editor_ui.dispatch(Command::SetMode(mode));
+            screen(&mut editor_ui, width, height);
+            key(&mut editor_ui, KeyCode::F(5));
+            type_text(&mut editor_ui, if length == 47 { "15" } else { "1af" });
+            key(&mut editor_ui, KeyCode::Enter);
+            let before = screen(&mut editor_ui, width, height);
+            let origin = editor_ui.editor.cursor();
+            pointer(&mut editor_ui, Down(MouseButton::Left), 0, row);
+            assert_eq!(
+                editor_ui.editor.cursor().get(),
+                target,
+                "{mode:?} at {width}x{height}, row {row}"
+            );
+            if origin.get() != target {
+                screen(&mut editor_ui, width, height);
+                pointer(&mut editor_ui, Down(MouseButton::Middle), 0, row).unwrap();
+                assert_eq!(editor_ui.editor.cursor(), origin);
+                let after = screen(&mut editor_ui, width, height);
+                assert_eq!(
+                    after.lines().take(2).collect::<Vec<_>>(),
+                    before.lines().take(2).collect::<Vec<_>>()
+                );
+            }
+            assert_eq!(bytes(&mut editor_ui), source);
         }
-        let before = screen(&mut ui, 80, 25);
-        let left = Down(MouseButton::Left);
-        assert_eq!(pointer(&mut ui, left, 0, 1), None); // Up arrow
-        assert_eq!(pointer(&mut ui, left, 0, 22), None); // Down arrow
-        assert_eq!(pointer(&mut ui, left, 0, 23), None); // Lower marker
-        assert_eq!(pointer(&mut ui, left, 0, 12), Some(UiAction::Continue));
-        assert_eq!(ui.editor.cursor().get(), 210);
-        screen(&mut ui, 80, 25);
-        if mode == ViewMode::Text {
-            key(&mut ui, KeyCode::Right);
-        }
-        pointer(&mut ui, Down(MouseButton::Middle), 0, 12).unwrap();
-        assert_eq!(ui.editor.cursor().get(), 48);
-        assert_eq!(ui.editor.mode(), mode);
-        assert_eq!(screen(&mut ui, 80, 25), before);
-        assert!(!ui.editor.document().is_dirty());
     }
 }
 
@@ -10596,13 +11994,13 @@ fn percentbar_handles_large_offsets_resize_and_pending_hex_input() {
     large.dispatch(Command::SetMode(ViewMode::Hex));
     screen(&mut large, 80, 8);
     assert_eq!(
-        pointer(&mut large, Down(Left), 0, 4),
+        pointer(&mut large, Down(Left), 0, 6),
         Some(UiAction::Continue)
     );
     assert_eq!(large.editor.cursor().get(), u64::MAX - 1);
     screen(&mut large, 80, 25);
     assert_eq!(
-        pointer(&mut large, Down(Left), 0, 2),
+        pointer(&mut large, Down(Left), 0, 0),
         Some(UiAction::Continue)
     );
     assert_eq!(large.editor.cursor().get(), 0);
@@ -12088,6 +13486,13 @@ fn license_and_modifier_menu_restore_pending_hex_input() {
     let license = screen(&mut ui, 80, 25);
     assert!(license.contains("License: MIT"));
     assert!(license.contains(concat!("hiewbie ", env!("CARGO_PKG_VERSION"))));
+    assert!(license.contains("F2 / I File info"));
+    for code in [KeyCode::F(2), KeyCode::Char('i')] {
+        assert_eq!(key(&mut ui, code), UiAction::FileInformation);
+        assert_eq!(screen(&mut ui, 80, 25), license);
+        assert_eq!(ui.pending_nibble, Some(10));
+        assert_eq!(bytes(&mut ui), b"ABCD");
+    }
     let (x, y) = close_control(&license);
     assert_eq!(pointer(&mut ui, Down(Left), x, y), None);
     assert_eq!(pointer(&mut ui, Up(Left), x, y), Some(UiAction::Continue));

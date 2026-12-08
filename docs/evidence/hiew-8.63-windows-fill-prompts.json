@@ -1,0 +1,116 @@
+{
+  "schema_version": 1,
+  "scenario": "H10",
+  "windows": {
+    "os": "Windows Server 2022",
+    "build": 20348,
+    "architecture": "x86_64",
+    "terminal": "ConPTY with Win32 console key records",
+    "dimensions": [
+      80,
+      25
+    ]
+  },
+  "reference": "licensed HIEW 8.63",
+  "candidate": {
+    "source_commit": "ae9038a6d38f6aaf32273c5b30b0977cb599d6c1",
+    "target": "x86_64-pc-windows-msvc"
+  },
+  "fixture": {
+    "bytes_ascii": "ABCDEFGHIJKLMNOP",
+    "marked_offsets": [
+      0,
+      2
+    ]
+  },
+  "caret_coordinates": "zero-based column, row",
+  "pattern": {
+    "alt_x_trim": {
+      "before": "BDZZ",
+      "after": "BD",
+      "caret": [
+        15,
+        11
+      ]
+    },
+    "empty_history": {
+      "opens": true,
+      "escape_returns_to_draft": "BD",
+      "escape_caret": [
+        15,
+        11
+      ],
+      "enter_clears_draft": true,
+      "enter_caret": [
+        13,
+        11
+      ]
+    },
+    "shift_insert": {
+      "clipboard": "A5",
+      "hex_draft": "A5",
+      "caret": [
+        16,
+        13
+      ]
+    },
+    "control_v": {
+      "clipboard": "C7",
+      "reference_hex_draft": "",
+      "candidate_hex_draft": "C7"
+    },
+    "reopened_hex_draft": "7E",
+    "hex_draft_after_typing": "A2",
+    "history_recall": {
+      "entry": "7E",
+      "escape_hex_draft": "A2",
+      "enter_hex_draft": "7E",
+      "caret": [
+        16,
+        13
+      ]
+    }
+  },
+  "nested_assembler": {
+    "accepted_source": "clc",
+    "appended_hex": "F8",
+    "control_end_trim": {
+      "before": "stcZZ",
+      "after": "stc",
+      "caret": [
+        11,
+        16
+      ]
+    },
+    "history": {
+      "entry": "clc",
+      "escape_draft": "stc",
+      "escape_caret": [
+        11,
+        16
+      ]
+    },
+    "shift_insert": {
+      "clipboard": "nop",
+      "draft": "nop",
+      "caret": [
+        11,
+        16
+      ]
+    },
+    "control_v": {
+      "clipboard": "stc",
+      "reference_draft": "",
+      "candidate_draft": "stc"
+    },
+    "escape_returns_to_hex_draft": "F8"
+  },
+  "source": {
+    "initial_bytes_and_timestamp_unchanged_after_cancel": true,
+    "reference_persists_at": "Enter",
+    "candidate_persists_at": "F9",
+    "after_ascii": "~~~DEFGHIJKLMNOP",
+    "bytes_unchanged_after_history_recall_and_cancel": true
+  },
+  "scope": "Visible field contents, caret after returning to the field, ordinary clipboard shortcuts, and resulting source bytes. The two history overlays have different layouts. The macOS PTY replay separately checks unsafe paste and the unsaved transaction."
+}

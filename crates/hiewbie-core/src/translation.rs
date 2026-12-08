@@ -2,45 +2,15 @@
 
 use std::sync::Arc;
 
-use crate::codepage::{cp866, pc_glyph};
-use crate::encoding::{self, CodecBackend, DecodeStatus, EncodingId};
+pub use crate::codepage::ConsoleCodePage as XltConsolePage;
+use crate::codepage::pc_glyph;
+use crate::encoding::{self, CodecBackend};
 
 const HEADER: usize = 16;
 const NAME: usize = 16;
 const MAP: usize = 256;
 const RECORD: usize = NAME + 3 * MAP;
 pub const MAX_XLT_BYTES: usize = HEADER + 15 * RECORD;
-
-/// Single-byte OEM console pages supported by the XLT presentation.
-#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
-pub enum XltConsolePage {
-    #[default]
-    Cp437,
-    Cp866,
-    /// A native SBCS target after applying the independent XLT output map.
-    Native(EncodingId),
-}
-
-impl XltConsolePage {
-    fn glyph(self, byte: u8) -> char {
-        match self {
-            Self::Cp866 if byte >= 0x80 => cp866(byte),
-            Self::Native(id) => encoding::decode_first(id, &[byte], 0)
-                .filter(|unit| unit.status == DecodeStatus::Valid)
-                .and_then(|unit| unit.text.chars().next())
-                .map_or('�', |character| {
-                    if character.is_ascii_control() {
-                        pc_glyph(character as u8)
-                    } else if encoding::is_display_control(character) {
-                        '�'
-                    } else {
-                        character
-                    }
-                }),
-            _ => pc_glyph(byte),
-        }
-    }
-}
 
 /// A named set of independent display, input, and search case maps.
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -209,6 +179,7 @@ mod tests {
 #[cfg(test)]
 mod native_target_tests {
     use super::*;
+    use crate::encoding::EncodingId;
 
     #[test]
     fn native_xlt_target_preserves_input_case_and_output_as_independent_maps() {

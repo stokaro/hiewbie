@@ -63,9 +63,12 @@ impl Target {
         self.stamp.same_file(source)
     }
 
+    pub fn can_change_inclusion(&self) -> bool {
+        self.blocked.is_none() && self.outcome.retryable()
+    }
+
     pub fn set_included(&mut self, hit: usize) {
-        if self.blocked.is_none()
-            && self.outcome.retryable()
+        if self.can_change_inclusion()
             && let Some(edit) = self.hits.get_mut(hit)
             && !edit.overlaps
         {
@@ -74,7 +77,7 @@ impl Target {
     }
 
     pub fn toggle_file(&mut self) {
-        if self.blocked.is_none() && self.outcome.retryable() {
+        if self.can_change_inclusion() {
             let include = !self.hits.iter().any(|edit| edit.included);
             self.hits
                 .iter_mut()
@@ -84,9 +87,7 @@ impl Target {
     }
 
     fn eligible(&self) -> bool {
-        self.blocked.is_none()
-            && self.outcome.retryable()
-            && self.hits.iter().any(|edit| edit.included)
+        self.can_change_inclusion() && self.hits.iter().any(|edit| edit.included)
     }
 }
 

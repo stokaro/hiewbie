@@ -20,8 +20,11 @@ use ratatui::{
     widgets::Paragraph,
 };
 
+use super::modal_keys::{self, Bar, Binding};
 use super::render::{FOCUSED_ROW, PANEL, dialog_surface, row};
-use super::{Field, UiAction, escaped_text, is_control_char, unsafe_terminal_character};
+use super::{
+    Field, Help, HelpTopic, UiAction, escaped_text, is_control_char, unsafe_terminal_character,
+};
 
 const INPUT_LIMIT: usize = 4096;
 const LIST_PAGE: usize = 9;
@@ -92,6 +95,25 @@ enum Stage {
     Results(Box<FileSetScan>),
 }
 
+#[derive(Clone, Copy)]
+enum Shortcut {
+    Help,
+    Source,
+    Representation,
+    Hidden,
+    Recursion,
+    Direction,
+    Case,
+    Diagnostics,
+    InstructionMode,
+    InstructionStep,
+    Replace,
+}
+
+const HELP: Binding<Shortcut> = Binding::new(1, "Help", Shortcut::Help);
+const DIAGNOSTICS: Binding<Shortcut> =
+    Binding::new(8, "Diag", Shortcut::Diagnostics).documented("Toggle the file-set diagnostics");
+
 pub(super) struct Panel {
     scope: Scope,
     auto_replace: bool,
@@ -111,6 +133,7 @@ pub(super) struct Panel {
     diagnostics: bool,
     stage: Stage,
     error: String,
+    pub(super) help: Option<Help>,
 }
 
 impl Panel {
@@ -134,6 +157,7 @@ impl Panel {
             diagnostics: false,
             stage: Stage::Setup,
             error: String::new(),
+            help: None,
         }
     }
 
@@ -173,7 +197,64 @@ impl Panel {
     }
 
     pub(super) fn has_input(&self) -> bool {
-        matches!(self.stage, Stage::Setup)
+        matches!(self.stage, Stage::Setup) && self.help.is_none()
+    }
+
+    fn bindings(&self) -> Vec<Binding<Shortcut>> {
+        use Shortcut::*;
+
+        match &self.stage {
+            Stage::Setup => {
+                let instructions = matches!(self.encoding, Encoding::Instructions);
+                vec![
+                    HELP,
+                    Binding::new(2, "Source", Source)
+                        .documented("Cycle Arguments, File history, and Directory")
+                        .disabled_if(
+                            matches!(self.scope, Scope::Current),
+                            "This search is limited to the current file",
+                        ),
+                    Binding::new(3, "Encode", Representation)
+                        .documented("Cycle the query representation"),
+                    Binding::new(4, "Hidden", Hidden)
+                        .documented("Toggle hidden files for a directory search"),
+                    Binding::new(5, "Recur", Recursion)
+                        .documented("Toggle recursion for a directory search"),
+                    Binding::new(6, "Direct", Direction).documented("Switch the search direction"),
+                    Binding::new(7, "Case", Case).documented("Toggle ASCII case sensitivity"),
+                    Binding::new(9, if instructions { "Mode" } else { "" }, InstructionMode)
+                        .documented("Cycle the instruction decoder")
+                        .disabled_if(
+                            !instructions,
+                            "Choose Instructions as the query representation first",
+                        ),
+                    Binding::new(10, if instructions { "Step" } else { "" }, InstructionStep)
+                        .documented("Switch between instruction and byte stepping")
+                        .disabled_if(
+                            !instructions,
+                            "Choose Instructions as the query representation first",
+                        ),
+                ]
+            }
+            Stage::Review(..) => vec![HELP, DIAGNOSTICS],
+            Stage::Results(scan) if scan.state() == ScanState::Running => Vec::new(),
+            Stage::Results(_) => {
+                let ready = self.ready_for_replacement();
+                vec![
+                    HELP,
+                    DIAGNOSTICS,
+                    Binding::new(9, if ready { "Replac" } else { "" }, Replace)
+                        .documented("Prepare a reviewed replacement using these hits")
+                        .disabled_if(!ready, "Replacement requires a completed search with hits"),
+                ]
+            }
+        }
+    }
+
+    pub(super) fn render_functions(&self, frame: &mut Frame<'_>, area: Rect, held: KeyModifiers) {
+        let modifiers =
+            held.intersection(KeyModifiers::SHIFT | KeyModifiers::CONTROL | KeyModifiers::ALT);
+        modal_keys::render_layer(frame, area, &self.bindings(), Bar::TwelveSlots, modifiers);
     }
 
     pub(super) fn paste_limit(&self) -> Option<usize> {
@@ -287,7 +368,64 @@ impl Panel {
         }
     }
 
+    fn run_shortcut(&mut self, shortcut: Shortcut) -> UiAction {
+        match shortcut {
+            Shortcut::Help => {
+                let topic = match self.stage {
+                    Stage::Setup => HelpTopic::FileSetSetup,
+                    Stage::Review(..) => HelpTopic::FileSetReview,
+                    Stage::Results(_) => HelpTopic::FileSetResults,
+                };
+                self.help = Some(Help::new(topic).with_bindings(&self.bindings()));
+            }
+            Shortcut::Source => {
+                self.scope = self.scope.next();
+                self.focus = 0;
+            }
+            Shortcut::Representation => self.encoding = self.encoding.next(),
+            Shortcut::Hidden => self.hidden = !self.hidden,
+            Shortcut::Recursion => self.recursive = !self.recursive,
+            Shortcut::Direction => {
+                self.direction = match self.direction {
+                    SearchDirection::Forward => SearchDirection::Backward,
+                    SearchDirection::Backward => SearchDirection::Forward,
+                };
+            }
+            Shortcut::Case => {
+                self.case = match self.case {
+                    SearchCase::Exact => SearchCase::AsciiInsensitive,
+                    SearchCase::AsciiInsensitive => SearchCase::Exact,
+                };
+            }
+            Shortcut::Diagnostics => {
+                self.diagnostics = !self.diagnostics;
+                self.selected = 0;
+                self.horizontal = 0;
+            }
+            Shortcut::InstructionMode => {
+                self.instruction_mode = match self.instruction_mode {
+                    None => Some(DecodeMode::X86_16),
+                    Some(DecodeMode::X86_16) => Some(DecodeMode::X86_32),
+                    Some(DecodeMode::X86_32) => Some(DecodeMode::X86_64),
+                    Some(DecodeMode::X86_64) => Some(DecodeMode::Aarch64),
+                    _ => None,
+                };
+            }
+            Shortcut::InstructionStep => {
+                self.instruction_step = match self.instruction_step {
+                    InstructionSearchStep::Command => InstructionSearchStep::Byte,
+                    InstructionSearchStep::Byte => InstructionSearchStep::Command,
+                };
+            }
+            Shortcut::Replace => return UiAction::OpenReplace,
+        }
+        UiAction::Continue
+    }
+
     pub(super) fn key(&mut self, key: KeyEvent) -> Option<UiAction> {
+        let Some(key) = Help::route_key(&mut self.help, key) else {
+            return Some(UiAction::Continue);
+        };
         if key.code == KeyCode::Esc || is_control_char(key, 'c') {
             if let Stage::Results(scan) = &mut self.stage
                 && scan.state() == ScanState::Running
@@ -301,60 +439,22 @@ impl Panel {
             }
             return None;
         }
-        let plain = key.modifiers == KeyModifiers::NONE;
-        if plain && key.code == KeyCode::F(9) && self.ready_for_replacement() {
-            return Some(UiAction::OpenReplace);
+        if matches!(key.code, KeyCode::F(_))
+            && let Some(shortcut) = modal_keys::action(&self.bindings(), key)
+        {
+            return Some(
+                shortcut.map_or(UiAction::Continue, |shortcut| self.run_shortcut(shortcut)),
+            );
         }
+        let plain = key.modifiers.is_empty();
         match &mut self.stage {
-            Stage::Setup => {
-                if plain {
-                    match key.code {
-                        KeyCode::Enter => return Some(UiAction::ReviewMultiFiles),
-                        KeyCode::F(2) if !matches!(self.scope, Scope::Current) => {
-                            self.scope = self.scope.next();
-                            self.focus = 0;
-                        }
-                        KeyCode::F(3) => self.encoding = self.encoding.next(),
-                        KeyCode::F(4) => self.hidden = !self.hidden,
-                        KeyCode::F(5) => self.recursive = !self.recursive,
-                        KeyCode::F(6) => {
-                            self.direction = match self.direction {
-                                SearchDirection::Forward => SearchDirection::Backward,
-                                SearchDirection::Backward => SearchDirection::Forward,
-                            };
-                        }
-                        KeyCode::F(9) if matches!(self.encoding, Encoding::Instructions) => {
-                            self.instruction_mode = match self.instruction_mode {
-                                None => Some(DecodeMode::X86_16),
-                                Some(DecodeMode::X86_16) => Some(DecodeMode::X86_32),
-                                Some(DecodeMode::X86_32) => Some(DecodeMode::X86_64),
-                                Some(DecodeMode::X86_64) => Some(DecodeMode::Aarch64),
-                                _ => None,
-                            }
-                        }
-                        KeyCode::F(10) if matches!(self.encoding, Encoding::Instructions) => {
-                            self.instruction_step = match self.instruction_step {
-                                InstructionSearchStep::Command => InstructionSearchStep::Byte,
-                                InstructionSearchStep::Byte => InstructionSearchStep::Command,
-                            }
-                        }
-                        KeyCode::F(7) => {
-                            self.case = match self.case {
-                                SearchCase::Exact => SearchCase::AsciiInsensitive,
-                                SearchCase::AsciiInsensitive => SearchCase::Exact,
-                            };
-                        }
-                        KeyCode::Tab if matches!(self.scope, Scope::Directory) => {
-                            self.focus = (self.focus + 1) % 3
-                        }
-                        _ => {
-                            self.edit_field(key);
-                        }
-                    }
-                } else {
-                    self.edit_field(key);
+            Stage::Setup => match key.code {
+                KeyCode::Enter if plain => return Some(UiAction::ReviewMultiFiles),
+                KeyCode::Tab if plain && matches!(self.scope, Scope::Directory) => {
+                    self.focus = (self.focus + 1) % 3;
                 }
-            }
+                _ => self.edit_field(key),
+            },
             Stage::Review(..) | Stage::Results(_) if plain => match key.code {
                 KeyCode::Enter if matches!(self.stage, Stage::Review(..)) => {
                     let Stage::Review(set, query) =
@@ -383,11 +483,6 @@ impl Panel {
                 KeyCode::Right => self.horizontal = (self.horizontal + 16).min(INPUT_LIMIT),
                 KeyCode::Home => self.selected = 0,
                 KeyCode::End => self.selected = self.row_count().saturating_sub(1),
-                KeyCode::F(8) => {
-                    self.diagnostics = !self.diagnostics;
-                    self.selected = 0;
-                    self.horizontal = 0;
-                }
                 _ => {}
             },
             _ => {}
@@ -450,7 +545,7 @@ impl Panel {
                 }
                 if matches!(self.encoding, Encoding::Instructions) {
                     lines.push(Line::raw(format!(
-                        "F9 Mode: {} · F10 Step: {:?}",
+                        "Decoder: {} · Step: {:?}",
                         self.instruction_mode
                             .map_or_else(|| "Inferred".to_owned(), |mode| mode.to_string()),
                         self.instruction_step
@@ -458,16 +553,16 @@ impl Panel {
                 } else {
                     lines.push(Line::raw(format!("Case: {:?}", self.case)));
                 }
-                lines.push(Line::raw(
-                    "F2 Source · F3 Encoding · F4 Hidden · F5 Recursion",
-                ));
-                lines.push(Line::raw(
-                    "F6 Direction · F7 Case · Tab Field · Enter Review",
-                ));
+                let controls = if matches!(self.scope, Scope::Directory) {
+                    "Tab Field · Enter Review · Esc Cancel"
+                } else {
+                    "Enter Review · Esc Cancel"
+                };
+                lines.push(Line::raw(controls));
             }
             Stage::Review(set, _) => {
                 lines.push(Line::raw(format!(
-                    "Review {} files · Enter scans · F8 diagnostics",
+                    "Review {} files · Enter scans · Esc returns",
                     set.paths().len()
                 )));
                 lines.push(Line::raw(format!(
@@ -521,11 +616,12 @@ impl Panel {
                     scan.state(),
                     scan.hits().len()
                 )));
-                lines.push(Line::raw(
-                    "Enter inspects a hit · F8 diagnostics · Esc returns",
-                ));
-                if self.ready_for_replacement() {
-                    lines.push(Line::raw("F9 Review replacements"));
+                if scan.state() == ScanState::Running {
+                    lines.push(Line::raw("Esc cancels the scan"));
+                } else if self.diagnostics {
+                    lines.push(Line::raw("Esc returns"));
+                } else {
+                    lines.push(Line::raw("Enter inspects a hit · Esc returns"));
                 }
                 if self.diagnostics {
                     self.append_list(
@@ -655,4 +751,43 @@ pub(super) fn review(
         });
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn setup_shortcuts_and_help_agree_on_instruction_and_scope_availability() {
+        let mut ordinary = Panel::new();
+        let current = Panel::replace_current();
+        let cases = [
+            (&ordinary, 2, true),
+            (&current, 2, false),
+            (&ordinary, 9, false),
+            (&current, 10, false),
+        ];
+        for (panel, slot, available) in cases {
+            let key = KeyEvent::new(KeyCode::F(slot), KeyModifiers::NONE);
+            let bindings = panel.bindings();
+            let row = bindings
+                .iter()
+                .filter_map(Binding::help)
+                .find(|row| row.key == key)
+                .unwrap();
+            assert_eq!(row.available, available);
+            assert_eq!(
+                modal_keys::action(&bindings, key).unwrap().is_ok(),
+                available
+            );
+        }
+
+        ordinary.encoding = Encoding::Instructions;
+        ordinary.pattern = Field::inserting("nop".chars().collect());
+        ordinary.key(KeyEvent::new(KeyCode::F(9), KeyModifiers::NONE));
+        ordinary.key(KeyEvent::new(KeyCode::F(10), KeyModifiers::NONE));
+        assert_eq!(ordinary.instruction_mode, Some(DecodeMode::X86_16));
+        assert_eq!(ordinary.instruction_step, InstructionSearchStep::Byte);
+        assert_eq!(ordinary.pattern.text(), "nop");
+    }
 }

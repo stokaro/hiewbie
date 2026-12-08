@@ -83,7 +83,7 @@ use std::time::{Duration, Instant};
 
 use hiewbie::file::{
     BlockExport, BlockImport, FileSource, ImportBudget, PatchExport, PreviousBlockSource,
-    SaveError, SaveJob, ScreenDestination,
+    SaveError, SaveJob, ScreenDestination, TextExportDestination,
 };
 use hiewbie_core::annotations::{AnnotationDialog, TextAnnotation};
 use hiewbie_core::formats::{BinaryFormat, VirtualAddress};
@@ -324,6 +324,7 @@ fn run_session(
     let import_budget = ImportBudget::default();
     let mut patch_export: Option<PatchExport> = None;
     let mut screen_destination: Option<(ScreenDestination, bool)> = None;
+    let mut strings_destination: Option<(TextExportDestination, bool)> = None;
     let mut save: Option<SaveJob> = None;
     let mut save_feedback: Option<SaveFeedback> = None;
     let mut deferred_keys = VecDeque::new();
@@ -401,30 +402,29 @@ fn run_session(
                     )
                 })?;
             }
-            let document = ui.editor.document();
             let redraw_after_resume = Cell::new(false);
             let result = save::commit_with_events(
                 |publication| match write {
                     FileWrite::Replace | FileWrite::Copy => save
                         .take()
                         .ok_or(SaveError::Unsupported("no staged save"))?
-                        .commit_with_publication(document, publication, || {})
+                        .commit_with_publication(ui.editor.document(), publication, || {})
                         .map(Box::new)
                         .map(CompletedWrite::Save),
                     FileWrite::Device { retry } => {
-                        FileSource::save_device(document, retry, publication)
+                        FileSource::save_device(ui.editor.document(), retry, publication)
                             .map(Box::new)
                             .map(CompletedWrite::Save)
                     }
                     FileWrite::Block => export
                         .take()
                         .ok_or(SaveError::Unsupported("no staged block export"))?
-                        .publish_with_publication(document, publication)
+                        .publish_with_publication(ui.editor.document(), publication)
                         .map(CompletedWrite::Block),
                     FileWrite::Patch => patch_export
                         .take()
                         .ok_or(SaveError::Unsupported("no staged patch export"))?
-                        .publish_with_publication(document, publication)
+                        .publish_with_publication(ui.editor.document(), publication)
                         .map(|()| CompletedWrite::Patch),
                     FileWrite::Screen => {
                         let (destination, confirmed) = screen_destination
@@ -440,6 +440,14 @@ fn run_session(
                             publication,
                         )?;
                         Ok(CompletedWrite::Screen)
+                    }
+                    FileWrite::Strings => {
+                        let (destination, confirmed) = strings_destination
+                            .take()
+                            .ok_or(SaveError::Unsupported("no checked Strings destination"))?;
+                        destination
+                            .write_strings_with_publication(&mut ui.editor, confirmed, publication)
+                            .map(CompletedWrite::Strings)
                     }
                 },
                 |timeout| guard.poll_worker_event(timeout, &redraw_after_resume),
@@ -735,6 +743,7 @@ fn run_session(
                     | UiAction::FileInformation
                     | UiAction::CaptureScreen
                     | UiAction::SaveScreen
+                    | UiAction::SaveStrings
             ) {
                 ui.notice("Search result is read-only. Esc returns to the preserved visit.");
                 continue 'draw;
@@ -1186,6 +1195,37 @@ fn run_session(
                 ui.report_transform_load(result);
             }
             UiAction::CryptFile(operation, path) => ui.write_transform_file(operation, &path),
+            UiAction::SaveStrings => {
+                let Some(path) = ui.strings_store_path() else {
+                    continue;
+                };
+                let confirmed = ui.take_strings_destination();
+                let already_confirmed = confirmed.is_some();
+                let prepared = match confirmed {
+                    Some(destination) => Ok(destination),
+                    None => prepare_file(
+                        &mut terminal,
+                        &mut guard,
+                        FilePreparation::StringsExport,
+                        None,
+                        || TextExportDestination::prepare(ui.editor.document().source(), &path),
+                    )?,
+                };
+                match prepared {
+                    Ok(destination)
+                        if destination.requires_confirmation() && !already_confirmed =>
+                    {
+                        ui.confirm_strings_destination(destination);
+                    }
+                    Ok(destination) => {
+                        strings_destination = Some((destination, already_confirmed));
+                        ui.save_display = Some(SaveDisplay::Finishing(FileWrite::Strings));
+                    }
+                    Err(error) => {
+                        ui.report_strings_store(staging::failure(error, "Strings Store canceled"));
+                    }
+                }
+            }
             UiAction::SaveScreen => {
                 if let Some(prompt) = &mut ui.screen_export {
                     if prompt.clipboard_destination() {
@@ -1504,6 +1544,7 @@ enum UiAction {
     CaptureScreen,
     CaptureEditorScreen,
     SaveScreen,
+    SaveStrings,
     CryptFile(transform::FileOperation, PathBuf),
     Exit,
     ExitKeepTimestamp,
@@ -1536,7 +1577,6 @@ struct InputDialog {
     kind: PromptKind,
     analysis_origin: Option<Box<AnalysisDialog>>,
     input: Field<char>,
-    replace_prefill: bool,
     history: Option<HistoryMenu>,
     help: Option<Help>,
     error: Option<String>,
@@ -1550,18 +1590,32 @@ struct HeaderFieldPrompt {
 }
 
 impl InputDialog {
+    fn functions(&self) -> &'static [modal_keys::Binding<()>] {
+        if self.history.is_some() {
+            &[]
+        } else {
+            modal_keys::HELP_KEYS
+        }
+    }
+
+    fn help_topic(&self) -> HelpTopic {
+        match self.kind {
+            PromptKind::Goto => HelpTopic::GotoInput,
+            PromptKind::RawBase => HelpTopic::RawBaseInput,
+            PromptKind::Insert => HelpTopic::InsertInput,
+            PromptKind::HeaderField => HelpTopic::HeaderFieldInput,
+        }
+    }
+
     fn put(&mut self, text: &str) -> Result<(), &'static str> {
         if text.is_empty() {
             return Ok(());
         }
-        if self.replace_prefill {
-            self.input.reset(Vec::new(), 0);
-            self.replace_prefill = false;
-        }
+        self.input.put_text(text, PROMPT_LIMIT)?;
         if let Some(header) = &mut self.header_field {
             header.preview = None;
         }
-        self.input.put_text(text, PROMPT_LIMIT)
+        Ok(())
     }
 }
 
@@ -1621,7 +1675,7 @@ enum Dialog {
     Search(SearchDialog),
     MultiSearch(Box<multi_search::Panel>),
     Replacement(Box<replacement::Panel>),
-    Fill(fill::FillInput),
+    BytePattern(fill::BytePatternInput),
     Crypt(Box<transform::Panel>),
     Strings(Box<strings::StringBrowser>),
     References(Box<references::ReferenceBrowser>),
@@ -1727,6 +1781,8 @@ struct Ui<S: ByteSource> {
     fill_assembly_history: History<String>,
     fill_history: History<BlockPattern>,
     pending_fill_pattern: Option<BlockPattern>,
+    xor_pattern: Option<BlockPattern>,
+    xor_assembly_history: History<String>,
     extensions: hiewbie_core::extensions::Catalog,
     assembly_select: bool,
     cooperative_analysis: bool,
@@ -1832,6 +1888,8 @@ impl<S: ByteSource> Ui<S> {
             fill_assembly_history: History::default(),
             fill_history: History::default(),
             pending_fill_pattern: None,
+            xor_pattern: None,
+            xor_assembly_history: History::default(),
             extensions: hiewbie_core::extensions::Catalog::default(),
             assembly_select: false,
             cooperative_analysis: !eager_analysis,
@@ -1917,6 +1975,7 @@ impl<S: ByteSource> Ui<S> {
                 | Command::OpenIntegerEdit(_)
                 | Command::WriteInteger { .. }
                 | Command::WriteByte(_)
+                | Command::XorPattern { .. }
                 | Command::NopInstruction
                 | Command::ExportScreen
                 | Command::OpenExtensions
@@ -1974,23 +2033,42 @@ impl<S: ByteSource> Ui<S> {
         if matches!(command, Command::WriteByte(_)) {
             self.clear_hex_entry();
         }
-        if self.editor.document().generation() != previous_generation
-            || matches!(command, Command::SelectSlice(_))
+        let changed_document = self.editor.document().generation() != previous_generation
+            || matches!(command, Command::SelectSlice(_));
+        let moved_text_cursor = previous_mode == ViewMode::Text
+            && self.editor.mode() == ViewMode::Text
+            && (self.editor.cursor() != previous_cursor
+                || matches!(
+                    command,
+                    Command::Goto(_)
+                        | Command::GotoTextEof
+                        | Command::GotoFileTarget(_)
+                        | Command::Move(_)
+                ));
+        if self.text.end_search_anchor.is_some()
+            && (!self.text_navigation()
+                || changed_document
+                || moved_text_cursor
+                || matches!(
+                    effect,
+                    Effect::RestoreBookmark(_) | Effect::RestoreNavigation(_)
+                ))
         {
+            self.text.end_search_anchor = None;
+        }
+        if changed_document {
             self.mode_viewports = mode_view::ModeViewports::default();
-        } else if matches!(command, Command::GotoStructureInCode(_))
-            || (previous_mode == ViewMode::Text
-                && self.editor.mode() == ViewMode::Text
-                && (self.editor.cursor() != previous_cursor
-                    || matches!(
-                        command,
-                        Command::Goto(_)
-                            | Command::GotoTextEof
-                            | Command::GotoFileTarget(_)
-                            | Command::Move(_)
-                    )))
-        {
+        } else if matches!(command, Command::GotoStructureInCode(_)) || moved_text_cursor {
             self.mode_viewports.forget_text_entry();
+        }
+        if previous_mode == ViewMode::Code
+            && (self.editor.mode() == ViewMode::Code && self.editor.cursor() != previous_cursor
+                || matches!(
+                    effect,
+                    Effect::RestoreBookmark(_) | Effect::RestoreNavigation(_)
+                ))
+        {
+            self.mode_viewports.reference_cursor = None;
         }
         Ok(match effect {
             Effect::None => {
@@ -2005,6 +2083,13 @@ impl<S: ByteSource> Ui<S> {
                 }
                 if command == Command::NopInstruction {
                     self.clear_hex_entry();
+                }
+                if matches!(command, Command::XorPattern { .. }) {
+                    let low = self.hex_caret_on_low_digit();
+                    self.clear_hex_entry();
+                    self.pointed_low_nibble =
+                        low && self.editor.cursor().get() < self.editor.document().len();
+                    self.hint("XOR applied. F9 saves. Esc discards.");
                 }
                 if matches!(command, Command::WriteInteger { .. })
                     && self.editor.document().generation() != previous_generation
@@ -2317,6 +2402,8 @@ impl<S: ByteSource> Ui<S> {
                     Some(PROMPT_LIMIT)
                 }
                 Some(Dialog::Base(base)) if base.help.is_none() => Some(PROMPT_LIMIT),
+                Some(Dialog::Annotations(panel)) => panel.paste_limit(),
+                Some(Dialog::NameTransfer(panel)) => panel.paste_limit(),
                 Some(Dialog::Search(prompt)) if prompt.has_caret() => Some(prompt.paste_limit()),
                 Some(Dialog::MultiSearch(panel)) => panel.paste_limit(),
                 Some(Dialog::Replacement(panel)) => panel.paste_limit(),
@@ -2326,33 +2413,13 @@ impl<S: ByteSource> Ui<S> {
                 Some(Dialog::CommandIndex(index)) => index.paste_limit(),
                 Some(Dialog::Macro(panel)) => panel.paste_limit(),
                 Some(Dialog::Assembly(input)) => input.paste_limit(),
-                Some(Dialog::Fill(input)) => input.paste_limit(),
+                Some(Dialog::BytePattern(input)) => input.paste_limit(),
                 Some(Dialog::Crypt(panel)) => panel.paste_limit(),
                 Some(Dialog::BlockRead(form)) => form.paste_limit(),
                 Some(Dialog::BlockWrite(form)) => form.paste_limit(),
                 Some(Dialog::Patches(browser)) => browser.paste_limit(),
                 Some(Dialog::TextEncoding(picker)) => picker.paste_limit(),
-                Some(Dialog::Analysis(dialog))
-                    if dialog.help.is_none() && dialog.pe_imports.is_some() =>
-                {
-                    dialog
-                        .pe_imports
-                        .as_ref()
-                        .and_then(|list| list.paste_limit())
-                }
-                Some(Dialog::Analysis(dialog))
-                    if dialog.help.is_none() && dialog.pe_exports.is_some() =>
-                {
-                    dialog
-                        .pe_exports
-                        .as_ref()
-                        .and_then(|list| list.paste_limit())
-                }
-                Some(Dialog::Analysis(dialog)) if dialog.help.is_none() => dialog
-                    .resource_filter_input
-                    .as_ref()
-                    .filter(|input| input.active_caret().is_some())
-                    .map(|input| input.limit()),
+                Some(Dialog::Analysis(dialog)) => dialog.paste_limit(),
                 Some(Dialog::Strings(browser)) => browser.paste_limit(),
                 Some(Dialog::Extensions(picker)) => picker.paste_limit(),
                 Some(Dialog::Integer(panel)) => panel.paste_limit(),
@@ -2408,17 +2475,7 @@ impl<S: ByteSource> Ui<S> {
                     .map(str::to_owned);
             }
             Some(Dialog::NameTransfer(panel)) => panel.paste(data),
-            Some(Dialog::Annotations(annotations::Panel::Text { input, error, .. })) => {
-                *error = data
-                    .and_then(|text| {
-                        let limit = hiewbie_core::annotations::MAX_ANNOTATION_TEXT;
-                        check_paste(text, limit)?;
-                        input.put_text(text, limit)
-                    })
-                    .err()
-                    .unwrap_or_default()
-                    .into();
-            }
+            Some(Dialog::Annotations(panel)) => panel.paste(data),
             Some(Dialog::Base(base)) => base.paste(data),
             Some(Dialog::CommandIndex(index)) => index.paste(data),
             Some(Dialog::Macro(panel)) => panel.paste(data),
@@ -2427,31 +2484,8 @@ impl<S: ByteSource> Ui<S> {
             Some(Dialog::BlockWrite(form)) => form.paste(data),
             Some(Dialog::Patches(browser)) => browser.paste(data),
             Some(Dialog::TextEncoding(picker)) => picker.paste(data),
-            Some(Dialog::Analysis(dialog)) if dialog.legacy_exports.is_some() => {
-                if let Some(list) = &mut dialog.legacy_exports {
-                    list.paste(data);
-                }
-            }
-            Some(Dialog::Analysis(dialog)) if dialog.pe_imports.is_some() => {
-                if dialog.help.is_none()
-                    && let Some(list) = &mut dialog.pe_imports
-                {
-                    list.paste(data);
-                }
-            }
-            Some(Dialog::Analysis(dialog)) if dialog.pe_exports.is_some() => {
-                if dialog.help.is_none()
-                    && let Some(list) = &mut dialog.pe_exports
-                {
-                    list.paste(data);
-                }
-            }
-            Some(Dialog::Analysis(dialog)) if dialog.resource_filter_input.is_some() => {
-                if dialog.help.is_none()
-                    && let Some(input) = &mut dialog.resource_filter_input
-                    && input.active_caret().is_some()
-                    && let Err(error) = input.paste(data)
-                {
+            Some(Dialog::Analysis(dialog)) if dialog.has_filter_prompt() => {
+                if let Err(error) = dialog.paste(data) {
                     self.notice(error);
                 }
             }
@@ -2459,7 +2493,7 @@ impl<S: ByteSource> Ui<S> {
             Some(Dialog::Crypt(panel)) => panel.paste(data),
             Some(Dialog::Extensions(picker)) => picker.paste(data),
             Some(Dialog::Integer(panel)) => panel.paste(data),
-            Some(Dialog::Fill(input)) => {
+            Some(Dialog::BytePattern(input)) => {
                 if let Err(error) = input.paste(data) {
                     self.notice(error);
                 }
@@ -2684,7 +2718,9 @@ impl<S: ByteSource> Ui<S> {
             return action;
         }
         if key.modifiers == KeyModifiers::CONTROL && is_control_char(key, 'n') {
-            return self.dispatch(Command::OpenExtensions);
+            return self
+                .plain_function(KeyCode::F(11))
+                .unwrap_or(UiAction::Continue);
         }
         if matches!(
             (key.code, key.modifiers),
@@ -2919,7 +2955,7 @@ impl<S: ByteSource> Ui<S> {
         match self.dialog.as_ref() {
             Some(Dialog::Annotations(panel)) => panel.has_caret(),
             Some(Dialog::NameTransfer(panel)) => panel.has_caret(),
-            Some(Dialog::Fill(input)) => input.has_caret(),
+            Some(Dialog::BytePattern(input)) => input.has_caret(),
             Some(Dialog::Input(prompt)) => prompt.help.is_none() && prompt.history.is_none(),
             Some(Dialog::Base(base)) => base.has_caret(),
             Some(Dialog::Search(search)) => search.has_caret(),
@@ -2936,17 +2972,7 @@ impl<S: ByteSource> Ui<S> {
             Some(Dialog::Extensions(picker)) => picker.paste_limit().is_some(),
             Some(Dialog::BlockWrite(dialog)) => dialog.has_caret(),
             Some(Dialog::BlockRead(form)) => form.has_caret(),
-            Some(Dialog::Analysis(dialog)) => {
-                dialog.help.is_none()
-                    && (dialog
-                        .pe_imports
-                        .as_ref()
-                        .is_some_and(|list| list.paste_limit().is_some())
-                        || dialog
-                            .pe_exports
-                            .as_ref()
-                            .is_some_and(|list| list.paste_limit().is_some()))
-            }
+            Some(Dialog::Analysis(dialog)) => dialog.wildcard_paste_limit().is_some(),
             None => {
                 self.editor.is_editing()
                     && (!self.editor.document().is_empty() || self.editor.is_inserting())
@@ -3155,7 +3181,7 @@ impl<S: ByteSource> Ui<S> {
                         "Text entry uses the selected encoding. Insert switches entry mode"
                     }
                     EntryColumn::Ascii => {
-                        "ASCII entry: type printable ASCII bytes; F9 saves; Esc discards"
+                        "Character entry uses the current byte table. F9 saves; Esc discards"
                     }
                 });
                 UiAction::Continue
@@ -3294,20 +3320,19 @@ impl<S: ByteSource> Ui<S> {
                 if self.editor.mode() == ViewMode::Text {
                     return self.enter_text_character(character);
                 }
-                if !character.is_ascii() || character.is_ascii_control() {
-                    self.notice(
-                        "ASCII entry accepts printable bytes only; use hex for other bytes",
-                    );
-                    UiAction::Continue
-                } else if extending_hex {
-                    self.append_hex_edit_byte(character as u8, false)
+                let Some(byte) = self.text.encoding.hex_table().encode_byte(character) else {
+                    self.notice("The current table cannot encode this character as one byte");
+                    return UiAction::Continue;
+                };
+                if extending_hex {
+                    self.append_hex_edit_byte(byte, false)
                 } else {
                     self.hint(if self.editor.is_inserting() {
                         "Byte inserted; F9/Ctrl+S saves; Esc discards"
                     } else {
                         "Byte overwrite applied; F9/Ctrl+S saves; Esc discards"
                     });
-                    self.dispatch(Command::WriteByte(character as u8))
+                    self.dispatch(Command::WriteByte(byte))
                 }
             }
         }
@@ -3467,11 +3492,12 @@ impl<S: ByteSource> Ui<S> {
         } else {
             None
         };
+        let mut input = Field::new(prefill.unwrap_or_default().chars().collect());
+        input.replace_on_next_input();
         self.dialog = Some(Dialog::Input(InputDialog {
             kind,
             analysis_origin: origin.map(Box::new),
-            input: Field::new(prefill.unwrap_or_default().chars().collect()),
-            replace_prefill: prefill.is_some(),
+            input,
             history: None,
             help: None,
             error: None,
@@ -3488,7 +3514,8 @@ impl<S: ByteSource> Ui<S> {
                 self.dialog = Some(dialog);
                 return UiAction::Continue;
             }
-            if modal_keys::action(modal_keys::HELP_KEYS, key).is_some() {
+            if modal_keys::action(modal_keys::HELP_KEYS, key).is_some() || is_control_char(key, 'g')
+            {
                 *help = Some(Help::new(topic));
                 self.dialog = Some(dialog);
                 return UiAction::Continue;
@@ -3504,7 +3531,7 @@ impl<S: ByteSource> Ui<S> {
             Dialog::BlockWrite(dialog) => self.block_write_key(dialog, key),
             Dialog::Extensions(picker) => self.extension_key(picker, key),
             Dialog::BlockRead(dialog) => self.block_read_key(dialog, key),
-            Dialog::Fill(input) => self.fill_key(input, key),
+            Dialog::BytePattern(input) => self.byte_pattern_key(input, key),
             Dialog::Crypt(panel) => self.transform_key(panel, key),
             Dialog::Integer(panel) => self.integer_key(panel, key),
             Dialog::IntegerChoice(choice) => self.integer_choice_key(choice, key),
@@ -3530,10 +3557,7 @@ impl<S: ByteSource> Ui<S> {
                 self.analysis_key(dialog, key);
                 UiAction::Continue
             }
-            Dialog::Strings(strings) => {
-                self.strings_key(strings, key);
-                UiAction::Continue
-            }
+            Dialog::Strings(strings) => self.strings_key(strings, key),
             Dialog::References(browser) => self.reference_list_key(browser, key),
             Dialog::Patches(patches) => self.patches_key(patches, key),
             Dialog::PeChecksum(dialog) => {
@@ -3562,7 +3586,11 @@ impl<S: ByteSource> Ui<S> {
             }
             Dialog::License(origin) => {
                 self.shortcut_pointer.reset();
-                if (key.code, key.modifiers) == (KeyCode::F(2), KeyModifiers::NONE) {
+                if matches!(
+                    (key.code, key.modifiers),
+                    (KeyCode::F(2) | KeyCode::Char('i' | 'I'), KeyModifiers::NONE)
+                        | (KeyCode::Char('I'), KeyModifiers::SHIFT)
+                ) {
                     self.dialog = Some(Dialog::License(origin));
                     return UiAction::FileInformation;
                 }
@@ -3588,6 +3616,9 @@ impl<S: ByteSource> Ui<S> {
             Dialog::ReferenceMiss if self.return_from_string_reference() => UiAction::Continue,
             Dialog::SearchMiss(_) | Dialog::OtherMiss(_) => UiAction::Continue,
             _ if key.code == KeyCode::Esc || is_control_char(key, 'c') => {
+                if matches!(dialog, Dialog::Mode(_)) {
+                    self.mode_viewports.reference_cursor = None;
+                }
                 self.hint("Dialog canceled");
                 UiAction::Continue
             }
@@ -3709,7 +3740,6 @@ impl<S: ByteSource> Ui<S> {
         } else if input.history.is_some() {
             if let Some(value) = self.prompt_histories[index].pick(&mut input.history, key) {
                 input.input.set(value.chars().collect());
-                input.replace_prefill = false;
                 input.error = None;
             }
         } else if key.code == KeyCode::Esc || is_control_char(key, 'c') {
@@ -3718,6 +3748,9 @@ impl<S: ByteSource> Ui<S> {
                 .map(|dialog| Dialog::Analysis(*dialog));
             self.hint("Dialog canceled");
             return UiAction::Continue;
+        } else if modal_keys::action(input.functions(), key).is_some() || is_control_char(key, 'g')
+        {
+            input.help = Some(Help::new(input.help_topic()));
         } else {
             match (key.code, key.modifiers) {
                 (KeyCode::Enter, KeyModifiers::NONE) => {
@@ -3778,13 +3811,6 @@ impl<S: ByteSource> Ui<S> {
                         Err(error) => input.error = Some(escaped_text(&error)),
                     }
                 }
-                (KeyCode::F(1), KeyModifiers::NONE) => {
-                    input.help = Some(Help::new(if input.kind == PromptKind::HeaderField {
-                        HelpTopic::IntegerValue
-                    } else {
-                        HelpTopic::StringInput
-                    }));
-                }
                 (KeyCode::PageDown, KeyModifiers::NONE)
                     if input.kind != PromptKind::HeaderField =>
                 {
@@ -3800,7 +3826,6 @@ impl<S: ByteSource> Ui<S> {
                         .map(str::to_owned);
                 }
                 _ if input.input.edits(key) => {
-                    input.replace_prefill = false;
                     input.error = None;
                     if let Some(header) = &mut input.header_field {
                         header.preview = None;

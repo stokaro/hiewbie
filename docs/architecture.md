@@ -93,10 +93,10 @@ uses the recorded byte payload.
   bounded buffer that has already passed size checks.
 - Distinguish file offset, RVA, virtual address, and slice-relative offset.
   Translation returns a result that can represent unmapped or ambiguous ranges.
-- The shared Goto handler classifies dotted PE input using the current logical
-  header's `SectionAlignment`. A smaller value uses the current backed
-  section and checks both directions for ambiguous mappings before moving.
-  Larger or equal values use absolute address translation.
+- The shared Goto handler resolves a single-dot PE expression as a full VA
+  or a checked RVA. A double dot requests a current-section offset below
+  the logical header's `SectionAlignment`. That route checks the current
+  backed section and rejects ambiguous mappings in either direction.
 - The interactive Goto prompt inverts the active display-base displacement for
   unsigned input and validates the resulting physical offset. Relative and
   explicit mapped expressions use the shared address handlers.
@@ -403,7 +403,7 @@ Selected terminal stack and remaining dependency candidates:
 
 | Area | Candidate | Decision to resolve |
 | --- | --- | --- |
-| Terminal | Ratatui 0.30.2 / Crossterm 0.29.0 selected | [Input ADR](adr/0002-terminal-input.md); enhanced keys and ConPTY remain gaps |
+| Terminal | Ratatui 0.30.2, Ratatui Crossterm backend 0.1.2, and vendored Crossterm 0.29.0 | The [input ADR](adr/0002-terminal-input.md) records enhanced and legacy input, ConPTY replays, and the remaining terminal-application matrix. The [dependency ledger](dependencies.md) records the source revisions. |
 | x86 | iced-x86 1.22.0 selected | Bounded 16/32/64 decoder; text assembly and exhaustive extension coverage remain separate |
 | ARM families | yaxpeax-arm 0.5.0 / yaxpeax-arch 0.3.3 selected | Strict ARM/Thumb/AArch64 decoding; revision, extension, endian and IT-state gaps remain explicit |
 | Executable parsing | Focused bounded readers selected | PE/ELF/Mach-O/TE/DOS/NE/NetWare headers and mappings with bounded structure records; remaining directories, loader metadata and legacy families stay explicit |
@@ -689,11 +689,31 @@ JumpTable lives with the Decode state. It assigns viewport labels and maps
 keystrokes to the stable branch-follow or return command. The native adapter
 reads the selected INI once and supplies the table to each opened document.
 For x86 Decode positioning, the editor decodes forward from a bounded
-lookbehind sized by the requested row count and maximum instruction width.
-It counts displayed rows, including compact padding, and leaves the selected
-byte and navigation history intact. The native viewport chooses how many rows
-to place before the cursor for a centered target or the final page. Up can use
+lookbehind sized by the full viewport height and maximum instruction width.
+This keeps context before the retained rows, including the start of compact
+padding within that window. The native viewport chooses how many rows to
+retain before the cursor for a centered target or the final page. Up can use
 a previously rendered row boundary without guessing a reverse instruction.
+An accepted x86 Decode reference also gives the native mode switch a
+one-time Hex placement. It uses the current Hex row width and height, keeps
+the physical cursor, and can survive an immediate Text visit through the
+existing exact-byte handoff. Navigation or canceling the mode chooser
+discards the pending placement.
+The legacy Unicode CodePg chooser stores alias `0` (ANSI), alias `1` (OEM),
+or the explicit numeric conversion page. Native Windows resolves the aliases
+with the system ANSI and OEM identifiers. A separate system OEM glyph map
+projects converted output bytes onto PC cells, including for explicit
+conversion pages. The portable fallback is CP1252 for ANSI, CP437 for OEM,
+and CP437 glyphs. A missing bundled conversion or single-byte glyph map uses
+the corresponding fallback. The selected display policy also travels with
+this Text profile into Strings and converted export. Raw offsets, searches,
+and character edits continue to use the source UTF-16 bytes.
+Text Ctrl+End places the last page and records its position as a search anchor.
+A new backward query can start at physical EOF while the visible page stays
+in place until a hit. A backward hit from that anchor or from repeat is
+centered, and a new forward query uses the visible origin. Vertical movement
+counts from the displayed first row after a hit. Explicit navigation retires
+the anchor, and the saved query owns repeat independently.
 
 The native editor resolves plain, Shift, Ctrl, and Alt function-key bindings
 against the active document state. The modifier bar, executable index, and
@@ -706,6 +726,11 @@ keys. On macOS, the native bar and Help display the Ctrl+N shortcut as
 `C-n` for the plain Hem action. On macOS, the native editor maps Cmd+Up
 and Cmd+Down to Ctrl+Home and Ctrl+End after modal input routing. A terminal
 can report Cmd in the arrow event or as a separate held modifier.
+Native Hex and Text derive PercentBar hits from the rendered track. The
+outer markers and arrow cells keep separate actions. Interior clicks use the
+whole-byte step from the file length and track height, then place the view
+with its usual Goto context. PercentBar moves save the current physical
+position and viewport through the same navigation history as keyboard Goto.
 Help also opens a searchable catalog of core IDs with a bounded JSON argument
 field. Named requests pass through the shared schema and application validation.
 The catalog and function-key resolver use the same frontend commands for
@@ -738,6 +763,17 @@ Strings opened from Text snapshot the active encoding, including XLT output
 mapping, UTF-16 file alignment, and any display code page. The shared scanner
 keeps physical offsets separately from projected glyphs. The same selection
 feeds rescans and filters until the user applies another Strings type.
+The shared scanner also supports HIEW masks for ASCII and either absolute
+UTF-16LE alignment. Each enabled encoding retains its own cursor and at most
+one ready result. The smallest possible source offset determines which
+encoding advances next, so a long run cannot reorder the list or grow a queue
+of later results. The total read and scan work are each bounded per step.
+The compatibility types project UTF-16LE with the bundled Windows OEM 437
+mapping and count an in-scope, complete NUL toward the collection minimum.
+Strings Store replays the captured scan independently, with 1,024 cells of
+payload per row and bounded output chunks. Physical offsets and the original
+document generation stay attached to the replay. The consumer stages chunks
+until successful completion.
 The browser also runs this scanner in ticketed worker steps for File, Selection,
 or Image scope. It retains capped result pages and exact `u64` spans, rejects
 stale generation or image selections, and restores the list configuration after
@@ -759,10 +795,24 @@ Aliases and BOM negotiation modes are separate from distinct decoder counts.
 Malformed, incomplete, conflicting-BOM, and nonprinting state-transition spans
 remain explicit. Native encode never invokes the old Windows best-fit maps.
 Raw/OEM presentation and optional XLT input/output/case maps remain independent.
+The native Hex adapter uses the selected As Is, XLT, UTF-8, or Unicode OEM
+table for presentation. UTF-8 decoding reads up to three context bytes on
+each side of the visible window within the existing maximum read. It keeps
+one cell and one paint state per physical byte. Unicode OEM displays
+little-endian words, with each pair's numeric spans mapped back to their own
+physical bytes. In edit mode, the table chooser lists only single-byte
+tables. A mapped character goes through the existing one-byte write command.
+Selecting a table changes presentation state without staging a document patch.
 Generic UTF-16/32 negotiate a file BOM and otherwise use big endian; explicit
 profiles never switch byte order. Decoding and display selection do not mutate
 the document. UTF-8 export preserves a decoded BOM and rejects malformed or
 split boundary characters before the staged output is published.
+
+Native Text character overwrite refuses malformed source units. Tab opens
+the raw byte grid inside the same edit transaction. In overwrite mode, Left
+and Right select individual digits there, just as in Hex and Decode. A
+single digit preserves its counterpart; Save applies the staged bytes and
+Escape discards them.
 
 `decoder_at` reconstructs source context within 64 KiB, retaining a pending
 character that starts before an arbitrary cursor. Native viewport checkpoints
@@ -778,7 +828,15 @@ checked source before replacing the current visit. Reread also requires the
 same file identity. Reload explicitly follows the current path. Leave uses the
 order in which files were last active and keeps the last document open. Tab
 keeps the History order and mark filtering. A failed transition preserves the
-current visit and argument. Text startup at END uses the same bounded last-page
+current visit and argument. Returning through History restores the active
+interpretation and address display, transient screen slots, and the accepted
+physical byte query after checking the source identity and metadata revision.
+Each recent visit holds at most one such in-memory snapshot. Argument opens,
+refresh, and replacement start with fresh transient state. Pending scans and
+decoded search plans stay tied to their open editor. Selecting a slot from
+another Mach-O member changes the active member and clears image-specific
+return history. The physical search can still continue from its last hit.
+Text startup at END uses the same bounded last-page
 layout as Ctrl+End. Legacy numeric startup and entry from Hex or Decode use the
 bounded Text line lookup. The native viewport remembers the exact entry offset
 and the binary viewport separately from the visible Text position. A Text
@@ -799,9 +857,16 @@ parent dialog. Enter and Esc close Help. A nested Help or history panel
 controls its own input and suppresses the underlying field's caret and
 function bar while it owns focus. Paste in a panel without an active field
 leaves the covered draft and pending Hex digit intact.
+The PE import name and DLL masks and the PE, NE, LE, and LX export masks use
+the same native wildcard field for caret, Help, history, and bounded ASCII
+paste. Their lists retain the format-specific masks and selection rules.
 Native structural confirmations and macro management use informational Help.
 Closing it keeps the original confirmation or step selection so the parent
 dialog still receives the explicit confirmation or modification key.
+The address, length, and numeric header prompts own their footer and Help
+entry points. Ctrl+G reaches their F1 Help on legacy transports. Header edits
+keep the reviewed value until accepted field input changes it. Rejected paste
+leaves the reviewed value, draft, and caret intact.
 
 The portable command schema also encodes the accepted command arguments for
 native recording. A recorder observes successful outer dispatches and completed
@@ -984,8 +1049,12 @@ change keyboard routing, files, or transactions. The palette and bar visibility
 are interface preferences; neither stores document state. The browser preserves
 ordinary tab/window, refresh, history, and source-view chords. Ctrl+K retains
 Calculator and Cmd+K opens the search palette. Escape closes the active menu or
-dialog, or cancels active work before handling the document. In an idle editor,
-it matches the native command by discarding the complete current edit
+dialog, or cancels active work before handling the document. Hex accepts typed
+digits as soon as the user requests editing with F3, a menu action, or a
+double-click. The adapter sends those keys and a subsequent F9 to the same
+worker in order, even while the screen still shows the previous view. The
+worker checks the actual transaction before applying input or saving. In an
+idle editor, Escape matches the native command by discarding the complete edit
 transaction and returning to view mode without a confirmation. Before issuing
 that discard, the adapter drains pending command acknowledgements through an
 ordered resize request and rechecks the active session and view context. A byte
@@ -1007,17 +1076,28 @@ action palette and toolbar provide alternate routes when the
 browser or operating system does not deliver a chord to the page.
 
 Byte and instruction cells own pointer input across their full row height.
-Dragging in the editor canvas marks a file block in Hex and Decode without also
-selecting browser text. Ordinary pointer gestures carry the worker's layout
-revision, which survives cursor-only repaints and changes with hit geometry,
-file revision, or edit mode.
+Each half of a Hex separator targets the nearest real digit for primary and
+context clicks. A double-click enters Hex editing at that digit or in the ASCII
+column. The left scrollbar uses row movement and physical file offsets.
+Dragging marks a file block in Hex and Decode. Hex shows the proposed block
+in both columns during the drag. At the vertical edges the browser advances
+one row at a time through the worker and keeps the original physical anchor.
+The worker commits the range on release. Shift-drag allows browser text
+selection for copying.
+
+Ordinary pointer gestures carry the worker's layout revision, which survives
+cursor-only repaints and changes with hit geometry, file revision, or edit
+mode. A held drag accepts a layout change from its own scroll request.
 
 Opening a context menu captures the active worker, frame, and rendered
 byte/instruction target without changing cursor, selection, or pending edits.
 Block and transaction actions retain their original scope. Targeted actions use
-the existing checked pointer command and await its request acknowledgement
-before invoking the shared handler; an outdated frame returns an explicit
-failure instead of silently adopting a newer target. A changed session,
+the existing checked pointer command. Hex's **Begin editing here** validates
+the exact captured frame and selects the byte, input column, and nibble as
+part of the same worker request that opens the transaction. Typed input and F9
+queued during opening apply only if that request opened the Hex transaction.
+Other targeted actions await pointer acknowledgement before invoking the shared
+handler. An outdated frame returns an explicit failure. A changed session,
 rendered frame, modal, or worker failure invalidates the menu snapshot.
 Menus own keyboard focus while open, provide arrow/type-ahead navigation, and
 restore the invoker on Escape without dispatching Escape to the editor.
@@ -1047,7 +1127,10 @@ the same editor dispatcher. Fixed-length and structural editor commands use
 the shared transaction. Confirmed truncation, block deletion, and block
 copy/move use browser controls; transfer validation advances through the same
 bounded core job before one edit is published. File pickers and downloads stay
-separate browser effects.
+separate browser effects. A screen request copies the displayed body's text
+rows and width to the worker on demand. The worker encodes those cells with the
+shared CP437 body encoder. A newer layout or cursor frame cannot replace the
+captured body. Session and document version checks guard the resulting link.
 
 Prompts and file selection run on the main thread. A panel stack snapshots the
 covered control, value, selection, options, focus, and internal scroll position.

@@ -8,9 +8,9 @@ use hiewbie_core::formats::FileRange;
 use hiewbie_core::instructions::DecodeMode;
 use hiewbie_core::translation::TranslationTable;
 use hiewbie_core::{
-    ByteSource, Command, Editor, HexSearchPattern, InstructionSearchPart, InstructionSearchStep,
-    MAX_SEARCH_PATTERN_BYTES, SearchCase, SearchDirection, SearchProgress, SearchRepeat,
-    SearchRequest, SelectedInstructionSearchPart, ViewMode,
+    ByteSource, Command, Editor, FileOffset, HexSearchPattern, InstructionSearchPart,
+    InstructionSearchStep, MAX_SEARCH_PATTERN_BYTES, SearchCase, SearchDirection, SearchProgress,
+    SearchRepeat, SearchRequest, SelectedInstructionSearchPart, ViewMode,
 };
 use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 
@@ -280,6 +280,7 @@ pub(super) enum SearchFunction {
     Case,
     Alignment,
     Assembly,
+    Files,
     OperandSize,
     SelectEncoding,
     InstructionStep,
@@ -316,6 +317,7 @@ impl SearchDialog {
                         "The current decode profile has no assembler"
                     },
                 ),
+            Binding::new(10, "Files", Files).documented("Open file-set search"),
         ];
         let unicode_text = self.field == SearchField::Text && self.text_profile.has_alignment();
         let alignment = if unicode_text && !self.text_profile.odd {
@@ -917,6 +919,7 @@ impl<S: ByteSource> Ui<S> {
             self.dialog = Some(Dialog::Search(dialog));
             return;
         };
+        let key = modal_keys::with_help_fallback(key);
         if dialog.assembly.is_some() {
             self.search_assembly_key(&mut dialog, key);
         } else if dialog.history.is_some() {
@@ -928,9 +931,6 @@ impl<S: ByteSource> Ui<S> {
         } else if is_control_char(key, 'c') || key.code == KeyCode::Esc && key.modifiers.is_empty()
         {
             self.hint("Search dialog canceled");
-            return;
-        } else if key.code == KeyCode::F(10) && key.modifiers.is_empty() {
-            self.dispatch(Command::ViewControl(hiewbie_core::ViewControl::SearchFiles));
             return;
         } else if let Some(action) = modal_keys::action(
             &dialog.functions(last_hit.is_some(), self.search_assembly_available()),
@@ -958,7 +958,7 @@ impl<S: ByteSource> Ui<S> {
                     self.dispatch(Command::GotoLastSearchHit);
                     if let Some(offset) = last_hit {
                         if self.editor.mode() == ViewMode::Text {
-                            self.place_text_search_hit(offset);
+                            self.place_text_search_hit(offset, false);
                         }
                         self.notice(format!("Last match at {:016X}", offset.get()));
                     }
@@ -982,6 +982,10 @@ impl<S: ByteSource> Ui<S> {
                                 step: dialog.instruction_step,
                             });
                     dialog.error = None;
+                }
+                Ok(SearchFunction::Files) => {
+                    self.dispatch(Command::ViewControl(hiewbie_core::ViewControl::SearchFiles));
+                    return;
                 }
                 Ok(
                     SearchFunction::OperandSize
@@ -1007,7 +1011,18 @@ impl<S: ByteSource> Ui<S> {
                 ) {
                     Ok((request, entry)) => {
                         self.pending_search_history = Some(entry);
-                        self.editor.start_search(request);
+                        let cursor = self.editor.cursor();
+                        // Ctrl+End displays the last Text page. A new
+                        // backward query still includes the whole page.
+                        let origin = if request.direction == SearchDirection::Backward
+                            && self.text_navigation()
+                            && self.text.end_search_anchor == Some(cursor)
+                        {
+                            FileOffset::new(self.editor.document().len())
+                        } else {
+                            cursor
+                        };
+                        self.editor.start_search_at(request, origin);
                         self.scan_position = None;
                         self.hint("Searching; Esc cancels");
                         return;
@@ -1281,6 +1296,11 @@ impl<S: ByteSource> Ui<S> {
         previous_mode: ViewMode,
         progress: Result<Option<SearchProgress>, hiewbie::file::SaveError>,
     ) {
+        let from_text_end = self.text.end_search_anchor.is_some();
+        let repeat = self.pending_search_history.is_none();
+        if matches!(progress, Ok(Some(SearchProgress::Found(_)))) {
+            self.text.end_search_anchor = None;
+        }
         if !matches!(progress, Ok(Some(SearchProgress::Pending { .. }))) {
             let entry = self.pending_search_history.take();
             if matches!(
@@ -1312,6 +1332,7 @@ impl<S: ByteSource> Ui<S> {
                 self.hint(format!("Scanning {:016X}; Esc cancels", next.get()));
             }
             Ok(Some(SearchProgress::Found(offset))) if references => {
+                self.mode_viewports.reference_cursor = None;
                 if let Some(origin) = &mut self.string_return
                     && origin.references
                 {
@@ -1331,6 +1352,17 @@ impl<S: ByteSource> Ui<S> {
                     if previous_mode == ViewMode::Hex {
                         self.top = offset.get();
                     }
+                    if self
+                        .editor
+                        .decode_context()
+                        .mode
+                        .is_some_and(DecodeMode::is_x86)
+                    {
+                        self.place_code_context(self.visible_rows / 2);
+                        self.mode_viewports.reference_cursor = Some(offset);
+                        self.editor
+                            .set_reference_viewport_top(FileOffset::new(self.top));
+                    }
                     self.hint(format!(
                         "Reference at {:016X}; Ctrl+F6 finds the next",
                         offset.get()
@@ -1349,7 +1381,9 @@ impl<S: ByteSource> Ui<S> {
             }
             Ok(Some(SearchProgress::Found(offset))) => {
                 if previous_mode == ViewMode::Text {
-                    self.place_text_search_hit(offset);
+                    let center = (from_text_end || repeat)
+                        && self.editor.search_direction() == SearchDirection::Backward;
+                    self.place_text_search_hit(offset, center);
                 } else if previous_mode == ViewMode::Hex {
                     self.center_hex_position(offset);
                 } else if previous_mode == ViewMode::Code {

@@ -94,10 +94,11 @@ enum Action {
     RestoreByte,
     Update,
     Truncate,
-    Unavailable,
     DeleteBlock,
     Transfer(BlockTransfer),
     FillBlock,
+    XorPattern { configure: bool },
+    BinaryTable,
 }
 
 #[derive(Clone, Copy)]
@@ -147,10 +148,6 @@ impl Binding {
     const fn disabled(mut self, reason: &'static str) -> Self {
         self.unavailable = Some(reason);
         self
-    }
-
-    const fn unavailable(label: &'static str, reason: &'static str) -> Self {
-        Self::new(label, reason, Action::Unavailable).disabled(reason)
     }
 }
 
@@ -287,7 +284,7 @@ impl<S: ByteSource> Ui<S> {
         if slot == 1 {
             return Some(self.view_binding("Help", ViewControl::Help));
         }
-        if slot == HEM_SLOT {
+        if slot == HEM_SLOT && !self.editor.is_editing() {
             return Some(Binding::new(
                 "Hem",
                 "Open portable extensions (Ctrl+N)",
@@ -372,9 +369,11 @@ impl<S: ByteSource> Ui<S> {
                 "Crypt",
                 ViewControl::Crypt(hiewbie_core::TransformAction::Value),
             ),
-            8 if mode != ViewMode::Text => {
-                Binding::unavailable("Xor", "Block XOR is not implemented here")
-            }
+            8 if mode != ViewMode::Text => Binding::new(
+                "Xor",
+                "Apply the XOR pattern at the cursor or enter the first pattern",
+                XorPattern { configure: false },
+            ),
             9 => Binding::new(
                 if mode == ViewMode::Text {
                     "Save"
@@ -397,6 +396,7 @@ impl<S: ByteSource> Ui<S> {
         };
         self.document_binding(slot)
             .map(|binding| self.run_binding(binding))
+            .or((slot == HEM_SLOT).then_some(UiAction::Continue))
     }
 
     fn modifier_binding(&self, layer: Layer, slot: u8) -> Option<Binding> {
@@ -469,6 +469,11 @@ impl<S: ByteSource> Ui<S> {
             (Control, 8) if self.text_navigation() => {
                 self.view_binding("Encode", ViewControl::TextEncoding)
             }
+            (Control, 8) if editing && non_text => Binding::new(
+                "XorStr",
+                "Enter or replace the XOR pattern",
+                XorPattern { configure: true },
+            ),
             (Control, 9) if !editing => {
                 Binding::command("FilArg", Command::FileNavigation(FileNavigation::Arguments))
             }
@@ -519,6 +524,12 @@ impl<S: ByteSource> Ui<S> {
             }
             (Alt, 6) if !editing => Binding::command("String", Command::OpenStrings),
             (Alt, 7) if !editing => self.view_binding("Direct", ViewControl::ReverseSearch),
+            (Alt, 8) if self.text_navigation() => {
+                self.view_binding("Table", ViewControl::TextTables)
+            }
+            (Alt, 8) if non_text => {
+                Binding::new("Table", "Choose a display translation table", BinaryTable)
+            }
             (Alt, 9) if self.code_navigation() => {
                 Binding::command("Cmd/1b", Command::ToggleReferenceAlignment)
             }
@@ -587,7 +598,11 @@ impl<S: ByteSource> Ui<S> {
             Action::DeleteBlock => self.confirm_delete_block(),
             Action::Transfer(kind) => self.confirm_block_transfer(kind),
             Action::FillBlock => self.open_fill(),
-            Action::Unavailable => UiAction::Continue,
+            Action::XorPattern { configure } => self.xor_pattern_action(configure),
+            Action::BinaryTable => {
+                self.open_binary_table();
+                UiAction::Continue
+            }
         }
     }
 
@@ -828,7 +843,7 @@ pub(super) fn render_license(frame: &mut Frame<'_>, area: Rect) -> Rect {
             Line::raw(concat!("License: ", env!("CARGO_PKG_LICENSE"))),
             Line::raw("Copyright (c) 2026 Stokaro"),
             Line::raw("See LICENSE for the full terms"),
-            Line::raw("F2 File info  Enter / Esc closes"),
+            Line::raw("F2 / I File info  Enter / Esc closes"),
         ])
         .centered()
         .style(PANEL),
@@ -836,3 +851,5 @@ pub(super) fn render_license(frame: &mut Frame<'_>, area: Rect) -> Rect {
     );
     surface.close
 }
+#[cfg(test)]
+mod inventory;

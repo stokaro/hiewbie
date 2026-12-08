@@ -65,12 +65,18 @@ ARM64, broader endianness, and additional instruction sets are hiewbie additions
   For x86 Decode, End on startup and Ctrl+End show the last page. Page Down
   in the last viewport selects the start of its final instruction and retains
   the viewport. Goto and byte-search results place the selected byte around
-  the middle row without changing its physical offset.
+  the middle row without changing its physical offset. Centered x86
+  navigation resolves preceding rows from a full viewport of maximum-width
+  instructions, including compact padding within that bounded context.
   Following a numbered code target in the HIEW x86 profile starts the
   viewport at the destination. Branch return restores the originating
   viewport and selected byte.
   When switching from Hex to Decode, keep the first Decode page if it contains
   the selected byte. Otherwise decode from the selected byte.
+  Switching to Hex immediately after an x86 Decode reference hit centers the
+  selected byte using the Hex page geometry. A visit to Text keeps that
+  placement until the next navigation action. Cursor movement, Goto, and
+  canceling the mode chooser clear it.
 - **UI-005**: Resolve commands by state: viewing, editing, selection, or active dialog.
 - **UI-006**: Show the effective bindings for the current state and modifiers.
 - **UI-007**: Support keyboard-only operation; mouse operation is supplementary.
@@ -119,7 +125,8 @@ bindings stay planned. Validate contextual details before declaring HIEW parity.
 | View | F7 / Ctrl+Enter / Shift+F7 | Search / repeat / repeat |
 | Search | F2 / F4 / F5 / F6 / F7 | Direction / block scope / last hit / Unicode alignment / instruction input |
 | Hex / Code view | F8 | Executable headers |
-| Text view | F8 | Select translation table |
+| Text view | F8 / Alt+F8 | Select translation table |
+| Hex / Code view or edit | Alt+F8 | Select translation table. Editing lists single-byte tables |
 | PE header | F5 / F6 / F7 / F9 | Entry / sections / imports / exports |
 | Code | Default labels 1–9, A–Z / 0 | Follow target / return or cycle reference hits in the configured JumpTable order |
 | View | Backspace | Return after goto/find/reference navigation |
@@ -155,6 +162,11 @@ bindings stay planned. Validate contextual details before declaring HIEW parity.
   across successful Goto, search, reference, and executable target transitions. Keep
   the numbered screen slots, byte search continuation, and Code reference cycle
   available independently.
+  Restore the active interpretation, transient screen slots, and accepted byte
+  search when returning through History to an unchanged file. In a universal
+  Mach-O, numbered slots restore their recorded member in each view.
+  Center x86 Decode reference hits with the available instruction context. Restore
+  their saved first visible rows when cycling through the hits.
 - **KEY-005**: Verify edit-state F2 assembly, F3 byte restore, F10 truncation,
   exit/timestamp behavior, and modifier variants against the selected reference.
   The 8.63 help documents F3 restoring the current byte and Backspace the
@@ -181,6 +193,9 @@ All requirements in this section are proposed engineering contracts.
   the current session is a separate command.
 - **EDIT-005**: Provide undo/redo, with defined boundaries for byte, block, and assembly edits.
 - **EDIT-006**: Implement overwrite, insert, delete, copy, move, fill, import, and export.
+  In native Hex and Decode edit, F8 applies one accepted XOR pattern at the
+  cursor. The exact pattern span must fit the file, and each application stages
+  one overwrite independent of the block mark. Ctrl+F8 edits the pattern.
 - **EDIT-007**: Define overlapping copy/move behavior and cover it with independent fixtures.
 - **EDIT-008**: Reject out-of-range operations before any document or filesystem mutation.
 - **EDIT-009**: Make logical edit transactions atomic; define persistence guarantees per storage backend.
@@ -375,8 +390,12 @@ each capability requires independent fixtures and acceptance evidence.
   The Russian manual describes continuation independently of cursor movement.
   In the registered 8.63 replay, F5 preserves the last hit as the repeat
   origin, while Ctrl+Home and Ctrl+End restart repeat from the edge in its
-  saved direction. A confirmed F7 query starts its own scan. An explicitly
-  scoped request remains bounded by its captured block after a reset [S12].
+  saved direction. A confirmed F7 query starts its own scan. After Ctrl+End
+  in Text, a new backward query starts from the end of the file, and a new
+  forward query starts from the first visible row. An explicitly scoped
+  request remains bounded by its captured block after a reset [S12].
+  Canceling a replacement Search prompt preserves the accepted pattern,
+  direction, and selected hit.
   The native miss alert shows the scanned boundary and retains the original
   viewport. Dismissing it restores the ordinary title and cursor position.
   Other scans independently of the retained pattern and its block bounds.
@@ -386,8 +405,10 @@ each capability requires independent fixtures and acceptance evidence.
   Dismissing either notice consumes the key and retains the viewport and
   saved pattern.
 - **SEARCH-003**: Support strings browsing and navigation from results.
-  Inherit the active Text encoding for collection from Text and retain physical
-  file spans through alignment, display conversion, filtering, and navigation.
+  Collect the default ASCII and absolute even/odd UTF-16LE masks in physical
+  offset order and preserve the original Type cycle. Preserve the active Text
+  profile for configured encodings and detected Unicode. Retain physical file spans
+  through alignment, display conversion, filtering, and navigation.
 - **SEARCH-004**: Support reviewed multi-file search and replacement [S1].
   Native file search reviews the argument list, visit history, or a filename
   mask before scanning. The results preserve exact raw file ranges and return

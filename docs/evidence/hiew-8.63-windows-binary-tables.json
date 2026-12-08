@@ -1,0 +1,80 @@
+{
+  "schema_version": 1,
+  "scenarios": [
+    "H03",
+    "H06",
+    "H25"
+  ],
+  "environment": {
+    "os": "Windows Server 2022",
+    "build": 20348,
+    "architecture": "x86_64",
+    "terminal": "ConPTY with Win32 console key records",
+    "dimensions": [
+      80,
+      25
+    ]
+  },
+  "reference": {
+    "version": "licensed HIEW 8.63"
+  },
+  "candidate": {
+    "commit": "448375dca57ddaed801990af2079705ca534abb4",
+    "target": "x86_64-pc-windows-msvc",
+    "build_profile": "debug",
+    "binary_sha256": "207bb512ef6e53dc8040289e5c6441095a4146f60fc0d2ca100af6eb68ba62a2"
+  },
+  "utf8": {
+    "source_hex": "41d09642c3a943e282ac44f09f9982c3a945ff46c2478048c2",
+    "final_source_matches_fixture": true,
+    "opening_hex_digits_match": true,
+    "reference_character_cells": "A?.Bé.C...D....é",
+    "candidate_character_cells": "AЖ.Bé.C€..D?...é",
+    "next_row_character_cells_in_both_editors": ".E.F.G.H.",
+    "edit_chooser_lists_xlt_and_excludes_utf8_in_both_editors": true
+  },
+  "unicode_oem": {
+    "source_hex": "4100e90042003401100400d8ffff43004400450046",
+    "final_source_matches_fixture": true,
+    "first_even_row_and_first_two_odd_rows_match": true,
+    "first_row_offsets_in_both_editors": [
+      0,
+      1
+    ],
+    "last_even_row_word_cells": {
+      "reference": "0046",
+      "candidate": "  46"
+    },
+    "initial_edit_caret_cells": {
+      "reference": [
+        13,
+        1
+      ],
+      "candidate": [
+        15,
+        1
+      ]
+    }
+  },
+  "xlt": {
+    "source_hex": "41424344",
+    "independent_fixture_mappings": {
+      "output_41": "78",
+      "output_42": "79",
+      "input_71": "42"
+    },
+    "view_with_selected_table_in_both_editors": "xyCD",
+    "saved_after_selecting_xlt_in_view": {
+      "reference": "42424344",
+      "candidate": "42424344"
+    },
+    "saved_after_selecting_xlt_in_edit": {
+      "reference": "41424344",
+      "candidate": "42424344"
+    },
+    "enter_dismissed_edit_chooser": {
+      "reference": false,
+      "candidate": true
+    }
+  }
+}

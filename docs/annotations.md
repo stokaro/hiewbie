@@ -24,6 +24,11 @@ bookmark persistence for that file. F4 starts reconciliation when the sidecar
 describes another revision. An unsaved metadata change prompts for Save,
 Discard, or Stay before leaving the visit. The annotation editor is available
 from view mode. Enter commits the field to memory, and Escape cancels it.
+Press F1 in Names, the name or comment field, or a transfer dialog to open
+its Help. Arrow keys select an action and Space runs it. Enter or Escape
+returns to the same selection, review, or draft. In a name, comment, or
+transfer-path field, use terminal paste or the Windows clipboard shortcuts.
+Pasting never submits a field or applies a transfer.
 
 A new name or comment defaults to a file offset. F2 in its entry form cycles
 through file offset, virtual address, and selected-container slice offset.
@@ -34,8 +39,9 @@ entries. The list labels file offsets `FO`, virtual addresses `VA`, and
 slice offsets `SL`. Mapped entries outside their recorded slice appear
 stale while another member is active.
 
-The default keeps all eight slots per view transient, including when
-switching arguments. F3 in Names opts the current file into snapshots. Save
+The default keeps all eight slots per view in memory. Tab and History restore
+those slots for an unchanged visit. Opening an argument starts with empty
+transient slots. F3 in Names opts the current file into snapshots. Save
 explicitly with F2 in Names or Ctrl+F10. A matching reopen restores the
 numbered slots, active slot, cursor, viewport, and saved Decode bitness.
 A bookmark saved for a selected container member also selects that member
@@ -125,6 +131,9 @@ every imported name and comment at its checked file and address coordinates.
 F2 merges records into the current visit. F3 replaces all names and comments.
 Color marks and bookmarks remain available in either case. A separate F2 in
 Names writes the revision-bound sidecar. Escape cancels the import preview.
+The [Windows replay](evidence/hiew-8.63-windows-names-help.json) checks import
+through Names Help, clipboard handling in the path field, and Merge through
+review Help.
 
 | Input or output | Support and action |
 | --- | --- |

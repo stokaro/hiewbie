@@ -99,12 +99,12 @@ impl ExportList {
         &self.mask
     }
 
-    pub(super) fn filter_open(&self) -> bool {
-        self.input.is_some()
+    pub(super) fn filter(&self) -> Option<&FilterInput> {
+        self.input.as_ref()
     }
 
-    pub(super) fn paste_limit(&self) -> Option<usize> {
-        self.input.as_ref()?.paste_limit()
+    pub(super) fn filter_mut(&mut self) -> Option<&mut FilterInput> {
+        self.input.as_mut()
     }
 
     pub(super) fn open_filter(&mut self) {
@@ -115,14 +115,6 @@ impl ExportList {
 
     pub(super) fn close_filter(&mut self) {
         self.input = None;
-    }
-
-    pub(super) fn paste(&mut self, data: Result<&str, &'static str>) {
-        if let Some(input) = &mut self.input
-            && input.has_caret()
-        {
-            input.paste(data);
-        }
     }
 
     pub(super) fn filter_key(

@@ -176,6 +176,17 @@ impl TransformError {
         }
     }
 
+    /// Return the zero-based source line for this diagnostic in the original program.
+    #[must_use]
+    pub fn source_line(&self, source: &str) -> Option<usize> {
+        source
+            .lines()
+            .enumerate()
+            .filter(|(_, line)| !instruction_text(line).is_empty())
+            .nth(self.line?.checked_sub(1)?)
+            .map(|(index, _)| index)
+    }
+
     fn at_line(mut self, line: usize) -> Self {
         self.line = Some(line);
         self
@@ -415,6 +426,10 @@ impl Instruction {
 }
 
 /// Parsed Crypt code. Instruction operands can only access the virtual register file.
+fn instruction_text(line: &str) -> &str {
+    line.split_once(';').map_or(line, |(code, _)| code).trim()
+}
+
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct TransformProgram {
     code: Vec<Instruction>,
@@ -427,7 +442,7 @@ impl TransformProgram {
         }
         let mut code = Vec::new();
         for line in source.lines() {
-            let line = line.split_once(';').map_or(line, |(code, _)| code).trim();
+            let line = instruction_text(line);
             if line.is_empty() {
                 continue;
             }

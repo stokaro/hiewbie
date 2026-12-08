@@ -1,0 +1,172 @@
+{
+  "schema_version": 1,
+  "issue": 213,
+  "requirements": [
+    "UI-004",
+    "UI-008",
+    "TEST-011"
+  ],
+  "fixture": "long-tabbed-line.txt from backward_text_at_tab in scripts/pty_smoke.py, with a tab 43 bytes before 3000h and the preceding CRLF outside the candidate backward read window.",
+  "windows": {
+    "build": 20348,
+    "terminal": "Raw ConPTY with Win32 console key records",
+    "reference": "Licensed HIEW 8.63",
+    "candidate": {
+      "target": "x86_64-pc-windows-msvc",
+      "source_commit": "b89db8cf133a8ac1be22a9055a0b917c0b390087"
+    },
+    "source_bytes_and_mtime_unchanged_in_both_editors": true,
+    "matching_title_offsets": 12,
+    "matching_first_two_body_rows": 12,
+    "matching_scrollbar_tracks": 6,
+    "stage_columns": [
+      "stage",
+      "physical_offset_hex",
+      "reference_filled_scrollbar_cells",
+      "candidate_filled_scrollbar_cells"
+    ],
+    "cases": [
+      {
+        "columns": 80,
+        "rows": 25,
+        "wrap": false,
+        "stages": [
+          [
+            "startup",
+            "00003000",
+            15,
+            15
+          ],
+          [
+            "before-up",
+            "00003000",
+            15,
+            15
+          ],
+          [
+            "after-up",
+            "00002E04",
+            15,
+            14
+          ]
+        ]
+      },
+      {
+        "columns": 80,
+        "rows": 25,
+        "wrap": true,
+        "stages": [
+          [
+            "startup",
+            "00003000",
+            15,
+            15
+          ],
+          [
+            "before-up",
+            "00003000",
+            8,
+            8
+          ],
+          [
+            "after-up",
+            "00002FB5",
+            8,
+            8
+          ]
+        ]
+      },
+      {
+        "columns": 100,
+        "rows": 35,
+        "wrap": false,
+        "stages": [
+          [
+            "startup",
+            "00003000",
+            28,
+            27
+          ],
+          [
+            "before-up",
+            "00003000",
+            28,
+            27
+          ],
+          [
+            "after-up",
+            "00002E04",
+            27,
+            27
+          ]
+        ]
+      },
+      {
+        "columns": 100,
+        "rows": 35,
+        "wrap": true,
+        "stages": [
+          [
+            "startup",
+            "00003000",
+            28,
+            27
+          ],
+          [
+            "before-up",
+            "00003000",
+            13,
+            14
+          ],
+          [
+            "after-up",
+            "00002FA1",
+            13,
+            14
+          ]
+        ]
+      }
+    ],
+    "scope": "Fresh consoles at each size. Startup uses numeric Text offset 3000h. The wrap command sets the requested policy before Up. Scrollbar track differs by one filled cell in six snapshots, including the repeated startup state where both cases began unwrapped."
+  },
+  "macos": {
+    "target": "aarch64-apple-darwin",
+    "version": "27.2.1",
+    "candidate_source_commit": "744db4466567ed70098bec448838bc5a273304cc",
+    "terminal": "native PTY",
+    "replay_script": "../../scripts/pty_smoke.py",
+    "passed_cases": {
+      "viewport_and_edit_boundaries": [
+        "backward_text_at_tab",
+        "hex_pending_digit_at_row_boundary"
+      ],
+      "encoded_text": [
+        "unicode_text_lines",
+        "utf16_text_lines",
+        "malformed_text_raw_edit",
+        "malformed_text_block_export",
+        "native_encoding_catalog"
+      ],
+      "mixed_navigation": [
+        "mixed_mapped_navigation",
+        "executable_navigation_return",
+        "percentbar_mouse"
+      ],
+      "files_and_history": [
+        "file_picker",
+        "file_picker_continuation",
+        "file_picker_changed_entry",
+        "file_lifecycle",
+        "stored_file_paths",
+        "history_alternate_and_file_information",
+        "file_history"
+      ],
+      "byte_and_encoded_search": [
+        "search_chunk_boundaries",
+        "encoded_text_search",
+        "text_search_from_last_page",
+        "reverse_and_other_search"
+      ]
+    }
+  }
+}

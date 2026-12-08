@@ -1,15 +1,19 @@
+use hiewbie_core::{Editor, strings::StringStoreProgress};
+
 use super::*;
 
 pub use hiewbie_core::screen::MAX_SCREEN_BYTES;
 
 /// A resolved destination bound to the file seen when the user submitted it.
 #[derive(Debug)]
-pub struct ScreenDestination {
+pub struct TextExportDestination {
     path: PathBuf,
     previous: Option<FileSource>,
 }
 
-impl ScreenDestination {
+pub type ScreenDestination = TextExportDestination;
+
+impl TextExportDestination {
     pub fn prepare(source: &FileSource, path: &Path) -> Result<Self, SaveError> {
         let path = save_io("resolving the output path", std::path::absolute(path))?;
         let path = resolved_entry(&path)?;
@@ -22,14 +26,11 @@ impl ScreenDestination {
         let previous = match fs::symlink_metadata(&path) {
             Ok(entry) if !entry.is_file() => {
                 return Err(SaveError::Unsupported(
-                    "screen export requires a regular output path",
+                    "export requires a regular output path",
                 ));
             }
             Ok(_) => {
-                let output = save_io(
-                    "opening the existing screen output",
-                    FileSource::open(&path),
-                )?;
+                let output = save_io("opening the existing output", FileSource::open(&path))?;
                 let output_handle = &output.regular()?.handle;
                 if source
                     .regular()
@@ -43,7 +44,7 @@ impl ScreenDestination {
                 Some(output)
             }
             Err(error) if error.kind() == io::ErrorKind::NotFound => None,
-            Err(error) => return save_io("checking the screen output path", Err(error)),
+            Err(error) => return save_io("checking the output path", Err(error)),
         };
         Ok(Self { path, previous })
     }
@@ -71,22 +72,65 @@ impl ScreenDestination {
                 "screen output is empty or too large",
             ));
         }
+        let mut temporary = self.create_temporary(".hiewbie-screen-", confirmed, publication)?;
+        save_io("writing the screen output", temporary.write_all(output))?;
+        self.publish(temporary, publication, || Ok(()))
+    }
+
+    /// Stage the entire captured string list before publishing the chosen path.
+    pub fn write_strings_with_publication(
+        self,
+        editor: &mut Editor<FileSource>,
+        confirmed: bool,
+        publication: &Publication,
+    ) -> Result<u64, SaveError> {
+        let mut store = editor.begin_string_store()?;
+        let document = editor.document_mut();
+        let verify_source =
+            |source: &FileSource| save_io("checking the Strings source", source.check_unchanged());
+        verify_source(document.source())?;
+        let mut temporary = self.create_temporary(".hiewbie-strings-", confirmed, publication)?;
+        let mut buffer = Vec::new();
+        let count = loop {
+            publication.check_canceled()?;
+            let progress = store.step(document, MAX_READ_BYTES, &mut buffer)?;
+            save_io("writing the Strings output", temporary.write_all(&buffer))?;
+            if let StringStoreProgress::Complete { rows } = progress {
+                break rows;
+            }
+        };
+        self.publish(temporary, publication, || verify_source(document.source()))?;
+        Ok(count)
+    }
+
+    fn create_temporary(
+        &self,
+        prefix: &'static str,
+        confirmed: bool,
+        publication: &Publication,
+    ) -> Result<tempfile::NamedTempFile, SaveError> {
+        publication.check_canceled()?;
         if self.requires_confirmation() && !confirmed {
             return Err(SaveError::Unsupported(
-                "confirm replacement of the existing screen output",
+                "confirm replacement of the existing output",
             ));
         }
         let parent = self
             .path
             .parent()
             .ok_or(SaveError::Unsupported("output path has no parent"))?;
-        let mut temporary = save_io(
-            "creating the temporary screen output",
-            tempfile::Builder::new()
-                .prefix(".hiewbie-screen-")
-                .tempfile_in(parent),
-        )?;
-        save_io("writing the screen output", temporary.write_all(output))?;
+        save_io(
+            "creating the temporary output",
+            tempfile::Builder::new().prefix(prefix).tempfile_in(parent),
+        )
+    }
+
+    fn publish(
+        self,
+        temporary: tempfile::NamedTempFile,
+        publication: &Publication,
+        verify_source: impl FnOnce() -> Result<(), SaveError>,
+    ) -> Result<(), SaveError> {
         if let Some(previous) = &self.previous {
             let metadata = previous.check_save_policy()?;
             check_replacement_owner(&temporary, &metadata)?;
@@ -97,18 +141,19 @@ impl ScreenDestination {
         }
         #[cfg(windows)]
         let temporary = normalize_temporary_attributes(temporary)?;
-        save_io("syncing the screen output", temporary.as_file().sync_all())?;
+        save_io("syncing the output", temporary.as_file().sync_all())?;
         save_io(
-            "checking the temporary screen output",
+            "checking the temporary output",
             check_temporary_identity(&temporary),
         )?;
+        verify_source()?;
         if let Some(previous) = &self.previous {
             previous.check_save_policy()?;
             publication.perform(|| commit_temporary(temporary, &self.path))?;
         } else {
             publication.perform(|| {
                 save_io(
-                    "creating the screen output without replacing another file",
+                    "creating the output without replacing another file",
                     temporary
                         .persist_noclobber(&self.path)
                         .map_err(|error| error.error),

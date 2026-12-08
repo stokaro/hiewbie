@@ -75,6 +75,18 @@ pub(super) fn action<Action: Copy>(
     Some(binding.unavailable.map_or(Ok(binding.action), Err))
 }
 
+pub(super) fn with_help_fallback(key: KeyEvent) -> KeyEvent {
+    if super::is_control_char(key, 'g') {
+        KeyEvent {
+            code: KeyCode::F(1),
+            modifiers: KeyModifiers::NONE,
+            ..key
+        }
+    } else {
+        key
+    }
+}
+
 pub(super) const HELP_KEYS: &[Binding<()>] = &[Binding::new(1, "Help", ())];
 
 pub(super) enum Bar {
@@ -91,12 +103,22 @@ pub(super) fn render<Action>(
     bindings: &[Binding<Action>],
     style: Bar,
 ) {
+    render_layer(frame, area, bindings, style, KeyModifiers::NONE);
+}
+
+pub(super) fn render_layer<Action>(
+    frame: &mut Frame<'_>,
+    area: Rect,
+    bindings: &[Binding<Action>],
+    style: Bar,
+    modifiers: KeyModifiers,
+) {
     let mut labels = [""; 12];
     let mut disabled = [0; 12];
     let mut count = 0;
     for binding in bindings
         .iter()
-        .filter(|binding| binding.modifiers.is_empty())
+        .filter(|binding| binding.modifiers == modifiers)
     {
         let slot = usize::from(binding.slot);
         labels[slot - 1] = binding.label;

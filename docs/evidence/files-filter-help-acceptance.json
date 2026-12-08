@@ -1,0 +1,60 @@
+{
+  "schema_version": 1,
+  "scenario": "H10 Files and filename-mask Help",
+  "candidate_source_commit": "1e4fd2601161efbe5a7ee92e298622b8ba8fa018",
+  "requirements": [
+    "UI-006",
+    "KEY-007",
+    "TERM-008",
+    "TERM-009",
+    "TEST-011"
+  ],
+  "reference_scope": "The earlier licensed HIEW 8.63 capture measured mask History and cancel. Ctrl+G and runnable Help rows are hiewbie access routes.",
+  "macos": {
+    "result": "passed",
+    "build_target": "aarch64-apple-darwin",
+    "system": "macOS 27.2.1",
+    "terminal": "native PTY, 80 by 25 cells",
+    "fixture": "prompt.bin and generated sibling files",
+    "replay_script": "../../scripts/pty_smoke.py",
+    "replay_case": "prompt_fields",
+    "checks": [
+      "The preceding candidate did not open Files Help on Ctrl+G.",
+      "Ctrl+G opens Files Help. Selecting Filter with the arrows and Space opens the same field as F10.",
+      "Ctrl+G in the field opens mask Help. Bracketed paste containing a carriage return and F10 sequence cannot edit or submit the covered draft.",
+      "Escape restores the same visible field and caret. Mask History shows no Help action and consumes F1 and Ctrl+G without changing the displayed history.",
+      "Recalling and then canceling the mask preserves the previously applied filter and file list. The generated source bytes and modification time stay unchanged."
+    ]
+  },
+  "windows": {
+    "result": "passed",
+    "candidate_source_commit": "6cbc2f853787d4552986f25f99195dc74ac58ca6",
+    "build_target": "x86_64-pc-windows-msvc",
+    "system": "Windows Server 2022 Server Core",
+    "build": 20348,
+    "terminal": {
+      "backend": "RawConPTY",
+      "transport": "ConPTY",
+      "windows_terminal_host": false,
+      "input_transport": "Win32 console records and optional ConPTY VT fixtures",
+      "columns": 80,
+      "rows": 25,
+      "resize_requests": 3
+    },
+    "suite_scenario_count": 41,
+    "fixture": "picked-Ž.bin",
+    "replay_script": "../../scripts/windows_prompt_smoke.ps1",
+    "replay_case": "files-history-unicode-path",
+    "mask_caret_before_and_after_help_and_history": {
+      "column": 24,
+      "row": 12,
+      "coordinate_origin": "zero-based"
+    },
+    "checks": [
+      "Ctrl+G opens Files Help and its Filter row opens the mask field. Ctrl+V inserts a valid mask as a draft before Enter applies it.",
+      "Ctrl+V while mask Help is open cannot insert clipboard text or run clipboard controls. Help and History return to the same interior caret.",
+      "The History bar shows no F1 Help. F1 and Ctrl+G leave History active. Canceling keeps the preceding applied mask.",
+      "The Unicode filename, source bytes, modification time, primary console buffer, and inherited input mode are preserved."
+    ]
+  }
+}

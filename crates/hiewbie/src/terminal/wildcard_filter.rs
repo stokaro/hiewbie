@@ -165,11 +165,19 @@ pub(super) fn matches(pattern: &str, name: &str) -> bool {
 #[derive(Default)]
 pub(super) struct ResourceMask {
     source: String,
-    pattern: Option<Vec<ResourceAtom>>,
+    pattern: CompiledMask,
+}
+
+/// Files matches source characters, with case folding limited to ASCII.
+pub(super) struct FilenameMask(CompiledMask);
+
+#[derive(Default)]
+struct CompiledMask {
+    atoms: Option<Vec<Atom>>,
     negate: bool,
 }
 
-enum ResourceAtom {
+enum Atom {
     AnySequence,
     AnyUnit,
     Literal(u16),
@@ -188,15 +196,8 @@ const DASH: u16 = b'-' as u16;
 
 impl ResourceMask {
     pub(super) fn new(source: String) -> Self {
-        let (mask, negate) = source
-            .strip_prefix('!')
-            .map_or((source.as_str(), false), |mask| (mask, true));
-        let pattern = Self::parse(&mask.encode_utf16().collect::<Vec<_>>());
-        Self {
-            source,
-            pattern,
-            negate,
-        }
+        let pattern = CompiledMask::new(&source, fold_unit);
+        Self { source, pattern }
     }
 
     pub(super) fn source(&self) -> &str {
@@ -204,45 +205,74 @@ impl ResourceMask {
     }
 
     pub(super) fn matches(&self, value: &str) -> bool {
-        if self.source.is_empty() {
-            return true;
+        self.source.is_empty()
+            || self
+                .pattern
+                .matches(value.encode_utf16().map(fold_unit).map(u32::from))
+                .unwrap_or(false)
+    }
+}
+
+impl FilenameMask {
+    pub(super) fn new(source: &str) -> Self {
+        Self(CompiledMask::new(source, fold_ascii_unit))
+    }
+
+    pub(super) fn matches(&self, name: &str) -> bool {
+        self.0
+            .matches(name.chars().map(|ch| u32::from(ch.to_ascii_uppercase())))
+            // Files treats an invalid inner pattern as a miss, then applies
+            // the leading exclusion of the complete mask.
+            .unwrap_or(self.0.negate)
+    }
+}
+
+impl CompiledMask {
+    fn new(source: &str, fold: fn(u16) -> u16) -> Self {
+        let (mask, negate) = source
+            .strip_prefix('!')
+            .map_or((source, false), |mask| (mask, true));
+        Self {
+            atoms: Self::parse(&mask.encode_utf16().collect::<Vec<_>>(), fold),
+            negate,
         }
-        let Some(pattern) = &self.pattern else {
-            return false;
-        };
+    }
+
+    fn matches(&self, text: impl Iterator<Item = u32> + Clone) -> Option<bool> {
+        let atoms = self.atoms.as_deref()?;
         let matched = match_whole(
-            value.encode_utf16().map(fold_unit),
-            pattern.len(),
-            |index| matches!(pattern.get(index), Some(ResourceAtom::AnySequence)),
-            |index, unit| match pattern.get(index) {
-                Some(ResourceAtom::AnyUnit) => true,
-                Some(ResourceAtom::Literal(expected)) => unit == *expected,
-                Some(ResourceAtom::Set { ranges, negate }) => {
+            text,
+            atoms.len(),
+            |index| matches!(atoms.get(index), Some(Atom::AnySequence)),
+            |index, unit| match atoms.get(index) {
+                Some(Atom::AnyUnit) => true,
+                Some(Atom::Literal(expected)) => unit == u32::from(*expected),
+                Some(Atom::Set { ranges, negate }) => {
                     ranges
                         .iter()
-                        .any(|&(first, last)| (first..=last).contains(&unit))
+                        .any(|&(first, last)| (u32::from(first)..=u32::from(last)).contains(&unit))
                         ^ negate
                 }
                 _ => false,
             },
         );
-        matched ^ self.negate
+        Some(matched ^ self.negate)
     }
 
-    fn parse(mut units: &[u16]) -> Option<Vec<ResourceAtom>> {
+    fn parse(mut units: &[u16], fold: fn(u16) -> u16) -> Option<Vec<Atom>> {
         let mut pattern = Vec::new();
         while let Some((&unit, rest)) = units.split_first() {
             units = rest;
             let atom = match unit {
-                STAR => ResourceAtom::AnySequence,
-                QUESTION => ResourceAtom::AnyUnit,
+                STAR => Atom::AnySequence,
+                QUESTION => Atom::AnyUnit,
                 OPEN_SET => {
                     let close = units.iter().position(|&unit| unit == CLOSE_SET)?;
                     let (set, remaining) = units.split_at(close);
                     units = &remaining[1..];
-                    parse_set(set)?
+                    parse_set(set, fold)?
                 }
-                _ => ResourceAtom::Literal(fold_unit(unit)),
+                _ => Atom::Literal(fold(unit)),
             };
             pattern.push(atom);
         }
@@ -250,7 +280,7 @@ impl ResourceMask {
     }
 }
 
-fn parse_set(mut units: &[u16]) -> Option<ResourceAtom> {
+fn parse_set(mut units: &[u16], fold: fn(u16) -> u16) -> Option<Atom> {
     let negate = units.first() == Some(&NEGATE);
     if negate {
         units = &units[1..];
@@ -260,9 +290,9 @@ fn parse_set(mut units: &[u16]) -> Option<ResourceAtom> {
     }
     let mut ranges = Vec::new();
     while let Some((&first, remaining)) = units.split_first() {
-        let first = fold_unit(first);
+        let first = fold(first);
         if let [DASH, last, rest @ ..] = remaining {
-            let last = fold_unit(*last);
+            let last = fold(*last);
             if first > last {
                 return None;
             }
@@ -273,7 +303,11 @@ fn parse_set(mut units: &[u16]) -> Option<ResourceAtom> {
             units = remaining;
         }
     }
-    Some(ResourceAtom::Set { ranges, negate })
+    Some(Atom::Set { ranges, negate })
+}
+
+fn fold_ascii_unit(unit: u16) -> u16 {
+    u8::try_from(unit).map_or(unit, |byte| u16::from(byte.to_ascii_uppercase()))
 }
 
 fn fold_unit(unit: u16) -> u16 {

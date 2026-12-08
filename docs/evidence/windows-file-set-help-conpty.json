@@ -1,0 +1,56 @@
+{
+  "schema_version": 1,
+  "result": "passed",
+  "date": "2026-12-08",
+  "source_commit": "748135b4e561c1b81797d74d5d951c5686e77049",
+  "build_target": "x86_64-pc-windows-msvc",
+  "build_profile": "debug",
+  "rust_toolchain": "1.100.1",
+  "binary_sha256": "5ff1801b6410134dedb1f8d6574d2ed2d99e221828b61386c48da42ea1b4abe7",
+  "system": "Windows Server 2022 Server Core",
+  "system_build": 20348,
+  "container_os_version": "10.0.20348.5499",
+  "msvc_runtime_file_version": "14.44.35211.0",
+  "cpu": {
+    "expected": "x86_64",
+    "process_machine": "0x0000",
+    "native_machine": "0x8664",
+    "native_process": true
+  },
+  "terminal": {
+    "backend": "RawConPTY",
+    "transport": "ConPTY",
+    "windows_terminal_host": false,
+    "input_transport": "Win32 console records and optional ConPTY VT fixtures",
+    "columns": 80,
+    "rows": 25,
+    "resize_requests": 3
+  },
+  "replay_script": "../../scripts/windows_prompt_smoke.ps1",
+  "scenario": "fs-main.bin",
+  "scenario_count": 39,
+  "checks": [
+    "directory-query-clipboard-activation",
+    "search-and-replacement-reject-control-paste",
+    "help-ignores-clipboard-and-preserves-draft-and-caret",
+    "help-encoding-diagnostics-replacement-and-exclusion-actions",
+    "closing-help-over-confirmation-does-not-publish",
+    "separate-explicit-enter-publishes-included-bytes-and-recovery-copy",
+    "excluded-file-and-timestamp-unchanged",
+    "restored-console-input-mode-and-primary-buffer"
+  ],
+  "fixtures": [
+    {
+      "name": "fs-main.bin",
+      "source_hex": "6D 5F 6D",
+      "saved_hex": "6D 5F 62 62",
+      "backup_hex": "6D 5F 6D"
+    },
+    {
+      "name": "fs-other.bin",
+      "source_hex": "6D",
+      "saved_hex": "6D",
+      "backup_created": false
+    }
+  ]
+}

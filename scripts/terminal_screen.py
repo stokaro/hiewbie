@@ -186,6 +186,10 @@ class TerminalScreen:
         """Return the rendered rows without exposing mutable cell storage."""
         return tuple("".join(row) for row in self._cells)
 
+    def cursor(self) -> tuple[int, int]:
+        """Return the zero-based row and column of the terminal cursor."""
+        return self._row, self._column
+
     def contains(self, expected: str) -> bool:
         """Return whether one rendered row contains the exact text."""
         return any(expected in row for row in self.lines())

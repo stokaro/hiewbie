@@ -1,0 +1,23 @@
+FROM ubuntu@sha256:b000e69a50ff940390233025e7a337fb8469b509e2334fa4d018ac30f3e18cdb
+
+RUN sed -i 's/^deb /deb [arch=amd64] /' /etc/apt/sources.list \
+    && dpkg --add-architecture arm64 \
+    && for pocket in jammy jammy-updates jammy-security; do \
+        printf 'deb [arch=arm64] http://ports.ubuntu.com/ubuntu-ports %s main universe\n' "$pocket"; \
+    done > /etc/apt/sources.list.d/arm64.list \
+    && apt-get update -o Acquire::Retries=2 \
+    && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+        ca-certificates curl cpio gcc libc6-dev gcc-aarch64-linux-gnu libc6-dev-arm64-cross \
+        qemu-system-x86 qemu-system-arm python3
+
+RUN curl --fail --location --retry 3 --silent --show-error \
+        https://static.rust-lang.org/rustup/archive/1.28.2/x86_64-unknown-linux-gnu/rustup-init \
+        -o /tmp/rustup-init \
+    && echo '20a06e644b0d9bd2fbdbfd52d42540bdde820ea7df86e92e533c073da0cdd43c  /tmp/rustup-init' | sha256sum -c - \
+    && chmod 755 /tmp/rustup-init \
+    && /tmp/rustup-init -y --no-modify-path --profile minimal --default-toolchain 1.100.1 \
+        --target aarch64-unknown-linux-gnu \
+    && rm /tmp/rustup-init
+
+ENV PATH="/root/.cargo/bin:${PATH}"
+ENV HIEWBIE_BUILDER_IMAGE="ubuntu@sha256:b000e69a50ff940390233025e7a337fb8469b509e2334fa4d018ac30f3e18cdb"

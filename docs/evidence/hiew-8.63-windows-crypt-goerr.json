@@ -1,0 +1,70 @@
+{
+  "schema_version": 1,
+  "scenario": "H14",
+  "requirements": [
+    "UI-006",
+    "TERM-008",
+    "KEY-006",
+    "KEY-007"
+  ],
+  "windows": {
+    "build": 20348,
+    "architecture": "x86_64",
+    "input": "Win32 console key records",
+    "dimensions": [
+      80,
+      25
+    ],
+    "reference": "licensed HIEW 8.63",
+    "candidate": {
+      "source_commit": "21d94b48c3969c1bae8c91e1da96d20bbeda39ed",
+      "target": "x86_64-pc-windows-msvc"
+    }
+  },
+  "generated_fixture": {
+    "source_hex": "000102030405060708090A0B0C0D0E0F",
+    "inclusive_block_hex": [
+      "2",
+      "5"
+    ]
+  },
+  "reference": {
+    "block_program": [
+      "XOR AL,55"
+    ],
+    "block_f7_after_accepting_instruction_and_closing_its_input": {
+      "returned_to_hex_view": true,
+      "source_hex_after_exit_without_f9": "000157565150060708090A0B0C0D0E0F"
+    },
+    "cryset_f7_returned_to_hex_edit": true,
+    "value_f7_after_settings": {
+      "visible_first_byte_hex": "55",
+      "source_hex_after_exit_without_f9": "000102030405060708090A0B0C0D0E0F"
+    },
+    "runtime_error_program": [
+      "MOV BL,0",
+      "DIV BL"
+    ],
+    "division_error_left_source_hex": "000102030405060708090A0B0C0D0E0F",
+    "reopened_draft_marked_the_failing_instruction": true,
+    "f6_from_preceding_selected_instruction": {
+      "selected_instruction_before": 1,
+      "selected_instruction_after": 1,
+      "execution_marker_remained_at_instruction": 2
+    }
+  },
+  "candidate": {
+    "program": [
+      "; note",
+      "MOV BL,0",
+      "",
+      "DIV BL"
+    ],
+    "runtime_diagnostic_instruction": 2,
+    "focused_source_line_from_f6": 4,
+    "focused_source_line_from_help": 4,
+    "typed_semicolon_commented_the_failing_instruction": true,
+    "corrected_preview_hex": "02030405",
+    "source_hex_after_discard": "000102030405060708090A0B0C0D0E0F"
+  }
+}

@@ -18,8 +18,16 @@ See the [H14 reference inventory and Windows observations](reference/hiew-8.63.m
   by default and accept a trailing `t` for decimal. Offsets refer to file bytes.
 - **F2** cycles Byte, Word, Dword, and Qword. **F3** switches between forward and
   backward traversal. **F4** clears the program and interpreter state. **F5**
-  clears the registers. **F7** closes CrySet or starts a preview in CryBlk and
-  Crypt.
+  clears the registers. **F6 GoErr** moves the program caret to the last
+  syntax or execution error for the current draft. Blank lines and comments
+  stay in place. Editing the input or changing the parameters clears the
+  previous instruction diagnostic. **F7** closes CrySet or starts a preview
+  in CryBlk and Crypt.
+- **F1** opens Help for the current Crypt form. Select a command with the
+  arrow keys and press **Space** to run its function-key action. In a draft,
+  F9 opens Store. In a preview, F9 opens Export. Esc dismisses Help and keeps
+  the focused field, draft, or preview. Clipboard data is ignored while Help
+  is open.
 - Use **F9 Store** to write the program to a new file, and **F10 Load** to
   restore it. The program, width, and direction also carry across Crypt forms
   and file switches in the same hiewbie session. Each new form derives its

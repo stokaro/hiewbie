@@ -17,6 +17,7 @@ use unicode_segmentation::UnicodeSegmentation;
 
 use super::hex_view::{BYTE_BODY, pc_glyph, scrollbar_track};
 use super::modal_keys::{self, Binding};
+use super::mouse::PercentBarAction;
 use super::render::{FOCUSED_ROW, HEADER, MARK, SEARCH_HIT, dialog_surface};
 use super::text_encoding::{DetectedEncoding, TextDecoder, TextEncoding, Utf16Decoder};
 use super::text_native::NativeViewDecoder;
@@ -195,6 +196,7 @@ pub(super) struct TextView {
     columns: usize,
     horizontal: usize,
     placed: Option<(u64, u64)>,
+    pub(super) end_search_anchor: Option<FileOffset>,
     rendered: std::ops::Range<u64>,
     native: RefCell<NativeViewDecoder>,
 }
@@ -208,6 +210,7 @@ impl Default for TextView {
             columns: 79,
             horizontal: 0,
             placed: None,
+            end_search_anchor: None,
             rendered: 0..0,
             native: RefCell::default(),
         }
@@ -451,7 +454,7 @@ impl<'a> Unit<'a> {
                 let encoded = page.encode(character, &mut bytes);
                 let mut chars = [' '; 4];
                 for (character, &byte) in chars.iter_mut().zip(encoded) {
-                    *character = pc_glyph(byte);
+                    *character = page.glyph(byte);
                 }
                 Glyph::Converted(chars, encoded.len())
             }
@@ -1091,6 +1094,7 @@ impl<S: ByteSource> Ui<S> {
     }
 
     pub(super) fn align_text_entry(&mut self, entry: FileOffset) {
+        self.text.end_search_anchor = None;
         let options = self.text_options();
         let layout = self.text.layout(options);
         let document = self.editor.document_mut();
@@ -1364,6 +1368,8 @@ impl<S: ByteSource> Ui<S> {
         let found = offset.is_ok();
         let action = self.apply_text_position(offset);
         if found {
+            self.text.placed = None;
+            self.text.end_search_anchor = Some(self.editor.cursor());
             self.editor.restart_search_at_boundary();
         }
         action
@@ -1371,13 +1377,16 @@ impl<S: ByteSource> Ui<S> {
 
     fn move_text(&mut self, code: KeyCode, count: usize, options: TextOptions) -> UiAction {
         let layout = self.text.layout(options);
-        let cursor = self.editor.cursor().get();
+        let origin = self.text.top(self.editor.cursor().get());
         let document = self.editor.document_mut();
         let next = if matches!(code, KeyCode::Up | KeyCode::PageUp) {
-            layout.move_backward(document, cursor, count)
+            layout.move_backward(document, origin, count)
         } else {
-            layout.move_forward(document, cursor, count)
+            layout.move_forward(document, origin, count)
         };
+        if next.is_ok() {
+            self.text.placed = None;
+        }
         self.apply_text_position(next)
     }
 
@@ -1394,7 +1403,37 @@ impl<S: ByteSource> Ui<S> {
         }
     }
 
+    pub(super) fn text_percentbar_target(
+        &mut self,
+        action: PercentBarAction,
+    ) -> Result<FileOffset, Error> {
+        use PercentBarAction::*;
+        let options = self.text_options();
+        let layout = self.text.layout(options);
+        let origin = self.text.top(self.editor.cursor().get());
+        let document = self.editor.document_mut();
+        let rows = self.visible_rows;
+        let target = match action {
+            Start => 0,
+            Byte(offset) => layout.goto_context(document, offset.get(), Some(rows / 2))?,
+            PreviousPage => layout.move_backward(document, origin, rows)?,
+            End | NextPage => {
+                let last = layout.move_backward(document, document.len(), rows)?;
+                if matches!(action, NextPage) {
+                    layout.move_forward(document, origin, rows)?.min(last)
+                } else {
+                    last
+                }
+            }
+        };
+        if target != self.editor.cursor().get() {
+            self.text.placed = None;
+        }
+        Ok(FileOffset::new(target))
+    }
+
     pub(super) fn place_text_goto(&mut self, target: FileOffset) {
+        self.text.end_search_anchor = None;
         self.mode_viewports.forget_text_entry();
         self.place_text_context(target, self.visible_rows / 2);
     }
@@ -1412,10 +1451,10 @@ impl<S: ByteSource> Ui<S> {
         self.text.placed = None;
     }
 
-    pub(super) fn place_text_search_hit(&mut self, hit: FileOffset) {
+    pub(super) fn place_text_search_hit(&mut self, hit: FileOffset, center: bool) {
         self.mode_viewports.forget_text_entry();
         let cursor = hit.get();
-        let top = if self.text.rendered.contains(&cursor) {
+        let top = if !center && self.text.rendered.contains(&cursor) {
             self.text.rendered.start
         } else {
             let options = self.text_options();

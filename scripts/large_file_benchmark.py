@@ -16,12 +16,15 @@ import tempfile
 import threading
 import time
 
-from pty_smoke import ESC, F5, F7, F10, PAGE_DOWN, PAGE_UP, PtySession
-from pty_smoke import save_high_offset_block_transfers
+from pty_smoke import ESC, F5, F7, F10, HEIGHT, PAGE_DOWN, PAGE_UP, SHIFT_F7, WIDTH, PtySession
+from pty_smoke import bracketed_paste, save_high_offset_block_transfers
+from terminal_screen import TerminalScreen
 
 
 MIB = 1024 * 1024
 GIB = 1024 * MIB
+SEARCH_PATTERN_BYTES = 4096
+REPETITIVE_SEARCH_TRIALS = 3
 TIERS = {
     "fast": {
         "dense_bytes": 64 * MIB,
@@ -158,15 +161,22 @@ class ResourceSampler:
 
 
 def filesystem_type(path: Path) -> str:
-    command = (
-        ["stat", "-f", "-c", "%T", str(path)]
-        if platform.system() == "Linux"
-        else ["stat", "-f", "%T", str(path)]
-    )
     try:
-        return subprocess.check_output(command, text=True, stderr=subprocess.DEVNULL).strip()
+        if platform.system() == "Linux":
+            return subprocess.check_output(
+                ["stat", "-f", "-c", "%T", str(path)], text=True, stderr=subprocess.DEVNULL
+            ).strip()
+        if platform.system() == "Darwin":
+            usage = subprocess.check_output(["df", "-P", str(path)], text=True)
+            mount_point = usage.splitlines()[-1].split(maxsplit=5)[-1]
+            mounts = subprocess.check_output(["/sbin/mount"], text=True)
+            for line in mounts.splitlines():
+                description, _, options = line.rpartition(" (")
+                if description.partition(" on ")[2] == mount_point:
+                    return options.rstrip(")").split(",", 1)[0]
     except (FileNotFoundError, subprocess.CalledProcessError):
-        return "unknown"
+        pass
+    return "unknown"
 
 
 def create_fixture(path: Path, length: int, *, sparse: bool) -> dict[str, object]:
@@ -271,6 +281,90 @@ def measure_interaction(
     }
 
 
+def measure_repetitive_search(binary: Path, directory: Path, length: int) -> dict[str, object]:
+    path = directory / "repetitive-search.bin"
+    prefix = b"\xff\xfe" + "ZAAAZ".encode("utf-16-le")
+    chunk = b"A\0" * (MIB // 2)
+    with path.open("wb") as stream:
+        stream.write(prefix)
+        remaining = length - len(prefix)
+        while remaining:
+            data = chunk[:remaining]
+            stream.write(data)
+            remaining -= len(data)
+    before = path.stat()
+    digest = sha256(path)
+    timings: dict[str, list[dict[str, float]]] = {}
+    cases = (
+        ("masked_hex", "hex", b"5A00", b"??" * (SEARCH_PATTERN_BYTES - 1) + b"FF"),
+        ("utf16le_text", "text", b"Z", b"A" * (SEARCH_PATTERN_BYTES // 2 - 1) + b"B"),
+    )
+    for label, mode, seed, pattern in cases:
+        with PtySession(binary, path, f"maximum-length {label} cancellation", read_only=True,
+                        editor_options=("--mode", mode)) as session:
+            viewport = TerminalScreen(WIDTH, HEIGHT)
+            consumed = 0
+
+            def screen() -> tuple[str, ...]:
+                nonlocal consumed
+                viewport.feed(session.output[consumed:])
+                consumed = len(session.output)
+                return viewport.lines()
+
+            def wait_for_offset(address: str, description: str) -> tuple[str, ...]:
+                deadline = min(session.deadline, time.monotonic() + 3.0)
+                while time.monotonic() < deadline:
+                    frame = screen()
+                    if address in frame[0]:
+                        return frame
+                    session.read_available(0.025)
+                session.fail(description)
+
+            timings[label] = []
+            for _ in range(REPETITIVE_SEARCH_TRIALS):
+                session.send(F5 + b"0\r", "Return to the start of the repetitive file")
+                session.send(F7 + PAGE_UP + seed + b"\r", "Find the first short query hit")
+                completed = wait_for_offset("00000002", "the short query did not find the first expected byte")
+
+                session.send(F7 + PAGE_UP, "Open and clear the long-search field")
+                session.send(bracketed_paste(pattern), "Enter a maximum-length no-hit query")
+                start = time.monotonic()
+                session.send(b"\r", "Start the long search", expect_output=b"Processing...",
+                             wait_for_quiet=False, action_seconds=3.0)
+                progress = time.monotonic() - start
+
+                start = time.monotonic()
+                session.send(ESC, "Cancel while the long search is active",
+                             expect_output=b"Aborted by hacker", wait_for_quiet=False)
+                cancel = time.monotonic() - start
+                session.send(ESC, "Dismiss the canceled search")
+                restored = screen()
+                if "00000002" not in restored[0] or restored[1:-2] != completed[1:-2]:
+                    session.fail("canceling the long query changed the saved cursor or body rows")
+
+                session.send(SHIFT_F7, "Repeat the prior short query")
+                wait_for_offset("0000000A", "canceling the long query lost the prior query continuation")
+                timings[label].append({
+                    "search_progress_seconds": round(progress, 6),
+                    "cancel_seconds": round(cancel, 6),
+                })
+            session.send(F10, "Exit the read-only search fixture", expect_exit=True)
+            session.finish()
+    after = path.stat()
+    if not os.path.samestat(before, after) or before.st_mtime_ns != after.st_mtime_ns or sha256(path) != digest:
+        raise RuntimeError("canceling the repetitive search changed the source fixture")
+    return {
+        "logical_bytes": before.st_size,
+        "allocated_bytes": before.st_blocks * 512,
+        "pattern_bytes": SEARCH_PATTERN_BYTES,
+        "input": "UTF-16LE BOM and ZAAAZ followed by repeated A code units",
+        "timings": timings,
+        "prior_hit": 2,
+        "repeated_hit_after_cancel": 10,
+        "source_unchanged": True,
+    }
+
+
 def violations(report: dict[str, object], budgets: dict[str, object]) -> list[str]:
     failures: list[str] = []
     interactions = report.get("interactions")
@@ -304,6 +398,20 @@ def violations(report: dict[str, object], budgets: dict[str, object]) -> list[st
                 failures.append(
                     f"{name}.{metric}={measured} exceeds {limit}"
                 )
+    repetitive = interactions.get("repetitive_search")
+    timings = repetitive.get("timings") if isinstance(repetitive, dict) else None
+    for name in ("masked_hex", "utf16le_text"):
+        samples = timings.get(name) if isinstance(timings, dict) else None
+        if not isinstance(samples, list) or len(samples) != REPETITIVE_SEARCH_TRIALS:
+            failures.append(f"repetitive_search.{name} measurements are missing")
+            continue
+        for metric in ("search_progress_seconds", "cancel_seconds"):
+            values = [sample.get(metric) if isinstance(sample, dict) else None for sample in samples]
+            limit = budgets.get(metric)
+            if not isinstance(limit, (int, float)) or not all(isinstance(value, (int, float)) for value in values):
+                failures.append(f"repetitive_search.{name}.{metric} measurement or budget is missing")
+            elif max(values) > limit:
+                failures.append(f"repetitive_search.{name}.{metric}={max(values)} exceeds {limit}")
     transfer_limit = budgets.get("transfer_seconds")
     for transfer in transfers:
         if not isinstance(transfer, dict) or not isinstance(
@@ -388,6 +496,9 @@ def run(options: argparse.Namespace) -> dict[str, object]:
                     root,
                     length=int(budgets["dense_bytes"]),
                     sparse=False,
+                ),
+                "repetitive_search": measure_repetitive_search(
+                    options.binary, root, int(budgets["dense_bytes"])
                 ),
             }
             report["transfers"] = save_high_offset_block_transfers(

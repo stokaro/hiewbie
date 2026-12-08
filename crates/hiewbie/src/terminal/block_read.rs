@@ -8,7 +8,7 @@ use ratatui::text::Line;
 use ratatui::widgets::Paragraph;
 
 use super::field::{History, TextField};
-use super::modal_keys::{Binding, HELP_KEYS};
+use super::modal_keys::{self, Binding, HELP_KEYS};
 use super::render::{PANEL, dialog_surface, row};
 use super::{
     Dialog, Help, HelpTopic, Ui, UiAction, escaped_native_name, escaped_text, is_control_char,
@@ -30,8 +30,10 @@ pub(super) enum ImportSource {
     Previous,
 }
 
-const PREVIOUS_BLOCK_KEYS: &[Binding<()>] =
-    &[Binding::new(1, "Help", ()), Binding::new(2, "PrevBlk", ())];
+const PREVIOUS_BLOCK: Binding<()> =
+    Binding::new(2, "PrevBlk", ()).documented("Review the marked block from the previous file");
+const NO_PREVIOUS_BLOCK: &str = "No completed mark from the previous file";
+const PREVIOUS_BLOCK_KEYS: &[Binding<()>] = &[Binding::new(1, "Help", ()), PREVIOUS_BLOCK];
 
 pub(super) struct BlockRead {
     fields: [TextField; 3],
@@ -229,13 +231,14 @@ impl<S: ByteSource> Ui<S> {
             self.dialog = Some(Dialog::BlockRead(form));
             return UiAction::Continue;
         }
-        if super::modal_keys::action(HELP_KEYS, key).is_some() {
-            let topic = if form.reviewing() {
-                HelpTopic::BlockReadReview
+        let previous =
+            [PREVIOUS_BLOCK.disabled_if(form.previous_label.is_none(), NO_PREVIOUS_BLOCK)];
+        if modal_keys::action(HELP_KEYS, key).is_some() {
+            form.help = Some(if form.reviewing() {
+                Help::new(HelpTopic::BlockReadReview)
             } else {
-                HelpTopic::BlockRead
-            };
-            form.help = Some(Help::new(topic));
+                Help::new(HelpTopic::BlockRead).with_bindings(&previous)
+            });
             self.dialog = Some(Dialog::BlockRead(form));
             return UiAction::Continue;
         }
@@ -251,8 +254,10 @@ impl<S: ByteSource> Ui<S> {
         } else {
             form.error = None;
             match (key.code, key.modifiers) {
-                (KeyCode::F(2), KeyModifiers::NONE) => {
-                    if form.previous_label.is_some() {
+                _ if let Some(action) = modal_keys::action(&previous, key) => {
+                    if let Err(reason) = action {
+                        form.error = Some(reason.into());
+                    } else {
                         form.using_previous = true;
                         let placement = form.placement;
                         self.dialog = Some(Dialog::BlockRead(form));
@@ -261,7 +266,6 @@ impl<S: ByteSource> Ui<S> {
                             placement,
                         });
                     }
-                    form.error = Some("No completed mark from the previous file".into());
                 }
                 (KeyCode::Enter, KeyModifiers::NONE) if form.focus == 2 => match form.request() {
                     Ok(request) => {

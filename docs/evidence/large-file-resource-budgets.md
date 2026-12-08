@@ -9,7 +9,7 @@ recorded binary, commit, machine, operating system, filesystem, and tier.
 ```mermaid
 flowchart LR
     Source["Instrumented 64 MiB and 8 GiB sources"] --> Reads["Fixed open, viewport, and search-step reads"]
-    Fixtures["Dense and sparse generated files"] --> PTY["Native PTY navigation, progress, and cancellation"]
+    Fixtures["Dense, sparse, and repetitive generated files"] --> PTY["Native PTY navigation, progress, and cancellation"]
     PTY --> Edit["16 MiB copy and move across 4 GiB"]
     Edit --> Save["Sparse save and exact reopen"]
     Reads --> Result["Machine-readable result"]
@@ -48,6 +48,21 @@ The native replay then opens the dense and sparse files read-only, navigates to
 an exact high offset, moves through eight viewports, starts a no-hit search,
 observes progress, and cancels it. It compares file identity, logical and
 allocated lengths, modification time, and bytes before and after the replay.
+The repetitive fixture uses the same size as the dense fixture. It contains a
+UTF-16LE BOM, two known matches near the start, and repeated UTF-16LE `A`
+code units. The gate runs three trials each for a 4,096-byte Hex mask with
+4,095 wildcards and an absent final byte, and a 4,096-byte encoded Text query
+with a long matching prefix and an absent final code unit. Each trial starts a
+new scan after a completed short search. It measures the first progress frame
+and the cancellation notice against the existing budgets, then verifies
+the restored cursor and visible body, repeat of the short query at its next
+exact byte offset, and the unchanged source file.
+
+The [retained macOS ARM64 run](native-repetitive-search-cancellation.json)
+passed both tiers on APFS. The largest observed cancellation time was 55 ms
+across the twelve trials. Every trial preserved the visible body and cursor,
+found the next expected offset on repeat, and left the source unchanged.
+
 The separate copy and move cases review a 16 MiB range crossing 4 GiB, exercise
 Undo and Redo, verify the untouched source before F9, save, reopen, compare every
 block byte and sentinel, and enforce the sparse allocation limit.
