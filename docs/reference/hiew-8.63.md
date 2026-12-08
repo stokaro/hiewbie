@@ -3174,14 +3174,19 @@ UTF-8 option retains the former output. Generated Hex, Text, and Decode
 exports are also checked by the Unix PTY suite. The browser uses the same
 single-byte body encoder. The [Chrome replay](../evidence/browser-screen-frame.json)
 queues a worker resize just before the export and verifies that the downloaded
-body still contains the previously visible rows and the staged byte. The independent binary download
-contains the exact edit. The [earlier terminal replay](../evidence/native-screen.cast)
+body still contains the previously visible rows and the staged byte. A staged
+edit following a combined Big5 Text cell verifies its exact export column.
+The independent binary downloads contain the exact edits.
+The [earlier terminal replay](../evidence/native-screen.cast)
 records the former UTF-8 default.
 
 A native PTY regression captures the pending high nibble A over byte 0x41 as
 `A1` and verifies that export leaves the source bytes and timestamp intact.
 Refusing a read-only destination and canceling replacement preserve both
-outputs. Replacing the destination from another session after the overwrite
+outputs. The [Windows publication replay](../evidence/windows-screen-publication-recovery.json)
+also verifies that Escape from the overwrite confirmation preserves both
+output files, the source, the marked range, and the pending Hex digit.
+Replacing the destination from another session after the overwrite
 prompt triggers a publication refusal. The refused export leaves both output
 files and their timestamps intact and retains the path draft, the last accepted
 history entry, the viewport, the marked range, and the edit caret. Entering the low nibble and

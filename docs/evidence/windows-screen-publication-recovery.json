@@ -8,7 +8,8 @@
     "TEST-011",
     "UX-OPS-04"
   ],
-  "source_commit": "0fa4eb88752eb8af26edce7657d07cfde7fa3bfd",
+  "source_commit": "143019e5e12b0dcec8595e086d28685a13969052",
+  "initial_failure_replay_commit": "0fa4eb88752eb8af26edce7657d07cfde7fa3bfd",
   "target": "x86_64-pc-windows-msvc",
   "windows_build": 20348,
   "terminal": "Windows Server Core raw ConPTY with Win32 key input",
@@ -16,6 +17,7 @@
   "failure": "After the existing-path confirmation opens, hold a read handle to the generated destination with read and write sharing and without delete sharing. Confirm replacement while that handle is open.",
   "recovery": "Release the handle, recall the last accepted destination, restore the intended path, and confirm replacement from the original screen export prompt.",
   "checks": [
+    "overwrite_cancel_preserved_files_and_pending_edit",
     "publication_sharing_failure_preserved_destination_and_removed_stage",
     "path_draft_and_caret_restored",
     "history_remembers_successful_path",

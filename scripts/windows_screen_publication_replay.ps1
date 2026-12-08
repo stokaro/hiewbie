@@ -1,4 +1,4 @@
-# Verify a real Windows replacement failure after the user confirms a screen export.
+# Verify cancellation and real Windows replacement failure during screen export.
 [CmdletBinding()]
 param(
     [Parameter(Mandatory = $true)][string] $Candidate,
@@ -107,6 +107,20 @@ try {
 
     Open-Export
     Type-Text 'occupied.txt'
+    Tap 13 13
+    $null = Wait-Frame { param($frame) $frame.Contains('Y replaces') } 'confirmation before cancellation'
+    Tap 27 27
+    $canceled = Wait-Frame { param($frame) !$frame.Contains('Save screen') -and
+        $frame.Contains('44 A2 43') } 'cancel the overwrite and restore the pending nibble'
+    if ((Body $canceled) -cne (Body $editor) -or [PromptConsole]::Caret() -ne $editorCaret -or
+            (Edit-Attributes) -cne $editorAttrs -or !(File-Is $target $targetBytes $targetTime) -or
+            !(File-Is $prior $priorBytes $priorTime) -or !(File-Is $source $original $sourceTime) -or
+            @(Get-ChildItem -LiteralPath $directory -Filter '.hiewbie-screen-*' -Force).Count) {
+        throw 'Canceling the overwrite changed a file or disturbed the editor.'
+    }
+
+    Open-Export
+    Type-Text 'occupied.txt'
     $null = Wait-Frame { param($frame) $frame.Contains('occupied.txt') } 'occupied destination draft'
     Tap 37
     $null = Wait-Frame { param($frame) $frame.Contains('occupied.txt') } 'interior draft caret'
@@ -176,6 +190,7 @@ try {
         source_commit = $CandidateCommit; target = 'x86_64-pc-windows-msvc'
         windows_build = [Environment]::OSVersion.Version.Build; console = $geometry
         snapshot_bytes = $expectedLength; initial_source_hex = '414243'; explicitly_saved_source_hex = '44A543'
+        overwrite_cancel_preserved_files_and_pending_edit = $true
         publication_sharing_failure_preserved_destination_and_removed_stage = $true
         path_draft_and_caret_restored = $true; history_remembers_successful_path = $true
         editor_cells_edit_caret_and_selection_attributes_restored = $true
