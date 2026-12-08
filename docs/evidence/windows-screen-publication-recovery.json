@@ -26,6 +26,21 @@
     "source_alias_refused",
     "primary_buffer_and_input_mode_restored"
   ],
+  "modified_escape_recheck": {
+    "requirements": ["KEY-007", "TERM-006"],
+    "related_issue": 212,
+    "baseline_candidate_source_commit": "71d5e3104bd38810a9dfd8efff20f296e4d0c448",
+    "candidate_source_commit": "36f5559ae10202e59be315e2d7cd87d685900cc8",
+    "reference": "Licensed HIEW 8.63",
+    "console_sizes": [[80, 25], [100, 35]],
+    "reference_replay": "Open a generated three-byte file in Hex. Press Alt+P, type occupied.txt for an existing generated file, and move Left. Hold Alt, tap Escape, and release Alt. Compare the path and caret. Press Enter to open overwrite, repeat Alt+Escape, and verify that plain Escape cancels. Check the source and output bytes and modification times.",
+    "reference_result": "At both sizes, Alt+Escape preserved the path, caret, and overwrite review. Cancellation left both files unchanged.",
+    "windows_candidate_result": "At both sizes, Alt+Escape preserved the Save Copy As and screen export paths and their carets. It also preserved the screen overwrite review. Plain Escape returned to the edit and did not publish output. The suite retained the same recovered snapshot and saved 44 A5 43 only on explicit F9.",
+    "macos_replay": "kitty_modified_dialog_escape in scripts/pty_smoke.py, macOS 27.2.1 arm64 native PTY at 80x25",
+    "macos_baseline": "Alt+Escape closed both destination prompts and discarded their drafts.",
+    "macos_candidate_result": "Alt+Escape preserved the destination drafts, carets, and overwrite review. Shift+Escape left nested Help open. Plain Escape closed Help or canceled the active overlay. Both output paths stayed unchanged and F9 saved only the staged byte.",
+    "scope": "Console and Kitty protocol input. Physical shortcuts can be intercepted by a graphical terminal or window manager. Save Copy As is a hiewbie command."
+  },
   "initial_source_hex": "414243",
   "explicitly_saved_source_hex": "44A543",
   "block_endpoints_hex": [

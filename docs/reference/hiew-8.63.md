@@ -3142,7 +3142,11 @@ Alt-P also opened the prompt in Hex Edit and over Search. In Hex Edit, typing
 the high nibble A over byte 0x41 and saving the screen produced A1 in the
 snapshot. Discarding the edit left the source file unchanged. Esc from the
 save prompt over Search restored the Search dialog. Choosing an existing file
-opened an overwrite dialog, and Esc left the existing bytes intact.
+opened an overwrite dialog, and Esc left the existing bytes intact. A later
+[Windows ConPTY replay](../evidence/windows-screen-publication-recovery.json)
+observed that Alt+Escape preserved the destination draft and caret and kept the
+existing-file review open at 80×25 and 100×35. Hiewbie preserves those states
+in the same workflow and in its Save Copy As prompt. Plain Escape cancels.
 
 A [paired Windows replay](../evidence/hiew-8.63-windows-screen-export-code-pages.json)
 accepted overwrite in Text, Hex, and Decode at 80×25. HIEW offered Append,
