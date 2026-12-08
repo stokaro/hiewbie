@@ -2748,6 +2748,7 @@ def search_repeat(binary: Path, directory: Path, *, record: bool) -> list[list]:
         session.send(b"00\r", "Find a zero byte at offset 300")
         session.send(F7, "Reopen Search with the accepted query", expect_output=b"00 ")
         session.send(bracketed_paste(b"FF"), "Replace the prefilled search bytes", expect_output=b"FF")
+        session.send(F2, "Change only the draft to forward", expect_output=b"Forward")
         session.send(ESC, "Cancel the new query")
         session.send(PAGE_UP, "Move the cursor before the next match")
         session.send(F5 + b"100\r", "Goto 100 without resetting the search continuation")
@@ -2918,12 +2919,41 @@ def text_search_from_last_page(binary: Path, directory: Path) -> None:
         wait_for_offset(0)
         session.send(SHIFT_F7, "Find the preceding A after Goto")
         wait_for_offset(0x12)
+        for key_sequence, boundary in ((b"\x1b[1;5H", "start"), (b"\x1b[1;5F", "end")):
+            session.send(key_sequence, f"Navigate to the {boundary}", require_output=False)
+            wait_for_offset(0)
+            session.send(SHIFT_F7, f"Restart backward repeat after going to the {boundary}")
+            if wait_for_offset(0x13)[1:7] != first_page:
+                session.fail("the backward reset changed the visible body")
         session.send(b"\x1b[1;5F", "Return to the last Text page")
         wait_for_offset(0)
         session.send(F7 + F2 + b"a\r", "Start a new forward query at the visible start",
                      expect_output=b"38;5;4;48;5;7mA")
         if wait_for_offset(0)[1:7] != first_page:
             session.fail("the forward hit changed the visible body")
+        session.send(SHIFT_F7, "Find the next A")
+        wait_for_offset(5)
+        session.send(F5 + PAGE_UP + b"2\r", "Goto the first Text row without changing repeat")
+        wait_for_offset(0)
+        session.send(SHIFT_F7, "Find the third A after Goto")
+        wait_for_offset(0x0B)
+        session.send(UP, "Scroll up from the displayed page, starting at offset zero")
+        if wait_for_offset(0)[1:7] != first_page:
+            session.fail("Up after the hit changed the visible body")
+        session.send(SHIFT_F7, "Find the fourth A after scrolling")
+        wait_for_offset(0x0E)
+        for direction, label, previous_hit, next_hit in (
+            (b"", b"Forward", 0x0E, 0x12),
+            (F2, b"Backward", 0x12, 0x13),
+        ):
+            session.send(F7 + PAGE_UP + direction + b"2", "Replace the query draft",
+                         expect_output=label)
+            session.send(ESC, "Cancel the replacement query")
+            if wait_for_offset(previous_hit)[1:7] != first_page:
+                session.fail("canceling the replacement query changed the Text page")
+            session.send(SHIFT_F7, "Repeat the prior forward query after canceling the draft")
+            if wait_for_offset(next_hit)[1:7] != first_page:
+                session.fail("the preserved forward query changed the visible body")
         session.send(F10, "Exit the read-only file", expect_exit=True)
         session.finish()
         session.expect_file(original, mtime_ns=mtime_ns)
@@ -8086,7 +8116,7 @@ def main() -> int:
             text_search_placement(binary, root / "text-search-placement")
             print("PASS: Text search keeps visible context and centers offscreen results")
             text_search_from_last_page(binary, root / "text-search-last-page")
-            print("PASS: new Text queries use different starting offsets by direction after Ctrl+End")
+            print("PASS: Text search keeps its exact continuation across Goto, scrolling, draft cancellation, and boundary resets")
             search_assembly_workflow(binary, root / "search-assembly")
             print("PASS: Search assembler appends to Hex and finds the assembled instruction range")
             semantic_instruction_search(binary, root / "semantic-search")

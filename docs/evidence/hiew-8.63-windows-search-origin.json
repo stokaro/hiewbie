@@ -268,5 +268,254 @@
         "forward-up"
       ]
     }
+  },
+  "follow_up": {
+    "candidate": {
+      "source_commit": "0f0bb6317b69f928eae98bf2305480d9d21b964b",
+      "target": "x86_64-pc-windows-msvc",
+      "profile": "debug"
+    },
+    "source_bytes_and_mtime_unchanged": true,
+    "no_edit_transaction_entered": true,
+    "checkpoint_order": [
+      {
+        "id": "initial",
+        "action": "Open in the selected mode at the start"
+      },
+      {
+        "id": "forward-first",
+        "action": "Submit a new forward F7 query for A"
+      },
+      {
+        "id": "forward-repeat",
+        "action": "Repeat the query with Shift+F7"
+      },
+      {
+        "id": "forward-goto",
+        "action": "Use F5 Goto 02h"
+      },
+      {
+        "id": "forward-after-goto",
+        "action": "Repeat after Goto"
+      },
+      {
+        "id": "forward-up",
+        "action": "Press Up"
+      },
+      {
+        "id": "forward-after-up",
+        "action": "Repeat after Up"
+      },
+      {
+        "id": "replacement-draft",
+        "action": "Open F7, clear the field, and type 2 without changing direction"
+      },
+      {
+        "id": "replacement-canceled",
+        "action": "Cancel the replacement with Escape"
+      },
+      {
+        "id": "forward-after-cancel",
+        "action": "Repeat after canceling the replacement"
+      },
+      {
+        "id": "home-before-forward",
+        "action": "Press Ctrl+Home"
+      },
+      {
+        "id": "forward-after-home",
+        "action": "Repeat after Ctrl+Home"
+      },
+      {
+        "id": "end-before-forward",
+        "action": "Press Ctrl+End"
+      },
+      {
+        "id": "forward-after-end",
+        "action": "Repeat after Ctrl+End"
+      },
+      {
+        "id": "backward-query",
+        "action": "Press Ctrl+End and prepare a new backward F7 query for A"
+      },
+      {
+        "id": "backward-first",
+        "action": "Confirm the backward query"
+      },
+      {
+        "id": "backward-goto",
+        "action": "Use F5 Goto 00h"
+      },
+      {
+        "id": "backward-after-goto",
+        "action": "Repeat after Goto"
+      },
+      {
+        "id": "home-before-backward",
+        "action": "Press Ctrl+Home"
+      },
+      {
+        "id": "backward-after-home",
+        "action": "Repeat after Ctrl+Home"
+      },
+      {
+        "id": "end-before-backward",
+        "action": "Press Ctrl+End"
+      },
+      {
+        "id": "backward-after-end",
+        "action": "Repeat after Ctrl+End"
+      },
+      {
+        "id": "second-backward-hit",
+        "action": "Repeat the backward query again"
+      },
+      {
+        "id": "direction-draft",
+        "action": "Open F7, clear the field, change direction to forward, and type 2"
+      },
+      {
+        "id": "direction-canceled",
+        "action": "Cancel the direction and pattern draft with Escape"
+      },
+      {
+        "id": "repeat-after-canceled-direction",
+        "action": "Repeat after canceling the direction and pattern draft"
+      }
+    ],
+    "modes": {
+      "hex": {
+        "reference_title_offsets_hex": [
+          "00",
+          "00",
+          "05",
+          "02",
+          "0B",
+          "0B",
+          "0E",
+          "0E",
+          "0E",
+          "12",
+          "00",
+          "00",
+          "1B",
+          "00",
+          "1B",
+          "13",
+          "00",
+          "12",
+          "00",
+          "13",
+          "1B",
+          "13",
+          "12",
+          "12",
+          "12",
+          "13"
+        ],
+        "candidate_title_offsets_hex": [
+          "00",
+          "00",
+          "05",
+          "02",
+          "0B",
+          "0B",
+          "0E",
+          "0E",
+          "0E",
+          "12",
+          "00",
+          "00",
+          "1B",
+          "00",
+          "1B",
+          "13",
+          "00",
+          "12",
+          "00",
+          "13",
+          "1B",
+          "13",
+          "12",
+          "12",
+          "12",
+          "0E"
+        ],
+        "title_offset_differences": [
+          "repeat-after-canceled-direction"
+        ],
+        "verified_first_visible_row": "first Hex row begins at 00h with 41 30 0D 0A"
+      },
+      "text": {
+        "reference_title_offsets_hex": [
+          "00",
+          "00",
+          "05",
+          "00",
+          "0B",
+          "00",
+          "0E",
+          "0E",
+          "00",
+          "12",
+          "00",
+          "00",
+          "00",
+          "00",
+          "00",
+          "13",
+          "00",
+          "12",
+          "00",
+          "13",
+          "00",
+          "13",
+          "12",
+          "12",
+          "00",
+          "13"
+        ],
+        "candidate_title_offsets_hex": [
+          "00",
+          "00",
+          "05",
+          "00",
+          "0B",
+          "00",
+          "0E",
+          "0E",
+          "0E",
+          "12",
+          "00",
+          "00",
+          "00",
+          "00",
+          "00",
+          "13",
+          "00",
+          "12",
+          "00",
+          "13",
+          "00",
+          "13",
+          "12",
+          "12",
+          "12",
+          "0E"
+        ],
+        "title_offset_differences": [
+          "replacement-canceled",
+          "direction-canceled",
+          "repeat-after-canceled-direction"
+        ],
+        "verified_first_visible_row": "first Text row begins A0"
+      }
+    },
+    "notes": [
+      "The visible first row stays in place in both editors.",
+      "Escape before submitting a replacement pattern preserves the preceding match for repeat in both editors.",
+      "HIEW applies the direction changed in a canceled draft. Hiewbie keeps the accepted direction.",
+      "After either prompt cancellation HIEW shows the visible page offset in Text. Hiewbie keeps the selected match offset."
+    ]
   }
 }

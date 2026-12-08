@@ -305,10 +305,21 @@ to the blank cell at `1Bh`. From there a new backward query found
 `13h`, and a new forward query reached the no-match alert. After a
 backward hit at `13h`, Goto to `00h` and Shift+F7 found `12h`
 in both views. The reset keys restarted repeat from the query's saved
-direction in both views. At the [tested Windows revision](../evidence/hiew-8.63-windows-search-origin.json),
-all recorded Hex checkpoints and all Text search results matched. After
-the Text hit at `0Bh`, Up alone moved to `00h` in HIEW and `09h`
-in hiewbie. The following repeat still reached `0Eh` in both.
+direction in both views. In the [follow-up replay](../evidence/hiew-8.63-windows-search-origin.json),
+Up after the Text hit at `0Bh` returned to the first visible row at
+`00h` in both editors, and the next repeat reached `0Eh`. The earlier
+hiewbie revision moved to `09h` on Up.
+
+Replacing the query with `2` and pressing Escape kept the earlier pattern
+in both editors. Shift+F7 reached the next forward hit at `12h` in Text
+and Hex. Editing the replacement pattern and pressing F2 before Escape
+also kept the earlier pattern. HIEW applied the new direction. From
+a prior backward hit at `12h`, HIEW then repeated forward to `13h`.
+Hiewbie kept the accepted direction and repeated backward to `0Eh`.
+After either canceled prompt, HIEW's Text title returned to the first
+visible row at `00h`. Hiewbie retained the selected match offset in the
+title. The first visible row stayed fixed in both editors, and the
+fixture bytes and modification time stayed unchanged.
 
 On a 70-line CRLF fixture at 80×25, HIEW scrolled from the first displayed
 row after a Text hit. An on-page result on line 6 kept line 0 at the top.
@@ -2562,7 +2573,7 @@ comments, including their separate persistence.
 | --- | --- | --- |
 | `H03` and `H25` | Incomplete nibbles, offset-zero Backspace, source-byte restore, and a rejected second digit have dedicated observations or candidate regressions. | Track row and read-window boundaries, retained digit and caret, and retry after a failed read or save under [#213](https://github.com/stokaro/hiewbie/issues/213). |
 | `H05` | The NTFS fixture records single-visit save and exit timestamps. The structural fixture records confirmation and cancellation. Hiewbie stages a confirmed truncation until F9. | Keep mixed file visits and timestamp continuity under [#213](https://github.com/stokaro/hiewbie/issues/213). Keep native persistence, cancellation, and recovery after the confirmed write under [#215](https://github.com/stokaro/hiewbie/issues/215). |
-| `H07` | The Search evidence records repeat direction and exact offsets. Hiewbie also tests retained query state after movement, cancellation, and explicit boundary resets. | Check the combinations of movement, Goto, and Ctrl+Home/End against the named original and retain the result for Text and Hex under [#213](https://github.com/stokaro/hiewbie/issues/213). |
+| `H07` | The [paired replay](../evidence/hiew-8.63-windows-search-origin.json) records Text and Hex offsets after movement, Goto, Ctrl+Home/End, and canceling a replacement query. The [native PTY](../../scripts/pty_smoke.py) verifies the visible Text rows and retained query through those transitions. | [#213](https://github.com/stokaro/hiewbie/issues/213) covers the broader search matrix. Hiewbie retains the accepted direction and selected hit when a replacement dialog is canceled. |
 | `H16` | The [paired alignment replay](../evidence/hiew-8.63-windows-pe-goto-alignment.json) covers header RVA, section RVA, full VA, and a short unmapped RVA from two backed sections. Both editors reject that RVA and keep the original position. Hiewbie adds the explicit `..` form. | The measured behavior is linked to [#213](https://github.com/stokaro/hiewbie/issues/213). The replay covers PE32 and PE32+ at `1000h` section alignment. |
 
 ## Repeatable reference capture

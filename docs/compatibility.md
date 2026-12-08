@@ -394,6 +394,8 @@ each capability requires independent fixtures and acceptance evidence.
   in Text, a new backward query starts from the end of the file, and a new
   forward query starts from the first visible row. An explicitly scoped
   request remains bounded by its captured block after a reset [S12].
+  Canceling a replacement Search prompt preserves the accepted pattern,
+  direction, and selected hit.
   The native miss alert shows the scanned boundary and retains the original
   viewport. Dismissing it restores the ordinary title and cursor position.
   Other scans independently of the retained pattern and its block bounds.

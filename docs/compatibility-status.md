@@ -271,7 +271,7 @@ and check that the Goto result follows the rendered page height.
 | Encoded Text | [Windows OEM and ANSI aliases](evidence/hiew-8.63-windows-unicode-codepg-aliases.json), [malformed edits](evidence/hiew-8.63-windows-malformed-text-edit.json), and [filename handling](evidence/hiew-8.63-windows-filename-masks.json) pair with the [native replay][P] for exact raw export, edit cancellation, combining and wide glyphs, and backward movement across the read window. |
 | Mixed navigation | [Mapped PE](evidence/hiew-8.63-windows-mixed-navigation.json), [Decode context](evidence/hiew-8.63-windows-decode-context.json), [PE address forms](evidence/hiew-8.63-windows-pe-goto-alignment.json), [file visits](evidence/hiew-8.63-windows-file-visits.json), and [PercentBar](evidence/hiew-8.63-windows-percentbar.json) show exact position, independent bookmarks, Goto and search return. The [native replay][P] also changes a universal Mach-O member and checks which returns and search state survive a file switch. A generated mapped Mach-O regression compares the restored Decode viewport and address and recalls separate Hex and Decode slots. Hiewbie diagnoses an invalid JumpTable and uses the default labels. |
 | Files and History | The [paired lifecycle replay](evidence/hiew-8.63-windows-files-lifecycle.json) covers three time zones, missing and replacement paths, and an external path replacement with a pending edit. The [native replay][P] covers directory continuation, stored paths, and cancel/retry. Hiewbie preserves native filename spelling, uses deterministic host timestamp conversion, and keeps the prior document available after a Files refusal. |
-| Byte and encoded search | [Search spans and cancellation](evidence/hiew-8.63-windows-search-spans.json), [Text search navigation](evidence/hiew-8.63-windows-search-text-scroll.json), and [worst-case cancellation measurements](evidence/native-repetitive-search-cancellation.json) cover direction, overlap, scope, chunk boundaries, and retained continuation. Native tests retain exact Hex input after a failed encoding conversion. |
+| Byte and encoded search | [Search spans and cancellation](evidence/hiew-8.63-windows-search-spans.json), [repeat origins and canceled drafts](evidence/hiew-8.63-windows-search-origin.json), [Text search navigation](evidence/hiew-8.63-windows-search-text-scroll.json), and [worst-case cancellation measurements](evidence/native-repetitive-search-cancellation.json) cover direction, overlap, scope, chunk boundaries, and retained continuation. Hiewbie preserves the accepted direction when a Search draft is canceled. Native tests retain exact Hex input after a failed encoding conversion. |
 
 ### Native encoding engine (#169)
 
@@ -721,7 +721,9 @@ overwrite, checks exact download and one-step undo, and rejects changed bytes.
 
 For `SEARCH-002`, the [native PTY replay][P] verifies new Text searches
 after Ctrl+End. A backward query includes the last page, a forward query
-starts at the visible origin, and repeat is independent of Goto. The
+starts at the visible origin, and repeat is independent of Goto. The same
+replay verifies exact repeat offsets and first visible rows after scrolling,
+boundary resets, and canceling a replacement pattern or direction. The
 [paired Windows replay](evidence/hiew-8.63-windows-search-text-scroll.json)
 checks vertical motion from the displayed first row and centering after a
 backward query from the last page or a backward repeat.
