@@ -1096,8 +1096,10 @@ to review its value and a second Enter to stage the edit. Rejected paste keeps
 an existing review intact. The footer describes the active prompt while it
 owns the keyboard.
 
-In editor dialogs such as Goto and the mode chooser, Escape with a modifier
-preserves the draft or selection. Use unmodified Escape to cancel.
+In editor dialogs such as Goto, the mode chooser, Save Copy As, and screen
+export, Escape with a modifier preserves the draft or selection. Use
+unmodified Escape to close Help or cancel the active prompt or overwrite
+review.
 
 In Hex and Decode document editing, paste is rejected. Any typed high digit,
 the low-nibble caret, and the edited-byte preview stay in place. F9 can still

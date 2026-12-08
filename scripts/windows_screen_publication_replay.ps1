@@ -45,6 +45,17 @@ function Tap([int]$virtualKey, [int]$character = 0, [int]$state = 0) {
     [PromptConsole]::Key($virtualKey, $character, $state)
 }
 
+function Assert-AltEscapePreserves([string]$before, [string]$phase) {
+    $caret = [PromptConsole]::Caret()
+    [PromptConsole]::Modifier(18, $true, 2)
+    Start-Sleep -Milliseconds 220
+    Tap 27 27 2
+    Start-Sleep -Milliseconds 135
+    [PromptConsole]::Modifier(18, $false, 0)
+    $null = Wait-Frame { param($frame) $frame -ceq $before } $phase
+    if ([PromptConsole]::Caret() -ne $caret) { throw "Alt+Escape changed the caret during $phase." }
+}
+
 function Type-Text([string]$text) {
     foreach ($character in $text.ToCharArray()) {
         $virtualKey = switch ($character) {
@@ -84,7 +95,20 @@ try {
     Tap 75 11 8
     $null = Wait-Frame { param($frame) $frame.Contains('Block marked') } 'mark the source block'
     Tap 114
-    Type-Text '44a'
+    Type-Text '44'
+    Tap 83 115 2
+    $null = Wait-Frame { param($frame) $frame.Contains('Save Copy As') } 'open Save Copy As'
+    Type-Text 'copy.bin'
+    $null = Wait-Frame { param($frame) $frame.Contains('copy.bin') } 'copy path entry'
+    Tap 37
+    $copyDraft = Wait-Frame { param($frame) $frame.Contains('copy.bin') } 'copy path interior caret'
+    Assert-AltEscapePreserves $copyDraft 'preserve the copy path draft'
+    Tap 27 27
+    $null = Wait-Frame { param($frame) !$frame.Contains('Save Copy As') -and $frame.Contains('44 42 43') } 'cancel Save Copy As'
+    if ([IO.File]::Exists((Join-Path $directory 'copy.bin')) -or !(File-Is $source $original $sourceTime)) {
+        throw 'Canceling Save Copy As wrote a file.'
+    }
+    Type-Text 'a'
     $editor = Wait-Frame { param($frame) $frame.Contains('44 A2 43') -and $frame.Contains('EDITMODE') } 'staged byte and pending nibble'
     $editorCaret = [PromptConsole]::Caret()
     $editorAttrs = Edit-Attributes
@@ -107,8 +131,13 @@ try {
 
     Open-Export
     Type-Text 'occupied.txt'
+    $null = Wait-Frame { param($frame) $frame.Contains('occupied.txt') } 'export path entry'
+    Tap 37
+    $exportDraft = Wait-Frame { param($frame) $frame.Contains('occupied.txt') } 'export path interior caret'
+    Assert-AltEscapePreserves $exportDraft 'preserve the screen export path draft'
     Tap 13 13
-    $null = Wait-Frame { param($frame) $frame.Contains('Y replaces') } 'confirmation before cancellation'
+    $overwrite = Wait-Frame { param($frame) $frame.Contains('Y replaces') } 'confirmation before cancellation'
+    Assert-AltEscapePreserves $overwrite 'preserve the screen overwrite review'
     Tap 27 27
     $canceled = Wait-Frame { param($frame) !$frame.Contains('Save screen') -and
         $frame.Contains('44 A2 43') } 'cancel the overwrite and restore the pending nibble'
@@ -191,6 +220,7 @@ try {
         windows_build = [Environment]::OSVersion.Version.Build; console = $geometry
         snapshot_bytes = $expectedLength; initial_source_hex = '414243'; explicitly_saved_source_hex = '44A543'
         overwrite_cancel_preserved_files_and_pending_edit = $true
+        alt_escape_preserved_export_paths_and_screen_overwrite_review = $true
         publication_sharing_failure_preserved_destination_and_removed_stage = $true
         path_draft_and_caret_restored = $true; history_remembers_successful_path = $true
         editor_cells_edit_caret_and_selection_attributes_restored = $true

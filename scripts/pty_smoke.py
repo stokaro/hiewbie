@@ -5652,9 +5652,47 @@ def kitty_modified_dialog_escape(binary: Path, directory: Path) -> None:
         view = capture()[0]
         if any("Select mode" in row for row in view) or "00 01 02 03-04" not in view[1]:
             session.fail("unmodified Escape did not return to Hex")
-        session.send(KITTY_ESC, "Exit from Hex", expect_exit=True)
-        session.finish()
+        session.send(F3 + b"44", "Stage an edit before opening the export dialogs")
+        output = directory / "snapshot.txt"
+        output.write_bytes(b"existing screen")
+        copy = directory / "copy.bin"
+        for command, name, title in (
+            (b"\x10", output.name, "Save screen"),
+            (b"\x1bs", copy.name, "Save Copy As"),
+        ):
+            session.send(command + name.encode() + LEFT, f"Draft a path for {title}")
+            draft = capture()
+            if not any(title in row for row in draft[0]) or not any(name in row for row in draft[0]):
+                session.fail(f"{title} did not show its destination draft")
+            session.send(b"\x1b[27;3u", f"Press Alt+Escape in {title}", require_output=False)
+            if capture() != draft:
+                session.fail(f"Alt+Escape changed the {title} draft or caret")
+            session.send(CTRL_G, f"Open {title} Help without F1")
+            help_frame = capture()
+            session.send(b"\x1b[27;2u", f"Press Shift+Escape in {title} Help", require_output=False)
+            if capture() != help_frame:
+                session.fail(f"Shift+Escape closed {title} Help")
+            session.send(KITTY_ESC, f"Return from {title} Help to the same draft")
+            if capture() != draft:
+                session.fail(f"plain Escape from Help did not restore the {title} draft and caret")
+            if title == "Save screen":
+                session.send(b"\r", "Review replacing the existing screen export")
+                review = capture()
+                if not any("Y replaces" in row for row in review[0]):
+                    session.fail("screen export did not ask before replacing the output")
+                session.send(b"\x1b[27;3u", "Press Alt+Escape in overwrite review", require_output=False)
+                if capture() != review:
+                    session.fail("Alt+Escape closed the screen overwrite review")
+            session.send(KITTY_ESC, f"Cancel {title} with unmodified Escape")
+            if not any("EDITMODE" in row for row in capture()[0]):
+                session.fail(f"canceling {title} did not restore the pending edit")
+        if output.read_bytes() != b"existing screen" or copy.exists():
+            session.fail("canceling export modified or created a destination")
         session.expect_file(FIXTURE_BYTES, mtime_ns=mtime_ns)
+        session.send(F9, "Explicitly save the staged byte", commit_path=path)
+        session.expect_file(b"D" + FIXTURE_BYTES[1:])
+        session.send(F10, "Exit after saving", expect_exit=True)
+        session.finish()
 
 
 def unix_job_control(binary: Path, directory: Path) -> None:

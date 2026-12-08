@@ -2628,6 +2628,10 @@ impl<S: ByteSource> Ui<S> {
             return UiAction::Continue;
         }
         if self.save_display.is_some() || self.screen_export.is_some() {
+            // These overlays are routed separately from ordinary dialogs.
+            if key.code == KeyCode::Esc && !key.modifiers.is_empty() {
+                return UiAction::Continue;
+            }
             if self.clipboard_key(key, clipboard::read) {
                 return UiAction::Continue;
             }

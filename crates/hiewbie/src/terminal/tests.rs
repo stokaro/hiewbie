@@ -398,6 +398,11 @@ fn save_copy_uses_the_changed_high_nibble_and_preserves_the_edit() {
     assert!(frame.contains("╔ Save Copy As ═"));
     assert!(frame.contains("File: draft.bin"), "{frame}");
     assert!(frame.contains("Enter creates a new file | F1 Help | Esc cancels"));
+    assert_eq!(
+        ui.key(KeyEvent::new(KeyCode::Esc, KeyModifiers::ALT)),
+        UiAction::Continue
+    );
+    assert_eq!(screen(&mut ui, 80, 25), frame);
     key(&mut ui, KeyCode::Esc);
     assert!(ui.save_display.is_none());
     assert!(ui.editor.is_editing());
@@ -2491,6 +2496,11 @@ fn screen_capture_preserves_editor_state_and_the_underlying_modal() {
     let prompt = screen(&mut ui, 80, 25);
     assert!(prompt.contains("Paste contains control characters"));
     assert!(prompt.contains("café.txt"));
+    assert_eq!(
+        ui.key(KeyEvent::new(KeyCode::Esc, KeyModifiers::ALT)),
+        UiAction::Continue
+    );
+    assert_eq!(screen(&mut ui, 80, 25), prompt);
     key(&mut ui, KeyCode::Esc);
     assert_eq!(ui.pending_nibble, pending);
     assert!(ui.editor.is_editing());
