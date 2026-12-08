@@ -1618,6 +1618,8 @@ original cursor. Hiewbie uses its bounded return history for successful
 selections and rejects partial reads. Pointer widths for additional formats
 and the original table's Help and mouse interactions remain unverified.
 
+### H16 Goto address forms
+
 The Windows PE32 and PE32+ replays resolved `.20` to header byte 20h,
 even with the cursor in a section, and `.1040` to section byte 240h.
 The full dotted VA reached the same byte. PE32+ rejected the low 32 bits
@@ -1775,40 +1777,43 @@ variants, blocks, macros, transforms and extensions in the existing epic.
 
 ## Differential scenario inventory
 
-The table cites the author documentation for each scenario. The notes after
-the table identify the particular Windows runtime observations and their
-remaining open cases. Hiewbie replays provide separate implementation evidence.
+The author sources identify the documented HIEW 8.63 behavior. The UX rows
+link each scenario to requirement IDs in the [acceptance matrix](../../.agents/skills/hiew-ux/references/acceptance-matrix.md).
+Issue links identify where implementation and follow-up work are tracked.
+A Windows link records the measured reference cases. A Candidate link records
+hiewbie behavior or a repeatable hiewbie scenario. The notes describe each
+measurement's scope and any open reference cases.
 
 Abbreviations: H = `hiew8.hlp`; E = `hiew_en.txt`; R = `hiew_ru.txt`;
 I = `hiew8.ini`.
 
-| ID | Controlled scenario / assertion | Original source |
-| --- | --- | --- |
-| H01 | Start in explicit Text/Hex/Code; distinguish Enter's cycle from F4 selection; record cursor/scroll and selector UI. | H `[Text]`, `[Hex]`, `[Code]`; E 528-558 |
-| H02 | Change a byte, cancel editing, compare every byte and record resulting mode/cursor. | H `[HexEdit]` |
-| H03 | Repeatedly edit a byte and a second byte; F3 restores the selected original byte, Backspace the preceding one; save and compare exact bytes. Observe partial-nibble and offset-zero cases. | H 323, 328, 337 |
-| H04 | Tab switches edit entry field; view Tab selects a historical file. Record cursor/nibble position. | H 253, 320 |
-| H05 | Exercise view/edit F9 and F10 separately; record save transition, truncation confirmation and timestamps. | H 252, 268-269, 328-329; I 102-103 |
-| H06 | Search mixed-case ASCII/Russian data from character and hex fields; capture active encoding and hit offsets. | E 255-258, 516-521; R 265-267 |
-| H07 | Move the cursor after a search hit and repeat; test continuation resets with Ctrl+Home/End, F5 and F7. | R 271-274 |
-| H08 | Exercise search direction, selection scope and multiple input files; discover end-of-search behavior. | H 21-29, 277; E 262-263, 294-300 |
-| H09 | Search an arbitrary-byte wildcard between exact bytes; record insertion and matching semantics. | H 28; E 298-300 |
-| H10 | Input dialog clearing/history/insertion/cancel; record whether representation switches preserve one query. | H `[StringEdit]`, `[FindEdit]` |
-| H11 | Store/restore/delete eight screen bookmarks per mode; test navigation return and slot rollover. | E 211-217; H `[Bookmark]` |
-| H12 | Select/resize/all-select a block; measure endpoint inclusion and reversed ranges. | H `[Block]` |
-| H13 | Export/append/import a block; test the previous-file block source and destination mode. | E 150-161; I 94-97, 113-116 |
-| H14 | Copy/move/delete/fill/insert blocks and exercise Crypt; compare bytes, ranges, and cancellation. | H 273, 290–342 |
-| H15 | Distinguish argv file navigation from history navigation, including offset/state preservation settings. Exercise drive selection and all four directory slots. | H 253, 286-289, 803-814, 827-835; E 663; I 77-78 |
-| H16 | Translate raw, VA and current-section-relative dotted addresses in generated executable fixtures. | E 345-379 |
-| H17 | Change display base, including a current-position-relative base; verify bytes stay unchanged. | E 143-147; R 144-152 |
-| H18 | Follow labelled direct/indirect branches and return, including nested targets and configured jump tables. | E 25-29, 220-227; R 224-238; H 426-428 |
-| H19 | Search instruction patterns and slash-separated sequences; distinguish forced assembly and command/byte stepping. | E 265-285; H 57-62, 388 |
-| H20 | Assemble an instruction, choose an encoding variant, NOP the current instruction and save/cancel; inspect lengths and bytes. | E 121-140; H `[CodeEdit]` |
-| H21 | Browse generated PE/ELF/Mach-O and legacy headers, tables and byte ranges; include malformed input. | H header sections `[HeaderMZ]`, `[HeaderNE]`, `[HeaderLX]`, `[HeaderPE]`, `[HeaderELF]`, `[HeaderMacho]`, `[HeaderNLM]` |
-| H22 | Extract strings by encoding/length/scope; distinguish string goto from reference search; persist annotations separately. | E 432-470; H 881-906 |
-| H23 | Evaluate 64-bit expressions and typed dereferences; measure overflow, division and invalid-address handling. | H `[Calculator]` |
-| H24 | Record/save/replay a macro, use startup macro/config/state options, capture the screen and compare fixture bytes. | E 391-429, 500-504, 528-558; H 205, 254, 361 |
-| H25 | Empty/truncated/large files, odd Unicode offsets, line endings/tabs/wrapping and resizing; measure resource bounds. | E 382-388, 659; H 25, 871-875; I 19-44 |
+| ID | Controlled scenario / assertion | Original source | UX rows | Implementation issues | Evidence |
+| --- | --- | --- | --- | --- | --- |
+| H01 | Start in explicit Text/Hex/Code; distinguish Enter's cycle from F4 selection; record cursor/scroll and selector UI. | H `[Text]`, `[Hex]`, `[Code]`; E 528-558 | UX-NAV-01, UX-OPS-01 | [#213](https://github.com/stokaro/hiewbie/issues/213) | [Windows: modes and initial controls](../evidence/hiew-8.63-windows-observation.json), [Candidate: argument startup](../evidence/native-argument-startup.cast) |
+| H02 | Change a byte, cancel editing, compare every byte and record resulting mode/cursor. | H `[HexEdit]` | UX-EDIT-02 | [#215](https://github.com/stokaro/hiewbie/issues/215) | [Windows: Hex edit and discard](../evidence/hiew-8.63-windows-hex.json) |
+| H03 | Repeatedly edit a byte and a second byte; F3 restores the selected original byte, Backspace the preceding one; save and compare exact bytes. Observe partial-nibble and offset-zero cases. | H 323, 328, 337 | UX-EDIT-01 | [#213](https://github.com/stokaro/hiewbie/issues/213), [#215](https://github.com/stokaro/hiewbie/issues/215) | [Windows: incomplete Hex bytes](#incomplete-hex-bytes), [Candidate: editing and restore](../evidence/native-editor.cast) |
+| H04 | Tab switches edit entry field; view Tab selects a historical file. Record cursor/nibble position. | H 253, 320 | UX-EDIT-01, UX-NAV-05 | [#213](https://github.com/stokaro/hiewbie/issues/213) | [Windows: editing fields](../evidence/hiew-8.63-windows-hex.json), [Windows: file visits](../evidence/hiew-8.63-windows-file-visits.json) |
+| H05 | Exercise view/edit F9 and F10 separately; record save transition, truncation confirmation and timestamps. | H 252, 268-269, 328-329; I 102-103 | UX-EDIT-03, UX-EDIT-05, UX-EDIT-06, UX-EDIT-07 | [#213](https://github.com/stokaro/hiewbie/issues/213), [#215](https://github.com/stokaro/hiewbie/issues/215) | [Windows: truncate and exit](../evidence/hiew-8.63-windows-structural-edits.json), [Candidate: save timestamps](../evidence/native-save-timestamp.cast) |
+| H06 | Search mixed-case ASCII/Russian data from character and hex fields; capture active encoding and hit offsets. | E 255-258, 516-521; R 265-267 | UX-SRCH-01, UX-SRCH-02 | [#212](https://github.com/stokaro/hiewbie/issues/212), [#213](https://github.com/stokaro/hiewbie/issues/213) | [Windows: search encodings](#registered-windows-search-replay), [Candidate: encoded search](../evidence/native-encoded-search.cast) |
+| H07 | Move the cursor after a search hit and repeat; test continuation resets with Ctrl+Home/End, F5 and F7. | R 271-274 | UX-SRCH-03, UX-NAV-04 | [#213](https://github.com/stokaro/hiewbie/issues/213) | [Windows: repeat origin and offsets](../evidence/hiew-8.63-windows-search-origin.json), [Candidate: logical repeat](../evidence/search-repeat.cast) |
+| H08 | Exercise search direction, selection scope and multiple input files; discover end-of-search behavior. | H 21-29, 277; E 262-263, 294-300 | UX-SRCH-04, UX-SRCH-05 | [#52](https://github.com/stokaro/hiewbie/issues/52), [#213](https://github.com/stokaro/hiewbie/issues/213), [#314](https://github.com/stokaro/hiewbie/issues/314) | [Windows: block and boundary cases](../evidence/hiew-8.63-windows-search-spans.json), [Candidate: packaged file-set acceptance](../evidence/browser-file-set-parity-acceptance.md) |
+| H09 | Search an arbitrary-byte wildcard between exact bytes; record insertion and matching semantics. | H 28; E 298-300 | UX-SRCH-01, UX-SRCH-04 | [#50](https://github.com/stokaro/hiewbie/issues/50), [#213](https://github.com/stokaro/hiewbie/issues/213) | [Windows: Alt+? and literal input](#registered-windows-search-replay), [Candidate: wildcard fields](../evidence/native-search-wildcard-fields.cast) |
+| H10 | Input dialog clearing/history/insertion/cancel; record whether representation switches preserve one query. | H `[StringEdit]`, `[FindEdit]` | UX-FRM-02, UX-FRM-06, UX-SRCH-01, UX-NAV-05 | [#212](https://github.com/stokaro/hiewbie/issues/212) | [Windows: overwrite and caret](../evidence/hiew-8.63-windows-search-overwrite.json), [Windows: prompt history](../evidence/hiew-8.63-windows-prompt-history.json) |
+| H11 | Store/restore/delete eight screen bookmarks per mode; test navigation return and slot rollover. | E 211-217; H `[Bookmark]` | UX-NAV-03, UX-NAV-04 | [#54](https://github.com/stokaro/hiewbie/issues/54), [#213](https://github.com/stokaro/hiewbie/issues/213) | [Windows: saved screen positions](../evidence/hiew-8.63-windows-bookmarks.json), [Candidate: bookmark and return replay](../evidence/bookmarks.cast) |
+| H12 | Select/resize/all-select a block; measure endpoint inclusion and reversed ranges. | H `[Block]` | UX-BLK-01 | [#43](https://github.com/stokaro/hiewbie/issues/43), [#132](https://github.com/stokaro/hiewbie/issues/132) | [Windows: marked range endpoints](../evidence/hiew-8.63-windows-blocks.json), [Candidate: block workflow](../evidence/block-workflow.cast) |
+| H13 | Export/append/import a block; test the previous-file block source and destination mode. | E 150-161; I 94-97, 113-116 | UX-BLK-03, UX-FRM-06 | [#43](https://github.com/stokaro/hiewbie/issues/43), [#212](https://github.com/stokaro/hiewbie/issues/212) | [Windows: previous block review](../evidence/hiew-8.63-windows-modal-help.json), [Windows: block path input](../evidence/hiew-8.63-windows-assembly-block-prompts.json) |
+| H14 | Copy/move/delete/fill/insert blocks and exercise Crypt; compare bytes, ranges, and cancellation. | H 273, 290–342 | UX-BLK-02, UX-BLK-04 | [#42](https://github.com/stokaro/hiewbie/issues/42), [#43](https://github.com/stokaro/hiewbie/issues/43), [#57](https://github.com/stokaro/hiewbie/issues/57), [#361](https://github.com/stokaro/hiewbie/issues/361) | [Windows: block transfer](../evidence/hiew-8.63-windows-block-transfer.json), [Windows: Crypt Exit and GoErr](../evidence/hiew-8.63-windows-crypt-goerr.json), [Candidate: block fill](../evidence/block-fill.cast) |
+| H15 | Distinguish argv file navigation from history navigation, including offset/state preservation settings. Exercise drive selection and all four directory slots. | H 253, 286-289, 803-814, 827-835; E 663; I 77-78 | UX-NAV-05, UX-OPS-01 | [#33](https://github.com/stokaro/hiewbie/issues/33), [#213](https://github.com/stokaro/hiewbie/issues/213) | [Windows: argv and History visits](../evidence/hiew-8.63-windows-file-visits.json), [Windows: Files lifecycle](../evidence/hiew-8.63-windows-files-lifecycle.json) |
+| H16 | Translate raw, VA and current-section-relative dotted addresses in generated executable fixtures. | E 345-379 | UX-NAV-02, UX-FMT-01 | [#32](https://github.com/stokaro/hiewbie/issues/32), [#213](https://github.com/stokaro/hiewbie/issues/213) | [Windows: address observations](#h16-goto-address-forms), [Candidate: PE Goto](../evidence/native-pe-goto.cast) |
+| H17 | Change display base, including a current-position-relative base; verify bytes stay unchanged. | E 143-147; R 144-152 | UX-NAV-06 | [#212](https://github.com/stokaro/hiewbie/issues/212), [#213](https://github.com/stokaro/hiewbie/issues/213) | [Windows: Base controls](../evidence/hiew-8.63-windows-modal-help.json), [Candidate: Base display](../evidence/native-display-base.cast) |
+| H18 | Follow labelled direct/indirect branches and return, including nested targets and configured jump tables. | E 25-29, 220-227; R 224-238; H 426-428 | UX-CODE-01, UX-NAV-04 | [#75](https://github.com/stokaro/hiewbie/issues/75), [#210](https://github.com/stokaro/hiewbie/issues/210), [#213](https://github.com/stokaro/hiewbie/issues/213) | [Windows: bounded reference navigation](../evidence/hiew-8.63-windows-references.json), [Candidate: configured JumpTable](../evidence/native-jump-table.cast) |
+| H19 | Search instruction patterns and slash-separated sequences; distinguish forced assembly and command/byte stepping. | E 265-285; H 57-62, 388 | UX-CODE-02 | [#79](https://github.com/stokaro/hiewbie/issues/79), [#210](https://github.com/stokaro/hiewbie/issues/210) | [Windows: instruction search](#registered-windows-search-replay), [Candidate: instruction-search acceptance](../evidence/code-assembly-search-acceptance.md) |
+| H20 | Assemble an instruction, choose an encoding variant, NOP the current instruction and save/cancel; inspect lengths and bytes. | E 121-140; H `[CodeEdit]` | UX-EDIT-04 | [#210](https://github.com/stokaro/hiewbie/issues/210) | [Windows: assembly controls and bytes](../evidence/hiew-8.63-windows-x86-assembly.json), [Candidate: assembler replay](../evidence/native-assembly.cast) |
+| H21 | Browse generated PE/ELF/Mach-O and legacy headers, tables and byte ranges; include malformed input. | H header sections `[HeaderMZ]`, `[HeaderNE]`, `[HeaderLX]`, `[HeaderPE]`, `[HeaderELF]`, `[HeaderMacho]`, `[HeaderNLM]` | UX-FMT-01, UX-FMT-02, UX-FMT-03, UX-FMT-04 | [#218](https://github.com/stokaro/hiewbie/issues/218), [#222](https://github.com/stokaro/hiewbie/issues/222) | [Windows: PE header workflows](../evidence/hiew-8.63-windows-pe-workflows.json), [Candidate: format structures](../evidence/format-structures.cast) |
+| H22 | Extract strings by encoding/length/scope; distinguish string goto from reference search; persist annotations separately. | E 432-470; H 881-906 | UX-ADV-01, UX-NAV-04 | [#24](https://github.com/stokaro/hiewbie/issues/24), [#51](https://github.com/stokaro/hiewbie/issues/51), [#54](https://github.com/stokaro/hiewbie/issues/54) | [Candidate: extracted strings](../evidence/native-strings.cast), [Candidate: encoded strings](../evidence/native-encoded-strings.cast), [Open oracle: original list and coding filter](#h22-open-reference-cases) |
+| H23 | Evaluate 64-bit expressions and typed dereferences; measure overflow, division and invalid-address handling. | H `[Calculator]` | UX-ADV-02 | [#56](https://github.com/stokaro/hiewbie/issues/56), [#212](https://github.com/stokaro/hiewbie/issues/212) | [Windows: Calculator cases](../evidence/hiew-8.63-windows-calculator.json), [Candidate: Calculator and pending edit](../evidence/calculator.cast) |
+| H24 | Record/save/replay a macro, use startup macro/config/state options, capture the screen and compare fixture bytes. | E 391-429, 500-504, 528-558; H 205, 254, 361 | UX-ADV-03, UX-OPS-01, UX-OPS-04 | [#58](https://github.com/stokaro/hiewbie/issues/58), [#216](https://github.com/stokaro/hiewbie/issues/216) | [Windows: macro files](#h24-macro-files), [Windows: screen export code pages](../evidence/hiew-8.63-windows-screen-export-code-pages.json), [Candidate: screen export](../evidence/native-screen.cast) |
+| H25 | Empty/truncated/large files, odd Unicode offsets, line endings/tabs/wrapping and resizing; measure resource bounds. | E 382-388, 659; H 25, 871-875; I 19-44 | UX-FRM-03, UX-OPS-03, UX-TEXT-01 | [#40](https://github.com/stokaro/hiewbie/issues/40), [#47](https://github.com/stokaro/hiewbie/issues/47), [#213](https://github.com/stokaro/hiewbie/issues/213) | [Windows: Text viewport and reflow](../evidence/hiew-8.63-windows-text.json), [Candidate: native encodings](../evidence/encodings/native-encodings.cast) |
 
 ### Binary table observations
 
@@ -2405,11 +2410,23 @@ follows the PE signature. Escape from a child view returns to the summary.
 The section header spacing, local time on the original, unavailable actions,
 and a new side-by-side Windows console run remain open.
 
+### H22 open reference cases
+
 The bundled H22 documentation identifies Alt+F6 and distinguishes following
 the string in Text and Hex from searching for its references in Code. It
 describes the marked-block default, a length floor of four, and wildcard
 filtering over the first 1,000 characters. These command facts do not
 establish the shape of the original list or its coding filter.
+
+For [#24](https://github.com/stokaro/hiewbie/issues/24), use a generated raw
+file with printable ASCII, CP437, and UTF-16LE strings at disjoint offsets.
+At 80×25, mark a range containing strings of three, four, and eight bytes.
+Open Alt+F6 in Text, Hex, and Decode and record the title, available encoding
+choices, displayed rows and offsets, the selected row after filtering, and
+the destination and return state after Enter and Backspace. Compare Escape
+from the filter with Escape from the list. Retain the source bytes and mtime
+and identify the independent candidate replay under
+[#51](https://github.com/stokaro/hiewbie/issues/51).
 
 ### Follow-up ownership for edit, search, and navigation
 

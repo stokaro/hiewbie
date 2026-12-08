@@ -1,13 +1,18 @@
 #!/usr/bin/env python3
 """Check the structural links among the three HIEW 8.63 evidence inventories."""
 
+import argparse
 from collections import Counter
+import json
 from pathlib import Path
 import re
 
 
 ROOT = Path(__file__).resolve().parents[1]
 REQUIREMENT = r"[A-Z][A-Z0-9]*-\d{3}"
+REFERENCE = "docs/reference/hiew-8.63.md"
+ISSUE_LINK = re.compile(r"\[#([1-9]\d*)\]\(https://github\.com/stokaro/hiewbie/issues/\1\)")
+EVIDENCE_LINK = re.compile(r"\[(Windows|Candidate|Open oracle): ([^\]]+)\]\(([^()\s]+)\)")
 
 
 def read(path: str) -> str:
@@ -21,7 +26,85 @@ def unique(label: str, identifiers: list[str]) -> set[str]:
     return set(identifiers)
 
 
-def check() -> None:
+def markdown_anchors(text: str) -> set[str]:
+    prose = re.sub(r"^```[^\n]*\n.*?^```[ \t]*$", "", text, flags=re.M | re.S)
+    headings = re.findall(r"^#{1,6} +([^\n]+)$", prose, re.M)
+    return {
+        re.sub(r"[^\w -]", "", heading.lower()).strip().replace(" ", "-")
+        for heading in headings
+    }
+
+
+def check_evidence_link(scenario: str, link: str, reference: str) -> None:
+    match = EVIDENCE_LINK.fullmatch(link)
+    if not match:
+        raise SystemExit(f"Invalid evidence link in {scenario}: {link}")
+    _, _, destination = match.groups()
+    path, separator, anchor = destination.partition("#")
+    if (path and not path.startswith("../evidence/")) or (not path and not anchor):
+        raise SystemExit(
+            f"Expected a local evidence file or reference heading in {scenario}: {destination}"
+        )
+    if path:
+        evidence_file = (ROOT / REFERENCE).parent / path
+        evidence_root = (ROOT / "docs/evidence").resolve()
+        if evidence_root not in evidence_file.resolve().parents or not evidence_file.is_file():
+            raise SystemExit(f"Missing evidence file in {scenario}: {path}")
+        if separator:
+            if evidence_file.suffix != ".md":
+                raise SystemExit(f"Evidence anchor in {scenario} requires Markdown: {destination}")
+            reference = evidence_file.read_text(encoding="utf-8")
+    if separator and anchor not in markdown_anchors(reference):
+        raise SystemExit(f"Missing evidence heading in {scenario}: {destination}")
+
+
+def check_reference_scenarios(
+    reference: str, ux: set[str], issue_index: set[int] | None = None
+) -> set[str]:
+    rows = re.findall(r"^\| (H\d{2}) \| (.*) \|$", reference, re.M)
+    scenarios = unique("reference scenario", [name for name, _ in rows])
+    missing = {f"H{number:02d}" for number in range(1, 26)} - scenarios
+    if missing:
+        raise SystemExit(f"Reference scenarios missing: {sorted(missing)}")
+    for name, row in rows:
+        cells = row.split(" | ")
+        if len(cells) != 5 or any(not cell.strip() for cell in cells):
+            raise SystemExit(
+                f"Incomplete reference scenario {name}: expected action, source, UX rows, issues, and evidence"
+            )
+        _, _, ux_links, issue_links, evidence_links = cells
+        unknown_ux = unique(f"{name} UX link", ux_links.split(", ")) - ux
+        if unknown_ux:
+            raise SystemExit(f"Unknown UX row in {name}: {', '.join(sorted(unknown_ux))}")
+        issues = []
+        for link in issue_links.split(", "):
+            match = ISSUE_LINK.fullmatch(link)
+            if not match:
+                raise SystemExit(f"Invalid implementation issue in {name}: {link}")
+            number = int(match[1])
+            if issue_index is not None and number not in issue_index:
+                raise SystemExit(f"Implementation issue #{number} in {name} is absent from the issue index")
+            issues.append(match[1])
+        unique(f"{name} implementation issue", issues)
+        for link in sorted(unique(f"{name} evidence link", evidence_links.split(", "))):
+            check_evidence_link(name, link, reference)
+    return scenarios
+
+
+def load_issue_index(path: Path) -> set[int]:
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError) as error:
+        raise SystemExit(f"Cannot load the issue index: {error}") from error
+    if not isinstance(data, list) or not data or any(
+        not isinstance(row, dict) or type(row.get("number")) is not int or row["number"] < 1
+        for row in data
+    ):
+        raise SystemExit("The issue index must be a nonempty array of GitHub issue numbers")
+    return {int(number) for number in unique("issue index", [str(row["number"]) for row in data])}
+
+
+def check(issue_index: set[int] | None = None) -> None:
     definitions = re.findall(
         rf"^- \*\*({REQUIREMENT})\*\*:|^\| ({REQUIREMENT}) \|",
         read("docs/compatibility.md"),
@@ -52,12 +135,7 @@ def check() -> None:
                 raise SystemExit(f"Invalid requirement range in {name}: {reference.strip()}. "
                                  f"Missing: {sorted(targets - contract)}.")
 
-    scenarios = unique("reference scenario", re.findall(
-        r"^\| (H\d{2}) \|", read("docs/reference/hiew-8.63.md"), re.M,
-    ))
-    missing = {f"H{number:02d}" for number in range(1, 26)} - scenarios
-    if missing:
-        raise SystemExit(f"Reference scenarios missing: {sorted(missing)}")
+    scenarios = check_reference_scenarios(read(REFERENCE), ux, issue_index)
     if len(contract) < 156 or len(ux) < 48:
         raise SystemExit(f"Inventories below the original scope: {len(contract)} requirements, "
                          f"{len(ux)} UX scenarios.")
@@ -66,4 +144,7 @@ def check() -> None:
 
 
 if __name__ == "__main__":
-    check()
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--issue-index", type=Path, help="GitHub issue list JSON with a number field")
+    options = parser.parse_args()
+    check(load_issue_index(options.issue_index) if options.issue_index is not None else None)

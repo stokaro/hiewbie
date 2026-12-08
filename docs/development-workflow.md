@@ -576,9 +576,20 @@ reference launch as part of routine code checks.
 
 Run `python3 scripts/check_parity_inventory.py` after changing the compatibility
 contract, status ledger, UX matrix, or HIEW scenario inventory. It checks unique
-IDs, ledger coverage of the contract, UX requirement references, and retention
-of the original H01–H25 scenarios. Runtime evidence is reported separately for
-each scenario.
+IDs, ledger coverage of the contract, and UX requirement references. Every
+H01–H25 entry links to an existing UX row, an implementation issue, and local
+evidence or an open reference case. The checker resolves local files and
+headings and checks the spelling and destination of each GitHub issue link.
+When changing ownership, verify issue scope and status against GitHub. Include
+both open and closed issues in an issue index to check that each owner exists.
+
+```sh
+gh issue list --repo stokaro/hiewbie --state all --limit 400 --json number > issues.json
+python3 scripts/check_parity_inventory.py --issue-index issues.json
+```
+
+Run `python3 -m unittest discover -s scripts -p 'test_check_parity_inventory.py'`
+to exercise the checker with invalid links, missing owners, and duplicate rows.
 
 Record reused material's repository, path, exact commit, license, retained notice,
 destination, and changes. Record fixture provenance. GridCraft's MIT option does
