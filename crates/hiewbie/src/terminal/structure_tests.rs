@@ -3,6 +3,10 @@ use super::*;
 use crate::terminal::linear_fixture as linear;
 use hiewbie_core::formats::{self, StructureKind, StructureStatus};
 
+#[path = "legacy_dialog_inventory.rs"]
+mod legacy_dialog_inventory;
+pub(super) use legacy_dialog_inventory::record_legacy_inventory;
+
 #[path = "../../../../tests/fixtures/dos_images.rs"]
 mod dos;
 #[path = "../../../../tests/fixtures/elf_structures.rs"]

@@ -12,10 +12,16 @@ footer label, and **outside footer** identifies bindings outside that style's
 displayed slots. Ctrl+G is shown when the binding explicitly registers the
 shared Help alias. Rows marked as Help shortcuts list the modified actions
 exposed by Help while the footer shows its ordinary layer. In Files, the root
-shortcut uses Root on Unix and Drive on Windows. Non-function controls and
-custom footer text are covered in
+shortcut uses Root on Unix and Drive on Windows. In the top-level DOS
+header, macOS displays C-n for F11 Prev. Non-function controls and custom
+footer text are covered in
 the [command guide](../commands.md). For Text, Hex, and Decode outside a dialog,
 see the [document function keys](native-document-functions.md).
+
+In the H21 fixtures, NE SelfLd leaves the summary in place when the file
+has no recognized self-loader table. In the loader panel only checked
+procedure targets act. LE/LX EntDDB leaves the tested summary in place.
+The labels remain visible in those measured states.
 
 | Context | Reference | Bindings |
 | --- | --- | --- |
@@ -82,3 +88,34 @@ see the [document function keys](native-document-functions.md).
 | PE resource strings on entry | H21 | Empty binding table |
 | PE resource string mask | H10, H21 | `F1` / `Ctrl+G` Help |
 | PE resource strings with a mask | H21 | `F9` Filter |
+| DOS header before overlays | H21 | `F1` / `Ctrl+G` Help<br>`F2` GoOvr<br>`F3` Edit<br>`F4` Image<br>`F5` Entry<br>`F6` NewExe **Unavailable** (No file-backed newer executable header)<br>`F8` NewHdr **Unavailable** (Nested DOS header browsing is unavailable)<br>`F10` GoHdr<br>`F11` Prev **Unavailable** (Previous overlay header is unavailable)<br>`F12` Next |
+| DOS header on the first overlay | H21 | `F1` / `Ctrl+G` Help<br>`F2` GoOvr<br>`F3` Edit<br>`F4` Image<br>`F5` Entry<br>`F6` NewExe **Unavailable** (No file-backed newer executable header)<br>`F8` NewHdr **Unavailable** (Nested DOS header browsing is unavailable)<br>`F10` GoHdr<br>`F11` Prev<br>`F12` Next |
+| DOS header on the final overlay | H21 | `F1` / `Ctrl+G` Help<br>`F2` GoOvr<br>`F3` Edit<br>`F4` Image<br>`F5` Entry<br>`F6` NewExe **Unavailable** (No file-backed newer executable header)<br>`F8` NewHdr **Unavailable** (Nested DOS header browsing is unavailable)<br>`F10` GoHdr<br>`F11` Prev<br>`F12` Next **Unavailable** (Next overlay header is unavailable) |
+| DOS editable header field list | H21 | `F1` / `Ctrl+G` Help<br>`F3` Edit |
+| DOS header field input | H10, H21 | No shared binding table |
+| NE header without a self-loader | H21 | `F1` / `Ctrl+G` Help<br>`F2` Flags<br>`F3` Edit **Unavailable** (Structured NE header editing is unavailable)<br>`F4` GoHdr<br>`F5` Entry<br>`F6` SegTbl<br>`F7` ModRef<br>`F8` OldHdr<br>`F9` Export<br>`F10` SelfLd |
+| NE header flags | H21 | Empty binding table |
+| NE segment list | H21 | `F1` / `Ctrl+G` Help<br>`F3` Edit **Unavailable** (Structured segment editing is unavailable) |
+| NE module references | H21 | Empty binding table |
+| NE DOS stub header | H21 | `F1` / `Ctrl+G` Help<br>`F2` GoOvr<br>`F3` Edit **Unavailable** (Nested DOS stub editing is unavailable)<br>`F4` Image<br>`F5` Entry<br>`F6` NewExe<br>`F8` NewHdr<br>`F10` GoHdr<br>`F11` Prev **Unavailable** (Previous overlay header is unavailable)<br>`F12` Next **Unavailable** (Next overlay header is unavailable) |
+| NE header Help shortcuts | H21 | `Ctrl+F2` SegRaw |
+| NE exports | H21 | `F1` / `Ctrl+G` Help<br>`F2` byOrd<br>`F3` byOffs<br>`F4` byName<br>`F9` Filter |
+| NE self-loader with a checked startup target | H21 | `F2` ReLoad<br>`F3` Alloc<br>`F4` Entry<br>`F5` Start<br>`F6` Exit<br>`F7` Owner |
+| NE self-loader with three checked targets | H21 | `F2` ReLoad<br>`F3` Alloc<br>`F4` Entry<br>`F5` Start<br>`F6` Exit<br>`F7` Owner |
+| LE header | H21 | `F1` / `Ctrl+G` Help<br>`F2` Flags<br>`F3` Edit **Unavailable** (Structured linear header editing is unavailable)<br>`F4` GoHdr<br>`F5` Entry<br>`F6` ObjTbl<br>`F7` Import<br>`F8` OldHdr<br>`F9` Export<br>`F10` EntDDB |
+| LE header flags | H21 | Empty binding table |
+| LE object list | H21 | `F1` / `Ctrl+G` Help<br>`F3` Edit **Unavailable** (Structured object editing is unavailable) |
+| LE imported modules | H21 | Empty binding table |
+| LE exports | H21 | `F1` / `Ctrl+G` Help<br>`F2` byOrd<br>`F3` byOffs<br>`F4` byName<br>`F9` Filter |
+| LE DOS stub header | H21 | `F1` / `Ctrl+G` Help<br>`F2` GoOvr<br>`F3` Edit **Unavailable** (Nested DOS stub editing is unavailable)<br>`F4` Image<br>`F5` Entry<br>`F6` NewExe<br>`F8` NewHdr<br>`F10` GoHdr<br>`F11` Prev **Unavailable** (Previous overlay header is unavailable)<br>`F12` Next **Unavailable** (Next overlay header is unavailable) |
+| LX header | H21 | `F1` / `Ctrl+G` Help<br>`F2` Flags<br>`F3` Edit **Unavailable** (Structured linear header editing is unavailable)<br>`F4` GoHdr<br>`F5` Entry<br>`F6` ObjTbl<br>`F7` Import<br>`F8` OldHdr<br>`F9` Export<br>`F10` EntDDB |
+| LX header flags | H21 | Empty binding table |
+| LX object list | H21 | `F1` / `Ctrl+G` Help<br>`F3` Edit **Unavailable** (Structured object editing is unavailable) |
+| LX imported modules | H21 | Empty binding table |
+| LX exports | H21 | `F1` / `Ctrl+G` Help<br>`F2` byOrd<br>`F3` byOffs<br>`F4` byName<br>`F9` Filter |
+| LX DOS stub header | H21 | `F1` / `Ctrl+G` Help<br>`F2` GoOvr<br>`F3` Edit **Unavailable** (Nested DOS stub editing is unavailable)<br>`F4` Image<br>`F5` Entry<br>`F6` NewExe<br>`F8` NewHdr<br>`F10` GoHdr<br>`F11` Prev **Unavailable** (Previous overlay header is unavailable)<br>`F12` Next **Unavailable** (Next overlay header is unavailable) |
+| NetWare module header | H21 | `F1` / `Ctrl+G` Help<br>`F2` Flags<br>`F3` Edit<br>`F4` Unload<br>`F5` Entry<br>`F6` Exit<br>`F7` Librar |
+| NetWare module flags | H21 | Empty binding table |
+| NetWare autoload libraries | H21 | Empty binding table |
+| NetWare editable header field list | H21 | `F1` / `Ctrl+G` Help<br>`F3` Edit |
+| NetWare header Help shortcuts | H21 | `Ctrl+F2` Custom<br>`Ctrl+F9` Code<br>`Ctrl+F10` Data |

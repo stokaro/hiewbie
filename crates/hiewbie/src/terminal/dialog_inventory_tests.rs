@@ -18,10 +18,16 @@ footer label, and **outside footer** identifies bindings outside that style's
 displayed slots. Ctrl+G is shown when the binding explicitly registers the
 shared Help alias. Rows marked as Help shortcuts list the modified actions
 exposed by Help while the footer shows its ordinary layer. In Files, the root
-shortcut uses Root on Unix and Drive on Windows. Non-function controls and
-custom footer text are covered in
+shortcut uses Root on Unix and Drive on Windows. In the top-level DOS
+header, macOS displays C-n for F11 Prev. Non-function controls and custom
+footer text are covered in
 the [command guide](../commands.md). For Text, Hex, and Decode outside a dialog,
 see the [document function keys](native-document-functions.md).
+
+In the H21 fixtures, NE SelfLd leaves the summary in place when the file
+has no recognized self-loader table. In the loader panel only checked
+procedure targets act. LE/LX EntDDB leaves the tested summary in place.
+The labels remain visible in those measured states.
 
 | Context | Reference | Bindings |
 | --- | --- | --- |
@@ -52,7 +58,13 @@ pub(in crate::terminal) fn observe_frame(
         .buffer
         .content
         .chunks(100)
-        .map(|row| row.iter().map(|cell| cell.symbol()).collect::<String>())
+        .map(|row| {
+            row.iter()
+                .map(|cell| cell.symbol())
+                .collect::<String>()
+                .trim_end()
+                .to_owned()
+        })
         .collect::<Vec<_>>()
         .join("\n");
     assert_eq!(tables.len(), expected_tables, "{context}:\n{screen}");
@@ -378,6 +390,7 @@ fn native_dialog_function_inventory_matches_rendered_bindings() {
     file_history::record_inventory(&mut output);
     symbols::record_pe_inventory(&mut output);
     structures::record_pe_resource_inventory(&mut output);
+    structures::record_legacy_inventory(&mut output);
 
     let checked_in = include_str!("../../../../docs/reference/native-dialog-functions.md");
     if std::env::var_os("HIEWBIE_UPDATE_DIALOG_INVENTORY").as_deref() == Some("1".as_ref()) {

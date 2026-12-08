@@ -7794,6 +7794,8 @@ def arm_revision_profile(binary: Path, directory: Path) -> None:
 
 
 def ne_navigation(binary: Path, directory: Path, *, record: bool) -> list[list]:
+    from terminal_screen import TerminalScreen
+
     directory.mkdir()
     path = directory / "segmented.exe"
     expected = bytearray(0x240)
@@ -7810,6 +7812,12 @@ def ne_navigation(binary: Path, directory: Path, *, record: bool) -> list[list]:
     with PtySession(binary, path, "NE header, segments, and entry", record=record) as session:
         session.send(F4 + F2, "Select Hex")
         session.send(F8 + F4, "Follow the NE header bytes")
+        session.send(F8 + CTRL_G, "Open NE header Help without F1", expect_output=b"[NE header]")
+        session.send(DOWN * 9 + b" ", "Follow raw segment table bytes without Ctrl+F2")
+        screen = TerminalScreen(WIDTH, HEIGHT)
+        screen.feed(session.output)
+        if "000000C0" not in screen.lines()[0]:
+            session.fail("NE Help did not select the segment table offset")
         session.send(F8 + F6, "Open the segment table")
         session.send(DOWN + b"r", "Follow the exact record for the allocation-only segment")
         session.send(F8 + F5, "Follow the initial CS:IP")
@@ -7897,7 +7905,7 @@ def netware_navigation(binary: Path, directory: Path, *, record: bool) -> list[l
         session.send(b"1", "Follow the code-relative near branch")
         session.send(BACKSPACE, "Return to the NetWare entry")
         session.send(F4 + F2, "Select Hex")
-        session.send(F8 + F1, "Open NetWare header Help", expect_output=b"[NetWare header]")
+        session.send(F8 + CTRL_G, "Open NetWare header Help without F1", expect_output=b"[NetWare header]")
         session.send(DOWN * 8 + b" ", "Follow initialized data without using Ctrl+F10")
         session.save_hex_patch(b"7F", "Save one initialized data byte", path)
         expected[0x130] = 0x7f
