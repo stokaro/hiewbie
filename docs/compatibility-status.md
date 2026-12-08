@@ -188,8 +188,12 @@ The Mach-O PTY verifies that selecting another member clears stale returns
 while preserving the physical byte query. The [paired file-visit replay](evidence/hiew-8.63-windows-file-visits.json)
 matches all six measured Tab, repeat, and bookmark frames. Native tests cover
 selecting a History entry, fresh argument opens, and rejecting stale visit
-state after a same-path replacement. The first Hex row after Decode references
-remains in scope for [#213](https://github.com/stokaro/hiewbie/issues/213).
+state after a same-path replacement. The [paired Hex placement replay](evidence/hiew-8.63-windows-hex-reference-placement.json)
+matches the first Hex row and selected address in all eight measured mode
+transitions after Decode references. The macOS PTY also exercises each of
+the placement and cancellation rules with valid and invalid JumpTables.
+The earlier Decode context differences remain recorded under
+[#213](https://github.com/stokaro/hiewbie/issues/213).
 
 ### Native encoding engine (#169)
 

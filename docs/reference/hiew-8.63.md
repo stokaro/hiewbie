@@ -1499,8 +1499,15 @@ same bookmark, resumes at the same third search hit, and recalls the same
 bookmark viewport with both JumpTable settings. If a replacement has the
 same bytes and last-write time at the old path, hiewbie detects the different
 file identity and opens it with fresh transient slots and no accepted query.
-The first Hex row can still differ when switching from a completed Decode
-reference into Hex.
+
+The [paired Hex placement replay](../evidence/hiew-8.63-windows-hex-reference-placement.json)
+checks the first row and selected address after switching to Hex from a
+Decode reference. Both editors center the reference on the Hex page,
+including after a subsequent reference or an immediate visit to Text. Goto
+to the same byte, movement away and back, and canceling F4 restore ordinary
+mode placement. The candidate matched all eight final Hex frames. Earlier
+Decode context still begins at different instruction boundaries for the
+second and late code references.
 
 [Native navigation return recording](../evidence/native-navigation-return.cast)
 
