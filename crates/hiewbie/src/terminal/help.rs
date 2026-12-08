@@ -58,6 +58,7 @@ pub(super) enum HelpTopic {
     HistoryFiles,
     FileFilter,
     StringInput,
+    DisplayBase,
     CodePage,
     CommandFilter,
     CommandArguments,
@@ -124,6 +125,7 @@ impl HelpTopic {
             Self::HistoryFiles => "[HistoryFiles]",
             Self::FileFilter => "[GetStringPattern]",
             Self::StringInput | Self::CodePage => "[StringEdit]",
+            Self::DisplayBase => "[Base]",
             Self::CommandFilter => "[Command filter]",
             Self::CommandArguments => "[Command arguments]",
             Self::View(ViewMode::Text) => "[Text]",
@@ -193,6 +195,7 @@ impl HelpTopic {
             Self::HistoryFiles => [FILE_HISTORY_HELP, &[], &[]],
             Self::FileFilter => [FILE_FILTER, &[], &[]],
             Self::StringInput => [FIELD_KEYS, FIELD_HISTORY, FIELD_EDITING],
+            Self::DisplayBase => [DISPLAY_BASE, FIELD_EDITING, &[]],
             Self::CodePage => [FIELD_KEYS, &[], FIELD_EDITING],
             Self::CommandFilter => [COMMAND_FILTER_KEYS, COMMAND_FIELD_EDITING, &[]],
             Self::CommandArguments => [COMMAND_ARGUMENT_KEYS, COMMAND_FIELD_EDITING, &[]],
@@ -1217,7 +1220,6 @@ const CLIPBOARD_HELP: Entry = Entry::Text("Use terminal paste to insert text wit
 const BLOCK_READ: &[Entry] = &[
     key("Tab / Shift-Tab", "Move among the path, offset, and length"),
     key("Enter", "Advance or review the requested source range"),
-    key("F2", "Review the captured mark from the previous file"),
     key("Escape", "Cancel the import"),
     key(
         "Insert / Ctrl-B",
@@ -1231,6 +1233,12 @@ const BLOCK_READ: &[Entry] = &[
     key("Ctrl-End / Alt-X", "Erase from the caret to the end"),
     key("PgDn", "Recall a successful field value"),
     CLIPBOARD_HELP,
+];
+
+const DISPLAY_BASE: &[Entry] = &[
+    key("Enter", "Apply the selected preset or the edited value"),
+    key("Ctrl-X", "Display the current byte at address zero"),
+    key("Escape", "Discard the draft or close the preset list"),
 ];
 
 const BLOCK_READ_REVIEW: &[Entry] = &[

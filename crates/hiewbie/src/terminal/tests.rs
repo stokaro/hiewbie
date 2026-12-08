@@ -9909,6 +9909,85 @@ fn display_base_uses_file_offsets_for_pe_rows_and_preserves_dotted_goto() {
 }
 
 #[test]
+fn read_block_help_runs_prevblk_only_when_the_previous_mark_exists() {
+    let fixture = b"ABCD";
+    for previous in [None, Some(std::path::Path::new("prior.bin"))] {
+        let open = |ui: &mut Ui<MemorySource>| {
+            ui.dialog = Some(Dialog::BlockRead(BlockRead::new(
+                FileOffset::new(1),
+                true,
+                previous,
+            )));
+            type_text(ui, "draft.bin");
+        };
+        let mut direct = ui(fixture);
+        let mut fallback = ui(fixture);
+        open(&mut direct);
+        open(&mut fallback);
+        let form = screen(&mut fallback, 80, 25);
+        assert_eq!(
+            form.lines().last().unwrap().contains("2PrevBlk"),
+            previous.is_some()
+        );
+        key(&mut fallback, KeyCode::F(1));
+        let help = screen(&mut fallback, 100, 25);
+        assert!(help.contains("F2       - PrevBlk"));
+        let action = key(&mut direct, KeyCode::F(2));
+        if previous.is_some() {
+            assert!(matches!(action, UiAction::ReviewBlockImport(_)));
+            assert_eq!(key(&mut fallback, KeyCode::Char(' ')), action);
+            assert_eq!(screen(&mut fallback, 80, 25), screen(&mut direct, 80, 25));
+        } else {
+            assert!(help.contains("No completed mark from the previous file"));
+            assert_eq!(key(&mut fallback, KeyCode::Char(' ')), UiAction::Continue);
+            assert_eq!(screen(&mut fallback, 100, 25), help);
+            key(&mut fallback, KeyCode::Esc);
+            assert_eq!(screen(&mut fallback, 80, 25), form);
+            assert!(
+                screen(&mut direct, 80, 25).contains("No completed mark from the previous file")
+            );
+        }
+        assert_eq!(bytes(&mut fallback), fixture);
+        assert!(!fallback.editor.is_editing());
+    }
+}
+
+#[test]
+fn display_base_help_runs_the_this_binding_for_each_input_state() {
+    let fixture = b"ABCD";
+    for (draft, modifiers) in [("", KeyModifiers::NONE), ("*95", KeyModifiers::CONTROL)] {
+        let mut direct = ui(fixture);
+        let mut fallback = ui(fixture);
+        for ui in [&mut direct, &mut fallback] {
+            ui.dispatch(Command::Goto(FileOffset::new(2)));
+            control(ui, KeyCode::F(5));
+            type_text(ui, draft);
+        }
+        let before = screen(&mut fallback, 80, 25);
+        assert_eq!(
+            before.lines().last().unwrap().contains("5This"),
+            draft.is_empty()
+        );
+        key(&mut fallback, KeyCode::F(1));
+        let help = screen(&mut fallback, 80, 25);
+        assert!(help.contains("[Base]"));
+        assert!(help.contains("Ctrl-F5  - This"));
+        key(&mut fallback, KeyCode::Esc);
+        assert_eq!(screen(&mut fallback, 80, 25), before);
+        key(&mut fallback, KeyCode::F(1));
+        assert_eq!(
+            key(&mut fallback, KeyCode::Char(' ')),
+            direct.key(KeyEvent::new(KeyCode::F(5), modifiers))
+        );
+        assert_eq!(screen(&mut fallback, 80, 25), screen(&mut direct, 80, 25));
+        assert_eq!(fallback.editor.display_base().delta(), -2);
+        assert_eq!(fallback.editor.cursor(), FileOffset::new(2));
+        assert_eq!(bytes(&mut fallback), fixture);
+        assert!(!fallback.editor.document().is_dirty());
+    }
+}
+
+#[test]
 fn display_base_rejects_bad_input_preserves_caret_geometry_and_can_reset() {
     let original = [0x90; 64];
     let mut ui = ui(&original);
@@ -12756,6 +12835,13 @@ fn license_and_modifier_menu_restore_pending_hex_input() {
     let license = screen(&mut ui, 80, 25);
     assert!(license.contains("License: MIT"));
     assert!(license.contains(concat!("hiewbie ", env!("CARGO_PKG_VERSION"))));
+    assert!(license.contains("F2 / I File info"));
+    for code in [KeyCode::F(2), KeyCode::Char('i')] {
+        assert_eq!(key(&mut ui, code), UiAction::FileInformation);
+        assert_eq!(screen(&mut ui, 80, 25), license);
+        assert_eq!(ui.pending_nibble, Some(10));
+        assert_eq!(bytes(&mut ui), b"ABCD");
+    }
     let (x, y) = close_control(&license);
     assert_eq!(pointer(&mut ui, Down(Left), x, y), None);
     assert_eq!(pointer(&mut ui, Up(Left), x, y), Some(UiAction::Continue));

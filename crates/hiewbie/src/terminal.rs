@@ -3580,7 +3580,11 @@ impl<S: ByteSource> Ui<S> {
             }
             Dialog::License(origin) => {
                 self.shortcut_pointer.reset();
-                if (key.code, key.modifiers) == (KeyCode::F(2), KeyModifiers::NONE) {
+                if matches!(
+                    (key.code, key.modifiers),
+                    (KeyCode::F(2) | KeyCode::Char('i' | 'I'), KeyModifiers::NONE)
+                        | (KeyCode::Char('I'), KeyModifiers::SHIFT)
+                ) {
                     self.dialog = Some(Dialog::License(origin));
                     return UiAction::FileInformation;
                 }

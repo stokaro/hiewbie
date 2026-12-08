@@ -16,8 +16,9 @@ use super::render::{FOCUSED_ROW, HEADER, base_surface, render_edit_field};
 use super::{Dialog, PROMPT_LIMIT, Ui, UiAction, escaped_text, is_control_char};
 
 const PRESET_COUNT: usize = 8;
-const THIS: &[Binding<DisplayBaseRequest>] =
-    &[Binding::new(5, "This", DisplayBaseRequest::CurrentAt(0))];
+const THIS: Binding<DisplayBaseRequest> = Binding::new(5, "This", DisplayBaseRequest::CurrentAt(0))
+    .documented("Display the current byte at address zero");
+const CONTROL_THIS: Binding<DisplayBaseRequest> = THIS.modified(KeyModifiers::CONTROL);
 
 #[derive(Default)]
 pub(super) struct BasePresets {
@@ -73,7 +74,7 @@ impl BaseDialog {
         if let Some(error) = &self.error {
             frame.render_widget(Paragraph::new(error.as_str()).style(HEADER), area);
         } else if self.draft.is_none() {
-            modal_keys::render(frame, area, THIS, Bar::Compact);
+            modal_keys::render(frame, area, &[THIS], Bar::Compact);
         } else {
             modal_keys::render::<()>(frame, area, &[], Bar::Compact);
         }
@@ -145,24 +146,25 @@ impl<S: ByteSource> Ui<S> {
     }
 
     pub(super) fn base_key(&mut self, mut dialog: BaseDialog, key: KeyEvent) -> UiAction {
-        if let Some(help) = &mut dialog.help {
-            if help.closes(key) {
-                dialog.help = None;
-            }
-        } else if key.code == KeyCode::Esc || is_control_char(key, 'c') {
+        let Some(key) = Help::route_key(&mut dialog.help, key) else {
+            self.dialog = Some(Dialog::Base(dialog));
+            return UiAction::Continue;
+        };
+        let bindings: &[Binding<DisplayBaseRequest>] = if dialog.draft.is_some() {
+            &[CONTROL_THIS]
+        } else {
+            &[THIS, CONTROL_THIS]
+        };
+        if key.code == KeyCode::Esc || is_control_char(key, 'c') {
             if dialog.draft.take().is_none() {
                 return UiAction::Continue;
             }
             dialog.error = None;
         } else if modal_keys::action(modal_keys::HELP_KEYS, key).is_some() {
-            dialog.help = Some(Help::new(HelpTopic::StringInput));
-        } else if (key.code, key.modifiers) == (KeyCode::F(5), KeyModifiers::CONTROL)
-            || is_control_char(key, 'x')
-        {
+            dialog.help = Some(Help::new(HelpTopic::DisplayBase).with_bindings(bindings));
+        } else if is_control_char(key, 'x') {
             return self.apply_base(dialog, Ok(DisplayBaseRequest::CurrentAt(0)), true);
-        } else if dialog.draft.is_none()
-            && let Some(Ok(request)) = modal_keys::action(THIS, key)
-        {
+        } else if let Some(Ok(request)) = modal_keys::action(bindings, key) {
             return self.apply_base(dialog, Ok(request), true);
         } else if (key.code, key.modifiers) == (KeyCode::Enter, KeyModifiers::NONE) {
             let request = match &dialog.draft {

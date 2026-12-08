@@ -140,11 +140,11 @@ while viewing.
 In an attached Windows console that delivers standalone modifier events,
 holding Shift, Ctrl, or Alt shows its function-key layer in the editor.
 Releasing the key restores the regular bar. Ctrl+Alt opens hiewbie's license.
-Press F2 there to see the current native path, file size, attributes, UTC
+Press F2 or I there to see the current native path, file size, attributes, UTC
 modification time, access state, and byte position. If the file was removed or
 replaced, the panel reports the metadata error and keeps the editor on the
 same document. Enter or Esc returns to License. You can also reach the panel
-with F1 → I → F2 when the terminal omits standalone modifier events.
+with F1 → I → I when the terminal omits standalone modifier events.
 
 In the editor's F1 Help, Tab opens the contextual function-key index on
 the Shift layer. Left opens the plain keys. Right cycles from Shift through
@@ -605,6 +605,8 @@ For example, `100` shows file offset zero at display address 0100h. Use
 `*95` to show the current position at address 95h. F5 This, Ctrl+F5, and
 Ctrl+X inside Base anchor the current position at zero and store the resolved
 displacement. A saved anchor can be recalled at another cursor position.
+In Base, F1 then Space runs This from the first Help row. While editing a
+preset, the row shows the Ctrl+F5 binding.
 Enter `0` to clear the active displacement.
 
 With a nonzero Base, the title uses a signed address and Hex and Decode row
@@ -1621,7 +1623,7 @@ is rejected. Loading data into an empty destination requires insertion.
 
 Leaving a clean file with a completed mark retains its file identity and
 marked range for the next file. In Read block, select the placement and then
-press F2 PrevBlk to review that source. Review shows the source file, exact
+press F2 PrevBlk or choose PrevBlk in F1 Help and press Space. Review shows the source file, exact
 range, size, and destination. The import rejects a replaced or changed source
 and source aliases of the current file. Visiting another file replaces the
 previous capture. Marks in progress are excluded.

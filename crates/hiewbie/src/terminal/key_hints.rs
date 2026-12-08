@@ -839,7 +839,7 @@ pub(super) fn render_license(frame: &mut Frame<'_>, area: Rect) -> Rect {
             Line::raw(concat!("License: ", env!("CARGO_PKG_LICENSE"))),
             Line::raw("Copyright (c) 2026 Stokaro"),
             Line::raw("See LICENSE for the full terms"),
-            Line::raw("F2 File info  Enter / Esc closes"),
+            Line::raw("F2 / I File info  Enter / Esc closes"),
         ])
         .centered()
         .style(PANEL),
