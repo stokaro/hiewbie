@@ -2099,10 +2099,11 @@ pastes preserve the instruction draft and selection. Pasting valid assembly
 source leaves the file unchanged until the user separately reviews and applies
 it. See [#368](https://github.com/stokaro/hiewbie/issues/368).
 
-The [document edit replay](../../scripts/pty_smoke.py) rejects bracketed paste
-while a high digit is pending in Hex or Decode. It checks the preview and
-caret, the source bytes and timestamp before F9, and the saved byte after
-F9. This is hiewbie input behavior. See
+The [document paste replay](../evidence/native-document-paste-acceptance.json)
+checks hiewbie's rejection of bracketed paste with a pending high digit.
+The macOS PTY covers Hex and Decode; Windows x64 raw ConPTY covers Hex.
+Both check the preview and caret, the bytes and timestamp before F9, and
+the single changed byte after F9. See
 [#371](https://github.com/stokaro/hiewbie/issues/371).
 
 Save Copy As and Export patch also use hiewbie's field editing and history.
