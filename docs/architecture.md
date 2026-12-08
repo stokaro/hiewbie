@@ -1027,9 +1027,12 @@ mode. A held drag accepts a layout change from its own scroll request.
 Opening a context menu captures the active worker, frame, and rendered
 byte/instruction target without changing cursor, selection, or pending edits.
 Block and transaction actions retain their original scope. Targeted actions use
-the existing checked pointer command and await its request acknowledgement
-before invoking the shared handler; an outdated frame returns an explicit
-failure instead of silently adopting a newer target. A changed session,
+the existing checked pointer command. Hex's **Begin editing here** validates
+the exact captured frame and selects the byte, input column, and nibble as
+part of the same worker request that opens the transaction. Typed input and F9
+queued during opening apply only if that request opened the Hex transaction.
+Other targeted actions await pointer acknowledgement before invoking the shared
+handler. An outdated frame returns an explicit failure. A changed session,
 rendered frame, modal, or worker failure invalidates the menu snapshot.
 Menus own keyboard focus while open, provide arrow/type-ahead navigation, and
 restore the invoker on Escape without dispatching Escape to the editor.

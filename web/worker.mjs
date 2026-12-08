@@ -24,6 +24,7 @@ let exportTask;
 let frameId = 0;
 let pointerView = 0;
 let pointerFrame;
+let acceptedHexEditStart;
 let sessionModified = false;
 
 function readLocalFile(offset, destination, length) {
@@ -128,10 +129,15 @@ function samePointerLayout(previous, frame) {
         && frame.lines.every((row, index) => samePointerRow(previous.lines[index], row));
 }
 
-function publish(requestId) {
+function publish(requestId, startsHexEdit) {
     if (!wasm.hx_frame()) return;
     const frame = JSON.parse(decoder.decode(output()));
     frame.session_modified = sessionModified;
+    if (!frame.editing || frame.mode !== "Hex") {
+        acceptedHexEditStart = undefined;
+    } else if (startsHexEdit && !pointerFrame?.editing && !frame.request_failed) {
+        acceptedHexEditStart = requestId;
+    }
     if (!samePointerLayout(pointerFrame, frame)) pointerView++;
     pointerFrame = frame;
     frame.pointer_view = pointerView;
@@ -476,6 +482,14 @@ self.onmessage = async ({ data: message }) => {
             if (message.kind === "cancel") exportTask.canceled = true;
             return;
         }
+        if (message.afterHexEditStart !== undefined && message.afterHexEditStart !== acceptedHexEditStart) {
+            if (message.kind === "commit") {
+                postMessage({ kind: "commit_canceled", message: "The Hex edit did not start. No changes were saved." });
+            } else {
+                postMessage({ kind: "request_skipped", requestId: message.requestId });
+            }
+            return;
+        }
         switch (message.kind) {
         case "open": {
             if (macroActive) throw new Error("Finish or cancel the macro before opening another file.");
@@ -509,7 +523,7 @@ self.onmessage = async ({ data: message }) => {
                 return;
             }
             request(message.command);
-            publish(message.requestId);
+            publish(message.requestId, message.startsHexEdit);
             break;
         case "gesture":
             if (message.pointerView !== pointerView) {
@@ -519,11 +533,11 @@ self.onmessage = async ({ data: message }) => {
                 return;
             }
             request(message.command);
-            publish(message.requestId);
+            publish(message.requestId, message.startsHexEdit);
             break;
         case "command":
             request(message.command);
-            publish(message.requestId);
+            publish(message.requestId, message.startsHexEdit);
             break;
         case "macro": {
             if (!source || macroActive) return;

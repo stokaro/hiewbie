@@ -2486,18 +2486,61 @@ try {
     await poll("double-click editing discarded", () => evaluate("!contextFrameForTest.frame.editing"));
     console.log("PASS: Chromium kept context clicks inert until an action was chosen, marked one byte from the menu, and opened Hex editing by double-click at the exact low digit.");
 
+    const beginContextEditAndType = (stale = false) => evaluate(`(() => {
+        const action = document.querySelector(${JSON.stringify(contextItem("edit.begin"))});
+        const post = Worker.prototype.postMessage;
+        if (${stale}) {
+            Worker.prototype.postMessage = function(message) {
+                if (message.startsHexEdit) {
+                    // This command publishes a new frame before the captured
+                    // pointer request reaches the same worker.
+                    post.call(this, { kind: "command", command: { action: "begin" } });
+                }
+                return post.call(this, message);
+            };
+        }
+        try {
+            action.click();
+            const editor = document.querySelector("#terminal");
+            const keys = ${stale} ? ["a", "F9"] : ["a"];
+            const prevented = keys.map((value) => {
+                const key = new KeyboardEvent("keydown", { key: value, bubbles: true, cancelable: true });
+                editor.dispatchEvent(key);
+                editor.dispatchEvent(new KeyboardEvent("keyup", { key: value, bubbles: true }));
+                return key.defaultPrevented;
+            });
+            return { prevented, editing: contextFrameForTest.frame.editing };
+        } finally {
+            Worker.prototype.postMessage = post;
+        }
+    })()`);
+    const beforeStaleEdit = await contextSnapshot();
+    await openContext(await cellPoint(5, 0.25));
+    assert.deepEqual(await beginContextEditAndType(true), { prevented: [true, true], editing: false });
+    await waitStatus("The Hex edit did not start. No changes were saved.");
+    const rejectedEdit = await contextSnapshot();
+    assert.equal(rejectedEdit.editing, true);
+    assert.equal(rejectedEdit.dirty, false);
+    assert.equal(rejectedEdit.generation, beforeStaleEdit.generation);
+    assert.equal(rejectedEdit.cursor, beforeStaleEdit.cursor);
+    assert.deepEqual(await readFile(contextFixture), contextOriginal);
+    await discardEdits();
+    await poll("the independent edit discarded", () => evaluate("!contextFrameForTest.frame.editing"));
+
     // Marking is a viewing command. The completed block then remains part of
     // the real edit transaction and must survive its menus and wide layouts.
     assert.equal(await runNamed("block.select-file-range", '{"offset":1,"length":3}'), "completed");
     await poll("the completed block before context editing", () => evaluate('contextFrameForTest.frame.block_marked && !contextFrameForTest.frame.editing'));
     await openContext(await cellPoint(5, 0.25));
-    await invokeContext("edit.begin");
+    assert.deepEqual(await beginContextEditAndType(), { prevented: [true], editing: false });
     await poll("context Begin editing targets the chosen byte", async () =>
         (await text("#position")).includes("EDITMODE") && (await text("#position")).includes("0000000000000001"));
-    await cdpKey("a", "KeyA", 0, "a");
+    await poll("the immediate high nibble changed the context byte", async () =>
+        /41[ -]A2[ -]43/.test(await text("#viewport .row")));
     await cdpKey("5", "Digit5", 0, "5");
     await waitPosition("0000000000000002");
     await poll("the context byte edit", async () => /41[ -]A5[ -]43/.test(await text("#viewport .row")));
+    console.log("PASS: Chromium retained the first digit after Begin editing here and refused queued input and save after a stale target.");
     const beforeMenuTyping = await contextSnapshot();
     await evaluate('document.querySelector("#application-menu [data-menu-group=File]").focus()');
     await cdpKey("e", "KeyE", 0, "e");
@@ -2705,7 +2748,8 @@ try {
     })()`);
     try {
         await invokeContext("edit.begin");
-        const held = await poll("the pending context target acknowledgement", () => evaluate('globalThis.heldContextPointerForTest'));
+        const held = await poll("the pending context edit request", () => evaluate('globalThis.heldContextPointerForTest'));
+        assert.equal(held.command.action, "pointer_edit");
         await click('[data-shell-mode="decode"]');
         await poll("a newer ordinary Code frame before the held target", async () => (await text("#position")).includes(" Decode "));
         const newer = await contextSnapshot();
@@ -2719,7 +2763,7 @@ try {
         assert.equal(await evaluate('contextSentForTest.some((message) => message.command?.action === "begin" || message.command?.id === "edit.begin")'), false);
         assert.deepEqual(await readFile(contextFixture), contextOriginal);
     } finally { await evaluate('globalThis.restoreContextPostForTest()'); }
-    console.log("PASS: Chromium rejected an intentionally delayed context target acknowledgement after a real view change and never applied its stale Begin editing action.");
+    console.log("PASS: Chromium rejected a delayed context edit request after a real view change and preserved the newer view.");
 
     const structuralInput = Buffer.from("ABCDEF");
     const structuralExpected = Buffer.from("ABCDXABEF");

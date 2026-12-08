@@ -234,8 +234,7 @@ download.addEventListener("click", () => {
     setTimeout(continuation, 0);
 });
 
-function requestSession(session, message) {
-    const requestId = nextRequestId++;
+function requestSession(session, message, requestId = nextRequestId++) {
     const response = new Promise((resolve) => session.callbacks.set(requestId, resolve));
     session.worker.postMessage({ ...message, requestId });
     return response;
@@ -246,17 +245,21 @@ function sendToSession(session, action, args = {}) {
         || (session.frame.replaying && action !== "resize")) {
         return Promise.resolve(null);
     }
-    return requestSession(session, { kind: "command", command: { action, ...args } });
+    const afterHexEditStart = action === "key" ? session.hexEditStart?.requestId : undefined;
+    return requestSession(session, { kind: "command", command: { action, ...args }, afterHexEditStart });
 }
 
 function startHexEdit(session, message) {
-    if (session.hexEditStart) return session.hexEditStart;
+    if (session.hexEditStart) return session.hexEditStart.response;
+    invalidateDownload();
+    session.pendingDownload = null;
     // The worker receives subsequent input after this request, even while the
     // main thread is still displaying its last read-only frame.
-    const response = requestSession(session, message);
-    session.hexEditStart = response;
+    const requestId = nextRequestId++;
+    const response = requestSession(session, { ...message, startsHexEdit: true }, requestId);
+    session.hexEditStart = { requestId, response };
     response.then(() => {
-        if (session.hexEditStart === response) session.hexEditStart = undefined;
+        if (session.hexEditStart?.requestId === requestId) session.hexEditStart = undefined;
     });
     return response;
 }
@@ -267,13 +270,13 @@ function send(action, args = {}) {
     if (!activeSession?.ready || activeSession.error || !frame || exporting || (frame.replaying && action !== "resize")) {
         return Promise.resolve(null);
     }
+    if (action === "begin" && frame.mode === "Hex" && !frame.editing) {
+        return startHexEdit(activeSession, { kind: "command", command: { action } });
+    }
     if (["key", "undo", "redo", "restore", "restore_previous", "assembly", "assembly_apply", "discard", "begin", "run_extension", "file_set_replace"].includes(action)
         || action === "named" && args.id === "block.fill") {
         invalidateDownload();
         activeSession.pendingDownload = null;
-    }
-    if (action === "begin" && frame.mode === "Hex" && !frame.editing) {
-        return startHexEdit(activeSession, { kind: "command", command: { action } });
     }
     return sendToSession(activeSession, action, args);
 }
@@ -626,6 +629,7 @@ function handleWorkerMessage(session, data) {
         }
         if (session === activeSession) renderFrame(data.frame, sessionLabel(session), data.frameId, data.requestId);
         break;
+    case "request_skipped":
     case "gesture_canceled":
         session.callbacks.get(data.requestId)?.(null);
         session.callbacks.delete(data.requestId);
@@ -678,11 +682,11 @@ function handleWorkerMessage(session, data) {
             exporting = false;
             exportCanceled = false;
             pendingAfterDownload = undefined;
-            status.textContent = data.kind === "commit_canceled"
+            status.textContent = data.message ?? (data.kind === "commit_canceled"
                 ? (data.unchanged ? "No changes to save" : "Browser-session save canceled")
                 : data.kind === "block_import_canceled"
                     ? "Block import canceled"
-                    : "Download preparation canceled";
+                    : "Download preparation canceled");
             updateKeys();
         }
         break;
@@ -4181,7 +4185,7 @@ function saveBrowserSession() {
     activeSession.exportCanceled = false;
     status.textContent = "Saving changes in this browser session · Esc cancels";
     updateKeys();
-    worker.postMessage({ kind: "commit" });
+    worker.postMessage({ kind: "commit", afterHexEditStart: activeSession.hexEditStart?.requestId });
 }
 
 function cancelOperation() {
@@ -4419,6 +4423,12 @@ async function executeContextAction(snapshot, id) {
     }
     if (id === "context.mark-byte") {
         sendPointer("point", { hit: snapshot.hit, anchor: snapshot.hit.offset });
+        focusEditor();
+        return;
+    }
+    if (id === "edit.begin" && frame.mode === "Hex") {
+        startHexEdit(snapshot.session, { kind: "pointer", frameId: snapshot.frameId,
+            command: { action: "pointer_edit", hit: snapshot.hit } });
         focusEditor();
         return;
     }
