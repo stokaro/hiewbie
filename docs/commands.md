@@ -32,7 +32,7 @@ from it. The public core exports `COMMANDS` and `Command::id()` from
 | `block.clear` | None | Cancel or remove the block mark |
 | `block.delete` | None | Delete the fixed Hex or Code block in one transaction |
 | `block.select-all` | None | Fix a block over a nonempty file |
-| `block.resize` | None | Set the tracked endpoint to the cursor and fix the block |
+| `block.resize` | None | Adjust a fixed block boundary to the cursor |
 | `block.goto-boundary` | First or last | Navigate to an inclusive block endpoint |
 | `block.copy` | Insert or overwrite placement | Stage a snapshot of the completed block at the cursor |
 | `block.move` | Insert or overwrite placement | Stage relocation of the completed block as one undoable command |
@@ -1621,8 +1621,10 @@ In Hex and Code view, `*` starts a mark at the cursor. Movement tracks the
 other endpoint in either direction. The counter shows the live length in
 hexadecimal and decimal. A second `*` fixes the inclusive range. A third
 clears it. Esc cancels an active mark. `[` and `]` jump to the first and last
-byte. Alt+`*` moves the endpoint opposite the original anchor to the cursor
-and fixes the range. Ctrl+`*` or Ctrl+K marks the whole nonempty file.
+byte. Alt+`*` moves the first endpoint of a fixed block when the cursor is
+at or before it. Otherwise it moves the last endpoint. A live mark continues
+to track movement. Ctrl+`*` or Ctrl+K marks the whole nonempty file without
+moving the cursor. Use Ctrl+K if the terminal discards Ctrl on Multiply.
 Switching to Text or entering edit mode fixes a live mark.
 
 Alt+F2 opens FilBlk for a fixed, writable Hex or Code block. Input starts in

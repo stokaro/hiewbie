@@ -21,9 +21,14 @@ pub(super) struct WindowsVt {
     high_surrogate: Option<u16>,
     escape_deadline: Option<Instant>,
     paste: Option<PasteFrame>,
+    control_held: bool,
 }
 
 impl WindowsVt {
+    pub(super) fn set_control_held(&mut self, held: bool) {
+        self.control_held = held;
+    }
+
     pub(super) fn is_pasting(&self) -> bool {
         self.paste.is_some()
     }
@@ -83,7 +88,17 @@ impl WindowsVt {
             Ok(event) => event,
             Err(_) => None,
         };
-        let input = event.map(|event| vt_event(event, &self.sequence, report));
+        let input = event.map(|mut event| {
+            // Win32 can emit the same VT character for Multiply and
+            // Ctrl+Multiply. An explicit console modifier supplies the distinction.
+            if self.control_held
+                && self.sequence.as_slice() == b"*"
+                && let Event::Key(key) = &mut event
+            {
+                key.modifiers.insert(KeyModifiers::CONTROL);
+            }
+            vt_event(event, &self.sequence, report)
+        });
         self.sequence.clear();
         input
     }
@@ -217,6 +232,29 @@ mod tests {
         assert!(matches!(
             feed(&mut vt, "\x1b[201~", now).as_slice(),
             [InputEvent::PasteRejected("Paste contains invalid UTF-16")]
+        ));
+    }
+
+    #[test]
+    fn conpty_multiply_uses_explicit_control_without_reinterpreting_paste() {
+        let mut vt = WindowsVt::default();
+        let now = Instant::now();
+        for modifiers in [
+            KeyModifiers::NONE,
+            KeyModifiers::CONTROL,
+            KeyModifiers::NONE,
+        ] {
+            vt.set_control_held(modifiers == KeyModifiers::CONTROL);
+            assert!(matches!(
+                feed(&mut vt, "*", now).as_slice(),
+                [InputEvent::Terminal(Event::Key(key))]
+                    if key.code == KeyCode::Char('*') && key.modifiers == modifiers
+            ));
+        }
+        vt.set_control_held(true);
+        assert!(matches!(
+            feed(&mut vt, "\x1b[200~*\x1b[201~", now).as_slice(),
+            [InputEvent::Terminal(Event::Paste(text))] if text == "*"
         ));
     }
 
