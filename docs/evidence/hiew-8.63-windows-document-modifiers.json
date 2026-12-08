@@ -12,6 +12,8 @@
     216
   ],
   "reference": "Registered HIEW 8.63",
+  "verified_on": "2026-12-08",
+  "replay_script": "../../scripts/windows_document_modifier_replay.ps1",
   "baseline_candidate_source_commit": "627f692c82cc80a1ead1065d2712ca50006723b1",
   "candidate_source_commit": "4eea13008d68fd4b46ade200502881bfa0c84632",
   "environment": {

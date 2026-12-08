@@ -2909,6 +2909,16 @@ full build revision as `-CandidateCommit` for hiewbie. The driver prints
 `BLOCK MODIFIER PROBE PASSED` after checking the generated fixture and
 all observed selection states.
 
+For UX-FRM-05, use [the document modifier replay](../../scripts/windows_document_modifier_replay.ps1)
+with the same `-Editor`, `-Executable`, `-Report`, `-CandidateCommit`, and
+`-IsolatedConsole` arguments. Run each editor at 80×25 and 100×35 and require
+`DOCUMENT MODIFIER REPLAY PASSED` in the ConPTY wrapper. The generated fixture
+and temporary settings check the plain and held footers, picker dispatch and
+cancellation, and the two exact search hits in Text, Hex, and Decode. The JSON
+contains semantic results and Win32 caret coordinates. Native caret visibility
+is a separate observation from the private VT trace. The trace marks the
+initial frame and both search hits with `HIEWBIE-MOD` title markers.
+
 For the H25 Text delimiter case, append `-TextDelimitersOnly` to `$child`.
 Run the same wrapper at 80×25 and 100×35. This case generates two CRLF lines
 and checks the viewport offsets and first body rows against fixed expectations
