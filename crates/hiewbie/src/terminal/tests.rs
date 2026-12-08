@@ -3978,7 +3978,22 @@ fn reference_browser_pages_shows_source_bytes_and_reopens_on_backspace() {
             break;
         }
     }
-    assert!(screen(&mut ui, 100, 25).contains("Page 2"));
+    let second = screen(&mut ui, 100, 25);
+    assert!(second.contains("Page 2"));
+    ui.key(KeyEvent::new(KeyCode::Enter, KeyModifiers::SHIFT));
+    assert_eq!(ui.editor.cursor(), FileOffset::new(target));
+    assert_eq!(screen(&mut ui, 100, 25), second);
+    for help_key in [
+        KeyEvent::new(KeyCode::F(1), KeyModifiers::NONE),
+        KeyEvent::new(KeyCode::Char('g'), KeyModifiers::CONTROL),
+    ] {
+        ui.key(help_key);
+        assert!(screen(&mut ui, 100, 25).contains("[Reference results]"));
+        key(&mut ui, KeyCode::PageUp);
+        assert_eq!(ui.editor.reference_list().unwrap().page(), 2);
+        key(&mut ui, KeyCode::Esc);
+        assert_eq!(screen(&mut ui, 100, 25), second);
+    }
     key(&mut ui, KeyCode::Enter);
     assert_eq!(ui.editor.mode(), ViewMode::Code);
     assert_eq!(ui.editor.cursor(), FileOffset::new(64 * 5));

@@ -15,7 +15,8 @@ exposed by Help while the footer shows its ordinary layer. In Files, the root
 shortcut uses Root on Unix and Drive on Windows. In the top-level DOS
 header, macOS displays C-n for F11 Prev. Non-function controls and custom
 footer text are covered in
-the [command guide](../commands.md). For Text, Hex, and Decode outside a dialog,
+the [command guide](../commands.md). The [macro panels](../commands.md#semantic-macros)
+show their ordinary commands and Help in the body. For Text, Hex, and Decode outside a dialog,
 see the [document function keys](native-document-functions.md).
 
 In the H21 fixtures, NE SelfLd leaves the summary in place when the file
@@ -131,3 +132,28 @@ The labels remain visible in those measured states.
 | Universal Mach-O slices | H21 | `F1` / `Ctrl+G` Help<br>`F4` Fields<br>`F5` Entry **Unavailable** (This image declares no supported entry point)<br>`F6` Region<br>`F7` Import<br>`F8` Header<br>`F9` Export |
 | TE64 executable overview | H21 | `F1` / `Ctrl+G` Help<br>`F4` Fields<br>`F5` Entry<br>`F6` Region<br>`F7` Import<br>`F8` Header<br>`F9` Export |
 | TE64 structure records | H21 | `F1` / `Ctrl+G` Help<br>`F4` Fields<br>`F5` Entry<br>`F6` Region<br>`F7` Import<br>`F8` Header<br>`F9` Export |
+| Names with no entries | H22 | `F1` / `Ctrl+G` Help<br>`F2` Save<br>`F3` Bkmark<br>`F4` Recon **Unavailable** (The sidecar is current)<br>`F5` Edit **Unavailable** (Select a name or comment to edit)<br>`F12` Import |
+| New name | H22 | `F1` / `Ctrl+G` Help<br>`F2` Domain |
+| Names with a selected name | H22 | `F1` / `Ctrl+G` Help<br>`F2` Save<br>`F3` Bkmark<br>`F4` Recon **Unavailable** (The sidecar is current)<br>`F5` Edit<br>`F12` Import |
+| Names with Shift held | H22 | `Shift+F12` Export |
+| Edit existing name | H22 | `F1` / `Ctrl+G` Help |
+| Names import path | H10, H22 | `F1` / `Ctrl+G` Help |
+| Names import review | H22 | `F1` / `Ctrl+G` Help<br>`F2` Merge<br>`F3` Replac |
+| Names export path | H10, H22 | `F1` / `Ctrl+G` Help |
+| Macro manager with no recording | H24 | No shared binding table |
+| Macro load path | H10, H24 | No shared binding table |
+| Macro manager with a recording | H24 | No shared binding table |
+| Macro step list | H24 | No shared binding table |
+| Macro rename | H10, H24 | No shared binding table |
+| Macro save path | H10, H24 | No shared binding table |
+| Screen export in HIEW format | H24 | `F1` / `Ctrl+G` Help<br>`F2` Format |
+| Screen export in UTF-8 | H24 | `F1` / `Ctrl+G` Help<br>`F2` Format |
+| Screen export path history | H10, H24 | Empty binding table |
+| Screen export replace confirmation | H24 | `F1` / `Ctrl+G` Help |
+| Pending patch review | H03, H13 | `F1` / `Ctrl+G` Help<br>`F2` Export |
+| Pending patch review with Shift held | H03, H13 | `F1` / `Ctrl+G` Help<br>`F2` Export |
+| Patch export path | H10, H13 | `F1` / `Ctrl+G` Help |
+| Patch export replace confirmation | H13 | `F1` / `Ctrl+G` Help |
+| Reference list while scanning | H18 | `F1` / `Ctrl+G` Help |
+| Reference list Help while scan is paused | H18 | No shared binding table |
+| Reference list with a match | H18 | `F1` / `Ctrl+G` Help |

@@ -1376,6 +1376,10 @@ impl<S: ByteSource> Ui<S> {
             browser.render_functions(frame, area);
             return;
         }
+        if let Some(Dialog::References(browser)) = &self.dialog {
+            browser.render_functions(frame, area);
+            return;
+        }
         if let Some(Dialog::Patches(browser)) = self.dialog.as_ref() {
             browser.render_functions(frame, area, self.patch_export_in_progress);
             return;

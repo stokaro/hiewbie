@@ -4,8 +4,11 @@ use hiewbie_core::{
 };
 use ratatui::{Frame, layout::Rect, text::Line, widgets::Paragraph};
 
+use super::modal_keys::{self, Bar, HELP_KEYS};
 use super::render::{FOCUSED_ROW, HEADER, dialog_surface, row};
-use super::{Dialog, KeyCode, KeyEvent, Ui, UiAction, escaped_text, is_control_char};
+use super::{
+    Dialog, Help, HelpTopic, KeyCode, KeyEvent, Ui, UiAction, escaped_text, is_control_char,
+};
 
 pub(super) const STEP_BYTES: usize = 4096;
 
@@ -14,6 +17,7 @@ pub(super) struct ReferenceBrowser {
     selected: usize,
     first: usize,
     error: Option<String>,
+    pub(super) help: Option<Help>,
 }
 
 pub(super) struct ReferenceReturn {
@@ -24,7 +28,8 @@ pub(super) struct ReferenceReturn {
 
 impl<S: ByteSource> Ui<S> {
     pub(super) fn scanning_reference_list(&self) -> bool {
-        matches!(&self.dialog, Some(Dialog::References(browser)) if browser.error.is_none())
+        matches!(&self.dialog, Some(Dialog::References(browser))
+            if browser.error.is_none() && browser.help.is_none())
             && self
                 .editor
                 .reference_list()
@@ -55,9 +60,19 @@ impl<S: ByteSource> Ui<S> {
         mut browser: Box<ReferenceBrowser>,
         key: KeyEvent,
     ) -> UiAction {
-        if key.code == KeyCode::Esc || is_control_char(key, 'c') {
+        let Some(key) = Help::route_key(&mut browser.help, key) else {
+            self.dialog = Some(Dialog::References(browser));
+            return UiAction::Continue;
+        };
+        if modal_keys::action(HELP_KEYS, key).is_some() {
+            browser.help = Some(Help::new(HelpTopic::ReferenceResults));
+        } else if key.code == KeyCode::Esc || is_control_char(key, 'c') {
             self.reference_return = None;
             return self.dispatch(Command::CloseReferenceList);
+        }
+        if browser.help.is_some() || !key.modifiers.is_empty() {
+            self.dialog = Some(Dialog::References(browser));
+            return UiAction::Continue;
         }
         let count = self
             .editor
@@ -108,6 +123,11 @@ impl<S: ByteSource> Ui<S> {
 }
 
 impl ReferenceBrowser {
+    pub(super) fn render_functions(&self, frame: &mut Frame<'_>, area: Rect) {
+        let bindings = if self.help.is_some() { &[] } else { HELP_KEYS };
+        modal_keys::render(frame, area, bindings, Bar::Wide);
+    }
+
     pub(super) fn render(
         &mut self,
         frame: &mut Frame<'_>,

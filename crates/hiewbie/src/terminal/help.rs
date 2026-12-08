@@ -38,6 +38,7 @@ impl<S: ByteSource> Ui<S> {
             Dialog::Base(base) => base.help.as_mut(),
             Dialog::TextEncoding(picker) => picker.help(),
             Dialog::Strings(browser) => browser.help.as_mut(),
+            Dialog::References(browser) => browser.help.as_mut(),
             Dialog::Patches(browser) => browser.help.as_mut(),
             Dialog::Resize(confirmation) => confirmation.help.as_mut(),
             Dialog::BlockTransfer(confirmation) => confirmation.help.as_mut(),
@@ -129,6 +130,7 @@ pub(super) enum HelpTopic {
     IntegerValue,
     Strings,
     StringsStore,
+    ReferenceResults,
     Patches,
     PatchReplace,
     Resize,
@@ -222,6 +224,7 @@ impl HelpTopic {
             Self::IntegerValue => "[IntegerEdit]",
             Self::Strings => "[Strings]",
             Self::StringsStore => "[Strings Store]",
+            Self::ReferenceResults => "[Reference results]",
             Self::Patches => "[Patches]",
             Self::PatchReplace => "[Replace patch file]",
             Self::Resize => "[Resize confirmation]",
@@ -327,6 +330,7 @@ impl HelpTopic {
             Self::IntegerValue => [INTEGER_VALUE, &[], &[]],
             Self::Strings => [STRING_BROWSER, &[], &[]],
             Self::StringsStore => [STRING_STORE, &[], &[]],
+            Self::ReferenceResults => [REFERENCE_RESULTS, &[], &[]],
             Self::Patches => [PATCH_REVIEW, &[], &[]],
             Self::PatchReplace => [PATCH_REPLACE, &[], &[]],
             Self::Resize => [RESIZE_CONFIRMATION, &[], &[]],
@@ -1726,6 +1730,17 @@ const MACRO_STEPS: &[Entry] = &[
     key("U / D", "Move the selected step up or down"),
     key("X / Delete", "Remove the selected step if others remain"),
     key("Escape", "Return to the macro manager"),
+];
+
+const REFERENCE_RESULTS: &[Entry] = &[
+    key("Up / Down", "Select the previous or next result"),
+    key("Home / End", "Select the first or last result on this page"),
+    key(
+        "Page Up / Down",
+        "Change pages when another page is available",
+    ),
+    key("Enter", "Follow the selected source to Decode or Hex"),
+    key("Escape", "Close the results and return to the document"),
 ];
 
 const METADATA_NAVIGATION: &[Entry] = &[

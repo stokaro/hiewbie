@@ -1558,6 +1558,8 @@ def navigation_return(binary: Path, directory: Path, *, record: bool) -> list[li
 
 
 def reference_navigation_return(binary: Path, directory: Path) -> None:
+    from terminal_screen import TerminalScreen
+
     directory.mkdir()
     path = directory / "references.bin"
     target = 0x980
@@ -1603,6 +1605,32 @@ def reference_navigation_return(binary: Path, directory: Path) -> None:
         session.send(
             F1 + b"/analysis.next-reference\r", "Continue without Ctrl+F6", expect_output=b"call",
         )
+        session.send(ESC, "Exit the read-only view", expect_exit=True)
+        session.finish()
+        session.expect_file(original, mtime_ns=mtime_ns)
+
+    with PtySession(binary, path, "contextual Help in the reference list", read_only=True) as session:
+        session.send(F4 + F2 + F5 + b"980\r", "Open the target in Hex", expect_output=marker)
+        session.send(
+            F1 + b"/analysis.reference-list\r", "Open the reference-list arguments",
+            expect_output=b"raw_pointers",
+        )
+        session.send(b"\r", "Find references using the default scope", expect_output=b"2 hits")
+        session.send(DOWN, "Select the later call", require_output=False)
+        screen = TerminalScreen(WIDTH, HEIGHT)
+        screen.feed(session.output)
+        results = screen.lines()
+        before_help = len(session.output)
+        session.send(CTRL_G, "Open reference-list Help through the legacy binding", expect_output=b"[Reference results]")
+        session.send(PAGE_DOWN, "Page inside Help without paging the results", require_output=False)
+        session.send(ESC, "Restore the selected reference")
+        screen.feed(session.output[before_help:])
+        if screen.lines() != results:
+            session.fail("closing Help changed the result page or selection")
+        session.send(b"\r", "Follow the selected call", expect_output=b"call")
+        session.expect_current_frame(b"00000460", "the selected reference did not open at its exact source")
+        session.send(BACKSPACE, "Return to the reference list", expect_output=b"References to")
+        session.send(ESC, "Close references and keep the original position")
         session.send(ESC, "Exit the read-only view", expect_exit=True)
         session.finish()
         session.expect_file(original, mtime_ns=mtime_ns)

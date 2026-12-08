@@ -96,8 +96,10 @@ three view and edit modes, with selection and access differences. The
 binding tables used by the rendered footer and records availability in specific
 dialog states. It also checks modified Help shortcuts in Files, History, and
 the PE header. The native PTY replays the Files recall command through Help
-after reopening the picker. The following guides record additional contexts,
-non-function keys, and frontend entry points.
+after reopening the picker. It also checks that Ctrl+G in the reference list
+retains the selected hit and that plain Enter follows its exact source after
+Help closes. See [#370](https://github.com/stokaro/hiewbie/issues/370).
+The following guides record ordinary keys and frontend entry points.
 
 | Context | Command and evidence source | Acceptance owner |
 | --- | --- | --- |

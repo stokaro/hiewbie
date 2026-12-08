@@ -2540,8 +2540,10 @@ After a relocation hit, an instruction-aligned search resumes from the next
 established instruction boundary, which can fall inside the relocated bytes.
 
 Page Down and Page Up move through the results. Enter opens the selected
-source in Decode for instructions or Hex for data. Backspace restores the
-query target, page, and selected row. After an explicit interpretation change,
+source in Decode for instructions or Hex for data. F1 or Ctrl+G opens Help
+for the list. Help pauses an active scan. Escape from Help restores the same
+page and selection and resumes scanning. The results use unmodified navigation keys. Backspace restores the query target,
+page, and selected row. After an explicit interpretation change,
 Backspace returns to the query's file position and viewport under the new
 interpretation. Esc closes the list. The scanner keeps
 64 visible hits, one lookahead hit, and up to 32 backtracking checkpoints.

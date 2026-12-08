@@ -4,6 +4,9 @@ use ratatui::Frame;
 
 use super::*;
 
+#[path = "utility_dialog_inventory.rs"]
+mod utilities_inventory;
+
 const HEADING: &str = "# Native dialog function keys
 
 Generated from the binding tables used to render the native terminal footer.
@@ -21,7 +24,8 @@ exposed by Help while the footer shows its ordinary layer. In Files, the root
 shortcut uses Root on Unix and Drive on Windows. In the top-level DOS
 header, macOS displays C-n for F11 Prev. Non-function controls and custom
 footer text are covered in
-the [command guide](../commands.md). For Text, Hex, and Decode outside a dialog,
+the [command guide](../commands.md). The [macro panels](../commands.md#semantic-macros)
+show their ordinary commands and Help in the body. For Text, Hex, and Decode outside a dialog,
 see the [document function keys](native-document-functions.md).
 
 In the H21 fixtures, NE SelfLd leaves the summary in place when the file
@@ -392,6 +396,7 @@ fn native_dialog_function_inventory_matches_rendered_bindings() {
     structures::record_pe_resource_inventory(&mut output);
     structures::record_legacy_inventory(&mut output);
     structures::record_portable_metadata_inventory(&mut output);
+    utilities_inventory::record(&mut output);
 
     let checked_in = include_str!("../../../../docs/reference/native-dialog-functions.md");
     if std::env::var_os("HIEWBIE_UPDATE_DIALOG_INVENTORY").as_deref() == Some("1".as_ref()) {
