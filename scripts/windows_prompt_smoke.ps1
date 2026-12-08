@@ -366,6 +366,34 @@ function Exercise-FilePicker {
         Expect-Caret '24,12'
         Send-Key Escape 27
         Expect-Screen '*.bin' 'Enter filter'
+
+        Send-Key G 7 $control
+        Expect-Screen '[FileList]'
+        for ($row = 0; $row -lt 12; $row++) { Send-Key DownArrow }
+        Send-Key Spacebar 32
+        Expect-Screen 'Open Device' '[FileList]'
+        [PromptConsole]::Clipboard('draft-device')
+        Send-Key V 22 $control
+        Expect-Screen 'draft-device'
+        Send-Key LeftArrow
+        Expect-Caret '24,9'
+        Send-Key G 7 $control
+        Expect-Screen '[Device path]'
+        [PromptConsole]::Clipboard('blocked-device')
+        Send-Key V 22 $control
+        Send-Key Escape 27
+        Expect-Screen 'draft-device' 'blocked-device'
+        Expect-Caret '24,9'
+        Send-Key U 21 $control
+        Send-Key F3
+        Expect-Screen 'Enter an explicit native device path'
+        Send-Key G 7 $control
+        Expect-Screen '[Device path]'
+        Send-Key Spacebar 32
+        Expect-Screen 'Enter an explicit native device path' '[Device path]'
+        Send-Key Escape 27
+        Expect-Screen '*.bin' 'Open Device'
+
         Send-Key F9
         Expect-Screen 'Mode  Offset'
         Send-Key Escape 27
