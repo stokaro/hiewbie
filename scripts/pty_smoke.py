@@ -1819,7 +1819,9 @@ def mixed_mapped_navigation(binary: Path, directory: Path) -> None:
                 (DOWN + UP, "Move away and back", "40001000", "400001E0"),
                 (F4 + ESC, "Cancel the mode chooser", "40001000", "400001E0"),
             ):
-                session.send(F4 + F3 + F5 + b".140001006\r" + F6, "Find a reference from Code")
+                session.send(F4 + F3 + F5 + b".140001006\r", "Select the reference target in Code")
+                expect("00000001`40001006")
+                session.send(F6, "Find a reference from Code", expect_output=b"jmp")
                 expect("00000001`40001000")
                 session.send(action, description)
                 session.send(F4 + F2, "Inspect the resulting Hex viewport", expect_output=b"DatRef")
@@ -7268,12 +7270,17 @@ def executable_navigation_return(binary: Path, directory: Path) -> None:
 
     macho = directory / "navigation.macho"
     macho_source = bytearray(fat_structure_fixture_bytes())
-    for offset in (0x180, 0x1B0, 0x260):
+    for offset in (0x180, 0x1B0, 0x260, 0x290):
         macho_source[offset:offset + 4] = bytes.fromhex("D1 E2 F3 C4")
     macho_source = bytes(macho_source)
     macho.write_bytes(macho_source)
     mtime = macho.stat().st_mtime_ns
-    with PtySession(binary, macho, "Mach-O member changes invalidate previous returns", read_only=True) as session:
+    other = directory / "other.bin"
+    other_source = b"another document"
+    other.write_bytes(other_source)
+    other_mtime = other.stat().st_mtime_ns
+    with PtySession(binary, macho, "Mach-O member changes and file visit restore", read_only=True,
+                    additional_files=(other.name,)) as session:
         session.send(F4 + F2 + F5 + b"80\r", "Save an origin before changing the universal member")
         session.send(F7 + b"D1E2F3C4\r", "Search the physical file before changing members", expect_output=b"DatRef")
         expect_offset(session, "macho-search-first.txt", 0x180)
@@ -7290,9 +7297,21 @@ def executable_navigation_return(binary: Path, directory: Path) -> None:
         expect_offset(session, "macho-search-resume.txt", 0x1B0)
         session.send(SHIFT_F7, "Find the next physical hit inside the selected member", expect_output=b"DatRef")
         expect_offset(session, "macho-search-selected.txt", 0x260)
+        session.send(b"+", "Store Hex slot one in the second member")
+        session.send(b"\x1b[24;5~", "Open the other file", expect_output=b"other.bin")
+        session.send(b"\t", "Restore the Mach-O visit from History", expect_output=b"navigation.macho")
+        expect_offset(session, "macho-visit-restored.txt", 0x260)
+        session.send(F8, "Inspect the restored member", expect_output=b"Selected slice 1")
+        session.send(ESC, "Close the restored member's header")
+        session.send(SHIFT_F7, "Resume physical search in the restored visit", expect_output=b"DatRef")
+        expect_offset(session, "macho-search-visit.txt", 0x290)
+        session.send(b"\x1b1", "Restore Hex slot one without interrupting the byte query")
+        expect_offset(session, "macho-slot-visit.txt", 0x260)
         session.send(F10, "Exit the Mach-O view", expect_exit=True)
         session.finish()
         session.expect_file(macho_source, mtime_ns=mtime)
+        if other.read_bytes() != other_source or other.stat().st_mtime_ns != other_mtime:
+            session.fail("restoring the Mach-O visit modified the other document")
 
 
 def elf_structures_edit_save(binary: Path, directory: Path, *, record: bool) -> list[list]:

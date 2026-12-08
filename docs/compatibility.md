@@ -162,8 +162,9 @@ bindings stay planned. Validate contextual details before declaring HIEW parity.
   across successful Goto, search, reference, and executable target transitions. Keep
   the numbered screen slots, byte search continuation, and Code reference cycle
   available independently.
-  Restore transient screen slots and the accepted byte search when returning
-  through History to an unchanged file.
+  Restore the active interpretation, transient screen slots, and accepted byte
+  search when returning through History to an unchanged file. In a universal
+  Mach-O, numbered slots restore their recorded member in each view.
   Center x86 Decode reference hits with the available instruction context. Restore
   their saved first visible rows when cycling through the hits.
 - **KEY-005**: Verify edit-state F2 assembly, F3 byte restore, F10 truncation,

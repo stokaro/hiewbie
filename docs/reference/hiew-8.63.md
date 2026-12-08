@@ -1592,6 +1592,17 @@ return from symbol and entry jumps and invalidation on a member change.
 The Mach-O PTY verifies that physical byte search still resumes from its
 previous hit across a member change, with hits on both sides of that boundary.
 
+A paired Windows console replay at 80×25 used a generated second Mach-O32
+member starting at `200h`. HIEW 8.63 offered the two members at startup.
+After choosing the second, both editors found the first byte pattern at
+`260h`, saved Hex slot one, opened the other argument with Ctrl+F12, and
+returned to `260h` through Tab. Shift+F7 resumed at `290h`, and Alt+1 restored
+`260h`. In HIEW, Header → GoHdr then reached the second member's header at
+`200h`. Hiewbie confirmed member index 1 in the header after Tab. Both runs
+preserved the generated files and their modification times. The independent
+hiewbie macOS PTY replay covers the same return, and the mapped fixture test
+asserts the Decode viewport, virtual address, and separate Hex and Decode slots.
+
 A [paired mapped PE replay](../evidence/hiew-8.63-windows-mixed-navigation.json)
 at 80×25 combines Goto, a branch, F6, Ctrl+F6, Hex byte search, bookmarks,
 and a file switch. Both editors show the reference hit on row 12 in all ten

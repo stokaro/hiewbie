@@ -828,11 +828,14 @@ checked source before replacing the current visit. Reread also requires the
 same file identity. Reload explicitly follows the current path. Leave uses the
 order in which files were last active and keeps the last document open. Tab
 keeps the History order and mark filtering. A failed transition preserves the
-current visit and argument. Returning through History restores transient screen
-slots and the accepted physical byte query after checking the source identity
-and metadata revision. Each recent visit holds at most one such in-memory
-snapshot. Argument opens, refresh, and replacement start with fresh transient
-state. Pending scans and decoded search plans stay tied to their open editor.
+current visit and argument. Returning through History restores the active
+interpretation and address display, transient screen slots, and the accepted
+physical byte query after checking the source identity and metadata revision.
+Each recent visit holds at most one such in-memory snapshot. Argument opens,
+refresh, and replacement start with fresh transient state. Pending scans and
+decoded search plans stay tied to their open editor. Selecting a slot from
+another Mach-O member changes the active member and clears image-specific
+return history. The physical search can still continue from its last hit.
 Text startup at END uses the same bounded last-page
 layout as Ctrl+End. Legacy numeric startup and entry from Hex or Decode use the
 bounded Text line lookup. The native viewport remembers the exact entry offset

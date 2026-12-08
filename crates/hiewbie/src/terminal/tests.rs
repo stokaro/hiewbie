@@ -8335,8 +8335,7 @@ fn raw_base_endian_and_malformed_headers_remain_explicit() {
     assert_eq!(analysis::parse_base(".10").unwrap(), 0x10);
 }
 
-#[test]
-fn universal_slice_picker_updates_the_actual_image_and_file_cursor() {
+pub(super) fn mapped_universal_macho() -> Vec<u8> {
     let mut bytes = vec![0; 768];
     bytes[..4].copy_from_slice(&0xcafe_babe_u32.to_be_bytes());
     bytes[4..8].copy_from_slice(&2_u32.to_be_bytes());
@@ -8356,12 +8355,18 @@ fn universal_slice_picker_updates_the_actual_image_and_file_cursor() {
         slice[32..36].copy_from_slice(&0x19_u32.to_le_bytes());
         slice[36..40].copy_from_slice(&72_u32.to_le_bytes());
         slice[40..46].copy_from_slice(b"__TEXT");
-        slice[56..64].copy_from_slice(&0x1_0000_0000_u64.to_le_bytes());
+        let address = ((index + 1) as u64) << 32;
+        slice[56..64].copy_from_slice(&address.to_le_bytes());
         slice[64..72].copy_from_slice(&256_u64.to_le_bytes());
         slice[80..88].copy_from_slice(&256_u64.to_le_bytes());
         slice[92..96].copy_from_slice(&5_u32.to_le_bytes());
     }
-    let mut ui = ui(&bytes);
+    bytes
+}
+
+#[test]
+fn universal_slice_picker_updates_the_actual_image_and_file_cursor() {
+    let mut ui = ui(&mapped_universal_macho());
     key(&mut ui, KeyCode::F(8));
     key(&mut ui, KeyCode::Char('s'));
     assert!(screen(&mut ui, 80, 25).contains("Universal Mach-O slices"));

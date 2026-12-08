@@ -1,7 +1,8 @@
 use std::fs;
 
 use hiewbie_core::{
-    BookmarkCommand, BookmarkMark, BookmarkViewport, SearchProgress, SearchRepeat, SearchRequest,
+    BookmarkCommand, BookmarkMark, BookmarkViewport, DisplayBaseRequest, SearchProgress,
+    SearchRepeat, SearchRequest,
 };
 use ratatui::backend::TestBackend;
 
@@ -89,6 +90,113 @@ fn recent_visits_resume_their_own_search_and_bookmarks() {
 }
 
 #[test]
+fn history_restores_mapped_slice_viewport_search_and_independent_slots() {
+    use hiewbie_core::{formats::VirtualAddress, instructions::DecodeMode};
+
+    let root = tempfile::tempdir().unwrap();
+    let mut image = crate::terminal::tests::mapped_universal_macho();
+    for position in [0x170, 0x270, 0x2d0] {
+        image[position..position + 4].copy_from_slice(b"find");
+    }
+    let universal = fixture(root.path(), "universal.bin", &image);
+    let other = fixture(root.path(), "other.bin", b"other");
+    let mut ui = open(&universal, true);
+    let mut terminal = Terminal::new(TestBackend::new(80, 25)).unwrap();
+    let mut files = FileSession::new(
+        &ui,
+        Some(&universal),
+        vec![other.clone()],
+        true,
+        FileStartup::default(),
+    );
+    let mut key = |ui: &mut Ui<FileSource>, code| {
+        ui.key(KeyEvent::new(code, KeyModifiers::NONE));
+        terminal.draw(|frame| ui.render(frame)).unwrap();
+    };
+    ui.dispatch(Command::SetMode(ViewMode::Code));
+    ui.dispatch(Command::Goto(FileOffset::new(0x174)));
+    let first_slot = BookmarkViewport {
+        top: FileOffset::new(0x168),
+        column: 0,
+    };
+    ui.dispatch(Command::Bookmark(BookmarkCommand::Store(first_slot)));
+    key(&mut ui, KeyCode::F(8));
+    key(&mut ui, KeyCode::Char('s'));
+    key(&mut ui, KeyCode::Down);
+    key(&mut ui, KeyCode::Enter);
+    key(&mut ui, KeyCode::Esc);
+    assert_eq!(ui.editor.executable().unwrap().selected_slice, Some(1));
+
+    ui.dispatch(Command::SetMode(ViewMode::Hex));
+    ui.dispatch(Command::Goto(FileOffset::new(0x260)));
+    let hex_slot = BookmarkViewport {
+        top: FileOffset::new(0x250),
+        column: 0,
+    };
+    ui.dispatch(Command::Bookmark(BookmarkCommand::Store(hex_slot)));
+    ui.editor
+        .start_search(SearchRequest::bytes(b"find".to_vec()).unwrap());
+    assert_eq!(
+        ui.editor.step_search(1024).unwrap(),
+        Some(SearchProgress::Found(FileOffset::new(0x270)))
+    );
+
+    let saved_cursor = FileOffset::new(0x290);
+    ui.dispatch(Command::SetMode(ViewMode::Code));
+    ui.dispatch(Command::Goto(saved_cursor));
+    ui.top = 0x280;
+    terminal.draw(|frame| ui.render(frame)).unwrap();
+    let saved_page = terminal.backend().buffer().clone();
+    let saved_top = ui.top;
+    let saved_decoder = ui.editor.decode_context();
+    assert_eq!(saved_decoder.mode, Some(DecodeMode::Aarch64));
+    files.advance(&mut ui, FileNavigation::NextArgument);
+    assert_eq!(active_path(&ui), other);
+    assert_eq!(ui.editor.last_search_hit(), None);
+    assert_eq!(ui.editor.bookmark_marks()[0], BookmarkMark::Empty);
+    files.advance(&mut ui, FileNavigation::NextRecent);
+    terminal.draw(|frame| ui.render(frame)).unwrap();
+    assert_eq!(active_path(&ui), universal);
+    assert_eq!(ui.editor.mode(), ViewMode::Code);
+    assert_eq!(ui.editor.cursor(), saved_cursor);
+    let executable = ui.editor.executable().unwrap();
+    assert_eq!(executable.selected_slice, Some(1));
+    assert_eq!(
+        executable.file_to_va(saved_cursor).unwrap(),
+        VirtualAddress::new(0x2_0000_0090)
+    );
+    assert_eq!(ui.editor.decode_context(), saved_decoder);
+    assert_eq!(ui.top, saved_top);
+    for row in 1..24 {
+        for column in 0..80 {
+            assert_eq!(
+                terminal.backend().buffer()[(column, row)],
+                saved_page[(column, row)]
+            );
+        }
+    }
+    assert_eq!(ui.editor.last_search_hit(), Some(FileOffset::new(0x270)));
+    assert_eq!(ui.editor.repeat_search(), SearchRepeat::Started);
+    assert_eq!(
+        ui.editor.step_search(1024).unwrap(),
+        Some(SearchProgress::Found(FileOffset::new(0x2d0)))
+    );
+
+    ui.dispatch(Command::Bookmark(BookmarkCommand::Recall));
+    assert_eq!(ui.editor.cursor(), FileOffset::new(0x174));
+    assert_eq!(ui.top, first_slot.top.get());
+    assert_eq!(ui.editor.executable().unwrap().selected_slice, Some(0));
+    assert_eq!(ui.editor.decode_context().mode, Some(DecodeMode::X86_64));
+    ui.dispatch(Command::SetMode(ViewMode::Hex));
+    ui.dispatch(Command::Bookmark(BookmarkCommand::Recall));
+    assert_eq!(ui.editor.cursor(), FileOffset::new(0x260));
+    assert_eq!(ui.top, hex_slot.top.get());
+    assert_eq!(ui.editor.executable().unwrap().selected_slice, Some(1));
+    assert_eq!(fs::read(universal).unwrap(), image);
+    assert_eq!(fs::read(other).unwrap(), b"other");
+}
+
+#[test]
 fn replacement_at_the_same_path_invalidates_the_saved_visit() {
     let root = tempfile::tempdir().unwrap();
     let path = fixture(root.path(), "first.bin", b"-A--A--A");
@@ -97,6 +205,8 @@ fn replacement_at_the_same_path_invalidates_the_saved_visit() {
     let mut ui = open(&path, true);
     let mut files = FileSession::new(&ui, Some(&path), vec![next], true, FileStartup::default());
     ui.dispatch(Command::SetMode(ViewMode::Hex));
+    ui.dispatch(Command::SetDisplayBase(DisplayBaseRequest::Add(0x100)));
+    assert_eq!(ui.editor.display_base().delta(), 0x100);
     ui.editor
         .start_search(SearchRequest::bytes(vec![b'A']).unwrap());
     ui.editor.step_search(1024).unwrap();
@@ -114,6 +224,7 @@ fn replacement_at_the_same_path_invalidates_the_saved_visit() {
     assert_eq!(active_path(&ui), path);
     assert_eq!(ui.editor.repeat_search(), SearchRepeat::NoQuery);
     assert_eq!(ui.editor.last_search_hit(), None);
+    assert_eq!(ui.editor.display_base().delta(), 0);
     assert_eq!(ui.editor.bookmark_marks()[0], BookmarkMark::Empty);
     assert_eq!(fs::read(path).unwrap(), b"-A--A--A");
     assert_eq!(fs::read(original).unwrap(), b"-A--A--A");
@@ -642,6 +753,7 @@ fn revisiting_hex_preserves_a_shifted_view_and_a_still_valid_eof() {
     terminal.draw(|frame| ui.render(frame)).unwrap();
     ui.key(KeyEvent::new(KeyCode::Right, KeyModifiers::CONTROL));
     ui.dispatch(Command::GotoHexEof);
+    ui.dispatch(Command::SetDisplayBase(DisplayBaseRequest::Add(0x100)));
     terminal.draw(|frame| ui.render(frame)).unwrap();
     assert_eq!(ui.top, 1);
     let mut files = FileSession::new(&ui, Some(&a), vec![b], true, FileStartup::default());
@@ -652,6 +764,7 @@ fn revisiting_hex_preserves_a_shifted_view_and_a_still_valid_eof() {
     assert_eq!(active_path(&ui), a);
     assert_eq!(ui.top, 1);
     assert_eq!(ui.editor.cursor(), FileOffset::new(0x80));
+    assert_eq!(ui.editor.display_base().delta(), 0x100);
 
     fs::write(&a, [0xB2; 0x7f]).unwrap();
     files.refresh(&mut ui, true);

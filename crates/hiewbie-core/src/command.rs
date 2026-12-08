@@ -5,7 +5,7 @@ use std::{
 };
 
 use crate::analysis::{
-    Analysis, CodeWindow, Location, LocationKind, PreparedAnalysis, analysis_error,
+    Analysis, CodeWindow, Interpretation, Location, LocationKind, PreparedAnalysis, analysis_error,
 };
 use crate::annotations::{
     AnnotationDialog, AnnotationDomain, AnnotationText, Annotations, MarkColor, TextAnnotation,
@@ -414,6 +414,10 @@ pub struct Editor<S: ByteSource> {
 #[derive(Debug)]
 pub struct FileVisitState {
     len: u64,
+    interpretation: Interpretation,
+    display_base: DisplayBase,
+    show_file_offsets: bool,
+    symbol_mode: Option<DecodeMode>,
     bookmarks: Bookmarks,
     search: Option<ByteSearchVisit>,
 }
@@ -1564,7 +1568,7 @@ impl<S: ByteSource> Editor<S> {
         self.search.repeat(self.cursor, &self.document, context)
     }
 
-    /// Take transient bookmarks and the accepted byte search when leaving a clean document.
+    /// Take the interpretation, transient bookmarks, and accepted byte search of a clean visit.
     pub fn take_file_visit_state(&mut self) -> Option<FileVisitState> {
         if self.is_editing() || self.document.is_dirty() {
             return None;
@@ -1577,8 +1581,20 @@ impl<S: ByteSource> Editor<S> {
         let search = self
             .search
             .take_byte_visit(self.cursor, self.document.generation());
-        (search.is_some() || bookmarks != Bookmarks::default()).then_some(FileVisitState {
+        let generation = self.document.generation();
+        let mut interpretation = self.analysis.interpretation;
+        interpretation.dos_code_segment = interpretation
+            .dos_code_segment
+            .filter(|&(_, established)| generation != u64::MAX && established == generation);
+        Some(FileVisitState {
             len: self.document.len(),
+            interpretation,
+            display_base: self.display_base,
+            show_file_offsets: self.show_file_offsets,
+            symbol_mode: self
+                .analysis
+                .symbol_mode
+                .filter(|_| self.analysis.is_current(&self.document)),
             bookmarks,
             search,
         })
@@ -1590,6 +1606,23 @@ impl<S: ByteSource> Editor<S> {
         if self.is_editing() || self.document.is_dirty() || self.document.len() != visit.len {
             return;
         }
+        let mut interpretation = visit.interpretation;
+        let generation = self.document.generation();
+        interpretation.dos_code_segment = interpretation
+            .dos_code_segment
+            .map(|(segment, _)| (segment, generation));
+        if self.analysis.interpretation != interpretation {
+            self.analysis.interpretation = interpretation;
+            self.analysis.invalidate();
+        }
+        if interpretation != Interpretation::default() || visit.symbol_mode.is_some() {
+            self.analysis.refresh(&mut self.document);
+        }
+        if self.analysis.is_current(&self.document) {
+            self.analysis.symbol_mode = visit.symbol_mode;
+        }
+        self.display_base = visit.display_base;
+        self.show_file_offsets = visit.show_file_offsets;
         if !self.persist_bookmarks && visit.bookmarks.validate(visit.len) {
             self.bookmarks = visit.bookmarks;
         }
@@ -3110,7 +3143,7 @@ impl<S: ByteSource> Editor<S> {
             self.refresh_analysis();
         }
         let slice = self.executable().and_then(|image| image.selected_slice);
-        let bookmarks = self.bookmarks.view_mut(self.mode);
+        let mut bookmarks = *self.bookmarks.view_mut(self.mode);
         let bookmark = match command {
             BookmarkCommand::Store(viewport) => {
                 bookmarks.store(Bookmark {
@@ -3130,19 +3163,20 @@ impl<S: ByteSource> Editor<S> {
             }
             BookmarkCommand::Clear => {
                 self.bookmarks = Bookmarks::default();
-                None
+                return Ok(Effect::None);
             }
         };
         let Some(bookmark) = bookmark else {
+            *self.bookmarks.view_mut(self.mode) = bookmarks;
             return Ok(Effect::None);
         };
-        if self.persist_bookmarks
-            && let Some(slice) = bookmark.slice
+        if let Some(slice) = bookmark.slice
             && self.executable().and_then(|image| image.selected_slice) != Some(slice)
         {
             self.analysis.select_slice(&mut self.document, slice)?;
             self.clear_navigation_history();
         }
+        *self.bookmarks.view_mut(self.mode) = bookmarks;
         self.cursor = if self.mode != ViewMode::Code && bookmark.offset.get() == self.document.len()
         {
             bookmark.offset
