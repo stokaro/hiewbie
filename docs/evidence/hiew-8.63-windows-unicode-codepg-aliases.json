@@ -1,0 +1,117 @@
+{
+  "schema_version": 1,
+  "issue": 213,
+  "requirements": [
+    "EDIT-022",
+    "TERM-010"
+  ],
+  "environment": {
+    "os": "Windows Server 2022",
+    "build": 20348,
+    "architecture": "x86_64",
+    "terminal": "Windows console with Win32 input records",
+    "columns": 80,
+    "rows": 25
+  },
+  "reference": "Licensed HIEW 8.63",
+  "baseline_commit": "86fc6ee231a9215c37ebf162f88e6707b3c08be6",
+  "candidate": {
+    "commit": "90c8ad4ebf1787d154cbad78d647e48f1da35852",
+    "target": "x86_64-pc-windows-msvc"
+  },
+  "fixture": "Encode ROW|Ж|é|€|А|Ё|引|Z followed by SECOND|END as UTF-16LE, using CRLF terminators and no BOM. Open Text and highlight Unicode at F8. Apply the default, then stage and apply 1, 0, 437, 866, 1251, and 1252. Attempt 99999 and verify that the previous display persists.",
+  "system_pages_measured": {
+    "GetOEMCP/GetACP": [
+      [
+        437,
+        1252
+      ],
+      [
+        866,
+        1251
+      ]
+    ]
+  },
+  "console_input_and_output_pages_measured": [
+    437,
+    866
+  ],
+  "fixture_bytes_and_mtime_unchanged": true,
+  "counts": {
+    "content_rows": 32,
+    "chooser_labels_and_invalid_notices": 28,
+    "baseline_exact": 40,
+    "candidate_exact": 60
+  },
+  "columns": [
+    "system_oem",
+    "system_ansi",
+    "console_page",
+    "step",
+    "reference",
+    "baseline",
+    "candidate"
+  ],
+  "observations": [
+    [437, 1252, 437, "default", "ROW|?|é|?|?|?|?|Z", "ROW|?|é|?|?|?|?|Z", "ROW|?|é|?|?|?|?|Z"],
+    [437, 1252, 437, "stage-1", "OEM", "OEM", "OEM"],
+    [437, 1252, 437, "view-1", "ROW|?|é|?|?|?|?|Z", "ROW|?|é|?|?|?|?|Z", "ROW|?|é|?|?|?|?|Z"],
+    [437, 1252, 437, "stage-0", "ANSI", "0", "ANSI"],
+    [437, 1252, 437, "view-0", "ROW|?|Θ|Ç|?|?|?|Z", "ROW|?|Θ|Ç|?|?|?|Z", "ROW|?|Θ|Ç|?|?|?|Z"],
+    [437, 1252, 437, "stage-437", "437", "437", "437"],
+    [437, 1252, 437, "view-437", "ROW|?|é|?|?|?|?|Z", "ROW|?|é|?|?|?|?|Z", "ROW|?|é|?|?|?|?|Z"],
+    [437, 1252, 437, "stage-866", "866", "866", "866"],
+    [437, 1252, 437, "view-866", "ROW|å|e|?|Ç|≡|?|Z", "ROW|å|e|?|Ç|≡|?|Z", "ROW|å|e|?|Ç|≡|?|Z"],
+    [437, 1252, 437, "stage-1251", "1251", "1251", "1251"],
+    [437, 1252, 437, "view-1251", "ROW|╞|e|ê|└|¿|?|Z", "ROW|╞|e|ê|└|¿|?|Z", "ROW|╞|e|ê|└|¿|?|Z"],
+    [437, 1252, 437, "stage-1252", "1252", "1252", "1252"],
+    [437, 1252, 437, "view-1252", "ROW|?|Θ|Ç|?|?|?|Z", "ROW|?|Θ|Ç|?|?|?|Z", "ROW|?|Θ|Ç|?|?|?|Z"],
+    [437, 1252, 437, "stage-99999", "Invalid codepage", "Invalid codepage", "Invalid codepage"],
+    [437, 1252, 437, "view-99999", "ROW|?|Θ|Ç|?|?|?|Z", "ROW|?|Θ|Ç|?|?|?|Z", "ROW|?|Θ|Ç|?|?|?|Z"],
+    [437, 1252, 866, "default", "ROW|?|é|?|?|?|?|Z", "ROW|?|é|?|?|?|?|Z", "ROW|?|é|?|?|?|?|Z"],
+    [437, 1252, 866, "stage-1", "OEM", "OEM", "OEM"],
+    [437, 1252, 866, "view-1", "ROW|?|é|?|?|?|?|Z", "ROW|?|é|?|?|?|?|Z", "ROW|?|é|?|?|?|?|Z"],
+    [437, 1252, 866, "stage-0", "ANSI", "0", "ANSI"],
+    [437, 1252, 866, "view-0", "ROW|?|Θ|Ç|?|?|?|Z", "ROW|?|Θ|Ç|?|?|?|Z", "ROW|?|Θ|Ç|?|?|?|Z"],
+    [437, 1252, 866, "stage-437", "437", "437", "437"],
+    [437, 1252, 866, "view-437", "ROW|?|é|?|?|?|?|Z", "ROW|?|é|?|?|?|?|Z", "ROW|?|é|?|?|?|?|Z"],
+    [437, 1252, 866, "stage-866", "866", "866", "866"],
+    [437, 1252, 866, "view-866", "ROW|å|e|?|Ç|≡|?|Z", "ROW|å|e|?|Ç|≡|?|Z", "ROW|å|e|?|Ç|≡|?|Z"],
+    [437, 1252, 866, "stage-1251", "1251", "1251", "1251"],
+    [437, 1252, 866, "view-1251", "ROW|╞|e|ê|└|¿|?|Z", "ROW|╞|e|ê|└|¿|?|Z", "ROW|╞|e|ê|└|¿|?|Z"],
+    [437, 1252, 866, "stage-1252", "1252", "1252", "1252"],
+    [437, 1252, 866, "view-1252", "ROW|?|Θ|Ç|?|?|?|Z", "ROW|?|Θ|Ç|?|?|?|Z", "ROW|?|Θ|Ç|?|?|?|Z"],
+    [437, 1252, 866, "stage-99999", "Invalid codepage", "Invalid codepage", "Invalid codepage"],
+    [437, 1252, 866, "view-99999", "ROW|?|Θ|Ç|?|?|?|Z", "ROW|?|Θ|Ç|?|?|?|Z", "ROW|?|Θ|Ç|?|?|?|Z"],
+    [866, 1251, 437, "default", "ROW|Ж|e|?|А|Ё|?|Z", "ROW|?|é|?|?|?|?|Z", "ROW|Ж|e|?|А|Ё|?|Z"],
+    [866, 1251, 437, "stage-1", "OEM", "OEM", "OEM"],
+    [866, 1251, 437, "view-1", "ROW|Ж|e|?|А|Ё|?|Z", "ROW|?|é|?|?|?|?|Z", "ROW|Ж|e|?|А|Ё|?|Z"],
+    [866, 1251, 437, "stage-0", "ANSI", "0", "ANSI"],
+    [866, 1251, 437, "view-0", "ROW|╞|e|И|└|и|?|Z", "ROW|?|Θ|Ç|?|?|?|Z", "ROW|╞|e|И|└|и|?|Z"],
+    [866, 1251, 437, "stage-437", "437", "437", "437"],
+    [866, 1251, 437, "view-437", "ROW|?|В|?|?|?|?|Z", "ROW|?|é|?|?|?|?|Z", "ROW|?|В|?|?|?|?|Z"],
+    [866, 1251, 437, "stage-866", "866", "866", "866"],
+    [866, 1251, 437, "view-866", "ROW|Ж|e|?|А|Ё|?|Z", "ROW|å|e|?|Ç|≡|?|Z", "ROW|Ж|e|?|А|Ё|?|Z"],
+    [866, 1251, 437, "stage-1251", "1251", "1251", "1251"],
+    [866, 1251, 437, "view-1251", "ROW|╞|e|И|└|и|?|Z", "ROW|╞|e|ê|└|¿|?|Z", "ROW|╞|e|И|└|и|?|Z"],
+    [866, 1251, 437, "stage-1252", "1252", "1252", "1252"],
+    [866, 1251, 437, "view-1252", "ROW|?|щ|А|?|?|?|Z", "ROW|?|Θ|Ç|?|?|?|Z", "ROW|?|щ|А|?|?|?|Z"],
+    [866, 1251, 437, "stage-99999", "Invalid codepage", "Invalid codepage", "Invalid codepage"],
+    [866, 1251, 437, "view-99999", "ROW|?|щ|А|?|?|?|Z", "ROW|?|Θ|Ç|?|?|?|Z", "ROW|?|щ|А|?|?|?|Z"],
+    [866, 1251, 866, "default", "ROW|Ж|e|?|А|Ё|?|Z", "ROW|?|é|?|?|?|?|Z", "ROW|Ж|e|?|А|Ё|?|Z"],
+    [866, 1251, 866, "stage-1", "OEM", "OEM", "OEM"],
+    [866, 1251, 866, "view-1", "ROW|Ж|e|?|А|Ё|?|Z", "ROW|?|é|?|?|?|?|Z", "ROW|Ж|e|?|А|Ё|?|Z"],
+    [866, 1251, 866, "stage-0", "ANSI", "0", "ANSI"],
+    [866, 1251, 866, "view-0", "ROW|╞|e|И|└|и|?|Z", "ROW|?|Θ|Ç|?|?|?|Z", "ROW|╞|e|И|└|и|?|Z"],
+    [866, 1251, 866, "stage-437", "437", "437", "437"],
+    [866, 1251, 866, "view-437", "ROW|?|В|?|?|?|?|Z", "ROW|?|é|?|?|?|?|Z", "ROW|?|В|?|?|?|?|Z"],
+    [866, 1251, 866, "stage-866", "866", "866", "866"],
+    [866, 1251, 866, "view-866", "ROW|Ж|e|?|А|Ё|?|Z", "ROW|å|e|?|Ç|≡|?|Z", "ROW|Ж|e|?|А|Ё|?|Z"],
+    [866, 1251, 866, "stage-1251", "1251", "1251", "1251"],
+    [866, 1251, 866, "view-1251", "ROW|╞|e|И|└|и|?|Z", "ROW|╞|e|ê|└|¿|?|Z", "ROW|╞|e|И|└|и|?|Z"],
+    [866, 1251, 866, "stage-1252", "1252", "1252", "1252"],
+    [866, 1251, 866, "view-1252", "ROW|?|щ|А|?|?|?|Z", "ROW|?|Θ|Ç|?|?|?|Z", "ROW|?|щ|А|?|?|?|Z"],
+    [866, 1251, 866, "stage-99999", "Invalid codepage", "Invalid codepage", "Invalid codepage"],
+    [866, 1251, 866, "view-99999", "ROW|?|щ|А|?|?|?|Z", "ROW|?|Θ|Ç|?|?|?|Z", "ROW|?|щ|А|?|?|?|Z"]
+  ]
+}

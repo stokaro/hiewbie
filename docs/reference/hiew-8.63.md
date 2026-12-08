@@ -1641,13 +1641,22 @@ uses the same alert and retains the applied value as the next preset. All 13
 paired input frames and four notice frames matched panel glyphs, attributes,
 and shadow attributes. The active input caret cells also matched.
 
-Hiewbie implements the measured CodePg workflow with bundled ICU mappings.
-As a portable default, its OEM and ANSI aliases select CP437 and CP1252 on
-all hosts. A numeric selection can override those aliases. The direct
-UTF-16LE and UTF-16BE profiles preserve their existing Unicode display and
-raw malformed-byte fallback. Host-dependent aliases and the complete modern
-Windows conversion matrix remain open. Hiewbie scrolls the full chooser when
-the window is short. The original rejects the tested 60×14 video mode.
+The [paired ANSI and OEM replay](../evidence/hiew-8.63-windows-unicode-codepg-aliases.json)
+measured Windows system OEM/ANSI pairs 437/1252 and 866/1251, each with
+console input and output pages 437 and 866. CodePg `0` staged `ANSI` and
+matched the corresponding explicit ANSI conversion. CodePg `1` staged `OEM`
+and matched the corresponding explicit OEM conversion and the initial
+Unicode OEM selection. Both editors projected converted output bytes through
+the system OEM glyph map in every configuration. All 32 measured body rows
+and 28 chooser labels or rejection notices matched in the verified build.
+
+Hiewbie uses bundled ICU conversions and portable CP437/CP1252 aliases off
+Windows or when a system page has no bundled conversion. CP437 glyphs provide
+the fallback when the system has no supported single-byte OEM glyph map. The
+direct UTF-16LE and UTF-16BE profiles retain Unicode display and raw
+malformed-byte fallback. Wider host conversion and malformed edit coverage
+remain open. Hiewbie scrolls the full chooser when the window is short. The
+original rejects the tested 60×14 video mode.
 F9 in view opens the file list. The H05 runtime probe used HIEW 8.63 on
 Windows Server Core, an eight-byte generated NTFS fixture, and seeded
 creation, modification, and access times. F9 in Hex edit wrote the one-byte

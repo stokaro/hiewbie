@@ -175,6 +175,10 @@ and an exact mapped-byte save without changing the open source beforehand.
 These checks cover the table workflow within `UI-006`, `EDIT-022`, and
 `TERM-010`. The other encoding, navigation, and file-session rows of
 [#213](https://github.com/stokaro/hiewbie/issues/213) remain in scope.
+For `EDIT-022` and `TERM-010`, the [paired Windows CodePg replay](evidence/hiew-8.63-windows-unicode-codepg-aliases.json)
+matches all measured ANSI and OEM aliases, explicit conversion pages, and
+invalid-page rejection across system pairs 437/1252 and 866/1251. The native
+Unicode search test finds the same physical UTF-16 bytes under both aliases.
 
 For `UI-004` and `UI-007`, the native PercentBar regression checks empty,
 short, and long files at 80×25 and 100×35. It verifies proportional targets,
