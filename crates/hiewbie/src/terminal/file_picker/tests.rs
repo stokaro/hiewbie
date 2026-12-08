@@ -407,6 +407,70 @@ fn file_picker_has_reference_frame_metadata_selection_and_filter_caret() {
 }
 
 #[test]
+fn device_picker_help_keeps_the_draft_and_runs_the_active_write_check() {
+    let root = tempfile::tempdir().unwrap();
+    let file = root.path().join("stay.bin");
+    fs::write(&file, b"unchanged bytes").unwrap();
+    let mut picker = FilePicker::new(root.path().into(), Some(&file));
+    picker.reload();
+    let open = KeyEvent::new(KeyCode::F(3), KeyModifiers::ALT);
+    let help = KeyEvent::new(KeyCode::Char('g'), KeyModifiers::CONTROL);
+    let mut terminal = Terminal::new(TestBackend::new(100, 30)).unwrap();
+
+    picker.key(open);
+    picker.device.as_mut().unwrap().paste(Ok("draft-device"));
+    press(&mut picker, KeyCode::Left);
+    terminal.draw(|frame| picker.render(frame)).unwrap();
+    let before = terminal.backend().buffer().clone();
+    let caret = terminal.get_cursor_position().unwrap();
+
+    for shortcut in [KeyEvent::new(KeyCode::F(1), KeyModifiers::NONE), help] {
+        picker.key(shortcut);
+        assert!(!picker.device.as_ref().unwrap().has_caret());
+        picker.device.as_mut().unwrap().paste(Ok("different"));
+        assert!(matches!(
+            press(&mut picker, KeyCode::F(3)),
+            Action::Continue
+        ));
+        assert!(picker.device.is_some());
+        press(&mut picker, KeyCode::Esc);
+        assert!(picker.device.as_ref().unwrap().has_caret());
+        terminal.draw(|frame| picker.render(frame)).unwrap();
+        assert_eq!(terminal.backend().buffer(), &before);
+        assert_eq!(terminal.get_cursor_position().unwrap(), caret);
+    }
+    press(&mut picker, KeyCode::Esc);
+    assert_eq!(picker.selected_name(), file.file_name());
+
+    for read_only in [false, true] {
+        picker.read_only = read_only;
+        picker.key(open);
+        press(&mut picker, KeyCode::F(3));
+        terminal.draw(|frame| picker.render(frame)).unwrap();
+        let direct = terminal.backend().buffer().clone();
+        press(&mut picker, KeyCode::Esc);
+        picker.key(open);
+        picker.key(help);
+        assert!(!picker.device.as_ref().unwrap().has_caret());
+        assert!(matches!(
+            press(&mut picker, KeyCode::Char(' ')),
+            Action::Continue
+        ));
+        if read_only {
+            assert!(!picker.device.as_ref().unwrap().has_caret());
+            press(&mut picker, KeyCode::Esc);
+        } else {
+            assert!(picker.device.as_ref().unwrap().has_caret());
+            terminal.draw(|frame| picker.render(frame)).unwrap();
+            assert_eq!(terminal.backend().buffer(), &direct);
+        }
+        press(&mut picker, KeyCode::Esc);
+        assert_eq!(picker.selected_name(), file.file_name());
+    }
+    assert_eq!(fs::read(file).unwrap(), b"unchanged bytes");
+}
+
+#[test]
 fn failed_directory_lookup_keeps_the_current_listing() {
     let root = tempfile::tempdir().unwrap();
     let path = root.path();
@@ -817,10 +881,17 @@ pub(in crate::terminal) fn record_inventory(output: &mut String) {
     assert!(information.contains("File size     7 bytes"));
 
     picker.key(KeyEvent::new(KeyCode::F(3), KeyModifiers::ALT));
-    let device = observe_frame(output, "Device path entry", "H10, H15", 0, |frame| {
+    let device = observe_frame(output, "Device path entry", "H10, H15", 1, |frame| {
         picker.render(frame);
     });
     assert!(device.contains("F3 checks write access"));
+    press(&mut picker, KeyCode::F(1));
+    let device_help = observe_frame(output, "Device path Help", "H10, H15", 1, |frame| {
+        picker.render(frame);
+    });
+    assert!(device_help.contains("[Device path]"));
+    assert!(device_help.contains("Check write access before review"));
+    press(&mut picker, KeyCode::Esc);
     press(&mut picker, KeyCode::Esc);
     picker.read_only = true;
     picker.key(KeyEvent::new(KeyCode::F(3), KeyModifiers::ALT));
@@ -828,7 +899,7 @@ pub(in crate::terminal) fn record_inventory(output: &mut String) {
         output,
         "Read-only device path entry",
         "H10, H15",
-        0,
+        1,
         |frame| {
             picker.render(frame);
         },

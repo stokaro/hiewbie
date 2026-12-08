@@ -93,6 +93,12 @@ Generated save-panel tests verify that confirmations and write progress
 keep the document function keys inactive, and that F9 and Ctrl+S use the
 same device-recovery action without changing pending edit state.
 See [#374](https://github.com/stokaro/hiewbie/issues/374).
+For `UI-006`, `UI-012`, and `TERM-008/009`, the [native prompt replay][P]
+checks device selection from Files Help, the exact returned path and caret,
+and equivalent validation through F3 and Ctrl+G followed by Space. The
+unit tests also check read-only unavailability and keep review adoption
+behind an explicit Enter after closing Help. The fixtures need no actual
+device. See [#375](https://github.com/stokaro/hiewbie/issues/375).
 ELF, Mach-O, and TE header and metadata panels share their F-key bindings
 with contextual Help and accept Ctrl+G on legacy transports. Terminal tests
 compare the available commands, checked entry offsets, and document bytes.

@@ -80,8 +80,9 @@ The labels remain visible in those measured states.
 | Files Help shortcuts with a stored path | H15 | `Alt+F4` ReRead<br>`Alt+F1` Root / Drive<br>`Alt+F2` Root / Drive<br>`Alt+F3` Device<br>`Ctrl+F1` Store1<br>`Ctrl+F2` Path1 **Unavailable** (This path slot is empty)<br>`Ctrl+F3` Store2<br>`Ctrl+F4` Path2<br>`Ctrl+F5` Store3<br>`Ctrl+F6` Path3 **Unavailable** (This path slot is empty)<br>`Ctrl+F7` Store4<br>`Ctrl+F8` Path4 **Unavailable** (This path slot is empty) |
 | Files from an open document | H15 | `F1` / `Ctrl+G` Help<br>`F2` Hidden<br>`F3` byName<br>`F4` byExt<br>`F5` byTime<br>`F6` Size<br>`F7` Unsort<br>`F8` Revers<br>`F9` FilHis<br>`F10` Filter<br>`F12` **Unlabeled** |
 | File information | H15 | No shared binding table |
-| Device path entry | H10, H15 | No shared binding table |
-| Read-only device path entry | H10, H15 | No shared binding table |
+| Device path entry | H10, H15 | `F1` / `Ctrl+G` Help<br>`F3` Write |
+| Device path Help | H10, H15 | Empty binding table |
+| Read-only device path entry | H10, H15 | `F1` / `Ctrl+G` Help<br>`F3` Write **Unavailable** (This session is read-only) |
 | Filename mask | H10, H15 | `F1` / `Ctrl+G` Help |
 | Filename mask history | H10, H15 | Empty binding table |
 | File History Help shortcuts with one visit | H15 | `Ctrl+F5` MrkAll<br>`Alt+F5` UnMark<br>`Ctrl+F8` Clear **Unavailable** (History has no other files) |

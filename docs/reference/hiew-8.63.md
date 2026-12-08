@@ -1260,6 +1260,13 @@ conversion rule for HIEW.
 
 [Paired Windows observations](../evidence/hiew-8.63-windows-files.json)
 
+Hiewbie's explicit Open Device workflow adds a native capability review
+before adopting a device. The device path and review have their own Help,
+and the Write row uses the same validation as F3. The generated-device-path
+regression exercises the ordinary-key route and restores the caret without
+opening a device. See [#375](https://github.com/stokaro/hiewbie/issues/375)
+and the [native device command guide](../commands.md#native-devices).
+
 ### History and command-line files
 
 In the recorded Windows runtime, Ctrl+Backspace opens a wide table with mode,

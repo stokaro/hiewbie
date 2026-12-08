@@ -5783,6 +5783,27 @@ def prompt_fields(binary: Path, directory: Path) -> None:
         session.send(ESC, "Cancel mask editing")
         if capture()[0] != applied_mask:
             session.fail("Canceling the recalled filename mask changed the file list")
+
+        session.send(CTRL_G, "Open Files Help without a function key", expect_output=b"[FileList]")
+        session.send(DOWN * 12 + b" ", "Open the device path from its Files Help row", expect_output=b"Open Device")
+        session.send(paste(b"draft-device") + LEFT, "Place the device path caret inside the draft")
+        device_draft = capture()
+        session.send(CTRL_G, "Open device path Help without a function key", expect_output=b"[Device path]")
+        session.send(paste(b"NEVER\r" + F3), "Keep pasted data and keys out of device Help", require_output=False)
+        session.send(ESC, "Return to the same device path and caret")
+        if capture() != device_draft:
+            session.fail("Device Help changed the path draft or caret")
+        session.send(CTRL_U + F3, "Check the empty path with the physical F3 key")
+        direct_device_error = capture()
+        if not any("Enter an explicit native device path" in row for row in direct_device_error[0]):
+            session.fail("The device form did not report that its path was empty")
+        session.send(CTRL_G, "Open device Help again", expect_output=b"[Device path]")
+        session.send(b" ", "Run the write-access check through Help")
+        if capture() != direct_device_error:
+            session.fail("Device Help did not return the same validation error as F3")
+        session.send(ESC, "Cancel device selection")
+        if capture()[0] != applied_mask:
+            session.fail("Canceling device selection changed the file list or filter")
         session.send(ESC, "Cancel Files")
         session.send(ESC, "Exit", expect_exit=True)
         session.finish()

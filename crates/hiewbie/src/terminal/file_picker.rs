@@ -645,8 +645,11 @@ impl FilePicker {
     }
 
     fn mouse(&mut self, event: MouseEvent, now: Instant) -> Option<Action> {
-        if self.device.is_some() {
-            return None;
+        if let Some(device) = &mut self.device {
+            if device.help.as_mut()?.mouse(event, now)? {
+                device.help = None;
+            }
+            return Some(Action::Continue);
         }
         if let Some(chooser) = &mut self.roots {
             let selection = chooser.mouse(event, now)?;
@@ -777,9 +780,12 @@ impl FilePicker {
             }
         }
         let bar = Rect::new(area.x, area.bottom() - 1, area.width, 1);
-        if let Some(device) = &self.device {
-            render_full_function_bar(frame, bar, &[""; 12], &[]);
+        if let Some(device) = &mut self.device {
+            modal_keys::render(frame, bar, device.functions(self.read_only), Bar::Wide);
             device.render(frame, self.read_only);
+            if let Some(help) = &mut device.help {
+                help.render(frame, area);
+            }
             return;
         }
         if let Some(input) = &self.filter_input {

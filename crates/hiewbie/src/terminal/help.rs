@@ -64,6 +64,8 @@ pub(super) enum HelpTopic {
     HistoryFiles,
     HistoryAlternate,
     FileFilter,
+    DevicePath,
+    DeviceReview,
     StringInput,
     GotoInput,
     RawBaseInput,
@@ -156,6 +158,8 @@ impl HelpTopic {
             Self::HistoryFiles => "[HistoryFiles]",
             Self::HistoryAlternate => "[History path]",
             Self::FileFilter => "[GetStringPattern]",
+            Self::DevicePath => "[Device path]",
+            Self::DeviceReview => "[Device review]",
             Self::StringInput | Self::GotoInput | Self::RawBaseInput | Self::CodePage => {
                 "[StringEdit]"
             }
@@ -251,6 +255,8 @@ impl HelpTopic {
             Self::HistoryFiles => [&[], &[], &[]],
             Self::HistoryAlternate => [HISTORY_ALTERNATE, FIELD_EDITING, &[]],
             Self::FileFilter => [FILE_FILTER, &[], &[]],
+            Self::DevicePath => [DEVICE_PATH, FIELD_EDITING, &[]],
+            Self::DeviceReview => [DEVICE_REVIEW, &[], &[]],
             Self::StringInput => [FIELD_KEYS, FIELD_HISTORY, FIELD_EDITING],
             Self::GotoInput => [GOTO_INPUT, FIELD_HISTORY, NUMERIC_FIELD_EDITING],
             Self::RawBaseInput => [RAW_BASE_INPUT, FIELD_HISTORY, NUMERIC_FIELD_EDITING],
@@ -1322,6 +1328,16 @@ const FILE_PICKER: &[Entry] = &[
     key("Home / End", "Select the first or last row"),
 ];
 const FILE_PICKER_MORE: &[Entry] = &[key("PgDn", "Read the next batch from the last row")];
+
+const DEVICE_PATH: &[Entry] = &[
+    key("Enter", "Check read access and show the review"),
+    key("Escape", "Return to the file list"),
+];
+const DEVICE_REVIEW: &[Entry] = &[
+    key("Enter", "Open the reviewed device"),
+    key("Backspace", "Return to the entered path"),
+    key("Escape", "Cancel the device selection"),
+];
 
 #[cfg(windows)]
 const CLIPBOARD_HELP: Entry = Entry::Text("Paste text with Ctrl-V, Shift-Insert, or Alt-V.");

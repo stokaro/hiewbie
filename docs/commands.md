@@ -881,12 +881,17 @@ Escape path.
 
 ### Native devices
 
-Press F9 to open Files, then Alt+F3 to open **Open Device**. Enter a single
-device path. Use terminal paste or Ctrl+V on Windows to fill the path field.
-Enter checks read access and F3 checks write access. The review
-shows the device kind, access grant, byte length, logical sector size, physical
-sector size when available, and transfer alignment. Press Enter again to adopt
-the reviewed device.
+Press F9 to open Files, then Alt+F3 to open **Open Device**. You can also
+select Device in Files Help and press Space. Enter a single device path. Use
+terminal paste or Ctrl+V on Windows to fill the field. Enter checks read access.
+In a writable session, F3 Write and its Help row check write access. Open
+Help with F1 or Ctrl+G, select Write, and press Space. A read-only session
+shows Write as unavailable. Escape from Help restores the path and caret.
+
+The review shows the device kind, access grant, byte length, logical sector
+size, physical sector size when available, and transfer alignment. F1 or
+Ctrl+G opens Help for the review. Backspace returns to the path, and Enter
+adopts the reviewed device. Reported key-repeat events cannot adopt it.
 
 At startup, `hiewbie --device -- DEVICE` opens a read-only session.
 `hiewbie --device --dump --offset 0x200 -- DEVICE` prints a bounded raw dump.
