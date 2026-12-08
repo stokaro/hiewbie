@@ -860,11 +860,15 @@ def file_picker_changed_entry(binary: Path, directory: Path) -> None:
 
 
 def file_history(binary: Path, directory: Path, *, record: bool) -> list[list]:
+    from terminal_screen import TerminalScreen
+
     first, mtime_ns = fixture(directory)
     second = directory / "b.bin"
     third = directory / "c.bin"
     second.write_bytes(b"second")
     third.write_bytes(b"third")
+    second_mtime = second.stat().st_mtime_ns
+    third_mtime = third.stat().st_mtime_ns
     with PtySession(
         binary, first, "command-line documents and visit history",
         record=record, additional_files=(second.name, third.name),
@@ -876,11 +880,20 @@ def file_history(binary: Path, directory: Path, *, record: bool) -> list[list]:
                 if code not in session.output[before:]:
                     session.fail(f"missing history output {code!r} after {label}")
 
+        def capture() -> tuple[str, ...]:
+            screen = TerminalScreen(WIDTH, HEIGHT)
+            screen.feed(session.output)
+            return screen.lines()
+
         session.send(F4 + F2, "Select Hex on the first file", expect_output=b"PutBlk")
         session.send(F5, "Open Goto on the first file")
         session.send(b"200\r", "Keep Hex at offset 200 on the first file")
         expect_input(b"\x1b[20;5~", "Show the three command-line files", b"3 files", b"c.bin")
         session.send(DOWN, "Select the second command-line file")
+        selected = capture()
+        session.send(F1, "F1 leaves the argument list active", require_output=False)
+        if capture() != selected or "1Help" in selected[-1]:
+            session.fail("The argument list exposed Help or changed its cells after F1")
         expect_input(b"\r", "Open the second file", b"b.bin", b"second")
         expect_input(b"\x1b[24;5~", "Open the next command-line file", b"third")
         expect_input(b"\t", "Cycle to the prior visit", b"second")
@@ -898,11 +911,18 @@ def file_history(binary: Path, directory: Path, *, record: bool) -> list[list]:
         session.send(F1, "Check that the reopened argument starts in Text", expect_output=b"[Text]")
         session.send(ESC, "Close Text Help")
         expect_input(b"\x1b[23;5~", "Wrap backward to the last argument", b"third")
+        expect_input(b"\x1b[20;5~", "Show the arguments again", b"3 files")
+        session.send(HOME + ESC, "Cancel the list on the first argument")
+        current = capture()
+        if "c.bin" not in current[0] or "third" not in current[1]:
+            session.fail("Canceling the argument list changed the active document")
+        expect_input(b"\x1b[24;5~", "Move next from the canceled highlight", b"b.bin", b"second")
         session.send(ESC, "Exit from view", expect_exit=True)
         session.finish()
         session.expect_file(FIXTURE_BYTES, mtime_ns=mtime_ns)
-        if second.read_bytes() != b"second" or third.read_bytes() != b"third":
-            session.fail("file navigation changed bytes")
+        if (second.read_bytes() != b"second" or third.read_bytes() != b"third"
+                or second.stat().st_mtime_ns != second_mtime or third.stat().st_mtime_ns != third_mtime):
+            session.fail("file navigation changed bytes or timestamps")
         return session.events
 
 
@@ -3441,6 +3461,8 @@ def cancel_sparse_scans(binary: Path, directory: Path) -> None:
 
 
 def block_workflow(binary: Path, directory: Path, *, record: bool) -> list[list]:
+    from terminal_screen import TerminalScreen
+
     path, mtime_ns = fixture(directory)
     with PtySession(binary, path, "reverse block, scoped search, and export", record=record) as session:
         session.send(F5 + b"5\r", "Goto file offset 5")
@@ -3485,6 +3507,46 @@ def block_workflow(binary: Path, directory: Path, *, record: bool) -> list[list]
         session.send(b"\r", "Confirm append and commit", commit_path=output)
         if output.read_bytes() != block * 2:
             session.fail("append changed or misplaced bytes in the existing output")
+
+        folder = directory / "output folder"
+        folder.mkdir()
+        selected = folder / "picked.bin"
+        previous = b"HEAD----TAIL"
+        selected.write_bytes(previous)
+        selected_mtime = selected.stat().st_mtime_ns
+
+        def capture() -> tuple[tuple[str, ...], tuple[int, int]]:
+            screen = TerminalScreen(WIDTH, HEIGHT)
+            screen.feed(session.output)
+            return screen.lines(), screen.cursor()
+
+        session.send(F2 + b"output folder/picked.bin" + LEFT, "Draft an existing path at an interior caret")
+        draft = capture()
+        session.send(F9, "Open Files for the output directory", expect_output=b">UP---DIR<")
+        session.send(HOME + b"\r", "Return to the parent directory", expect_output=b"output folder")
+        session.send(b"\r", "Enter the directory with spaces again", expect_output=b"picked.bin")
+        session.send(ESC, "Cancel the picker without changing the draft")
+        if capture() != draft:
+            session.fail("Canceling output selection changed the block form or its caret")
+        session.send(F9, "Reopen Files directly", expect_output=b">UP---DIR<")
+        session.send(b"\r", "Choose the highlighted output file through F9")
+        direct = capture()
+        session.send(CTRL_G, "Open Write block Help", expect_output=b"Choose an output file")
+        session.send(b" ", "Open the same picker through Help", expect_output=b">UP---DIR<")
+        session.send(b"\r", "Choose the highlighted output file through Help")
+        form, caret = capture()
+        if (form, caret) != direct:
+            session.fail("F9 and Help returned different output drafts")
+        if not any("Write block" in line for line in form) or not any("picked.bin" in line for line in form):
+            session.fail("File selection did not restore the output form with the selected path")
+        if selected.read_bytes() != previous or selected.stat().st_mtime_ns != selected_mtime:
+            session.fail("File selection wrote to the destination")
+        session.send(b"\r4\r\r", "Review writing the block at output offset four")
+        if selected.read_bytes() != previous or selected.stat().st_mtime_ns != selected_mtime:
+            session.fail("The destination changed before overwrite confirmation")
+        session.send(b"\r", "Confirm the checked write", commit_path=selected)
+        if selected.read_bytes() != b"HEAD" + block + b"TAIL":
+            session.fail("The selected destination lost bytes outside the written block")
         session.expect_file(bytes(expected), mtime_ns=saved_mtime)
         session.send(ESC, "Exit from view", expect_exit=True)
         session.finish()

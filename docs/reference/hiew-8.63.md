@@ -742,9 +742,17 @@ Hiewbie retains a completed block when changing views or editing. It uses the
 marked range captured on search confirmation and asks for an additional
 confirmation before updating an existing export file. Its export offers raw
 bytes, user XLT output maps, and the active Text profile converted to UTF-8.
-Hiewbie warns before confirming an XLT map that can merge byte values. Exact XLT map execution in original HIEW,
-both built-in Unicode export formats, the output file chooser, and cross-file
-block history remain open.
+Hiewbie warns before confirming an XLT map that can merge byte values. Exact
+XLT map execution in original HIEW, both built-in Unicode export formats, and
+cross-file block history remain open.
+
+In the [registered Windows picker observation](../evidence/hiew-8.63-windows-block-output-picker.json),
+F9 was labeled **Files** in the Write block form. It opened a chooser listing
+the existing output fixture. Escape restored the exact character frame of
+the form. The source and existing destination retained their bytes and
+modification times. Selecting a file in the original chooser remains to be
+measured. In hiewbie the selected path fills the draft for explicit offset,
+table, and overwrite confirmation.
 
 The author documentation assigns Ctrl+F2 to importing a block at the current
 position in Hex and Decode. In the [paired Windows Hex replay](../evidence/hiew-8.63-windows-assembly-block-prompts.json),
@@ -1324,7 +1332,16 @@ traverse those arguments with wraparound. Esc keeps the current document
 and the last highlighted argument becomes the starting point for traversal.
 These modified keys were confirmed with Windows console key events.
 
-[Paired Windows observations](../evidence/hiew-8.63-windows-history.json)
+The [paired argument-list replay](../evidence/hiew-8.63-windows-argument-list.json)
+uses three generated files at 80×25 and 100×35. Both editors leave the list
+cells unchanged on F1 and leave its Help slot unlabeled. Enter opens the
+highlighted second argument. Reopening the list, moving to the third, and
+pressing Esc keeps the second file open. Ctrl+F12 then wraps from the retained
+third highlight to the first argument. All three files keep their original
+bytes and modification times. The macOS PTY also checks that the next command
+uses the canceled highlight.
+
+[Paired Windows History observations](../evidence/hiew-8.63-windows-history.json)
 
 ### x86 Decode viewport
 
@@ -1977,9 +1994,9 @@ I = `hiew8.ini`.
 | H10 | Input dialog clearing/history/insertion/cancel; record whether representation switches preserve one query. | H `[StringEdit]`, `[FindEdit]` | UX-FRM-02, UX-FRM-06, UX-SRCH-01, UX-NAV-05 | [#212](https://github.com/stokaro/hiewbie/issues/212) | [Windows: overwrite and caret](../evidence/hiew-8.63-windows-search-overwrite.json), [Windows: prompt history](../evidence/hiew-8.63-windows-prompt-history.json), [Windows: PE symbol masks](../evidence/hiew-8.63-windows-symbol-mask-help.json), [Windows: numeric prompts](../evidence/hiew-8.63-windows-numeric-prompts.json), [Windows: fill prompts](../evidence/hiew-8.63-windows-fill-prompts.json), [Candidate: History alternate path](../evidence/history-alternate-acceptance.json), [Candidate: data-only Fill paste](../evidence/fill-paste-acceptance.json), [Candidate: Files and filename-mask Help](../evidence/files-filter-help-acceptance.json), [Candidate: History Search and Strings Help](../evidence/legacy-modal-help-acceptance.json), [Windows: Strings Store prompt](../evidence/hiew-8.63-windows-strings-store-prompt.json) |
 | H11 | Store/restore/delete eight screen bookmarks per mode; test navigation return and slot rollover. | E 211-217; H `[Bookmark]` | UX-NAV-03, UX-NAV-04 | [#54](https://github.com/stokaro/hiewbie/issues/54), [#213](https://github.com/stokaro/hiewbie/issues/213) | [Windows: saved screen positions](../evidence/hiew-8.63-windows-bookmarks.json), [Candidate: bookmark and return replay](../evidence/bookmarks.cast) |
 | H12 | Select/resize/all-select a block; measure endpoint inclusion and reversed ranges. | H `[Block]` | UX-BLK-01 | [#43](https://github.com/stokaro/hiewbie/issues/43), [#132](https://github.com/stokaro/hiewbie/issues/132) | [Windows: marked range endpoints](../evidence/hiew-8.63-windows-blocks.json), [Candidate: block workflow](../evidence/block-workflow.cast) |
-| H13 | Export/append/import a block; test the previous-file block source and destination mode. | E 150-161; I 94-97, 113-116 | UX-BLK-03, UX-FRM-06 | [#43](https://github.com/stokaro/hiewbie/issues/43), [#212](https://github.com/stokaro/hiewbie/issues/212) | [Windows: previous block review](../evidence/hiew-8.63-windows-modal-help.json), [Windows: block path input](../evidence/hiew-8.63-windows-assembly-block-prompts.json) |
+| H13 | Export/append/import a block; test the previous-file block source and destination mode. | E 150-161; I 94-97, 113-116 | UX-BLK-03, UX-FRM-06 | [#43](https://github.com/stokaro/hiewbie/issues/43), [#212](https://github.com/stokaro/hiewbie/issues/212), [#378](https://github.com/stokaro/hiewbie/issues/378) | [Windows: previous block review](../evidence/hiew-8.63-windows-modal-help.json), [Windows: block path input](../evidence/hiew-8.63-windows-assembly-block-prompts.json), [Windows: output picker](../evidence/hiew-8.63-windows-block-output-picker.json) |
 | H14 | Copy/move/delete/fill/insert blocks and exercise Crypt; compare bytes, ranges, and cancellation. | H 273, 290–342 | UX-BLK-02, UX-BLK-04 | [#42](https://github.com/stokaro/hiewbie/issues/42), [#43](https://github.com/stokaro/hiewbie/issues/43), [#57](https://github.com/stokaro/hiewbie/issues/57), [#361](https://github.com/stokaro/hiewbie/issues/361), [#363](https://github.com/stokaro/hiewbie/issues/363) | [Windows: block transfer](../evidence/hiew-8.63-windows-block-transfer.json), [Windows: Crypt Exit and GoErr](../evidence/hiew-8.63-windows-crypt-goerr.json), [Windows: edit-mode XOR](../evidence/hiew-8.63-windows-edit-xor.json), [Candidate: block fill](../evidence/block-fill.cast) |
-| H15 | Distinguish argv file navigation from history navigation, including offset/state preservation settings. Exercise drive selection and all four directory slots. | H 253, 286-289, 803-814, 827-835; E 663; I 77-78 | UX-NAV-05, UX-OPS-01 | [#33](https://github.com/stokaro/hiewbie/issues/33), [#213](https://github.com/stokaro/hiewbie/issues/213) | [Windows: argv and History visits](../evidence/hiew-8.63-windows-file-visits.json), [Windows: Files lifecycle](../evidence/hiew-8.63-windows-files-lifecycle.json) |
+| H15 | Distinguish argv file navigation from history navigation, including offset/state preservation settings. Exercise drive selection and all four directory slots. | H 253, 286-289, 803-814, 827-835; E 663; I 77-78 | UX-NAV-05, UX-OPS-01 | [#33](https://github.com/stokaro/hiewbie/issues/33), [#213](https://github.com/stokaro/hiewbie/issues/213) | [Windows: argv and History visits](../evidence/hiew-8.63-windows-file-visits.json), [Windows: argument-list controls](../evidence/hiew-8.63-windows-argument-list.json), [Windows: Files lifecycle](../evidence/hiew-8.63-windows-files-lifecycle.json) |
 | H16 | Translate raw, VA and current-section-relative dotted addresses in generated executable fixtures. | E 345-379 | UX-NAV-02, UX-FMT-01 | [#32](https://github.com/stokaro/hiewbie/issues/32), [#213](https://github.com/stokaro/hiewbie/issues/213) | [Windows: address observations](#h16-goto-address-forms), [Windows: PE alignment and address forms](../evidence/hiew-8.63-windows-pe-goto-alignment.json), [Candidate: PE Goto](../evidence/native-pe-goto.cast) |
 | H17 | Change display base, including a current-position-relative base; verify bytes stay unchanged. | E 143-147; R 144-152 | UX-NAV-06 | [#212](https://github.com/stokaro/hiewbie/issues/212), [#213](https://github.com/stokaro/hiewbie/issues/213) | [Windows: Base controls](../evidence/hiew-8.63-windows-modal-help.json), [Windows: Base footer and field](../evidence/hiew-8.63-windows-base-footer.json), [Candidate: Base display](../evidence/native-display-base.cast) |
 | H18 | Follow labelled direct/indirect branches and return, including nested targets and configured jump tables. | E 25-29, 220-227; R 224-238; H 426-428 | UX-CODE-01, UX-NAV-04 | [#75](https://github.com/stokaro/hiewbie/issues/75), [#210](https://github.com/stokaro/hiewbie/issues/210), [#213](https://github.com/stokaro/hiewbie/issues/213) | [Windows: bounded reference navigation](../evidence/hiew-8.63-windows-references.json), [Windows: OffTbl Help](../evidence/hiew-8.63-windows-offset-help.json), [Candidate: configured JumpTable](../evidence/native-jump-table.cast) |
@@ -2792,6 +2809,11 @@ For the H25 Text delimiter case, append `-TextDelimitersOnly` to `$child`.
 Run the same wrapper at 80×25 and 100×35. This case generates two CRLF lines
 and checks the viewport offsets and first body rows against fixed expectations
 through horizontal movement, backward row and page navigation, and EOF.
+
+For the H15 argument list, append `-ArgumentsOnly` instead. Use 80×25 and
+100×35 to exercise F1, Enter, Escape, and wrapping from the retained highlight
+through Ctrl+F12. The replay creates all three argument files in its temporary
+workspace and checks the exact content and timestamp of each after exit.
 
 The author documents `/Oh=0` (Hex at offset zero), `/Ot=END`, `/Oc=OEP`, separate
 `/INI=` and `/SAV=` paths, `/MACRO0=` startup playback and Alt-P screen export.

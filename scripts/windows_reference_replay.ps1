@@ -1,4 +1,4 @@
-# Run H01/H02/H05, H18, H25, or UX-FRM-01 with locally supplied executables in a Windows ConPTY.
+# Run H01/H02/H05, H15, H18, H25, or UX-FRM-01 with locally supplied executables in a Windows ConPTY.
 [CmdletBinding()]
 param(
     [Parameter(Mandatory = $true)][string] $Reference,
@@ -9,7 +9,8 @@ param(
     [Parameter(Mandatory = $true)][switch] $IsolatedConsole,
     [switch] $OffsetHelpOnly,
     [switch] $AccessOnly,
-    [switch] $TextDelimitersOnly
+    [switch] $TextDelimitersOnly,
+    [switch] $ArgumentsOnly
 )
 $ErrorActionPreference = 'Stop'
 if (!$IsolatedConsole) { throw 'A dedicated Windows ConPTY is required.' }
@@ -51,6 +52,14 @@ function Wait-Frame([scriptblock] $Condition, [string] $Phase) {
 function Press-Key([string] $Name) {
     $key = $keys[$Name]
     [PromptConsole]::Key($key[0], $key[1], 0)
+}
+
+function Press-ControlKey([int] $Key) {
+    [PromptConsole]::Modifier(17, $true, 8)
+    try {
+        [PromptConsole]::Key($Key, 0, 8)
+        Start-Sleep -Milliseconds 125
+    } finally { [PromptConsole]::Modifier(17, $false, 0) }
 }
 
 function Hex-Frame([string] $Screen, [string] $Phase, [string] $ExpectedBytes, [bool] $Editing) {
@@ -463,7 +472,120 @@ function Replay-TextDelimiters([string] $Side) {
     }
 }
 
+$argumentNames = @('first.bin', 'second.bin', 'third.bin')
+$argumentFixture = @('FIRST_A', 'SECOND_B', 'THIRD_C')
+
+function Replay-Arguments([string] $Side) {
+    $folder = Join-Path $workspace "$Side-arguments"
+    [IO.Directory]::CreateDirectory($folder) | Out-Null
+    $ini = Join-Path $folder 'replay.ini'
+    $state = Join-Path $folder 'replay.sav'
+    $paths = for ($index = 0; $index -lt $argumentNames.Length; $index++) {
+        $path = Join-Path $folder $argumentNames[$index]
+        [IO.File]::WriteAllText($path, $argumentFixture[$index], [Text.Encoding]::ASCII)
+        [IO.File]::SetLastWriteTimeUtc($path, $openingTime)
+        $path
+    }
+    [IO.File]::WriteAllText($ini, "[HiewIni 5.03]`r`nKbdFlush=Off`r`n", [Text.Encoding]::ASCII)
+    if ($Side -eq 'reference') {
+        $binary = $referencePath
+        $product = 'Hiew 8.63'
+        $arguments = @('/Oh=0', ('"/INI=' + $ini + '"'), ('"/SAV=' + $state + '"'))
+    } else {
+        $binary = $candidatePath
+        $product = 'hiewbie'
+        $arguments = @('/Oh=0', '--kbd-flush', 'off', '--')
+    }
+    # Relative arguments appear in the list exactly as typed. The fixture
+    # directory is separate from the installation and the report destination.
+    $editor = Start-Process -FilePath $binary -ArgumentList ($arguments + $argumentNames) -WorkingDirectory $folder -NoNewWindow -PassThru
+    try {
+        $machines = [PromptConsole]::ProcessMachines($editor.Handle)
+        $machine = if ($machines[0] -eq 0) { $machines[1] } else { $machines[0] }
+        $expected = if ($CandidateTarget -eq 'x86_64-pc-windows-msvc') { 0x8664 } else { 0xaa64 }
+        if ($Side -eq 'candidate' -and $machine -ne $expected) {
+            throw 'The candidate process architecture disagrees with CandidateTarget.'
+        }
+        $checkDocument = {
+            param($screen)
+            $title = ($screen -split "`n")[0]
+            !$screen.Contains('3 files') -and $title.Contains($product) -and
+                $title.Contains($argumentNames[$active]) -and $screen.Contains($argumentFixture[$active])
+        }
+        $active = 0
+        $initial = Wait-Frame $checkDocument "$Side first argument"
+        if ($Side -eq 'reference' -and $initial -match '(?i)demonstration version|personal keyfile|demo version') {
+            throw 'The reference reported a demo or missing-key prompt.'
+        }
+        $checkList = {
+            param($screen)
+            $screen.Contains('3 files') -and $screen.Contains($argumentNames[1]) -and $screen.Contains($argumentNames[2])
+        }
+        Press-ControlKey 120
+        $null = Wait-Frame $checkList "$Side argument list"
+        [PromptConsole]::Key(40, 0, 0)
+        $selected = Wait-Frame $checkList "$Side highlighted second argument"
+        $footer = ($selected.TrimEnd("`r", "`n") -split "`n")[-1]
+        if ($footer -match '1\s*Help') { throw "$Side labeled Help in the argument list." }
+        [PromptConsole]::Key(112, 0, 0)
+        $null = Wait-Frame { param($screen) $screen -ceq $selected } "$Side unchanged list after F1"
+        [PromptConsole]::Key(13, 13, 0)
+        $active = 1
+        $null = Wait-Frame $checkDocument "$Side Enter on the second argument"
+
+        Press-ControlKey 120
+        $null = Wait-Frame $checkList "$Side reopened argument list"
+        [PromptConsole]::Key(40, 0, 0)
+        Start-Sleep -Milliseconds 125
+        Press-Key Esc
+        $null = Wait-Frame $checkDocument "$Side Escape keeps the second argument open"
+        Press-ControlKey 123
+        $active = 0
+        $null = Wait-Frame $checkDocument "$Side Next wraps from the canceled third highlight"
+        Press-Key F10
+        if (!$editor.WaitForExit(5000)) { throw "$Side did not exit after H15." }
+
+        for ($index = 0; $index -lt $paths.Length; $index++) {
+            $expectedBytes = [Text.Encoding]::ASCII.GetBytes($argumentFixture[$index])
+            if ([BitConverter]::ToString([IO.File]::ReadAllBytes($paths[$index])) -cne [BitConverter]::ToString($expectedBytes) -or
+                    [IO.File]::GetLastWriteTimeUtc($paths[$index]) -ne $openingTime) {
+                throw "$Side changed an H15 fixture."
+            }
+        }
+        return [ordered]@{
+            editor = $Side
+            process_machine = ('0x{0:X4}' -f $machine)
+            native_process = ($machines[0] -eq 0)
+            footer_labels_help = $false
+            f1_preserves_list_cells = $true
+            open_after_enter = 2
+            open_after_escape = 2
+            open_after_next_argument = 1
+            original_bytes_and_mtime_unchanged = $true
+        }
+    } finally {
+        if (!$editor.HasExited) { $editor.Kill(); $editor.WaitForExit() }
+        $editor.Dispose()
+    }
+}
+
 try {
+    if ($ArgumentsOnly) {
+        $cases = @(Replay-Arguments 'reference'; Replay-Arguments 'candidate')
+        [ordered]@{
+            schema_version = 1
+            scenarios = @('H15')
+            reference = 'Registered HIEW 8.63'
+            candidate_source_commit = $CandidateCommit
+            candidate_target = $CandidateTarget
+            windows_build = [Environment]::OSVersion.Version.Build
+            console = [ordered]@{ transport = 'Win32 console records'; columns = $geometry[0]; rows = $geometry[1] }
+            fixture_ascii = $argumentFixture
+            cases = $cases
+        } | ConvertTo-Json -Depth 7 | Set-Content -LiteralPath $reportPath -Encoding UTF8
+        Write-Output 'WINDOWS REFERENCE REPLAY PASSED'
+        return
+    }
     if ($TextDelimitersOnly) {
         $cases = @(Replay-TextDelimiters 'reference'; Replay-TextDelimiters 'candidate')
         [ordered]@{

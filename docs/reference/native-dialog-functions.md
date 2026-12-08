@@ -46,7 +46,7 @@ The labels remain visible in those measured states.
 | Read block | H13 | `F1` / `Ctrl+G` Help |
 | Insert byte count | H10 | No shared binding table |
 | Delete marked block confirmation | H12 | `F1` / `Ctrl+G` Help |
-| Write block | H13 | `F1` / `Ctrl+G` Help<br>`F9` Files **Unavailable** (Type the output file path directly) |
+| Write block | H13 | `F1` / `Ctrl+G` Help<br>`F9` Files |
 | Fill block before input | H14 | Empty binding table |
 | Fill block with a pattern | H14 | `F1` / `Ctrl+G` Help<br>`F7` Asm |
 | Truncate file confirmation | H05 | `F1` / `Ctrl+G` Help |

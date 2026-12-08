@@ -950,7 +950,9 @@ to the draft at the same caret. Help keeps clipboard and terminal paste out
 of the field until it closes.
 
 Launch with `hiewbie first.bin second.bin` to use argument navigation. Ctrl+F9
-shows the supplied names in order. Enter opens the selected file. Esc leaves
+shows the supplied names in order. The list has no local F1 command, as verified
+in the [paired H15 replay](evidence/hiew-8.63-windows-argument-list.json).
+Enter opens the selected file. Esc leaves
 the document open and keeps the highlighted argument as the starting point for
 Ctrl+F11 and Ctrl+F12. These keys cycle backward or forward and wrap at the ends. If the current
 file came from outside the argument list, the commands enter at the last or
@@ -1101,7 +1103,7 @@ save that high digit with the original low digit.
 | Block fill pattern | History records completed fills as bytes and supplies the next draft. The first typed digit or valid paste replaces that draft. Page Down opens history even before the first fill. Esc returns to the draft and Enter on an empty history clears it. Tab preserves the bytes while switching between Hex and ASCII. Paste accepts Hex digits and spaces in Hex or representable CP437 characters in ASCII, up to 20 pattern bytes. Trimming at a low-nibble caret keeps the high digit and zeroes the low digit. | [H10 pattern and nested assembler](evidence/hiew-8.63-windows-fill-prompts.json) covers trimming, clipboard shortcuts, and history. |
 | Save Copy As | History records successfully published copies. F1 opens Help. Closing Help or correcting a failed write restores the path and caret. | Hiewbie recovery workflow. |
 | Read block | Separate histories for the source path, offset, and length of completed imports. Insert or Ctrl+B changes destination placement. Ctrl+T or Ctrl+Insert changes typing mode in the active field. F1 opens Help for the active field or review. Enter advances to review or explicitly stages the reviewed range. | The [paired prompt replay](evidence/hiew-8.63-windows-assembly-block-prompts.json) verifies trimming and Shift+Insert and records HIEW sharing the Read and Write block path history. The sampled HIEW import wrote immediately into the marked range. Hiewbie reviewed and staged the write at the cursor. |
-| Write block and Export patch | Paths and the Write block offset have separate histories for published output. File fields accept Unicode paths up to 4,096 UTF-8 bytes, and offsets and lengths accept up to 64 ASCII bytes. F1 opens Help for the active field or confirmation. While Help is open, Enter only closes Help. Confirmations do not accept paste. | [Windows block export](reference/hiew-8.63.md#block-marking-scoped-search-and-export) covers the original path, offset, and format transitions. The [paired prompt replay](evidence/hiew-8.63-windows-assembly-block-prompts.json) covers path trimming, paste, and history recall. Patch export is a hiewbie workflow. |
+| Write block and Export patch | Paths and the Write block offset have separate histories for published output. File fields accept Unicode paths up to 4,096 UTF-8 bytes, and offsets and lengths accept up to 64 ASCII bytes. F1 opens Help for the active field or confirmation. In native Write block, F9 opens Files from the path field, and Space on the same Help row runs the command. While Help is open, Enter only closes Help. Confirmations do not accept paste. | [Windows block export](reference/hiew-8.63.md#block-marking-scoped-search-and-export) covers the original path, offset, and format transitions. The [paired prompt replay](evidence/hiew-8.63-windows-assembly-block-prompts.json) covers path trimming, paste, and history recall. Patch export is a hiewbie workflow. |
 | Command filter and JSON arguments | Help and Page Down are available in both fields. Filter history keeps accepted queries. Argument history keeps up to 32 accepted entries across command IDs and recalls entries for the selected command. Paste accepts up to 80 UTF-8 bytes in the filter and 32 KiB in JSON. | Hiewbie command catalog. |
 | CodePg | History records applied output codepages. The field accepts up to five decimal digits. | The Windows reference accepts Shift+Insert and opens a separate list with Page Down. Hiewbie also accepts Ctrl+V as an explicit clipboard shortcut. |
 | Strings filter | History records filters accepted for collection. The field accepts up to 128 characters and recognizes `*` and `?`. | Candidate field editing and history. Original clipboard behavior is unmeasured. |
@@ -1680,8 +1682,13 @@ From Text, select **Utf-8** to export the marked range using the captured
 encoding, XLT display map, or aligned UTF-16 profile. The output preserves
 decoded line endings and NULs. A split code unit, malformed sequence, or
 incomplete character cancels the conversion before publication. Select
-**As Is** for a raw export of such a range. Unicode OEM and the F9 output
-file chooser are still planned.
+**As Is** for a raw export of such a range. Unicode OEM export remains planned.
+
+In native Write block, press F9 in the File field to choose an existing file.
+F1 or Ctrl+G opens Help, where Space on **Files** runs the same command.
+The picker starts in the draft path's parent when that directory exists.
+Enter in the picker fills the File field. Escape restores the form and
+caret. Continue through the offset and table fields to publish the export.
 
 An existing destination requires explicit confirmation. Existing bytes
 outside the destination span are preserved. An output offset past EOF

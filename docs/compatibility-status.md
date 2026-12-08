@@ -110,6 +110,11 @@ Help and dispatch. Its native tests cover plain and Ctrl layers, restoring
 the draft and caret, and equivalent anchoring through Help and direct keys.
 See [#377](https://github.com/stokaro/hiewbie/issues/377) and the
 [registered Base footer replay](evidence/hiew-8.63-windows-base-footer.json).
+Write block exposes Files from the native path field through F9 and Help.
+The native PTY checks exact draft and caret restoration on Escape, path
+selection without a write, and preservation of destination bytes outside
+the explicitly confirmed range. See [#378](https://github.com/stokaro/hiewbie/issues/378)
+and the [registered Windows observation](evidence/hiew-8.63-windows-block-output-picker.json).
 ELF, Mach-O, and TE header and metadata panels share their F-key bindings
 with contextual Help and accept Ctrl+G on legacy transports. Terminal tests
 compare the available commands, checked entry offsets, and document bytes.
@@ -345,6 +350,10 @@ The [paired H25 Text delimiter replay](evidence/hiew-8.63-windows-text-delimiter
 covers navigation from both halves of a CRLF, including the final LF at EOF.
 The first visible row and physical viewport offset match in 46 checkpoints
 across two console sizes.
+The [paired H15 argument-list replay](evidence/hiew-8.63-windows-argument-list.json)
+checks that F1 leaves the list cells intact, Enter opens the selected file, and
+Escape retains the highlight for the next argument while leaving the active
+file open. Both editors preserve the three fixtures and their modification times.
 The current record also lists 22 macOS ARM64 PTY scenarios across the five
 workflow groups. On an empty file, all 40 PercentBar clicks and return actions
 leave the Text or Hex character frame unchanged at 80×25 and 100×35. Across

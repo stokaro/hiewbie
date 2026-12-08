@@ -1,0 +1,21 @@
+{
+  "scenario": "H13",
+  "reference": "Registered HIEW 8.63",
+  "transport": "Windows raw ConPTY with Win32 console input records",
+  "console": [80, 25],
+  "windows_build": 20348,
+  "fixture": {
+    "source": "input.bin with the ASCII bytes ABCDEFGH",
+    "existing_destination": "output.bin with the ASCII bytes OUTPUT",
+    "marked_offsets_inclusive": [0, 1]
+  },
+  "observations": {
+    "footer_labels_f9_files": true,
+    "f9_opened_picker": true,
+    "picker_listed_existing_destination": true,
+    "escape_restored_write_form_character_frame": true,
+    "source_bytes_and_modification_time_unchanged": true,
+    "destination_bytes_and_modification_time_unchanged": true
+  },
+  "scope": "The replay canceled the original picker. It did not submit a destination, choose an export format, or write a file."
+}

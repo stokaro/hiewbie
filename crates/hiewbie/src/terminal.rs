@@ -970,6 +970,17 @@ fn run_session(
                 )?;
             }
             UiAction::CancelSave => ui.cancel_save(&mut save),
+            UiAction::BrowseBlockOutput => {
+                if let Some(Dialog::BlockWrite(dialog)) = &ui.dialog {
+                    let draft = dialog.output_draft();
+                    ui.clear_held_modifiers();
+                    let chosen =
+                        file_picker::browse_output(&mut terminal, &mut guard, &mut ui, &draft)?;
+                    if let Some(Dialog::BlockWrite(dialog)) = &mut ui.dialog {
+                        dialog.finish_output_choice(chosen.as_deref());
+                    }
+                }
+            }
             UiAction::ExportBlock(request) => {
                 let prepared = prepare_file(
                     &mut terminal,
@@ -1537,6 +1548,7 @@ enum UiAction {
     SaveCopy(std::path::PathBuf),
     SaveDense(SaveDestination),
     CancelSave,
+    BrowseBlockOutput,
     ExportBlock(BlockExportRequest),
     CancelBlockExport,
     ReviewBlockImport(ImportRequest),

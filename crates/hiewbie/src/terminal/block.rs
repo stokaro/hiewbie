@@ -1,4 +1,4 @@
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use hiewbie::file::{ExportFormat, ExportOffset};
@@ -14,7 +14,7 @@ use ratatui::text::Line;
 use ratatui::widgets::Paragraph;
 
 use super::field::{History, TextField};
-use super::modal_keys::{self, Binding, HELP_KEYS};
+use super::modal_keys::{self, Binding};
 use super::mouse::{ListGesture, ListPointer};
 use super::render::{
     FOCUSED_ROW, HEADER, PANEL, dialog_surface_with_tinted_shadow, row, text_table_surface,
@@ -52,30 +52,57 @@ pub(super) struct BlockWrite {
     pub(super) pointer: ListPointer,
     table_accepted: bool,
     confirming: bool,
+    picking_output: bool,
     pub(super) help: Option<Help>,
     pub(super) resource_origin: Option<Box<AnalysisDialog>>,
     print_view: Option<ViewMode>,
 }
 
-const OUTPUT_KEYS: &[Binding<()>] = &[
-    Binding::help_key(()),
-    Binding::new(9, "Files", ())
-        .documented("Choose an output file")
-        .disabled_if(true, "Type the output file path directly"),
+#[derive(Clone, Copy)]
+pub(super) enum OutputCommand {
+    Help,
+    Browse,
+}
+
+const OUTPUT_HELP: Binding<OutputCommand> = Binding::help_key(OutputCommand::Help);
+const OUTPUT_KEYS: &[Binding<OutputCommand>] = &[
+    OUTPUT_HELP,
+    Binding::new(9, "Files", OutputCommand::Browse).documented("Choose an output file"),
 ];
 
 impl BlockWrite {
-    pub(super) fn functions(&self) -> &'static [Binding<()>] {
+    pub(super) fn functions(&self) -> &'static [Binding<OutputCommand>] {
         if self.help.is_some()
+            || self.picking_output
             || self
                 .focused_input()
                 .is_some_and(|(input, _)| input.browsing_history())
         {
             &[]
-        } else if self.focus == BlockField::File && !self.path_only() {
+        } else if self.focus == BlockField::File && !self.path_only() && !self.confirming {
             OUTPUT_KEYS
         } else {
-            HELP_KEYS
+            &[OUTPUT_HELP]
+        }
+    }
+
+    pub(super) fn output_draft(&self) -> PathBuf {
+        self.file.text().into()
+    }
+
+    pub(super) fn finish_output_choice(&mut self, path: Option<&Path>) {
+        self.picking_output = false;
+        let Some(path) = path else { return };
+        let field = path
+            .to_str()
+            .ok_or("The selected path cannot be represented in the output field")
+            .and_then(TextField::prefilled_path);
+        match field {
+            Ok(field) => {
+                self.file = field;
+                self.message = None;
+            }
+            Err(error) => self.message = Some(error.into()),
         }
     }
 
@@ -101,6 +128,7 @@ impl BlockWrite {
             pointer: ListPointer::default(),
             table_accepted: false,
             confirming: false,
+            picking_output: false,
             help: None,
             resource_origin: None,
             print_view: None,
@@ -176,6 +204,7 @@ impl BlockWrite {
     pub(super) fn has_caret(&self) -> bool {
         self.help.is_none()
             && !self.confirming
+            && !self.picking_output
             && self
                 .focused_input()
                 .is_some_and(|(input, _)| !input.browsing_history())
@@ -285,7 +314,7 @@ impl BlockWrite {
             (2, &self.file, BlockField::File, 54),
             (3, &self.offset, BlockField::Offset, 21),
         ] {
-            let active = self.focus == field && !self.confirming;
+            let active = self.focus == field && !self.confirming && !self.picking_output;
             if index < content.height
                 && (index == 2 || self.focus != BlockField::File || !input.is_empty())
             {
@@ -477,7 +506,7 @@ impl<S: ByteSource> Ui<S> {
         }
         if let Some(command) = modal_keys::action(dialog.functions(), key) {
             match command {
-                Ok(()) => {
+                Ok(OutputCommand::Help) => {
                     let topic = if dialog.confirming {
                         HelpTopic::BlockWriteReplace
                     } else if dialog.print_view.is_some() {
@@ -488,6 +517,11 @@ impl<S: ByteSource> Ui<S> {
                         HelpTopic::BlockWrite
                     };
                     dialog.help = Some(Help::new(topic).with_bindings(dialog.functions()));
+                }
+                Ok(OutputCommand::Browse) => {
+                    dialog.picking_output = true;
+                    self.dialog = Some(Dialog::BlockWrite(dialog));
+                    return UiAction::BrowseBlockOutput;
                 }
                 Err(reason) => dialog.message = Some(reason.into()),
             }

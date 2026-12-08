@@ -1084,6 +1084,69 @@ try {
         }
     }
 
+    Exercise 'put-pick.bin' ([byte[]](65,66,67,68)) {
+        $folder = Join-Path $root 'output folder'
+        [IO.Directory]::CreateDirectory($folder) | Out-Null
+        $output = Join-Path $folder 'picked.bin'
+        [IO.File]::WriteAllText($output, 'HEAD----TAIL', [Text.Encoding]::ASCII)
+        $outputStamp = [IO.File]::GetLastWriteTimeUtc($output)
+
+        Send-Key K 11 $control
+        Send-Key F2
+        Expect-Screen 'Write block'
+        [PromptConsole]::Clipboard('output folder\picked.bin')
+        Send-Key V 22 $control
+        Expect-Screen 'output folder\picked.bin'
+        $endCaret = [PromptConsole]::Caret()
+        Send-Key LeftArrow
+        $deadline = [Diagnostics.Stopwatch]::StartNew()
+        do {
+            $draftCaret = [PromptConsole]::Caret()
+            if ($draftCaret -ne $endCaret) { break }
+            Start-Sleep -Milliseconds 40
+        } while ($deadline.Elapsed.TotalSeconds -lt 5)
+        if ($draftCaret -eq $endCaret) { throw 'The output draft caret did not move left.' }
+        $draftFrame = [PromptConsole]::Screen()
+
+        Send-Key F9
+        Expect-Screen '>UP---DIR<'
+        Send-Key F9
+        Send-Key F3 0 $alt
+        Send-Key Home; Send-Key Enter 13
+        Expect-Screen 'output folder' 'picked.bin'
+        Send-Key Enter 13
+        Expect-Screen 'picked.bin'
+        Send-Key Escape 27
+        Expect-Screen 'Write block' '>UP---DIR<'
+        Expect-Caret $draftCaret
+        if ([PromptConsole]::Screen() -cne $draftFrame) { throw 'Escape changed the output draft.' }
+
+        Send-Key G 7 $control
+        Expect-Screen 'Choose an output file'
+        Send-Key Spacebar 32
+        Expect-Screen '>UP---DIR<'
+        Send-Key Enter 13
+        Expect-Screen 'Write block' '>UP---DIR<'
+        Expect-Screen 'picked.bin'
+        if ([IO.File]::ReadAllText($output) -cne 'HEAD----TAIL' -or
+            [IO.File]::GetLastWriteTimeUtc($output) -ne $outputStamp) {
+            throw 'Selecting the output file changed it.'
+        }
+
+        Send-Key Enter 13; Send-Key D4 52; Send-Key Enter 13; Send-Key Enter 13
+        Expect-Screen 'Enter confirms the update'
+        if ([IO.File]::ReadAllText($output) -cne 'HEAD----TAIL' -or
+            [IO.File]::GetLastWriteTimeUtc($output) -ne $outputStamp) {
+            throw 'Reviewing the output changed it before confirmation.'
+        }
+        Send-Key Enter 13
+        Expect-Screen 'Exported 4 block bytes'
+        if ([IO.File]::ReadAllText($output) -cne 'HEADABCDTAIL') {
+            throw 'Write block did not preserve the bytes outside the selected output range.'
+        }
+        Assert-Unchanged
+    }
+
     Exercise 'asm-mem.bin' ([byte[]](0x0f,0x1f,0,0xcc,0xc3)) {
         Send-Key Enter 13; Send-Key F3; Send-Key Tab 9
         Expect-Screen 'nop [eax]'

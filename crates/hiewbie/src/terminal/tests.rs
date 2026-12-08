@@ -8864,29 +8864,52 @@ fn modal_function_bar_agrees_with_search_capabilities_and_nested_history() {
 }
 
 #[test]
-fn block_export_reports_an_unavailable_file_chooser_without_exiting_the_prompt() {
-    use ratatui::style::Color;
-
+fn block_output_picker_preserves_the_draft_and_requires_explicit_export() {
     let mut ui = ui(b"ABCD");
     control(&mut ui, KeyCode::Char('k'));
     key(&mut ui, KeyCode::F(2));
+    type_text(&mut ui, "draft.bin");
+    key(&mut ui, KeyCode::Left);
+    let before = screen(&mut ui, 80, 25);
+    assert!(before.lines().last().unwrap().contains("9Files"));
     let mut terminal = Terminal::new(TestBackend::new(80, 25)).unwrap();
     terminal.draw(|frame| ui.render(frame)).unwrap();
-    let cell = &terminal.backend().buffer().content[24 * 80 + 66];
-    assert_eq!(cell.symbol(), "F");
-    assert_eq!(cell.fg, Color::DarkGray);
+    let caret = terminal.get_cursor_position().unwrap();
 
-    assert_eq!(key(&mut ui, KeyCode::F(9)), UiAction::Continue);
-    assert!(matches!(ui.dialog, Some(Dialog::BlockWrite(_))));
-    assert!(screen(&mut ui, 80, 25).contains("Type the output file path directly"));
-    key(&mut ui, KeyCode::F(1));
-    assert!(screen(&mut ui, 80, 25).contains("Type the output file path directly"));
-    assert_eq!(key(&mut ui, KeyCode::Char(' ')), UiAction::Continue);
-    assert!(screen(&mut ui, 80, 25).contains("[Write block]"));
-    key(&mut ui, KeyCode::Esc);
+    assert_eq!(key(&mut ui, KeyCode::F(9)), UiAction::BrowseBlockOutput);
+    assert!(!ui.has_input_caret());
+    let Some(Dialog::BlockWrite(prompt)) = &mut ui.dialog else {
+        panic!("the picker must retain the export form");
+    };
+    prompt.finish_output_choice(None);
+    assert_eq!(screen(&mut ui, 80, 25), before);
+    terminal.draw(|frame| ui.render(frame)).unwrap();
+    assert_eq!(terminal.get_cursor_position().unwrap(), caret);
+
+    control(&mut ui, KeyCode::Char('g'));
+    assert!(screen(&mut ui, 80, 25).contains("Choose an output file"));
+    assert_eq!(
+        key(&mut ui, KeyCode::Char(' ')),
+        UiAction::BrowseBlockOutput
+    );
+    let selected = Path::new("path with spaces").join("out.bin");
+    let Some(Dialog::BlockWrite(prompt)) = &mut ui.dialog else {
+        panic!("the Help command must retain the same export form");
+    };
+    prompt.finish_output_choice(Some(&selected));
+    assert_eq!(prompt.output_draft(), selected);
     assert!(ui.has_input_caret());
     assert_eq!(bytes(&mut ui), b"ABCD");
     assert!(!ui.editor.document().is_dirty());
+    assert_eq!(key(&mut ui, KeyCode::Enter), UiAction::Continue);
+    assert_eq!(key(&mut ui, KeyCode::Enter), UiAction::Continue);
+    let UiAction::ExportBlock(request) = key(&mut ui, KeyCode::Enter) else {
+        panic!("the form must only export after confirming its format");
+    };
+    assert_eq!(request.path, selected);
+    assert_eq!(request.range.offset, FileOffset::new(0));
+    assert_eq!(request.range.len, 4);
+    assert!(!request.replace_existing);
 }
 
 #[test]
