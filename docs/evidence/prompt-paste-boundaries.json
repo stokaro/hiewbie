@@ -3,18 +3,23 @@
   "issue": 212,
   "scenario": "H10 prompt paste boundaries",
   "requirements": ["UI-012", "TERM-009"],
-  "replay_source_commit": "b0ba44b12f18b57f0f50e27d233f52575d36b3db",
+  "native_replay_source_commit": "b0ba44b12f18b57f0f50e27d233f52575d36b3db",
   "verified_on": "2026-12-08",
   "browser": {
-    "implementation_commit": "b0ba44b12f18b57f0f50e27d233f52575d36b3db",
+    "implementation_commit": "4e2293b2a50dbb6563648b1d288abe61fd6cd48c",
     "product": "Google Chrome 158.0.8127.108",
     "replay_script": "../../scripts/web_smoke.mjs",
-    "baseline_observation": "With the previous terminal script in the same archive, Structural editing did not cancel the clipboard event or report the embedded newline.",
+    "baseline_observations": [
+      "With the terminal script from 1e95c495 in the development archive, Structural editing did not cancel the clipboard event or report the embedded newline.",
+      "The release-candidate archive at b0ba44b1 did not cancel pasted Enter and F10 in the block import offset field or explain the rejection."
+    ],
     "checks": [
       "Structural length and fill reject invalid data while keeping the draft, selection, and focus. Explicit Insert fill produces the expected bytes and leaves the original file unchanged.",
       "Instruction search rejects non-ASCII and carriage returns. A valid pasted instruction sequence starts its search only on explicit submission.",
       "File-set Find rejects invalid Hex, newlines, and malformed Unicode. Pasted Text updates the review and finds the expected three hits after explicit submission.",
-      "File-set Replace rejects masks in the replacement field. Valid Hex paste updates the review and exports the exact reviewed replacements without changing the source files."
+      "File-set Replace rejects masks in the replacement field. Valid Hex paste updates the review and exports the exact reviewed replacements without changing the source files.",
+      "Block import rejects a control sequence in the source offset and an oversized length. A valid range enables import only after review and produces the expected bytes after explicit import.",
+      "Strings rejects non-digits in the minimum length and control or oversized input in the filter. A valid wildcard keeps the previous results until Collect and then returns the expected string. The filtered page survives checked navigation and return."
     ]
   },
   "macos": {
