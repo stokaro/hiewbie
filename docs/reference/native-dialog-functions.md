@@ -20,7 +20,8 @@ footer text are covered in
 the [command guide](../commands.md). The [macro panels](../commands.md#semantic-macros)
 show their ordinary commands in the body. The inventory includes their executable
 Help rows with the current availability. For Text, Hex, and Decode outside a dialog,
-see the [document function keys](native-document-functions.md).
+see the [document function keys](native-document-functions.md). Escape and
+Backspace in the same states are in the [ordinary key inventory](native-dialog-ordinary-keys.md).
 
 In the H21 fixtures, NE SelfLd leaves the summary in place when the file
 has no recognized self-loader table. In the loader panel only checked

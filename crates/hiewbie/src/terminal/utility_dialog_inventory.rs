@@ -6,17 +6,18 @@ use hiewbie_core::annotations::{
     AnnotationDialog, AnnotationDomain, AnnotationText, TextAnnotation,
 };
 
-pub(super) fn record(output: &mut String) {
-    native_help_and_catalog(output);
-    decoder_profiles(output);
-    extension_prompts(output);
-    save_decisions(output);
-    search_results(output);
-    names(output);
-    macros(output);
-    exports(output);
-    references(output);
-}
+/// Independent walks; each builds its own editor.
+pub(super) const WALKS: [fn(&mut String); 9] = [
+    native_help_and_catalog,
+    decoder_profiles,
+    extension_prompts,
+    save_decisions,
+    search_results,
+    names,
+    macros,
+    exports,
+    references,
+];
 
 fn native_help_and_catalog(output: &mut String) {
     let mut app = ui(b"ABCD");

@@ -4,12 +4,9 @@ use crate::terminal::tests::dialog_inventory::{
     help_binding_index, observe, record_modified_help, select_help_binding,
 };
 
-pub(in crate::terminal::tests) fn record_legacy_inventory(output: &mut String) {
-    dos_overlays(output);
-    ne_headers(output);
-    linear_headers(output);
-    netware_headers(output);
-}
+/// Independent walks; each builds its own editor.
+pub(in crate::terminal::tests) const LEGACY_WALKS: [fn(&mut String); 4] =
+    [dos_overlays, ne_headers, linear_headers, netware_headers];
 
 #[track_caller]
 fn assert_page(app: &Ui<MemorySource>, page: AnalysisPage) {

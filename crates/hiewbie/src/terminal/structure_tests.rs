@@ -5,7 +5,7 @@ use hiewbie_core::formats::{self, StructureKind, StructureStatus};
 
 #[path = "legacy_dialog_inventory.rs"]
 mod legacy_dialog_inventory;
-pub(super) use legacy_dialog_inventory::record_legacy_inventory;
+pub(super) use legacy_dialog_inventory::LEGACY_WALKS;
 
 #[path = "../../../../tests/fixtures/dos_images.rs"]
 mod dos;
