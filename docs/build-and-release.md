@@ -171,9 +171,12 @@ against those indexes. The first APT invocation uses HTTPS with the CA bundle
 mounted from a digest-pinned Alpine 3.23.8 build stage.
 The same installation step installs Ubuntu's `ca-certificates` package for
 subsequent connections. The MIT mirror, the Ubuntu archive, and Ubuntu Snapshot
-can each supply verified indexes and packages. Ubuntu Ports supplies the RISC-V
-guest packages. The build stops if the expected release metadata, index, or
-exact package cannot be verified. Snapshot refreshes replace the release
+can each supply verified indexes and packages. Each fallback to the next mirror
+uses one APT retry, so the package installation allows eight retries. A pinned
+package that `noble-updates` has replaced is then still fetched from Ubuntu
+Snapshot. With two retries APT stopped after the MIT mirror and the archive
+returned 404. Ubuntu Ports supplies the RISC-V guest packages. The build stops
+if the expected release metadata, index, or exact package cannot be verified. Snapshot refreshes replace the release
 metadata and the corresponding by-hash indexes together.
 
 The builder context is the shared directory `build`. Use
