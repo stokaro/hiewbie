@@ -16,6 +16,8 @@ In every state, Escape changes the state or runs a cancellation, and neither key
 exits the editor or changes bytes (KEY-007). The exception is Device write
 recovery, which waits for F9 or Ctrl+S to retry or Q to quit. During the
 checkpoint sync and the final replacement, the save worker reads keys itself.
+States captured while a modifier is held are not probed, because a key pressed
+then carries that modifier.
 
 Files and History render standalone panels and keep their own regressions.
 Enter is not probed: accepting a file-name prompt would write into the test's
@@ -26,9 +28,9 @@ working directory. Each dialog's regressions cover its Enter action.
 | Mode chooser | closes | no effect |
 | Goto address | closes | no effect |
 | Display Base list | closes | no effect |
-| Display Base list with Ctrl held | closes | no effect |
+| Display Base list with Ctrl held | not probed: modifier held | not probed: modifier held |
 | Display Base value | returns to Display Base list | edits the field |
-| Display Base value with Ctrl held | returns to Display Base list with Ctrl held | edits the field |
+| Display Base value with Ctrl held | not probed: modifier held | not probed: modifier held |
 | Offset table | closes | closes |
 | Absolute offsets | closes | no effect |
 | Relative displacements | closes | no effect |
@@ -38,7 +40,7 @@ working directory. Each dialog's regressions cover its Enter action.
 | Search history | changes the panel | no effect |
 | Text Search | closes | no effect |
 | Search Files | closes | no effect |
-| Search Files with Shift held | closes | no effect |
+| Search Files with Shift held | not probed: modifier held | not probed: modifier held |
 | Replace Files input | returns to Search Files | no effect |
 | Read block | runs CancelBlockImport, closes | no effect |
 | Insert byte count | closes | no effect |
@@ -171,7 +173,7 @@ working directory. Each dialog's regressions cover its Enter action.
 | Names with no entries | closes | no effect |
 | New name | closes | no effect |
 | Names with a selected name | closes | no effect |
-| Names with Shift held | closes | no effect |
+| Names with Shift held | not probed: modifier held | not probed: modifier held |
 | Edit existing name | returns to Names with a selected name | edits the field |
 | Names import path | returns to Names with a selected name | no effect |
 | Names import review | returns to Names with a selected name | no effect |
@@ -187,7 +189,7 @@ working directory. Each dialog's regressions cover its Enter action.
 | Screen export path history | returns to Screen export in UTF-8 | no effect |
 | Screen export replace confirmation | closes | no effect |
 | Pending patch review | closes | no effect |
-| Pending patch review with Shift held | closes | no effect |
+| Pending patch review with Shift held | not probed: modifier held | not probed: modifier held |
 | Patch export path | returns to Pending patch review with Shift held | no effect |
 | Patch export replace confirmation | returns to Pending patch review with Shift held | no effect |
 | Reference list while scanning | closes | no effect |

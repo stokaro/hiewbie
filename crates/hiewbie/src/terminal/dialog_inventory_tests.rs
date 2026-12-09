@@ -135,6 +135,10 @@ fn ordinary_key_effect(
             "save worker ignores it".to_owned()
         };
     }
+    // With a modifier held, any key arrives with that modifier.
+    if !app.held_modifiers.is_empty() {
+        return "not probed: modifier held".to_owned();
+    }
     let recovery = matches!(app.save_display, Some(SaveDisplay::DeviceRecovery { .. }));
     let before = screen_rows(app);
     let caret = app.has_input_caret();
@@ -999,6 +1003,8 @@ In every state, Escape changes the state or runs a cancellation, and neither key
 exits the editor or changes bytes (KEY-007). The exception is Device write
 recovery, which waits for F9 or Ctrl+S to retry or Q to quit. During the
 checkpoint sync and the final replacement, the save worker reads keys itself.
+States captured while a modifier is held are not probed, because a key pressed
+then carries that modifier.
 
 Files and History render standalone panels and keep their own regressions.
 Enter is not probed: accepting a file-name prompt would write into the test's
