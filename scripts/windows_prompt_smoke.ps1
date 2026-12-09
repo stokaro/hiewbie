@@ -1590,7 +1590,7 @@ try {
         Assert-Unchanged
     }
 
-    Exercise 'text-insert-fallback.txt' ([byte[]](0x41,0x58,0x0a)) {
+    Exercise 'text-insert.txt' ([byte[]](0x41,0x58,0x0a)) {
         Expect-Screen 'LnFeed'
         foreach ($discard in @($true, $false)) {
             Send-Key Home 0 $control
@@ -1600,7 +1600,7 @@ try {
             if ($discard) { Send-Key Insert } else { Send-Key B 2 $control }
             Expect-Screen 'TEXT INSERT'
             Send-Key B 66
-            Expect-Screen '43 42 58'
+            Expect-Screen 'CBX.'
             Assert-Unchanged
             if ($discard) {
                 Send-Key Escape 27
