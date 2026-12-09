@@ -10,7 +10,9 @@ Unlisted slots have no binding in the captured layer. **Unavailable** records
 the reason from the binding. **Unlabeled** identifies a binding with an empty
 footer label, and **outside footer** identifies bindings outside that style's
 displayed slots. Ctrl+G is shown when the binding explicitly registers the
-shared Help alias. Rows marked as Help shortcuts list the modified actions
+shared Help alias. In each of those states the generator opens Help with Ctrl+G
+and requires every labeled footer function to have a Help row with the same
+availability. Rows marked as Help shortcuts list the modified actions
 exposed by Help while the footer shows its ordinary layer. In Files, the root
 shortcut uses Root on Unix and Drive on Windows. In the top-level DOS
 header, macOS displays C-n for F11 Prev. Non-function controls and custom

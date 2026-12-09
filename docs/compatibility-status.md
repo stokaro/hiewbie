@@ -81,6 +81,10 @@ compatibility or release requirements below.
 For `UI-006` and `UI-012`, the generated [native dialog inventory](reference/native-dialog-functions.md)
 checks effective function-key bindings and availability from rendered frames
 and links each covered state to the reference scenario and owning issues.
+Where a state accepts Ctrl+G, the same test opens Help and requires a row for
+every labeled footer function with matching availability. That check added
+Ctrl+G to the encoding chooser and the name field, and a Help row for LE/LX
+EntDDB.
 The paired Windows observations establish original behavior where recorded.
 [OffTbl Help](evidence/hiew-8.63-windows-offset-help.json) verifies the F1
 label, return to the same selection, and the exact physical offset followed

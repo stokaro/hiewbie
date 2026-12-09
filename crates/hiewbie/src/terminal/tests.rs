@@ -8269,6 +8269,49 @@ fn names_help_uses_the_same_bindings_and_availability_as_the_list() {
 }
 
 #[test]
+fn ctrl_g_opens_help_in_the_encoding_chooser_and_name_field() {
+    use hiewbie_core::annotations::{AnnotationDialog, TextAnnotation};
+
+    let fixture = b"\xff\xfeA\0";
+    let mut direct = ui(fixture);
+    let mut fallback = ui(fixture);
+    for ui in [&mut direct, &mut fallback] {
+        ui.dispatch(Command::SetMode(ViewMode::Text));
+        key(ui, KeyCode::F(8));
+        assert!(matches!(ui.dialog, Some(Dialog::TextEncoding(_))));
+    }
+    key(&mut direct, KeyCode::F(1));
+    control(&mut fallback, KeyCode::Char('g'));
+    assert!(fallback.active_help().is_some());
+    assert_eq!(screen(&mut fallback, 100, 30), screen(&mut direct, 100, 30));
+    key(&mut fallback, KeyCode::Esc);
+    assert!(fallback.active_help().is_none());
+    assert!(matches!(fallback.dialog, Some(Dialog::TextEncoding(_))));
+
+    let mut direct = ui(b"ABCD");
+    let mut fallback = ui(b"ABCD");
+    for ui in [&mut direct, &mut fallback] {
+        ui.dispatch(Command::OpenAnnotations(AnnotationDialog::Text(
+            TextAnnotation::Name,
+        )));
+        ui.paste("entry");
+    }
+    key(&mut direct, KeyCode::F(1));
+    control(&mut fallback, KeyCode::Char('g'));
+    let help = fallback.active_help().unwrap();
+    let domain = KeyEvent::new(KeyCode::F(2), KeyModifiers::NONE);
+    assert!(
+        help.binding_rows()
+            .any(|(_, row)| row.key == domain && row.available)
+    );
+    assert_eq!(screen(&mut fallback, 100, 30), screen(&mut direct, 100, 30));
+    key(&mut fallback, KeyCode::Esc);
+    assert!(fallback.active_help().is_none());
+    assert!(screen(&mut fallback, 100, 30).contains("entry"));
+    assert!(!fallback.editor.document().is_dirty());
+}
+
+#[test]
 fn names_help_preserves_the_field_and_limits_explicit_clipboard_reads() {
     use hiewbie_core::annotations::{AnnotationDialog, MAX_ANNOTATION_TEXT, TextAnnotation};
 

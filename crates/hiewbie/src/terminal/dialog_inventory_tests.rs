@@ -19,7 +19,9 @@ Unlisted slots have no binding in the captured layer. **Unavailable** records
 the reason from the binding. **Unlabeled** identifies a binding with an empty
 footer label, and **outside footer** identifies bindings outside that style's
 displayed slots. Ctrl+G is shown when the binding explicitly registers the
-shared Help alias. Rows marked as Help shortcuts list the modified actions
+shared Help alias. In each of those states the generator opens Help with Ctrl+G
+and requires every labeled footer function to have a Help row with the same
+availability. Rows marked as Help shortcuts list the modified actions
 exposed by Help while the footer shows its ordinary layer. In Files, the root
 shortcut uses Root on Unix and Drive on Windows. In the top-level DOS
 header, macOS displays C-n for F11 Prev. Non-function controls and custom
@@ -45,9 +47,75 @@ pub(super) fn observe(
     reference: &str,
     expected_tables: usize,
 ) -> String {
-    observe_frame(output, context, reference, expected_tables, |frame| {
+    let screen = observe_frame(output, context, reference, expected_tables, |frame| {
         app.render(frame);
-    })
+    });
+    check_help_fallback(app, context);
+    screen
+}
+
+/// Ctrl+G must open Help with every labeled footer function of the current
+/// layer, so a terminal that cannot send function keys reaches the same actions.
+fn check_help_fallback(app: &mut Ui<MemorySource>, context: &str) {
+    let mut terminal = Terminal::new(TestBackend::new(100, 30)).unwrap();
+    let (_, tables) =
+        modal_keys::inventory::capture(|| terminal.draw(|frame| app.render(frame)).unwrap());
+    let Some(table) = tables.into_iter().next() else {
+        return;
+    };
+    if !table
+        .bindings
+        .iter()
+        .any(|binding| binding.slot == 1 && binding.help_fallback)
+    {
+        return;
+    }
+    let help_key = KeyEvent::new(KeyCode::Char('g'), KeyModifiers::CONTROL);
+    let mut gaps = Vec::new();
+    let help = if let Some(prompt) = &mut app.screen_export {
+        prompt.key(help_key, &History::default());
+        prompt.help.as_mut()
+    } else {
+        control(app, KeyCode::Char('g'));
+        app.active_help()
+    };
+    match help {
+        None => gaps.push(format!("{context}: Ctrl+G opened no Help")),
+        Some(help) => {
+            let rows: Vec<_> = help.binding_rows().map(|(_, row)| row).collect();
+            for binding in table
+                .bindings
+                .iter()
+                .filter(|binding| binding.slot != 1 && !binding.label.is_empty())
+            {
+                let event = KeyEvent::new(KeyCode::F(binding.slot), table.modifiers);
+                match rows.iter().find(|row| row.key == event) {
+                    None => gaps.push(format!(
+                        "{context}: F{} {} is missing from Help",
+                        binding.slot, binding.label
+                    )),
+                    Some(row) if row.available == binding.unavailable.is_some() => {
+                        gaps.push(format!(
+                            "{context}: F{} {} availability differs in Help",
+                            binding.slot, binding.label
+                        ));
+                    }
+                    Some(_) => {}
+                }
+            }
+        }
+    }
+    assert!(
+        gaps.is_empty(),
+        "Footer functions without a Ctrl+G Help route:\n{}",
+        gaps.join("\n")
+    );
+    let escape = KeyEvent::new(KeyCode::Esc, KeyModifiers::NONE);
+    if let Some(prompt) = &mut app.screen_export {
+        prompt.key(escape, &History::default());
+    } else {
+        key(app, KeyCode::Esc);
+    }
 }
 
 pub(in crate::terminal) fn observe_frame(

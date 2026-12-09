@@ -165,6 +165,15 @@ fn linear_headers(output: &mut String) {
         let summary = observe_header(output, &mut app, &format!("{name} header"));
         key(&mut app, KeyCode::F(10));
         assert_eq!(screen(&mut app, 100, 30), summary);
+        control(&mut app, KeyCode::Char('g'));
+        let index = help_binding_index(
+            app.active_help().unwrap(),
+            KeyEvent::new(KeyCode::F(10), KeyModifiers::NONE),
+        );
+        select_help_binding(index, |code| {
+            key(&mut app, code);
+        });
+        assert_eq!(screen(&mut app, 100, 30), summary);
         let flags = format!("{name} header flags");
         let objects = format!("{name} object list");
         let imports = format!("{name} imported modules");

@@ -682,7 +682,7 @@ fn linear_summary_bindings(image: &Executable) -> [Binding<AnalysisAction>; 10] 
             ),
         Binding::new(9, "Export", Page(LinearExports))
             .documented("Inspect names and entry records"),
-        Binding::new(10, "EntDDB", AnalysisAction::NoOp),
+        Binding::new(10, "EntDDB", AnalysisAction::NoOp).documented("Keep the linear summary open"),
     ]
 }
 
