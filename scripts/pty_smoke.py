@@ -48,6 +48,9 @@ WIDTH = 80
 HEIGHT = 25
 SESSION_SECONDS = 20.0
 ACTION_SECONDS = 2.0
+# A commit waits for the recovery checkpoint flush and atomic replacement.
+# Hosted macOS runners occasionally take longer than an ordinary action.
+COMMIT_SECONDS = 10.0
 STARTUP_ANALYSIS_SECONDS = 10.0
 NATIVE_CANCEL_SECONDS = 1.0
 MAX_OUTPUT_BYTES = 512 * 1024
@@ -500,8 +503,10 @@ class PtySession:
         commit_path: Path | None = None,
         expect_output: bytes | None = None,
         wait_for_quiet: bool = True,
-        action_seconds: float = ACTION_SECONDS,
+        action_seconds: float | None = None,
     ) -> None:
+        if action_seconds is None:
+            action_seconds = ACTION_SECONDS if commit_path is None else COMMIT_SECONDS
         self.steps.append(label)
         self.event("m", label)
         if self.poll_editor() is not None:
