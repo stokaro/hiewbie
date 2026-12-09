@@ -146,7 +146,235 @@ fn inventory() -> String {
             }
         }
     }
+    ordinary_key_inventory(&mut output);
     output
+}
+
+/// Prepares a state where Enter, Escape, and Backspace have something to act on:
+/// a pending byte change in an edit session, or a Goto jump in view mode.
+fn prepared_document(
+    mode: ViewMode,
+    editing: bool,
+    read_only: bool,
+    block: Block,
+) -> Ui<MemorySource> {
+    use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
+
+    let mut ui = document_ui(mode, editing, read_only, block);
+    let press = |ui: &mut Ui<MemorySource>, code| ui.key(KeyEvent::new(code, KeyModifiers::NONE));
+    if editing {
+        let typed: &[char] = if mode == ViewMode::Text {
+            &['Q']
+        } else {
+            &['4', '1']
+        };
+        for &character in typed {
+            press(&mut ui, KeyCode::Char(character));
+        }
+    } else {
+        // 0x69 starts a row, so Text keeps the same target.
+        press(&mut ui, KeyCode::F(5));
+        press(&mut ui, KeyCode::Char('6'));
+        press(&mut ui, KeyCode::Char('9'));
+        press(&mut ui, KeyCode::Enter);
+    }
+    ui
+}
+
+fn dialog_label(dialog: Option<&super::Dialog>) -> &'static str {
+    use super::Dialog;
+    match dialog {
+        None => "",
+        Some(Dialog::Assembly(_)) => "assembler",
+        Some(Dialog::Input(_)) => "prompt",
+        Some(Dialog::Help(_)) => "Help",
+        Some(_) => "dialog",
+    }
+}
+
+/// Describes the effect of one ordinary key relative to the prepared state.
+fn ordinary_key_effect(
+    mode: ViewMode,
+    editing: bool,
+    read_only: bool,
+    block: Block,
+    code: ratatui::crossterm::event::KeyCode,
+) -> String {
+    use ratatui::crossterm::event::{KeyEvent, KeyModifiers};
+
+    let original = observed(
+        &mut document_ui(mode, editing, read_only, block),
+        super::UiAction::Continue,
+    )
+    .2;
+    let mut ui = prepared_document(mode, editing, read_only, block);
+    let cursor = ui.editor.cursor().get();
+    let marking = ui.editor.block_selection().map(|block| block.is_marking);
+    let before = observed(&mut ui, super::UiAction::Continue).2;
+    let action = ui.key(KeyEvent::new(code, KeyModifiers::NONE));
+    let (_, _, bytes, _) = observed(&mut ui, super::UiAction::Continue);
+    let mut effect = Vec::new();
+    match action {
+        super::UiAction::Continue => {}
+        super::UiAction::Exit => effect.push("exit, opening time".to_owned()),
+        super::UiAction::ExitKeepTimestamp => effect.push("exit, current time".to_owned()),
+        other => effect.push(format!("{other:?}")),
+    }
+    if ui.editor.mode() != mode || ui.editor.is_editing() != editing {
+        let state = if ui.editor.is_editing() {
+            "edit"
+        } else {
+            "view"
+        };
+        effect.push(format!("{:?} {state}", ui.editor.mode()));
+    }
+    let dialog = dialog_label(ui.dialog.as_ref());
+    if !dialog.is_empty() {
+        effect.push(dialog.to_owned());
+    }
+    let after = ui.editor.block_selection().map(|block| block.is_marking);
+    if after != marking {
+        effect.push(
+            match after {
+                None => "block cleared",
+                Some(true) => "marking",
+                Some(false) => "block completed",
+            }
+            .to_owned(),
+        );
+    }
+    if ui.editor.cursor().get() != cursor {
+        effect.push(format!("offset {cursor} → {}", ui.editor.cursor().get()));
+    }
+    if bytes != before {
+        effect.push(
+            if bytes == original {
+                "change undone"
+            } else {
+                "bytes changed"
+            }
+            .to_owned(),
+        );
+    }
+    if effect.is_empty() {
+        "no effect".to_owned()
+    } else {
+        effect.join(", ")
+    }
+}
+
+fn ordinary_key_states() -> Vec<(String, ViewMode, bool, bool, Block)> {
+    let mut states = Vec::new();
+    for (editing, read_only, label) in [
+        (false, false, "view"),
+        (true, false, "edit"),
+        (false, true, "read-only view"),
+    ] {
+        for (block, block_label) in [
+            (Block::None, ""),
+            (Block::Tracking, ", mark in progress"),
+            (Block::Fixed, ", completed block"),
+        ] {
+            for mode in MODES {
+                if mode == ViewMode::Text && !matches!(block, Block::None) {
+                    continue;
+                }
+                states.push((
+                    format!("{mode:?} {label}{block_label}"),
+                    mode,
+                    editing,
+                    read_only,
+                    block,
+                ));
+            }
+        }
+    }
+    states
+}
+
+fn ordinary_key_inventory(output: &mut String) {
+    use ratatui::crossterm::event::KeyCode;
+
+    output.push_str(concat!(
+        "\n## Enter, Escape, and Backspace\n\n",
+        "Each row starts from a prepared state: view rows after Goto 69 (hex) from\n",
+        "offset 0, and edit rows after typing one byte at offset 0. Effects are\n",
+        "relative to that state. A change undone means the bytes match the file.\n\n",
+        "| State | Enter | Escape | Backspace |\n",
+        "| --- | --- | --- | --- |\n",
+    ));
+    for (label, mode, editing, read_only, block) in ordinary_key_states() {
+        write!(output, "| {label} |").unwrap();
+        for code in [KeyCode::Enter, KeyCode::Esc, KeyCode::Backspace] {
+            write!(
+                output,
+                " {} |",
+                ordinary_key_effect(mode, editing, read_only, block, code)
+            )
+            .unwrap();
+        }
+        output.push('\n');
+    }
+}
+
+/// The contract's key table gives the expected effect of these keys in the
+/// states it names; the generated inventory records the rest.
+#[test]
+fn enter_escape_and_backspace_follow_the_key_contract() {
+    use ratatui::crossterm::event::KeyCode;
+
+    for (mode, next) in [
+        (ViewMode::Text, ViewMode::Hex),
+        (ViewMode::Hex, ViewMode::Code),
+        (ViewMode::Code, ViewMode::Text),
+    ] {
+        for read_only in [false, true] {
+            let mut ui = prepared_document(mode, false, read_only, Block::None);
+            ui.key(ratatui::crossterm::event::KeyEvent::new(
+                KeyCode::Enter,
+                ratatui::crossterm::event::KeyModifiers::NONE,
+            ));
+            assert_eq!(
+                ui.editor.mode(),
+                next,
+                "{mode:?} view Enter cycles the mode"
+            );
+            // Text Goto keeps context rows above the target, so its origin differs.
+            let back = ordinary_key_effect(mode, false, read_only, Block::None, KeyCode::Backspace);
+            assert!(
+                back.starts_with("offset ") && back.ends_with(" → 0") && back != "offset 0 → 0",
+                "{mode:?} view Backspace returns after Goto: {back}"
+            );
+            assert_eq!(
+                ordinary_key_effect(mode, false, read_only, Block::None, KeyCode::Esc),
+                "exit, opening time",
+                "{mode:?} view Escape quits with the opening modification time"
+            );
+        }
+        let escape = ordinary_key_effect(mode, true, false, Block::None, KeyCode::Esc);
+        assert!(
+            escape.contains(&format!("{mode:?} view")) && escape.contains("change undone"),
+            "{mode:?} edit Escape discards the edit: {escape}"
+        );
+    }
+    for mode in [ViewMode::Hex, ViewMode::Code] {
+        // KEY-007: Escape cancels the active operation before it exits.
+        let escape = ordinary_key_effect(mode, false, false, Block::Tracking, KeyCode::Esc);
+        assert_eq!(
+            escape, "block cleared",
+            "{mode:?} Escape cancels a mark in progress"
+        );
+        let effect = ordinary_key_effect(mode, true, false, Block::None, KeyCode::Backspace);
+        assert!(
+            effect.contains("change undone"),
+            "{mode:?} edit Backspace restores the previous byte: {effect}"
+        );
+    }
+    let effect = ordinary_key_effect(ViewMode::Code, true, false, Block::None, KeyCode::Enter);
+    assert!(
+        effect.contains("assembler"),
+        "Code edit Enter opens the assembler: {effect}"
+    );
 }
 
 #[test]
@@ -166,9 +394,12 @@ fn native_document_function_inventory_matches_resolver() {
 }
 
 fn document_ui(mode: ViewMode, editing: bool, read_only: bool, block: Block) -> Ui<MemorySource> {
-    let document = Document::new(MemorySource::new(
-        b"MZ\x90\x00ABCDEFGH\n\x31\xc0\xc3abcdefgh\nIJKLMNOP\n".to_vec(),
-    ));
+    // More rows than the 30-row screen, so Text can move its origin.
+    let mut bytes = b"MZ\x90\x00ABCDEFG\r\n\x31\xc0\xc3abcdefg\r\n".to_vec();
+    for row in 0..40 {
+        bytes.extend_from_slice(format!("row {row:02}\r\n").as_bytes());
+    }
+    let document = Document::new(MemorySource::new(bytes));
     let mut editor = Editor::new(document, read_only);
     editor.dispatch(Command::SetMode(mode)).unwrap();
     match block {
@@ -180,10 +411,19 @@ fn document_ui(mode: ViewMode, editing: bool, read_only: bool, block: Block) -> 
             editor.dispatch(Command::SelectWholeBlock).unwrap();
         }
     }
+    let mut ui = Ui::new(editor, "fixture.bin".into());
     if editing {
-        editor.dispatch(Command::BeginEdit).unwrap();
+        // Enter edit as a user does, so Text edit sets up its caret state:
+        // Ctrl+E in Text, F3 in Hex and Code.
+        use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
+        ui.key(if mode == ViewMode::Text {
+            KeyEvent::new(KeyCode::Char('e'), KeyModifiers::CONTROL)
+        } else {
+            KeyEvent::new(KeyCode::F(3), KeyModifiers::NONE)
+        });
+        assert!(ui.editor.is_editing(), "editing did not start in {mode:?}");
     }
-    Ui::new(editor, "fixture.bin".into())
+    ui
 }
 
 fn observed(ui: &mut Ui<MemorySource>, action: super::UiAction) -> (String, String, Vec<u8>, bool) {
@@ -351,15 +591,29 @@ fn document_editor_commands_match_headless_replay() {
                         });
                         std::fs::write(&script, scenario.to_string()).unwrap();
                         let mut output = Vec::new();
-                        crate::command_output::replay(&script, &source, &mut output)
-                            .unwrap_or_else(|error| {
-                                panic!("{context}: headless replay failed: {error}")
-                            });
-                        let report: serde_json::Value = serde_json::from_slice(&output).unwrap();
+                        let replayed = crate::command_output::replay(&script, &source, &mut output);
 
                         let mut ui = document_ui(mode, editing, read_only, block);
+                        let before = observed(&mut ui, super::UiAction::Continue).2;
                         ui.key(event);
-                        let (_, _, bytes, dirty) = observed(&mut ui, super::UiAction::Continue);
+                        let (_, screen, bytes, dirty) =
+                            observed(&mut ui, super::UiAction::Continue);
+                        if let Err(error) = replayed {
+                            // Live validation can reject a selected command; both routes
+                            // must then report the same reason and leave the bytes alone.
+                            let reason = error.rsplit("): ").next().unwrap();
+                            assert!(
+                                screen.contains(reason),
+                                "{context}: the key did not report {reason:?}"
+                            );
+                            assert_eq!(
+                                bytes, before,
+                                "{context}: a rejected command changed bytes"
+                            );
+                            compared += 1;
+                            continue;
+                        }
+                        let report: serde_json::Value = serde_json::from_slice(&output).unwrap();
                         let expected = serde_json::json!({
                             "mode": ui.editor.mode().to_string(),
                             "cursor": ui.editor.cursor().get().to_string(),

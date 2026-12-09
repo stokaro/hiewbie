@@ -87,11 +87,17 @@ Ctrl+G to the encoding chooser and the name field, and a Help row for LE/LX
 EntDDB. Help runs a selected row by passing its key event to the same dialog
 handler. In the document view, a second table test covers Text, Hex, and Code
 in view, edit, and read-only states, with and without a block. It runs each of
-the 473 available functions from the Help layer menu and, where the Help text
+the 477 available functions from the Help layer menu and, where the Help text
 has a row for that key, from Help itself. The screen, action, bytes, and dirty
-state must match a direct key press. The 18 of those functions that run an
+state must match a direct key press. The 19 of those functions that run an
 editor command also reach the same mode, cursor, length, edit state, and bytes
-through `--replay-commands`. The other functions open native dialogs.
+through `--replay-commands`, or report the same rejection. The other functions
+open native dialogs. The [document function inventory](reference/native-document-functions.md#enter-escape-and-backspace)
+also records Enter, Escape, and Backspace in the same 21 states. A test checks
+the contract rows: Enter cycles the view mode and opens the Code edit
+assembler, Escape quits from view, discards an edit, and first cancels a mark
+in progress, and Backspace returns after Goto and restores the previous edited
+byte.
 The paired Windows observations establish original behavior where recorded.
 [OffTbl Help](evidence/hiew-8.63-windows-offset-help.json) verifies the F1
 label, return to the same selection, and the exact physical offset followed
