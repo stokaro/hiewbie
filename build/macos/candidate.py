@@ -83,9 +83,11 @@ def under_rosetta():
 
 
 def minimum_macos_version(target, actual):
+    # Since macOS 11 the major number names the release; minor numbers are its updates.
     expected = target_config(target)["runtime"]["minimum_versions"]["os"]
-    if not re.fullmatch(re.escape(expected) + r"(?:\.[0-9]+)*", actual):
-        raise ValueError(f"Minimum-runtime verification requires macOS {expected}. Found {actual or 'unknown'}")
+    major = expected.split(".")[0]
+    if not re.fullmatch(re.escape(major) + r"(?:\.[0-9]+)*", actual):
+        raise ValueError(f"Minimum-runtime verification requires macOS {major}. Found {actual or 'unknown'}")
     return expected
 
 
@@ -224,7 +226,7 @@ def universal_package(out):
         "Install: put hiewbie on your PATH. Remove: delete that copy.\n"
         "Run hiewbie --help for usage. Developer ID signed and notarized.\n"
         "Apple does not support stapling a CLI; first-launch ticket lookup may require a network connection.\n"
-        "This is a signing candidate. Minimum macOS 11 and the complete release matrix remain unqualified.\n"
+        "Requires macOS 15 or later. This is a signing candidate; the complete release matrix remains unqualified.\n"
     )
     files = {
         str(path.relative_to(payload)): {"sha256": digest(path), "size": path.stat().st_size}

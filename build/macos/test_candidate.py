@@ -129,13 +129,13 @@ class CandidateTests(unittest.TestCase):
         report = json.loads((self.root / f"runtime-{target}/runtime.json").read_text())
         self.assertFalse(report["minimum_runtime_tested"])
 
-    def test_minimum_run_requires_exact_selected_version_family(self):
+    def test_minimum_run_requires_the_selected_release(self):
         target = "aarch64-apple-darwin"
-        for version in ("", "10.16", "11", "11.1", "11.7.11", "15.7.9"):
+        for version in ("", "11.0", "14.8.2", "16.0", "26.1", "150.1"):
             with (self.subTest(version=version), mock.patch.object(candidate, "require_native"),
                   mock.patch.object(candidate.platform, "mac_ver", return_value=(version, (), "arm64")),
                   mock.patch.object(candidate, "signed_identity") as signing):
-                with self.assertRaisesRegex(ValueError, "requires macOS 11.0"):
+                with self.assertRaisesRegex(ValueError, "requires macOS 15"):
                     candidate.verify(target, self.root, minimum_runtime=True)
                 signing.assert_not_called()
 
@@ -148,7 +148,7 @@ class CandidateTests(unittest.TestCase):
                 raise RuntimeError("failed PTY replay")
 
         with (mock.patch.object(candidate, "require_native"),
-              mock.patch.object(candidate.platform, "mac_ver", return_value=("11.0.1", (), "arm64")),
+              mock.patch.object(candidate.platform, "mac_ver", return_value=("15.8.3", (), "arm64")),
               mock.patch.object(candidate, "commit", return_value=REVISION),
               mock.patch.object(candidate, "run") as native):
             native.side_effect = fail_pty
@@ -165,7 +165,7 @@ class CandidateTests(unittest.TestCase):
         evidence = json.loads((reports / "runtime-verified.json").read_text())
         self.assertEqual(evidence["state"], "runtime-verified")
         self.assertEqual(evidence["runtime"]["identity"], identity)
-        self.assertEqual(evidence["runtime"]["environment"]["versions"], {"os": "11.0.1"})
+        self.assertEqual(evidence["runtime"]["environment"]["versions"], {"os": "15.8.3"})
         self.assertTrue(evidence["runtime"]["minimum_runtime_tested"])
         self.assertIn("terminal-cleanup", evidence["runtime"]["checks"])
 
@@ -173,7 +173,7 @@ class CandidateTests(unittest.TestCase):
         target = "x86_64-apple-darwin"
         self.make_signed_fixture(target, universal=True)
         with (mock.patch.object(candidate, "require_native"),
-              mock.patch.object(candidate.platform, "mac_ver", return_value=("11.0", (), "x86_64")),
+              mock.patch.object(candidate.platform, "mac_ver", return_value=("15.7.9", (), "x86_64")),
               mock.patch.object(candidate, "commit", return_value=REVISION),
               mock.patch.object(candidate, "run")):
             candidate.verify(target, self.root, minimum_runtime=True)
