@@ -10844,6 +10844,8 @@ fn aarch64_code_labels_backed_data_and_restores_code_after_hex() {
 #[path = "assembly_tests.rs"]
 mod assembly_tests;
 
+#[path = "contract_binding_tests.rs"]
+mod contract_bindings;
 #[path = "dialog_inventory_tests.rs"]
 pub(super) mod dialog_inventory;
 
