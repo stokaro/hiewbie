@@ -164,3 +164,227 @@ fn native_document_function_inventory_matches_resolver() {
         "Regenerate the binding inventory with HIEWBIE_UPDATE_FUNCTION_INVENTORY=1 after reviewing the changes."
     );
 }
+
+fn document_ui(mode: ViewMode, editing: bool, read_only: bool, block: Block) -> Ui<MemorySource> {
+    let document = Document::new(MemorySource::new(
+        b"MZ\x90\x00ABCDEFGH\n\x31\xc0\xc3abcdefgh\nIJKLMNOP\n".to_vec(),
+    ));
+    let mut editor = Editor::new(document, read_only);
+    editor.dispatch(Command::SetMode(mode)).unwrap();
+    match block {
+        Block::None => {}
+        Block::Tracking => {
+            editor.dispatch(Command::ToggleBlock).unwrap();
+        }
+        Block::Fixed => {
+            editor.dispatch(Command::SelectWholeBlock).unwrap();
+        }
+    }
+    if editing {
+        editor.dispatch(Command::BeginEdit).unwrap();
+    }
+    Ui::new(editor, "fixture.bin".into())
+}
+
+fn observed(ui: &mut Ui<MemorySource>, action: super::UiAction) -> (String, String, Vec<u8>, bool) {
+    use ratatui::{Terminal, backend::TestBackend};
+
+    let mut terminal = Terminal::new(TestBackend::new(100, 30)).unwrap();
+    let frame = terminal.draw(|frame| ui.render(frame)).unwrap();
+    let screen = frame
+        .buffer
+        .content
+        .iter()
+        .map(|cell| cell.symbol())
+        .collect();
+    let mut bytes = vec![0; usize::try_from(ui.editor.document().len()).unwrap()];
+    let read = ui
+        .editor
+        .document_mut()
+        .read_at(hiewbie_core::FileOffset::new(0), &mut bytes)
+        .unwrap();
+    assert_eq!(read, bytes.len());
+    (
+        format!("{action:?}"),
+        screen,
+        bytes,
+        ui.editor.document().is_dirty(),
+    )
+}
+
+/// Every document function key, in each layer and document state of the
+/// inventory, runs from the Help layer menu (F1, Tab, arrows, Enter) with the
+/// same effect as pressing the key. Help rows bound to a key report the same
+/// availability and run the same action.
+#[test]
+fn document_help_runs_the_same_action_as_each_function_key() {
+    use crate::terminal::tests::dialog_inventory::{help_binding_index, select_help_binding};
+    use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
+
+    let press = |ui: &mut Ui<MemorySource>, code| ui.key(KeyEvent::new(code, KeyModifiers::NONE));
+    let mut compared = 0;
+    for mode in MODES {
+        for (editing, read_only) in [(false, false), (true, false), (false, true)] {
+            for block in [Block::None, Block::Tracking, Block::Fixed] {
+                if mode == ViewMode::Text && !matches!(block, Block::None) {
+                    continue;
+                }
+                let state = format!("{mode:?} editing={editing} read_only={read_only}");
+                let probe = document_ui(mode, editing, read_only, block);
+                // The layer menu opens on Shift; Tab moves to Control, Alt, then Plain.
+                for (steps, layer) in [Layer::Shift, Layer::Control, Layer::Alt, Layer::Plain]
+                    .into_iter()
+                    .enumerate()
+                {
+                    let rows: Vec<_> = probe.layer_bindings(layer, false).collect();
+                    for (position, (slot, binding)) in rows.into_iter().enumerate() {
+                        let event = KeyEvent::new(KeyCode::F(slot), layer.modifiers());
+                        if event.code == KeyCode::F(1) || binding.unavailable.is_some() {
+                            continue;
+                        }
+                        let context = format!("{state}: {event:?} {}", binding.label);
+                        let mut direct = document_ui(mode, editing, read_only, block);
+                        let direct_action = direct.key(event);
+                        let expected = observed(&mut direct, direct_action);
+
+                        let mut menu = document_ui(mode, editing, read_only, block);
+                        press(&mut menu, KeyCode::F(1));
+                        press(&mut menu, KeyCode::Tab);
+                        for _ in 0..steps {
+                            press(&mut menu, KeyCode::Tab);
+                        }
+                        for _ in 0..position {
+                            press(&mut menu, KeyCode::Down);
+                        }
+                        let action = press(&mut menu, KeyCode::Enter);
+                        let actual = observed(&mut menu, action);
+                        assert_eq!(actual, expected, "{context}: layer menu and key differ");
+
+                        let mut help = document_ui(mode, editing, read_only, block);
+                        press(&mut help, KeyCode::F(1));
+                        let bound = help
+                            .active_help()
+                            .expect("document Help")
+                            .binding_rows()
+                            .find(|(_, row)| row.key == event)
+                            .map(|(_, row)| row.available);
+                        if let Some(available) = bound {
+                            assert!(available, "{context}: Help row is unavailable");
+                            let index = help_binding_index(help.active_help().unwrap(), event);
+                            let mut action = super::UiAction::Continue;
+                            select_help_binding(index, |code| action = press(&mut help, code));
+                            let actual = observed(&mut help, action);
+                            assert_eq!(actual, expected, "{context}: Help row and key differ");
+                        }
+                        compared += 1;
+                    }
+                }
+            }
+        }
+    }
+    assert!(
+        compared > 200,
+        "compared only {compared} document functions"
+    );
+}
+
+/// Each available document function that runs an editor command reaches the
+/// same editor state through `--replay-commands` as through its key.
+#[test]
+fn document_editor_commands_match_headless_replay() {
+    use hiewbie_core::{CommandExecution, command_info};
+    use ratatui::crossterm::event::{KeyCode, KeyEvent};
+
+    let directory = tempfile::tempdir().unwrap();
+    let source = directory.path().join("fixture.bin");
+    let script = directory.path().join("script.json");
+    let fixture = {
+        let mut ui = document_ui(ViewMode::Hex, false, false, Block::None);
+        observed(&mut ui, super::UiAction::Continue).2
+    };
+    std::fs::write(&source, &fixture).unwrap();
+    let mut compared = 0;
+    for mode in MODES {
+        for (editing, read_only) in [(false, false), (true, false), (false, true)] {
+            for block in [Block::None, Block::Tracking, Block::Fixed] {
+                if mode == ViewMode::Text && !matches!(block, Block::None) {
+                    continue;
+                }
+                let mut setup = vec![Command::SetMode(mode)];
+                match block {
+                    Block::None => {}
+                    Block::Tracking => setup.push(Command::ToggleBlock),
+                    Block::Fixed => setup.push(Command::SelectWholeBlock),
+                }
+                if editing {
+                    setup.push(Command::BeginEdit);
+                }
+                let probe = document_ui(mode, editing, read_only, block);
+                for layer in Layer::ALL {
+                    for (slot, binding) in probe.layer_bindings(layer, false) {
+                        let Action::Dispatch(command) = binding.action else {
+                            continue;
+                        };
+                        let Some(request) = command.request() else {
+                            continue;
+                        };
+                        let editor_command = command_info(&request.id)
+                            .is_some_and(|info| info.execution == CommandExecution::Editor);
+                        if binding.unavailable.is_some() || !editor_command {
+                            continue;
+                        }
+                        let event = KeyEvent::new(KeyCode::F(slot), layer.modifiers());
+                        let context = format!(
+                            "{mode:?} editing={editing} read_only={read_only} {event:?} {}",
+                            request.id
+                        );
+                        let mut commands: Vec<_> = setup
+                            .iter()
+                            .map(|command| command.request().unwrap())
+                            .collect();
+                        commands.push(request);
+                        let scenario = serde_json::json!({
+                            "schema_version": 1,
+                            "read_only": read_only,
+                            "commands": commands,
+                            "inspect": {"offset": 0, "length": fixture.len()},
+                        });
+                        std::fs::write(&script, scenario.to_string()).unwrap();
+                        let mut output = Vec::new();
+                        crate::command_output::replay(&script, &source, &mut output)
+                            .unwrap_or_else(|error| {
+                                panic!("{context}: headless replay failed: {error}")
+                            });
+                        let report: serde_json::Value = serde_json::from_slice(&output).unwrap();
+
+                        let mut ui = document_ui(mode, editing, read_only, block);
+                        ui.key(event);
+                        let (_, _, bytes, dirty) = observed(&mut ui, super::UiAction::Continue);
+                        let expected = serde_json::json!({
+                            "mode": ui.editor.mode().to_string(),
+                            "cursor": ui.editor.cursor().get().to_string(),
+                            "length": ui.editor.document().len().to_string(),
+                            "editing": ui.editor.is_editing(),
+                            "dirty": dirty,
+                            "bytes": bytes,
+                        });
+                        let actual = serde_json::json!({
+                            "mode": report["mode"],
+                            "cursor": report["cursor"],
+                            "length": report["length"],
+                            "editing": report["editing"],
+                            "dirty": report["dirty"],
+                            "bytes": report["bytes"],
+                        });
+                        assert_eq!(
+                            actual, expected,
+                            "{context}: headless replay differs from the key"
+                        );
+                        compared += 1;
+                    }
+                }
+            }
+        }
+    }
+    assert!(compared >= 18, "compared only {compared} editor commands");
+}

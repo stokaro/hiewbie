@@ -84,7 +84,14 @@ and links each covered state to the reference scenario and owning issues.
 Where a state accepts Ctrl+G, the same test opens Help and requires a row for
 every labeled footer function with matching availability. That check added
 Ctrl+G to the encoding chooser and the name field, and a Help row for LE/LX
-EntDDB.
+EntDDB. Help runs a selected row by passing its key event to the same dialog
+handler. In the document view, a second table test covers Text, Hex, and Code
+in view, edit, and read-only states, with and without a block. It runs each of
+the 473 available functions from the Help layer menu and, where the Help text
+has a row for that key, from Help itself. The screen, action, bytes, and dirty
+state must match a direct key press. The 18 of those functions that run an
+editor command also reach the same mode, cursor, length, edit state, and bytes
+through `--replay-commands`. The other functions open native dialogs.
 The paired Windows observations establish original behavior where recorded.
 [OffTbl Help](evidence/hiew-8.63-windows-offset-help.json) verifies the F1
 label, return to the same selection, and the exact physical offset followed
