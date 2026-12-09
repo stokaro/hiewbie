@@ -559,7 +559,9 @@ and [manual code signing guidance](https://developer.apple.com/documentation/sec
 
 Artifacts are named `hiewbie-macos-<triple>` and `hiewbie-universal-macos` in
 Actions; each contains the tarball, sidecar checksum, and evidence. The universal
-native checks produce separate `universal-runtime-<triple>` artifacts. The
+native checks run once on each macOS floor runner with `--minimum-runtime`
+and produce separate `universal-runtime-<triple>` artifacts that contain
+`runtime-<triple>-minimum`. The
 workflow has read-only repository permissions and **does not create or publish a
 GitHub Release**. Windows, Linux, FreeBSD, Web, and the full `verify-release`
 publication gate remain independent requirements.

@@ -421,7 +421,7 @@ byte and the shell remains usable.
 | Required runtime or transport | Recorded coverage |
 | --- | --- |
 | macOS Intel and Apple Silicon, native Unix PTY | Both runners verified native compiler architecture and passed the shared editing and cleanup suite at `b3ec2daa`. [Intel](https://github.com/stokaro/hiewbie/actions/runs/48106538859/job/147619822890) · [Apple Silicon](https://github.com/stokaro/hiewbie/actions/runs/48106538859/job/147619822876) |
-| macOS 15, Intel and Apple Silicon | The signed universal archive repeats its runtime checks at the floor on `macos-15` and `macos-15-intel`. The first dispatched run is pending. [Signed archive verifier](../build-and-release.md#signed-macos-candidates) |
+| macOS 15, Intel and Apple Silicon | The signed universal archive runs its runtime checks at the floor on `macos-15` and `macos-15-intel`. The first complete dispatched run is pending. [Signed archive verifier](../build-and-release.md#signed-macos-candidates) |
 | Terminal.app | Application replay pending. |
 | iTerm2 3.7.9 | Physical Cmd-arrow trial recorded. The rest of the application replay remains pending. [macOS modifier observations](#modifier-input-and-fallback) |
 | Kitty 0.51.1 on Apple Silicon | Application-generated key events, resizing, restoration and output refusal passed at the recorded OS and editor revisions. Physical desktop shortcuts remain pending. [Kitty replays](#kitty-application-replay) |
