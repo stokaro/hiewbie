@@ -51,7 +51,130 @@ pub(super) fn observe(
         app.render(frame);
     });
     check_help_fallback(app, context);
+    if PASTE_PROBE.get() && app.has_input_caret() {
+        check_paste_boundary(app, context);
+    }
     screen
+}
+
+thread_local! {
+    static PASTE_PROBE: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    static PASTE_ROUTES: std::cell::RefCell<Vec<(String, bool)>> =
+        const { std::cell::RefCell::new(Vec::new()) };
+}
+
+/// Rejected paste must leave the draft, caret, dialog, and bytes unchanged, both
+/// for terminal paste and for explicit clipboard activation.
+fn check_paste_boundary(app: &mut Ui<MemorySource>, context: &str) {
+    // A rejection message can add a dialog row above the field, so compare the
+    // caret column and the field row rather than the absolute caret position.
+    fn state(app: &mut Ui<MemorySource>) -> (u16, String) {
+        let mut terminal = Terminal::new(TestBackend::new(100, 30)).unwrap();
+        let cells = terminal
+            .draw(|frame| app.render(frame))
+            .unwrap()
+            .buffer
+            .content
+            .clone();
+        let caret = terminal.get_cursor_position().unwrap();
+        let row = cells
+            .chunks(100)
+            .nth(usize::from(caret.y))
+            .unwrap()
+            .iter()
+            .map(|cell| cell.symbol())
+            .collect();
+        (caret.x, row)
+    }
+
+    let before = state(app);
+    let message = (app.message.clone(), app.show_hex_message);
+    let screen = screen_text(app);
+    let dialog = app.dialog.as_ref().map(std::mem::discriminant);
+    let export = app.screen_export.is_some();
+    let bytes = bytes(app);
+    let generation = app.editor.document().generation();
+    let oversized = "A".repeat(1 << 20);
+    let clipboard = KeyEvent::new(KeyCode::Char('v'), KeyModifiers::CONTROL);
+    let mut explicit = false;
+    for (name, payload) in [
+        ("terminal controls", Ok("\u{1b}[201~\u{1b}[20~")),
+        ("a line feed", Ok("x\ny")),
+        ("a carriage return", Ok("x\r")),
+        ("a C1 control", Ok("x\u{9b}2J")),
+        ("oversized input", Ok(oversized.as_str())),
+        ("an unavailable clipboard", Err("Clipboard unavailable")),
+    ] {
+        let mut routes = vec!["clipboard"];
+        if let Ok(text) = payload {
+            app.paste(text);
+            routes.insert(0, "terminal paste");
+        }
+        for route in routes {
+            if route == "clipboard" {
+                // The reader gets the field limit; this one returns the text regardless.
+                let read = |_| payload.map(str::to_owned);
+                if app.clipboard_key(clipboard, read) {
+                    explicit = true;
+                } else {
+                    // Without a clipboard route the key reaches ordinary dispatch.
+                    control(app, KeyCode::Char('v'));
+                }
+            }
+            if !app.has_input_caret() {
+                // Some prompts report the rejection in a message box that Esc acknowledges.
+                assert!(
+                    screen_text(app).contains("Paste") || screen_text(app).contains("Clipboard"),
+                    "{context}: {route} with {name} left the field without a message"
+                );
+                key(app, KeyCode::Esc);
+                assert!(
+                    app.has_input_caret(),
+                    "{context}: Esc after {name} left the field"
+                );
+            }
+            assert_eq!(
+                state(app),
+                before,
+                "{context}: {route} with {name} changed the draft or caret"
+            );
+            let state = app.dialog.as_ref().map(std::mem::discriminant);
+            assert_eq!(state, dialog, "{context}: {route} with {name}");
+            assert_eq!(
+                app.screen_export.is_some(),
+                export,
+                "{context}: {route} with {name}"
+            );
+            let current = app.editor.document().generation();
+            assert_eq!(current, generation, "{context}: {route} with {name}");
+            assert_eq!(
+                super::bytes(app),
+                bytes,
+                "{context}: {route} with {name} changed bytes"
+            );
+        }
+    }
+    PASTE_ROUTES.with_borrow_mut(|routes| routes.push((context.to_owned(), explicit)));
+    // An empty paste is accepted and clears a rejection kept in the prompt.
+    // Prompts that report it in the status line leave the next key to clear it.
+    app.paste("");
+    (app.message, app.show_hex_message) = message;
+    assert_eq!(
+        screen_text(app),
+        screen,
+        "{context}: an empty paste did not restore the prompt"
+    );
+}
+
+fn screen_text(app: &mut Ui<MemorySource>) -> String {
+    let mut terminal = Terminal::new(TestBackend::new(100, 30)).unwrap();
+    let frame = terminal.draw(|frame| app.render(frame)).unwrap();
+    frame
+        .buffer
+        .content
+        .iter()
+        .map(|cell| cell.symbol())
+        .collect()
 }
 
 /// Ctrl+G must open Help with every labeled footer function of the current
@@ -591,8 +714,22 @@ fn crypt(output: &mut String) {
 }
 
 #[test]
-fn native_dialog_function_inventory_matches_rendered_bindings() {
-    let mut output = HEADING.to_owned();
+fn native_prompts_keep_their_draft_when_paste_is_rejected() {
+    PASTE_PROBE.set(true);
+    record_contexts(&mut String::new());
+    PASTE_PROBE.set(false);
+    let routes = PASTE_ROUTES.with_borrow_mut(std::mem::take);
+    if let Some(path) = std::env::var_os("HIEWBIE_PASTE_MATRIX") {
+        let rows: Vec<_> = routes
+            .iter()
+            .map(|(context, explicit)| format!("{context}\t{explicit}"))
+            .collect();
+        std::fs::write(path, rows.join("\n") + "\n").unwrap();
+    }
+    assert!(routes.len() >= 44, "the paste matrix lost prompt states");
+}
+
+fn record_contexts(output: &mut String) {
     for contexts in [
         navigation,
         offset_menus,
@@ -604,16 +741,22 @@ fn native_dialog_function_inventory_matches_rendered_bindings() {
         utilities,
         crypt,
     ] {
-        contexts(&mut output);
+        contexts(output);
     }
 
-    file_picker::record_inventory(&mut output);
-    file_history::record_inventory(&mut output);
-    symbols::record_pe_inventory(&mut output);
-    structures::record_pe_resource_inventory(&mut output);
-    structures::record_legacy_inventory(&mut output);
-    structures::record_portable_metadata_inventory(&mut output);
-    utilities_inventory::record(&mut output);
+    file_picker::record_inventory(output);
+    file_history::record_inventory(output);
+    symbols::record_pe_inventory(output);
+    structures::record_pe_resource_inventory(output);
+    structures::record_legacy_inventory(output);
+    structures::record_portable_metadata_inventory(output);
+    utilities_inventory::record(output);
+}
+
+#[test]
+fn native_dialog_function_inventory_matches_rendered_bindings() {
+    let mut output = HEADING.to_owned();
+    record_contexts(&mut output);
 
     let checked_in = include_str!("../../../../docs/reference/native-dialog-functions.md");
     if std::env::var_os("HIEWBIE_UPDATE_DIALOG_INVENTORY").as_deref() == Some("1".as_ref()) {
