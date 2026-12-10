@@ -83,11 +83,12 @@ jobs:
       fail-fast: false
       matrix: ${{ fromJSON(needs.matrix.outputs.native) }}
     runs-on: ${{ matrix.runner }}
-    # Allow for cold builds and PTY tests on both macOS runners and Linux x64,
+    # Allow for cold builds and PTY tests on both macOS runners and Linux,
     # the additional stable Rust check on Apple Silicon, and native ConPTY on
     # Windows. Intel macOS needs about 15 minutes for the workspace tests and
-    # as long again for the PTY suite.
-    timeout-minutes: ${{ endsWith(matrix.target, '-apple-darwin') && 45 || (endsWith(matrix.target, '-pc-windows-msvc') || matrix.target == 'x86_64-unknown-linux-gnu') && 30 || 15 }}
+    # as long again for the PTY suite. The Linux ARM64 PTY suite alone takes
+    # more than 9 minutes.
+    timeout-minutes: ${{ endsWith(matrix.target, '-apple-darwin') && 45 || 30 }}
     env:
       RUSTUP_TOOLCHAIN: ${{ needs.matrix.outputs.toolchain }}-${{ matrix.host }}
       EXPECTED_HOST: ${{ matrix.host }}
