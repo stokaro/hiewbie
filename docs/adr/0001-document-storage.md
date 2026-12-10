@@ -228,6 +228,9 @@ place, and operation-specific I/O errors identify the failed save stage.
   SACL protection flag. `ReplaceFileW` does not preserve SACLs either.
   Inherited entries are the usual way audit policy reaches files. Tests run
   the replacement steps with a restricted token that holds no privileges.
+  The audit tests skip on a host whose token lacks the privilege; the
+  Windows CI jobs set `HIEWBIE_REQUIRE_AUDIT_PRIVILEGE=1`, which makes them
+  fail there instead.
   Resource attribute and scoped policy entries are not compared.
 - On Linux and macOS, publication is checked. Before the final source check,
   the editor arms a watch on the opened source: inotify on its descriptor
@@ -269,8 +272,9 @@ place, and operation-specific I/O errors identify the failed save stage.
   the path, has replaced the file put there, and reports that the original
   moved; the original keeps its bytes under its new name. A substitution
   that deletes the source instead of moving it looks like the editor's own
-  rename and remains undetected. FreeBSD
-  arms the same `EVFILT_VNODE` watch as macOS. The kernel posts these events
+  rename and remains undetected; a test records that limit. Moving the source
+  aside before publishing would detect it, but a crash could then leave the
+  path empty, so the editor does not do that. FreeBSD arms the same `EVFILT_VNODE` watch as macOS. The kernel posts these events
   for local writes on every filesystem; a write from another NFS client is
   not seen.
 - On Windows the editor takes an exclusive lock on the whole source before the
@@ -280,9 +284,13 @@ place, and operation-specific I/O errors identify the failed save stage.
   with a restored modification time. A lock held by another handle refuses
   publication and keeps the recovery record. The lock does not stop a size
   change through `SetEndOfFile`; the editor compares the locked handle's length
-  after the rename and reports the published replacement. Writes through a
-  memory mapping that existed before the lock, and substitution of the source
-  path, are not prevented.
+  after the rename and reports the published replacement. The lock does not stop
+  a move of the source either. The final check requires one link, and on NTFS
+  the rename leaves the displaced source with none, so a remaining link means
+  that another process moved the source first. The editor then reports the move
+  as on the other hosts. A source deleted and replaced in that interval stays
+  undetected, and writes through a memory mapping that existed before the lock
+  are not prevented.
 - FreeBSD has neither exchange nor mandatory locks, so a late write cannot be
   refused there, only preserved and reported as above. The FreeBSD guest
   qualification runs the publication watch tests and the `file::` fault tests

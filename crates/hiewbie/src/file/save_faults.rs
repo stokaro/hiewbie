@@ -481,13 +481,18 @@ fn a_change_that_cannot_be_exchanged_back_reports_the_displaced_original() {
     );
 }
 
-/// Publish by ordinary rename: FreeBSD has no exchange, and Linux and macOS
-/// are made to fall back as on a filesystem without one.
-#[cfg(any(target_os = "linux", target_os = "macos", target_os = "freebsd"))]
+/// Publish by ordinary rename: FreeBSD and Windows have no exchange, and
+/// Linux and macOS are made to fall back as on a filesystem without one.
+#[cfg(any(
+    target_os = "linux",
+    target_os = "macos",
+    target_os = "freebsd",
+    windows
+))]
 fn by_ordinary_rename<T>(f: impl FnOnce() -> T) -> T {
     #[cfg(any(target_os = "linux", target_os = "macos"))]
     return with_fault(Fault::ExchangeUnsupported, f);
-    #[cfg(target_os = "freebsd")]
+    #[cfg(any(target_os = "freebsd", windows))]
     f()
 }
 
@@ -549,7 +554,12 @@ fn fallback_publication_without_a_change_saves_normally() {
 /// after the final check. An ordinary rename cannot refuse that, so the save
 /// reports that the original moved; the original keeps its bytes under its new
 /// name.
-#[cfg(any(target_os = "linux", target_os = "macos", target_os = "freebsd"))]
+#[cfg(any(
+    target_os = "linux",
+    target_os = "macos",
+    target_os = "freebsd",
+    windows
+))]
 #[test]
 fn a_source_moved_during_fallback_publication_is_reported() {
     let (directory, path, mut document) = fixture();
@@ -575,6 +585,33 @@ fn a_source_moved_during_fallback_publication_is_reported() {
     );
     assert_eq!(fs::read(&path).unwrap(), TARGET);
     assert_eq!(fs::read(&aside).unwrap(), SOURCE);
+}
+
+/// Another process deletes the original and puts a file in its place after
+/// the final check. Deleting the original and renaming over it leave the same
+/// state and events behind, so an ordinary rename cannot report this. The test
+/// records that limit: the path holds the exact edit, and the other file is
+/// gone. Publication by exchange refuses the same substitution.
+#[cfg(any(
+    target_os = "linux",
+    target_os = "macos",
+    target_os = "freebsd",
+    windows
+))]
+#[test]
+fn a_source_deleted_and_replaced_during_fallback_publication_is_not_detected() {
+    let (directory, path, mut document) = fixture();
+    let source = path.clone();
+    with_action(
+        Fault::BeforePublication,
+        move || {
+            fs::remove_file(&source).unwrap();
+            fs::write(&source, b"intruder").unwrap();
+        },
+        || by_ordinary_rename(|| save_document(&mut document).unwrap()),
+    );
+    assert_eq!(fs::read(&path).unwrap(), TARGET);
+    assert_eq!(fs::read_dir(directory.path()).unwrap().count(), 1);
 }
 
 /// Shrinking reports only an attribute change on APFS and UFS, and that

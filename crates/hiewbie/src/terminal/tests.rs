@@ -1031,6 +1031,13 @@ fn finishing_save_redraws_defers_navigation_and_consumes_late_escape() {
     .unwrap();
     assert_eq!(displayed.first(), Some(&PublicationPhase::Preparing));
     assert_eq!(displayed.last(), Some(&PublicationPhase::Published));
+    // These phases have no byte total, so their order is the progress report.
+    assert!(
+        displayed
+            .windows(2)
+            .all(|pair| pair[0] as u8 <= pair[1] as u8),
+        "{displayed:?}"
+    );
     assert_eq!(late_keys.len(), 0);
     assert!(result.is_ok());
     ui.finish_save(result);
