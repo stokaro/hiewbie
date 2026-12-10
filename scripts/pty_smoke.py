@@ -48,6 +48,9 @@ WIDTH = 80
 HEIGHT = 25
 SESSION_SECONDS = 20.0
 ACTION_SECONDS = 2.0
+# The supervisor outlives its session deadline by this much before it ends
+# the editor, so the harness reports the timeout first.
+SUPERVISOR_GRACE_SECONDS = 5.0
 # A commit waits for the recovery checkpoint flush and atomic replacement.
 # Hosted macOS runners occasionally take longer than an ordinary action.
 COMMIT_SECONDS = 10.0
@@ -148,16 +151,19 @@ def child_session() -> None:
     fcntl.ioctl(0, termios.TIOCSCTTY, 0)
 
 
-def supervise_editor(status_fd: int, release_fd: int, arguments: list[str]) -> int:
+def supervise_editor(
+    status_fd: int, release_fd: int, session_seconds: float, arguments: list[str]
+) -> int:
     """Own the controlling session until the parent validates terminal cleanup.
 
     Darwin revokes a controlling terminal when its session leader exits. The
     editor therefore inherits this supervisor's session and foreground group.
     Only the supervisor inherits these pipes. It reports stops and the exact
     signed exit status, relays test signals, and waits for validation. EOF cancels.
+    The parent passes its remaining session time, which may exceed the default.
     """
     editor: subprocess.Popen[bytes] | None = None
-    deadline = time.monotonic() + SESSION_SECONDS + 5.0
+    deadline = time.monotonic() + session_seconds + SUPERVISOR_GRACE_SECONDS
     reported = False
     try:
         editor = subprocess.Popen(arguments, close_fds=True)
@@ -294,6 +300,7 @@ class PtySession:
                         "--pty-supervisor",
                         str(status_writer),
                         str(release_reader),
+                        f"{max(0.0, self.deadline - time.monotonic()):.3f}",
                         *arguments,
                     ],
                     stdin=self.slave,
@@ -9389,6 +9396,8 @@ def main() -> int:
 
 
 if __name__ == "__main__":
-    if len(sys.argv) >= 5 and sys.argv[1] == "--pty-supervisor":
-        raise SystemExit(supervise_editor(int(sys.argv[2]), int(sys.argv[3]), sys.argv[4:]))
+    if len(sys.argv) >= 6 and sys.argv[1] == "--pty-supervisor":
+        raise SystemExit(supervise_editor(
+            int(sys.argv[2]), int(sys.argv[3]), float(sys.argv[4]), sys.argv[5:]
+        ))
     raise SystemExit(main())

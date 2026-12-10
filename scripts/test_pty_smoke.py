@@ -7,9 +7,11 @@ import os
 from pathlib import Path
 import select
 import signal
+import struct
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 import unittest
 from unittest import mock
@@ -313,6 +315,30 @@ class PtyLifecycleTests(unittest.TestCase):
             self.assertTrue(ready, "fixture input did not reach the canonical queue")
             with self.assertRaisesRegex(pty_smoke.SmokeFailure, "unexpected input remained"):
                 session.verify_termios_restored()
+
+    def test_supervisor_keeps_the_editor_for_a_longer_session_deadline(self) -> None:
+        # A 4 GiB save on macOS outlived the default deadline; the supervisor
+        # ended the editor before its session deadline and sent no status.
+        status_reader, status_writer = os.pipe()
+        release_reader, release_writer = os.pipe()
+        # The supervisor closes its own ends of both pipes.
+        self.addCleanup(os.close, status_reader)
+        self.addCleanup(os.close, release_writer)
+        editor = [sys.executable, "-c", "import time; time.sleep(0.6)"]
+        result: list[int] = []
+        with (
+            mock.patch.object(pty_smoke, "SESSION_SECONDS", 0.1),
+            mock.patch.object(pty_smoke, "SUPERVISOR_GRACE_SECONDS", 0.0),
+        ):
+            supervisor = threading.Thread(target=lambda: result.append(
+                pty_smoke.supervise_editor(status_writer, release_reader, 3.0, editor)
+            ))
+            supervisor.start()
+            status = os.read(status_reader, 4)
+            os.write(release_writer, b"V")
+            supervisor.join(5.0)
+        self.assertEqual(struct.unpack("!i", status)[0], 0)
+        self.assertEqual(result, [0])
 
     def test_action_timeout_terminates_and_reaps_a_stubborn_editor(self) -> None:
         session = self.session()
