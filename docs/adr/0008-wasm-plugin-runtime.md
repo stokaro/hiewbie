@@ -5,7 +5,9 @@ implementation under #82. Use the same Wasmi validation and interpretation
 in a detached native runner and a browser worker. Keep the Component Model
 as a separately evaluated authoring and packaging route. This ADR completes
 the runtime investigation in #154. The experiment is outside the editor and
-its release package.
+its release package. The native editor now ships the first production slice,
+read-only analysis modules, described in
+[Production analysis ABI](#production-analysis-abi).
 
 ## Observed interoperability
 
@@ -84,6 +86,146 @@ shared Blob slices and copies just the selected five bytes into the
 worker. This probe covers bounded plugin input. Large-file save, sparse
 allocation, and overall editor RSS remain under #47.
 
+## Production analysis ABI
+
+The first production slice under #82 and #83 runs read-only analysis
+modules from the F11 catalog in the native editor and in the browser. The
+`hiewbie-plugin` crate holds the Wasmi runtime, so the portable core keeps
+no Wasmi dependency. The core
+parses manifests and copies the selected logical bytes. The
+[command reference](../commands.md#analysis-extensions) gives the version 2
+manifest format and the user workflow.
+
+Loading reads at most 1 MiB of module data from the manifest's directory and
+compares its SHA-256 with the manifest. The browser cannot read a directory,
+so the user selects the manifest and the module together; the hash still
+binds them. The host then validates the module and instantiates it once to
+check the ABI version. That check runs without a clock, so its 10 million
+fuel units are its only bound on both hosts.
+
+Plugin ABI 1 has no imports and no start function. The module exports:
+
+| Export | Type | Meaning |
+| --- | --- | --- |
+| `memory` | memory | Linear memory, at most 16 MiB including growth |
+| `hiewbie_abi` | `() -> i32` | Returns 1 |
+| `hiewbie_input` | `(len: i32) -> i32` | Address where the host writes `len` input bytes |
+| `hiewbie_analyze` | `(len: i32) -> i32` | Analyzes the input and returns the report length |
+| `hiewbie_output` | `() -> i32` | Address of the report |
+
+The report is UTF-8 text with one record per line. `F <offset> <length>
+<label>` reports a nonempty range relative to the input start, with decimal
+numbers. `M <text>` gives at most one summary message. Labels are limited to
+64 characters and messages to 120. Control and bidirectional formatting
+characters are rejected. A report is limited to 16 KiB and 256 findings. A
+range outside the input or any other line rejects the whole report.
+
+Guests may use Wasm 1.0 plus the mutable-global, sign-extension, saturating
+float-to-int, multi-value, bulk-memory and reference-types proposals. This
+is the default feature set of Rust 1.100.1 for `wasm32-unknown-unknown`.
+Other proposals fail validation, including SIMD, memory64, multi-memory,
+tail calls and extended constants. The host sets each proposal explicitly
+instead of relying on Wasmi defaults.
+
+Each call uses a fresh instance. Its store allows one memory of 16 MiB, one
+table and one instance. The call runs in slices of one million fuel units,
+up to 200 million in total including instantiation. `Analysis::step` runs
+one slice; the caller passes the time since the run started, and the
+runtime enforces a ten-second deadline with it. The native editor runs the
+steps on a worker thread through the same cancelable path as executable
+inspection and checks a cancellation flag between them. Escape and Ctrl+C
+cancel within one slice, and the terminal keeps redrawing. The worker is a
+thread, not a separate process. The guest has no host imports, so no
+transport is needed. Isolation comes from Wasmi validation, fuel, store
+limits and the deadline, not from the OS.
+
+The browser compiles the same runtime into the editor's WebAssembly module.
+Its worker has no second thread, so it calls `hx_extension_step` on a 16 ms
+timer, up to eight slices per turn, and passes elapsed time from
+`performance.now()`. Escape reaches the worker between turns and drops the
+analysis. While a run is active the session ignores other requests, as the
+native modal does. Running the guest inside the editor's worker rather than
+in a separate one keeps fuel, limits and rejections identical to the native
+host, and Wasmi gives the guest no access to editor memory. The cost is that
+one slice, a few milliseconds, blocks the editor worker, and the browser
+module grows by 1.68 MB, or 321 KB compressed.
+
+The host adds the input start to each finding offset. The results list
+belongs to the modal catalog, so the document cannot change while it is
+open. A jump still goes through the checked file-target command and records
+a return position.
+
+Marking findings is a host action, not a capability: the module reports
+ranges either way, and the user decides to show them. The editor keeps one
+set of extension marks bound to the `DocumentRevision` of the run, at most
+256 ranges, each inside the file. Any change to the document hides them, so
+a mark never points at bytes the module did not see. They are separate from
+user annotations, which keep priority where both apply, and they are never
+persisted. Module-supplied labels, colors and persisted annotations remain
+open.
+
+A manifest that declares `capability=edit` lets the module propose bytes.
+The ABI does not change: after `hiewbie_analyze` returns and the report
+parses, the host reads the input span back from the address
+`hiewbie_input` gave. Wasm memory does not move or shrink, so that address
+still names the same bytes. Without the capability the host never reads the
+buffer, so an undeclared edit has no effect and leads to no prompt. A
+rejected report yields no proposal.
+
+The core binds a proposal to the `DocumentRevision` captured with the
+input: the layout identity and generation. `Editor::apply_extension_edit`
+rechecks read-only state, active operations, that revision and the
+original bytes, then stages the smallest covering overwrite as one undo
+step in a new edit transaction. The overwrite records only bytes that
+differ, so unchanged bytes inside the span stay unmodified. The native
+dialog and the browser panel ask for each proposal separately, with the
+same summary and preview text from the core. `extension_edit_blocker`
+discards a proposal on both hosts when the document is read-only or the run
+started in Text view, whose edits go through a Text encoding. The browser
+binds Apply and Discard to the results ticket, so a stale panel cannot apply
+a later proposal.
+
+`EditGrants` in the core records Allow or Deny per module artifact: the
+extension ID and the module SHA-256. Both hosts consult it when a run
+finishes. Allow still stages the proposal through `apply_extension_edit`,
+so the revision, read-only and Text checks apply to every proposal. A
+decision can only be recorded for a manifest that declares the capability,
+a changed module does not match it, and unloading or rescanning revokes it.
+Session decisions live in memory: until the editor exits natively, until
+the page reloads in the browser.
+
+A saved decision has the same key and the same checks. The core keeps
+saved and session decisions apart: unload and rescan end session decisions
+only, a session decision takes precedence, and Forget removes both. The
+frontend stores the saved set: the native editor in a versioned JSON file
+in the configuration directory, written atomically and never over a file
+that does not parse as one; the browser in local storage, restored into
+each session and sent to the other open documents when it changes. Storage
+holds IDs, hashes and decisions, so it reveals which modules the user
+trusts but no paths or document content. Saving needs storage: without a
+writable location the review keeps the proposal and reports why.
+
+Protected capabilities other than edit, and their registration review, are
+not implemented.
+
+Wasmi 2.0.4, its sibling crates at 2.0.5, wasmparser 0.228.0 and spin 0.9.9
+enter the native application graph. The Wasmi and wasmparser crate archives
+omit their license files. Release packaging ships copies taken from the
+source revisions the archives report, listed in
+[data/notices](../../data/notices/README.md). The
+[example plugin](../../examples/plugins/README.md) builds a 1,168-byte
+module. CI rebuilds it on Linux and compares the bytes with the checked-in
+file.
+
+The native editor loads installed manifests from `extensions` beside the
+default settings file the first time the catalog opens, in file-name order.
+F5 rescans that directory and F8 unloads a local entry with its module. The
+[command reference](../commands.md#installed-extensions) gives the rules.
+
+Still open in this slice: protected capabilities beyond edit consent,
+host imports, annotations,
+views, formats, and a bundled browser extension set.
+
 ## Integration follow-up
 
 - Define the production module format version in #82. Treat the probe ABI
@@ -91,9 +233,11 @@ allocation, and overall editor RSS remain under #47.
   negotiation, and supported input/output limits before promising stability.
 - Keep untrusted execution off the terminal and editor event loops. In the
   native adapter, give the detached runner bounded transport, an enforced
-  wall deadline and supervisor cancellation. In the browser, keep the host
-  editor and plugin in separate workers and discard replies tied to retired
-  requests. Preserve memory, validation, and fuel limits alongside deadlines.
+  wall deadline and supervisor cancellation. The browser analysis slice
+  steps the guest inside the editor's worker instead, as described above;
+  revisit a separate plugin worker when host imports or long-running views
+  need concurrency. Preserve memory, validation, and fuel limits alongside
+  deadlines.
 - Connect reviewed proposals and discovery diagnostics to #83 and #96.
   Retain explicit user confirmation and reset outstanding reviews on
   document switch or modal cancellation. A browser component route would

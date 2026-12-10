@@ -3135,6 +3135,110 @@ fn block_tracks_reverse_and_crossing_motion_then_freezes_inclusive_boundaries() 
     assert!(!editor.document().is_dirty());
 }
 
+/// Mark from `from` to `to`, optionally fix the block, then move to `cursor`.
+fn marked_block(from: u64, to: u64, fixed: bool, cursor: u64) -> Editor<MemorySource> {
+    let bytes: Vec<u8> = (0x41..=0x50).collect();
+    let mut editor = Editor::new(memory(&bytes), true);
+    editor.dispatch(Command::Goto(offset(from))).unwrap();
+    editor.dispatch(Command::ToggleBlock).unwrap();
+    editor.dispatch(Command::Goto(offset(to))).unwrap();
+    if fixed {
+        editor.dispatch(Command::ToggleBlock).unwrap();
+    }
+    editor.dispatch(Command::Goto(offset(cursor))).unwrap();
+    editor
+}
+
+fn block_bounds(editor: &Editor<MemorySource>) -> (u64, u64, bool) {
+    let block = editor.block_selection().unwrap();
+    let first = block.range.offset.get();
+    (first, first + block.range.len - 1, block.is_marking)
+}
+
+#[test]
+fn alt_star_moves_the_nearer_fixed_endpoint_like_hiew() {
+    // (mark from, mark to, cursor) -> inclusive endpoints measured in HIEW 8.63.
+    let cases = [
+        (3, 5, 8, (3, 8)),
+        (5, 3, 8, (3, 8)),
+        (3, 5, 0, (0, 5)),
+        (5, 3, 0, (0, 5)),
+        (3, 8, 5, (5, 8)),
+        (8, 3, 5, (5, 8)),
+        (3, 8, 7, (3, 7)),
+        (3, 7, 5, (3, 5)),
+        (7, 3, 5, (3, 5)),
+        (3, 8, 3, (3, 8)),
+        (3, 8, 8, (3, 8)),
+    ];
+    for (from, to, cursor, expected) in cases {
+        let mut editor = marked_block(from, to, true, cursor);
+        editor.dispatch(Command::ResizeBlock).unwrap();
+        let (first, last, marking) = block_bounds(&editor);
+        assert_eq!(
+            (first, last),
+            expected,
+            "mark {from}..{to}, cursor {cursor}"
+        );
+        assert!(!marking);
+        assert_eq!(editor.cursor(), offset(cursor));
+    }
+
+    let mut editor = marked_block(3, 5, true, 8);
+    editor.dispatch(Command::ResizeBlock).unwrap();
+    editor.dispatch(Command::Goto(offset(1))).unwrap();
+    editor.dispatch(Command::ResizeBlock).unwrap();
+    assert_eq!(block_bounds(&editor), (1, 8, false));
+    assert_eq!(editor.document().generation(), 0);
+}
+
+#[test]
+fn alt_star_leaves_an_active_mark_tracking_the_cursor() {
+    let mut editor = marked_block(3, 5, false, 5);
+    editor.dispatch(Command::ResizeBlock).unwrap();
+    assert_eq!(block_bounds(&editor), (3, 5, true));
+    editor.dispatch(Command::Goto(offset(6))).unwrap();
+    assert_eq!(block_bounds(&editor), (3, 6, true));
+    editor.dispatch(Command::ToggleBlock).unwrap();
+    assert_eq!(block_bounds(&editor), (3, 6, false));
+}
+
+#[test]
+fn brackets_jump_to_the_mark_start_and_cursor_while_marking() {
+    // HIEW 8.63 jumps to where marking started, even when that is the last byte.
+    let mut editor = marked_block(5, 3, false, 3);
+    editor
+        .dispatch(Command::GotoBlockBoundary(BlockBoundary::First))
+        .unwrap();
+    assert_eq!(editor.cursor(), offset(5));
+    assert_eq!(block_bounds(&editor), (5, 5, true));
+
+    let mut editor = marked_block(5, 3, false, 3);
+    editor
+        .dispatch(Command::GotoBlockBoundary(BlockBoundary::Last))
+        .unwrap();
+    assert_eq!(editor.cursor(), offset(3));
+    editor.dispatch(Command::Move(-1)).unwrap();
+    assert_eq!(block_bounds(&editor), (2, 5, true));
+
+    let mut editor = marked_block(3, 5, false, 5);
+    editor
+        .dispatch(Command::GotoBlockBoundary(BlockBoundary::First))
+        .unwrap();
+    assert_eq!(block_bounds(&editor), (3, 3, true));
+
+    // A fixed block is normalized whichever way it was marked.
+    let mut editor = marked_block(5, 3, true, 4);
+    editor
+        .dispatch(Command::GotoBlockBoundary(BlockBoundary::Last))
+        .unwrap();
+    assert_eq!(editor.cursor(), offset(5));
+    editor
+        .dispatch(Command::GotoBlockBoundary(BlockBoundary::First))
+        .unwrap();
+    assert_eq!(editor.cursor(), offset(3));
+}
+
 #[test]
 fn block_resize_preserves_live_marks_and_adjusts_fixed_boundaries() {
     for (anchor, edge, direction) in [(3, 5, 1), (5, 3, -1)] {
@@ -3485,4 +3589,170 @@ fn block_fill_requires_a_finished_writable_mark_and_ignores_an_unchanged_pattern
     editor.dispatch(Command::ClearBlock).unwrap();
     assert!(editor.advance_block_fill().is_err());
     assert!(editor.block_fill_position().is_none());
+}
+
+fn proposal(
+    editor: &mut Editor<MemorySource>,
+    base: u64,
+    edited: &[u8],
+) -> crate::extensions::ProposedEdit {
+    let mut original = vec![0; edited.len()];
+    editor
+        .document_mut()
+        .read_at(offset(base), &mut original)
+        .unwrap();
+    crate::extensions::ProposedEdit::new(
+        offset(base),
+        editor.document().revision().unwrap(),
+        original,
+        edited.to_vec(),
+    )
+    .unwrap()
+    .unwrap()
+}
+
+#[test]
+fn a_confirmed_extension_edit_stages_one_undoable_overwrite() {
+    let mut editor = Editor::new(memory(&[0xcc; 16]), false);
+    let edit = proposal(&mut editor, 4, &[0x90, 0x90, 0xcc, 0x90, 0xcc, 0xcc]);
+    assert_eq!(edit.changed_bytes(), 3);
+    assert_eq!(edit.ranges(), 2);
+    assert_eq!(edit.bounds(), (offset(4), offset(7)));
+    assert_eq!(edit.first_run(8), (&[0xcc, 0xcc][..], &[0x90, 0x90][..]));
+    assert_eq!(edit.first_run(1), (&[0xcc][..], &[0x90][..]));
+    assert_eq!(edit.summary(), "3 bytes in 2 ranges, 00000004-00000007");
+    assert_eq!(edit.preview(8), "00000004: CC CC → 90 90");
+    assert_eq!(edit.preview(1), "00000004: CC … → 90 …");
+    assert_eq!(editor.extension_edit_blocker(), None);
+
+    editor.apply_extension_edit(&edit).unwrap();
+    assert!(editor.is_editing());
+    let mut bytes = [0; 16];
+    editor
+        .document_mut()
+        .read_at(offset(0), &mut bytes)
+        .unwrap();
+    assert_eq!(&bytes[3..9], &[0xcc, 0x90, 0x90, 0xcc, 0x90, 0xcc]);
+    // The unchanged byte inside the span is not a pending edit.
+    assert!(editor.document().is_byte_modified(offset(5)));
+    assert!(!editor.document().is_byte_modified(offset(6)));
+    // The same proposal cannot apply twice: the revision moved.
+    assert!(editor.apply_extension_edit(&edit).is_err());
+    editor.dispatch(Command::Undo).unwrap();
+    assert!(!editor.document().is_dirty());
+    editor.dispatch(Command::DiscardEdit).unwrap();
+    assert!(editor.apply_extension_edit(&edit).is_err());
+    assert!(!editor.document().is_dirty());
+
+    // Nothing to propose.
+    let same = editor.document().revision().unwrap();
+    assert!(
+        crate::extensions::ProposedEdit::new(offset(0), same.clone(), vec![1], vec![1])
+            .unwrap()
+            .is_none()
+    );
+    assert!(crate::extensions::ProposedEdit::new(offset(0), same, vec![1], vec![]).is_err());
+}
+
+#[test]
+fn a_rejected_extension_edit_leaves_bytes_history_and_state_alone() {
+    let mut read_only = Editor::new(memory(&[0xcc; 8]), true);
+    assert!(read_only.extension_edit_blocker().is_some());
+    let edit = proposal(&mut read_only, 0, &[0x90]);
+    assert!(matches!(
+        read_only.apply_extension_edit(&edit),
+        Err(Error::ReadOnly)
+    ));
+    assert!(!read_only.is_editing());
+    assert!(!read_only.document().is_dirty());
+
+    // A replacement document with the same bytes is a different revision.
+    let mut editor = Editor::new(memory(&[0xcc; 8]), false);
+    let stale = proposal(&mut editor, 0, &[0x90]);
+    let mut replacement = Editor::new(memory(&[0xcc; 8]), false);
+    assert!(replacement.apply_extension_edit(&stale).is_err());
+    assert!(!replacement.document().is_dirty());
+
+    // Text view has its own edit encodings, so it does not apply proposals.
+    let mut text = Editor::new(memory(&[0xcc; 8]), false);
+    text.dispatch(Command::SetMode(ViewMode::Text)).unwrap();
+    let in_text = proposal(&mut text, 0, &[0x90]);
+    assert!(text.extension_edit_blocker().is_some());
+    assert!(text.apply_extension_edit(&in_text).is_err());
+    assert!(!text.is_editing());
+    assert!(!text.document().is_dirty());
+
+    // An edit in progress blocks the proposal.
+    editor.dispatch(Command::BeginEdit).unwrap();
+    assert!(matches!(
+        editor.apply_extension_edit(&stale),
+        Err(Error::EditingInProgress)
+    ));
+    assert!(!editor.document().is_dirty());
+    assert!(!editor.document_mut().undo().unwrap());
+}
+
+#[test]
+fn extension_marks_show_until_the_document_changes_and_leave_annotations_alone() {
+    use crate::annotations::{AnnotationDialog, MarkColor};
+    let mut editor = Editor::new(memory(&[0x90; 16]), false);
+    let range = |offset: u64, len: u64| crate::formats::FileRange {
+        offset: crate::FileOffset::new(offset),
+        len,
+    };
+    let revision = editor.document().revision().unwrap();
+    // Out-of-file and empty ranges are refused.
+    assert!(
+        editor
+            .set_extension_marks("demo", revision.clone(), vec![range(12, 8)])
+            .is_err()
+    );
+    assert!(
+        editor
+            .set_extension_marks("demo", revision.clone(), vec![range(0, 0)])
+            .is_err()
+    );
+    editor
+        .set_extension_marks("demo", revision.clone(), vec![range(2, 2), range(8, 1)])
+        .unwrap();
+    assert_eq!(editor.extension_marks_owner(), Some("demo"));
+    assert!(editor.extension_mark(offset(3)));
+    assert!(editor.extension_mark(offset(8)));
+    assert!(!editor.extension_mark(offset(4)));
+
+    // A user color on the same byte is untouched; marks are a separate layer.
+    editor.dispatch(Command::Goto(offset(2))).unwrap();
+    editor
+        .dispatch(Command::OpenAnnotations(AnnotationDialog::Color))
+        .unwrap();
+    editor
+        .dispatch(Command::SetAnnotationColor(MarkColor::Green))
+        .unwrap();
+    assert_eq!(editor.annotation_color(offset(2)), Some(MarkColor::Green));
+    assert!(editor.extension_mark(offset(2)));
+    assert_eq!(editor.annotations().entries().len(), 1);
+
+    // Another owner's clear leaves them; the owner's clear removes them.
+    assert!(!editor.clear_extension_marks(Some("other")));
+    assert!(editor.clear_extension_marks(Some("demo")));
+    assert!(!editor.extension_mark(offset(3)));
+
+    // A change to the document hides marks from the earlier revision, and
+    // marks cannot be set from a stale revision.
+    editor
+        .set_extension_marks("demo", revision.clone(), vec![range(2, 2)])
+        .unwrap();
+    editor.dispatch(Command::Goto(offset(10))).unwrap();
+    editor.dispatch(Command::BeginEdit).unwrap();
+    editor.dispatch(Command::WriteByte(0x41)).unwrap();
+    assert!(!editor.extension_mark(offset(3)));
+    editor.dispatch(Command::Undo).unwrap();
+    editor.dispatch(Command::DiscardEdit).unwrap();
+    assert!(!editor.extension_mark(offset(3)));
+    assert_eq!(editor.extension_marks_owner(), None);
+    assert!(
+        editor
+            .set_extension_marks("demo", revision, vec![range(2, 2)])
+            .is_err()
+    );
 }

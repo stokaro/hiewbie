@@ -17,7 +17,7 @@ from __future__ import annotations
 
 import argparse
 import codecs
-from collections.abc import Iterator
+from collections.abc import Callable, Iterable, Iterator
 import contextlib
 import errno
 import hashlib
@@ -34,9 +34,13 @@ import subprocess
 import sys
 import tempfile
 import time
+from typing import TYPE_CHECKING
 import zlib
 
 from patch_verify import apply_patch as reproduce_patch
+
+if TYPE_CHECKING:
+    from terminal_screen import TerminalScreen
 
 if os.name == "posix":
     import fcntl
@@ -48,6 +52,9 @@ WIDTH = 80
 HEIGHT = 25
 SESSION_SECONDS = 20.0
 ACTION_SECONDS = 2.0
+# The supervisor outlives its session deadline by this much before it ends
+# the editor, so the harness reports the timeout first.
+SUPERVISOR_GRACE_SECONDS = 5.0
 # A commit waits for the recovery checkpoint flush and atomic replacement.
 # Hosted macOS runners occasionally take longer than an ordinary action.
 COMMIT_SECONDS = 10.0
@@ -148,16 +155,19 @@ def child_session() -> None:
     fcntl.ioctl(0, termios.TIOCSCTTY, 0)
 
 
-def supervise_editor(status_fd: int, release_fd: int, arguments: list[str]) -> int:
+def supervise_editor(
+    status_fd: int, release_fd: int, session_seconds: float, arguments: list[str]
+) -> int:
     """Own the controlling session until the parent validates terminal cleanup.
 
     Darwin revokes a controlling terminal when its session leader exits. The
     editor therefore inherits this supervisor's session and foreground group.
     Only the supervisor inherits these pipes. It reports stops and the exact
     signed exit status, relays test signals, and waits for validation. EOF cancels.
+    The parent passes its remaining session time, which may exceed the default.
     """
     editor: subprocess.Popen[bytes] | None = None
-    deadline = time.monotonic() + SESSION_SECONDS + 5.0
+    deadline = time.monotonic() + session_seconds + SUPERVISOR_GRACE_SECONDS
     reported = False
     try:
         editor = subprocess.Popen(arguments, close_fds=True)
@@ -294,6 +304,7 @@ class PtySession:
                         "--pty-supervisor",
                         str(status_writer),
                         str(release_reader),
+                        f"{max(0.0, self.deadline - time.monotonic()):.3f}",
                         *arguments,
                     ],
                     stdin=self.slave,
@@ -540,6 +551,66 @@ class PtySession:
             action_seconds=action_seconds,
         )
 
+    def wait_for_markers(
+        self,
+        start: int,
+        markers: Iterable[bytes],
+        failure: Callable[[bytes], str],
+        *,
+        strip_sgr: bool = False,
+    ) -> None:
+        """Wait within one action deadline until every marker follows `start`.
+
+        A redraw can arrive after the first quiet window, for example when the
+        cooperative Analyze frame is drawn before the requested file title.
+        """
+        deadline = min(self.deadline, time.monotonic() + ACTION_SECONDS)
+        for marker in markers:
+            while True:
+                output = self.output[start:]
+                if strip_sgr:
+                    # SGR changes may split a glyph sequence without moving the cursor.
+                    output = re.sub(rb"\x1b\[[0-9;]*m", b"", output)
+                if marker in output:
+                    break
+                remaining = deadline - time.monotonic()
+                if remaining <= 0:
+                    self.fail(failure(marker))
+                self.read_available(min(0.025, remaining))
+                if self.poll_editor() is not None:
+                    self.read_available()
+                    if marker not in self.output[start:]:
+                        self.fail(f"editor exited before {failure(marker)}")
+
+    def wait_for_screen(
+        self, text: str, failure: str, *, width: int = WIDTH, height: int = HEIGHT
+    ) -> TerminalScreen:
+        """Wait within one action deadline until a rendered row contains `text`.
+
+        A pane can draw its title, go quiet, and draw its contents later. The
+        returned screen has consumed all output read so far.
+        """
+        from terminal_screen import TerminalScreen
+
+        screen = TerminalScreen(width, height)
+        fed = 0
+        deadline = min(self.deadline, time.monotonic() + ACTION_SECONDS)
+        while True:
+            screen.feed(bytes(self.output[fed:]))
+            fed = len(self.output)
+            if any(text in row for row in screen.lines()):
+                return screen
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                self.fail(failure)
+            self.read_available(min(0.025, remaining))
+            if self.poll_editor() is not None:
+                self.read_available()
+                screen.feed(bytes(self.output[fed:]))
+                if not any(text in row for row in screen.lines()):
+                    self.fail(f"editor exited before {failure}")
+                return screen
+
     def save_hex_patch(self, digits: bytes, label: str, path: Path) -> None:
         # Draw edit mode before saving so the return of Quit marks adoption
         # of the published file, even if the save never draws a progress dialog.
@@ -774,9 +845,9 @@ def file_picker(binary: Path, directory: Path, *, record: bool = False) -> list[
         def expect_input(data: bytes, label: str, *checks: bytes) -> None:
             before = len(session.output)
             session.send(data, label)
-            for code in checks:
-                if code not in session.output[before:]:
-                    session.fail(f"missing file picker output {code!r} after {label}")
+            session.wait_for_markers(
+                before, checks, lambda code: f"missing file picker output {code!r} after {label}"
+            )
 
         if b">UP---DIR<" not in session.output or b"alpha" not in session.output:
             session.fail("startup did not list the working directory")
@@ -881,9 +952,9 @@ def file_history(binary: Path, directory: Path, *, record: bool = False) -> list
         def expect_input(data: bytes, label: str, *checks: bytes) -> None:
             before = len(session.output)
             session.send(data, label)
-            for code in checks:
-                if code not in session.output[before:]:
-                    session.fail(f"missing history output {code!r} after {label}")
+            session.wait_for_markers(
+                before, checks, lambda code: f"missing history output {code!r} after {label}"
+            )
 
         def capture() -> tuple[str, ...]:
             screen = TerminalScreen(WIDTH, HEIGHT)
@@ -1394,9 +1465,9 @@ def screen_bookmarks(binary: Path, directory: Path, *, record: bool) -> list[lis
         def expect_input(data: bytes, label: str, *checks: bytes) -> None:
             before = len(session.output)
             session.send(data, label)
-            for code in checks:
-                if code not in session.output[before:]:
-                    session.fail(f"missing bookmark output {code!r} after {label}")
+            session.wait_for_markers(
+                before, checks, lambda code: f"missing bookmark output {code!r} after {label}"
+            )
 
         diamond = "♦".encode()
         session.send(F5, "Open Goto in Hex view")
@@ -1708,11 +1779,12 @@ def decode_x86(binary: Path, directory: Path, *, record: bool) -> list[list]:
         def expect_input(value: bytes, label: str, *checks: bytes) -> None:
             before = len(session.output)
             session.send(value, label)
-            # SGR changes may split a glyph sequence without moving the cursor.
-            changed = re.sub(rb"\x1b\[[0-9;]*m", b"", session.output[before:])
-            for check in checks:
-                if check not in changed:
-                    session.fail(f"missing Decode output {check!r} after {label}")
+            session.wait_for_markers(
+                before,
+                checks,
+                lambda check: f"missing Decode output {check!r} after {label}",
+                strip_sgr=True,
+            )
 
         expect_input(b"\r", "Enter Decode on ordinary raw bytes", b"a32", b"jmps", "--↓A".encode())
         expect_input(b"a", "Use the tenth visible branch", b"\x1b[1;60H14")
@@ -1755,10 +1827,12 @@ def jump_table_navigation(binary: Path, directory: Path, *, record: bool) -> lis
         def expect_input(action: bytes, label: str, *checks: bytes) -> None:
             before = len(session.output)
             session.send(action, label)
-            changed = re.sub(rb"\x1b\[[0-9;]*m", b"", session.output[before:])
-            for check in checks:
-                if check not in changed:
-                    session.fail(f"missing JumpTable output {check!r} after {label}")
+            session.wait_for_markers(
+                before,
+                checks,
+                lambda check: f"missing JumpTable output {check!r} after {label}",
+                strip_sgr=True,
+            )
 
         expect_input(b"\r", "Enter Decode with the explicit JumpTable", "--↓Q".encode(), "--↓S".encode())
         expect_input("Ы".encode(), "Follow the second label using its Cyrillic key", b"\x1b[1;61H4")
@@ -2060,8 +2134,7 @@ def structural_edit(binary: Path, directory: Path, *, record: bool) -> list[list
         def expect_input(data: bytes, label: str, output: bytes) -> None:
             start = len(session.output)
             session.send(data, label)
-            if output not in session.output[start:]:
-                session.fail(f"{label} did not show {output!r}")
+            session.wait_for_markers(start, (output,), lambda code: f"{label} did not show {code!r}")
 
         session.send(F4 + F2 + F5 + b"2\r", "Select Hex and go to offset 2")
         session.send(F3, "Enter Hex overwrite mode")
@@ -2457,8 +2530,7 @@ def integer_edit(binary: Path, directory: Path, *, record: bool) -> list[list]:
         def expect_input(data: bytes, label: str, output: bytes) -> None:
             start = len(session.output)
             session.send(data, label)
-            if output not in session.output[start:]:
-                session.fail(f"{label} did not show {output!r}")
+            session.wait_for_markers(start, (output,), lambda code: f"{label} did not show {code!r}")
 
         session.send(F4 + F2 + F5 + b"1\r" + F3, "Enter Hex edit at unaligned offset 1")
         expect_input(F5, "Open the Word bit editor", b"16 bits LE")
@@ -3603,6 +3675,155 @@ def extensions(binary: Path, directory: Path) -> None:
         session.send(F9, "Save the extension edit", commit_path=path)
         expected = bytearray(FIXTURE_BYTES)
         expected[1:4] = bytes([0xfe, 0xfd, 0xfc])
+        session.expect_file(bytes(expected))
+        session.send(ESC, "Exit from view", expect_exit=True)
+        session.finish()
+
+
+def spinning_plugin() -> bytes:
+    """Encode a plugin ABI 1 module whose analysis never returns."""
+
+    def uleb(value: int) -> bytes:
+        out = bytearray()
+        while True:
+            byte = value & 0x7F
+            value >>= 7
+            out.append(byte | (0x80 if value else 0))
+            if not value:
+                return bytes(out)
+
+    def section(kind: int, body: bytes) -> bytes:
+        return bytes([kind]) + uleb(len(body)) + body
+
+    def name(text: str) -> bytes:
+        return uleb(len(text)) + text.encode("ascii")
+
+    exports = [("memory", 2, 0), ("hiewbie_abi", 0, 0), ("hiewbie_input", 0, 1),
+               ("hiewbie_analyze", 0, 2), ("hiewbie_output", 0, 3)]
+    bodies = [
+        b"\x00\x41\x01\x0b",                  # i32.const 1
+        b"\x00\x41\x80\x80\x02\x0b",          # i32.const 32768
+        b"\x00\x03\x40\x0c\x00\x0b\x41\x00\x0b",  # loop br 0 end; i32.const 0
+        b"\x00\x41\x00\x0b",                  # i32.const 0
+    ]
+    return b"".join([
+        b"\0asm\x01\0\0\0",
+        section(1, b"\x02\x60\x00\x01\x7f\x60\x01\x7f\x01\x7f"),
+        section(3, b"\x04\x00\x01\x01\x00"),
+        section(5, b"\x01\x01\x01\x02"),
+        section(7, uleb(len(exports)) + b"".join(name(n) + bytes([k, i]) for n, k, i in exports)),
+        section(10, uleb(len(bodies)) + b"".join(uleb(len(b)) + b for b in bodies)),
+    ])
+
+
+def wasm_analysis(binary: Path, directory: Path) -> None:
+    path, mtime_ns = fixture(directory)
+    source = bytearray(b"\x90" * 0x40)
+    source[0x10:0x14] = b"\xcc" * 4
+    source[0x38:0x40] = b"\xcc" * 8
+    path.write_bytes(source)
+    os.utime(path, ns=(mtime_ns, mtime_ns))
+    example = Path(__file__).resolve().parents[1] / "examples/plugins/int3-runs"
+    for file in ("int3-runs.hxe", "int3-runs.wasm"):
+        shutil.copyfile(example / file, directory / file)
+    spin = spinning_plugin()
+    (directory / "spin.wasm").write_bytes(spin)
+    (directory / "spin.hxe").write_text(
+        "hiewbie-extension 2\nid=spin\nname=Spinning analysis\nversion=1.0.0\n"
+        f"module=spin.wasm\nsha256={hashlib.sha256(spin).hexdigest()}\ninput=window\n",
+        encoding="ascii",
+    )
+    def on_screen(session: PtySession, marker: str, message: str) -> None:
+        # The renderer rewrites only changed cells, so a phrase drawn over
+        # similar text need not arrive as one contiguous byte sequence.
+        from terminal_screen import TerminalScreen
+
+        deadline = min(session.deadline, time.monotonic() + ACTION_SECONDS)
+        while True:
+            screen = TerminalScreen(WIDTH, HEIGHT)
+            screen.feed(session.output)
+            text = "\n".join(screen.lines())
+            if marker in text:
+                return
+            if time.monotonic() >= deadline:
+                session.fail(f"{message}. Actual screen: {text!r}")
+            session.read_available(0.025)
+
+    with PtySession(binary, path, "Wasm analysis on a worker, findings, and cancellation") as session:
+        session.send(F11 + F2, "Open the manifest path from the catalog", expect_output=b"Path:")
+        session.send(bracketed_paste(str(directory / "int3-runs.hxe").encode()) + b"\r",
+                     "Load and verify the example module", expect_output=b"Int3")
+        session.send(b"\r", "Run the selected analysis on a worker")
+        on_screen(session, "2 int3 runs of 4 or more bytes", "The findings did not appear")
+        session.send(DOWN + b"\r", "Jump to the second finding", expect_output=b"00000038")
+        session.send(F11 + F2, "Reopen the manifest path", expect_output=b"Path:")
+        session.send(bracketed_paste(str(directory / "spin.hxe").encode()) + b"\r",
+                     "Load a module whose analysis never returns",
+                     expect_output=b"Spinning")
+        session.send(b"\r", "Start the endless analysis")
+        on_screen(session, "Running the analysis extension", "The worker progress did not appear")
+        session.send(ESC, "Cancel it between fuel slices")
+        on_screen(session, "Extension canceled; the document is unchanged",
+                  "Cancellation did not return to the catalog")
+        session.send(ESC, "Close the catalog")
+        session.expect_file(bytes(source), mtime_ns=mtime_ns)
+        session.send(ESC, "Exit from view", expect_exit=True)
+        session.finish()
+
+    # The first F11 loads the extension directory under the configuration
+    # directory, in file-name order, and lists manifests that failed.
+    installed = directory / "config" / "hiewbie" / "extensions"
+    installed.mkdir(parents=True)
+    for file in ("int3-runs.hxe", "int3-runs.wasm"):
+        shutil.copyfile(example / file, installed / file)
+    (installed / "zz-broken.hxe").write_text("not a manifest\n", encoding="ascii")
+    with PtySession(binary, path, "Extension directory discovery, unload, and rescan",
+                    editor_environment={"XDG_CONFIG_HOME": str(directory / "config")}) as session:
+        session.send(F11, "Open the catalog and load the extension directory")
+        on_screen(session, "zz-broken.hxe (not loaded)", "The failed manifest was not listed")
+        session.send(DOWN + DOWN, "Select the installed analysis")
+        on_screen(session, "Analyze up to 64 KiB from the cursor · v1.0.0",
+                  "The installed analysis did not show its version")
+        session.send(b"\r", "Run the installed analysis")
+        on_screen(session, "2 int3 runs of 4 or more bytes", "The installed analysis did not run")
+        session.send(ESC, "Return to the catalog")
+        session.send(F8, "Unload the installed analysis")
+        on_screen(session, "Unloaded Int3 padding runs", "The analysis did not unload")
+        session.send(F5, "Rescan the extension directory")
+        on_screen(session, "Rescanned: 1 loaded, 1 not loaded", "The rescan did not reload the directory")
+        session.send(ESC, "Close the catalog")
+        session.expect_file(bytes(source), mtime_ns=mtime_ns)
+        session.send(ESC, "Exit from view", expect_exit=True)
+        session.finish()
+
+    # An edit extension proposes bytes; nothing changes until the user
+    # confirms, and the confirmed bytes stay pending until F9.
+    edit_example = Path(__file__).resolve().parents[1] / "examples/plugins/int3-to-nop"
+    for file in ("int3-to-nop.hxe", "int3-to-nop.wasm"):
+        shutil.copyfile(edit_example / file, directory / file)
+    expected = bytearray(source)
+    expected[0x10:0x14] = b"\x90" * 4
+    expected[0x38:0x40] = b"\x90" * 8
+    with PtySession(binary, path, "Wasm edit proposal, consent, and save") as session:
+        session.send(F5 + b"8\r*" + F5 + b"3F\r*", "Mark bytes 8 to 3Fh")
+        session.send(F11 + F2, "Open the manifest path", expect_output=b"Path:")
+        session.send(bracketed_paste(str(directory / "int3-to-nop.hxe").encode()) + b"\r",
+                     "Load the edit example", expect_output=b"NOP")
+        session.send(b"\r", "Run the edit example on the marked block")
+        on_screen(session, "Int3 padding to NOP proposes changes", "The proposal was not shown")
+        on_screen(session, "12 bytes in 2 ranges, 00000010-0000003F", "The proposal summary is wrong")
+        session.send(ESC, "Discard the proposal")
+        on_screen(session, "Changes discarded; the document is unchanged",
+                  "Discarding did not keep the findings")
+        session.expect_file(bytes(source), mtime_ns=mtime_ns)
+        session.send(ESC, "Return to the catalog")
+        on_screen(session, "proposes edits", "The catalog did not return")
+        session.send(b"\r", "Run the edit example again")
+        on_screen(session, "Enter applies once | F5 Allow | F8 Deny | Esc discards", "The second proposal was not shown")
+        session.send(b"\r", "Apply the proposal")
+        on_screen(session, "Staged 12 changed bytes", "The proposal was not staged")
+        session.expect_file(bytes(source), mtime_ns=mtime_ns)
+        session.send(F9, "Save the staged bytes", commit_path=path)
         session.expect_file(bytes(expected))
         session.send(ESC, "Exit from view", expect_exit=True)
         session.finish()
@@ -5762,15 +5983,9 @@ def calculator(binary: Path, directory: Path, *, record: bool) -> list[list]:
             before = len(session.output)
             session.send(data, label)
             # Input redraws may arrive before the evaluation or dialog update.
-            deadline = min(session.deadline, time.monotonic() + ACTION_SECONDS)
-            for code in checks:
-                while session.output.find(code, before) < 0:
-                    remaining = deadline - time.monotonic()
-                    if remaining <= 0:
-                        session.fail(f"missing calculator output {code!r} after {label}")
-                    session.read_available(min(0.025, remaining))
-                    if session.poll_editor() is not None:
-                        session.fail(f"editor exited while waiting for calculator output after {label}")
+            session.wait_for_markers(
+                before, checks, lambda code: f"missing calculator output {code!r} after {label}"
+            )
 
         session.send(F3, "Start a Hex overwrite")
         session.send(b"A", "Type one pending hex digit")
@@ -7746,7 +7961,8 @@ def structures_edit_save(binary: Path, directory: Path, *, record: bool) -> list
         expected[0x1F12] = 0x31
         session.expect_file(bytes(expected))
         session.send(F8 + b"t", "Reopen refreshed structures after the save")
-        session.send(ESC, "Close structures")
+        session.send(ESC, "Return from structures to the TE header")
+        session.send(ESC, "Close the TE header")
         session.send(ESC, "Exit TE view", expect_exit=True)
         session.finish()
         session.expect_file(bytes(expected))
@@ -7893,8 +8109,6 @@ def compressed_elf_metadata_fixture_bytes() -> bytes:
 
 def cancellable_elf_metadata(binary: Path, directory: Path, *, record: bool) -> list[list]:
     """Cancel and retry native metadata using the same headless-inspected file."""
-    from terminal_screen import TerminalScreen
-
     directory.mkdir()
     path = directory / "compressed-metadata.elf"
     original = compressed_elf_metadata_fixture_bytes()
@@ -7974,11 +8188,11 @@ def cancellable_elf_metadata(binary: Path, directory: Path, *, record: bool) -> 
         session.send(F8 + b"t" + b"\x1b[F" + UP, "Select the relocation above its symbol record")
         session.expect_current_frame(b"Logical target L +8+4", "the relocation target was not selected")
         session.send(b"d", "Open the decoded relocation target", expect_output=b"ELF logical section")
-        screen = TerminalScreen(WIDTH, HEIGHT)
-        screen.feed(session.output)
+        # The decoded bytes can be drawn after the pane title and a quiet window.
+        screen = session.wait_for_screen(
+            "45 4C 46 20 44 41 54 41", "the selected relocation did not open the generated logical bytes"
+        )
         pane = screen.lines()
-        if not any("45 4C 46 20 44 41 54 41" in row for row in pane):
-            session.fail("the selected relocation did not open the generated logical bytes")
         footer = pane[-1]
         if "Help" not in footer or any(label in footer for label in ("Edit", "Search", "Quit")):
             session.fail("the logical section exposed document commands")
@@ -7992,7 +8206,8 @@ def cancellable_elf_metadata(binary: Path, directory: Path, *, record: bool) -> 
             session.fail("modified navigation or Help moved the logical viewport")
         session.send(ESC, "Return to the original relocation row")
         session.expect_current_frame(b"Logical target L +8+4", "return did not restore the selected relocation")
-        session.send(ESC, "Close executable structures")
+        session.send(ESC, "Return from structures to the ELF header")
+        session.send(ESC, "Close the ELF header")
         session.send(F10, "Exit the unchanged compressed ELF", expect_exit=True)
         session.finish()
         session.expect_file(original, mtime_ns=mtime)
@@ -8016,7 +8231,9 @@ def executable_navigation_return(binary: Path, directory: Path) -> None:
     elf.write_bytes(elf_source)
     mtime = elf.stat().st_mtime_ns
     with PtySession(binary, elf, "ELF entry and symbol return", read_only=True) as session:
-        session.send(F4 + F2 + F5 + b"170\r", "Select an ELF file offset in Hex")
+        # Linked ELF and Mach-O titles show mapped addresses, as in HIEW.
+        session.send(F4 + F2 + b"\x1b[1;3P", "Display physical file offsets")
+        session.send(F5 + b"170\r", "Select an ELF file offset in Hex")
         session.send(F8 + F5, "Goto the mapped ELF entry point")
         expect_offset(session, "elf-entry.txt", 0x200)
         session.send(F8 + b"n", "Open ELF symbols", expect_output=b"target")
@@ -8026,9 +8243,37 @@ def executable_navigation_return(binary: Path, directory: Path) -> None:
         expect_offset(session, "elf-return-entry.txt", 0x200)
         session.send(BACKSPACE, "Return from the entry point to the earlier file offset")
         expect_offset(session, "elf-return-origin.txt", 0x170)
+        # HIEW 8.63 header keys: F6 SecTbl, whose F6 GoLink and F7 GoInfo follow
+        # sh_link and sh_info, and F4 PrgTbl.
+        session.send(F8 + F6, "Open the ELF section table", expect_output=b"GoLink")
+        session.send(DOWN * 3 + F6, "Follow .rela.text's sh_link to .symtab")
+        session.send(F7, "Follow .symtab's sh_info to .text")
+        session.send(b"\r", "Open .text")
+        expect_offset(session, "elf-section-info.txt", 0x200)
+        session.send(F8 + F4, "Open the ELF program table", expect_output=b"Flg")
+        session.send(b"\r", "Follow PT_LOAD to its stored offset")
+        expect_offset(session, "elf-program.txt", 0)
+        session.send(F8 + F8, "Open the stored ELF symbol table", expect_output=b"Bind Type Index")
+        session.send(DOWN + b"\r", "Follow the stored target symbol")
+        expect_offset(session, "elf-symbol-table.txt", 0x288)
         session.send(F10, "Exit the ELF view", expect_exit=True)
         session.finish()
         session.expect_file(elf_source, mtime_ns=mtime)
+
+    commands = directory / "commands.macho"
+    commands_source = fat_structure_fixture_bytes()
+    commands.write_bytes(commands_source)
+    mtime = commands.stat().st_mtime_ns
+    with PtySession(binary, commands, "Mach-O header keys", read_only=True) as session:
+        session.send(F4 + F2 + b"\x1b[1;3P", "Display physical file offsets")
+        session.send(F8 + F10, "Open the first member's load commands", expect_output=b"Command[1]")
+        session.send(DOWN + b"\r", "Follow the second load command")
+        expect_offset(session, "macho-load-command.txt", 0x124)
+        session.send(F8 + F4, "Go to the member's Mach-O header via F4 GoHdr")
+        expect_offset(session, "macho-header.txt", 0x100)
+        session.send(F10, "Exit the Mach-O view", expect_exit=True)
+        session.finish()
+        session.expect_file(commands_source, mtime_ns=mtime)
 
     macho = directory / "navigation.macho"
     macho_source = bytearray(fat_structure_fixture_bytes())
@@ -8043,7 +8288,8 @@ def executable_navigation_return(binary: Path, directory: Path) -> None:
     other_mtime = other.stat().st_mtime_ns
     with PtySession(binary, macho, "Mach-O member changes and file visit restore", read_only=True,
                     additional_files=(other.name,)) as session:
-        session.send(F4 + F2 + F5 + b"80\r", "Save an origin before changing the universal member")
+        session.send(F4 + F2 + b"\x1b[1;3P", "Display physical file offsets")
+        session.send(F5 + b"80\r", "Save an origin before changing the universal member")
         session.send(F7 + b"D1E2F3C4\r", "Search the physical file before changing members", expect_output=b"DatRef")
         expect_offset(session, "macho-search-first.txt", 0x180)
         session.send(F8 + b"s" + DOWN + b"\r", "Select the second Mach-O member")
@@ -8111,7 +8357,8 @@ def elf_structures_edit_save(binary: Path, directory: Path, *, record: bool) -> 
         session.send(F5 + b"208\r", "Return to known physical offset 0x208")
         select(b"Relocation[3:1]", "Select unknown relocation type 255")
         session.send(b"\r", "Enter leaves the unknown ELF relocation selected", require_output=False)
-        session.send(ESC, "Cancel unsupported navigation without moving the cursor")
+        session.send(ESC, "Return to the ELF header without moving the cursor")
+        session.send(ESC, "Close the ELF header")
         session.save_hex_patch(b"A5", "Save 0xA5 only at byte 0x208 to prove the cursor stayed", path)
         expected[0x208] = 0xa5
         session.expect_file(bytes(expected))
@@ -8121,7 +8368,8 @@ def elf_structures_edit_save(binary: Path, directory: Path, *, record: bool) -> 
         expected[0x318] = 0x18
         session.expect_file(bytes(expected))
         session.send(F8 + b"t", "Reinspect ELF structures after the saves")
-        session.send(ESC, "Close structures")
+        session.send(ESC, "Return from structures to the ELF header")
+        session.send(ESC, "Close the ELF header")
         session.send(ESC, "Exit ELF view", expect_exit=True)
         session.finish()
         session.expect_file(bytes(expected))
@@ -8959,6 +9207,8 @@ def main() -> int:
             print("PASS: mouse block marking, reversed range, and click reset after resize")
             extensions(binary, root / "extensions")
             print("PASS: F11/Ctrl+N extension discovery, local manifest, undo/redo, and exact save")
+            wasm_analysis(binary, root / "wasm-analysis")
+            print("PASS: Wasm analysis extension, findings, jump, worker cancellation, extension directory rescan, and edit consent")
             fill_events = block_fill(binary, root / "block-fill", record=options.record_block_fill is not None)
             print("PASS: marked block fill, nested assembly, cancel, and exact save")
             crypt_transform(binary, root / "crypt")
@@ -9389,6 +9639,8 @@ def main() -> int:
 
 
 if __name__ == "__main__":
-    if len(sys.argv) >= 5 and sys.argv[1] == "--pty-supervisor":
-        raise SystemExit(supervise_editor(int(sys.argv[2]), int(sys.argv[3]), sys.argv[4:]))
+    if len(sys.argv) >= 6 and sys.argv[1] == "--pty-supervisor":
+        raise SystemExit(supervise_editor(
+            int(sys.argv[2]), int(sys.argv[3]), float(sys.argv[4]), sys.argv[5:]
+        ))
     raise SystemExit(main())

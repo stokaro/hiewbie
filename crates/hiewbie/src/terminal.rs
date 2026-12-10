@@ -44,6 +44,7 @@ mod pe_exports;
 mod pe_header;
 mod pe_imports;
 mod pe_resources;
+mod portable_header;
 mod references;
 mod render;
 mod replacement;
@@ -295,6 +296,8 @@ fn run_session(
     ui.profile_text = settings.profile.text;
     ui.profile_startup = settings.profile.startup.map(ViewMode::from);
     ui.aliases = settings.aliases;
+    ui.extension_directory = crate::settings::extension_directory();
+    ui.extension_grants_path = crate::settings::extension_grants_path();
     ui.text.encoding.set_tables(text_tables);
     ui.text.set_profile(ui.profile_text);
     ui.apply_startup_viewport(&startup.position, terminal.size()?.into());
@@ -356,6 +359,10 @@ fn run_session(
                 preparation,
                 &mut deferred_keys,
             )?;
+            continue 'draw;
+        }
+        if let Some(run) = ui.take_extension_run() {
+            extensions::run(&mut ui, &mut terminal, &mut guard, run, &mut deferred_keys)?;
             continue 'draw;
         }
         if ui.checksum_scanning() {
@@ -1332,7 +1339,7 @@ fn prepare_native_analysis(
     let show_progress = !matches!(preparation, AnalysisPreparation::Refresh);
     let include_symbols = matches!(
         preparation,
-        AnalysisPreparation::Page(page) if page.is_symbols()
+        AnalysisPreparation::Page(page) if page.needs_symbols()
     );
     let display = if include_symbols {
         FilePreparation::Symbols
@@ -1800,6 +1807,14 @@ struct Ui<S: ByteSource> {
     xor_pattern: Option<BlockPattern>,
     xor_assembly_history: History<String>,
     extensions: hiewbie_core::extensions::Catalog,
+    extension_plugins: Vec<extensions::LoadedPlugin>,
+    extension_directory: Option<PathBuf>,
+    /// Where saved extension edit decisions live; `None` keeps them for the
+    /// session only.
+    extension_grants_path: Option<PathBuf>,
+    extension_discovery: extensions::Discovery,
+    /// Session decisions about edit proposals, per module artifact.
+    extension_grants: hiewbie_core::extensions::EditGrants,
     assembly_select: bool,
     cooperative_analysis: bool,
     analysis_preparation: Option<AnalysisPreparation>,
@@ -1908,6 +1923,11 @@ impl<S: ByteSource> Ui<S> {
             xor_pattern: None,
             xor_assembly_history: History::default(),
             extensions: hiewbie_core::extensions::Catalog::default(),
+            extension_plugins: Vec::new(),
+            extension_directory: None,
+            extension_grants_path: None,
+            extension_discovery: extensions::Discovery::default(),
+            extension_grants: hiewbie_core::extensions::EditGrants::default(),
             assembly_select: false,
             cooperative_analysis: !eager_analysis,
             analysis_preparation: (!eager_analysis).then_some(AnalysisPreparation::Initial),
@@ -2221,6 +2241,7 @@ impl<S: ByteSource> Ui<S> {
                 UiAction::Continue
             }
             Effect::OpenExtensions => {
+                self.discover_extensions_once();
                 self.dialog = Some(Dialog::Extensions(extensions::ExtensionPicker::default()));
                 UiAction::Continue
             }
@@ -2267,6 +2288,15 @@ impl<S: ByteSource> Ui<S> {
     }
 
     fn apply_structural_edit(&mut self, command: Command) -> Result<(), String> {
+        self.stage_edit(|editor| editor.dispatch(command).map(|_| ()))
+    }
+
+    /// Run one editor change that may start an edit transaction, and enter
+    /// edit mode when it changed the document.
+    fn stage_edit(
+        &mut self,
+        change: impl FnOnce(&mut Editor<S>) -> Result<(), hiewbie_core::Error>,
+    ) -> Result<(), String> {
         let length = self.editor.document().len();
         let generation = self.editor.document().generation();
         let starting = !self.editor.is_editing();
@@ -2276,9 +2306,7 @@ impl<S: ByteSource> Ui<S> {
         } else {
             self.edit_format
         };
-        self.editor
-            .dispatch(command)
-            .map_err(|error| error.to_string())?;
+        change(&mut self.editor).map_err(|error| error.to_string())?;
         if self.editor.document().generation() != generation {
             self.accept_structural_edit(length, starting, format);
         }

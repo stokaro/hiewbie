@@ -105,6 +105,7 @@ pub(super) enum FilePreparation {
     ImportVerify,
     CryptLoad,
     Analysis,
+    Extension,
     Symbols,
     Annotations,
     Replacements,
@@ -169,6 +170,11 @@ pub(super) fn render_file_preparation(
             " Analyze ",
             "Inspecting executable metadata",
             "Canceling executable inspection",
+        ),
+        Extension => (
+            " Extensions ",
+            "Running the analysis extension",
+            "Canceling the analysis extension",
         ),
         Replacements => (
             " Replace ",
@@ -882,7 +888,14 @@ impl<S: ByteSource> Ui<S> {
             return;
         }
         if let Some(Dialog::Extensions(picker)) = &mut self.dialog {
-            picker.render(frame, area, &self.extensions, &self.extension_path_history);
+            picker.render(
+                frame,
+                area,
+                &self.extensions,
+                &self.extension_discovery.failures,
+                &self.extension_grants,
+                &self.extension_path_history,
+            );
             return;
         }
         if let Some(Dialog::Base(base)) = &mut self.dialog {

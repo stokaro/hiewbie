@@ -9,22 +9,17 @@ pub(super) use legacy_dialog_inventory::LEGACY_WALKS;
 
 #[path = "../../../../tests/fixtures/dos_images.rs"]
 mod dos;
-#[path = "../../../../tests/fixtures/elf_structures.rs"]
-#[allow(dead_code)]
-mod elf;
+// The H21 corpus also owns the ELF, Mach-O, and TE image builders.
+#[path = "../../../../tests/fixtures/non_pe_headers.rs"]
+pub(super) mod corpus;
+use corpus::{elf, macho as macho_images, te};
 #[path = "../../../../tests/fixtures/macho_records.rs"]
 #[allow(dead_code)]
 mod macho;
-#[path = "../../../../tests/fixtures/macho_images.rs"]
-#[allow(dead_code)]
-mod macho_images;
 #[path = "../../../../tests/fixtures/ne_images.rs"]
 mod ne;
 #[path = "../../../../tests/fixtures/netware_images.rs"]
 mod netware;
-#[path = "../../../../tests/fixtures/te_images.rs"]
-#[allow(dead_code)]
-mod te;
 
 #[test]
 fn portable_image_headers_open_contextual_help() {
@@ -53,20 +48,43 @@ fn portable_metadata_help_uses_the_same_commands_as_physical_keys() {
     use crate::terminal::analysis::AnalysisPage;
     use crate::terminal::tests::dialog_inventory::{help_binding_index, select_help_binding};
 
-    for (image, entry) in [
-        (elf::file_tail_sample(64, false), Some(0x200)),
-        (macho_images::fat_objects(true, true), None),
-        (te::te64(), Some(te::ENTRY as u64)),
+    use AnalysisPage::{
+        ElfLibraries, ElfPrograms, ElfSections, Exports, Fields, Imports, LoadCommands,
+        MachOSections, MachOSegments, Overview, Regions, SymbolTable,
+    };
+    // ELF and Mach-O use the HIEW 8.63 header keys (#388); TE keeps the generic set.
+    let elf_keys = vec![
+        (4, Some(ElfPrograms), "PrgTbl"),
+        (5, None, "Entry"),
+        (6, Some(ElfSections), "SecTbl"),
+        (7, Some(ElfLibraries), "Librar"),
+        (8, Some(SymbolTable), "SymTbl"),
+        (9, Some(Exports), "Export"),
+    ];
+    let macho_keys = vec![
+        (5, None, "Entry"),
+        (6, Some(MachOSections), "SecTbl"),
+        (7, Some(SymbolTable), "SymTbl"),
+        (8, Some(Overview), "Header"),
+        (9, Some(Exports), "Export"),
+        (10, Some(LoadCommands), "LdCmd"),
+        (11, Some(MachOSegments), "SegTbl"),
+    ];
+    let te_keys = vec![
+        (4, Some(Fields), "Fields"),
+        (5, None, "Entry"),
+        (6, Some(Regions), "Region"),
+        (7, Some(Imports), "Import"),
+        (8, Some(Overview), "Header"),
+        (9, Some(Exports), "Export"),
+    ];
+    for (image, entry, keys) in [
+        (elf::file_tail_sample(64, false), Some(0x200), elf_keys),
+        (macho_images::fat_objects(true, true), None, macho_keys),
+        (te::te64(), Some(te::ENTRY as u64), te_keys),
     ] {
         let origin = FileOffset::new(0x10);
-        for (slot, page, label) in [
-            (4, Some(AnalysisPage::Fields), "Fields"),
-            (5, None, "Entry"),
-            (6, Some(AnalysisPage::Regions), "Region"),
-            (7, Some(AnalysisPage::Imports), "Import"),
-            (8, Some(AnalysisPage::Overview), "Header"),
-            (9, Some(AnalysisPage::Exports), "Export"),
-        ] {
+        for (slot, page, label) in keys {
             let event = KeyEvent::new(KeyCode::F(slot), KeyModifiers::NONE);
             let mut direct = ui(&image);
             let mut fallback = ui(&image);
@@ -157,40 +175,126 @@ fn portable_metadata_help_rejects_an_unmapped_entry() {
 }
 
 pub(super) fn record_portable_metadata_inventory(output: &mut String) {
-    use crate::terminal::tests::dialog_inventory::observe;
+    use crate::terminal::tests::dialog_inventory::{observe, record_modified_help};
 
     let mut elf = ui(&elf::file_tail_sample(64, false));
     key(&mut elf, KeyCode::F(8));
-    for (open, name, title) in [
+    let frame = observe(output, &mut elf, "ELF executable overview", "H21", 1);
+    assert!(frame.contains("Executable headers"), "{frame}");
+    control(&mut elf, KeyCode::Char('g'));
+    record_modified_help(
+        output,
+        "ELF header Help shortcuts",
+        "H21",
+        elf.active_help().unwrap(),
+    );
+    key(&mut elf, KeyCode::Esc);
+    for (open, modifiers, name, title) in [
+        (
+            KeyCode::F(4),
+            KeyModifiers::NONE,
+            "ELF program headers",
+            "Num Type",
+        ),
+        (
+            KeyCode::F(6),
+            KeyModifiers::NONE,
+            "ELF section headers",
+            "Num Name",
+        ),
+        (
+            KeyCode::F(7),
+            KeyModifiers::NONE,
+            "ELF libraries",
+            "Library",
+        ),
         (
             KeyCode::F(8),
-            "ELF executable overview",
-            "Executable headers",
+            KeyModifiers::NONE,
+            "ELF symbol table",
+            "Sec  Num Name",
+        ),
+        (
+            KeyCode::F(9),
+            KeyModifiers::NONE,
+            "ELF exports",
+            "Parsed exports",
         ),
         (
             KeyCode::F(4),
+            KeyModifiers::ALT,
             "ELF header fields",
             "Header fields and backing bytes",
         ),
-        (KeyCode::F(6), "ELF regions", "Sections / load regions"),
-        (KeyCode::F(7), "ELF imports", "Parsed imports"),
-        (KeyCode::F(9), "ELF exports", "Parsed exports"),
-        (KeyCode::Char('n'), "ELF symbols", "Parsed symbols"),
-        (KeyCode::Char('g'), "ELF file ranges", "Image file ranges"),
+        (
+            KeyCode::F(6),
+            KeyModifiers::ALT,
+            "ELF regions",
+            "Sections / load regions",
+        ),
+        (
+            KeyCode::F(7),
+            KeyModifiers::ALT,
+            "ELF imports",
+            "Parsed imports",
+        ),
+        (
+            KeyCode::Char('n'),
+            KeyModifiers::NONE,
+            "ELF all symbols",
+            "Parsed symbols",
+        ),
+        (
+            KeyCode::Char('g'),
+            KeyModifiers::NONE,
+            "ELF file ranges",
+            "Image file ranges",
+        ),
         (
             KeyCode::Char('t'),
+            KeyModifiers::NONE,
             "ELF structure records",
             "Format structure records",
         ),
     ] {
-        key(&mut elf, open);
+        elf.key(KeyEvent::new(open, modifiers));
         let frame = observe(output, &mut elf, name, "H21", 1);
         assert!(frame.contains(title), "{name}: {frame}");
+        key(&mut elf, KeyCode::Esc);
     }
 
     let mut macho = ui(&macho_images::fat_objects(true, true));
     key(&mut macho, KeyCode::F(8));
     assert!(observe(output, &mut macho, "Mach-O object overview", "H21", 1).contains("Mach-O64"));
+    control(&mut macho, KeyCode::Char('g'));
+    record_modified_help(
+        output,
+        "Mach-O header Help shortcuts",
+        "H21",
+        macho.active_help().unwrap(),
+    );
+    key(&mut macho, KeyCode::Esc);
+    for (open, name, title) in [
+        (KeyCode::F(6), "Mach-O sections", "Section name"),
+        (KeyCode::F(11), "Mach-O segments", "Segment name"),
+        (KeyCode::F(7), "Mach-O symbol table", "#### Tp Sec Desc"),
+        (
+            KeyCode::F(10),
+            "Mach-O load commands",
+            "Format structure records",
+        ),
+    ] {
+        key(&mut macho, open);
+        let frame = observe(output, &mut macho, name, "H21", 1);
+        assert!(frame.contains(title), "{name}: {frame}");
+        if open == KeyCode::F(6) {
+            key(&mut macho, KeyCode::F(2));
+            let frame = observe(output, &mut macho, "Mach-O section flags", "H21", 1);
+            assert!(frame.contains("REGULAR"), "{frame}");
+            key(&mut macho, KeyCode::Esc);
+        }
+        key(&mut macho, KeyCode::Esc);
+    }
     key(&mut macho, KeyCode::Char('s'));
     assert!(
         observe(output, &mut macho, "Universal Mach-O slices", "H21", 1)
@@ -285,7 +389,7 @@ fn macho_field_list_follows_the_complete_name_in_the_selected_member() {
     ui.editor.dispatch(Command::SelectSlice(1)).unwrap();
     let origin = ui.editor.cursor();
     key(&mut ui, KeyCode::F(8));
-    key(&mut ui, KeyCode::F(4));
+    alt(&mut ui, KeyCode::F(4));
     key(&mut ui, KeyCode::End);
     let output = screen(&mut ui, 100, 25);
     assert!(
@@ -299,7 +403,7 @@ fn macho_field_list_follows_the_complete_name_in_the_selected_member() {
     assert_eq!(ui.editor.cursor(), origin);
 
     key(&mut ui, KeyCode::F(8));
-    key(&mut ui, KeyCode::F(4));
+    alt(&mut ui, KeyCode::F(4));
     key(&mut ui, KeyCode::End);
     let generation = ui.editor.document().generation();
     ui.editor.dispatch(Command::SelectSlice(0)).unwrap();
@@ -310,7 +414,7 @@ fn macho_field_list_follows_the_complete_name_in_the_selected_member() {
     assert_eq!(ui.editor.cursor(), cursor);
     assert_eq!(ui.editor.navigation_order(), history);
     assert!(ui.message.contains("stale"));
-    key(&mut ui, KeyCode::F(4));
+    alt(&mut ui, KeyCode::F(4));
     key(&mut ui, KeyCode::End);
     key(&mut ui, KeyCode::Enter);
     let first = 0x1000 + macho_images::section_at(0x0100_0007, 1) + 16;
@@ -334,7 +438,7 @@ fn macho_field_list_follows_note_owner_after_the_payload_is_rejected() {
     ui.editor.dispatch(Command::SelectSlice(1)).unwrap();
     let origin = ui.editor.cursor();
     key(&mut ui, KeyCode::F(8));
-    key(&mut ui, KeyCode::F(4));
+    alt(&mut ui, KeyCode::F(4));
     key(&mut ui, KeyCode::End);
     let output = screen(&mut ui, 100, 25);
     assert!(
@@ -388,7 +492,7 @@ fn elf_header_field_list_follows_the_stored_abi_byte_and_returns() {
     let origin = FileOffset::new(0x200);
     ui.editor.dispatch(Command::Goto(origin)).unwrap();
     key(&mut ui, KeyCode::F(8));
-    key(&mut ui, KeyCode::F(4));
+    alt(&mut ui, KeyCode::F(4));
     let index = ui
         .editor
         .executable()
@@ -658,10 +762,16 @@ fn elf_metadata_lists_reject_old_rows_after_save_and_follow_the_reopened_image()
         (KeyCode::Char('t'), KeyCode::Char('r'), 0x40),
         (KeyCode::Char('n'), KeyCode::Char('r'), 0x398),
     ] {
+        // Region and Fields moved to Alt+F6 and Alt+F4 with the HIEW ELF keys.
+        let modifiers = if matches!(open, KeyCode::F(_)) {
+            KeyModifiers::ALT
+        } else {
+            KeyModifiers::NONE
+        };
         let mut ui = ui(&original);
         ui.editor.dispatch(Command::Goto(origin)).unwrap();
         key(&mut ui, KeyCode::F(8));
-        key(&mut ui, open);
+        ui.key(KeyEvent::new(open, modifiers));
         ui.editor.complete_save(MemorySource::new(saved.clone()));
         key(&mut ui, follow);
         assert_eq!(ui.editor.cursor(), origin, "{open:?}");
@@ -674,8 +784,9 @@ fn elf_metadata_lists_reject_old_rows_after_save_and_follow_the_reopened_image()
         );
         assert_eq!(ui.editor.cursor(), origin);
 
-        key(&mut ui, KeyCode::F(8));
-        key(&mut ui, open);
+        // Escape returns to the header, where the list is opened again.
+        key(&mut ui, KeyCode::Esc);
+        ui.key(KeyEvent::new(open, modifiers));
         key(&mut ui, follow);
         assert_eq!(ui.editor.cursor(), FileOffset::new(target), "{open:?}");
         assert!(ui.dialog.is_none());

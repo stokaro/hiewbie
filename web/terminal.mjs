@@ -64,6 +64,7 @@ function emptyStatus() {
 
 function operationBusy() {
     return exporting || frame?.searching || frame?.replaying || Boolean(frame?.block_fill)
+        || Boolean(frame?.extension_run)
         || [frame?.checksum_review, frame?.strings, frame?.logical, frame?.block_transfer, frame?.crypt]
             .some((operation) => operation?.state === "scanning");
 }
@@ -238,6 +239,37 @@ function requestSession(session, message, requestId = nextRequestId++) {
     const response = new Promise((resolve) => session.callbacks.set(requestId, resolve));
     session.worker.postMessage({ ...message, requestId });
     return response;
+}
+
+// Saved Allow and Deny decisions for edit extensions: IDs, module hashes and
+// decisions only. Every session restores them after its first frame.
+const extensionDecisionsKey = "hiewbie.extension-decisions";
+
+function storedExtensionDecisions() {
+    try {
+        const text = localStorage.getItem(extensionDecisionsKey);
+        const records = text ? JSON.parse(text) : [];
+        return Array.isArray(records) ? records : [];
+    } catch {
+        // Without storage the session refuses Always and Never.
+        return null;
+    }
+}
+
+function restoreExtensionDecisions(session, records = storedExtensionDecisions()) {
+    if (records) sendToSession(session, "extension_decisions_restore", { records });
+}
+
+function storeExtensionDecisions(origin, records) {
+    try {
+        localStorage.setItem(extensionDecisionsKey, JSON.stringify(records));
+    } catch {
+        if (origin === activeSession) status.textContent = "This browser could not store the extension decision.";
+        return;
+    }
+    for (const other of sessions) {
+        if (other !== origin && other.extensionDecisionsRestored) restoreExtensionDecisions(other, records);
+    }
 }
 
 function sendToSession(session, action, args = {}) {
@@ -480,6 +512,7 @@ let integerTicket = 0;
 let checksumPanel = null;
 let checksumTicket = 0;
 let stringsPanel = null;
+let extensionResultsPanel = null;
 let stringsTicket = 0;
 let resourceStringsPanel = null;
 let logicalPanel = null;
@@ -561,6 +594,7 @@ function renderFrame(next, name, id, requestId) {
     renderIntegerReview(frame.integer_review);
     renderChecksumReview(frame.checksum_review);
     renderStrings(frame.strings);
+    renderExtensionResults(frame.extension_results);
     renderLogical(frame.logical);
     renderBlockTransfer(frame.block_transfer);
     renderPatchReview(frame.patch_review);
@@ -613,6 +647,7 @@ function handleWorkerMessage(session, data) {
         }
         break;
     case "opened":
+        session.extensionDecisionsRestored = false;
         if (session === activeSession) {
             documentVersion++;
             cancelPointerGesture();
@@ -623,6 +658,11 @@ function handleWorkerMessage(session, data) {
     case "frame":
         session.frame = data.frame;
         session.frameId = data.frameId;
+        if (data.frame.saved_extension_decisions) storeExtensionDecisions(session, data.frame.saved_extension_decisions);
+        if (!session.extensionDecisionsRestored) {
+            session.extensionDecisionsRestored = true;
+            restoreExtensionDecisions(session);
+        }
         if (data.requestId != null) {
             session.callbacks.get(data.requestId)?.(data.frame);
             session.callbacks.delete(data.requestId);
@@ -3237,12 +3277,19 @@ function showExtensions() {
     if (!frame || frame.editing || frame.searching || exporting) return;
     const load = document.createElement("input");
     load.type = "file";
-    load.accept = ".hxe,text/plain";
+    // A version 2 manifest names a .wasm module, selected with it.
+    load.multiple = true;
+    load.accept = ".hxe,.wasm,text/plain,application/wasm";
     load.hidden = true;
     load.addEventListener("change", async () => {
-        const file = load.files[0];
-        if (!file) return;
+        const files = [...load.files];
+        const file = files.find((item) => !item.name.toLowerCase().endsWith(".wasm"));
+        if (!files.length) return;
         closePanel();
+        if (!file) {
+            status.textContent = "Select the extension manifest (.hxe) with its module.";
+            return;
+        }
         if (file.size > 1024) {
             status.textContent = "Extension manifests are limited to 1024 bytes.";
             return;
@@ -3253,26 +3300,118 @@ function showExtensions() {
             // Preserve a BOM so the same manifest grammar applies on both frontends.
             const input = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true })
                 .decode(await file.arrayBuffer());
-            if (opened === documentVersion) send("register_extension", { input });
+            if (opened !== documentVersion) return;
+            const lines = input.split(/\r?\n/);
+            if (lines[0] !== "hiewbie-extension 2") {
+                send("register_extension", { input });
+                return;
+            }
+            const name = lines.find((line) => line.startsWith("module="))?.slice("module=".length);
+            const module = files.find((item) => item.name === name);
+            if (!module) {
+                status.textContent = `Select ${name || "the module"} together with the manifest.`;
+                return;
+            }
+            worker.postMessage({ kind: "extension_load", manifest: file, module });
         } catch {
             if (opened === documentVersion) status.textContent = "Cannot read the UTF-8 extension manifest.";
         }
     });
+    const blockNeeded = frame.extensions.some((entry) => entry.block);
     const note = document.createElement("div");
-    note.textContent = frame.block_marked
+    note.textContent = frame.block_marked || !blockNeeded
         ? "Original Windows HEM loader unavailable"
         : "Press * at both ends of a block. Original Windows HEM loader unavailable.";
-    const entries = frame.extensions.map((name, index) => {
-        const entry = button(name, () => {
+    const entries = frame.extensions.flatMap((extension, index) => {
+        const entry = button(extension.name, () => {
             closePanel();
             send("run_extension", { index });
         });
+        entry.title = extension.description;
         entry.dataset.dialogContent = "";
-        entry.disabled = !frame.block_marked || frame.mode === "Text";
-        return entry;
+        entry.disabled = extension.block && (!frame.block_marked || frame.mode === "Text");
+        if (!extension.decided) return [entry];
+        const forget = button(`Forget ${extension.name} decision`, () => {
+            closePanel();
+            send("extension_forget", { index });
+        });
+        forget.title = "Remove the saved and session edit decisions; the extension asks again";
+        return [entry, forget];
     });
     openPanel("Extensions", [...entries, button("Load manifest", () => load.click()), load, note,
         button("Esc", closePanel)]);
+}
+
+function discardExtensionProposal() {
+    if (extensionResultsPanel) send("extension_discard", { ticket: extensionResultsPanel.ticket });
+}
+
+function closeExtensionResults() {
+    extensionResultsPanel = null;
+    send("extension_results_close");
+    closePanel();
+}
+
+function renderExtensionResults(data) {
+    if (!data) {
+        if (extensionResultsPanel) {
+            extensionResultsPanel = null;
+            panelStack.length = 0;
+            closePanel();
+        }
+        return;
+    }
+    const reviewing = Boolean(data.proposal);
+    if (extensionResultsPanel?.ticket === data.ticket && extensionResultsPanel.reviewing === reviewing
+        && extensionResultsPanel.marked === data.marked) return;
+    if (extensionResultsPanel) {
+        // Replace the review with the findings instead of stacking them.
+        panelStack.length = 0;
+        closePanel();
+    }
+    const summary = document.createElement("p");
+    summary.setAttribute("aria-live", "polite");
+    summary.textContent = data.summary;
+    if (reviewing) {
+        const lines = [`${data.name} proposes changes`, data.proposal.changes, data.proposal.preview]
+            .map((text) => {
+                const line = document.createElement("p");
+                line.textContent = text;
+                return line;
+            });
+        lines[0].classList.add("extension-proposal");
+        const note = document.createElement("p");
+        note.textContent = "Applied bytes stay pending until F9 saves the session; Undo reverts them.";
+        extensionResultsPanel = { ticket: data.ticket, reviewing, marked: data.marked };
+        const allow = button("Allow", () => send("extension_apply", { ticket: data.ticket, session: true }));
+        allow.title = "Apply, and apply this module's later proposals until the page reloads";
+        const deny = button("Deny", () => send("extension_discard", { ticket: data.ticket, session: true }));
+        deny.title = "Discard, and discard this module's later proposals until the page reloads";
+        const always = button("Always",
+            () => send("extension_apply", { ticket: data.ticket, session: true, save: true }));
+        always.title = "Apply, and save the decision to apply this module's proposals";
+        const never = button("Never",
+            () => send("extension_discard", { ticket: data.ticket, session: true, save: true }));
+        never.title = "Discard, and save the decision to discard this module's proposals";
+        openPanel(`Extensions · ${data.name}`, [...lines, summary, note,
+            button("Apply", () => send("extension_apply", { ticket: data.ticket })),
+            allow, deny, always, never, button("Esc Discard", discardExtensionProposal)]);
+        return;
+    }
+    const rows = data.rows.map((row, index) => {
+        // Labels are plugin text the runtime has already checked for
+        // controls and bidirectional formatting.
+        const entry = button(`${row.offset} ${row.length.padStart(5)}  ${row.label}`,
+            () => send("extension_finding", { ticket: data.ticket, index }));
+        entry.dataset.dialogContent = "";
+        entry.classList.add("extension-finding");
+        return entry;
+    });
+    const mark = button(data.marked ? "F3 Clear marks" : "F3 Mark in views",
+        () => send("extension_mark", { ticket: data.ticket }));
+    mark.title = "Underline the findings in the views until the document changes";
+    extensionResultsPanel = { ticket: data.ticket, reviewing, marked: data.marked };
+    openPanel(`Extensions · ${data.name}`, [summary, ...rows, mark, button("Esc", closeExtensionResults)]);
 }
 
 function parseHexQuantity(field, label, allowZero = false) {
@@ -4115,7 +4254,7 @@ function showNativeCapabilities() {
     for (const [name, state, detail] of [
         ["Local regular files", "Available", "Open one or more files with the browser picker. Bytes stay on this device."],
         ["Reviewed file sets", "Available", "Search explicitly selected open files, review matches and exclusions, and export separate patched copies. Original File objects stay unchanged."],
-        ["Portable extensions", "Limited", "The current data-only manifest catalog runs the built-in portable operations."],
+        ["Portable extensions", "Limited", "Data-only manifests run built-in operations; version 2 manifests run hash-pinned WebAssembly analysis modules."],
         ["Raw disks and devices", "Unavailable", "Browser security does not expose native raw-device handles. Use a native hiewbie build when an OS adapter becomes available."],
         ["Original Windows HEM DLLs", "Unavailable", "The browser cannot load native Windows DLLs. Portable extensions remain a separate local workflow."],
     ]) {
@@ -4979,6 +5118,11 @@ document.addEventListener("keydown", (event) => {
         else if (analysisPanel && !logicalPanel && !event.ctrlKey && lower === "d" && !field) {
             action = () => showLogical(event.shiftKey ? "source" : "default");
         } else if (stringsPanel && key === "Escape" && !panelStack.length) action = closeStrings;
+        else if (extensionResultsPanel?.reviewing && key === "Escape" && !panelStack.length) action = discardExtensionProposal;
+        else if (extensionResultsPanel && !extensionResultsPanel.reviewing && key === "F3" && !panelStack.length) {
+            action = () => send("extension_mark", { ticket: extensionResultsPanel.ticket });
+        }
+        else if (extensionResultsPanel && key === "Escape" && !panelStack.length) action = closeExtensionResults;
         else if (checksumPanel && key === "Escape" && !panelStack.length) action = closeChecksum;
         else if (key === "Escape") {
             if (panelStack.length) action = closePanel;

@@ -1,10 +1,22 @@
-use std::{path::Path, time::Instant};
+use std::{
+    cell::Cell,
+    collections::VecDeque,
+    io::{self, Write},
+    path::{Path, PathBuf},
+    sync::Arc,
+    time::Instant,
+};
 
 use hiewbie::file::FileSource;
-use hiewbie_core::extensions::{Catalog, MAX_MANIFEST_BYTES, Operation};
-use hiewbie_core::{ByteSource, Command, Document, FileOffset};
+use hiewbie_core::extensions::{
+    AnalysisManifest, Catalog, Descriptor, EditDecision, EditGrants, Entry, MAX_MANIFEST_BYTES,
+    Operation, ProposedEdit,
+};
+use hiewbie_core::formats::FileRange;
+use hiewbie_core::{ByteSource, Command, Document, DocumentRevision, FileOffset};
+use hiewbie_plugin::{Access, Finding, MAX_MODULE_BYTES, Plugin, Rejection, Report};
 use ratatui::{
-    Frame,
+    Frame, Terminal,
     crossterm::event::{KeyCode, KeyEvent, KeyModifiers, MouseEvent},
     layout::{Margin, Rect},
     text::Line,
@@ -14,20 +26,71 @@ use ratatui::{
 use super::field::{History, TextField};
 use super::modal_keys::{self, Binding};
 use super::mouse::{ListGesture, ListPointer};
-use super::render::{FOCUSED_ROW, PANEL, dialog_surface_layout, row};
-use super::{Dialog, Help, HelpTopic, Ui, UiAction, escaped_text, is_control_char};
+use super::render::{self, FOCUSED_ROW, FilePreparation, PANEL, dialog_surface_layout, row};
+use super::{
+    Dialog, EditorBackend, Help, HelpTopic, TerminalGuard, Ui, UiAction, escaped_text,
+    is_control_char, redraw_after_worker_resume, save,
+};
 
 #[derive(Clone, Copy)]
 pub(super) enum ExtensionAction {
     Help,
     Load,
+    Rescan,
+    Unload,
+    Allow,
+    Deny,
+    Always,
+    Never,
+    Forget,
+    Mark,
 }
 
-const MANIFEST_KEYS: &[Binding<ExtensionAction>] = &[Binding::help_key(ExtensionAction::Help)];
+const HELP_KEYS: &[Binding<ExtensionAction>] = &[Binding::help_key(ExtensionAction::Help)];
 const LIST_KEYS: &[Binding<ExtensionAction>] = &[
     Binding::help_key(ExtensionAction::Help),
     Binding::new(2, "Load", ExtensionAction::Load).documented("Load a local .hxe manifest"),
+    Binding::new(5, "Rescan", ExtensionAction::Rescan)
+        .documented("Reload the manifests in the extension directory"),
+    Binding::new(6, "Forget", ExtensionAction::Forget)
+        .documented("Remove the saved and session edit decisions of the selected extension"),
+    Binding::new(8, "Unload", ExtensionAction::Unload)
+        .documented("Remove the selected local extension until the next rescan"),
 ];
+
+const REVIEW_KEYS: &[Binding<ExtensionAction>] = &[
+    Binding::help_key(ExtensionAction::Help),
+    Binding::new(5, "Allow", ExtensionAction::Allow)
+        .documented("Apply, and apply this module's later proposals until it unloads"),
+    Binding::new(8, "Deny", ExtensionAction::Deny)
+        .documented("Discard, and discard this module's later proposals until it unloads"),
+    Binding::new(5, "Always", ExtensionAction::Always)
+        .modified(KeyModifiers::ALT)
+        .documented("Apply, and save the decision to apply this module's proposals"),
+    Binding::new(8, "Never", ExtensionAction::Never)
+        .modified(KeyModifiers::ALT)
+        .documented("Discard, and save the decision to discard this module's proposals"),
+];
+
+const RESULT_KEYS: &[Binding<ExtensionAction>] = &[
+    Binding::help_key(ExtensionAction::Help),
+    Binding::new(3, "Mark", ExtensionAction::Mark)
+        .documented("Underline the findings in the views until the document changes"),
+];
+
+/// Directory entries examined in one scan. A larger directory is reported
+/// instead of read, so a scan stays bounded and its order deterministic.
+const MAX_DIRECTORY_ENTRIES: usize = 1024;
+
+/// Manifests found in the extension directory, and the ones that failed.
+#[derive(Default)]
+pub(super) struct Discovery {
+    done: bool,
+    /// Ids of catalog rows that came from the directory.
+    loaded: Vec<String>,
+    /// File name and error of each manifest that did not load.
+    pub(super) failures: Vec<(String, String)>,
+}
 
 #[derive(Default)]
 pub(super) struct ExtensionPicker {
@@ -36,11 +99,61 @@ pub(super) struct ExtensionPicker {
     path: Option<TextField>,
     error: Option<String>,
     pointer: ListPointer,
+    results: Option<Box<Results>>,
+    pending: Option<PendingRun>,
+}
+
+/// A loaded analysis module, kept beside its catalog entry.
+pub(super) struct LoadedPlugin {
+    id: String,
+    plugin: Arc<Plugin>,
+}
+
+/// An analysis the main loop runs on a worker thread.
+pub(super) struct PendingRun {
+    manifest: AnalysisManifest,
+    plugin: Arc<Plugin>,
+    access: Access,
+    base: FileOffset,
+    revision: DocumentRevision,
+    input: Vec<u8>,
+}
+
+struct Results {
+    manifest: AnalysisManifest,
+    message: Option<String>,
+    base: FileOffset,
+    /// The revision the findings describe.
+    revision: DocumentRevision,
+    findings: Vec<Finding>,
+    selected: usize,
+    /// Bytes the extension proposes. While present, the dialog asks for
+    /// consent before it shows the findings.
+    proposal: Option<ProposedEdit>,
+}
+
+/// Bytes of the first change shown in the consent view.
+const PREVIEW_BYTES: usize = 8;
+
+impl Results {
+    fn target(&self, finding: &Finding) -> FileOffset {
+        // Findings lie inside the analyzed input, which lies inside the file.
+        FileOffset::new(self.base.get() + finding.offset)
+    }
 }
 
 impl ExtensionPicker {
     pub(super) fn clear_pointer(&mut self) {
         self.pointer = ListPointer::default();
+    }
+
+    /// Select a row of the list the pointer covers: findings when results
+    /// are open, otherwise the catalog.
+    fn select(&mut self, index: usize) {
+        match &mut self.results {
+            Some(results) => results.selected = index,
+            None => self.selected = index,
+        }
     }
 
     pub(super) fn functions(&self) -> &'static [Binding<ExtensionAction>] {
@@ -50,7 +163,13 @@ impl ExtensionPicker {
             if path.browsing_history() {
                 &[]
             } else {
-                MANIFEST_KEYS
+                HELP_KEYS
+            }
+        } else if let Some(results) = &self.results {
+            if results.proposal.is_some() {
+                REVIEW_KEYS
+            } else {
+                RESULT_KEYS
             }
         } else {
             LIST_KEYS
@@ -78,13 +197,25 @@ impl ExtensionPicker {
         frame: &mut Frame<'_>,
         area: Rect,
         catalog: &Catalog,
+        failures: &[(String, String)],
+        grants: &EditGrants,
         history: &History<String>,
     ) {
+        let rows = catalog.len() + failures.len();
+        let reviewing = self
+            .results
+            .as_ref()
+            .is_some_and(|results| results.proposal.is_some());
+        let height = if reviewing {
+            11
+        } else {
+            (rows as u16 + 7).min(17)
+        };
         let surface = dialog_surface_layout(
             frame,
             area,
             66,
-            (catalog.len() as u16 + 7).min(17),
+            height,
             Line::from(" Extensions ").centered(),
             PANEL,
         );
@@ -115,6 +246,79 @@ impl ExtensionPicker {
         }
 
         let height = usize::from(body.height.saturating_sub(3));
+        if let Some(results) = &self.results
+            && let Some(proposal) = &results.proposal
+        {
+            self.pointer.frame(Rect::default(), 0, 0, surface.close);
+            let lines = [
+                format!("{} proposes changes", escaped_text(&results.manifest.name)),
+                proposal.summary(),
+                proposal.preview(PREVIEW_BYTES),
+                results
+                    .message
+                    .as_deref()
+                    .map(escaped_text)
+                    .unwrap_or_default(),
+                "F5/F8 decide until unload; Alt+F5/Alt+F8 save the decision".into(),
+                self.error.clone().unwrap_or_else(|| {
+                    "Applied bytes stay pending until F9 saves; Ctrl+Z undoes".into()
+                }),
+                "Enter applies once | F5 Allow | F8 Deny | Esc discards".into(),
+            ];
+            for (index, line) in lines.into_iter().enumerate() {
+                let style = if index == 0 { FOCUSED_ROW } else { PANEL };
+                frame.render_widget(Paragraph::new(line).style(style), row(body, index as u16));
+            }
+            return;
+        }
+        if let Some(results) = &self.results {
+            let first = results.selected.saturating_sub(height.saturating_sub(1));
+            self.pointer.frame(
+                Rect {
+                    height: height as u16,
+                    ..body
+                },
+                first,
+                results.findings.len(),
+                surface.close,
+            );
+            for (index, finding) in results.findings.iter().enumerate().skip(first).take(height) {
+                let style = if index == results.selected {
+                    FOCUSED_ROW
+                } else {
+                    PANEL
+                };
+                let label = format!(
+                    "{:08X} {:>5X}  {}",
+                    results.target(finding).get(),
+                    finding.len,
+                    escaped_text(&finding.label)
+                );
+                frame.render_widget(
+                    Paragraph::new(label).style(style),
+                    row(body, (index - first) as u16),
+                );
+            }
+            let summary = match (&results.message, results.findings.len()) {
+                (Some(message), _) => escaped_text(message),
+                (None, 0) => format!("{}: no findings", escaped_text(&results.manifest.name)),
+                (None, 1) => format!("{}: 1 finding", escaped_text(&results.manifest.name)),
+                (None, count) => {
+                    format!("{}: {count} findings", escaped_text(&results.manifest.name))
+                }
+            };
+            let footer = [
+                self.error.clone().unwrap_or(summary),
+                "Enter goes to the finding | F3 Mark | Esc returns".into(),
+            ];
+            for (index, label) in footer.into_iter().enumerate() {
+                frame.render_widget(
+                    Paragraph::new(label).style(PANEL),
+                    row(body, (height + 1 + index) as u16),
+                );
+            }
+            return;
+        }
         let first = self.selected.saturating_sub(height.saturating_sub(1));
         self.pointer.frame(
             Rect {
@@ -122,31 +326,60 @@ impl ExtensionPicker {
                 ..body
             },
             first,
-            catalog.len(),
+            rows,
             surface.close,
         );
-        for index in first..catalog.len().min(first + height) {
-            if let Some((name, _)) = catalog.entry(index) {
-                let style = if index == self.selected {
-                    FOCUSED_ROW
-                } else {
-                    PANEL
-                };
-                frame.render_widget(
-                    Paragraph::new(name).style(style),
-                    row(body, (index - first) as u16),
-                );
-            }
+        for index in first..rows.min(first + height) {
+            let style = if index == self.selected {
+                FOCUSED_ROW
+            } else {
+                PANEL
+            };
+            let name = match catalog.entry(index) {
+                Some(entry) => entry.name().to_owned(),
+                None => match index
+                    .checked_sub(catalog.len())
+                    .and_then(|failure| failures.get(failure))
+                {
+                    Some((file, _)) => format!("{file} (not loaded)"),
+                    None => continue,
+                },
+            };
+            frame.render_widget(
+                Paragraph::new(name).style(style),
+                row(body, (index - first) as u16),
+            );
         }
-        let detail = self.error.as_deref().or_else(|| {
-            catalog
-                .entry(self.selected)
-                .map(|(_, operation)| operation.description())
-        });
+        let detail = self
+            .error
+            .clone()
+            .or_else(|| match catalog.entry(self.selected) {
+                Some(Entry::Analysis(manifest)) => Some(format!(
+                    "{}{} · v{}",
+                    manifest.input.description(),
+                    match (manifest.edits, grants.decision(manifest)) {
+                        (false, _) => "",
+                        (true, None) => " · proposes edits",
+                        (true, Some(EditDecision::Allow)) if grants.is_saved(manifest) => {
+                            " · edits always allowed"
+                        }
+                        (true, Some(EditDecision::Deny)) if grants.is_saved(manifest) => {
+                            " · edits never allowed"
+                        }
+                        (true, Some(EditDecision::Allow)) => " · edits allowed",
+                        (true, Some(EditDecision::Deny)) => " · edits denied",
+                    },
+                    manifest.version
+                )),
+                Some(entry) => Some(entry.description().to_owned()),
+                None => failures
+                    .get(self.selected.checked_sub(catalog.len())?)
+                    .map(|(_, error)| error.clone()),
+            });
         let footer = [
-            detail.unwrap_or(""),
+            detail.as_deref().unwrap_or(""),
             "Original Windows HEM loader unavailable",
-            "Enter runs | F2 loads manifest | F1 Help | Esc closes",
+            "Enter runs | F2 load | F5 rescan | F8 unload | Esc closes",
         ];
         for (index, label) in footer.into_iter().enumerate() {
             frame.render_widget(
@@ -183,6 +416,104 @@ impl<S: ByteSource> Ui<S> {
                     picker.path = Some(TextField::path());
                     picker.error = None;
                 }
+                ExtensionAction::Rescan => {
+                    self.rescan_extensions();
+                    picker.selected = picker.selected.min(self.extension_rows().saturating_sub(1));
+                    picker.error = Some(self.discovery_summary());
+                }
+                ExtensionAction::Allow
+                | ExtensionAction::Deny
+                | ExtensionAction::Always
+                | ExtensionAction::Never => {
+                    if let Some(results) = &mut picker.results
+                        && let Some(proposal) = results.proposal.take()
+                    {
+                        let decision =
+                            if matches!(action, ExtensionAction::Allow | ExtensionAction::Always) {
+                                EditDecision::Allow
+                            } else {
+                                EditDecision::Deny
+                            };
+                        let manifest = results.manifest.clone();
+                        let recorded =
+                            if matches!(action, ExtensionAction::Always | ExtensionAction::Never) {
+                                self.save_edit_decision(&manifest, decision)
+                                    .map(|()| (" always", "; F6 in the list forgets"))
+                            } else {
+                                self.extension_grants
+                                    .set(&manifest, decision)
+                                    .map(|()| ("", " until unload"))
+                                    .map_err(|error| error.to_string())
+                            };
+                        match recorded {
+                            Err(error) => {
+                                results.proposal = Some(proposal);
+                                picker.error = Some(error);
+                            }
+                            Ok((_, scope)) if decision == EditDecision::Deny => {
+                                picker.error =
+                                    Some(format!("Changes discarded; edits denied{scope}"));
+                            }
+                            Ok((always, _)) => match self
+                                .stage_edit(|editor| editor.apply_extension_edit(&proposal))
+                            {
+                                Ok(()) => {
+                                    let scope = if always.is_empty() {
+                                        " allowed until unload"
+                                    } else {
+                                        " always allowed"
+                                    };
+                                    self.notice(format!(
+                                        "Staged {} changed bytes; {} edits{scope}",
+                                        proposal.changed_bytes(),
+                                        manifest.name
+                                    ));
+                                    return UiAction::Continue;
+                                }
+                                Err(error) => picker.error = Some(error),
+                            },
+                        }
+                    }
+                }
+                ExtensionAction::Forget => {
+                    picker.error = Some(self.forget_edit_decision(picker.selected));
+                }
+                ExtensionAction::Mark => {
+                    if let Some(results) = &picker.results {
+                        let owner = results.manifest.id.as_str();
+                        picker.error = if self.editor.extension_marks_owner() == Some(owner) {
+                            self.editor.clear_extension_marks(Some(owner));
+                            Some("Marks cleared".into())
+                        } else {
+                            let ranges = results
+                                .findings
+                                .iter()
+                                .map(|finding| FileRange {
+                                    offset: results.target(finding),
+                                    len: finding.len,
+                                })
+                                .collect();
+                            match self.editor.set_extension_marks(
+                                owner,
+                                results.revision.clone(),
+                                ranges,
+                            ) {
+                                Ok(()) => Some(format!(
+                                    "Marked {} findings until the document changes; F3 clears",
+                                    results.findings.len()
+                                )),
+                                Err(error) => Some(error.to_string()),
+                            }
+                        };
+                    }
+                }
+                ExtensionAction::Unload => {
+                    picker.error = match self.unload_extension(picker.selected) {
+                        Ok(name) => Some(format!("Unloaded {name}")),
+                        Err(error) => Some(error),
+                    };
+                    picker.selected = picker.selected.min(self.extension_rows().saturating_sub(1));
+                }
             }
             self.dialog = Some(Dialog::Extensions(picker));
             return UiAction::Continue;
@@ -194,12 +525,9 @@ impl<S: ByteSource> Ui<S> {
                     picker.error = None;
                 }
                 (KeyCode::Enter, KeyModifiers::NONE) => {
-                    match read_manifest(Path::new(&path.text())).and_then(|input| {
-                        self.extensions
-                            .register(&input)
-                            .map_err(|error| error.to_string())
-                    }) {
+                    match self.load_extension(Path::new(&path.text())) {
                         Ok(index) => {
+                            // A manual load stays across rescans.
                             path.remember(&mut self.extension_path_history);
                             picker.selected = index;
                             picker.path = None;
@@ -218,6 +546,73 @@ impl<S: ByteSource> Ui<S> {
                     Err(error) => picker.error = Some(error.into()),
                 },
             }
+        } else if let Some(proposal) = picker
+            .results
+            .as_mut()
+            .and_then(|results| results.proposal.take())
+        {
+            match (key.code, key.modifiers) {
+                (KeyCode::Enter, KeyModifiers::NONE) => {
+                    match self.stage_edit(|editor| editor.apply_extension_edit(&proposal)) {
+                        Ok(()) => {
+                            self.notice(format!(
+                                "Staged {} changed bytes; F9 saves, Ctrl+Z undoes",
+                                proposal.changed_bytes()
+                            ));
+                            return UiAction::Continue;
+                        }
+                        Err(error) => picker.error = Some(error),
+                    }
+                }
+                (KeyCode::Esc, _) => {
+                    picker.error = Some("Changes discarded; the document is unchanged".into());
+                }
+                _ if is_control_char(key, 'c') => {
+                    picker.error = Some("Changes discarded; the document is unchanged".into());
+                }
+                _ => {
+                    if let Some(results) = &mut picker.results {
+                        results.proposal = Some(proposal);
+                    }
+                }
+            }
+        } else if let Some(results) = &mut picker.results {
+            let last = results.findings.len().saturating_sub(1);
+            match (key.code, key.modifiers) {
+                (KeyCode::Esc, _) => {
+                    picker.results = None;
+                    picker.error = None;
+                }
+                _ if is_control_char(key, 'c') => return UiAction::Continue,
+                (KeyCode::Up, KeyModifiers::NONE) => {
+                    results.selected = results.selected.saturating_sub(1)
+                }
+                (KeyCode::Down, KeyModifiers::NONE) => {
+                    results.selected = (results.selected + 1).min(last)
+                }
+                (KeyCode::PageUp, KeyModifiers::NONE) => {
+                    results.selected = results.selected.saturating_sub(8)
+                }
+                (KeyCode::PageDown, KeyModifiers::NONE) => {
+                    results.selected = (results.selected + 8).min(last)
+                }
+                (KeyCode::Home, KeyModifiers::NONE) => results.selected = 0,
+                (KeyCode::End, KeyModifiers::NONE) => results.selected = last,
+                (KeyCode::Enter, KeyModifiers::NONE) => {
+                    if let Some(finding) = results.findings.get(results.selected) {
+                        let target = results.target(finding);
+                        match self.dispatch_checked(Command::GotoFileTarget(target)) {
+                            Ok(_) => {
+                                self.top = self.editor.cursor().get();
+                                self.hex_unaligned = false;
+                                return UiAction::Continue;
+                            }
+                            Err(error) => picker.error = Some(error.to_string()),
+                        }
+                    }
+                }
+                _ => {}
+            }
         } else {
             match (key.code, key.modifiers) {
                 (KeyCode::Esc, _) => return UiAction::Continue,
@@ -228,23 +623,44 @@ impl<S: ByteSource> Ui<S> {
                 }
                 (KeyCode::Down, KeyModifiers::NONE) => {
                     picker.selected =
-                        (picker.selected + 1).min(self.extensions.len().saturating_sub(1));
+                        (picker.selected + 1).min(self.extension_rows().saturating_sub(1));
                     picker.error = None;
                 }
                 (KeyCode::Enter, KeyModifiers::NONE) => {
-                    if let Some((_, operation)) = self.extensions.entry(picker.selected) {
-                        let command = Command::RunExtension(operation);
-                        let result = match operation {
-                            Operation::FirstBlockByte => self
-                                .editor
-                                .dispatch(command)
-                                .map(|_| ())
-                                .map_err(|error| error.to_string()),
-                            Operation::InvertBlock => self.apply_structural_edit(command),
-                        };
-                        match result {
-                            Ok(()) => return UiAction::Continue,
-                            Err(error) => picker.error = Some(error),
+                    match self.extensions.entry(picker.selected) {
+                        Some(Entry::Analysis(manifest)) => {
+                            let manifest = manifest.clone();
+                            match self.prepare_analysis_run(&manifest) {
+                                Ok(run) => {
+                                    picker.pending = Some(run);
+                                    picker.error = None;
+                                }
+                                Err(error) => picker.error = Some(error),
+                            }
+                        }
+                        Some(Entry::Operation { operation, .. }) => {
+                            let command = Command::RunExtension(operation);
+                            let result = match operation {
+                                Operation::FirstBlockByte => self
+                                    .editor
+                                    .dispatch(command)
+                                    .map(|_| ())
+                                    .map_err(|error| error.to_string()),
+                                Operation::InvertBlock => self.apply_structural_edit(command),
+                            };
+                            match result {
+                                Ok(()) => return UiAction::Continue,
+                                Err(error) => picker.error = Some(error),
+                            }
+                        }
+                        None => {
+                            if let Some((file, error)) = picker
+                                .selected
+                                .checked_sub(self.extensions.len())
+                                .and_then(|failure| self.extension_discovery.failures.get(failure))
+                            {
+                                picker.error = Some(format!("{file}: {error}"));
+                            }
                         }
                     }
                 }
@@ -253,6 +669,325 @@ impl<S: ByteSource> Ui<S> {
         }
         self.dialog = Some(Dialog::Extensions(picker));
         UiAction::Continue
+    }
+
+    /// Catalog rows plus the manifests that failed to load.
+    pub(super) fn extension_rows(&self) -> usize {
+        self.extensions.len() + self.extension_discovery.failures.len()
+    }
+
+    /// Load the extension directory the first time the catalog opens.
+    pub(super) fn discover_extensions_once(&mut self) {
+        if !self.extension_discovery.done {
+            self.extension_discovery.done = true;
+            self.discover_extensions();
+            self.restore_edit_decisions();
+        }
+    }
+
+    /// Reload the directory's manifests. Manifests loaded by path stay.
+    fn rescan_extensions(&mut self) {
+        for id in std::mem::take(&mut self.extension_discovery.loaded) {
+            if let Some(index) = (0..self.extensions.len())
+                .find(|index| self.extensions.id(*index) == Some(id.as_str()))
+            {
+                let _ = self.unload_extension(index);
+            }
+        }
+        self.discover_extensions();
+        self.restore_edit_decisions();
+    }
+
+    /// Load every `.hxe` file in the extension directory, in byte order of
+    /// the file names. A missing directory is not an error.
+    fn discover_extensions(&mut self) {
+        self.extension_discovery.failures.clear();
+        let Some(directory) = self.extension_directory.clone() else {
+            return;
+        };
+        let manifests = match manifest_paths(&directory) {
+            Ok(paths) => paths,
+            Err(error) => {
+                self.extension_discovery
+                    .failures
+                    .push((escaped_text(&directory.display().to_string()), error));
+                return;
+            }
+        };
+        for path in manifests {
+            let file = escaped_text(&path.file_name().unwrap_or_default().to_string_lossy());
+            match self.load_extension(&path) {
+                Ok(index) => {
+                    if let Some(id) = self.extensions.id(index) {
+                        self.extension_discovery.loaded.push(id.to_owned());
+                    }
+                }
+                Err(error) => self.extension_discovery.failures.push((file, error)),
+            }
+        }
+    }
+
+    fn discovery_summary(&self) -> String {
+        let loaded = self.extension_discovery.loaded.len();
+        match self.extension_discovery.failures.len() {
+            0 => format!("Rescanned: {loaded} loaded from the extension directory"),
+            failed => format!("Rescanned: {loaded} loaded, {failed} not loaded"),
+        }
+    }
+
+    /// Remove a local row and its module. Returns the removed name.
+    /// Save a decision and store every saved decision. Nothing changes when
+    /// storing fails.
+    fn save_edit_decision(
+        &mut self,
+        manifest: &AnalysisManifest,
+        decision: EditDecision,
+    ) -> Result<(), String> {
+        let Some(path) = self.extension_grants_path.clone() else {
+            return Err("No configuration directory to save the decision in".into());
+        };
+        let before = self.extension_grants.clone();
+        self.extension_grants
+            .save(manifest, decision)
+            .map_err(|error| error.to_string())?;
+        crate::settings::extension_grants::write(&path, self.extension_grants.saved()).inspect_err(
+            |_| {
+                self.extension_grants = before;
+            },
+        )
+    }
+
+    /// Remove the decisions of the extension in a catalog row.
+    fn forget_edit_decision(&mut self, index: usize) -> String {
+        let Some(Entry::Analysis(manifest)) = self.extensions.entry(index) else {
+            return "Only edit extensions have decisions".into();
+        };
+        let (id, name) = (manifest.id.clone(), manifest.name.clone());
+        if self.extension_grants.decision(manifest).is_none() {
+            return format!("No decision for {name}");
+        }
+        let before = self.extension_grants.clone();
+        if self.extension_grants.forget(&id)
+            && let Some(path) = self.extension_grants_path.clone()
+            && let Err(error) =
+                crate::settings::extension_grants::write(&path, self.extension_grants.saved())
+        {
+            self.extension_grants = before;
+            return error;
+        }
+        format!("{name} asks again before applying edits")
+    }
+
+    /// Read the saved decisions again, when the catalog first opens and on
+    /// each rescan. They mirror the file, which every change rewrites.
+    fn restore_edit_decisions(&mut self) {
+        let Some(path) = self.extension_grants_path.clone() else {
+            return;
+        };
+        let restored = crate::settings::extension_grants::read(&path).and_then(|records| {
+            self.extension_grants
+                .restore(&records)
+                .map_err(|error| error.to_string())
+        });
+        if let Err(error) = restored {
+            let file = path
+                .file_name()
+                .map_or_else(String::new, |name| name.to_string_lossy().into_owned());
+            self.extension_discovery.failures.push((file, error));
+        }
+    }
+
+    fn unload_extension(&mut self, index: usize) -> Result<String, String> {
+        if index >= self.extensions.len() {
+            return Err("Fix the manifest, then press F5 to rescan".into());
+        }
+        let descriptor = self
+            .extensions
+            .unload(index)
+            .map_err(|error| error.to_string())?;
+        let id = descriptor.id();
+        self.extension_plugins.retain(|loaded| loaded.id != id);
+        self.extension_grants.revoke(id);
+        self.editor.clear_extension_marks(Some(id));
+        self.extension_discovery
+            .loaded
+            .retain(|loaded| loaded != id);
+        Ok(match descriptor {
+            Descriptor::Operation(manifest) => manifest.name,
+            Descriptor::Analysis(manifest) => manifest.name,
+        })
+    }
+
+    /// Register a version 1 manifest, or load, verify, and register the
+    /// module a version 2 manifest names.
+    fn load_extension(&mut self, path: &Path) -> Result<usize, String> {
+        let input = read_manifest(path)?;
+        let manifest = match Descriptor::parse(&input).map_err(|error| error.to_string())? {
+            Descriptor::Operation(_) => {
+                return self
+                    .extensions
+                    .register(&input)
+                    .map_err(|error| error.to_string());
+            }
+            Descriptor::Analysis(manifest) => manifest,
+        };
+        let module_path = path
+            .parent()
+            .unwrap_or_else(|| Path::new(""))
+            .join(&manifest.module);
+        let module = read_module(&module_path)?;
+        manifest
+            .verify(&module)
+            .map_err(|error| error.to_string())?;
+        let plugin =
+            Plugin::load(&module).map_err(|rejection| format!("Extension module: {rejection}"))?;
+        let id = manifest.id.clone();
+        let index = self
+            .extensions
+            .register_analysis(manifest)
+            .map_err(|error| error.to_string())?;
+        self.extension_plugins.push(LoadedPlugin {
+            id,
+            plugin: Arc::new(plugin),
+        });
+        Ok(index)
+    }
+
+    fn prepare_analysis_run(&mut self, manifest: &AnalysisManifest) -> Result<PendingRun, String> {
+        let plugin = self
+            .extension_plugins
+            .iter()
+            .find(|loaded| loaded.id == manifest.id)
+            .map(|loaded| Arc::clone(&loaded.plugin))
+            .ok_or_else(|| "Extension module is no longer loaded".to_owned())?;
+        let (base, input) = self
+            .editor
+            .extension_input(manifest.input)
+            .map_err(|error| error.to_string())?;
+        let revision = self
+            .editor
+            .document()
+            .revision()
+            .map_err(|error| error.to_string())?;
+        Ok(PendingRun {
+            manifest: manifest.clone(),
+            plugin,
+            access: if manifest.edits {
+                Access::Edit
+            } else {
+                Access::Read
+            },
+            base,
+            revision,
+            input,
+        })
+    }
+
+    pub(super) fn take_extension_run(&mut self) -> Option<PendingRun> {
+        match &mut self.dialog {
+            Some(Dialog::Extensions(picker)) => picker.pending.take(),
+            _ => None,
+        }
+    }
+
+    /// Show a finished analysis. `None` means the user canceled it. A
+    /// session decision for the module applies or discards a proposal
+    /// without asking.
+    pub(super) fn finish_extension_run(
+        &mut self,
+        run: PendingRun,
+        result: Option<Result<Report, RunError>>,
+    ) {
+        if !matches!(self.dialog, Some(Dialog::Extensions(_))) {
+            return;
+        }
+        let mut error = None;
+        let results = match result {
+            Some(Ok(report)) => {
+                let mut proposal = match report.edited {
+                    Some(_) if let Some(reason) = self.editor.extension_edit_blocker() => {
+                        error = Some(format!("Proposed changes discarded: {reason}"));
+                        None
+                    }
+                    Some(edited) => {
+                        match ProposedEdit::new(run.base, run.revision.clone(), run.input, edited) {
+                            Ok(proposal) => proposal,
+                            Err(rejection) => {
+                                error = Some(rejection.to_string());
+                                None
+                            }
+                        }
+                    }
+                    None => None,
+                };
+                let name = &run.manifest.name;
+                match (&proposal, self.extension_grants.decision(&run.manifest)) {
+                    (Some(edit), Some(EditDecision::Allow)) => {
+                        match self.stage_edit(|editor| editor.apply_extension_edit(edit)) {
+                            Ok(()) => {
+                                self.dialog = None;
+                                self.notice(format!(
+                                    "Staged {} changed bytes; {name} edits allowed until unload",
+                                    edit.changed_bytes()
+                                ));
+                                return;
+                            }
+                            Err(rejection) => error = Some(rejection),
+                        }
+                        proposal = None;
+                    }
+                    (Some(_), Some(EditDecision::Deny)) => {
+                        error =
+                            Some("Proposed changes discarded: edits denied until unload".into());
+                        proposal = None;
+                    }
+                    _ => {}
+                }
+                Some(Box::new(Results {
+                    manifest: run.manifest,
+                    message: report.message,
+                    base: run.base,
+                    revision: run.revision,
+                    findings: report.findings,
+                    selected: 0,
+                    proposal,
+                }))
+            }
+            None | Some(Err(RunError::Plugin(Rejection::Canceled))) => {
+                error = Some("Extension canceled; the document is unchanged".into());
+                None
+            }
+            Some(Err(RunError::Plugin(rejection))) => {
+                error = Some(format!("Extension: {rejection}"));
+                None
+            }
+            Some(Err(RunError::Io(failure))) => {
+                error = Some(escaped_text(&format!("Extension: {failure}")));
+                None
+            }
+        };
+        if let Some(Dialog::Extensions(picker)) = &mut self.dialog {
+            picker.clear_pointer();
+            picker.error = error;
+            if results.is_some() {
+                picker.results = results;
+            }
+        }
+    }
+
+    /// Run a pending analysis on this thread, for tests without a terminal.
+    #[cfg(test)]
+    pub(super) fn run_pending_extension(&mut self) -> bool {
+        let Some(run) = self.take_extension_run() else {
+            return false;
+        };
+        let canceled = std::sync::atomic::AtomicBool::new(false);
+        let result = run
+            .plugin
+            .analyze(&run.input, run.access, &canceled)
+            .map_err(RunError::Plugin);
+        self.finish_extension_run(run, Some(result));
+        true
     }
 
     pub(super) fn extension_mouse(&mut self, event: MouseEvent, now: Instant) -> Option<UiAction> {
@@ -264,17 +999,113 @@ impl<S: ByteSource> Ui<S> {
             ListGesture::Scroll(true) => KeyCode::Down,
             ListGesture::Scroll(false) => KeyCode::Up,
             ListGesture::Select(index) => {
-                picker.selected = index;
+                picker.select(index);
                 picker.error = None;
                 return Some(UiAction::Continue);
             }
             ListGesture::Activate(index) => {
-                picker.selected = index;
+                picker.select(index);
                 KeyCode::Enter
             }
         };
         Some(self.key(KeyEvent::new(code, KeyModifiers::NONE)))
     }
+}
+
+pub(super) enum RunError {
+    Io(io::Error),
+    Plugin(Rejection),
+}
+
+impl From<io::Error> for RunError {
+    fn from(error: io::Error) -> Self {
+        Self::Io(error)
+    }
+}
+
+/// Run a pending analysis on a worker thread. Esc and Ctrl+C cancel it
+/// between instruction-budget slices.
+pub(super) fn run(
+    ui: &mut Ui<FileSource>,
+    terminal: &mut Terminal<EditorBackend<impl Write>>,
+    guard: &mut TerminalGuard,
+    run: PendingRun,
+    deferred_keys: &mut VecDeque<KeyEvent>,
+) -> io::Result<()> {
+    guard.set_input_caret(false)?;
+    terminal.draw(|frame| {
+        render::render_file_preparation(frame, None, FilePreparation::Extension, false)
+    })?;
+    let resumed = Cell::new(false);
+    let plugin = Arc::clone(&run.plugin);
+    let input = &run.input;
+    let access = run.access;
+    let result = save::prepare_cancellable_with_events(
+        |canceled| {
+            plugin
+                .analyze(input, access, canceled)
+                .map_err(RunError::Plugin)
+        },
+        |timeout| guard.poll_worker_event(timeout, &resumed),
+        |canceled| {
+            redraw_after_worker_resume(terminal, &resumed)?;
+            terminal.draw(|frame| {
+                render::render_file_preparation(frame, None, FilePreparation::Extension, canceled)
+            })?;
+            Ok(())
+        },
+        deferred_keys,
+    )?;
+    redraw_after_worker_resume(terminal, &resumed)?;
+    ui.finish_extension_run(run, result);
+    Ok(())
+}
+
+/// The `.hxe` files of a directory, sorted by name.
+fn manifest_paths(directory: &Path) -> Result<Vec<PathBuf>, String> {
+    let entries = match std::fs::read_dir(directory) {
+        Ok(entries) => entries,
+        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(Vec::new()),
+        Err(error) => return Err(escaped_text(&format!("Extension directory: {error}"))),
+    };
+    let mut paths = Vec::new();
+    for (count, entry) in entries.enumerate() {
+        if count == MAX_DIRECTORY_ENTRIES {
+            return Err(format!(
+                "Extension directory has more than {MAX_DIRECTORY_ENTRIES} entries"
+            ));
+        }
+        let path = entry
+            .map_err(|error| escaped_text(&format!("Extension directory: {error}")))?
+            .path();
+        if path
+            .extension()
+            .is_some_and(|extension| extension.eq_ignore_ascii_case("hxe"))
+        {
+            paths.push(path);
+        }
+    }
+    paths.sort();
+    Ok(paths)
+}
+
+fn read_module(path: &Path) -> Result<Vec<u8>, String> {
+    let source =
+        FileSource::open(path).map_err(|error| escaped_text(&format!("Module: {error}")))?;
+    if source.len() > MAX_MODULE_BYTES as u64 {
+        return Err(format!(
+            "Extension modules are limited to {} KiB",
+            MAX_MODULE_BYTES / 1024
+        ));
+    }
+    let mut module = vec![0; source.len() as usize];
+    let read = Document::new(source)
+        .read_at(FileOffset::new(0), &mut module)
+        .map_err(|error| escaped_text(&format!("Module: {error}")))?;
+    if read != module.len() {
+        return Err("Extension module changed while it was read".into());
+    }
+    Ok(module)
 }
 
 fn read_manifest(path: &Path) -> Result<String, String> {

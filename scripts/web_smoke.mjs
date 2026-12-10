@@ -8,6 +8,7 @@ import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { basename, join, resolve } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
+import { fileURLToPath } from "node:url";
 
 const [archive, chrome = "google-chrome", screenshot, sandboxOption] = process.argv.slice(2);
 if (!archive) {
@@ -3574,6 +3575,163 @@ try {
     assert.deepEqual(await readFile(fixture), original);
     await discardEdits();
     await poll("discarded extension", async () => !(await text("#position")).includes("EDITMODE"));
+
+    // A version 2 manifest runs a hash-pinned Wasm analysis on the worker in
+    // fuel slices, so Escape still reaches it.
+    const pluginExample = fileURLToPath(new URL("../examples/plugins/int3-runs/", import.meta.url));
+    const pluginDirectory = join(directory, "plugins");
+    await mkdir(pluginDirectory);
+    for (const name of ["int3-runs.hxe", "int3-runs.wasm"]) {
+        await writeFile(join(pluginDirectory, name), await readFile(join(pluginExample, name)));
+    }
+    // This module's analysis loops forever: loop br 0 end.
+    const spinModule = Buffer.from("0061736d01000000010a026000017f60017f017f03050400010100050401010102074b05066d656d6f72790200"
+        + "0b686965776269655f61626900000d686965776269655f696e70757400010f686965776269655f616e616c797a6500020e6869657762"
+        + "69655f6f757470757400030a1c04040041010b0600418080020b090003400c000b41000b040041000b", "hex");
+    await writeFile(join(pluginDirectory, "spin.wasm"), spinModule);
+    await writeFile(join(pluginDirectory, "spin.hxe"), "hiewbie-extension 2\nid=spin\nname=Spinning analysis\n"
+        + "version=1.0.0\nmodule=spin.wasm\nsha256=" + createHash("sha256").update(spinModule).digest("hex")
+        + "\ninput=window\n");
+    const paddingFixture = join(directory, "int3-padding.bin");
+    const padding = Buffer.alloc(0x40, 0x90);
+    padding.fill(0xcc, 0x10, 0x14);
+    padding.fill(0xcc, 0x20, 0x23);
+    padding.fill(0xcc, 0x38, 0x40);
+    await writeFile(paddingFixture, padding);
+    await selectFile("#file", paddingFixture);
+    const loadPlugin = async (...names) => {
+        await click("#extension-menu");
+        await setFileInput('#dialog-form input[type="file"]', names.map((name) => join(pluginDirectory, name)));
+    };
+    const runEntry = (name) => evaluate(`[...document.querySelectorAll("#dialog-form button")]
+        .find((button) => button.textContent === ${JSON.stringify(name)}).click()`);
+    await loadPlugin("int3-runs.hxe");
+    await waitStatus("Select int3-runs.wasm together with the manifest.");
+    await loadPlugin("int3-runs.hxe", "int3-runs.wasm");
+    await waitStatus("Extension registered");
+    await key("F11");
+    await runEntry("Int3 padding runs");
+    await poll("the Wasm analysis findings", async () =>
+        (await text("#dialog-title")) === "Extensions · Int3 padding runs");
+    assert((await text("#dialog-form")).includes("2 int3 runs of 4 or more bytes"));
+    assert.deepEqual(await evaluate(`[...document.querySelectorAll("#dialog-form .extension-finding")]
+        .map((button) => button.textContent)`), ["00000010     4  int3 padding", "00000038     8  int3 padding"]);
+    // F3 underlines the findings in the view; the file stays clean.
+    await key("F3");
+    await waitStatus("Marked 2 findings until the document changes");
+    await poll("the clear-marks button", async () => (await text("#dialog-form")).includes("F3 Clear marks"));
+    await evaluate('document.querySelectorAll("#dialog-form .extension-finding")[1].click()');
+    await waitPosition("0000000000000038");
+    await poll("the closed findings", () => evaluate('document.querySelector("#popup").hidden'));
+    await runNamed("view.set-mode", '{"mode":"hex"}');
+    await poll("the extension marks", () => evaluate("document.querySelectorAll('#viewport .extension_mark').length >= 2"));
+    assert(!(await text("#position")).includes("*"));
+    await loadPlugin("spin.hxe", "spin.wasm");
+    await waitStatus("Extension registered");
+    await key("F11");
+    await runEntry("Spinning analysis");
+    await waitStatus("Running Spinning analysis · Esc cancels");
+    await key("Escape");
+    await waitStatus("Extension canceled; the document is unchanged");
+    assert(!(await text("#position")).includes("*"));
+    assert.deepEqual(await readFile(paddingFixture), padding);
+    console.log("PASS: Chromium verified and ran a Wasm analysis on the worker, marked and jumped to a finding, and canceled an endless module.");
+
+    // An edit extension proposes bytes; the browser asks before staging them.
+    const editExample = fileURLToPath(new URL("../examples/plugins/int3-to-nop/", import.meta.url));
+    for (const name of ["int3-to-nop.hxe", "int3-to-nop.wasm"]) {
+        await writeFile(join(pluginDirectory, name), await readFile(join(editExample, name)));
+    }
+    await loadPlugin("int3-to-nop.hxe", "int3-to-nop.wasm");
+    await waitStatus("Extension registered");
+    await mode("Hex");
+    await goto("8");
+    await key("*");
+    await goto("3F");
+    await key("*");
+    await waitStatus("Block marked");
+    const reviewEdit = async () => {
+        await key("F11");
+        await runEntry("Int3 padding to NOP");
+        await poll("the edit proposal", async () => (await text("#dialog-form")).includes("proposes changes"));
+        const review = await text("#dialog-form");
+        for (const line of ["12 bytes in 2 ranges, 00000010-0000003F",
+            "00000010: CC CC CC CC → 90 90 90 90", "2 int3 runs become NOP"]) {
+            assert(review.includes(line), `${line} missing in ${review}`);
+        }
+    };
+    await reviewEdit();
+    await key("Escape");
+    await waitStatus("Changes discarded; the document is unchanged");
+    assert.deepEqual(await evaluate(`[...document.querySelectorAll("#dialog-form .extension-finding")]
+        .map((button) => button.textContent)`), ["00000010     4  int3 padding", "00000038     8  int3 padding"]);
+    assert(!(await text("#position")).includes("EDITMODE"));
+    await key("Escape");
+    await poll("the closed findings", () => evaluate('document.querySelector("#popup").hidden'));
+    await reviewEdit();
+    await evaluate(`[...document.querySelectorAll("#dialog-form button")]
+        .find((button) => button.textContent === "Apply").click()`);
+    await poll("the staged proposal", async () => (await text("#status")).startsWith("Staged 12 changed bytes"));
+    await poll("the closed review", () => evaluate('document.querySelector("#popup").hidden'));
+    assert((await text("#position")).includes("EDITMODE"));
+    assert.deepEqual(await readFile(paddingFixture), padding);
+    await key("s", true);
+    await waitStatus("Patched copy ready");
+    await click("#download");
+    const nopCopy = Buffer.from(padding);
+    nopCopy.fill(0x90, 0x10, 0x14);
+    nopCopy.fill(0x90, 0x38, 0x40);
+    assert.deepEqual(await downloadBytes("int3-padding.bin.patched", padding.length), nopCopy);
+    assert.deepEqual(await readFile(paddingFixture), padding);
+    await discardEdits();
+    await poll("discarded proposal", async () => !(await text("#position")).includes("EDITMODE"));
+    // Deny discards this proposal and the module's later ones.
+    await reviewEdit();
+    await evaluate(`[...document.querySelectorAll("#dialog-form button")]
+        .find((button) => button.textContent === "Deny").click()`);
+    await waitStatus("Changes discarded; edits denied this session");
+    await key("Escape");
+    await poll("the closed findings", () => evaluate('document.querySelector("#popup").hidden'));
+    await key("F11");
+    await runEntry("Int3 padding to NOP");
+    await waitStatus("Proposed changes discarded: edits denied this session");
+    assert(!(await text("#dialog-form")).includes("proposes changes"));
+    assert(!(await text("#position")).includes("EDITMODE"));
+    await key("Escape");
+    assert.deepEqual(await readFile(paddingFixture), padding);
+    // Forget removes the decision. Always applies and stores the decision,
+    // and a document opened later restores it from localStorage.
+    const clickDialogButton = (label) => evaluate(`[...document.querySelectorAll("#dialog-form button")]
+        .find((button) => button.textContent === ${JSON.stringify(label)}).click()`);
+    await key("F11");
+    await clickDialogButton("Forget Int3 padding to NOP decision");
+    await waitStatus("Int3 padding to NOP asks again before applying edits");
+    await reviewEdit();
+    await clickDialogButton("Always");
+    await poll("the saved decision", async () => (await text("#status")).includes("edits always allowed"));
+    const storedDecisions = JSON.parse(await evaluate('localStorage.getItem("hiewbie.extension-decisions")'));
+    assert.deepEqual(storedDecisions.map(({ id, decision }) => ({ id, decision })),
+        [{ id: "int3-to-nop", decision: "allow" }]);
+    await discardEdits();
+    await poll("discarded saved proposal", async () => !(await text("#position")).includes("EDITMODE"));
+    await selectFile("#file", paddingFixture);
+    await loadPlugin("int3-to-nop.hxe", "int3-to-nop.wasm");
+    await waitStatus("Extension registered");
+    await mode("Hex");
+    await goto("8");
+    await key("*");
+    await goto("3F");
+    await key("*");
+    await waitStatus("Block marked");
+    await key("F11");
+    await runEntry("Int3 padding to NOP");
+    await poll("the restored decision", async () => (await text("#status"))
+        .startsWith("Staged 12 changed bytes; Int3 padding to NOP edits always allowed"));
+    assert(await evaluate('document.querySelector("#popup").hidden'));
+    await discardEdits();
+    await evaluate('localStorage.removeItem("hiewbie.extension-decisions")');
+    assert.deepEqual(await readFile(paddingFixture), padding);
+    console.log("PASS: Chromium reviewed, discarded, applied, exported, denied and saved decisions on Wasm edit proposals.");
 
     const assemblyFixture = join(directory, "asm-review.bin");
     const assemblyOriginal = Buffer.from([0xeb, 0x03, 0xcc, 0xc3, 0x90, 0xc3]);

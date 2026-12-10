@@ -1,0 +1,474 @@
+//! Bounded WebAssembly analysis plugins, plugin ABI 1.
+//!
+//! A plugin is one Core Wasm module without imports or a start function. The
+//! host copies a read-only byte range into guest memory, runs one analysis
+//! call in a fresh instance, and validates the returned report. The guest
+//! sees no path, document, storage, or host callback. Each analysis has one
+//! instruction budget that runs in slices. [`Analysis::step`] runs one slice,
+//! so a host without threads stays responsive; between slices the caller
+//! checks for cancellation and passes the elapsed time for the deadline.
+//!
+//! Guests may use the Wasm 1.0 instruction set plus the mutable-global,
+//! sign-extension, saturating float-to-int, multi-value, bulk-memory, and
+//! reference-types proposals. Other proposals, including SIMD, memory64,
+//! multi-memory, and tail calls, are rejected at load.
+
+use std::{fmt, time::Duration};
+#[cfg(not(all(target_arch = "wasm32", target_os = "unknown")))]
+use std::{
+    sync::atomic::{AtomicBool, Ordering},
+    time::Instant,
+};
+
+use wasmi::{
+    Config, EnforcedLimits, Engine, Instance, Linker, Memory, Module, Store, StoreLimits,
+    StoreLimitsBuilder, TrapCode, TypedFunc, TypedResumableCall, TypedResumableCallOutOfFuel,
+};
+
+/// The plugin ABI version a module must report from `hiewbie_abi`.
+pub const ABI: i32 = 1;
+pub const MAX_MODULE_BYTES: usize = 1024 * 1024;
+pub const MAX_MEMORY_BYTES: usize = 16 * 1024 * 1024;
+pub const MAX_INPUT_BYTES: usize = 64 * 1024;
+pub const MAX_OUTPUT_BYTES: usize = 16 * 1024;
+pub const MAX_FINDINGS: usize = 256;
+pub const MAX_LABEL_CHARS: usize = 64;
+pub const MAX_MESSAGE_CHARS: usize = 120;
+/// Fuel for one analysis call, including instantiation and the ABI probes.
+pub const MAX_FUEL: u64 = 200_000_000;
+/// Fuel for the instantiation and ABI check when a module is loaded. Loading
+/// runs on the caller's thread without a clock, so this small budget is its
+/// only bound.
+pub const LOAD_FUEL: u64 = 10_000_000;
+/// The analysis deadline, checked between fuel slices.
+pub const MAX_RUN_TIME: Duration = Duration::from_secs(10);
+/// Fuel per slice. One slice takes a few milliseconds in an interpreter.
+pub const FUEL_SLICE: u64 = 1_000_000;
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum Rejection {
+    ModuleSize,
+    InvalidModule,
+    Import { module: String, name: String },
+    InvalidExports,
+    UnsupportedVersion(i32),
+    MemoryLimit,
+    InputSize,
+    Output(&'static str),
+    Trap,
+    Fuel,
+    Deadline,
+    Canceled,
+}
+
+impl fmt::Display for Rejection {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::ModuleSize => write!(formatter, "module exceeds the {} KiB limit", MAX_MODULE_BYTES / 1024),
+            Self::InvalidModule => formatter.write_str(
+                "expected a valid Core Wasm module with supported features and no start function",
+            ),
+            Self::Import { module, name } => write!(
+                formatter,
+                "module imports {module}.{name}, but plugin ABI {ABI} provides no host imports"
+            ),
+            Self::InvalidExports => formatter.write_str(
+                "module must export memory, hiewbie_abi, hiewbie_input, hiewbie_analyze, and hiewbie_output",
+            ),
+            Self::UnsupportedVersion(version) => {
+                write!(formatter, "module requests plugin ABI {version}; this editor supports ABI {ABI}")
+            }
+            Self::MemoryLimit => write!(
+                formatter,
+                "module memory exceeds {} MiB or a guest pointer is out of bounds",
+                MAX_MEMORY_BYTES / (1024 * 1024)
+            ),
+            Self::InputSize => write!(formatter, "analysis input must be 1 to {MAX_INPUT_BYTES} bytes"),
+            Self::Output(problem) => write!(formatter, "invalid analysis report: {problem}"),
+            Self::Trap => formatter.write_str("module trapped"),
+            Self::Fuel => formatter.write_str("module exceeded its instruction budget"),
+            Self::Deadline => write!(
+                formatter,
+                "module exceeded its {}-second time limit",
+                MAX_RUN_TIME.as_secs()
+            ),
+            Self::Canceled => formatter.write_str("analysis canceled"),
+        }
+    }
+}
+
+impl std::error::Error for Rejection {}
+
+/// One range the plugin reports, relative to the start of its input.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct Finding {
+    pub offset: u64,
+    pub len: u64,
+    pub label: String,
+}
+
+#[derive(Clone, Debug, Default, Eq, PartialEq)]
+pub struct Report {
+    pub message: Option<String>,
+    pub findings: Vec<Finding>,
+    /// The input after the guest ran, when it may propose edits and the
+    /// bytes differ. The host decides whether to apply them.
+    pub edited: Option<Vec<u8>>,
+}
+
+/// What the host does with the guest's input buffer after a run.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum Access {
+    /// The buffer is discarded; the guest can only report.
+    Read,
+    /// The buffer is read back, and changed bytes become a proposed edit.
+    Edit,
+}
+
+/// A validated module. Each analysis call uses a fresh instance, so no guest
+/// state survives between calls.
+pub struct Plugin {
+    engine: Engine,
+    module: Module,
+    fuel: u64,
+    run_time: Duration,
+}
+
+struct Exports {
+    memory: Memory,
+    version: TypedFunc<(), i32>,
+    input: TypedFunc<i32, i32>,
+    analyze: TypedFunc<i32, i32>,
+    output: TypedFunc<(), i32>,
+}
+
+/// One analysis in progress, in a fresh instance.
+pub struct Analysis {
+    store: Store<StoreLimits>,
+    exports: Exports,
+    input: Vec<u8>,
+    /// Guest address of the input, once written.
+    input_at: usize,
+    access: Access,
+    used: u64,
+    budget: u64,
+    run_time: Duration,
+    phase: Phase,
+    pending: Option<TypedResumableCallOutOfFuel<i32>>,
+}
+
+/// The guest call an analysis is in. Each runs to completion, possibly over
+/// several slices, before the next starts.
+#[derive(Clone, Copy)]
+enum Phase {
+    Version,
+    Input,
+    Analyze,
+    Output(usize),
+    Finished,
+}
+
+impl Plugin {
+    /// Validate the module and its ABI without giving it any input.
+    pub fn load(bytes: &[u8]) -> Result<Self, Rejection> {
+        if bytes.len() > MAX_MODULE_BYTES {
+            return Err(Rejection::ModuleSize);
+        }
+        let mut config = Config::default();
+        config
+            .consume_fuel(true)
+            .allow_start_fn(false)
+            .enforced_limits(EnforcedLimits::strict())
+            .wasm_mutable_global(true)
+            .wasm_sign_extension(true)
+            .wasm_saturating_float_to_int(true)
+            .wasm_multi_value(true)
+            .wasm_bulk_memory(true)
+            .wasm_reference_types(true)
+            .floats(true)
+            .wasm_multi_memory(false)
+            .wasm_tail_call(false)
+            .wasm_extended_const(false)
+            .wasm_custom_page_sizes(false)
+            .wasm_wide_arithmetic(false);
+        let engine = Engine::new(&config);
+        let module = Module::new(&engine, bytes).map_err(|_| Rejection::InvalidModule)?;
+        if let Some(import) = module.imports().next() {
+            return Err(Rejection::Import {
+                module: printable(import.module()),
+                name: printable(import.name()),
+            });
+        }
+        let plugin = Self {
+            engine,
+            module,
+            fuel: MAX_FUEL,
+            run_time: MAX_RUN_TIME,
+        };
+        let mut probe = plugin.begin(Vec::new(), Access::Read, LOAD_FUEL)?;
+        while matches!(probe.phase, Phase::Version) {
+            probe.advance(Duration::ZERO)?;
+        }
+        Ok(plugin)
+    }
+
+    /// Start analyzing one byte range. Offsets in the report are relative
+    /// to the start of `input` and stay inside it.
+    pub fn start(&self, input: &[u8], access: Access) -> Result<Analysis, Rejection> {
+        if input.is_empty() || input.len() > MAX_INPUT_BYTES {
+            return Err(Rejection::InputSize);
+        }
+        self.begin(input.to_vec(), access, self.fuel)
+    }
+
+    /// Run a whole analysis on this thread. Another thread may set
+    /// `canceled`; it is checked between slices.
+    #[cfg(not(all(target_arch = "wasm32", target_os = "unknown")))]
+    pub fn analyze(
+        &self,
+        input: &[u8],
+        access: Access,
+        canceled: &AtomicBool,
+    ) -> Result<Report, Rejection> {
+        let started = Instant::now();
+        let mut analysis = self.start(input, access)?;
+        loop {
+            if canceled.load(Ordering::Acquire) {
+                return Err(Rejection::Canceled);
+            }
+            if let Some(result) = analysis.step(started.elapsed()) {
+                return result;
+            }
+        }
+    }
+
+    fn begin(&self, input: Vec<u8>, access: Access, budget: u64) -> Result<Analysis, Rejection> {
+        let limits = StoreLimitsBuilder::new()
+            .memory_size(MAX_MEMORY_BYTES)
+            .memories(1)
+            .tables(1)
+            .instances(1)
+            .trap_on_grow_failure(true)
+            .build();
+        let mut store = Store::new(&self.engine, limits);
+        store.limiter(|limits| limits);
+        store.set_fuel(FUEL_SLICE).map_err(|_| Rejection::Fuel)?;
+        let instance: Instance = Linker::new(&self.engine)
+            .instantiate_and_start(&mut store, &self.module)
+            .map_err(|error| match error.as_trap_code() {
+                Some(TrapCode::OutOfFuel) => Rejection::Fuel,
+                _ => Rejection::MemoryLimit,
+            })?;
+        let missing = |_| Rejection::InvalidExports;
+        let exports = Exports {
+            memory: instance
+                .get_memory(&store, "memory")
+                .ok_or(Rejection::InvalidExports)?,
+            version: instance
+                .get_typed_func(&store, "hiewbie_abi")
+                .map_err(missing)?,
+            input: instance
+                .get_typed_func(&store, "hiewbie_input")
+                .map_err(missing)?,
+            analyze: instance
+                .get_typed_func(&store, "hiewbie_analyze")
+                .map_err(missing)?,
+            output: instance
+                .get_typed_func(&store, "hiewbie_output")
+                .map_err(missing)?,
+        };
+        Ok(Analysis {
+            used: FUEL_SLICE - store.get_fuel().unwrap_or(0),
+            budget,
+            run_time: self.run_time,
+            store,
+            exports,
+            input,
+            input_at: 0,
+            access,
+            phase: Phase::Version,
+            pending: None,
+        })
+    }
+}
+
+impl Analysis {
+    /// Run at most one fuel slice. `elapsed` is the time since the analysis
+    /// started, by the caller's clock. Returns `None` while the guest is
+    /// still running. After it returns a result the analysis is over, and
+    /// later calls report [`Rejection::Trap`].
+    pub fn step(&mut self, elapsed: Duration) -> Option<Result<Report, Rejection>> {
+        match self.advance(elapsed) {
+            Ok(None) => None,
+            Ok(Some(report)) => Some(Ok(report)),
+            Err(rejection) => {
+                self.phase = Phase::Finished;
+                self.pending = None;
+                Some(Err(rejection))
+            }
+        }
+    }
+
+    fn advance(&mut self, elapsed: Duration) -> Result<Option<Report>, Rejection> {
+        if matches!(self.phase, Phase::Finished) {
+            return Err(Rejection::Trap);
+        }
+        if elapsed >= self.run_time {
+            return Err(Rejection::Deadline);
+        }
+        // One instruction, such as a bulk memory fill, may need more than a
+        // slice; it gets what it needs if the budget allows.
+        let needed = self.pending.as_ref().map_or(0, |call| call.required_fuel());
+        let left = self.budget.saturating_sub(self.used);
+        if left == 0 || needed > left {
+            return Err(Rejection::Fuel);
+        }
+        let slice = FUEL_SLICE.max(needed).min(left);
+        self.store.set_fuel(slice).map_err(|_| Rejection::Fuel)?;
+        let len = self.input.len() as i32;
+        let exports = &self.exports;
+        let call = match self.pending.take() {
+            Some(call) => call.resume(&mut self.store),
+            None => match self.phase {
+                Phase::Version => exports.version.call_resumable(&mut self.store, ()),
+                Phase::Input => exports.input.call_resumable(&mut self.store, len),
+                Phase::Analyze => exports.analyze.call_resumable(&mut self.store, len),
+                Phase::Output(_) => exports.output.call_resumable(&mut self.store, ()),
+                Phase::Finished => return Err(Rejection::Trap),
+            },
+        }
+        .map_err(trap)?;
+        self.used += slice - self.store.get_fuel().unwrap_or(0).min(slice);
+        match call {
+            TypedResumableCall::Finished(value) => self.finish_call(value),
+            TypedResumableCall::OutOfFuel(call) => {
+                self.pending = Some(call);
+                Ok(None)
+            }
+            // The linker defines no host functions.
+            TypedResumableCall::HostTrap(_) => Err(Rejection::Trap),
+        }
+    }
+
+    fn finish_call(&mut self, value: i32) -> Result<Option<Report>, Rejection> {
+        let pointer = || usize::try_from(value).map_err(|_| Rejection::MemoryLimit);
+        self.phase = match self.phase {
+            Phase::Version if value == ABI => Phase::Input,
+            Phase::Version => return Err(Rejection::UnsupportedVersion(value)),
+            Phase::Input => {
+                self.input_at = pointer()?;
+                self.exports
+                    .memory
+                    .write(&mut self.store, self.input_at, &self.input)
+                    .map_err(|_| Rejection::MemoryLimit)?;
+                Phase::Analyze
+            }
+            Phase::Analyze => Phase::Output(
+                usize::try_from(value)
+                    .ok()
+                    .filter(|len| *len <= MAX_OUTPUT_BYTES)
+                    .ok_or(Rejection::Output(
+                        "the report length is negative or exceeds 16 KiB",
+                    ))?,
+            ),
+            Phase::Output(len) => {
+                let mut report = vec![0; len];
+                self.exports
+                    .memory
+                    .read(&self.store, pointer()?, &mut report)
+                    .map_err(|_| Rejection::MemoryLimit)?;
+                self.phase = Phase::Finished;
+                let mut report = parse_report(&report, self.input.len() as u64)?;
+                if self.access == Access::Edit {
+                    // Wasm memory never moves or shrinks, so the address the
+                    // guest gave for its input still names the same bytes.
+                    let mut edited = vec![0; self.input.len()];
+                    self.exports
+                        .memory
+                        .read(&self.store, self.input_at, &mut edited)
+                        .map_err(|_| Rejection::MemoryLimit)?;
+                    report.edited = (edited != self.input).then_some(edited);
+                }
+                return Ok(Some(report));
+            }
+            Phase::Finished => return Err(Rejection::Trap),
+        };
+        Ok(None)
+    }
+}
+
+fn trap(error: wasmi::Error) -> Rejection {
+    match error.as_trap_code() {
+        Some(TrapCode::OutOfFuel) => Rejection::Fuel,
+        Some(TrapCode::GrowthOperationLimited) => Rejection::MemoryLimit,
+        _ => Rejection::Trap,
+    }
+}
+
+fn printable(text: &str) -> String {
+    text.chars()
+        .take(40)
+        .map(|c| if (' '..='~').contains(&c) { c } else { '?' })
+        .collect()
+}
+
+/// Parse a report: UTF-8 lines of `F <offset> <length> <label>` for findings
+/// and at most one `M <text>` message. Numbers are decimal.
+fn parse_report(report: &[u8], input_len: u64) -> Result<Report, Rejection> {
+    let text =
+        std::str::from_utf8(report).map_err(|_| Rejection::Output("the report is not UTF-8"))?;
+    let mut parsed = Report::default();
+    for line in text.lines() {
+        if let Some(message) = line.strip_prefix("M ") {
+            if parsed.message.is_some() {
+                return Err(Rejection::Output("more than one message"));
+            }
+            parsed.message = Some(label(message, MAX_MESSAGE_CHARS)?);
+        } else if let Some(finding) = line.strip_prefix("F ") {
+            if parsed.findings.len() == MAX_FINDINGS {
+                return Err(Rejection::Output("more than 256 findings"));
+            }
+            let mut fields = finding.splitn(3, ' ');
+            let number = |field: Option<&str>| {
+                field
+                    .filter(|field| {
+                        !field.is_empty() && field.bytes().all(|byte| byte.is_ascii_digit())
+                    })
+                    .and_then(|field| field.parse::<u64>().ok())
+                    .ok_or(Rejection::Output(
+                        "a finding needs a decimal offset and length",
+                    ))
+            };
+            let offset = number(fields.next())?;
+            let len = number(fields.next())?;
+            if len == 0 || offset.checked_add(len).is_none_or(|end| end > input_len) {
+                return Err(Rejection::Output(
+                    "a finding lies outside the analyzed bytes",
+                ));
+            }
+            let label = label(fields.next().unwrap_or(""), MAX_LABEL_CHARS)?;
+            parsed.findings.push(Finding { offset, len, label });
+        } else if !line.is_empty() {
+            return Err(Rejection::Output("unknown record"));
+        }
+    }
+    Ok(parsed)
+}
+
+fn label(text: &str, limit: usize) -> Result<String, Rejection> {
+    // Reject controls and bidirectional formatting so a guest cannot restyle
+    // or reorder the terminal row that shows the label.
+    let unsafe_char = |c: char| {
+        c.is_control()
+            || matches!(c, '\u{061c}' | '\u{200e}' | '\u{200f}' | '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}')
+    };
+    if text.trim().is_empty() || text.chars().count() > limit || text.chars().any(unsafe_char) {
+        return Err(Rejection::Output(
+            "labels and messages must be printable and within their length limits",
+        ));
+    }
+    Ok(text.to_owned())
+}
+
+#[cfg(test)]
+mod tests;

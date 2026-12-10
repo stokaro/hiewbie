@@ -1,4 +1,5 @@
-//! Deterministic Unix tarballs from an already inspected executable.
+//! Deterministic Unix tarballs and Windows ZIP archives from an already
+//! inspected executable.
 
 mod notices;
 
@@ -9,7 +10,7 @@ use std::{
     path::Path,
 };
 
-use flate2::{Compression, GzBuilder};
+use flate2::{Compression, Crc, GzBuilder, write::DeflateEncoder};
 use serde::Serialize;
 use sha2::{Digest, Sha256};
 
@@ -17,7 +18,7 @@ use crate::{
     Result,
     evidence::{self, EvidenceState},
     inspection::{self, ArtifactIdentity, open_artifact},
-    manifest::Manifest,
+    manifest::{Manifest, System},
 };
 
 const VERSION: &str = env!("CARGO_PKG_VERSION");
@@ -52,11 +53,32 @@ struct FileRecord {
     mode: u32,
 }
 
-pub fn run(root: &Path, manifest: &Manifest, request: Request<'_>) -> Result<()> {
-    let target = manifest.target(request.target)?;
-    if !target.artifact_template.ends_with(".tar.gz") {
-        return Err("this package command supports native Unix tar.gz targets".into());
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Format {
+    TarGz,
+    Zip,
+}
+
+impl Format {
+    fn extension(self) -> &'static str {
+        match self {
+            Self::TarGz => ".tar.gz",
+            Self::Zip => ".zip",
+        }
     }
+}
+
+pub fn run(root: &Path, manifest: &Manifest, request: Request<'_>) -> Result<serde_json::Value> {
+    let target = manifest.target(request.target)?;
+    let windows = target.runtime.system == System::Windows;
+    let format = match (windows, &target.artifact_template) {
+        (false, template) if template.ends_with(".tar.gz") => Format::TarGz,
+        (true, template) if template.ends_with(".zip") => Format::Zip,
+        _ => {
+            return Err("package supports native tar.gz archives and Windows ZIP archives".into());
+        }
+    };
+    let executable_name = if windows { "hiewbie.exe" } else { "hiewbie" };
     let archive_name = target.artifact_template.replace("{version}", VERSION);
     if request.archive.file_name().and_then(|name| name.to_str()) != Some(&archive_name) {
         return Err(format!("expected archive filename {archive_name}").into());
@@ -89,13 +111,13 @@ pub fn run(root: &Path, manifest: &Manifest, request: Request<'_>) -> Result<()>
     files.insert(
         "README.txt".into(),
         format!(
-            "hiewbie {VERSION} for {target}\n\nInstall: put the hiewbie executable on your PATH.\nRemove: delete that copy.\nRun hiewbie --help for usage.\nRuntime: {runtime}\nArtifact identity and tested build inputs: package.json.\n",
+            "hiewbie {VERSION} for {target}\n\nInstall: put {executable_name} on your PATH.\nRemove: delete that copy.\nRun hiewbie --help for usage.\nRuntime: {runtime}\nArtifact identity and tested build inputs: package.json.\n",
             target = target.triple, runtime = target.build.native_libraries.join(", "),
         )
         .into_bytes(),
     );
-    files.insert("hiewbie".into(), executable);
-    reject_unexpected_content(&files, "hiewbie")?;
+    files.insert(executable_name.into(), executable);
+    reject_unexpected_content(&files, executable_name)?;
     let metadata = Package {
         schema_version: 1,
         version: VERSION,
@@ -124,11 +146,11 @@ pub fn run(root: &Path, manifest: &Manifest, request: Request<'_>) -> Result<()>
         .filter(|path| !path.as_os_str().is_empty())
         .unwrap_or_else(|| Path::new("."));
     let stem = archive_name
-        .strip_suffix(".tar.gz")
-        .ok_or("invalid tarball name")?;
+        .strip_suffix(format.extension())
+        .ok_or("invalid archive name")?;
     let (sha256, size) = if request.verify {
         let mut expected = ArchiveHash::default();
-        write_archive(&mut expected, stem, &files)?;
+        write_archive(&mut expected, format, stem, &files)?;
         let mut actual = ArchiveHash::default();
         let mut archive = open_artifact(request.archive)?.take(expected.size + 1);
         io::copy(&mut archive, &mut actual)?;
@@ -141,7 +163,7 @@ pub fn run(root: &Path, manifest: &Manifest, request: Request<'_>) -> Result<()>
         expected
     } else {
         let mut file = tempfile::NamedTempFile::new_in(parent)?;
-        write_archive(file.as_file_mut(), stem, &files)?;
+        write_archive(file.as_file_mut(), format, stem, &files)?;
         file.as_file().sync_all()?;
         let mut hash = ArchiveHash::default();
         io::copy(&mut File::open(file.path())?, &mut hash)?;
@@ -149,17 +171,13 @@ pub fn run(root: &Path, manifest: &Manifest, request: Request<'_>) -> Result<()>
         file.persist_noclobber(request.archive)?;
         result
     };
-    println!(
-        "{}",
-        serde_json::json!({
-            "archive": archive_name,
-            "sha256": sha256,
-            "size": size,
-            "identity": metadata.identity,
-            "runtime_verified": request.verify,
-        })
-    );
-    Ok(())
+    Ok(serde_json::json!({
+        "archive": archive_name,
+        "sha256": sha256,
+        "size": size,
+        "identity": metadata.identity,
+        "runtime_verified": request.verify,
+    }))
 }
 
 pub use notices::{collect_for as collect_notices, verify as verify_notices};
@@ -212,7 +230,14 @@ fn require_state(state: EvidenceState, verify: bool) -> Result<()> {
     Ok(())
 }
 
-fn write_archive(writer: impl Write, stem: &str, files: &Files) -> Result<()> {
+fn write_archive(writer: impl Write, format: Format, stem: &str, files: &Files) -> Result<()> {
+    match format {
+        Format::TarGz => write_tarball(writer, stem, files),
+        Format::Zip => write_zip(writer, stem, files),
+    }
+}
+
+fn write_tarball(writer: impl Write, stem: &str, files: &Files) -> Result<()> {
     let mut gzip = GzBuilder::new()
         .mtime(0)
         .write(writer, Compression::default());
@@ -232,8 +257,95 @@ fn write_archive(writer: impl Write, stem: &str, files: &Files) -> Result<()> {
     Ok(())
 }
 
+/// MS-DOS date 1980-01-01, the earliest ZIP timestamp, for reproducible entries.
+const ZIP_DATE: u16 = (1 << 5) | 1;
+/// Version 2.0 (deflate) created on Unix, so readers keep the stored file modes.
+const ZIP_VERSION_MADE_BY: u16 = (3 << 8) | 20;
+const ZIP_VERSION_NEEDED: u16 = 20;
+/// General-purpose flag bit 11: names are UTF-8.
+const ZIP_UTF8: u16 = 1 << 11;
+const ZIP_DEFLATE: u16 = 8;
+
+/// Write a deterministic ZIP archive: sorted entries, fixed timestamps, deflate.
+fn write_zip(mut writer: impl Write, stem: &str, files: &Files) -> Result<()> {
+    let mut central = Vec::new();
+    let mut offset = 0_u32;
+    for (name, bytes) in files {
+        let path = format!("{stem}/{name}");
+        let mut encoder = DeflateEncoder::new(Vec::new(), Compression::default());
+        encoder.write_all(bytes)?;
+        let compressed = encoder.finish()?;
+        let mut crc = Crc::new();
+        crc.update(bytes);
+        let fields = ZipFields {
+            crc: crc.sum(),
+            compressed: u32::try_from(compressed.len())?,
+            size: u32::try_from(bytes.len())?,
+            name: u16::try_from(path.len())?,
+        };
+        let mut local = Vec::with_capacity(30 + path.len());
+        local.extend(0x0403_4b50_u32.to_le_bytes());
+        local.extend(ZIP_VERSION_NEEDED.to_le_bytes());
+        fields.write(&mut local);
+        local.extend(0_u16.to_le_bytes()); // extra field length
+        local.extend(path.as_bytes());
+        writer.write_all(&local)?;
+        writer.write_all(&compressed)?;
+
+        central.extend(0x0201_4b50_u32.to_le_bytes());
+        central.extend(ZIP_VERSION_MADE_BY.to_le_bytes());
+        central.extend(ZIP_VERSION_NEEDED.to_le_bytes());
+        fields.write(&mut central);
+        central.extend([0; 8]); // extra, comment, disk start, internal attributes
+        central.extend(((0o100_000 | mode(name)) << 16).to_le_bytes());
+        central.extend(offset.to_le_bytes());
+        central.extend(path.as_bytes());
+        offset = u32::try_from(local.len() + compressed.len())
+            .ok()
+            .and_then(|length| offset.checked_add(length))
+            .ok_or("ZIP archive exceeds 4 GiB")?;
+    }
+    let entries = u16::try_from(files.len())?;
+    let mut end = Vec::with_capacity(22);
+    end.extend(0x0605_4b50_u32.to_le_bytes());
+    end.extend([0; 4]); // this disk and the central directory's disk
+    end.extend(entries.to_le_bytes());
+    end.extend(entries.to_le_bytes());
+    end.extend(u32::try_from(central.len())?.to_le_bytes());
+    end.extend(offset.to_le_bytes());
+    end.extend(0_u16.to_le_bytes()); // comment length
+    writer.write_all(&central)?;
+    writer.write_all(&end)?;
+    Ok(())
+}
+
+struct ZipFields {
+    crc: u32,
+    compressed: u32,
+    size: u32,
+    name: u16,
+}
+
+impl ZipFields {
+    /// The fields shared by local and central headers, from the flags onward.
+    fn write(&self, out: &mut Vec<u8>) {
+        out.extend(ZIP_UTF8.to_le_bytes());
+        out.extend(ZIP_DEFLATE.to_le_bytes());
+        out.extend(0_u16.to_le_bytes()); // time 00:00:00
+        out.extend(ZIP_DATE.to_le_bytes());
+        out.extend(self.crc.to_le_bytes());
+        out.extend(self.compressed.to_le_bytes());
+        out.extend(self.size.to_le_bytes());
+        out.extend(self.name.to_le_bytes());
+    }
+}
+
 fn mode(name: &str) -> u32 {
-    if name == "hiewbie" { 0o755 } else { 0o644 }
+    if matches!(name, "hiewbie" | "hiewbie.exe") {
+        0o755
+    } else {
+        0o644
+    }
 }
 
 fn read_file(path: &Path, limit: u64) -> Result<Vec<u8>> {
@@ -278,6 +390,15 @@ impl Write for ArchiveHash {
     }
 }
 
+/// Archive bytes exactly as the packager writes them, for release fixtures.
+#[cfg(test)]
+pub(crate) fn archive_bytes(zip: bool, stem: &str, files: &Files) -> Vec<u8> {
+    let format = if zip { Format::Zip } else { Format::TarGz };
+    let mut bytes = Vec::new();
+    write_archive(&mut bytes, format, stem, files).unwrap();
+    bytes
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -290,8 +411,8 @@ mod tests {
         ]);
         let mut a = Vec::new();
         let mut b = Vec::new();
-        write_archive(&mut a, "hiewbie-fixture", &files).unwrap();
-        write_archive(&mut b, "hiewbie-fixture", &files).unwrap();
+        write_archive(&mut a, Format::TarGz, "hiewbie-fixture", &files).unwrap();
+        write_archive(&mut b, Format::TarGz, "hiewbie-fixture", &files).unwrap();
         assert_eq!(a, b);
         let mut archive = tar::Archive::new(flate2::read::GzDecoder::new(a.as_slice()));
         let mut entries = archive.entries().unwrap();
@@ -304,6 +425,75 @@ mod tests {
         notice.read_to_end(&mut bytes).unwrap();
         assert_eq!(bytes, b"license");
         assert!(entries.next().is_none());
+    }
+
+    /// Read a ZIP archive's entries through its central directory.
+    fn read_zip(archive: &[u8]) -> Vec<(String, u32, Vec<u8>)> {
+        let end = archive.len() - 22;
+        assert_eq!(archive[end..end + 4], 0x0605_4b50_u32.to_le_bytes());
+        let field = |at: usize, width: usize| {
+            archive[at..at + width]
+                .iter()
+                .rev()
+                .fold(0_usize, |value, byte| (value << 8) | usize::from(*byte))
+        };
+        let count = field(end + 10, 2);
+        let mut at = field(end + 16, 4);
+        let mut result = Vec::new();
+        for _ in 0..count {
+            assert_eq!(field(at, 4), 0x0201_4b50);
+            assert_eq!(field(at + 8, 2), usize::from(ZIP_UTF8));
+            let (crc, compressed, size) = (field(at + 16, 4), field(at + 20, 4), field(at + 24, 4));
+            let name_length = field(at + 28, 2);
+            let mode = u32::try_from(field(at + 38, 4) >> 16).unwrap();
+            let local = field(at + 42, 4);
+            let name = String::from_utf8(archive[at + 46..at + 46 + name_length].to_vec()).unwrap();
+            assert_eq!(field(local, 4), 0x0403_4b50);
+            assert_eq!(
+                archive[local + 30..local + 30 + name_length],
+                *name.as_bytes()
+            );
+            let start = local + 30 + name_length;
+            let mut bytes = Vec::new();
+            flate2::read::DeflateDecoder::new(&archive[start..start + compressed])
+                .read_to_end(&mut bytes)
+                .unwrap();
+            assert_eq!(bytes.len(), size);
+            let mut check = Crc::new();
+            check.update(&bytes);
+            assert_eq!(usize::try_from(check.sum()).unwrap(), crc);
+            result.push((name, mode, bytes));
+            at += 46 + name_length;
+        }
+        result
+    }
+
+    #[test]
+    fn zip_bytes_names_and_modes_are_deterministic() {
+        let files = BTreeMap::from([
+            ("hiewbie.exe".into(), b"MZ binary".to_vec()),
+            ("notices/dependency/LICENSE".into(), b"license".to_vec()),
+        ]);
+        let mut a = Vec::new();
+        let mut b = Vec::new();
+        write_archive(&mut a, Format::Zip, "hiewbie-fixture", &files).unwrap();
+        write_archive(&mut b, Format::Zip, "hiewbie-fixture", &files).unwrap();
+        assert_eq!(a, b);
+        assert_eq!(
+            read_zip(&a),
+            [
+                (
+                    "hiewbie-fixture/hiewbie.exe".into(),
+                    0o100_755,
+                    b"MZ binary".to_vec()
+                ),
+                (
+                    "hiewbie-fixture/notices/dependency/LICENSE".into(),
+                    0o100_644,
+                    b"license".to_vec()
+                ),
+            ]
+        );
     }
 
     #[test]

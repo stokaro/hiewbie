@@ -1,6 +1,13 @@
-//! Bounded, data-only extension manifests. Operations execute through Editor.
+//! Bounded extension manifests. Version 1 selects a built-in operation that
+//! executes through Editor. Version 2 names a WebAssembly analysis module
+//! that a frontend loads, verifies against the manifest hash, and runs on a
+//! copy of a byte range. A module with the edit capability may propose new
+//! bytes for that range; they reach the document only through
+//! [`crate::Editor::apply_extension_edit`] after the user confirms them.
 
-use crate::Error;
+use sha2::{Digest, Sha256};
+
+use crate::{DocumentRevision, Error, FileOffset};
 
 pub const MAX_MANIFEST_BYTES: usize = 1024;
 pub const MAX_EXTENSION_BYTES: usize = 64 * 1024;
@@ -26,6 +33,496 @@ pub struct Manifest {
     pub id: String,
     pub name: String,
     pub operation: Operation,
+}
+
+/// Which read-only bytes an analysis module receives.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum Input {
+    /// The finished marked block, up to [`MAX_EXTENSION_BYTES`].
+    Block,
+    /// Bytes from the cursor, up to [`MAX_EXTENSION_BYTES`] or the end of file.
+    Window,
+}
+
+impl Input {
+    pub const fn description(self) -> &'static str {
+        match self {
+            Self::Block => "Analyze the marked block",
+            Self::Window => "Analyze up to 64 KiB from the cursor",
+        }
+    }
+}
+
+/// A version 2 manifest for a WebAssembly analysis module. Analysis reads
+/// the selected bytes only, so it needs no permission. Proposing edits needs
+/// the declared edit capability and the user's consent for each proposal.
+/// Modules may not import anything.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct AnalysisManifest {
+    pub id: String,
+    pub name: String,
+    pub version: String,
+    /// A file name in the manifest's own directory.
+    pub module: String,
+    pub sha256: [u8; 32],
+    pub input: Input,
+    /// Declared with `capability=edit`: the module may propose new bytes
+    /// for its input range.
+    pub edits: bool,
+}
+
+impl AnalysisManifest {
+    /// Check that the module bytes are the ones the manifest names.
+    pub fn verify(&self, module: &[u8]) -> Result<(), Error> {
+        if Sha256::digest(module).as_slice() == self.sha256 {
+            Ok(())
+        } else {
+            Err(Error::Analysis(
+                "Module does not match the manifest SHA-256".into(),
+            ))
+        }
+    }
+}
+
+/// Either kind of manifest.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum Descriptor {
+    Operation(Manifest),
+    Analysis(AnalysisManifest),
+}
+
+impl Descriptor {
+    pub fn id(&self) -> &str {
+        match self {
+            Self::Operation(manifest) => &manifest.id,
+            Self::Analysis(manifest) => &manifest.id,
+        }
+    }
+
+    /// Parse a version 1 or version 2 manifest.
+    pub fn parse(input: &str) -> Result<Self, Error> {
+        if input.len() > MAX_MANIFEST_BYTES {
+            return Err(Error::LimitExceeded {
+                resource: "extension manifest",
+                limit: MAX_MANIFEST_BYTES,
+            });
+        }
+        if input.lines().next() == Some("hiewbie-extension 2") {
+            return parse_analysis(input).map(Self::Analysis);
+        }
+        Manifest::parse(input).map(Self::Operation)
+    }
+}
+
+fn manifest_error(message: &str) -> Error {
+    Error::Analysis(format!("Extension manifest: {message}"))
+}
+
+/// Read `key=value` lines in a fixed order.
+fn field<'a>(lines: &mut std::str::Lines<'a>, key: &str) -> Option<&'a str> {
+    lines.next()?.strip_prefix(key)?.strip_prefix('=')
+}
+
+/// A lowercase hexadecimal SHA-256.
+fn parse_digest(hash: &str) -> Option<[u8; 32]> {
+    if hash.len() != 64 {
+        return None;
+    }
+    let mut digest = [0; 32];
+    for (index, pair) in hash.as_bytes().chunks(2).enumerate() {
+        let text = std::str::from_utf8(pair).ok()?;
+        if text.bytes().any(|b| b.is_ascii_uppercase()) {
+            return None;
+        }
+        digest[index] = u8::from_str_radix(text, 16).ok()?;
+    }
+    Some(digest)
+}
+
+fn hex_digest(digest: &[u8; 32]) -> String {
+    digest.iter().map(|byte| format!("{byte:02x}")).collect()
+}
+
+fn valid_id(id: &str) -> bool {
+    !id.is_empty()
+        && id.len() <= 32
+        && id
+            .bytes()
+            .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')
+}
+
+fn valid_name(name: &str) -> bool {
+    !name.trim().is_empty() && name.len() <= 40 && name.bytes().all(|b| (b' '..=b'~').contains(&b))
+}
+
+fn parse_analysis(input: &str) -> Result<AnalysisManifest, Error> {
+    let mut lines = input.lines();
+    lines.next();
+    let id = field(&mut lines, "id")
+        .filter(|id| valid_id(id))
+        .ok_or_else(|| manifest_error("expected a lowercase ASCII id of 1 to 32 characters"))?;
+    let name = field(&mut lines, "name")
+        .filter(|name| valid_name(name))
+        .ok_or_else(|| manifest_error("expected a printable ASCII name of 1 to 40 characters"))?;
+    let version = field(&mut lines, "version")
+        .filter(|version| {
+            !version.is_empty()
+                && version.len() <= 16
+                && version.bytes().all(|b| b.is_ascii_digit() || b == b'.')
+                && !version.starts_with('.')
+                && !version.ends_with('.')
+        })
+        .ok_or_else(|| {
+            manifest_error("expected a dotted numeric version of up to 16 characters")
+        })?;
+    let module = field(&mut lines, "module")
+        .filter(|module| {
+            module.len() <= 64
+                && module.len() > ".wasm".len()
+                && module.ends_with(".wasm")
+                && !module.starts_with('.')
+                && module
+                    .bytes()
+                    .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_' | b'.'))
+        })
+        .ok_or_else(|| manifest_error("expected a .wasm file name in the manifest directory"))?;
+    let sha256 = field(&mut lines, "sha256")
+        .and_then(parse_digest)
+        .ok_or_else(|| manifest_error("expected a lowercase hexadecimal SHA-256"))?;
+    let input = match field(&mut lines, "input") {
+        Some("block") => Input::Block,
+        Some("window") => Input::Window,
+        _ => return Err(manifest_error("expected input=block or input=window")),
+    };
+    let edits = match lines.next() {
+        None => false,
+        Some("capability=edit") => true,
+        Some(line) if line.starts_with("capability=") => {
+            return Err(manifest_error("the only capability is edit"));
+        }
+        Some(_) => return Err(manifest_error("unexpected extra line")),
+    };
+    if lines.next().is_some() {
+        return Err(manifest_error("unexpected extra line"));
+    }
+    Ok(AnalysisManifest {
+        id: id.into(),
+        name: name.into(),
+        version: version.into(),
+        module: module.into(),
+        sha256,
+        input,
+        edits,
+    })
+}
+
+/// The user's decision about one extension's edit proposals.
+#[derive(Clone, Copy, Debug, Eq, PartialEq, serde::Deserialize, serde::Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum EditDecision {
+    /// Apply each proposal without asking.
+    Allow,
+    /// Discard each proposal without asking.
+    Deny,
+}
+
+/// A saved decision as a frontend stores it between sessions.
+#[derive(Clone, Debug, Eq, PartialEq, serde::Deserialize, serde::Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct SavedEditDecision {
+    pub id: String,
+    /// Lowercase hexadecimal SHA-256 of the module.
+    pub sha256: String,
+    pub decision: EditDecision,
+}
+
+/// Decisions about edit proposals. Each belongs to one module artifact: the
+/// extension ID together with the module SHA-256, so a changed module asks
+/// again. A session decision ends on unload or when the session ends. A
+/// saved decision lasts until it is forgotten; the frontend stores it.
+#[derive(Clone, Debug, Default)]
+pub struct EditGrants {
+    entries: Vec<(String, [u8; 32], EditDecision)>,
+    saved: Vec<(String, [u8; 32], EditDecision)>,
+}
+
+/// Bundled and local entries together; one decision each is enough.
+const MAX_EDIT_GRANTS: usize = 2 * MAX_LOCAL_EXTENSIONS;
+/// Saved decisions, one per extension ID.
+pub const MAX_SAVED_EDIT_DECISIONS: usize = 64;
+
+impl EditGrants {
+    /// The decision for this exact artifact, or `None` to ask. A session
+    /// decision comes before a saved one.
+    pub fn decision(&self, manifest: &AnalysisManifest) -> Option<EditDecision> {
+        self.entries
+            .iter()
+            .chain(&self.saved)
+            .find(|(id, sha256, _)| *id == manifest.id && *sha256 == manifest.sha256)
+            .map(|(_, _, decision)| *decision)
+    }
+
+    /// Whether the decision for this artifact is a saved one.
+    pub fn is_saved(&self, manifest: &AnalysisManifest) -> bool {
+        self.decision(manifest).is_some()
+            && !self
+                .entries
+                .iter()
+                .any(|(id, sha256, _)| *id == manifest.id && *sha256 == manifest.sha256)
+    }
+
+    /// Save a decision for a manifest that declares the edit capability. It
+    /// replaces any decision for the same ID; the caller stores
+    /// [`Self::saved`] afterwards.
+    pub fn save(
+        &mut self,
+        manifest: &AnalysisManifest,
+        decision: EditDecision,
+    ) -> Result<(), Error> {
+        Self::check_capability(manifest)?;
+        let replaced = self.saved.iter().any(|(id, _, _)| *id == manifest.id);
+        if !replaced && self.saved.len() == MAX_SAVED_EDIT_DECISIONS {
+            return Err(Error::LimitExceeded {
+                resource: "saved extension edit decisions",
+                limit: MAX_SAVED_EDIT_DECISIONS,
+            });
+        }
+        self.revoke(&manifest.id);
+        self.saved.retain(|(id, _, _)| *id != manifest.id);
+        self.saved
+            .push((manifest.id.clone(), manifest.sha256, decision));
+        Ok(())
+    }
+
+    /// Replace the saved decisions with stored ones. Invalid or duplicate
+    /// records reject the whole set and keep the current one.
+    pub fn restore(&mut self, records: &[SavedEditDecision]) -> Result<(), Error> {
+        let invalid = |reason: &str| Error::Analysis(format!("Invalid saved decision: {reason}"));
+        if records.len() > MAX_SAVED_EDIT_DECISIONS {
+            return Err(Error::LimitExceeded {
+                resource: "saved extension edit decisions",
+                limit: MAX_SAVED_EDIT_DECISIONS,
+            });
+        }
+        let mut saved = Vec::with_capacity(records.len());
+        for record in records {
+            if !valid_id(&record.id) {
+                return Err(invalid("expected an extension ID"));
+            }
+            let digest =
+                parse_digest(&record.sha256).ok_or_else(|| invalid("expected a SHA-256"))?;
+            if saved.iter().any(|(id, _, _)| *id == record.id) {
+                return Err(invalid("duplicate extension ID"));
+            }
+            saved.push((record.id.clone(), digest, record.decision));
+        }
+        self.saved = saved;
+        Ok(())
+    }
+
+    /// The saved decisions to store, in the order they were made.
+    pub fn saved(&self) -> Vec<SavedEditDecision> {
+        self.saved
+            .iter()
+            .map(|(id, sha256, decision)| SavedEditDecision {
+                id: id.clone(),
+                sha256: hex_digest(sha256),
+                decision: *decision,
+            })
+            .collect()
+    }
+
+    /// Remove the session and saved decisions for an extension ID. Returns
+    /// whether a saved decision was removed.
+    pub fn forget(&mut self, id: &str) -> bool {
+        self.revoke(id);
+        let before = self.saved.len();
+        self.saved.retain(|(saved, _, _)| saved != id);
+        self.saved.len() != before
+    }
+
+    fn check_capability(manifest: &AnalysisManifest) -> Result<(), Error> {
+        if manifest.edits {
+            Ok(())
+        } else {
+            Err(Error::Analysis(
+                "The extension does not declare the edit capability".into(),
+            ))
+        }
+    }
+
+    /// Record a decision for a manifest that declares the edit capability.
+    pub fn set(
+        &mut self,
+        manifest: &AnalysisManifest,
+        decision: EditDecision,
+    ) -> Result<(), Error> {
+        Self::check_capability(manifest)?;
+        self.revoke(&manifest.id);
+        if self.entries.len() == MAX_EDIT_GRANTS {
+            return Err(Error::LimitExceeded {
+                resource: "extension edit decisions",
+                limit: MAX_EDIT_GRANTS,
+            });
+        }
+        self.entries
+            .push((manifest.id.clone(), manifest.sha256, decision));
+        Ok(())
+    }
+
+    /// End the session decisions for an extension ID, as an unload does.
+    /// Saved decisions stay until [`Self::forget`].
+    pub fn revoke(&mut self, id: &str) {
+        self.entries.retain(|(granted, _, _)| granted != id);
+    }
+}
+
+/// New bytes an edit extension proposes for the range it analyzed, bound to
+/// the document revision that range was read from.
+#[derive(Clone, Debug)]
+pub struct ProposedEdit {
+    base: FileOffset,
+    revision: DocumentRevision,
+    original: Vec<u8>,
+    edited: Vec<u8>,
+    /// Index of the first changed byte and one past the last.
+    span: (usize, usize),
+}
+
+impl ProposedEdit {
+    /// `None` when no byte changes. Both buffers cover the analyzed range,
+    /// which starts at `base`.
+    pub fn new(
+        base: FileOffset,
+        revision: DocumentRevision,
+        original: Vec<u8>,
+        edited: Vec<u8>,
+    ) -> Result<Option<Self>, Error> {
+        if original.len() != edited.len() {
+            return Err(Error::Analysis(
+                "The proposed bytes do not cover the analyzed range".into(),
+            ));
+        }
+        let changed = |index: &usize| original[*index] != edited[*index];
+        let Some(first) = (0..original.len()).find(changed) else {
+            return Ok(None);
+        };
+        let last = (0..original.len()).rfind(changed).unwrap_or(first);
+        Ok(Some(Self {
+            base,
+            revision,
+            original,
+            edited,
+            span: (first, last + 1),
+        }))
+    }
+
+    pub fn changed_bytes(&self) -> usize {
+        self.pairs()
+            .filter(|(before, after)| before != after)
+            .count()
+    }
+
+    /// Runs of consecutive changed bytes.
+    pub fn ranges(&self) -> usize {
+        let mut ranges = 0;
+        let mut inside = false;
+        for (before, after) in self.pairs() {
+            let changed = before != after;
+            ranges += usize::from(changed && !inside);
+            inside = changed;
+        }
+        ranges
+    }
+
+    /// File offsets of the first and last changed bytes.
+    pub fn bounds(&self) -> (FileOffset, FileOffset) {
+        let (first, end) = self.span;
+        (
+            FileOffset::new(self.base.get() + first as u64),
+            FileOffset::new(self.base.get() + end as u64 - 1),
+        )
+    }
+
+    /// The first run of changed bytes, before and after, up to `limit` bytes.
+    pub fn first_run(&self, limit: usize) -> (&[u8], &[u8]) {
+        let (first, end) = self.span;
+        let run = (first..end)
+            .take_while(|index| self.original[*index] != self.edited[*index])
+            .take(limit)
+            .count();
+        (
+            &self.original[first..first + run],
+            &self.edited[first..first + run],
+        )
+    }
+
+    /// For example `12 bytes in 2 ranges, 00000010-0000003F`.
+    pub fn summary(&self) -> String {
+        let plural = |count: usize, noun: &str| {
+            format!("{count} {noun}{}", if count == 1 { "" } else { "s" })
+        };
+        let (first, last) = self.bounds();
+        format!(
+            "{} in {}, {:08X}-{:08X}",
+            plural(self.changed_bytes(), "byte"),
+            plural(self.ranges(), "range"),
+            first.get(),
+            last.get()
+        )
+    }
+
+    /// The first changed run as hex bytes, before and after, for example
+    /// `00000010: CC CC CC CC → 90 90 90 90`. Longer runs end in `…`.
+    pub fn preview(&self, limit: usize) -> String {
+        let (before, after) = self.first_run(limit.saturating_add(1));
+        let hex = |bytes: &[u8]| {
+            let mut text = bytes
+                .iter()
+                .take(limit)
+                .map(|byte| format!("{byte:02X}"))
+                .collect::<Vec<_>>()
+                .join(" ");
+            if bytes.len() > limit {
+                text.push_str(" …");
+            }
+            text
+        };
+        format!(
+            "{:08X}: {} → {}",
+            self.bounds().0.get(),
+            hex(before),
+            hex(after)
+        )
+    }
+
+    pub(crate) fn matches<S: crate::ByteSource>(
+        &self,
+        document: &mut crate::Document<S>,
+    ) -> Result<bool, Error> {
+        if !self.revision.matches(document) {
+            return Ok(false);
+        }
+        let mut current = vec![0; self.original.len()];
+        Ok(document.read_at(self.base, &mut current)? == current.len() && current == self.original)
+    }
+
+    /// File offset and bytes of the smallest overwrite that applies the edit.
+    pub(crate) fn overwrite(&self) -> (FileOffset, &[u8]) {
+        let (first, end) = self.span;
+        (
+            FileOffset::new(self.base.get() + first as u64),
+            &self.edited[first..end],
+        )
+    }
+
+    fn pairs(&self) -> impl Iterator<Item = (u8, u8)> + '_ {
+        let (first, end) = self.span;
+        self.original[first..end]
+            .iter()
+            .copied()
+            .zip(self.edited[first..end].iter().copied())
+    }
 }
 
 impl Manifest {
@@ -85,7 +582,30 @@ impl Manifest {
 /// Entries may only be registered by explicit frontend actions.
 #[derive(Default)]
 pub struct Catalog {
-    local: Vec<Manifest>,
+    local: Vec<Descriptor>,
+}
+
+/// One catalog row.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum Entry<'a> {
+    Operation { name: &'a str, operation: Operation },
+    Analysis(&'a AnalysisManifest),
+}
+
+impl Entry<'_> {
+    pub fn name(&self) -> &str {
+        match self {
+            Self::Operation { name, .. } => name,
+            Self::Analysis(manifest) => &manifest.name,
+        }
+    }
+
+    pub fn description(&self) -> &'static str {
+        match self {
+            Self::Operation { operation, .. } => operation.description(),
+            Self::Analysis(manifest) => manifest.input.description(),
+        }
+    }
 }
 
 pub const BUNDLED: &[(&str, &str, Operation)] = &[
@@ -106,19 +626,69 @@ impl Catalog {
         self.len() == 0
     }
 
-    pub fn entry(&self, index: usize) -> Option<(&str, Operation)> {
+    pub fn entry(&self, index: usize) -> Option<Entry<'_>> {
         if let Some((_, name, operation)) = BUNDLED.get(index) {
-            return Some((name, *operation));
+            return Some(Entry::Operation {
+                name,
+                operation: *operation,
+            });
         }
         self.local
             .get(index.checked_sub(BUNDLED.len())?)
-            .map(|entry| (entry.name.as_str(), entry.operation))
+            .map(|entry| match entry {
+                Descriptor::Operation(manifest) => Entry::Operation {
+                    name: &manifest.name,
+                    operation: manifest.operation,
+                },
+                Descriptor::Analysis(manifest) => Entry::Analysis(manifest),
+            })
     }
 
+    /// Register a version 1 operation manifest.
     pub fn register(&mut self, input: &str) -> Result<usize, Error> {
-        let manifest = Manifest::parse(input)?;
-        if BUNDLED.iter().any(|(id, _, _)| *id == manifest.id)
-            || self.local.iter().any(|entry| entry.id == manifest.id)
+        match Descriptor::parse(input)? {
+            Descriptor::Operation(manifest) => self.add(Descriptor::Operation(manifest)),
+            Descriptor::Analysis(_) => Err(Error::Analysis(
+                "Analysis extensions are loaded with their module".into(),
+            )),
+        }
+    }
+
+    /// Register an analysis manifest whose module the frontend has verified
+    /// and loaded.
+    pub fn register_analysis(&mut self, manifest: AnalysisManifest) -> Result<usize, Error> {
+        self.add(Descriptor::Analysis(manifest))
+    }
+
+    /// The manifest id of a row.
+    pub fn id(&self, index: usize) -> Option<&str> {
+        match BUNDLED.get(index) {
+            Some((id, _, _)) => Some(id),
+            None => self
+                .local
+                .get(index.checked_sub(BUNDLED.len())?)
+                .map(Descriptor::id),
+        }
+    }
+
+    /// Remove a local row. Bundled rows stay; later rows move up by one.
+    pub fn unload(&mut self, index: usize) -> Result<Descriptor, Error> {
+        if index < BUNDLED.len() {
+            return Err(Error::Analysis(
+                "Bundled extensions cannot be unloaded".into(),
+            ));
+        }
+        let local = index - BUNDLED.len();
+        if local >= self.local.len() {
+            return Err(Error::Analysis("Extension is no longer available".into()));
+        }
+        Ok(self.local.remove(local))
+    }
+
+    fn add(&mut self, descriptor: Descriptor) -> Result<usize, Error> {
+        let id = descriptor.id();
+        if BUNDLED.iter().any(|(bundled, _, _)| *bundled == id)
+            || self.local.iter().any(|entry| entry.id() == id)
         {
             return Err(Error::Analysis("Extension id is already registered".into()));
         }
@@ -129,7 +699,7 @@ impl Catalog {
             });
         }
         let index = self.len();
-        self.local.push(manifest);
+        self.local.push(descriptor);
         Ok(index)
     }
 }
@@ -172,6 +742,278 @@ mod tests {
                 .is_err()
         );
         assert!(catalog.entry(usize::MAX).is_none());
+    }
+
+    const DIGEST: &str = "979924ec78e0e97aec8c3fffbe2c6cbd59720e32240c0387925473e63e967a05";
+
+    fn analysis(lines: &[(&str, &str)]) -> String {
+        let mut text = String::from("hiewbie-extension 2\n");
+        for (key, value) in [
+            ("id", "int3-runs"),
+            ("name", "Int3 padding runs"),
+            ("version", "1.0.0"),
+            ("module", "int3-runs.wasm"),
+            ("sha256", DIGEST),
+            ("input", "window"),
+        ] {
+            let value = lines
+                .iter()
+                .find(|(replaced, _)| *replaced == key)
+                .map_or(value, |(_, value)| value);
+            text.push_str(&format!("{key}={value}\n"));
+        }
+        text
+    }
+
+    #[test]
+    fn analysis_manifests_name_a_local_module_by_hash() {
+        let Descriptor::Analysis(manifest) = Descriptor::parse(&analysis(&[])).unwrap() else {
+            panic!("expected an analysis manifest");
+        };
+        assert_eq!(manifest.id, "int3-runs");
+        assert_eq!(manifest.version, "1.0.0");
+        assert_eq!(manifest.module, "int3-runs.wasm");
+        assert_eq!(manifest.input, Input::Window);
+        assert_eq!(manifest.sha256[0], 0x97);
+        assert!(!manifest.edits);
+        let Descriptor::Analysis(editing) =
+            Descriptor::parse(&(analysis(&[]) + "capability=edit\r\n")).unwrap()
+        else {
+            panic!("expected an analysis manifest");
+        };
+        assert!(editing.edits);
+        assert!(manifest.verify(b"other bytes").is_err());
+        let Descriptor::Analysis(block) =
+            Descriptor::parse(&analysis(&[("input", "block")])).unwrap()
+        else {
+            panic!("expected an analysis manifest");
+        };
+        assert_eq!(block.input, Input::Block);
+        let empty = Descriptor::parse(&analysis(&[(
+            "sha256",
+            "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        )]));
+        let Ok(Descriptor::Analysis(empty)) = empty else {
+            panic!("expected an analysis manifest");
+        };
+        empty.verify(b"").unwrap();
+
+        let upper = DIGEST.to_ascii_uppercase();
+        let short = &DIGEST[1..];
+        for invalid in [
+            analysis(&[("id", "Upper")]),
+            analysis(&[("name", "")]),
+            analysis(&[("version", "1.0.")]),
+            analysis(&[("version", "v1")]),
+            analysis(&[("module", "../escape.wasm")]),
+            analysis(&[("module", "nested/module.wasm")]),
+            analysis(&[("module", ".wasm")]),
+            analysis(&[("module", "module.bin")]),
+            analysis(&[("sha256", &upper)]),
+            analysis(&[("sha256", short)]),
+            analysis(&[("input", "file")]),
+            analysis(&[]) + "capability=write\n",
+            analysis(&[]) + "capability=edit\ncapability=edit\n",
+            analysis(&[]) + "capability=edit\nextra=1\n",
+            analysis(&[]).replace("version=1.0.0\n", ""),
+        ] {
+            assert!(Descriptor::parse(&invalid).is_err(), "{invalid}");
+        }
+    }
+
+    #[test]
+    fn edit_decisions_belong_to_one_artifact_and_end_on_revoke() {
+        let parse = |text: &str| match Descriptor::parse(text).unwrap() {
+            Descriptor::Analysis(manifest) => manifest,
+            Descriptor::Operation(_) => panic!("expected an analysis manifest"),
+        };
+        let editing = parse(&(analysis(&[]) + "capability=edit\n"));
+        let mut grants = EditGrants::default();
+        assert_eq!(grants.decision(&editing), None);
+        grants.set(&editing, EditDecision::Allow).unwrap();
+        assert_eq!(grants.decision(&editing), Some(EditDecision::Allow));
+        grants.set(&editing, EditDecision::Deny).unwrap();
+        assert_eq!(grants.decision(&editing), Some(EditDecision::Deny));
+        // A different module under the same ID is a different artifact.
+        let changed = parse(
+            &(analysis(&[(
+                "sha256",
+                "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            )]) + "capability=edit\n"),
+        );
+        assert_eq!(grants.decision(&changed), None);
+        // Only a declared capability can be granted.
+        assert!(
+            grants
+                .set(&parse(&analysis(&[])), EditDecision::Allow)
+                .is_err()
+        );
+        grants.revoke("int3-runs");
+        assert_eq!(grants.decision(&editing), None);
+        for index in 0..MAX_EDIT_GRANTS {
+            let mut other = editing.clone();
+            other.id = format!("id-{index}");
+            grants.set(&other, EditDecision::Allow).unwrap();
+        }
+        assert!(grants.set(&editing, EditDecision::Allow).is_err());
+    }
+
+    #[test]
+    fn saved_decisions_survive_unload_round_trip_and_are_forgotten_explicitly() {
+        let parse = |text: &str| match Descriptor::parse(text).unwrap() {
+            Descriptor::Analysis(manifest) => manifest,
+            Descriptor::Operation(_) => panic!("expected an analysis manifest"),
+        };
+        let editing = parse(&(analysis(&[]) + "capability=edit\n"));
+        let mut grants = EditGrants::default();
+        assert!(
+            grants
+                .save(&parse(&analysis(&[])), EditDecision::Allow)
+                .is_err()
+        );
+        grants.save(&editing, EditDecision::Allow).unwrap();
+        assert_eq!(grants.decision(&editing), Some(EditDecision::Allow));
+        assert!(grants.is_saved(&editing));
+        // Unload ends session decisions only.
+        grants.revoke(&editing.id);
+        assert_eq!(grants.decision(&editing), Some(EditDecision::Allow));
+        // A session decision takes precedence until it ends.
+        grants.set(&editing, EditDecision::Deny).unwrap();
+        assert_eq!(grants.decision(&editing), Some(EditDecision::Deny));
+        assert!(!grants.is_saved(&editing));
+        grants.revoke(&editing.id);
+
+        let records = grants.saved();
+        assert_eq!(
+            records,
+            vec![SavedEditDecision {
+                id: "int3-runs".into(),
+                sha256: DIGEST.into(),
+                decision: EditDecision::Allow,
+            }]
+        );
+        let mut restored = EditGrants::default();
+        restored.restore(&records).unwrap();
+        assert_eq!(restored.decision(&editing), Some(EditDecision::Allow));
+        // A changed module does not match the saved artifact.
+        let changed = parse(
+            &(analysis(&[(
+                "sha256",
+                "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            )]) + "capability=edit\n"),
+        );
+        assert_eq!(restored.decision(&changed), None);
+        // Saving the changed module replaces the decision for that ID.
+        restored.save(&changed, EditDecision::Deny).unwrap();
+        assert_eq!(restored.saved().len(), 1);
+        assert_eq!(restored.decision(&editing), None);
+        assert!(restored.forget(&changed.id));
+        assert!(!restored.forget(&changed.id));
+        assert_eq!(restored.decision(&changed), None);
+
+        // Invalid records reject the whole set and keep the current one.
+        restored.restore(&records).unwrap();
+        let mut bad = records.clone();
+        bad[0].sha256 = DIGEST.to_uppercase();
+        assert!(restored.restore(&bad).is_err());
+        let mut bad = records.clone();
+        bad[0].id = "Bad ID".into();
+        assert!(restored.restore(&bad).is_err());
+        let duplicate = [records[0].clone(), records[0].clone()];
+        assert!(restored.restore(&duplicate).is_err());
+        assert_eq!(restored.decision(&editing), Some(EditDecision::Allow));
+        let many = (0..=MAX_SAVED_EDIT_DECISIONS)
+            .map(|index| SavedEditDecision {
+                id: format!("id-{index}"),
+                ..records[0].clone()
+            })
+            .collect::<Vec<_>>();
+        assert!(restored.restore(&many).is_err());
+        assert!(restored.restore(&many[1..]).is_ok());
+        let mut extra = editing.clone();
+        extra.id = "extra".into();
+        assert!(restored.save(&extra, EditDecision::Allow).is_err());
+    }
+
+    #[test]
+    fn local_entries_unload_and_bundled_entries_stay() {
+        let mut catalog = Catalog::default();
+        let first = catalog
+            .register("hiewbie-extension 1\nid=one\nname=One\noperation=invert-block\n")
+            .unwrap();
+        catalog
+            .register("hiewbie-extension 1\nid=two\nname=Two\noperation=invert-block\n")
+            .unwrap();
+        assert_eq!(catalog.id(0), Some("first-block-byte"));
+        assert_eq!(catalog.id(first), Some("one"));
+        assert!(catalog.unload(0).is_err());
+        assert_eq!(catalog.unload(first).unwrap().id(), "one");
+        assert_eq!(catalog.id(first), Some("two"));
+        assert!(catalog.unload(first + 1).is_err());
+        // An unloaded id can be registered again.
+        catalog
+            .register("hiewbie-extension 1\nid=one\nname=One\noperation=invert-block\n")
+            .unwrap();
+        assert_eq!(catalog.len(), BUNDLED.len() + 2);
+    }
+
+    #[test]
+    fn analysis_entries_register_only_with_their_module() {
+        let mut catalog = Catalog::default();
+        let manifest = analysis(&[]);
+        assert!(catalog.register(&manifest).is_err());
+        let Descriptor::Analysis(parsed) = Descriptor::parse(&manifest).unwrap() else {
+            panic!("expected an analysis manifest");
+        };
+        let index = catalog.register_analysis(parsed.clone()).unwrap();
+        let entry = catalog.entry(index).unwrap();
+        assert_eq!(entry, Entry::Analysis(&parsed));
+        assert_eq!(entry.name(), "Int3 padding runs");
+        assert_eq!(entry.description(), "Analyze up to 64 KiB from the cursor");
+        assert!(catalog.register_analysis(parsed).is_err());
+        assert!(
+            catalog
+                .register(&module("int3-runs", "invert-block"))
+                .is_err()
+        );
+    }
+
+    #[test]
+    fn analysis_input_copies_the_block_or_the_bytes_from_the_cursor() {
+        let mut bytes = vec![0x5a; MAX_EXTENSION_BYTES + 0x10];
+        bytes[2] = 0xcc;
+        let mut editor = Editor::new(Document::new(MemorySource::new(bytes)), true);
+        assert!(editor.extension_input(Input::Block).is_err());
+        let (offset, window) = editor.extension_input(Input::Window).unwrap();
+        assert_eq!((offset.get(), window.len()), (0, MAX_EXTENSION_BYTES));
+        assert_eq!(window[2], 0xcc);
+        let end = (MAX_EXTENSION_BYTES + 0x0c) as u64;
+        editor
+            .dispatch(Command::Goto(FileOffset::new(end)))
+            .unwrap();
+        let (offset, window) = editor.extension_input(Input::Window).unwrap();
+        assert_eq!((offset.get(), window.len()), (end, 4));
+
+        editor.dispatch(Command::Goto(FileOffset::new(1))).unwrap();
+        editor.dispatch(Command::ToggleBlock).unwrap();
+        assert!(editor.extension_input(Input::Block).is_err());
+        editor.dispatch(Command::Goto(FileOffset::new(3))).unwrap();
+        editor.dispatch(Command::ToggleBlock).unwrap();
+        let (offset, block) = editor.extension_input(Input::Block).unwrap();
+        assert_eq!(
+            (offset.get(), block.as_slice()),
+            (1, &[0x5a, 0xcc, 0x5a][..])
+        );
+
+        editor.dispatch(Command::SelectWholeBlock).unwrap();
+        assert!(matches!(
+            editor.extension_input(Input::Block),
+            Err(Error::LimitExceeded {
+                resource: "extension block",
+                ..
+            })
+        ));
+        assert!(!editor.document().is_dirty());
     }
 
     #[test]

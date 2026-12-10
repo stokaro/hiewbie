@@ -54,10 +54,13 @@ assembler evaluation has its own dependency manifest.
 The web archive includes the resolved WebAssembly dependency inventory and its
 redistributed notices. The pinned upstream [iced-x86 notice](web/notices/iced-x86-1.22.0-LICENSE.txt)
 matches [the license in the reported source revision](https://github.com/icedland/iced/blob/cae65b1e90451f22c65f580d4acc752c8a486754/LICENSE.txt).
-Native Unix packages and the browser archive collect these notices with the
-same target-specific collector, described in the
+The Wasmi and wasmparser crate archives used by the native plugin runtime
+also omit their license files. Copies from their reported source revisions
+are in [data/notices](data/notices/README.md), and the notice collector adds
+them to each package.
+Native packages and the browser archive collect these notices with the same
+target-specific collector, described in the
 [build and release guide](docs/build-and-release.md#4-portable-orchestration-and-repository-structure).
-Windows ZIP packaging remains open.
 
 ### Crossterm license
 

@@ -13,7 +13,8 @@ import sys
 import tempfile
 import time
 
-from pty_smoke import ESC, F3, F5, F7, F9, F10, FIXTURE_BYTES, HEIGHT, PtySession, SmokeFailure, fixture
+from pty_smoke import (ESC, F2, F3, F4, F5, F7, F9, F10, FIXTURE_BYTES, HEIGHT, PAGE_DOWN, UP, WIDTH,
+                       PtySession, SmokeFailure, fixture)
 
 
 def build_injector(root: Path) -> dict[str, str]:
@@ -136,6 +137,51 @@ def slow_save(binary: Path, directory: Path, environment: dict[str, str], *, fai
           "PASS: slow replacement redraws on resize, replays Goto, and saves the exact byte")
 
 
+def slow_viewport(binary: Path, directory: Path, environment: dict[str, str]) -> None:
+    """Delay every read of the viewed file while paging keys are queued."""
+    from terminal_screen import TerminalScreen
+
+    directory.mkdir()
+    path = directory / "lifecycle.bin"
+    contents = bytes(index % 251 for index in range(64 * 1024))
+    path.write_bytes(contents)
+    session = PtySession(binary, path, "slow viewport", kitty_keyboard=True, editor_environment=environment)
+    with session:
+        session.send(F4 + F2, "Select Hex mode", expect_output=b"PutBlk")
+        log = directory / ".slow-read"
+        log.touch()
+        try:
+            screen = TerminalScreen(WIDTH, HEIGHT)
+            screen.feed(session.output)
+            fed = len(session.output)
+            started = time.monotonic()
+            session.send(PAGE_DOWN * 4 + UP, "Queue paging while each viewport read is slow",
+                         require_output=False, wait_for_quiet=False)
+            # Four Hex pages of 23 rows, then one row back: 4 * 368 - 16.
+            deadline = time.monotonic() + 10
+            while True:
+                screen.feed(session.output[fed:])
+                fed = len(session.output)
+                if "000005B0" in screen.lines()[0]:
+                    break
+                if time.monotonic() >= deadline or session.poll_editor() is not None:
+                    session.fail(f"queued paging did not reach 5B0h: {screen.lines()[0]!r}")
+                session.read_available(0.05)
+            elapsed = time.monotonic() - started
+            reads = log.stat().st_size
+        finally:
+            log.unlink(missing_ok=True)
+        # One frame per event, and each Hex frame reads one viewport window.
+        if not 5 <= reads <= 10:
+            session.fail(f"five queued keys caused {reads} slow viewport reads")
+        if elapsed < 0.5:
+            session.fail(f"the injected read delay did not apply: {elapsed:.3f}s")
+        session.send(F10, "Exit after the slow reads", expect_exit=True)
+        session.finish(0, check_shell=True)
+        session.expect_file(contents)
+    print(f"PASS: five queued keys applied in order over {reads} slow reads in {elapsed:.2f}s")
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--binary", required=True, type=Path)
@@ -152,6 +198,7 @@ def main() -> int:
             save_fault(binary, root / "save-error", environment)
             slow_save(binary, root / "resize", environment, fail_render=False)
             slow_save(binary, root / "worker-render-error", environment, fail_render=True)
+            slow_viewport(binary, root / "slow-viewport", environment)
     except (OSError, SmokeFailure, subprocess.SubprocessError) as error:
         print(f"PTY lifecycle test failed: {error}", file=sys.stderr)
         return 1

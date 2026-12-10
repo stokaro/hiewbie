@@ -1,5 +1,6 @@
 //! Versioned local preferences. Document positions belong to the separate state file.
 
+pub(crate) mod extension_grants;
 pub(crate) mod state;
 mod storage;
 
@@ -462,12 +463,14 @@ impl Preferences {
     }
 }
 
+/// A stored profile name. The period admits the built-in `hiew-8.63`, which
+/// `--write-config` stores under its own name.
 fn valid_name(name: &str) -> bool {
     !name.is_empty()
         && name.len() <= 32
         && name
             .bytes()
-            .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_'))
+            .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_' | b'.'))
 }
 
 #[derive(Default)]
@@ -636,6 +639,16 @@ fn state_path() -> Option<PathBuf> {
         .filter(|path| path.is_absolute())
         .or_else(|| std::env::var_os("HOME").map(|home| PathBuf::from(home).join(".local/state")));
     Some(directory?.join("hiewbie").join("session.json"))
+}
+
+/// Manifests here load the first time the extension catalog opens.
+pub(crate) fn extension_directory() -> Option<PathBuf> {
+    config_directory().map(|parent| parent.join("extensions"))
+}
+
+/// Saved Allow and Deny decisions for edit extensions.
+pub(crate) fn extension_grants_path() -> Option<PathBuf> {
+    config_directory().map(|parent| parent.join("extension-grants.json"))
 }
 
 fn config_directory() -> Option<PathBuf> {

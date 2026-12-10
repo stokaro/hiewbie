@@ -1,0 +1,15 @@
+[package]
+name = "hiewbie-plugin"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "Bounded WebAssembly analysis plugins for hiewbie"
+publish = false
+
+[dependencies]
+wasmi = { version = "=2.0.4", default-features = false, features = ["portable-dispatch", "std", "validate"] }
+
+[lints]
+workspace = true

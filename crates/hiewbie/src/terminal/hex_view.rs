@@ -299,7 +299,7 @@ impl<S: ByteSource> Ui<S> {
         let length = self.editor.document().len();
         let base = self.editor.display_base();
         let cursor = self.hex_presentation_address(self.editor.cursor()).0;
-        let wide = self.hex_format() == Some(BinaryFormat::Pe64)
+        let wide = self.hex_format().is_some_and(wide_title_format)
             || wide_display_address(cursor)
             || (base.delta() != 0
                 && [0, length.saturating_sub(1)]
@@ -314,26 +314,11 @@ impl<S: ByteSource> Ui<S> {
         let format = self.hex_format();
         let cursor = FileOffset::new(scan.unwrap_or(self.editor.cursor().get()));
         let (address, mapped) = self.hex_presentation_address(cursor);
-        let wide = format == Some(BinaryFormat::Pe64)
+        let wide = format.is_some_and(wide_title_format)
             || self.editor.document().len().saturating_sub(1) > u64::from(u32::MAX)
             || wide_display_address(address);
         let address = display_address(address, self.title_address_marker(mapped), wide);
-        let mode = match format {
-            Some(BinaryFormat::Mz) => "MZ",
-            Some(BinaryFormat::Com) => "COM",
-            Some(BinaryFormat::Ne) => "NE",
-            Some(BinaryFormat::Le) => "LE",
-            Some(BinaryFormat::Lx) => "LX",
-            Some(BinaryFormat::Nlm | BinaryFormat::Lan | BinaryFormat::Dsk) => "NLM",
-            Some(BinaryFormat::Pe32) => "PE",
-            Some(BinaryFormat::Pe64) => "PE+",
-            Some(BinaryFormat::Elf32 | BinaryFormat::Elf64) => "ELF",
-            Some(BinaryFormat::MachO32 | BinaryFormat::MachO64) => "M-O",
-            Some(BinaryFormat::Te32) => "TE",
-            Some(BinaryFormat::Te64) => "TE64",
-            Some(BinaryFormat::TeUnknown) => "TE?",
-            None => "",
-        };
+        let mode = format.map_or("", title_format_label);
         let detail = match format {
             Some(BinaryFormat::Pe32) => pe32_title_detail("", &address),
             Some(
@@ -345,6 +330,10 @@ impl<S: ByteSource> Ui<S> {
                 | BinaryFormat::Lx,
             ) => {
                 let position = format!("{mode}{address}");
+                format!("{position:>26}")
+            }
+            Some(format) if executable_title_format(format) => {
+                let position = format!("{mode:<3}{address}");
                 format!("{position:>26}")
             }
             _ => format!("     {mode:>3}{address:>18}"),
@@ -360,23 +349,24 @@ impl<S: ByteSource> Ui<S> {
             .map_or_else(String::new, |column| column.to_string());
         let base = self.editor.display_base();
         if let Some(image) = self.editor.executable()
-            && matches!(image.format, BinaryFormat::Pe32 | BinaryFormat::Pe64)
+            && (matches!(image.format, BinaryFormat::Pe32 | BinaryFormat::Pe64)
+                || executable_title_format(image.format))
         {
-            let format = if image.format == BinaryFormat::Pe64 {
-                "PE+"
-            } else {
-                "PE"
-            };
+            let format = title_format_label(image.format);
             let va = (base.delta() == 0 && !self.editor.shows_file_offsets())
                 .then(|| image.file_view_va(offset).ok())
                 .flatten();
             let based = base.apply(va.map_or_else(|| offset.get(), |value| value.get()));
-            let wide = image.format == BinaryFormat::Pe64 || wide_display_address(based);
+            let wide = wide_title_format(image.format) || wide_display_address(based);
             let address = display_address(based, self.title_address_marker(va.is_some()), wide);
-            let detail = if image.format == BinaryFormat::Pe32 {
-                pe32_title_detail(&column, &address)
-            } else {
-                format!("{column:>5}{format:>3}{address:>18}")
+            let detail = match image.format {
+                BinaryFormat::Pe32 => pe32_title_detail(&column, &address),
+                BinaryFormat::Pe64 => format!("{column:>5}{format:>3}{address:>18}"),
+                _ => {
+                    let separator = if column.is_empty() { "" } else { " " };
+                    let position = format!("{column}{separator}{format:<3}{address}");
+                    format!("{position:>26}")
+                }
             };
             self.render_byte_title(frame, area, &address, &detail, format);
             return;
@@ -396,7 +386,7 @@ impl<S: ByteSource> Ui<S> {
         let cursor = scan.map_or_else(|| self.editor.cursor(), FileOffset::new);
         let profile = self.editor.decode_context();
         let (address, mapped) = self.editor.presentation_address(cursor);
-        let wide = self.hex_format() == Some(BinaryFormat::Pe64)
+        let wide = self.hex_format().is_some_and(wide_title_format)
             || self.editor.document().len().saturating_sub(1) > u64::from(u32::MAX)
             || wide_display_address(address);
         let address = display_address(address, self.title_address_marker(mapped), wide);
@@ -432,6 +422,15 @@ impl<S: ByteSource> Ui<S> {
             }
             Some(BinaryFormat::Pe32) => pe32_title_detail(context, &address),
             Some(BinaryFormat::Pe64) => format!("{context:>4}{:>4}{address:>18}", "PE+"),
+            // HIEW 8.63 shows `a64 M64.00000000`00001500` at a Mach-O entry.
+            Some(format)
+                if executable_title_format(format) && context.len() + 4 + address.len() <= 26 =>
+            {
+                let label = title_format_label(format);
+                let separator = if context.is_empty() { "" } else { " " };
+                let position = format!("{context}{separator}{label:<3}{address}");
+                format!("{position:>26}")
+            }
             _ => format!("{context:>context_width$}{address:>address_width$}"),
         };
         self.render_byte_title(frame, area, &address, &detail, context);
@@ -702,9 +701,7 @@ impl<S: ByteSource> Ui<S> {
                 byte_style(editing, current, modified, block, position)
             };
             let style = if style == BYTE_BODY {
-                self.editor
-                    .annotation_color(position)
-                    .map_or(style, |color| super::annotations::mark_style(style, color))
+                super::annotations::byte_mark_style(&self.editor, style, position)
             } else {
                 style
             };
@@ -799,6 +796,50 @@ pub(super) const fn wide_display_address(value: i128) -> bool {
 }
 
 /// Preserve the row width and caret even for negative or unrepresentable labels.
+/// HIEW labels the image format next to the title address.
+const fn title_format_label(format: BinaryFormat) -> &'static str {
+    match format {
+        BinaryFormat::Mz => "MZ",
+        BinaryFormat::Com => "COM",
+        BinaryFormat::Ne => "NE",
+        BinaryFormat::Le => "LE",
+        BinaryFormat::Lx => "LX",
+        BinaryFormat::Nlm | BinaryFormat::Lan | BinaryFormat::Dsk => "NLM",
+        BinaryFormat::Pe32 => "PE",
+        BinaryFormat::Pe64 => "PE+",
+        BinaryFormat::Elf32 => "ELF",
+        BinaryFormat::Elf64 => "E64",
+        BinaryFormat::MachO32 => "MCH",
+        BinaryFormat::MachO64 => "M64",
+        BinaryFormat::Te32 => "TE",
+        // HIEW 8.63 does not recognize these; the labels are hiewbie's.
+        BinaryFormat::Te64 => "TE64",
+        BinaryFormat::TeUnknown => "TE?",
+    }
+}
+
+/// ELF, Mach-O, and TE titles put the label directly before the address.
+const fn executable_title_format(format: BinaryFormat) -> bool {
+    matches!(
+        format,
+        BinaryFormat::Elf32
+            | BinaryFormat::Elf64
+            | BinaryFormat::MachO32
+            | BinaryFormat::MachO64
+            | BinaryFormat::Te32
+            | BinaryFormat::Te64
+            | BinaryFormat::TeUnknown
+    )
+}
+
+/// 64-bit images always show the full 16-digit title address.
+const fn wide_title_format(format: BinaryFormat) -> bool {
+    matches!(
+        format,
+        BinaryFormat::Pe64 | BinaryFormat::Elf64 | BinaryFormat::MachO64 | BinaryFormat::Te64
+    )
+}
+
 fn pe32_title_detail(context: &str, address: &str) -> String {
     let separator = if context.is_empty() { "" } else { " " };
     let detail = format!("{context}{separator}PE {address}");

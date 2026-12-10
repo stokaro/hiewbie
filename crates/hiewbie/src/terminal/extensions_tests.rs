@@ -1,0 +1,686 @@
+use super::*;
+use hiewbie_core::extensions::EditDecision;
+
+const MANIFEST: &str = include_str!("../../../../examples/plugins/int3-runs/int3-runs.hxe");
+const MODULE: &[u8] = include_bytes!("../../../../examples/plugins/int3-runs/int3-runs.wasm");
+
+/// Copy the example plugin into a temporary directory, optionally changing
+/// the module bytes after the manifest hash was computed.
+fn example(tamper: bool) -> (tempfile::TempDir, std::path::PathBuf) {
+    let directory = tempfile::tempdir().unwrap();
+    let manifest = directory.path().join("int3-runs.hxe");
+    std::fs::write(&manifest, MANIFEST).unwrap();
+    let mut module = MODULE.to_vec();
+    if tamper {
+        *module.last_mut().unwrap() ^= 1;
+    }
+    std::fs::write(directory.path().join("int3-runs.wasm"), module).unwrap();
+    (directory, manifest)
+}
+
+fn load(ui: &mut Ui<MemorySource>, manifest: &std::path::Path) {
+    key(ui, KeyCode::F(11));
+    key(ui, KeyCode::F(2));
+    ui.paste(manifest.to_str().unwrap());
+    key(ui, KeyCode::Enter);
+}
+
+fn alt(ui: &mut Ui<MemorySource>, code: KeyCode) -> UiAction {
+    ui.key(KeyEvent::new(code, KeyModifiers::ALT))
+}
+
+fn sample() -> Vec<u8> {
+    let mut bytes = vec![0x90; 0x40];
+    bytes[0x10..0x14].fill(0xcc);
+    bytes[0x20..0x23].fill(0xcc);
+    bytes[0x38..0x40].fill(0xcc);
+    bytes
+}
+
+#[test]
+fn an_analysis_extension_lists_findings_and_goes_to_the_selected_one() {
+    let (_directory, manifest) = example(false);
+    let mut ui = ui(&sample());
+    ui.editor
+        .dispatch(Command::Goto(FileOffset::new(4)))
+        .unwrap();
+    load(&mut ui, &manifest);
+    let catalog = screen(&mut ui, 80, 25);
+    assert!(catalog.contains("Int3 padding runs"), "{catalog}");
+    key(&mut ui, KeyCode::Down);
+    key(&mut ui, KeyCode::Down);
+    assert!(screen(&mut ui, 80, 25).contains("Analyze up to 64 KiB from the cursor"));
+    key(&mut ui, KeyCode::Enter);
+    assert!(ui.run_pending_extension());
+    let results = screen(&mut ui, 80, 25);
+    for expected in [
+        "00000010     4  int3 padding",
+        "00000038     8  int3 padding",
+        "2 int3 runs of 4 or more bytes",
+        "Enter goes to the finding",
+    ] {
+        assert!(
+            results.contains(expected),
+            "{expected} missing in {results}"
+        );
+    }
+    assert!(!results.contains("00000020     3"));
+    key(&mut ui, KeyCode::Down);
+    key(&mut ui, KeyCode::Enter);
+    assert!(ui.dialog.is_none());
+    assert_eq!(ui.editor.cursor().get(), 0x38);
+    let header = screen(&mut ui, 80, 25);
+    assert!(
+        header.lines().next().unwrap().contains("00000038"),
+        "{header}"
+    );
+    ui.editor.dispatch(Command::ReturnNavigation).unwrap();
+    assert_eq!(ui.editor.cursor().get(), 4);
+    ui.editor
+        .dispatch(Command::Goto(FileOffset::new(0x38)))
+        .unwrap();
+    assert_eq!(bytes(&mut ui), sample());
+    assert!(!ui.editor.document().is_dirty());
+
+    // Esc from results returns to the catalog with the extension selected.
+    key(&mut ui, KeyCode::F(11));
+    key(&mut ui, KeyCode::Down);
+    key(&mut ui, KeyCode::Down);
+    key(&mut ui, KeyCode::Enter);
+    assert!(ui.run_pending_extension());
+    assert!(screen(&mut ui, 80, 25).contains("1 int3 runs of 4 or more bytes"));
+    key(&mut ui, KeyCode::Esc);
+    let catalog = screen(&mut ui, 80, 25);
+    assert!(catalog.contains("Int3 padding runs") && !catalog.contains("int3 padding\u{20}"));
+}
+
+#[test]
+fn a_module_that_does_not_match_its_manifest_is_not_registered() {
+    let (_directory, manifest) = example(true);
+    let mut ui = ui(&sample());
+    load(&mut ui, &manifest);
+    let error = screen(&mut ui, 80, 25);
+    assert!(
+        error.contains("does not match the manifest SHA-256"),
+        "{error}"
+    );
+    key(&mut ui, KeyCode::Esc);
+    assert!(!screen(&mut ui, 80, 25).contains("Int3 padding runs"));
+
+    std::fs::remove_file(manifest.with_file_name("int3-runs.wasm")).unwrap();
+    load(&mut ui, &manifest);
+    assert!(screen(&mut ui, 80, 25).contains("Module:"));
+}
+
+#[test]
+fn a_canceled_or_failed_analysis_keeps_the_catalog_and_document() {
+    let (_directory, manifest) = example(false);
+    let mut ui = ui(&sample());
+    load(&mut ui, &manifest);
+    key(&mut ui, KeyCode::Down);
+    key(&mut ui, KeyCode::Down);
+    key(&mut ui, KeyCode::Enter);
+    let run = ui.take_extension_run().unwrap();
+    ui.finish_extension_run(run, None);
+    assert!(screen(&mut ui, 80, 25).contains("Extension canceled; the document is unchanged"));
+    key(&mut ui, KeyCode::Enter);
+    let run = ui.take_extension_run().unwrap();
+    ui.finish_extension_run(
+        run,
+        Some(Err(extensions::RunError::Plugin(
+            hiewbie_plugin::Rejection::Fuel,
+        ))),
+    );
+    assert!(screen(&mut ui, 80, 25).contains("Extension: module exceeded its instruction budget"));
+    assert_eq!(bytes(&mut ui), sample());
+}
+
+#[test]
+fn a_block_input_extension_needs_a_finished_block() {
+    let (directory, _) = example(false);
+    let manifest = directory.path().join("block.hxe");
+    let text = MANIFEST
+        .replace("id=int3-runs", "id=int3-block")
+        .replace("input=window", "input=block");
+    std::fs::write(&manifest, text).unwrap();
+    let mut ui = ui(&sample());
+    load(&mut ui, &manifest);
+    key(&mut ui, KeyCode::Down);
+    key(&mut ui, KeyCode::Down);
+    assert!(screen(&mut ui, 80, 25).contains("Analyze the marked block"));
+    key(&mut ui, KeyCode::Enter);
+    assert!(screen(&mut ui, 80, 25).contains("Finish marking a block"));
+    assert!(ui.take_extension_run().is_none());
+}
+
+#[test]
+fn mouse_selection_in_results_picks_the_finding() {
+    use ratatui::crossterm::event::{MouseButton::Left, MouseEvent, MouseEventKind};
+    let event = |ui: &mut Ui<MemorySource>, kind, (column, row): (u16, u16), now| {
+        ui.mouse_at(
+            MouseEvent {
+                kind,
+                column,
+                row,
+                modifiers: KeyModifiers::NONE,
+            },
+            now,
+        )
+    };
+    let (_directory, manifest) = example(false);
+    let mut ui = ui(&sample());
+    load(&mut ui, &manifest);
+    key(&mut ui, KeyCode::Down);
+    key(&mut ui, KeyCode::Down);
+    key(&mut ui, KeyCode::Enter);
+    assert!(ui.run_pending_extension());
+    let frame = screen(&mut ui, 80, 25);
+    let (column, row) = frame
+        .lines()
+        .enumerate()
+        .find_map(|(y, line)| {
+            let index = line.find("00000038")?;
+            Some((line[..index].chars().count() as u16, y as u16))
+        })
+        .unwrap();
+    let now = Instant::now();
+    event(&mut ui, MouseEventKind::Down(Left), (column, row), now);
+    event(&mut ui, MouseEventKind::Up(Left), (column, row), now);
+    key(&mut ui, KeyCode::Enter);
+    assert_eq!(ui.editor.cursor().get(), 0x38);
+}
+
+fn catalog_names(ui: &Ui<MemorySource>) -> Vec<String> {
+    (0..ui.extensions.len())
+        .map(|index| ui.extensions.entry(index).unwrap().name().to_owned())
+        .collect()
+}
+
+#[test]
+fn the_extension_directory_loads_in_name_order_and_rescans() {
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path();
+    std::fs::write(path.join("int3-runs.wasm"), MODULE).unwrap();
+    std::fs::write(path.join("b-int3.hxe"), MANIFEST).unwrap();
+    std::fs::write(
+        path.join("a-invert.HXE"),
+        "hiewbie-extension 1\nid=local-invert\nname=Local invert\noperation=invert-block\n",
+    )
+    .unwrap();
+    std::fs::write(path.join("c-broken.hxe"), "not a manifest\n").unwrap();
+    std::fs::write(path.join("notes.txt"), "ignored").unwrap();
+    let mut ui = ui(&sample());
+    ui.extension_directory = Some(path.to_owned());
+
+    key(&mut ui, KeyCode::F(11));
+    assert_eq!(
+        catalog_names(&ui),
+        [
+            "First block byte",
+            "Invert block bits",
+            "Local invert",
+            "Int3 padding runs"
+        ]
+    );
+    assert_eq!(ui.extension_discovery.failures.len(), 1);
+    assert_eq!(ui.extension_discovery.failures[0].0, "c-broken.hxe");
+    let text = screen(&mut ui, 80, 25);
+    assert!(text.contains("c-broken.hxe (not loaded)"), "{text}");
+    for _ in 0..3 {
+        key(&mut ui, KeyCode::Down);
+    }
+    let text = screen(&mut ui, 80, 25);
+    assert!(
+        text.contains("Analyze up to 64 KiB from the cursor · v1.0.0"),
+        "{text}"
+    );
+    // The failure row explains itself and cannot be unloaded.
+    key(&mut ui, KeyCode::Down);
+    key(&mut ui, KeyCode::Enter);
+    assert!(screen(&mut ui, 80, 25).contains("c-broken.hxe: Extension manifest"));
+    key(&mut ui, KeyCode::F(8));
+    assert!(screen(&mut ui, 80, 25).contains("Fix the manifest, then press F5 to rescan"));
+
+    key(&mut ui, KeyCode::Up);
+    key(&mut ui, KeyCode::F(8));
+    assert!(screen(&mut ui, 80, 25).contains("Unloaded Int3 padding runs"));
+    assert_eq!(ui.extensions.len(), 3);
+    assert!(ui.extension_plugins.is_empty());
+    key(&mut ui, KeyCode::Home);
+    key(&mut ui, KeyCode::Up);
+    key(&mut ui, KeyCode::Up);
+    key(&mut ui, KeyCode::F(8));
+    assert!(screen(&mut ui, 80, 25).contains("Bundled extensions cannot be unloaded"));
+
+    // Reopening the catalog does not scan again.
+    key(&mut ui, KeyCode::Esc);
+    key(&mut ui, KeyCode::F(11));
+    assert_eq!(ui.extensions.len(), 3);
+
+    // A manual load survives a rescan; F5 reloads the directory.
+    let elsewhere = tempfile::tempdir().unwrap();
+    let manual = elsewhere.path().join("manual.hxe");
+    std::fs::write(
+        &manual,
+        "hiewbie-extension 1\nid=manual\nname=Manual invert\noperation=invert-block\n",
+    )
+    .unwrap();
+    key(&mut ui, KeyCode::F(2));
+    ui.paste(manual.to_str().unwrap());
+    key(&mut ui, KeyCode::Enter);
+    std::fs::write(
+        path.join("c-broken.hxe"),
+        "hiewbie-extension 1\nid=manual\nname=Clash\noperation=invert-block\n",
+    )
+    .unwrap();
+    key(&mut ui, KeyCode::F(5));
+    assert_eq!(
+        catalog_names(&ui),
+        [
+            "First block byte",
+            "Invert block bits",
+            "Manual invert",
+            "Local invert",
+            "Int3 padding runs"
+        ]
+    );
+    assert_eq!(ui.extension_discovery.failures.len(), 1);
+    let text = screen(&mut ui, 80, 25);
+    assert!(text.contains("Rescanned: 2 loaded, 1 not loaded"), "{text}");
+    assert_eq!(ui.extension_plugins.len(), 1);
+    assert!(!ui.editor.document().is_dirty());
+}
+
+#[test]
+fn a_missing_extension_directory_is_quiet_and_an_unreadable_one_is_reported() {
+    let mut ui = ui(&sample());
+    let directory = tempfile::tempdir().unwrap();
+    ui.extension_directory = Some(directory.path().join("absent"));
+    key(&mut ui, KeyCode::F(11));
+    assert_eq!(ui.extensions.len(), 2);
+    assert!(ui.extension_discovery.failures.is_empty());
+
+    let mut ui = super::ui(&sample());
+    let file = directory.path().join("not-a-directory");
+    std::fs::write(&file, "x").unwrap();
+    ui.extension_directory = Some(file);
+    key(&mut ui, KeyCode::F(11));
+    assert_eq!(ui.extension_discovery.failures.len(), 1);
+    assert!(
+        ui.extension_discovery.failures[0]
+            .1
+            .starts_with("Extension directory:")
+    );
+}
+
+const EDIT_MANIFEST: &str =
+    include_str!("../../../../examples/plugins/int3-to-nop/int3-to-nop.hxe");
+const EDIT_MODULE: &[u8] =
+    include_bytes!("../../../../examples/plugins/int3-to-nop/int3-to-nop.wasm");
+
+/// Load the edit example, mark 0x08..=0x3F, and run it.
+fn propose(ui: &mut Ui<MemorySource>) -> tempfile::TempDir {
+    let directory = tempfile::tempdir().unwrap();
+    let manifest = directory.path().join("int3-to-nop.hxe");
+    std::fs::write(&manifest, EDIT_MANIFEST).unwrap();
+    std::fs::write(directory.path().join("int3-to-nop.wasm"), EDIT_MODULE).unwrap();
+    ui.dispatch(Command::Goto(FileOffset::new(8)));
+    key(ui, KeyCode::Char('*'));
+    ui.dispatch(Command::Goto(FileOffset::new(0x3f)));
+    key(ui, KeyCode::Char('*'));
+    load(ui, &manifest);
+    key(ui, KeyCode::Down);
+    key(ui, KeyCode::Down);
+    let catalog = screen(ui, 80, 25);
+    assert!(
+        catalog.contains("Analyze the marked block · proposes edits · v1.0.0"),
+        "{catalog}"
+    );
+    key(ui, KeyCode::Enter);
+    assert!(ui.run_pending_extension());
+    directory
+}
+
+#[test]
+fn an_edit_extension_asks_before_it_stages_one_undoable_change() {
+    let mut ui = ui(&sample());
+    let _directory = propose(&mut ui);
+    let review = screen(&mut ui, 80, 25);
+    for expected in [
+        "Int3 padding to NOP proposes changes",
+        "12 bytes in 2 ranges, 00000010-0000003F",
+        "00000010: CC CC CC CC → 90 90 90 90",
+        "2 int3 runs become NOP",
+        "Enter applies once | F5 Allow | F8 Deny | Esc discards",
+    ] {
+        assert!(review.contains(expected), "{expected} missing in {review}");
+    }
+    // Other keys keep the review open and change nothing.
+    key(&mut ui, KeyCode::Down);
+    assert!(screen(&mut ui, 80, 25).contains("proposes changes"));
+    assert_eq!(bytes(&mut ui), sample());
+
+    key(&mut ui, KeyCode::Enter);
+    assert!(ui.dialog.is_none());
+    assert!(ui.editor.is_editing());
+    let mut expected = sample();
+    expected[0x10..0x14].fill(0x90);
+    expected[0x38..0x40].fill(0x90);
+    assert_eq!(bytes(&mut ui), expected);
+    assert!(screen(&mut ui, 80, 25).contains("Staged 12 changed bytes"));
+    // The three-byte run stays, and one undo restores the whole proposal.
+    assert_eq!(&bytes(&mut ui)[0x20..0x23], &[0xcc; 3]);
+    control(&mut ui, KeyCode::Char('z'));
+    assert_eq!(bytes(&mut ui), sample());
+    control(&mut ui, KeyCode::Char('y'));
+    assert_eq!(bytes(&mut ui), expected);
+}
+
+#[test]
+fn a_discarded_or_read_only_proposal_leaves_the_document_unchanged() {
+    let mut ui = ui(&sample());
+    let _directory = propose(&mut ui);
+    key(&mut ui, KeyCode::Esc);
+    let results = screen(&mut ui, 80, 25);
+    assert!(
+        results.contains("Changes discarded; the document is unchanged"),
+        "{results}"
+    );
+    // The findings stay available after the changes are discarded.
+    assert!(
+        results.contains("00000038     8  int3 padding"),
+        "{results}"
+    );
+    assert_eq!(bytes(&mut ui), sample());
+    assert!(!ui.editor.is_editing());
+    assert!(!ui.editor.document().is_dirty());
+
+    let mut read_only = Ui::new(
+        Editor::new(Document::new(MemorySource::new(sample())), true),
+        "fixture.bin".into(),
+    );
+    let _directory = propose(&mut read_only);
+    let results = screen(&mut read_only, 80, 25);
+    assert!(
+        results.contains("Proposed changes discarded: the document is open read-only"),
+        "{results}"
+    );
+    assert!(!results.contains("Enter applies"), "{results}");
+    assert_eq!(bytes(&mut read_only), sample());
+    assert!(!read_only.editor.document().is_dirty());
+}
+
+#[test]
+fn a_session_decision_applies_or_discards_later_proposals_until_unload() {
+    let mut ui = ui(&sample());
+    let _directory = propose(&mut ui);
+    // F5 applies this proposal and allows the module's later ones.
+    key(&mut ui, KeyCode::F(5));
+    assert!(ui.dialog.is_none());
+    let mut expected = sample();
+    expected[0x10..0x14].fill(0x90);
+    expected[0x38..0x40].fill(0x90);
+    assert_eq!(bytes(&mut ui), expected);
+    assert!(screen(&mut ui, 80, 25).contains("edits allowed until unload"));
+    // Undo, leave edit mode, and run again: the proposal applies at once.
+    control(&mut ui, KeyCode::Char('z'));
+    ui.dispatch(Command::DiscardEdit);
+    assert!(!ui.editor.document().is_dirty());
+    key(&mut ui, KeyCode::F(11));
+    key(&mut ui, KeyCode::Down);
+    key(&mut ui, KeyCode::Down);
+    let catalog = screen(&mut ui, 80, 25);
+    assert!(
+        catalog.contains("Analyze the marked block · edits allowed · v1.0.0"),
+        "{catalog}"
+    );
+    key(&mut ui, KeyCode::Enter);
+    assert!(ui.run_pending_extension());
+    assert!(ui.dialog.is_none());
+    assert_eq!(bytes(&mut ui), expected);
+    assert!(ui.editor.is_editing());
+    control(&mut ui, KeyCode::Char('z'));
+    ui.dispatch(Command::DiscardEdit);
+
+    // Unloading revokes the decision; the reloaded module asks again.
+    key(&mut ui, KeyCode::F(11));
+    key(&mut ui, KeyCode::Down);
+    key(&mut ui, KeyCode::Down);
+    key(&mut ui, KeyCode::F(8));
+    assert!(screen(&mut ui, 80, 25).contains("Unloaded Int3 padding to NOP"));
+    key(&mut ui, KeyCode::Esc);
+    propose_again(&mut ui, &_directory);
+    assert!(screen(&mut ui, 80, 25).contains("proposes changes"));
+
+    // F8 discards and denies the module's later proposals.
+    key(&mut ui, KeyCode::F(8));
+    let results = screen(&mut ui, 80, 25);
+    assert!(
+        results.contains("Changes discarded; edits denied until unload"),
+        "{results}"
+    );
+    assert!(
+        results.contains("00000038     8  int3 padding"),
+        "{results}"
+    );
+    key(&mut ui, KeyCode::Esc);
+    key(&mut ui, KeyCode::Enter);
+    assert!(ui.run_pending_extension());
+    let results = screen(&mut ui, 80, 25);
+    assert!(
+        results.contains("Proposed changes discarded: edits denied until unload"),
+        "{results}"
+    );
+    assert!(!results.contains("Enter applies once"), "{results}");
+    assert_eq!(bytes(&mut ui), sample());
+    assert!(!ui.editor.document().is_dirty());
+}
+
+/// Load the edit example from an existing directory and run it on the
+/// block that is still marked.
+fn propose_again(ui: &mut Ui<MemorySource>, directory: &tempfile::TempDir) {
+    load(ui, &directory.path().join("int3-to-nop.hxe"));
+    key(ui, KeyCode::Enter);
+    assert!(ui.run_pending_extension());
+}
+
+#[test]
+fn findings_marked_with_f3_underline_bytes_until_cleared_or_unloaded() {
+    use ratatui::style::Modifier;
+
+    let (_directory, manifest) = example(false);
+    let mut ui = ui(&sample());
+    ui.editor
+        .dispatch(Command::Goto(FileOffset::new(4)))
+        .unwrap();
+    load(&mut ui, &manifest);
+    key(&mut ui, KeyCode::Enter);
+    assert!(ui.run_pending_extension());
+    assert!(screen(&mut ui, 80, 25).contains("Enter goes to the finding | F3 Mark"));
+    key(&mut ui, KeyCode::F(3));
+    assert!(screen(&mut ui, 80, 25).contains("Marked 2 findings until the document changes"));
+    assert!(ui.editor.extension_mark(FileOffset::new(0x10)));
+    assert!(ui.editor.extension_mark(FileOffset::new(0x3f)));
+    assert!(!ui.editor.extension_mark(FileOffset::new(0x20)));
+    assert!(!ui.editor.document().is_dirty());
+    assert!(ui.editor.annotations().entries().is_empty());
+
+    // Enter jumps to a finding and the marks stay in the view.
+    key(&mut ui, KeyCode::Enter);
+    assert!(ui.dialog.is_none());
+    let mut terminal = Terminal::new(TestBackend::new(80, 25)).unwrap();
+    terminal.draw(|frame| ui.render(frame)).unwrap();
+    let buffer = terminal.backend().buffer();
+    let underlined = |row: u16| {
+        (0..80).any(|x| {
+            buffer[(x, row)].symbol() == "C"
+                && buffer[(x, row)].modifier.contains(Modifier::UNDERLINED)
+        })
+    };
+    let text = screen(&mut ui, 80, 25);
+    let row_of = |offset: &str| {
+        text.lines()
+            .position(|line| line.contains(offset))
+            .unwrap_or_else(|| panic!("{offset} not shown in {text}")) as u16
+    };
+    assert!(underlined(row_of("00000030:")));
+    // F3 in the list again clears the marks.
+    key(&mut ui, KeyCode::F(11));
+    key(&mut ui, KeyCode::Down);
+    key(&mut ui, KeyCode::Down);
+    key(&mut ui, KeyCode::Enter);
+    assert!(ui.run_pending_extension());
+    key(&mut ui, KeyCode::F(3));
+    assert!(screen(&mut ui, 80, 25).contains("Marks cleared"));
+    assert!(!ui.editor.extension_mark(FileOffset::new(0x10)));
+
+    // Unloading the extension removes its marks.
+    key(&mut ui, KeyCode::F(3));
+    assert!(ui.editor.extension_mark(FileOffset::new(0x10)));
+    key(&mut ui, KeyCode::Esc);
+    key(&mut ui, KeyCode::F(8));
+    assert!(screen(&mut ui, 80, 25).contains("Unloaded Int3 padding runs"));
+    assert!(!ui.editor.extension_mark(FileOffset::new(0x10)));
+}
+
+#[test]
+fn a_saved_decision_survives_restart_and_unload_until_f6_forgets_it() {
+    let config = tempfile::tempdir().unwrap();
+    let grants = config.path().join("extension-grants.json");
+    let mut expected = sample();
+    expected[0x10..0x14].fill(0x90);
+    expected[0x38..0x40].fill(0x90);
+
+    // Without a configuration directory Alt+F5 cannot save and changes nothing.
+    let mut unsaved = ui(&sample());
+    let _unsaved_directory = propose(&mut unsaved);
+    alt(&mut unsaved, KeyCode::F(5));
+    let review = screen(&mut unsaved, 80, 25);
+    assert!(
+        review.contains("No configuration directory to save the decision in"),
+        "{review}"
+    );
+    assert!(review.contains("Enter applies once"), "{review}");
+    assert_eq!(bytes(&mut unsaved), sample());
+
+    // Alt+F5 applies and saves the decision.
+    let mut first = ui(&sample());
+    first.extension_grants_path = Some(grants.clone());
+    let directory = propose(&mut first);
+    assert!(screen(&mut first, 80, 25).contains("Alt+F5/Alt+F8 save the decision"));
+    alt(&mut first, KeyCode::F(5));
+    assert!(first.dialog.is_none());
+    assert_eq!(bytes(&mut first), expected);
+    assert!(screen(&mut first, 80, 25).contains("edits always allowed"));
+    let saved = crate::settings::extension_grants::read(&grants).unwrap();
+    assert_eq!(saved.len(), 1);
+    assert_eq!(saved[0].id, "int3-to-nop");
+    assert_eq!(saved[0].decision, EditDecision::Allow);
+    // Only the ID, the module hash and the decision are stored; no paths.
+    assert!(!std::fs::read_to_string(&grants).unwrap().contains(".hxe"));
+
+    // A new editor restores it: the proposal applies without a review.
+    let mut second = ui(&sample());
+    second.extension_grants_path = Some(grants.clone());
+    // The first run marks the block; later runs reuse the marked block.
+    let run = |ui: &mut Ui<MemorySource>, mark: bool, expect: &str| {
+        if mark {
+            ui.dispatch(Command::Goto(FileOffset::new(8)));
+            key(ui, KeyCode::Char('*'));
+            ui.dispatch(Command::Goto(FileOffset::new(0x3f)));
+            key(ui, KeyCode::Char('*'));
+        }
+        load(ui, &directory.path().join("int3-to-nop.hxe"));
+        key(ui, KeyCode::Down);
+        key(ui, KeyCode::Down);
+        let catalog = screen(ui, 80, 25);
+        assert!(catalog.contains(expect), "{catalog}");
+        key(ui, KeyCode::Enter);
+        assert!(ui.run_pending_extension());
+    };
+    run(
+        &mut second,
+        true,
+        "Analyze the marked block · edits always allowed · v1.0.0",
+    );
+    assert!(second.dialog.is_none());
+    assert_eq!(bytes(&mut second), expected);
+    control(&mut second, KeyCode::Char('z'));
+    second.dispatch(Command::DiscardEdit);
+
+    // Unload ends session decisions only; the saved one still applies.
+    key(&mut second, KeyCode::F(11));
+    key(&mut second, KeyCode::Down);
+    key(&mut second, KeyCode::Down);
+    key(&mut second, KeyCode::F(8));
+    key(&mut second, KeyCode::Esc);
+    run(&mut second, false, "edits always allowed");
+    assert_eq!(bytes(&mut second), expected);
+    control(&mut second, KeyCode::Char('z'));
+    second.dispatch(Command::DiscardEdit);
+
+    // F6 forgets it in the catalog and in the file.
+    key(&mut second, KeyCode::F(11));
+    key(&mut second, KeyCode::Down);
+    key(&mut second, KeyCode::Down);
+    key(&mut second, KeyCode::F(6));
+    let catalog = screen(&mut second, 80, 25);
+    assert!(
+        catalog.contains("Int3 padding to NOP asks again before applying edits"),
+        "{catalog}"
+    );
+    assert!(
+        crate::settings::extension_grants::read(&grants)
+            .unwrap()
+            .is_empty()
+    );
+    key(&mut second, KeyCode::F(6));
+    assert!(screen(&mut second, 80, 25).contains("No decision for Int3 padding to NOP"));
+    key(&mut second, KeyCode::Up);
+    key(&mut second, KeyCode::F(6));
+    assert!(screen(&mut second, 80, 25).contains("Only edit extensions have decisions"));
+    key(&mut second, KeyCode::Down);
+    key(&mut second, KeyCode::Enter);
+    assert!(second.run_pending_extension());
+    assert!(screen(&mut second, 80, 25).contains("proposes changes"));
+
+    // Alt+F8 discards and saves a Deny decision.
+    alt(&mut second, KeyCode::F(8));
+    let results = screen(&mut second, 80, 25);
+    assert!(
+        results.contains("Changes discarded; edits denied; F6 in the list forgets"),
+        "{results}"
+    );
+    assert_eq!(
+        crate::settings::extension_grants::read(&grants).unwrap()[0].decision,
+        EditDecision::Deny
+    );
+    assert_eq!(bytes(&mut second), sample());
+
+    // A file that is not a decision list is never replaced...
+    std::fs::remove_file(&grants).unwrap();
+    let mut third = ui(&sample());
+    third.extension_grants_path = Some(grants.clone());
+    let _third_directory = propose(&mut third);
+    std::fs::write(&grants, b"not json").unwrap();
+    alt(&mut third, KeyCode::F(5));
+    assert!(screen(&mut third, 80, 25).contains("Invalid saved decisions"));
+    assert_eq!(bytes(&mut third), sample());
+    assert_eq!(std::fs::read(&grants).unwrap(), b"not json");
+
+    // ...and the catalog reports it, also after a rescan.
+    let mut fourth = ui(&sample());
+    fourth.extension_grants_path = Some(grants.clone());
+    key(&mut fourth, KeyCode::F(11));
+    let catalog = screen(&mut fourth, 80, 25);
+    assert!(
+        catalog.contains("extension-grants.json (not loaded)"),
+        "{catalog}"
+    );
+    key(&mut fourth, KeyCode::F(5));
+    let catalog = screen(&mut fourth, 80, 25);
+    assert!(
+        catalog.contains("extension-grants.json (not loaded)"),
+        "{catalog}"
+    );
+}

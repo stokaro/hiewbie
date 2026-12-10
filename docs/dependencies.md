@@ -19,6 +19,7 @@ notices in [THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTICES.md).
 | --- | --- |
 | `hiewbie-core` | Three exact-pinned Rust dependencies provide instruction interpretation: `iced-x86`, `yaxpeax-arm`, and `yaxpeax-arch`. Serde serializes the shared capability contract. The document model, bounded executable readers, address mapping, and application commands are hiewbie code. No native filesystem, terminal adapter, or C engine enters this crate. |
 | `hiewbie` | Ratatui/Crossterm provide terminal rendering and input; `tempfile`, `same-file`, and target-specific platform helpers support native persistence. `time` formats Files timestamps; Serde JSON emits the core capability report. The application depends on the local MIT-licensed `hiewbie-core`. |
+| `hiewbie-plugin` | Wasmi 2.0.4 validates and interprets WebAssembly analysis modules. The native editor and the browser adapter depend on this crate; the portable core does not. |
 | `xtask` | Serde and Serde JSON read and validate the checked-in target manifest and per-build evidence. The core capability catalog validates backend claims; SHA-256 identifies inspected artifacts. Packaging uses a separate compression/archive dependency graph and identifies the exact locked sources and licenses shipped with the editor. |
 | `fuzz/replay` | Development-only portable invariant handlers and generated corpus, depending on the local core. Isolated libFuzzer and WASM adapters reuse this helper; no fuzz engine enters the application dependency graph. |
 
@@ -43,7 +44,7 @@ as exclusively MIT. Native dependency versions are exact manifest pins.
 | [time](https://docs.rs/time/0.3.55/time/) | `0.3.55` | Checked date conversion for Files timestamps. Uses `std` and enables `local-offset` on Windows. | `MIT OR Apache-2.0`. Inspected `LICENSE-MIT` and `LICENSE-Apache`. |
 | [signal-hook](https://github.com/vorner/signal-hook/tree/e343491fa55de81cc3e79aa32380764f0730d5ee) | `0.3.18` | Unix signal flags for terminal suspension and termination. Already locked through Crossterm. | Manifest spells the choice `Apache-2.0/MIT`; inspected `LICENSE-APACHE` and `LICENSE-MIT`. |
 | [libc](https://docs.rs/libc/0.2.191/libc/) | `0.2.191` | `cfg(unix)` only: supplies `O_NONBLOCK` to avoid blocking while opening a path that may be a FIFO | `MIT OR Apache-2.0`; `LICENSE-MIT` and `LICENSE-APACHE`; MIT notice names The Rust Project Developers |
-| [rustix](https://github.com/bytecodealliance/rustix/tree/4a563ad698b2c20ff848515821023d2265a788d0) | `1.1.6` | Linux and macOS only. Existing locked dependency used directly with `fs` for bounded, handle-based extended attributes and Linux access ACLs. | `Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT`; inspected the locked registry package manifest, source and all three license files. |
+| [rustix](https://github.com/bytecodealliance/rustix/tree/4a563ad698b2c20ff848515821023d2265a788d0) | `1.1.6` | Linux and macOS only. Existing locked dependency used directly with `fs` for bounded, handle-based extended attributes, Linux access ACLs, the Linux inotify source watch, and the rename exchange used for checked save publication. | `Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT`; inspected the locked registry package manifest, source and all three license files. |
 | [winapi-util](https://docs.rs/winapi-util/0.1.11/winapi_util/) | `0.1.11` | `cfg(windows)` only: safe file information used to reject replacement saves through hard-linked files | `Unlicense OR MIT`; `COPYING`, `LICENSE-MIT`, and `UNLICENSE`; MIT notice names Andrew Gallant |
 | [winconsole](https://omarkmu.github.io/docs/winconsole/console/index.html) | `0.11.1` | `cfg(windows)` only: safe wrappers for [reading](https://learn.microsoft.com/en-us/windows/console/getconsolecursorinfo) and [setting](https://learn.microsoft.com/en-us/windows/console/setconsolecursorinfo) console cursor height | `MIT OR Apache-2.0`; `LICENSE-MIT` and `LICENSE-APACHE`; MIT notice names Omar M. |
 
@@ -53,6 +54,11 @@ a narrow descriptor-based boundary. It uses the SDK declarations and the
 and [serialization contract](https://github.com/apple-oss-distributions/Libc/blob/71bbe350ab79eef58113991d817ccc6165061a64/posix1e/acl_copy_ext.3)
 as API references. The crate ships no Apple source, adds no registry dependency,
 and keeps the workspace's unsafe-code prohibition in the editor and core.
+The first-party `hiewbie-unix-publish` crate does the same for checked save
+publication on Linux and macOS: it exchanges entries through the C library's
+`renameat2` or `renamex_np`, so the native fault injector can interpose the
+call as it does `rename`, and on macOS it arms the kqueue vnode filter on the
+opened source. It uses only the locked `libc` declarations.
 
 The first-party `hiewbie-freebsd-metadata` crate wraps the descriptor-based
 [FreeBSD ACL API](https://github.com/freebsd/freebsd-src/blob/1e85e58a3d48efeca097629666c7d52659869898/sys/sys/acl.h)
@@ -206,6 +212,33 @@ files. The target graph, checksums, and license filenames come from the locked
 registry archives. [Zstandard source](https://github.com/KillingSpark/zstd-rs/tree/aa145e8757c6982aab6a8336d3bba43d1a4c6fae)
 [Checksum source](https://github.com/shepmaster/twox-hash/tree/0222275b9e2faaa0a09eead8057753609ff891d1)
 
+## WebAssembly plugin runtime
+
+`hiewbie-plugin` uses Wasmi with default features off and only `std`,
+`validate` and `portable-dispatch` enabled. Without the `wat`, `simd` and
+`memory64` features, the WAT parser and the SIMD and memory64 paths stay out
+of the graph. The plugin tests encode their modules in Rust instead of
+enabling `wat`, because `cargo metadata` unifies dev-only features into the
+notice inventory.
+
+| Package | Locked version | License, source revision, notice |
+| --- | --- | --- |
+| [wasmi](https://github.com/wasmi-labs/wasmi/tree/54af418101da4183aef27a1c6b5b12d8a92338be) | `=2.0.4` | `MIT/Apache-2.0`, `54af418101da4183aef27a1c6b5b12d8a92338be`. The archive has no license file; packaging ships `LICENSE-MIT` and `LICENSE-APACHE` from that revision |
+| [wasmi_core, wasmi_ir, wasmi_collections](https://github.com/wasmi-labs/wasmi/tree/b3e24c1ceb635df8248406784ff6970a550b8013) | `2.0.5` | `MIT/Apache-2.0`, `b3e24c1ceb635df8248406784ff6970a550b8013`. Same as wasmi; the two revisions carry identical license files |
+| [wasmparser](https://github.com/bytecodealliance/wasm-tools/tree/e66235859a6ec0502bf6f9dcc358953eda4cafcc) | `0.228.0` | `Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT`, `e66235859a6ec0502bf6f9dcc358953eda4cafcc`. The archive has no license file; packaging ships the three license files from that revision |
+| [spin](https://github.com/mvdnes/spin-rs/tree/d882207a7befa5dd74981306e9c2cc2c3ef21cd7) | `0.9.9` | `MIT`, `d882207a7befa5dd74981306e9c2cc2c3ef21cd7`, `LICENSE` |
+| [libm](https://github.com/rust-lang/compiler-builtins/tree/dfd2203a4d6110820ad7bb65cafe1bf331a03a3d/libm) | `0.2.16` | `MIT`, `dfd2203a4d6110820ad7bb65cafe1bf331a03a3d`, `LICENSE.txt` |
+
+Wasmparser also uses the already locked `bitflags`. The checked-in license
+copies and their provenance are in [data/notices](../data/notices/README.md);
+`xtask` adds them to the release notice inventory and `scripts/build_web.py`
+to the browser package. In the browser module the runtime adds 1.68 MB, or
+321 KB compressed. The lockfile also lists
+optional dependencies of these crates, such as `string-interner` and
+`indexmap`. No enabled feature builds them, and the notice inventory excludes
+them. The example plugin under `examples/plugins` is a separate workspace
+without dependencies and is not part of the editor package.
+
 ## Isolated fuzzing dependencies
 
 The stable `hiewbie-fuzz-replay` helper has no registry dependency beyond the
@@ -304,15 +337,17 @@ treating the host graph as the release matrix. `cargo metadata` provides each
 resolved package's `manifest_path`; inspect the adjacent shipped license files
 and `.cargo_vcs_info.json`, not only the manifest's license expression.
 
-The Unix tarball includes the project license, lockfile, locked application
-dependency inventory, applicable crate notices and the pinned Rust standard
-library's copyright and license record. It includes build-time dependencies
-as a conservative inventory. The iced-x86 MIT license comes from the inspected
+Each native archive, a Unix tarball or a Windows ZIP, includes the project
+license, lockfile, locked application dependency inventory, applicable crate
+notices and the pinned Rust standard library's copyright and license record.
+It includes build-time dependencies as a conservative inventory. The iced-x86 MIT license comes from the inspected
 upstream revision. The yaxpeax-arm entry identifies the declared 0BSD license
 and the absence of a standalone upstream file. The archive uses system-provided
 glibc and libgcc on Linux. [The RISC-V qualifier](build-and-release.md#linux-risc-v-release-candidate)
 checks the exact archive. The [FreeBSD qualifier](build-and-release.md#freebsd-release-candidates)
 uses the same notice bundle and relies on the guest's libc, libthr, and libgcc_s.
+Windows executables link the MSVC C runtime and the Universal CRT statically
+and import only Windows system DLLs, so the ZIP carries no runtime libraries.
 The sysroot and guest image are build and test inputs. The portable archive
 contains the application, documentation, checksums, and notices. Full target
 coverage, distribution-wide inventory, and release acceptance remain tracked in

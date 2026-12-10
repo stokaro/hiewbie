@@ -2039,7 +2039,7 @@ I = `hiew8.ini`.
 | H09 | Search an arbitrary-byte wildcard between exact bytes; record insertion and matching semantics. | H 28; E 298-300 | UX-SRCH-01, UX-SRCH-04 | [#50](https://github.com/stokaro/hiewbie/issues/50), [#213](https://github.com/stokaro/hiewbie/issues/213) | [Windows: Alt+? and literal input](#registered-windows-search-replay), [Candidate: wildcard fields](../evidence/native-search-wildcard-fields.cast) |
 | H10 | Input dialog clearing/history/insertion/cancel; record whether representation switches preserve one query. | H `[StringEdit]`, `[FindEdit]` | UX-FRM-02, UX-FRM-06, UX-SRCH-01, UX-NAV-05 | [#212](https://github.com/stokaro/hiewbie/issues/212) | [Windows: overwrite and caret](../evidence/hiew-8.63-windows-search-overwrite.json), [Windows: prompt history](../evidence/hiew-8.63-windows-prompt-history.json), [Windows: PE symbol masks](../evidence/hiew-8.63-windows-symbol-mask-help.json), [Windows: numeric prompts](../evidence/hiew-8.63-windows-numeric-prompts.json), [Windows: fill prompts](../evidence/hiew-8.63-windows-fill-prompts.json), [Candidate: History alternate path](../evidence/history-alternate-acceptance.json), [Candidate: data-only Fill paste](../evidence/fill-paste-acceptance.json), [Candidate: Files and filename-mask Help](../evidence/files-filter-help-acceptance.json), [Candidate: History Search and Strings Help](../evidence/legacy-modal-help-acceptance.json), [Windows: Strings Store prompt](../evidence/hiew-8.63-windows-strings-store-prompt.json) |
 | H11 | Store/restore/delete eight screen bookmarks per mode; test navigation return and slot rollover. | E 211-217; H `[Bookmark]` | UX-NAV-03, UX-NAV-04 | [#54](https://github.com/stokaro/hiewbie/issues/54), [#213](https://github.com/stokaro/hiewbie/issues/213) | [Windows: saved screen positions](../evidence/hiew-8.63-windows-bookmarks.json), [Candidate: bookmark and return replay](../evidence/bookmarks.cast) |
-| H12 | Select/resize/all-select a block; measure endpoint inclusion and reversed ranges. | H `[Block]` | UX-BLK-01 | [#43](https://github.com/stokaro/hiewbie/issues/43), [#132](https://github.com/stokaro/hiewbie/issues/132), [#383](https://github.com/stokaro/hiewbie/issues/383) | [Windows: marked range endpoints](../evidence/hiew-8.63-windows-blocks.json), [Candidate: block workflow](../evidence/block-workflow.cast), [Windows: block modifiers](../evidence/hiew-8.63-windows-block-modifiers.json) |
+| H12 | Select/resize/all-select a block; measure endpoint inclusion and reversed ranges. | H `[Block]` | UX-BLK-01 | [#43](https://github.com/stokaro/hiewbie/issues/43), [#132](https://github.com/stokaro/hiewbie/issues/132), [#383](https://github.com/stokaro/hiewbie/issues/383) | [Windows: marked range endpoints](../evidence/hiew-8.63-windows-blocks.json), [Candidate: block workflow](../evidence/block-workflow.cast), [Windows: block modifiers](../evidence/hiew-8.63-windows-block-modifiers.json), [Windows: resize inside blocks and jumps while marking](../evidence/hiew-8.63-windows-block-resize-and-jumps.json) |
 | H13 | Export/append/import a block; test the previous-file block source and destination mode. | E 150-161; I 94-97, 113-116 | UX-BLK-03, UX-FRM-06 | [#43](https://github.com/stokaro/hiewbie/issues/43), [#212](https://github.com/stokaro/hiewbie/issues/212), [#378](https://github.com/stokaro/hiewbie/issues/378), [#380](https://github.com/stokaro/hiewbie/issues/380) | [Windows: previous block review](../evidence/hiew-8.63-windows-modal-help.json), [Windows: block path input](../evidence/hiew-8.63-windows-assembly-block-prompts.json), [Windows: output picker](../evidence/hiew-8.63-windows-block-output-picker.json), [Windows: OEM conversion](../evidence/hiew-8.63-windows-block-oem-export.json) |
 | H14 | Copy/move/delete/fill/insert blocks and exercise Crypt; compare bytes, ranges, and cancellation. | H 273, 290–342 | UX-BLK-02, UX-BLK-04 | [#42](https://github.com/stokaro/hiewbie/issues/42), [#43](https://github.com/stokaro/hiewbie/issues/43), [#57](https://github.com/stokaro/hiewbie/issues/57), [#361](https://github.com/stokaro/hiewbie/issues/361), [#363](https://github.com/stokaro/hiewbie/issues/363) | [Windows: block transfer](../evidence/hiew-8.63-windows-block-transfer.json), [Windows: Crypt Exit and GoErr](../evidence/hiew-8.63-windows-crypt-goerr.json), [Windows: edit-mode XOR](../evidence/hiew-8.63-windows-edit-xor.json), [Candidate: block fill](../evidence/block-fill.cast) |
 | H15 | Distinguish argv file navigation from history navigation, including offset/state preservation settings. Exercise drive selection and all four directory slots. | H 253, 286-289, 803-814, 827-835; E 663; I 77-78 | UX-NAV-05, UX-OPS-01 | [#33](https://github.com/stokaro/hiewbie/issues/33), [#213](https://github.com/stokaro/hiewbie/issues/213) | [Windows: argv and History visits](../evidence/hiew-8.63-windows-file-visits.json), [Windows: argument-list controls](../evidence/hiew-8.63-windows-argument-list.json), [Windows: Files lifecycle](../evidence/hiew-8.63-windows-files-lifecycle.json), [Candidate: Windows Files time-zone conversion](../evidence/windows-files-local-timestamps.json) |
@@ -2048,7 +2048,7 @@ I = `hiew8.ini`.
 | H18 | Follow labelled direct/indirect branches and return, including nested targets and configured jump tables. | E 25-29, 220-227; R 224-238; H 426-428 | UX-CODE-01, UX-NAV-04 | [#75](https://github.com/stokaro/hiewbie/issues/75), [#210](https://github.com/stokaro/hiewbie/issues/210), [#213](https://github.com/stokaro/hiewbie/issues/213), [#384](https://github.com/stokaro/hiewbie/issues/384) | [Windows: bounded reference navigation](../evidence/hiew-8.63-windows-references.json), [Windows: OffTbl Help](../evidence/hiew-8.63-windows-offset-help.json), [Candidate: configured JumpTable](../evidence/native-jump-table.cast), [Windows: offset picker pointer gestures](../evidence/hiew-8.63-windows-offset-pointer.json) |
 | H19 | Search instruction patterns and slash-separated sequences; distinguish forced assembly and command/byte stepping. | E 265-285; H 57-62, 388 | UX-CODE-02 | [#79](https://github.com/stokaro/hiewbie/issues/79), [#210](https://github.com/stokaro/hiewbie/issues/210) | [Windows: instruction search](#registered-windows-search-replay), [Candidate: instruction-search acceptance](../evidence/code-assembly-search-acceptance.md) |
 | H20 | Assemble an instruction, choose an encoding variant, NOP the current instruction and save/cancel; inspect lengths and bytes. | E 121-140; H `[CodeEdit]` | UX-EDIT-04 | [#210](https://github.com/stokaro/hiewbie/issues/210) | [Windows: assembly controls and bytes](../evidence/hiew-8.63-windows-x86-assembly.json), [Candidate: assembler replay](../evidence/native-assembly.cast) |
-| H21 | Browse generated PE/ELF/Mach-O and legacy headers, tables and byte ranges; include malformed input. | H header sections `[HeaderMZ]`, `[HeaderNE]`, `[HeaderLX]`, `[HeaderPE]`, `[HeaderELF]`, `[HeaderMacho]`, `[HeaderNLM]` | UX-FMT-01, UX-FMT-02, UX-FMT-03, UX-FMT-04 | [#24](https://github.com/stokaro/hiewbie/issues/24), [#66](https://github.com/stokaro/hiewbie/issues/66), [#67](https://github.com/stokaro/hiewbie/issues/67), [#68](https://github.com/stokaro/hiewbie/issues/68), [#70](https://github.com/stokaro/hiewbie/issues/70), [#218](https://github.com/stokaro/hiewbie/issues/218), [#219](https://github.com/stokaro/hiewbie/issues/219), [#222](https://github.com/stokaro/hiewbie/issues/222), [#379](https://github.com/stokaro/hiewbie/issues/379), [#381](https://github.com/stokaro/hiewbie/issues/381), [#382](https://github.com/stokaro/hiewbie/issues/382) | [Windows: PE header workflows](../evidence/hiew-8.63-windows-pe-workflows.json), [Windows: PE summary and section return](../evidence/hiew-8.63-windows-pe-summary.json), [Candidate: format structures](../evidence/format-structures.cast), [Windows: DOS overlays](../evidence/hiew-8.63-windows-dos-mz.json), [Windows: structured legacy header edits](../evidence/hiew-8.63-windows-header-editing.json), [Windows: NE headers and callbacks](../evidence/hiew-8.63-windows-ne-headers.json), [Windows: LE/LX header workflows](../evidence/hiew-8.63-windows-linear-headers.json), [Windows: NetWare header workflows](../evidence/hiew-8.63-windows-netware-headers.json), [Windows: resource string Help](../evidence/hiew-8.63-windows-pe-resource-string-help.json), [Candidate: legacy header Help](../evidence/legacy-header-help-acceptance.json) |
+| H21 | Browse generated PE/ELF/Mach-O and legacy headers, tables and byte ranges; include malformed input. | H header sections `[HeaderMZ]`, `[HeaderNE]`, `[HeaderLX]`, `[HeaderPE]`, `[HeaderELF]`, `[HeaderMacho]`, `[HeaderNLM]` | UX-FMT-01, UX-FMT-02, UX-FMT-03, UX-FMT-04 | [#24](https://github.com/stokaro/hiewbie/issues/24), [#66](https://github.com/stokaro/hiewbie/issues/66), [#67](https://github.com/stokaro/hiewbie/issues/67), [#68](https://github.com/stokaro/hiewbie/issues/68), [#70](https://github.com/stokaro/hiewbie/issues/70), [#218](https://github.com/stokaro/hiewbie/issues/218), [#219](https://github.com/stokaro/hiewbie/issues/219), [#222](https://github.com/stokaro/hiewbie/issues/222), [#379](https://github.com/stokaro/hiewbie/issues/379), [#381](https://github.com/stokaro/hiewbie/issues/381), [#382](https://github.com/stokaro/hiewbie/issues/382) | [Windows: PE header workflows](../evidence/hiew-8.63-windows-pe-workflows.json), [Windows: PE summary and section return](../evidence/hiew-8.63-windows-pe-summary.json), [Candidate: format structures](../evidence/format-structures.cast), [Windows: DOS overlays](../evidence/hiew-8.63-windows-dos-mz.json), [Windows: structured legacy header edits](../evidence/hiew-8.63-windows-header-editing.json), [Windows: NE headers and callbacks](../evidence/hiew-8.63-windows-ne-headers.json), [Windows: LE/LX header workflows](../evidence/hiew-8.63-windows-linear-headers.json), [Windows: NetWare header workflows](../evidence/hiew-8.63-windows-netware-headers.json), [Windows: resource string Help](../evidence/hiew-8.63-windows-pe-resource-string-help.json), [Candidate: legacy header Help](../evidence/legacy-header-help-acceptance.json), [Windows: TE/ELF/Mach-O headers](../evidence/hiew-8.63-windows-header-workflows.json) |
 | H22 | Extract strings by encoding/length/scope; distinguish string goto from reference search; persist annotations separately. | E 432-470; H 881-906 | UX-SRCH-06, UX-ADV-01, UX-NAV-04 | [#24](https://github.com/stokaro/hiewbie/issues/24), [#51](https://github.com/stokaro/hiewbie/issues/51), [#54](https://github.com/stokaro/hiewbie/issues/54), [#362](https://github.com/stokaro/hiewbie/issues/362) | [Candidate: extracted strings](../evidence/native-strings.cast), [Candidate: encoded strings](../evidence/native-encoded-strings.cast), [Windows: mixed types and Store](../evidence/hiew-8.63-windows-strings.json), [Windows: Strings Store prompt](../evidence/hiew-8.63-windows-strings-store-prompt.json) |
 | H23 | Evaluate 64-bit expressions and typed dereferences; measure overflow, division and invalid-address handling. | H `[Calculator]` | UX-ADV-02 | [#56](https://github.com/stokaro/hiewbie/issues/56), [#212](https://github.com/stokaro/hiewbie/issues/212) | [Windows: Calculator cases](../evidence/hiew-8.63-windows-calculator.json), [Candidate: Calculator and pending edit](../evidence/calculator.cast) |
 | H24 | Record/save/replay a macro, use startup macro/config/state options, capture the screen and compare fixture bytes. | E 391-429, 500-504, 528-558; H 205, 254, 361 | UX-ADV-03, UX-OPS-01, UX-OPS-04 | [#58](https://github.com/stokaro/hiewbie/issues/58), [#216](https://github.com/stokaro/hiewbie/issues/216) | [Windows: macro files](#h24-macro-files), [Windows: screen export code pages](../evidence/hiew-8.63-windows-screen-export-code-pages.json), [Candidate: screen export](../evidence/native-screen.cast), [Candidate: browser frame export](../evidence/browser-screen-frame.json), [Candidate: Windows publication recovery](../evidence/windows-screen-publication-recovery.json), [Candidate: Kitty publication recovery](../evidence/kitty-screen-publication-recovery.json) |
@@ -2840,6 +2840,110 @@ the summary open in both editors. Hiewbie also reports why the action is
 unavailable. The two Escape presses restore the exact Hex character frame
 with byte 2 selected. The source bytes and modification time stay unchanged.
 
+#### Paired TE, ELF, and Mach-O headers
+
+Registered HIEW 8.63 and hiewbie opened the same 18 generated files from the
+[non-PE header generator](../../tests/fixtures/non_pe_header_workflows.rs) at
+80×25 and 100×35. Each run started in Text, switched to Hex, and opened the
+header with F8. The [paired replay](../evidence/hiew-8.63-windows-header-workflows.json)
+keeps only titles, footer labels, panel row counts, the highlighted row, and
+the position, size, and bottom border status of the front panel.
+
+HIEW labels ELF32 `ELF`, ELF64 `E64`, 32-bit Mach-O `MCH`, 64-bit Mach-O `M64`,
+and TE `TE`, directly before the title address. In Decode the mode comes
+first, as in ``a64 M64.00000000`00001500``. Linked images show virtual
+addresses in Text and Hex; relocatable objects and unbacked positions show file
+offsets. A 64-bit title always shows 16 digits. Hiewbie now uses the same
+labels and addresses. It shows `TE64` and `TE?` for TE machines that HIEW does
+not recognize.
+
+HIEW recognizes TE only for the i386 machine. With x86-64, ARM, AArch64, or an
+unknown machine the title has no label, and F8 reads the `VZ` header as DOS MZ
+fields; F5 in that panel lands at the end of the file. A 39-byte truncated TE
+header still gets the TE label, and F5 also lands at the end of the file
+(`.00400027`). A TE image with
+a malformed section extent keeps the TE header and lands F5 on the entry's file
+offset `F18h` without a mapped address. Hiewbie recognizes TE64, ARM, AArch64,
+and unknown machines from the shared 40-byte header, and treats the truncated
+and malformed files as raw data with an explanation instead of offering header
+actions.
+
+HIEW maps the TE header at the image base (`.00400000` at offset zero) while
+its sections apply the stripped-header bias. Hiewbie maps the header at
+`ImageBase + bias` (`.004000F8`), where the retained header loads. Both
+editors show the entry at `.00401010`, file offset `F18h`.
+
+| Format | HIEW 8.63 header footer | hiewbie footer at the measured revision |
+| --- | --- | --- |
+| TE (i386) | F5 Entry, F6 ObjTbl. The table lists number, name, virtual size, RVA, physical size, file offset, and flags, and adds F2 Flags. | F1 Help, F4 Fields, F5 Entry, F6 Region, F7 Import, F8 Header, F9 Export. Region lists the header region before the sections. |
+| ELF | F1 Help, F3 Edit, F4 PrgTbl, F5 Entry, F6 SecTbl, F7 Librar, F8 SymTbl. SecTbl adds F6 GoLink and F7 GoInfo. | The HIEW keys since [#388](https://github.com/stokaro/hiewbie/issues/388), plus F9 Export. Alt+F4, Alt+F6 and Alt+F7 open Fields, Region and Import. |
+| Mach-O | F1 Help, F2 Flags, F3 Edit, F4 GoHdr, F5 Entry, F6 SecTbl, F7 SymTbl, F8 Header, F10 LdCmd, and F11 SegTbl at 100 columns. SecTbl and SegTbl add F2 Flags and switch to each other with F11 and F6. | The HIEW keys since #388, plus F9 Export and S slices, with the same Alt keys as ELF. |
+
+Destinations agree where both editors offer the action. ELF linked F5 goes
+to `.00400200`, file offset `200h`, in both widths. Mach-O `LC_MAIN` and
+`LC_UNIXTHREAD` go to `.00001500`, file offset `500h`, in both widths. HIEW
+shows a Mach-O entry in Decode (`a32` or `a64` in the title) and keeps ELF and
+TE entries in Hex; hiewbie now does the same. F5 does nothing for ELF and
+Mach-O relocatable objects in either editor, and the header stays open. Enter in TE ObjTbl and in hiewbie's Region list goes to the
+selected section's first byte. In ELF SecTbl, Enter on `.text` goes to file
+offset `200h` in the relocatable object as well. For a segment with
+`SG_HIGHVM`, HIEW ignores the flag and
+lands at `608h`, past the segment's file bytes; hiewbie places the file bytes
+at the top of the segment and lands at `408h`.
+
+HIEW opens ObjTbl and SecTbl on the section that contains the cursor. After F5
+moved to TE `.data` (`1F08h`) or ELF `.data` (`280h`), the table opened on
+that row. A row that was only highlighted is not remembered: after Down and
+two Esc presses at offset zero, the table opened on its first row again.
+Hiewbie now opens its Region list the same way, as it already did for NE and
+LE object tables.
+
+For the universal file, HIEW first lists the members with offset, size,
+alignment, CPU type, and subtype. Enter on the x86-64 member opens it with the
+`M64` label and member-relative file offsets; the member is an object without
+an entry, so F5 leaves the header open. Choosing the AArch64 member shows
+"Macho cputype 0100000C is not supported" and opens the whole file raw, and so
+does Esc in the member list. F8 in the raw file shows the member list again.
+HIEW offers no way to change members after opening. Hiewbie selects the first
+inspectable member, shows the same `M64` label, and changes members from S
+slices in the header; the title then shows the file-global offset `2000h` of
+the AArch64 member.
+
+Esc in an ELF, Mach-O, or TE table returns to the header in HIEW; hiewbie now
+does the same. Backspace after a header jump keeps HIEW at the destination,
+while hiewbie returns to the previous position as required by `KEY-004`.
+
+The ELF and Mach-O header tables of [#388](https://github.com/stokaro/hiewbie/issues/388)
+were replayed in 244 paired runs, 100 of them new journeys for GoLink and
+GoInfo, Mach-O Flags, GoHdr, LdCmd, SegTbl, and the section and segment flag
+views. HIEW draws the ELF PrgTbl and SecTbl in a centered 72×16 frame, the
+Mach-O SecTbl and SegTbl 70 columns wide and as tall as their rows, and the
+flag views 69 columns wide with user attributes on the left and system
+attributes and the section type on the right. A table opens on the row that
+contains the cursor; otherwise `Offset out` appears in its bottom border. On
+an ELF object, F4 PrgTbl does nothing. Enter follows a row to its stored file
+offset even when the row stores no bytes, so the TLS program header goes to
+offset zero. Hiewbie matched all 124 table frames drawn before the first
+Backspace in their frame, rows, highlighted row, and function keys, apart from
+the F1 Help it adds. After a Backspace the tables open on different rows, because hiewbie has
+returned to the earlier position. Leaving a table reached the same title in
+168 of 170 cases; the other two are the `SG_HIGHVM` segment above, where both
+editors stop at the segment's file offset and show different mapped addresses.
+
+HIEW's SymTbl is a separate table of the stored symbol entries: ELF32 shows
+section, number, name, value, size, binding, type, and section index, ELF64
+omits value and size, and Mach-O lists `nlist` entries. The ELF32 table is 72
+columns wide and centered; the ELF64 and Mach-O tables leave six columns on
+each side. Enter in the ELF table goes to the symbol value; in the Mach-O
+table it does nothing. Without `LC_SYMTAB`, Mach-O F7 does nothing. Since
+[#391](https://github.com/stokaro/hiewbie/issues/391) hiewbie draws the same
+tables. In the replay all 28 SymTbl frames match HIEW's frame, rows, and
+highlighted row; hiewbie adds F1 Help. Mach-O F7 without `LC_SYMTAB` keeps the
+header open in both editors. Enter reached the same position in 26 of 32
+runs. In the other six, HIEW does nothing in the Mach-O table, and in the ELF
+objects HIEW goes to `0x208`, the symbol value added to the `.text` offset.
+The symbol is defined in `.data`, section 2, so hiewbie goes to `0x288`.
+
 ### H22 Mixed string lists
 
 The bundled H22 documentation identifies Alt+F6 and distinguishes following
@@ -3031,6 +3135,16 @@ python3 scripts/pty_smoke.py --binary target/debug/hiewbie \
 The runner edits private copies and checks the exact staged and saved state at
 80×25 and 100×35. The licensed Windows observation and the candidate PTY
 results are recorded with separate provenance.
+
+For the H21 TE, ELF, and Mach-O headers, compile the
+[non-PE header generator](../../tests/fixtures/non_pe_header_workflows.rs)
+with `rustc --edition 2024` and run it with an output directory. Then run the
+[header replay](../../scripts/windows_header_workflow_replay.ps1) with
+`-Reference`, `-Candidate`, `-Fixtures`, and `-Output`. It starts each journey
+in its own ConPTY at 80×25 and 100×35; `-Sides candidate` repeats only the
+candidate runs. The raw screens and traces stay private.
+[`summarize_header_replay.py`](../../scripts/summarize_header_replay.py) keeps
+only the title, footer labels, and panel row counts for the published record.
 
 The author documents `/Oh=0` (Hex at offset zero), `/Ot=END`, `/Oc=OEP`, separate
 `/INI=` and `/SAV=` paths, `/MACRO0=` startup playback and Alt-P screen export.

@@ -320,7 +320,12 @@ impl HelpTopic {
                     AnalysisPage::Slices if matches!(self, Self::ExecutableMetadata(_)) => {
                         METADATA_SLICES
                     }
-                    AnalysisPage::Structures => METADATA_RECORDS,
+                    AnalysisPage::Structures | AnalysisPage::LoadCommands => METADATA_RECORDS,
+                    AnalysisPage::ElfPrograms => METADATA_PROGRAMS,
+                    AnalysisPage::ElfSections | AnalysisPage::MachOSections => METADATA_SECTIONS,
+                    AnalysisPage::MachOSegments => METADATA_SEGMENTS,
+                    AnalysisPage::ElfLibraries => METADATA_LIBRARIES,
+                    AnalysisPage::SymbolTable => METADATA_SYMBOL_TABLE,
                     page if page.is_symbols() => METADATA_SYMBOLS,
                     _ => &[],
                 };
@@ -1495,9 +1500,17 @@ const BLOCK_WRITE_REPLACE: &[Entry] = &[
 ];
 
 const EXTENSION_LIST: &[Entry] = &[
-    key("Up / Down", "Select a portable extension"),
-    key("Enter", "Run the selected extension"),
-    key("Escape", "Close the extension list"),
+    key("Up / Down", "Select an extension, or a finding in results"),
+    key(
+        "Enter",
+        "Run the selected extension, or go to the selected finding",
+    ),
+    key(
+        "Enter",
+        "Apply bytes an edit extension proposes, after review",
+    ),
+    key("Escape", "Close the extension list, or return from results"),
+    key("Escape", "Discard bytes an edit extension proposes"),
 ];
 
 const FILE_SET_SETUP: &[Entry] = &[
@@ -1836,6 +1849,26 @@ const METADATA_RANGES: &[Entry] = &[
     key("B", "Mark the selected file range for export"),
 ];
 const METADATA_SLICES: &[Entry] = &[key("Enter", "Select the current Mach-O slice")];
+const METADATA_PROGRAMS: &[Entry] = &[
+    key("Enter", "Follow the selected program header's stored bytes"),
+    key("Escape", "Return to the header"),
+];
+const METADATA_SECTIONS: &[Entry] = &[
+    key("Enter", "Follow the selected section's stored bytes"),
+    key("Escape", "Return to the header"),
+];
+const METADATA_SEGMENTS: &[Entry] = &[
+    key("Enter", "Follow the selected segment's stored bytes"),
+    key("Escape", "Return to the header"),
+];
+const METADATA_LIBRARIES: &[Entry] = &[
+    key("Enter", "Follow the selected DT_NEEDED entry"),
+    key("Escape", "Return to the header"),
+];
+const METADATA_SYMBOL_TABLE: &[Entry] = &[
+    key("Enter", "Follow the selected symbol to its checked bytes"),
+    key("Escape", "Return to the header"),
+];
 const METADATA_RECORDS: &[Entry] = &[
     key("Enter", "Follow the selected record's checked target"),
     key("R", "Follow the record's backing bytes"),

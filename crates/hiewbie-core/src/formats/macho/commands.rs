@@ -113,6 +113,11 @@ struct Segment {
     protection: u32,
     flags: u32,
     header: FileRange,
+    // Stored command values for the segment table, before any clipping.
+    stored_offset: u64,
+    stored_file_size: u64,
+    stored_sections: u32,
+    stored_max_protection: u32,
 }
 
 impl Segment {
@@ -215,6 +220,7 @@ pub(in crate::formats) fn parse<S: ByteSource>(
     let mut data_commands = Vec::new();
     let mut at = header_size;
     for index in 0..count {
+        let mut segment_row = None;
         if commands_end - at < 8 {
             return Err(reader.invalid("Mach-O load-command header is truncated", at));
         }
@@ -313,6 +319,18 @@ pub(in crate::formats) fn parse<S: ByteSource>(
                             "; SG_HIGHVM: zero-fill prefix, file-backed suffix"
                         },
                     );
+                    segment_row = Some(crate::formats::MachOSegment {
+                        name: segment.name.clone(),
+                        address: segment.address,
+                        memory_size: segment.memory_size,
+                        offset: segment.stored_offset,
+                        file_size: segment.stored_file_size,
+                        max_protection: segment.stored_max_protection,
+                        protection: segment.protection,
+                        flags: segment.flags,
+                        sections: segment.stored_sections,
+                        record: 0,
+                    });
                     segments.push(segment);
                 }
             }
@@ -560,7 +578,12 @@ pub(in crate::formats) fn parse<S: ByteSource>(
                 }
             }
         }
+        let segment_row = segment_row.map(|row| crate::formats::MachOSegment {
+            record: result.records.len(),
+            ..row
+        });
         reader.record(&mut result, record)?;
+        result.macho_segments.extend(segment_row);
         at += size;
     }
     if at != commands_end {
@@ -840,6 +863,10 @@ fn segment<S: ByteSource>(
         protection,
         flags,
         header: record.record,
+        stored_offset: offset,
+        stored_file_size: file_size,
+        stored_sections: count,
+        stored_max_protection: u32_at(&bytes, if wide { 56 } else { 40 }, e),
     };
     let backed = segment.backed_address();
     let map_segment = object_headers_end.is_none() || (section_table_matches && count == 0);
@@ -1139,6 +1166,20 @@ fn section<S: ByteSource>(
             "; section target unavailable: {error}; descriptor remains raw"
         ));
     }
+    let (segment_name, section_name) = section
+        .name
+        .split_once(',')
+        .unwrap_or(("", section.name.as_str()));
+    let row = crate::formats::MachOSection {
+        segment: segment_name.to_owned(),
+        name: section_name.to_owned(),
+        address,
+        size,
+        offset: u32_at(&bytes, tail, e),
+        alignment,
+        flags,
+        record: image.records.len(),
+    };
     reader.record(
         image,
         StructureRecord {
@@ -1155,6 +1196,7 @@ fn section<S: ByteSource>(
             detail,
         },
     )?;
+    image.macho_sections.push(row);
     Ok(section)
 }
 

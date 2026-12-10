@@ -6,25 +6,30 @@ use std::{
     os::windows::io::{AsHandle, AsRawHandle, BorrowedHandle, FromRawHandle, OwnedHandle},
     ptr::{self, NonNull},
     slice,
+    sync::OnceLock,
 };
 use windows_sys::Win32::{
-    Foundation::{ERROR_SUCCESS, GENERIC_WRITE, LocalFree},
+    Foundation::{ERROR_PRIVILEGE_NOT_HELD, ERROR_SUCCESS, GENERIC_WRITE, LUID, LocalFree},
     Security::{
         ACCESS_ALLOWED_ACE, ACL, ACL_REVISION, ACL_SIZE_INFORMATION, AclSizeInformation,
-        AddAccessAllowedAce,
+        AddAccessAllowedAce, AdjustTokenPrivileges,
         Authorization::{GetSecurityInfo, SE_FILE_OBJECT, SetSecurityInfo},
         DACL_SECURITY_INFORMATION, GROUP_SECURITY_INFORMATION, GetAclInformation, GetLengthSid,
         GetSecurityDescriptorControl, GetSecurityDescriptorLength, GetSecurityDescriptorSacl,
         GetTokenInformation, InitializeAcl, IsValidSid, LABEL_SECURITY_INFORMATION,
-        OWNER_SECURITY_INFORMATION, PROTECTED_DACL_SECURITY_INFORMATION, PSID, SE_DACL_PRESENT,
-        SE_DACL_PROTECTED, SECURITY_DESCRIPTOR_RELATIVE, TOKEN_QUERY, TOKEN_USER, TokenUser,
+        LUID_AND_ATTRIBUTES, LookupPrivilegeValueW, OWNER_SECURITY_INFORMATION,
+        PROTECTED_DACL_SECURITY_INFORMATION, PROTECTED_SACL_SECURITY_INFORMATION, PSID,
+        SACL_SECURITY_INFORMATION, SE_DACL_PRESENT, SE_DACL_PROTECTED, SE_PRIVILEGE_ENABLED,
+        SE_SACL_PROTECTED, SE_SECURITY_NAME, SECURITY_DESCRIPTOR_RELATIVE, TOKEN_ADJUST_PRIVILEGES,
+        TOKEN_PRIVILEGES, TOKEN_QUERY, TOKEN_USER, TokenUser,
+        UNPROTECTED_SACL_SECURITY_INFORMATION,
     },
     Storage::FileSystem::{
         BACKUP_SECURITY_DATA, FILE_ALL_ACCESS, FlushFileBuffers, READ_CONTROL, WRITE_DAC,
         WRITE_OWNER,
     },
     System::{
-        SystemServices::FILE_PERSISTENT_ACLS,
+        SystemServices::{ACCESS_SYSTEM_SECURITY, FILE_PERSISTENT_ACLS},
         Threading::{GetCurrentProcess, OpenProcessToken},
     },
 };
@@ -57,10 +62,23 @@ struct Access {
 #[derive(Debug, Eq, PartialEq)]
 pub struct SecuritySnapshot(Option<Snapshot>);
 
+/// The audit entries of a file's SACL, which are visible only to a token
+/// holding the enabled `SeSecurityPrivilege`.
+#[derive(Debug, Eq, PartialEq)]
+enum Audit {
+    /// The process cannot read or set audit entries.
+    Unavailable,
+    Visible {
+        acl: Option<Words>,
+        protected: bool,
+    },
+}
+
 #[derive(Debug, Eq, PartialEq)]
 struct Snapshot {
     access: Access,
     descriptor: Vec<u8>,
+    audit: Audit,
 }
 
 impl SecuritySnapshot {
@@ -71,7 +89,17 @@ impl SecuritySnapshot {
         Ok(Self(Some(Snapshot {
             access: read_access(handle)?,
             descriptor: backup_descriptor(handle)?,
+            audit: read_audit(handle)?,
         })))
+    }
+
+    /// Whether this snapshot could read the source's audit entries. Without
+    /// `SeSecurityPrivilege`, replacement keeps only entries the stage
+    /// inherits from its directory.
+    pub fn audit_visible(&self) -> bool {
+        self.0
+            .as_ref()
+            .is_some_and(|source| source.audit != Audit::Unavailable)
     }
 
     /// Remove inherited access before staging any payload. Grant the process
@@ -141,6 +169,15 @@ impl SecuritySnapshot {
                 ));
             }
         }
+        if let Some(Snapshot {
+            audit: expected @ Audit::Visible { .. },
+            ..
+        }) = &self.0
+            && read_audit(handle)? != *expected
+        {
+            set_audit(handle, expected)?;
+            check_audit(handle, expected)?;
+        }
         Ok(())
     }
 
@@ -165,6 +202,7 @@ impl SecuritySnapshot {
             ));
         }
         if before.dacl == expected.dacl && backup_descriptor(handle)? == source.descriptor {
+            check_audit(handle, &source.audit)?;
             return rename();
         }
         if !before.dacl.protected {
@@ -197,15 +235,17 @@ impl SecuritySnapshot {
 
 fn verify_publication(handle: BorrowedHandle<'_>, source: &Snapshot) -> io::Result<()> {
     let staged = backup_descriptor(handle)?;
-    let verification = check_access(handle, &source.access).and_then(|()| {
-        if staged == source.descriptor {
-            Ok(())
-        } else {
-            Err(unsupported(
-                "the staged Windows backup descriptor did not match",
-            ))
-        }
-    });
+    let verification = check_access(handle, &source.access)
+        .and_then(|()| {
+            if staged == source.descriptor {
+                Ok(())
+            } else {
+                Err(unsupported(
+                    "the staged Windows backup descriptor did not match",
+                ))
+            }
+        })
+        .and_then(|()| check_audit(handle, &source.audit));
     verification.map_err(|error| {
         let filesystem = volume_file_system(handle).unwrap_or_else(|_| "unknown filesystem".into());
         // A validated self-relative security descriptor has a u16 control
@@ -283,6 +323,154 @@ fn read_access(handle: BorrowedHandle<'_>) -> io::Result<Access> {
     }
 }
 
+/// Enable `SeSecurityPrivilege` once for the process, if its token holds it.
+/// The privilege only permits `ACCESS_SYSTEM_SECURITY` on new handles; it
+/// does not bypass any DACL check.
+fn enable_security_privilege() {
+    static ENABLED: OnceLock<()> = OnceLock::new();
+    ENABLED.get_or_init(|| {
+        let mut token = ptr::null_mut();
+        // SAFETY: GetCurrentProcess returns a pseudo-handle and the token
+        // output slot is writable.
+        if unsafe {
+            OpenProcessToken(
+                GetCurrentProcess(),
+                TOKEN_ADJUST_PRIVILEGES | TOKEN_QUERY,
+                &mut token,
+            )
+        } == 0
+        {
+            return;
+        }
+        // SAFETY: OpenProcessToken returned a new handle that must be closed.
+        let token = unsafe { OwnedHandle::from_raw_handle(token) };
+        let mut luid = LUID::default();
+        // SAFETY: The privilege name is a static wide string and the LUID
+        // output slot is writable.
+        if unsafe { LookupPrivilegeValueW(ptr::null(), SE_SECURITY_NAME, &mut luid) } == 0 {
+            return;
+        }
+        let privileges = TOKEN_PRIVILEGES {
+            PrivilegeCount: 1,
+            Privileges: [LUID_AND_ATTRIBUTES {
+                Luid: luid,
+                Attributes: SE_PRIVILEGE_ENABLED,
+            }],
+        };
+        // SAFETY: The token handle is live and the new state is a valid
+        // single-entry privilege list. The result is not needed: a token
+        // without the privilege reports ERROR_NOT_ALL_ASSIGNED, and the
+        // ACCESS_SYSTEM_SECURITY open in audit_handle then fails.
+        unsafe {
+            AdjustTokenPrivileges(
+                token.as_raw_handle(),
+                0,
+                &privileges,
+                0,
+                ptr::null_mut(),
+                ptr::null_mut(),
+            )
+        };
+    });
+}
+
+fn audit_handle(handle: BorrowedHandle<'_>, access: u32) -> io::Result<Option<OwnedHandle>> {
+    enable_security_privilege();
+    match reopen_synchronous(handle, ACCESS_SYSTEM_SECURITY | access) {
+        Ok(handle) => Ok(Some(handle)),
+        Err(error) if error.raw_os_error() == Some(ERROR_PRIVILEGE_NOT_HELD as i32) => Ok(None),
+        Err(error) => Err(error),
+    }
+}
+
+fn read_audit(handle: BorrowedHandle<'_>) -> io::Result<Audit> {
+    match audit_handle(handle, READ_CONTROL)? {
+        Some(reader) => query_audit(reader.as_handle()),
+        None => Ok(Audit::Unavailable),
+    }
+}
+
+/// Read the audit entries through a handle opened with ACCESS_SYSTEM_SECURITY.
+fn query_audit(reader: BorrowedHandle<'_>) -> io::Result<Audit> {
+    let mut descriptor = ptr::null_mut();
+    let mut sacl = ptr::null_mut();
+    // SAFETY: The handle was opened with ACCESS_SYSTEM_SECURITY. Both output
+    // slots are writable, and the SACL pointer borrows the descriptor.
+    status(unsafe {
+        GetSecurityInfo(
+            reader.as_raw_handle(),
+            SE_FILE_OBJECT,
+            SACL_SECURITY_INFORMATION,
+            ptr::null_mut(),
+            ptr::null_mut(),
+            ptr::null_mut(),
+            &mut sacl,
+            &mut descriptor,
+        )
+    })?;
+    let descriptor = Descriptor(
+        NonNull::new(descriptor)
+            .ok_or_else(|| io::Error::other("missing Windows audit descriptor"))?,
+    );
+    let mut control = 0;
+    let mut revision = 0;
+    // SAFETY: The descriptor and both output slots are live for this call.
+    bool_result(unsafe {
+        GetSecurityDescriptorControl(descriptor.0.as_ptr(), &mut control, &mut revision)
+    })?;
+    Ok(Audit::Visible {
+        // SAFETY: GetSecurityInfo returned null or the live descriptor's SACL.
+        acl: unsafe { copy_acl(sacl) }?,
+        protected: control & SE_SACL_PROTECTED != 0,
+    })
+}
+
+fn set_audit(handle: BorrowedHandle<'_>, expected: &Audit) -> io::Result<()> {
+    let Some(writer) = audit_handle(handle, READ_CONTROL)? else {
+        return Err(unsupported(
+            "replacement cannot preserve the Windows audit SACL without SeSecurityPrivilege. Save Copy As is available",
+        ));
+    };
+    apply_audit(writer.as_handle(), expected)
+}
+
+/// Set the audit entries through a handle opened with ACCESS_SYSTEM_SECURITY.
+fn apply_audit(writer: BorrowedHandle<'_>, expected: &Audit) -> io::Result<()> {
+    let Audit::Visible { acl, protected } = expected else {
+        return Ok(());
+    };
+    let protection = if *protected {
+        PROTECTED_SACL_SECURITY_INFORMATION
+    } else {
+        UNPROTECTED_SACL_SECURITY_INFORMATION
+    };
+    let acl = acl
+        .as_ref()
+        .map_or(ptr::null(), |acl| acl.0.as_ptr().cast());
+    // SAFETY: The ACL pointer is null or a valid owned ACL. Windows recomputes
+    // inherited entries from the directory unless the SACL is protected.
+    status(unsafe {
+        SetSecurityInfo(
+            writer.as_raw_handle(),
+            SE_FILE_OBJECT,
+            SACL_SECURITY_INFORMATION | protection,
+            ptr::null_mut(),
+            ptr::null_mut(),
+            ptr::null(),
+            acl,
+        )
+    })
+}
+
+fn check_audit(handle: BorrowedHandle<'_>, expected: &Audit) -> io::Result<()> {
+    if *expected == Audit::Unavailable || read_audit(handle)? == *expected {
+        return Ok(());
+    }
+    Err(unsupported(
+        "replacement cannot preserve the Windows audit SACL. Save Copy As is available",
+    ))
+}
+
 fn read_label(handle: BorrowedHandle<'_>) -> io::Result<Option<Words>> {
     let mut descriptor = ptr::null_mut();
     // SAFETY: The handle is live and the descriptor output is writable.
@@ -319,7 +507,10 @@ fn read_label(handle: BorrowedHandle<'_>) -> io::Result<Option<Words>> {
         return Ok(None);
     }
     // SAFETY: The ACL belongs to the descriptor and remains live during copying.
-    unsafe { copy_acl(label) }
+    let label = unsafe { copy_acl(label) }?;
+    // A file with audit entries reports a present SACL with no label entry,
+    // while a new stage reports no SACL. Neither has an integrity label.
+    Ok(label.filter(|acl| acl.0[1] & 0xffff != 0))
 }
 
 // The pointer must be null or a SID owned by a live Windows descriptor/token.
@@ -571,3 +762,6 @@ fn bool_result(success: i32) -> io::Result<()> {
 fn unsupported(message: &'static str) -> io::Error {
     io::Error::new(io::ErrorKind::Unsupported, message)
 }
+
+#[cfg(test)]
+mod tests;

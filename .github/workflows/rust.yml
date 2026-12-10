@@ -85,8 +85,9 @@ jobs:
     runs-on: ${{ matrix.runner }}
     # Allow for cold builds and PTY tests on both macOS runners and Linux x64,
     # the additional stable Rust check on Apple Silicon, and native ConPTY on
-    # Windows ARM64.
-    timeout-minutes: ${{ (endsWith(matrix.target, '-apple-darwin') || endsWith(matrix.target, '-pc-windows-msvc') || matrix.target == 'x86_64-unknown-linux-gnu') && 30 || 15 }}
+    # Windows. Intel macOS needs about 15 minutes for the workspace tests and
+    # as long again for the PTY suite.
+    timeout-minutes: ${{ endsWith(matrix.target, '-apple-darwin') && 45 || (endsWith(matrix.target, '-pc-windows-msvc') || matrix.target == 'x86_64-unknown-linux-gnu') && 30 || 15 }}
     env:
       RUSTUP_TOOLCHAIN: ${{ needs.matrix.outputs.toolchain }}-${{ matrix.host }}
       EXPECTED_HOST: ${{ matrix.host }}
@@ -328,6 +329,55 @@ jobs:
           cargo xtask validate-evidence --target $env:EXPECTED_HOST --artifact $editor `
             --commit $commit --evidence $artifactEvidencePath
           if ($LASTEXITCODE -ne 0) { throw 'Windows artifact evidence did not validate.' }
+      - name: Package and exercise the extracted Windows archive
+        id: windows_package
+        if: ${{ endsWith(matrix.target, '-pc-windows-msvc') }}
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $commit = git rev-parse HEAD
+          $metadata = cargo metadata --no-deps --locked --format-version 1 | ConvertFrom-Json
+          $version = ($metadata.packages | Where-Object { $_.name -eq 'hiewbie' }).version
+          $name = "hiewbie-$version-$env:EXPECTED_HOST"
+          $output = New-Item -ItemType Directory -Force -Path target/package
+          $archive = Join-Path $output.FullName "$name.zip"
+          $evidence = (Resolve-Path -LiteralPath target/evidence/conpty/artifact-evidence.json).Path
+          $result = cargo xtask package --target $env:EXPECTED_HOST --artifact target/release/hiewbie.exe `
+            --commit $commit --evidence $evidence --archive $archive
+          if ($LASTEXITCODE -ne 0) { throw 'Windows packaging failed.' }
+          $record = $result | ConvertFrom-Json
+          $extracted = New-Item -ItemType Directory -Path (Join-Path ([IO.Path]::GetTempPath()) ([Guid]::NewGuid()))
+          Expand-Archive -LiteralPath $archive -DestinationPath $extracted.FullName
+          $root = Join-Path $extracted.FullName $name
+          $editor = Join-Path $root 'hiewbie.exe'
+          $digest = (Get-FileHash -Algorithm SHA256 -LiteralPath $editor).Hash.ToLowerInvariant()
+          if ($digest -ne $record.identity.sha256) {
+            throw 'The extracted executable differs from the inspected artifact.'
+          }
+          $reported = & $editor --version
+          if ($LASTEXITCODE -ne 0 -or "$reported" -ne "hiewbie $version") {
+            throw "The extracted editor reported '$reported'."
+          }
+          & $editor --help | Out-Null
+          if ($LASTEXITCODE -ne 0) { throw 'The extracted editor failed --help.' }
+          $inventory = Get-Content -LiteralPath (Join-Path $root 'notices/inventory.json') -Raw | ConvertFrom-Json
+          if ($inventory.target -ne $env:EXPECTED_HOST -or $inventory.application -ne 'hiewbie' -or
+            !($inventory.registry_packages | Where-Object { $_.package -eq 'crossterm' -and $_.source_revision })) {
+            throw 'The packaged notice inventory does not describe the shipped dependency graph.'
+          }
+          [IO.File]::WriteAllText((Join-Path $output.FullName 'SHA256SUMS'),
+            "$($record.sha256)  $name.zip`n", (New-Object Text.UTF8Encoding($false)))
+          Remove-Item -LiteralPath $extracted.FullName -Recurse -Force
+      - name: Retain the tested Windows archive
+        if: ${{ steps.windows_package.outcome == 'success' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: hiewbie-package-${{ matrix.target }}
+          path: |
+            target/package/*.zip
+            target/package/SHA256SUMS
+          if-no-files-found: error
+          retention-days: 14
       - name: Retain Windows ConPTY test evidence
         if: ${{ always() && (steps.windows_conpty.outcome == 'success' || steps.windows_conpty.outcome == 'failure') }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -398,6 +448,11 @@ jobs:
         run: |
           cargo build --locked --manifest-path experiments/assembler/Cargo.toml --lib --release --features compare-asm-rs --target "$BUILD_TARGET"
           node experiments/assembler/check-wasm.mjs "target/assembler-probe/$BUILD_TARGET/release/hiewbie_assembler_probe.wasm"
+      - name: Rebuild the example analysis plugin and compare its bytes
+        if: ${{ matrix.target == 'wasm32-unknown-unknown' }}
+        env:
+          CARGO_TARGET_DIR: target/example-plugins
+        run: sh examples/plugins/build.sh --check
 
   macos-signing:
     name: Signed macOS candidates

@@ -19,6 +19,8 @@ mod macho_signature;
 #[path = "../../../../tests/fixtures/pe_navigation.rs"]
 mod pe_navigation;
 
+#[path = "header_reference_tests.rs"]
+mod header_reference;
 #[path = "logical_section_tests.rs"]
 mod logical_sections;
 #[path = "pe_loader_tests.rs"]
@@ -77,6 +79,10 @@ fn key<S: ByteSource>(ui: &mut Ui<S>, code: KeyCode) -> UiAction {
 
 fn control<S: ByteSource>(ui: &mut Ui<S>, code: KeyCode) -> UiAction {
     ui.key(KeyEvent::new(code, KeyModifiers::CONTROL))
+}
+
+fn alt<S: ByteSource>(ui: &mut Ui<S>, code: KeyCode) -> UiAction {
+    ui.key(KeyEvent::new(code, KeyModifiers::ALT))
 }
 
 fn type_text<S: ByteSource>(ui: &mut Ui<S>, text: &str) {
@@ -1443,6 +1449,115 @@ fn save_staging_acknowledges_escape_while_io_is_blocked() {
 
     let mut expected = original;
     expected[0] = b'X';
+    let saved = hiewbie::file::save_document(ui.editor.document_mut()).unwrap();
+    ui.finish_save(Ok(hiewbie::file::SaveCommit::Replacement(saved)));
+    assert_eq!(std::fs::read(&path).unwrap(), expected);
+}
+
+#[test]
+fn slow_save_staging_reports_monotonic_frames_and_escape_after_progress_keeps_the_edit() {
+    use hiewbie::file::{SaveError, recovery_pending};
+    use hiewbie_core::MAX_READ_BYTES;
+    use std::sync::mpsc;
+
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("slow-staging.bin");
+    let original: Vec<u8> = (0..4 * MAX_READ_BYTES + 3)
+        .map(|index| (index % 253) as u8)
+        .collect();
+    std::fs::write(&path, &original).unwrap();
+    let mtime = std::fs::metadata(&path).unwrap().modified().unwrap();
+    let document = Document::new(FileSource::open(&path).unwrap());
+    let mut ui = Ui::new(Editor::new(document, false), "slow-staging.bin".into());
+    key(&mut ui, KeyCode::F(3));
+    type_text(&mut ui, "58");
+    let mut pending = begin_test_save(&mut ui);
+    stage_save(&mut ui, &mut pending);
+    let synced = pending
+        .as_mut()
+        .unwrap()
+        .sync_checkpoint(ui.editor.document());
+    ui.complete_checkpoint_sync(&mut pending, synced);
+    assert!(recovery_pending(&path).unwrap());
+
+    // The event side releases one buffer at a time, then waits past the
+    // frame interval so every completed step can be displayed.
+    let (release, permit) = mpsc::channel::<()>();
+    let (stepped, steps) = mpsc::channel::<()>();
+    let job = pending.as_mut().unwrap();
+    let mut job = staging::Job::Save(job);
+    let initial = job.progress();
+    let total = (4 * MAX_READ_BYTES + 3) as u64;
+    assert_eq!(initial, staging::Progress::Save(0, total));
+    let editor = &mut ui.editor;
+    let mut released = 0;
+    let mut canceled = false;
+    let mut drained = false;
+    let mut frames = Vec::new();
+    let result = staging::with_events(
+        initial,
+        move || {
+            permit.recv_timeout(Duration::from_secs(5)).unwrap();
+            let progress = job.step(editor);
+            stepped.send(()).unwrap();
+            progress
+        },
+        |timeout| {
+            if canceled {
+                if !drained {
+                    // The worker already waits in its third step. Let that
+                    // step finish only after the cancellation frame.
+                    drained = true;
+                    release.send(()).unwrap();
+                }
+                std::thread::sleep(timeout);
+                return Ok(None);
+            }
+            if released == 2 {
+                canceled = true;
+                return Ok(Some(Event::Key(KeyEvent::new(
+                    KeyCode::Esc,
+                    KeyModifiers::NONE,
+                ))));
+            }
+            release.send(()).unwrap();
+            steps.recv_timeout(Duration::from_secs(5)).unwrap();
+            released += 1;
+            std::thread::sleep(Duration::from_millis(60));
+            Ok(None)
+        },
+        |progress, acknowledged| {
+            assert_eq!(std::fs::read(&path).unwrap(), original);
+            frames.push((progress, acknowledged));
+            Ok(())
+        },
+        None,
+    )
+    .unwrap();
+    assert!(matches!(result, Err(SaveError::Canceled)));
+    let first = MAX_READ_BYTES as u64;
+    assert_eq!(
+        frames,
+        [
+            (staging::Progress::Save(first, total), false),
+            (staging::Progress::Save(2 * first, total), false),
+            (staging::Progress::Save(2 * first, total), true),
+        ]
+    );
+
+    ui.complete_save_staging(&mut pending, result);
+    assert!(pending.is_none());
+    assert!(screen(&mut ui, 80, 25).contains("Save canceled. Pending edits retained."));
+    assert!(!recovery_pending(&path).unwrap());
+    assert_eq!(std::fs::read_dir(directory.path()).unwrap().count(), 1);
+    assert_eq!(std::fs::read(&path).unwrap(), original);
+    assert_eq!(std::fs::metadata(&path).unwrap().modified().unwrap(), mtime);
+    assert!(ui.editor.is_editing());
+    assert!(ui.editor.document().is_dirty());
+    assert_eq!(bytes(&mut ui)[0], 0x58);
+
+    let mut expected = original;
+    expected[0] = 0x58;
     let saved = hiewbie::file::save_document(ui.editor.document_mut()).unwrap();
     ui.finish_save(Ok(hiewbie::file::SaveCommit::Replacement(saved)));
     assert_eq!(std::fs::read(&path).unwrap(), expected);
@@ -10938,6 +11053,9 @@ pub(super) mod dialog_inventory;
 #[path = "strings_tests.rs"]
 mod strings_tests;
 
+#[path = "extensions_tests.rs"]
+mod extensions_tests;
+
 #[path = "native_encoding_tests.rs"]
 mod native_encoding_tests;
 
@@ -14539,4 +14657,119 @@ fn escape_is_acknowledged_while_a_checksum_read_is_blocked() {
     assert_eq!(editor.document().generation(), before);
     assert!(!editor.document().is_dirty());
     assert!(!editor.is_editing());
+}
+
+#[test]
+fn synchronous_viewport_reads_are_bounded_per_event_and_survive_a_failed_read() {
+    use hiewbie_core::MAX_READ_BYTES;
+    use std::{
+        cell::{Cell, RefCell},
+        rc::Rc,
+    };
+
+    #[derive(Default)]
+    struct Log {
+        reads: RefCell<Vec<usize>>,
+        fail: Cell<bool>,
+    }
+
+    /// A 16 GiB source with synthetic bytes. A frame must not scale with it.
+    struct Viewport(Rc<Log>);
+
+    impl ByteSource for Viewport {
+        fn len(&self) -> u64 {
+            1 << 34
+        }
+
+        fn read_at(&mut self, offset: FileOffset, output: &mut [u8]) -> io::Result<usize> {
+            self.0.reads.borrow_mut().push(output.len());
+            if self.0.fail.get() {
+                return Err(io::Error::other("stalled device"));
+            }
+            let available = self.len().saturating_sub(offset.get());
+            let count = output
+                .len()
+                .min(usize::try_from(available).unwrap_or(usize::MAX));
+            for (index, byte) in output[..count].iter_mut().enumerate() {
+                *byte = ((offset.get() + index as u64) % 251) as u8;
+            }
+            Ok(count)
+        }
+    }
+
+    fn event_reads(
+        ui: &mut Ui<Viewport>,
+        log: &Log,
+        keys: &[KeyEvent],
+        (width, height): (u16, u16),
+    ) -> (Vec<usize>, String) {
+        log.reads.borrow_mut().clear();
+        for event in keys {
+            ui.key(*event);
+        }
+        let text = screen(ui, width, height);
+        (log.reads.take(), text)
+    }
+
+    let plain = |code| KeyEvent::new(code, KeyModifiers::NONE);
+    let control = |code| KeyEvent::new(code, KeyModifiers::CONTROL);
+    let log = Rc::new(Log::default());
+    let document = Document::new(Viewport(Rc::clone(&log)));
+    let mut ui = Ui::new(Editor::new(document, false), "device.bin".into());
+    for size @ (_, height) in [(80, 25), (200, 60)] {
+        let rows = usize::from(height);
+        for (mode, enter) in [
+            ("Text", [plain(KeyCode::F(4)), plain(KeyCode::F(1))]),
+            ("Hex", [plain(KeyCode::F(4)), plain(KeyCode::F(2))]),
+            ("Decode", [plain(KeyCode::F(4)), plain(KeyCode::F(3))]),
+        ] {
+            for (step, keys) in [
+                ("enter", &enter[..]),
+                ("PgDn", &[plain(KeyCode::PageDown)][..]),
+                ("Ctrl+End", &[control(KeyCode::End)][..]),
+                ("PgUp", &[plain(KeyCode::PageUp)][..]),
+                ("Ctrl+Home", &[control(KeyCode::Home)][..]),
+            ] {
+                let (reads, _) = event_reads(&mut ui, &log, keys, size);
+                let context = format!("{mode} {step} at {size:?}: {reads:?}");
+                if step == "Ctrl+End" {
+                    let end = ui.editor.document().len();
+                    assert!(ui.editor.cursor().get() + 64 * 1024 >= end, "{context}");
+                }
+                assert!(!reads.is_empty(), "{context}");
+                assert!(reads.iter().all(|&len| len <= MAX_READ_BYTES), "{context}");
+                if mode == "Decode" {
+                    // The context lookbehind spans at most 15 bytes per row and
+                    // decodes it one instruction-sized read at a time.
+                    assert!(reads.len() <= 16 * rows, "{context}");
+                    assert!(reads.iter().all(|&len| len <= 15), "{context}");
+                } else {
+                    assert!(reads.len() <= 2, "{context}");
+                    assert!(reads.iter().sum::<usize>() <= MAX_READ_BYTES, "{context}");
+                }
+            }
+        }
+    }
+
+    key(&mut ui, KeyCode::F(4));
+    key(&mut ui, KeyCode::F(2));
+    let _ = screen(&mut ui, 80, 25);
+    let cursor = ui.editor.cursor();
+    log.fail.set(true);
+    let page_down = [plain(KeyCode::PageDown)];
+    let (reads, text) = event_reads(&mut ui, &log, &page_down, (80, 25));
+    assert!(text.contains("<bytes unavailable>"), "{text}");
+    assert!(
+        text.contains("Read failed: byte source: stalled device"),
+        "{text}"
+    );
+    assert!(reads.len() <= 2, "a failed frame retried: {reads:?}");
+    let moved = ui.editor.cursor();
+    assert!(moved > cursor);
+    log.fail.set(false);
+    let (_, text) = event_reads(&mut ui, &log, &page_down, (80, 25));
+    assert!(!text.contains("Read failed"), "{text}");
+    assert!(!text.contains("<bytes unavailable>"), "{text}");
+    assert!(ui.editor.cursor() > moved);
+    assert!(!ui.editor.document().is_dirty());
 }
