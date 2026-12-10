@@ -599,6 +599,15 @@ fn parse_metadata(metadata: &mut BinaryMetadata, output: &str) {
         .map(|(major, minor)| format!("{major}.{minor}"));
 }
 
+/// Visual C++ runtime DLLs that a portable Windows archive cannot assume. The
+/// Universal CRT (`ucrtbase.dll`, `api-ms-win-crt-*`) ships with Windows 10.
+fn is_redistributable_runtime(name: &str) -> bool {
+    let name = name.to_ascii_lowercase();
+    ["vcruntime", "msvcp", "concrt", "vcomp", "vccorlib"]
+        .iter()
+        .any(|prefix| name.starts_with(prefix))
+}
+
 pub fn assess(
     metadata: &BinaryMetadata,
     target: &Target,
@@ -713,6 +722,22 @@ pub fn assess(
                     Unsupported,
                     Unknown,
                     vec!["PE optional-header subsystem metadata was not recovered.".into()],
+                );
+            }
+            let redistributable: Vec<_> = metadata
+                .libraries
+                .iter()
+                .filter(|name| is_redistributable_runtime(name))
+                .cloned()
+                .collect();
+            if !redistributable.is_empty() {
+                return (
+                    Mismatch,
+                    Unknown,
+                    vec![format!(
+                        "imports {} from the Visual C++ redistributable, which Windows does not provide; build with the static C runtime",
+                        redistributable.join(", ")
+                    )],
                 );
             }
             (Complete, Unknown, vec!["PE machine, subsystem version and DLL imports inspected. These do not prove MSVC build provenance or Windows API availability; build and minimum-runtime evidence remain required.".into()])

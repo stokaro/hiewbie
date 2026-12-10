@@ -34,7 +34,7 @@
       "runtime_plan": "Run workspace tests, help/version, and Unix PTY editing/cleanup smoke on the named native runner. Retain CI logs per commit; minimum OS and complete terminal scenarios remain to be validated.",
       "release_blockers": [
         "Minimum macOS 15 runtime evidence comes from signed candidates verified by macos-release.yml on the named native runner.",
-        "Full-matrix publication remains blocked on the release-wide verification gate."
+        "Full-matrix publication needs a complete candidate that passes cargo xtask verify-release."
       ],
       "runtime": {
         "id": "aarch64-apple-darwin-baseline-v2",
@@ -103,7 +103,7 @@
       "runtime_plan": "Run workspace tests, help/version, and Unix PTY editing/cleanup smoke on the named native runner. Do not substitute Apple Silicon cross-compilation or lipo inspection for Intel execution.",
       "release_blockers": [
         "Minimum macOS 15 runtime evidence comes from signed candidates verified by macos-release.yml on the named native runner.",
-        "Full-matrix publication remains blocked on the release-wide verification gate."
+        "Full-matrix publication needs a complete candidate that passes cargo xtask verify-release."
       ],
       "runtime": {
         "id": "x86_64-apple-darwin-baseline-v2",
@@ -157,7 +157,7 @@
         "linker": "MSVC link.exe from Visual Studio 2022 or newer and Windows SDK; exact toolset recorded in build evidence",
         "sysroot": "Matching x64/ARM64 Windows SDK; exact toolset/SDK versions recorded by build evidence",
         "native_libraries": [
-          "Windows system DLL imports and MSVC/UCRT runtime requirements inspected per artifact"
+          "Windows system DLLs only; the MSVC C runtime and Universal CRT are linked statically, and inspection rejects Visual C++ redistributable imports"
         ],
         "input_provenance": "Native MSVC target required; record rustc host, VS toolset and SDK versions. PE alone does not prove MSVC rather than GNU provenance."
       },
@@ -229,7 +229,7 @@
         "linker": "MSVC link.exe from Visual Studio 2022 or newer and Windows SDK; exact toolset recorded in build evidence",
         "sysroot": "Matching x64/ARM64 Windows SDK; exact toolset/SDK versions recorded by build evidence",
         "native_libraries": [
-          "Windows system DLL imports and MSVC/UCRT runtime requirements inspected per artifact"
+          "Windows system DLLs only; the MSVC C runtime and Universal CRT are linked statically, and inspection rejects Visual C++ redistributable imports"
         ],
         "input_provenance": "Native MSVC target required; record rustc host, VS toolset and SDK versions. PE alone does not prove MSVC rather than GNU provenance."
       },
@@ -651,7 +651,7 @@
       "triple": "wasm32-unknown-unknown",
       "display_name": "Browser/WebAssembly",
       "required": true,
-      "artifact_template": "hiewbie-{version}-web.tar.gz",
+      "artifact_template": "hiewbie-{version}-web.zip",
       "build": {
         "package": "hiewbie-core",
         "scope": "portable-core",

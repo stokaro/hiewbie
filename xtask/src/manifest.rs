@@ -338,7 +338,7 @@ impl Target {
         {
             return Err("runtime OS/machine/format conflicts with the Rust target".into());
         }
-        let suffix = if system == System::Windows {
+        let suffix = if matches!(system, System::Windows | System::Browser) {
             ".zip"
         } else {
             ".tar.gz"
