@@ -165,6 +165,19 @@ fn pe_header_imports_and_minimum_runtime_limits_are_explicit() {
         assess(&metadata, &target("x86_64-pc-windows-msvc")).1,
         BaselineVerdict::Unknown
     );
+    let mut dynamic_runtime = metadata.clone();
+    dynamic_runtime.libraries.push("VCRUNTIME140.dll".into());
+    let (status, _, notes) = assess(&dynamic_runtime, &target("x86_64-pc-windows-msvc"));
+    assert_eq!(status, InspectionStatus::Mismatch);
+    assert!(notes[0].contains("VCRUNTIME140.dll"));
+    let mut universal_crt = metadata.clone();
+    universal_crt
+        .libraries
+        .push("api-ms-win-crt-runtime-l1-1-0.dll".into());
+    assert_eq!(
+        assess(&universal_crt, &target("x86_64-pc-windows-msvc")).0,
+        InspectionStatus::Complete
+    );
     bytes[150..152].copy_from_slice(&0x2002_u16.to_le_bytes());
     let dll = read_header(&mut Cursor::new(bytes), 256).unwrap();
     assert_eq!(

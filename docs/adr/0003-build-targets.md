@@ -32,7 +32,7 @@ The portable `xtask` binary provides these commands:
 | `cargo xtask check` | Validate the target manifest; run `cargo fmt --all -- --check`, `cargo clippy --workspace --all-targets --locked -- -D warnings`, and `cargo test --workspace --locked`; stop on the first failure. |
 | `cargo xtask build --target <triple>` | Select a declared target and build its application or portable core using `--release --locked --target`; report prerequisites and fail if compilation/linking fails. |
 | `cargo xtask targets` | Validate and print the full JSON manifest. |
-| `cargo xtask package ...` | Build a deterministic native Unix tarball from matching inspected artifact evidence. |
+| `cargo xtask package ...` | Build a deterministic native Unix tarball or Windows ZIP from matching inspected artifact evidence. |
 | `cargo xtask verify-package ...` | Match the whole archive to the locked package inputs and its artifact's minimum-runtime evidence. |
 | `cargo xtask verify-release ...` | Fail explicitly because release verification is not implemented. |
 

@@ -115,7 +115,7 @@ python3 -m unittest discover -s .agents/skills/gh-fix-ci/scripts -p 'test_*.py'
 `cargo xtask build --target TRIPLE` builds the declared application in release
 mode with locked dependencies; the WebAssembly row builds only the core.
 `cargo xtask targets` prints the validated manifest. `package` assembles a
-native Unix tarball from matching inspected evidence. `verify-package` also
+native Unix tarball or Windows ZIP from matching inspected evidence. `verify-package` also
 requires minimum-runtime evidence and verifies the entire deterministic archive.
 The full-matrix `verify-release` gate is still unimplemented.
 
