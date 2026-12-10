@@ -5,7 +5,7 @@ use hiewbie_core::formats::{self, StructureKind, StructureStatus};
 
 #[path = "legacy_dialog_inventory.rs"]
 mod legacy_dialog_inventory;
-pub(super) use legacy_dialog_inventory::record_legacy_inventory;
+pub(super) use legacy_dialog_inventory::LEGACY_WALKS;
 
 #[path = "../../../../tests/fixtures/dos_images.rs"]
 mod dos;
@@ -1142,7 +1142,10 @@ fn dos_and_netware_header_edit_controls_render_at_reference_sizes() {
                 prompt.contains("Header field edit"),
                 "{width}x{height}\n{prompt}"
             );
-            assert!(prompt.contains("Enter previews/confirms"), "{prompt}");
+            assert!(
+                prompt.contains("Enter previews; Enter again confirms"),
+                "{prompt}"
+            );
             assert_eq!(bytes(&mut ui), original);
             key(&mut ui, KeyCode::Esc);
             assert_eq!(bytes(&mut ui), original);
@@ -2118,6 +2121,8 @@ fn ne_header_keys_browse_exact_segments_and_skip_unbacked_targets() {
 
 #[test]
 fn ne_self_loader_panel_checks_callbacks_and_keeps_raw_slots_navigable() {
+    use super::dialog_inventory::{help_binding_index, select_help_binding};
+
     let original = ne::with_self_loader();
     for (width, height) in [(80, 25), (100, 35)] {
         let mut ui = ui(&original);
@@ -2130,7 +2135,23 @@ fn ne_self_loader_panel_checks_callbacks_and_keeps_raw_slots_navigable() {
         assert!(panel.contains("Version               3041"), "{panel}");
         assert!(panel.contains("Startup          0001:0030"), "{panel}");
         assert!(panel.contains("Reload           0000:0000"), "{panel}");
+        assert!(panel.lines().last().unwrap().contains("1Help"));
         key(&mut ui, KeyCode::F(2));
+        assert_eq!(screen(&mut ui, width, height), panel);
+        control(&mut ui, KeyCode::Char('g'));
+        let fallback = screen(&mut ui, width, height);
+        assert!(fallback.contains("[NE self-loader]"), "{fallback}");
+        assert!(
+            fallback.contains("No checked reload procedure"),
+            "{fallback}"
+        );
+        let reload = KeyEvent::new(KeyCode::F(2), KeyModifiers::NONE);
+        let index = help_binding_index(ui.active_help().unwrap(), reload);
+        select_help_binding(index, |code| {
+            key(&mut ui, code);
+        });
+        assert!(ui.active_help().is_some());
+        key(&mut ui, KeyCode::Esc);
         assert_eq!(screen(&mut ui, width, height), panel);
         key(&mut ui, KeyCode::Esc);
         assert_eq!(screen(&mut ui, width, height), summary);
@@ -2156,18 +2177,35 @@ fn ne_self_loader_panel_checks_callbacks_and_keeps_raw_slots_navigable() {
 
 #[test]
 fn ne_self_loader_callbacks_follow_only_checked_chains() {
+    use super::dialog_inventory::{help_binding_index, select_help_binding};
+
     let original = ne::with_chained_self_loader();
     let mut chained = ui(&original);
-    chained
-        .editor
-        .dispatch(Command::SetMode(ViewMode::Hex))
-        .unwrap();
+    let mut fallback = ui(&original);
+    for app in [&mut chained, &mut fallback] {
+        app.editor
+            .dispatch(Command::SetMode(ViewMode::Hex))
+            .unwrap();
+    }
     for (button, address) in [(5, 0x30), (2, 0x34), (6, 0x38)] {
-        key(&mut chained, KeyCode::F(8));
-        key(&mut chained, KeyCode::F(10));
+        for app in [&mut chained, &mut fallback] {
+            key(app, KeyCode::F(8));
+            key(app, KeyCode::F(10));
+        }
         key(&mut chained, KeyCode::F(button));
+        key(&mut fallback, KeyCode::F(1));
+        let shortcut = KeyEvent::new(KeyCode::F(button), KeyModifiers::NONE);
+        let index = help_binding_index(fallback.active_help().unwrap(), shortcut);
+        select_help_binding(index, |code| {
+            key(&mut fallback, code);
+        });
+
         assert!(chained.dialog.is_none());
         assert_eq!(chained.editor.cursor().get(), (ne::CODE + address) as u64);
+        assert!(fallback.dialog.is_none());
+        assert_eq!(fallback.editor.cursor(), chained.editor.cursor());
+        assert_eq!(fallback.top, chained.top);
+        assert_eq!(bytes(&mut fallback), original);
     }
     assert_eq!(bytes(&mut chained), original);
 
@@ -2178,6 +2216,55 @@ fn ne_self_loader_callbacks_follow_only_checked_chains() {
     let summary = screen(&mut conventional, 80, 25);
     key(&mut conventional, KeyCode::F(10));
     assert_eq!(screen(&mut conventional, 80, 25), summary);
+}
+
+#[test]
+fn legacy_flags_and_module_lists_keep_context_behind_help() {
+    for (original, raw_record) in [
+        (ne::with_loader(), false),
+        (linear::with_tables(false), true),
+        (linear::with_tables(true), true),
+        (netware::with_loader(0), false),
+    ] {
+        for (slot, topic) in [(2, "[Header flags]"), (7, "[Module list]")] {
+            let mut app = ui(&original);
+            let cursor = app.editor.cursor();
+            key(&mut app, KeyCode::F(8));
+            let summary = screen(&mut app, 100, 35);
+            key(&mut app, KeyCode::F(slot));
+            if slot == 7 {
+                key(&mut app, KeyCode::Down);
+            }
+            let panel = screen(&mut app, 100, 35);
+            let Some(Dialog::Analysis(dialog)) = &app.dialog else {
+                panic!("expected a nested header panel");
+            };
+            let selected = dialog.selected;
+            assert!(panel.lines().last().unwrap().contains("1Help"));
+            key(&mut app, KeyCode::F(1));
+            let help = screen(&mut app, 100, 35);
+            assert!(help.contains(topic), "{help}");
+            assert_eq!(
+                help.contains("Go to the exact module record"),
+                slot == 7 && raw_record
+            );
+            key(&mut app, KeyCode::End);
+            key(&mut app, KeyCode::Esc);
+            assert_eq!(screen(&mut app, 100, 35), panel);
+            control(&mut app, KeyCode::Char('g'));
+            assert_eq!(screen(&mut app, 100, 35), help);
+            key(&mut app, KeyCode::Esc);
+            assert_eq!(screen(&mut app, 100, 35), panel);
+            assert!(
+                matches!(&app.dialog, Some(Dialog::Analysis(dialog)) if dialog.selected == selected)
+            );
+            key(&mut app, KeyCode::Esc);
+            assert_eq!(screen(&mut app, 100, 35), summary);
+            assert_eq!(app.editor.cursor(), cursor);
+            assert_eq!(bytes(&mut app), original);
+            assert!(!app.editor.document().is_dirty());
+        }
+    }
 }
 
 #[test]

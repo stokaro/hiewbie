@@ -48,19 +48,24 @@ pub(super) fn capture(event: InternalEvent, bytes: &[u8]) -> InternalEvent {
     event
 }
 
+/// Allow named keys and ASCII shortcut characters in diagnostics.
+pub fn reportable_key(key: &KeyEvent) -> bool {
+    let KeyCode::Char(ch) = key.code else {
+        return true;
+    };
+    ch.is_ascii()
+        && key.modifiers.intersects(
+            KeyModifiers::CONTROL
+                | KeyModifiers::ALT
+                | KeyModifiers::SUPER
+                | KeyModifiers::HYPER
+                | KeyModifiers::META,
+        )
+}
+
 /// Limit the data captured by a key report to recognized shortcuts.
 pub fn reportable_key_wire(key: &KeyEvent, bytes: &[u8]) -> bool {
-    if bytes.is_empty() || bytes.len() > 64 {
-        return false;
-    }
-    let shortcut = key.modifiers.intersects(
-        KeyModifiers::CONTROL
-            | KeyModifiers::ALT
-            | KeyModifiers::SUPER
-            | KeyModifiers::HYPER
-            | KeyModifiers::META,
-    );
-    if matches!(key.code, KeyCode::Char(_)) && !shortcut {
+    if bytes.is_empty() || bytes.len() > 64 || !reportable_key(key) {
         return false;
     }
     // Kitty may send associated text as the third field even for shortcuts.

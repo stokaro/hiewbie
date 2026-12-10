@@ -453,30 +453,37 @@ fn ne_bindings(ne: NeHeader) -> [Binding<AnalysisAction>; 11] {
     ]
 }
 
-fn ne_loader_bindings(loader: NeSelfLoader) -> [Binding<AnalysisAction>; 6] {
+fn ne_loader_bindings(loader: NeSelfLoader) -> [Binding<AnalysisAction>; 7] {
     [
-        (2, "ReLoad", "Go to the reload procedure", loader.reload),
-        (3, "Alloc", "Go to the memory allocation procedure", None),
-        (4, "Entry", "Go to the entry-number procedure", None),
-        (5, "Start", "Go to the startup procedure", loader.startup),
-        (6, "Exit", "Go to the exit procedure", loader.exit),
-        (7, "Owner", "Go to the set-owner procedure", None),
+        ANALYSIS_HELP,
+        header_jump(
+            2,
+            "ReLoad",
+            loader.reload.map(Command::GotoFileTarget),
+            "Go to the reload procedure",
+            "Moved to the Win16 self-loader procedure",
+            "No checked reload procedure",
+        ),
+        unavailable(3, "Alloc", "No checked memory allocation procedure"),
+        unavailable(4, "Entry", "No checked entry-number procedure"),
+        header_jump(
+            5,
+            "Start",
+            loader.startup.map(Command::GotoFileTarget),
+            "Go to the startup procedure",
+            "Moved to the Win16 self-loader procedure",
+            "No checked startup procedure",
+        ),
+        header_jump(
+            6,
+            "Exit",
+            loader.exit.map(Command::GotoFileTarget),
+            "Go to the exit procedure",
+            "Moved to the Win16 self-loader procedure",
+            "No checked exit procedure",
+        ),
+        unavailable(7, "Owner", "No checked set-owner procedure"),
     ]
-    .map(|(slot, label, description, target)| {
-        if let Some(target) = target {
-            Binding::new(
-                slot,
-                label,
-                AnalysisAction::Follow(
-                    Command::GotoFileTarget(target),
-                    "Moved to the Win16 self-loader procedure",
-                ),
-            )
-            .documented(description)
-        } else {
-            Binding::new(slot, label, AnalysisAction::NoOp)
-        }
-    })
 }
 
 const LEGACY_EXPORT_BINDINGS: &[Binding<AnalysisAction>] = &[
@@ -675,7 +682,7 @@ fn linear_summary_bindings(image: &Executable) -> [Binding<AnalysisAction>; 10] 
             ),
         Binding::new(9, "Export", Page(LinearExports))
             .documented("Inspect names and entry records"),
-        Binding::new(10, "EntDDB", AnalysisAction::NoOp),
+        Binding::new(10, "EntDDB", AnalysisAction::NoOp).documented("Keep the linear summary open"),
     ]
 }
 
@@ -1105,20 +1112,25 @@ impl<S: ByteSource> Ui<S> {
         dialog: &AnalysisDialog,
         use_bindings: impl FnOnce(&[Binding<AnalysisAction>], Bar, HelpTopic) -> T,
     ) -> Option<T> {
-        let image = self.editor.executable()?;
         let page = dialog.page;
-        if page != AnalysisPage::Profiles
-            && matches!(
-                image.format,
-                BinaryFormat::Elf32
-                    | BinaryFormat::Elf64
-                    | BinaryFormat::MachO32
-                    | BinaryFormat::MachO64
-                    | BinaryFormat::Te32
-                    | BinaryFormat::Te64
-                    | BinaryFormat::TeUnknown
-            )
-        {
+        if page == AnalysisPage::Profiles {
+            return Some(use_bindings(
+                &[ANALYSIS_HELP],
+                Bar::Compact,
+                HelpTopic::Decoder,
+            ));
+        }
+        let image = self.editor.executable()?;
+        if matches!(
+            image.format,
+            BinaryFormat::Elf32
+                | BinaryFormat::Elf64
+                | BinaryFormat::MachO32
+                | BinaryFormat::MachO64
+                | BinaryFormat::Te32
+                | BinaryFormat::Te64
+                | BinaryFormat::TeUnknown
+        ) {
             return Some(use_bindings(
                 &metadata_bindings(image.entry.is_some()),
                 Bar::TwelveSlots,
@@ -1199,6 +1211,15 @@ impl<S: ByteSource> Ui<S> {
                     Bar::TwelveSlots,
                     HelpTopic::PeExports,
                 )),
+                AnalysisPage::Fields
+                | AnalysisPage::FileLayout
+                | AnalysisPage::Structures
+                | AnalysisPage::Slices
+                | AnalysisPage::Symbols => Some(use_bindings(
+                    &metadata_bindings(image.entry.is_some()),
+                    Bar::TwelveSlots,
+                    HelpTopic::PeMetadata(page),
+                )),
                 _ => None,
             };
         }
@@ -1225,9 +1246,16 @@ impl<S: ByteSource> Ui<S> {
                     Bar::TwelveSlots,
                     HelpTopic::LinearHeader,
                 )),
-                AnalysisPage::LinearFlags | AnalysisPage::LinearImports => {
-                    Some(use_bindings(&[], Bar::TwelveSlots, HelpTopic::LinearHeader))
-                }
+                AnalysisPage::LinearFlags => Some(use_bindings(
+                    &[ANALYSIS_HELP],
+                    Bar::TwelveSlots,
+                    HelpTopic::LegacyFlags,
+                )),
+                AnalysisPage::LinearImports => Some(use_bindings(
+                    &[ANALYSIS_HELP],
+                    Bar::TwelveSlots,
+                    HelpTopic::LegacyModules { raw_record: true },
+                )),
                 AnalysisPage::LinearObjects => Some(use_bindings(
                     LINEAR_OBJECT_BINDINGS,
                     Bar::TwelveSlots,
@@ -1258,14 +1286,21 @@ impl<S: ByteSource> Ui<S> {
                     Bar::TwelveSlots,
                     HelpTopic::NeExports,
                 )),
-                AnalysisPage::NeFlags | AnalysisPage::NeModules => {
-                    Some(use_bindings(&[], Bar::TwelveSlots, HelpTopic::NeHeader))
-                }
+                AnalysisPage::NeFlags => Some(use_bindings(
+                    &[ANALYSIS_HELP],
+                    Bar::TwelveSlots,
+                    HelpTopic::LegacyFlags,
+                )),
+                AnalysisPage::NeModules => Some(use_bindings(
+                    &[ANALYSIS_HELP],
+                    Bar::TwelveSlots,
+                    HelpTopic::LegacyModules { raw_record: false },
+                )),
                 AnalysisPage::NeSelfLoader => ne.self_loader.map(|loader| {
                     use_bindings(
                         &ne_loader_bindings(loader),
                         Bar::TwelveSlots,
-                        HelpTopic::NeHeader,
+                        HelpTopic::NeSelfLoader,
                     )
                 }),
                 _ => None,
@@ -1278,10 +1313,15 @@ impl<S: ByteSource> Ui<S> {
                     Bar::TwelveSlots,
                     HelpTopic::NetwareHeader,
                 )),
-                AnalysisPage::NetwareFlags | AnalysisPage::NetwareLibraries => Some(use_bindings(
-                    &[],
+                AnalysisPage::NetwareFlags => Some(use_bindings(
+                    &[ANALYSIS_HELP],
                     Bar::TwelveSlots,
-                    HelpTopic::NetwareHeader,
+                    HelpTopic::LegacyFlags,
+                )),
+                AnalysisPage::NetwareLibraries => Some(use_bindings(
+                    &[ANALYSIS_HELP],
+                    Bar::TwelveSlots,
+                    HelpTopic::LegacyModules { raw_record: false },
                 )),
                 _ => None,
             };
@@ -1325,8 +1365,11 @@ impl<S: ByteSource> Ui<S> {
         area: Rect,
         dialog: &AnalysisDialog,
     ) -> bool {
-        if dialog.pe_import_picker.is_some() || dialog.has_filter_prompt() {
-            let bindings = if dialog.paste_limit().is_some() && self.held_modifiers.is_empty() {
+        let nested_list = dialog.pe_import_picker.is_some() || dialog.coff_auxiliary.is_some();
+        if nested_list || dialog.has_filter_prompt() {
+            let bindings = if self.held_modifiers.is_empty()
+                && (nested_list || dialog.paste_limit().is_some())
+            {
                 modal_keys::HELP_KEYS
             } else {
                 &[]
@@ -1843,7 +1886,9 @@ impl<S: ByteSource> Ui<S> {
                 }
                 Ok(command) => self.run_analysis_binding(&mut dialog, command),
                 Err(reason) => {
-                    if !(dos_overview && matches!(key.code, KeyCode::F(11 | 12))) {
+                    if !(dialog.page == AnalysisPage::NeSelfLoader
+                        || dos_overview && matches!(key.code, KeyCode::F(11 | 12)))
+                    {
                         self.notice(reason);
                     }
                     false
@@ -1942,11 +1987,6 @@ impl<S: ByteSource> Ui<S> {
             self.editor.refresh_symbols();
         }
         let ne = self.editor.executable().and_then(|image| image.ne);
-        let key = if dialog.page == AnalysisPage::Profiles {
-            modal_keys::with_help_fallback(key)
-        } else {
-            key
-        };
         if key.modifiers.intersects(
             KeyModifiers::CONTROL
                 | KeyModifiers::ALT
@@ -1996,9 +2036,6 @@ impl<S: ByteSource> Ui<S> {
                     .detail_scroll
                     .saturating_add(48)
                     .min(length.saturating_sub(1));
-            }
-            KeyCode::F(1) if dialog.page == AnalysisPage::Profiles => {
-                dialog.help = Some(Help::new(HelpTopic::Decoder));
             }
             KeyCode::Char(number @ '0'..='6') if dialog.page == AnalysisPage::Profiles => {
                 dialog.selected = (number as u8 - b'0') as usize;
@@ -2298,7 +2335,9 @@ impl<S: ByteSource> Ui<S> {
         key: KeyEvent,
         mut picker: PeImportPicker,
     ) {
-        if key.code == KeyCode::Esc || is_control_char(key, 'c') {
+        if modal_keys::action(modal_keys::HELP_KEYS, key).is_some() {
+            dialog.help = Some(Help::new(HelpTopic::PeImportPicker));
+        } else if key.code == KeyCode::Esc || is_control_char(key, 'c') {
             dialog.pe_import_picker = None;
         } else if dialog.rows_stale(self.editor.executable()) {
             self.notice(STALE_IMAGE_ROWS);
@@ -2353,7 +2392,9 @@ impl<S: ByteSource> Ui<S> {
     }
 
     fn coff_auxiliary_key(&mut self, mut dialog: AnalysisDialog, key: KeyEvent, selected: usize) {
-        if key.code == KeyCode::Esc || is_control_char(key, 'c') {
+        if modal_keys::action(modal_keys::HELP_KEYS, key).is_some() {
+            dialog.help = Some(Help::new(HelpTopic::CoffAuxiliaries));
+        } else if key.code == KeyCode::Esc || is_control_char(key, 'c') {
             dialog.coff_auxiliary = None;
             dialog.detail_scroll = 0;
         } else if dialog.rows_stale(self.editor.executable()) {

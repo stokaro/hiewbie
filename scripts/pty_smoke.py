@@ -52,6 +52,9 @@ WIDTH = 80
 HEIGHT = 25
 SESSION_SECONDS = 20.0
 ACTION_SECONDS = 2.0
+# A commit waits for the recovery checkpoint flush and atomic replacement.
+# Hosted macOS runners occasionally take longer than an ordinary action.
+COMMIT_SECONDS = 10.0
 STARTUP_ANALYSIS_SECONDS = 10.0
 NATIVE_CANCEL_SECONDS = 1.0
 MAX_OUTPUT_BYTES = 512 * 1024
@@ -504,8 +507,10 @@ class PtySession:
         commit_path: Path | None = None,
         expect_output: bytes | None = None,
         wait_for_quiet: bool = True,
-        action_seconds: float = ACTION_SECONDS,
+        action_seconds: float | None = None,
     ) -> None:
+        if action_seconds is None:
+            action_seconds = ACTION_SECONDS if commit_path is None else COMMIT_SECONDS
         self.steps.append(label)
         self.event("m", label)
         if self.poll_editor() is not None:
@@ -818,7 +823,7 @@ def file_recording_workspace(parent: Path) -> Iterator[Path]:
         shutil.rmtree(directory)
 
 
-def file_picker(binary: Path, directory: Path, *, record: bool) -> list[list]:
+def file_picker(binary: Path, directory: Path, *, record: bool = False) -> list[list]:
     path, mtime_ns = fixture(directory)
     nested = directory / "alpha"
     nested.mkdir()
@@ -923,7 +928,7 @@ def file_picker_changed_entry(binary: Path, directory: Path) -> None:
             session.fail("retrying Files changed the replacement")
 
 
-def file_history(binary: Path, directory: Path, *, record: bool) -> list[list]:
+def file_history(binary: Path, directory: Path, *, record: bool = False) -> list[list]:
     from terminal_screen import TerminalScreen
 
     first, mtime_ns = fixture(directory)
@@ -3755,6 +3760,8 @@ def block_fill(binary: Path, directory: Path, *, record: bool) -> list[list]:
 
 
 def crypt_transform(binary: Path, directory: Path) -> None:
+    from terminal_screen import TerminalScreen
+
     directory.mkdir()
     path = directory / "crypt.bin"
     program_path = directory / "xor.cry"
@@ -3767,11 +3774,27 @@ def crypt_transform(binary: Path, directory: Path) -> None:
     path.write_bytes(original)
 
     with PtySession(binary, path, "Crypt block cancel, preview, apply, undo, and commit") as session:
+        def reject_paste(data: bytes, error: str, retained: str) -> None:
+            session.send(bracketed_paste(data), f"Reject Crypt paste with {error}")
+            screen = TerminalScreen(WIDTH, HEIGHT)
+            screen.feed(session.output)
+            frame = "\n".join(screen.lines())
+            if error not in frame or retained not in frame:
+                session.fail("Crypt did not report the paste error and keep the original draft")
+
         session.send(F5 + b"2\r", "Goto 2")
         session.send(b"*" + RIGHT * 3 + b"*", "Mark offsets 2 through 5")
         session.send(alt_f3, "Open CryBlk with the marked range", expect_output=b"CryBlk")
-        session.send(bracketed_paste(program), "Enter the two-line Crypt program", expect_output=b"LOOP 1")
-        session.send(F1, "Open Crypt program Help", expect_output=b"[Crypt program]")
+        session.send(bracketed_paste(program.replace(b"\n", b"\r\n")),
+                     "Paste the two-line Crypt program with CRLF", expect_output=b"LOOP 1")
+        reject_paste(b"XOR AL,00\r" + F9, "control character", "LOOP 1")
+        session.send(b"\t", "Focus the Crypt offset")
+        reject_paste("é".encode(), "requires ASCII", "Offset (hex)  2")
+        session.send(b"\t", "Focus the Crypt length")
+        reject_paste(b"1" * 24, "Input limit reached", "Length (hex)  4")
+        session.send(b"\t", "Return to the unchanged program")
+        session.expect_file(original)
+        session.send(CTRL_G, "Open Crypt program Help without a function key", expect_output=b"[Crypt program]")
         session.send(bracketed_paste(b"XOR AL,00\r" + F9), "Keep the program while Help owns input", require_output=False)
         session.send(DOWN * 6 + b" ", "Choose Store with arrows and Space", expect_output=b"Store Crypt program")
         session.send(os.fsencode(program_path) + b"\r", "Save program to a new file", expect_output=b"Crypt program stored")
@@ -4330,7 +4353,12 @@ def encoded_text_edit(binary: Path, directory: Path, *, record: bool = False) ->
         for discard in (True, False):
             session.send(CTRL_E, "Enter encoded Text editing", expect_output=b"TEXT ENTRY")
             session.send("中".encode(), "Replace the two-byte character with a three-byte character")
-            session.send(b"\x1b[2~", "Switch to Text insertion", expect_output=b"SERT")
+            if discard:
+                session.send(b"\x1b[2~", "Insert switches to Text insertion", expect_output=b"SERT")
+            else:
+                session.send(b"\x1f", "Open Text Edit Help with Ctrl+/", expect_output=b"Ctrl-B")
+                session.send(ESC, "Return to the pending Text edit")
+                session.send(b"\x02", "Ctrl+B switches to Text insertion", expect_output=b"SERT")
             session.send("🦀".encode(), "Insert a four-byte character")
             session.expect_file(original, mtime_ns=mtime_ns)
             if discard:
@@ -4338,7 +4366,7 @@ def encoded_text_edit(binary: Path, directory: Path, *, record: bool = False) ->
                 session.expect_file(original, mtime_ns=mtime_ns)
                 session.send(F5 + b"0\r", "Return to the first character")
             else:
-                session.send(F9, "Save the encoded edits explicitly", commit_path=path)
+                session.send(CTRL_S, "Save the encoded edits without a function key", commit_path=path)
                 session.expect_file(expected)
                 saved_frame = len(session.output)
                 session.send(b"\x1b[1;5H", "Show the decoded saved line", expect_output="🦀".encode())
@@ -4680,10 +4708,18 @@ def backward_text_at_tab(binary: Path, directory: Path) -> None:
             rows = screen.lines()
             if f"{previous:08X}" not in rows[0]:
                 session.fail(f"Up did not reach the expected raw offset {previous:X}")
+            columns = width - 1
             first = original[previous:next_row].decode("ascii").expandtabs(8)
-            second = original[next_row:next_row + width - 1].decode("ascii")
-            if (rows[1][1:], rows[2][1:]) != (first[:width - 1], second):
-                session.fail("the previous row or its successor lost the tab alignment")
+            # The remaining visible rows contain only printable ASCII. With
+            # wrap off, each synthetic row advances by 512 source bytes.
+            stride = columns if wrap else 512
+            expected = [first[:columns]]
+            for index in range(height - 3):
+                start = next_row + index * stride
+                expected.append(original[start:start + columns].decode("ascii"))
+            for index, (row, want) in enumerate(zip(rows[1:-1], expected, strict=True), start=1):
+                if row[1:] != want:
+                    session.fail(f"Text row {index} at {width}x{height} lost its alignment")
             track = "".join(row[0] for row in rows[1:-1])
             if track != "↑" + "▓" * filled + "░" * (height - 5 - filled) + "↓▼":
                 session.fail(f"unexpected PercentBar after Up: {track}")
@@ -4696,7 +4732,7 @@ def modifier_help(binary: Path, directory: Path) -> None:
     path, mtime_ns = fixture(directory)
     with PtySession(binary, path, "legacy input modifier layers and license") as session:
         session.send(F4 + F2, "Select Hex")
-        session.send(F1, "Open editor Help", expect_output=b"Tab lists modifier keys")
+        session.send(b"\x1f", "Open editor Help with legacy Ctrl+/", expect_output=b"Tab lists modifier keys")
         session.send(b"\t", "Show Shift functions", expect_output=b"Shift function keys")
         session.send(RIGHT, "Show Ctrl functions", expect_output=b"Ctrl")
         session.send(RIGHT, "Show Alt functions", expect_output=b"Alt")
@@ -4705,6 +4741,8 @@ def modifier_help(binary: Path, directory: Path) -> None:
         session.send(LEFT, "Return to the Ctrl layer")
         session.send(LEFT, "Return to the Shift layer")
         session.send(b"\r", "Run Shift+F1 from the menu", expect_output=b"Decoder and raw addressing")
+        session.send(CTRL_G, "Open decoder Help without F1", expect_output=b"[Decoder]")
+        session.send(ESC, "Return to the same decoder profile")
         session.send(b"3v3000", "Draft a raw base from the selected decoder")
         session.send(F1, "Open Raw base field Help", expect_output=b"[StringEdit]")
         session.send(ESC, "Return to the raw base draft", expect_output=b"3000")
@@ -4797,18 +4835,32 @@ def macro_recording(binary: Path, directory: Path) -> None:
         session.send(F3 + b"FE", "Record the accepted byte")
         session.send(F1 + b".", "Stop recording", expect_output=b"Recorded")
         session.send(F1 + b"-", "Open Macros", expect_output=b"Macros")
-        session.send(F1, "Open macro manager Help", expect_output=b"[Macro manager]")
+        session.send(CTRL_G, "Open macro manager Help with ordinary keys", expect_output=b"[Macro manager]")
         session.send(b"d\r", "Dismiss Help without clearing the recording", expect_output=b"commands ready")
-        session.send(b"i", "Inspect the first command without replaying it", expect_output=b"navigate.file-target")
-        session.send(F1, "Open macro step Help", expect_output=b"[Macro steps]")
+        session.send(CTRL_G + DOWN * 2 + b" ", "Inspect the recording from macro Help", expect_output=b"navigate.file-target")
+        session.send(CTRL_G, "Open macro step Help with ordinary keys", expect_output=b"[Macro steps]")
         session.send(b"x" + ESC, "Dismiss Help without deleting the selected step", expect_output=b"navigate.file-target")
-        session.send(b"x", "Delete the superseded Goto from the recording")
+        session.send(CTRL_G + b" ", "Reject moving the first step up from Help", expect_output=b"[Macro steps]")
+        session.send(DOWN * 2 + b" ", "Delete the superseded Goto from Help")
         session.send(DOWN + b"u", "Move Begin Edit before the retained Goto")
         session.expect_file(original)
         session.send(ESC, "Return to Macros")
-        session.send(b"nDiscarded" + ESC, "Cancel a draft macro name")
+        session.send(b"n" + bracketed_paste(b"x" * 129), "Reject an oversized macro name")
+        session.expect_current_frame(b"Paste exceeds the field limit", "macro name accepted an oversized paste")
+        session.send(bracketed_paste(b"Discarded"), "Draft a name without applying it",
+                     expect_output=b"Discarded")
+        session.send(CTRL_G, "Open macro name Help through the fallback", expect_output=b"[StringEdit]")
+        session.send(bracketed_paste(b"ignored\r") + ESC, "Ignore paste in Help and restore the draft")
+        session.expect_current_frame(b"Discarded", "Help did not restore the macro name draft")
+        session.send(ESC, "Cancel the draft macro name")
         session.send(b"nFixture patch\r", "Name the recording", expect_output=b"Fixture patch")
-        session.send(b"srecording.json\r", "Save the recording to a new path", commit_path=destination)
+        session.send(b"s" + bracketed_paste(b"recording.json\r"), "Reject a newline in the save path")
+        session.expect_current_frame(b"Paste contains control characters", "macro save accepted a pasted newline")
+        session.send(bracketed_paste(b"recording.json"), "Draft the accepted save path",
+                     expect_output=b"recording.json")
+        if destination.exists():
+            session.fail("pasting the save path published a macro without confirmation")
+        session.send(b"\r", "Save the recording to a new path", commit_path=destination)
         saved_recording = destination.read_bytes()
         session.send(b"snew.json\x1b[6~", "Open successful save path history", expect_output=b"History")
         session.send(b"\r", "Recall the path without saving", expect_output=b"\x1b[?25h")
@@ -4819,11 +4871,12 @@ def macro_recording(binary: Path, directory: Path) -> None:
         session.send(ESC, "Close the macro manager")
         session.send(ESC, "Discard the original staged edit")
         session.expect_file(original)
-        session.send(
-            F1 + b"-dlrecording.json\r",
-            "Clear memory and reload the named recording",
-            expect_output=b"Fixture patch",
-        )
+        session.send(F1 + b"-dl" + bracketed_paste(b"recording.json\x13"), "Reject control input in the load path")
+        session.expect_current_frame(b"Paste contains control characters", "macro load accepted a pasted control")
+        session.send(bracketed_paste(b"recording.json"), "Draft the load path without loading",
+                     expect_output=b"recording.json")
+        session.expect_current_frame(b"Load a recording from", "pasting the path submitted the load prompt")
+        session.send(b"\r", "Reload the named recording", expect_output=b"Fixture patch")
         session.send(b"dl\x1b[6~", "Open successful load path history", expect_output=b"History")
         session.send(b"\r", "Recall the load path without replaying the macro", expect_output=b"\x1b[?25h")
         session.send(b"\r", "Explicitly load the recorded path", expect_output=b"Fixture patch")
@@ -4889,6 +4942,8 @@ def kitty_modifier_help(binary: Path, directory: Path) -> None:
     path, mtime_ns = fixture(directory)
     with PtySession(binary, path, "Kitty keyboard modifier events", kitty_keyboard=True) as session:
         session.send(F4 + F2, "Select Hex")
+        session.send(b"\x1b[47;5u", "Open editor Help with Kitty Ctrl+/", expect_output=b"[Hex]")
+        session.send(KITTY_ESC, "Close editor Help")
         session.send(b"\x1b[57441u", "Press left Shift", expect_output=b"Insert")
         session.send(b"\x1b[57447u", "Press right Shift", require_output=False)
         session.send(b"\x1b[57441;2:3u", "Release left Shift", require_output=False)
@@ -5597,6 +5652,8 @@ def terminal_key_report(binary: Path, directory: Path) -> None:
                 long_wire = None
             plain_text = b"\x1b[122u" if kitty else b"z"
             session.send(plain_text, "Report ordinary typing without the character", expect_output=b"omitted")
+            option_text = b"\x1b[233;3u" if kitty else b"\x1b" + "é".encode()
+            session.send(option_text, "Omit a character produced with Option")
             secret = b"paste-must-not-appear"
             session.send(
                 b"\x1b[200~" + secret + b"\x1b\r\x1b[21~\x1b[201~",
@@ -5617,6 +5674,10 @@ def terminal_key_report(binary: Path, directory: Path) -> None:
                     session.fail(f"missing exact shortcut sequence {wire(sequence)!r}")
             if wire(plain_text) in report or (associated is not None and wire(associated) in report):
                 session.fail("the diagnostic recorded ordinary or associated text bytes")
+            if "é".encode() in session.output or wire(option_text) in report:
+                session.fail("the diagnostic exposed non-ASCII text produced with Option")
+            if report.count(b"text key (content omitted)") != 2:
+                session.fail("the diagnostic did not record both redacted typing events")
             if long_wire is not None and wire(long_wire[:5]) in report:
                 session.fail("the diagnostic exceeded the wire capture limit")
             for line in report.splitlines():
@@ -5635,6 +5696,79 @@ def unix_legacy_escape(binary: Path, directory: Path) -> None:
         session.send(ESC + ESC, "Close Search and exit without changing the file", expect_exit=True)
         session.finish()
         session.expect_file(FIXTURE_BYTES, mtime_ns=mtime_ns)
+
+
+def kitty_modified_dialog_escape(binary: Path, directory: Path) -> None:
+    from terminal_screen import TerminalScreen
+
+    path, mtime_ns = fixture(directory)
+    with PtySession(binary, path, "Kitty Escape in editor dialogs", kitty_keyboard=True) as session:
+        def capture() -> tuple[tuple[str, ...], tuple[int, int]]:
+            screen = TerminalScreen(WIDTH, HEIGHT)
+            screen.feed(session.output)
+            return screen.lines(), screen.cursor()
+
+        session.send(F4 + F2, "Select Hex")
+        session.send(F5 + b"1A2B" + LEFT, "Type a Goto draft and move its caret left")
+        draft = capture()
+        session.send(b"\x1b[27;3u", "Press Alt+Escape in Goto", require_output=False)
+        if not any("1A2B" in row for row in draft[0]) or capture() != draft:
+            session.fail("Alt+Escape changed the Goto draft or caret")
+        session.send(KITTY_ESC, "Cancel Goto with unmodified Escape")
+        if any("1A2B" in row for row in capture()[0]):
+            session.fail("unmodified Escape did not discard the Goto draft")
+
+        session.send(F4 + DOWN, "Select Decode in the mode chooser")
+        chooser = capture()[0]
+        session.send(b"\x1b[27;2u", "Press Shift+Escape in the mode chooser", require_output=False)
+        if not any("Select mode" in row for row in chooser) or capture()[0] != chooser:
+            session.fail("Shift+Escape changed the mode chooser or selected option")
+        session.send(KITTY_ESC, "Cancel the mode chooser with unmodified Escape")
+        view = capture()[0]
+        if any("Select mode" in row for row in view) or "00 01 02 03-04" not in view[1]:
+            session.fail("unmodified Escape did not return to Hex")
+        session.send(F3 + b"44", "Stage an edit before opening the export dialogs")
+        output = directory / "snapshot.txt"
+        output.write_bytes(b"existing screen")
+        copy = directory / "copy.bin"
+        for command, name, title in (
+            (b"\x10", output.name, "Save screen"),
+            (b"\x1bs", copy.name, "Save Copy As"),
+        ):
+            session.send(command + name.encode() + LEFT, f"Draft a path for {title}")
+            draft = capture()
+            if not any(title in row for row in draft[0]) or not any(name in row for row in draft[0]):
+                session.fail(f"{title} did not show its destination draft")
+            session.send(b"\x1b[27;3u", f"Press Alt+Escape in {title}", require_output=False)
+            if capture() != draft:
+                session.fail(f"Alt+Escape changed the {title} draft or caret")
+            session.send(CTRL_G, f"Open {title} Help without F1")
+            help_frame = capture()
+            session.send(b"\x1b[27;2u", f"Press Shift+Escape in {title} Help", require_output=False)
+            if capture() != help_frame:
+                session.fail(f"Shift+Escape closed {title} Help")
+            session.send(KITTY_ESC, f"Return from {title} Help to the same draft")
+            if capture() != draft:
+                session.fail(f"plain Escape from Help did not restore the {title} draft and caret")
+            if title == "Save screen":
+                session.send(b"\r", "Review replacing the existing screen export")
+                review = capture()
+                if not any("Y replaces" in row for row in review[0]):
+                    session.fail("screen export did not ask before replacing the output")
+                session.send(b"\x1b[27;3u", "Press Alt+Escape in overwrite review", require_output=False)
+                if capture() != review:
+                    session.fail("Alt+Escape closed the screen overwrite review")
+            session.send(KITTY_ESC, f"Cancel {title} with unmodified Escape")
+            if not any("EDITMODE" in row for row in capture()[0]):
+                session.fail(f"canceling {title} did not restore the pending edit")
+        if output.read_bytes() != b"existing screen" or copy.exists():
+            session.fail("canceling export modified or created a destination")
+        session.expect_file(FIXTURE_BYTES, mtime_ns=mtime_ns)
+        session.send(F9, "Explicitly save the staged byte", commit_path=path)
+        session.expect_file(b"D" + FIXTURE_BYTES[1:])
+        session.send(F10, "Exit after saving", expect_exit=True)
+        session.finish()
+
 
 def unix_job_control(binary: Path, directory: Path) -> None:
     path, mtime_ns = fixture(directory)
@@ -5760,6 +5894,27 @@ def numeric_prompt_help(binary: Path, directory: Path) -> None:
         session.send(F5 + b"12" + LEFT, "Open Goto and leave the caret inside the expression")
         check_help(b"[StringEdit]")
         session.send(ESC, "Cancel Goto")
+        session.send(b"\x013v", "Open the decoder's raw base input", expect_output=b"Raw virtual base")
+        session.send(b"\x1b[200~3000\x1b[201~" + LEFT, "Stage an address at an interior caret")
+        rows, caret = capture()
+        if "3000" not in rows[caret[0]]:
+            session.fail("The pasted raw base is missing from the active field")
+        for data, error in (
+            (b"5000\r" + F9, "control characters"),
+            ("é".encode(), "requires ASCII"),
+            (b"1" * 65, "exceeds the field limit"),
+        ):
+            session.send(b"\x1b[200~" + data + b"\x1b[201~", "Reject invalid raw base paste")
+            updated, current = capture()
+            if not any(error in row for row in updated):
+                session.fail(f"The raw base prompt did not report {error}")
+            if current != caret or updated[caret[0]] != rows[caret[0]]:
+                session.fail("A rejected paste changed the raw base draft or caret")
+            session.expect_file(original)
+        session.send(ESC, "Cancel the pasted address", expect_output=b"Decoder and raw addressing")
+        if any("raw base 3000" in row for row in capture()[0]):
+            session.fail("Paste applied the raw base before confirmation")
+        session.send(ESC, "Close the decoder profile")
         session.send(F3 + b"B", "Begin editing with one pending high digit", expect_output=b"EDITMODE")
         session.send(b"\x1b[1;2R" + b"02" + LEFT, "Open Insert and leave the caret inside the count")
         check_help(b"[Insert bytes]")
@@ -6863,19 +7018,59 @@ def mixed_navigation_pe_bytes() -> bytes:
     return bytes(image)
 
 
+def pe_coff_metadata_fixture() -> bytes:
+    image = bytearray(pe_fixture_bytes())
+    # One synthetic COFF file symbol and two auxiliary records.
+    struct.pack_into("<II", image, 0x8c, len(image), 3)
+    image.extend(struct.pack("<8sIhHBB", b".file", 0, -2, 0, 103, 2))
+    image.extend(b"src/generated/two_aux_records.c".ljust(36, b"\x00"))
+    image.extend(struct.pack("<I", 4))
+    return bytes(image)
+
+
 def pe_header_commands(binary: Path, directory: Path) -> None:
+    from terminal_screen import TerminalScreen
+
     directory.mkdir()
     path = directory / "header.bin"
-    original = pe_fixture_bytes()
+    original = pe_coff_metadata_fixture()
     path.write_bytes(original)
     mtime = path.stat().st_mtime_ns
-    with PtySession(binary, path, "execute PE header commands from Help") as session:
+    with PtySession(binary, path, "execute PE header commands from Help",
+                    editor_options=("--mode=hex",)) as session:
+        def capture() -> tuple[str, ...]:
+            screen = TerminalScreen(WIDTH, HEIGHT)
+            screen.feed(session.output)
+            return screen.lines()
+
         session.send(F8, "Open PE summary", expect_output=b"Count of sections")
         session.send(F1, "Open PE summary Help", expect_output=b"Toggle UTC timestamp display")
         session.send(DOWN * 4 + b" ", "Open sections from Help", expect_output=b"Object table")
         session.send(F1, "Open section Help", expect_output=b"[PE Object]")
         session.send(ESC, "Return from section Help", expect_output=b"Object table")
-        session.send(ESC * 3, "Close the section, summary, and document", expect_exit=True)
+        session.send(ESC, "Return to the PE summary")
+        session.send(b"n", "Open the COFF symbol list", expect_output=b".file")
+        session.send(CTRL_G, "Open PE metadata Help without F1", expect_output=b"[PE metadata]")
+        session.send(DOWN * 2 + b" ", "Open the section table through metadata Help",
+                     expect_output=b"Object table")
+        session.send(ESC, "Leave the section table")
+        session.send(b"n", "Return to COFF symbols")
+        session.send(b"a" + END, "Select the last COFF auxiliary record")
+        auxiliary = capture()
+        if not any("FO 424+12" in row for row in auxiliary) or "Help" not in auxiliary[-1]:
+            session.fail("the COFF auxiliary panel did not show its record and local Help")
+        session.send(F2 + F3 + F8 + F9 + F10, "Ignore parent commands in the auxiliary panel",
+                     require_output=False)
+        if capture() != auxiliary:
+            session.fail("a parent command changed the COFF auxiliary panel")
+        session.send(CTRL_G, "Open COFF auxiliary Help without F1", expect_output=b"[COFF auxiliary records]")
+        session.send(b"\r", "Return from Help without following the record")
+        if capture() != auxiliary:
+            session.fail("Help did not restore the selected COFF auxiliary record")
+        session.send(b"\r", "Follow the selected auxiliary record's backing bytes")
+        if "00000424│" not in capture()[0]:
+            session.fail("Enter did not follow the exact auxiliary record offset")
+        session.send(ESC, "Close the document", expect_exit=True)
         session.finish()
         session.expect_file(original, mtime_ns=mtime)
 
@@ -8287,6 +8482,193 @@ def netware_navigation(binary: Path, directory: Path, *, record: bool) -> list[l
         return sanitized_events(session.events, str(path.parent.resolve()))
 
 
+def legacy_header_edits(binary: Path, directory: Path, fixtures: Path) -> None:
+    from terminal_screen import TerminalScreen
+
+    cases = (
+        ("root.exe", "DOS.e_ip", 10, 0x14, 2, 4, 8),
+        ("overlay.exe", "DOS.Overlay[1].e_ip", 10, 0x154, 2, 0, 4),
+        ("module.nlm", "NetWare.EntryCodeOffset", 19, 0x6E, 4, 4, 8),
+        ("module.lan", "NetWare.EntryCodeOffset", 19, 0x6E, 4, 4, 8),
+        ("module.dsk", "NetWare.EntryCodeOffset", 19, 0x6E, 4, 4, 8),
+    )
+
+    def hex_body(lines: tuple[str, ...]) -> tuple[str, ...]:
+        # Edit mode switches mapped NetWare rows to physical address labels.
+        return tuple(re.sub(r"^.[ .][0-9A-F]{8}:", "", line) for line in lines[1:-1])
+
+    for width, height in ((80, 25), (100, 35)):
+        for name, field, row, offset, size, before, after in cases:
+            path = directory / f"{width}x{height}" / name
+            path.parent.mkdir(parents=True, exist_ok=True)
+            original = (fixtures / name).read_bytes()
+            old_bytes = before.to_bytes(size, "little")
+            new_bytes = after.to_bytes(size, "little")
+            if original[offset:offset + size] != old_bytes:
+                raise SmokeFailure(f"fixture {name} has unexpected bytes at {offset:X}")
+            changed = original[:offset] + new_bytes + original[offset + size:]
+            path.write_bytes(original)
+            mtime = path.stat().st_mtime_ns
+            with PtySession(binary, path, f"header edit {name} at {width}x{height}") as session:
+                screen = TerminalScreen(width, height)
+                pending = 0
+                if (width, height) != (WIDTH, HEIGHT):
+                    pending = len(session.output)
+                    session.resize(width, height)
+
+                def frame() -> tuple[str, ...]:
+                    nonlocal pending
+                    screen.feed(session.output[pending:])
+                    pending = len(session.output)
+                    return screen.lines()
+
+                session.send(RIGHT * 2, "Select a nonzero byte in Hex")
+                original_frame = frame()
+                if "00000002│" not in original_frame[0]:
+                    session.fail("the generated Hex document did not select byte 2")
+                session.send(F8, "Open the legacy executable summary")
+                if name == "overlay.exe":
+                    session.send(b"\x1b[24~", "Select the second DOS header")
+                session.send(F3, "Open the numeric field list")
+                session.send(DOWN * row, "Select the independently known numeric field")
+                initial_fields = frame()
+                if f"{field} = {before:X}" not in "\n".join(initial_fields):
+                    session.fail("the selected field has an unexpected initial value")
+
+                digits = f"{after:0{size * 2}X}".encode()
+                preview = f"Review {before:X} -> {after:X}"
+                for cancel in (True, False):
+                    session.send(b"\r", "Open the selected field")
+                    if "Header field edit" not in "\n".join(frame()):
+                        session.fail("the selected field has no edit prompt")
+                    session.send(digits + b"\r", "Review the proposed value")
+                    if preview not in "\n".join(frame()):
+                        session.fail("the review has unexpected before or after values")
+                    session.expect_file(original, mtime_ns=mtime)
+                    if cancel:
+                        session.send(ESC, "Cancel before staging")
+                        if frame() != initial_fields:
+                            session.fail("canceling the preview changed the field list")
+                    else:
+                        session.send(b"\r", "Stage the reviewed field")
+
+                staged_fields = frame()
+                if (
+                    f"{field} = {after:X}" not in "\n".join(staged_fields)
+                    or "EDITMODE" not in staged_fields[0]
+                ):
+                    session.fail("confirming the preview did not start a pending transaction")
+                session.expect_file(original, mtime_ns=mtime)
+                session.send(ESC, "Return to the edited Hex document")
+                edited_frame = frame()
+                if "EDITMODE" not in edited_frame[0] or "00000002│" not in edited_frame[0]:
+                    session.fail("leaving the field list lost the edit transaction or selected byte")
+                if name.startswith("module.") and (
+                    not any(re.match(r"^.\.00000000:", line) for line in original_frame[1:-1])
+                    or not any(re.match(r"^. 00000100:", line) for line in edited_frame[1:-1])
+                ):
+                    session.fail("the NetWare view did not switch from mapped to physical addresses in edit")
+                session.send(b"\x1a", "Undo the one staged edit")
+                undone_frame = frame()
+                if hex_body(undone_frame) != hex_body(original_frame):
+                    session.fail("undo did not restore the original Hex viewport bytes")
+                session.send(b"\x19", "Redo the one staged edit")
+                if frame()[1:-1] != edited_frame[1:-1]:
+                    session.fail("redo did not restore the edited Hex viewport")
+                session.expect_file(original, mtime_ns=mtime)
+                session.send(F9, "Persist the single reviewed field", commit_path=path)
+                session.expect_file(changed)
+                clean_frame = frame()
+                if "EDITMODE" in clean_frame[0] or "00000002│" not in clean_frame[0]:
+                    session.fail("saving left a pending transaction or changed the selected byte")
+                if hex_body(clean_frame) != hex_body(edited_frame):
+                    session.fail("saving moved or changed the edited viewport bytes")
+                session.send(F10, "Exit the saved document", expect_exit=True)
+                session.finish()
+                session.expect_file(changed)
+            print(f"PASS: {name} at {width}x{height} preview/cancel, undo/redo, and exact saved field")
+
+
+def legacy_header_help(binary: Path, directory: Path, fixtures: Path) -> None:
+    from terminal_screen import TerminalScreen
+
+    for width, height in ((80, 25), (100, 35)):
+        for name in ("chained.exe", "mixed.exe", "standard.exe", "sample.le", "sample.lx", "sample.nlm"):
+            path = directory / f"{width}x{height}" / name
+            path.parent.mkdir(parents=True, exist_ok=True)
+            original = (fixtures / name).read_bytes()
+            path.write_bytes(original)
+            mtime = path.stat().st_mtime_ns
+            with PtySession(binary, path, f"header Help {name} at {width}x{height}") as session:
+                screen = TerminalScreen(width, height)
+                pending = 0
+                if (width, height) != (WIDTH, HEIGHT):
+                    pending = len(session.output)
+                    session.resize(width, height)
+
+                def frame() -> tuple[str, ...]:
+                    nonlocal pending
+                    screen.feed(session.output[pending:])
+                    pending = len(session.output)
+                    return screen.lines()
+
+                session.send(F8, "Open the executable summary")
+                summary = frame()
+                if name == "chained.exe":
+                    session.send(ESC, "Return to Hex")
+                    for row, address in ((0, 0x34), (3, 0x30), (4, 0x38)):
+                        session.send(F8 + F10 + CTRL_G, "Open NE self-loader Help")
+                        if "[NE self-loader]" not in "\n".join(frame()):
+                            session.fail("Ctrl+G did not open self-loader Help")
+                        session.send(HOME + DOWN * row + b" ", "Run a checked callback from Help")
+                        result = frame()
+                        mapped = f"0001{address:04X}"
+                        if f"NE.{mapped}│" not in result[0] or "[NE self-loader]" in "\n".join(result):
+                            session.fail(f"Help did not reach callback {mapped}: {result[0]}")
+                elif name == "mixed.exe":
+                    session.send(F10, "Open the mixed self-loader panel")
+                    panel = frame()
+                    session.send(CTRL_G, "Open NE self-loader Help")
+                    help_frame = frame()
+                    if "No checked reload procedure" not in "\n".join(help_frame):
+                        session.fail("Help did not explain why Reload is unavailable")
+                    session.send(HOME + b" ", "Attempt to run unavailable Reload", require_output=False)
+                    if frame() != help_frame:
+                        session.fail("Unavailable Reload changed the active Help")
+                    session.send(ESC, "Return to the self-loader panel")
+                    if frame() != panel:
+                        session.fail("Escape did not restore the self-loader panel")
+                    session.send(ESC, "Return to the summary")
+                else:
+                    for command, title in ((F2, "[Header flags]"), (F7, "[Module list]")):
+                        session.send(command, "Open a nested header panel")
+                        panel = frame()
+                        session.send(F1, "Open local Help with F1")
+                        help_frame = frame()
+                        if title not in "\n".join(help_frame):
+                            session.fail(f"expected Help title {title}")
+                        session.send(ESC, "Return to the nested panel")
+                        if frame() != panel:
+                            session.fail("F1 Help changed the underlying panel")
+                        session.send(CTRL_G, "Open the same local Help without F1")
+                        if frame() != help_frame:
+                            session.fail("Ctrl+G opened different Help")
+                        session.send(ESC, "Close local Help")
+                        if frame() != panel:
+                            session.fail("Ctrl+G Help changed the underlying panel")
+                        session.send(ESC, "Return to the executable summary")
+                        if frame() != summary:
+                            session.fail("the nested panel changed the executable summary")
+                if name != "chained.exe":
+                    if frame() != summary:
+                        session.fail("leaving the nested panel changed the summary")
+                    session.send(ESC, "Close the executable summary")
+                session.send(ESC, "Exit the document", expect_exit=True)
+                session.finish()
+                session.expect_file(original, mtime_ns=mtime)
+            print(f"PASS: contextual header Help for {name} at {width}x{height}")
+
+
 def sanitized_events(events: list[list], directory: str) -> list[list]:
     """Redact the generated directory even when a read splits the path.
 
@@ -8357,8 +8739,41 @@ def write_recording(
         temporary.unlink(missing_ok=True)
 
 
+def native_text_hex_qualification(binary: Path, directory: Path) -> None:
+    """Replay the native Text, Hex, navigation, file, and search cases from #213."""
+    scenarios = (
+        backward_text_at_tab,
+        hex_pending_digit_at_row_boundary,
+        unicode_text_lines,
+        utf16_text_lines,
+        malformed_text_raw_edit,
+        malformed_text_block_export,
+        native_encoding_catalog,
+        mixed_mapped_navigation,
+        executable_navigation_return,
+        percentbar_mouse,
+        empty_percentbar,
+        file_picker,
+        file_picker_continuation,
+        file_picker_changed_entry,
+        file_lifecycle,
+        stored_file_paths,
+        history_alternate_and_file_information,
+        file_history,
+        search_chunk_boundaries,
+        encoded_text_search,
+        text_search_from_last_page,
+        reverse_and_other_search,
+    )
+    for scenario in scenarios:
+        scenario(binary, directory / scenario.__name__)
+        print(f"PASS: {scenario.__name__}", flush=True)
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--legacy-header-help-fixtures", type=Path, help="only replay NE, LE/LX, and NetWare Help with fixtures from legacy_header_help.rs")
+    parser.add_argument("--legacy-header-edit-fixtures", type=Path, help="only replay structured DOS and NetWare edits with fixtures from legacy_header_edits.rs")
     parser.add_argument("--only-replacement", action="store_true", help="run the native replacement scenario only")
     parser.add_argument("--only-multi-file-search", action="store_true", help="run the file-set search scenario only")
     parser.add_argument("--only-name-transfer", action="store_true", help="run only the native HIEW Names transfer scenario")
@@ -8379,6 +8794,10 @@ def main() -> int:
         help="only run universal Mach-O all-member signature review and exact save/reopen",
     )
     parser.add_argument("--only-native-encodings", action="store_true", help="only run the native encoding catalog, UTF-32, and discard checks")
+    parser.add_argument(
+        "--only-native-text-hex", action="store_true",
+        help="run the Text, Hex, navigation, Files, and Search acceptance cases from #213",
+    )
     parser.add_argument("--record-native-encodings", type=Path, help="record native catalog filtering, preview, UTF-32 selection and reversible editing")
     parser.add_argument("--record", type=Path, help="write a successful asciicast v2 recording")
     parser.add_argument("--record-pe-goto", type=Path, help="record PE section-local and absolute goto")
@@ -8431,6 +8850,12 @@ def main() -> int:
         # keeps the Unicode basename visible in the initial 80-column frame.
         with tempfile.TemporaryDirectory(prefix="hiewbie-pty-", dir="/tmp") as temporary:
             root = Path(temporary)
+            if options.legacy_header_help_fixtures is not None:
+                legacy_header_help(binary, root / "legacy-header-help", options.legacy_header_help_fixtures)
+                return 0
+            if options.legacy_header_edit_fixtures is not None:
+                legacy_header_edits(binary, root / "legacy-header-edits", options.legacy_header_edit_fixtures)
+                return 0
             if options.only_replacement:
                 native_replacement(binary, root / "replacement")
                 print("PASS: Ctrl-F3 and file-set replacement, exclusions, cancel, exact bytes, backups and read-only")
@@ -8453,6 +8878,9 @@ def main() -> int:
                 peak = resource.getrusage(resource.RUSAGE_CHILDREN).ru_maxrss
                 peak_bytes = peak if sys.platform == "darwin" else peak * 1024
                 print(f"Peak resident memory across the editor and its PTY supervisor: {peak_bytes} bytes")
+                return 0
+            if options.only_native_text_hex:
+                native_text_hex_qualification(binary, root)
                 return 0
             if options.only_native_encodings:
                 native_events = native_encoding_catalog(binary, root / "native-encodings", record=options.record_native_encodings is not None)
@@ -8524,6 +8952,8 @@ def main() -> int:
             print("PASS: key report on Kitty and silent legacy VT, privacy, and terminal restoration")
             unix_legacy_escape(binary, root / "legacy-escape")
             print("PASS: legacy Escape, consecutive cancellations, and an immediate function key")
+            kitty_modified_dialog_escape(binary, root / "kitty-dialog-escape")
+            print("PASS: enhanced Escape chords preserve editor dialogs, drafts, and caret")
             unix_job_control(binary, root / "job-control")
             print("PASS: Unix suspension, resized resume with pending Hex edit, and signal exit")
             configured_mtime_on_close(binary, root / "timestamp-setting")
@@ -8734,7 +9164,7 @@ def main() -> int:
             analysis_events = analyze_edit_save(binary, root / "analysis", record=options.record_analysis is not None)
             print("PASS: PE headers/entry, Code, branch/return, virtual goto, exact byte save")
             pe_header_commands(binary, root / "pe-header-commands")
-            print("PASS: ordinary keys run PE header Help actions and Escape restores the section table")
+            print("PASS: PE header, metadata, and COFF auxiliary Help preserve selection and checked navigation")
             symbol_events = symbols_edit_save(binary, root / "symbols", record=options.record_symbols is not None)
             print("PASS: import slot, export target, unresolved forwarder, metadata record, exact byte saves")
             pe_events = pe_directory_edit(binary, root / "pe-directories", record=options.record_pe_directories is not None)

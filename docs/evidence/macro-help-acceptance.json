@@ -1,0 +1,37 @@
+{
+  "schema_version": 1,
+  "issues": [24, 212],
+  "scenario": "H24 native macro manager and step Help",
+  "requirements": ["UI-006", "UI-012", "TERM-008", "TERM-009", "MACRO-001"],
+  "candidate_source_commit": "b36fe0cb3ec64e3d446c156adf0a52dcf9e0716b",
+  "verified_on": "2026-12-08",
+  "source_fixture": "ABCD",
+  "baseline": {
+    "commit": "dab5cd52eaf987067f251f2f3761b9d3607731fe",
+    "observation": "In the previous native PTY replay, Space on Inspect left macro Help open instead of opening the step list."
+  },
+  "macos": {
+    "system": "macOS 27.2.1 arm64",
+    "terminal": "Native PTY with legacy VT input at 80x25",
+    "replay_script": "../../scripts/pty_smoke.py",
+    "replay_case": "macro_recording",
+    "observation": "Ctrl+G opens manager and step Help. Enter dismisses Help while the recorded commands remain available. Space opens Inspect, refuses an upward move from the first step, and removes only the selected step when deletion is available. The saved JSON contains edit.begin, navigate.file-target, and edit.write-byte in the expected order. Native playback leaves the source unchanged until F9 saves 41 FE 43 44. Headless playback on a separate fixture produces the same bytes."
+  },
+  "windows": {
+    "system": "Windows Server 2022 Server Core 20348 x64",
+    "terminal": "Raw ConPTY at 80x25 with Win32 console key records",
+    "replay_script": "../../scripts/windows_prompt_smoke.ps1",
+    "replay_source_commit": "003876d264b98ff2ec85f2021c41ddc955c30e6b",
+    "replay_case": "macro-help.bin",
+    "suite_scenario_count": 49,
+    "observation": "Ctrl+G and Space respect disabled Play, step movement at the boundary, and final-step removal. Inspect, Move down, and Delete step run through Help. The saved recording contains only navigate.file-target with offset 2. Source bytes and modification time stay unchanged, and the inherited console state is restored on exit."
+  },
+  "macro_prompt_paste": {
+    "candidate_source_commit": "4600a6f97879f950991415b9cfab44821c494e80",
+    "native_replay_case": "macro_recording in scripts/pty_smoke.py",
+    "macos_observation": "Legacy VT bracketed paste rejects a 129-byte name, a newline in a save path, and control input in a load path. Paste during nested Help leaves the original field draft intact after Escape. Valid load and save paths stay in the prompt until explicit Enter. The source remains unchanged until the edited bytes are explicitly saved.",
+    "windows_observation": "The recorded macro-help.bin run also pastes a valid save path with Ctrl+V. Enter creates a recording with the exact selected command."
+  },
+  "unit_coverage": "The native terminal regression compares direct Load, Inspect, Move, and Delete with the same commands from Help. The disabled Play, Save, first-step move, and last-step deletion preserve the active Help or recording as applicable. The generated inventory records empty and loaded manager Help and the first-step and single-step states.",
+  "reference_scope": "The historical HIEW 8.63 H24 run recorded key slots and HiewMacro files. This replay measures the hiewbie semantic-recording manager and its own contextual Help."
+}
