@@ -2753,6 +2753,31 @@ can register up to 16 local entries. Registration is in memory for that
 document's session. Original Windows HEM DLL loading remains unavailable.
 [Extension boundary and ABI decision](adr/0007-extension-boundary.md)
 
+### Installed extensions
+
+The first F11 in a native document session also loads each `.hxe` file in
+the extension directory, in byte order of the file names. On macOS, Linux and
+FreeBSD the directory is `$XDG_CONFIG_HOME/hiewbie/extensions` or
+`$HOME/.config/hiewbie/extensions`; on Windows it is
+`%APPDATA%/hiewbie/extensions`. It sits beside the default
+[settings file](settings.md#load-and-precedence) and does not follow
+`--config`. A missing directory is not an error. Other file types are
+ignored, and a directory with more than 1,024 entries is reported instead of
+read.
+
+A manifest that does not load stays in the list as `name.hxe (not loaded)`.
+Its error appears on the detail line, and Enter repeats it. An ID that is
+already registered, the 16-entry limit, a module hash mismatch and an invalid
+module are reported the same way. The detail line of an analysis entry shows
+its input and version.
+
+**F5** reloads the directory. It unloads the entries that came from it and
+scans again, so added, changed and removed files take effect. Manifests
+loaded with F2 stay; a directory manifest with the same ID is reported.
+**F8** unloads the selected local entry and its module until the next rescan.
+Bundled entries cannot be unloaded. The browser has no extension directory;
+load manifests with its picker.
+
 ### Analysis extensions
 
 A version 2 manifest adds a WebAssembly analysis module. Load it with F2 like

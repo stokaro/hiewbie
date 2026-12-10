@@ -3770,6 +3770,32 @@ def wasm_analysis(binary: Path, directory: Path) -> None:
         session.send(ESC, "Exit from view", expect_exit=True)
         session.finish()
 
+    # The first F11 loads the extension directory under the configuration
+    # directory, in file-name order, and lists manifests that failed.
+    installed = directory / "config" / "hiewbie" / "extensions"
+    installed.mkdir(parents=True)
+    for file in ("int3-runs.hxe", "int3-runs.wasm"):
+        shutil.copyfile(example / file, installed / file)
+    (installed / "zz-broken.hxe").write_text("not a manifest\n", encoding="ascii")
+    with PtySession(binary, path, "Extension directory discovery, unload, and rescan",
+                    editor_environment={"XDG_CONFIG_HOME": str(directory / "config")}) as session:
+        session.send(F11, "Open the catalog and load the extension directory")
+        on_screen(session, "zz-broken.hxe (not loaded)", "The failed manifest was not listed")
+        session.send(DOWN + DOWN, "Select the installed analysis")
+        on_screen(session, "Analyze up to 64 KiB from the cursor · v1.0.0",
+                  "The installed analysis did not show its version")
+        session.send(b"\r", "Run the installed analysis")
+        on_screen(session, "2 int3 runs of 4 or more bytes", "The installed analysis did not run")
+        session.send(ESC, "Return to the catalog")
+        session.send(F8, "Unload the installed analysis")
+        on_screen(session, "Unloaded Int3 padding runs", "The analysis did not unload")
+        session.send(F5, "Rescan the extension directory")
+        on_screen(session, "Rescanned: 1 loaded, 1 not loaded", "The rescan did not reload the directory")
+        session.send(ESC, "Close the catalog")
+        session.expect_file(bytes(source), mtime_ns=mtime_ns)
+        session.send(ESC, "Exit from view", expect_exit=True)
+        session.finish()
+
 
 def block_fill(binary: Path, directory: Path, *, record: bool) -> list[list]:
     from terminal_screen import TerminalScreen
@@ -9150,7 +9176,7 @@ def main() -> int:
             extensions(binary, root / "extensions")
             print("PASS: F11/Ctrl+N extension discovery, local manifest, undo/redo, and exact save")
             wasm_analysis(binary, root / "wasm-analysis")
-            print("PASS: Wasm analysis extension, findings, jump, and worker cancellation")
+            print("PASS: Wasm analysis extension, findings, jump, worker cancellation, and extension directory rescan")
             fill_events = block_fill(binary, root / "block-fill", record=options.record_block_fill is not None)
             print("PASS: marked block fill, nested assembly, cancel, and exact save")
             crypt_transform(binary, root / "crypt")

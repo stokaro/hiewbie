@@ -164,9 +164,14 @@ source revisions the archives report, listed in
 module. CI rebuilds it on Linux and compares the bytes with the checked-in
 file.
 
+The native editor loads installed manifests from `extensions` beside the
+default settings file the first time the catalog opens, in file-name order.
+F5 rescans that directory and F8 unloads a local entry with its module. The
+[command reference](../commands.md#installed-extensions) gives the rules.
+
 Still open in this slice: protected capabilities and approvals, host
-imports, annotations, views, formats and transforms, reload and unload, and
-installation paths.
+imports, annotations, views, formats and transforms, and a bundled browser
+extension set.
 
 ## Integration follow-up
 

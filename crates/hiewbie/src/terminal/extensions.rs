@@ -2,7 +2,7 @@ use std::{
     cell::Cell,
     collections::VecDeque,
     io::{self, Write},
-    path::Path,
+    path::{Path, PathBuf},
     sync::Arc,
     time::Instant,
 };
@@ -34,13 +34,33 @@ use super::{
 pub(super) enum ExtensionAction {
     Help,
     Load,
+    Rescan,
+    Unload,
 }
 
 const HELP_KEYS: &[Binding<ExtensionAction>] = &[Binding::help_key(ExtensionAction::Help)];
 const LIST_KEYS: &[Binding<ExtensionAction>] = &[
     Binding::help_key(ExtensionAction::Help),
     Binding::new(2, "Load", ExtensionAction::Load).documented("Load a local .hxe manifest"),
+    Binding::new(5, "Rescan", ExtensionAction::Rescan)
+        .documented("Reload the manifests in the extension directory"),
+    Binding::new(8, "Unload", ExtensionAction::Unload)
+        .documented("Remove the selected local extension until the next rescan"),
 ];
+
+/// Directory entries examined in one scan. A larger directory is reported
+/// instead of read, so a scan stays bounded and its order deterministic.
+const MAX_DIRECTORY_ENTRIES: usize = 1024;
+
+/// Manifests found in the extension directory, and the ones that failed.
+#[derive(Default)]
+pub(super) struct Discovery {
+    done: bool,
+    /// Ids of catalog rows that came from the directory.
+    loaded: Vec<String>,
+    /// File name and error of each manifest that did not load.
+    pub(super) failures: Vec<(String, String)>,
+}
 
 #[derive(Default)]
 pub(super) struct ExtensionPicker {
@@ -133,13 +153,15 @@ impl ExtensionPicker {
         frame: &mut Frame<'_>,
         area: Rect,
         catalog: &Catalog,
+        failures: &[(String, String)],
         history: &History<String>,
     ) {
+        let rows = catalog.len() + failures.len();
         let surface = dialog_surface_layout(
             frame,
             area,
             66,
-            (catalog.len() as u16 + 7).min(17),
+            (rows as u16 + 7).min(17),
             Line::from(" Extensions ").centered(),
             PANEL,
         );
@@ -223,31 +245,48 @@ impl ExtensionPicker {
                 ..body
             },
             first,
-            catalog.len(),
+            rows,
             surface.close,
         );
-        for index in first..catalog.len().min(first + height) {
-            if let Some(entry) = catalog.entry(index) {
-                let style = if index == self.selected {
-                    FOCUSED_ROW
-                } else {
-                    PANEL
-                };
-                frame.render_widget(
-                    Paragraph::new(entry.name()).style(style),
-                    row(body, (index - first) as u16),
-                );
-            }
+        for index in first..rows.min(first + height) {
+            let style = if index == self.selected {
+                FOCUSED_ROW
+            } else {
+                PANEL
+            };
+            let name = match catalog.entry(index) {
+                Some(entry) => entry.name().to_owned(),
+                None => match index
+                    .checked_sub(catalog.len())
+                    .and_then(|failure| failures.get(failure))
+                {
+                    Some((file, _)) => format!("{file} (not loaded)"),
+                    None => continue,
+                },
+            };
+            frame.render_widget(
+                Paragraph::new(name).style(style),
+                row(body, (index - first) as u16),
+            );
         }
-        let detail = self.error.as_deref().or_else(|| {
-            catalog
-                .entry(self.selected)
-                .map(|entry| entry.description())
-        });
+        let detail = self
+            .error
+            .clone()
+            .or_else(|| match catalog.entry(self.selected) {
+                Some(Entry::Analysis(manifest)) => Some(format!(
+                    "{} · v{}",
+                    manifest.input.description(),
+                    manifest.version
+                )),
+                Some(entry) => Some(entry.description().to_owned()),
+                None => failures
+                    .get(self.selected.checked_sub(catalog.len())?)
+                    .map(|(_, error)| error.clone()),
+            });
         let footer = [
-            detail.unwrap_or(""),
+            detail.as_deref().unwrap_or(""),
             "Original Windows HEM loader unavailable",
-            "Enter runs | F2 loads manifest | F1 Help | Esc closes",
+            "Enter runs | F2 load | F5 rescan | F8 unload | Esc closes",
         ];
         for (index, label) in footer.into_iter().enumerate() {
             frame.render_widget(
@@ -284,6 +323,18 @@ impl<S: ByteSource> Ui<S> {
                     picker.path = Some(TextField::path());
                     picker.error = None;
                 }
+                ExtensionAction::Rescan => {
+                    self.rescan_extensions();
+                    picker.selected = picker.selected.min(self.extension_rows().saturating_sub(1));
+                    picker.error = Some(self.discovery_summary());
+                }
+                ExtensionAction::Unload => {
+                    picker.error = match self.unload_extension(picker.selected) {
+                        Ok(name) => Some(format!("Unloaded {name}")),
+                        Err(error) => Some(error),
+                    };
+                    picker.selected = picker.selected.min(self.extension_rows().saturating_sub(1));
+                }
             }
             self.dialog = Some(Dialog::Extensions(picker));
             return UiAction::Continue;
@@ -297,6 +348,7 @@ impl<S: ByteSource> Ui<S> {
                 (KeyCode::Enter, KeyModifiers::NONE) => {
                     match self.load_extension(Path::new(&path.text())) {
                         Ok(index) => {
+                            // A manual load stays across rescans.
                             path.remember(&mut self.extension_path_history);
                             picker.selected = index;
                             picker.path = None;
@@ -362,7 +414,7 @@ impl<S: ByteSource> Ui<S> {
                 }
                 (KeyCode::Down, KeyModifiers::NONE) => {
                     picker.selected =
-                        (picker.selected + 1).min(self.extensions.len().saturating_sub(1));
+                        (picker.selected + 1).min(self.extension_rows().saturating_sub(1));
                     picker.error = None;
                 }
                 (KeyCode::Enter, KeyModifiers::NONE) => {
@@ -392,7 +444,15 @@ impl<S: ByteSource> Ui<S> {
                                 Err(error) => picker.error = Some(error),
                             }
                         }
-                        None => {}
+                        None => {
+                            if let Some((file, error)) = picker
+                                .selected
+                                .checked_sub(self.extensions.len())
+                                .and_then(|failure| self.extension_discovery.failures.get(failure))
+                            {
+                                picker.error = Some(format!("{file}: {error}"));
+                            }
+                        }
                     }
                 }
                 _ => {}
@@ -400,6 +460,88 @@ impl<S: ByteSource> Ui<S> {
         }
         self.dialog = Some(Dialog::Extensions(picker));
         UiAction::Continue
+    }
+
+    /// Catalog rows plus the manifests that failed to load.
+    pub(super) fn extension_rows(&self) -> usize {
+        self.extensions.len() + self.extension_discovery.failures.len()
+    }
+
+    /// Load the extension directory the first time the catalog opens.
+    pub(super) fn discover_extensions_once(&mut self) {
+        if !self.extension_discovery.done {
+            self.extension_discovery.done = true;
+            self.discover_extensions();
+        }
+    }
+
+    /// Reload the directory's manifests. Manifests loaded by path stay.
+    fn rescan_extensions(&mut self) {
+        for id in std::mem::take(&mut self.extension_discovery.loaded) {
+            if let Some(index) = (0..self.extensions.len())
+                .find(|index| self.extensions.id(*index) == Some(id.as_str()))
+            {
+                let _ = self.unload_extension(index);
+            }
+        }
+        self.discover_extensions();
+    }
+
+    /// Load every `.hxe` file in the extension directory, in byte order of
+    /// the file names. A missing directory is not an error.
+    fn discover_extensions(&mut self) {
+        self.extension_discovery.failures.clear();
+        let Some(directory) = self.extension_directory.clone() else {
+            return;
+        };
+        let manifests = match manifest_paths(&directory) {
+            Ok(paths) => paths,
+            Err(error) => {
+                self.extension_discovery
+                    .failures
+                    .push((escaped_text(&directory.display().to_string()), error));
+                return;
+            }
+        };
+        for path in manifests {
+            let file = escaped_text(&path.file_name().unwrap_or_default().to_string_lossy());
+            match self.load_extension(&path) {
+                Ok(index) => {
+                    if let Some(id) = self.extensions.id(index) {
+                        self.extension_discovery.loaded.push(id.to_owned());
+                    }
+                }
+                Err(error) => self.extension_discovery.failures.push((file, error)),
+            }
+        }
+    }
+
+    fn discovery_summary(&self) -> String {
+        let loaded = self.extension_discovery.loaded.len();
+        match self.extension_discovery.failures.len() {
+            0 => format!("Rescanned: {loaded} loaded from the extension directory"),
+            failed => format!("Rescanned: {loaded} loaded, {failed} not loaded"),
+        }
+    }
+
+    /// Remove a local row and its module. Returns the removed name.
+    fn unload_extension(&mut self, index: usize) -> Result<String, String> {
+        if index >= self.extensions.len() {
+            return Err("Fix the manifest, then press F5 to rescan".into());
+        }
+        let descriptor = self
+            .extensions
+            .unload(index)
+            .map_err(|error| error.to_string())?;
+        let id = descriptor.id();
+        self.extension_plugins.retain(|loaded| loaded.id != id);
+        self.extension_discovery
+            .loaded
+            .retain(|loaded| loaded != id);
+        Ok(match descriptor {
+            Descriptor::Operation(manifest) => manifest.name,
+            Descriptor::Analysis(manifest) => manifest.name,
+        })
     }
 
     /// Register a version 1 manifest, or load, verify, and register the
@@ -575,6 +717,34 @@ pub(super) fn run(
     redraw_after_worker_resume(terminal, &resumed)?;
     ui.finish_extension_run(run, result);
     Ok(())
+}
+
+/// The `.hxe` files of a directory, sorted by name.
+fn manifest_paths(directory: &Path) -> Result<Vec<PathBuf>, String> {
+    let entries = match std::fs::read_dir(directory) {
+        Ok(entries) => entries,
+        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(Vec::new()),
+        Err(error) => return Err(escaped_text(&format!("Extension directory: {error}"))),
+    };
+    let mut paths = Vec::new();
+    for (count, entry) in entries.enumerate() {
+        if count == MAX_DIRECTORY_ENTRIES {
+            return Err(format!(
+                "Extension directory has more than {MAX_DIRECTORY_ENTRIES} entries"
+            ));
+        }
+        let path = entry
+            .map_err(|error| escaped_text(&format!("Extension directory: {error}")))?
+            .path();
+        if path
+            .extension()
+            .is_some_and(|extension| extension.eq_ignore_ascii_case("hxe"))
+        {
+            paths.push(path);
+        }
+    }
+    paths.sort();
+    Ok(paths)
 }
 
 fn read_module(path: &Path) -> Result<Vec<u8>, String> {

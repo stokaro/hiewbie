@@ -86,6 +86,13 @@ pub enum Descriptor {
 }
 
 impl Descriptor {
+    pub fn id(&self) -> &str {
+        match self {
+            Self::Operation(manifest) => &manifest.id,
+            Self::Analysis(manifest) => &manifest.id,
+        }
+    }
+
     /// Parse a version 1 or version 2 manifest.
     pub fn parse(input: &str) -> Result<Self, Error> {
         if input.len() > MAX_MANIFEST_BYTES {
@@ -320,16 +327,35 @@ impl Catalog {
         self.add(Descriptor::Analysis(manifest))
     }
 
+    /// The manifest id of a row.
+    pub fn id(&self, index: usize) -> Option<&str> {
+        match BUNDLED.get(index) {
+            Some((id, _, _)) => Some(id),
+            None => self
+                .local
+                .get(index.checked_sub(BUNDLED.len())?)
+                .map(Descriptor::id),
+        }
+    }
+
+    /// Remove a local row. Bundled rows stay; later rows move up by one.
+    pub fn unload(&mut self, index: usize) -> Result<Descriptor, Error> {
+        if index < BUNDLED.len() {
+            return Err(Error::Analysis(
+                "Bundled extensions cannot be unloaded".into(),
+            ));
+        }
+        let local = index - BUNDLED.len();
+        if local >= self.local.len() {
+            return Err(Error::Analysis("Extension is no longer available".into()));
+        }
+        Ok(self.local.remove(local))
+    }
+
     fn add(&mut self, descriptor: Descriptor) -> Result<usize, Error> {
-        let id = match &descriptor {
-            Descriptor::Operation(manifest) => &manifest.id,
-            Descriptor::Analysis(manifest) => &manifest.id,
-        };
-        if BUNDLED.iter().any(|(bundled, _, _)| bundled == id)
-            || self.local.iter().any(|entry| match entry {
-                Descriptor::Operation(manifest) => &manifest.id == id,
-                Descriptor::Analysis(manifest) => &manifest.id == id,
-            })
+        let id = descriptor.id();
+        if BUNDLED.iter().any(|(bundled, _, _)| *bundled == id)
+            || self.local.iter().any(|entry| entry.id() == id)
         {
             return Err(Error::Analysis("Extension id is already registered".into()));
         }
@@ -451,6 +477,28 @@ mod tests {
         ] {
             assert!(Descriptor::parse(&invalid).is_err(), "{invalid}");
         }
+    }
+
+    #[test]
+    fn local_entries_unload_and_bundled_entries_stay() {
+        let mut catalog = Catalog::default();
+        let first = catalog
+            .register("hiewbie-extension 1\nid=one\nname=One\noperation=invert-block\n")
+            .unwrap();
+        catalog
+            .register("hiewbie-extension 1\nid=two\nname=Two\noperation=invert-block\n")
+            .unwrap();
+        assert_eq!(catalog.id(0), Some("first-block-byte"));
+        assert_eq!(catalog.id(first), Some("one"));
+        assert!(catalog.unload(0).is_err());
+        assert_eq!(catalog.unload(first).unwrap().id(), "one");
+        assert_eq!(catalog.id(first), Some("two"));
+        assert!(catalog.unload(first + 1).is_err());
+        // An unloaded id can be registered again.
+        catalog
+            .register("hiewbie-extension 1\nid=one\nname=One\noperation=invert-block\n")
+            .unwrap();
+        assert_eq!(catalog.len(), BUNDLED.len() + 2);
     }
 
     #[test]
