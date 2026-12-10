@@ -106,7 +106,7 @@ pub(super) struct ScreenPrompt {
     history: Option<HistoryMenu>,
     error: Option<String>,
     overwrite: Option<ScreenDestination>,
-    help: Option<Help>,
+    pub(super) help: Option<Help>,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]

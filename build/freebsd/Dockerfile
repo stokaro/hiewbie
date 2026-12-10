@@ -5,11 +5,13 @@ FROM ubuntu@sha256:562111b88caa79c71391c0c4d3c2114a7d5c35915c20561fd893cb1e07929
 COPY --chmod=0755 ubuntu-snapshot-apt.sh /usr/local/bin/ubuntu-snapshot-apt
 COPY ubuntu-snapshot/dists/ /var/lib/hiewbie-ubuntu-snapshot/dists/
 
+# Each fallback to the next mirror uses one APT retry. A pinned package that the
+# live mirrors have replaced is only on Ubuntu Snapshot, the third mirror.
 RUN --mount=type=bind,from=bootstrap-roots,source=/etc/ssl/certs/ca-certificates.crt,target=/run/bootstrap-ca.pem \
     printf 'Acquire::https::CaInfo "/run/bootstrap-ca.pem";\n' > /run/bootstrap-apt.conf \
     && export APT_CONFIG=/run/bootstrap-apt.conf \
     && ubuntu-snapshot-apt \
-    && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends -o Acquire::Retries=2 -o Acquire::https::Timeout=30 \
+    && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends -o Acquire::Retries=8 -o Acquire::https::Timeout=30 \
         ca-certificates curl gcc libc6-dev python3 xz-utils \
         clang-18=1:18.1.3-1ubuntu1 \
         lld-18=1:18.1.3-1ubuntu1 \

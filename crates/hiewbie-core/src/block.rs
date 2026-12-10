@@ -110,12 +110,21 @@ impl BlockMark {
     }
 
     pub(crate) fn resize(self, cursor: FileOffset) -> Self {
-        let anchor = match self {
-            Self::Tracking(anchor) | Self::Fixed { anchor, .. } => anchor,
+        let Self::Fixed { anchor, edge } = self else {
+            return self;
         };
-        Self::Fixed {
-            anchor,
-            edge: cursor,
+        let first = anchor.min(edge);
+        let last = anchor.max(edge);
+        if cursor <= first {
+            Self::Fixed {
+                anchor: cursor,
+                edge: last,
+            }
+        } else {
+            Self::Fixed {
+                anchor: first,
+                edge: cursor,
+            }
         }
     }
 }
