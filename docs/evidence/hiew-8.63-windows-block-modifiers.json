@@ -1,0 +1,83 @@
+{
+ "schema": 1,
+ "observation_date": "2026-12-10",
+ "reference_version": "8.63",
+ "environment": {
+  "runtime": "x64 Windows Server Core LTSC 2022 console in a Hyper-V-isolated container",
+  "candidate": "x64 MSVC build of this change in the same console",
+  "input": "Win32 console key records written by scripts/hiew_reference_probe.ps1 inside scripts/run_conpty.ps1",
+  "terminal_cells": "80x25",
+  "view": "Hex"
+ },
+ "fixture": {
+  "provenance": "generated",
+  "bytes": "41 through 50, 16 bytes"
+ },
+ "oracle": "Selection, cursor and normal background colors of the 16 byte cells after each key, plus the title offset. [ and ] after each case read back the endpoints.",
+ "paired_runs": {
+  "cases": 32,
+  "matching_cases": 29,
+  "comparison": "Every frame of 29 cases had the same title offset and the same selection and cursor cells. Ctrl+* delivered with a '*' character differs because of the transport noted below. Ctrl+K differs in two cases because hiewbie adds it."
+ },
+ "observations": [
+  {
+   "state": "No block",
+   "key": "Ctrl+* (character 0 or '*')",
+   "reference": "Marks bytes 0-F as a finished block. The cursor stays at 5; [ goes to 0 and ] to F."
+  },
+  {
+   "state": "No block",
+   "key": "Alt+* (character '*' or 0)",
+   "reference": "No change and no message."
+  },
+  {
+   "state": "Marking from 3, cursor at 5",
+   "key": "Ctrl+*",
+   "reference": "Marks bytes 0-F as a finished block. Later cursor moves keep it."
+  },
+  {
+   "state": "Marking from 3, cursor at 5",
+   "key": "Alt+*",
+   "reference": "No change. Marking continues: two Right keys give 3-6 and 3-7, and * then finishes 3-6."
+  },
+  {
+   "state": "Marking from 5, cursor at 3",
+   "key": "Alt+*",
+   "reference": "No change."
+  },
+  {
+   "state": "Finished block, marked either way",
+   "key": "Alt+*",
+   "reference": "Moves the endpoint nearer to the cursor; a tie moves the last byte. Block 3-5: cursor 8 gives 3-8, cursor 0 gives 0-5. Block 3-8: cursor 5 gives 5-8, cursor 7 gives 3-7, cursor 3 or 8 keeps 3-8. Block 3-7: cursor 5 gives 3-5. The block stays finished and the cursor does not move."
+  },
+  {
+   "state": "Finished block, resized twice",
+   "key": "Alt+* at 8, then at 1",
+   "reference": "Block 3-5 becomes 3-8 and then 1-8. Block 3-8 resized at 7 and then at 1 becomes 3-7 and then 1-7."
+  },
+  {
+   "state": "Marking from 3, cursor at 5",
+   "key": "[ then ]",
+   "reference": "[ goes to 3 and the mark shrinks to that byte. ] keeps the cursor."
+  },
+  {
+   "state": "Marking from 5, cursor at 3",
+   "key": "[ then ]",
+   "reference": "[ goes to 5, where marking started, and the mark shrinks to that byte. ] keeps the cursor at 3, and Left then extends the mark to 2-5."
+  },
+  {
+   "state": "Finished block marked from 5 to 3",
+   "key": "] then [",
+   "reference": "] goes to 5 and [ to 3."
+  },
+  {
+   "state": "No block or marking from 3",
+   "key": "Ctrl+K",
+   "reference": "No change. hiewbie marks the whole file, an addition that serves terminals which deliver Ctrl+* as '*'."
+  }
+ ],
+ "transport": [
+  "hiewbie enables VT input for bracketed paste. conhost then delivers a Ctrl+* key record that carries a '*' character as a plain '*', so the candidate starts a mark where HIEW marks the whole file. With character 0 both select the whole file. Ctrl+K reaches hiewbie as a control character and marks the whole file."
+ ],
+ "distribution_and_raw_capture_in_repository": false
+}
