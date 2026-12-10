@@ -39,5 +39,14 @@
     "matching_64_bit_rows": 91,
     "comparison": "At equal console dimensions, the selected rows match opcode bytes, mnemonic and operand cells, and colors on nonblank instruction cells."
   },
-  "limits": "The rules cover the observed encodings and adjacent controls in the versioned corpus. Other extension families and prefix combinations still need evidence."
+  "limits": "The rules cover the observed encodings and adjacent controls in the versioned corpus. Other extension families and prefix combinations still need evidence.",
+  "recapture": {
+    "observation_date": "2026-12-10",
+    "terminal_size": "80x25",
+    "candidate_source_commit": "c08176d22724a2de765c0d5a6412f8134143e39d",
+    "method": "Each distinct row of tests/fixtures/x86-32-64-hiew-8.63.tsv alone in a generated raw file at its slot offset behind 90 bytes, opened in registered HIEW 8.63 and the candidate through ConPTY at 80x25 with keys Enter, Enter, Ctrl+F1, Ctrl+F1 (x86-16, x86-32, x86-64).",
+    "comparison": "Row text below the title and the attribute of every nonblank cell, in every x86-16, x86-32 and x86-64 Decode frame.",
+    "result": "All frames matched after the fixes recorded in hiew-8.63-windows-x86-raw-rows.json.",
+    "evidence": "hiew-8.63-windows-x86-raw-rows.json"
+  }
 }

@@ -2279,7 +2279,21 @@ of single-byte NOPs and INT3 instructions into bounded rows. Up and Down select 
 keeping it visible, and Page Up and Page Down move by displayed rows.
 Recognized legacy-only instructions in long mode display `#UD(64)`.
 Incomplete and unrecognized encodings preserve the current byte for
-inspection. See the [x86 Decode capability table](x86-decode-coverage.md)
+inspection. A VEX prefix whose opcode the decoder does not support is shown
+with that opcode as one `#UD` row, or `#UD(32)` and `#UD(64)` when the C4
+opcode map is not 1 to 3. In x86-16, and in x86-32 before a memory ModR/M
+byte, C4 and C5 are LES and LDS instead.
+
+In a raw file, a direct branch whose destination has no file offset shows
+`X` instead of a jump key and cannot be followed. Without a virtual base, its
+destination is computed as HIEW 8.63 does: a 16-bit short branch is not
+wrapped at 64 KiB, and an x86-64 destination keeps its low 32 bits. Near
+16-bit branches still wrap. Returns use `retn` and `retf`, F1 is `#ICE1`,
+and far indirect branches are `callf` and `jmpf`. A stated memory size uses
+the short prefix, such as `w,` or `f,`, in any operand and bitness, and
+`bound` states none. Every `retn`, `retf`, and `iret` row ends with the
+` ; -^-^` procedure separator. The character comment of `enter` shows the
+two-byte frame size when it is at least 20h, and otherwise the nesting level. See the [x86 Decode capability table](x86-decode-coverage.md)
 for tested encodings and HIEW 8.63 observations.
 
 Interactive 16-bit Decode uses HIEW's legacy LES, LDS, and BOUND boundaries.

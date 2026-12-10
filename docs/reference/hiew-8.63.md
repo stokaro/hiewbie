@@ -1489,6 +1489,32 @@ jump opcode and F6 found the jump at file offset 3 in both modes.
 
 [32/64-bit Windows observations](../evidence/hiew-8.63-windows-x86-32-64.json)
 
+A paired replay on 2026-12-10 ran generated raw files in registered HIEW
+8.63 and hiewbie at 80×25, in x86-16, x86-32, and x86-64: 60 boundary files
+and every distinct row of the x86-16 and x86-32/64 corpora at its slot offset.
+It found eight differences in Decode rows. A direct branch whose destination
+was outside the file showed `X` and had no jump key. HIEW computed that
+destination in 32 bits: `77 90` at offset 2 in x86-16 showed `0FFFFFF94`, and
+x86-64 dropped the high half. A near 16-bit branch wrapped at 64 KiB. `CB`
+and `CA` were `retf`, also after 66 or REX.W, and `F1` was `#ICE1`. Every
+`retn`, `retf`, `iret`, and `iretd` row ended with the ` ; -^-^` separator,
+with only the mnemonic in the instruction color. In x86-32 and x86-64, an
+undecodable VEX prefix and its opcode formed one row: `#UD(64)` or `#UD(32)`
+for C4 with an opcode map outside 1 to 3, otherwise `#UD`, over four bytes for
+C4 and three for C5. Outside long mode this applied only before a
+register-form ModR/M byte. A stated memory size used the short prefix in any
+operand and bitness, as in `movzx eax,b,[eax]`, and `bound` stated none. Far
+indirect branches were `callf` and `jmpf`. The `enter` comment showed the
+frame size at its two-byte width when it was at least 20h, as `' A'` for 41h,
+and otherwise the nesting level. With candidate `c08176d2`, row text and cell
+colors matched in 501 of 504 Decode frames. The candidate decodes `C5 F8 90`
+as `kmovw`, an AVX-512 instruction HIEW does not know, and shows `[eax]` where
+HIEW shows `[r8d]` for `C4 C1 7D 58` in x86-32. In this container HIEW opened
+the files in x86-16. The candidate used its hiew-8.63 profile, which does the
+same; the classic profile opens raw files in x86-32.
+
+[Windows raw-row observations](../evidence/hiew-8.63-windows-x86-raw-rows.json)
+
 The three x86 views consumed ModR/M before showing `#UD` for the
 sampled reserved POP, immediate MOV, INC/DEC, FF-group, and immediate
 bit-test selectors. A leading active LOCK stopped at the opcode.
