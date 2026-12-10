@@ -34,7 +34,7 @@ The portable `xtask` binary provides these commands:
 | `cargo xtask targets` | Validate and print the full JSON manifest. |
 | `cargo xtask package ...` | Build a deterministic native Unix tarball or Windows ZIP from matching inspected artifact evidence. |
 | `cargo xtask verify-package ...` | Match the whole archive to the locked package inputs and its artifact's minimum-runtime evidence. |
-| `cargo xtask verify-release ...` | Fail explicitly because release verification is not implemented. |
+| `cargo xtask verify-release ...` | Require exactly the manifest's assets and `SHA256SUMS` for one commit, rebuild every native package from its minimum-runtime evidence, and match universal slices and browser qualification reports. |
 
 The Cargo alias itself uses `--locked`. `xtask` invokes Cargo directly through
 Rust process APIs, sets the workspace directory, preserves diagnostics, and

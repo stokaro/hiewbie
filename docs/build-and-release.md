@@ -134,8 +134,8 @@ browser archive, and text. Any other binary member, and any file named like a
 HIEW distribution file (`hiew*.exe`, `.hlp`, `.ini`, `.xlt`, `.ord`, `.chm`,
 `.key`, or `*.hem`), fails packaging. `cargo xtask check` applies the same name
 check to every tracked file.
-`cargo xtask verify-release --manifest PATH` still fails explicitly until
-the release-wide gate is implemented.
+`cargo xtask verify-release` checks one assembled release candidate against
+the manifest; [section 10](#10-delivery-phases-and-release-gates) describes it.
 
 The manifest should be the shared source of truth for target names, artifact names,
 build expectations and release completeness checks. Do not duplicate divergent lists
@@ -440,9 +440,10 @@ stale or incomplete records cannot qualify a successful state.
 
 This is consistency validation for **trusted producer logs**, not cryptographic
 attestation or automatic authentication of a CI URL. It does not execute commands
-stored in JSON. The final release gate #98 still checks complete feature coverage,
-all exact packaged artifacts, universal inputs, notices, runtime environments and
-published inventory. The checked-in manifest stays pending rather than embedding
+stored in JSON. `verify-release` applies the same validation to every packaged
+artifact of a candidate, together with universal inputs, notices, runtime
+environments and the asset inventory (section 10). Feature coverage remains a
+separate part of #98. The checked-in manifest stays pending rather than embedding
 stale success from one developer machine.
 
 [Rust targets]: https://github.com/rust-lang/rust/blob/1.100.1/src/doc/rustc/src/platform-support.md
@@ -596,8 +597,8 @@ native checks run once on each macOS floor runner with `--minimum-runtime`
 and produce separate `universal-runtime-<triple>` artifacts that contain
 `runtime-<triple>-minimum`. The
 workflow has read-only repository permissions and **does not create or publish a
-GitHub Release**. Windows, Linux, FreeBSD, Web, and the full `verify-release`
-publication gate remain independent requirements.
+GitHub Release**. Windows, Linux, FreeBSD, Web, and a complete candidate that
+passes `verify-release` remain independent requirements.
 
 Run the signing regressions without Apple credentials or macOS:
 
@@ -810,6 +811,40 @@ Before a release claiming the complete platform matrix is published:
 - Fail completeness checks if an expected artifact or required validation is absent.
 - Treat skipped, cancelled or unavailable jobs as incomplete, never implicit success.
 - Verify the published asset list against the manifest after upload.
+
+`cargo xtask verify-release --commit FULL_SHA --assets DIR --evidence DIR`
+applies these rules to one assembled candidate. Run it from a clean checkout of
+the candidate commit: it rebuilds each native package from that checkout's
+notices, license and lockfile.
+
+- The asset directory must hold exactly the required manifest assets, named
+  from their templates with the workspace version, and a `SHA256SUMS` file in
+  `sha256sum` format that lists each asset once. A missing, extra or
+  non-regular file, or a digest mismatch, fails the gate.
+- Each native archive may contain only the files its `package.json` records,
+  with their sizes, digests and modes, and must record this version, commit,
+  target and runtime baseline. The evidence directory must hold
+  `<triple>.json`, runtime-verified with a passing minimum-runtime result for
+  the same executable. The packager then regenerates the archive from the
+  extracted executable and that evidence and requires identical bytes, so every
+  `verify-package` check applies, including notices and the binary header.
+- The universal macOS archive must combine exactly the manifest's inputs. Each
+  input must be the executable of the matching native package, and each fat
+  slice must match the slice digest recorded at signing.
+  `universal-apple-darwin/<triple>.json` must be the `runtime.json` of a passing
+  universal replay on the selected minimum macOS for this archive.
+- The browser archive must be a `release-candidate` build of the commit whose
+  notice inventory is satisfied. `browser-current.json` and
+  `browser-minimum.json` must be passing qualification reports for these exact
+  bytes, the second on the selected minimum Chrome.
+
+After upload, run the same command on the downloaded assets (`gh release
+download TAG --dir DIR`) to verify the published inventory. Like
+`validate-evidence`, the gate trusts producer records and is not an
+attestation. No workflow assembles a complete candidate yet, and no target has
+all of the evidence the gate requires. Archive readers bound entry counts and
+expanded size, accept only regular files and reject paths that leave the
+archive.
 
 ## 11. Reuse and source references
 
