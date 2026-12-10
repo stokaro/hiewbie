@@ -86,3 +86,47 @@ fn escape_returns_from_a_portable_table_to_the_header() {
         assert_eq!(app.editor.cursor(), FileOffset::new(0), "{name} cursor");
     }
 }
+
+#[test]
+fn a_section_table_opens_on_the_cursor_section() {
+    use crate::terminal::analysis::AnalysisPage;
+
+    let selection = |app: &Ui<MemorySource>| match &app.dialog {
+        Some(Dialog::Analysis(dialog)) if dialog.page == AnalysisPage::Regions => {
+            Some(dialog.selected)
+        }
+        _ => None,
+    };
+    let mut app = ui(&fixture("te-x86"));
+    app.dispatch(Command::SetMode(ViewMode::Hex));
+    let data = app
+        .editor
+        .executable()
+        .and_then(|image| {
+            image
+                .regions
+                .iter()
+                .position(|region| region.name == ".data")
+        })
+        .expect("TE .data region");
+    assert_ne!(data, 0);
+
+    // HIEW 8.63 selects .data in ObjTbl after F5 1F08 moves into it.
+    app.dispatch(Command::GotoFileTarget(FileOffset::new(0x1f08)));
+    key(&mut app, KeyCode::F(8));
+    key(&mut app, KeyCode::F(6));
+    assert_eq!(selection(&app), Some(data));
+    key(&mut app, KeyCode::Esc);
+    key(&mut app, KeyCode::Esc);
+
+    // It does not remember a row that was only highlighted.
+    app.dispatch(Command::GotoFileTarget(FileOffset::new(0)));
+    key(&mut app, KeyCode::F(8));
+    key(&mut app, KeyCode::F(6));
+    key(&mut app, KeyCode::Down);
+    key(&mut app, KeyCode::Esc);
+    key(&mut app, KeyCode::Esc);
+    key(&mut app, KeyCode::F(8));
+    key(&mut app, KeyCode::F(6));
+    assert_eq!(selection(&app), Some(0));
+}

@@ -1384,6 +1384,11 @@ impl<S: ByteSource> Ui<S> {
             .and_then(|image| match page {
                 AnalysisPage::LinearObjects => linear_header::current_object(image, cursor),
                 AnalysisPage::NeSegments => ne_header::current_segment(image, cursor),
+                // HIEW opens the ELF and TE section tables on the cursor's section.
+                AnalysisPage::Regions if !pe_header::is_pe(image) => image
+                    .regions
+                    .iter()
+                    .position(|region| region.file.contains(cursor)),
                 _ => None,
             })
             .unwrap_or(0);
@@ -2087,12 +2092,11 @@ impl<S: ByteSource> Ui<S> {
                     .analysis_dispatch(Command::GotoEntry, "Moved to the file-backed entry point");
             }
             KeyCode::F(6) if dialog.page != AnalysisPage::Profiles => {
-                let page = if ne.is_some() {
-                    AnalysisPage::Structures
+                if ne.is_some() {
+                    dialog.show_page(AnalysisPage::Structures, self.editor.executable());
                 } else {
-                    AnalysisPage::Regions
-                };
-                dialog.show_page(page, self.editor.executable());
+                    self.show_prepared_analysis_page(&mut dialog, AnalysisPage::Regions);
+                }
             }
             KeyCode::F(4) if dialog.page != AnalysisPage::Profiles => {
                 dialog.show_page(AnalysisPage::Fields, self.editor.executable());

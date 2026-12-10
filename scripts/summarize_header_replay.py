@@ -3,12 +3,14 @@
 
 The raw captures contain complete HIEW screens and stay with the operator. This
 script keeps the title format label and address, the function bar labels, the
-number of non-empty panel rows, and whether the program quit.
+number of non-empty panel rows, the highlighted panel row, and whether the
+program quit.
 """
 
 from __future__ import annotations
 
 import argparse
+import base64
 import json
 import re
 from collections import defaultdict
@@ -40,18 +42,41 @@ def title(lines: list[str]) -> dict[str, object] | None:
     return {"label": label or "", "mapped": marker == ".", "address": address}
 
 
-def panel_rows(lines: list[str]) -> int | None:
+def panel(lines: list[str]) -> list[tuple[int, int]] | None:
+    """Return (row, first interior column) for each line inside the first box."""
     for index, line in enumerate(lines):
         if "╔" not in line:
             continue
-        rows = 0
-        for row in lines[index + 1 :]:
+        interior = []
+        for number, row in enumerate(lines[index + 1 :], index + 1):
             if "╚" in row:
                 break
-            if row.count("║") >= 2 and row[row.index("║") + 1 : row.rindex("║")].strip():
-                rows += 1
-        return rows
+            if row.count("║") >= 2:
+                interior.append((number, row.index("║") + 1))
+        return interior
     return None
+
+
+def selected_row(
+    raw: dict[str, object], lines: list[str], interior: list[tuple[int, int]]
+) -> int | None:
+    """Index of the one non-empty panel row drawn with a distinct attribute."""
+    encoded = raw.get("attributes_base64")
+    columns = raw.get("columns")
+    if not isinstance(encoded, str) or not isinstance(columns, int) or not interior:
+        return None
+    cells = base64.b64decode(encoded)
+    attributes = []
+    for row, column in interior:
+        # HIEW pads the highlight inside the border, so sample the middle.
+        middle = (column + lines[row].rindex("║")) // 2
+        at = 2 * (row * columns + middle)
+        if at + 1 >= len(cells):
+            return None
+        attributes.append(cells[at] | cells[at + 1] << 8)
+    common = max(set(attributes), key=attributes.count)
+    marked = [index for index, value in enumerate(attributes) if value != common]
+    return marked[0] if len(marked) == 1 else None
 
 
 def frame(raw: dict[str, object]) -> dict[str, object]:
@@ -63,9 +88,17 @@ def frame(raw: dict[str, object]) -> dict[str, object]:
         return {"key": key, "quit": True}
     lines = screen.split("\n")
     result: dict[str, object] = {"key": key, "title": title(lines), "footer": footer(lines)}
-    rows = panel_rows(lines)
-    if rows is not None:
-        result["panel_rows"] = rows
+    interior = panel(lines)
+    if interior is not None:
+        filled = [
+            (row, column)
+            for row, column in interior
+            if lines[row][column : lines[row].rindex("║")].strip()
+        ]
+        result["panel_rows"] = len(filled)
+        selected = selected_row(raw, lines, filled)
+        if selected is not None:
+            result["selected_row"] = selected
     return result
 
 
@@ -115,7 +148,7 @@ def main() -> None:
         "environment": "Windows Server 2022 container without network, ConPTY",
         "fixture_generator": "tests/fixtures/non_pe_header_workflows.rs",
         "replay": "scripts/windows_header_workflow_replay.ps1",
-        "fields": "title format label and address, function bar labels, non-empty panel rows",
+        "fields": "title format label and address, function bar labels, non-empty panel rows, highlighted panel row",
         "runs": runs,
     }
     options.output.write_text(json.dumps(evidence, indent=1, ensure_ascii=False) + "\n", encoding="utf-8")

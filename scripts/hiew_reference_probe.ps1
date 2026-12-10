@@ -181,6 +181,12 @@ $keyMap = @{
 }
 
 function Send-ReferenceKey([string] $Action) {
+    # A single letter or digit types that character with its own virtual key.
+    if ($Action -cmatch '^[0-9A-Za-z]$') {
+        $text = [int][char]$Action
+        [HiewReferenceConsole]::Key([uint16][int][char]$Action.ToUpperInvariant(), [uint16]$text, 0)
+        return
+    }
     if (!$keyMap.ContainsKey($Action)) { throw "Unknown reference key '$Action'." }
     $key = $keyMap[$Action]
     [HiewReferenceConsole]::Key([uint16]$key[0], [uint16]$key[1], 0)
