@@ -111,6 +111,18 @@ pub struct Finding {
 pub struct Report {
     pub message: Option<String>,
     pub findings: Vec<Finding>,
+    /// The input after the guest ran, when it may propose edits and the
+    /// bytes differ. The host decides whether to apply them.
+    pub edited: Option<Vec<u8>>,
+}
+
+/// What the host does with the guest's input buffer after a run.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum Access {
+    /// The buffer is discarded; the guest can only report.
+    Read,
+    /// The buffer is read back, and changed bytes become a proposed edit.
+    Edit,
 }
 
 /// A validated module. Each analysis call uses a fresh instance, so no guest
@@ -135,6 +147,9 @@ pub struct Analysis {
     store: Store<StoreLimits>,
     exports: Exports,
     input: Vec<u8>,
+    /// Guest address of the input, once written.
+    input_at: usize,
+    access: Access,
     used: u64,
     budget: u64,
     run_time: Duration,
@@ -190,28 +205,33 @@ impl Plugin {
             fuel: MAX_FUEL,
             run_time: MAX_RUN_TIME,
         };
-        let mut probe = plugin.begin(Vec::new(), LOAD_FUEL)?;
+        let mut probe = plugin.begin(Vec::new(), Access::Read, LOAD_FUEL)?;
         while matches!(probe.phase, Phase::Version) {
             probe.advance(Duration::ZERO)?;
         }
         Ok(plugin)
     }
 
-    /// Start analyzing one read-only byte range. Offsets in the report are
-    /// relative to the start of `input` and stay inside it.
-    pub fn start(&self, input: &[u8]) -> Result<Analysis, Rejection> {
+    /// Start analyzing one byte range. Offsets in the report are relative
+    /// to the start of `input` and stay inside it.
+    pub fn start(&self, input: &[u8], access: Access) -> Result<Analysis, Rejection> {
         if input.is_empty() || input.len() > MAX_INPUT_BYTES {
             return Err(Rejection::InputSize);
         }
-        self.begin(input.to_vec(), self.fuel)
+        self.begin(input.to_vec(), access, self.fuel)
     }
 
     /// Run a whole analysis on this thread. Another thread may set
     /// `canceled`; it is checked between slices.
     #[cfg(not(all(target_arch = "wasm32", target_os = "unknown")))]
-    pub fn analyze(&self, input: &[u8], canceled: &AtomicBool) -> Result<Report, Rejection> {
+    pub fn analyze(
+        &self,
+        input: &[u8],
+        access: Access,
+        canceled: &AtomicBool,
+    ) -> Result<Report, Rejection> {
         let started = Instant::now();
-        let mut analysis = self.start(input)?;
+        let mut analysis = self.start(input, access)?;
         loop {
             if canceled.load(Ordering::Acquire) {
                 return Err(Rejection::Canceled);
@@ -222,7 +242,7 @@ impl Plugin {
         }
     }
 
-    fn begin(&self, input: Vec<u8>, budget: u64) -> Result<Analysis, Rejection> {
+    fn begin(&self, input: Vec<u8>, access: Access, budget: u64) -> Result<Analysis, Rejection> {
         let limits = StoreLimitsBuilder::new()
             .memory_size(MAX_MEMORY_BYTES)
             .memories(1)
@@ -264,6 +284,8 @@ impl Plugin {
             store,
             exports,
             input,
+            input_at: 0,
+            access,
             phase: Phase::Version,
             pending: None,
         })
@@ -334,9 +356,10 @@ impl Analysis {
             Phase::Version if value == ABI => Phase::Input,
             Phase::Version => return Err(Rejection::UnsupportedVersion(value)),
             Phase::Input => {
+                self.input_at = pointer()?;
                 self.exports
                     .memory
-                    .write(&mut self.store, pointer()?, &self.input)
+                    .write(&mut self.store, self.input_at, &self.input)
                     .map_err(|_| Rejection::MemoryLimit)?;
                 Phase::Analyze
             }
@@ -355,7 +378,18 @@ impl Analysis {
                     .read(&self.store, pointer()?, &mut report)
                     .map_err(|_| Rejection::MemoryLimit)?;
                 self.phase = Phase::Finished;
-                return parse_report(&report, self.input.len() as u64).map(Some);
+                let mut report = parse_report(&report, self.input.len() as u64)?;
+                if self.access == Access::Edit {
+                    // Wasm memory never moves or shrinks, so the address the
+                    // guest gave for its input still names the same bytes.
+                    let mut edited = vec![0; self.input.len()];
+                    self.exports
+                        .memory
+                        .read(&self.store, self.input_at, &mut edited)
+                        .map_err(|_| Rejection::MemoryLimit)?;
+                    report.edited = (edited != self.input).then_some(edited);
+                }
+                return Ok(Some(report));
             }
             Phase::Finished => return Err(Rejection::Trap),
         };

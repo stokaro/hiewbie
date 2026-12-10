@@ -799,9 +799,9 @@ capabilities, browser execution, and the remaining extension points.
 
 | Requirement | Status | Evidence and remaining difference |
 | --- | --- | --- |
-| EXT-001 | Partial | [Extensions]: bounded navigation and transformations with bundled and local manifests. [Wasm analysis]: native and browser F11 run the same read-only WebAssembly analysis modules and list their findings. Protected capabilities, annotation, view, format, and transform hooks remain open. |
-| EXT-002 | Partial | [Extensions]: atomic block overwrite, read-only enforcement, undo, redo, and bounded reads use the shared core. [Wasm analysis] modules receive a bounded copy of logical bytes and cannot change the document. Future extension points need further coverage. |
-| EXT-003 | Partial | [Extensions]: version 1 manifest grammar, validation, lifetime and limits are documented. [Wasm analysis]: the version 2 manifest, plugin ABI 1, guest feature list, report grammar, and resource limits are documented. The portable interface for remaining extension points is open. |
+| EXT-001 | Partial | [Extensions]: bounded navigation and transformations with bundled and local manifests. [Wasm analysis]: native and browser F11 run the same read-only WebAssembly analysis modules and list their findings. [Edit extensions]: a native module with `capability=edit` proposes bytes that apply only after per-proposal consent. Session and remembered approvals, other protected capabilities, browser edit consent, and annotation, view and format hooks remain open. |
+| EXT-002 | Partial | [Extensions]: atomic block overwrite, read-only enforcement, undo, redo, and bounded reads use the shared core. [Wasm analysis] modules receive a bounded copy of logical bytes. An [edit proposal][Edit extensions] is bound to the revision it read and stages one undoable overwrite; read-only, stale and rejected proposals change no bytes, dirty state or history. Future extension points need further coverage. |
+| EXT-003 | Partial | [Extensions]: version 1 manifest grammar, validation, lifetime and limits are documented. [Wasm analysis]: the version 2 manifest, the edit capability, plugin ABI 1, guest feature list, report grammar, and resource limits are documented. The portable interface for remaining extension points is open. |
 | EXT-004 | Partial | [Extensions]: native F11/Ctrl+N and browser Hem access, local registration, keyboard and mouse selection, and contextual errors. [Wasm analysis]: native and browser runs are cancelable and show a findings list; the browser selects the manifest and module together. Native F11 loads the [extension directory][Installed extensions], lists manifests that failed, and supports F5 rescan and F8 unload. Original HEM dialog geometry and native ABI integration remain unobserved. |
 | EXT-005 | Partial | The [author specification](https://www.hiew.ru/hem.html) describes native DLL initialization and the gateway. The [HEM probe] uses independent Windows DLLs, without verifying the original gateway ABI. |
 | EXT-006 | Implemented | The capability report distinguishes portable manifests from Windows HEM DLL support. The roadmap tracks HEM source/API compatibility separately. The compatible rebuild API remains open. [Extensions], [HEM probe] |
@@ -1077,6 +1077,7 @@ crossing a read step, and an AArch64 branch in both ELF data byte orders.
 [Extensions]: adr/0007-extension-boundary.md
 [Wasm analysis]: adr/0008-wasm-plugin-runtime.md#production-analysis-abi
 [Installed extensions]: commands.md#installed-extensions
+[Edit extensions]: commands.md#edit-extensions
 [HEM probe]: ../experiments/hem-loader/README.md
 
 [PE checksum repair]: commands.md#pe-checksum-repair

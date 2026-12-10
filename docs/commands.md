@@ -2805,8 +2805,9 @@ Enter on the entry runs the module on a worker thread. Escape or Ctrl+C
 cancels the run. The results list shows each finding's file offset, length
 and label. Up/Down, PageUp/PageDown, Home and End select a finding. Enter
 jumps to it and records a return position. Escape returns to the catalog.
-Analysis never changes the document and needs no permission. The module
-receives only the selected bytes: no path, file, network or host callback.
+Analysis without the edit capability never changes the document and needs
+no permission. The module receives only the selected bytes: no path, file,
+network or host callback.
 
 Loading rejects a module over 1 MiB, a module with imports or a start
 function, a module without the plugin ABI 1 exports, and a module that uses
@@ -2819,5 +2820,30 @@ missing module. Running an entry shows its progress on the status line, and
 Escape cancels it. The findings panel lists the same rows; choosing a row
 jumps to it with a return position, and Escape closes the panel. The
 [Wasm plugin runtime decision](adr/0008-wasm-plugin-runtime.md#production-analysis-abi)
-describes the ABI, and [examples/plugins](../examples/plugins/README.md) has a
-buildable example.
+describes the ABI, and [examples/plugins](../examples/plugins/README.md) has
+buildable examples.
+
+### Edit extensions
+
+A version 2 manifest may end with one more line, `capability=edit`. Such a
+module may change its copy of the input, and the native editor then offers
+the changed bytes as a proposal. The catalog detail line shows
+`proposes edits` for these entries. Any other `capability=` value rejects the
+manifest.
+
+When the run finishes, the dialog names the extension, the number of changed
+bytes and ranges, the first and last changed offsets, and the first change as
+hex bytes before and after. **Enter** applies the proposal as one undoable
+overwrite and enters edit mode; the bytes stay pending until **F9** saves
+them, and Ctrl+Z undoes them. **Escape** or Ctrl+C discards the proposal and
+shows the findings. Nothing reaches the document before Enter.
+
+Each proposal needs its own confirmation; there is no session-wide or
+remembered approval. A read-only document discards the proposal and says so.
+The editor applies a proposal only to the document revision the module read;
+a proposal from an earlier revision or another document is rejected. A module
+without the capability can still write to its buffer, but the host never
+reads it back.
+
+The browser does not have the confirmation step yet and refuses to load a
+manifest with `capability=edit`.

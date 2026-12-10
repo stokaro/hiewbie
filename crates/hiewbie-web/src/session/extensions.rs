@@ -7,7 +7,7 @@ use std::time::Duration;
 
 use hiewbie_core::extensions::{AnalysisManifest, Descriptor, Entry, Input};
 use hiewbie_core::{ByteSource, Command, Error, FileOffset};
-use hiewbie_plugin::{Analysis, Finding, Plugin};
+use hiewbie_plugin::{Access, Analysis, Finding, Plugin};
 use serde::Serialize;
 
 use super::Session;
@@ -102,6 +102,11 @@ impl<S: ByteSource> Session<S> {
         else {
             return Err("Load a version 1 manifest without a module".into());
         };
+        if manifest.edits {
+            return Err(
+                "The browser cannot apply extension edits yet; use the native editor".into(),
+            );
+        }
         manifest.verify(module).map_err(|error| error.to_string())?;
         let plugin =
             Plugin::load(module).map_err(|rejection| format!("Extension module: {rejection}"))?;
@@ -125,7 +130,7 @@ impl<S: ByteSource> Session<S> {
         let (base, input) = self.editor.extension_input(manifest.input)?;
         let analysis = plugin
             .plugin
-            .start(&input)
+            .start(&input, Access::Read)
             .map_err(|rejection| Error::Analysis(format!("Extension: {rejection}")))?;
         self.extension_ticket = self.extension_ticket.wrapping_add(1);
         self.extension_results = None;

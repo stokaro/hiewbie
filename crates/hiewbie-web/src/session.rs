@@ -5360,6 +5360,20 @@ mod tests {
         assert!(frame.request_failed);
         assert!(frame.status.contains("SHA-256"), "{}", frame.status);
         assert_eq!(frame.extensions.len(), before - 1);
+        // Edit extensions need a consent flow the browser does not have yet.
+        let mut other = Session::new(MemorySource::new(padding_sample()));
+        other.register_analysis_extension(
+            include_str!("../../../examples/plugins/int3-to-nop/int3-to-nop.hxe").as_bytes(),
+            include_bytes!("../../../examples/plugins/int3-to-nop/int3-to-nop.wasm"),
+        );
+        let frame = other.frame();
+        assert!(frame.request_failed);
+        assert!(
+            frame.status.contains("cannot apply extension edits yet"),
+            "{}",
+            frame.status
+        );
+        assert_eq!(frame.extensions.len(), before - 1);
         // A second copy of a registered extension is refused.
         session.register_analysis_extension(PLUGIN_MANIFEST.as_bytes(), PLUGIN_MODULE);
         assert!(session.frame().request_failed);

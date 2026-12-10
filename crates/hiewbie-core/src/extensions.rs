@@ -1,11 +1,13 @@
 //! Bounded extension manifests. Version 1 selects a built-in operation that
 //! executes through Editor. Version 2 names a WebAssembly analysis module
 //! that a frontend loads, verifies against the manifest hash, and runs on a
-//! read-only byte range.
+//! copy of a byte range. A module with the edit capability may propose new
+//! bytes for that range; they reach the document only through
+//! [`crate::Editor::apply_extension_edit`] after the user confirms them.
 
 use sha2::{Digest, Sha256};
 
-use crate::Error;
+use crate::{DocumentRevision, Error, FileOffset};
 
 pub const MAX_MANIFEST_BYTES: usize = 1024;
 pub const MAX_EXTENSION_BYTES: usize = 64 * 1024;
@@ -52,8 +54,9 @@ impl Input {
 }
 
 /// A version 2 manifest for a WebAssembly analysis module. Analysis reads
-/// the selected bytes only, so it needs no permission. The manifest format
-/// has no protected capabilities yet, and modules may not import anything.
+/// the selected bytes only, so it needs no permission. Proposing edits needs
+/// the declared edit capability and the user's consent for each proposal.
+/// Modules may not import anything.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct AnalysisManifest {
     pub id: String,
@@ -63,6 +66,9 @@ pub struct AnalysisManifest {
     pub module: String,
     pub sha256: [u8; 32],
     pub input: Input,
+    /// Declared with `capability=edit`: the module may propose new bytes
+    /// for its input range.
+    pub edits: bool,
 }
 
 impl AnalysisManifest {
@@ -179,6 +185,14 @@ fn parse_analysis(input: &str) -> Result<AnalysisManifest, Error> {
         Some("window") => Input::Window,
         _ => return Err(manifest_error("expected input=block or input=window")),
     };
+    let edits = match lines.next() {
+        None => false,
+        Some("capability=edit") => true,
+        Some(line) if line.starts_with("capability=") => {
+            return Err(manifest_error("the only capability is edit"));
+        }
+        Some(_) => return Err(manifest_error("unexpected extra line")),
+    };
     if lines.next().is_some() {
         return Err(manifest_error("unexpected extra line"));
     }
@@ -189,7 +203,117 @@ fn parse_analysis(input: &str) -> Result<AnalysisManifest, Error> {
         module: module.into(),
         sha256,
         input,
+        edits,
     })
+}
+
+/// New bytes an edit extension proposes for the range it analyzed, bound to
+/// the document revision that range was read from.
+#[derive(Clone, Debug)]
+pub struct ProposedEdit {
+    base: FileOffset,
+    revision: DocumentRevision,
+    original: Vec<u8>,
+    edited: Vec<u8>,
+    /// Index of the first changed byte and one past the last.
+    span: (usize, usize),
+}
+
+impl ProposedEdit {
+    /// `None` when no byte changes. Both buffers cover the analyzed range,
+    /// which starts at `base`.
+    pub fn new(
+        base: FileOffset,
+        revision: DocumentRevision,
+        original: Vec<u8>,
+        edited: Vec<u8>,
+    ) -> Result<Option<Self>, Error> {
+        if original.len() != edited.len() {
+            return Err(Error::Analysis(
+                "The proposed bytes do not cover the analyzed range".into(),
+            ));
+        }
+        let changed = |index: &usize| original[*index] != edited[*index];
+        let Some(first) = (0..original.len()).find(changed) else {
+            return Ok(None);
+        };
+        let last = (0..original.len()).rfind(changed).unwrap_or(first);
+        Ok(Some(Self {
+            base,
+            revision,
+            original,
+            edited,
+            span: (first, last + 1),
+        }))
+    }
+
+    pub fn changed_bytes(&self) -> usize {
+        self.pairs()
+            .filter(|(before, after)| before != after)
+            .count()
+    }
+
+    /// Runs of consecutive changed bytes.
+    pub fn ranges(&self) -> usize {
+        let mut ranges = 0;
+        let mut inside = false;
+        for (before, after) in self.pairs() {
+            let changed = before != after;
+            ranges += usize::from(changed && !inside);
+            inside = changed;
+        }
+        ranges
+    }
+
+    /// File offsets of the first and last changed bytes.
+    pub fn bounds(&self) -> (FileOffset, FileOffset) {
+        let (first, end) = self.span;
+        (
+            FileOffset::new(self.base.get() + first as u64),
+            FileOffset::new(self.base.get() + end as u64 - 1),
+        )
+    }
+
+    /// The first run of changed bytes, before and after, up to `limit` bytes.
+    pub fn first_run(&self, limit: usize) -> (&[u8], &[u8]) {
+        let (first, end) = self.span;
+        let run = (first..end)
+            .take_while(|index| self.original[*index] != self.edited[*index])
+            .take(limit)
+            .count();
+        (
+            &self.original[first..first + run],
+            &self.edited[first..first + run],
+        )
+    }
+
+    pub(crate) fn matches<S: crate::ByteSource>(
+        &self,
+        document: &mut crate::Document<S>,
+    ) -> Result<bool, Error> {
+        if !self.revision.matches(document) {
+            return Ok(false);
+        }
+        let mut current = vec![0; self.original.len()];
+        Ok(document.read_at(self.base, &mut current)? == current.len() && current == self.original)
+    }
+
+    /// File offset and bytes of the smallest overwrite that applies the edit.
+    pub(crate) fn overwrite(&self) -> (FileOffset, &[u8]) {
+        let (first, end) = self.span;
+        (
+            FileOffset::new(self.base.get() + first as u64),
+            &self.edited[first..end],
+        )
+    }
+
+    fn pairs(&self) -> impl Iterator<Item = (u8, u8)> + '_ {
+        let (first, end) = self.span;
+        self.original[first..end]
+            .iter()
+            .copied()
+            .zip(self.edited[first..end].iter().copied())
+    }
 }
 
 impl Manifest {
@@ -442,6 +566,13 @@ mod tests {
         assert_eq!(manifest.module, "int3-runs.wasm");
         assert_eq!(manifest.input, Input::Window);
         assert_eq!(manifest.sha256[0], 0x97);
+        assert!(!manifest.edits);
+        let Descriptor::Analysis(editing) =
+            Descriptor::parse(&(analysis(&[]) + "capability=edit\r\n")).unwrap()
+        else {
+            panic!("expected an analysis manifest");
+        };
+        assert!(editing.edits);
         assert!(manifest.verify(b"other bytes").is_err());
         let Descriptor::Analysis(block) =
             Descriptor::parse(&analysis(&[("input", "block")])).unwrap()
@@ -473,6 +604,8 @@ mod tests {
             analysis(&[("sha256", short)]),
             analysis(&[("input", "file")]),
             analysis(&[]) + "capability=write\n",
+            analysis(&[]) + "capability=edit\ncapability=edit\n",
+            analysis(&[]) + "capability=edit\nextra=1\n",
             analysis(&[]).replace("version=1.0.0\n", ""),
         ] {
             assert!(Descriptor::parse(&invalid).is_err(), "{invalid}");

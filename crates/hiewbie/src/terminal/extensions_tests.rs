@@ -307,3 +307,100 @@ fn a_missing_extension_directory_is_quiet_and_an_unreadable_one_is_reported() {
             .starts_with("Extension directory:")
     );
 }
+
+const EDIT_MANIFEST: &str =
+    include_str!("../../../../examples/plugins/int3-to-nop/int3-to-nop.hxe");
+const EDIT_MODULE: &[u8] =
+    include_bytes!("../../../../examples/plugins/int3-to-nop/int3-to-nop.wasm");
+
+/// Load the edit example, mark 0x08..=0x3F, and run it.
+fn propose(ui: &mut Ui<MemorySource>) -> tempfile::TempDir {
+    let directory = tempfile::tempdir().unwrap();
+    let manifest = directory.path().join("int3-to-nop.hxe");
+    std::fs::write(&manifest, EDIT_MANIFEST).unwrap();
+    std::fs::write(directory.path().join("int3-to-nop.wasm"), EDIT_MODULE).unwrap();
+    ui.dispatch(Command::Goto(FileOffset::new(8)));
+    key(ui, KeyCode::Char('*'));
+    ui.dispatch(Command::Goto(FileOffset::new(0x3f)));
+    key(ui, KeyCode::Char('*'));
+    load(ui, &manifest);
+    key(ui, KeyCode::Down);
+    key(ui, KeyCode::Down);
+    let catalog = screen(ui, 80, 25);
+    assert!(
+        catalog.contains("Analyze the marked block · proposes edits · v1.0.0"),
+        "{catalog}"
+    );
+    key(ui, KeyCode::Enter);
+    assert!(ui.run_pending_extension());
+    directory
+}
+
+#[test]
+fn an_edit_extension_asks_before_it_stages_one_undoable_change() {
+    let mut ui = ui(&sample());
+    let _directory = propose(&mut ui);
+    let review = screen(&mut ui, 80, 25);
+    for expected in [
+        "Int3 padding to NOP proposes changes",
+        "12 bytes in 2 ranges, 00000010-0000003F",
+        "00000010: CC CC CC CC → 90 90 90 90",
+        "2 int3 runs become NOP",
+        "Enter applies | F1 Help | Esc discards",
+    ] {
+        assert!(review.contains(expected), "{expected} missing in {review}");
+    }
+    // Other keys keep the review open and change nothing.
+    key(&mut ui, KeyCode::Down);
+    assert!(screen(&mut ui, 80, 25).contains("proposes changes"));
+    assert_eq!(bytes(&mut ui), sample());
+
+    key(&mut ui, KeyCode::Enter);
+    assert!(ui.dialog.is_none());
+    assert!(ui.editor.is_editing());
+    let mut expected = sample();
+    expected[0x10..0x14].fill(0x90);
+    expected[0x38..0x40].fill(0x90);
+    assert_eq!(bytes(&mut ui), expected);
+    assert!(screen(&mut ui, 80, 25).contains("Staged 12 changed bytes"));
+    // The three-byte run stays, and one undo restores the whole proposal.
+    assert_eq!(&bytes(&mut ui)[0x20..0x23], &[0xcc; 3]);
+    control(&mut ui, KeyCode::Char('z'));
+    assert_eq!(bytes(&mut ui), sample());
+    control(&mut ui, KeyCode::Char('y'));
+    assert_eq!(bytes(&mut ui), expected);
+}
+
+#[test]
+fn a_discarded_or_read_only_proposal_leaves_the_document_unchanged() {
+    let mut ui = ui(&sample());
+    let _directory = propose(&mut ui);
+    key(&mut ui, KeyCode::Esc);
+    let results = screen(&mut ui, 80, 25);
+    assert!(
+        results.contains("Changes discarded; the document is unchanged"),
+        "{results}"
+    );
+    // The findings stay available after the changes are discarded.
+    assert!(
+        results.contains("00000038     8  int3 padding"),
+        "{results}"
+    );
+    assert_eq!(bytes(&mut ui), sample());
+    assert!(!ui.editor.is_editing());
+    assert!(!ui.editor.document().is_dirty());
+
+    let mut read_only = Ui::new(
+        Editor::new(Document::new(MemorySource::new(sample())), true),
+        "fixture.bin".into(),
+    );
+    let _directory = propose(&mut read_only);
+    let results = screen(&mut read_only, 80, 25);
+    assert!(
+        results.contains("Read-only document: the proposed changes were discarded"),
+        "{results}"
+    );
+    assert!(!results.contains("Enter applies"), "{results}");
+    assert_eq!(bytes(&mut read_only), sample());
+    assert!(!read_only.editor.document().is_dirty());
+}

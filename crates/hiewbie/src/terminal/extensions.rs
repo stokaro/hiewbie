@@ -9,10 +9,10 @@ use std::{
 
 use hiewbie::file::FileSource;
 use hiewbie_core::extensions::{
-    AnalysisManifest, Catalog, Descriptor, Entry, MAX_MANIFEST_BYTES, Operation,
+    AnalysisManifest, Catalog, Descriptor, Entry, MAX_MANIFEST_BYTES, Operation, ProposedEdit,
 };
-use hiewbie_core::{ByteSource, Command, Document, FileOffset};
-use hiewbie_plugin::{Finding, MAX_MODULE_BYTES, Plugin, Rejection, Report};
+use hiewbie_core::{ByteSource, Command, Document, DocumentRevision, FileOffset};
+use hiewbie_plugin::{Access, Finding, MAX_MODULE_BYTES, Plugin, Rejection, Report};
 use ratatui::{
     Frame, Terminal,
     crossterm::event::{KeyCode, KeyEvent, KeyModifiers, MouseEvent},
@@ -83,7 +83,9 @@ pub(super) struct LoadedPlugin {
 pub(super) struct PendingRun {
     name: String,
     plugin: Arc<Plugin>,
+    access: Access,
     base: FileOffset,
+    revision: DocumentRevision,
     input: Vec<u8>,
 }
 
@@ -93,7 +95,13 @@ struct Results {
     base: FileOffset,
     findings: Vec<Finding>,
     selected: usize,
+    /// Bytes the extension proposes. While present, the dialog asks for
+    /// consent before it shows the findings.
+    proposal: Option<ProposedEdit>,
 }
+
+/// Bytes of the first change shown in the consent view.
+const PREVIEW_BYTES: usize = 8;
 
 impl Results {
     fn target(&self, finding: &Finding) -> FileOffset {
@@ -157,11 +165,20 @@ impl ExtensionPicker {
         history: &History<String>,
     ) {
         let rows = catalog.len() + failures.len();
+        let reviewing = self
+            .results
+            .as_ref()
+            .is_some_and(|results| results.proposal.is_some());
+        let height = if reviewing {
+            11
+        } else {
+            (rows as u16 + 7).min(17)
+        };
         let surface = dialog_surface_layout(
             frame,
             area,
             66,
-            (rows as u16 + 7).min(17),
+            height,
             Line::from(" Extensions ").centered(),
             PANEL,
         );
@@ -192,6 +209,54 @@ impl ExtensionPicker {
         }
 
         let height = usize::from(body.height.saturating_sub(3));
+        if let Some(results) = &self.results
+            && let Some(proposal) = &results.proposal
+        {
+            self.pointer.frame(Rect::default(), 0, 0, surface.close);
+            let (first, last) = proposal.bounds();
+            let (before, after) = proposal.first_run(PREVIEW_BYTES + 1);
+            let hex = |bytes: &[u8]| {
+                let mut text = bytes
+                    .iter()
+                    .take(PREVIEW_BYTES)
+                    .map(|byte| format!("{byte:02X}"))
+                    .collect::<Vec<_>>()
+                    .join(" ");
+                if bytes.len() > PREVIEW_BYTES {
+                    text.push_str(" …");
+                }
+                text
+            };
+            let plural = |count: usize, noun: &str| {
+                format!("{count} {noun}{}", if count == 1 { "" } else { "s" })
+            };
+            let lines = [
+                format!("{} proposes changes", escaped_text(&results.name)),
+                format!(
+                    "{} in {}, {:08X}-{:08X}",
+                    plural(proposal.changed_bytes(), "byte"),
+                    plural(proposal.ranges(), "range"),
+                    first.get(),
+                    last.get()
+                ),
+                format!("{:08X}: {} → {}", first.get(), hex(before), hex(after)),
+                results
+                    .message
+                    .as_deref()
+                    .map(escaped_text)
+                    .unwrap_or_default(),
+                String::new(),
+                self.error.clone().unwrap_or_else(|| {
+                    "Applied bytes stay pending until F9 saves; Ctrl+Z undoes".into()
+                }),
+                "Enter applies | F1 Help | Esc discards".into(),
+            ];
+            for (index, line) in lines.into_iter().enumerate() {
+                let style = if index == 0 { FOCUSED_ROW } else { PANEL };
+                frame.render_widget(Paragraph::new(line).style(style), row(body, index as u16));
+            }
+            return;
+        }
         if let Some(results) = &self.results {
             let first = results.selected.saturating_sub(height.saturating_sub(1));
             self.pointer.frame(
@@ -274,8 +339,13 @@ impl ExtensionPicker {
             .clone()
             .or_else(|| match catalog.entry(self.selected) {
                 Some(Entry::Analysis(manifest)) => Some(format!(
-                    "{} · v{}",
+                    "{}{} · v{}",
                     manifest.input.description(),
+                    if manifest.edits {
+                        " · proposes edits"
+                    } else {
+                        ""
+                    },
                     manifest.version
                 )),
                 Some(entry) => Some(entry.description().to_owned()),
@@ -366,6 +436,36 @@ impl<S: ByteSource> Ui<S> {
                     Ok(false) => {}
                     Err(error) => picker.error = Some(error.into()),
                 },
+            }
+        } else if let Some(proposal) = picker
+            .results
+            .as_mut()
+            .and_then(|results| results.proposal.take())
+        {
+            match (key.code, key.modifiers) {
+                (KeyCode::Enter, KeyModifiers::NONE) => {
+                    match self.stage_edit(|editor| editor.apply_extension_edit(&proposal)) {
+                        Ok(()) => {
+                            self.notice(format!(
+                                "Staged {} changed bytes; F9 saves, Ctrl+Z undoes",
+                                proposal.changed_bytes()
+                            ));
+                            return UiAction::Continue;
+                        }
+                        Err(error) => picker.error = Some(error),
+                    }
+                }
+                (KeyCode::Esc, _) => {
+                    picker.error = Some("Changes discarded; the document is unchanged".into());
+                }
+                _ if is_control_char(key, 'c') => {
+                    picker.error = Some("Changes discarded; the document is unchanged".into());
+                }
+                _ => {
+                    if let Some(results) = &mut picker.results {
+                        results.proposal = Some(proposal);
+                    }
+                }
             }
         } else if let Some(results) = &mut picker.results {
             let last = results.findings.len().saturating_sub(1);
@@ -590,10 +690,21 @@ impl<S: ByteSource> Ui<S> {
             .editor
             .extension_input(manifest.input)
             .map_err(|error| error.to_string())?;
+        let revision = self
+            .editor
+            .document()
+            .revision()
+            .map_err(|error| error.to_string())?;
         Ok(PendingRun {
             name: manifest.name.clone(),
             plugin,
+            access: if manifest.edits {
+                Access::Edit
+            } else {
+                Access::Read
+            },
             base,
+            revision,
             input,
         })
     }
@@ -618,12 +729,30 @@ impl<S: ByteSource> Ui<S> {
         match result {
             Some(Ok(report)) => {
                 picker.error = None;
+                let proposal = match report.edited {
+                    Some(_) if self.editor.is_read_only() => {
+                        picker.error =
+                            Some("Read-only document: the proposed changes were discarded".into());
+                        None
+                    }
+                    Some(edited) => {
+                        match ProposedEdit::new(run.base, run.revision, run.input, edited) {
+                            Ok(proposal) => proposal,
+                            Err(error) => {
+                                picker.error = Some(error.to_string());
+                                None
+                            }
+                        }
+                    }
+                    None => None,
+                };
                 picker.results = Some(Results {
                     name: run.name,
                     message: report.message,
                     base: run.base,
                     findings: report.findings,
                     selected: 0,
+                    proposal,
                 });
             }
             None | Some(Err(RunError::Plugin(Rejection::Canceled))) => {
@@ -647,7 +776,7 @@ impl<S: ByteSource> Ui<S> {
         let canceled = std::sync::atomic::AtomicBool::new(false);
         let result = run
             .plugin
-            .analyze(&run.input, &canceled)
+            .analyze(&run.input, run.access, &canceled)
             .map_err(RunError::Plugin);
         self.finish_extension_run(run, Some(result));
         true
@@ -702,8 +831,13 @@ pub(super) fn run(
     let resumed = Cell::new(false);
     let plugin = Arc::clone(&run.plugin);
     let input = &run.input;
+    let access = run.access;
     let result = save::prepare_cancellable_with_events(
-        |canceled| plugin.analyze(input, canceled).map_err(RunError::Plugin),
+        |canceled| {
+            plugin
+                .analyze(input, access, canceled)
+                .map_err(RunError::Plugin)
+        },
         |timeout| guard.poll_worker_event(timeout, &resumed),
         |canceled| {
             redraw_after_worker_resume(terminal, &resumed)?;

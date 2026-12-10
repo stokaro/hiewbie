@@ -155,6 +155,24 @@ belongs to the modal catalog, so the document cannot change while it is
 open. A jump still goes through the checked file-target command and records
 a return position.
 
+A manifest that declares `capability=edit` lets the module propose bytes.
+The ABI does not change: after `hiewbie_analyze` returns and the report
+parses, the host reads the input span back from the address
+`hiewbie_input` gave. Wasm memory does not move or shrink, so that address
+still names the same bytes. Without the capability the host never reads the
+buffer, so an undeclared edit has no effect and leads to no prompt. A
+rejected report yields no proposal.
+
+The core binds a proposal to the `DocumentRevision` captured with the
+input: the layout identity and generation. `Editor::apply_extension_edit`
+rechecks read-only state, active operations, that revision and the
+original bytes, then stages the smallest covering overwrite as one undo
+step in a new edit transaction. The overwrite records only bytes that
+differ, so unchanged bytes inside the span stay unmodified. The native
+dialog asks for each proposal separately. Session-wide and remembered
+approvals, and other protected capabilities, are not implemented. The
+browser refuses edit manifests until it has the same confirmation step.
+
 Wasmi 2.0.4, its sibling crates at 2.0.5, wasmparser 0.228.0 and spin 0.9.9
 enter the native application graph. The Wasmi and wasmparser crate archives
 omit their license files. Release packaging ships copies taken from the
@@ -169,9 +187,9 @@ default settings file the first time the catalog opens, in file-name order.
 F5 rescans that directory and F8 unloads a local entry with its module. The
 [command reference](../commands.md#installed-extensions) gives the rules.
 
-Still open in this slice: protected capabilities and approvals, host
-imports, annotations, views, formats and transforms, and a bundled browser
-extension set.
+Still open in this slice: protected capabilities beyond per-proposal edit
+consent, session and remembered approvals, host imports, annotations,
+views, formats, browser edit consent, and a bundled browser extension set.
 
 ## Integration follow-up
 
