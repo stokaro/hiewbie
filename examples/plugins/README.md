@@ -9,7 +9,7 @@ version 2 manifest that names it.
 | --- | --- | --- |
 | [int3-runs](int3-runs) | 64 KiB from the cursor | Runs of four or more 0xCC bytes, which compilers use as padding between functions |
 | [int3-to-nop](int3-to-nop) | The marked block | The same runs, and proposes 0x90 (NOP) in their place; its manifest declares `capability=edit` |
-| [mz-header](mz-header) | 64 KiB from the cursor | A view of the DOS header fields and, when `e_lfanew` points inside the input, the PE signature and COFF file header; each field row goes to its bytes. The two signatures are also findings |
+| [mz-header](mz-header) | 64 KiB from the cursor | A view of the DOS header fields and, when `e_lfanew` points inside the input, the PE signature and COFF file header; each field row goes to its bytes, one row decodes the DOS program, and one marks the PE header as a block. The two signatures are also findings |
 
 ## Run
 

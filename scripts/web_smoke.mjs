@@ -3675,6 +3675,53 @@ try {
     await poll("the closed view", () => evaluate('document.querySelector("#popup").hidden'));
     assert.deepEqual(await readFile(peFixture), peHeader);
     console.log("PASS: Chromium showed a Wasm module's own view and went to the address of a field.");
+
+    // A row's command runs after the panel closes. This module always reports
+    // one row that lists references to 10h, so the list replaces the panel.
+    const report = Buffer.from("C 16 2 analysis.reference-list Callers\n", "latin1");
+    assert(report.length < 64);
+    const codeSection = spinModule.indexOf(Buffer.from("0a1c04", "hex"));
+    const callersModule = Buffer.concat([
+        spinModule.subarray(0, codeSection),
+        Buffer.from("0a1704040041010b0600418080020b040041", "hex"),
+        Buffer.from([report.length]),
+        Buffer.from("0b040041000b", "hex"),
+        Buffer.from([0x0b, report.length + 6, 1, 0, 0x41, 0, 0x0b, report.length]),
+        report,
+    ]);
+    await writeFile(join(pluginDirectory, "callers.wasm"), callersModule);
+    await writeFile(join(pluginDirectory, "callers.hxe"), "hiewbie-extension 2\nid=callers\nname=Callers\n"
+        + "version=1.0.0\nmodule=callers.wasm\nsha256=" + createHash("sha256").update(callersModule).digest("hex")
+        + "\ninput=window\n");
+    const jumpFixture = join(directory, "jump.bin");
+    const jump = Buffer.alloc(0x40, 0x90);
+    jump.set([0xeb, 0x0a], 4);
+    await writeFile(jumpFixture, jump);
+    await selectFile("#file", jumpFixture);
+    await loadPlugin("callers.hxe", "callers.wasm");
+    await waitStatus("Extension registered");
+    await runNamed("view.set-mode", '{"mode":"hex"}');
+    const openCallers = async () => {
+        await key("F11");
+        await runEntry("Callers");
+        await poll("the command row", async () => (await text("#dialog-title")) === "Extensions · Callers");
+    };
+    await openCallers();
+    assert.deepEqual(await evaluate(`[...document.querySelectorAll("#dialog-form .extension-view > *")]
+        .map((row) => row.textContent)`), ["00000010 Callers · lists references to the address"]);
+    await key("Escape");
+    await poll("the canceled view", () => evaluate('document.querySelector("#popup").hidden'));
+    await waitPosition("0000000000000000");
+    await openCallers();
+    await evaluate('document.querySelector("#dialog-form .extension-view > button").click()');
+    await poll("the reference to the row", async () =>
+        (await evaluate(`[...document.querySelectorAll('#dialog-form [aria-label="Reference results"] option')]
+            .map((option) => option.textContent)`)).some((row) => row.startsWith("0000000000000004")));
+    await waitPosition("0000000000000010");
+    await key("Escape");
+    await poll("the closed reference list", () => evaluate('document.querySelector("#popup").hidden'));
+    assert.deepEqual(await readFile(jumpFixture), jump);
+    console.log("PASS: Chromium ran a Wasm view row's command once, after its panel closed.");
     await selectFile("#file", paddingFixture);
 
     // An edit extension proposes bytes; the browser asks before staging them.

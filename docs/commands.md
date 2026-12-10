@@ -2824,6 +2824,14 @@ A module can also report rows of its own view, such as the parsed fields of
 a header. The results then open on the view, which widens the dialog to fit
 120-character rows. A row tied to a range shows its file offset; Enter goes
 there and records a return position, and Enter on a row without one says so.
+A row can also carry a command, such as marking its range as a block or
+decoding it. The last line of the dialog names the command of the selected
+row in the editor's own words. Enter closes the dialog and then runs the
+command once on that range; Escape leaves without running it. If the document
+changed after the run, or the command is unavailable in the current view, the
+dialog stays open and says why. No such command changes bytes or writes a
+file; the [ABI](adr/0008-wasm-plugin-runtime.md#production-analysis-abi)
+lists them.
 Left and Right scroll long rows by eight columns. **Tab** switches between
 the view and the findings when the module reports both.
 **F3 Mark** underlines every finding in Hex, Code and Text until the document
@@ -2844,7 +2852,9 @@ the manifest and its module together. Selecting only the manifest names the
 missing module. Running an entry shows its progress on the status line, and
 Escape cancels it. The findings panel lists the module's view first, then
 the same findings; choosing a finding or a view row with an address jumps to
-it with a return position, and Escape closes the panel. **F3 Mark
+it with a return position, and Escape closes the panel. A row with a command
+shows what it does after its text; choosing it closes the panel and runs the
+command once. **F3 Mark
 in views**, or F3, underlines the findings in Hex and Code until the
 document changes; the browser Text view shows neither annotation colors nor
 marks. The

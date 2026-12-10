@@ -1,5 +1,6 @@
 use super::*;
-use hiewbie_core::extensions::EditDecision;
+use hiewbie_core::extensions::{EditDecision, RowCommand};
+use hiewbie_plugin::Report;
 
 const MANIFEST: &str = include_str!("../../../../examples/plugins/int3-runs/int3-runs.hxe");
 const MODULE: &[u8] = include_bytes!("../../../../examples/plugins/int3-runs/int3-runs.wasm");
@@ -785,15 +786,32 @@ fn pe_sample() -> Vec<u8> {
     bytes
 }
 
-fn run_mz_header(ui: &mut Ui<MemorySource>) -> tempfile::TempDir {
+/// The same file with a four-paragraph DOS header, so a program follows it.
+fn pe_sample_with_program() -> Vec<u8> {
+    let mut bytes = pe_sample();
+    bytes[0x18] = 4;
+    bytes
+}
+
+fn load_mz_header(ui: &mut Ui<MemorySource>) -> tempfile::TempDir {
     let directory = tempfile::tempdir().unwrap();
     let manifest = directory.path().join("mz-header.hxe");
     std::fs::write(&manifest, MZ_MANIFEST).unwrap();
     std::fs::write(directory.path().join("mz-header.wasm"), MZ_MODULE).unwrap();
     load(ui, &manifest);
+    directory
+}
+
+/// Start the loaded example from the open catalog.
+fn start_mz_header(ui: &mut Ui<MemorySource>) {
     key(ui, KeyCode::Down);
     key(ui, KeyCode::Down);
     key(ui, KeyCode::Enter);
+}
+
+fn run_mz_header(ui: &mut Ui<MemorySource>) -> tempfile::TempDir {
+    let directory = load_mz_header(ui);
+    start_mz_header(ui);
     assert!(ui.run_pending_extension());
     directory
 }
@@ -880,6 +898,164 @@ fn an_extension_view_lists_fields_and_goes_to_their_bytes() {
     assert_eq!(ui.editor.cursor().get(), 0x10);
     assert_eq!(bytes(&mut ui), pe_sample());
     assert!(!ui.editor.document().is_dirty());
+}
+
+/// Run the example from the open catalog, and show these view rows as if it
+/// had reported them.
+fn show_rows(ui: &mut Ui<MemorySource>, rows: &[(&str, (u64, u64), &str)]) {
+    start_mz_header(ui);
+    let run = ui.take_extension_run().unwrap();
+    let view = rows
+        .iter()
+        .map(|(command, range, text)| hiewbie_plugin::ViewRow {
+            text: (*text).into(),
+            link: Some(*range),
+            command: Some(RowCommand::parse(command).unwrap()),
+        })
+        .collect();
+    ui.finish_extension_run(
+        run,
+        Some(Ok(Report {
+            view,
+            ..Report::default()
+        })),
+    );
+}
+
+/// NOPs with a short jump at 4 that goes to 10h.
+fn jump_sample() -> Vec<u8> {
+    let mut bytes = vec![0x90; 0x40];
+    bytes[4..6].copy_from_slice(&[0xeb, 0x0a]);
+    bytes
+}
+
+#[test]
+fn a_row_command_opens_its_dialog_once_after_the_view_closes() {
+    let mut ui = ui(&jump_sample());
+    ui.editor.dispatch(Command::SetMode(ViewMode::Hex)).unwrap();
+    let rows = [("analysis.reference-list", (0x10, 2), "Callers")];
+    let _directory = load_mz_header(&mut ui);
+    show_rows(&mut ui, &rows);
+    let view = screen(&mut ui, 80, 25);
+    assert!(view.contains("00000010 Callers"), "{view}");
+    assert!(
+        view.contains("Enter lists references to the address | Esc returns"),
+        "{view}"
+    );
+
+    // Escape leaves the view without running the command.
+    key(&mut ui, KeyCode::Esc);
+    assert!(matches!(ui.dialog, Some(Dialog::Extensions(_))));
+    key(&mut ui, KeyCode::Esc);
+    assert!(ui.dialog.is_none());
+    assert_eq!(ui.editor.cursor().get(), 0);
+    assert!(ui.editor.reference_list().is_none());
+
+    // Enter closes the view, and the command opens its own dialog.
+    key(&mut ui, KeyCode::F(11));
+    show_rows(&mut ui, &rows);
+    key(&mut ui, KeyCode::Enter);
+    assert!(matches!(ui.dialog, Some(Dialog::References(_))));
+    assert_eq!(ui.editor.cursor().get(), 0x10);
+    assert!(ui.editor.reference_list().is_some());
+
+    // Closing that dialog returns to the editor, not to the view, and the
+    // command does not run again.
+    key(&mut ui, KeyCode::Esc);
+    assert!(ui.dialog.is_none());
+    assert!(ui.editor.reference_list().is_none());
+    ui.editor.dispatch(Command::ReturnNavigation).unwrap();
+    assert_eq!(ui.editor.cursor().get(), 0);
+    assert!(!ui.editor.document().is_dirty());
+}
+
+#[test]
+fn row_commands_mark_a_block_and_switch_the_view() {
+    let mut ui = ui(&pe_sample_with_program());
+    ui.editor.dispatch(Command::SetMode(ViewMode::Hex)).unwrap();
+    ui.editor
+        .dispatch(Command::Goto(FileOffset::new(0x10)))
+        .unwrap();
+    let _directory = run_mz_header(&mut ui);
+    let select = |ui: &mut Ui<MemorySource>, text: &str| {
+        key(ui, KeyCode::Home);
+        for _ in 0..40 {
+            let frame = screen(ui, 120, 50);
+            if frame.contains(text) {
+                return;
+            }
+            key(ui, KeyCode::Down);
+        }
+        panic!("no row offers: {text}");
+    };
+    select(&mut ui, "Enter marks the range as a block | Tab Findings");
+    key(&mut ui, KeyCode::Enter);
+    assert!(ui.dialog.is_none());
+    let block = ui.editor.block_selection().unwrap();
+    assert!(!block.is_marking);
+    assert_eq!((block.range.offset.get(), block.range.len), (0x90, 24));
+    assert_eq!(ui.editor.cursor().get(), 0x90);
+
+    ui.editor
+        .dispatch(Command::Goto(FileOffset::new(0x10)))
+        .unwrap();
+    key(&mut ui, KeyCode::F(11));
+    start_mz_header(&mut ui);
+    assert!(ui.run_pending_extension());
+    select(&mut ui, "Enter shows the address in Decode | Tab Findings");
+    key(&mut ui, KeyCode::Enter);
+    assert!(ui.dialog.is_none());
+    assert_eq!(ui.editor.mode(), ViewMode::Code);
+    assert_eq!(ui.editor.cursor().get(), 0x50);
+    // The return position keeps the view the user came from.
+    ui.editor.dispatch(Command::ReturnNavigation).unwrap();
+    assert_eq!(ui.editor.mode(), ViewMode::Hex);
+    assert_eq!(ui.editor.cursor().get(), 0x10);
+    assert_eq!(bytes(&mut ui), pe_sample_with_program());
+}
+
+#[test]
+fn a_refused_row_command_keeps_the_view_open() {
+    let mut ui = ui(&jump_sample());
+    ui.editor
+        .dispatch(Command::SetMode(ViewMode::Text))
+        .unwrap();
+    let _directory = load_mz_header(&mut ui);
+    show_rows(
+        &mut ui,
+        &[
+            ("block.select-file-range", (0x10, 2), "Mark"),
+            ("view.set-mode=hex", (0x10, 2), "Show"),
+        ],
+    );
+    key(&mut ui, KeyCode::Enter);
+    let refused = screen(&mut ui, 80, 25);
+    assert!(
+        refused.contains("Block marking is available in Hex and Code view"),
+        "{refused}"
+    );
+    assert!(refused.contains("00000010 Mark"), "{refused}");
+
+    // The rows describe the analyzed bytes, so a later change refuses them.
+    for command in [
+        Command::SetMode(ViewMode::Hex),
+        Command::BeginEdit,
+        Command::WriteByte(0x21),
+        Command::DiscardEdit,
+        Command::SetMode(ViewMode::Text),
+        Command::Goto(FileOffset::new(0)),
+    ] {
+        ui.editor.dispatch(command).unwrap();
+    }
+    key(&mut ui, KeyCode::Down);
+    key(&mut ui, KeyCode::Enter);
+    let stale = screen(&mut ui, 80, 25);
+    assert!(
+        stale.contains("The document changed after the extension ran"),
+        "{stale}"
+    );
+    assert_eq!(ui.editor.mode(), ViewMode::Text);
+    assert_eq!(ui.editor.cursor().get(), 0);
 }
 
 #[test]

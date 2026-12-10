@@ -446,6 +446,7 @@ version = "0.1.0"
 name = "hiewbie-plugin"
 version = "0.1.0"
 dependencies = [
+ "hiewbie-core",
  "wasmi",
 ]
 

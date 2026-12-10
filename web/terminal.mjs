@@ -588,6 +588,9 @@ function renderFrame(next, name, id, requestId) {
     const access = editing ? "EDITMODE" : "--------";
     const inputMode = editing ? asciiInput && mode === "Hex" ? "ASCII" : frame.insert_mode ? "INS" : "OVR" : "";
     position.textContent = `↓ ${editing ? "FWO" : "FRO"} ${access} ${changed ? "*" : " "} ${inputMode} ${mode} ${mode === "Decode" ? profile : ""} ${cursor}│hiewbie`;
+    // An accepted extension row can open the reference list in this frame, so
+    // close the extension panel before the list opens.
+    if (!frame.extension_results) renderExtensionResults(null);
     renderReferencePanel(frame.reference_page);
     renderAssemblySeed(frame.assembly_seed);
     renderAssemblyReview(frame.assembly_review);
@@ -3408,7 +3411,7 @@ function renderExtensionResults(data) {
         return entry;
     });
     // The module's own view comes before its findings. Rows with an address
-    // go to it; the others are text.
+    // go to it or run the named command on it; the others are text.
     const view = [];
     if (data.view.length) {
         const list = document.createElement("div");
@@ -3417,7 +3420,13 @@ function renderExtensionResults(data) {
         for (const [index, row] of data.view.entries()) {
             const text = `${row.offset ?? " ".repeat(8)} ${row.text}`;
             if (row.offset) {
-                list.append(button(text, () => send("extension_view_row", { ticket: data.ticket, index })));
+                const entry = button(text, () => send("extension_view_row", { ticket: data.ticket, index }));
+                if (row.command) {
+                    const command = document.createElement("small");
+                    command.textContent = ` · ${row.command}`;
+                    entry.append(command);
+                }
+                list.append(entry);
             } else {
                 const line = document.createElement("div");
                 line.textContent = text;

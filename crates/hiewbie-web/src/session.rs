@@ -5847,6 +5847,112 @@ mod tests {
     }
 
     #[test]
+    fn browser_runs_an_extension_row_command_once() {
+        // A DOS header with a program after it, and a PE header at 80h.
+        let mut bytes = vec![0; 0xb0];
+        bytes[..2].copy_from_slice(b"MZ");
+        bytes[0x08] = 4;
+        bytes[0x3c] = 0x80;
+        bytes[0x80..0x84].copy_from_slice(b"PE\0\0");
+        let mut session = Session::new(MemorySource::new(bytes.clone()));
+        session.register_analysis_extension(
+            include_str!("../../../examples/plugins/mz-header/mz-header.hxe").as_bytes(),
+            include_bytes!("../../../examples/plugins/mz-header/mz-header.wasm"),
+        );
+        session
+            .editor
+            .dispatch(Command::SetMode(ViewMode::Hex))
+            .unwrap();
+        let run = |session: &mut Session<MemorySource>| {
+            let index = session.frame().extensions.len() - 1;
+            session.request(Request::RunExtension { index });
+            let ticket = session.frame().extension_run.unwrap().ticket;
+            while session.extension_running(ticket) {
+                session.request(Request::ExtensionStep {
+                    ticket,
+                    elapsed_ms: 0,
+                });
+            }
+            let view = session.frame().extension_results.unwrap().view;
+            let row = |command: &str| {
+                view.iter()
+                    .position(|row| row.command == Some(command))
+                    .unwrap()
+            };
+            (
+                ticket,
+                row("marks the range as a block"),
+                row("shows the address in Decode"),
+            )
+        };
+
+        let (ticket, block, _) = run(&mut session);
+        session.request(Request::ExtensionViewRow {
+            ticket,
+            index: block,
+        });
+        let frame = session.frame();
+        assert!(!frame.request_failed, "{}", frame.status);
+        assert!(frame.extension_results.is_none());
+        let range = session.editor.block_selection().unwrap().range;
+        assert_eq!((range.offset.get(), range.len), (0x80, 24));
+
+        // The same ticket cannot run the command again.
+        session.editor.dispatch(Command::ClearBlock).unwrap();
+        session.request(Request::ExtensionViewRow {
+            ticket,
+            index: block,
+        });
+        assert!(session.frame().request_failed);
+        assert!(session.editor.block_selection().is_none());
+
+        // Closing the panel drops the command.
+        session
+            .editor
+            .dispatch(Command::Goto(FileOffset::new(0)))
+            .unwrap();
+        let (ticket, _, code) = run(&mut session);
+        session.request(Request::ExtensionResultsClose);
+        session.request(Request::ExtensionViewRow {
+            ticket,
+            index: code,
+        });
+        assert!(session.frame().request_failed);
+        assert_eq!(session.editor.mode(), ViewMode::Hex);
+
+        // A change after the run refuses the command and keeps the panel.
+        let (ticket, _, code) = run(&mut session);
+        for command in [
+            Command::BeginEdit,
+            Command::WriteByte(1),
+            Command::DiscardEdit,
+        ] {
+            session.editor.dispatch(command).unwrap();
+        }
+        session.request(Request::ExtensionViewRow {
+            ticket,
+            index: code,
+        });
+        let frame = session.frame();
+        assert!(frame.status.contains("changed after"), "{}", frame.status);
+        assert!(frame.extension_results.is_some());
+        assert_eq!(session.editor.mode(), ViewMode::Hex);
+
+        session
+            .editor
+            .dispatch(Command::Goto(FileOffset::new(0)))
+            .unwrap();
+        let (ticket, _, code) = run(&mut session);
+        session.request(Request::ExtensionViewRow {
+            ticket,
+            index: code,
+        });
+        assert_eq!(session.editor.mode(), ViewMode::Code);
+        assert_eq!(session.editor.cursor().get(), 0x40);
+        assert!(!session.editor.document().is_dirty());
+    }
+
+    #[test]
     fn browser_shows_an_extension_view_and_goes_to_a_linked_row() {
         // A DOS header at 10h whose e_lfanew points to an AMD64 PE header.
         let mut bytes = vec![0; 0x10 + 0x80 + 24 + 8];

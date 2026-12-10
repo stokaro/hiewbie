@@ -9,6 +9,7 @@ description = "Bounded WebAssembly analysis plugins for hiewbie"
 publish = false
 
 [dependencies]
+hiewbie-core.workspace = true
 wasmi = { version = "=2.0.4", default-features = false, features = ["portable-dispatch", "std", "validate"] }
 
 [lints]

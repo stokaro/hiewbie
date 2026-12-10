@@ -2,8 +2,9 @@
 //!
 //! Reads the DOS header at the cursor and, when `e_lfanew` points inside the
 //! analyzed bytes, the PE signature and COFF file header after it. Each field
-//! becomes a view row that goes to the field's bytes. The two signatures are
-//! also reported as findings, so F3 can mark them.
+//! becomes a view row that goes to the field's bytes. Two more rows carry
+//! commands: one decodes the DOS program, the other marks the PE header. The
+//! two signatures are also reported as findings, so F3 can mark them.
 //!
 //! Build with `examples/plugins/build.sh`; the script refreshes the module
 //! and the SHA-256 in the manifest.
@@ -89,6 +90,15 @@ pub extern "C" fn hiewbie_analyze(len: i32) -> i32 {
     }
     let lfanew = u32::from_le_bytes([input[0x3c], input[0x3d], input[0x3e], input[0x3f]]);
     let pe = usize::try_from(lfanew).unwrap_or(usize::MAX);
+    // The DOS program follows the header, whose size is in paragraphs.
+    let program = usize::from(u16::from_le_bytes([input[0x08], input[0x09]])) * 16;
+    if program >= DOS_HEADER && program < pe.min(input.len()) {
+        report.text(b"C ");
+        report.number(program);
+        report.text(b" ");
+        report.number(pe.min(input.len()) - program);
+        report.text(b" view.set-mode=code Decode the DOS program\n");
+    }
     report.text(b"V\n");
     match pe.checked_add(PE_HEADER) {
         Some(end) if end <= input.len() && &input[pe..pe + 4] == b"PE\0\0" => {
@@ -96,6 +106,11 @@ pub extern "C" fn hiewbie_analyze(len: i32) -> i32 {
             report.number(pe);
             report.text(b" 4 PE signature\n");
             report.text(b"V PE file header\n");
+            report.text(b"C ");
+            report.number(pe);
+            report.text(b" ");
+            report.number(PE_HEADER);
+            report.text(b" block.select-file-range Mark this header as a block\n");
             report.field(input, b"Signature", pe, 4);
             for (name, offset, size) in FILE_FIELDS {
                 report.field(input, name, pe + offset, size);
