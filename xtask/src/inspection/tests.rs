@@ -99,7 +99,7 @@ fn macos_platform_deployment_and_executable_type_cannot_be_substituted() {
     let mut metadata = macho();
     parse_metadata(
         &mut metadata,
-        "cmd LC_BUILD_VERSION\nplatform 1\nminos 11.0\ncmd LC_LOAD_DYLIB\nname /usr/lib/libSystem.B.dylib (offset 24)\n",
+        "cmd LC_BUILD_VERSION\nplatform 1\nminos 15.0\ncmd LC_LOAD_DYLIB\nname /usr/lib/libSystem.B.dylib (offset 24)\n",
     );
     assert_eq!(metadata.libraries, ["/usr/lib/libSystem.B.dylib"]);
     assert_eq!(
@@ -107,16 +107,16 @@ fn macos_platform_deployment_and_executable_type_cannot_be_substituted() {
         BaselineVerdict::CompatibleObservedMetadata
     );
     let mut ios = macho();
-    parse_metadata(&mut ios, "cmd LC_BUILD_VERSION\nplatform 2\nminos 11.0\n");
+    parse_metadata(&mut ios, "cmd LC_BUILD_VERSION\nplatform 2\nminos 15.0\n");
     assert_eq!(assess(&ios, &target).0, InspectionStatus::Mismatch);
     let mut mixed = macho();
     parse_metadata(
         &mut mixed,
-        "cmd LC_BUILD_VERSION\nplatform 1\nminos 11.0\ncmd LC_VERSION_MIN_MACOSX\nversion 12.0\n",
+        "cmd LC_BUILD_VERSION\nplatform 1\nminos 15.0\ncmd LC_VERSION_MIN_MACOSX\nversion 16.0\n",
     );
     assert_eq!(assess(&mixed, &target).0, InspectionStatus::Mismatch);
     let mut higher = macho();
-    parse_metadata(&mut higher, "cmd LC_VERSION_MIN_MACOSX\nversion 12.0\n");
+    parse_metadata(&mut higher, "cmd LC_VERSION_MIN_MACOSX\nversion 16.0\n");
     assert_eq!(assess(&higher, &target).1, BaselineVerdict::Exceeds);
     metadata.executable_kind = "other".into();
     assert_eq!(assess(&metadata, &target).0, InspectionStatus::Mismatch);
@@ -127,10 +127,10 @@ fn macos_build_tool_versions_do_not_override_the_deployment_minimum() {
     let target = target("aarch64-apple-darwin");
     // Generated metadata follows the failing macOS CI output shape. The LD
     // tool version belongs to LC_BUILD_VERSION, but is not an OS minimum.
-    let output = "Load command 10\n      cmd LC_BUILD_VERSION\n  cmdsize 32\n platform 1\n    minos 11.0\n      sdk 15.5\n   ntools 1\n     tool 3\n  version 1167.5\nLoad command 11\n      cmd LC_SOURCE_VERSION\n  cmdsize 16\n  version 0.0\n";
+    let output = "Load command 10\n      cmd LC_BUILD_VERSION\n  cmdsize 32\n platform 1\n    minos 15.0\n      sdk 15.5\n   ntools 1\n     tool 3\n  version 1167.5\nLoad command 11\n      cmd LC_SOURCE_VERSION\n  cmdsize 16\n  version 0.0\n";
     let mut metadata = macho();
     parse_metadata(&mut metadata, output);
-    assert_eq!(metadata.macos_minimum.as_deref(), Some("11.0"));
+    assert_eq!(metadata.macos_minimum.as_deref(), Some("15.0"));
     assert!(!metadata.conflicting_deployment_commands);
     assert_eq!(
         (assess(&metadata, &target).0, assess(&metadata, &target).1),
@@ -140,7 +140,7 @@ fn macos_build_tool_versions_do_not_override_the_deployment_minimum() {
         )
     );
 
-    parse_metadata(&mut metadata, "cmd LC_VERSION_MIN_MACOSX\nversion 12.0\n");
+    parse_metadata(&mut metadata, "cmd LC_VERSION_MIN_MACOSX\nversion 16.0\n");
     assert!(metadata.conflicting_deployment_commands);
     assert_eq!(assess(&metadata, &target).0, InspectionStatus::Mismatch);
 }

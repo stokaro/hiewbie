@@ -1,0 +1,36 @@
+{
+  "schema_version": 1,
+  "scenario": "H21 Native Help in NE, LE, LX, and NetWare subdialogs",
+  "candidate_source_commit": "e58282d8659811e934fd9fbbc4ebdfa134ae8018",
+  "issue": 382,
+  "requirements": ["UI-006", "KEY-006", "TERM-008"],
+  "reference": {
+    "evidence": "hiew-8.63-windows-ne-headers.json",
+    "section": "ascii_self_loader_replay",
+    "scope": "Registered Windows HIEW and the then-current candidate followed the physical F2, F5, and F6 callbacks. The original F1 behavior was outside that replay."
+  },
+  "candidate": {
+    "result": "passed",
+    "build_target": "aarch64-apple-darwin",
+    "terminal": "native macOS PTY, xterm-256color",
+    "sizes": [[80, 25], [100, 35]],
+    "scenarios_passed": 12,
+    "fixture_generator": "../../tests/fixtures/legacy_header_help.rs",
+    "replay_script": "../../scripts/pty_smoke.py",
+    "replay_flag": "--legacy-header-help-fixtures",
+    "cases": {
+      "chained_ne_self_loader": {
+        "actions": "Open Help using Ctrl+G, select each enabled callback, and invoke it with Space.",
+        "destinations": {
+          "reload": {"mapped_address": "0001:0034", "file_offset_hex": "234"},
+          "startup": {"mapped_address": "0001:0030", "file_offset_hex": "230"},
+          "exit": {"mapped_address": "0001:0038", "file_offset_hex": "238"}
+        },
+        "checks": "The PTY title reports the expected mapped address. Rust regressions compare the physical F-key and Help routes, including exact file offsets and viewport positions."
+      },
+      "mixed_ne_self_loader": "Unavailable Reload remains inactive, and Escape from Help restores the same panel and summary.",
+      "flags_and_modules": "In NE, LE, LX, and NetWare, F1 and Ctrl+G open the same local Help. Escape restores the current flags or module panel. Rust regressions also compare the selected row and document cursor, and verify that the raw-record shortcut is documented in LE/LX module lists."
+    },
+    "source_files": "Bytes and modification times remained unchanged in all 12 PTY cases."
+  }
+}
