@@ -1081,6 +1081,22 @@ impl<S: ByteSource> Ui<S> {
         }
     }
 
+    /// HIEW 8.63 shows a Mach-O entry point in Decode; ELF and TE stay in Hex.
+    fn goto_executable_entry(&mut self) -> bool {
+        let moved =
+            self.analysis_dispatch(Command::GotoEntry, "Moved to the file-backed entry point");
+        let macho = self.editor.executable().is_some_and(|image| {
+            matches!(image.format, BinaryFormat::MachO32 | BinaryFormat::MachO64)
+        });
+        if moved && macho {
+            return self.analysis_dispatch(
+                Command::SetMode(ViewMode::Code),
+                "Moved to the Mach-O entry point in Decode",
+            );
+        }
+        moved
+    }
+
     fn analysis_dispatch(&mut self, command: Command, notice: &str) -> bool {
         match self.editor.dispatch(command) {
             Ok(Effect::PositionViewport(offset)) if self.editor.mode() == ViewMode::Hex => {
@@ -1434,8 +1450,7 @@ impl<S: ByteSource> Ui<S> {
                         "Moved to the stored NE entry position",
                     );
                 }
-                return self
-                    .analysis_dispatch(Command::GotoEntry, "Moved to the file-backed entry point");
+                return self.goto_executable_entry();
             }
             AnalysisAction::DosOverlay(index) => {
                 dialog.selected = index;
@@ -2088,8 +2103,7 @@ impl<S: ByteSource> Ui<S> {
                 );
             }
             KeyCode::F(5) if dialog.page != AnalysisPage::Profiles => {
-                close = self
-                    .analysis_dispatch(Command::GotoEntry, "Moved to the file-backed entry point");
+                close = self.goto_executable_entry();
             }
             KeyCode::F(6) if dialog.page != AnalysisPage::Profiles => {
                 if ne.is_some() {
