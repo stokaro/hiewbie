@@ -20,6 +20,7 @@ use super::{
 const HEM_SLOT: u8 = 11;
 
 const ALIAS_MODIFIERS: KeyModifiers = KeyModifiers::ALT.union(KeyModifiers::SHIFT);
+const CONTROL_SHIFT: KeyModifiers = KeyModifiers::CONTROL.union(KeyModifiers::SHIFT);
 
 fn macos_hem_caption(slot: u8, modifiers: KeyModifiers) -> Option<&'static str> {
     (cfg!(target_os = "macos") && slot == HEM_SLOT && modifiers.is_empty()).then_some("C-n")
@@ -205,17 +206,17 @@ impl<S: ByteSource> Ui<S> {
     }
 
     pub(super) fn render_held_modifiers(&self, frame: &mut Frame<'_>, area: Rect) -> bool {
-        if let Some(layer) = Layer::from_modifiers(self.held_modifiers)
+        if let Some(layer) = self.document_modifier_layer(self.held_modifiers)
             && self.editor_modifiers_available()
         {
-            self.render_layer(frame, area, layer);
+            self.render_layer(frame, area, layer, self.held_modifiers == ALIAS_MODIFIERS);
             return true;
         }
         false
     }
 
     pub(super) fn render_document_functions(&mut self, frame: &mut Frame<'_>, area: Rect) {
-        let (slots, labeled) = self.render_layer(frame, area, Layer::Plain);
+        let (slots, labeled) = self.render_layer(frame, area, Layer::Plain, false);
         if self.editor_modifiers_available() {
             self.mouse_map.set_function_bar(area, slots, labeled);
         }
@@ -226,11 +227,12 @@ impl<S: ByteSource> Ui<S> {
         frame: &mut Frame<'_>,
         area: Rect,
         layer: Layer,
+        show_aliases: bool,
     ) -> (FunctionSlots, [bool; 12]) {
         let mut labels = [""; 12];
         let mut disabled = [0; 12];
         let mut disabled_count = 0;
-        for (slot, binding) in self.layer_bindings(layer) {
+        for (slot, binding) in self.layer_bindings(layer, show_aliases) {
             if matches!(layer, Layer::Plain) && slot > 10 && self.editor.is_editing() {
                 continue;
             }
@@ -574,14 +576,24 @@ impl<S: ByteSource> Ui<S> {
         let KeyCode::F(slot) = code else {
             return None;
         };
-        if modifiers == KeyModifiers::ALT
+        let layer = self.document_modifier_layer(modifiers)?;
+        if matches!(layer, Layer::Alt)
             && slot == 1
             && (self.editor.is_editing() || self.editor.mode() == ViewMode::Text)
         {
             return Some(UiAction::Continue);
         }
-        let binding = self.modifier_binding(Layer::from_modifiers(modifiers)?, slot)?;
+        let binding = self.modifier_binding(layer, slot)?;
         Some(self.run_binding(binding))
+    }
+
+    fn document_modifier_layer(&self, modifiers: KeyModifiers) -> Option<Layer> {
+        let held_in_view = self.held_modifiers == modifiers && !self.editor.is_editing();
+        match modifiers {
+            CONTROL_SHIFT if held_in_view => Some(Layer::Control),
+            ALIAS_MODIFIERS if held_in_view => Some(Layer::Alt),
+            _ => Layer::from_modifiers(modifiers),
+        }
     }
 
     fn run_binding(&mut self, binding: Binding) -> UiAction {
@@ -613,6 +625,10 @@ impl<S: ByteSource> Ui<S> {
         if key.modifiers != ALIAS_MODIFIERS {
             return None;
         }
+        self.alias_for_slot(slot)
+    }
+
+    fn alias_for_slot(&self, slot: u8) -> Option<Command> {
         let context =
             crate::settings::Context::for_editor(self.editor.mode(), self.editor.is_editing());
         self.aliases
@@ -645,14 +661,13 @@ impl<S: ByteSource> Ui<S> {
                     HelpTopic::View(self.editor.mode())
                 };
                 let bindings = Layer::ALL.into_iter().flat_map(|layer| {
-                    self.layer_bindings(layer).map(move |(slot, binding)| {
-                        super::modal_keys::HelpBinding {
+                    self.layer_bindings(layer, false)
+                        .map(move |(slot, binding)| super::modal_keys::HelpBinding {
                             key: KeyEvent::new(KeyCode::F(slot), layer.modifiers()),
                             label: binding.label,
                             description: binding.description(),
                             available: binding.unavailable.is_none(),
-                        }
-                    })
+                        })
                 });
                 let context = crate::settings::Context::for_editor(
                     self.editor.mode(),
@@ -725,8 +740,15 @@ impl<S: ByteSource> Ui<S> {
         }));
     }
 
-    fn layer_bindings(&self, layer: Layer) -> impl Iterator<Item = (u8, Binding)> + Clone {
+    fn layer_bindings(
+        &self,
+        layer: Layer,
+        show_aliases: bool,
+    ) -> impl Iterator<Item = (u8, Binding)> + Clone {
         (1..=12).filter_map(move |slot| {
+            if show_aliases && let Some(alias) = self.alias_for_slot(slot) {
+                return Some((slot, Binding::command("Alias", alias)));
+            }
             let binding = match layer {
                 Layer::Plain => self.document_binding(slot),
                 _ => self.modifier_binding(layer, slot),
@@ -751,12 +773,15 @@ impl<S: ByteSource> Ui<S> {
             }
             KeyCode::Up => hints.selected = hints.selected.saturating_sub(1),
             KeyCode::Down => {
-                let last = self.layer_bindings(hints.layer).count().saturating_sub(1);
+                let last = self
+                    .layer_bindings(hints.layer, false)
+                    .count()
+                    .saturating_sub(1);
                 hints.selected = (hints.selected + 1).min(last);
             }
             KeyCode::Enter => {
                 let binding = self
-                    .layer_bindings(hints.layer)
+                    .layer_bindings(hints.layer, false)
                     .nth(hints.selected)
                     .map(|(_, binding)| binding);
                 if let Some(binding) = binding.filter(|binding| binding.unavailable.is_none()) {
@@ -790,8 +815,8 @@ impl<S: ByteSource> Ui<S> {
         let title = format!(" {} function keys ", hints.layer.name());
         let surface = dialog_surface_layout(frame, area, 64, 17, title, PANEL);
         let body = surface.content;
-        let entries = self.layer_bindings(hints.layer);
-        self.render_layer(frame, row(area, area.height - 1), hints.layer);
+        let entries = self.layer_bindings(hints.layer, false);
+        self.render_layer(frame, row(area, area.height - 1), hints.layer, false);
         let rows = usize::from(body.height.saturating_sub(2));
         let selected_info = entries
             .clone()

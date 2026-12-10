@@ -401,7 +401,9 @@ def exercise(root: Path, fixture: Path, address: str, *, suspend: bool) -> list[
 
     (root / "key-report-request").touch()
     wait_for(lambda: "Kitty (CSI-u)" in screen(), "the diagnostic negotiating Kitty keyboard input")
-    key("left_shift", "shift+f7", "alt+p", "f11", "insert", "z")
+    key("left_shift", "shift+f7", "alt+p", "f11", "insert", "alt+é")
+    wait_for(lambda: "text key (content omitted)" in screen(), "redaction of an Option character")
+    key("z")
     paste("hiewbie-private-diagnostic-text")
     wait_for(lambda: "bracketed paste (content omitted)" in screen(), "the diagnostic recording redacted paste")
     key("escape", "escape")
@@ -417,7 +419,7 @@ def exercise(root: Path, fixture: Path, address: str, *, suspend: bool) -> list[
     for check in checks:
         if not re.search(check, report):
             raise RuntimeError(f"Kitty key report missed {check}")
-    if any(secret in report for secret in ("hiewbie-private-diagnostic-text", "Char('z')")):
+    if any(secret in report for secret in ("hiewbie-private-diagnostic-text", "Char('z')", "Char('é')")):
         raise RuntimeError("The diagnostic exposed ordinary text or pasted content")
     if any("VT bytes" in line for line in report.splitlines() if "content omitted" in line):
         raise RuntimeError("The diagnostic attached bytes to a redacted entry")
@@ -453,6 +455,7 @@ def main() -> None:
                    "screen-selection-and-edit-caret-after-publication-failure",
                    "exact-saved-bytes", "terminal-discipline", "primary-screen", "key-report-privacy-and-cleanup",
                    "key-report-shift-release-f7-f11-insert", "key-report-option-alt",
+                   "key-report-option-text-redaction",
                    "nondefault-discipline", "queried-mode-restoration", "suspend-resume",
                    "resized-resume-dialog-and-pending-digit",
                    "working-shell-after-exit"] + (["cmd-up-down"] if platform.system() == "Darwin" else []),

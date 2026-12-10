@@ -82,6 +82,7 @@ pub fn run(root: &Path, manifest: &Manifest, request: Request<'_>) -> Result<()>
     }
 
     let mut files = notices::collect(root, request.target)?;
+    notices::verify(&files)?;
     for name in ["LICENSE", "THIRD_PARTY_NOTICES.md", "Cargo.lock"] {
         files.insert(name.into(), read_file(&root.join(name), MAX_NOTICE_BYTES)?);
     }
@@ -94,6 +95,7 @@ pub fn run(root: &Path, manifest: &Manifest, request: Request<'_>) -> Result<()>
         .into_bytes(),
     );
     files.insert("hiewbie".into(), executable);
+    reject_unexpected_content(&files, "hiewbie")?;
     let metadata = Package {
         schema_version: 1,
         version: VERSION,
@@ -157,6 +159,43 @@ pub fn run(root: &Path, manifest: &Manifest, request: Request<'_>) -> Result<()>
             "runtime_verified": request.verify,
         })
     );
+    Ok(())
+}
+
+pub use notices::{collect_for as collect_notices, verify as verify_notices};
+
+/// Whether a path names a file from the HIEW distribution. None may enter a
+/// package or the repository: hiewbie ships only original and licensed code.
+pub fn is_reference_material(path: &str) -> bool {
+    let name = path
+        .rsplit(['/', '\\'])
+        .next()
+        .unwrap_or(path)
+        .to_ascii_lowercase();
+    if name.ends_with(".hem") {
+        return true;
+    }
+    let Some((stem, extension)) = name.rsplit_once('.') else {
+        return false;
+    };
+    stem.strip_prefix("hiew")
+        .is_some_and(|rest| rest.bytes().all(|byte| byte.is_ascii_digit()))
+        && matches!(
+            extension,
+            "exe" | "hlp" | "ini" | "xlt" | "ord" | "chm" | "key"
+        )
+}
+
+/// Packages carry one executable; every other file is text the reader can audit.
+fn reject_unexpected_content(files: &Files, executable: &str) -> Result<()> {
+    for (name, bytes) in files {
+        if is_reference_material(name) {
+            return Err(format!("{name} is HIEW distribution material").into());
+        }
+        if name != executable && std::str::from_utf8(bytes).is_err() {
+            return Err(format!("{name} is not text; only {executable} may be binary").into());
+        }
+    }
     Ok(())
 }
 
@@ -265,6 +304,40 @@ mod tests {
         notice.read_to_end(&mut bytes).unwrap();
         assert_eq!(bytes, b"license");
         assert!(entries.next().is_none());
+    }
+
+    #[test]
+    fn hiew_distribution_names_and_unexpected_binaries_are_rejected() {
+        for name in [
+            "hiew32.exe",
+            "dir/HIEW.HLP",
+            "hiew8.ini",
+            "Hiew.xlt",
+            "hiew.ord",
+            "x\\hiew32.key",
+            "a.hem",
+        ] {
+            assert!(is_reference_material(name), "{name}");
+        }
+        for name in [
+            "hiewbie",
+            "hiewbie.exe",
+            "hiew-8.63.md",
+            "hiewbie.ini",
+            "notices/hem.txt",
+        ] {
+            assert!(!is_reference_material(name), "{name}");
+        }
+        let mut files = BTreeMap::from([
+            ("hiewbie".into(), vec![0, 159, 146, 150]),
+            ("LICENSE".into(), b"text".to_vec()),
+        ]);
+        assert!(reject_unexpected_content(&files, "hiewbie").is_ok());
+        files.insert("notices/blob".into(), vec![0xff, 0xfe]);
+        assert!(reject_unexpected_content(&files, "hiewbie").is_err());
+        files.remove("notices/blob");
+        files.insert("hiew32.ini".into(), b"[HiewIni]".to_vec());
+        assert!(reject_unexpected_content(&files, "hiewbie").is_err());
     }
 
     #[test]

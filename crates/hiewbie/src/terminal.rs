@@ -2634,6 +2634,10 @@ impl<S: ByteSource> Ui<S> {
             return UiAction::Continue;
         }
         if self.save_display.is_some() || self.screen_export.is_some() {
+            // These overlays are routed separately from ordinary dialogs.
+            if key.code == KeyCode::Esc && !key.modifiers.is_empty() {
+                return UiAction::Continue;
+            }
             if self.clipboard_key(key, clipboard::read) {
                 return UiAction::Continue;
             }
@@ -2735,9 +2739,13 @@ impl<S: ByteSource> Ui<S> {
             self.dialog = Some(Dialog::Macro(macros::MacroPanel::manage()));
             return UiAction::Continue;
         }
-        if key.modifiers.is_empty()
-            && let Some(action) = self.plain_function(key.code)
-        {
+        let plain_key = match (key.code, key.modifiers) {
+            // Legacy VT encodes Ctrl+/ as 0x1f, decoded as Ctrl+7.
+            (KeyCode::Char('/' | '_' | '7'), KeyModifiers::CONTROL) => Some(KeyCode::F(1)),
+            (code, KeyModifiers::NONE) => Some(code),
+            _ => None,
+        };
+        if let Some(action) = plain_key.and_then(|code| self.plain_function(code)) {
             return action;
         }
         if key.modifiers == KeyModifiers::CONTROL && is_control_char(key, 'n') {
@@ -3436,7 +3444,9 @@ impl<S: ByteSource> Ui<S> {
             KeyCode::Char('b' | 'B') if !self.editor.is_editing() => {
                 self.dispatch(Command::ViewControl(ViewControl::Bitness))
             }
-            KeyCode::Char('b' | 'B') if self.editor.mode() == ViewMode::Hex => {
+            KeyCode::Char('b' | 'B')
+                if matches!(self.editor.mode(), ViewMode::Hex | ViewMode::Text) =>
+            {
                 self.dispatch(Command::ToggleInsert)
             }
             KeyCode::Char('a' | 'A') if !self.editor.is_editing() => {
@@ -3529,6 +3539,11 @@ impl<S: ByteSource> Ui<S> {
     }
 
     fn dialog_key(&mut self, key: KeyEvent) -> UiAction {
+        // A terminal that distinguishes modified Escape must not cancel an
+        // editor dialog or discard its draft when that chord arrives.
+        if key.code == KeyCode::Esc && !key.modifiers.is_empty() {
+            return UiAction::Continue;
+        }
         let Some(mut dialog) = self.dialog.take() else {
             return UiAction::Continue;
         };
