@@ -130,17 +130,17 @@ working directory. Each dialog's regressions cover its Enter action.
 | NetWare autoload libraries | returns to NetWare module header | no effect |
 | NetWare editable header field list | closes | no effect |
 | ELF executable overview | closes | no effect |
-| ELF header fields | closes | no effect |
-| ELF regions | closes | no effect |
-| ELF imports | closes | no effect |
-| ELF exports | closes | no effect |
-| ELF symbols | closes | no effect |
-| ELF file ranges | closes | no effect |
-| ELF structure records | closes | no effect |
+| ELF header fields | returns to ELF executable overview | no effect |
+| ELF regions | returns to ELF executable overview | no effect |
+| ELF imports | returns to ELF executable overview | no effect |
+| ELF exports | returns to ELF executable overview | no effect |
+| ELF symbols | returns to ELF executable overview | no effect |
+| ELF file ranges | returns to ELF executable overview | no effect |
+| ELF structure records | returns to ELF executable overview | no effect |
 | Mach-O object overview | closes | no effect |
-| Universal Mach-O slices | closes | no effect |
+| Universal Mach-O slices | returns to Mach-O object overview | no effect |
 | TE64 executable overview | closes | no effect |
-| TE64 structure records | closes | no effect |
+| TE64 structure records | returns to TE64 executable overview | no effect |
 | Document Help | closes | no effect |
 | Function-key menu on Plain | returns to Document Help | no effect |
 | Function-key menu on Shift | returns to Document Help | no effect |

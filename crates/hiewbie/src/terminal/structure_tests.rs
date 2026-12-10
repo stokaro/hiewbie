@@ -9,22 +9,17 @@ pub(super) use legacy_dialog_inventory::LEGACY_WALKS;
 
 #[path = "../../../../tests/fixtures/dos_images.rs"]
 mod dos;
-#[path = "../../../../tests/fixtures/elf_structures.rs"]
-#[allow(dead_code)]
-mod elf;
+// The H21 corpus also owns the ELF, Mach-O, and TE image builders.
+#[path = "../../../../tests/fixtures/non_pe_headers.rs"]
+pub(super) mod corpus;
+use corpus::{elf, macho as macho_images, te};
 #[path = "../../../../tests/fixtures/macho_records.rs"]
 #[allow(dead_code)]
 mod macho;
-#[path = "../../../../tests/fixtures/macho_images.rs"]
-#[allow(dead_code)]
-mod macho_images;
 #[path = "../../../../tests/fixtures/ne_images.rs"]
 mod ne;
 #[path = "../../../../tests/fixtures/netware_images.rs"]
 mod netware;
-#[path = "../../../../tests/fixtures/te_images.rs"]
-#[allow(dead_code)]
-mod te;
 
 #[test]
 fn portable_image_headers_open_contextual_help() {

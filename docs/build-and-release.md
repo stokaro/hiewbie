@@ -159,10 +159,12 @@ opening a fixture, navigation, editing a copy, saving and reopening the saved re
 Automate terminal interactions using PTYs on Unix and appropriate Windows console
 support. Test resize, Unicode paths, keyboard modifiers and restoration after errors.
 Test both macOS architectures, rather than treating `lipo -info` as a runtime test.
-The native Intel macOS, x86_64 Linux, and Windows CI jobs have 30-minute limits
-for the build and PTY or ConPTY suite. A cold Intel macOS run reached the previous
-20-minute limit after printing the last terminal-restoration result. The PTY
-step alone took more than seven minutes. An x86_64 Linux run reached the
+The native macOS CI jobs have a 45-minute limit for the build and PTY suite, and
+the x86_64 Linux and Windows jobs have 30-minute limits for the build and PTY or
+ConPTY suite. An Intel macOS job used 29 minutes 43 seconds of the previous
+30-minute limit on December 8, 2026, and ran out of time two days later: its
+workspace tests took 15 minutes and the PTY step was still running 14 minutes
+later. Apple Silicon ran the same PTY step in 13 minutes. An x86_64 Linux run reached the
 previous 15-minute job limit while the complete PTY replay was still running,
 after every preceding qualification step had passed. CI prints each Unix PTY
 result as the scenario finishes.
@@ -171,7 +173,7 @@ the preceding tests and build passed. Its per-scenario deadline remains 90 secon
 Startup assertions wait for their observable editor frame when cooperative
 metadata analysis outlives the first quiet terminal interval; silence alone is
 not evidence that startup analysis has finished.
-[Measured Intel macOS run](https://github.com/stokaro/hiewbie/actions/runs/47107283473/job/144256396385).
+[Measured Intel macOS run](https://github.com/stokaro/hiewbie/actions/runs/48545630465/job/149149163536).
 [Measured x86_64 Linux run](https://github.com/stokaro/hiewbie/actions/runs/47846712566/job/146724670552).
 
 Cross-built RISC-V and FreeBSD artifacts need explicit runtime validation
@@ -569,10 +571,18 @@ universal archive.
 
 The universal job combines those two inputs with Apple's `lipo`, signs and
 notarizes the resulting universal executable, and writes the required universal
-archive. Its small platform packager keeps the union of both input notice sets,
-separate dependency inventories and inspection records, and a fresh file manifest.
+archive. Before signing, each slice that `lipo -thin` extracts must equal its
+tested, notarized input byte for byte. Signing the universal file replaces each
+slice's signature, so after signing the job removes the signature from a copy
+of each slice and of each input and requires equal digests. It then runs
+`cargo xtask inspect` on each signed slice as its own target and keeps the
+reports in `slices/`. The archive's `package.json` records each input's digest
+without a signature, its signed slice digest, and the inspection status. Its
+small platform packager keeps the union of both input notice sets, separate
+dependency inventories and inspection records, and a fresh file manifest.
 Both native runner architectures then extract and exercise that same universal
-archive. A successful ARM64 run cannot substitute for the Intel run.
+archive, and each first repeats the slice check for its own architecture. A
+successful ARM64 run cannot substitute for the Intel run.
 
 Apple does not support stapling a ticket to a bare CLI or ZIP. These candidates
 retain the Accepted submission and exact signed digest; the helper does not use
