@@ -9,10 +9,10 @@
 //! process wrote, and the save fails with its recovery record retained.
 //!
 //! Filesystems without exchange, Windows, and FreeBSD use an ordinary rename.
-//! There the final check and the rename are not atomic. On Linux and macOS
-//! the watch still reports a write that reaches the displaced original; its
-//! bytes then survive only in the editor's open handle, so they are copied to
-//! the vacated stage path and the save reports the published replacement. On
+//! There the final check and the rename are not atomic. On Linux, macOS, and
+//! FreeBSD the watch still reports a write that reaches the displaced original;
+//! its bytes then survive only in the editor's open handle, so they are copied
+//! to the vacated stage path and the save reports the published replacement. On
 //! Windows the editor holds an exclusive lock on the whole source from before
 //! the final check until publication ends: byte-range locks are mandatory
 //! there, so other handles cannot read or write it. A lock does not stop a
@@ -30,7 +30,7 @@ use super::save_faults::{Fault, fail_at};
 
 /// Changes to the opened source reported by the host after the watch is armed.
 pub(super) struct SourceWatch<'a> {
-    #[cfg(any(target_os = "linux", target_os = "macos"))]
+    #[cfg(any(target_os = "linux", target_os = "macos", target_os = "freebsd"))]
     watch: Option<platform::Watch>,
     /// The locked source and its length when the lock was taken.
     #[cfg(windows)]
@@ -40,10 +40,12 @@ pub(super) struct SourceWatch<'a> {
 }
 
 /// What the watch saw since it was armed.
-#[cfg(any(target_os = "linux", target_os = "macos"))]
+#[cfg(any(target_os = "linux", target_os = "macos", target_os = "freebsd"))]
 #[derive(Clone, Copy, Default)]
 struct Seen {
-    /// Any write, truncation, link, or attribute change.
+    /// Any write, truncation, link, or attribute change. Only an exchange
+    /// reads it, and FreeBSD has none.
+    #[cfg_attr(target_os = "freebsd", allow(dead_code))]
     changed: bool,
     /// A change that an ordinary rename over the source does not cause.
     modified: bool,
@@ -55,7 +57,7 @@ impl<'a> SourceWatch<'a> {
     /// inactive watch, and publication then relies on exchange identity checks.
     /// On Windows a lock held by another handle refuses the save.
     pub(super) fn arm(source: &'a File) -> io::Result<Self> {
-        #[cfg(any(target_os = "linux", target_os = "macos"))]
+        #[cfg(any(target_os = "linux", target_os = "macos", target_os = "freebsd"))]
         return Ok(Self {
             watch: platform::Watch::arm(source).ok(),
             _source: std::marker::PhantomData,
@@ -82,7 +84,12 @@ impl<'a> SourceWatch<'a> {
                 }
             }
         }
-        #[cfg(not(any(target_os = "linux", target_os = "macos", windows)))]
+        #[cfg(not(any(
+            target_os = "linux",
+            target_os = "macos",
+            target_os = "freebsd",
+            windows
+        )))]
         {
             let _ = source;
             Ok(Self {
@@ -91,7 +98,7 @@ impl<'a> SourceWatch<'a> {
         }
     }
 
-    #[cfg(any(target_os = "linux", target_os = "macos"))]
+    #[cfg(any(target_os = "linux", target_os = "macos", target_os = "freebsd"))]
     fn seen(&self) -> io::Result<Seen> {
         self.watch
             .as_ref()
@@ -135,10 +142,16 @@ pub(super) enum Displaced {
     #[cfg_attr(not(any(target_os = "linux", target_os = "macos")), allow(dead_code))]
     RestoreFailed(PathBuf, io::Error),
     /// The previous file, with the late change, was copied to this path.
-    #[cfg_attr(not(any(target_os = "linux", target_os = "macos")), allow(dead_code))]
+    #[cfg_attr(
+        not(any(target_os = "linux", target_os = "macos", target_os = "freebsd")),
+        allow(dead_code)
+    )]
     Preserved(PathBuf),
     /// Copying the previous file failed.
-    #[cfg_attr(not(any(target_os = "linux", target_os = "macos")), allow(dead_code))]
+    #[cfg_attr(
+        not(any(target_os = "linux", target_os = "macos", target_os = "freebsd")),
+        allow(dead_code)
+    )]
     Unpreserved(io::Error),
     /// Only the size changed, so the previous file holds no other bytes.
     #[cfg_attr(not(windows), allow(dead_code))]
@@ -201,7 +214,7 @@ pub(super) fn replace(
 
 /// Report a change that reached the displaced original after its final check.
 fn check_renamed(from: &Path, source: &File, watch: &SourceWatch<'_>) -> io::Result<()> {
-    #[cfg(any(target_os = "linux", target_os = "macos"))]
+    #[cfg(any(target_os = "linux", target_os = "macos", target_os = "freebsd"))]
     {
         let seen = watch.seen();
         if seen.as_ref().is_ok_and(|seen| !seen.modified) {
@@ -230,7 +243,12 @@ fn check_renamed(from: &Path, source: &File, watch: &SourceWatch<'_>) -> io::Res
             displaced: Displaced::Resized,
         }))
     }
-    #[cfg(not(any(target_os = "linux", target_os = "macos", windows)))]
+    #[cfg(not(any(
+        target_os = "linux",
+        target_os = "macos",
+        target_os = "freebsd",
+        windows
+    )))]
     {
         let _ = (from, source, watch);
         Ok(())
@@ -239,7 +257,7 @@ fn check_renamed(from: &Path, source: &File, watch: &SourceWatch<'_>) -> io::Res
 
 /// Copy the displaced original, which only the editor's handle still reaches,
 /// to the vacated stage path. Only the owner can read the copy.
-#[cfg(any(target_os = "linux", target_os = "macos"))]
+#[cfg(any(target_os = "linux", target_os = "macos", target_os = "freebsd"))]
 fn preserve(source: &File, path: &Path) -> io::Result<()> {
     use std::{
         io::Write,
@@ -314,13 +332,16 @@ fn verify_exchange(
     }
 }
 
-#[cfg(any(target_os = "linux", target_os = "macos"))]
+#[cfg(any(target_os = "linux", target_os = "macos", target_os = "freebsd"))]
 mod platform {
+    #[cfg(any(target_os = "linux", target_os = "macos"))]
     use std::io;
 
+    #[cfg(any(target_os = "linux", target_os = "macos"))]
     pub(super) use hiewbie_unix_publish::exchange;
 
     /// The kernel or filesystem cannot exchange entries; rename instead.
+    #[cfg(any(target_os = "linux", target_os = "macos"))]
     pub(super) fn exchange_unsupported(error: &io::Error) -> bool {
         matches!(
             error.raw_os_error(),
@@ -381,16 +402,20 @@ mod platform {
         }
     }
 
-    #[cfg(target_os = "macos")]
+    /// On FreeBSD an ordinary rename over the source reports only
+    /// `NOTE_DELETE` to its vnode, as on APFS, so the macOS classification
+    /// applies unchanged. The kernel posts vnode events for local writes on
+    /// every filesystem; writes from another NFS client are not seen.
+    #[cfg(any(target_os = "macos", target_os = "freebsd"))]
     pub(super) struct Watch(hiewbie_unix_publish::VnodeWatch);
 
-    #[cfg(target_os = "macos")]
+    #[cfg(any(target_os = "macos", target_os = "freebsd"))]
     impl Watch {
-        pub(super) fn arm(source: &std::fs::File) -> io::Result<Self> {
+        pub(super) fn arm(source: &std::fs::File) -> std::io::Result<Self> {
             hiewbie_unix_publish::VnodeWatch::arm(source).map(Self)
         }
 
-        pub(super) fn seen(&self) -> io::Result<super::Seen> {
+        pub(super) fn seen(&self) -> std::io::Result<super::Seen> {
             let changes = self.0.take()?;
             Ok(super::Seen {
                 changed: changes.changed,

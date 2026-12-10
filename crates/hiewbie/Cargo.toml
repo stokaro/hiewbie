@@ -23,8 +23,10 @@ time = { version = "=0.3.55", default-features = false, features = ["local-offse
 libc = "=0.2.191"
 signal-hook = { version = "=0.3.18", default-features = false }
 
-[target.'cfg(any(target_os = "linux", target_os = "macos"))'.dependencies]
+[target.'cfg(any(target_os = "linux", target_os = "macos", target_os = "freebsd"))'.dependencies]
 hiewbie-unix-publish = { path = "../hiewbie-unix-publish" }
+
+[target.'cfg(any(target_os = "linux", target_os = "macos"))'.dependencies]
 rustix = { version = "=1.1.6", features = ["fs"] }
 
 [target.'cfg(target_os = "macos")'.dependencies]

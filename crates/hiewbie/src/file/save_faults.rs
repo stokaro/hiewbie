@@ -78,7 +78,12 @@ thread_local! {
 
 /// Run `action` once when the save reaches `point`, then continue normally.
 /// This reproduces another process's change at an exact interleaving.
-#[cfg(any(target_os = "linux", target_os = "macos", windows))]
+#[cfg(any(
+    target_os = "linux",
+    target_os = "macos",
+    target_os = "freebsd",
+    windows
+))]
 pub(super) fn with_action<T>(
     point: Fault,
     action: impl FnOnce() + 'static,
@@ -324,7 +329,7 @@ fn cancellation_at_rename_drops_the_complete_record_and_keeps_undo() {
 }
 
 /// The staged save's directory entry, found while the save is in progress.
-#[cfg(any(target_os = "linux", target_os = "macos"))]
+#[cfg(any(target_os = "linux", target_os = "macos", target_os = "freebsd"))]
 fn stage_entry(directory: &std::path::Path) -> PathBuf {
     let mut stages = fs::read_dir(directory)
         .unwrap()
@@ -342,7 +347,7 @@ fn stage_entry(directory: &std::path::Path) -> PathBuf {
 
 /// Another process writes the same length and restores the modification time
 /// after the final check, the case a metadata comparison alone cannot see.
-#[cfg(any(target_os = "linux", target_os = "macos"))]
+#[cfg(any(target_os = "linux", target_os = "macos", target_os = "freebsd"))]
 fn same_length_write_with_restored_mtime(path: PathBuf) -> impl FnOnce() + 'static {
     move || {
         use std::io::Write;
@@ -476,7 +481,17 @@ fn a_change_that_cannot_be_exchanged_back_reports_the_displaced_original() {
     );
 }
 
-#[cfg(any(target_os = "linux", target_os = "macos"))]
+/// Publish by ordinary rename: FreeBSD has no exchange, and Linux and macOS
+/// are made to fall back as on a filesystem without one.
+#[cfg(any(target_os = "linux", target_os = "macos", target_os = "freebsd"))]
+fn by_ordinary_rename<T>(f: impl FnOnce() -> T) -> T {
+    #[cfg(any(target_os = "linux", target_os = "macos"))]
+    return with_fault(Fault::ExchangeUnsupported, f);
+    #[cfg(target_os = "freebsd")]
+    f()
+}
+
+#[cfg(any(target_os = "linux", target_os = "macos", target_os = "freebsd"))]
 #[test]
 fn a_write_during_fallback_publication_is_copied_beside_the_replacement() {
     use std::os::unix::fs::PermissionsExt;
@@ -494,7 +509,7 @@ fn a_write_during_fallback_publication_is_copied_beside_the_replacement() {
         Fault::BeforePublication,
         same_length_write_with_restored_mtime(path.clone()),
         || {
-            with_fault(Fault::ExchangeUnsupported, || {
+            by_ordinary_rename(|| {
                 job.commit_with_publication(&document, &publication, || notices += 1)
             })
         },
@@ -519,15 +534,48 @@ fn a_write_during_fallback_publication_is_copied_beside_the_replacement() {
     );
 }
 
-#[cfg(any(target_os = "linux", target_os = "macos"))]
+#[cfg(any(target_os = "linux", target_os = "macos", target_os = "freebsd"))]
 #[test]
 fn fallback_publication_without_a_change_saves_normally() {
     let (directory, path, mut document) = fixture();
-    with_fault(Fault::ExchangeUnsupported, || {
+    by_ordinary_rename(|| {
         save_document(&mut document).unwrap();
     });
     assert_eq!(fs::read(&path).unwrap(), TARGET);
     assert_eq!(fs::read_dir(directory.path()).unwrap().count(), 1);
+}
+
+/// Shrinking reports only an attribute change on APFS and UFS, and that
+/// counts as a modification of the displaced original.
+#[cfg(any(target_os = "linux", target_os = "macos", target_os = "freebsd"))]
+#[test]
+fn a_truncation_during_fallback_publication_is_copied_beside_the_replacement() {
+    let (directory, path, mut document) = fixture();
+    let truncated = path.clone();
+    let error = with_action(
+        Fault::BeforePublication,
+        move || {
+            fs::OpenOptions::new()
+                .write(true)
+                .open(&truncated)
+                .unwrap()
+                .set_len(2)
+                .unwrap();
+        },
+        || by_ordinary_rename(|| save_document(&mut document).unwrap_err()),
+    );
+    assert!(
+        matches!(error, SaveError::ReplacedButRefreshFailed(_)),
+        "{error:?}"
+    );
+    assert!(
+        error
+            .to_string()
+            .contains("the original changed during publication"),
+        "{error}"
+    );
+    assert_eq!(fs::read(&path).unwrap(), TARGET);
+    assert_eq!(fs::read(stage_entry(directory.path())).unwrap(), b"he");
 }
 
 #[cfg(windows)]
