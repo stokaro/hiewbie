@@ -4,6 +4,8 @@ const PAGE_BYTES = 64 * 1024;
 const CACHE_PAGES = 8;
 const MAX_MACRO_BYTES = 512 * 1024;
 const MAX_SIDECAR_BYTES = 1024 * 1024;
+const MAX_MANIFEST_BYTES = 1024;
+const MAX_MODULE_BYTES = 1024 * 1024;
 const MAX_FILE_BYTES = BigInt(Number.MAX_SAFE_INTEGER);
 const encoder = new TextEncoder();
 const decoder = new TextDecoder();
@@ -14,6 +16,10 @@ let reader;
 let operationTimer;
 let macroActive = false;
 let checksumActive = false;
+let extensionActive = false;
+// The analysis deadline runs on the worker's clock, from the first frame
+// that shows the run.
+let extensionClock;
 let stringsActive = false;
 let logicalActive = false;
 let blockTransferActive = false;
@@ -155,6 +161,28 @@ function publish(requestId, startsHexEdit) {
     logicalActive = logicalScanning;
     blockTransferActive = blockTransferScanning;
     cryptActive = frame.crypt?.state === "scanning";
+    const extensionRun = frame.extension_run?.state === "scanning" ? frame.extension_run : undefined;
+    extensionActive = Boolean(extensionRun);
+    if (extensionRun && extensionClock?.ticket !== extensionRun.ticket) {
+        extensionClock = { ticket: extensionRun.ticket, started: performance.now() };
+    }
+    if (extensionRun && operationTimer === undefined) {
+        operationTimer = setTimeout(() => {
+            operationTimer = undefined;
+            try {
+                // One fuel slice per call; yield after a bounded group so Esc
+                // can reach the worker, and stop when the analysis ends.
+                for (let step = 0; step < 8; step++) {
+                    const elapsed = Math.min(0xffffffff, Math.max(0,
+                        Math.round(performance.now() - extensionClock.started)));
+                    if (wasm.hx_extension_step(extensionRun.ticket, elapsed) !== 1) break;
+                }
+                publish();
+            } catch (error) {
+                postMessage({ kind: "error", text: String(error.message ?? error) });
+            }
+        }, 16);
+    }
     if ((frame.searching || referencesScanning || checksumScanning || stringsScanning || logicalScanning ||
         blockTransferScanning || cryptActive || blockFillActive || macroActive) &&
         operationTimer === undefined) {
@@ -553,6 +581,26 @@ self.onmessage = async ({ data: message }) => {
             publish();
             break;
         }
+        case "extension_load": {
+            if (!source) throw new Error("Open a local file first.");
+            const { manifest, module } = message;
+            if (!(manifest instanceof File) || !(module instanceof File)) {
+                throw new Error("Select the extension manifest with its module.");
+            }
+            if (manifest.size > MAX_MANIFEST_BYTES || module.size > MAX_MODULE_BYTES) {
+                throw new Error("Extension manifests are limited to 1 KiB and modules to 1024 KiB.");
+            }
+            const text = new Uint8Array(reader.readAsArrayBuffer(manifest));
+            const bytes = new Uint8Array(reader.readAsArrayBuffer(module));
+            const pointer = wasm.hx_reserve_extension(text.length + bytes.length) >>> 0;
+            if (!pointer) throw new Error("The extension exceeds the input limit.");
+            const input = new Uint8Array(wasm.memory.buffer, pointer, text.length + bytes.length);
+            input.set(text);
+            input.set(bytes, text.length);
+            wasm.hx_register_extension(text.length);
+            publish();
+            break;
+        }
         case "export":
             await prepareDownload();
             break;
@@ -612,6 +660,7 @@ self.onmessage = async ({ data: message }) => {
                 clearTimeout(operationTimer);
                 operationTimer = undefined;
                 request({ action: macroActive ? "macro_cancel"
+                    : extensionActive ? "extension_cancel"
                     : cryptActive ? "crypt_cancel"
                     : checksumActive ? "checksum_cancel"
                     : stringsActive ? "strings_cancel"

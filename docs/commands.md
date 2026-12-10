@@ -2786,8 +2786,13 @@ receives only the selected bytes: no path, file, network or host callback.
 Loading rejects a module over 1 MiB, a module with imports or a start
 function, a module without the plugin ABI 1 exports, and a module that uses
 an unsupported Wasm proposal. Each run uses a fresh instance with at most
-16 MiB of memory, 200 million fuel units and 10 seconds. The browser catalog
-rejects version 2 manifests for now. The
+16 MiB of memory, 200 million fuel units and 10 seconds.
+
+In the browser, choose **Load manifest** in the Extensions panel and select
+the manifest and its module together. Selecting only the manifest names the
+missing module. Running an entry shows its progress on the status line, and
+Escape cancels it. The findings panel lists the same rows; choosing a row
+jumps to it with a return position, and Escape closes the panel. The
 [Wasm plugin runtime decision](adr/0008-wasm-plugin-runtime.md#production-analysis-abi)
 describes the ABI, and [examples/plugins](../examples/plugins/README.md) has a
 buildable example.

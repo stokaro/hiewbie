@@ -8,6 +8,7 @@ import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { basename, join, resolve } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
+import { fileURLToPath } from "node:url";
 
 const [archive, chrome = "google-chrome", screenshot, sandboxOption] = process.argv.slice(2);
 if (!archive) {
@@ -3574,6 +3575,60 @@ try {
     assert.deepEqual(await readFile(fixture), original);
     await discardEdits();
     await poll("discarded extension", async () => !(await text("#position")).includes("EDITMODE"));
+
+    // A version 2 manifest runs a hash-pinned Wasm analysis on the worker in
+    // fuel slices, so Escape still reaches it.
+    const pluginExample = fileURLToPath(new URL("../examples/plugins/int3-runs/", import.meta.url));
+    const pluginDirectory = join(directory, "plugins");
+    await mkdir(pluginDirectory);
+    for (const name of ["int3-runs.hxe", "int3-runs.wasm"]) {
+        await writeFile(join(pluginDirectory, name), await readFile(join(pluginExample, name)));
+    }
+    // This module's analysis loops forever: loop br 0 end.
+    const spinModule = Buffer.from("0061736d01000000010a026000017f60017f017f03050400010100050401010102074b05066d656d6f72790200"
+        + "0b686965776269655f61626900000d686965776269655f696e70757400010f686965776269655f616e616c797a6500020e6869657762"
+        + "69655f6f757470757400030a1c04040041010b0600418080020b090003400c000b41000b040041000b", "hex");
+    await writeFile(join(pluginDirectory, "spin.wasm"), spinModule);
+    await writeFile(join(pluginDirectory, "spin.hxe"), "hiewbie-extension 2\nid=spin\nname=Spinning analysis\n"
+        + "version=1.0.0\nmodule=spin.wasm\nsha256=" + createHash("sha256").update(spinModule).digest("hex")
+        + "\ninput=window\n");
+    const paddingFixture = join(directory, "int3-padding.bin");
+    const padding = Buffer.alloc(0x40, 0x90);
+    padding.fill(0xcc, 0x10, 0x14);
+    padding.fill(0xcc, 0x20, 0x23);
+    padding.fill(0xcc, 0x38, 0x40);
+    await writeFile(paddingFixture, padding);
+    await selectFile("#file", paddingFixture);
+    const loadPlugin = async (...names) => {
+        await click("#extension-menu");
+        await setFileInput('#dialog-form input[type="file"]', names.map((name) => join(pluginDirectory, name)));
+    };
+    const runEntry = (name) => evaluate(`[...document.querySelectorAll("#dialog-form button")]
+        .find((button) => button.textContent === ${JSON.stringify(name)}).click()`);
+    await loadPlugin("int3-runs.hxe");
+    await waitStatus("Select int3-runs.wasm together with the manifest.");
+    await loadPlugin("int3-runs.hxe", "int3-runs.wasm");
+    await waitStatus("Extension registered");
+    await key("F11");
+    await runEntry("Int3 padding runs");
+    await poll("the Wasm analysis findings", async () =>
+        (await text("#dialog-title")) === "Extensions · Int3 padding runs");
+    assert((await text("#dialog-form")).includes("2 int3 runs of 4 or more bytes"));
+    assert.deepEqual(await evaluate(`[...document.querySelectorAll("#dialog-form .extension-finding")]
+        .map((button) => button.textContent)`), ["00000010     4  int3 padding", "00000038     8  int3 padding"]);
+    await evaluate('document.querySelectorAll("#dialog-form .extension-finding")[1].click()');
+    await waitPosition("0000000000000038");
+    await poll("the closed findings", () => evaluate('document.querySelector("#popup").hidden'));
+    await loadPlugin("spin.hxe", "spin.wasm");
+    await waitStatus("Extension registered");
+    await key("F11");
+    await runEntry("Spinning analysis");
+    await waitStatus("Running Spinning analysis · Esc cancels");
+    await key("Escape");
+    await waitStatus("Extension canceled; the document is unchanged");
+    assert(!(await text("#position")).includes("*"));
+    assert.deepEqual(await readFile(paddingFixture), padding);
+    console.log("PASS: Chromium verified and ran a Wasm analysis on the worker, jumped to a finding, and canceled an endless module.");
 
     const assemblyFixture = join(directory, "asm-review.bin");
     const assemblyOriginal = Buffer.from([0xeb, 0x03, 0xcc, 0xc3, 0x90, 0xc3]);
