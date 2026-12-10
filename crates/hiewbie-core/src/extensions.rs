@@ -7,11 +7,49 @@
 
 use sha2::{Digest, Sha256};
 
-use crate::{DocumentRevision, Error, FileOffset};
+use crate::{DocumentRevision, Error, FileOffset, ViewMode};
 
 pub const MAX_MANIFEST_BYTES: usize = 1024;
 pub const MAX_EXTENSION_BYTES: usize = 64 * 1024;
 pub const MAX_LOCAL_EXTENSIONS: usize = 16;
+
+/// A command a module attaches to a row of its view. The host runs it on the
+/// row's range once, after the user accepts the row and the view closes. Only
+/// these commands are accepted: none changes the document or writes a file.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum RowCommand {
+    View(ViewMode),
+    MarkBlock,
+    References,
+}
+
+impl RowCommand {
+    /// Read the name a module reports: a command ID, with a mode for a view.
+    #[must_use]
+    pub fn parse(name: &str) -> Option<Self> {
+        Some(match name {
+            "view.set-mode=hex" => Self::View(ViewMode::Hex),
+            "view.set-mode=text" => Self::View(ViewMode::Text),
+            "view.set-mode=code" => Self::View(ViewMode::Code),
+            "block.select-file-range" => Self::MarkBlock,
+            "analysis.reference-list" => Self::References,
+            _ => return None,
+        })
+    }
+
+    /// What accepting the row does. Frontends show this text beside the
+    /// module's own, so a row cannot misname its command.
+    #[must_use]
+    pub const fn description(self) -> &'static str {
+        match self {
+            Self::View(ViewMode::Hex) => "shows the address in Hex",
+            Self::View(ViewMode::Text) => "shows the address in Text",
+            Self::View(ViewMode::Code) => "shows the address in Decode",
+            Self::MarkBlock => "marks the range as a block",
+            Self::References => "lists references to the address",
+        }
+    }
+}
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Operation {
@@ -707,6 +745,7 @@ impl Catalog {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::formats::FileRange;
     use crate::{Command, Document, Editor, Effect, FileOffset, MemorySource};
 
     fn module(id: &str, operation: &str) -> String {
@@ -1014,6 +1053,74 @@ mod tests {
             })
         ));
         assert!(!editor.document().is_dirty());
+    }
+
+    #[test]
+    fn row_commands_are_checked_before_anything_moves() {
+        let range = |offset, len| FileRange {
+            offset: FileOffset::new(offset),
+            len,
+        };
+        // A short jump at 4 goes to 10h.
+        let mut bytes = vec![0x90; 0x40];
+        bytes[4..6].copy_from_slice(&[0xeb, 0x0a]);
+        let mut editor = Editor::new(Document::new(MemorySource::new(bytes)), false);
+        let revision = editor.document().revision().unwrap();
+        let mark = RowCommand::MarkBlock;
+        let hex = RowCommand::View(ViewMode::Hex);
+
+        // Text view has no byte blocks and no reference search.
+        editor.dispatch(Command::SetMode(ViewMode::Text)).unwrap();
+        for command in [mark, RowCommand::References] {
+            assert!(
+                editor
+                    .prepare_extension_command(&revision, range(0x10, 2), command)
+                    .is_err()
+            );
+        }
+        assert_eq!(editor.cursor(), FileOffset::new(0));
+        editor.dispatch(Command::SetMode(ViewMode::Hex)).unwrap();
+        for outside in [range(0x3f, 2), range(0, 0), range(u64::MAX, 2)] {
+            assert!(matches!(
+                editor.prepare_extension_command(&revision, outside, hex),
+                Err(Error::OutOfBounds { .. })
+            ));
+        }
+
+        // Checking starts nothing; the returned commands do the work.
+        let commands = editor
+            .prepare_extension_command(&revision, range(0x10, 2), RowCommand::References)
+            .unwrap();
+        assert_eq!(editor.cursor(), FileOffset::new(0));
+        assert!(editor.reference_list().is_none());
+        for command in commands {
+            editor.dispatch(command).unwrap();
+        }
+        assert_eq!(editor.cursor(), FileOffset::new(0x10));
+        assert!(editor.reference_list().is_some());
+        editor.dispatch(Command::ReturnNavigation).unwrap();
+        assert_eq!(editor.cursor(), FileOffset::new(0));
+        assert_eq!(
+            editor
+                .prepare_extension_command(&revision, range(0x10, 2), mark)
+                .unwrap(),
+            [Command::SelectFileBlock(range(0x10, 2))]
+        );
+
+        // An edit in progress and a changed document refuse every command.
+        editor.dispatch(Command::BeginEdit).unwrap();
+        assert!(matches!(
+            editor.prepare_extension_command(&revision, range(0x10, 2), hex),
+            Err(Error::EditingInProgress)
+        ));
+        editor.dispatch(Command::WriteByte(0x11)).unwrap();
+        editor.dispatch(Command::DiscardEdit).unwrap();
+        for command in [hex, mark, RowCommand::References] {
+            let error = editor
+                .prepare_extension_command(&revision, range(0x10, 2), command)
+                .unwrap_err();
+            assert!(error.to_string().contains("changed after"), "{error}");
+        }
     }
 
     #[test]

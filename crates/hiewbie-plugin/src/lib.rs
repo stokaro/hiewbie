@@ -20,6 +20,7 @@ use std::{
     time::Instant,
 };
 
+use hiewbie_core::extensions::RowCommand;
 use wasmi::{
     Config, EnforcedLimits, Engine, Instance, Linker, Memory, Module, Store, StoreLimits,
     StoreLimitsBuilder, TrapCode, TypedFunc, TypedResumableCall, TypedResumableCallOutOfFuel,
@@ -116,6 +117,9 @@ pub struct ViewRow {
     pub text: String,
     /// Offset and length relative to the start of the input.
     pub link: Option<(u64, u64)>,
+    /// The command the host runs on the range once the user accepts the row.
+    /// A linked row without one only goes to the range.
+    pub command: Option<RowCommand>,
 }
 
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
@@ -446,22 +450,36 @@ fn parse_report(report: &[u8], input_len: u64) -> Result<Report, Rejection> {
             let (offset, len, rest) = range(finding, input_len, FINDING_RANGE)?;
             let label = label(rest, MAX_LABEL_CHARS)?;
             parsed.findings.push(Finding { offset, len, label });
-        } else if line == "V" || line.starts_with("V ") || line.starts_with("G ") {
+        } else if line == "V"
+            || ["V ", "G ", "C "]
+                .iter()
+                .any(|record| line.starts_with(record))
+        {
             if parsed.view.len() == MAX_VIEW_ROWS {
                 return Err(Rejection::Output("more than 256 view rows"));
             }
-            let row = match line.strip_prefix("G ") {
-                Some(linked) => {
-                    let (offset, len, rest) = range(linked, input_len, VIEW_RANGE)?;
-                    ViewRow {
-                        text: view_text(rest)?,
-                        link: Some((offset, len)),
-                    }
-                }
-                None => ViewRow {
-                    text: view_text(line.get(2..).unwrap_or(""))?,
+            let fields = line.get(2..).unwrap_or("");
+            let row = if line.starts_with('V') {
+                ViewRow {
+                    text: view_text(fields)?,
                     link: None,
-                },
+                    command: None,
+                }
+            } else {
+                let (offset, len, rest) = range(fields, input_len, VIEW_RANGE)?;
+                let (command, text) = if line.starts_with('C') {
+                    let (name, text) = rest.split_once(' ').unwrap_or((rest, ""));
+                    let command = RowCommand::parse(name)
+                        .ok_or(Rejection::Output("a view row names an unknown command"))?;
+                    (Some(command), text)
+                } else {
+                    (None, rest)
+                };
+                ViewRow {
+                    text: view_text(text)?,
+                    link: Some((offset, len)),
+                    command,
+                }
             };
             parsed.view.push(row);
         } else if !line.is_empty() {

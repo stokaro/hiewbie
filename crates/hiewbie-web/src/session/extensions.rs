@@ -6,7 +6,8 @@
 use std::time::Duration;
 
 use hiewbie_core::extensions::{
-    AnalysisManifest, Descriptor, EditDecision, Entry, Input, ProposedEdit, SavedEditDecision,
+    AnalysisManifest, Descriptor, EditDecision, Entry, Input, ProposedEdit, RowCommand,
+    SavedEditDecision,
 };
 use hiewbie_core::formats::FileRange;
 use hiewbie_core::{ByteSource, Command, DocumentRevision, Error, FileOffset};
@@ -109,6 +110,8 @@ pub(super) struct ExtensionViewFrame {
     /// The file offset the row goes to, if it has one.
     pub(super) offset: Option<String>,
     pub(super) text: String,
+    /// What choosing the row does, if it runs a command.
+    pub(super) command: Option<&'static str>,
 }
 
 #[derive(Serialize, Debug)]
@@ -508,7 +511,9 @@ impl<S: ByteSource> Session<S> {
         Ok(())
     }
 
-    /// Go to the range of a view row, recording a return position.
+    /// Go to the range of a view row, recording a return position, or run the
+    /// row's command on it. The panel closes before the command runs, so its
+    /// ticket cannot run it again.
     pub(super) fn open_extension_view_row(
         &mut self,
         ticket: u32,
@@ -519,10 +524,11 @@ impl<S: ByteSource> Session<S> {
             .as_ref()
             .filter(|results| results.ticket == ticket)
             .ok_or(Error::Unavailable("Run the extension again"))?;
-        let (offset, _) = results
+        let row = results
             .view
             .get(index)
-            .ok_or(Error::Unavailable("The row is no longer listed"))?
+            .ok_or(Error::Unavailable("The row is no longer listed"))?;
+        let (offset, len) = row
             .link
             .ok_or(Error::Unavailable("This row has no address"))?;
         let offset = results
@@ -531,6 +537,20 @@ impl<S: ByteSource> Session<S> {
             .checked_add(offset)
             .map(FileOffset::new)
             .ok_or(Error::Unavailable("The row lies beyond the file"))?;
+        if let Some(command) = row.command {
+            let commands = self.editor.prepare_extension_command(
+                &results.revision,
+                FileRange { offset, len },
+                command,
+            )?;
+            self.capture_viewport();
+            self.extension_results = None;
+            for command in commands {
+                self.dispatch(command)?;
+            }
+            self.status = format!("Extension row at {:016X}", offset.get());
+            return Ok(());
+        }
         self.capture_viewport();
         self.dispatch(Command::GotoFileTarget(offset))?;
         self.extension_results = None;
@@ -580,6 +600,7 @@ impl<S: ByteSource> Session<S> {
                             .link
                             .map(|(offset, _)| format!("{:08X}", results.base.get() + offset)),
                         text: row.text.clone(),
+                        command: row.command.map(RowCommand::description),
                     })
                     .collect(),
                 marked: self.editor.extension_marks_owner() == Some(results.manifest.id.as_str()),
