@@ -3319,7 +3319,8 @@ function renderExtensionResults(data) {
         return;
     }
     const reviewing = Boolean(data.proposal);
-    if (extensionResultsPanel?.ticket === data.ticket && extensionResultsPanel.reviewing === reviewing) return;
+    if (extensionResultsPanel?.ticket === data.ticket && extensionResultsPanel.reviewing === reviewing
+        && extensionResultsPanel.marked === data.marked) return;
     if (extensionResultsPanel) {
         // Replace the review with the findings instead of stacking them.
         panelStack.length = 0;
@@ -3338,7 +3339,7 @@ function renderExtensionResults(data) {
         lines[0].classList.add("extension-proposal");
         const note = document.createElement("p");
         note.textContent = "Applied bytes stay pending until F9 saves the session; Undo reverts them.";
-        extensionResultsPanel = { ticket: data.ticket, reviewing };
+        extensionResultsPanel = { ticket: data.ticket, reviewing, marked: data.marked };
         const allow = button("Allow", () => send("extension_apply", { ticket: data.ticket, session: true }));
         allow.title = "Apply, and apply this module's later proposals until the page reloads";
         const deny = button("Deny", () => send("extension_discard", { ticket: data.ticket, session: true }));
@@ -3357,8 +3358,11 @@ function renderExtensionResults(data) {
         entry.classList.add("extension-finding");
         return entry;
     });
-    extensionResultsPanel = { ticket: data.ticket, reviewing };
-    openPanel(`Extensions · ${data.name}`, [summary, ...rows, button("Esc", closeExtensionResults)]);
+    const mark = button(data.marked ? "F3 Clear marks" : "F3 Mark in views",
+        () => send("extension_mark", { ticket: data.ticket }));
+    mark.title = "Underline the findings in the views until the document changes";
+    extensionResultsPanel = { ticket: data.ticket, reviewing, marked: data.marked };
+    openPanel(`Extensions · ${data.name}`, [summary, ...rows, mark, button("Esc", closeExtensionResults)]);
 }
 
 function parseHexQuantity(field, label, allowZero = false) {
@@ -5066,6 +5070,9 @@ document.addEventListener("keydown", (event) => {
             action = () => showLogical(event.shiftKey ? "source" : "default");
         } else if (stringsPanel && key === "Escape" && !panelStack.length) action = closeStrings;
         else if (extensionResultsPanel?.reviewing && key === "Escape" && !panelStack.length) action = discardExtensionProposal;
+        else if (extensionResultsPanel && !extensionResultsPanel.reviewing && key === "F3" && !panelStack.length) {
+            action = () => send("extension_mark", { ticket: extensionResultsPanel.ticket });
+        }
         else if (extensionResultsPanel && key === "Escape" && !panelStack.length) action = closeExtensionResults;
         else if (checksumPanel && key === "Escape" && !panelStack.length) action = closeChecksum;
         else if (key === "Escape") {

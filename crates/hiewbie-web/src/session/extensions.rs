@@ -8,6 +8,7 @@ use std::time::Duration;
 use hiewbie_core::extensions::{
     AnalysisManifest, Descriptor, EditDecision, Entry, Input, ProposedEdit,
 };
+use hiewbie_core::formats::FileRange;
 use hiewbie_core::{ByteSource, Command, DocumentRevision, Error, FileOffset};
 use hiewbie_plugin::{Access, Analysis, Finding, Plugin};
 use serde::Serialize;
@@ -34,6 +35,8 @@ pub(super) struct ExtensionResults {
     manifest: AnalysisManifest,
     message: Option<String>,
     base: FileOffset,
+    /// The revision the findings describe.
+    revision: DocumentRevision,
     findings: Vec<Finding>,
     /// Bytes the extension proposes, until the user applies or discards them.
     proposal: Option<ProposedEdit>,
@@ -64,6 +67,8 @@ pub(super) struct ExtensionResultsFrame {
     pub(super) summary: String,
     pub(super) rows: Vec<ExtensionFindingFrame>,
     pub(super) proposal: Option<ExtensionProposalFrame>,
+    /// The findings are marked in the views.
+    pub(super) marked: bool,
 }
 
 #[derive(Serialize, Debug)]
@@ -203,7 +208,7 @@ impl<S: ByteSource> Session<S> {
                 self.status = format!("Proposed changes discarded: {reason}");
                 None
             }
-            Some(edited) => ProposedEdit::new(run.base, run.revision, run.input, edited)?,
+            Some(edited) => ProposedEdit::new(run.base, run.revision.clone(), run.input, edited)?,
             None => None,
         };
         match (&proposal, self.extension_grants.decision(&run.manifest)) {
@@ -223,6 +228,7 @@ impl<S: ByteSource> Session<S> {
                     manifest: run.manifest,
                     message: report.message,
                     base: run.base,
+                    revision: run.revision,
                     findings: report.findings,
                     proposal,
                 });
@@ -239,6 +245,7 @@ impl<S: ByteSource> Session<S> {
             manifest: run.manifest,
             message: report.message,
             base: run.base,
+            revision: run.revision,
             findings: report.findings,
             proposal,
         });
@@ -293,6 +300,41 @@ impl<S: ByteSource> Session<S> {
         } else {
             self.status = "Changes discarded; the document is unchanged".into();
         }
+        Ok(())
+    }
+
+    /// Mark the findings in the views, or clear marks they already show.
+    pub(super) fn toggle_extension_marks(&mut self, ticket: u32) -> Result<(), Error> {
+        let results = self
+            .extension_results
+            .as_ref()
+            .filter(|results| results.ticket == ticket)
+            .ok_or(Error::Unavailable("Run the extension again"))?;
+        let owner = results.manifest.id.clone();
+        if self.editor.extension_marks_owner() == Some(owner.as_str()) {
+            self.editor.clear_extension_marks(Some(&owner));
+            self.status = "Marks cleared".into();
+            return Ok(());
+        }
+        let ranges = results
+            .findings
+            .iter()
+            .map(|finding| {
+                results
+                    .base
+                    .get()
+                    .checked_add(finding.offset)
+                    .map(|offset| FileRange {
+                        offset: FileOffset::new(offset),
+                        len: finding.len,
+                    })
+                    .ok_or(Error::Unavailable("The finding lies beyond the file"))
+            })
+            .collect::<Result<Vec<_>, _>>()?;
+        let count = ranges.len();
+        let revision = results.revision.clone();
+        self.editor.set_extension_marks(&owner, revision, ranges)?;
+        self.status = format!("Marked {count} findings until the document changes");
         Ok(())
     }
 
@@ -384,6 +426,7 @@ impl<S: ByteSource> Session<S> {
                         label: finding.label.clone(),
                     })
                     .collect(),
+                marked: self.editor.extension_marks_owner() == Some(results.manifest.id.as_str()),
                 proposal: results
                     .proposal
                     .as_ref()

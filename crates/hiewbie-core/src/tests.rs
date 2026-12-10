@@ -3691,3 +3691,68 @@ fn a_rejected_extension_edit_leaves_bytes_history_and_state_alone() {
     assert!(!editor.document().is_dirty());
     assert!(!editor.document_mut().undo().unwrap());
 }
+
+#[test]
+fn extension_marks_show_until_the_document_changes_and_leave_annotations_alone() {
+    use crate::annotations::{AnnotationDialog, MarkColor};
+    let mut editor = Editor::new(memory(&[0x90; 16]), false);
+    let range = |offset: u64, len: u64| crate::formats::FileRange {
+        offset: crate::FileOffset::new(offset),
+        len,
+    };
+    let revision = editor.document().revision().unwrap();
+    // Out-of-file and empty ranges are refused.
+    assert!(
+        editor
+            .set_extension_marks("demo", revision.clone(), vec![range(12, 8)])
+            .is_err()
+    );
+    assert!(
+        editor
+            .set_extension_marks("demo", revision.clone(), vec![range(0, 0)])
+            .is_err()
+    );
+    editor
+        .set_extension_marks("demo", revision.clone(), vec![range(2, 2), range(8, 1)])
+        .unwrap();
+    assert_eq!(editor.extension_marks_owner(), Some("demo"));
+    assert!(editor.extension_mark(offset(3)));
+    assert!(editor.extension_mark(offset(8)));
+    assert!(!editor.extension_mark(offset(4)));
+
+    // A user color on the same byte is untouched; marks are a separate layer.
+    editor.dispatch(Command::Goto(offset(2))).unwrap();
+    editor
+        .dispatch(Command::OpenAnnotations(AnnotationDialog::Color))
+        .unwrap();
+    editor
+        .dispatch(Command::SetAnnotationColor(MarkColor::Green))
+        .unwrap();
+    assert_eq!(editor.annotation_color(offset(2)), Some(MarkColor::Green));
+    assert!(editor.extension_mark(offset(2)));
+    assert_eq!(editor.annotations().entries().len(), 1);
+
+    // Another owner's clear leaves them; the owner's clear removes them.
+    assert!(!editor.clear_extension_marks(Some("other")));
+    assert!(editor.clear_extension_marks(Some("demo")));
+    assert!(!editor.extension_mark(offset(3)));
+
+    // A change to the document hides marks from the earlier revision, and
+    // marks cannot be set from a stale revision.
+    editor
+        .set_extension_marks("demo", revision.clone(), vec![range(2, 2)])
+        .unwrap();
+    editor.dispatch(Command::Goto(offset(10))).unwrap();
+    editor.dispatch(Command::BeginEdit).unwrap();
+    editor.dispatch(Command::WriteByte(0x41)).unwrap();
+    assert!(!editor.extension_mark(offset(3)));
+    editor.dispatch(Command::Undo).unwrap();
+    editor.dispatch(Command::DiscardEdit).unwrap();
+    assert!(!editor.extension_mark(offset(3)));
+    assert_eq!(editor.extension_marks_owner(), None);
+    assert!(
+        editor
+            .set_extension_marks("demo", revision, vec![range(2, 2)])
+            .is_err()
+    );
+}

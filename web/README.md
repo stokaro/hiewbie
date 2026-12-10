@@ -439,7 +439,9 @@ transformation shares the worker's edit transaction and patched-copy export.
 A version 2 manifest names a WebAssembly analysis module; select the two
 files together. The worker checks the module's SHA-256 and runs the same
 Wasmi runtime as the native editor, one fuel slice at a time, so Escape
-cancels it. Choosing a finding jumps to it with a return position. The
+cancels it. Choosing a finding jumps to it with a return position, and
+**F3 Mark in views** underlines the findings in Hex and Code until the
+document changes. The
 analysis reads at most 64 KiB. A module whose manifest declares
 `capability=edit` may propose bytes: the panel shows what changes, **Apply**
 stages them as one undoable edit, and Esc discards them.

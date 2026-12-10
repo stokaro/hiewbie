@@ -382,6 +382,17 @@ pub enum Effect {
 }
 
 /// Shared view, cursor, and edit-state semantics around a document.
+/// Findings of one extension run, bound to the revision it analyzed.
+#[derive(Clone, Debug)]
+struct ExtensionMarks {
+    owner: String,
+    revision: DocumentRevision,
+    ranges: Vec<FileRange>,
+}
+
+/// One report holds at most 256 findings.
+const MAX_EXTENSION_MARKS: usize = 256;
+
 #[derive(Debug)]
 pub struct Editor<S: ByteSource> {
     document: Document<S>,
@@ -404,6 +415,9 @@ pub struct Editor<S: ByteSource> {
     bookmarks: Bookmarks,
     persist_bookmarks: bool,
     annotations: Annotations,
+    /// Ranges an extension reported, shown in the views until the document
+    /// changes. They are not user annotations and are never saved.
+    extension_marks: Option<ExtensionMarks>,
     navigation: NavigationHistory,
     display_base: DisplayBase,
     show_file_offsets: bool,
@@ -446,6 +460,7 @@ impl<S: ByteSource> Editor<S> {
             bookmarks: Bookmarks::default(),
             persist_bookmarks: false,
             annotations: Annotations::default(),
+            extension_marks: None,
             navigation: NavigationHistory::default(),
             display_base: DisplayBase::default(),
             show_file_offsets: false,
@@ -3268,6 +3283,80 @@ impl<S: ByteSource> Editor<S> {
             return Err(Error::Block("Extension input extends beyond the file"));
         }
         Ok((offset, bytes))
+    }
+
+    /// Show ranges an extension reported in the views. They replace earlier
+    /// marks and disappear when the document changes; user annotations are
+    /// untouched and keep their colors where both apply.
+    pub fn set_extension_marks(
+        &mut self,
+        owner: &str,
+        revision: DocumentRevision,
+        ranges: Vec<FileRange>,
+    ) -> Result<(), Error> {
+        if !revision.matches(&self.document) {
+            return Err(Error::Analysis(
+                "The document changed after the extension ran; run it again".into(),
+            ));
+        }
+        if ranges.len() > MAX_EXTENSION_MARKS {
+            return Err(Error::LimitExceeded {
+                resource: "extension marks",
+                limit: MAX_EXTENSION_MARKS,
+            });
+        }
+        let len = self.document.len();
+        if ranges.iter().any(|range| {
+            range.len == 0
+                || range
+                    .offset
+                    .get()
+                    .checked_add(range.len)
+                    .is_none_or(|end| end > len)
+        }) {
+            return Err(Error::Analysis(
+                "An extension mark lies outside the file".into(),
+            ));
+        }
+        self.extension_marks = Some(ExtensionMarks {
+            owner: owner.into(),
+            revision,
+            ranges,
+        });
+        Ok(())
+    }
+
+    /// Remove the marks, or only those of `owner`. Returns whether any were
+    /// removed.
+    pub fn clear_extension_marks(&mut self, owner: Option<&str>) -> bool {
+        let matches = self
+            .extension_marks
+            .as_ref()
+            .is_some_and(|marks| owner.is_none_or(|owner| marks.owner == owner));
+        if matches {
+            self.extension_marks = None;
+        }
+        matches
+    }
+
+    /// The extension whose marks are visible, if the document is unchanged.
+    #[must_use]
+    pub fn extension_marks_owner(&self) -> Option<&str> {
+        self.extension_marks
+            .as_ref()
+            .filter(|marks| marks.revision.matches(&self.document))
+            .map(|marks| marks.owner.as_str())
+    }
+
+    /// Whether a visible extension mark covers this byte. Marks are hidden
+    /// during an edit and once the document has changed.
+    #[must_use]
+    pub fn extension_mark(&self, offset: FileOffset) -> bool {
+        !self.is_editing()
+            && self.extension_marks.as_ref().is_some_and(|marks| {
+                marks.revision.matches(&self.document)
+                    && marks.ranges.iter().any(|range| range.contains(offset))
+            })
     }
 
     /// Why a proposed extension edit cannot be applied in the current state.

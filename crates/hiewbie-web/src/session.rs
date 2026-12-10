@@ -391,6 +391,9 @@ pub(crate) enum Request {
         #[serde(default)]
         session: bool,
     },
+    ExtensionMark {
+        ticket: u32,
+    },
     ExtensionDiscard {
         ticket: u32,
         /// Also discard this module's later proposals in this session.
@@ -464,6 +467,8 @@ enum Style {
     AnnotationCyan,
     AnnotationGreen,
     AnnotationMagenta,
+    /// A range an extension reported, until the document changes.
+    ExtensionMark,
     Edge,
     Selected,
     Changed,
@@ -1787,6 +1792,7 @@ impl<S: ByteSource> Session<S> {
             Request::ExtensionApply { ticket, session } => {
                 return self.apply_extension_edit(ticket, session);
             }
+            Request::ExtensionMark { ticket } => return self.toggle_extension_marks(ticket),
             Request::ExtensionDiscard { ticket, session } => {
                 return self.discard_extension_edit(ticket, session);
             }
@@ -5467,6 +5473,56 @@ mod tests {
         assert_eq!(results.rows.len(), 2);
         assert_eq!(browser_bytes(&mut denied), padding_sample());
         assert!(!denied.dirty());
+    }
+
+    #[test]
+    fn browser_marks_findings_until_cleared_or_the_document_changes() {
+        let mut session = session_with_plugin();
+        session
+            .editor
+            .dispatch(Command::GotoFileTarget(FileOffset::new(4)))
+            .unwrap();
+        let index = analysis_index(&mut session);
+        session.request(Request::RunExtension { index });
+        let ticket = session.frame().extension_run.unwrap().ticket;
+        while session.extension_running(ticket) {
+            session.request(Request::ExtensionStep {
+                ticket,
+                elapsed_ms: 0,
+            });
+        }
+        assert!(!session.frame().extension_results.unwrap().marked);
+        session.request(Request::ExtensionMark { ticket });
+        let frame = session.frame();
+        assert!(!frame.request_failed, "{}", frame.status);
+        assert_eq!(frame.status, "Marked 2 findings until the document changes");
+        assert!(frame.extension_results.unwrap().marked);
+        let style = |session: &Session<MemorySource>, offset: u64| {
+            session.annotation_style(FileOffset::new(offset))
+        };
+        assert!(matches!(style(&session, 0x10), Some(Style::ExtensionMark)));
+        assert!(style(&session, 0x20).is_none());
+        assert!(!session.dirty());
+
+        session.request(Request::ExtensionMark { ticket });
+        assert_eq!(session.frame().status, "Marks cleared");
+        assert!(style(&session, 0x10).is_none());
+
+        // A change to the document hides the marks.
+        session.request(Request::ExtensionMark { ticket });
+        session.request(Request::ExtensionResultsClose);
+        assert!(matches!(style(&session, 0x38), Some(Style::ExtensionMark)));
+        session.request(Request::Mode { mode: "hex".into() });
+        session.request(Request::Goto { input: "0".into() });
+        session.request(Request::Begin);
+        session.request(Request::Key { input: '4' });
+        assert!(session.dirty());
+        session.request(Request::Undo);
+        session.request(Request::Discard);
+        assert!(style(&session, 0x38).is_none());
+        // A stale ticket cannot mark anything.
+        session.request(Request::ExtensionMark { ticket });
+        assert!(session.frame().request_failed);
     }
 
     #[test]
