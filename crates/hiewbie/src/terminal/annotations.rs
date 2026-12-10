@@ -346,7 +346,7 @@ impl<S: ByteSource> Ui<S> {
                     return UiAction::Continue;
                 }
                 match (key.code, key.modifiers) {
-                    (KeyCode::F(1), KeyModifiers::NONE) => {
+                    _ if modal_keys::action(HELP_KEYS, key).is_some() => {
                         let domain = [
                             DOMAIN.disabled_if(id.is_some(), "The saved address domain is fixed")
                         ];

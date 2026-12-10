@@ -382,7 +382,8 @@ target matrix, and `cargo xtask build --target TRIPLE` builds the declared
 package. For supported Unix targets, `cargo xtask package` builds a
 deterministic tarball from matching inspection evidence and
 `cargo xtask verify-package` checks the archive against the exact artifact
-and its minimum-runtime evidence. The full-matrix `cargo xtask verify-release`
+and its minimum-runtime evidence. `cargo xtask notices` writes the dependency
+notices that native and browser packages carry. The full-matrix `cargo xtask verify-release`
 gate is still unimplemented.
 [Build and artifact commands](docs/build-and-release.md#4-portable-orchestration-and-repository-structure)
 

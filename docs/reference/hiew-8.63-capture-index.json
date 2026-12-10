@@ -1,0 +1,1474 @@
+{
+  "schema_version": 1,
+  "description": "Where each HIEW 8.63 capture in docs/evidence records the metadata that issue #24 requires, and which automated check covers the candidate. scripts/check_parity_inventory.py resolves every entry.",
+  "fields": {
+    "candidate_commit": "hiewbie revision compared with the reference. A JSON pointer into the capture, or {commit, basis: recorded_with_capture} when the capture names no revision: the commit that added the capture.",
+    "reference_version": "HIEW version and edition.",
+    "environment": "Operating system, console or terminal, and input transport.",
+    "dimensions": "Console columns and rows.",
+    "fixture": "Input bytes, generated fixture, or fixture generator.",
+    "expected": "Recorded cells, state, or bytes.",
+    "differences": "Document heading, relative to docs/, that records the observed differences.",
+    "regression": "Automated candidate checks that do not need the reference: path::test for a Rust test, path::scenario for a PTY smoke scenario or Windows smoke check, or a path for a whole smoke script."
+  },
+  "values": "A field holds a JSON pointer, a list of JSON pointers, a document anchor (differences), a list of checks (regression), {not_applicable: reason}, or {gap: reason}. A gap keeps #24 open until the capture is repeated.",
+  "captures": {
+    "hiew-8.63-runtime-attempt.json": {
+      "candidate_commit": {
+        "not_applicable": "The launch was blocked before HIEW started; no candidate comparison exists."
+      },
+      "reference_version": "/reference",
+      "environment": "/host",
+      "dimensions": {
+        "not_applicable": "No console was created."
+      },
+      "fixture": "/probe/fixture",
+      "expected": "/status",
+      "differences": "reference/hiew-8.63.md#runtime-attempt",
+      "regression": {
+        "not_applicable": "The reference never started, so no behavior was observed."
+      }
+    },
+    "hiew-8.63-windows-access-tokens.json": {
+      "candidate_commit": "/candidate_source_commit",
+      "reference_version": "/reference_version",
+      "environment": "/environment",
+      "dimensions": "/runs/0/console",
+      "fixture": "/fixture_initial_bytes",
+      "expected": "/runs",
+      "differences": "reference/hiew-8.63.md#hex-viewport",
+      "regression": [
+        "scripts/pty_smoke.py::read_only",
+        "scripts/pty_smoke.py::edit_save",
+        "scripts/pty_smoke.py::quit_with_saved_timestamp"
+      ]
+    },
+    "hiew-8.63-windows-argument-list.json": {
+      "candidate_commit": "/candidate_source_commit",
+      "reference_version": "/reference",
+      "environment": [
+        "/windows_build",
+        "/console_backend",
+        "/reference_process",
+        "/candidate_process"
+      ],
+      "dimensions": "/consoles",
+      "fixture": "/fixture_ascii",
+      "expected": "/observed_in_both_editors_at_both_sizes",
+      "differences": "reference/hiew-8.63.md#history-and-command-line-files",
+      "regression": [
+        "crates/hiewbie/src/terminal/file_history/tests.rs::argument_navigation_wraps_and_counts_duplicate_slots_independently",
+        "crates/hiewbie/src/terminal/file_history/tests.rs::history_and_arguments_have_their_own_reference_geometry",
+        "scripts/pty_smoke.py::file_history"
+      ]
+    },
+    "hiew-8.63-windows-assembly-block-prompts.json": {
+      "candidate_commit": "/candidate/source_commit",
+      "reference_version": "/reference",
+      "environment": "/windows",
+      "dimensions": "/windows/dimensions",
+      "fixture": "/fixture",
+      "expected": [
+        "/assembler",
+        "/write_block",
+        "/read_block"
+      ],
+      "differences": "reference/hiew-8.63.md#block-marking-scoped-search-and-export",
+      "regression": [
+        "scripts/pty_smoke.py::block_import",
+        "scripts/pty_smoke.py::tab_assembly"
+      ]
+    },
+    "hiew-8.63-windows-base-caret.json": {
+      "candidate_commit": "/candidate_source_commit",
+      "reference_version": "/reference",
+      "environment": [
+        "/windows_build",
+        "/transport"
+      ],
+      "dimensions": "/cases/0/size",
+      "fixture": "/fixtures",
+      "expected": [
+        "/observations",
+        "/cases"
+      ],
+      "differences": "reference/hiew-8.63.md#display-base",
+      "regression": [
+        "crates/hiewbie/src/terminal/tests.rs::display_base_rejects_bad_input_preserves_caret_geometry_and_can_reset",
+        "crates/hiewbie/src/terminal/tests.rs::display_base_help_runs_the_this_binding_for_each_input_state",
+        "scripts/pty_smoke.py::display_base_workflow"
+      ]
+    },
+    "hiew-8.63-windows-base-footer.json": {
+      "candidate_commit": {
+        "commit": "b3ec2daafa02989ca7ed47196488a461e06d8308",
+        "basis": "recorded_with_capture"
+      },
+      "reference_version": "/reference",
+      "environment": [
+        "/windows_build",
+        "/transport"
+      ],
+      "dimensions": "/console",
+      "fixture": "/fixture_ascii",
+      "expected": "/cases",
+      "differences": "reference/hiew-8.63.md#display-base",
+      "regression": [
+        "scripts/pty_smoke.py::display_base_workflow",
+        "crates/hiewbie/src/terminal/tests.rs::display_base_help_runs_the_this_binding_for_each_input_state",
+        "crates/hiewbie/src/terminal/tests.rs::display_base_rejects_bad_input_preserves_caret_geometry_and_can_reset"
+      ]
+    },
+    "hiew-8.63-windows-binary-tables.json": {
+      "candidate_commit": "/candidate/commit",
+      "reference_version": "/reference/version",
+      "environment": "/environment",
+      "dimensions": "/environment/dimensions",
+      "fixture": "/utf8/source_hex",
+      "expected": [
+        "/utf8",
+        "/unicode_oem",
+        "/xlt"
+      ],
+      "differences": "reference/hiew-8.63.md#unresolved-reference-questions",
+      "regression": [
+        "scripts/pty_smoke.py::hex_translation_tables",
+        "crates/hiewbie/src/terminal/tests.rs::binary_table_selection_applies_xlt_display_and_input_maps_independently",
+        "crates/hiewbie/src/terminal/tests.rs::binary_unicode_table_projects_words_without_changing_physical_hex_edits"
+      ]
+    },
+    "hiew-8.63-windows-block-fill.json": {
+      "candidate_commit": {
+        "commit": "1d573c75547ca40609b97f77e9de299d109a8736",
+        "basis": "recorded_with_capture"
+      },
+      "reference_version": "/reference_version",
+      "environment": "/environment",
+      "dimensions": "/environment/terminal_cells",
+      "fixture": "/fixture",
+      "expected": "/observations",
+      "differences": "compatibility-status.md#evidence-index",
+      "regression": [
+        "scripts/pty_smoke.py::block_fill",
+        "crates/hiewbie-core/src/tests.rs::block_fill_checks_one_chunk_at_a_time_and_publishes_only_after_success",
+        "crates/hiewbie-core/src/tests.rs::block_fill_is_one_reversible_edit_with_original_byte_provenance"
+      ]
+    },
+    "hiew-8.63-windows-block-modifiers.json": {
+      "candidate_commit": "/candidate_source_commit",
+      "reference_version": "/reference",
+      "environment": "/environment",
+      "dimensions": "/environment/sizes",
+      "fixture": "/fixture_hex",
+      "expected": "/result",
+      "differences": "reference/hiew-8.63.md#block-marking-scoped-search-and-export",
+      "regression": [
+        "crates/hiewbie-core/src/tests.rs::block_resize_preserves_live_marks_and_adjusts_fixed_boundaries",
+        "crates/hiewbie-core/src/tests.rs::block_tracks_reverse_and_crossing_motion_then_freezes_inclusive_boundaries"
+      ]
+    },
+    "hiew-8.63-windows-block-oem-export.json": {
+      "candidate_commit": {
+        "commit": "b3ec2daafa02989ca7ed47196488a461e06d8308",
+        "basis": "recorded_with_capture"
+      },
+      "reference_version": "/reference",
+      "environment": [
+        "/windows_build",
+        "/transport",
+        "/system_oem"
+      ],
+      "dimensions": "/console",
+      "fixture": "/cases/0/input_hex",
+      "expected": "/cases",
+      "differences": "reference/hiew-8.63.md#block-marking-scoped-search-and-export",
+      "regression": [
+        "scripts/pty_smoke.py::oem_block_export",
+        "crates/hiewbie/src/terminal/tests.rs::block_export_confirmation_keeps_the_selected_oem_format_visible",
+        "crates/hiewbie/src/terminal/tests.rs::block_export_from_text_offers_utf8_with_the_active_file_alignment"
+      ]
+    },
+    "hiew-8.63-windows-block-output-picker.json": {
+      "candidate_commit": "/candidate_source_commit",
+      "reference_version": "/reference",
+      "environment": [
+        "/windows_build",
+        "/runs/0/console/transport"
+      ],
+      "dimensions": "/runs/0/console",
+      "fixture": "/source_hex",
+      "expected": "/runs",
+      "differences": "reference/hiew-8.63.md#block-marking-scoped-search-and-export",
+      "regression": [
+        "crates/hiewbie/src/terminal/tests.rs::block_export_xlt_picker_warns_and_captures_the_selected_output_map",
+        "crates/hiewbie/src/terminal/tests.rs::block_output_picker_preserves_the_draft_and_requires_explicit_export",
+        "scripts/pty_smoke.py::block_workflow"
+      ]
+    },
+    "hiew-8.63-windows-block-transfer.json": {
+      "candidate_commit": {
+        "commit": "bd4207d1530ebb07ffce4addac469ffce09cda82",
+        "basis": "recorded_with_capture"
+      },
+      "reference_version": "/reference_version",
+      "environment": "/environment",
+      "dimensions": "/environment",
+      "fixture": "/source",
+      "expected": "/cases",
+      "differences": "reference/hiew-8.63.md#copy-and-move-a-marked-block",
+      "regression": [
+        "scripts/pty_smoke.py::block_transfer",
+        "crates/hiewbie/src/terminal/tests.rs::block_transfer_preserves_confirmation_cells_cancellation_and_undo",
+        "crates/hiewbie-core/src/document/transfer_tests.rs::full_history_rejects_the_whole_transfer"
+      ]
+    },
+    "hiew-8.63-windows-blocks.json": {
+      "candidate_commit": {
+        "commit": "78d271e50ebf90cf11d7c47872f46350fc549bdf",
+        "basis": "recorded_with_capture"
+      },
+      "reference_version": "/reference_version",
+      "environment": "/environment",
+      "dimensions": "/environment/terminal_cells",
+      "fixture": "/fixtures",
+      "expected": "/observations",
+      "differences": "reference/hiew-8.63.md#search-fields-direction-and-continuation",
+      "regression": [
+        "scripts/pty_smoke.py::block_workflow",
+        "scripts/pty_smoke.py::mouse_block_marking",
+        "crates/hiewbie-core/src/tests.rs::block_tracks_reverse_and_crossing_motion_then_freezes_inclusive_boundaries"
+      ]
+    },
+    "hiew-8.63-windows-bookmarks.json": {
+      "candidate_commit": {
+        "commit": "c29e12e9c53317c21f6c636bd456a2781e47cc63",
+        "basis": "recorded_with_capture"
+      },
+      "reference_version": "/reference_version",
+      "environment": "/environment",
+      "dimensions": "/paired_checks/terminal_sizes",
+      "fixture": "/environment/fixture",
+      "expected": "/paired_checks",
+      "differences": "reference/hiew-8.63.md#navigation-state-is-richer-than-a-single-cursor",
+      "regression": [
+        "scripts/pty_smoke.py::screen_bookmarks",
+        "crates/hiewbie-core/src/tests.rs::bookmarks_fill_the_first_free_slot_without_replacing_or_renumbering",
+        "crates/hiewbie-core/src/tests.rs::code_bookmarks_restore_decoder_mode_without_changing_the_raw_base"
+      ]
+    },
+    "hiew-8.63-windows-calculator.json": {
+      "candidate_commit": {
+        "commit": "57760275e5f3161e4ae4a54ff454759e9694025f",
+        "basis": "recorded_with_capture"
+      },
+      "reference_version": "/reference_version",
+      "environment": "/environment",
+      "dimensions": "/environment/paired_terminal_sizes",
+      "fixture": "/environment/fixtures",
+      "expected": "/paired_checks",
+      "differences": "reference/hiew-8.63.md#calculator",
+      "regression": [
+        "scripts/pty_smoke.py::calculator",
+        "crates/hiewbie-core/src/analysis_tests.rs::calculator_reads_virtual_and_file_positions_from_current_metadata",
+        "crates/hiewbie/src/terminal/tests.rs::calculator_modal_evaluates_on_enter_and_restores_the_edit_context"
+      ]
+    },
+    "hiew-8.63-windows-com.json": {
+      "candidate_commit": {
+        "commit": "e662c201935b805a02fa940e726336d3e269cce0",
+        "basis": "recorded_with_capture"
+      },
+      "reference_version": "/reference",
+      "environment": "/environment",
+      "dimensions": "/environment",
+      "fixture": "/fixture",
+      "expected": "/observations",
+      "differences": "reference/hiew-8.63.md#paired-pe-directory-import-export-and-resource-tables",
+      "regression": [
+        "crates/hiewbie-core/src/formats/dos_tests.rs::com_empty_input_and_return_to_detected_mz_keep_raw_access",
+        "crates/hiewbie-core/src/formats/dos_tests.rs::com_segment_wrap_excludes_the_psp_and_the_file_only_tail",
+        "crates/hiewbie-core/src/formats/dos_tests.rs::explicit_com_maps_entry_segment_branches_and_reference_sources"
+      ]
+    },
+    "hiew-8.63-windows-crypt-goerr.json": {
+      "candidate_commit": "/windows/candidate/source_commit",
+      "reference_version": "/windows/reference",
+      "environment": "/windows",
+      "dimensions": "/windows/dimensions",
+      "fixture": "/generated_fixture",
+      "expected": [
+        "/reference",
+        "/candidate"
+      ],
+      "differences": "reference/hiew-8.63.md#h14-crypt-programs",
+      "regression": [
+        "crates/hiewbie/src/terminal/tests.rs::crypt_goerr_targets_physical_lines_for_syntax_and_runtime_errors",
+        "scripts/pty_smoke.py::crypt_goerr",
+        "scripts/pty_smoke.py::crypt_transform"
+      ]
+    },
+    "hiew-8.63-windows-crypt-help.json": {
+      "candidate_commit": "/windows/candidate/source_commit",
+      "reference_version": "/windows/reference",
+      "environment": "/windows",
+      "dimensions": "/windows/dimensions",
+      "fixture": "/generated_fixture",
+      "expected": [
+        "/reference",
+        "/candidate",
+        "/both"
+      ],
+      "differences": "reference/hiew-8.63.md#h14-crypt-programs",
+      "regression": [
+        "scripts/pty_smoke.py::crypt_transform",
+        "crates/hiewbie/src/terminal/tests.rs::crypt_help_preserves_focus_and_blocks_paste_in_program_preview_and_file",
+        "crates/hiewbie/src/terminal/tests.rs::crypt_help_runs_the_same_actions_as_its_footer"
+      ]
+    },
+    "hiew-8.63-windows-decode-block-transfer.json": {
+      "candidate_commit": {
+        "commit": "01ae370d47bdc0234c27e5ef70acfcd2bb4c5970",
+        "basis": "recorded_with_capture"
+      },
+      "reference_version": "/reference_version",
+      "environment": "/environment",
+      "dimensions": "/console_sizes",
+      "fixture": "/fixture",
+      "expected": "/cases",
+      "differences": "reference/hiew-8.63.md#copy-and-move-a-marked-block",
+      "regression": [
+        "scripts/pty_smoke.py::decode_block_transfers",
+        "scripts/pty_smoke.py::save_high_offset_block_transfers",
+        "scripts/pty_smoke.py::previous_block_and_print"
+      ]
+    },
+    "hiew-8.63-windows-decode-context.json": {
+      "candidate_commit": "/candidate/source_commit",
+      "reference_version": "/reference",
+      "environment": "/environment",
+      "dimensions": "/mapped_reference_and_hex_placement/dimensions",
+      "fixture": [
+        "/base_image",
+        "/extended_image"
+      ],
+      "expected": [
+        "/padded_goto",
+        "/mapped_reference_and_hex_placement"
+      ],
+      "differences": "reference/hiew-8.63.md#navigation-state-is-richer-than-a-single-cursor",
+      "regression": [
+        "crates/hiewbie/src/terminal/tests.rs::x86_centered_context_uses_the_rendered_page_height",
+        "crates/hiewbie/src/terminal/tests.rs::x86_reference_hits_outside_decode_viewport_show_the_hit_rows"
+      ]
+    },
+    "hiew-8.63-windows-decode.json": {
+      "candidate_commit": {
+        "commit": "a751e09a283d6069f51b0ba205d01421378e1d98",
+        "basis": "recorded_with_capture"
+      },
+      "reference_version": "/reference_version",
+      "environment": "/environment",
+      "dimensions": "/layout/terminal_sizes",
+      "fixture": "/environment/fixtures",
+      "expected": "/observations",
+      "differences": "reference/hiew-8.63.md#x86-decode-viewport",
+      "regression": [
+        "scripts/pty_smoke.py::decode_x86",
+        "crates/hiewbie-core/src/analysis_tests.rs::ordinary_raw_decodes_as_x86_and_forced_raw_preserves_explicit_context",
+        "crates/hiewbie/src/terminal/tests.rs::code_block_highlight_uses_individual_instruction_bytes"
+      ]
+    },
+    "hiew-8.63-windows-dialogs.json": {
+      "candidate_commit": {
+        "commit": "80e200d7d78f100109456d4f8ce5af51c61bf08f",
+        "basis": "recorded_with_capture"
+      },
+      "reference_version": "/reference_version",
+      "environment": "/environment",
+      "dimensions": "/environment/terminal_cells",
+      "fixture": "/native_cursor/fixture",
+      "expected": "/observations",
+      "differences": "reference/hiew-8.63.md#search-progress-mode-chooser-and-cursor",
+      "regression": [
+        "scripts/pty_smoke.py::native_cursor",
+        "crates/hiewbie-core/src/analysis_tests.rs::modes_share_cursor_and_pending_bytes",
+        "crates/hiewbie-core/src/tests.rs::shared_commands_enforce_edit_state_read_only_and_cursor_rules"
+      ]
+    },
+    "hiew-8.63-windows-document-modifiers.json": {
+      "candidate_commit": "/candidate_source_commit",
+      "reference_version": "/reference",
+      "environment": "/environment",
+      "dimensions": "/layouts",
+      "fixture": "/fixture",
+      "expected": "/result",
+      "differences": "reference/hiew-8.63.md#additional-reference-and-qualification-cases",
+      "regression": [
+        "crates/hiewbie/src/terminal/tests.rs::held_modifier_transitions_display_contextual_bar_until_release",
+        "crates/hiewbie/src/terminal/tests.rs::shifted_alt_view_layer_advertises_alias_overrides"
+      ]
+    },
+    "hiew-8.63-windows-dos-mz.json": {
+      "candidate_commit": "/nested_overlay_reference/candidate/source_commit",
+      "reference_version": "/environment/reference",
+      "environment": "/environment",
+      "dimensions": "/nested_overlay_reference/sizes",
+      "fixture": "/fixture",
+      "expected": "/nested_overlay_reference/observations",
+      "differences": "reference/hiew-8.63.md#differential-scenario-inventory",
+      "regression": [
+        "crates/hiewbie/src/terminal/structure_tests.rs::dos_mz_summary_matches_the_observed_window_and_checked_fields",
+        "crates/hiewbie-core/src/formats/dos_tests.rs::navigation_return_uses_the_origin_of_a_dos_segment_jump",
+        "crates/hiewbie-core/src/formats/dos_tests.rs::rejected_pe_chain_leaves_budget_for_the_dos_relocation_records"
+      ]
+    },
+    "hiew-8.63-windows-edit-xor.json": {
+      "candidate_commit": {
+        "commit": "297e0b399f3edaae95949810262fd90dbeb05c06",
+        "basis": "recorded_with_capture"
+      },
+      "reference_version": "/reference",
+      "environment": "/environment",
+      "dimensions": "/console_columns_rows",
+      "fixture": "/fixture",
+      "expected": [
+        "/cancellation",
+        "/application",
+        "/additional_controls"
+      ],
+      "differences": "reference/hiew-8.63.md#xor-a-pattern-in-hex-and-decode-edit",
+      "regression": [
+        "scripts/pty_smoke.py::xor_edit_patterns",
+        "crates/hiewbie/src/terminal/tests.rs::xor_pattern_acceptance_and_repeat_preserve_the_mark_and_edit_transaction",
+        "crates/hiewbie/src/terminal/tests.rs::xor_pattern_reopens_assembles_and_clears_without_writing_a_draft"
+      ]
+    },
+    "hiew-8.63-windows-file-visits.json": {
+      "candidate_commit": "/candidate/commit",
+      "reference_version": "/reference",
+      "environment": "/environment",
+      "dimensions": "/environment",
+      "fixture": "/fixture",
+      "expected": "/observations",
+      "differences": "reference/hiew-8.63.md#navigation-state-is-richer-than-a-single-cursor",
+      "regression": [
+        "crates/hiewbie/src/terminal/file_history/tests.rs::recent_visits_resume_their_own_search_and_bookmarks"
+      ]
+    },
+    "hiew-8.63-windows-filename-masks.json": {
+      "candidate_commit": "/candidate/commit",
+      "reference_version": "/reference/version",
+      "environment": "/environment",
+      "dimensions": "/environment/dimensions",
+      "fixture": "/fixture_filenames",
+      "expected": "/cases",
+      "differences": "reference/hiew-8.63.md#file-listing",
+      "regression": [
+        "crates/hiewbie/src/terminal/file_picker/tests.rs::filename_masks_match_the_registered_set_and_exclusion_operators"
+      ]
+    },
+    "hiew-8.63-windows-files-lifecycle.json": {
+      "candidate_commit": "/lifecycle_candidate_commit",
+      "reference_version": "/reference",
+      "environment": "/environment",
+      "dimensions": "/environment",
+      "fixture": [
+        "/lifecycle_fixture",
+        "/timestamp_fixture"
+      ],
+      "expected": [
+        "/lifecycle",
+        "/timestamp_observations"
+      ],
+      "differences": "reference/hiew-8.63.md#file-listing",
+      "regression": [
+        "scripts/pty_smoke.py::file_picker_changed_entry",
+        "scripts/pty_smoke.py::history_alternate_and_file_information",
+        "scripts/pty_smoke.py::stored_file_paths"
+      ]
+    },
+    "hiew-8.63-windows-files.json": {
+      "candidate_commit": {
+        "commit": "10f959c2c1d519758113d8e984c587248add7b02",
+        "basis": "recorded_with_capture"
+      },
+      "reference_version": "/reference_version",
+      "environment": "/environment",
+      "dimensions": "/environment/paired_terminal_sizes",
+      "fixture": "/environment/fixtures",
+      "expected": "/paired_checks",
+      "differences": "reference/hiew-8.63.md#file-listing",
+      "regression": [
+        "crates/hiewbie-core/src/tests.rs::browsing_files_preserves_the_document_and_is_unavailable_during_editing",
+        "scripts/pty_smoke.py::file_picker",
+        "crates/hiewbie/src/terminal/file_picker/tests.rs::file_picker_has_reference_frame_metadata_selection_and_filter_caret"
+      ]
+    },
+    "hiew-8.63-windows-fill-prompts.json": {
+      "candidate_commit": "/candidate/source_commit",
+      "reference_version": "/reference",
+      "environment": "/windows",
+      "dimensions": "/windows/dimensions",
+      "fixture": "/fixture",
+      "expected": [
+        "/pattern",
+        "/nested_assembler",
+        "/source"
+      ],
+      "differences": "reference/hiew-8.63.md#differential-scenario-inventory",
+      "regression": [
+        "scripts/pty_smoke.py::block_fill",
+        "crates/hiewbie/src/terminal/tests.rs::block_fill_paste_and_history_preserve_the_canonical_pattern_and_transaction"
+      ]
+    },
+    "hiew-8.63-windows-header-editing.json": {
+      "candidate_commit": "/candidate/historical_revision_as_recorded",
+      "reference_version": "/reference/product",
+      "environment": "/reference/environment",
+      "dimensions": "/reference/terminal_sizes",
+      "fixture": "/generated_fixtures",
+      "expected": [
+        "/reference_workflow",
+        "/candidate_revalidation"
+      ],
+      "differences": "reference/hiew-8.63.md#differential-scenario-inventory",
+      "regression": [
+        "crates/hiewbie/src/terminal/structure_tests.rs::editing_dos_signature_falls_back_to_raw_and_undo_restores_the_header",
+        "crates/hiewbie/src/terminal/structure_tests.rs::dos_and_netware_header_edit_controls_render_at_reference_sizes",
+        "crates/hiewbie/src/terminal/structure_tests.rs::dos_header_field_edit_previews_cancels_and_commits_one_reversible_word"
+      ]
+    },
+    "hiew-8.63-windows-header-workflows.json": {
+      "candidate_commit": "/candidate_commit",
+      "reference_version": "/reference",
+      "environment": "/environment",
+      "dimensions": [
+        "/runs/0/size",
+        "/runs/1/size"
+      ],
+      "fixture": "/fixture_generator",
+      "expected": "/runs",
+      "differences": "reference/hiew-8.63.md#paired-te-elf-and-mach-o-headers",
+      "regression": [
+        "crates/hiewbie/src/terminal/header_reference_tests.rs::executable_titles_label_the_format_and_show_mapped_addresses",
+        "crates/hiewbie/src/terminal/header_reference_tests.rs::escape_returns_from_a_portable_table_to_the_header",
+        "crates/hiewbie/src/terminal/header_reference_tests.rs::a_section_table_opens_on_the_cursor_section",
+        "crates/hiewbie/src/terminal/header_reference_tests.rs::mach_o_entry_opens_decode_while_elf_and_te_stay_in_hex"
+      ]
+    },
+    "hiew-8.63-windows-help.json": {
+      "candidate_commit": {
+        "commit": "6a41bf5441c4cd4422df21318cc28159124f0345",
+        "basis": "recorded_with_capture"
+      },
+      "reference_version": "/reference_version",
+      "environment": "/environment",
+      "dimensions": "/panel_rectangles_zero_based",
+      "fixture": "/environment/fixtures",
+      "expected": "/paired_checks",
+      "differences": "reference/hiew-8.63.md#contextual-help",
+      "regression": [
+        "crates/hiewbie/src/terminal/tests.rs::help_matches_the_hex_console_geometry_and_pages_without_dispatching_commands",
+        "crates/hiewbie/src/terminal/tests.rs::code_help_keeps_distinct_view_and_edit_entries_on_wide_consoles",
+        "crates/hiewbie/src/terminal/tests.rs::help_restores_the_pending_edit_caret_and_keeps_search_modal"
+      ]
+    },
+    "hiew-8.63-windows-hex-reference-placement.json": {
+      "candidate_commit": "/candidate/commit",
+      "reference_version": "/reference",
+      "environment": "/environment",
+      "dimensions": "/environment",
+      "fixture": "/fixture",
+      "expected": "/observations",
+      "differences": "reference/hiew-8.63.md#navigation-state-is-richer-than-a-single-cursor",
+      "regression": [
+        "scripts/pty_smoke.py::mixed_mapped_navigation"
+      ]
+    },
+    "hiew-8.63-windows-hex.json": {
+      "candidate_commit": {
+        "commit": "095fb639261d947e91edae9c1132d225c5912474",
+        "basis": "recorded_with_capture"
+      },
+      "reference_version": "/reference_version",
+      "environment": "/environment",
+      "dimensions": "/environment/terminal_cells",
+      "fixture": "/fixtures",
+      "expected": "/observations",
+      "differences": "reference/hiew-8.63.md#hex-viewport",
+      "regression": [
+        "crates/hiewbie/src/terminal/tests.rs::block_marking_updates_hex_and_text_cells_and_escape_cancels_tracking",
+        "crates/hiewbie/src/terminal/tests.rs::hex_marks_only_the_selected_and_changed_cells_in_the_reference_columns",
+        "crates/hiewbie/src/terminal/tests.rs::hex_pe_uses_the_full_title_address_and_raw_offsets_during_edit"
+      ]
+    },
+    "hiew-8.63-windows-history.json": {
+      "candidate_commit": {
+        "commit": "2cf00b334b6c5cebb368ba7cc770a0bacfcc6ffc",
+        "basis": "recorded_with_capture"
+      },
+      "reference_version": "/reference_version",
+      "environment": "/environment",
+      "dimensions": "/history/terminal_size",
+      "fixture": "/environment/fixtures",
+      "expected": [
+        "/history",
+        "/arguments",
+        "/comparison"
+      ],
+      "differences": "reference/hiew-8.63.md#history-and-command-line-files",
+      "regression": [
+        "scripts/pty_smoke.py::file_history",
+        "crates/hiewbie/src/terminal/file_history/tests.rs::history_and_arguments_have_their_own_reference_geometry",
+        "crates/hiewbie/src/terminal/file_history/tests.rs::mark_filters_tab_and_deleting_history_leaves_files_untouched"
+      ]
+    },
+    "hiew-8.63-windows-le-iterated.json": {
+      "candidate_commit": "/candidate/source_commit",
+      "reference_version": "/environment/reference",
+      "environment": "/environment",
+      "dimensions": "/environment",
+      "fixture": "/fixture",
+      "expected": "/observations",
+      "differences": "format-records.md#linear-executables-le-and-lx",
+      "regression": [
+        "crates/hiewbie-core/src/formats/linear_tests.rs::le_iterated_map_keeps_packed_provenance_and_logical_navigation_separate",
+        "crates/hiewbie-core/src/formats/linear_tests.rs::le_iterated_physical_slot_expands_a_full_page_from_its_short_stored_span",
+        "crates/hiewbie/tests/structures_cli.rs::le_iterated_page_cli_uses_the_checked_map_and_keeps_lx_selection_separate"
+      ]
+    },
+    "hiew-8.63-windows-linear-headers.json": {
+      "candidate_commit": "/page_kind_and_malformed_replays/candidate/source_commit",
+      "reference_version": "/environment/reference",
+      "environment": "/environment",
+      "dimensions": "/import_module_comparison/sizes",
+      "fixture": "/fixture",
+      "expected": "/observations",
+      "differences": "reference/hiew-8.63.md#differential-scenario-inventory",
+      "regression": [
+        "crates/hiewbie/tests/structures_cli.rs::linear_headers_structures_and_entry_survive_an_exact_native_save",
+        "crates/hiewbie-core/src/formats/linear_tests.rs::linear_chains_reject_invalid_geometry_with_dos_fallback",
+        "crates/hiewbie-core/src/formats/linear_tests.rs::linear_fixups_separate_exact_encoding_store_slots_and_local_targets"
+      ]
+    },
+    "hiew-8.63-windows-local-reference-replay.json": {
+      "candidate_commit": "/candidate_source_commit",
+      "reference_version": "/reference_version",
+      "environment": "/environment",
+      "dimensions": [
+        "/runs/0/columns",
+        "/runs/0/rows"
+      ],
+      "fixture": "/fixture_initial_bytes",
+      "expected": "/runs",
+      "differences": "reference/hiew-8.63.md#differential-scenario-inventory",
+      "regression": [
+        "scripts/pty_smoke.py::edit_save",
+        "scripts/pty_smoke.py::read_only",
+        "crates/hiewbie/src/terminal/tests.rs::hex_overwrite_at_eof_extends_the_transaction_from_either_column"
+      ]
+    },
+    "hiew-8.63-windows-malformed-text-edit.json": {
+      "candidate_commit": "/candidate/commit",
+      "reference_version": "/reference",
+      "environment": "/environment",
+      "dimensions": "/environment",
+      "fixture": "/fixtures_hex",
+      "expected": "/cases",
+      "differences": "reference/hiew-8.63.md#supplemental-public-demo-replay",
+      "regression": [
+        "scripts/pty_smoke.py::malformed_text_raw_edit",
+        "crates/hiewbie/src/terminal/tests.rs::text_raw_edit_selects_a_low_nibble_inside_malformed_unicode",
+        "crates/hiewbie/src/terminal/tests.rs::text_entry_respects_utf16_words_and_leaves_malformed_bytes_for_hex"
+      ]
+    },
+    "hiew-8.63-windows-mixed-navigation.json": {
+      "candidate_commit": "/candidate/commit",
+      "reference_version": "/reference",
+      "environment": "/environment",
+      "dimensions": "/environment",
+      "fixture": "/fixture",
+      "expected": "/observations",
+      "differences": "reference/hiew-8.63.md#navigation-state-is-richer-than-a-single-cursor",
+      "regression": [
+        "scripts/pty_smoke.py::mixed_mapped_navigation",
+        "scripts/pty_smoke.py::executable_navigation_return"
+      ]
+    },
+    "hiew-8.63-windows-mixed-text-delimiters.json": {
+      "candidate_commit": "/candidate_source_commit",
+      "reference_version": "/reference",
+      "environment": [
+        "/windows_build",
+        "/transport"
+      ],
+      "dimensions": "/dimensions",
+      "fixture": "/fixture",
+      "expected": [
+        "/phases",
+        "/dimensions"
+      ],
+      "differences": "reference/hiew-8.63.md#text-is-a-line-oriented-view-with-encoding-and-layout-settings",
+      "regression": [
+        "crates/hiewbie/src/terminal/tests.rs::mixed_text_delimiters_keep_the_first_line_feed_and_reference_positions",
+        "crates/hiewbie/src/terminal/tests.rs::text_detects_lf_crlf_and_cr_for_utf8_and_preserves_raw_offsets"
+      ]
+    },
+    "hiew-8.63-windows-modal-help.json": {
+      "candidate_commit": "/windows/candidate/source_commit",
+      "reference_version": "/windows/reference",
+      "environment": "/windows",
+      "dimensions": "/windows/dimensions",
+      "fixture": "/generated_fixtures",
+      "expected": [
+        "/base",
+        "/previous_block"
+      ],
+      "differences": "reference/hiew-8.63.md#printed-blocks-and-previous-file-imports",
+      "regression": [
+        "crates/hiewbie/src/terminal/tests.rs::display_base_help_runs_the_this_binding_for_each_input_state",
+        "crates/hiewbie/src/terminal/tests.rs::read_block_help_runs_prevblk_only_when_the_previous_mark_exists",
+        "scripts/pty_smoke.py::display_base_workflow",
+        "scripts/pty_smoke.py::previous_block_and_print"
+      ]
+    },
+    "hiew-8.63-windows-mouse.json": {
+      "candidate_commit": {
+        "commit": "74bf440cc828691643b0e41d3f1934e2cef28ed3",
+        "basis": "recorded_with_capture"
+      },
+      "reference_version": "/reference_version",
+      "environment": "/environment",
+      "dimensions": "/environment/terminal_size",
+      "fixture": "/environment/fixture",
+      "expected": [
+        "/hex_view",
+        "/decode_view",
+        "/text_view",
+        "/dialogs",
+        "/ctrl_left_drag",
+        "/capture_toggle"
+      ],
+      "differences": "reference/hiew-8.63.md#mouse-command-model",
+      "regression": [
+        "crates/hiewbie/src/terminal/tests.rs::mouse_selects_rendered_hex_cells_and_represents_a_low_digit_without_an_edit",
+        "crates/hiewbie/src/terminal/tests.rs::mouse_uses_text_tabs_and_actual_decode_rows_and_respects_modal_focus",
+        "scripts/pty_smoke.py::native_mouse",
+        "scripts/web_smoke.mjs"
+      ]
+    },
+    "hiew-8.63-windows-names-help.json": {
+      "candidate_commit": "/windows/candidate/source_commit",
+      "reference_version": "/windows/reference",
+      "environment": "/windows",
+      "dimensions": "/windows/dimensions",
+      "fixture": "/generated_fixtures",
+      "expected": [
+        "/reference",
+        "/candidate",
+        "/both"
+      ],
+      "differences": "annotations.md#hiew-names-text-transfer",
+      "regression": [
+        "scripts/pty_smoke.py::names_transfer",
+        "crates/hiewbie/src/terminal/tests.rs::names_help_preserves_the_field_and_limits_explicit_clipboard_reads",
+        "crates/hiewbie/src/terminal/tests.rs::names_help_uses_the_same_bindings_and_availability_as_the_list"
+      ]
+    },
+    "hiew-8.63-windows-navigation-history.json": {
+      "candidate_commit": {
+        "commit": "ddc7a94d290582df2ac5c9743e2bb63746b8b8e5",
+        "basis": "recorded_with_capture"
+      },
+      "reference_version": "/reference",
+      "environment": "/environment",
+      "dimensions": "/environment",
+      "fixture": "/fixtures",
+      "expected": "/observations",
+      "differences": "reference/hiew-8.63.md#navigation-state-is-richer-than-a-single-cursor",
+      "regression": [
+        "crates/hiewbie-core/src/navigation_tests.rs::navigation_return_matches_registered_goto_cycles",
+        "crates/hiewbie-core/src/navigation_tests.rs::navigation_return_matches_registered_goto_and_search_order",
+        "scripts/pty_smoke.py::reference_navigation_return"
+      ]
+    },
+    "hiew-8.63-windows-ne-headers.json": {
+      "candidate_commit": "/candidate/commit",
+      "reference_version": "/reference",
+      "environment": "/environment",
+      "dimensions": "/export_reference/terminal_sizes",
+      "fixture": "/fixtures",
+      "expected": "/early_header_reference/observations",
+      "differences": "reference/hiew-8.63.md#differential-scenario-inventory",
+      "regression": [
+        "crates/hiewbie/src/terminal/structure_tests.rs::ne_header_keys_browse_exact_segments_and_skip_unbacked_targets",
+        "crates/hiewbie/src/terminal/structure_tests.rs::ne_exports_sort_filter_and_follow_the_same_checked_record",
+        "scripts/pty_smoke.py::ne_navigation"
+      ]
+    },
+    "hiew-8.63-windows-netware-headers.json": {
+      "candidate_commit": "/paired_windows/candidate_source_commit",
+      "reference_version": "/reference",
+      "environment": "/paired_windows/environment",
+      "dimensions": "/auxiliary_version_reference/candidate/terminal_sizes",
+      "fixture": "/fixture",
+      "expected": "/auxiliary_version_reference/cases",
+      "differences": "reference/hiew-8.63.md#differential-scenario-inventory",
+      "regression": [
+        "crates/hiewbie/src/terminal/structure_tests.rs::netware_header_keys_follow_procedures_and_separate_payloads",
+        "crates/hiewbie-core/src/formats/netware_tests.rs::netware_auxiliary_headers_keep_exact_fields_and_independent_loader_tables",
+        "scripts/pty_smoke.py::netware_navigation"
+      ]
+    },
+    "hiew-8.63-windows-numeric-prompts.json": {
+      "candidate_commit": "/hiewbie/commit",
+      "reference_version": "/reference/product",
+      "environment": "/reference/environment",
+      "dimensions": "/reference/columns_rows",
+      "fixture": "/reference/fixture",
+      "expected": "/reference/scenarios",
+      "differences": "reference/hiew-8.63.md#differential-scenario-inventory",
+      "regression": [
+        "scripts/pty_smoke.py::numeric_prompt_help",
+        "crates/hiewbie/src/terminal/tests.rs::numeric_prompt_help_and_footer_keep_document_edit_commands_inactive"
+      ]
+    },
+    "hiew-8.63-windows-observation.json": {
+      "candidate_commit": {
+        "not_applicable": "This reference-only observation predates the candidate; later paired captures compare hiewbie."
+      },
+      "reference_version": "/reference/reported_version",
+      "environment": "/environment",
+      "dimensions": "/environment/terminal_cells",
+      "fixture": "/fixtures",
+      "expected": "/observed_scenarios",
+      "differences": "reference/hiew-8.63.md#windows-runtime-observation",
+      "regression": {
+        "not_applicable": "This reference-only observation predates the candidate; later paired captures carry the regressions."
+      }
+    },
+    "hiew-8.63-windows-offset-help.json": {
+      "candidate_commit": "/candidate_source_commit",
+      "reference_version": "/reference_version",
+      "environment": [
+        "/windows_build",
+        "/console/transport"
+      ],
+      "dimensions": "/console",
+      "fixture": "/fixture",
+      "expected": "/cases",
+      "differences": "reference/hiew-8.63.md#navigation-state-is-richer-than-a-single-cursor",
+      "regression": [
+        "crates/hiewbie/src/terminal/tests.rs::offset_dialogs_match_reference_dimensions_and_follow_checked_targets"
+      ]
+    },
+    "hiew-8.63-windows-offset-pointer.json": {
+      "candidate_commit": "/candidate_source_commit",
+      "reference_version": "/reference",
+      "environment": [
+        "/windows_build",
+        "/transport"
+      ],
+      "dimensions": "/dimensions",
+      "fixture": "/fixture_generator",
+      "expected": [
+        "/checks",
+        "/paired_destinations"
+      ],
+      "differences": "reference/hiew-8.63.md#navigation-state-is-richer-than-a-single-cursor",
+      "regression": [
+        "crates/hiewbie/src/terminal/tests.rs::offset_pickers_use_pointer_selection_and_checked_keyboard_actions",
+        "crates/hiewbie/src/terminal/tests.rs::offset_dialogs_match_reference_dimensions_and_follow_checked_targets"
+      ]
+    },
+    "hiew-8.63-windows-pe-dll-picker-help.json": {
+      "candidate_commit": "/candidate_source_commit",
+      "reference_version": "/reference",
+      "environment": [
+        "/windows_build",
+        "/transport"
+      ],
+      "dimensions": "/paired_journeys/0/size",
+      "fixture": "/fixture_generator",
+      "expected": "/results",
+      "differences": "reference/hiew-8.63.md#paired-pe-directory-import-export-and-resource-tables",
+      "regression": [
+        "crates/hiewbie/src/terminal/pe_loader_tests.rs::pe_dll_picker_help_preserves_the_selected_descriptor",
+        "crates/hiewbie/src/terminal/pe_loader_tests.rs::pe_dll_pickers_filter_same_named_tables_and_preserve_the_editor_position"
+      ]
+    },
+    "hiew-8.63-windows-pe-dll-pickers.json": {
+      "candidate_commit": "/candidate_commit",
+      "reference_version": "/environment/reference",
+      "environment": "/environment",
+      "dimensions": "/environment/dimensions",
+      "fixture": "/fixture_generator",
+      "expected": "/checks",
+      "differences": "reference/hiew-8.63.md#paired-pe-directory-import-export-and-resource-tables",
+      "regression": [
+        "crates/hiewbie/src/terminal/pe_loader_tests.rs::pe_dll_pickers_filter_same_named_tables_and_preserve_the_editor_position",
+        "crates/hiewbie-core/src/symbols/pe_tests.rs::pe_dll_descriptors_own_only_their_ordinary_or_delay_rows",
+        "crates/hiewbie/src/terminal/pe_loader_tests.rs::pe_dll_picker_handles_empty_and_stale_descriptors"
+      ]
+    },
+    "hiew-8.63-windows-pe-export-sort.json": {
+      "candidate_commit": "/candidate_commit",
+      "reference_version": "/environment/reference",
+      "environment": "/environment",
+      "dimensions": [
+        "/environment/sort_and_primary_mask_dimensions",
+        "/environment/additional_mask_dimensions"
+      ],
+      "fixture": "/fixture_generator",
+      "expected": [
+        "/expected_ordinals",
+        "/behavior"
+      ],
+      "differences": "reference/hiew-8.63.md#paired-pe-directory-import-export-and-resource-tables",
+      "regression": [
+        "crates/hiewbie/src/terminal/symbol_tests.rs::pe_exports_sort_and_mask_keep_the_checked_selected_row",
+        "crates/hiewbie-core/src/symbols/pe_tests.rs::pe_export_metadata_keeps_the_stored_forwarder_rva_and_optional_name",
+        "crates/hiewbie/src/terminal/symbol_tests.rs::header_import_export_and_metadata_keys_follow_exact_bytes"
+      ]
+    },
+    "hiew-8.63-windows-pe-goto-alignment.json": {
+      "candidate_commit": "/candidate/source_commit",
+      "reference_version": "/reference",
+      "environment": "/windows",
+      "dimensions": "/windows/dimensions",
+      "fixture": "/fixture",
+      "expected": [
+        "/transaction",
+        "/hex_file_offsets",
+        "/virtual_addresses",
+        "/diagnostics"
+      ],
+      "differences": "reference/hiew-8.63.md#h16-goto-address-forms",
+      "regression": [
+        "scripts/pty_smoke.py::pe_alignment_goto"
+      ]
+    },
+    "hiew-8.63-windows-pe-hex-navigation.json": {
+      "candidate_commit": "/candidate_commit",
+      "reference_version": "/environment/reference",
+      "environment": "/environment",
+      "dimensions": [
+        "/environment/reference_dimensions",
+        "/environment/candidate_dimensions"
+      ],
+      "fixture": "/fixture_generator",
+      "expected": "/checks",
+      "differences": "reference/hiew-8.63.md#paired-pe-directory-import-export-and-resource-tables",
+      "regression": [
+        "crates/hiewbie/src/terminal/structure_tests.rs::pe_directory_rva_and_enter_open_checked_bytes_in_hex",
+        "crates/hiewbie/src/terminal/structure_tests.rs::pe_f10_and_f12_filter_lists_but_keep_full_record_identity"
+      ]
+    },
+    "hiew-8.63-windows-pe-import-enter.json": {
+      "candidate_commit": "/candidate_commit",
+      "reference_version": "/windows_console/reference",
+      "environment": "/windows_console",
+      "dimensions": "/windows_console/dimensions",
+      "fixture": "/fixture_generator",
+      "expected": "/scenarios",
+      "differences": "reference/hiew-8.63.md#paired-pe-directory-import-export-and-resource-tables",
+      "regression": [
+        "crates/hiewbie/src/terminal/pe_loader_tests.rs::pe_import_enter_uses_the_first_reference_for_ordinary_and_delay_slots",
+        "crates/hiewbie/src/terminal/pe_loader_tests.rs::pe_import_dialog_follows_the_delay_slot_or_lookup_record"
+      ]
+    },
+    "hiew-8.63-windows-pe-import-sort.json": {
+      "candidate_commit": "/candidate_commit",
+      "reference_version": "/environment/reference",
+      "environment": "/environment",
+      "dimensions": "/environment/dimensions",
+      "fixture": "/fixture_generator",
+      "expected": "/cases",
+      "differences": "reference/hiew-8.63.md#paired-pe-directory-import-export-and-resource-tables",
+      "regression": [
+        "crates/hiewbie/src/terminal/pe_loader_tests.rs::pe_import_sort_and_both_masks_follow_checked_records",
+        "crates/hiewbie/src/terminal/pe_loader_tests.rs::decode_suppresses_ambiguous_imports_and_escapes_control_bytes",
+        "crates/hiewbie/src/terminal/pe_loader_tests.rs::pe_import_refer_finds_the_first_slot_instruction_and_preserves_a_miss"
+      ]
+    },
+    "hiew-8.63-windows-pe-refany.json": {
+      "candidate_commit": "/candidate_commit",
+      "reference_version": "/environment/reference",
+      "environment": "/environment",
+      "dimensions": "/environment/dimensions",
+      "fixture": "/fixture_generator",
+      "expected": "/scenarios",
+      "differences": "reference/hiew-8.63.md#paired-pe-directory-import-export-and-resource-tables",
+      "regression": [
+        "crates/hiewbie/src/terminal/pe_loader_tests.rs::pe_refany_scans_any_checked_slot_after_a_multi_match_name_filter"
+      ]
+    },
+    "hiew-8.63-windows-pe-resource-store.json": {
+      "candidate_commit": "/candidate_commit",
+      "reference_version": "/environment/reference",
+      "environment": "/environment",
+      "dimensions": "/environment/dimensions",
+      "fixture": "/fixture_generator",
+      "expected": [
+        "/expected_rows",
+        "/verification"
+      ],
+      "differences": "reference/hiew-8.63.md#paired-pe-directory-import-export-and-resource-tables",
+      "regression": [
+        "crates/hiewbie-core/src/formats/pe_directory_tests.rs::pe_resource_store_rows_keep_typed_keys_and_independent_file_ranges",
+        "crates/hiewbie/src/terminal/structure_tests.rs::pe_resource_store_rejects_missing_or_stale_payloads",
+        "crates/hiewbie/src/terminal/structure_tests.rs::pe_resource_store_uses_sorted_checked_selection_and_returns_to_the_list"
+      ]
+    },
+    "hiew-8.63-windows-pe-resource-string-help.json": {
+      "candidate_commit": {
+        "commit": "b3ec2daafa02989ca7ed47196488a461e06d8308",
+        "basis": "recorded_with_capture"
+      },
+      "reference_version": "/reference",
+      "environment": "/transport",
+      "dimensions": "/console",
+      "fixture": "/fixture",
+      "expected": "/observations",
+      "differences": "reference/hiew-8.63.md#differential-scenario-inventory",
+      "regression": [
+        "crates/hiewbie/src/terminal/structure_tests.rs::pe_resource_string_list_help_uses_the_physical_filter_binding",
+        "crates/hiewbie/src/terminal/structure_tests.rs::pe_resource_filter_keeps_selection_colors_and_restores_input_after_help"
+      ]
+    },
+    "hiew-8.63-windows-pe-resource-strings.json": {
+      "candidate_commit": "/filter_comparisons/candidate_source_commit",
+      "reference_version": "/environment/reference",
+      "environment": "/environment",
+      "dimensions": "/filter_comparisons/sizes",
+      "fixture": "/fixture",
+      "expected": [
+        "/list_comparisons",
+        "/observed_behavior",
+        "/filter_comparisons"
+      ],
+      "differences": "reference/hiew-8.63.md#contextual-help-audit",
+      "regression": [
+        "crates/hiewbie-core/src/formats/pe_directory_tests.rs::pe_resource_strings_preserve_language_ordinal_and_exact_utf16_spans",
+        "crates/hiewbie/src/terminal/structure_tests.rs::pe_resource_strings_match_list_geometry_and_keep_enter_and_escape_contextual",
+        "crates/hiewbie/src/terminal/structure_tests.rs::pe_resource_filter_and_stale_or_invalid_rows_preserve_editor_state"
+      ]
+    },
+    "hiew-8.63-windows-pe-summary.json": {
+      "candidate_commit": "/candidate_source_commit",
+      "reference_version": "/reference",
+      "environment": [
+        "/windows_build",
+        "/console_transport"
+      ],
+      "dimensions": [
+        "/baseline/console",
+        "/comparisons/0/console"
+      ],
+      "fixture": "/fixture_generator",
+      "expected": [
+        "/comparisons",
+        "/matched_in_all_pairs",
+        "/section_header_columns_zero_based"
+      ],
+      "differences": "reference/hiew-8.63.md#differential-scenario-inventory",
+      "regression": [
+        "crates/hiewbie/src/terminal/symbol_tests.rs::pe_summary_labels_utc_for_the_shortcut_and_help_action"
+      ]
+    },
+    "hiew-8.63-windows-pe-workflows.json": {
+      "candidate_commit": "/candidate_commit",
+      "reference_version": "/environment/reference",
+      "environment": "/environment",
+      "dimensions": "/environment/dimensions",
+      "fixture": "/fixture_generator",
+      "expected": "/outcomes_at_both_sizes_and_file_classes",
+      "differences": "reference/hiew-8.63.md#differential-scenario-inventory",
+      "regression": [
+        "crates/hiewbie/src/terminal/structure_tests.rs::pe_f10_and_f12_filter_lists_but_keep_full_record_identity",
+        "crates/hiewbie/src/terminal/structure_tests.rs::pe_f10_global_pointer_navigates_to_a_stored_address_without_a_payload",
+        "scripts/pty_smoke.py::pe_header_commands"
+      ]
+    },
+    "hiew-8.63-windows-percentbar.json": {
+      "candidate_commit": "/candidate/commit",
+      "reference_version": "/reference/version",
+      "environment": "/environment",
+      "dimensions": "/cases/0/dimensions",
+      "fixture": "/cases",
+      "expected": "/cases",
+      "differences": "reference/hiew-8.63.md#mouse-command-model",
+      "regression": [
+        "scripts/pty_smoke.py::percentbar_mouse",
+        "crates/hiewbie/src/terminal/tests.rs::decode_percentbar_keeps_byte_precise_targets_and_return",
+        "crates/hiewbie/src/terminal/tests.rs::hex_and_text_percentbar_use_the_rendered_rows_and_restore_the_viewport"
+      ]
+    },
+    "hiew-8.63-windows-print-block.json": {
+      "candidate_commit": {
+        "commit": "01ae370d47bdc0234c27e5ef70acfcd2bb4c5970",
+        "basis": "recorded_with_capture"
+      },
+      "reference_version": "/reference_version",
+      "environment": "/environment",
+      "dimensions": "/console_sizes",
+      "fixture": "/fixture",
+      "expected": "/cases",
+      "differences": "reference/hiew-8.63.md#printed-blocks-and-previous-file-imports",
+      "regression": [
+        "scripts/pty_smoke.py::previous_block_and_print",
+        "crates/hiewbie/tests/block_export.rs::printed_hex_replaces_whole_output_without_touching_read_only_source",
+        "crates/hiewbie/tests/block_export.rs::printed_decode_uses_active_profile_and_stops_at_the_selected_final_byte"
+      ]
+    },
+    "hiew-8.63-windows-prompt-history.json": {
+      "candidate_commit": {
+        "commit": "297e0b399f3edaae95949810262fd90dbeb05c06",
+        "basis": "recorded_with_capture"
+      },
+      "reference_version": "/reference/version",
+      "environment": [
+        "/reference/os",
+        "/reference/build",
+        "/reference/terminal"
+      ],
+      "dimensions": "/dimensions",
+      "fixture": "/fixture",
+      "expected": [
+        "/calculator",
+        "/filename_mask"
+      ],
+      "differences": "reference/hiew-8.63.md#differential-scenario-inventory",
+      "regression": [
+        "scripts/pty_smoke.py::prompt_fields",
+        "scripts/pty_smoke.py::calculator"
+      ]
+    },
+    "hiew-8.63-windows-references.json": {
+      "candidate_commit": {
+        "commit": "3bce672f88da0bbe735ddbec6557d32afe50392c",
+        "basis": "recorded_with_capture"
+      },
+      "reference_version": "/reference_version",
+      "environment": "/environment",
+      "dimensions": "/environment/terminal_sizes",
+      "fixture": "/raw_x86_32/fixture",
+      "expected": [
+        "/raw_x86_32",
+        "/pe32_plus",
+        "/paired_candidate"
+      ],
+      "differences": "reference/hiew-8.63.md#x86-reference-search",
+      "regression": [
+        "crates/hiewbie/src/terminal/tests.rs::x86_references_switch_hex_to_decode_and_share_the_search_dialog"
+      ]
+    },
+    "hiew-8.63-windows-screen-export-code-pages.json": {
+      "candidate_commit": "/candidate/source_commit",
+      "reference_version": "/reference",
+      "environment": "/windows",
+      "dimensions": "/windows/dimensions",
+      "fixture": "/fixture",
+      "expected": "/results",
+      "differences": "reference/hiew-8.63.md#differential-scenario-inventory",
+      "regression": [
+        "crates/hiewbie-core/src/tests.rs::screen_export_requests_the_frontend_without_mutating_an_edit",
+        "crates/hiewbie/tests/screen_export.rs::screen_output_requires_confirmation_and_never_overwrites_the_source",
+        "scripts/pty_smoke.py::screen_export"
+      ]
+    },
+    "hiew-8.63-windows-search-origin.json": {
+      "candidate_commit": "/candidate/source_commit",
+      "reference_version": "/reference/version",
+      "environment": "/environment",
+      "dimensions": "/environment/dimensions",
+      "fixture": "/fixture",
+      "expected": "/checkpoint_order",
+      "differences": "reference/hiew-8.63.md#registered-windows-search-replay",
+      "regression": [
+        "crates/hiewbie/src/terminal/tests.rs::backward_text_search_uses_last_hit_and_explicit_origin_resets",
+        "scripts/pty_smoke.py::search_repeat",
+        "scripts/pty_smoke.py::text_search_from_last_page"
+      ]
+    },
+    "hiew-8.63-windows-search-overwrite.json": {
+      "candidate_commit": "/candidate/source_commit",
+      "reference_version": "/reference/version",
+      "environment": "/environment",
+      "dimensions": "/environment/dimensions",
+      "fixture": "/fixture",
+      "expected": "/cases",
+      "differences": "reference/hiew-8.63.md#differential-scenario-inventory",
+      "regression": [
+        "scripts/pty_smoke.py::search_overwrite_and_help"
+      ]
+    },
+    "hiew-8.63-windows-search-spans.json": {
+      "candidate_commit": "/candidate/source_commit",
+      "reference_version": "/reference",
+      "environment": "/environment",
+      "dimensions": "/environment/dimensions",
+      "fixture": "/fixtures",
+      "expected": "/observations",
+      "differences": "reference/hiew-8.63.md#registered-windows-search-replay",
+      "regression": [
+        "scripts/pty_smoke.py::search_chunk_boundaries",
+        "crates/hiewbie/src/terminal/tests.rs::canceling_a_chunked_search_keeps_the_captured_mask_and_block",
+        "crates/hiewbie/src/terminal/tests.rs::search_history_only_remembers_accepted_queries"
+      ]
+    },
+    "hiew-8.63-windows-search-text-scroll.json": {
+      "candidate_commit": "/candidate/source_commit",
+      "reference_version": "/reference/version",
+      "environment": "/environment",
+      "dimensions": "/environment/dimensions",
+      "fixture": "/fixture",
+      "expected": "/cases",
+      "differences": "reference/hiew-8.63.md#registered-windows-search-replay",
+      "regression": [
+        "crates/hiewbie/src/terminal/tests.rs::text_scroll_after_search_moves_the_displayed_page",
+        "scripts/pty_smoke.py::text_search_placement"
+      ]
+    },
+    "hiew-8.63-windows-strings-store-prompt.json": {
+      "candidate_commit": {
+        "commit": "b3ec2daafa02989ca7ed47196488a461e06d8308",
+        "basis": "recorded_with_capture"
+      },
+      "reference_version": "/reference_version",
+      "environment": [
+        "/windows_build",
+        "/transport"
+      ],
+      "dimensions": "/console",
+      "fixture": "/generated_fixture_hex",
+      "expected": [
+        "/saved_output_hex",
+        "/saved_output_prefills_next_store",
+        "/failed_output_absent",
+        "/source_unchanged"
+      ],
+      "differences": "reference/hiew-8.63.md#differential-scenario-inventory",
+      "regression": [
+        "scripts/pty_smoke.py::strings_store",
+        "crates/hiewbie/src/terminal/strings_tests.rs::strings_store_requires_plain_press_and_keeps_failed_write_editable",
+        "crates/hiewbie/src/terminal/strings_tests.rs::strings_from_text_use_xlt_for_the_preview_and_filter"
+      ]
+    },
+    "hiew-8.63-windows-strings.json": {
+      "candidate_commit": "/windows/candidate/source_commit",
+      "reference_version": "/windows/reference",
+      "environment": "/windows",
+      "dimensions": "/windows/dimensions",
+      "fixture": "/generated_fixtures",
+      "expected": [
+        "/reference",
+        "/candidate"
+      ],
+      "differences": "reference/hiew-8.63.md#differential-scenario-inventory",
+      "regression": [
+        "crates/hiewbie-core/src/strings_tests.rs::hiew_store_matches_the_windows_fixture_exactly",
+        "crates/hiewbie-core/src/strings_tests.rs::hiew_character_boundaries_match_the_oem_437_store_probe",
+        "scripts/pty_smoke.py::strings_store"
+      ]
+    },
+    "hiew-8.63-windows-structural-edits.json": {
+      "candidate_commit": {
+        "commit": "01ae370d47bdc0234c27e5ef70acfcd2bb4c5970",
+        "basis": "recorded_with_capture"
+      },
+      "reference_version": "/reference_version",
+      "environment": "/environment",
+      "dimensions": "/console_sizes",
+      "fixture": "/fixture",
+      "expected": "/cases",
+      "differences": "reference/hiew-8.63.md#structural-edit-confirmations",
+      "regression": [
+        "scripts/pty_smoke.py::structural_confirmation_matrix",
+        "scripts/pty_smoke.py::structural_edit",
+        "crates/hiewbie-core/src/document/structural_tests.rs::editor_eof_insert_delete_block_and_readonly_guards"
+      ]
+    },
+    "hiew-8.63-windows-symbol-mask-help.json": {
+      "candidate_commit": "/candidate_commit",
+      "reference_version": "/reference",
+      "environment": "/host",
+      "dimensions": [
+        "/host/columns",
+        "/host/rows"
+      ],
+      "fixture": "/fixture",
+      "expected": [
+        "/fields",
+        "/candidate_checks"
+      ],
+      "differences": "reference/hiew-8.63.md#differential-scenario-inventory",
+      "regression": [
+        "scripts/pty_smoke.py::symbol_mask_prompts",
+        "crates/hiewbie/src/terminal/structure_tests.rs::legacy_symbol_mask_prompts_restore_drafts_and_share_the_help_fallback",
+        "crates/hiewbie/src/terminal/symbol_tests.rs::pe_symbol_mask_prompts_restore_drafts_and_share_the_help_fallback"
+      ]
+    },
+    "hiew-8.63-windows-table-shortcut.json": {
+      "candidate_commit": {
+        "commit": "297e0b399f3edaae95949810262fd90dbeb05c06",
+        "basis": "recorded_with_capture"
+      },
+      "reference_version": "/reference/version",
+      "environment": "/environment",
+      "dimensions": "/environment/dimensions",
+      "fixture": [
+        "/shortcut_fixture_hex",
+        "/selection_fixture_hex"
+      ],
+      "expected": [
+        "/shortcut_cases",
+        "/selection_cases"
+      ],
+      "differences": "reference/hiew-8.63.md#binary-table-observations",
+      "regression": [
+        "crates/hiewbie/src/terminal/tests.rs::text_alt_f8_opens_the_same_table_as_f8"
+      ]
+    },
+    "hiew-8.63-windows-text-delimiters.json": {
+      "candidate_commit": "/candidate_source_commit",
+      "reference_version": "/reference",
+      "environment": [
+        "/windows_build",
+        "/console_backend",
+        "/runs/0/transport"
+      ],
+      "dimensions": [
+        "/runs/0/columns",
+        "/runs/0/rows"
+      ],
+      "fixture": "/fixture_initial_bytes",
+      "expected": "/runs",
+      "differences": "reference/hiew-8.63.md#supplemental-public-demo-replay",
+      "regression": [
+        "crates/hiewbie/src/terminal/tests.rs::text_previous_row_completes_the_crlf_at_either_unit",
+        "crates/hiewbie/src/terminal/tests.rs::text_previous_row_can_complete_a_final_crlf_at_eof",
+        "crates/hiewbie/src/terminal/tests.rs::text_detects_lf_crlf_and_cr_for_utf8_and_preserves_raw_offsets"
+      ]
+    },
+    "hiew-8.63-windows-text.json": {
+      "candidate_commit": {
+        "commit": "21c0d52f6adc570cd95313b8fd9979a9e3d30195",
+        "basis": "recorded_with_capture"
+      },
+      "reference_version": "/reference_version",
+      "environment": "/environment",
+      "dimensions": "/environment/terminal_cells",
+      "fixture": "/fixtures",
+      "expected": "/observations",
+      "differences": "reference/hiew-8.63.md#supplemental-public-demo-replay",
+      "regression": [
+        "crates/hiewbie/src/terminal/tests.rs::backward_text_search_uses_last_hit_and_explicit_origin_resets",
+        "crates/hiewbie/src/terminal/tests.rs::text_line_feed_palette_selection_and_tabs_preserve_the_file_anchor",
+        "crates/hiewbie/src/terminal/tests.rs::text_null_line_feed_uses_zero_bytes_and_displays_crlf_as_glyphs"
+      ]
+    },
+    "hiew-8.63-windows-unicode-codepg-aliases.json": {
+      "candidate_commit": "/candidate/commit",
+      "reference_version": "/reference",
+      "environment": "/environment",
+      "dimensions": "/environment",
+      "fixture": "/fixture",
+      "expected": "/observations",
+      "differences": "reference/hiew-8.63.md#preserve-contextual-and-version-specific-scope",
+      "regression": [
+        "crates/hiewbie/src/terminal/tests.rs::text_code_page_stages_changes_and_preserves_physical_utf16_offsets"
+      ]
+    },
+    "hiew-8.63-windows-x86-16.json": {
+      "candidate_commit": {
+        "commit": "c3423e98b23a759d040408829729cba9bd6cacee",
+        "basis": "recorded_with_capture"
+      },
+      "reference_version": "/reference_version",
+      "environment": "/environment",
+      "dimensions": {
+        "gap": "The capture records 120 columns but not the row count."
+      },
+      "fixture": "/environment/fixtures",
+      "expected": "/paired_checks",
+      "differences": "reference/hiew-8.63.md#x86-decode-viewport",
+      "regression": [
+        "crates/hiewbie-core/src/analysis_tests.rs::hiew_16_branch_navigation_and_aligned_search_share_instruction_boundaries",
+        "crates/hiewbie-core/src/instructions/tests.rs::hiew_16_modrm_rejection_keeps_prefixes_and_requires_the_modrm_byte",
+        "crates/hiewbie-core/src/instructions/tests.rs::x86_16_inventory_matches_portable_and_compatibility_boundaries"
+      ]
+    },
+    "hiew-8.63-windows-x86-32-64.json": {
+      "candidate_commit": {
+        "commit": "d3ffbad9803251034375167bb8549529fc53265d",
+        "basis": "recorded_with_capture"
+      },
+      "reference_version": "/reference_version",
+      "environment": "/environment",
+      "dimensions": {
+        "gap": "The capture states equal console dimensions but not their size."
+      },
+      "fixture": "/environment/fixtures",
+      "expected": "/paired_checks",
+      "differences": "reference/hiew-8.63.md#x86-decode-viewport",
+      "regression": [
+        "crates/hiewbie/src/terminal/tests.rs::code_matches_the_observed_32_and_64_bit_extension_rows",
+        "crates/hiewbie-core/src/analysis_tests.rs::hiew_wide_aligned_scan_finds_the_branch_after_invalid_vex_l"
+      ]
+    },
+    "hiew-8.63-windows-x86-assembly.json": {
+      "candidate_commit": {
+        "commit": "c3279c1752aa420a350e5766bfe5d23a092d8e0f",
+        "basis": "recorded_with_capture"
+      },
+      "reference_version": "/reference",
+      "environment": "/host",
+      "dimensions": "/host",
+      "fixture": "/fixture",
+      "expected": [
+        "/encodings",
+        "/rejections",
+        "/nop_command_select"
+      ],
+      "differences": "reference/hiew-8.63.md#differential-scenario-inventory",
+      "regression": [
+        "crates/hiewbie-core/src/capabilities_tests.rs::x86_assembly_capabilities_link_to_working_portable_modes",
+        "crates/hiewbie-core/src/analysis_tests.rs::assembly_uses_checked_mapped_and_raw_addresses_without_editing",
+        "crates/hiewbie-core/src/capabilities_tests.rs::optional_backends_and_research_assembly_remain_explicitly_unavailable"
+      ]
+    },
+    "hiew-8.63-windows-x86-coverage.json": {
+      "candidate_commit": {
+        "commit": "0bbaec8a9b4edf3ad9a60a5448eef22ad0915cf7",
+        "basis": "recorded_with_capture"
+      },
+      "reference_version": "/reference_version",
+      "environment": "/environment",
+      "dimensions": "/paired_checks/terminal_size",
+      "fixture": "/environment/fixtures",
+      "expected": "/paired_checks",
+      "differences": "x86-decode-coverage.md#x86-decode-capability-for-hiew-863",
+      "regression": [
+        "crates/hiewbie-core/src/analysis_tests.rs::architectural_x86_wrap_never_wraps_the_raw_file_offset",
+        "crates/hiewbie-core/src/instructions/tests.rs::unknown_and_truncated_x86_keep_raw_bytes_and_progress",
+        "crates/hiewbie-core/src/instructions/tests.rs::x86_avx_is_not_disabled_by_feature_selection"
+      ]
+    },
+    "hiew-8.63-windows-x86-operands.json": {
+      "candidate_commit": {
+        "commit": "e182c5371c03b827c035d8dd89d758dec56c6ae2",
+        "basis": "recorded_with_capture"
+      },
+      "reference_version": "/reference_version",
+      "environment": "/environment",
+      "dimensions": "/paired_checks/decode_window_size",
+      "fixture": "/fixture",
+      "expected": "/paired_checks",
+      "differences": "reference/hiew-8.63.md#x86-decode-viewport",
+      "regression": [
+        "crates/hiewbie-core/src/analysis_tests.rs::mapped_operands_follow_data_and_checked_pointer_contents_separately"
+      ]
+    }
+  }
+}

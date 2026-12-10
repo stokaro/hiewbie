@@ -646,7 +646,7 @@ command_catalog! {
         [] => Command::SelectWholeBlock;
     Command::SelectFileBlock(FileRange { offset, len }) => "block.select-file-range", "Mark an exact nonempty physical file range and move to its start", Editor,
         [offset: FileOffset => offset, length: u64 => len] => Command::SelectFileBlock(FileRange { offset, len: length });
-    Command::ResizeBlock => "block.resize", "Set the active endpoint of the current block to the cursor", Editor,
+    Command::ResizeBlock => "block.resize", "Adjust a fixed block boundary to the cursor", Editor,
         [] => Command::ResizeBlock;
     Command::GotoBlockBoundary(boundary) => "block.goto-boundary", "Go to the first or last selected byte", Editor,
         [boundary: BlockBoundary => boundary] => Command::GotoBlockBoundary(boundary);

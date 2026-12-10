@@ -1,0 +1,50 @@
+{
+  "schema_version": 1,
+  "scenario": "TERM-013 key report Option and Alt text privacy",
+  "issue": 216,
+  "requirements": ["TERM-006", "TERM-013"],
+  "verified_on": "2026-12-08",
+  "baseline_candidate_source_commit": "7cbd1361f06139f8d49c09530fc3ce7d4516aafd",
+  "candidate_source_commit": "f461bc02db122299b770324c08afd26b486b4259",
+  "environment": {
+    "system": "macOS",
+    "release": "27.2.1",
+    "machine": "arm64",
+    "application": "Kitty 0.51.1"
+  },
+  "fixture": "Generated non-ASCII character U+00E9 with Option or Alt",
+  "baseline": {
+    "pty_protocols": ["legacy VT", "Kitty CSI-u"],
+    "decoded_character_reported": true,
+    "wire_bytes_reported": true
+  },
+  "pty": {
+    "replay_script": "../../scripts/pty_smoke.py",
+    "cases": ["legacy VT", "Kitty CSI-u with device attributes", "Kitty CSI-u without device attributes"],
+    "result": "passed",
+    "assertions": [
+      "The ordinary typing and Option character each produce a content-omitted entry.",
+      "Neither the character nor its wire bytes appear in the report.",
+      "Explicit ASCII shortcuts, modified function keys, and bare Escape remain diagnosable.",
+      "The final report appears after the alternate screen is left."
+    ]
+  },
+  "kitty": {
+    "replay_script": "../../scripts/kitty_terminal_smoke.py",
+    "result": "passed",
+    "input": "Kitty's private-window send-key interface delivers an Alt-modified non-ASCII key.",
+    "assertions": [
+      "The diagnostic reports content omitted before the ordinary ASCII typing test starts.",
+      "The report contains neither the character nor wire bytes attached to the redacted entry.",
+      "All seven queried terminal settings match before launch, after leaving the editor, and after the key report.",
+      "The companion suspend and resume run restores the nondefault terminal settings and retains the pending edit."
+    ]
+  },
+  "windows_vt_unit_tests": {
+    "target": "x86_64-pc-windows-msvc",
+    "host_build": 20348,
+    "passed": 7,
+    "filter": "terminal::input::windows_vt::tests"
+  },
+  "scope": "Synthetic input through a native PTY and a real private Kitty window. Physical shortcut interception in other terminal applications remains open."
+}
