@@ -5081,7 +5081,9 @@ impl<S: ByteSource> Session<S> {
                 let label = row
                     .branch_number
                     .and_then(|index| index.checked_sub(1).and_then(|i| BRANCH_LABELS.get(i)))
-                    .map_or(' ', |&byte| char::from(byte));
+                    .map_or(if row.branch_outside_file { 'X' } else { ' ' }, |&byte| {
+                        char::from(byte)
+                    });
                 let bytes = instruction
                     .bytes()
                     .iter()
@@ -6739,6 +6741,28 @@ mod tests {
         }));
         assert_eq!(session.editor.cursor(), cursor);
         assert_eq!(session.editor.document().generation(), generation);
+    }
+
+    #[test]
+    fn browser_marks_branches_outside_the_file_without_a_key() {
+        // jmps +0x70 leaves the file; jmps +0 reaches the next byte.
+        let mut session = Session::new(MemorySource::new(vec![0xeb, 0x70, 0xeb, 0, 0xc3]));
+        request(
+            &mut session,
+            r#"{"action":"named","id":"analysis.set-architecture","arguments":{"mode":"x86-32"}}"#,
+        );
+        request(&mut session, r#"{"action":"mode","mode":"decode"}"#);
+        let frame = session.frame();
+        let text = |row: usize| -> String {
+            frame.lines[row]
+                .iter()
+                .map(|cell| cell.text.as_str())
+                .collect()
+        };
+        assert!(text(0).contains(": EB70             X  "), "{:?}", text(0));
+        assert!(text(1).contains(": EB00             1  "), "{:?}", text(1));
+        assert_eq!(frame.branches.len(), 1);
+        assert_eq!(frame.branches[0].source, format!("{:016X}", 2));
     }
 
     #[test]

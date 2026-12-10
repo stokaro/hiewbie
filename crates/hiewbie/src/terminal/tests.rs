@@ -7677,6 +7677,92 @@ fn decode_scalar_immediates_match_windows_instruction_cells() {
 }
 
 #[test]
+fn decode_group_rows_match_observed_instruction_text() {
+    let mut differences = Vec::new();
+    for record in include_str!("../../../../tests/fixtures/x86-groups-hiew-8.63.tsv").lines() {
+        if record.starts_with('#') {
+            continue;
+        }
+        let fields: Vec<_> = record.split('\t').collect();
+        let [bits, _, _, input, _, expected] = fields.as_slice() else {
+            panic!("malformed fixture row: {record}");
+        };
+        let mut bytes = [0x90; 16];
+        for (index, value) in bytes.iter_mut().take(input.len() / 2).enumerate() {
+            *value = u8::from_str_radix(&input[index * 2..index * 2 + 2], 16).unwrap();
+        }
+        let mut ui = ui(&bytes);
+        let mode = format!("x86-{bits}").parse::<DecodeMode>().unwrap();
+        ui.editor
+            .dispatch(Command::SetDecodeMode(Some(mode)))
+            .unwrap();
+        ui.editor
+            .dispatch(Command::SetMode(ViewMode::Code))
+            .unwrap();
+        let output = screen(&mut ui, 100, 25);
+        let row: String = output.lines().nth(1).unwrap().chars().skip(43).collect();
+        let actual = row.split_whitespace().collect::<Vec<_>>().join(" ");
+        let expected = expected.split_whitespace().collect::<Vec<_>>().join(" ");
+        if actual != expected {
+            differences.push(format!("{record} | actual: {actual}"));
+        }
+    }
+    assert!(differences.is_empty(), "{}", differences.join("\n"));
+}
+
+#[test]
+fn decode_raw_rows_match_windows_reference_screens() {
+    let mut differences = Vec::new();
+    for record in include_str!("../../../../tests/fixtures/x86-raw-rows-hiew-8.63.tsv").lines() {
+        if record.starts_with('#') {
+            continue;
+        }
+        let mut fields = record.split('\t');
+        let (Some(bits), Some(input)) = (fields.next(), fields.next()) else {
+            panic!("malformed fixture row: {record}");
+        };
+        let expected: Vec<_> = fields.collect();
+        let mut bytes: Vec<u8> = (0..input.len() / 2)
+            .map(|index| u8::from_str_radix(&input[index * 2..index * 2 + 2], 16).unwrap())
+            .collect();
+        bytes.extend([0x90; 8]);
+        let mut ui = ui(&bytes);
+        let mode = format!("x86-{bits}").parse::<DecodeMode>().unwrap();
+        ui.editor
+            .dispatch(Command::SetDecodeMode(Some(mode)))
+            .unwrap();
+        ui.editor
+            .dispatch(Command::SetMode(ViewMode::Code))
+            .unwrap();
+        let output = screen(&mut ui, 80, 25);
+        let actual: Vec<String> = output
+            .lines()
+            .skip(1)
+            .take(23)
+            .map(|line| {
+                line.chars()
+                    .skip(2)
+                    .collect::<String>()
+                    .trim_end()
+                    .to_owned()
+            })
+            .filter(|line| !line.is_empty())
+            .collect();
+        if actual != expected {
+            differences.push(format!(
+                "{bits} {input}\n  HIEW:    {expected:?}\n  hiewbie: {actual:?}"
+            ));
+        }
+    }
+    assert!(
+        differences.is_empty(),
+        "{} rows differ:\n{}",
+        differences.len(),
+        differences.join("\n")
+    );
+}
+
+#[test]
 fn decode_extension_rows_match_observed_instruction_cells() {
     assert_observed_instruction_cells(include_str!(
         "../../../../tests/fixtures/x86-extensions-hiew-8.63.tsv"

@@ -1398,7 +1398,9 @@ fn architectural_x86_wrap_never_wraps_the_raw_file_offset() {
         let row = &rows[0];
         assert_eq!(row.instruction.bytes(), &[0xeb, 0]);
         assert_eq!(row.instruction.direct_branch.unwrap().address.get(), 0);
-        assert_eq!(row.branch_number, Some(1));
+        // The wrapped destination is outside the based file: no key, marked X.
+        assert_eq!(row.branch_number, None);
+        assert!(row.branch_outside_file);
         assert!(editor.dispatch(Command::FollowBranch(1)).is_err());
         assert_eq!(editor.cursor(), FileOffset::new(0));
     }
