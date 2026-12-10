@@ -346,7 +346,7 @@ fn an_edit_extension_asks_before_it_stages_one_undoable_change() {
         "12 bytes in 2 ranges, 00000010-0000003F",
         "00000010: CC CC CC CC → 90 90 90 90",
         "2 int3 runs become NOP",
-        "Enter applies | F1 Help | Esc discards",
+        "Enter applies once | F5 Allow | F8 Deny | Esc discards",
     ] {
         assert!(review.contains(expected), "{expected} missing in {review}");
     }
@@ -403,4 +403,78 @@ fn a_discarded_or_read_only_proposal_leaves_the_document_unchanged() {
     assert!(!results.contains("Enter applies"), "{results}");
     assert_eq!(bytes(&mut read_only), sample());
     assert!(!read_only.editor.document().is_dirty());
+}
+
+#[test]
+fn a_session_decision_applies_or_discards_later_proposals_until_unload() {
+    let mut ui = ui(&sample());
+    let _directory = propose(&mut ui);
+    // F5 applies this proposal and allows the module's later ones.
+    key(&mut ui, KeyCode::F(5));
+    assert!(ui.dialog.is_none());
+    let mut expected = sample();
+    expected[0x10..0x14].fill(0x90);
+    expected[0x38..0x40].fill(0x90);
+    assert_eq!(bytes(&mut ui), expected);
+    assert!(screen(&mut ui, 80, 25).contains("edits allowed until unload"));
+    // Undo, leave edit mode, and run again: the proposal applies at once.
+    control(&mut ui, KeyCode::Char('z'));
+    ui.dispatch(Command::DiscardEdit);
+    assert!(!ui.editor.document().is_dirty());
+    key(&mut ui, KeyCode::F(11));
+    key(&mut ui, KeyCode::Down);
+    key(&mut ui, KeyCode::Down);
+    let catalog = screen(&mut ui, 80, 25);
+    assert!(
+        catalog.contains("Analyze the marked block · edits allowed · v1.0.0"),
+        "{catalog}"
+    );
+    key(&mut ui, KeyCode::Enter);
+    assert!(ui.run_pending_extension());
+    assert!(ui.dialog.is_none());
+    assert_eq!(bytes(&mut ui), expected);
+    assert!(ui.editor.is_editing());
+    control(&mut ui, KeyCode::Char('z'));
+    ui.dispatch(Command::DiscardEdit);
+
+    // Unloading revokes the decision; the reloaded module asks again.
+    key(&mut ui, KeyCode::F(11));
+    key(&mut ui, KeyCode::Down);
+    key(&mut ui, KeyCode::Down);
+    key(&mut ui, KeyCode::F(8));
+    assert!(screen(&mut ui, 80, 25).contains("Unloaded Int3 padding to NOP"));
+    key(&mut ui, KeyCode::Esc);
+    propose_again(&mut ui, &_directory);
+    assert!(screen(&mut ui, 80, 25).contains("proposes changes"));
+
+    // F8 discards and denies the module's later proposals.
+    key(&mut ui, KeyCode::F(8));
+    let results = screen(&mut ui, 80, 25);
+    assert!(
+        results.contains("Changes discarded; edits denied until unload"),
+        "{results}"
+    );
+    assert!(
+        results.contains("00000038     8  int3 padding"),
+        "{results}"
+    );
+    key(&mut ui, KeyCode::Esc);
+    key(&mut ui, KeyCode::Enter);
+    assert!(ui.run_pending_extension());
+    let results = screen(&mut ui, 80, 25);
+    assert!(
+        results.contains("Proposed changes discarded: edits denied until unload"),
+        "{results}"
+    );
+    assert!(!results.contains("Enter applies once"), "{results}");
+    assert_eq!(bytes(&mut ui), sample());
+    assert!(!ui.editor.document().is_dirty());
+}
+
+/// Load the edit example from an existing directory and run it on the
+/// block that is still marked.
+fn propose_again(ui: &mut Ui<MemorySource>, directory: &tempfile::TempDir) {
+    load(ui, &directory.path().join("int3-to-nop.hxe"));
+    key(ui, KeyCode::Enter);
+    assert!(ui.run_pending_extension());
 }

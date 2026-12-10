@@ -3678,7 +3678,21 @@ try {
     assert.deepEqual(await readFile(paddingFixture), padding);
     await discardEdits();
     await poll("discarded proposal", async () => !(await text("#position")).includes("EDITMODE"));
-    console.log("PASS: Chromium reviewed, discarded, applied and exported a Wasm edit proposal.");
+    // Deny discards this proposal and the module's later ones.
+    await reviewEdit();
+    await evaluate(`[...document.querySelectorAll("#dialog-form button")]
+        .find((button) => button.textContent === "Deny").click()`);
+    await waitStatus("Changes discarded; edits denied this session");
+    await key("Escape");
+    await poll("the closed findings", () => evaluate('document.querySelector("#popup").hidden'));
+    await key("F11");
+    await runEntry("Int3 padding to NOP");
+    await waitStatus("Proposed changes discarded: edits denied this session");
+    assert(!(await text("#dialog-form")).includes("proposes changes"));
+    assert(!(await text("#position")).includes("EDITMODE"));
+    await key("Escape");
+    assert.deepEqual(await readFile(paddingFixture), padding);
+    console.log("PASS: Chromium reviewed, discarded, applied, exported and denied Wasm edit proposals.");
 
     const assemblyFixture = join(directory, "asm-review.bin");
     const assemblyOriginal = Buffer.from([0xeb, 0x03, 0xcc, 0xc3, 0x90, 0xc3]);

@@ -387,9 +387,15 @@ pub(crate) enum Request {
     ExtensionResultsClose,
     ExtensionApply {
         ticket: u32,
+        /// Also apply this module's later proposals in this session.
+        #[serde(default)]
+        session: bool,
     },
     ExtensionDiscard {
         ticket: u32,
+        /// Also discard this module's later proposals in this session.
+        #[serde(default)]
+        session: bool,
     },
 }
 
@@ -1182,6 +1188,8 @@ pub(crate) struct Session<S: ByteSource> {
     file_set_replace: Option<FileSetReplaceFrame>,
     extensions: Catalog,
     extension_plugins: Vec<LoadedPlugin>,
+    /// Session decisions about edit proposals, per module artifact.
+    extension_grants: hiewbie_core::extensions::EditGrants,
     extension_run: Option<ExtensionRun>,
     extension_results: Option<ExtensionResults>,
     extension_ticket: u32,
@@ -1237,6 +1245,7 @@ impl<S: ByteSource> Session<S> {
             file_set_replace: None,
             extensions: Catalog::default(),
             extension_plugins: Vec::new(),
+            extension_grants: hiewbie_core::extensions::EditGrants::default(),
             extension_run: None,
             extension_results: None,
             extension_ticket: 0,
@@ -1775,8 +1784,12 @@ impl<S: ByteSource> Session<S> {
                 self.close_extension_results();
                 return Ok(());
             }
-            Request::ExtensionApply { ticket } => return self.apply_extension_edit(ticket),
-            Request::ExtensionDiscard { ticket } => return self.discard_extension_edit(ticket),
+            Request::ExtensionApply { ticket, session } => {
+                return self.apply_extension_edit(ticket, session);
+            }
+            Request::ExtensionDiscard { ticket, session } => {
+                return self.discard_extension_edit(ticket, session);
+            }
             Request::Goto { input } => {
                 self.capture_viewport();
                 self.editor.goto_display_expression(&input)?;
@@ -5328,11 +5341,15 @@ mod tests {
         // A stale ticket cannot apply the proposal.
         session.request(Request::ExtensionApply {
             ticket: ticket.wrapping_add(1),
+            session: false,
         });
         assert!(session.frame().request_failed);
         assert_eq!(browser_bytes(&mut session), padding_sample());
 
-        session.request(Request::ExtensionApply { ticket });
+        session.request(Request::ExtensionApply {
+            ticket,
+            session: false,
+        });
         let frame = session.frame();
         assert!(!frame.request_failed, "{}", frame.status);
         assert!(frame.extension_results.is_none());
@@ -5349,21 +5366,126 @@ mod tests {
         session.request(Request::Undo);
         assert_eq!(browser_bytes(&mut session), padding_sample());
         // The proposal was used once.
-        session.request(Request::ExtensionApply { ticket });
+        session.request(Request::ExtensionApply {
+            ticket,
+            session: false,
+        });
         assert!(session.frame().request_failed);
+    }
+
+    #[test]
+    fn browser_session_decisions_apply_or_discard_later_proposals() {
+        let mut session = Session::new(MemorySource::new(padding_sample()));
+        let ticket = propose_in_browser(&mut session, "hex");
+        session.request(Request::ExtensionApply {
+            ticket,
+            session: true,
+        });
+        let frame = session.frame();
+        assert!(!frame.request_failed, "{}", frame.status);
+        assert!(
+            frame.status.contains("edits allowed this session"),
+            "{}",
+            frame.status
+        );
+        let mut expected = padding_sample();
+        expected[0x10..0x14].fill(0x90);
+        expected[0x38..0x40].fill(0x90);
+        assert_eq!(browser_bytes(&mut session), expected);
+        let entry = frame
+            .extensions
+            .iter()
+            .find(|entry| entry.name == "Int3 padding to NOP")
+            .unwrap();
+        assert_eq!(
+            entry.description,
+            "Analyze the marked block · edits allowed"
+        );
+        session.request(Request::Undo);
+        session.request(Request::Discard);
+        assert!(!session.dirty());
+
+        // The next run applies without a review.
+        let index = session
+            .frame()
+            .extensions
+            .iter()
+            .position(|entry| entry.name == "Int3 padding to NOP")
+            .unwrap();
+        session.request(Request::RunExtension { index });
+        let ticket = session.frame().extension_run.unwrap().ticket;
+        while session.extension_running(ticket) {
+            session.request(Request::ExtensionStep {
+                ticket,
+                elapsed_ms: 0,
+            });
+        }
+        let frame = session.frame();
+        assert!(frame.extension_results.is_none());
+        assert!(
+            frame.status.starts_with("Staged 12 changed bytes"),
+            "{}",
+            frame.status
+        );
+        assert_eq!(browser_bytes(&mut session), expected);
+        session.request(Request::Undo);
+        session.request(Request::Discard);
+
+        // A deny decision replaces the allow decision.
+        let mut denied = Session::new(MemorySource::new(padding_sample()));
+        let ticket = propose_in_browser(&mut denied, "hex");
+        denied.request(Request::ExtensionDiscard {
+            ticket,
+            session: true,
+        });
+        assert_eq!(
+            denied.frame().status,
+            "Changes discarded; edits denied this session"
+        );
+        denied.request(Request::ExtensionResultsClose);
+        let index = denied
+            .frame()
+            .extensions
+            .iter()
+            .position(|entry| entry.name == "Int3 padding to NOP")
+            .unwrap();
+        denied.request(Request::RunExtension { index });
+        let ticket = denied.frame().extension_run.unwrap().ticket;
+        while denied.extension_running(ticket) {
+            denied.request(Request::ExtensionStep {
+                ticket,
+                elapsed_ms: 0,
+            });
+        }
+        let frame = denied.frame();
+        assert_eq!(
+            frame.status,
+            "Proposed changes discarded: edits denied this session"
+        );
+        let results = frame.extension_results.unwrap();
+        assert!(results.proposal.is_none());
+        assert_eq!(results.rows.len(), 2);
+        assert_eq!(browser_bytes(&mut denied), padding_sample());
+        assert!(!denied.dirty());
     }
 
     #[test]
     fn browser_discards_a_proposal_or_refuses_it_in_read_only_and_text_view() {
         let mut session = Session::new(MemorySource::new(padding_sample()));
         let ticket = propose_in_browser(&mut session, "hex");
-        session.request(Request::ExtensionDiscard { ticket });
+        session.request(Request::ExtensionDiscard {
+            ticket,
+            session: false,
+        });
         let frame = session.frame();
         assert_eq!(frame.status, "Changes discarded; the document is unchanged");
         let results = frame.extension_results.unwrap();
         assert!(results.proposal.is_none());
         assert_eq!(results.rows.len(), 2);
-        session.request(Request::ExtensionApply { ticket });
+        session.request(Request::ExtensionApply {
+            ticket,
+            session: false,
+        });
         assert!(session.frame().request_failed);
         assert_eq!(browser_bytes(&mut session), padding_sample());
         assert!(!session.dirty());

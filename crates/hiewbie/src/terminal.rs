@@ -1809,6 +1809,8 @@ struct Ui<S: ByteSource> {
     extension_plugins: Vec<extensions::LoadedPlugin>,
     extension_directory: Option<PathBuf>,
     extension_discovery: extensions::Discovery,
+    /// Session decisions about edit proposals, per module artifact.
+    extension_grants: hiewbie_core::extensions::EditGrants,
     assembly_select: bool,
     cooperative_analysis: bool,
     analysis_preparation: Option<AnalysisPreparation>,
@@ -1920,6 +1922,7 @@ impl<S: ByteSource> Ui<S> {
             extension_plugins: Vec::new(),
             extension_directory: None,
             extension_discovery: extensions::Discovery::default(),
+            extension_grants: hiewbie_core::extensions::EditGrants::default(),
             assembly_select: false,
             cooperative_analysis: !eager_analysis,
             analysis_preparation: (!eager_analysis).then_some(AnalysisPreparation::Initial),

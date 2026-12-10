@@ -207,6 +207,64 @@ fn parse_analysis(input: &str) -> Result<AnalysisManifest, Error> {
     })
 }
 
+/// The user's decision about one extension's edit proposals.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum EditDecision {
+    /// Apply each proposal without asking.
+    Allow,
+    /// Discard each proposal without asking.
+    Deny,
+}
+
+/// Session decisions about edit proposals. A decision belongs to one module
+/// artifact: the extension ID together with the module SHA-256. A changed
+/// module, an unload, or the end of the session ends it.
+#[derive(Clone, Debug, Default)]
+pub struct EditGrants {
+    entries: Vec<(String, [u8; 32], EditDecision)>,
+}
+
+/// Bundled and local entries together; one decision each is enough.
+const MAX_EDIT_GRANTS: usize = 2 * MAX_LOCAL_EXTENSIONS;
+
+impl EditGrants {
+    /// The decision for this exact artifact, or `None` to ask.
+    pub fn decision(&self, manifest: &AnalysisManifest) -> Option<EditDecision> {
+        self.entries
+            .iter()
+            .find(|(id, sha256, _)| *id == manifest.id && *sha256 == manifest.sha256)
+            .map(|(_, _, decision)| *decision)
+    }
+
+    /// Record a decision for a manifest that declares the edit capability.
+    pub fn set(
+        &mut self,
+        manifest: &AnalysisManifest,
+        decision: EditDecision,
+    ) -> Result<(), Error> {
+        if !manifest.edits {
+            return Err(Error::Analysis(
+                "The extension does not declare the edit capability".into(),
+            ));
+        }
+        self.revoke(&manifest.id);
+        if self.entries.len() == MAX_EDIT_GRANTS {
+            return Err(Error::LimitExceeded {
+                resource: "extension edit decisions",
+                limit: MAX_EDIT_GRANTS,
+            });
+        }
+        self.entries
+            .push((manifest.id.clone(), manifest.sha256, decision));
+        Ok(())
+    }
+
+    /// Forget every decision for an extension ID.
+    pub fn revoke(&mut self, id: &str) {
+        self.entries.retain(|(granted, _, _)| granted != id);
+    }
+}
+
 /// New bytes an edit extension proposes for the range it analyzed, bound to
 /// the document revision that range was read from.
 #[derive(Clone, Debug)]
@@ -649,6 +707,43 @@ mod tests {
         ] {
             assert!(Descriptor::parse(&invalid).is_err(), "{invalid}");
         }
+    }
+
+    #[test]
+    fn edit_decisions_belong_to_one_artifact_and_end_on_revoke() {
+        let parse = |text: &str| match Descriptor::parse(text).unwrap() {
+            Descriptor::Analysis(manifest) => manifest,
+            Descriptor::Operation(_) => panic!("expected an analysis manifest"),
+        };
+        let editing = parse(&(analysis(&[]) + "capability=edit\n"));
+        let mut grants = EditGrants::default();
+        assert_eq!(grants.decision(&editing), None);
+        grants.set(&editing, EditDecision::Allow).unwrap();
+        assert_eq!(grants.decision(&editing), Some(EditDecision::Allow));
+        grants.set(&editing, EditDecision::Deny).unwrap();
+        assert_eq!(grants.decision(&editing), Some(EditDecision::Deny));
+        // A different module under the same ID is a different artifact.
+        let changed = parse(
+            &(analysis(&[(
+                "sha256",
+                "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            )]) + "capability=edit\n"),
+        );
+        assert_eq!(grants.decision(&changed), None);
+        // Only a declared capability can be granted.
+        assert!(
+            grants
+                .set(&parse(&analysis(&[])), EditDecision::Allow)
+                .is_err()
+        );
+        grants.revoke("int3-runs");
+        assert_eq!(grants.decision(&editing), None);
+        for index in 0..MAX_EDIT_GRANTS {
+            let mut other = editing.clone();
+            other.id = format!("id-{index}");
+            grants.set(&other, EditDecision::Allow).unwrap();
+        }
+        assert!(grants.set(&editing, EditDecision::Allow).is_err());
     }
 
     #[test]

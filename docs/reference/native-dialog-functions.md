@@ -194,6 +194,7 @@ The labels remain visible in those measured states.
 | Extensions catalog | H24 | `F1` / `Ctrl+G` Help<br>`F2` Load<br>`F5` Rescan<br>`F8` Unload |
 | Extension manifest entry | H10, H24 | `F1` / `Ctrl+G` Help |
 | Extension manifest history | H10, H24 | Empty binding table |
+| Extension edit review | H24 | `F1` / `Ctrl+G` Help<br>`F5` Allow<br>`F8` Deny |
 | Save Copy As path history | H05, H10 | Empty binding table |
 | Dense save confirmation | H05 | Empty binding table |
 | Device write confirmation | H05 | Empty binding table |

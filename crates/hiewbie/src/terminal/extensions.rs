@@ -9,7 +9,8 @@ use std::{
 
 use hiewbie::file::FileSource;
 use hiewbie_core::extensions::{
-    AnalysisManifest, Catalog, Descriptor, Entry, MAX_MANIFEST_BYTES, Operation, ProposedEdit,
+    AnalysisManifest, Catalog, Descriptor, EditDecision, EditGrants, Entry, MAX_MANIFEST_BYTES,
+    Operation, ProposedEdit,
 };
 use hiewbie_core::{ByteSource, Command, Document, DocumentRevision, FileOffset};
 use hiewbie_plugin::{Access, Finding, MAX_MODULE_BYTES, Plugin, Rejection, Report};
@@ -36,6 +37,8 @@ pub(super) enum ExtensionAction {
     Load,
     Rescan,
     Unload,
+    Allow,
+    Deny,
 }
 
 const HELP_KEYS: &[Binding<ExtensionAction>] = &[Binding::help_key(ExtensionAction::Help)];
@@ -46,6 +49,14 @@ const LIST_KEYS: &[Binding<ExtensionAction>] = &[
         .documented("Reload the manifests in the extension directory"),
     Binding::new(8, "Unload", ExtensionAction::Unload)
         .documented("Remove the selected local extension until the next rescan"),
+];
+
+const REVIEW_KEYS: &[Binding<ExtensionAction>] = &[
+    Binding::help_key(ExtensionAction::Help),
+    Binding::new(5, "Allow", ExtensionAction::Allow)
+        .documented("Apply, and apply this module's later proposals until it unloads"),
+    Binding::new(8, "Deny", ExtensionAction::Deny)
+        .documented("Discard, and discard this module's later proposals until it unloads"),
 ];
 
 /// Directory entries examined in one scan. A larger directory is reported
@@ -69,7 +80,7 @@ pub(super) struct ExtensionPicker {
     path: Option<TextField>,
     error: Option<String>,
     pointer: ListPointer,
-    results: Option<Results>,
+    results: Option<Box<Results>>,
     pending: Option<PendingRun>,
 }
 
@@ -81,7 +92,7 @@ pub(super) struct LoadedPlugin {
 
 /// An analysis the main loop runs on a worker thread.
 pub(super) struct PendingRun {
-    name: String,
+    manifest: AnalysisManifest,
     plugin: Arc<Plugin>,
     access: Access,
     base: FileOffset,
@@ -90,7 +101,7 @@ pub(super) struct PendingRun {
 }
 
 struct Results {
-    name: String,
+    manifest: AnalysisManifest,
     message: Option<String>,
     base: FileOffset,
     findings: Vec<Finding>,
@@ -133,8 +144,12 @@ impl ExtensionPicker {
             } else {
                 HELP_KEYS
             }
-        } else if self.results.is_some() {
-            HELP_KEYS
+        } else if let Some(results) = &self.results {
+            if results.proposal.is_some() {
+                REVIEW_KEYS
+            } else {
+                HELP_KEYS
+            }
         } else {
             LIST_KEYS
         }
@@ -162,6 +177,7 @@ impl ExtensionPicker {
         area: Rect,
         catalog: &Catalog,
         failures: &[(String, String)],
+        grants: &EditGrants,
         history: &History<String>,
     ) {
         let rows = catalog.len() + failures.len();
@@ -214,7 +230,7 @@ impl ExtensionPicker {
         {
             self.pointer.frame(Rect::default(), 0, 0, surface.close);
             let lines = [
-                format!("{} proposes changes", escaped_text(&results.name)),
+                format!("{} proposes changes", escaped_text(&results.manifest.name)),
                 proposal.summary(),
                 proposal.preview(PREVIEW_BYTES),
                 results
@@ -222,11 +238,11 @@ impl ExtensionPicker {
                     .as_deref()
                     .map(escaped_text)
                     .unwrap_or_default(),
-                String::new(),
+                "F5 and F8 decide for this module until it unloads".into(),
                 self.error.clone().unwrap_or_else(|| {
                     "Applied bytes stay pending until F9 saves; Ctrl+Z undoes".into()
                 }),
-                "Enter applies | F1 Help | Esc discards".into(),
+                "Enter applies once | F5 Allow | F8 Deny | Esc discards".into(),
             ];
             for (index, line) in lines.into_iter().enumerate() {
                 let style = if index == 0 { FOCUSED_ROW } else { PANEL };
@@ -264,9 +280,11 @@ impl ExtensionPicker {
             }
             let summary = match (&results.message, results.findings.len()) {
                 (Some(message), _) => escaped_text(message),
-                (None, 0) => format!("{}: no findings", escaped_text(&results.name)),
-                (None, 1) => format!("{}: 1 finding", escaped_text(&results.name)),
-                (None, count) => format!("{}: {count} findings", escaped_text(&results.name)),
+                (None, 0) => format!("{}: no findings", escaped_text(&results.manifest.name)),
+                (None, 1) => format!("{}: 1 finding", escaped_text(&results.manifest.name)),
+                (None, count) => {
+                    format!("{}: {count} findings", escaped_text(&results.manifest.name))
+                }
             };
             let footer = [
                 self.error.clone().unwrap_or(summary),
@@ -318,10 +336,11 @@ impl ExtensionPicker {
                 Some(Entry::Analysis(manifest)) => Some(format!(
                     "{}{} · v{}",
                     manifest.input.description(),
-                    if manifest.edits {
-                        " · proposes edits"
-                    } else {
-                        ""
+                    match (manifest.edits, grants.decision(manifest)) {
+                        (false, _) => "",
+                        (true, None) => " · proposes edits",
+                        (true, Some(EditDecision::Allow)) => " · edits allowed",
+                        (true, Some(EditDecision::Deny)) => " · edits denied",
                     },
                     manifest.version
                 )),
@@ -374,6 +393,37 @@ impl<S: ByteSource> Ui<S> {
                     self.rescan_extensions();
                     picker.selected = picker.selected.min(self.extension_rows().saturating_sub(1));
                     picker.error = Some(self.discovery_summary());
+                }
+                ExtensionAction::Allow | ExtensionAction::Deny => {
+                    if let Some(results) = &mut picker.results
+                        && let Some(proposal) = results.proposal.take()
+                    {
+                        let decision = if matches!(action, ExtensionAction::Allow) {
+                            EditDecision::Allow
+                        } else {
+                            EditDecision::Deny
+                        };
+                        let manifest = results.manifest.clone();
+                        if let Err(error) = self.extension_grants.set(&manifest, decision) {
+                            results.proposal = Some(proposal);
+                            picker.error = Some(error.to_string());
+                        } else if decision == EditDecision::Deny {
+                            picker.error =
+                                Some("Changes discarded; edits denied until unload".into());
+                        } else {
+                            match self.stage_edit(|editor| editor.apply_extension_edit(&proposal)) {
+                                Ok(()) => {
+                                    self.notice(format!(
+                                        "Staged {} changed bytes; {} edits allowed until unload",
+                                        proposal.changed_bytes(),
+                                        manifest.name
+                                    ));
+                                    return UiAction::Continue;
+                                }
+                                Err(error) => picker.error = Some(error),
+                            }
+                        }
+                    }
                 }
                 ExtensionAction::Unload => {
                     picker.error = match self.unload_extension(picker.selected) {
@@ -612,6 +662,7 @@ impl<S: ByteSource> Ui<S> {
             .map_err(|error| error.to_string())?;
         let id = descriptor.id();
         self.extension_plugins.retain(|loaded| loaded.id != id);
+        self.extension_grants.revoke(id);
         self.extension_discovery
             .loaded
             .retain(|loaded| loaded != id);
@@ -673,7 +724,7 @@ impl<S: ByteSource> Ui<S> {
             .revision()
             .map_err(|error| error.to_string())?;
         Ok(PendingRun {
-            name: manifest.name.clone(),
+            manifest: manifest.clone(),
             plugin,
             access: if manifest.edits {
                 Access::Edit
@@ -693,52 +744,86 @@ impl<S: ByteSource> Ui<S> {
         }
     }
 
-    /// Show a finished analysis. `None` means the user canceled it.
+    /// Show a finished analysis. `None` means the user canceled it. A
+    /// session decision for the module applies or discards a proposal
+    /// without asking.
     pub(super) fn finish_extension_run(
         &mut self,
         run: PendingRun,
         result: Option<Result<Report, RunError>>,
     ) {
-        let Some(Dialog::Extensions(picker)) = &mut self.dialog else {
+        if !matches!(self.dialog, Some(Dialog::Extensions(_))) {
             return;
-        };
-        picker.clear_pointer();
-        match result {
+        }
+        let mut error = None;
+        let results = match result {
             Some(Ok(report)) => {
-                picker.error = None;
-                let proposal = match report.edited {
+                let mut proposal = match report.edited {
                     Some(_) if let Some(reason) = self.editor.extension_edit_blocker() => {
-                        picker.error = Some(format!("Proposed changes discarded: {reason}"));
+                        error = Some(format!("Proposed changes discarded: {reason}"));
                         None
                     }
                     Some(edited) => {
                         match ProposedEdit::new(run.base, run.revision, run.input, edited) {
                             Ok(proposal) => proposal,
-                            Err(error) => {
-                                picker.error = Some(error.to_string());
+                            Err(rejection) => {
+                                error = Some(rejection.to_string());
                                 None
                             }
                         }
                     }
                     None => None,
                 };
-                picker.results = Some(Results {
-                    name: run.name,
+                let name = &run.manifest.name;
+                match (&proposal, self.extension_grants.decision(&run.manifest)) {
+                    (Some(edit), Some(EditDecision::Allow)) => {
+                        match self.stage_edit(|editor| editor.apply_extension_edit(edit)) {
+                            Ok(()) => {
+                                self.dialog = None;
+                                self.notice(format!(
+                                    "Staged {} changed bytes; {name} edits allowed until unload",
+                                    edit.changed_bytes()
+                                ));
+                                return;
+                            }
+                            Err(rejection) => error = Some(rejection),
+                        }
+                        proposal = None;
+                    }
+                    (Some(_), Some(EditDecision::Deny)) => {
+                        error =
+                            Some("Proposed changes discarded: edits denied until unload".into());
+                        proposal = None;
+                    }
+                    _ => {}
+                }
+                Some(Box::new(Results {
+                    manifest: run.manifest,
                     message: report.message,
                     base: run.base,
                     findings: report.findings,
                     selected: 0,
                     proposal,
-                });
+                }))
             }
             None | Some(Err(RunError::Plugin(Rejection::Canceled))) => {
-                picker.error = Some("Extension canceled; the document is unchanged".into());
+                error = Some("Extension canceled; the document is unchanged".into());
+                None
             }
             Some(Err(RunError::Plugin(rejection))) => {
-                picker.error = Some(format!("Extension: {rejection}"));
+                error = Some(format!("Extension: {rejection}"));
+                None
             }
-            Some(Err(RunError::Io(error))) => {
-                picker.error = Some(escaped_text(&format!("Extension: {error}")));
+            Some(Err(RunError::Io(failure))) => {
+                error = Some(escaped_text(&format!("Extension: {failure}")));
+                None
+            }
+        };
+        if let Some(Dialog::Extensions(picker)) = &mut self.dialog {
+            picker.clear_pointer();
+            picker.error = error;
+            if results.is_some() {
+                picker.results = results;
             }
         }
     }

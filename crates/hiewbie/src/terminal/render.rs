@@ -893,6 +893,7 @@ impl<S: ByteSource> Ui<S> {
                 area,
                 &self.extensions,
                 &self.extension_discovery.failures,
+                &self.extension_grants,
                 &self.extension_path_history,
             );
             return;
