@@ -4,6 +4,7 @@
 import argparse
 import json
 import pathlib
+import re
 import subprocess
 import tempfile
 import zipfile
@@ -16,9 +17,10 @@ ASSETS = (
     "assets/ibm-plex-mono-400-latin.woff2", "assets/ibm-plex-mono-400-symbols.woff2",
     "assets/OFL-Instrument-Sans.txt", "assets/OFL-IBM-Plex.txt",
 )
-UPSTREAM_NOTICES = {
-    ("iced-x86", "1.22.0"): ROOT / "web/notices/iced-x86-1.22.0-LICENSE.txt",
-}
+# Only these archive members may be binary; the rest must be auditable text.
+BINARY_ASSETS = re.compile(r"hiewbie_web\.wasm|assets/[a-z0-9-]+\.woff2")
+# File names from the HIEW distribution, matching the native packaging guard.
+REFERENCE_MATERIAL = re.compile(r"(?i)(^|/)(hiew\d*\.(exe|hlp|ini|xlt|ord|chm|key)|[^/]*\.hem)$")
 
 
 def source_identity(*, require_commit: bool = False, channel: str = "development") -> dict:
@@ -62,45 +64,50 @@ def encoding_data_notices() -> dict[str, bytes]:
 
 
 def dependency_notices() -> dict[str, bytes]:
-    # Use the locked, filtered graph so the archive can be rebuilt offline
-    # from the same Cargo cache. Include notices for resolved build tools too.
-    metadata = json.loads(subprocess.check_output(
-        ["cargo", "metadata", "--locked", "--format-version", "1", "--filter-platform", "wasm32-unknown-unknown"],
-        cwd=ROOT,
-    ))
-    packages = {package["id"]: package for package in metadata["packages"]}
-    dependencies = {node["id"]: node["dependencies"] for node in metadata["resolve"]["nodes"]}
-    pending = [next(key for key, package in packages.items() if package["name"] == "hiewbie-web")]
-    seen = set()
-    notices = encoding_data_notices()
-    inventory = []
-    while pending:
-        package_id = pending.pop()
-        if package_id in seen:
-            continue
-        seen.add(package_id)
-        pending.extend(dependencies[package_id])
-        package = packages[package_id]
-        if package["source"] is None:
-            continue
-        name, version = package["name"], package["version"]
-        paths = [
-            path for path in pathlib.Path(package["manifest_path"]).parent.iterdir()
-            if path.is_file() and path.name.lower().startswith(("license", "copying", "notice", "copyright", "unlicense"))
-        ]
-        if package["license_file"]:
-            paths.append(pathlib.Path(package["manifest_path"]).parent / package["license_file"])
-        if (name, version) in UPSTREAM_NOTICES:
-            paths.append(UPSTREAM_NOTICES[name, version])
-        if not paths and (name, version, package["license"]) != ("yaxpeax-arm", "0.5.0", "0BSD"):
-            raise SystemExit(f"No retained license files for {name} {version}.")
-        for path in sorted(set(paths)):
-            notices[f"notices/{name}-{version}/{path.name}"] = path.read_bytes()
-        inventory.append(f"{name} {version} | {package['license']} | {package['source']}")
+    """Collect the WebAssembly graph's notices with the native packaging collector."""
+    with tempfile.TemporaryDirectory() as directory:
+        output = pathlib.Path(directory) / "tree"
+        subprocess.run(
+            [
+                "cargo", "xtask", "notices", "--package", "hiewbie-web",
+                "--target", "wasm32-unknown-unknown", "--output", str(output),
+            ],
+            cwd=ROOT,
+            check=True,
+        )
+        notices = {
+            path.relative_to(output).as_posix(): path.read_bytes()
+            for path in sorted(output.rglob("*"))
+            if path.is_file()
+        }
+    for name, content in encoding_data_notices().items():
+        if notices.get(name) != content:
+            raise SystemExit(f"The notice collector did not retain {name} unchanged.")
+    inventory = json.loads(notices["notices/inventory.json"])
+    rows = []
+    for record in inventory["registry_packages"]:
+        revision = record.get("source_revision")
+        rows.append(
+            f"{record['package']} {record['version']} | {record['license']} | {record['locked_source']}"
+            + (f" | {revision}" if revision else "")
+        )
     notices["notices/dependencies.txt"] = (
-        "Locked WebAssembly dependency graph\n\n" + "\n".join(sorted(inventory)) + "\n"
+        "Locked WebAssembly dependency graph\n\n" + "\n".join(sorted(rows)) + "\n"
     ).encode()
     return notices
+
+
+def check_contents(assets: dict[str, bytes]) -> None:
+    """Reject HIEW distribution files and binary members other than the editor and fonts."""
+    for name, content in assets.items():
+        if REFERENCE_MATERIAL.search(name):
+            raise SystemExit(f"{name} is HIEW distribution material.")
+        if BINARY_ASSETS.fullmatch(name):
+            continue
+        try:
+            content.decode("utf-8")
+        except UnicodeDecodeError:
+            raise SystemExit(f"{name} is not text; only the editor and fonts may be binary.") from None
 
 
 def main() -> None:
@@ -126,6 +133,7 @@ def main() -> None:
         assets["README.md"] = (ROOT / "web" / "README.md").read_bytes()
         assets["THIRD_PARTY_NOTICES.md"] = (ROOT / "THIRD_PARTY_NOTICES.md").read_bytes()
         assets.update(dependency_notices())
+        check_contents(assets)
         with zipfile.ZipFile(staged, mode="w") as archive:
             for name, content in sorted(assets.items()):
                 entry = zipfile.ZipInfo(name)

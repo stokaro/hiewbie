@@ -15,6 +15,7 @@ use super::{Files, MAX_NOTICE_BYTES, read_file};
 struct Metadata {
     packages: Vec<Package>,
     resolve: Resolve,
+    workspace_members: Vec<String>,
 }
 
 #[derive(Deserialize)]
@@ -50,7 +51,7 @@ struct Kind {
     kind: Option<String>,
 }
 
-#[derive(Serialize)]
+#[derive(Serialize, Deserialize)]
 struct Record {
     package: String,
     version: String,
@@ -60,7 +61,25 @@ struct Record {
     notices: Vec<String>,
 }
 
+/// The fixed notice files every package carries besides per-package records.
+const ENCODING_NOTICES: [&str; 3] = ["ICU-LICENSE.txt", "source-notices.txt", "manifest.json"];
+const RUST_NOTICE: &str = "notices/rust/COPYRIGHT-library.html";
+const INVENTORY: &str = "notices/inventory.json";
+
+#[derive(Deserialize)]
+struct Inventory {
+    target: String,
+    registry_packages: Vec<Record>,
+    native_encoding_data: String,
+    rust_standard_library: String,
+}
+
 pub fn collect(root: &Path, target: &str) -> Result<Files> {
+    collect_for(root, target, "hiewbie")
+}
+
+/// Collect notices for `application`'s locked, target-filtered dependency graph.
+pub fn collect_for(root: &Path, target: &str, application: &str) -> Result<Files> {
     let cargo = env::var_os("CARGO").unwrap_or_else(|| "cargo".into());
     let output = Command::new(cargo)
         .current_dir(root)
@@ -81,10 +100,19 @@ pub fn collect(root: &Path, target: &str) -> Result<Files> {
         .into());
     }
     let metadata: Metadata = serde_json::from_slice(&output.stdout)?;
+    let members: HashSet<_> = metadata
+        .workspace_members
+        .iter()
+        .map(String::as_str)
+        .collect();
     let application = metadata
         .packages
         .iter()
-        .find(|package| package.source.is_none() && package.name == "hiewbie")
+        .find(|package| {
+            package.source.is_none()
+                && package.name == application
+                && members.contains(package.id.as_str())
+        })
         .ok_or("missing application in locked inventory")?;
     let packages: HashMap<_, _> = metadata
         .packages
@@ -104,7 +132,7 @@ pub fn collect(root: &Path, target: &str) -> Result<Files> {
     // These checked-in UCM tables are not Cargo registry packages. Retain their
     // exact source headers and license alongside the automatically collected
     // encoding_rs code and WHATWG data notices.
-    for name in ["ICU-LICENSE.txt", "source-notices.txt", "manifest.json"] {
+    for name in ENCODING_NOTICES {
         files.insert(
             format!("notices/native-encodings/{name}"),
             read_file(&root.join("data/encodings").join(name), MAX_NOTICE_BYTES)?,
@@ -132,19 +160,23 @@ pub fn collect(root: &Path, target: &str) -> Result<Files> {
         );
         if let Some(source) = &package.source {
             records.push(package_record(root, package, source, &mut files)?);
+        } else if !members.contains(id) {
+            // A path package outside the workspace is vendored upstream code.
+            records.push(vendored_record(root, package, &mut files)?);
         }
     }
     records.sort_by(|a, b| (&a.package, &a.version).cmp(&(&b.package, &b.version)));
     files.insert(
-        "notices/inventory.json".into(),
+        INVENTORY.into(),
         serde_json::to_vec_pretty(&serde_json::json!({
             "schema_version": 1,
             "target": target,
             "lockfile": "Cargo.lock",
+            "application": application.name,
             "dependency_scope": "locked application graph, including build edges and excluding dev edges",
             "registry_packages": records,
             "native_encoding_data": "notices/native-encodings/manifest.json",
-            "rust_standard_library": "notices/rust/COPYRIGHT-library.html",
+            "rust_standard_library": RUST_NOTICE,
         }))?,
     );
 
@@ -155,7 +187,7 @@ pub fn collect(root: &Path, target: &str) -> Result<Files> {
     }
     let rust_docs = Path::new(std::str::from_utf8(&sysroot.stdout)?.trim()).join("share/doc/rust");
     files.insert(
-        "notices/rust/COPYRIGHT-library.html".into(),
+        RUST_NOTICE.into(),
         read_file(&rust_docs.join("COPYRIGHT-library.html"), MAX_NOTICE_BYTES)?,
     );
     Ok(files)
@@ -229,6 +261,139 @@ fn package_record(
     Ok(record)
 }
 
+fn vendored_record(root: &Path, package: &Package, files: &mut Files) -> Result<Record> {
+    let directory = package
+        .manifest_path
+        .parent()
+        .ok_or("vendored package has no root directory")?;
+    let relative = directory
+        .canonicalize()?
+        .strip_prefix(root.canonicalize()?)
+        .map_err(|_| format!("path package {} is outside the workspace", package.name))?
+        .to_str()
+        .ok_or("vendored package path is not UTF-8")?
+        .replace('\\', "/");
+    let license = package
+        .license
+        .as_deref()
+        .ok_or_else(|| format!("vendored package {} has no declared license", package.name))?;
+    let upstream = directory.join("UPSTREAM.md");
+    let statement = read_file(&upstream, MAX_NOTICE_BYTES)
+        .map_err(|_| format!("vendored package {} needs UPSTREAM.md", package.name))?;
+    let revision = upstream_revision(std::str::from_utf8(&statement)?).ok_or_else(|| {
+        format!(
+            "{} must name one 40-digit upstream revision",
+            upstream.display()
+        )
+    })?;
+    let mut record = Record {
+        package: package.name.clone(),
+        version: package.version.clone(),
+        license: license.into(),
+        locked_source: format!("path+{relative}"),
+        source_revision: Some(revision),
+        notices: Vec::new(),
+    };
+    let prefix = format!("notices/{}-{}", package.name, package.version);
+    let mut notice_files = BTreeSet::new();
+    for entry in fs::read_dir(directory)? {
+        let entry = entry?;
+        if entry.file_type()?.is_file() && entry.file_name().to_str().is_some_and(is_notice) {
+            notice_files.insert(entry.path());
+        }
+    }
+    if notice_files.is_empty() {
+        return Err(format!("unresolved notices for vendored {}", package.name).into());
+    }
+    for path in notice_files {
+        let filename = path
+            .file_name()
+            .and_then(|name| name.to_str())
+            .ok_or("invalid notice filename")?;
+        add_notice(
+            &mut record,
+            files,
+            format!("{prefix}/{filename}"),
+            read_file(&path, MAX_NOTICE_BYTES)?,
+        )?;
+    }
+    // The statement records the exact upstream revision and every local change.
+    add_notice(
+        &mut record,
+        files,
+        format!("{prefix}/UPSTREAM.md"),
+        statement,
+    )?;
+    Ok(record)
+}
+
+/// The single upstream commit a vendoring statement links to.
+fn upstream_revision(statement: &str) -> Option<String> {
+    let mut found = BTreeSet::new();
+    for marker in ["/tree/", "/commit/", "/blob/"] {
+        for (index, _) in statement.match_indices(marker) {
+            let start = index + marker.len();
+            let Some(candidate) = statement.get(start..start + 40) else {
+                continue;
+            };
+            if crate::inspection::hex_identifier(candidate, 40) {
+                found.insert(candidate.to_owned());
+            }
+        }
+    }
+    let mut revisions = found.into_iter();
+    match (revisions.next(), revisions.next()) {
+        (Some(revision), None) => Some(revision),
+        _ => None,
+    }
+}
+
+/// Check that a package's notice files are complete and consistent with its inventory.
+pub fn verify(files: &Files) -> Result<()> {
+    let inventory: Inventory = serde_json::from_slice(
+        files
+            .get(INVENTORY)
+            .ok_or("package lacks its notice inventory")?,
+    )?;
+    let present = |name: &str| files.get(name).is_some_and(|bytes| !bytes.is_empty());
+    let mut listed = BTreeSet::from([INVENTORY.to_owned()]);
+    let encoding = ENCODING_NOTICES.map(|name| format!("notices/native-encodings/{name}"));
+    for name in encoding.iter().chain([
+        &inventory.native_encoding_data,
+        &inventory.rust_standard_library,
+    ]) {
+        if !present(name) {
+            return Err(format!("package lacks required notice {name}").into());
+        }
+        listed.insert(name.clone());
+    }
+    for record in &inventory.registry_packages {
+        let id = format!("{} {}", record.package, record.version);
+        if record.notices.is_empty() {
+            return Err(format!("{id} has no retained notice").into());
+        }
+        if record.locked_source.starts_with("path+") && record.source_revision.is_none() {
+            return Err(format!("vendored {id} has no upstream revision").into());
+        }
+        for name in &record.notices {
+            if !present(name) || !listed.insert(name.clone()) {
+                return Err(format!("{id} notice {name} is missing, empty or shared").into());
+            }
+        }
+    }
+    if let Some(extra) = files
+        .keys()
+        .find(|name| name.starts_with("notices/") && !listed.contains(*name))
+    {
+        return Err(format!(
+            "{extra} is not listed in the {} notice inventory",
+            inventory.target
+        )
+        .into());
+    }
+    Ok(())
+}
+
 fn is_notice(name: &str) -> bool {
     let name = name.to_ascii_lowercase();
     ["license", "copying", "notice", "copyright", "unlicense"]
@@ -267,4 +432,71 @@ fn source_revision(path: &Path) -> Result<Option<String>> {
         return Err("invalid registry source revision".into());
     }
     Ok(sha)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const REVISION: &str = "36d95b26a26e64b0f8c12edfe11f410a6d56a812";
+
+    #[test]
+    fn a_vendoring_statement_names_exactly_one_revision() {
+        let link = format!(
+            "[revision](https://github.com/o/r/tree/{REVISION}) and [file](https://github.com/o/r/blob/{REVISION}/LICENSE)"
+        );
+        assert_eq!(upstream_revision(&link).as_deref(), Some(REVISION));
+        assert_eq!(upstream_revision("no revision /tree/abc"), None);
+        let other = "0123456789abcdef0123456789abcdef01234567";
+        assert_eq!(upstream_revision(&format!("{link} /commit/{other}")), None);
+    }
+
+    fn notice_set() -> Files {
+        let record = serde_json::json!({
+            "package": "dep", "version": "1.0.0", "license": "MIT",
+            "locked_source": "path+vendor/dep", "source_revision": REVISION,
+            "notices": ["notices/dep-1.0.0/LICENSE", "notices/dep-1.0.0/UPSTREAM.md"],
+        });
+        let inventory = serde_json::json!({
+            "target": "x86_64-unknown-linux-gnu", "registry_packages": [record],
+            "native_encoding_data": "notices/native-encodings/manifest.json",
+            "rust_standard_library": RUST_NOTICE,
+        });
+        let mut files = Files::new();
+        files.insert(INVENTORY.into(), serde_json::to_vec(&inventory).unwrap());
+        for name in ENCODING_NOTICES {
+            files.insert(
+                format!("notices/native-encodings/{name}"),
+                b"notice".to_vec(),
+            );
+        }
+        for name in [
+            RUST_NOTICE,
+            "notices/dep-1.0.0/LICENSE",
+            "notices/dep-1.0.0/UPSTREAM.md",
+        ] {
+            files.insert(name.into(), b"notice".to_vec());
+        }
+        files
+    }
+
+    #[test]
+    fn notice_sets_must_match_their_inventory() {
+        assert!(verify(&notice_set()).is_ok());
+        let mut missing = notice_set();
+        missing.remove("notices/dep-1.0.0/LICENSE");
+        assert!(verify(&missing).is_err());
+        let mut empty = notice_set();
+        empty.insert(RUST_NOTICE.into(), Vec::new());
+        assert!(verify(&empty).is_err());
+        let mut unlisted = notice_set();
+        unlisted.insert("notices/other/LICENSE".into(), b"x".to_vec());
+        assert!(verify(&unlisted).is_err());
+        let mut unpinned = notice_set();
+        let mut inventory: serde_json::Value =
+            serde_json::from_slice(&unpinned[INVENTORY]).unwrap();
+        inventory["registry_packages"][0]["source_revision"] = serde_json::Value::Null;
+        unpinned.insert(INVENTORY.into(), serde_json::to_vec(&inventory).unwrap());
+        assert!(verify(&unpinned).is_err());
+    }
 }

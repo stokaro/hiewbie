@@ -111,6 +111,25 @@ exact binary and commit. It writes the inspected executable, installation notes,
 locked sources, dependency notices and a per-file SHA-256 manifest. Archive
 verification requires matching minimum-runtime evidence and compares the entire
 tarball with the deterministic package regenerated from those inputs.
+
+Native packages and the browser archive take their dependency notices from one
+collector, `cargo xtask notices --package <name> --target <triple> --output
+<directory>`. It walks the locked, target-filtered graph of `hiewbie` or
+`hiewbie-web`, including build edges and excluding dev edges.
+`notices/inventory.json` records each package's license expression, locked
+source, upstream source revision, and retained notice files. A vendored path
+package outside the workspace, currently Crossterm, records `path+vendor/...`
+as its source and the revision from its `UPSTREAM.md`, and the package carries
+that statement with the license. Packaging fails when a package has no notice
+file, a vendored package names no single upstream revision, or a notice file is
+missing, empty, or absent from the inventory. The Rust standard-library and
+native code-page notices are required in every package.
+
+Packages carry one executable or WebAssembly module, the bundled fonts in the
+browser archive, and text. Any other binary member, and any file named like a
+HIEW distribution file (`hiew*.exe`, `.hlp`, `.ini`, `.xlt`, `.ord`, `.chm`,
+`.key`, or `*.hem`), fails packaging. `cargo xtask check` applies the same name
+check to every tracked file.
 `cargo xtask verify-release --manifest PATH` still fails explicitly until
 the release-wide gate is implemented.
 

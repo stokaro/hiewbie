@@ -180,5 +180,25 @@ class SourceIdentityTests(unittest.TestCase):
         build_wasm.assert_not_called()
 
 
+
+class BrowserArchiveContentTests(unittest.TestCase):
+    def test_only_the_editor_and_fonts_may_be_binary(self):
+        assets = {
+            "hiewbie_web.wasm": b"\x00asm\xff",
+            "assets/ibm-plex-mono-400-latin.woff2": b"wOF2\xff",
+            "notices/example/LICENSE": b"Retained notice\n",
+        }
+        build_web.check_contents(assets)
+        for name in ("notices/example/blob", "assets/extra.bin"):
+            with self.subTest(name=name), self.assertRaisesRegex(SystemExit, "not text"):
+                build_web.check_contents({**assets, name: b"\xff\xfe"})
+
+    def test_hiew_distribution_files_are_rejected(self):
+        for name in ("hiew32.exe", "assets/HIEW.HLP", "hiew8.ini", "plugin.hem"):
+            with self.subTest(name=name), self.assertRaisesRegex(SystemExit, "HIEW distribution"):
+                build_web.check_contents({name: b"text"})
+        build_web.check_contents({"hiewbie-notes.txt": b"text", "notices/hem/LICENSE": b"text"})
+
+
 if __name__ == "__main__":
     unittest.main()

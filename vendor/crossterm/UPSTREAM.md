@@ -5,7 +5,8 @@ Source is the published Crossterm 0.29.0 archive at
 The registry archive SHA-256 is
 `d8b9f2e4c67f833b660cdb0a3523065869fb35570177239812ed4c905aeff87b`.
 The source retains the published [MIT license](LICENSE). Native packages carry
-the same notice through `THIRD_PARTY_NOTICES.md`.
+that license and this statement under `notices/crossterm-0.29.0/`, and
+`THIRD_PARTY_NOTICES.md` repeats the license text.
 
 The vendored package keeps the library sources, readme, and runtime manifest.
 Upstream examples and development-only dependencies are omitted. Text line
