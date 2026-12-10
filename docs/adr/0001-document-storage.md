@@ -263,7 +263,13 @@ place, and operation-specific I/O errors identify the failed save stage.
   editor's open handle: the editor copies them to the vacated stage path with
   mode 0600, keeps the published replacement, and reports both paths. A chmod
   during that interval also triggers the copy on macOS and FreeBSD.
-  Substitution of the source path itself remains undetected there. FreeBSD
+  If another process moves the source away and puts a file at its path in
+  that interval, the watch reports the move (`IN_MOVE_SELF`, `NOTE_RENAME`),
+  which a rename over the source never causes. The save is then published at
+  the path, has replaced the file put there, and reports that the original
+  moved; the original keeps its bytes under its new name. A substitution
+  that deletes the source instead of moving it looks like the editor's own
+  rename and remains undetected. FreeBSD
   arms the same `EVFILT_VNODE` watch as macOS. The kernel posts these events
   for local writes on every filesystem; a write from another NFS client is
   not seen.

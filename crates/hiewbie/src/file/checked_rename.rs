@@ -12,11 +12,13 @@
 //! There the final check and the rename are not atomic. On Linux, macOS, and
 //! FreeBSD the watch still reports a write that reaches the displaced original;
 //! its bytes then survive only in the editor's open handle, so they are copied
-//! to the vacated stage path and the save reports the published replacement. On
-//! Windows the editor holds an exclusive lock on the whole source from before
-//! the final check until publication ends: byte-range locks are mandatory
-//! there, so other handles cannot read or write it. A lock does not stop a
-//! size change, which the editor reports after publication.
+//! to the vacated stage path and the save reports the published replacement.
+//! The watch also reports a source moved away before the rename, which the
+//! rename then cannot have displaced. On Windows the editor holds an
+//! exclusive lock on the whole source from before the final check until
+//! publication ends: byte-range locks are mandatory there, so other handles
+//! cannot read or write it. A lock does not stop a size change, which the
+//! editor reports after publication.
 
 use std::{
     fmt, fs,
@@ -49,6 +51,9 @@ struct Seen {
     changed: bool,
     /// A change that an ordinary rename over the source does not cause.
     modified: bool,
+    /// The source was renamed. An exchange moves it, but an ordinary rename
+    /// over it does not, so after one another process moved it away.
+    moved: bool,
 }
 
 impl<'a> SourceWatch<'a> {
@@ -156,6 +161,13 @@ pub(super) enum Displaced {
     /// Only the size changed, so the previous file holds no other bytes.
     #[cfg_attr(not(windows), allow(dead_code))]
     Resized,
+    /// The original was moved away, so the save replaced whatever was at
+    /// its path, if anything.
+    #[cfg_attr(
+        not(any(target_os = "linux", target_os = "macos", target_os = "freebsd")),
+        allow(dead_code)
+    )]
+    Moved,
 }
 
 impl fmt::Display for PublishedOverChange {
@@ -177,6 +189,10 @@ impl fmt::Display for PublishedOverChange {
                 "{problem}; the save replaced it, and copying the previous file failed ({error})"
             ),
             Displaced::Resized => write!(f, "{problem}; the save replaced it"),
+            Displaced::Moved => write!(
+                f,
+                "{problem}; the save was published at its path and replaced any file put there since"
+            ),
         }
     }
 }
@@ -217,8 +233,19 @@ fn check_renamed(from: &Path, source: &File, watch: &SourceWatch<'_>) -> io::Res
     #[cfg(any(target_os = "linux", target_os = "macos", target_os = "freebsd"))]
     {
         let seen = watch.seen();
-        if seen.as_ref().is_ok_and(|seen| !seen.modified) {
+        if seen
+            .as_ref()
+            .is_ok_and(|seen| !seen.modified && !seen.moved)
+        {
             return Ok(());
+        }
+        if seen.as_ref().is_ok_and(|seen| seen.moved) {
+            // The original keeps its bytes under its new name; a file put at
+            // its path in the meantime was replaced and cannot be recovered.
+            return Err(io::Error::other(PublishedOverChange {
+                problem: "the original was moved before publication",
+                displaced: Displaced::Moved,
+            }));
         }
         let problem = if seen.is_ok() {
             "the original changed during publication"
@@ -365,14 +392,18 @@ mod platform {
             inotify::add_watch(
                 &queue,
                 format!("/proc/self/fd/{}", source.as_raw_fd()),
-                WatchFlags::MODIFY | WatchFlags::ATTRIB | WatchFlags::CLOSE_WRITE,
+                WatchFlags::MODIFY
+                    | WatchFlags::ATTRIB
+                    | WatchFlags::CLOSE_WRITE
+                    | WatchFlags::MOVE_SELF,
             )?;
             Ok(Self(queue))
         }
 
-        /// Exchange reports only `IN_MOVE_SELF`, which is not watched. An
-        /// ordinary rename over the source reports only `IN_ATTRIB` for the
-        /// link count, so a modification is a write or truncation.
+        /// Exchange reports only `IN_MOVE_SELF`, which callers ignore after
+        /// an exchange. An ordinary rename over the source reports only
+        /// `IN_ATTRIB` for the link count, so a modification is a write or
+        /// truncation, and `IN_MOVE_SELF` means another process moved it.
         pub(super) fn seen(&self) -> io::Result<super::Seen> {
             use std::mem::MaybeUninit;
 
@@ -394,6 +425,7 @@ mod platform {
                         let flags = event.events();
                         seen.changed |= flags.intersects(modified | ReadFlags::ATTRIB);
                         seen.modified |= flags.intersects(modified);
+                        seen.moved |= flags.contains(ReadFlags::MOVE_SELF);
                     }
                     Err(Errno::AGAIN) => return Ok(seen),
                     Err(error) => return Err(error.into()),
@@ -420,6 +452,7 @@ mod platform {
             Ok(super::Seen {
                 changed: changes.changed,
                 modified: changes.modified,
+                moved: changes.moved,
             })
         }
     }

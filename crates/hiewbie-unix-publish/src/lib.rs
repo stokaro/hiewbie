@@ -60,6 +60,10 @@ pub struct VnodeChanges {
     /// file by rename reports only `NOTE_DELETE`, and on APFS shrinking it
     /// reports only `NOTE_ATTRIB`.
     pub modified: bool,
+    /// The file itself was renamed. Replacing it by rename does not report
+    /// this, so after an ordinary rename over the file it means another
+    /// process moved the file away first.
+    pub moved: bool,
 }
 
 #[cfg(any(target_os = "macos", target_os = "freebsd"))]
@@ -125,6 +129,7 @@ impl VnodeWatch {
         Ok(VnodeChanges {
             changed: failed || event.fflags & Self::CHANGES != 0,
             modified: failed || event.fflags & Self::MODIFICATIONS != 0,
+            moved: !failed && event.fflags & libc::NOTE_RENAME != 0,
         })
     }
 }
@@ -154,7 +159,11 @@ mod tests {
         let file = File::open(&path).unwrap();
         let watch = VnodeWatch::arm(&file).unwrap();
         fs::rename(&path, directory.join("moved")).unwrap();
-        assert_eq!(watch.take().unwrap(), VnodeChanges::default());
+        let moved = VnodeChanges {
+            moved: true,
+            ..VnodeChanges::default()
+        };
+        assert_eq!(watch.take().unwrap(), moved);
         fs::OpenOptions::new()
             .write(true)
             .open(directory.join("moved"))
@@ -164,6 +173,7 @@ mod tests {
         let both = VnodeChanges {
             changed: true,
             modified: true,
+            moved: false,
         };
         assert_eq!(watch.take().unwrap(), both);
         assert_eq!(watch.take().unwrap(), VnodeChanges::default());
@@ -198,7 +208,8 @@ mod tests {
         let stage = directory.join("stage");
         fs::write(&stage, b"replacement").unwrap();
         fs::rename(&stage, &path).unwrap();
-        assert!(!watch.take().unwrap().modified);
+        let replaced = watch.take().unwrap();
+        assert!(!replaced.modified && !replaced.moved, "{replaced:?}");
 
         fs::write(&stage, b"original").unwrap();
         let file = File::open(&stage).unwrap();
