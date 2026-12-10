@@ -3,6 +3,7 @@
 #[cfg(test)]
 use super::save_faults::{Fault, fail_at};
 
+use super::checked_rename;
 #[cfg(windows)]
 use super::normalize_temporary_attributes;
 use super::recovery::{
@@ -430,14 +431,14 @@ impl SaveJob {
                     .and_then(|()| publication.check_canceled())
                     .and_then(|()| metadata.verify_source(document.source()))
                     .and_then(|()| {
-                        pending.replace(document.source(), |file, from, to| {
+                        pending.replace(document.source(), |file, from, to, source, watch| {
                             metadata.rename(file, || {
                                 #[cfg(test)]
                                 if fail_at(Fault::CancelBeforeRename).is_err() {
                                     assert!(publication.cancel());
                                 }
                                 publication.begin_write()?;
-                                fs::rename(from, to)
+                                checked_rename::replace(from, to, file, source, watch)
                             })
                         })
                     });
@@ -446,6 +447,13 @@ impl SaveJob {
                     Err(SaveError::Canceled) => {
                         pending.discard()?;
                         return Err(SaveError::Canceled);
+                    }
+                    Err(error @ SaveError::ReplacedButRefreshFailed(_)) => {
+                        // The exchange published the replacement and could
+                        // not be undone; the error names the displaced file.
+                        publication.mark_published();
+                        published();
+                        return Err(error);
                     }
                     Err(error) => return Err(SaveError::RecoveryRetained(Box::new(error))),
                 }

@@ -4,6 +4,7 @@
 #[cfg(test)]
 use super::save_faults::{Fault, fail_at};
 
+use super::checked_rename::{PublishedOverChange, SourceWatch};
 use super::save_metadata::ReplacementMetadata;
 use super::{
     FileSource, Fingerprint, SaveError, check_temporary_identity, open_regular, resolved_entry,
@@ -405,8 +406,11 @@ impl PendingReplacement {
     pub(super) fn replace(
         &self,
         source: &FileSource,
-        rename: impl FnOnce(&File, &Path, &Path) -> io::Result<()>,
+        rename: impl FnOnce(&File, &Path, &Path, &File, &SourceWatch) -> io::Result<()>,
     ) -> Result<(), SaveError> {
+        let opened = source.regular()?.handle.as_file();
+        // Watch first: the policy check below then covers every earlier change.
+        let watch = SourceWatch::arm(opened);
         source.check_save_policy()?;
         save_io(
             "checking the staged recovery data",
@@ -418,16 +422,24 @@ impl PendingReplacement {
         )?;
         #[cfg(test)]
         save_io("replacing the original file", fail_at(Fault::Replace))?;
-        let result = rename(&self.staged_file, &self.stage, source.path());
-        if let Err(ref error) = result
-            && matches!(
-                error
-                    .get_ref()
-                    .and_then(|cause| cause.downcast_ref::<SaveError>()),
+        let result = rename(
+            &self.staged_file,
+            &self.stage,
+            source.path(),
+            opened,
+            &watch,
+        );
+        if let Err(ref error) = result {
+            let cause = error.get_ref();
+            if matches!(
+                cause.and_then(|cause| cause.downcast_ref::<SaveError>()),
                 Some(SaveError::Canceled)
-            )
-        {
-            return Err(SaveError::Canceled);
+            ) {
+                return Err(SaveError::Canceled);
+            }
+            if cause.is_some_and(|cause| cause.is::<PublishedOverChange>()) {
+                return Err(SaveError::ReplacedButRefreshFailed(result.unwrap_err()));
+            }
         }
         save_io("replacing the original file", result)
     }
