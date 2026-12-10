@@ -386,7 +386,7 @@ impl<S: ByteSource> Ui<S> {
         let cursor = scan.map_or_else(|| self.editor.cursor(), FileOffset::new);
         let profile = self.editor.decode_context();
         let (address, mapped) = self.editor.presentation_address(cursor);
-        let wide = self.hex_format() == Some(BinaryFormat::Pe64)
+        let wide = self.hex_format().is_some_and(wide_title_format)
             || self.editor.document().len().saturating_sub(1) > u64::from(u32::MAX)
             || wide_display_address(address);
         let address = display_address(address, self.title_address_marker(mapped), wide);
@@ -422,6 +422,15 @@ impl<S: ByteSource> Ui<S> {
             }
             Some(BinaryFormat::Pe32) => pe32_title_detail(context, &address),
             Some(BinaryFormat::Pe64) => format!("{context:>4}{:>4}{address:>18}", "PE+"),
+            // HIEW 8.63 shows `a64 M64.00000000`00001500` at a Mach-O entry.
+            Some(format)
+                if executable_title_format(format) && context.len() + 4 + address.len() <= 26 =>
+            {
+                let label = title_format_label(format);
+                let separator = if context.is_empty() { "" } else { " " };
+                let position = format!("{context}{separator}{label:<3}{address}");
+                format!("{position:>26}")
+            }
             _ => format!("{context:>context_width$}{address:>address_width$}"),
         };
         self.render_byte_title(frame, area, &address, &detail, context);

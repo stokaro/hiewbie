@@ -133,11 +133,21 @@ fn a_section_table_opens_on_the_cursor_section() {
 
 #[test]
 fn mach_o_entry_opens_decode_while_elf_and_te_stay_in_hex() {
-    for (name, mode, cursor) in [
-        ("macho32-main", ViewMode::Code, 0x500),
-        ("macho64-thread", ViewMode::Code, 0x500),
-        ("elf64-linked", ViewMode::Hex, 0x200),
-        ("te-x86", ViewMode::Hex, 0xf18),
+    for (name, mode, cursor, title) in [
+        ("macho32-main", ViewMode::Code, 0x500, "a32 MCH.00001500"),
+        (
+            "macho64-thread",
+            ViewMode::Code,
+            0x500,
+            "a64 M64.00000000`00001500",
+        ),
+        (
+            "elf64-linked",
+            ViewMode::Hex,
+            0x200,
+            "E64.00000000`00400200",
+        ),
+        ("te-x86", ViewMode::Hex, 0xf18, "TE .00401010"),
     ] {
         let mut app = ui(&fixture(name));
         app.dispatch(Command::SetMode(ViewMode::Hex));
@@ -146,5 +156,6 @@ fn mach_o_entry_opens_decode_while_elf_and_te_stay_in_hex() {
         assert!(app.dialog.is_none(), "{name} F5 closes the header");
         assert_eq!(app.editor.cursor(), FileOffset::new(cursor), "{name} entry");
         assert_eq!(app.editor.mode(), mode, "{name} mode");
+        assert_eq!(title_position(&mut app), title, "{name} title");
     }
 }
