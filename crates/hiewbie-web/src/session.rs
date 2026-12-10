@@ -5899,6 +5899,75 @@ mod tests {
         );
     }
 
+    /// Cancellation, a late step for a retired run, and a timeout keep the
+    /// marked block, the cursor, the mode and the bytes, and the next run
+    /// completes.
+    #[test]
+    fn browser_failed_or_late_analysis_keeps_editor_state_and_a_later_run_succeeds() {
+        let mut session = session_with_plugin();
+        let index = analysis_index(&mut session);
+        session.request(Request::Mode { mode: "hex".into() });
+        session.request(Request::Goto { input: "8".into() });
+        session.request(Request::MarkBlock);
+        session.request(Request::Goto { input: "C".into() });
+        session.request(Request::MarkBlock);
+        session.request(Request::Goto { input: "30".into() });
+        let state = |session: &mut Session<MemorySource>| {
+            (
+                session.editor.block_selection(),
+                session.editor.cursor(),
+                session.editor.mode(),
+                browser_bytes(session),
+                session.dirty(),
+            )
+        };
+        let before = state(&mut session);
+        assert!(before.0.is_some());
+
+        session.request(Request::RunExtension { index });
+        let canceled = session.frame().extension_run.unwrap().ticket;
+        session.request(Request::ExtensionCancel);
+        assert_eq!(state(&mut session), before);
+
+        session.request(Request::RunExtension { index });
+        let timed_out = session.frame().extension_run.unwrap().ticket;
+        session.request(Request::ExtensionStep {
+            ticket: timed_out,
+            elapsed_ms: 10_000,
+        });
+        assert!(session.frame().request_failed);
+        assert_eq!(state(&mut session), before);
+
+        // Late steps for both retired runs are refused and change nothing.
+        for ticket in [canceled, timed_out] {
+            session.request(Request::ExtensionStep {
+                ticket,
+                elapsed_ms: 0,
+            });
+            let frame = session.frame();
+            assert!(frame.request_failed);
+            assert!(frame.extension_results.is_none());
+            assert_eq!(state(&mut session), before);
+        }
+
+        session.request(Request::RunExtension { index });
+        let frame = session.frame();
+        assert!(!frame.request_failed, "{}", frame.status);
+        let ticket = frame.extension_run.unwrap().ticket;
+        while session.extension_running(ticket) {
+            session.request(Request::ExtensionStep {
+                ticket,
+                elapsed_ms: 0,
+            });
+        }
+        let frame = session.frame();
+        assert!(!frame.request_failed, "{}", frame.status);
+        let results = frame.extension_results.unwrap();
+        assert_eq!(results.rows.len(), 1);
+        assert_eq!(results.rows[0].offset, "00000038");
+        assert_eq!(state(&mut session), before);
+    }
+
     #[test]
     fn browser_file_set_search_is_bounded_deterministic_and_non_mutating() {
         let source = b"cat dog cat".to_vec();
