@@ -3299,6 +3299,10 @@ function showExtensions() {
         button("Esc", closePanel)]);
 }
 
+function discardExtensionProposal() {
+    if (extensionResultsPanel) send("extension_discard", { ticket: extensionResultsPanel.ticket });
+}
+
 function closeExtensionResults() {
     extensionResultsPanel = null;
     send("extension_results_close");
@@ -3314,10 +3318,32 @@ function renderExtensionResults(data) {
         }
         return;
     }
-    if (extensionResultsPanel?.ticket === data.ticket) return;
+    const reviewing = Boolean(data.proposal);
+    if (extensionResultsPanel?.ticket === data.ticket && extensionResultsPanel.reviewing === reviewing) return;
+    if (extensionResultsPanel) {
+        // Replace the review with the findings instead of stacking them.
+        panelStack.length = 0;
+        closePanel();
+    }
     const summary = document.createElement("p");
     summary.setAttribute("aria-live", "polite");
     summary.textContent = data.summary;
+    if (reviewing) {
+        const lines = [`${data.name} proposes changes`, data.proposal.changes, data.proposal.preview]
+            .map((text) => {
+                const line = document.createElement("p");
+                line.textContent = text;
+                return line;
+            });
+        lines[0].classList.add("extension-proposal");
+        const note = document.createElement("p");
+        note.textContent = "Applied bytes stay pending until F9 saves the session; Undo reverts them.";
+        extensionResultsPanel = { ticket: data.ticket, reviewing };
+        openPanel(`Extensions · ${data.name}`, [...lines, summary, note,
+            button("Apply", () => send("extension_apply", { ticket: data.ticket })),
+            button("Esc Discard", discardExtensionProposal)]);
+        return;
+    }
     const rows = data.rows.map((row, index) => {
         // Labels are plugin text the runtime has already checked for
         // controls and bidirectional formatting.
@@ -3327,7 +3353,7 @@ function renderExtensionResults(data) {
         entry.classList.add("extension-finding");
         return entry;
     });
-    extensionResultsPanel = { ticket: data.ticket };
+    extensionResultsPanel = { ticket: data.ticket, reviewing };
     openPanel(`Extensions · ${data.name}`, [summary, ...rows, button("Esc", closeExtensionResults)]);
 }
 
@@ -5035,6 +5061,7 @@ document.addEventListener("keydown", (event) => {
         else if (analysisPanel && !logicalPanel && !event.ctrlKey && lower === "d" && !field) {
             action = () => showLogical(event.shiftKey ? "source" : "default");
         } else if (stringsPanel && key === "Escape" && !panelStack.length) action = closeStrings;
+        else if (extensionResultsPanel?.reviewing && key === "Escape" && !panelStack.length) action = discardExtensionProposal;
         else if (extensionResultsPanel && key === "Escape" && !panelStack.length) action = closeExtensionResults;
         else if (checksumPanel && key === "Escape" && !panelStack.length) action = closeChecksum;
         else if (key === "Escape") {

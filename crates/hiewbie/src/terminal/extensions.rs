@@ -213,33 +213,10 @@ impl ExtensionPicker {
             && let Some(proposal) = &results.proposal
         {
             self.pointer.frame(Rect::default(), 0, 0, surface.close);
-            let (first, last) = proposal.bounds();
-            let (before, after) = proposal.first_run(PREVIEW_BYTES + 1);
-            let hex = |bytes: &[u8]| {
-                let mut text = bytes
-                    .iter()
-                    .take(PREVIEW_BYTES)
-                    .map(|byte| format!("{byte:02X}"))
-                    .collect::<Vec<_>>()
-                    .join(" ");
-                if bytes.len() > PREVIEW_BYTES {
-                    text.push_str(" …");
-                }
-                text
-            };
-            let plural = |count: usize, noun: &str| {
-                format!("{count} {noun}{}", if count == 1 { "" } else { "s" })
-            };
             let lines = [
                 format!("{} proposes changes", escaped_text(&results.name)),
-                format!(
-                    "{} in {}, {:08X}-{:08X}",
-                    plural(proposal.changed_bytes(), "byte"),
-                    plural(proposal.ranges(), "range"),
-                    first.get(),
-                    last.get()
-                ),
-                format!("{:08X}: {} → {}", first.get(), hex(before), hex(after)),
+                proposal.summary(),
+                proposal.preview(PREVIEW_BYTES),
                 results
                     .message
                     .as_deref()
@@ -730,9 +707,8 @@ impl<S: ByteSource> Ui<S> {
             Some(Ok(report)) => {
                 picker.error = None;
                 let proposal = match report.edited {
-                    Some(_) if self.editor.is_read_only() => {
-                        picker.error =
-                            Some("Read-only document: the proposed changes were discarded".into());
+                    Some(_) if let Some(reason) = self.editor.extension_edit_blocker() => {
+                        picker.error = Some(format!("Proposed changes discarded: {reason}"));
                         None
                     }
                     Some(edited) => {

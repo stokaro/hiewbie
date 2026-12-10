@@ -3630,6 +3630,56 @@ try {
     assert.deepEqual(await readFile(paddingFixture), padding);
     console.log("PASS: Chromium verified and ran a Wasm analysis on the worker, jumped to a finding, and canceled an endless module.");
 
+    // An edit extension proposes bytes; the browser asks before staging them.
+    const editExample = fileURLToPath(new URL("../examples/plugins/int3-to-nop/", import.meta.url));
+    for (const name of ["int3-to-nop.hxe", "int3-to-nop.wasm"]) {
+        await writeFile(join(pluginDirectory, name), await readFile(join(editExample, name)));
+    }
+    await loadPlugin("int3-to-nop.hxe", "int3-to-nop.wasm");
+    await waitStatus("Extension registered");
+    await mode("Hex");
+    await goto("8");
+    await key("*");
+    await goto("3F");
+    await key("*");
+    await waitStatus("Block marked");
+    const reviewEdit = async () => {
+        await key("F11");
+        await runEntry("Int3 padding to NOP");
+        await poll("the edit proposal", async () => (await text("#dialog-form")).includes("proposes changes"));
+        const review = await text("#dialog-form");
+        for (const line of ["12 bytes in 2 ranges, 00000010-0000003F",
+            "00000010: CC CC CC CC → 90 90 90 90", "2 int3 runs become NOP"]) {
+            assert(review.includes(line), `${line} missing in ${review}`);
+        }
+    };
+    await reviewEdit();
+    await key("Escape");
+    await waitStatus("Changes discarded; the document is unchanged");
+    assert.deepEqual(await evaluate(`[...document.querySelectorAll("#dialog-form .extension-finding")]
+        .map((button) => button.textContent)`), ["00000010     4  int3 padding", "00000038     8  int3 padding"]);
+    assert(!(await text("#position")).includes("EDITMODE"));
+    await key("Escape");
+    await poll("the closed findings", () => evaluate('document.querySelector("#popup").hidden'));
+    await reviewEdit();
+    await evaluate(`[...document.querySelectorAll("#dialog-form button")]
+        .find((button) => button.textContent === "Apply").click()`);
+    await poll("the staged proposal", async () => (await text("#status")).startsWith("Staged 12 changed bytes"));
+    await poll("the closed review", () => evaluate('document.querySelector("#popup").hidden'));
+    assert((await text("#position")).includes("EDITMODE"));
+    assert.deepEqual(await readFile(paddingFixture), padding);
+    await key("s", true);
+    await waitStatus("Patched copy ready");
+    await click("#download");
+    const nopCopy = Buffer.from(padding);
+    nopCopy.fill(0x90, 0x10, 0x14);
+    nopCopy.fill(0x90, 0x38, 0x40);
+    assert.deepEqual(await downloadBytes("int3-padding.bin.patched", padding.length), nopCopy);
+    assert.deepEqual(await readFile(paddingFixture), padding);
+    await discardEdits();
+    await poll("discarded proposal", async () => !(await text("#position")).includes("EDITMODE"));
+    console.log("PASS: Chromium reviewed, discarded, applied and exported a Wasm edit proposal.");
+
     const assemblyFixture = join(directory, "asm-review.bin");
     const assemblyOriginal = Buffer.from([0xeb, 0x03, 0xcc, 0xc3, 0x90, 0xc3]);
     await writeFile(assemblyFixture, assemblyOriginal);

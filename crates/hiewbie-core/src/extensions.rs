@@ -287,6 +287,45 @@ impl ProposedEdit {
         )
     }
 
+    /// For example `12 bytes in 2 ranges, 00000010-0000003F`.
+    pub fn summary(&self) -> String {
+        let plural = |count: usize, noun: &str| {
+            format!("{count} {noun}{}", if count == 1 { "" } else { "s" })
+        };
+        let (first, last) = self.bounds();
+        format!(
+            "{} in {}, {:08X}-{:08X}",
+            plural(self.changed_bytes(), "byte"),
+            plural(self.ranges(), "range"),
+            first.get(),
+            last.get()
+        )
+    }
+
+    /// The first changed run as hex bytes, before and after, for example
+    /// `00000010: CC CC CC CC → 90 90 90 90`. Longer runs end in `…`.
+    pub fn preview(&self, limit: usize) -> String {
+        let (before, after) = self.first_run(limit.saturating_add(1));
+        let hex = |bytes: &[u8]| {
+            let mut text = bytes
+                .iter()
+                .take(limit)
+                .map(|byte| format!("{byte:02X}"))
+                .collect::<Vec<_>>()
+                .join(" ");
+            if bytes.len() > limit {
+                text.push_str(" …");
+            }
+            text
+        };
+        format!(
+            "{:08X}: {} → {}",
+            self.bounds().0.get(),
+            hex(before),
+            hex(after)
+        )
+    }
+
     pub(crate) fn matches<S: crate::ByteSource>(
         &self,
         document: &mut crate::Document<S>,

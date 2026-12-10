@@ -1,12 +1,12 @@
 //! WebAssembly analysis extensions in the browser. The worker has no second
 //! thread, so an analysis runs one fuel slice per step request and Escape
-//! reaches the worker between steps. The plugin runtime, limits, and report
-//! validation are the same as in the native editor.
+//! reaches the worker between steps. The plugin runtime, limits, report
+//! validation, and edit consent are the same as in the native editor.
 
 use std::time::Duration;
 
-use hiewbie_core::extensions::{AnalysisManifest, Descriptor, Entry, Input};
-use hiewbie_core::{ByteSource, Command, Error, FileOffset};
+use hiewbie_core::extensions::{AnalysisManifest, Descriptor, Entry, Input, ProposedEdit};
+use hiewbie_core::{ByteSource, Command, DocumentRevision, Error, FileOffset};
 use hiewbie_plugin::{Access, Analysis, Finding, Plugin};
 use serde::Serialize;
 
@@ -21,6 +21,9 @@ pub(super) struct ExtensionRun {
     ticket: u32,
     name: String,
     base: FileOffset,
+    revision: DocumentRevision,
+    /// The bytes the guest received, kept to bind a proposed edit.
+    input: Vec<u8>,
     analysis: Analysis,
 }
 
@@ -30,7 +33,12 @@ pub(super) struct ExtensionResults {
     message: Option<String>,
     base: FileOffset,
     findings: Vec<Finding>,
+    /// Bytes the extension proposes, until the user applies or discards them.
+    proposal: Option<ProposedEdit>,
 }
+
+/// Bytes of the first change shown before consent, as in the native editor.
+const PREVIEW_BYTES: usize = 8;
 
 #[derive(Serialize, Debug)]
 pub(super) struct ExtensionEntryFrame {
@@ -53,6 +61,15 @@ pub(super) struct ExtensionResultsFrame {
     pub(super) name: String,
     pub(super) summary: String,
     pub(super) rows: Vec<ExtensionFindingFrame>,
+    pub(super) proposal: Option<ExtensionProposalFrame>,
+}
+
+#[derive(Serialize, Debug)]
+pub(super) struct ExtensionProposalFrame {
+    /// Changed bytes, ranges and span.
+    pub(super) changes: String,
+    /// The first change, before and after.
+    pub(super) preview: String,
 }
 
 #[derive(Serialize, Debug)]
@@ -102,11 +119,6 @@ impl<S: ByteSource> Session<S> {
         else {
             return Err("Load a version 1 manifest without a module".into());
         };
-        if manifest.edits {
-            return Err(
-                "The browser cannot apply extension edits yet; use the native editor".into(),
-            );
-        }
         manifest.verify(module).map_err(|error| error.to_string())?;
         let plugin =
             Plugin::load(module).map_err(|rejection| format!("Extension module: {rejection}"))?;
@@ -128,9 +140,15 @@ impl<S: ByteSource> Session<S> {
             .find(|loaded| loaded.id == manifest.id)
             .ok_or_else(|| Error::Analysis("Extension module is no longer loaded".into()))?;
         let (base, input) = self.editor.extension_input(manifest.input)?;
+        let revision = self.editor.document().revision()?;
+        let access = if manifest.edits {
+            Access::Edit
+        } else {
+            Access::Read
+        };
         let analysis = plugin
             .plugin
-            .start(&input, Access::Read)
+            .start(&input, access)
             .map_err(|rejection| Error::Analysis(format!("Extension: {rejection}")))?;
         self.extension_ticket = self.extension_ticket.wrapping_add(1);
         self.extension_results = None;
@@ -138,6 +156,8 @@ impl<S: ByteSource> Session<S> {
             ticket: self.extension_ticket,
             name: manifest.name.clone(),
             base,
+            revision,
+            input,
             analysis,
         });
         self.status = format!("Running {} · Esc cancels", manifest.name);
@@ -165,13 +185,53 @@ impl<S: ByteSource> Session<S> {
         let report =
             result.map_err(|rejection| Error::Analysis(format!("Extension: {rejection}")))?;
         self.status.clear();
+        let proposal = match report.edited {
+            Some(_) if let Some(reason) = self.editor.extension_edit_blocker() => {
+                self.status = format!("Proposed changes discarded: {reason}");
+                None
+            }
+            Some(edited) => ProposedEdit::new(run.base, run.revision, run.input, edited)?,
+            None => None,
+        };
         self.extension_results = Some(ExtensionResults {
             ticket: run.ticket,
             name: run.name,
             message: report.message,
             base: run.base,
             findings: report.findings,
+            proposal,
         });
+        Ok(())
+    }
+
+    /// Stage the proposal the user reviewed as one undoable overwrite. A
+    /// failure drops the proposal and keeps the findings.
+    pub(super) fn apply_extension_edit(&mut self, ticket: u32) -> Result<(), Error> {
+        let proposal = self
+            .extension_results
+            .as_mut()
+            .filter(|results| results.ticket == ticket)
+            .and_then(|results| results.proposal.take())
+            .ok_or(Error::Unavailable("Run the extension again"))?;
+        self.capture_viewport();
+        self.editor.apply_extension_edit(&proposal)?;
+        self.extension_results = None;
+        self.low_nibble = false;
+        self.ascii_input = false;
+        self.status = format!(
+            "Staged {} changed bytes · F9 saves the browser session · Undo reverts",
+            proposal.changed_bytes()
+        );
+        Ok(())
+    }
+
+    pub(super) fn discard_extension_edit(&mut self, ticket: u32) -> Result<(), Error> {
+        self.extension_results
+            .as_mut()
+            .filter(|results| results.ticket == ticket)
+            .and_then(|results| results.proposal.take())
+            .ok_or(Error::Unavailable("Run the extension again"))?;
+        self.status = "Changes discarded; the document is unchanged".into();
         Ok(())
     }
 
@@ -246,6 +306,13 @@ impl<S: ByteSource> Session<S> {
                         label: finding.label.clone(),
                     })
                     .collect(),
+                proposal: results
+                    .proposal
+                    .as_ref()
+                    .map(|proposal| ExtensionProposalFrame {
+                        changes: proposal.summary(),
+                        preview: proposal.preview(PREVIEW_BYTES),
+                    }),
             })
     }
 }

@@ -397,7 +397,7 @@ fn a_discarded_or_read_only_proposal_leaves_the_document_unchanged() {
     let _directory = propose(&mut read_only);
     let results = screen(&mut read_only, 80, 25);
     assert!(
-        results.contains("Read-only document: the proposed changes were discarded"),
+        results.contains("Proposed changes discarded: the document is open read-only"),
         "{results}"
     );
     assert!(!results.contains("Enter applies"), "{results}");

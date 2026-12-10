@@ -440,8 +440,11 @@ A version 2 manifest names a WebAssembly analysis module; select the two
 files together. The worker checks the module's SHA-256 and runs the same
 Wasmi runtime as the native editor, one fuel slice at a time, so Escape
 cancels it. Choosing a finding jumps to it with a return position. The
-analysis reads at most 64 KiB and never changes the document.
-[Analysis extensions](../docs/commands.md#analysis-extensions)
+analysis reads at most 64 KiB. A module whose manifest declares
+`capability=edit` may propose bytes: the panel shows what changes, **Apply**
+stages them as one undoable edit, and Esc discards them.
+[Analysis extensions](../docs/commands.md#analysis-extensions),
+[edit extensions](../docs/commands.md#edit-extensions)
 
 To replay a portable hiewbie macro, open the local target and choose **F1 →
 Play macro**. The worker reads the JSON file locally and validates each step

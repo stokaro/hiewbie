@@ -385,6 +385,12 @@ pub(crate) enum Request {
         index: usize,
     },
     ExtensionResultsClose,
+    ExtensionApply {
+        ticket: u32,
+    },
+    ExtensionDiscard {
+        ticket: u32,
+    },
 }
 
 #[derive(Debug, Deserialize)]
@@ -1769,6 +1775,8 @@ impl<S: ByteSource> Session<S> {
                 self.close_extension_results();
                 return Ok(());
             }
+            Request::ExtensionApply { ticket } => return self.apply_extension_edit(ticket),
+            Request::ExtensionDiscard { ticket } => return self.discard_extension_edit(ticket),
             Request::Goto { input } => {
                 self.capture_viewport();
                 self.editor.goto_display_expression(&input)?;
@@ -5257,6 +5265,143 @@ mod tests {
         index
     }
 
+    /// Load the edit example, mark 8h..=3Fh in Hex, and step the run to its
+    /// end. Returns the results ticket.
+    fn propose_in_browser(session: &mut Session<MemorySource>, mode: &str) -> u32 {
+        session.register_analysis_extension(
+            include_str!("../../../examples/plugins/int3-to-nop/int3-to-nop.hxe").as_bytes(),
+            include_bytes!("../../../examples/plugins/int3-to-nop/int3-to-nop.wasm"),
+        );
+        assert!(
+            !session.frame().request_failed,
+            "{}",
+            session.frame().status
+        );
+        session.request(Request::Mode { mode: "hex".into() });
+        session.request(Request::Goto { input: "8".into() });
+        session.request(Request::MarkBlock);
+        session.request(Request::Goto { input: "3F".into() });
+        session.request(Request::MarkBlock);
+        session.request(Request::Mode { mode: mode.into() });
+        let index = session
+            .frame()
+            .extensions
+            .iter()
+            .position(|entry| entry.name == "Int3 padding to NOP")
+            .unwrap();
+        session.request(Request::RunExtension { index });
+        let frame = session.frame();
+        assert!(!frame.request_failed, "{}", frame.status);
+        let ticket = frame.extension_run.unwrap().ticket;
+        while session.extension_running(ticket) {
+            session.request(Request::ExtensionStep {
+                ticket,
+                elapsed_ms: 0,
+            });
+        }
+        ticket
+    }
+
+    fn browser_bytes(session: &mut Session<MemorySource>) -> Vec<u8> {
+        let mut bytes = vec![0; 0x40];
+        session
+            .editor
+            .document_mut()
+            .read_at(FileOffset::new(0), &mut bytes)
+            .unwrap();
+        bytes
+    }
+
+    #[test]
+    fn browser_asks_before_it_stages_an_extension_edit() {
+        let mut session = Session::new(MemorySource::new(padding_sample()));
+        let ticket = propose_in_browser(&mut session, "hex");
+        let frame = session.frame();
+        assert!(!frame.request_failed, "{}", frame.status);
+        let results = frame.extension_results.unwrap();
+        let proposal = results.proposal.unwrap();
+        assert_eq!(proposal.changes, "12 bytes in 2 ranges, 00000010-0000003F");
+        assert_eq!(proposal.preview, "00000010: CC CC CC CC → 90 90 90 90");
+        assert_eq!(results.summary, "2 int3 runs become NOP");
+        assert_eq!(browser_bytes(&mut session), padding_sample());
+
+        // A stale ticket cannot apply the proposal.
+        session.request(Request::ExtensionApply {
+            ticket: ticket.wrapping_add(1),
+        });
+        assert!(session.frame().request_failed);
+        assert_eq!(browser_bytes(&mut session), padding_sample());
+
+        session.request(Request::ExtensionApply { ticket });
+        let frame = session.frame();
+        assert!(!frame.request_failed, "{}", frame.status);
+        assert!(frame.extension_results.is_none());
+        assert!(
+            frame.status.starts_with("Staged 12 changed bytes"),
+            "{}",
+            frame.status
+        );
+        let mut expected = padding_sample();
+        expected[0x10..0x14].fill(0x90);
+        expected[0x38..0x40].fill(0x90);
+        assert_eq!(browser_bytes(&mut session), expected);
+        assert!(session.dirty());
+        session.request(Request::Undo);
+        assert_eq!(browser_bytes(&mut session), padding_sample());
+        // The proposal was used once.
+        session.request(Request::ExtensionApply { ticket });
+        assert!(session.frame().request_failed);
+    }
+
+    #[test]
+    fn browser_discards_a_proposal_or_refuses_it_in_read_only_and_text_view() {
+        let mut session = Session::new(MemorySource::new(padding_sample()));
+        let ticket = propose_in_browser(&mut session, "hex");
+        session.request(Request::ExtensionDiscard { ticket });
+        let frame = session.frame();
+        assert_eq!(frame.status, "Changes discarded; the document is unchanged");
+        let results = frame.extension_results.unwrap();
+        assert!(results.proposal.is_none());
+        assert_eq!(results.rows.len(), 2);
+        session.request(Request::ExtensionApply { ticket });
+        assert!(session.frame().request_failed);
+        assert_eq!(browser_bytes(&mut session), padding_sample());
+        assert!(!session.dirty());
+
+        let mut text = Session::new(MemorySource::new(padding_sample()));
+        // The block input needs Hex or Decode, so Text uses a window manifest.
+        text.register_analysis_extension(
+            include_str!("../../../examples/plugins/int3-to-nop/int3-to-nop.hxe")
+                .replace("input=block", "input=window")
+                .replace("id=int3-to-nop", "id=int3-window")
+                .as_bytes(),
+            include_bytes!("../../../examples/plugins/int3-to-nop/int3-to-nop.wasm"),
+        );
+        assert!(!text.frame().request_failed, "{}", text.frame().status);
+        text.request(Request::Mode {
+            mode: "text".into(),
+        });
+        let index = text.frame().extensions.len() - 1;
+        text.request(Request::RunExtension { index });
+        let ticket = text.frame().extension_run.unwrap().ticket;
+        while text.extension_running(ticket) {
+            text.request(Request::ExtensionStep {
+                ticket,
+                elapsed_ms: 0,
+            });
+        }
+        let frame = text.frame();
+        assert!(
+            frame
+                .status
+                .starts_with("Proposed changes discarded: Text view"),
+            "{}",
+            frame.status
+        );
+        assert!(frame.extension_results.unwrap().proposal.is_none());
+        assert_eq!(browser_bytes(&mut text), padding_sample());
+    }
+
     #[test]
     fn browser_runs_a_wasm_analysis_in_steps_and_goes_to_a_finding() {
         let mut session = session_with_plugin();
@@ -5359,20 +5504,6 @@ mod tests {
         let frame = other.frame();
         assert!(frame.request_failed);
         assert!(frame.status.contains("SHA-256"), "{}", frame.status);
-        assert_eq!(frame.extensions.len(), before - 1);
-        // Edit extensions need a consent flow the browser does not have yet.
-        let mut other = Session::new(MemorySource::new(padding_sample()));
-        other.register_analysis_extension(
-            include_str!("../../../examples/plugins/int3-to-nop/int3-to-nop.hxe").as_bytes(),
-            include_bytes!("../../../examples/plugins/int3-to-nop/int3-to-nop.wasm"),
-        );
-        let frame = other.frame();
-        assert!(frame.request_failed);
-        assert!(
-            frame.status.contains("cannot apply extension edits yet"),
-            "{}",
-            frame.status
-        );
         assert_eq!(frame.extensions.len(), before - 1);
         // A second copy of a registered extension is refused.
         session.register_analysis_extension(PLUGIN_MANIFEST.as_bytes(), PLUGIN_MODULE);
