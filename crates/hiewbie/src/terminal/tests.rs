@@ -10635,7 +10635,8 @@ fn block_export_from_text_offers_utf8_with_the_active_file_alignment() {
             output_page: None,
         })
     );
-    assert_eq!(ui.editor.cursor(), FileOffset::new(8));
+    // Text keeps the cursor at the start of the line that holds the block.
+    assert_eq!(ui.editor.cursor(), FileOffset::new(0));
     assert_eq!(bytes(&mut ui), fixture);
     assert!(!ui.editor.document().is_dirty());
 }
