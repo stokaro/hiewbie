@@ -109,13 +109,30 @@ impl BlockMark {
         }
     }
 
+    /// Move the endpoint of a fixed block nearer to the cursor; a tie moves
+    /// the last byte. HIEW 8.63 leaves an active mark unchanged.
     pub(crate) fn resize(self, cursor: FileOffset) -> Self {
-        let anchor = match self {
-            Self::Tracking(anchor) | Self::Fixed { anchor, .. } => anchor,
+        let Self::Fixed { anchor, edge } = self else {
+            return self;
         };
+        let first = anchor.min(edge);
+        let last = anchor.max(edge);
+        let moves_first = cursor < first
+            || (cursor <= last && cursor.get() - first.get() < last.get() - cursor.get());
         Self::Fixed {
-            anchor,
+            anchor: if moves_first { last } else { first },
             edge: cursor,
+        }
+    }
+
+    /// The offset `[` or `]` jumps to. While a block is being marked, HIEW
+    /// 8.63 jumps to the start of the mark and treats the cursor as the end.
+    pub(crate) fn boundary(self, boundary: BlockBoundary, cursor: FileOffset) -> FileOffset {
+        match (self, boundary) {
+            (Self::Tracking(anchor), BlockBoundary::First) => anchor,
+            (Self::Tracking(_), BlockBoundary::Last) => cursor,
+            (Self::Fixed { anchor, edge }, BlockBoundary::First) => anchor.min(edge),
+            (Self::Fixed { anchor, edge }, BlockBoundary::Last) => anchor.max(edge),
         }
     }
 }

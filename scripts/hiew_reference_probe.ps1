@@ -178,7 +178,13 @@ $keyMap = @{
     F10 = @(0x79, 0)
     F11 = @(0x7A, 0)
     F12 = @(0x7B, 0)
+    Multiply = @(0x6A, 42)
+    LeftBracket = @(0xDB, 91)
+    RightBracket = @(0xDD, 93)
 }
+
+# Left-hand modifier bits of a console key record.
+$modifierState = @{ Shift = 0x10; Ctrl = 0x08; Alt = 0x02 }
 
 function Send-ReferenceKey([string] $Action) {
     # A single letter or digit types that character with its own virtual key.
@@ -187,9 +193,29 @@ function Send-ReferenceKey([string] $Action) {
         [HiewReferenceConsole]::Key([uint16][int][char]$Action.ToUpperInvariant(), [uint16]$text, 0)
         return
     }
-    if (!$keyMap.ContainsKey($Action)) { throw "Unknown reference key '$Action'." }
-    $key = $keyMap[$Action]
-    [HiewReferenceConsole]::Key([uint16]$key[0], [uint16]$key[1], 0)
+    # Ctrl+, Alt+ and Shift+ prefixes set the modifier state. A console
+    # reports no character for a Ctrl chord; a trailing /N forces text N.
+    $state = 0
+    $forced = $null
+    if ($Action -match '^(.*)/(\d+)$') {
+        $Action = $Matches[1]
+        $forced = [int]$Matches[2]
+    }
+    while ($Action -match '^(Ctrl|Alt|Shift)\+(.+)$') {
+        $state = $state -bor $modifierState[$Matches[1]]
+        $Action = $Matches[2]
+    }
+    if ($Action -cmatch '^[A-Z]$' -and $state) {
+        # A console reports Ctrl+letter as its C0 control character.
+        $letter = [int][char]$Action
+        $key = @($letter, $(if ($state -band 0x08) { $letter - 0x40 } else { $letter + 0x20 }))
+    } elseif ($keyMap.ContainsKey($Action)) {
+        $key = $keyMap[$Action]
+    } else {
+        throw "Unknown reference key '$Action'."
+    }
+    $text = if ($null -ne $forced) { $forced } elseif ($state -band 0x08 -and $key[1] -ge 0x20) { 0 } else { $key[1] }
+    [HiewReferenceConsole]::Key([uint16]$key[0], [uint16]$text, [uint32]$state)
 }
 
 function Wait-SettledScreen([string] $Previous) {

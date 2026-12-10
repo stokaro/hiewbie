@@ -2564,14 +2564,11 @@ impl<S: ByteSource> Editor<S> {
             }
             Command::GotoBlockBoundary(boundary) => {
                 self.require_block_view()?;
-                let range = self
-                    .block_selection()
-                    .ok_or(Error::Block("Mark a block with * first"))?
-                    .range;
-                let offset = match boundary {
-                    BlockBoundary::First => range.offset,
-                    BlockBoundary::Last => FileOffset::new(range.offset.get() + range.len - 1),
-                };
+                let block = self
+                    .block
+                    .filter(|_| self.block_selection().is_some())
+                    .ok_or(Error::Block("Mark a block with * first"))?;
+                let offset = block.boundary(boundary, self.block_cursor());
                 return self.dispatch(Command::Goto(offset));
             }
             Command::OpenExtensions => {

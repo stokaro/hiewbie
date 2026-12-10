@@ -3128,11 +3128,115 @@ fn block_tracks_reverse_and_crossing_motion_then_freezes_inclusive_boundaries() 
     editor.dispatch(Command::Goto(offset(1))).unwrap();
     editor.dispatch(Command::ResizeBlock).unwrap();
     let resized = editor.block_selection().unwrap().range;
-    assert_eq!((resized.offset, resized.len), (offset(1), 5));
+    assert_eq!((resized.offset, resized.len), (offset(1), 7));
     editor.dispatch(Command::ToggleBlock).unwrap();
     assert!(editor.block_selection().is_none());
     assert_eq!(editor.document().generation(), 0);
     assert!(!editor.document().is_dirty());
+}
+
+/// Mark from `from` to `to`, optionally fix the block, then move to `cursor`.
+fn marked_block(from: u64, to: u64, fixed: bool, cursor: u64) -> Editor<MemorySource> {
+    let bytes: Vec<u8> = (0x41..=0x50).collect();
+    let mut editor = Editor::new(memory(&bytes), true);
+    editor.dispatch(Command::Goto(offset(from))).unwrap();
+    editor.dispatch(Command::ToggleBlock).unwrap();
+    editor.dispatch(Command::Goto(offset(to))).unwrap();
+    if fixed {
+        editor.dispatch(Command::ToggleBlock).unwrap();
+    }
+    editor.dispatch(Command::Goto(offset(cursor))).unwrap();
+    editor
+}
+
+fn block_bounds(editor: &Editor<MemorySource>) -> (u64, u64, bool) {
+    let block = editor.block_selection().unwrap();
+    let first = block.range.offset.get();
+    (first, first + block.range.len - 1, block.is_marking)
+}
+
+#[test]
+fn alt_star_moves_the_nearer_fixed_endpoint_like_hiew() {
+    // (mark from, mark to, cursor) -> inclusive endpoints measured in HIEW 8.63.
+    let cases = [
+        (3, 5, 8, (3, 8)),
+        (5, 3, 8, (3, 8)),
+        (3, 5, 0, (0, 5)),
+        (5, 3, 0, (0, 5)),
+        (3, 8, 5, (5, 8)),
+        (8, 3, 5, (5, 8)),
+        (3, 8, 7, (3, 7)),
+        (3, 7, 5, (3, 5)),
+        (7, 3, 5, (3, 5)),
+        (3, 8, 3, (3, 8)),
+        (3, 8, 8, (3, 8)),
+    ];
+    for (from, to, cursor, expected) in cases {
+        let mut editor = marked_block(from, to, true, cursor);
+        editor.dispatch(Command::ResizeBlock).unwrap();
+        let (first, last, marking) = block_bounds(&editor);
+        assert_eq!(
+            (first, last),
+            expected,
+            "mark {from}..{to}, cursor {cursor}"
+        );
+        assert!(!marking);
+        assert_eq!(editor.cursor(), offset(cursor));
+    }
+
+    let mut editor = marked_block(3, 5, true, 8);
+    editor.dispatch(Command::ResizeBlock).unwrap();
+    editor.dispatch(Command::Goto(offset(1))).unwrap();
+    editor.dispatch(Command::ResizeBlock).unwrap();
+    assert_eq!(block_bounds(&editor), (1, 8, false));
+    assert_eq!(editor.document().generation(), 0);
+}
+
+#[test]
+fn alt_star_leaves_an_active_mark_tracking_the_cursor() {
+    let mut editor = marked_block(3, 5, false, 5);
+    editor.dispatch(Command::ResizeBlock).unwrap();
+    assert_eq!(block_bounds(&editor), (3, 5, true));
+    editor.dispatch(Command::Goto(offset(6))).unwrap();
+    assert_eq!(block_bounds(&editor), (3, 6, true));
+    editor.dispatch(Command::ToggleBlock).unwrap();
+    assert_eq!(block_bounds(&editor), (3, 6, false));
+}
+
+#[test]
+fn brackets_jump_to_the_mark_start_and_cursor_while_marking() {
+    // HIEW 8.63 jumps to where marking started, even when that is the last byte.
+    let mut editor = marked_block(5, 3, false, 3);
+    editor
+        .dispatch(Command::GotoBlockBoundary(BlockBoundary::First))
+        .unwrap();
+    assert_eq!(editor.cursor(), offset(5));
+    assert_eq!(block_bounds(&editor), (5, 5, true));
+
+    let mut editor = marked_block(5, 3, false, 3);
+    editor
+        .dispatch(Command::GotoBlockBoundary(BlockBoundary::Last))
+        .unwrap();
+    assert_eq!(editor.cursor(), offset(3));
+    editor.dispatch(Command::Move(-1)).unwrap();
+    assert_eq!(block_bounds(&editor), (2, 5, true));
+
+    let mut editor = marked_block(3, 5, false, 5);
+    editor
+        .dispatch(Command::GotoBlockBoundary(BlockBoundary::First))
+        .unwrap();
+    assert_eq!(block_bounds(&editor), (3, 3, true));
+
+    // A fixed block is normalized whichever way it was marked.
+    let mut editor = marked_block(5, 3, true, 4);
+    editor
+        .dispatch(Command::GotoBlockBoundary(BlockBoundary::Last))
+        .unwrap();
+    assert_eq!(editor.cursor(), offset(5));
+    editor
+        .dispatch(Command::GotoBlockBoundary(BlockBoundary::First))
+        .unwrap();
+    assert_eq!(editor.cursor(), offset(3));
 }
 
 #[test]
