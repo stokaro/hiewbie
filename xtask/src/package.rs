@@ -68,7 +68,7 @@ impl Format {
     }
 }
 
-pub fn run(root: &Path, manifest: &Manifest, request: Request<'_>) -> Result<()> {
+pub fn run(root: &Path, manifest: &Manifest, request: Request<'_>) -> Result<serde_json::Value> {
     let target = manifest.target(request.target)?;
     let windows = target.runtime.system == System::Windows;
     let format = match (windows, &target.artifact_template) {
@@ -171,17 +171,13 @@ pub fn run(root: &Path, manifest: &Manifest, request: Request<'_>) -> Result<()>
         file.persist_noclobber(request.archive)?;
         result
     };
-    println!(
-        "{}",
-        serde_json::json!({
-            "archive": archive_name,
-            "sha256": sha256,
-            "size": size,
-            "identity": metadata.identity,
-            "runtime_verified": request.verify,
-        })
-    );
-    Ok(())
+    Ok(serde_json::json!({
+        "archive": archive_name,
+        "sha256": sha256,
+        "size": size,
+        "identity": metadata.identity,
+        "runtime_verified": request.verify,
+    }))
 }
 
 pub use notices::{collect_for as collect_notices, verify as verify_notices};
@@ -392,6 +388,15 @@ impl Write for ArchiveHash {
     fn flush(&mut self) -> io::Result<()> {
         Ok(())
     }
+}
+
+/// Archive bytes exactly as the packager writes them, for release fixtures.
+#[cfg(test)]
+pub(crate) fn archive_bytes(zip: bool, stem: &str, files: &Files) -> Vec<u8> {
+    let format = if zip { Format::Zip } else { Format::TarGz };
+    let mut bytes = Vec::new();
+    write_archive(&mut bytes, format, stem, files).unwrap();
+    bytes
 }
 
 #[cfg(test)]

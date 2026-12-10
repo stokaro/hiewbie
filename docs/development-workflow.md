@@ -117,7 +117,9 @@ mode with locked dependencies; the WebAssembly row builds only the core.
 `cargo xtask targets` prints the validated manifest. `package` assembles a
 native Unix tarball or Windows ZIP from matching inspected evidence. `verify-package` also
 requires minimum-runtime evidence and verifies the entire deterministic archive.
-The full-matrix `verify-release` gate is still unimplemented.
+`verify-release` checks a complete candidate from a clean checkout of its
+commit; [build and release section 10](build-and-release.md#10-delivery-phases-and-release-gates)
+lists the asset and evidence layout.
 
 `cargo xtask inspect --target TRIPLE --artifact PATH --commit FULL_SHA`
 records binary metadata without executing the artifact. It reports target/ABI

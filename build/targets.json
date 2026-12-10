@@ -34,7 +34,7 @@
       "runtime_plan": "Run workspace tests, help/version, and Unix PTY editing/cleanup smoke on the named native runner. Retain CI logs per commit; minimum OS and complete terminal scenarios remain to be validated.",
       "release_blockers": [
         "Minimum macOS 11 runtime remains unqualified; signed candidates are produced by macos-release.yml.",
-        "Full-matrix publication remains blocked on the release-wide verification gate."
+        "Full-matrix publication needs a complete candidate that passes cargo xtask verify-release."
       ],
       "runtime": {
         "id": "aarch64-apple-darwin-baseline-v1",
@@ -103,7 +103,7 @@
       "runtime_plan": "Run workspace tests, help/version, and Unix PTY editing/cleanup smoke on the named native runner. Do not substitute Apple Silicon cross-compilation or lipo inspection for Intel execution.",
       "release_blockers": [
         "Minimum macOS 11 runtime remains unqualified; signed candidates are produced by macos-release.yml.",
-        "Full-matrix publication remains blocked on the release-wide verification gate."
+        "Full-matrix publication needs a complete candidate that passes cargo xtask verify-release."
       ],
       "runtime": {
         "id": "x86_64-apple-darwin-baseline-v1",
