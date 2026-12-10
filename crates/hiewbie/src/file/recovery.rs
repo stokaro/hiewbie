@@ -410,7 +410,7 @@ impl PendingReplacement {
     ) -> Result<(), SaveError> {
         let opened = source.regular()?.handle.as_file();
         // Watch first: the policy check below then covers every earlier change.
-        let watch = SourceWatch::arm(opened);
+        let watch = save_io("locking the original file", SourceWatch::arm(opened))?;
         source.check_save_policy()?;
         save_io(
             "checking the staged recovery data",

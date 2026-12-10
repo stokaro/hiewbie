@@ -9,7 +9,14 @@
 //! process wrote, and the save fails with its recovery record retained.
 //!
 //! Filesystems without exchange, Windows, and FreeBSD use an ordinary rename.
-//! There the final check and the rename are not atomic.
+//! There the final check and the rename are not atomic. On Linux and macOS
+//! the watch still reports a write that reaches the displaced original; its
+//! bytes then survive only in the editor's open handle, so they are copied to
+//! the vacated stage path and the save reports the published replacement. On
+//! Windows the editor holds an exclusive lock on the whole source from before
+//! the final check until publication ends: byte-range locks are mandatory
+//! there, so other handles cannot read or write it. A lock does not stop a
+//! size change, which the editor reports after publication.
 
 use std::{
     fmt, fs,
@@ -22,32 +29,80 @@ use std::{
 use super::save_faults::{Fault, fail_at};
 
 /// Changes to the opened source reported by the host after the watch is armed.
-pub(super) struct SourceWatch {
+pub(super) struct SourceWatch<'a> {
     #[cfg(any(target_os = "linux", target_os = "macos"))]
     watch: Option<platform::Watch>,
+    /// The locked source and its length when the lock was taken.
+    #[cfg(windows)]
+    locked: (&'a File, u64),
+    #[cfg(not(windows))]
+    _source: std::marker::PhantomData<&'a File>,
 }
 
-impl SourceWatch {
+/// What the watch saw since it was armed.
+#[cfg(any(target_os = "linux", target_os = "macos"))]
+#[derive(Clone, Copy, Default)]
+struct Seen {
+    /// Any write, truncation, link, or attribute change.
+    changed: bool,
+    /// A change that an ordinary rename over the source does not cause.
+    modified: bool,
+}
+
+impl<'a> SourceWatch<'a> {
     /// Arm before the final source check so that no change can fall between
     /// the check and the watch. A host or filesystem without a watch yields an
     /// inactive watch, and publication then relies on exchange identity checks.
-    pub(super) fn arm(source: &File) -> Self {
+    /// On Windows a lock held by another handle refuses the save.
+    pub(super) fn arm(source: &'a File) -> io::Result<Self> {
         #[cfg(any(target_os = "linux", target_os = "macos"))]
-        return Self {
+        return Ok(Self {
             watch: platform::Watch::arm(source).ok(),
-        };
-        #[cfg(not(any(target_os = "linux", target_os = "macos")))]
+            _source: std::marker::PhantomData,
+        });
+        #[cfg(windows)]
+        {
+            match source.try_lock() {
+                Ok(()) => {}
+                Err(fs::TryLockError::WouldBlock) => {
+                    return Err(io::Error::new(
+                        io::ErrorKind::WouldBlock,
+                        "another program holds a lock on the original file",
+                    ));
+                }
+                Err(fs::TryLockError::Error(error)) => return Err(error),
+            }
+            match source.metadata() {
+                Ok(metadata) => Ok(Self {
+                    locked: (source, metadata.len()),
+                }),
+                Err(error) => {
+                    let _ = source.unlock();
+                    Err(error)
+                }
+            }
+        }
+        #[cfg(not(any(target_os = "linux", target_os = "macos", windows)))]
         {
             let _ = source;
-            Self {}
+            Ok(Self {
+                _source: std::marker::PhantomData,
+            })
         }
     }
 
     #[cfg(any(target_os = "linux", target_os = "macos"))]
-    fn changed(&self) -> io::Result<bool> {
+    fn seen(&self) -> io::Result<Seen> {
         self.watch
             .as_ref()
-            .map_or(Ok(false), platform::Watch::changed)
+            .map_or(Ok(Seen::default()), platform::Watch::seen)
+    }
+}
+
+#[cfg(windows)]
+impl Drop for SourceWatch<'_> {
+    fn drop(&mut self) {
+        let _ = self.locked.0.unlock();
     }
 }
 
@@ -66,24 +121,50 @@ impl fmt::Display for ConcurrentChange {
 #[cfg(any(target_os = "linux", target_os = "macos"))]
 impl std::error::Error for ConcurrentChange {}
 
-/// The exchange published the replacement but could not be undone after a
-/// detected change. The previous source remains at `displaced`.
+/// The replacement is published over a change detected too late to refuse.
 #[derive(Debug)]
 pub(super) struct PublishedOverChange {
     pub(super) problem: &'static str,
-    pub(super) displaced: PathBuf,
-    pub(super) error: io::Error,
+    pub(super) displaced: Displaced,
+}
+
+/// What became of the previous file.
+#[derive(Debug)]
+pub(super) enum Displaced {
+    /// Exchanging back failed; the previous file is still at this path.
+    #[cfg_attr(not(any(target_os = "linux", target_os = "macos")), allow(dead_code))]
+    RestoreFailed(PathBuf, io::Error),
+    /// The previous file, with the late change, was copied to this path.
+    #[cfg_attr(not(any(target_os = "linux", target_os = "macos")), allow(dead_code))]
+    Preserved(PathBuf),
+    /// Copying the previous file failed.
+    #[cfg_attr(not(any(target_os = "linux", target_os = "macos")), allow(dead_code))]
+    Unpreserved(io::Error),
+    /// Only the size changed, so the previous file holds no other bytes.
+    #[cfg_attr(not(windows), allow(dead_code))]
+    Resized,
 }
 
 impl fmt::Display for PublishedOverChange {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(
-            f,
-            "{}, and restoring the original failed ({}); the previous file is at {}",
-            self.problem,
-            self.error,
-            self.displaced.display()
-        )
+        let problem = self.problem;
+        match &self.displaced {
+            Displaced::RestoreFailed(path, error) => write!(
+                f,
+                "{problem}, and restoring the original failed ({error}); the previous file is at {}",
+                path.display()
+            ),
+            Displaced::Preserved(path) => write!(
+                f,
+                "{problem}; the save replaced it, and the previous file with that change was copied to {}",
+                path.display()
+            ),
+            Displaced::Unpreserved(error) => write!(
+                f,
+                "{problem}; the save replaced it, and copying the previous file failed ({error})"
+            ),
+            Displaced::Resized => write!(f, "{problem}; the save replaced it"),
+        }
     }
 }
 
@@ -100,14 +181,87 @@ pub(super) fn replace(
     #[cfg(test)]
     fail_at(Fault::BeforePublication)?;
     #[cfg(any(target_os = "linux", target_os = "macos"))]
-    match platform::exchange(from, to) {
-        Ok(()) => return verify_exchange(from, to, staged, source, watch),
-        Err(error) if platform::exchange_unsupported(&error) => {}
-        Err(error) => return Err(error),
+    {
+        #[cfg(test)]
+        let exchanged = fail_at(Fault::ExchangeUnsupported)
+            .map_err(|_| io::Error::from_raw_os_error(libc::EINVAL))
+            .and_then(|()| platform::exchange(from, to));
+        #[cfg(not(test))]
+        let exchanged = platform::exchange(from, to);
+        match exchanged {
+            Ok(()) => return verify_exchange(from, to, staged, source, watch),
+            Err(error) if platform::exchange_unsupported(&error) => {}
+            Err(error) => return Err(error),
+        }
     }
-    #[cfg(not(any(target_os = "linux", target_os = "macos")))]
-    let _ = (staged, source, watch);
-    fs::rename(from, to)
+    let _ = staged;
+    fs::rename(from, to)?;
+    check_renamed(from, source, watch)
+}
+
+/// Report a change that reached the displaced original after its final check.
+fn check_renamed(from: &Path, source: &File, watch: &SourceWatch<'_>) -> io::Result<()> {
+    #[cfg(any(target_os = "linux", target_os = "macos"))]
+    {
+        let seen = watch.seen();
+        if seen.as_ref().is_ok_and(|seen| !seen.modified) {
+            return Ok(());
+        }
+        let problem = if seen.is_ok() {
+            "the original changed during publication"
+        } else {
+            "the original could not be checked after publication"
+        };
+        let displaced = match preserve(source, from) {
+            Ok(()) => Displaced::Preserved(from.to_path_buf()),
+            Err(error) => Displaced::Unpreserved(error),
+        };
+        Err(io::Error::other(PublishedOverChange { problem, displaced }))
+    }
+    #[cfg(windows)]
+    {
+        let _ = from;
+        let (_, length) = watch.locked;
+        if source.metadata()?.len() == length {
+            return Ok(());
+        }
+        Err(io::Error::other(PublishedOverChange {
+            problem: "the original changed size during publication",
+            displaced: Displaced::Resized,
+        }))
+    }
+    #[cfg(not(any(target_os = "linux", target_os = "macos", windows)))]
+    {
+        let _ = (from, source, watch);
+        Ok(())
+    }
+}
+
+/// Copy the displaced original, which only the editor's handle still reaches,
+/// to the vacated stage path. Only the owner can read the copy.
+#[cfg(any(target_os = "linux", target_os = "macos"))]
+fn preserve(source: &File, path: &Path) -> io::Result<()> {
+    use std::{
+        io::Write,
+        os::unix::fs::{FileExt, OpenOptionsExt},
+    };
+
+    let mut copy = fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .mode(0o600)
+        .open(path)?;
+    let mut buffer = vec![0; 1 << 20];
+    let mut offset = 0_u64;
+    loop {
+        let count = source.read_at(&mut buffer, offset)?;
+        if count == 0 {
+            break;
+        }
+        copy.write_all(&buffer[..count])?;
+        offset += count as u64;
+    }
+    copy.sync_all()
 }
 
 #[cfg(any(target_os = "linux", target_os = "macos"))]
@@ -137,7 +291,7 @@ fn verify_exchange(
                 "another file replaced the staged save before publication",
             ));
         }
-        if watch.changed()? {
+        if watch.seen()?.changed {
             return Ok(Some("the original changed before publication"));
         }
         Ok(None)
@@ -155,8 +309,7 @@ fn verify_exchange(
         Ok(()) => Err(io::Error::other(ConcurrentChange(problem))),
         Err(error) => Err(io::Error::other(PublishedOverChange {
             problem,
-            displaced: from.to_path_buf(),
-            error,
+            displaced: Displaced::RestoreFailed(from.to_path_buf(), error),
         })),
     }
 }
@@ -196,8 +349,10 @@ mod platform {
             Ok(Self(queue))
         }
 
-        /// Exchange reports only `IN_MOVE_SELF`, which is not watched.
-        pub(super) fn changed(&self) -> io::Result<bool> {
+        /// Exchange reports only `IN_MOVE_SELF`, which is not watched. An
+        /// ordinary rename over the source reports only `IN_ATTRIB` for the
+        /// link count, so a modification is a write or truncation.
+        pub(super) fn seen(&self) -> io::Result<super::Seen> {
             use std::mem::MaybeUninit;
 
             use rustix::{
@@ -205,23 +360,21 @@ mod platform {
                 io::Errno,
             };
 
+            let modified = ReadFlags::MODIFY
+                | ReadFlags::CLOSE_WRITE
+                | ReadFlags::IGNORED
+                | ReadFlags::QUEUE_OVERFLOW;
+            let mut seen = super::Seen::default();
             let mut buffer = [MaybeUninit::uninit(); 1024];
             let mut events = Reader::new(&self.0, &mut buffer);
             loop {
                 match events.next() {
-                    Ok(event)
-                        if event.events().intersects(
-                            ReadFlags::MODIFY
-                                | ReadFlags::ATTRIB
-                                | ReadFlags::CLOSE_WRITE
-                                | ReadFlags::IGNORED
-                                | ReadFlags::QUEUE_OVERFLOW,
-                        ) =>
-                    {
-                        return Ok(true);
+                    Ok(event) => {
+                        let flags = event.events();
+                        seen.changed |= flags.intersects(modified | ReadFlags::ATTRIB);
+                        seen.modified |= flags.intersects(modified);
                     }
-                    Ok(_) => {}
-                    Err(Errno::AGAIN) => return Ok(false),
+                    Err(Errno::AGAIN) => return Ok(seen),
                     Err(error) => return Err(error.into()),
                 }
             }
@@ -229,5 +382,20 @@ mod platform {
     }
 
     #[cfg(target_os = "macos")]
-    pub(super) use hiewbie_unix_publish::VnodeWatch as Watch;
+    pub(super) struct Watch(hiewbie_unix_publish::VnodeWatch);
+
+    #[cfg(target_os = "macos")]
+    impl Watch {
+        pub(super) fn arm(source: &std::fs::File) -> io::Result<Self> {
+            hiewbie_unix_publish::VnodeWatch::arm(source).map(Self)
+        }
+
+        pub(super) fn seen(&self) -> io::Result<super::Seen> {
+            let changes = self.0.take()?;
+            Ok(super::Seen {
+                changed: changes.changed,
+                modified: changes.modified,
+            })
+        }
+    }
 }
