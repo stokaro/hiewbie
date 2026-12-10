@@ -185,6 +185,10 @@ class CaptureIndexTests(unittest.TestCase):
         evidence.mkdir(parents=True)
         (self.root / "docs/reference").mkdir()
         (self.root / "docs/reference/notes.md").write_text("## Capture differences\n", encoding="utf-8")
+        (self.root / "crates").mkdir()
+        (self.root / "crates/sample_tests.rs").write_text(
+            "#[test]\nfn sample_matches_the_reference() {}\n\nfn helper() {}\n", encoding="utf-8"
+        )
         (evidence / "hiew-8.63-sample.json").write_text(
             '{"candidate": {"commit": "0123abcd"}, "reference": "HIEW 8.63", "host": "ConPTY",'
             ' "size": [80, 25], "fixture": "41 42", "cases": [{"offset": 1}]}\n',
@@ -198,6 +202,7 @@ class CaptureIndexTests(unittest.TestCase):
             "fixture": "/fixture",
             "expected": ["/cases", "/cases/0/offset"],
             "differences": "reference/notes.md#capture-differences",
+            "regression": ["crates/sample_tests.rs::sample_matches_the_reference"],
         }
 
     def check(self, **changes: object) -> tuple[int, list[str]]:
@@ -243,3 +248,12 @@ class CaptureIndexTests(unittest.TestCase):
             self.check(differences="reference/notes.md#other")
         with self.assertRaisesRegex(SystemExit, "Missing difference heading"):
             self.check(differences="reference/absent.md#capture-differences")
+
+    def test_requires_existing_candidate_tests(self) -> None:
+        self.assertEqual(self.check(regression=["crates/sample_tests.rs"]), (1, []))
+        with self.assertRaisesRegex(SystemExit, "Missing regression file"):
+            self.check(regression=["crates/absent_tests.rs::sample_matches_the_reference"])
+        with self.assertRaisesRegex(SystemExit, "Missing regression for"):
+            self.check(regression=["crates/sample_tests.rs::helper"])
+        with self.assertRaisesRegex(SystemExit, "Invalid capture index value"):
+            self.check(regression=[])

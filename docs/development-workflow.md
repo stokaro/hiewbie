@@ -673,10 +673,12 @@ the labels in both pinned Help baselines and checks each group's scenario and
 issue ownership. The [capture index](reference/hiew-8.63-capture-index.json)
 lists every `docs/evidence/hiew-8.63-*.json` file and points to where it
 records the candidate revision, HIEW version, environment, console size,
-fixture, expected state, and the document heading with its differences. The
-checker resolves each JSON pointer and heading and prints the fields recorded
-as gaps. A capture that names no candidate revision gives the commit that
-added it. Add an entry with each new capture.
+fixture, expected state, and the document heading with its differences. It
+also names the Rust tests, PTY smoke scenarios, or smoke scripts that check the
+candidate without the reference. The checker resolves each JSON pointer,
+heading, test, and scenario and prints the fields recorded as gaps. A capture
+that names no candidate revision gives the commit that added it. Add an entry
+with each new capture.
 When changing ownership, verify issue scope and status against GitHub. Include
 both open and closed issues to check that each issue exists. Include an open
 issue index to verify that each unresolved question still has an active owner.

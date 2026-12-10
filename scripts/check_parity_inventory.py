@@ -225,8 +225,15 @@ def check_dialog_inventory(text: str, scenarios: set[str]) -> int:
 CAPTURE_INDEX = "docs/reference/hiew-8.63-capture-index.json"
 CAPTURE_FIELDS = (
     "candidate_commit", "reference_version", "environment", "dimensions",
-    "fixture", "expected", "differences",
+    "fixture", "expected", "differences", "regression",
 )
+# A regression names a Rust test, a PTY smoke scenario, or a smoke script that
+# checks the candidate without the reference.
+REGRESSION_DEFINITIONS = {
+    ".rs": r"#\[test\][^\n]*\n(?:[ \t]*#\[[^\n]*\n)*[ \t]*fn {}\b",
+    ".py": r"^def {}\(",
+    ".ps1": r"^function {}\b",
+}
 COMMIT = re.compile(r"[0-9a-f]{7,40}")
 SIZE = re.compile(r"(?<!\d)\d{2,3}(?!\d)\D{1,24}(?<!\d)\d{2}(?!\d)")
 
@@ -244,6 +251,25 @@ def resolve_pointer(document: object, pointer: str) -> object:
         else:
             raise KeyError(pointer)
     return value
+
+
+def check_regressions(root: Path, where: str, spec: object) -> None:
+    if not isinstance(spec, list) or not spec or not all(isinstance(ref, str) for ref in spec):
+        raise SystemExit(f"Invalid capture index value for {where}: {spec}")
+    for ref in spec:
+        path, _, symbol = ref.partition("::")
+        target = root / path
+        if not target.is_file():
+            raise SystemExit(f"Missing regression file for {where}: {ref}")
+        if not symbol:
+            continue
+        definition = REGRESSION_DEFINITIONS.get(target.suffix)
+        if path.startswith("tests/fixtures/"):
+            definition = r"^pub fn {}\b"
+        if definition is None or not re.search(
+            definition.format(re.escape(symbol)), target.read_text(encoding="utf-8"), re.M
+        ):
+            raise SystemExit(f"Missing regression for {where}: {ref}")
 
 
 def check_capture_index(index: dict, root: Path = ROOT) -> tuple[int, list[str]]:
@@ -275,6 +301,9 @@ def check_capture_index(index: dict, root: Path = ROOT) -> tuple[int, list[str]]
                     target.read_text(encoding="utf-8")
                 ):
                     raise SystemExit(f"Missing difference heading for {where}: {spec}")
+                continue
+            if field == "regression":
+                check_regressions(root, where, spec)
                 continue
             if field == "candidate_commit" and isinstance(spec, dict):
                 if set(spec) != {"commit", "basis"} or spec["basis"] != "recorded_with_capture" or not (
