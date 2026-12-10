@@ -18,6 +18,7 @@ use hiewbie_core::{ByteSource, Document, FileOffset, MAX_READ_BYTES};
 pub(super) enum Fault {
     StageCreate,
     CheckpointSync,
+    CheckpointPublish,
     CheckpointSealed,
     StageChunkWritten,
     SparseUnsupported,
@@ -54,6 +55,7 @@ impl Fault {
             Self::ExchangeUnsupported | Self::RestoreExchange => io::ErrorKind::Other,
             Self::StageSync
             | Self::CheckpointSync
+            | Self::CheckpointPublish
             | Self::CheckpointSealed
             | Self::StageChunkWritten
             | Self::RecordSync
@@ -224,6 +226,7 @@ fn errors_before_publishing_the_complete_record_preserve_source_and_undo() {
     for point in [
         Fault::StageCreate,
         Fault::CheckpointSync,
+        Fault::CheckpointPublish,
         Fault::CheckpointSealed,
         Fault::PartialWrite,
         Fault::StageResize,

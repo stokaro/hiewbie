@@ -23,6 +23,8 @@ use std::{
 pub(super) mod checkpoint;
 
 pub(super) const STAGE_PREFIX: &str = ".hiewbie-save-";
+/// Unpublished early checkpoints. Only a published record is recoverable.
+pub(super) const CHECKPOINT_PREFIX: &str = ".hiewbie-checkpoint-";
 pub(super) const STAGE_RANDOM_BYTES: usize = 12;
 const VERSION: u32 = 2;
 const MAX_RECORD_BYTES: u64 = 64 * 1024;

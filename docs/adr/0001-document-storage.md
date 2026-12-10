@@ -359,12 +359,19 @@ writes to the source. A corrupt record or payload is refused. The lock prevents
 a second hiewbie process from copying or clearing while a save is committing.
 
 Cancellation during staging drops the temporary files and retains the
-in-memory transaction. A stop before the early checkpoint is sealed can
-leave scratch files without a corresponding recovery record. Edits still
-only in memory at that boundary cannot be recovered. Process-crash
-regressions terminate the actual save job after checkpoint publication,
-after a partial stage write, before metadata application, before its flush,
-before replacement, and before reopening the committed file. The copied bytes
+in-memory transaction. The recovery boundary is the publication of the early
+checkpoint:
+
+| Save boundary | Durable state | Available recovery |
+| --- | --- | --- |
+| Before F9, and while F9 records and syncs the early checkpoint | None; edits exist only in the session | Escape cancels F9 and keeps the transaction, and Alt+S can then write a copy. A process stop loses the edits. It can leave a `.hiewbie-save-` partial stage and a `.hiewbie-checkpoint-` scratch file. Neither is a record: `--recovery` finds nothing, and a later save is unaffected. |
+| After the checkpoint is published, during complete staging | Checkpoint record and partial stage | `--recovery`, `--recover-copy` and `--clear-recovery`. A copy that needs unchanged source ranges requires the verified original revision; a moved, replaced or rewritten source refuses it. |
+| After complete staging is recorded | Record with the staged identity, length and digest | The same commands. The copy no longer reads the original, which may be missing or replaced by a directory. |
+
+Process-crash regressions terminate the actual save job before the
+checkpoint sync, before its publication, after its publication, after a
+partial stage write, before metadata application, before its flush, before
+replacement, and before reopening the committed file. The copied bytes
 are verified against independent expected bytes. These tests stop processes
 and do not simulate power loss. The [Unix PTY scenario](../../scripts/pty_smoke.py)
 drives a real F9 insertion, stops the editor while the checkpoint and partial
@@ -377,7 +384,7 @@ save path with real staged files and injected I/O failures:
 
 | Failure boundary | Source and recovery outcome |
 | --- | --- |
-| Sibling creation, checkpoint sync, partial write, final length, file sync, record sync | Original bytes and mtime remain intact. Pending edits and undo survive in the session. A retry starts from the verified source. |
+| Sibling creation, checkpoint sync, checkpoint publication, partial write, final length, file sync, record sync | Original bytes and mtime remain intact. Pending edits and undo survive in the session. A retry starts from the verified source. |
 | Directory sync after publication, metadata apply or sync, replacement refusal | Original bytes remain intact in the injected cases. Exact staged bytes can be verified, copied, and cleared before retry. |
 | Replacement sync, reopen, verified-record cleanup | Disk contains the replacement. Reconciliation verifies the committed bytes and a stale transaction cannot save again. |
 

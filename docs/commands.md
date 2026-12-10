@@ -416,6 +416,13 @@ original fingerprint. The command refuses an existing output and an unverifiable
 original. See the [storage ADR](adr/0001-document-storage.md#recovery-copy) for the
 source checks and commit behavior.
 
+Until F9 has synced its recovery checkpoint, while it shows "Recording" or
+"Syncing recovery checkpoint", the edits exist only in the session. Escape
+cancels the save and keeps them, and Alt+S can then write a copy. If the
+process stops in that interval, nothing is recoverable. Leftover
+`.hiewbie-save-*` and `.hiewbie-checkpoint-*` files are not recovery records
+and can be deleted when no save is running.
+
 After an interrupted F9 save, `hiewbie --recovery FILE` verifies the recovery
 record and reports what reached the source path. During staging, an early edit
 checkpoint can reconstruct the intended output when its unchanged source
