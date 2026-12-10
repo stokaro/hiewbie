@@ -206,7 +206,10 @@ can each supply verified indexes and packages. Each fallback to the next mirror
 uses one APT retry, so the package installation allows eight retries. A pinned
 package that `noble-updates` has replaced is then still fetched from Ubuntu
 Snapshot. With two retries APT stopped after the MIT mirror and the archive
-returned 404. Ubuntu Ports supplies the RISC-V guest packages. The build stops
+returned 404. A transfer that stalls mid-file does not trip APT's timeout,
+so each package download pass is limited to five minutes, and up to two
+more passes resume partial files. Ubuntu Ports supplies the RISC-V guest
+packages. The build stops
 if the expected release metadata, index, or exact package cannot be verified. Snapshot refreshes replace the release
 metadata and the corresponding by-hash indexes together.
 

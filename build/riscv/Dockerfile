@@ -6,12 +6,13 @@ COPY --chmod=0755 ubuntu-snapshot-apt.sh /usr/local/bin/ubuntu-snapshot-apt
 COPY ubuntu-snapshot/dists/ /var/lib/hiewbie-ubuntu-snapshot/dists/
 
 # Each fallback to the next mirror uses one APT retry. A pinned package that the
-# live mirrors have replaced is only on Ubuntu Snapshot, the third mirror.
+# live mirrors have replaced is only on Ubuntu Snapshot, the third mirror. The
+# install step bounds each download pass and resumes a stalled one.
 RUN --mount=type=bind,from=bootstrap-roots,source=/etc/ssl/certs/ca-certificates.crt,target=/run/bootstrap-ca.pem \
     printf 'Acquire::https::CaInfo "/run/bootstrap-ca.pem";\n' > /run/bootstrap-apt.conf \
     && export APT_CONFIG=/run/bootstrap-apt.conf \
     && ubuntu-snapshot-apt riscv64 \
-    && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends -o Acquire::Retries=8 -o Acquire::https::Timeout=30 \
+    && ubuntu-snapshot-apt install \
         ca-certificates curl cpio gcc libc6-dev python3 \
         gcc-riscv64-linux-gnu=4:13.2.0-7ubuntu1 \
         gcc-13-riscv64-linux-gnu=13.3.0-6ubuntu2~24.04.1cross1 \
