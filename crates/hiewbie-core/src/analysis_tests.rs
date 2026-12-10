@@ -829,6 +829,13 @@ fn mapped_operands_follow_data_and_checked_pointer_contents_separately() {
     assert!(!editor.has_data_operand_return());
     editor.dispatch(Command::ReturnBranch).unwrap();
     assert_eq!(editor.cursor(), FileOffset::new(0x205));
+    let original = pe32_operand_navigation();
+    let mut unchanged = vec![0; original.len()];
+    editor
+        .document_mut()
+        .read_at(FileOffset::new(0), &mut unchanged)
+        .unwrap();
+    assert_eq!(unchanged, original);
     assert!(!editor.document().is_dirty());
 
     editor
@@ -1403,6 +1410,13 @@ fn architectural_x86_wrap_never_wraps_the_raw_file_offset() {
         assert!(row.branch_outside_file);
         assert!(editor.dispatch(Command::FollowBranch(1)).is_err());
         assert_eq!(editor.cursor(), FileOffset::new(0));
+        let mut unchanged = [0; 2];
+        editor
+            .document_mut()
+            .read_at(FileOffset::new(0), &mut unchanged)
+            .unwrap();
+        assert_eq!(unchanged, [0xeb, 0]);
+        assert!(!editor.document().is_dirty());
     }
 }
 

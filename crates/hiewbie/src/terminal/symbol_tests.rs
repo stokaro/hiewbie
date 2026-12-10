@@ -357,7 +357,7 @@ fn pe_exports_sort_and_mask_keep_the_checked_selected_row() {
         key(&mut ui, KeyCode::Enter);
         assert_eq!(ui.editor.cursor().get(), 0x790);
         assert_eq!(ui.editor.mode(), ViewMode::Hex);
-        assert_eq!(bytes(&mut ui), original);
+        assert_unchanged(&mut ui, &original);
     }
 }
 

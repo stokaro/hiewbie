@@ -234,6 +234,22 @@ REGRESSION_DEFINITIONS = {
     ".py": r"^def {}\(",
     ".ps1": r"^function {}\b",
 }
+# Each capture's regressions together check these four results. The patterns
+# match the test APIs that read them, so the audit notices a comparison that
+# stopped checking one, not whether the expected value is right.
+OUTCOMES = {
+    "cursor": r"\bcursor\(\)|\bcursor_position\(|\b[0-9A-F]{8}\b|:08X\}",
+    "viewport": r"\bscreen\(|\bscreen_text\(|\.buffer\(\)|\.top\b|\bcode_(?:rows|viewport|page)\("
+                r"|\bdecode_rows\(|\bcell_text\(|\bexpect_output=|\bwait_for_markers\(|\bexpect_current_frame\(|\bscreen\.lines\(",
+    "bytes": r"\bread_at\(|\bbytes\(&mut|\bassert_unchanged\(|\bfs::read(?:_to_string)?\(|\bread_bytes\(|\bexpect_file\(",
+    # A PTY editor exits on one key only when no edit is pending.
+    "transaction": r"\bis_dirty\(\)|\bis_editing\(\)|\bgeneration\(\)|\bassert_unchanged\(|\bEDITMODE\b"
+                   r"|\bexpect_exit=True",
+}
+FUNCTIONS = {
+    ".rs": r"^( *)(?:pub(?:\(\w+\))? )?fn (?P<name>\w+)\b.*?^\1}$",
+    ".py": r"^def (?P<name>\w+)\(.*?(?=^[^\s)]|\Z)",
+}
 COMMIT = re.compile(r"[0-9a-f]{7,40}")
 SIZE = re.compile(r"(?<!\d)\d{2,3}(?!\d)\D{1,24}(?<!\d)\d{2}(?!\d)")
 
@@ -272,6 +288,36 @@ def check_regressions(root: Path, where: str, spec: object) -> None:
             raise SystemExit(f"Missing regression for {where}: {ref}")
 
 
+def regression_source(root: Path, ref: str) -> str:
+    """Return a regression's text and that of the helpers it calls in its file."""
+    path, _, symbol = ref.partition("::")
+    target = root / path
+    text = target.read_text(encoding="utf-8")
+    pattern = FUNCTIONS.get(target.suffix)
+    if not symbol or pattern is None:
+        return text
+    functions = {match["name"]: match[0] for match in re.finditer(pattern, text, re.M | re.S)}
+    body = functions.get(symbol, "")
+    helpers = set(re.findall(r"\b(\w+)\(", body)) - {symbol}
+    return "\n".join([body, *(functions[name] for name in sorted(helpers & set(functions)))])
+
+
+def check_outcomes(root: Path, name: str, regressions: object, unobserved: object) -> None:
+    """Require every comparison to check, or explain, each resulting state."""
+    if not isinstance(unobserved, dict) or set(unobserved) - set(OUTCOMES) or not all(
+        isinstance(reason, str) and reason for reason in unobserved.values()
+    ):
+        raise SystemExit(f"Invalid unobserved outcomes for {name}: {unobserved}")
+    if not isinstance(regressions, list):
+        return
+    source = "\n".join(regression_source(root, ref) for ref in regressions)
+    checked = {outcome for outcome, pattern in OUTCOMES.items() if re.search(pattern, source)}
+    if missing := sorted(set(OUTCOMES) - checked - set(unobserved)):
+        raise SystemExit(f"No regression for {name} checks its {', '.join(missing)}")
+    if stale := sorted(checked & set(unobserved)):
+        raise SystemExit(f"A regression for {name} already checks its {', '.join(stale)}")
+
+
 def check_capture_index(index: dict, root: Path = ROOT) -> tuple[int, list[str]]:
     """Resolve every capture's required metadata and return the open gaps."""
     evidence = root / "docs/evidence"
@@ -283,7 +329,7 @@ def check_capture_index(index: dict, root: Path = ROOT) -> tuple[int, list[str]]
                          f"Extra: {sorted(listed - names)}.")
     gaps = []
     for name, entry in sorted(captures.items()):
-        if not isinstance(entry, dict) or set(entry) != set(CAPTURE_FIELDS):
+        if not isinstance(entry, dict) or set(entry) - {"unobserved"} != set(CAPTURE_FIELDS):
             raise SystemExit(f"Capture index entry {name} must list exactly {', '.join(CAPTURE_FIELDS)}")
         capture = json.loads((evidence / name).read_text(encoding="utf-8"))
         for field in CAPTURE_FIELDS:
@@ -327,6 +373,7 @@ def check_capture_index(index: dict, root: Path = ROOT) -> tuple[int, list[str]]
                 values.append(value)
             if field == "dimensions" and not SIZE.search(json.dumps(values, ensure_ascii=False)):
                 raise SystemExit(f"Dimensions for {where} name no columns and rows: {spec}")
+        check_outcomes(root, name, entry["regression"], entry.get("unobserved", {}))
     return len(captures), gaps
 
 

@@ -44,11 +44,13 @@ fn executable_titles_label_the_format_and_show_mapped_addresses() {
         ("macho64-high-vm", "M64 00000000`00000000"),
         ("macho64-relocatable", "M64 00000000`00000000"),
     ] {
-        let mut app = ui(&fixture(name));
+        let original = fixture(name);
+        let mut app = ui(&original);
         app.dispatch(Command::SetMode(ViewMode::Text));
         assert_eq!(title_position(&mut app), expected, "{name} Text title");
         app.dispatch(Command::SetMode(ViewMode::Hex));
         assert_eq!(title_position(&mut app), expected, "{name} Hex title");
+        assert_unchanged(&mut app, &original);
     }
 }
 
@@ -158,7 +160,8 @@ fn mach_o_entry_opens_decode_while_elf_and_te_stay_in_hex() {
         ),
         ("te-x86", ViewMode::Hex, 0xf18, "TE .00401010"),
     ] {
-        let mut app = ui(&fixture(name));
+        let original = fixture(name);
+        let mut app = ui(&original);
         app.dispatch(Command::SetMode(ViewMode::Hex));
         key(&mut app, KeyCode::F(8));
         key(&mut app, KeyCode::F(5));
@@ -166,6 +169,7 @@ fn mach_o_entry_opens_decode_while_elf_and_te_stay_in_hex() {
         assert_eq!(app.editor.cursor(), FileOffset::new(cursor), "{name} entry");
         assert_eq!(app.editor.mode(), mode, "{name} mode");
         assert_eq!(title_position(&mut app), title, "{name} title");
+        assert_unchanged(&mut app, &original);
     }
 }
 

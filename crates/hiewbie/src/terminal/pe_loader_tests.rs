@@ -18,7 +18,7 @@ fn pe_import_dialog_follows_the_delay_slot_or_lookup_record() {
     key(&mut ui, KeyCode::F(7));
     key(&mut ui, KeyCode::Char('r'));
     assert_eq!(ui.editor.cursor().get(), fixture::LOOKUP as u64);
-    assert_eq!(bytes(&mut ui), original);
+    assert_unchanged(&mut ui, &original);
 }
 
 #[test]
@@ -415,7 +415,7 @@ fn pe_import_sort_and_both_masks_follow_checked_records() {
         assert!(!dll_only.contains("named_symbol"));
         key(&mut ui, KeyCode::Char('r'));
         assert_eq!(ui.editor.cursor().get(), 0x730);
-        assert_eq!(bytes(&mut ui), original);
+        assert_unchanged(&mut ui, &original);
     }
 }
 
@@ -520,7 +520,7 @@ fn pe_import_enter_uses_the_first_reference_for_ordinary_and_delay_slots() {
                 assert_eq!(ui.editor.navigation_order(), history);
             }
             assert_eq!(ui.editor.mode(), ViewMode::Code);
-            assert_eq!(bytes(&mut ui), original);
+            assert_unchanged(&mut ui, &original);
         }
     }
 }
@@ -598,6 +598,6 @@ fn pe_refany_scans_any_checked_slot_after_a_multi_match_name_filter() {
         key(&mut ui, KeyCode::Esc);
         assert_eq!(ui.editor.cursor().get(), (code + 24) as u64);
         assert!(!ui.editor.is_searching_references());
-        assert_eq!(bytes(&mut ui), original);
+        assert_unchanged(&mut ui, &original);
     }
 }
