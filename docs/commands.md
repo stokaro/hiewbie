@@ -2838,8 +2838,16 @@ overwrite and enters edit mode; the bytes stay pending until **F9** saves
 them, and Ctrl+Z undoes them. **Escape** or Ctrl+C discards the proposal and
 shows the findings. Nothing reaches the document before Enter.
 
-Each proposal needs its own confirmation; there is no session-wide or
-remembered approval. A read-only document, or a run started in Text view,
+**F5 Allow** applies the proposal and applies the module's later proposals
+without asking. **F8 Deny** discards it and discards the later ones. Either
+decision belongs to that exact module, its ID and SHA-256, and lasts until
+the module is unloaded with F8 in the catalog or by a rescan, or until the
+editor exits. A changed module asks again. The catalog detail line shows
+`edits allowed` or `edits denied`. An allowed proposal still goes through
+the same checks and stages one undoable overwrite; the status line names
+the module. Decisions are not saved between sessions.
+
+A read-only document, or a run started in Text view,
 discards the proposal and says why: Text view has its own edit encodings,
 so run edit extensions from Hex or Decode.
 The editor applies a proposal only to the document revision the module read;
@@ -2849,5 +2857,6 @@ reads it back.
 
 The browser shows the same summary and preview in the findings panel.
 **Apply** stages the bytes as one undoable edit; F9 saves the browser session
-and Undo reverts them. **Esc Discard**, or Escape, discards the proposal and
-shows the findings.
+and Undo reverts them. **Allow** and **Deny** record the same decisions as F5
+and F8 until the page reloads. **Esc Discard**, or Escape, discards the
+proposal and shows the findings.

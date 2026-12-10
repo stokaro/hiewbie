@@ -174,8 +174,17 @@ same summary and preview text from the core. `extension_edit_blocker`
 discards a proposal on both hosts when the document is read-only or the run
 started in Text view, whose edits go through a Text encoding. The browser
 binds Apply and Discard to the results ticket, so a stale panel cannot apply
-a later proposal. Session-wide and remembered approvals, and other
-protected capabilities, are not implemented.
+a later proposal.
+
+`EditGrants` in the core records Allow or Deny per module artifact: the
+extension ID and the module SHA-256. Both hosts consult it when a run
+finishes. Allow still stages the proposal through `apply_extension_edit`,
+so the revision, read-only and Text checks apply to every proposal. A
+decision can only be recorded for a manifest that declares the capability,
+a changed module does not match it, and unloading or rescanning revokes it.
+Decisions live in memory: until the editor exits natively, until the page
+reloads in the browser. Remembered approvals, and protected capabilities
+other than edit, are not implemented.
 
 Wasmi 2.0.4, its sibling crates at 2.0.5, wasmparser 0.228.0 and spin 0.9.9
 enter the native application graph. The Wasmi and wasmparser crate archives
@@ -191,8 +200,8 @@ default settings file the first time the catalog opens, in file-name order.
 F5 rescans that directory and F8 unloads a local entry with its module. The
 [command reference](../commands.md#installed-extensions) gives the rules.
 
-Still open in this slice: protected capabilities beyond per-proposal edit
-consent, session and remembered approvals, host imports, annotations,
+Still open in this slice: protected capabilities beyond edit consent,
+remembered approvals, host imports, annotations,
 views, formats, and a bundled browser extension set.
 
 ## Integration follow-up

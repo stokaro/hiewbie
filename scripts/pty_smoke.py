@@ -3819,7 +3819,7 @@ def wasm_analysis(binary: Path, directory: Path) -> None:
         session.send(ESC, "Return to the catalog")
         on_screen(session, "proposes edits", "The catalog did not return")
         session.send(b"\r", "Run the edit example again")
-        on_screen(session, "Enter applies | F1 Help | Esc discards", "The second proposal was not shown")
+        on_screen(session, "Enter applies once | F5 Allow | F8 Deny | Esc discards", "The second proposal was not shown")
         session.send(b"\r", "Apply the proposal")
         on_screen(session, "Staged 12 changed bytes", "The proposal was not staged")
         session.expect_file(bytes(source), mtime_ns=mtime_ns)

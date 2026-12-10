@@ -3339,9 +3339,13 @@ function renderExtensionResults(data) {
         const note = document.createElement("p");
         note.textContent = "Applied bytes stay pending until F9 saves the session; Undo reverts them.";
         extensionResultsPanel = { ticket: data.ticket, reviewing };
+        const allow = button("Allow", () => send("extension_apply", { ticket: data.ticket, session: true }));
+        allow.title = "Apply, and apply this module's later proposals until the page reloads";
+        const deny = button("Deny", () => send("extension_discard", { ticket: data.ticket, session: true }));
+        deny.title = "Discard, and discard this module's later proposals until the page reloads";
         openPanel(`Extensions · ${data.name}`, [...lines, summary, note,
             button("Apply", () => send("extension_apply", { ticket: data.ticket })),
-            button("Esc Discard", discardExtensionProposal)]);
+            allow, deny, button("Esc Discard", discardExtensionProposal)]);
         return;
     }
     const rows = data.rows.map((row, index) => {

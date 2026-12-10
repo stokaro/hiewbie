@@ -5,7 +5,9 @@
 
 use std::time::Duration;
 
-use hiewbie_core::extensions::{AnalysisManifest, Descriptor, Entry, Input, ProposedEdit};
+use hiewbie_core::extensions::{
+    AnalysisManifest, Descriptor, EditDecision, Entry, Input, ProposedEdit,
+};
 use hiewbie_core::{ByteSource, Command, DocumentRevision, Error, FileOffset};
 use hiewbie_plugin::{Access, Analysis, Finding, Plugin};
 use serde::Serialize;
@@ -19,7 +21,7 @@ pub(super) struct LoadedPlugin {
 
 pub(super) struct ExtensionRun {
     ticket: u32,
-    name: String,
+    manifest: AnalysisManifest,
     base: FileOffset,
     revision: DocumentRevision,
     /// The bytes the guest received, kept to bind a proposed edit.
@@ -29,7 +31,7 @@ pub(super) struct ExtensionRun {
 
 pub(super) struct ExtensionResults {
     ticket: u32,
-    name: String,
+    manifest: AnalysisManifest,
     message: Option<String>,
     base: FileOffset,
     findings: Vec<Finding>,
@@ -85,7 +87,18 @@ impl<S: ByteSource> Session<S> {
             .filter_map(|index| self.extensions.entry(index))
             .map(|entry| ExtensionEntryFrame {
                 name: entry.name().into(),
-                description: entry.description().into(),
+                description: match entry {
+                    Entry::Analysis(manifest) if manifest.edits => format!(
+                        "{} · {}",
+                        entry.description(),
+                        match self.extension_grants.decision(manifest) {
+                            None => "proposes edits",
+                            Some(EditDecision::Allow) => "edits allowed",
+                            Some(EditDecision::Deny) => "edits denied",
+                        }
+                    ),
+                    _ => entry.description().into(),
+                },
                 block: match entry {
                     Entry::Operation { .. } => true,
                     Entry::Analysis(manifest) => manifest.input == Input::Block,
@@ -154,7 +167,7 @@ impl<S: ByteSource> Session<S> {
         self.extension_results = None;
         self.extension_run = Some(ExtensionRun {
             ticket: self.extension_ticket,
-            name: manifest.name.clone(),
+            manifest: manifest.clone(),
             base,
             revision,
             input,
@@ -176,7 +189,7 @@ impl<S: ByteSource> Session<S> {
             .analysis
             .step(Duration::from_millis(u64::from(elapsed_ms)))
         else {
-            self.status = format!("Running {} · Esc cancels", run.name);
+            self.status = format!("Running {} · Esc cancels", run.manifest.name);
             return Ok(());
         };
         let Some(run) = self.extension_run.take() else {
@@ -185,7 +198,7 @@ impl<S: ByteSource> Session<S> {
         let report =
             result.map_err(|rejection| Error::Analysis(format!("Extension: {rejection}")))?;
         self.status.clear();
-        let proposal = match report.edited {
+        let mut proposal = match report.edited {
             Some(_) if let Some(reason) = self.editor.extension_edit_blocker() => {
                 self.status = format!("Proposed changes discarded: {reason}");
                 None
@@ -193,9 +206,37 @@ impl<S: ByteSource> Session<S> {
             Some(edited) => ProposedEdit::new(run.base, run.revision, run.input, edited)?,
             None => None,
         };
+        match (&proposal, self.extension_grants.decision(&run.manifest)) {
+            (Some(edit), Some(EditDecision::Allow)) => {
+                let staged = self.stage_extension_edit(edit);
+                if staged.is_ok() {
+                    self.status = format!(
+                        "Staged {} changed bytes; {} edits allowed this session · F9 saves",
+                        edit.changed_bytes(),
+                        run.manifest.name
+                    );
+                    return Ok(());
+                }
+                proposal = None;
+                self.extension_results = Some(ExtensionResults {
+                    ticket: run.ticket,
+                    manifest: run.manifest,
+                    message: report.message,
+                    base: run.base,
+                    findings: report.findings,
+                    proposal,
+                });
+                return staged;
+            }
+            (Some(_), Some(EditDecision::Deny)) => {
+                self.status = "Proposed changes discarded: edits denied this session".into();
+                proposal = None;
+            }
+            _ => {}
+        }
         self.extension_results = Some(ExtensionResults {
             ticket: run.ticket,
-            name: run.name,
+            manifest: run.manifest,
             message: report.message,
             base: run.base,
             findings: report.findings,
@@ -204,35 +245,68 @@ impl<S: ByteSource> Session<S> {
         Ok(())
     }
 
-    /// Stage the proposal the user reviewed as one undoable overwrite. A
-    /// failure drops the proposal and keeps the findings.
-    pub(super) fn apply_extension_edit(&mut self, ticket: u32) -> Result<(), Error> {
-        let proposal = self
-            .extension_results
-            .as_mut()
-            .filter(|results| results.ticket == ticket)
-            .and_then(|results| results.proposal.take())
-            .ok_or(Error::Unavailable("Run the extension again"))?;
+    fn stage_extension_edit(&mut self, proposal: &ProposedEdit) -> Result<(), Error> {
         self.capture_viewport();
-        self.editor.apply_extension_edit(&proposal)?;
+        self.editor.apply_extension_edit(proposal)?;
         self.extension_results = None;
         self.low_nibble = false;
         self.ascii_input = false;
-        self.status = format!(
-            "Staged {} changed bytes · F9 saves the browser session · Undo reverts",
-            proposal.changed_bytes()
-        );
         Ok(())
     }
 
-    pub(super) fn discard_extension_edit(&mut self, ticket: u32) -> Result<(), Error> {
-        self.extension_results
+    /// Stage the proposal the user reviewed as one undoable overwrite. A
+    /// failure drops the proposal and keeps the findings.
+    /// `session` also allows the module's later proposals until the page
+    /// reloads.
+    pub(super) fn apply_extension_edit(&mut self, ticket: u32, session: bool) -> Result<(), Error> {
+        let (proposal, manifest) = self.take_proposal(ticket)?;
+        if session {
+            self.extension_grants.set(&manifest, EditDecision::Allow)?;
+        }
+        self.stage_extension_edit(&proposal)?;
+        self.status = if session {
+            format!(
+                "Staged {} changed bytes; {} edits allowed this session · F9 saves",
+                proposal.changed_bytes(),
+                manifest.name
+            )
+        } else {
+            format!(
+                "Staged {} changed bytes · F9 saves the browser session · Undo reverts",
+                proposal.changed_bytes()
+            )
+        };
+        Ok(())
+    }
+
+    /// `session` also discards the module's later proposals until the page
+    /// reloads.
+    pub(super) fn discard_extension_edit(
+        &mut self,
+        ticket: u32,
+        session: bool,
+    ) -> Result<(), Error> {
+        let (_, manifest) = self.take_proposal(ticket)?;
+        if session {
+            self.extension_grants.set(&manifest, EditDecision::Deny)?;
+            self.status = "Changes discarded; edits denied this session".into();
+        } else {
+            self.status = "Changes discarded; the document is unchanged".into();
+        }
+        Ok(())
+    }
+
+    fn take_proposal(&mut self, ticket: u32) -> Result<(ProposedEdit, AnalysisManifest), Error> {
+        let results = self
+            .extension_results
             .as_mut()
             .filter(|results| results.ticket == ticket)
-            .and_then(|results| results.proposal.take())
             .ok_or(Error::Unavailable("Run the extension again"))?;
-        self.status = "Changes discarded; the document is unchanged".into();
-        Ok(())
+        let proposal = results
+            .proposal
+            .take()
+            .ok_or(Error::Unavailable("Run the extension again"))?;
+        Ok((proposal, results.manifest.clone()))
     }
 
     pub(crate) fn extension_running(&self, ticket: u32) -> bool {
@@ -284,7 +358,7 @@ impl<S: ByteSource> Session<S> {
         self.extension_run.as_ref().map(|run| ExtensionRunFrame {
             state: "scanning",
             ticket: run.ticket,
-            name: run.name.clone(),
+            name: run.manifest.name.clone(),
         })
     }
 
@@ -293,9 +367,13 @@ impl<S: ByteSource> Session<S> {
             .as_ref()
             .map(|results| ExtensionResultsFrame {
                 ticket: results.ticket,
-                name: results.name.clone(),
+                name: results.manifest.name.clone(),
                 summary: results.message.clone().unwrap_or_else(|| {
-                    format!("{}: {} findings", results.name, results.findings.len())
+                    format!(
+                        "{}: {} findings",
+                        results.manifest.name,
+                        results.findings.len()
+                    )
                 }),
                 rows: results
                     .findings

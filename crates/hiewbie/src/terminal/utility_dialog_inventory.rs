@@ -128,6 +128,34 @@ fn extension_prompts(output: &mut String) {
         )
         .contains("fixture.hxe")
     );
+
+    // An edit extension's proposal waits for a decision.
+    let directory = tempfile::tempdir().unwrap();
+    for (name, bytes) in [
+        (
+            "int3-to-nop.hxe",
+            &include_bytes!("../../../../examples/plugins/int3-to-nop/int3-to-nop.hxe")[..],
+        ),
+        (
+            "int3-to-nop.wasm",
+            &include_bytes!("../../../../examples/plugins/int3-to-nop/int3-to-nop.wasm")[..],
+        ),
+    ] {
+        std::fs::write(directory.path().join(name), bytes).unwrap();
+    }
+    let mut app = ui(&[0xcc; 8]);
+    key(&mut app, KeyCode::Char('*'));
+    app.dispatch(Command::Goto(FileOffset::new(7)));
+    key(&mut app, KeyCode::Char('*'));
+    control(&mut app, KeyCode::Char('n'));
+    key(&mut app, KeyCode::F(2));
+    app.paste(directory.path().join("int3-to-nop.hxe").to_str().unwrap());
+    key(&mut app, KeyCode::Enter);
+    key(&mut app, KeyCode::Enter);
+    assert!(app.run_pending_extension());
+    assert!(
+        observe(output, &mut app, "Extension edit review", "H24", 1).contains("proposes changes")
+    );
 }
 
 fn save_decisions(output: &mut String) {
