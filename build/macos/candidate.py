@@ -167,6 +167,61 @@ def archive_files(archive):
     return files
 
 
+def thin_slice(universal, target, output):
+    run(["lipo", universal, "-thin", NATIVE_ARCHITECTURES[target], "-output", output])
+    return output
+
+
+def unsigned_digest(binary, scratch):
+    """Digest of a Mach-O file without its code signature.
+
+    Signing the universal file rewrites each slice's signature, so a signed
+    slice can only be matched with its tested input after both signatures are
+    removed.
+    """
+    copy = scratch / f"{binary.name}.unsigned"
+    shutil.copyfile(binary, copy)
+    run(["codesign", "--remove-signature", copy])
+    return digest(copy)
+
+
+def inspect_slice(binary, target, revision):
+    inspection = json.loads(run(["cargo", "xtask", "inspect", "--target", target,
+                                 "--artifact", binary, "--commit", revision]))
+    if (inspection["status"] != "complete" or
+            inspection["identity"] != {"target": target, "source_commit": revision,
+                                       "sha256": digest(binary), "size": binary.stat().st_size}):
+        raise ValueError(f"The universal {target} slice did not pass inspection")
+    return inspection
+
+
+def record_input_slices(universal, provenance, binaries):
+    """Require each unsigned universal slice to be its tested input, byte for byte."""
+    with tempfile.TemporaryDirectory(prefix="hiewbie-slices-") as temporary:
+        scratch = Path(temporary)
+        for item, binary in zip(provenance, binaries, strict=True):
+            target = item["target"]
+            if thin_slice(universal, target, scratch / target).read_bytes() != binary.read_bytes():
+                raise ValueError(f"The universal {target} slice differs from its tested input")
+            item["unsigned_sha256"] = unsigned_digest(binary, scratch)
+
+
+def check_signed_slices(universal, source, reports):
+    """Match each signed slice with its tested input and inspect it as that target."""
+    reports.mkdir()
+    with tempfile.TemporaryDirectory(prefix="hiewbie-slices-") as temporary:
+        scratch = Path(temporary)
+        for item in source["inputs"]:
+            target = item["target"]
+            binary = thin_slice(universal, target, scratch / target)
+            if unsigned_digest(binary, scratch) != item["unsigned_sha256"]:
+                raise ValueError(f"The signed universal {target} slice does not match its tested input")
+            inspection = inspect_slice(binary, target, source["commit"])
+            write_json(reports / f"{target}-inspection.json", inspection)
+            item["slice_sha256"] = inspection["identity"]["sha256"]
+            item["slice_inspection"] = inspection["status"]
+
+
 def universal_inputs(inputs, out):
     out.mkdir(parents=True)
     supplement = next(row for row in manifest()["supplemental_artifacts"] if row["name"] == "macOS universal CLI")
@@ -201,6 +256,7 @@ def universal_inputs(inputs, out):
     run(["lipo", "-create", *binaries, "-output", out / "hiewbie"], out / "lipo.log")
     if set(run(["lipo", "-archs", out / "hiewbie"]).split()) != {"arm64", "x86_64"}:
         raise ValueError("Universal executable must contain exactly arm64 and x86_64")
+    record_input_slices(out / "hiewbie", provenance, binaries)
     payload = out / "payload"
     payload.mkdir()
     for name, (data, mode) in resources.items():
@@ -219,6 +275,8 @@ def universal_package(out):
     source = json.loads((out / "source.json").read_text())
     if source["commit"] != commit():
         raise ValueError("Universal candidate belongs to another commit")
+    check_signed_slices(out / "hiewbie", source, out / "slices")
+    write_json(out / "source.json", source)
     payload = out / "payload"
     shutil.copy2(out / "hiewbie", payload / "hiewbie")
     (payload / "README.txt").write_text(
@@ -282,10 +340,12 @@ def verify(target, out, *, minimum_runtime=False):
     identity = {"target": target, "source_commit": revision,
                 "sha256": signing["sha256"], "size": len(executable)}
     inspection = None
+    universal_input = None
     if metadata.get("kind") == "macos-universal-signing-candidate":
         universal = metadata["source"]
-        inputs = {item["target"]: item["source_commit"] for item in universal["inputs"]}
-        if universal["commit"] != revision or inputs.get(target) != revision:
+        inputs = {item["target"]: item for item in universal["inputs"]}
+        universal_input = inputs.get(target)
+        if universal["commit"] != revision or (universal_input or {}).get("source_commit") != revision:
             raise ValueError("Universal archive does not match the checkout and selected target")
     elif metadata.get("identity") != identity:
         raise ValueError("Candidate archive does not match the checkout, target, or executable")
@@ -303,6 +363,12 @@ def verify(target, out, *, minimum_runtime=False):
         binary = Path(temporary) / "hiewbie"
         binary.write_bytes(executable)
         binary.chmod(0o755)
+        if universal_input is not None:
+            scratch = Path(temporary)
+            native_slice = thin_slice(binary, target, scratch / "native-slice")
+            if (digest(native_slice) != universal_input.get("slice_sha256") or
+                    unsigned_digest(native_slice, scratch) != universal_input.get("unsigned_sha256")):
+                raise ValueError(f"The universal {target} slice does not match its tested input")
         run(["codesign", "--verify", "--strict", "--verbose=2", binary], reports / "codesign.log")
         arch = NATIVE_ARCHITECTURES[target]
         run(["lipo", binary, "-verify_arch", arch], reports / "architecture.log")

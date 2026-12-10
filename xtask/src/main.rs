@@ -2,6 +2,7 @@ mod evidence;
 mod inspection;
 mod manifest;
 mod package;
+mod release;
 
 use manifest::{BuildScope, Ci, RustStd, Target};
 use std::collections::BTreeMap;
@@ -20,9 +21,10 @@ Usage:
   cargo xtask targets
   cargo xtask inspect --target <triple> --artifact <path> --commit <full-sha>
   cargo xtask validate-evidence --target <triple> --artifact <path> --commit <full-sha> --evidence <json>
-  cargo xtask package --target <unix-triple> --artifact <path> --commit <full-sha> --evidence <json> --archive <tar.gz>
-  cargo xtask verify-package --target <unix-triple> --artifact <path> --commit <full-sha> --evidence <json> --archive <tar.gz>
+  cargo xtask package --target <native-triple> --artifact <path> --commit <full-sha> --evidence <json> --archive <tar.gz|zip>
+  cargo xtask verify-package --target <native-triple> --artifact <path> --commit <full-sha> --evidence <json> --archive <tar.gz|zip>
   cargo xtask notices --package <workspace-package> --target <triple> --output <new-directory>
+  cargo xtask verify-release --commit <full-sha> --assets <directory> --evidence <directory>
 
 check: manifest, HIEW distribution file names, format, lint, workspace tests and offline fuzz corpus.
 build: locked target build with the selected environment; no runtime claim.
@@ -31,10 +33,12 @@ inspect: hash and inspect metadata without running the artifact; JSON to stdout.
          Unsupported inspection, target mismatch or exceeded baseline fails.
 validate-evidence: compare producer records with exact artifact bytes and commit.
 
-package: create a deterministic Unix archive from matching inspected evidence.
+package: create a deterministic native archive from matching inspected evidence.
 verify-package: require minimum-runtime evidence and reconstruct exact archive bytes.
 notices: write and verify the dependency notices for one package's target graph.
-Complete all-target and published release verification remains a separate gate.
+verify-release: require exactly the manifest's assets and SHA256SUMS, rebuild every
+         native package, and match universal slices and browser reports. Run it
+         from a clean checkout of the candidate, and again on published assets.
 See docs/build-and-release.md for evidence schema, tool limits and producer trust.";
 
 #[derive(Debug, PartialEq, Eq)]
@@ -66,6 +70,11 @@ enum Invocation {
         package: String,
         target: String,
         output: PathBuf,
+    },
+    VerifyRelease {
+        commit: String,
+        assets: PathBuf,
+        evidence: PathBuf,
     },
 }
 
@@ -102,18 +111,39 @@ fn run() -> Result<()> {
             evidence,
             archive,
             verify,
-        } => package::run(
-            &root,
-            &manifest,
-            package::Request {
-                target: &target,
-                artifact: &artifact,
-                commit: &commit,
-                evidence: &evidence,
-                archive: &archive,
-                verify,
-            },
-        ),
+        } => {
+            let summary = package::run(
+                &root,
+                &manifest,
+                package::Request {
+                    target: &target,
+                    artifact: &artifact,
+                    commit: &commit,
+                    evidence: &evidence,
+                    archive: &archive,
+                    verify,
+                },
+            )?;
+            println!("{summary}");
+            Ok(())
+        }
+        Invocation::VerifyRelease {
+            commit,
+            assets,
+            evidence,
+        } => {
+            let summary = release::run(
+                &root,
+                &manifest,
+                &release::Request {
+                    commit: &commit,
+                    assets: &assets,
+                    evidence: &evidence,
+                },
+            )?;
+            println!("{}", serde_json::to_string_pretty(&summary)?);
+            Ok(())
+        }
         Invocation::Help => unreachable!("help returned before loading"),
         Invocation::Notices {
             package: application,
@@ -299,9 +329,27 @@ fn parse_invocation(args: &[String]) -> std::result::Result<Invocation, String> 
                 output: PathBuf::from(value("--output")?),
             })
         }
-        [command, ..] if command == "verify-release" => Err(format!(
-            "{command} is not implemented: complete packaging and release verification remain required"
-        )),
+        [command, rest @ ..] if command == "verify-release" => {
+            let options = parse_options(rest)?;
+            let value = |key: &str| {
+                options
+                    .get(key)
+                    .cloned()
+                    .ok_or_else(|| format!("missing {key}"))
+            };
+            if options.len() != 3 {
+                return Err("verify-release needs --commit, --assets and --evidence".into());
+            }
+            let commit = value("--commit")?;
+            if !inspection::hex_identifier(&commit, 40) {
+                return Err("--commit requires a full lowercase Git SHA".into());
+            }
+            Ok(Invocation::VerifyRelease {
+                commit,
+                assets: PathBuf::from(value("--assets")?),
+                evidence: PathBuf::from(value("--evidence")?),
+            })
+        }
         _ => Err("invalid arguments; run cargo xtask --help".into()),
     }
 }
@@ -322,6 +370,7 @@ fn parse_options(args: &[String]) -> std::result::Result<BTreeMap<String, String
                 | "--archive"
                 | "--package"
                 | "--output"
+                | "--assets"
         ) || pair[1].is_empty()
             || result.insert(pair[0].clone(), pair[1].clone()).is_some()
         {
@@ -482,11 +531,49 @@ mod tests {
         ] {
             assert!(parse_invocation(&args(&values)).is_err());
         }
-        assert!(
-            parse_invocation(&args(&["verify-release"]))
-                .unwrap_err()
-                .contains("not implemented")
+        let sha = "a".repeat(40);
+        assert_eq!(
+            parse_invocation(&args(&[
+                "verify-release",
+                "--commit",
+                &sha,
+                "--assets",
+                "dist",
+                "--evidence",
+                "evidence",
+            ])),
+            Ok(Invocation::VerifyRelease {
+                commit: sha.clone(),
+                assets: "dist".into(),
+                evidence: "evidence".into(),
+            })
         );
+        for values in [
+            vec!["verify-release"],
+            vec!["verify-release", "--commit", &sha, "--assets", "dist"],
+            vec![
+                "verify-release",
+                "--commit",
+                "HEAD",
+                "--assets",
+                "dist",
+                "--evidence",
+                "e",
+            ],
+            vec![
+                "verify-release",
+                "--commit",
+                &sha,
+                "--assets",
+                "dist",
+                "--evidence",
+                "e",
+                "--target",
+                "t",
+            ],
+        ] {
+            assert!(parse_invocation(&args(&values)).is_err());
+        }
     }
     #[test]
     fn explicit_build_scope_and_blocker_are_preserved() {

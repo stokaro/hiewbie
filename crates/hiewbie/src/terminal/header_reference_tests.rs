@@ -1,0 +1,539 @@
+//! Regressions for the paired H21 TE, ELF, and Mach-O header replays (#222).
+//!
+//! The expected titles are the cells that licensed HIEW 8.63 drew for the same
+//! generated files at 80×25; `docs/evidence/hiew-8.63-windows-header-workflows.json`
+//! records the replay.
+
+use super::analysis::AnalysisPage;
+use super::structures::corpus;
+use super::*;
+
+fn fixture(name: &str) -> Vec<u8> {
+    corpus::corpus()
+        .into_iter()
+        .find_map(|(file, bytes)| (file == name).then_some(bytes))
+        .unwrap_or_else(|| panic!("missing fixture {name}"))
+}
+
+/// The 26 title cells before the product name hold the format and address.
+fn title_position(app: &mut Ui<MemorySource>) -> String {
+    let text = screen(app, 80, 25);
+    let title: Vec<char> = text.lines().next().unwrap_or_default().chars().collect();
+    let end = title
+        .iter()
+        .position(|&cell| cell == '│')
+        .expect("title separator");
+    title[end.saturating_sub(26)..end]
+        .iter()
+        .collect::<String>()
+        .trim()
+        .to_owned()
+}
+
+#[test]
+fn executable_titles_label_the_format_and_show_mapped_addresses() {
+    for (name, expected) in [
+        ("elf32-linked", "ELF.00400000"),
+        ("elf32-object", "ELF 00000000"),
+        ("elf64-linked", "E64.00000000`00400000"),
+        ("elf64-object", "E64 00000000`00000000"),
+        ("macho32-main", "MCH.00001000"),
+        ("macho32-thread", "MCH.00001000"),
+        ("macho64-main", "M64.00000000`00001000"),
+        ("macho64-thread", "M64.00000000`00001000"),
+        ("macho64-high-vm", "M64 00000000`00000000"),
+        ("macho64-relocatable", "M64 00000000`00000000"),
+    ] {
+        let mut app = ui(&fixture(name));
+        app.dispatch(Command::SetMode(ViewMode::Text));
+        assert_eq!(title_position(&mut app), expected, "{name} Text title");
+        app.dispatch(Command::SetMode(ViewMode::Hex));
+        assert_eq!(title_position(&mut app), expected, "{name} Hex title");
+    }
+}
+
+#[test]
+fn te_titles_apply_the_stripped_header_bias() {
+    let mut app = ui(&fixture("te-x86"));
+    app.dispatch(Command::SetMode(ViewMode::Hex));
+    // The TE header loads 0F8h bytes into the image, where the stripped PE
+    // headers ended. HIEW 8.63 shows the image base (.00400000) here.
+    assert_eq!(title_position(&mut app), "TE .004000F8");
+    key(&mut app, KeyCode::F(8));
+    key(&mut app, KeyCode::F(5));
+    // Entry RVA 1010h minus the 0F8h stripped-header bias.
+    assert_eq!(app.editor.cursor(), FileOffset::new(0xf18));
+    assert_eq!(title_position(&mut app), "TE .00401010");
+}
+
+#[test]
+fn escape_returns_from_a_portable_table_to_the_header() {
+    use crate::terminal::analysis::AnalysisPage;
+
+    for (name, open, table) in [
+        ("te-x86", 6, AnalysisPage::Regions),
+        ("elf64-linked", 4, AnalysisPage::ElfPrograms),
+        ("elf64-linked", 6, AnalysisPage::ElfSections),
+        ("elf64-linked", 7, AnalysisPage::ElfLibraries),
+        ("macho64-main", 10, AnalysisPage::LoadCommands),
+        ("macho64-main", 11, AnalysisPage::MachOSegments),
+        ("macho64-relocatable", 6, AnalysisPage::MachOSections),
+    ] {
+        let mut app = ui(&fixture(name));
+        app.dispatch(Command::SetMode(ViewMode::Hex));
+        key(&mut app, KeyCode::F(8));
+        key(&mut app, KeyCode::F(open));
+        let page = |app: &Ui<MemorySource>| match &app.dialog {
+            Some(Dialog::Analysis(dialog)) => Some(dialog.page),
+            _ => None,
+        };
+        assert_eq!(page(&app), Some(table), "{name} F{open}");
+        key(&mut app, KeyCode::Esc);
+        assert_eq!(page(&app), Some(AnalysisPage::Overview), "{name} first Esc");
+        key(&mut app, KeyCode::Esc);
+        assert!(app.dialog.is_none(), "{name} second Esc closes the header");
+        assert_eq!(app.editor.cursor(), FileOffset::new(0), "{name} cursor");
+    }
+}
+
+#[test]
+fn a_section_table_opens_on_the_cursor_section() {
+    use crate::terminal::analysis::AnalysisPage;
+
+    let selection = |app: &Ui<MemorySource>| match &app.dialog {
+        Some(Dialog::Analysis(dialog)) if dialog.page == AnalysisPage::Regions => {
+            Some(dialog.selected)
+        }
+        _ => None,
+    };
+    let mut app = ui(&fixture("te-x86"));
+    app.dispatch(Command::SetMode(ViewMode::Hex));
+    let data = app
+        .editor
+        .executable()
+        .and_then(|image| {
+            image
+                .regions
+                .iter()
+                .position(|region| region.name == ".data")
+        })
+        .expect("TE .data region");
+    assert_ne!(data, 0);
+
+    // HIEW 8.63 selects .data in ObjTbl after F5 1F08 moves into it.
+    app.dispatch(Command::GotoFileTarget(FileOffset::new(0x1f08)));
+    key(&mut app, KeyCode::F(8));
+    key(&mut app, KeyCode::F(6));
+    assert_eq!(selection(&app), Some(data));
+    key(&mut app, KeyCode::Esc);
+    key(&mut app, KeyCode::Esc);
+
+    // It does not remember a row that was only highlighted.
+    app.dispatch(Command::GotoFileTarget(FileOffset::new(0)));
+    key(&mut app, KeyCode::F(8));
+    key(&mut app, KeyCode::F(6));
+    key(&mut app, KeyCode::Down);
+    key(&mut app, KeyCode::Esc);
+    key(&mut app, KeyCode::Esc);
+    key(&mut app, KeyCode::F(8));
+    key(&mut app, KeyCode::F(6));
+    assert_eq!(selection(&app), Some(0));
+}
+
+#[test]
+fn mach_o_entry_opens_decode_while_elf_and_te_stay_in_hex() {
+    for (name, mode, cursor, title) in [
+        ("macho32-main", ViewMode::Code, 0x500, "a32 MCH.00001500"),
+        (
+            "macho64-thread",
+            ViewMode::Code,
+            0x500,
+            "a64 M64.00000000`00001500",
+        ),
+        (
+            "elf64-linked",
+            ViewMode::Hex,
+            0x200,
+            "E64.00000000`00400200",
+        ),
+        ("te-x86", ViewMode::Hex, 0xf18, "TE .00401010"),
+    ] {
+        let mut app = ui(&fixture(name));
+        app.dispatch(Command::SetMode(ViewMode::Hex));
+        key(&mut app, KeyCode::F(8));
+        key(&mut app, KeyCode::F(5));
+        assert!(app.dialog.is_none(), "{name} F5 closes the header");
+        assert_eq!(app.editor.cursor(), FileOffset::new(cursor), "{name} entry");
+        assert_eq!(app.editor.mode(), mode, "{name} mode");
+        assert_eq!(title_position(&mut app), title, "{name} title");
+    }
+}
+
+/// The frame of the table drawn at `(x, y)`: the top border and the rows that
+/// follow it, `width` cells each.
+fn table_frame(app: &mut Ui<MemorySource>, x: usize, y: usize, width: usize) -> Vec<String> {
+    sized_table_frame(app, (80, 25), x, y, width)
+}
+
+fn sized_table_frame(
+    app: &mut Ui<MemorySource>,
+    (columns, rows): (u16, u16),
+    x: usize,
+    y: usize,
+    width: usize,
+) -> Vec<String> {
+    screen(app, columns, rows)
+        .lines()
+        .skip(y)
+        .map(|line| line.chars().skip(x).take(width).collect::<String>())
+        .take_while(|line| !line.starts_with(' '))
+        .scan(false, |closed, line| {
+            if *closed {
+                return None;
+            }
+            *closed = line.starts_with('╚');
+            Some(line)
+        })
+        .collect()
+}
+
+fn analysis_page(app: &Ui<MemorySource>) -> Option<(AnalysisPage, usize)> {
+    match &app.dialog {
+        Some(Dialog::Analysis(dialog)) => Some((dialog.page, dialog.selected)),
+        _ => None,
+    }
+}
+
+#[test]
+fn elf_program_and_section_tables_use_the_hiew_layout() {
+    // Frames drawn by HIEW 8.63 at 80x25 for the same generated files (#388).
+    let elf32_programs = [
+        "╔═ Num Type      Offset  VirtAddr PhysAddr FileSize MemSize  Flg  Algn═╗",
+        "║    0 LOAD     00000000 00400000 00400000 00000800 00001000 RWX  4096 ║",
+        "║    1 TLS      00000000 00400900 00400900 00000000 00000040 R..     8 ║",
+    ];
+    let elf64_programs = [
+        "╔═ Num Type Flg      Offset            VirtAddr          PhysAddr ═════╗",
+        "║    0 LOAD RWX 00000000`00000000 00000000`00400000 00000000`00400000  ║",
+        "║    1 TLS  R.. 00000000`00000000 00000000`00400900 00000000`00400900  ║",
+    ];
+    let elf32_sections = [
+        "╔═ Num     Name     Type Flg VirtAddr  Offset    Size   Link Info Algn═╗",
+        "║    0              NULL ... 00000000 00000000 00000000    0    0    0 ║",
+        "║    1 .text        PROG XA. 00400200 00000200 00000040    0    0   16 ║",
+        "║    2 .data        PROG .AW 00400280 00000280 00000040    0    0    8 ║",
+        "║    3 .rel.text    REL  ... 00000000 00000300 00000010    4    1    4 ║",
+        "║    4 .symtab      SYM  ... 00000000 00000380 00000050    5    1    4 ║",
+        "║    5 .strtab      STR  ... 00000000 00000400 0000001C    0    0    1 ║",
+        "║    6 .shstrtab    STR  ... 00000000 00000430 0000004B    0    0    1 ║",
+        "║    7 .symtab_shnd (18) ... 00000000 000004B0 00000014    4    0    4 ║",
+        "║    8 .tbss        BSS  .AW 00400900 00000000 00000040    0    0    8 ║",
+        "║    9 .relr        (19) ... 00000000 000004D0 00000008    0    0    4 ║",
+    ];
+    let elf64_sections = [
+        "╔═ Num Name              Type Flg      VirtAddr          Offset ═══════╗",
+        "║    0                   NULL ... 00000000`00000000 00000000`00000000  ║",
+        "║    1 .text             PROG XA. 00000000`00400200 00000000`00000200  ║",
+        "║    2 .data             PROG .AW 00000000`00400280 00000000`00000280  ║",
+        "║    3 .rela.text        RELA ... 00000000`00000000 00000000`00000300  ║",
+        "║    4 .symtab           SYM  ... 00000000`00000000 00000000`00000380  ║",
+        "║    5 .strtab           STR  ... 00000000`00000000 00000000`00000400  ║",
+        "║    6 .shstrtab         STR  ... 00000000`00000000 00000000`00000430  ║",
+        "║    7 .symtab_shndx     (18) ... 00000000`00000000 00000000`000004B0  ║",
+        "║    8 .tbss             BSS  .AW 00000000`00400900 00000000`00000000  ║",
+        "║    9 .relr             (19) ... 00000000`00000000 00000000`000004D0  ║",
+    ];
+    for (name, open, expected) in [
+        ("elf32-linked", 4, &elf32_programs[..]),
+        ("elf64-linked", 4, &elf64_programs[..]),
+        ("elf32-linked", 6, &elf32_sections[..]),
+        ("elf64-linked", 6, &elf64_sections[..]),
+    ] {
+        let mut app = ui(&fixture(name));
+        app.dispatch(Command::SetMode(ViewMode::Hex));
+        key(&mut app, KeyCode::F(8));
+        key(&mut app, KeyCode::F(open));
+        let frame = table_frame(&mut app, 4, 5, 72);
+        assert_eq!(frame.len(), 16, "{name} F{open}: the frame is 72x16");
+        assert_eq!(&frame[..expected.len()], expected, "{name} F{open}");
+        // The cursor at offset 0 is outside every section, as in HIEW.
+        let bottom = frame.last().unwrap();
+        assert_eq!(bottom.contains("Offset out"), open == 6, "{name}: {bottom}");
+        // At 100x35 HIEW draws the same frame at column 14, row 10.
+        let wide = sized_table_frame(&mut app, (100, 35), 14, 10, 72);
+        assert_eq!(
+            &wide[..expected.len()],
+            expected,
+            "{name} F{open} at 100x35"
+        );
+    }
+}
+
+#[test]
+fn elf_section_table_follows_links_and_stored_offsets() {
+    let mut app = ui(&fixture("elf64-linked"));
+    app.dispatch(Command::SetMode(ViewMode::Hex));
+    key(&mut app, KeyCode::F(8));
+    key(&mut app, KeyCode::F(6));
+    for _ in 0..3 {
+        key(&mut app, KeyCode::Down);
+    }
+    // HIEW 8.63: .rela.text GoLink selects .symtab (sh_link 4), whose GoInfo
+    // selects .text (sh_info 1); Enter opens .text at 200h.
+    key(&mut app, KeyCode::F(6));
+    assert_eq!(analysis_page(&app), Some((AnalysisPage::ElfSections, 4)));
+    key(&mut app, KeyCode::F(7));
+    assert_eq!(analysis_page(&app), Some((AnalysisPage::ElfSections, 1)));
+    key(&mut app, KeyCode::Enter);
+    assert!(app.dialog.is_none());
+    assert_eq!(app.editor.cursor(), FileOffset::new(0x200));
+
+    // Reopening selects the section under the cursor.
+    key(&mut app, KeyCode::F(8));
+    key(&mut app, KeyCode::F(6));
+    assert_eq!(analysis_page(&app), Some((AnalysisPage::ElfSections, 1)));
+
+    // A program header goes to its stored offset even without file bytes.
+    key(&mut app, KeyCode::Esc);
+    key(&mut app, KeyCode::F(4));
+    assert_eq!(analysis_page(&app), Some((AnalysisPage::ElfPrograms, 0)));
+    key(&mut app, KeyCode::Down);
+    key(&mut app, KeyCode::Enter);
+    assert!(app.dialog.is_none());
+    assert_eq!(app.editor.cursor(), FileOffset::new(0));
+}
+
+#[test]
+fn elf_object_section_table_lists_inactive_entries() {
+    // HIEW 8.63 lists the object's trailing SHT_NULL entry as row 9.
+    let mut app = ui(&fixture("elf32-object"));
+    app.dispatch(Command::SetMode(ViewMode::Hex));
+    key(&mut app, KeyCode::F(8));
+    key(&mut app, KeyCode::F(6));
+    let frame = table_frame(&mut app, 4, 5, 72);
+    assert_eq!(
+        frame[9..11],
+        [
+            "║    8 .tbss        BSS  .AW 00000200 00000000 00000040    0    0    8 ║",
+            "║    9              NULL ... 00000000 00000000 00000000    0    0    0 ║",
+        ]
+    );
+}
+
+#[test]
+fn elf_objects_disable_the_program_table() {
+    let mut app = ui(&fixture("elf64-object"));
+    key(&mut app, KeyCode::F(8));
+    key(&mut app, KeyCode::F(4));
+    assert_eq!(analysis_page(&app), Some((AnalysisPage::Overview, 0)));
+    assert!(
+        app.message.contains("no program headers"),
+        "{}",
+        app.message
+    );
+    // Hiewbie's own field list moved to Alt+F4.
+    alt(&mut app, KeyCode::F(4));
+    assert_eq!(
+        analysis_page(&app).map(|(page, _)| page),
+        Some(AnalysisPage::Fields)
+    );
+}
+
+#[test]
+fn macho_segment_section_and_flag_tables_use_the_hiew_layout() {
+    let segments32 = [
+        "╔═  Segment name    MemAddr  MemSize FileOffs FileSize NSect Max Ini═╗",
+        "║ __TEXT           00001000 00001000 00000000 00000800     0 rwx rwx ║",
+        "╚════════════════════════════════════════════════════════════════════╝",
+    ];
+    let segments64 = [
+        "╔═  Segment name     Memory address    Memory Size     NSect Max Ini═╗",
+        "║ __TEXT           00000000`00001000 00000000`00001000     0 rwx rwx ║",
+        "╚════════════════════════════════════════════════════════════════════╝",
+    ];
+    for (name, expected) in [("macho32-main", segments32), ("macho64-main", segments64)] {
+        let mut app = ui(&fixture(name));
+        app.dispatch(Command::SetMode(ViewMode::Hex));
+        key(&mut app, KeyCode::F(8));
+        key(&mut app, KeyCode::F(11));
+        assert_eq!(table_frame(&mut app, 5, 11, 70), expected, "{name}");
+    }
+
+    let mut app = ui(&fixture("macho64-relocatable"));
+    app.dispatch(Command::SetMode(ViewMode::Hex));
+    key(&mut app, KeyCode::F(8));
+    key(&mut app, KeyCode::F(6));
+    // At 100x35 HIEW draws the section table at column 15, row 16.
+    assert_eq!(
+        sized_table_frame(&mut app, (100, 35), 15, 16, 70)[1],
+        "║ __text           00000000`00001000 00000080 00000400    4 80000400 ║"
+    );
+    assert_eq!(
+        table_frame(&mut app, 5, 11, 70),
+        [
+            "╔═  Section name     Memory address    Size    Offset  Algn   Attr  ═╗",
+            "║ __text           00000000`00001000 00000080 00000400    4 80000400 ║",
+            "║ __data           00000000`00001100 00000080 00000500    4 00000000 ║",
+            "╚═ Offset out ═══════════════════════════════════════════════════════╝",
+        ]
+    );
+    key(&mut app, KeyCode::F(2));
+    assert_eq!(
+        table_frame(&mut app, 5, 11, 69),
+        [
+            "╔═══════════════════════════════════════════════════════════════════╗",
+            "║ 80000000:PURE_INSTRUCTIONS      │ 00000400:SOME_INSTRUCTIONS      ║",
+            "║                                 │ 00000000:REGULAR                ║",
+            "╚═══════════════════════════════════════════════════════════════════╝",
+        ]
+    );
+    // Escape returns from the flags to the section table, then SegTbl's Escape
+    // returns to the header.
+    key(&mut app, KeyCode::Esc);
+    assert_eq!(analysis_page(&app), Some((AnalysisPage::MachOSections, 0)));
+    key(&mut app, KeyCode::F(11));
+    assert_eq!(
+        table_frame(&mut app, 5, 11, 70),
+        [
+            "╔═  Segment name     Memory address    Memory Size     NSect Max Ini═╗",
+            "║                  00000000`00001000 00000000`00000300     2 rwx rwx ║",
+            "╚═ Offset out ═══════════════════════════════════════════════════════╝",
+        ]
+    );
+    key(&mut app, KeyCode::Esc);
+    assert_eq!(analysis_page(&app), Some((AnalysisPage::Overview, 0)));
+}
+
+#[test]
+fn macho_header_keys_reach_the_header_load_commands_and_segments() {
+    let mut app = ui(&fixture("macho64-main"));
+    app.dispatch(Command::SetMode(ViewMode::Hex));
+    app.dispatch(Command::Goto(FileOffset::new(0x500)));
+    key(&mut app, KeyCode::F(8));
+    // The corpus sets no header flags, and HIEW ignores F2 there.
+    key(&mut app, KeyCode::F(2));
+    assert_eq!(analysis_page(&app), Some((AnalysisPage::Overview, 0)));
+    assert!(app.message.contains("sets no flags"), "{}", app.message);
+    // F4 GoHdr closes the header on the Mach-O header bytes.
+    key(&mut app, KeyCode::F(4));
+    assert!(app.dialog.is_none());
+    assert_eq!(app.editor.cursor(), FileOffset::new(0));
+
+    // F10 LdCmd follows the second command (LC_MAIN at 68h), as in HIEW.
+    key(&mut app, KeyCode::F(8));
+    key(&mut app, KeyCode::F(10));
+    assert_eq!(analysis_page(&app), Some((AnalysisPage::LoadCommands, 0)));
+    key(&mut app, KeyCode::Down);
+    key(&mut app, KeyCode::Enter);
+    assert!(app.dialog.is_none());
+    assert_eq!(app.editor.cursor(), FileOffset::new(0x68));
+
+    // F11 SegTbl follows __TEXT to its stored offset.
+    key(&mut app, KeyCode::F(8));
+    key(&mut app, KeyCode::F(11));
+    assert_eq!(analysis_page(&app), Some((AnalysisPage::MachOSegments, 0)));
+    key(&mut app, KeyCode::Enter);
+    assert!(app.dialog.is_none());
+    assert_eq!(app.editor.cursor(), FileOffset::new(0));
+}
+
+#[test]
+fn symbol_tables_use_the_hiew_layout() {
+    // Frames drawn by HIEW 8.63 for the same generated files (#391).
+    let elf32 = [
+        "╔═Sec   Num Name                     Value    Size     Bind Type Index═╗",
+        "║   4     0                          00000000 00000000 LOC  NONE     0 ║",
+        "║   4     1 target                   00000008 00000004 GLOB OBJ      2 ║",
+        "║   4     2 tls                      00000000 00000004 GLOB ?6       8 ║",
+        "║   4     3 absolute                 00001234 00000004 GLOB OBJ    -15 ║",
+        "║   4     4 common                   00000004 00000004 GLOB OBJ    -14 ║",
+    ];
+    let elf64 = [
+        "╔═ Sec  Num Name                                   Bind Type Index ╗",
+        "║   4     0                                        LOC  NONE     0 ║",
+        "║   4     1 target                                 GLOB OBJ      2 ║",
+        "║   4     2 tls                                    GLOB ?6       8 ║",
+        "║   4     3 absolute                               GLOB OBJ    -15 ║",
+        "║   4     4 common                                 GLOB OBJ    -14 ║",
+    ];
+    let elf64_wide = [
+        "╔═ Sec  Num Name                                                       Bind Type Index ╗",
+        "║   4     0                                                            LOC  NONE     0 ║",
+        "║   4     1 target                                                     GLOB OBJ      2 ║",
+    ];
+    for (name, size, (x, y, width), expected, height) in [
+        ("elf32-object", (80, 25), (4, 3, 72), &elf32[..], 19),
+        ("elf32-object", (100, 35), (14, 3, 72), &elf32[..], 29),
+        ("elf64-object", (80, 25), (6, 3, 68), &elf64[..], 19),
+        ("elf64-object", (100, 35), (6, 3, 88), &elf64_wide[..], 29),
+    ] {
+        let mut app = ui(&fixture(name));
+        app.dispatch(Command::SetMode(ViewMode::Hex));
+        key(&mut app, KeyCode::F(8));
+        key(&mut app, KeyCode::F(8));
+        assert_eq!(analysis_page(&app), Some((AnalysisPage::SymbolTable, 0)));
+        let frame = sized_table_frame(&mut app, size, x, y, width);
+        assert_eq!(frame.len(), height, "{name} {size:?}");
+        assert_eq!(&frame[..expected.len()], expected, "{name} {size:?}");
+    }
+
+    let mut app = ui(&fixture("macho64-relocatable"));
+    app.dispatch(Command::SetMode(ViewMode::Hex));
+    key(&mut app, KeyCode::F(8));
+    key(&mut app, KeyCode::F(7));
+    assert_eq!(
+        table_frame(&mut app, 6, 11, 68),
+        [
+            "╔═ #### Tp Sec Desc    Value ══════════════════════════════════════╗",
+            "║     0 0F   1 0000 00000000`00001004 _entry                       ║",
+            "║     1 0F   2 0000 00000000`00001100 _target                      ║",
+            "╚══════════════════════════════════════════════════════════════════╝",
+        ]
+    );
+    assert_eq!(
+        sized_table_frame(&mut app, (100, 35), 6, 16, 88)[1],
+        "║     0 0F   1 0000 00000000`00001004 _entry                                           ║"
+    );
+}
+
+#[test]
+fn symbol_table_enter_follows_symbols_and_skips_other_entries() {
+    let mut app = ui(&fixture("elf32-linked"));
+    app.dispatch(Command::SetMode(ViewMode::Hex));
+    key(&mut app, KeyCode::F(8));
+    key(&mut app, KeyCode::F(8));
+    // The reserved null entry is not a symbol.
+    key(&mut app, KeyCode::Enter);
+    assert_eq!(analysis_page(&app), Some((AnalysisPage::SymbolTable, 0)));
+    assert!(
+        app.message.contains("not in the symbol view"),
+        "{}",
+        app.message
+    );
+    // HIEW 8.63 follows `target` to .00400288, file offset 288h.
+    key(&mut app, KeyCode::Down);
+    key(&mut app, KeyCode::Enter);
+    assert!(app.dialog.is_none());
+    assert_eq!(app.editor.cursor(), FileOffset::new(0x288));
+    // Escape from the table returns to the header.
+    key(&mut app, KeyCode::F(8));
+    key(&mut app, KeyCode::F(8));
+    key(&mut app, KeyCode::Esc);
+    assert_eq!(analysis_page(&app), Some((AnalysisPage::Overview, 0)));
+    // Hiewbie's parsed symbol list stays on N.
+    key(&mut app, KeyCode::Char('n'));
+    assert_eq!(
+        analysis_page(&app).map(|(page, _)| page),
+        Some(AnalysisPage::Symbols)
+    );
+}
+
+#[test]
+fn macho_symbol_table_needs_lc_symtab() {
+    // The linked corpus files have no LC_SYMTAB, and HIEW ignores F7 there.
+    let mut app = ui(&fixture("macho64-main"));
+    key(&mut app, KeyCode::F(8));
+    key(&mut app, KeyCode::F(7));
+    assert_eq!(analysis_page(&app), Some((AnalysisPage::Overview, 0)));
+    assert!(app.message.contains("LC_SYMTAB"), "{}", app.message);
+}

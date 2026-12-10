@@ -44,7 +44,7 @@ as exclusively MIT. Native dependency versions are exact manifest pins.
 | [time](https://docs.rs/time/0.3.55/time/) | `0.3.55` | Checked date conversion for Files timestamps. Uses `std` and enables `local-offset` on Windows. | `MIT OR Apache-2.0`. Inspected `LICENSE-MIT` and `LICENSE-Apache`. |
 | [signal-hook](https://github.com/vorner/signal-hook/tree/e343491fa55de81cc3e79aa32380764f0730d5ee) | `0.3.18` | Unix signal flags for terminal suspension and termination. Already locked through Crossterm. | Manifest spells the choice `Apache-2.0/MIT`; inspected `LICENSE-APACHE` and `LICENSE-MIT`. |
 | [libc](https://docs.rs/libc/0.2.191/libc/) | `0.2.191` | `cfg(unix)` only: supplies `O_NONBLOCK` to avoid blocking while opening a path that may be a FIFO | `MIT OR Apache-2.0`; `LICENSE-MIT` and `LICENSE-APACHE`; MIT notice names The Rust Project Developers |
-| [rustix](https://github.com/bytecodealliance/rustix/tree/4a563ad698b2c20ff848515821023d2265a788d0) | `1.1.6` | Linux and macOS only. Existing locked dependency used directly with `fs` for bounded, handle-based extended attributes and Linux access ACLs. | `Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT`; inspected the locked registry package manifest, source and all three license files. |
+| [rustix](https://github.com/bytecodealliance/rustix/tree/4a563ad698b2c20ff848515821023d2265a788d0) | `1.1.6` | Linux and macOS only. Existing locked dependency used directly with `fs` for bounded, handle-based extended attributes, Linux access ACLs, the Linux inotify source watch, and the rename exchange used for checked save publication. | `Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT`; inspected the locked registry package manifest, source and all three license files. |
 | [winapi-util](https://docs.rs/winapi-util/0.1.11/winapi_util/) | `0.1.11` | `cfg(windows)` only: safe file information used to reject replacement saves through hard-linked files | `Unlicense OR MIT`; `COPYING`, `LICENSE-MIT`, and `UNLICENSE`; MIT notice names Andrew Gallant |
 | [winconsole](https://omarkmu.github.io/docs/winconsole/console/index.html) | `0.11.1` | `cfg(windows)` only: safe wrappers for [reading](https://learn.microsoft.com/en-us/windows/console/getconsolecursorinfo) and [setting](https://learn.microsoft.com/en-us/windows/console/setconsolecursorinfo) console cursor height | `MIT OR Apache-2.0`; `LICENSE-MIT` and `LICENSE-APACHE`; MIT notice names Omar M. |
 
@@ -54,6 +54,11 @@ a narrow descriptor-based boundary. It uses the SDK declarations and the
 and [serialization contract](https://github.com/apple-oss-distributions/Libc/blob/71bbe350ab79eef58113991d817ccc6165061a64/posix1e/acl_copy_ext.3)
 as API references. The crate ships no Apple source, adds no registry dependency,
 and keeps the workspace's unsafe-code prohibition in the editor and core.
+The first-party `hiewbie-unix-publish` crate does the same for checked save
+publication on Linux and macOS: it exchanges entries through the C library's
+`renameat2` or `renamex_np`, so the native fault injector can interpose the
+call as it does `rename`, and on macOS it arms the kqueue vnode filter on the
+opened source. It uses only the locked `libc` declarations.
 
 The first-party `hiewbie-freebsd-metadata` crate wraps the descriptor-based
 [FreeBSD ACL API](https://github.com/freebsd/freebsd-src/blob/1e85e58a3d48efeca097629666c7d52659869898/sys/sys/acl.h)
@@ -330,15 +335,17 @@ treating the host graph as the release matrix. `cargo metadata` provides each
 resolved package's `manifest_path`; inspect the adjacent shipped license files
 and `.cargo_vcs_info.json`, not only the manifest's license expression.
 
-The Unix tarball includes the project license, lockfile, locked application
-dependency inventory, applicable crate notices and the pinned Rust standard
-library's copyright and license record. It includes build-time dependencies
-as a conservative inventory. The iced-x86 MIT license comes from the inspected
+Each native archive, a Unix tarball or a Windows ZIP, includes the project
+license, lockfile, locked application dependency inventory, applicable crate
+notices and the pinned Rust standard library's copyright and license record.
+It includes build-time dependencies as a conservative inventory. The iced-x86 MIT license comes from the inspected
 upstream revision. The yaxpeax-arm entry identifies the declared 0BSD license
 and the absence of a standalone upstream file. The archive uses system-provided
 glibc and libgcc on Linux. [The RISC-V qualifier](build-and-release.md#linux-risc-v-release-candidate)
 checks the exact archive. The [FreeBSD qualifier](build-and-release.md#freebsd-release-candidates)
 uses the same notice bundle and relies on the guest's libc, libthr, and libgcc_s.
+Windows executables link the MSVC C runtime and the Universal CRT statically
+and import only Windows system DLLs, so the ZIP carries no runtime libraries.
 The sysroot and guest image are build and test inputs. The portable archive
 contains the application, documentation, checksums, and notices. Full target
 coverage, distribution-wide inventory, and release acceptance remain tracked in

@@ -44,6 +44,7 @@ mod pe_exports;
 mod pe_header;
 mod pe_imports;
 mod pe_resources;
+mod portable_header;
 mod references;
 mod render;
 mod replacement;
@@ -1336,7 +1337,7 @@ fn prepare_native_analysis(
     let show_progress = !matches!(preparation, AnalysisPreparation::Refresh);
     let include_symbols = matches!(
         preparation,
-        AnalysisPreparation::Page(page) if page.is_symbols()
+        AnalysisPreparation::Page(page) if page.needs_symbols()
     );
     let display = if include_symbols {
         FilePreparation::Symbols

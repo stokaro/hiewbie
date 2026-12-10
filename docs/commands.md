@@ -32,7 +32,7 @@ from it. The public core exports `COMMANDS` and `Command::id()` from
 | `block.clear` | None | Cancel or remove the block mark |
 | `block.delete` | None | Delete the fixed Hex or Code block in one transaction |
 | `block.select-all` | None | Fix a block over a nonempty file |
-| `block.resize` | None | Adjust a fixed block boundary to the cursor |
+| `block.resize` | None | Move the nearer endpoint of a fixed block to the cursor |
 | `block.goto-boundary` | First or last | Navigate to an inclusive block endpoint |
 | `block.copy` | Insert or overwrite placement | Stage a snapshot of the completed block at the cursor |
 | `block.move` | Insert or overwrite placement | Stage relocation of the completed block as one undoable command |
@@ -422,6 +422,13 @@ A path conflict can be recovered when the open source object still matches its
 original fingerprint. The command refuses an existing output and an unverifiable
 original. See the [storage ADR](adr/0001-document-storage.md#recovery-copy) for the
 source checks and commit behavior.
+
+Until F9 has synced its recovery checkpoint, while it shows "Recording" or
+"Syncing recovery checkpoint", the edits exist only in the session. Escape
+cancels the save and keeps them, and Alt+S can then write a copy. If the
+process stops in that interval, nothing is recoverable. Leftover
+`.hiewbie-save-*` and `.hiewbie-checkpoint-*` files are not recovery records
+and can be deleted when no save is running.
 
 After an interrupted F9 save, `hiewbie --recovery FILE` verifies the recovery
 record and reports what reached the source path. During staging, an early edit
@@ -1179,9 +1186,13 @@ The edit caret sits on the active digit or character and pending changes appear
 in bright yellow. The character column changes presentation only. Search and
 ASCII overwrite retain their existing input byte semantics.
 
-PE Hex viewing uses mapped virtual addresses where available. A PE32+ title
-always shows the full address. Its rows show the low eight hex digits below
-89 columns. Hex editing shows file offsets, and unavailable mappings fall
+PE, ELF, Mach-O, and TE Hex viewing and their Text and Decode titles use mapped
+virtual addresses where available, as HIEW 8.63 does. The title labels the
+format with `PE`, `PE+`, `ELF`, `E64`, `MCH`, `M64`, or `TE` directly before
+the address, after the Decode mode such as `a64` when there is one;
+`TE64` and `TE?` are hiewbie's labels for TE machines that HIEW does not
+recognize. A 64-bit title always shows the full address. Its rows show the low
+eight hex digits below 89 columns. Hex editing shows file offsets, and unavailable mappings fall
 back to raw offsets. The title uses hiewbie's identity and the Hex function
 bar dims unsupported commands.
 
@@ -1638,9 +1649,10 @@ In Hex and Code view, `*` starts a mark at the cursor. Movement tracks the
 other endpoint in either direction. The counter shows the live length in
 hexadecimal and decimal. A second `*` fixes the inclusive range. A third
 clears it. Esc cancels an active mark. `[` and `]` jump to the first and last
-byte. Alt+`*` moves the first endpoint of a fixed block when the cursor is
-at or before it. Otherwise it moves the last endpoint. A live mark continues
-to track movement. Ctrl+`*` or Ctrl+K marks the whole nonempty file without
+byte; while a mark is active, `[` returns to where marking started and `]`
+keeps the cursor. Alt+`*` moves the endpoint of a fixed block nearer to the
+cursor, and a tie moves the last byte. A live mark continues to track
+movement. Ctrl+`*` or Ctrl+K marks the whole nonempty file without
 moving the cursor. Use Ctrl+K if the terminal discards Ctrl on Multiply.
 Switching to Text or entering edit mode fixes a live mark.
 
@@ -1779,14 +1791,48 @@ Ctrl+G opens Help for that page. Space runs the selected enabled
 function through the same checks as its key. Escape closes Help at the
 current row. A separate Escape returns to the PE summary.
 
-For other supported formats, F5 follows the entry point, F6 lists TE sections
-or ELF/Mach-O load regions, F4 lists fields, and S lists fat Mach-O slices.
-Enter follows the selected backed range or selects a slice. In ELF, Mach-O,
+For other supported formats, F5 follows the entry point. F5 in a Mach-O header
+also switches to Decode, as HIEW does; ELF and TE entries keep the current
+view. In a TE header, F4 lists fields and F6 lists the sections. F6 selects the
+section that contains the cursor, as HIEW 8.63 does for its section tables.
+
+ELF and Mach-O headers use the HIEW 8.63 keys. In ELF, F3 edits the header,
+F4 PrgTbl lists the program headers, F6 SecTbl the section headers, F7 Librar
+the libraries that `DT_NEEDED` names, and F8 SymTbl the stored symbol table
+entries. F4 does nothing in a file without program headers. SecTbl adds F6 GoLink and F7 GoInfo,
+which select the section that `sh_link` or `sh_info` names. In Mach-O, F2 Flags
+explains the header flags, F4 GoHdr goes to the header bytes, F6 SecTbl lists
+the sections, F7 SymTbl the `nlist` entries that `LC_SYMTAB` stores, F10 LdCmd
+the load commands, and F11 SegTbl the segment commands. In SecTbl and SegTbl, F2 explains the selected
+row's flags, and F11 and F6 switch between the two tables. In every table, F3
+edits the selected row's fields and Enter follows the row to its stored file
+offset, as HIEW does, even when the row stores no bytes. A table opens on the
+row that contains the cursor; `Offset out` in its bottom border means that no
+row does.
+
+SymTbl shows every stored entry, including the reserved null entry, unnamed
+entries, and entries that the parsed symbol list leaves out, as HIEW does.
+ELF32 rows show the symbol table section, number, name, value, size, binding,
+type, and section index; ELF64 rows leave out value and size. Mach-O rows show
+the number, type, section, descriptor, value, and name. Enter follows an entry
+that is also a parsed symbol, the same as Enter in N; for any other entry it
+says that N lists the parsed symbols. SymTbl is disabled when the image has no
+`SHT_SYMTAB` or `SHT_DYNSYM` section, or no `LC_SYMTAB` command.
+
+Hiewbie's own lists stay on modified keys: Alt+F4 Fields, Alt+F6
+Region and Alt+F7 Import. F9 Export and S slices are hiewbie additions. This
+replaces the earlier hiewbie keys F4 Fields, F6 Region, F7 Import and, in ELF,
+F8 Header.
+
+Enter in Region follows the selected backed range, and Enter in S selects a
+slice. Escape from a flags view returns to its table, Escape from a list or
+table returns to the header, and a second Escape closes it. In ELF, Mach-O,
 and TE metadata, F1 or Ctrl+G opens contextual Help. Press Space on a function
 command to run it through the same checks as its key. Entry is disabled when
 the image declares no supported entry point. Escape from Help keeps the
 current metadata page and selected row.
-F7 lists parsed imports, F9 exports, and N all parsed entries. These pages load
+F7 lists parsed imports (Alt+F7 in ELF and Mach-O), F9 exports, and N all
+parsed entries. These pages load
 symbols lazily. Enter dispatches `navigate.symbol`; R dispatches
 `navigate.symbol-record`. Filtered rows retain their global entry indices, which
 are tied to the current document generation and selected image. Indices are not
@@ -1843,7 +1889,7 @@ from the resource type and name. An existing output requires confirmation.
 The result contains exactly the selected payload bytes. Store preserves the
 source document, cursor, and navigation history and returns to the list.
 
-For ELF32 and ELF64, F4 and `--headers` show the resolved extended program
+For ELF32 and ELF64, Alt+F4 and `--headers` show the resolved extended program
 and section counts and section-name index. Escaped values link to their source
 fields in section header zero. A symbol using `SHN_XINDEX` can be followed
 through the same symbol commands when its resolved section provides a valid

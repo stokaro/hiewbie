@@ -1298,3 +1298,46 @@ fn navigation_return_restores_symbol_state_when_the_file_offset_is_unchanged() {
 
 #[path = "elf_dynamic_tests.rs"]
 mod dynamic;
+
+#[test]
+fn every_stored_elf_symbol_entry_has_a_symtab_row() {
+    use crate::elf_structure_fixtures as structures;
+
+    for bits in [32, 64] {
+        for big in [false, true] {
+            for file_type in [1, 2] {
+                let bytes = structures::elf(bits, big, file_type);
+                let mut document = Document::new(MemorySource::new(bytes));
+                let image = formats::inspect(&mut document, None).unwrap().unwrap();
+                let table = symbols::inspect(&mut document, &image).unwrap();
+                let rows = table.elf_rows();
+                // HIEW 8.63 SymTbl lists all five entries of section 4, the null one too.
+                assert_eq!(
+                    rows.iter()
+                        .map(|row| (row.table, row.index, row.name.as_str()))
+                        .collect::<Vec<_>>(),
+                    [
+                        (4, 0, ""),
+                        (4, 1, "target"),
+                        (4, 2, "tls"),
+                        (4, 3, "absolute"),
+                        (4, 4, "common"),
+                    ],
+                    "ELF{bits} big={big} type {file_type}"
+                );
+                assert_eq!(rows[0].symbol, None);
+                assert_eq!((rows[3].section, rows[3].value), (0xfff1, 0x1234));
+                assert_eq!((rows[2].binding, rows[2].kind), (1, 6));
+                let stride = if bits == 64 { 24 } else { 16 };
+                for row in rows {
+                    let at = structures::SYMBOLS + row.index as usize * stride;
+                    assert_eq!(row.record.offset, FileOffset::new(at as u64));
+                    if let Some(symbol) = row.symbol {
+                        assert_eq!(table.entries[symbol].name, row.name);
+                        assert_eq!(table.entries[symbol].record, row.record);
+                    }
+                }
+            }
+        }
+    }
+}

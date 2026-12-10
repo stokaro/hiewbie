@@ -3,7 +3,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use super::{
-    ArmMapping, ArmMappingKind, BinaryFormat, Endian, Executable, FormatError,
+    ArmMapping, ArmMappingKind, BinaryFormat, ElfSymbolRow, Endian, Executable, FormatError,
     MAX_SYMBOL_READ_BYTES, MAX_SYMBOLS, Reader, Symbol, SymbolKind, SymbolTable, SymbolTarget,
     VirtualAddress, merged_spans, u16_at, u32_at, u64_at,
 };
@@ -569,9 +569,6 @@ fn parse_table<S: ByteSource>(
     for index in 0..count {
         let relative = index * section.entry_size;
         let (record, logical_record) = contents.record(relative, entry_size, reader.slice)?;
-        if logical_record.is_none() && targets.loader_records.contains(&record.offset) {
-            continue;
-        }
         let at = record.offset.get() - reader.slice.offset.get();
         let entry = if logical_record.is_some() {
             let mut bytes = [0; 24];
@@ -582,6 +579,28 @@ fn parse_table<S: ByteSource>(
         } else {
             read_entry(reader, at, is_64, image.endian)?
         };
+        // Every stored entry keeps a SymTbl row; the record limit above bounds them.
+        let stored_row = result.elf_rows.len();
+        result.elf_rows.push(ElfSymbolRow {
+            table: section.index,
+            index,
+            name: String::new(),
+            value: entry.value,
+            size: entry.size,
+            binding: entry.binding,
+            kind: entry.kind,
+            other: entry.other,
+            section: entry.section,
+            record,
+            symbol: None,
+        });
+        if logical_record.is_none() && targets.loader_records.contains(&record.offset) {
+            // The loader already supplied this symbol; the row still needs its name.
+            if u64::from(entry.name) < strings.len() {
+                result.elf_rows[stored_row].name = entry_name(reader, &strings, entry.name)?;
+            }
+            continue;
+        }
         let extended_index = indices
             .as_deref()
             .map_or(0, |bytes| u32_at(bytes, index as usize * 4, image.endian));
@@ -613,15 +632,8 @@ fn parse_table<S: ByteSource>(
         if u64::from(entry.name) >= strings.len() {
             return Err(reader.invalid("ELF symbol name is outside its string table", at));
         }
-        let name = match &strings {
-            Contents::Stored { offset, len } => {
-                reader.c_string(*offset + u64::from(entry.name), *offset + *len)?
-            }
-            Contents::Logical(_) => {
-                String::from_utf8_lossy(strings.string(entry.name, super::MAX_SYMBOL_NAME_BYTES)?)
-                    .into_owned()
-            }
-        };
+        let name = entry_name(reader, &strings, entry.name)?;
+        result.elf_rows[stored_row].name.clone_from(&name);
         let visible = matches!(entry.other & 3, 0 | 3);
         let external = matches!(entry.binding, 1 | 2);
         let kind = if entry.section == 0 && external {
@@ -695,6 +707,7 @@ fn parse_table<S: ByteSource>(
             );
             result.logical_targets.insert(row, location);
         }
+        result.elf_rows[stored_row].symbol = Some(result.entries.len());
         reader.push(
             result,
             Symbol {
@@ -710,6 +723,22 @@ fn parse_table<S: ByteSource>(
         )?;
     }
     Ok(())
+}
+
+fn entry_name<S: ByteSource>(
+    reader: &mut Reader<'_, S>,
+    strings: &Contents,
+    name: u32,
+) -> Result<String, FormatError> {
+    Ok(match strings {
+        Contents::Stored { offset, len } => {
+            reader.c_string(*offset + u64::from(name), *offset + *len)?
+        }
+        Contents::Logical(_) => {
+            String::from_utf8_lossy(strings.string(name, super::MAX_SYMBOL_NAME_BYTES)?)
+                .into_owned()
+        }
+    })
 }
 
 // Resolve the standard and extended encodings before interpreting the symbol.

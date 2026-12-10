@@ -301,7 +301,7 @@ fn validate_capabilities(manifest: &Manifest, target: &Target, ids: &[String]) -
     Ok(())
 }
 
-fn same_selected_version(actual: &str, selected: &str) -> bool {
+pub(crate) fn same_selected_version(actual: &str, selected: &str) -> bool {
     match (version(actual), version(selected)) {
         (Some(actual), Some(selected)) => actual.starts_with(&selected),
         _ => false,

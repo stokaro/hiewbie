@@ -16,6 +16,33 @@ import candidate
 REVISION = "0" * 40
 
 
+def fake_apple_tools(inspection_status="complete"):
+    """Model lipo, codesign and xtask inspect on fake Mach-O files.
+
+    A fake universal file is JSON mapping architectures to slice text, and a
+    signature is everything after "|sig:" in a slice.
+    """
+    def command(args, log=None):
+        args = [str(value) for value in args]
+        if args[0] == "lipo" and "-thin" in args:
+            data = Path(args[1]).read_bytes()
+            architecture = args[args.index("-thin") + 1]
+            slices = json.loads(data) if data.startswith(b"{") else {architecture: data.decode()}
+            Path(args[args.index("-output") + 1]).write_text(slices[architecture])
+        elif args[:2] == ["codesign", "--remove-signature"]:
+            path = Path(args[2])
+            path.write_bytes(path.read_bytes().split(b"|sig:")[0])
+        elif args[:3] == ["cargo", "xtask", "inspect"]:
+            binary = Path(args[args.index("--artifact") + 1])
+            return json.dumps({"status": inspection_status, "identity": {
+                "target": args[args.index("--target") + 1],
+                "source_commit": args[args.index("--commit") + 1],
+                "sha256": candidate.digest(binary), "size": binary.stat().st_size,
+            }})
+        return ""
+    return command
+
+
 class CandidateTests(unittest.TestCase):
     def setUp(self):
         self.temporary = tempfile.TemporaryDirectory()
@@ -79,8 +106,8 @@ class CandidateTests(unittest.TestCase):
                 candidate.verify("aarch64-apple-darwin", self.root)
             run.assert_not_called()
 
-    def make_signed_fixture(self, target, *, universal=False):
-        binary = b"signed executable"
+    def make_signed_fixture(self, target, *, universal=False, tested_code=b"code"):
+        binary = b"code|sig:universal" if universal else b"signed executable"
         sha256 = hashlib.sha256(binary).hexdigest()
         (self.root / "hiewbie").write_bytes(binary)
         (self.root / "signing").mkdir()
@@ -92,7 +119,10 @@ class CandidateTests(unittest.TestCase):
         metadata = {"files": {"hiewbie": {"sha256": sha256, "size": len(binary), "mode": 0o755}}}
         if universal:
             metadata.update({"kind": "macos-universal-signing-candidate", "source": {
-                "commit": REVISION, "inputs": [{"target": target, "source_commit": REVISION}],
+                "commit": REVISION, "inputs": [{
+                    "target": target, "source_commit": REVISION, "slice_sha256": sha256,
+                    "unsigned_sha256": hashlib.sha256(tested_code).hexdigest(),
+                }],
             }})
         else:
             metadata.update({"identity": identity, "baseline_id": baseline})
@@ -175,7 +205,7 @@ class CandidateTests(unittest.TestCase):
         with (mock.patch.object(candidate, "require_native"),
               mock.patch.object(candidate.platform, "mac_ver", return_value=("15.7.9", (), "x86_64")),
               mock.patch.object(candidate, "commit", return_value=REVISION),
-              mock.patch.object(candidate, "run")):
+              mock.patch.object(candidate, "run", side_effect=fake_apple_tools())):
             candidate.verify(target, self.root, minimum_runtime=True)
         reports = self.root / f"runtime-{target}-minimum"
         self.assertFalse((reports / "runtime-verified.json").exists())
@@ -183,6 +213,65 @@ class CandidateTests(unittest.TestCase):
         self.assertTrue(summary["minimum_runtime_tested"])
         self.assertEqual(summary["target"], target)
         self.assertEqual(summary["archive_sha256"], candidate.digest(self.archive))
+
+    def test_universal_verifier_requires_the_native_slice_of_the_tested_input(self):
+        target = "x86_64-apple-darwin"
+        self.make_signed_fixture(target, universal=True, tested_code=b"other code")
+        tools = fake_apple_tools()
+        executed = []
+
+        def command(args, log=None):
+            executed.append(str(args[0]))
+            return tools(args, log)
+
+        with (mock.patch.object(candidate, "require_native"),
+              mock.patch.object(candidate, "commit", return_value=REVISION),
+              mock.patch.object(candidate, "run", side_effect=command)):
+            with self.assertRaisesRegex(ValueError, "slice does not match its tested input"):
+                candidate.verify(target, self.root)
+        self.assertEqual(executed, ["lipo", "codesign"])
+
+    def test_unsigned_universal_slices_must_be_the_tested_inputs(self):
+        inputs = {"aarch64-apple-darwin": "arm code|sig:a", "x86_64-apple-darwin": "x86 code|sig:x"}
+        binaries = []
+        for target, data in inputs.items():
+            binaries.append(self.root / target)
+            binaries[-1].write_text(data)
+        universal = self.root / "hiewbie"
+        universal.write_text(json.dumps({"arm64": inputs["aarch64-apple-darwin"],
+                                         "x86_64": inputs["x86_64-apple-darwin"]}))
+        provenance = [{"target": target} for target in inputs]
+        with mock.patch.object(candidate, "run", side_effect=fake_apple_tools()):
+            candidate.record_input_slices(universal, provenance, binaries)
+            self.assertEqual([item["unsigned_sha256"] for item in provenance],
+                             [hashlib.sha256(b"arm code").hexdigest(), hashlib.sha256(b"x86 code").hexdigest()])
+            universal.write_text(json.dumps({"arm64": inputs["aarch64-apple-darwin"], "x86_64": "rebuilt"}))
+            with self.assertRaisesRegex(ValueError, "x86_64-apple-darwin slice differs"):
+                candidate.record_input_slices(universal, provenance, binaries)
+
+    def test_signed_universal_slices_match_inputs_without_signatures_and_pass_inspection(self):
+        universal = self.root / "hiewbie"
+        universal.write_text(json.dumps({"arm64": "arm code|sig:u", "x86_64": "x86 code|sig:u"}))
+        source = {"commit": REVISION, "inputs": [
+            {"target": "aarch64-apple-darwin", "unsigned_sha256": hashlib.sha256(b"arm code").hexdigest()},
+            {"target": "x86_64-apple-darwin", "unsigned_sha256": hashlib.sha256(b"x86 code").hexdigest()},
+        ]}
+        with mock.patch.object(candidate, "run", side_effect=fake_apple_tools()):
+            candidate.check_signed_slices(universal, source, self.root / "slices")
+        self.assertEqual([item["slice_sha256"] for item in source["inputs"]],
+                         [hashlib.sha256(b"arm code|sig:u").hexdigest(), hashlib.sha256(b"x86 code|sig:u").hexdigest()])
+        report = json.loads((self.root / "slices/x86_64-apple-darwin-inspection.json").read_text())
+        self.assertEqual(report["identity"]["target"], "x86_64-apple-darwin")
+        for tools, changed, message in [
+            (fake_apple_tools(), "x86 rebuilt|sig:u", "does not match its tested input"),
+            (fake_apple_tools("mismatch"), "x86 code|sig:u", "did not pass inspection"),
+        ]:
+            with self.subTest(message=message):
+                universal.write_text(json.dumps({"arm64": "arm code|sig:u", "x86_64": changed}))
+                with (tempfile.TemporaryDirectory() as reports,
+                      mock.patch.object(candidate, "run", side_effect=tools)):
+                    with self.assertRaisesRegex(ValueError, message):
+                        candidate.check_signed_slices(universal, source, Path(reports) / "slices")
 
     def test_verifier_refuses_to_attribute_the_package_to_another_checkout(self):
         target = "aarch64-apple-darwin"

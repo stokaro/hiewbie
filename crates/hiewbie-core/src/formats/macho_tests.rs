@@ -2549,3 +2549,33 @@ fn fat_container_fields_do_not_displace_a_complete_thin_inventory() {
         }
     );
 }
+
+#[test]
+fn macho_table_rows_keep_stored_values_and_point_at_their_records() {
+    let cpu = 0x0100_0007;
+    let image = analyze(object(cpu, false, &[[4, 0x0400_0002]])).unwrap();
+    let sections = image.macho_sections();
+    assert_eq!(
+        sections
+            .iter()
+            .map(|row| (row.segment.as_str(), row.name.as_str()))
+            .collect::<Vec<_>>(),
+        [("__TEXT", "__text"), ("__DATA", "__data")]
+    );
+    // The stored alignment is a power of two and the attributes keep every bit.
+    assert_eq!((sections[0].alignment, sections[0].flags), (2, 0x8000_0400));
+    for row in sections {
+        assert_eq!(image.records[row.record].kind, StructureKind::Section);
+    }
+    let segments = image.macho_segments();
+    assert_eq!(segments.len(), 1);
+    let segment = &segments[0];
+    assert_eq!(
+        (segment.sections, segment.max_protection, segment.protection),
+        (2, 7, 7)
+    );
+    assert_eq!(
+        image.records[segment.record].kind,
+        StructureKind::LoadCommand
+    );
+}

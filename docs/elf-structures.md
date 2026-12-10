@@ -37,8 +37,9 @@ out-of-file reads.
 | Program header | `Type`, `Flags`, `Offset`, `VirtualAddress`, `PhysicalAddress`, `FileSize`, `MemorySize`, `Alignment`. `PT_LOAD` supplies mappings. Other program types retain checked payload ranges where available. |
 | Section header | `Name` index, `Type`, `Flags`, `Address`, `Offset`, `Size`, `Link`, `Info`, `Alignment`, `EntrySize`. Vendor-specific flag bits and unknown section types retain their stored values. |
 
-The native F4 Fields list and paged `--headers` output share these values and
-file spans. The field budget covers every retained program and section record.
+The native Alt+F4 Fields list and paged `--headers` output share these values and
+file spans. The header's F4 PrgTbl and F6 SecTbl show the same stored values in
+HIEW 8.63's columns, including inactive `SHT_NULL` entries after the first. The field budget covers every retained program and section record.
 All eight fields of a checked PT_LOAD remain available even if the structure
 list fills before that program header. At the record limit, omitted non-load
 headers and damaged load headers remain in the raw table. The inspection

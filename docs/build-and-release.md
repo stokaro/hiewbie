@@ -106,9 +106,12 @@ The WebAssembly target selects `hiewbie-core` only and emits a limitation notice
 Rust 1.100.1 is the pinned development and release toolchain for every target.
 The workspace MSRV is 1.100. [ADR 0003](adr/0003-build-targets.md).
 
-The native Unix tarball producer requires matching successful inspection for the
-exact binary and commit. It writes the inspected executable, installation notes,
-locked sources, dependency notices and a per-file SHA-256 manifest. Archive
+The native packager writes a tar.gz archive for Unix targets and a ZIP archive
+for Windows, as the manifest's artifact names declare. It requires matching
+successful inspection for the exact binary and commit. It writes the inspected
+executable, installation notes, locked sources, dependency notices and a
+per-file SHA-256 manifest. Both formats sort their entries, fix timestamps at
+1980-01-01, and record mode 755 for the executable and 644 for other files. Archive
 verification requires matching minimum-runtime evidence and compares the entire
 tarball with the deterministic package regenerated from those inputs.
 
@@ -131,8 +134,8 @@ browser archive, and text. Any other binary member, and any file named like a
 HIEW distribution file (`hiew*.exe`, `.hlp`, `.ini`, `.xlt`, `.ord`, `.chm`,
 `.key`, or `*.hem`), fails packaging. `cargo xtask check` applies the same name
 check to every tracked file.
-`cargo xtask verify-release --manifest PATH` still fails explicitly until
-the release-wide gate is implemented.
+`cargo xtask verify-release` checks one assembled release candidate against
+the manifest; [section 10](#10-delivery-phases-and-release-gates) describes it.
 
 The manifest should be the shared source of truth for target names, artifact names,
 build expectations and release completeness checks. Do not duplicate divergent lists
@@ -156,10 +159,12 @@ opening a fixture, navigation, editing a copy, saving and reopening the saved re
 Automate terminal interactions using PTYs on Unix and appropriate Windows console
 support. Test resize, Unicode paths, keyboard modifiers and restoration after errors.
 Test both macOS architectures, rather than treating `lipo -info` as a runtime test.
-The native Intel macOS, x86_64 Linux, and Windows CI jobs have 30-minute limits
-for the build and PTY or ConPTY suite. A cold Intel macOS run reached the previous
-20-minute limit after printing the last terminal-restoration result. The PTY
-step alone took more than seven minutes. An x86_64 Linux run reached the
+The native macOS CI jobs have a 45-minute limit for the build and PTY suite, and
+the x86_64 Linux and Windows jobs have 30-minute limits for the build and PTY or
+ConPTY suite. An Intel macOS job used 29 minutes 43 seconds of the previous
+30-minute limit on December 8, 2026, and ran out of time two days later: its
+workspace tests took 15 minutes and the PTY step was still running 14 minutes
+later. Apple Silicon ran the same PTY step in 13 minutes. An x86_64 Linux run reached the
 previous 15-minute job limit while the complete PTY replay was still running,
 after every preceding qualification step had passed. CI prints each Unix PTY
 result as the scenario finishes.
@@ -168,7 +173,7 @@ the preceding tests and build passed. Its per-scenario deadline remains 90 secon
 Startup assertions wait for their observable editor frame when cooperative
 metadata analysis outlives the first quiet terminal interval; silence alone is
 not evidence that startup analysis has finished.
-[Measured Intel macOS run](https://github.com/stokaro/hiewbie/actions/runs/47107283473/job/144256396385).
+[Measured Intel macOS run](https://github.com/stokaro/hiewbie/actions/runs/48545630465/job/149149163536).
 [Measured x86_64 Linux run](https://github.com/stokaro/hiewbie/actions/runs/47846712566/job/146724670552).
 
 Cross-built RISC-V and FreeBSD artifacts need explicit runtime validation
@@ -281,7 +286,7 @@ remaining exact-artifact/minimum-runtime proof.
 | Targets | Selected runtime intent | Selected build inputs / remaining qualification |
 | --- | --- | --- |
 | Both macOS architectures | macOS **15** | Rust 1.100.1, Apple clang and macOS SDK; `MACOSX_DEPLOYMENT_TARGET=15.0` is applied by `xtask build` and derived CI settings. Exact Xcode/SDK versions belong to build evidence. |
-| Windows x64 MSVC | Windows **10 1809 / build 17763**; Server 2019 is the corresponding server API generation | MSVC tools from Visual Studio 2022 or newer and Windows SDK; record the exact toolset in build evidence. Qualify the inspected artifact with the 33-scenario `Windows1809Minimum` raw-ConPTY profile; current Windows runners separately exercise bracketed paste because build 17763 consumes that framing before the application receives it. |
+| Windows x64 MSVC | Windows **10 1809 / build 17763**; Server 2019 is the corresponding server API generation | MSVC tools from Visual Studio 2022 or newer and Windows SDK; record the exact toolset in build evidence. Both Windows targets link the C runtime statically (`.cargo/config.toml`), so the ZIP needs no Visual C++ redistributable; inspection rejects `vcruntime`, `msvcp` and related DLL imports. Qualify the inspected artifact with the 33-scenario `Windows1809Minimum` raw-ConPTY profile; current Windows runners separately exercise bracketed paste because build 17763 consumes that framing before the application receives it. |
 | Windows ARM64 MSVC | Windows **11 / build 22000**; runtime evidence records its reported NT kernel version as **10.0** | Native ARM64 MSVC toolchain, matching SDK, full ConPTY replay, Windows Terminal smoke, imports, and minimum-runtime evidence. |
 | Linux x64 / ARM64 GNU | Ubuntu **22.04**, kernel **5.15**, glibc **2.35** | Matching GNU development sysroot. The [Jammy guest replay](evidence/linux-gnu-minimum.md) records package qualification for both architectures at one source revision. |
 | Linux RISC-V GNU | Ubuntu **24.04**, kernel **6.8**, glibc **2.39** | Pinned GNU cross-linker and matching RISC-V sysroot. Per-commit QEMU evidence comes from the RISC-V workflow in section 5. |
@@ -435,9 +440,10 @@ stale or incomplete records cannot qualify a successful state.
 
 This is consistency validation for **trusted producer logs**, not cryptographic
 attestation or automatic authentication of a CI URL. It does not execute commands
-stored in JSON. The final release gate #98 still checks complete feature coverage,
-all exact packaged artifacts, universal inputs, notices, runtime environments and
-published inventory. The checked-in manifest stays pending rather than embedding
+stored in JSON. `verify-release` applies the same validation to every packaged
+artifact of a candidate, together with universal inputs, notices, runtime
+environments and the asset inventory (section 10). Feature coverage remains a
+separate part of #98. The checked-in manifest stays pending rather than embedding
 stale success from one developer machine.
 
 [Rust targets]: https://github.com/rust-lang/rust/blob/1.100.1/src/doc/rustc/src/platform-support.md
@@ -565,10 +571,18 @@ universal archive.
 
 The universal job combines those two inputs with Apple's `lipo`, signs and
 notarizes the resulting universal executable, and writes the required universal
-archive. Its small platform packager keeps the union of both input notice sets,
-separate dependency inventories and inspection records, and a fresh file manifest.
+archive. Before signing, each slice that `lipo -thin` extracts must equal its
+tested, notarized input byte for byte. Signing the universal file replaces each
+slice's signature, so after signing the job removes the signature from a copy
+of each slice and of each input and requires equal digests. It then runs
+`cargo xtask inspect` on each signed slice as its own target and keeps the
+reports in `slices/`. The archive's `package.json` records each input's digest
+without a signature, its signed slice digest, and the inspection status. Its
+small platform packager keeps the union of both input notice sets, separate
+dependency inventories and inspection records, and a fresh file manifest.
 Both native runner architectures then extract and exercise that same universal
-archive. A successful ARM64 run cannot substitute for the Intel run.
+archive, and each first repeats the slice check for its own architecture. A
+successful ARM64 run cannot substitute for the Intel run.
 
 Apple does not support stapling a ticket to a bare CLI or ZIP. These candidates
 retain the Accepted submission and exact signed digest; the helper does not use
@@ -583,8 +597,8 @@ native checks run once on each macOS floor runner with `--minimum-runtime`
 and produce separate `universal-runtime-<triple>` artifacts that contain
 `runtime-<triple>-minimum`. The
 workflow has read-only repository permissions and **does not create or publish a
-GitHub Release**. Windows, Linux, FreeBSD, Web, and the full `verify-release`
-publication gate remain independent requirements.
+GitHub Release**. Windows, Linux, FreeBSD, Web, and a complete candidate that
+passes `verify-release` remain independent requirements.
 
 Run the signing regressions without Apple credentials or macOS:
 
@@ -797,6 +811,40 @@ Before a release claiming the complete platform matrix is published:
 - Fail completeness checks if an expected artifact or required validation is absent.
 - Treat skipped, cancelled or unavailable jobs as incomplete, never implicit success.
 - Verify the published asset list against the manifest after upload.
+
+`cargo xtask verify-release --commit FULL_SHA --assets DIR --evidence DIR`
+applies these rules to one assembled candidate. Run it from a clean checkout of
+the candidate commit: it rebuilds each native package from that checkout's
+notices, license and lockfile.
+
+- The asset directory must hold exactly the required manifest assets, named
+  from their templates with the workspace version, and a `SHA256SUMS` file in
+  `sha256sum` format that lists each asset once. A missing, extra or
+  non-regular file, or a digest mismatch, fails the gate.
+- Each native archive may contain only the files its `package.json` records,
+  with their sizes, digests and modes, and must record this version, commit,
+  target and runtime baseline. The evidence directory must hold
+  `<triple>.json`, runtime-verified with a passing minimum-runtime result for
+  the same executable. The packager then regenerates the archive from the
+  extracted executable and that evidence and requires identical bytes, so every
+  `verify-package` check applies, including notices and the binary header.
+- The universal macOS archive must combine exactly the manifest's inputs. Each
+  input must be the executable of the matching native package, and each fat
+  slice must match the slice digest recorded at signing.
+  `universal-apple-darwin/<triple>.json` must be the `runtime.json` of a passing
+  universal replay on the selected minimum macOS for this archive.
+- The browser archive must be a `release-candidate` build of the commit whose
+  notice inventory is satisfied. `browser-current.json` and
+  `browser-minimum.json` must be passing qualification reports for these exact
+  bytes, the second on the selected minimum Chrome.
+
+After upload, run the same command on the downloaded assets (`gh release
+download TAG --dir DIR`) to verify the published inventory. Like
+`validate-evidence`, the gate trusts producer records and is not an
+attestation. No workflow assembles a complete candidate yet, and no target has
+all of the evidence the gate requires. Archive readers bound entry counts and
+expanded size, accept only regular files and reject paths that leave the
+archive.
 
 ## 11. Reuse and source references
 

@@ -199,6 +199,10 @@ pub(super) fn inspect<S: ByteSource>(
         // Extended numbering frequently introduces many inactive entries. Their
         // count remains visible without consuming the retained-record budget.
         if section.kind == 0 && section.index != 0 {
+            // HIEW's SecTbl still lists the entry, so keep a bounded table row.
+            if image.elf_sections.len() < MAX_FORMAT_ENTRIES {
+                image.elf_sections.push(inactive_row(section));
+            }
             continue;
         }
         if !room(reader, image, 1)? {
@@ -234,6 +238,22 @@ pub(super) fn inspect<S: ByteSource>(
         });
     }
     Ok(())
+}
+
+fn inactive_row(section: &Section) -> crate::formats::ElfSection {
+    crate::formats::ElfSection {
+        index: section.index,
+        name: String::new(),
+        kind: section.kind,
+        flags: section.flags,
+        address: section.address,
+        offset: section.offset,
+        size: section.size,
+        link: section.link,
+        info: section.info,
+        alignment: section.alignment,
+        record: None,
+    }
 }
 
 fn headers<S: ByteSource>(
@@ -470,7 +490,8 @@ fn describe_section<S: ByteSource>(
         detail.push_str("; ");
         detail.push_str(error);
     }
-    push(
+    let record = image.records.len();
+    let kept = push(
         reader,
         image,
         StructureRecord {
@@ -486,6 +507,21 @@ fn describe_section<S: ByteSource>(
             detail,
         },
     )?;
+    if kept {
+        image.elf_sections.push(crate::formats::ElfSection {
+            index: section.index,
+            name: name.clone(),
+            kind: section.kind,
+            flags: section.flags,
+            address: section.address,
+            offset: section.offset,
+            size: section.size,
+            link: section.link,
+            info: section.info,
+            alignment: section.alignment,
+            record: Some(record),
+        });
+    }
     let scalar = u64::from(layout.bitness / 8);
     let link_at = if layout.bitness == 64 { 40 } else { 24 };
     for (name, value, at, width) in [
@@ -944,7 +980,8 @@ pub(super) fn program<S: ByteSource>(
                 (None, StructureStatus::Unsupported)
             }
         };
-        push(
+        let record = image.records.len();
+        if push(
             reader,
             image,
             StructureRecord {
@@ -955,7 +992,20 @@ pub(super) fn program<S: ByteSource>(
                 status,
                 detail,
             },
-        )?;
+        )? {
+            image.elf_programs.push(crate::formats::ElfProgram {
+                index,
+                kind,
+                flags,
+                offset,
+                address,
+                physical,
+                file_size,
+                memory_size,
+                alignment,
+                record,
+            });
+        }
     } else if !available_load {
         return Ok(());
     }
