@@ -46,6 +46,17 @@ pub struct VnodeWatch {
     _file: File,
 }
 
+/// Events since the previous [`VnodeWatch::take`], coalesced by `EV_CLEAR`.
+#[cfg(target_os = "macos")]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct VnodeChanges {
+    /// A write, extension, attribute, link, or revoke event arrived.
+    pub changed: bool,
+    /// Content, size, or attributes changed. On APFS, replacing the file by
+    /// rename reports only `NOTE_DELETE`, and shrinking it only `NOTE_ATTRIB`.
+    pub modified: bool,
+}
+
 #[cfg(target_os = "macos")]
 impl VnodeWatch {
     /// `RENAME_SWAP` reports `NOTE_DELETE` on APFS, so deletion and rename are
@@ -55,6 +66,8 @@ impl VnodeWatch {
         | libc::NOTE_ATTRIB
         | libc::NOTE_LINK
         | libc::NOTE_REVOKE;
+    const MODIFICATIONS: u32 =
+        libc::NOTE_WRITE | libc::NOTE_EXTEND | libc::NOTE_ATTRIB | libc::NOTE_REVOKE;
 
     pub fn arm(source: &File) -> io::Result<Self> {
         let file = source.try_clone()?;
@@ -85,8 +98,8 @@ impl VnodeWatch {
         Ok(Self { queue, _file: file })
     }
 
-    /// Whether a write, extension, attribute, link, or revoke event arrived.
-    pub fn changed(&self) -> io::Result<bool> {
+    /// Take the events that arrived since the previous call.
+    pub fn take(&self) -> io::Result<VnodeChanges> {
         // SAFETY: kevent contains only integers and a nullable user pointer.
         let mut event: libc::kevent = unsafe { std::mem::zeroed() };
         let poll = libc::timespec {
@@ -99,7 +112,15 @@ impl VnodeWatch {
         let count = check(unsafe {
             libc::kevent(self.queue.as_raw_fd(), ptr::null(), 0, &mut event, 1, &poll)
         })?;
-        Ok(count > 0 && (event.flags & libc::EV_ERROR != 0 || event.fflags & Self::CHANGES != 0))
+        if count == 0 {
+            return Ok(VnodeChanges::default());
+        }
+        // A failed registration cannot prove the absence of a change.
+        let failed = event.flags & libc::EV_ERROR != 0;
+        Ok(VnodeChanges {
+            changed: failed || event.fflags & Self::CHANGES != 0,
+            modified: failed || event.fflags & Self::MODIFICATIONS != 0,
+        })
     }
 }
 
@@ -128,17 +149,21 @@ mod tests {
         let file = File::open(&path).unwrap();
         let watch = VnodeWatch::arm(&file).unwrap();
         fs::rename(&path, directory.join("moved")).unwrap();
-        assert!(!watch.changed().unwrap());
+        assert_eq!(watch.take().unwrap(), VnodeChanges::default());
         fs::OpenOptions::new()
             .write(true)
             .open(directory.join("moved"))
             .unwrap()
             .write_all(b"O")
             .unwrap();
-        assert!(watch.changed().unwrap());
-        assert!(!watch.changed().unwrap());
+        let both = VnodeChanges {
+            changed: true,
+            modified: true,
+        };
+        assert_eq!(watch.take().unwrap(), both);
+        assert_eq!(watch.take().unwrap(), VnodeChanges::default());
         fs::set_permissions(directory.join("moved"), fs::Permissions::from_mode(0o600)).unwrap();
-        assert!(watch.changed().unwrap());
+        assert_eq!(watch.take().unwrap(), both);
         fs::remove_dir_all(directory).unwrap();
     }
 
@@ -153,6 +178,32 @@ mod tests {
         assert_eq!(fs::read(&second).unwrap(), b"one");
         let missing = exchange(&directory.join("missing"), &second).unwrap_err();
         assert_eq!(missing.kind(), io::ErrorKind::NotFound);
+        fs::remove_dir_all(directory).unwrap();
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn replacing_by_rename_is_not_a_modification_but_truncation_is() {
+        let directory = tempfile_dir("replace");
+        let path = directory.join("source");
+        fs::write(&path, b"original").unwrap();
+        let file = File::open(&path).unwrap();
+        let watch = VnodeWatch::arm(&file).unwrap();
+        let stage = directory.join("stage");
+        fs::write(&stage, b"replacement").unwrap();
+        fs::rename(&stage, &path).unwrap();
+        assert!(!watch.take().unwrap().modified);
+
+        fs::write(&stage, b"original").unwrap();
+        let file = File::open(&stage).unwrap();
+        let watch = VnodeWatch::arm(&file).unwrap();
+        fs::OpenOptions::new()
+            .write(true)
+            .open(&stage)
+            .unwrap()
+            .set_len(2)
+            .unwrap();
+        assert!(watch.take().unwrap().modified);
         fs::remove_dir_all(directory).unwrap();
     }
 

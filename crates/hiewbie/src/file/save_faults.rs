@@ -32,6 +32,8 @@ pub(super) enum Fault {
     CancelBeforeRename,
     BeforePublication,
     #[cfg(any(target_os = "linux", target_os = "macos"))]
+    ExchangeUnsupported,
+    #[cfg(any(target_os = "linux", target_os = "macos"))]
     RestoreExchange,
     ReplacedSync,
     Reopen,
@@ -49,7 +51,7 @@ impl Fault {
             Self::CancelBeforeRename => io::ErrorKind::Interrupted,
             Self::BeforePublication => io::ErrorKind::Other,
             #[cfg(any(target_os = "linux", target_os = "macos"))]
-            Self::RestoreExchange => io::ErrorKind::Other,
+            Self::ExchangeUnsupported | Self::RestoreExchange => io::ErrorKind::Other,
             Self::StageSync
             | Self::CheckpointSync
             | Self::CheckpointSealed
@@ -74,7 +76,7 @@ thread_local! {
 
 /// Run `action` once when the save reaches `point`, then continue normally.
 /// This reproduces another process's change at an exact interleaving.
-#[cfg(any(target_os = "linux", target_os = "macos"))]
+#[cfg(any(target_os = "linux", target_os = "macos", windows))]
 pub(super) fn with_action<T>(
     point: Fault,
     action: impl FnOnce() + 'static,
@@ -469,6 +471,148 @@ fn a_change_that_cannot_be_exchanged_back_reports_the_displaced_original() {
         error.to_string().contains(&displaced.display().to_string()),
         "{error}"
     );
+}
+
+#[cfg(any(target_os = "linux", target_os = "macos"))]
+#[test]
+fn a_write_during_fallback_publication_is_copied_beside_the_replacement() {
+    use std::os::unix::fs::PermissionsExt;
+
+    let (directory, path, mut document) = fixture();
+    let SaveStart::Staging(mut job) = SaveJob::begin(&document, false).unwrap() else {
+        panic!("expected an active save");
+    };
+    while !job.is_staged() {
+        job.step(&mut document).unwrap();
+    }
+    let publication = Publication::default();
+    let mut notices = 0;
+    let result = with_action(
+        Fault::BeforePublication,
+        same_length_write_with_restored_mtime(path.clone()),
+        || {
+            with_fault(Fault::ExchangeUnsupported, || {
+                job.commit_with_publication(&document, &publication, || notices += 1)
+            })
+        },
+    );
+    let Err(error @ SaveError::ReplacedButRefreshFailed(_)) = result else {
+        panic!("expected a published replacement over a changed source");
+    };
+    assert_eq!(notices, 1);
+    assert_eq!(publication.phase(), PublicationPhase::Published);
+    assert_eq!(fs::read(&path).unwrap(), TARGET);
+    let copy = stage_entry(directory.path());
+    assert_eq!(fs::read(&copy).unwrap(), b"HEADTAIL");
+    assert_eq!(
+        fs::metadata(&copy).unwrap().permissions().mode() & 0o777,
+        0o600
+    );
+    let message = error.to_string();
+    assert!(
+        message.contains("the original changed during publication")
+            && message.contains(&copy.display().to_string()),
+        "{message}"
+    );
+}
+
+#[cfg(any(target_os = "linux", target_os = "macos"))]
+#[test]
+fn fallback_publication_without_a_change_saves_normally() {
+    let (directory, path, mut document) = fixture();
+    with_fault(Fault::ExchangeUnsupported, || {
+        save_document(&mut document).unwrap();
+    });
+    assert_eq!(fs::read(&path).unwrap(), TARGET);
+    assert_eq!(fs::read_dir(directory.path()).unwrap().count(), 1);
+}
+
+#[cfg(windows)]
+#[test]
+fn the_locked_original_refuses_other_writers_during_publication() {
+    use std::{io::Write, rc::Rc};
+
+    let (_directory, path, mut document) = fixture();
+    let refused = Rc::new(Cell::new(None));
+    let (writer_path, outcome) = (path.clone(), Rc::clone(&refused));
+    with_action(
+        Fault::BeforePublication,
+        move || {
+            let mut writer = fs::OpenOptions::new()
+                .write(true)
+                .open(&writer_path)
+                .unwrap();
+            outcome.set(
+                writer
+                    .write_all(b"HEADTAIL")
+                    .err()
+                    .and_then(|e| e.raw_os_error()),
+            );
+        },
+        || save_document(&mut document).unwrap(),
+    );
+    // ERROR_LOCK_VIOLATION: the region is locked by another handle.
+    assert_eq!(refused.get(), Some(33));
+    assert_eq!(fs::read(&path).unwrap(), TARGET);
+}
+
+#[cfg(windows)]
+#[test]
+fn a_size_change_during_locked_publication_is_reported() {
+    let (_directory, path, mut document) = fixture();
+    let resized = path.clone();
+    let error = with_action(
+        Fault::BeforePublication,
+        move || {
+            fs::OpenOptions::new()
+                .write(true)
+                .open(&resized)
+                .unwrap()
+                .set_len(2)
+                .unwrap();
+        },
+        || save_document(&mut document).unwrap_err(),
+    );
+    assert!(
+        matches!(error, SaveError::ReplacedButRefreshFailed(_)),
+        "{error:?}"
+    );
+    assert!(
+        error
+            .to_string()
+            .contains("changed size during publication"),
+        "{error}"
+    );
+    assert_eq!(fs::read(&path).unwrap(), TARGET);
+}
+
+#[cfg(windows)]
+#[test]
+fn a_lock_held_by_another_handle_refuses_publication() {
+    let (_directory, path, mut document) = fixture();
+    let SaveStart::Staging(mut job) = SaveJob::begin(&document, false).unwrap() else {
+        panic!("expected an active save");
+    };
+    while !job.is_staged() {
+        job.step(&mut document).unwrap();
+    }
+    // Locked before staging, the lock refuses the staging reads instead.
+    let holder = fs::File::open(&path).unwrap();
+    holder.lock().unwrap();
+    let publication = Publication::default();
+    let Err(error) = job.commit_with_publication(&document, &publication, || panic!("published"))
+    else {
+        panic!("a foreign lock must refuse publication");
+    };
+    assert!(
+        error.to_string().contains("holds a lock on the original"),
+        "{error}"
+    );
+    assert_ne!(publication.phase(), PublicationPhase::Published);
+    holder.unlock().unwrap();
+    drop(holder);
+    assert_eq!(fs::read(&path).unwrap(), SOURCE);
+    assert!(recovery_pending(&path).unwrap());
 }
 
 #[test]
