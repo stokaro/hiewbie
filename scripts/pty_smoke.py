@@ -17,7 +17,7 @@ from __future__ import annotations
 
 import argparse
 import codecs
-from collections.abc import Iterator
+from collections.abc import Callable, Iterable, Iterator
 import contextlib
 import errno
 import hashlib
@@ -535,6 +535,37 @@ class PtySession:
             action_seconds=action_seconds,
         )
 
+    def wait_for_markers(
+        self,
+        start: int,
+        markers: Iterable[bytes],
+        failure: Callable[[bytes], str],
+        *,
+        strip_sgr: bool = False,
+    ) -> None:
+        """Wait within one action deadline until every marker follows `start`.
+
+        A redraw can arrive after the first quiet window, for example when the
+        cooperative Analyze frame is drawn before the requested file title.
+        """
+        deadline = min(self.deadline, time.monotonic() + ACTION_SECONDS)
+        for marker in markers:
+            while True:
+                output = self.output[start:]
+                if strip_sgr:
+                    # SGR changes may split a glyph sequence without moving the cursor.
+                    output = re.sub(rb"\x1b\[[0-9;]*m", b"", output)
+                if marker in output:
+                    break
+                remaining = deadline - time.monotonic()
+                if remaining <= 0:
+                    self.fail(failure(marker))
+                self.read_available(min(0.025, remaining))
+                if self.poll_editor() is not None:
+                    self.read_available()
+                    if marker not in self.output[start:]:
+                        self.fail(f"editor exited before {failure(marker)}")
+
     def save_hex_patch(self, digits: bytes, label: str, path: Path) -> None:
         # Draw edit mode before saving so the return of Quit marks adoption
         # of the published file, even if the save never draws a progress dialog.
@@ -769,9 +800,9 @@ def file_picker(binary: Path, directory: Path, *, record: bool) -> list[list]:
         def expect_input(data: bytes, label: str, *checks: bytes) -> None:
             before = len(session.output)
             session.send(data, label)
-            for code in checks:
-                if code not in session.output[before:]:
-                    session.fail(f"missing file picker output {code!r} after {label}")
+            session.wait_for_markers(
+                before, checks, lambda code: f"missing file picker output {code!r} after {label}"
+            )
 
         if b">UP---DIR<" not in session.output or b"alpha" not in session.output:
             session.fail("startup did not list the working directory")
@@ -876,9 +907,9 @@ def file_history(binary: Path, directory: Path, *, record: bool) -> list[list]:
         def expect_input(data: bytes, label: str, *checks: bytes) -> None:
             before = len(session.output)
             session.send(data, label)
-            for code in checks:
-                if code not in session.output[before:]:
-                    session.fail(f"missing history output {code!r} after {label}")
+            session.wait_for_markers(
+                before, checks, lambda code: f"missing history output {code!r} after {label}"
+            )
 
         def capture() -> tuple[str, ...]:
             screen = TerminalScreen(WIDTH, HEIGHT)
@@ -1389,9 +1420,9 @@ def screen_bookmarks(binary: Path, directory: Path, *, record: bool) -> list[lis
         def expect_input(data: bytes, label: str, *checks: bytes) -> None:
             before = len(session.output)
             session.send(data, label)
-            for code in checks:
-                if code not in session.output[before:]:
-                    session.fail(f"missing bookmark output {code!r} after {label}")
+            session.wait_for_markers(
+                before, checks, lambda code: f"missing bookmark output {code!r} after {label}"
+            )
 
         diamond = "♦".encode()
         session.send(F5, "Open Goto in Hex view")
@@ -1703,11 +1734,12 @@ def decode_x86(binary: Path, directory: Path, *, record: bool) -> list[list]:
         def expect_input(value: bytes, label: str, *checks: bytes) -> None:
             before = len(session.output)
             session.send(value, label)
-            # SGR changes may split a glyph sequence without moving the cursor.
-            changed = re.sub(rb"\x1b\[[0-9;]*m", b"", session.output[before:])
-            for check in checks:
-                if check not in changed:
-                    session.fail(f"missing Decode output {check!r} after {label}")
+            session.wait_for_markers(
+                before,
+                checks,
+                lambda check: f"missing Decode output {check!r} after {label}",
+                strip_sgr=True,
+            )
 
         expect_input(b"\r", "Enter Decode on ordinary raw bytes", b"a32", b"jmps", "--↓A".encode())
         expect_input(b"a", "Use the tenth visible branch", b"\x1b[1;60H14")
@@ -1750,10 +1782,12 @@ def jump_table_navigation(binary: Path, directory: Path, *, record: bool) -> lis
         def expect_input(action: bytes, label: str, *checks: bytes) -> None:
             before = len(session.output)
             session.send(action, label)
-            changed = re.sub(rb"\x1b\[[0-9;]*m", b"", session.output[before:])
-            for check in checks:
-                if check not in changed:
-                    session.fail(f"missing JumpTable output {check!r} after {label}")
+            session.wait_for_markers(
+                before,
+                checks,
+                lambda check: f"missing JumpTable output {check!r} after {label}",
+                strip_sgr=True,
+            )
 
         expect_input(b"\r", "Enter Decode with the explicit JumpTable", "--↓Q".encode(), "--↓S".encode())
         expect_input("Ы".encode(), "Follow the second label using its Cyrillic key", b"\x1b[1;61H4")
@@ -2055,8 +2089,7 @@ def structural_edit(binary: Path, directory: Path, *, record: bool) -> list[list
         def expect_input(data: bytes, label: str, output: bytes) -> None:
             start = len(session.output)
             session.send(data, label)
-            if output not in session.output[start:]:
-                session.fail(f"{label} did not show {output!r}")
+            session.wait_for_markers(start, (output,), lambda code: f"{label} did not show {code!r}")
 
         session.send(F4 + F2 + F5 + b"2\r", "Select Hex and go to offset 2")
         session.send(F3, "Enter Hex overwrite mode")
@@ -2452,8 +2485,7 @@ def integer_edit(binary: Path, directory: Path, *, record: bool) -> list[list]:
         def expect_input(data: bytes, label: str, output: bytes) -> None:
             start = len(session.output)
             session.send(data, label)
-            if output not in session.output[start:]:
-                session.fail(f"{label} did not show {output!r}")
+            session.wait_for_markers(start, (output,), lambda code: f"{label} did not show {code!r}")
 
         session.send(F4 + F2 + F5 + b"1\r" + F3, "Enter Hex edit at unaligned offset 1")
         expect_input(F5, "Open the Word bit editor", b"16 bits LE")
@@ -5628,15 +5660,9 @@ def calculator(binary: Path, directory: Path, *, record: bool) -> list[list]:
             before = len(session.output)
             session.send(data, label)
             # Input redraws may arrive before the evaluation or dialog update.
-            deadline = min(session.deadline, time.monotonic() + ACTION_SECONDS)
-            for code in checks:
-                while session.output.find(code, before) < 0:
-                    remaining = deadline - time.monotonic()
-                    if remaining <= 0:
-                        session.fail(f"missing calculator output {code!r} after {label}")
-                    session.read_available(min(0.025, remaining))
-                    if session.poll_editor() is not None:
-                        session.fail(f"editor exited while waiting for calculator output after {label}")
+            session.wait_for_markers(
+                before, checks, lambda code: f"missing calculator output {code!r} after {label}"
+            )
 
         session.send(F3, "Start a Hex overwrite")
         session.send(b"A", "Type one pending hex digit")
