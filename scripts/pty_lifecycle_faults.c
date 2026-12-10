@@ -7,6 +7,7 @@
 #include <fcntl.h>
 #include <stdio.h>
 #include <string.h>
+#include <sys/stat.h>
 #include <sys/uio.h>
 #include <time.h>
 #include <unistd.h>
@@ -25,11 +26,28 @@
 #define HOOK(result, name, arguments) result name arguments
 #endif
 
-#ifdef __APPLE__
-/* On Darwin the default Rustix backend reaches libc read. Consume the trigger
- * byte before returning the fault so it cannot leak to the next shell. */
+/* While .slow-read exists, delay each read of the viewed file and append one
+ * byte to the marker, so the supervisor can count reads per terminal event. */
+static void slow_fixture_read(int fd) {
+    struct stat opened, named;
+    if (fd == STDIN_FILENO || access(".slow-read", F_OK) != 0) return;
+    if (fstat(fd, &opened) != 0 || stat("lifecycle.bin", &named) != 0) return;
+    if (opened.st_dev != named.st_dev || opened.st_ino != named.st_ino) return;
+    int log = open(".slow-read", O_WRONLY | O_APPEND);
+    if (log != -1) {
+        (void)ORIGINAL(write)(log, "r", 1);
+        close(log);
+    }
+    nanosleep(&(struct timespec){.tv_nsec = 100000000}, NULL);
+}
+
 HOOK(ssize_t, read, (int fd, void *buffer, size_t size)) {
+    slow_fixture_read(fd);
     ssize_t result = ORIGINAL(read)(fd, buffer, size);
+#ifdef __APPLE__
+    /* On Darwin the default Rustix backend reaches libc read. Consume the
+     * trigger byte before returning the fault so it cannot leak to the next
+     * shell. */
     if (fd == STDIN_FILENO && result == 1) {
         unsigned char received = *(unsigned char *)buffer;
         if (received == 0x1d) {
@@ -38,10 +56,9 @@ HOOK(ssize_t, read, (int fd, void *buffer, size_t size)) {
         }
         if (received == 0x1c) return 0;
     }
+#endif
     return result;
 }
-INTERPOSE(read);
-#endif
 
 static int fail_frame(int fd) {
     if (fd != STDOUT_FILENO || unlink(".fail-frame") != 0) return 0;
@@ -82,6 +99,7 @@ HOOK(int, rename, (const char *from, const char *to)) {
 }
 
 #ifdef __APPLE__
+INTERPOSE(read);
 INTERPOSE(write);
 INTERPOSE(writev);
 INTERPOSE(rename);
