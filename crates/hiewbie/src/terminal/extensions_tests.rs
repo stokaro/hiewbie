@@ -184,3 +184,126 @@ fn mouse_selection_in_results_picks_the_finding() {
     key(&mut ui, KeyCode::Enter);
     assert_eq!(ui.editor.cursor().get(), 0x38);
 }
+
+fn catalog_names(ui: &Ui<MemorySource>) -> Vec<String> {
+    (0..ui.extensions.len())
+        .map(|index| ui.extensions.entry(index).unwrap().name().to_owned())
+        .collect()
+}
+
+#[test]
+fn the_extension_directory_loads_in_name_order_and_rescans() {
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path();
+    std::fs::write(path.join("int3-runs.wasm"), MODULE).unwrap();
+    std::fs::write(path.join("b-int3.hxe"), MANIFEST).unwrap();
+    std::fs::write(
+        path.join("a-invert.HXE"),
+        "hiewbie-extension 1\nid=local-invert\nname=Local invert\noperation=invert-block\n",
+    )
+    .unwrap();
+    std::fs::write(path.join("c-broken.hxe"), "not a manifest\n").unwrap();
+    std::fs::write(path.join("notes.txt"), "ignored").unwrap();
+    let mut ui = ui(&sample());
+    ui.extension_directory = Some(path.to_owned());
+
+    key(&mut ui, KeyCode::F(11));
+    assert_eq!(
+        catalog_names(&ui),
+        [
+            "First block byte",
+            "Invert block bits",
+            "Local invert",
+            "Int3 padding runs"
+        ]
+    );
+    assert_eq!(ui.extension_discovery.failures.len(), 1);
+    assert_eq!(ui.extension_discovery.failures[0].0, "c-broken.hxe");
+    let text = screen(&mut ui, 80, 25);
+    assert!(text.contains("c-broken.hxe (not loaded)"), "{text}");
+    for _ in 0..3 {
+        key(&mut ui, KeyCode::Down);
+    }
+    let text = screen(&mut ui, 80, 25);
+    assert!(
+        text.contains("Analyze up to 64 KiB from the cursor · v1.0.0"),
+        "{text}"
+    );
+    // The failure row explains itself and cannot be unloaded.
+    key(&mut ui, KeyCode::Down);
+    key(&mut ui, KeyCode::Enter);
+    assert!(screen(&mut ui, 80, 25).contains("c-broken.hxe: Extension manifest"));
+    key(&mut ui, KeyCode::F(8));
+    assert!(screen(&mut ui, 80, 25).contains("Fix the manifest, then press F5 to rescan"));
+
+    key(&mut ui, KeyCode::Up);
+    key(&mut ui, KeyCode::F(8));
+    assert!(screen(&mut ui, 80, 25).contains("Unloaded Int3 padding runs"));
+    assert_eq!(ui.extensions.len(), 3);
+    assert!(ui.extension_plugins.is_empty());
+    key(&mut ui, KeyCode::Home);
+    key(&mut ui, KeyCode::Up);
+    key(&mut ui, KeyCode::Up);
+    key(&mut ui, KeyCode::F(8));
+    assert!(screen(&mut ui, 80, 25).contains("Bundled extensions cannot be unloaded"));
+
+    // Reopening the catalog does not scan again.
+    key(&mut ui, KeyCode::Esc);
+    key(&mut ui, KeyCode::F(11));
+    assert_eq!(ui.extensions.len(), 3);
+
+    // A manual load survives a rescan; F5 reloads the directory.
+    let elsewhere = tempfile::tempdir().unwrap();
+    let manual = elsewhere.path().join("manual.hxe");
+    std::fs::write(
+        &manual,
+        "hiewbie-extension 1\nid=manual\nname=Manual invert\noperation=invert-block\n",
+    )
+    .unwrap();
+    key(&mut ui, KeyCode::F(2));
+    ui.paste(manual.to_str().unwrap());
+    key(&mut ui, KeyCode::Enter);
+    std::fs::write(
+        path.join("c-broken.hxe"),
+        "hiewbie-extension 1\nid=manual\nname=Clash\noperation=invert-block\n",
+    )
+    .unwrap();
+    key(&mut ui, KeyCode::F(5));
+    assert_eq!(
+        catalog_names(&ui),
+        [
+            "First block byte",
+            "Invert block bits",
+            "Manual invert",
+            "Local invert",
+            "Int3 padding runs"
+        ]
+    );
+    assert_eq!(ui.extension_discovery.failures.len(), 1);
+    let text = screen(&mut ui, 80, 25);
+    assert!(text.contains("Rescanned: 2 loaded, 1 not loaded"), "{text}");
+    assert_eq!(ui.extension_plugins.len(), 1);
+    assert!(!ui.editor.document().is_dirty());
+}
+
+#[test]
+fn a_missing_extension_directory_is_quiet_and_an_unreadable_one_is_reported() {
+    let mut ui = ui(&sample());
+    let directory = tempfile::tempdir().unwrap();
+    ui.extension_directory = Some(directory.path().join("absent"));
+    key(&mut ui, KeyCode::F(11));
+    assert_eq!(ui.extensions.len(), 2);
+    assert!(ui.extension_discovery.failures.is_empty());
+
+    let mut ui = super::ui(&sample());
+    let file = directory.path().join("not-a-directory");
+    std::fs::write(&file, "x").unwrap();
+    ui.extension_directory = Some(file);
+    key(&mut ui, KeyCode::F(11));
+    assert_eq!(ui.extension_discovery.failures.len(), 1);
+    assert!(
+        ui.extension_discovery.failures[0]
+            .1
+            .starts_with("Extension directory:")
+    );
+}

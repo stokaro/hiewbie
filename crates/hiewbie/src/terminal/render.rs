@@ -888,7 +888,13 @@ impl<S: ByteSource> Ui<S> {
             return;
         }
         if let Some(Dialog::Extensions(picker)) = &mut self.dialog {
-            picker.render(frame, area, &self.extensions, &self.extension_path_history);
+            picker.render(
+                frame,
+                area,
+                &self.extensions,
+                &self.extension_discovery.failures,
+                &self.extension_path_history,
+            );
             return;
         }
         if let Some(Dialog::Base(base)) = &mut self.dialog {

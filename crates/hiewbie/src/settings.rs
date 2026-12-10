@@ -640,6 +640,11 @@ fn state_path() -> Option<PathBuf> {
     Some(directory?.join("hiewbie").join("session.json"))
 }
 
+/// Manifests here load the first time the extension catalog opens.
+pub(crate) fn extension_directory() -> Option<PathBuf> {
+    config_directory().map(|parent| parent.join("extensions"))
+}
+
 fn config_directory() -> Option<PathBuf> {
     #[cfg(windows)]
     let directory = std::env::var_os("APPDATA").map(PathBuf::from);

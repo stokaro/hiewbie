@@ -296,6 +296,7 @@ fn run_session(
     ui.profile_text = settings.profile.text;
     ui.profile_startup = settings.profile.startup.map(ViewMode::from);
     ui.aliases = settings.aliases;
+    ui.extension_directory = crate::settings::extension_directory();
     ui.text.encoding.set_tables(text_tables);
     ui.text.set_profile(ui.profile_text);
     ui.apply_startup_viewport(&startup.position, terminal.size()?.into());
@@ -1806,6 +1807,8 @@ struct Ui<S: ByteSource> {
     xor_assembly_history: History<String>,
     extensions: hiewbie_core::extensions::Catalog,
     extension_plugins: Vec<extensions::LoadedPlugin>,
+    extension_directory: Option<PathBuf>,
+    extension_discovery: extensions::Discovery,
     assembly_select: bool,
     cooperative_analysis: bool,
     analysis_preparation: Option<AnalysisPreparation>,
@@ -1915,6 +1918,8 @@ impl<S: ByteSource> Ui<S> {
             xor_assembly_history: History::default(),
             extensions: hiewbie_core::extensions::Catalog::default(),
             extension_plugins: Vec::new(),
+            extension_directory: None,
+            extension_discovery: extensions::Discovery::default(),
             assembly_select: false,
             cooperative_analysis: !eager_analysis,
             analysis_preparation: (!eager_analysis).then_some(AnalysisPreparation::Initial),
@@ -2228,6 +2233,7 @@ impl<S: ByteSource> Ui<S> {
                 UiAction::Continue
             }
             Effect::OpenExtensions => {
+                self.discover_extensions_once();
                 self.dialog = Some(Dialog::Extensions(extensions::ExtensionPicker::default()));
                 UiAction::Continue
             }
