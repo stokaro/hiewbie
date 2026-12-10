@@ -304,15 +304,17 @@ treating the host graph as the release matrix. `cargo metadata` provides each
 resolved package's `manifest_path`; inspect the adjacent shipped license files
 and `.cargo_vcs_info.json`, not only the manifest's license expression.
 
-The Unix tarball includes the project license, lockfile, locked application
-dependency inventory, applicable crate notices and the pinned Rust standard
-library's copyright and license record. It includes build-time dependencies
-as a conservative inventory. The iced-x86 MIT license comes from the inspected
+Each native archive, a Unix tarball or a Windows ZIP, includes the project
+license, lockfile, locked application dependency inventory, applicable crate
+notices and the pinned Rust standard library's copyright and license record.
+It includes build-time dependencies as a conservative inventory. The iced-x86 MIT license comes from the inspected
 upstream revision. The yaxpeax-arm entry identifies the declared 0BSD license
 and the absence of a standalone upstream file. The archive uses system-provided
 glibc and libgcc on Linux. [The RISC-V qualifier](build-and-release.md#linux-risc-v-release-candidate)
 checks the exact archive. The [FreeBSD qualifier](build-and-release.md#freebsd-release-candidates)
 uses the same notice bundle and relies on the guest's libc, libthr, and libgcc_s.
+Windows executables link the MSVC C runtime and the Universal CRT statically
+and import only Windows system DLLs, so the ZIP carries no runtime libraries.
 The sysroot and guest image are build and test inputs. The portable archive
 contains the application, documentation, checksums, and notices. Full target
 coverage, distribution-wide inventory, and release acceptance remain tracked in

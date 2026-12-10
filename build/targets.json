@@ -157,7 +157,7 @@
         "linker": "MSVC link.exe from Visual Studio 2022 or newer and Windows SDK; exact toolset recorded in build evidence",
         "sysroot": "Matching x64/ARM64 Windows SDK; exact toolset/SDK versions recorded by build evidence",
         "native_libraries": [
-          "Windows system DLL imports and MSVC/UCRT runtime requirements inspected per artifact"
+          "Windows system DLLs only; the MSVC C runtime and Universal CRT are linked statically, and inspection rejects Visual C++ redistributable imports"
         ],
         "input_provenance": "Native MSVC target required; record rustc host, VS toolset and SDK versions. PE alone does not prove MSVC rather than GNU provenance."
       },
@@ -229,7 +229,7 @@
         "linker": "MSVC link.exe from Visual Studio 2022 or newer and Windows SDK; exact toolset recorded in build evidence",
         "sysroot": "Matching x64/ARM64 Windows SDK; exact toolset/SDK versions recorded by build evidence",
         "native_libraries": [
-          "Windows system DLL imports and MSVC/UCRT runtime requirements inspected per artifact"
+          "Windows system DLLs only; the MSVC C runtime and Universal CRT are linked statically, and inspection rejects Visual C++ redistributable imports"
         ],
         "input_provenance": "Native MSVC target required; record rustc host, VS toolset and SDK versions. PE alone does not prove MSVC rather than GNU provenance."
       },
@@ -651,7 +651,7 @@
       "triple": "wasm32-unknown-unknown",
       "display_name": "Browser/WebAssembly",
       "required": true,
-      "artifact_template": "hiewbie-{version}-web.tar.gz",
+      "artifact_template": "hiewbie-{version}-web.zip",
       "build": {
         "package": "hiewbie-core",
         "scope": "portable-core",

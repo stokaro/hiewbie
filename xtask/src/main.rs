@@ -20,8 +20,8 @@ Usage:
   cargo xtask targets
   cargo xtask inspect --target <triple> --artifact <path> --commit <full-sha>
   cargo xtask validate-evidence --target <triple> --artifact <path> --commit <full-sha> --evidence <json>
-  cargo xtask package --target <unix-triple> --artifact <path> --commit <full-sha> --evidence <json> --archive <tar.gz>
-  cargo xtask verify-package --target <unix-triple> --artifact <path> --commit <full-sha> --evidence <json> --archive <tar.gz>
+  cargo xtask package --target <native-triple> --artifact <path> --commit <full-sha> --evidence <json> --archive <tar.gz|zip>
+  cargo xtask verify-package --target <native-triple> --artifact <path> --commit <full-sha> --evidence <json> --archive <tar.gz|zip>
   cargo xtask notices --package <workspace-package> --target <triple> --output <new-directory>
 
 check: manifest, HIEW distribution file names, format, lint, workspace tests and offline fuzz corpus.
