@@ -605,6 +605,7 @@ shell command. On macOS it also injects read failure and EOF through libc.
 | Commands, keys, rendering | Headless scenarios, deterministic cell snapshots, appropriate PTY/ConPTY cases, terminal cleanup |
 | Browser adapter | Actual browser import, navigation, edit, export, and key translation |
 | Dependencies or toolchains | Affected consumers, supported feature combinations, license review, implicated target checks |
+| Wasm plugin runtime or ABI | `cargo test -p hiewbie-plugin` with hand-encoded rejection cases; `examples/plugins/build.sh --check` after changing an example; notices in `data/notices` for any crate archive without a license file |
 | Packaging or release | Artifact inspection and launch/edit/save evidence; mandatory release gates |
 
 Select concrete scenarios from `compatibility.md`. Mode/keymap changes need

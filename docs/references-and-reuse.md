@@ -88,6 +88,7 @@ generated corpus provenance and bounded reproduction commands.
 - [object security scope](https://github.com/gimli-rs/object#security): review its documented trusted-input assumptions before selecting it for arbitrary binary files.
 - [Keystone](https://github.com/keystone-engine/keystone) and its [FOSS exception](https://github.com/keystone-engine/keystone/blob/master/EXCEPTIONS-CLIENT): GPLv2 plus exception, not MIT; MIT is listed in the exception, but all applicable conditions and distribution requirements need evaluation.
 - [LLVM MC](https://llvm.org/docs/CommandGuide/llvm-mc.html) and [LLVM licensing policy](https://llvm.org/docs/DeveloperPolicy.html): independent encoding oracle in the [text assembler decision](adr/0006-text-assembler-selection.md).
+- [Wasmi](https://github.com/wasmi-labs/wasmi/tree/54af418101da4183aef27a1c6b5b12d8a92338be): selected WebAssembly interpreter for analysis plugins, dual MIT/Apache-2.0. The runtime boundary, enabled features and limits are in [ADR 0008](adr/0008-wasm-plugin-runtime.md#production-analysis-abi); exact revisions and notice copies are in [dependencies.md](dependencies.md#webassembly-plugin-runtime).
 - [Kitty keyboard protocol](https://sw.kovidgoyal.net/kitty/keyboard-protocol/): optional richer key-event negotiation, with legacy fallback.
 
 ## ELF compressed streams

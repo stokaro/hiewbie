@@ -1,0 +1,7 @@
+hiewbie-extension 2
+id=int3-runs
+name=Int3 padding runs
+version=1.0.0
+module=int3-runs.wasm
+sha256=979924ec78e0e97aec8c3fffbe2c6cbd59720e32240c0387925473e63e967a05
+input=window

@@ -161,6 +161,63 @@ pub fn collect(root: &Path, target: &str) -> Result<Files> {
     Ok(files)
 }
 
+/// License files for packages whose crate archives omit them, copied from the
+/// source revision each archive reports. See data/notices/README.md.
+const UPSTREAM_NOTICES: &[(&str, &str, &str)] = &[
+    (
+        "iced-x86",
+        "1.22.0",
+        "web/notices/iced-x86-1.22.0-LICENSE.txt",
+    ),
+    ("wasmi", "2.0.4", "data/notices/wasmi-2.0.4/LICENSE-MIT"),
+    ("wasmi", "2.0.4", "data/notices/wasmi-2.0.4/LICENSE-APACHE"),
+    (
+        "wasmi_core",
+        "2.0.5",
+        "data/notices/wasmi_core-2.0.5/LICENSE-MIT",
+    ),
+    (
+        "wasmi_core",
+        "2.0.5",
+        "data/notices/wasmi_core-2.0.5/LICENSE-APACHE",
+    ),
+    (
+        "wasmi_ir",
+        "2.0.5",
+        "data/notices/wasmi_ir-2.0.5/LICENSE-MIT",
+    ),
+    (
+        "wasmi_ir",
+        "2.0.5",
+        "data/notices/wasmi_ir-2.0.5/LICENSE-APACHE",
+    ),
+    (
+        "wasmi_collections",
+        "2.0.5",
+        "data/notices/wasmi_collections-2.0.5/LICENSE-MIT",
+    ),
+    (
+        "wasmi_collections",
+        "2.0.5",
+        "data/notices/wasmi_collections-2.0.5/LICENSE-APACHE",
+    ),
+    (
+        "wasmparser",
+        "0.228.0",
+        "data/notices/wasmparser-0.228.0/LICENSE-MIT",
+    ),
+    (
+        "wasmparser",
+        "0.228.0",
+        "data/notices/wasmparser-0.228.0/LICENSE-APACHE",
+    ),
+    (
+        "wasmparser",
+        "0.228.0",
+        "data/notices/wasmparser-0.228.0/LICENSE-Apache-2.0_WITH_LLVM-exception",
+    ),
+];
+
 fn package_record(
     root: &Path,
     package: &Package,
@@ -185,8 +242,10 @@ fn package_record(
     if let Some(path) = &package.license_file {
         notice_files.insert(directory.join(path));
     }
-    if (package.name.as_str(), package.version.as_str()) == ("iced-x86", "1.22.0") {
-        notice_files.insert(root.join("web/notices/iced-x86-1.22.0-LICENSE.txt"));
+    for (name, version, path) in UPSTREAM_NOTICES {
+        if (package.name.as_str(), package.version.as_str()) == (*name, *version) {
+            notice_files.insert(root.join(path));
+        }
     }
     let mut record = Record {
         package: package.name.clone(),

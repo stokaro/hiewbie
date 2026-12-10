@@ -358,6 +358,10 @@ fn run_session(
             )?;
             continue 'draw;
         }
+        if let Some(run) = ui.take_extension_run() {
+            extensions::run(&mut ui, &mut terminal, &mut guard, run, &mut deferred_keys)?;
+            continue 'draw;
+        }
         if ui.checksum_scanning() {
             pe_checksum::scan(&mut ui, &mut terminal, &mut guard)?;
             continue 'draw;
@@ -1800,6 +1804,7 @@ struct Ui<S: ByteSource> {
     xor_pattern: Option<BlockPattern>,
     xor_assembly_history: History<String>,
     extensions: hiewbie_core::extensions::Catalog,
+    extension_plugins: Vec<extensions::LoadedPlugin>,
     assembly_select: bool,
     cooperative_analysis: bool,
     analysis_preparation: Option<AnalysisPreparation>,
@@ -1908,6 +1913,7 @@ impl<S: ByteSource> Ui<S> {
             xor_pattern: None,
             xor_assembly_history: History::default(),
             extensions: hiewbie_core::extensions::Catalog::default(),
+            extension_plugins: Vec::new(),
             assembly_select: false,
             cooperative_analysis: !eager_analysis,
             analysis_preparation: (!eager_analysis).then_some(AnalysisPreparation::Initial),

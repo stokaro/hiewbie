@@ -67,7 +67,9 @@ local platform and uses the compatible API. This API has yet to be designed
 and implemented.
 
 hiewbie's own cross-platform plugin system remains a separate direction.
-The existing data-only manifests are its first supported extension workflow.
+The data-only manifests were its first supported extension workflow.
+Version 2 manifests add read-only WebAssembly analysis modules; ADR 0008
+records their [ABI and limits](0008-wasm-plugin-runtime.md#production-analysis-abi).
 The general-purpose API and catalog work are tracked in
 [#82](https://github.com/stokaro/hiewbie/issues/82) and
 [#83](https://github.com/stokaro/hiewbie/issues/83).

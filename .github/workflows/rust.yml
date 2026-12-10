@@ -398,6 +398,11 @@ jobs:
         run: |
           cargo build --locked --manifest-path experiments/assembler/Cargo.toml --lib --release --features compare-asm-rs --target "$BUILD_TARGET"
           node experiments/assembler/check-wasm.mjs "target/assembler-probe/$BUILD_TARGET/release/hiewbie_assembler_probe.wasm"
+      - name: Rebuild the example analysis plugin and compare its bytes
+        if: ${{ matrix.target == 'wasm32-unknown-unknown' }}
+        env:
+          CARGO_TARGET_DIR: target/example-plugins
+        run: sh examples/plugins/build.sh --check
 
   macos-signing:
     name: Signed macOS candidates

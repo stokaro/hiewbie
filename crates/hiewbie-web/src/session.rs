@@ -6,7 +6,7 @@ use std::sync::Arc;
 
 use hiewbie_core::codepage::{encode_cp437, pc_glyph};
 use hiewbie_core::encoding;
-use hiewbie_core::extensions::Catalog;
+use hiewbie_core::extensions::{Catalog, Descriptor, Entry};
 use hiewbie_core::formats::compressed::{DecodeSection, DecodedSection, LogicalOffset};
 use hiewbie_core::formats::{
     DecodeLinearRange, DecodedLinearRange, Endian, FileRange, HeaderFieldValue, LinearRangeBacking,
@@ -1697,16 +1697,24 @@ impl<S: ByteSource> Session<S> {
             Request::MarkBlock => Command::ToggleBlock,
             Request::RegisterExtension { input } => {
                 self.editor.dispatch(Command::OpenExtensions)?;
+                if matches!(Descriptor::parse(&input)?, Descriptor::Analysis(_)) {
+                    return Err(hiewbie_core::Error::Analysis(
+                        "WebAssembly analysis extensions are not yet available in the browser"
+                            .into(),
+                    ));
+                }
                 self.extensions.register(&input)?;
                 self.status = "Extension registered".into();
                 return Ok(());
             }
-            Request::RunExtension { index } => {
-                let (_, operation) = self.extensions.entry(index).ok_or_else(|| {
-                    hiewbie_core::Error::Analysis("Extension is no longer available".into())
-                })?;
-                Command::RunExtension(operation)
-            }
+            Request::RunExtension { index } => match self.extensions.entry(index) {
+                Some(Entry::Operation { operation, .. }) => Command::RunExtension(operation),
+                _ => {
+                    return Err(hiewbie_core::Error::Analysis(
+                        "Extension is no longer available".into(),
+                    ));
+                }
+            },
             Request::Goto { input } => {
                 self.capture_viewport();
                 self.editor.goto_display_expression(&input)?;
@@ -4813,7 +4821,7 @@ impl<S: ByteSource> Session<S> {
             request_failed: self.request_failed,
             extensions: (0..self.extensions.len())
                 .filter_map(|index| self.extensions.entry(index))
-                .map(|(name, _)| name.into())
+                .map(|entry| entry.name().into())
                 .collect(),
             block_marked: block.is_some(),
             block_offset: block.map(|block| format!("{:016X}", block.range.offset.get())),
@@ -5163,6 +5171,31 @@ mod tests {
             }
         }
         panic!("file-set search did not finish within the bounded test steps");
+    }
+
+    #[test]
+    fn browser_reports_that_wasm_analysis_extensions_are_unavailable() {
+        let mut session = Session::new(MemorySource::new(b"ABCD".to_vec()));
+        let before = session.frame().extensions.len();
+        session.request(Request::RegisterExtension {
+            input: concat!(
+                "hiewbie-extension 2\nid=int3-runs\nname=Int3 padding runs\n",
+                "version=1.0.0\nmodule=int3-runs.wasm\n",
+                "sha256=979924ec78e0e97aec8c3fffbe2c6cbd59720e32240c0387925473e63e967a05\n",
+                "input=window\n"
+            )
+            .into(),
+        });
+        let frame = session.frame();
+        assert!(frame.request_failed);
+        assert!(
+            frame
+                .status
+                .contains("WebAssembly analysis extensions are not yet available in the browser"),
+            "{}",
+            frame.status
+        );
+        assert_eq!(frame.extensions.len(), before);
     }
 
     #[test]

@@ -5,6 +5,7 @@ members = [
     "crates/hiewbie-freebsd-metadata",
     "crates/hiewbie-freebsd-watch",
     "crates/hiewbie-macos-acl",
+    "crates/hiewbie-plugin",
     "crates/hiewbie-unix-device",
     "crates/hiewbie-web",
     "crates/hiewbie-windows-input",
