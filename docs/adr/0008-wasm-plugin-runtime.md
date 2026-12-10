@@ -169,9 +169,13 @@ rechecks read-only state, active operations, that revision and the
 original bytes, then stages the smallest covering overwrite as one undo
 step in a new edit transaction. The overwrite records only bytes that
 differ, so unchanged bytes inside the span stay unmodified. The native
-dialog asks for each proposal separately. Session-wide and remembered
-approvals, and other protected capabilities, are not implemented. The
-browser refuses edit manifests until it has the same confirmation step.
+dialog and the browser panel ask for each proposal separately, with the
+same summary and preview text from the core. `extension_edit_blocker`
+discards a proposal on both hosts when the document is read-only or the run
+started in Text view, whose edits go through a Text encoding. The browser
+binds Apply and Discard to the results ticket, so a stale panel cannot apply
+a later proposal. Session-wide and remembered approvals, and other
+protected capabilities, are not implemented.
 
 Wasmi 2.0.4, its sibling crates at 2.0.5, wasmparser 0.228.0 and spin 0.9.9
 enter the native application graph. The Wasmi and wasmparser crate archives
@@ -189,7 +193,7 @@ F5 rescans that directory and F8 unloads a local entry with its module. The
 
 Still open in this slice: protected capabilities beyond per-proposal edit
 consent, session and remembered approvals, host imports, annotations,
-views, formats, browser edit consent, and a bundled browser extension set.
+views, formats, and a bundled browser extension set.
 
 ## Integration follow-up
 

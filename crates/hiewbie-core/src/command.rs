@@ -3270,6 +3270,19 @@ impl<S: ByteSource> Editor<S> {
         Ok((offset, bytes))
     }
 
+    /// Why a proposed extension edit cannot be applied in the current state.
+    /// Frontends check this before they ask for consent.
+    #[must_use]
+    pub fn extension_edit_blocker(&self) -> Option<&'static str> {
+        if self.read_only {
+            Some("the document is open read-only")
+        } else if self.mode == ViewMode::Text {
+            Some("Text view cannot apply them; run the extension in Hex or Decode")
+        } else {
+            None
+        }
+    }
+
     /// Stage the bytes an edit extension proposed, after the user confirmed
     /// them, as one undoable overwrite in a new edit transaction. A read-only
     /// document, an active operation, or any change to the document since
@@ -3278,6 +3291,11 @@ impl<S: ByteSource> Editor<S> {
         self.require_extension_context()?;
         if self.read_only {
             return Err(Error::ReadOnly);
+        }
+        if self.mode == ViewMode::Text {
+            return Err(Error::Unavailable(
+                "Switch to Hex or Decode to apply extension edits",
+            ));
         }
         if !edit.matches(&mut self.document)? {
             return Err(Error::Analysis(

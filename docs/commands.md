@@ -2826,8 +2826,8 @@ buildable examples.
 ### Edit extensions
 
 A version 2 manifest may end with one more line, `capability=edit`. Such a
-module may change its copy of the input, and the native editor then offers
-the changed bytes as a proposal. The catalog detail line shows
+module may change its copy of the input, and the editor then offers the
+changed bytes as a proposal. The catalog detail line shows
 `proposes edits` for these entries. Any other `capability=` value rejects the
 manifest.
 
@@ -2839,11 +2839,15 @@ them, and Ctrl+Z undoes them. **Escape** or Ctrl+C discards the proposal and
 shows the findings. Nothing reaches the document before Enter.
 
 Each proposal needs its own confirmation; there is no session-wide or
-remembered approval. A read-only document discards the proposal and says so.
+remembered approval. A read-only document, or a run started in Text view,
+discards the proposal and says why: Text view has its own edit encodings,
+so run edit extensions from Hex or Decode.
 The editor applies a proposal only to the document revision the module read;
 a proposal from an earlier revision or another document is rejected. A module
 without the capability can still write to its buffer, but the host never
 reads it back.
 
-The browser does not have the confirmation step yet and refuses to load a
-manifest with `capability=edit`.
+The browser shows the same summary and preview in the findings panel.
+**Apply** stages the bytes as one undoable edit; F9 saves the browser session
+and Undo reverts them. **Esc Discard**, or Escape, discards the proposal and
+shows the findings.

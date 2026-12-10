@@ -3620,6 +3620,10 @@ fn a_confirmed_extension_edit_stages_one_undoable_overwrite() {
     assert_eq!(edit.bounds(), (offset(4), offset(7)));
     assert_eq!(edit.first_run(8), (&[0xcc, 0xcc][..], &[0x90, 0x90][..]));
     assert_eq!(edit.first_run(1), (&[0xcc][..], &[0x90][..]));
+    assert_eq!(edit.summary(), "3 bytes in 2 ranges, 00000004-00000007");
+    assert_eq!(edit.preview(8), "00000004: CC CC → 90 90");
+    assert_eq!(edit.preview(1), "00000004: CC … → 90 …");
+    assert_eq!(editor.extension_edit_blocker(), None);
 
     editor.apply_extension_edit(&edit).unwrap();
     assert!(editor.is_editing());
@@ -3653,6 +3657,7 @@ fn a_confirmed_extension_edit_stages_one_undoable_overwrite() {
 #[test]
 fn a_rejected_extension_edit_leaves_bytes_history_and_state_alone() {
     let mut read_only = Editor::new(memory(&[0xcc; 8]), true);
+    assert!(read_only.extension_edit_blocker().is_some());
     let edit = proposal(&mut read_only, 0, &[0x90]);
     assert!(matches!(
         read_only.apply_extension_edit(&edit),
@@ -3667,6 +3672,15 @@ fn a_rejected_extension_edit_leaves_bytes_history_and_state_alone() {
     let mut replacement = Editor::new(memory(&[0xcc; 8]), false);
     assert!(replacement.apply_extension_edit(&stale).is_err());
     assert!(!replacement.document().is_dirty());
+
+    // Text view has its own edit encodings, so it does not apply proposals.
+    let mut text = Editor::new(memory(&[0xcc; 8]), false);
+    text.dispatch(Command::SetMode(ViewMode::Text)).unwrap();
+    let in_text = proposal(&mut text, 0, &[0x90]);
+    assert!(text.extension_edit_blocker().is_some());
+    assert!(text.apply_extension_edit(&in_text).is_err());
+    assert!(!text.is_editing());
+    assert!(!text.document().is_dirty());
 
     // An edit in progress blocks the proposal.
     editor.dispatch(Command::BeginEdit).unwrap();
