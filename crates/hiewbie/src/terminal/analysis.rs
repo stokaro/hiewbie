@@ -1784,8 +1784,22 @@ impl<S: ByteSource> Ui<S> {
             .editor
             .executable()
             .is_some_and(linear_header::is_linear);
+        // HIEW 8.63 returns from an ELF, Mach-O, or TE table to the header.
+        let is_portable = self.editor.executable().is_some_and(|image| {
+            matches!(
+                image.format,
+                BinaryFormat::Elf32
+                    | BinaryFormat::Elf64
+                    | BinaryFormat::MachO32
+                    | BinaryFormat::MachO64
+                    | BinaryFormat::Te32
+                    | BinaryFormat::Te64
+                    | BinaryFormat::TeUnknown
+            )
+        });
         if key.code == KeyCode::Esc || is_control_char(key, 'c') {
-            if (is_pe && !matches!(dialog.page, AnalysisPage::Overview | AnalysisPage::Profiles))
+            if ((is_pe || is_portable)
+                && !matches!(dialog.page, AnalysisPage::Overview | AnalysisPage::Profiles))
                 || matches!(
                     dialog.page,
                     AnalysisPage::NeSegments
@@ -2706,9 +2720,11 @@ impl<S: ByteSource> Ui<S> {
             lines.push(Line::raw(
                 "F5 entry / F6 regions / F4 fields / S slices / G file ranges / F8 overview",
             ));
-            lines.push(Line::raw(
-                "F7 imports / F9 exports / N symbols / T structures; Esc closes",
-            ));
+            lines.push(Line::raw(if dialog.page == AnalysisPage::Overview {
+                "F7 imports / F9 exports / N symbols / T structures; Esc closes"
+            } else {
+                "F7 imports / F9 exports / N symbols / T structures; Esc returns"
+            }));
             match self.editor.executable() {
                 Some(executable) => {
                     let entry = executable.entry.map_or_else(

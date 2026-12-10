@@ -1162,9 +1162,12 @@ The edit caret sits on the active digit or character and pending changes appear
 in bright yellow. The character column changes presentation only. Search and
 ASCII overwrite retain their existing input byte semantics.
 
-PE Hex viewing uses mapped virtual addresses where available. A PE32+ title
-always shows the full address. Its rows show the low eight hex digits below
-89 columns. Hex editing shows file offsets, and unavailable mappings fall
+PE, ELF, Mach-O, and TE Hex viewing and their Text titles use mapped virtual
+addresses where available, as HIEW 8.63 does. The title labels the format with
+`PE`, `PE+`, `ELF`, `E64`, `MCH`, `M64`, or `TE` directly before the address;
+`TE64` and `TE?` are hiewbie's labels for TE machines that HIEW does not
+recognize. A 64-bit title always shows the full address. Its rows show the low
+eight hex digits below 89 columns. Hex editing shows file offsets, and unavailable mappings fall
 back to raw offsets. The title uses hiewbie's identity and the Hex function
 bar dims unsupported commands.
 
