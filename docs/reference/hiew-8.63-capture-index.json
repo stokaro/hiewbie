@@ -1,0 +1,1067 @@
+{
+  "schema_version": 1,
+  "description": "Where each HIEW 8.63 capture in docs/evidence records the metadata that issue #24 requires. scripts/check_parity_inventory.py resolves every entry.",
+  "fields": {
+    "candidate_commit": "hiewbie revision compared with the reference. A JSON pointer into the capture, or {commit, basis: recorded_with_capture} when the capture names no revision: the commit that added the capture.",
+    "reference_version": "HIEW version and edition.",
+    "environment": "Operating system, console or terminal, and input transport.",
+    "dimensions": "Console columns and rows.",
+    "fixture": "Input bytes, generated fixture, or fixture generator.",
+    "expected": "Recorded cells, state, or bytes.",
+    "differences": "Document heading, relative to docs/, that records the observed differences."
+  },
+  "values": "A field holds a JSON pointer, a list of JSON pointers, a document anchor (differences), {not_applicable: reason}, or {gap: reason}. A gap keeps #24 open until the capture is repeated.",
+  "captures": {
+    "hiew-8.63-runtime-attempt.json": {
+      "candidate_commit": {
+        "not_applicable": "The launch was blocked before HIEW started; no candidate comparison exists."
+      },
+      "reference_version": "/reference",
+      "environment": "/host",
+      "dimensions": {
+        "not_applicable": "No console was created."
+      },
+      "fixture": "/probe/fixture",
+      "expected": "/status",
+      "differences": "reference/hiew-8.63.md#runtime-attempt"
+    },
+    "hiew-8.63-windows-access-tokens.json": {
+      "candidate_commit": "/candidate_source_commit",
+      "reference_version": "/reference_version",
+      "environment": "/environment",
+      "dimensions": "/runs/0/console",
+      "fixture": "/fixture_initial_bytes",
+      "expected": "/runs",
+      "differences": "reference/hiew-8.63.md#hex-viewport"
+    },
+    "hiew-8.63-windows-argument-list.json": {
+      "candidate_commit": "/candidate_source_commit",
+      "reference_version": "/reference",
+      "environment": [
+        "/windows_build",
+        "/console_backend",
+        "/reference_process",
+        "/candidate_process"
+      ],
+      "dimensions": "/consoles",
+      "fixture": "/fixture_ascii",
+      "expected": "/observed_in_both_editors_at_both_sizes",
+      "differences": "reference/hiew-8.63.md#history-and-command-line-files"
+    },
+    "hiew-8.63-windows-assembly-block-prompts.json": {
+      "candidate_commit": "/candidate/source_commit",
+      "reference_version": "/reference",
+      "environment": "/windows",
+      "dimensions": "/windows/dimensions",
+      "fixture": "/fixture",
+      "expected": [
+        "/assembler",
+        "/write_block",
+        "/read_block"
+      ],
+      "differences": "reference/hiew-8.63.md#block-marking-scoped-search-and-export"
+    },
+    "hiew-8.63-windows-base-caret.json": {
+      "candidate_commit": "/candidate_source_commit",
+      "reference_version": "/reference",
+      "environment": [
+        "/windows_build",
+        "/transport"
+      ],
+      "dimensions": "/cases/0/size",
+      "fixture": "/fixtures",
+      "expected": [
+        "/observations",
+        "/cases"
+      ],
+      "differences": "reference/hiew-8.63.md#display-base"
+    },
+    "hiew-8.63-windows-base-footer.json": {
+      "candidate_commit": {
+        "commit": "b3ec2daafa02989ca7ed47196488a461e06d8308",
+        "basis": "recorded_with_capture"
+      },
+      "reference_version": "/reference",
+      "environment": [
+        "/windows_build",
+        "/transport"
+      ],
+      "dimensions": "/console",
+      "fixture": "/fixture_ascii",
+      "expected": "/cases",
+      "differences": "reference/hiew-8.63.md#display-base"
+    },
+    "hiew-8.63-windows-binary-tables.json": {
+      "candidate_commit": "/candidate/commit",
+      "reference_version": "/reference/version",
+      "environment": "/environment",
+      "dimensions": "/environment/dimensions",
+      "fixture": "/utf8/source_hex",
+      "expected": [
+        "/utf8",
+        "/unicode_oem",
+        "/xlt"
+      ],
+      "differences": "reference/hiew-8.63.md#unresolved-reference-questions"
+    },
+    "hiew-8.63-windows-block-fill.json": {
+      "candidate_commit": {
+        "commit": "1d573c75547ca40609b97f77e9de299d109a8736",
+        "basis": "recorded_with_capture"
+      },
+      "reference_version": "/reference_version",
+      "environment": "/environment",
+      "dimensions": "/environment/terminal_cells",
+      "fixture": "/fixture",
+      "expected": "/observations",
+      "differences": "compatibility-status.md#evidence-index"
+    },
+    "hiew-8.63-windows-block-modifiers.json": {
+      "candidate_commit": "/candidate_source_commit",
+      "reference_version": "/reference",
+      "environment": "/environment",
+      "dimensions": "/environment/sizes",
+      "fixture": "/fixture_hex",
+      "expected": "/result",
+      "differences": "reference/hiew-8.63.md#block-marking-scoped-search-and-export"
+    },
+    "hiew-8.63-windows-block-oem-export.json": {
+      "candidate_commit": {
+        "commit": "b3ec2daafa02989ca7ed47196488a461e06d8308",
+        "basis": "recorded_with_capture"
+      },
+      "reference_version": "/reference",
+      "environment": [
+        "/windows_build",
+        "/transport",
+        "/system_oem"
+      ],
+      "dimensions": "/console",
+      "fixture": "/cases/0/input_hex",
+      "expected": "/cases",
+      "differences": "reference/hiew-8.63.md#block-marking-scoped-search-and-export"
+    },
+    "hiew-8.63-windows-block-output-picker.json": {
+      "candidate_commit": "/candidate_source_commit",
+      "reference_version": "/reference",
+      "environment": [
+        "/windows_build",
+        "/runs/0/console/transport"
+      ],
+      "dimensions": "/runs/0/console",
+      "fixture": "/source_hex",
+      "expected": "/runs",
+      "differences": "reference/hiew-8.63.md#block-marking-scoped-search-and-export"
+    },
+    "hiew-8.63-windows-block-transfer.json": {
+      "candidate_commit": {
+        "commit": "bd4207d1530ebb07ffce4addac469ffce09cda82",
+        "basis": "recorded_with_capture"
+      },
+      "reference_version": "/reference_version",
+      "environment": "/environment",
+      "dimensions": "/environment",
+      "fixture": "/source",
+      "expected": "/cases",
+      "differences": "reference/hiew-8.63.md#copy-and-move-a-marked-block"
+    },
+    "hiew-8.63-windows-blocks.json": {
+      "candidate_commit": {
+        "commit": "78d271e50ebf90cf11d7c47872f46350fc549bdf",
+        "basis": "recorded_with_capture"
+      },
+      "reference_version": "/reference_version",
+      "environment": "/environment",
+      "dimensions": "/environment/terminal_cells",
+      "fixture": "/fixtures",
+      "expected": "/observations",
+      "differences": "reference/hiew-8.63.md#search-fields-direction-and-continuation"
+    },
+    "hiew-8.63-windows-bookmarks.json": {
+      "candidate_commit": {
+        "commit": "c29e12e9c53317c21f6c636bd456a2781e47cc63",
+        "basis": "recorded_with_capture"
+      },
+      "reference_version": "/reference_version",
+      "environment": "/environment",
+      "dimensions": "/paired_checks/terminal_sizes",
+      "fixture": "/environment/fixture",
+      "expected": "/paired_checks",
+      "differences": "reference/hiew-8.63.md#navigation-state-is-richer-than-a-single-cursor"
+    },
+    "hiew-8.63-windows-calculator.json": {
+      "candidate_commit": {
+        "commit": "57760275e5f3161e4ae4a54ff454759e9694025f",
+        "basis": "recorded_with_capture"
+      },
+      "reference_version": "/reference_version",
+      "environment": "/environment",
+      "dimensions": "/environment/paired_terminal_sizes",
+      "fixture": "/environment/fixtures",
+      "expected": "/paired_checks",
+      "differences": "reference/hiew-8.63.md#calculator"
+    },
+    "hiew-8.63-windows-com.json": {
+      "candidate_commit": {
+        "commit": "e662c201935b805a02fa940e726336d3e269cce0",
+        "basis": "recorded_with_capture"
+      },
+      "reference_version": "/reference",
+      "environment": "/environment",
+      "dimensions": "/environment",
+      "fixture": "/fixture",
+      "expected": "/observations",
+      "differences": "reference/hiew-8.63.md#paired-pe-directory-import-export-and-resource-tables"
+    },
+    "hiew-8.63-windows-crypt-goerr.json": {
+      "candidate_commit": "/windows/candidate/source_commit",
+      "reference_version": "/windows/reference",
+      "environment": "/windows",
+      "dimensions": "/windows/dimensions",
+      "fixture": "/generated_fixture",
+      "expected": [
+        "/reference",
+        "/candidate"
+      ],
+      "differences": "reference/hiew-8.63.md#h14-crypt-programs"
+    },
+    "hiew-8.63-windows-crypt-help.json": {
+      "candidate_commit": "/windows/candidate/source_commit",
+      "reference_version": "/windows/reference",
+      "environment": "/windows",
+      "dimensions": "/windows/dimensions",
+      "fixture": "/generated_fixture",
+      "expected": [
+        "/reference",
+        "/candidate",
+        "/both"
+      ],
+      "differences": "reference/hiew-8.63.md#h14-crypt-programs"
+    },
+    "hiew-8.63-windows-decode-block-transfer.json": {
+      "candidate_commit": {
+        "commit": "01ae370d47bdc0234c27e5ef70acfcd2bb4c5970",
+        "basis": "recorded_with_capture"
+      },
+      "reference_version": "/reference_version",
+      "environment": "/environment",
+      "dimensions": "/console_sizes",
+      "fixture": "/fixture",
+      "expected": "/cases",
+      "differences": "reference/hiew-8.63.md#copy-and-move-a-marked-block"
+    },
+    "hiew-8.63-windows-decode-context.json": {
+      "candidate_commit": "/candidate/source_commit",
+      "reference_version": "/reference",
+      "environment": "/environment",
+      "dimensions": "/mapped_reference_and_hex_placement/dimensions",
+      "fixture": [
+        "/base_image",
+        "/extended_image"
+      ],
+      "expected": [
+        "/padded_goto",
+        "/mapped_reference_and_hex_placement"
+      ],
+      "differences": "reference/hiew-8.63.md#navigation-state-is-richer-than-a-single-cursor"
+    },
+    "hiew-8.63-windows-decode.json": {
+      "candidate_commit": {
+        "commit": "a751e09a283d6069f51b0ba205d01421378e1d98",
+        "basis": "recorded_with_capture"
+      },
+      "reference_version": "/reference_version",
+      "environment": "/environment",
+      "dimensions": "/layout/terminal_sizes",
+      "fixture": "/environment/fixtures",
+      "expected": "/observations",
+      "differences": "reference/hiew-8.63.md#x86-decode-viewport"
+    },
+    "hiew-8.63-windows-dialogs.json": {
+      "candidate_commit": {
+        "commit": "80e200d7d78f100109456d4f8ce5af51c61bf08f",
+        "basis": "recorded_with_capture"
+      },
+      "reference_version": "/reference_version",
+      "environment": "/environment",
+      "dimensions": "/environment/terminal_cells",
+      "fixture": "/native_cursor/fixture",
+      "expected": "/observations",
+      "differences": "reference/hiew-8.63.md#search-progress-mode-chooser-and-cursor"
+    },
+    "hiew-8.63-windows-document-modifiers.json": {
+      "candidate_commit": "/candidate_source_commit",
+      "reference_version": "/reference",
+      "environment": "/environment",
+      "dimensions": "/layouts",
+      "fixture": "/fixture",
+      "expected": "/result",
+      "differences": "reference/hiew-8.63.md#additional-reference-and-qualification-cases"
+    },
+    "hiew-8.63-windows-dos-mz.json": {
+      "candidate_commit": "/nested_overlay_reference/candidate/source_commit",
+      "reference_version": "/environment/reference",
+      "environment": "/environment",
+      "dimensions": "/nested_overlay_reference/sizes",
+      "fixture": "/fixture",
+      "expected": "/nested_overlay_reference/observations",
+      "differences": "reference/hiew-8.63.md#differential-scenario-inventory"
+    },
+    "hiew-8.63-windows-edit-xor.json": {
+      "candidate_commit": {
+        "commit": "297e0b399f3edaae95949810262fd90dbeb05c06",
+        "basis": "recorded_with_capture"
+      },
+      "reference_version": "/reference",
+      "environment": "/environment",
+      "dimensions": "/console_columns_rows",
+      "fixture": "/fixture",
+      "expected": [
+        "/cancellation",
+        "/application",
+        "/additional_controls"
+      ],
+      "differences": "reference/hiew-8.63.md#xor-a-pattern-in-hex-and-decode-edit"
+    },
+    "hiew-8.63-windows-file-visits.json": {
+      "candidate_commit": "/candidate/commit",
+      "reference_version": "/reference",
+      "environment": "/environment",
+      "dimensions": "/environment",
+      "fixture": "/fixture",
+      "expected": "/observations",
+      "differences": "reference/hiew-8.63.md#navigation-state-is-richer-than-a-single-cursor"
+    },
+    "hiew-8.63-windows-filename-masks.json": {
+      "candidate_commit": "/candidate/commit",
+      "reference_version": "/reference/version",
+      "environment": "/environment",
+      "dimensions": "/environment/dimensions",
+      "fixture": "/fixture_filenames",
+      "expected": "/cases",
+      "differences": "reference/hiew-8.63.md#file-listing"
+    },
+    "hiew-8.63-windows-files-lifecycle.json": {
+      "candidate_commit": "/lifecycle_candidate_commit",
+      "reference_version": "/reference",
+      "environment": "/environment",
+      "dimensions": "/environment",
+      "fixture": [
+        "/lifecycle_fixture",
+        "/timestamp_fixture"
+      ],
+      "expected": [
+        "/lifecycle",
+        "/timestamp_observations"
+      ],
+      "differences": "reference/hiew-8.63.md#file-listing"
+    },
+    "hiew-8.63-windows-files.json": {
+      "candidate_commit": {
+        "commit": "10f959c2c1d519758113d8e984c587248add7b02",
+        "basis": "recorded_with_capture"
+      },
+      "reference_version": "/reference_version",
+      "environment": "/environment",
+      "dimensions": "/environment/paired_terminal_sizes",
+      "fixture": "/environment/fixtures",
+      "expected": "/paired_checks",
+      "differences": "reference/hiew-8.63.md#file-listing"
+    },
+    "hiew-8.63-windows-fill-prompts.json": {
+      "candidate_commit": "/candidate/source_commit",
+      "reference_version": "/reference",
+      "environment": "/windows",
+      "dimensions": "/windows/dimensions",
+      "fixture": "/fixture",
+      "expected": [
+        "/pattern",
+        "/nested_assembler",
+        "/source"
+      ],
+      "differences": "reference/hiew-8.63.md#differential-scenario-inventory"
+    },
+    "hiew-8.63-windows-header-editing.json": {
+      "candidate_commit": "/candidate/historical_revision_as_recorded",
+      "reference_version": "/reference/product",
+      "environment": "/reference/environment",
+      "dimensions": "/reference/terminal_sizes",
+      "fixture": "/generated_fixtures",
+      "expected": [
+        "/reference_workflow",
+        "/candidate_revalidation"
+      ],
+      "differences": "reference/hiew-8.63.md#differential-scenario-inventory"
+    },
+    "hiew-8.63-windows-help.json": {
+      "candidate_commit": {
+        "commit": "6a41bf5441c4cd4422df21318cc28159124f0345",
+        "basis": "recorded_with_capture"
+      },
+      "reference_version": "/reference_version",
+      "environment": "/environment",
+      "dimensions": "/panel_rectangles_zero_based",
+      "fixture": "/environment/fixtures",
+      "expected": "/paired_checks",
+      "differences": "reference/hiew-8.63.md#contextual-help"
+    },
+    "hiew-8.63-windows-hex-reference-placement.json": {
+      "candidate_commit": "/candidate/commit",
+      "reference_version": "/reference",
+      "environment": "/environment",
+      "dimensions": "/environment",
+      "fixture": "/fixture",
+      "expected": "/observations",
+      "differences": "reference/hiew-8.63.md#navigation-state-is-richer-than-a-single-cursor"
+    },
+    "hiew-8.63-windows-hex.json": {
+      "candidate_commit": {
+        "commit": "095fb639261d947e91edae9c1132d225c5912474",
+        "basis": "recorded_with_capture"
+      },
+      "reference_version": "/reference_version",
+      "environment": "/environment",
+      "dimensions": "/environment/terminal_cells",
+      "fixture": "/fixtures",
+      "expected": "/observations",
+      "differences": "reference/hiew-8.63.md#hex-viewport"
+    },
+    "hiew-8.63-windows-history.json": {
+      "candidate_commit": {
+        "commit": "2cf00b334b6c5cebb368ba7cc770a0bacfcc6ffc",
+        "basis": "recorded_with_capture"
+      },
+      "reference_version": "/reference_version",
+      "environment": "/environment",
+      "dimensions": "/history/terminal_size",
+      "fixture": "/environment/fixtures",
+      "expected": [
+        "/history",
+        "/arguments",
+        "/comparison"
+      ],
+      "differences": "reference/hiew-8.63.md#history-and-command-line-files"
+    },
+    "hiew-8.63-windows-le-iterated.json": {
+      "candidate_commit": "/candidate/source_commit",
+      "reference_version": "/environment/reference",
+      "environment": "/environment",
+      "dimensions": "/environment",
+      "fixture": "/fixture",
+      "expected": "/observations",
+      "differences": "format-records.md#linear-executables-le-and-lx"
+    },
+    "hiew-8.63-windows-linear-headers.json": {
+      "candidate_commit": "/page_kind_and_malformed_replays/candidate/source_commit",
+      "reference_version": "/environment/reference",
+      "environment": "/environment",
+      "dimensions": "/import_module_comparison/sizes",
+      "fixture": "/fixture",
+      "expected": "/observations",
+      "differences": "reference/hiew-8.63.md#differential-scenario-inventory"
+    },
+    "hiew-8.63-windows-local-reference-replay.json": {
+      "candidate_commit": "/candidate_source_commit",
+      "reference_version": "/reference_version",
+      "environment": "/environment",
+      "dimensions": [
+        "/runs/0/columns",
+        "/runs/0/rows"
+      ],
+      "fixture": "/fixture_initial_bytes",
+      "expected": "/runs",
+      "differences": "reference/hiew-8.63.md#differential-scenario-inventory"
+    },
+    "hiew-8.63-windows-malformed-text-edit.json": {
+      "candidate_commit": "/candidate/commit",
+      "reference_version": "/reference",
+      "environment": "/environment",
+      "dimensions": "/environment",
+      "fixture": "/fixtures_hex",
+      "expected": "/cases",
+      "differences": "reference/hiew-8.63.md#supplemental-public-demo-replay"
+    },
+    "hiew-8.63-windows-mixed-navigation.json": {
+      "candidate_commit": "/candidate/commit",
+      "reference_version": "/reference",
+      "environment": "/environment",
+      "dimensions": "/environment",
+      "fixture": "/fixture",
+      "expected": "/observations",
+      "differences": "reference/hiew-8.63.md#navigation-state-is-richer-than-a-single-cursor"
+    },
+    "hiew-8.63-windows-mixed-text-delimiters.json": {
+      "candidate_commit": "/candidate_source_commit",
+      "reference_version": "/reference",
+      "environment": [
+        "/windows_build",
+        "/transport"
+      ],
+      "dimensions": "/dimensions",
+      "fixture": "/fixture",
+      "expected": [
+        "/phases",
+        "/dimensions"
+      ],
+      "differences": "reference/hiew-8.63.md#text-is-a-line-oriented-view-with-encoding-and-layout-settings"
+    },
+    "hiew-8.63-windows-modal-help.json": {
+      "candidate_commit": "/windows/candidate/source_commit",
+      "reference_version": "/windows/reference",
+      "environment": "/windows",
+      "dimensions": "/windows/dimensions",
+      "fixture": "/generated_fixtures",
+      "expected": [
+        "/base",
+        "/previous_block"
+      ],
+      "differences": "reference/hiew-8.63.md#printed-blocks-and-previous-file-imports"
+    },
+    "hiew-8.63-windows-mouse.json": {
+      "candidate_commit": {
+        "commit": "74bf440cc828691643b0e41d3f1934e2cef28ed3",
+        "basis": "recorded_with_capture"
+      },
+      "reference_version": "/reference_version",
+      "environment": "/environment",
+      "dimensions": "/environment/terminal_size",
+      "fixture": "/environment/fixture",
+      "expected": [
+        "/hex_view",
+        "/decode_view",
+        "/text_view",
+        "/dialogs",
+        "/ctrl_left_drag",
+        "/capture_toggle"
+      ],
+      "differences": "reference/hiew-8.63.md#mouse-command-model"
+    },
+    "hiew-8.63-windows-names-help.json": {
+      "candidate_commit": "/windows/candidate/source_commit",
+      "reference_version": "/windows/reference",
+      "environment": "/windows",
+      "dimensions": "/windows/dimensions",
+      "fixture": "/generated_fixtures",
+      "expected": [
+        "/reference",
+        "/candidate",
+        "/both"
+      ],
+      "differences": "annotations.md#hiew-names-text-transfer"
+    },
+    "hiew-8.63-windows-navigation-history.json": {
+      "candidate_commit": {
+        "commit": "ddc7a94d290582df2ac5c9743e2bb63746b8b8e5",
+        "basis": "recorded_with_capture"
+      },
+      "reference_version": "/reference",
+      "environment": "/environment",
+      "dimensions": "/environment",
+      "fixture": "/fixtures",
+      "expected": "/observations",
+      "differences": "reference/hiew-8.63.md#navigation-state-is-richer-than-a-single-cursor"
+    },
+    "hiew-8.63-windows-ne-headers.json": {
+      "candidate_commit": "/candidate/commit",
+      "reference_version": "/reference",
+      "environment": "/environment",
+      "dimensions": "/export_reference/terminal_sizes",
+      "fixture": "/fixtures",
+      "expected": "/early_header_reference/observations",
+      "differences": "reference/hiew-8.63.md#differential-scenario-inventory"
+    },
+    "hiew-8.63-windows-netware-headers.json": {
+      "candidate_commit": "/paired_windows/candidate_source_commit",
+      "reference_version": "/reference",
+      "environment": "/paired_windows/environment",
+      "dimensions": "/auxiliary_version_reference/candidate/terminal_sizes",
+      "fixture": "/fixture",
+      "expected": "/auxiliary_version_reference/cases",
+      "differences": "reference/hiew-8.63.md#differential-scenario-inventory"
+    },
+    "hiew-8.63-windows-numeric-prompts.json": {
+      "candidate_commit": "/hiewbie/commit",
+      "reference_version": "/reference/product",
+      "environment": "/reference/environment",
+      "dimensions": "/reference/columns_rows",
+      "fixture": "/reference/fixture",
+      "expected": "/reference/scenarios",
+      "differences": "reference/hiew-8.63.md#differential-scenario-inventory"
+    },
+    "hiew-8.63-windows-observation.json": {
+      "candidate_commit": {
+        "not_applicable": "This reference-only observation predates the candidate; later paired captures compare hiewbie."
+      },
+      "reference_version": "/reference/reported_version",
+      "environment": "/environment",
+      "dimensions": "/environment/terminal_cells",
+      "fixture": "/fixtures",
+      "expected": "/observed_scenarios",
+      "differences": "reference/hiew-8.63.md#windows-runtime-observation"
+    },
+    "hiew-8.63-windows-offset-help.json": {
+      "candidate_commit": "/candidate_source_commit",
+      "reference_version": "/reference_version",
+      "environment": [
+        "/windows_build",
+        "/console/transport"
+      ],
+      "dimensions": "/console",
+      "fixture": "/fixture",
+      "expected": "/cases",
+      "differences": "reference/hiew-8.63.md#navigation-state-is-richer-than-a-single-cursor"
+    },
+    "hiew-8.63-windows-offset-pointer.json": {
+      "candidate_commit": "/candidate_source_commit",
+      "reference_version": "/reference",
+      "environment": [
+        "/windows_build",
+        "/transport"
+      ],
+      "dimensions": "/dimensions",
+      "fixture": "/fixture_generator",
+      "expected": [
+        "/checks",
+        "/paired_destinations"
+      ],
+      "differences": "reference/hiew-8.63.md#navigation-state-is-richer-than-a-single-cursor"
+    },
+    "hiew-8.63-windows-pe-dll-picker-help.json": {
+      "candidate_commit": "/candidate_source_commit",
+      "reference_version": "/reference",
+      "environment": [
+        "/windows_build",
+        "/transport"
+      ],
+      "dimensions": "/paired_journeys/0/size",
+      "fixture": "/fixture_generator",
+      "expected": "/results",
+      "differences": "reference/hiew-8.63.md#paired-pe-directory-import-export-and-resource-tables"
+    },
+    "hiew-8.63-windows-pe-dll-pickers.json": {
+      "candidate_commit": "/candidate_commit",
+      "reference_version": "/environment/reference",
+      "environment": "/environment",
+      "dimensions": "/environment/dimensions",
+      "fixture": "/fixture_generator",
+      "expected": "/checks",
+      "differences": "reference/hiew-8.63.md#paired-pe-directory-import-export-and-resource-tables"
+    },
+    "hiew-8.63-windows-pe-export-sort.json": {
+      "candidate_commit": "/candidate_commit",
+      "reference_version": "/environment/reference",
+      "environment": "/environment",
+      "dimensions": [
+        "/environment/sort_and_primary_mask_dimensions",
+        "/environment/additional_mask_dimensions"
+      ],
+      "fixture": "/fixture_generator",
+      "expected": [
+        "/expected_ordinals",
+        "/behavior"
+      ],
+      "differences": "reference/hiew-8.63.md#paired-pe-directory-import-export-and-resource-tables"
+    },
+    "hiew-8.63-windows-pe-goto-alignment.json": {
+      "candidate_commit": "/candidate/source_commit",
+      "reference_version": "/reference",
+      "environment": "/windows",
+      "dimensions": "/windows/dimensions",
+      "fixture": "/fixture",
+      "expected": [
+        "/transaction",
+        "/hex_file_offsets",
+        "/virtual_addresses",
+        "/diagnostics"
+      ],
+      "differences": "reference/hiew-8.63.md#h16-goto-address-forms"
+    },
+    "hiew-8.63-windows-pe-hex-navigation.json": {
+      "candidate_commit": "/candidate_commit",
+      "reference_version": "/environment/reference",
+      "environment": "/environment",
+      "dimensions": [
+        "/environment/reference_dimensions",
+        "/environment/candidate_dimensions"
+      ],
+      "fixture": "/fixture_generator",
+      "expected": "/checks",
+      "differences": "reference/hiew-8.63.md#paired-pe-directory-import-export-and-resource-tables"
+    },
+    "hiew-8.63-windows-pe-import-enter.json": {
+      "candidate_commit": "/candidate_commit",
+      "reference_version": "/windows_console/reference",
+      "environment": "/windows_console",
+      "dimensions": "/windows_console/dimensions",
+      "fixture": "/fixture_generator",
+      "expected": "/scenarios",
+      "differences": "reference/hiew-8.63.md#paired-pe-directory-import-export-and-resource-tables"
+    },
+    "hiew-8.63-windows-pe-import-sort.json": {
+      "candidate_commit": "/candidate_commit",
+      "reference_version": "/environment/reference",
+      "environment": "/environment",
+      "dimensions": "/environment/dimensions",
+      "fixture": "/fixture_generator",
+      "expected": "/cases",
+      "differences": "reference/hiew-8.63.md#paired-pe-directory-import-export-and-resource-tables"
+    },
+    "hiew-8.63-windows-pe-refany.json": {
+      "candidate_commit": "/candidate_commit",
+      "reference_version": "/environment/reference",
+      "environment": "/environment",
+      "dimensions": "/environment/dimensions",
+      "fixture": "/fixture_generator",
+      "expected": "/scenarios",
+      "differences": "reference/hiew-8.63.md#paired-pe-directory-import-export-and-resource-tables"
+    },
+    "hiew-8.63-windows-pe-resource-store.json": {
+      "candidate_commit": "/candidate_commit",
+      "reference_version": "/environment/reference",
+      "environment": "/environment",
+      "dimensions": "/environment/dimensions",
+      "fixture": "/fixture_generator",
+      "expected": [
+        "/expected_rows",
+        "/verification"
+      ],
+      "differences": "reference/hiew-8.63.md#paired-pe-directory-import-export-and-resource-tables"
+    },
+    "hiew-8.63-windows-pe-resource-string-help.json": {
+      "candidate_commit": {
+        "commit": "b3ec2daafa02989ca7ed47196488a461e06d8308",
+        "basis": "recorded_with_capture"
+      },
+      "reference_version": "/reference",
+      "environment": "/transport",
+      "dimensions": "/console",
+      "fixture": "/fixture",
+      "expected": "/observations",
+      "differences": "reference/hiew-8.63.md#differential-scenario-inventory"
+    },
+    "hiew-8.63-windows-pe-resource-strings.json": {
+      "candidate_commit": "/filter_comparisons/candidate_source_commit",
+      "reference_version": "/environment/reference",
+      "environment": "/environment",
+      "dimensions": "/filter_comparisons/sizes",
+      "fixture": "/fixture",
+      "expected": [
+        "/list_comparisons",
+        "/observed_behavior",
+        "/filter_comparisons"
+      ],
+      "differences": "reference/hiew-8.63.md#contextual-help-audit"
+    },
+    "hiew-8.63-windows-pe-summary.json": {
+      "candidate_commit": "/candidate_source_commit",
+      "reference_version": "/reference",
+      "environment": [
+        "/windows_build",
+        "/console_transport"
+      ],
+      "dimensions": [
+        "/baseline/console",
+        "/comparisons/0/console"
+      ],
+      "fixture": "/fixture_generator",
+      "expected": [
+        "/comparisons",
+        "/matched_in_all_pairs",
+        "/section_header_columns_zero_based"
+      ],
+      "differences": "reference/hiew-8.63.md#differential-scenario-inventory"
+    },
+    "hiew-8.63-windows-pe-workflows.json": {
+      "candidate_commit": "/candidate_commit",
+      "reference_version": "/environment/reference",
+      "environment": "/environment",
+      "dimensions": "/environment/dimensions",
+      "fixture": "/fixture_generator",
+      "expected": "/outcomes_at_both_sizes_and_file_classes",
+      "differences": "reference/hiew-8.63.md#differential-scenario-inventory"
+    },
+    "hiew-8.63-windows-percentbar.json": {
+      "candidate_commit": "/candidate/commit",
+      "reference_version": "/reference/version",
+      "environment": "/environment",
+      "dimensions": "/cases/0/dimensions",
+      "fixture": "/cases",
+      "expected": "/cases",
+      "differences": "reference/hiew-8.63.md#mouse-command-model"
+    },
+    "hiew-8.63-windows-print-block.json": {
+      "candidate_commit": {
+        "commit": "01ae370d47bdc0234c27e5ef70acfcd2bb4c5970",
+        "basis": "recorded_with_capture"
+      },
+      "reference_version": "/reference_version",
+      "environment": "/environment",
+      "dimensions": "/console_sizes",
+      "fixture": "/fixture",
+      "expected": "/cases",
+      "differences": "reference/hiew-8.63.md#printed-blocks-and-previous-file-imports"
+    },
+    "hiew-8.63-windows-prompt-history.json": {
+      "candidate_commit": {
+        "commit": "297e0b399f3edaae95949810262fd90dbeb05c06",
+        "basis": "recorded_with_capture"
+      },
+      "reference_version": "/reference/version",
+      "environment": [
+        "/reference/os",
+        "/reference/build",
+        "/reference/terminal"
+      ],
+      "dimensions": "/dimensions",
+      "fixture": "/fixture",
+      "expected": [
+        "/calculator",
+        "/filename_mask"
+      ],
+      "differences": "reference/hiew-8.63.md#differential-scenario-inventory"
+    },
+    "hiew-8.63-windows-references.json": {
+      "candidate_commit": {
+        "commit": "3bce672f88da0bbe735ddbec6557d32afe50392c",
+        "basis": "recorded_with_capture"
+      },
+      "reference_version": "/reference_version",
+      "environment": "/environment",
+      "dimensions": "/environment/terminal_sizes",
+      "fixture": "/raw_x86_32/fixture",
+      "expected": [
+        "/raw_x86_32",
+        "/pe32_plus",
+        "/paired_candidate"
+      ],
+      "differences": "reference/hiew-8.63.md#x86-reference-search"
+    },
+    "hiew-8.63-windows-screen-export-code-pages.json": {
+      "candidate_commit": "/candidate/source_commit",
+      "reference_version": "/reference",
+      "environment": "/windows",
+      "dimensions": "/windows/dimensions",
+      "fixture": "/fixture",
+      "expected": "/results",
+      "differences": "reference/hiew-8.63.md#differential-scenario-inventory"
+    },
+    "hiew-8.63-windows-search-origin.json": {
+      "candidate_commit": "/candidate/source_commit",
+      "reference_version": "/reference/version",
+      "environment": "/environment",
+      "dimensions": "/environment/dimensions",
+      "fixture": "/fixture",
+      "expected": "/checkpoint_order",
+      "differences": "reference/hiew-8.63.md#registered-windows-search-replay"
+    },
+    "hiew-8.63-windows-search-overwrite.json": {
+      "candidate_commit": "/candidate/source_commit",
+      "reference_version": "/reference/version",
+      "environment": "/environment",
+      "dimensions": "/environment/dimensions",
+      "fixture": "/fixture",
+      "expected": "/cases",
+      "differences": "reference/hiew-8.63.md#differential-scenario-inventory"
+    },
+    "hiew-8.63-windows-search-spans.json": {
+      "candidate_commit": "/candidate/source_commit",
+      "reference_version": "/reference",
+      "environment": "/environment",
+      "dimensions": "/environment/dimensions",
+      "fixture": "/fixtures",
+      "expected": "/observations",
+      "differences": "reference/hiew-8.63.md#registered-windows-search-replay"
+    },
+    "hiew-8.63-windows-search-text-scroll.json": {
+      "candidate_commit": "/candidate/source_commit",
+      "reference_version": "/reference/version",
+      "environment": "/environment",
+      "dimensions": "/environment/dimensions",
+      "fixture": "/fixture",
+      "expected": "/cases",
+      "differences": "reference/hiew-8.63.md#registered-windows-search-replay"
+    },
+    "hiew-8.63-windows-strings-store-prompt.json": {
+      "candidate_commit": {
+        "commit": "b3ec2daafa02989ca7ed47196488a461e06d8308",
+        "basis": "recorded_with_capture"
+      },
+      "reference_version": "/reference_version",
+      "environment": [
+        "/windows_build",
+        "/transport"
+      ],
+      "dimensions": "/console",
+      "fixture": "/generated_fixture_hex",
+      "expected": [
+        "/saved_output_hex",
+        "/saved_output_prefills_next_store",
+        "/failed_output_absent",
+        "/source_unchanged"
+      ],
+      "differences": "reference/hiew-8.63.md#differential-scenario-inventory"
+    },
+    "hiew-8.63-windows-strings.json": {
+      "candidate_commit": "/windows/candidate/source_commit",
+      "reference_version": "/windows/reference",
+      "environment": "/windows",
+      "dimensions": "/windows/dimensions",
+      "fixture": "/generated_fixtures",
+      "expected": [
+        "/reference",
+        "/candidate"
+      ],
+      "differences": "reference/hiew-8.63.md#differential-scenario-inventory"
+    },
+    "hiew-8.63-windows-structural-edits.json": {
+      "candidate_commit": {
+        "commit": "01ae370d47bdc0234c27e5ef70acfcd2bb4c5970",
+        "basis": "recorded_with_capture"
+      },
+      "reference_version": "/reference_version",
+      "environment": "/environment",
+      "dimensions": "/console_sizes",
+      "fixture": "/fixture",
+      "expected": "/cases",
+      "differences": "reference/hiew-8.63.md#structural-edit-confirmations"
+    },
+    "hiew-8.63-windows-symbol-mask-help.json": {
+      "candidate_commit": "/candidate_commit",
+      "reference_version": "/reference",
+      "environment": "/host",
+      "dimensions": [
+        "/host/columns",
+        "/host/rows"
+      ],
+      "fixture": "/fixture",
+      "expected": [
+        "/fields",
+        "/candidate_checks"
+      ],
+      "differences": "reference/hiew-8.63.md#differential-scenario-inventory"
+    },
+    "hiew-8.63-windows-table-shortcut.json": {
+      "candidate_commit": {
+        "commit": "297e0b399f3edaae95949810262fd90dbeb05c06",
+        "basis": "recorded_with_capture"
+      },
+      "reference_version": "/reference/version",
+      "environment": "/environment",
+      "dimensions": "/environment/dimensions",
+      "fixture": [
+        "/shortcut_fixture_hex",
+        "/selection_fixture_hex"
+      ],
+      "expected": [
+        "/shortcut_cases",
+        "/selection_cases"
+      ],
+      "differences": "reference/hiew-8.63.md#binary-table-observations"
+    },
+    "hiew-8.63-windows-text-delimiters.json": {
+      "candidate_commit": "/candidate_source_commit",
+      "reference_version": "/reference",
+      "environment": [
+        "/windows_build",
+        "/console_backend",
+        "/runs/0/transport"
+      ],
+      "dimensions": [
+        "/runs/0/columns",
+        "/runs/0/rows"
+      ],
+      "fixture": "/fixture_initial_bytes",
+      "expected": "/runs",
+      "differences": "reference/hiew-8.63.md#supplemental-public-demo-replay"
+    },
+    "hiew-8.63-windows-text.json": {
+      "candidate_commit": {
+        "commit": "21c0d52f6adc570cd95313b8fd9979a9e3d30195",
+        "basis": "recorded_with_capture"
+      },
+      "reference_version": "/reference_version",
+      "environment": "/environment",
+      "dimensions": "/environment/terminal_cells",
+      "fixture": "/fixtures",
+      "expected": "/observations",
+      "differences": "reference/hiew-8.63.md#supplemental-public-demo-replay"
+    },
+    "hiew-8.63-windows-unicode-codepg-aliases.json": {
+      "candidate_commit": "/candidate/commit",
+      "reference_version": "/reference",
+      "environment": "/environment",
+      "dimensions": "/environment",
+      "fixture": "/fixture",
+      "expected": "/observations",
+      "differences": "reference/hiew-8.63.md#preserve-contextual-and-version-specific-scope"
+    },
+    "hiew-8.63-windows-x86-16.json": {
+      "candidate_commit": {
+        "commit": "c3423e98b23a759d040408829729cba9bd6cacee",
+        "basis": "recorded_with_capture"
+      },
+      "reference_version": "/reference_version",
+      "environment": "/environment",
+      "dimensions": {
+        "gap": "The capture records 120 columns but not the row count."
+      },
+      "fixture": "/environment/fixtures",
+      "expected": "/paired_checks",
+      "differences": "reference/hiew-8.63.md#x86-decode-viewport"
+    },
+    "hiew-8.63-windows-x86-32-64.json": {
+      "candidate_commit": {
+        "commit": "d3ffbad9803251034375167bb8549529fc53265d",
+        "basis": "recorded_with_capture"
+      },
+      "reference_version": "/reference_version",
+      "environment": "/environment",
+      "dimensions": {
+        "gap": "The capture states equal console dimensions but not their size."
+      },
+      "fixture": "/environment/fixtures",
+      "expected": "/paired_checks",
+      "differences": "reference/hiew-8.63.md#x86-decode-viewport"
+    },
+    "hiew-8.63-windows-x86-assembly.json": {
+      "candidate_commit": {
+        "commit": "c3279c1752aa420a350e5766bfe5d23a092d8e0f",
+        "basis": "recorded_with_capture"
+      },
+      "reference_version": "/reference",
+      "environment": "/host",
+      "dimensions": "/host",
+      "fixture": "/fixture",
+      "expected": [
+        "/encodings",
+        "/rejections",
+        "/nop_command_select"
+      ],
+      "differences": "reference/hiew-8.63.md#differential-scenario-inventory"
+    },
+    "hiew-8.63-windows-x86-coverage.json": {
+      "candidate_commit": {
+        "commit": "0bbaec8a9b4edf3ad9a60a5448eef22ad0915cf7",
+        "basis": "recorded_with_capture"
+      },
+      "reference_version": "/reference_version",
+      "environment": "/environment",
+      "dimensions": "/paired_checks/terminal_size",
+      "fixture": "/environment/fixtures",
+      "expected": "/paired_checks",
+      "differences": "x86-decode-coverage.md#x86-decode-capability-for-hiew-863"
+    },
+    "hiew-8.63-windows-x86-operands.json": {
+      "candidate_commit": {
+        "commit": "e182c5371c03b827c035d8dd89d758dec56c6ae2",
+        "basis": "recorded_with_capture"
+      },
+      "reference_version": "/reference_version",
+      "environment": "/environment",
+      "dimensions": "/paired_checks/decode_window_size",
+      "fixture": "/fixture",
+      "expected": "/paired_checks",
+      "differences": "reference/hiew-8.63.md#x86-decode-viewport"
+    }
+  }
+}

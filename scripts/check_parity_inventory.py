@@ -222,6 +222,85 @@ def check_dialog_inventory(text: str, scenarios: set[str]) -> int:
     return len(unique("native dialog context", contexts))
 
 
+CAPTURE_INDEX = "docs/reference/hiew-8.63-capture-index.json"
+CAPTURE_FIELDS = (
+    "candidate_commit", "reference_version", "environment", "dimensions",
+    "fixture", "expected", "differences",
+)
+COMMIT = re.compile(r"[0-9a-f]{7,40}")
+SIZE = re.compile(r"(?<!\d)\d{2,3}(?!\d)\D{1,24}(?<!\d)\d{2}(?!\d)")
+
+
+def resolve_pointer(document: object, pointer: str) -> object:
+    if not pointer.startswith("/"):
+        raise KeyError(pointer)
+    value = document
+    for token in pointer[1:].split("/"):
+        token = token.replace("~1", "/").replace("~0", "~")
+        if isinstance(value, dict) and token in value:
+            value = value[token]
+        elif isinstance(value, list) and token.isdigit() and int(token) < len(value):
+            value = value[int(token)]
+        else:
+            raise KeyError(pointer)
+    return value
+
+
+def check_capture_index(index: dict, root: Path = ROOT) -> tuple[int, list[str]]:
+    """Resolve every capture's required metadata and return the open gaps."""
+    evidence = root / "docs/evidence"
+    names = {path.name for path in evidence.glob("hiew-8.63-*.json")}
+    captures = index.get("captures")
+    if not isinstance(captures, dict) or set(captures) != names:
+        listed = set(captures) if isinstance(captures, dict) else set()
+        raise SystemExit(f"Capture index coverage differs. Missing: {sorted(names - listed)}. "
+                         f"Extra: {sorted(listed - names)}.")
+    gaps = []
+    for name, entry in sorted(captures.items()):
+        if not isinstance(entry, dict) or set(entry) != set(CAPTURE_FIELDS):
+            raise SystemExit(f"Capture index entry {name} must list exactly {', '.join(CAPTURE_FIELDS)}")
+        capture = json.loads((evidence / name).read_text(encoding="utf-8"))
+        for field in CAPTURE_FIELDS:
+            spec = entry[field]
+            where = f"{name} {field}"
+            if isinstance(spec, dict) and set(spec) == {"gap"} and spec["gap"]:
+                gaps.append(f"{where}: {spec['gap']}")
+                continue
+            if isinstance(spec, dict) and set(spec) == {"not_applicable"} and spec["not_applicable"]:
+                continue
+            if field == "differences":
+                path, _, anchor = spec.partition("#") if isinstance(spec, str) else ("", "", "")
+                target = root / "docs" / path
+                if not path.endswith(".md") or not target.is_file() or anchor not in markdown_anchors(
+                    target.read_text(encoding="utf-8")
+                ):
+                    raise SystemExit(f"Missing difference heading for {where}: {spec}")
+                continue
+            if field == "candidate_commit" and isinstance(spec, dict):
+                if set(spec) != {"commit", "basis"} or spec["basis"] != "recorded_with_capture" or not (
+                    isinstance(spec["commit"], str) and COMMIT.fullmatch(spec["commit"])
+                ):
+                    raise SystemExit(f"Invalid recorded commit for {where}: {spec}")
+                continue
+            pointers = spec if isinstance(spec, list) else [spec]
+            if not pointers or not all(isinstance(pointer, str) for pointer in pointers):
+                raise SystemExit(f"Invalid capture index value for {where}: {spec}")
+            values = []
+            for pointer in pointers:
+                try:
+                    value = resolve_pointer(capture, pointer)
+                except KeyError:
+                    raise SystemExit(f"Unresolved pointer for {where}: {pointer}") from None
+                if value in (None, "", [], {}):
+                    raise SystemExit(f"Empty value for {where}: {pointer}")
+                if field == "candidate_commit" and not (isinstance(value, str) and COMMIT.fullmatch(value)):
+                    raise SystemExit(f"Candidate commit for {where} is not a revision: {value}")
+                values.append(value)
+            if field == "dimensions" and not SIZE.search(json.dumps(values, ensure_ascii=False)):
+                raise SystemExit(f"Dimensions for {where} name no columns and rows: {spec}")
+    return len(captures), gaps
+
+
 def load_issue_index(path: Path) -> set[int]:
     try:
         data = json.loads(path.read_text(encoding="utf-8"))
@@ -271,12 +350,16 @@ def check(issue_index: set[int] | None = None, open_issues: set[int] | None = No
     questions = check_open_questions(reference, scenarios | ux, issue_index, open_issues)
     help_groups = check_help_audit(reference, scenarios | ux, issue_index)
     dialogs = check_dialog_inventory(read(DIALOG_INVENTORY), scenarios)
+    captures, gaps = check_capture_index(json.loads(read(CAPTURE_INDEX)))
     if len(contract) < 156 or len(ux) < 48:
         raise SystemExit(f"Inventories below the original scope: {len(contract)} requirements, "
                          f"{len(ux)} UX scenarios.")
     print(f"Validated {len(contract)} requirement IDs, {len(ux)} UX IDs, "
           f"{len(scenarios)} reference scenario IDs, {questions} unresolved reference questions, "
-          f"{help_groups} contextual Help audit groups, and {dialogs} native dialog contexts.")
+          f"{help_groups} contextual Help audit groups, {dialogs} native dialog contexts, "
+          f"and {captures} HIEW captures with {len(gaps)} metadata gaps.")
+    for gap in gaps:
+        print(f"Capture metadata gap: {gap}")
 
 
 if __name__ == "__main__":
