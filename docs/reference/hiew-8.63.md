@@ -2106,7 +2106,12 @@ that fit one cell, and displays `?` when a scalar does not fit. It addresses
 word digits by physical byte, including when beginning a nibble edit. HIEW
 zero-padded the incomplete final word in the even view. Hiewbie leaves the
 missing digits blank. The [paired Windows replay](../evidence/hiew-8.63-windows-binary-tables.json)
-records Unicode word rows, UTF-8 byte cells, and the saved XLT bytes.
+records Unicode word rows, UTF-8 byte cells, and the saved XLT bytes. The
+[table shortcut replay](../evidence/hiew-8.63-windows-table-shortcut.json)
+records that Alt+F8 opens the same Select table list in Hex, Decode, and Text
+view and F8 in Text; in Hex and Decode edit the list has no title and offers
+only As Is. A UTF-8 selection made in Hex, Decode, or Text view carries over
+to Text.
 
 ### Contextual Help audit
 

@@ -174,3 +174,86 @@ class DialogInventoryTests(unittest.TestCase):
         row = "| Search | H10 | `F1` Help |"
         with self.assertRaisesRegex(SystemExit, "Duplicate native dialog context IDs: Search"):
             inventory.check_dialog_inventory(f"{row}\n{row}", SCENARIOS)
+
+
+class CaptureIndexTests(unittest.TestCase):
+    def setUp(self) -> None:
+        directory = TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        self.root = Path(directory.name)
+        evidence = self.root / "docs/evidence"
+        evidence.mkdir(parents=True)
+        (self.root / "docs/reference").mkdir()
+        (self.root / "docs/reference/notes.md").write_text("## Capture differences\n", encoding="utf-8")
+        (self.root / "crates").mkdir()
+        (self.root / "crates/sample_tests.rs").write_text(
+            "#[test]\nfn sample_matches_the_reference() {}\n\nfn helper() {}\n", encoding="utf-8"
+        )
+        (evidence / "hiew-8.63-sample.json").write_text(
+            '{"candidate": {"commit": "0123abcd"}, "reference": "HIEW 8.63", "host": "ConPTY",'
+            ' "size": [80, 25], "fixture": "41 42", "cases": [{"offset": 1}]}\n',
+            encoding="utf-8",
+        )
+        self.entry = {
+            "candidate_commit": "/candidate/commit",
+            "reference_version": "/reference",
+            "environment": "/host",
+            "dimensions": "/size",
+            "fixture": "/fixture",
+            "expected": ["/cases", "/cases/0/offset"],
+            "differences": "reference/notes.md#capture-differences",
+            "regression": ["crates/sample_tests.rs::sample_matches_the_reference"],
+        }
+
+    def check(self, **changes: object) -> tuple[int, list[str]]:
+        entry = {**self.entry, **changes}
+        return inventory.check_capture_index({"captures": {"hiew-8.63-sample.json": entry}}, self.root)
+
+    def test_resolves_every_field(self) -> None:
+        self.assertEqual(self.check(), (1, []))
+
+    def test_accepts_a_recorded_commit_and_reports_gaps(self) -> None:
+        count, gaps = self.check(
+            candidate_commit={"commit": "89abcdef", "basis": "recorded_with_capture"},
+            dimensions={"gap": "Size not recorded."},
+            fixture={"not_applicable": "No input file."},
+        )
+        self.assertEqual(count, 1)
+        self.assertEqual(gaps, ["hiew-8.63-sample.json dimensions: Size not recorded."])
+
+    def test_requires_every_capture_and_field(self) -> None:
+        with self.assertRaisesRegex(SystemExit, "coverage differs"):
+            inventory.check_capture_index({"captures": {}}, self.root)
+        entry = dict(self.entry)
+        del entry["fixture"]
+        with self.assertRaisesRegex(SystemExit, "must list exactly"):
+            inventory.check_capture_index({"captures": {"hiew-8.63-sample.json": entry}}, self.root)
+
+    def test_rejects_unresolved_or_empty_pointers(self) -> None:
+        with self.assertRaisesRegex(SystemExit, "Unresolved pointer"):
+            self.check(fixture="/missing")
+        with self.assertRaisesRegex(SystemExit, "Unresolved pointer"):
+            self.check(expected="/cases/4")
+
+    def test_rejects_values_of_the_wrong_kind(self) -> None:
+        with self.assertRaisesRegex(SystemExit, "not a revision"):
+            self.check(candidate_commit="/reference")
+        with self.assertRaisesRegex(SystemExit, "Invalid recorded commit"):
+            self.check(candidate_commit={"commit": "main", "basis": "recorded_with_capture"})
+        with self.assertRaisesRegex(SystemExit, "no columns and rows"):
+            self.check(dimensions="/host")
+
+    def test_rejects_missing_difference_headings(self) -> None:
+        with self.assertRaisesRegex(SystemExit, "Missing difference heading"):
+            self.check(differences="reference/notes.md#other")
+        with self.assertRaisesRegex(SystemExit, "Missing difference heading"):
+            self.check(differences="reference/absent.md#capture-differences")
+
+    def test_requires_existing_candidate_tests(self) -> None:
+        self.assertEqual(self.check(regression=["crates/sample_tests.rs"]), (1, []))
+        with self.assertRaisesRegex(SystemExit, "Missing regression file"):
+            self.check(regression=["crates/absent_tests.rs::sample_matches_the_reference"])
+        with self.assertRaisesRegex(SystemExit, "Missing regression for"):
+            self.check(regression=["crates/sample_tests.rs::helper"])
+        with self.assertRaisesRegex(SystemExit, "Invalid capture index value"):
+            self.check(regression=[])
