@@ -421,8 +421,10 @@ class PtySession:
 
         Cancellation scenarios use this boundary to enqueue Escape after the
         editor owns input but before a fast background preparation can publish.
+        A loaded macOS Intel runner once needed more than 5 seconds to start a
+        debug build, so the bound only catches a hang.
         """
-        deadline = min(self.deadline, time.monotonic() + 5.0)
+        deadline = min(self.deadline, time.monotonic() + 15.0)
         while time.monotonic() < deadline:
             self.read_available(0.05)
             returncode = self.poll_editor()
@@ -2504,8 +2506,10 @@ def linked_save_copy(binary: Path, directory: Path) -> None:
         notice = b"Symbolic link." if symbolic else b"Hard-linked file."
         output = root / "copy.bin"
         with PtySession(binary, alias, "linked file save policy and recovery copy") as session:
-            if notice not in session.output:
-                session.fail("the replacement restriction was absent on open")
+            # A slow host can pause inside the first frame, so wait for it.
+            session.wait_for_markers(
+                0, [notice], lambda _: "the replacement restriction was absent on open"
+            )
             session.send(F3 + b"58", "Edit the first byte of the linked file")
             session.send(F9, "Refuse replacement of the linked file", expect_output=b"Save failed")
             session.send(b"\x1bs", "Open Save Copy As", expect_output=b"Save Copy As")
