@@ -545,10 +545,18 @@ universal archive.
 
 The universal job combines those two inputs with Apple's `lipo`, signs and
 notarizes the resulting universal executable, and writes the required universal
-archive. Its small platform packager keeps the union of both input notice sets,
-separate dependency inventories and inspection records, and a fresh file manifest.
+archive. Before signing, each slice that `lipo -thin` extracts must equal its
+tested, notarized input byte for byte. Signing the universal file replaces each
+slice's signature, so after signing the job removes the signature from a copy
+of each slice and of each input and requires equal digests. It then runs
+`cargo xtask inspect` on each signed slice as its own target and keeps the
+reports in `slices/`. The archive's `package.json` records each input's digest
+without a signature, its signed slice digest, and the inspection status. Its
+small platform packager keeps the union of both input notice sets, separate
+dependency inventories and inspection records, and a fresh file manifest.
 Both native runner architectures then extract and exercise that same universal
-archive. A successful ARM64 run cannot substitute for the Intel run.
+archive, and each first repeats the slice check for its own architecture. A
+successful ARM64 run cannot substitute for the Intel run.
 
 Apple does not support stapling a ticket to a bare CLI or ZIP. These candidates
 retain the Accepted submission and exact signed digest; the helper does not use
