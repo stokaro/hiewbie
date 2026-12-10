@@ -228,6 +228,9 @@ place, and operation-specific I/O errors identify the failed save stage.
   SACL protection flag. `ReplaceFileW` does not preserve SACLs either.
   Inherited entries are the usual way audit policy reaches files. Tests run
   the replacement steps with a restricted token that holds no privileges.
+  The audit tests skip on a host whose token lacks the privilege; the
+  Windows CI jobs set `HIEWBIE_REQUIRE_AUDIT_PRIVILEGE=1`, which makes them
+  fail there instead.
   Resource attribute and scoped policy entries are not compared.
 - On Linux and macOS, publication is checked. Before the final source check,
   the editor arms a watch on the opened source: inotify on its descriptor

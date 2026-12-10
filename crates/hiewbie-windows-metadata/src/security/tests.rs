@@ -103,13 +103,22 @@ fn entries(audit: &Audit) -> Vec<(u8, u32)> {
     entries
 }
 
+/// Whether the process can open audit entries. CI sets
+/// `HIEWBIE_REQUIRE_AUDIT_PRIVILEGE=1` so that these tests fail instead of
+/// skipping when the runner token lacks the privilege.
 fn privileged() -> bool {
     let scratch = Scratch::new();
-    match open_audit(&scratch.0) {
+    let held = match open_audit(&scratch.0) {
         Ok(_) => true,
         Err(error) if error.raw_os_error() == Some(ERROR_PRIVILEGE_NOT_HELD as i32) => false,
         Err(error) => panic!("{error}"),
-    }
+    };
+    assert!(
+        held || std::env::var_os("HIEWBIE_REQUIRE_AUDIT_PRIVILEGE")
+            .is_none_or(|value| value != "1"),
+        "HIEWBIE_REQUIRE_AUDIT_PRIVILEGE is set, but the process cannot enable SeSecurityPrivilege"
+    );
+    held
 }
 
 /// A directory whose new files inherit a successful-write audit entry.

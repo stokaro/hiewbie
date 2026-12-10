@@ -765,13 +765,21 @@ mod windows {
     }
 
     /// Whether this process's token holds SeSecurityPrivilege, which reading
-    /// and setting audit entries requires.
+    /// and setting audit entries requires. CI sets
+    /// `HIEWBIE_REQUIRE_AUDIT_PRIVILEGE=1` so that a token without it fails
+    /// these tests instead of skipping them.
     fn audit_privilege() -> bool {
         let output = std::process::Command::new("whoami.exe")
             .arg("/priv")
             .output()
             .unwrap();
-        String::from_utf8_lossy(&output.stdout).contains("SeSecurityPrivilege")
+        let held = String::from_utf8_lossy(&output.stdout).contains("SeSecurityPrivilege");
+        assert!(
+            held || std::env::var_os("HIEWBIE_REQUIRE_AUDIT_PRIVILEGE")
+                .is_none_or(|value| value != "1"),
+            "HIEWBIE_REQUIRE_AUDIT_PRIVILEGE is set, but the token lacks SeSecurityPrivilege"
+        );
+        held
     }
 
     fn audit_script(path: &std::path::Path, script: &str) -> String {

@@ -93,6 +93,9 @@ jobs:
       RUSTUP_TOOLCHAIN: ${{ needs.matrix.outputs.toolchain }}-${{ matrix.host }}
       EXPECTED_HOST: ${{ matrix.host }}
       MACOSX_DEPLOYMENT_TARGET: ${{ matrix.build_env.MACOSX_DEPLOYMENT_TARGET || '' }}
+      # Windows runners hold SeSecurityPrivilege. Fail the audit SACL tests
+      # there instead of letting them skip.
+      HIEWBIE_REQUIRE_AUDIT_PRIVILEGE: ${{ endsWith(matrix.target, '-pc-windows-msvc') && '1' || '' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
