@@ -1337,22 +1337,7 @@ impl<S: ByteSource> Ui<S> {
             return;
         }
         if let Some(Dialog::Input(input)) = &self.dialog {
-            let bindings = input.functions();
-            let hint = match input.kind {
-                PromptKind::Goto => None,
-                PromptKind::RawBase => Some(" Enter sets raw base | F1/Ctrl+G Help | Esc cancels "),
-                PromptKind::Insert => {
-                    Some(" Enter stages insertion | F1/Ctrl+G Help | Esc cancels ")
-                }
-                PromptKind::HeaderField => {
-                    Some(" Enter previews/confirms | F1/Ctrl+G Help | Esc cancels ")
-                }
-            };
-            if let Some(hint) = hint.filter(|_| !bindings.is_empty()) {
-                frame.render_widget(Paragraph::new(hint).style(HEADER), area);
-            } else {
-                modal_keys::render(frame, area, bindings, Bar::Compact);
-            }
+            modal_keys::render(frame, area, input.functions(), Bar::Compact);
             return;
         }
         if matches!(
@@ -1501,11 +1486,6 @@ impl<S: ByteSource> Ui<S> {
             Some(" Staging block output | Esc cancel ")
         } else {
             match self.dialog.as_ref() {
-                Some(Dialog::Analysis(dialog)) if dialog.page == super::AnalysisPage::Profiles => {
-                    Some(
-                        " 0..6 select | Enter apply | L/B/E endian | R raw | V base | F1 Help | Esc ",
-                    )
-                }
                 Some(Dialog::Analysis(dialog)) if dialog.page.is_symbols() => {
                     Some(" F7 imports | F9 exports | N symbols | Enter target | R record | Esc ")
                 }
@@ -1977,7 +1957,7 @@ pub(super) fn centered_offset_menu(
     width: u16,
     height: u16,
     title: Line<'_>,
-) -> Rect {
+) -> DialogSurface {
     draw_dialog(
         frame,
         area,
@@ -1987,7 +1967,6 @@ pub(super) fn centered_offset_menu(
         HEADER,
         DialogFrame::LowerCenter,
     )
-    .content
 }
 
 pub(super) fn base_surface(frame: &mut Frame<'_>, area: Rect, width: u16) -> DialogSurface {
@@ -2257,13 +2236,13 @@ fn render_prompt_field(
             66,
             " Insert ",
             " Count ",
-            "Hex count and optional fill byte (00).",
+            "Hex count and optional fill byte. Enter stages insertion.",
         ),
         PromptKind::RawBase => (
             66,
             " Raw virtual base ",
             " Base ",
-            "Absolute hexadecimal or decimal with suffix t.",
+            "Enter sets raw base in hex or decimal with suffix t.",
         ),
         PromptKind::Goto | PromptKind::HeaderField => unreachable!(),
     };

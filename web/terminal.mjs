@@ -1285,22 +1285,24 @@ const promptEncoder = new TextEncoder();
 const unsafePromptInput = /[\u0000-\u001f\u007f-\u009f\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]/u;
 const isPrintableAscii = (value) => /^[ -~]*$/.test(value);
 const isUnicodeScalar = (value) => /^[^\uD800-\uDFFF]$/u.test(value);
+const isHexSearchText = (value) => /^[0-9a-f? ]*$/i.test(value);
 
-function bindDataOnlyPaste(field, error, validatePaste = () => true, byteLimit) {
+function bindDataOnlyPaste(field, error, { validate = () => true, byteLimit = field.maxLength, multiline = false } = {}) {
     field.addEventListener("input", () => { error.hidden = true; });
     field.addEventListener("paste", (event) => {
         event.preventDefault();
-        const pasted = event.clipboardData?.getData("text/plain");
-        if (!pasted) return;
+        const clipboard = event.clipboardData?.getData("text/plain");
+        if (!clipboard) return;
+        const pasted = multiline ? clipboard.replaceAll("\r\n", "\n") : clipboard;
         const start = field.selectionStart;
         const end = field.selectionEnd;
         const value = field.value.slice(0, start) + pasted + field.value.slice(end);
         let message;
-        if (value.length > field.maxLength || promptEncoder.encode(value).length > (byteLimit ?? field.maxLength)) {
+        if (value.length > field.maxLength || promptEncoder.encode(value).length > byteLimit) {
             message = "Paste exceeds the field limit";
-        } else if (unsafePromptInput.test(pasted)) {
+        } else if (unsafePromptInput.test(multiline ? pasted.replaceAll(/[\t\n]/g, "") : pasted)) {
             message = "Paste contains control characters";
-        } else if (!validatePaste(pasted, value)) {
+        } else if (/[\uD800-\uDFFF]/u.test(value) || !validate(pasted, value)) {
             message = "Paste is outside the active field syntax";
         }
         if (message) {
@@ -1321,7 +1323,7 @@ function inputPanel(title, label, initial, action, {
     const error = document.createElement("div");
     error.setAttribute("role", "alert");
     error.hidden = true;
-    bindDataOnlyPaste(entry.field, error, validatePaste, pasteByteLimit);
+    bindDataOnlyPaste(entry.field, error, { validate: validatePaste, byteLimit: pasteByteLimit });
     openPanel(title, [entry.wrapper, ...options.map((entry) => entry.wrapper), error,
         button("Enter", null, "submit"), button("Esc", closePanel)]);
     entry.field.select();
@@ -1419,7 +1421,9 @@ function search() {
         });
     }, {
         options: [hex, instructions, byByte, backward, insensitive, block],
-        validatePaste: (text) => instructions.field.checked || !hex.field.checked || /^[0-9a-f? ]*$/i.test(text),
+        validatePaste: (text) => instructions.field.checked
+            ? isPrintableAscii(text)
+            : !hex.field.checked || isHexSearchText(text),
     });
     dialogForm.querySelector(".dialog-actions").append(button("Repeat previous search", () => {
         closePanel();
@@ -1696,6 +1700,14 @@ function showFileSetSearch(replace = false) {
     const error = document.createElement("div");
     error.setAttribute("role", "alert");
     error.hidden = true;
+    bindDataOnlyPaste(state.query.field, error, {
+        validate: (text) => !state.hex.field.checked || isHexSearchText(text),
+    });
+    if (replace) {
+        bindDataOnlyPaste(state.replacement.field, error, {
+            validate: (text) => !state.hex.field.checked || /^[0-9a-f ]*$/i.test(text),
+        });
+    }
     state.progress = document.createElement("pre");
     state.scan = button("Scan reviewed files", null, "submit");
     state.cancel = button("Cancel", closeFileSetPanel);
@@ -1778,6 +1790,7 @@ function openInteger(editor) {
     const summary = document.createElement("p");
     const error = document.createElement("p");
     error.setAttribute("role", "alert");
+    error.hidden = true;
     const order = document.createElement("select");
     const orderLabel = document.createElement("label");
     orderLabel.append("Byte order", order);
@@ -1802,7 +1815,7 @@ function openInteger(editor) {
         panel.loaded = false;
         apply.disabled = true;
         summary.textContent = "Reading the selected bytes…";
-        error.textContent = "";
+        error.hidden = true;
         send("integer_open", { ticket: panel.ticket, editor, big_endian: order.value === "BE" });
     }
     order.addEventListener("change", loadValue);
@@ -1834,6 +1847,7 @@ function renderIntegerReview(review) {
         return;
     }
     panel.error.textContent = review.error ?? "";
+    panel.error.hidden = !review.error;
     panel.apply.disabled = !review.width;
     if (!review.width || panel.loaded) return;
     panel.loaded = true;
@@ -1858,14 +1872,7 @@ function renderIntegerReview(review) {
     } else {
         const { wrapper, field } = input("Value", review.value);
         field.maxLength = 64;
-        field.addEventListener("paste", (event) => {
-            const data = event.clipboardData?.getData("text/plain") ?? "";
-            const length = field.value.length - (field.selectionEnd - field.selectionStart) + data.length;
-            if (!/^[\x20-\x7e]*$/.test(data) || length > field.maxLength) {
-                event.preventDefault();
-                panel.error.textContent = "Paste up to 64 printable characters.";
-            }
-        });
+        bindDataOnlyPaste(field, panel.error, { validate: isPrintableAscii });
         panel.value = () => field.value;
         panel.contents.replaceChildren(wrapper);
         rememberDialogFields(panel.contents);
@@ -1917,15 +1924,18 @@ function openAssemblyReview(source) {
     const encoding = document.createElement("label");
     encoding.append("Encoding", candidate);
     const span = input("Span (bytes)");
-    span.field.type = "number";
-    span.field.min = "1";
-    span.field.max = "65536";
+    const maxSpan = 65_536;
+    const validSpan = (value) => value === "" ||
+        (/^[0-9]+$/.test(value) && Number(value) >= 1 && Number(value) <= maxSpan);
+    span.field.inputMode = "numeric";
+    span.field.maxLength = String(maxSpan).length;
     const pad = option("Pad with NOPs");
     const address = document.createElement("div");
     const comparison = document.createElement("pre");
     comparison.className = "assembly-comparison";
     const error = document.createElement("div");
     error.setAttribute("role", "alert");
+    bindDataOnlyPaste(span.field, error, { validate: (_pasted, value) => validSpan(value) });
     const apply = button("Apply", () => {
         apply.disabled = true;
         send("assembly_apply", { ticket: panel.ticket });
@@ -1939,13 +1949,17 @@ function openAssemblyReview(source) {
     }
     function preview() {
         invalidate();
-        if (!span.field.reportValidity()) return;
+        if (!validSpan(span.field.value)) {
+            error.textContent = `Enter a whole number from 1 to ${maxSpan} or leave the span blank.`;
+            error.hidden = false;
+            return;
+        }
         panel.ticket = ++assemblyTicket;
         send("assembly_review", {
             ticket: panel.ticket,
             input: source,
             candidate: Number(candidate.value),
-            span: span.field.value === "" ? null : span.field.valueAsNumber,
+            span: span.field.value === "" ? null : Number(span.field.value),
             pad: pad.field.checked,
         });
     }
@@ -2076,7 +2090,7 @@ function showCalculator() {
     const error = document.createElement("div");
     error.setAttribute("role", "alert");
     error.hidden = true;
-    bindDataOnlyPaste(expression.field, error, isPrintableAscii);
+    bindDataOnlyPaste(expression.field, error, { validate: isPrintableAscii });
     const evaluate = button("Evaluate", null, "submit");
     calculatorPanel = { ticket: 0, expression: expression.field, result, error, evaluate };
     openPanel("Calculator", [expression.wrapper, checked.wrapper, result, error, evaluate,
@@ -2236,6 +2250,8 @@ function showStrings(start = true, current = null) {
     const note = document.createElement("p");
     note.setAttribute("role", "alert");
     note.hidden = true;
+    bindDataOnlyPaste(minimum.field, note, { validate: (text) => /^[0-9]+$/.test(text) });
+    bindDataOnlyPaste(filter.field, note, { byteLimit: filter.field.maxLength * 4 });
     const collect = button("Collect", null, "submit");
     const openBytes = button("Open byte span", null);
     const findReferences = button("Find references", null);
@@ -3040,12 +3056,21 @@ async function showCrypt(kind) {
     direction.replaceChildren(new Option("Forward", "forward"), new Option("Backward", "backward"));
     const offset = input("File offset", next.crypt.offset ?? "");
     const length = input("Byte length", next.crypt.length ?? "");
+    offset.field.maxLength = length.field.maxLength = 24;
     const preview = document.createElement("pre");
     preview.setAttribute("aria-label", "Crypt preview bytes");
     const note = document.createElement("p");
     note.setAttribute("role", "status");
     const error = document.createElement("p");
     error.setAttribute("role", "alert");
+    const showError = (message) => {
+        error.textContent = message;
+        error.hidden = !message;
+    };
+    showError("");
+    bindDataOnlyPaste(source, error, { multiline: true });
+    bindDataOnlyPaste(offset.field, error, { validate: isPrintableAscii });
+    bindDataOnlyPaste(length.field, error, { validate: isPrintableAscii });
     const file = document.createElement("input");
     file.type = "file";
     file.accept = ".cry,text/plain";
@@ -3053,17 +3078,17 @@ async function showCrypt(kind) {
     const link = document.createElement("a");
     link.hidden = true;
     const draft = () => ({ source: source.value, width: Number(width.value), backward: direction.value === "backward" });
-    const panel = { ticket, session, kind, source, width, direction, offset, length, preview, note, error, link, draft };
+    const panel = { ticket, session, kind, source, width, direction, offset, length, preview, note, showError, link, draft };
     cryptPanel = panel;
 
     const sendDraft = async (action, extra = {}) => {
         if (cryptPanel !== panel) return;
-        panel.error.textContent = "";
+        showError("");
         const settings = draft();
         const result = await send(action, { ticket, draft: settings, ...extra });
         if (cryptPanel !== panel || !result) return;
         if (result.request_failed) {
-            panel.error.textContent = result.status;
+            showError(result.status);
         } else {
             cryptDraft = settings;
             if (action === "crypt_save_settings") closePanel();
@@ -3073,7 +3098,7 @@ async function showCrypt(kind) {
     const apply = button("Apply", async () => {
         const result = await send("crypt_apply", { ticket });
         if (cryptPanel !== panel || !result) return;
-        if (result.request_failed) panel.error.textContent = result.status;
+        if (result.request_failed) showError(result.status);
         else closePanel();
     });
     const cancel = button("Cancel", () => {
@@ -3101,17 +3126,17 @@ async function showCrypt(kind) {
         file.value = "";
         if (!selected || cryptPanel !== panel) return;
         if (selected.size > 16 * 1024) {
-            error.textContent = "Choose a Crypt program of at most 16 KiB.";
+            showError("Choose a Crypt program of at most 16 KiB.");
             return;
         }
         try {
             const input = new TextDecoder("utf-8", { fatal: true }).decode(await selected.arrayBuffer());
             if (cryptPanel !== panel) return;
-            error.textContent = "";
+            showError("");
             const result = await send("crypt_load", { ticket, input });
-            if (cryptPanel === panel && result?.request_failed) error.textContent = result.status;
+            if (cryptPanel === panel && result?.request_failed) showError(result.status);
         } catch {
-            if (cryptPanel === panel) error.textContent = "Could not read the Crypt program as UTF-8.";
+            if (cryptPanel === panel) showError("Could not read the Crypt program as UTF-8.");
         }
     });
     openPanel(next.crypt.title, [sourceLabel, widthLabel, directionLabel,
@@ -3125,7 +3150,7 @@ async function showCrypt(kind) {
     };
     const initial = frame.crypt?.ticket === ticket ? frame.crypt : next.crypt;
     renderCrypt(initial.changed_draft ? initial : { ...initial, changed_draft: next.crypt.changed_draft });
-    if (next.request_failed) error.textContent = next.status;
+    if (next.request_failed) showError(next.status);
     if (initial.state === "draft") source.focus();
 }
 
@@ -3167,7 +3192,7 @@ function renderCrypt(data) {
     panel.note.textContent = ready ? data.input_bytes + " output bytes" + (data.read_only ? " · Read-only" : "")
         : drafting ? "" : "Processed " + data.processed + " / " + data.input_bytes + " bytes";
     if (panel.state === "scanning" && drafting) {
-        panel.error.textContent = frame.status === "Crypt preview canceled" ? "" : frame.status;
+        panel.showError(frame.status === "Crypt preview canceled" ? "" : frame.status);
         if (dialogForm.contains(panel.source)) panel.source.focus();
     }
     if (!drafting && panel.state !== data.state && dialogForm.contains(panel.source)) {
@@ -3337,10 +3362,17 @@ function showStructural() {
     length.field.maxLength = 16;
     const byte = input("Fill byte (hex)", "00");
     byte.field.maxLength = 2;
+    error.hidden = true;
+    bindDataOnlyPaste(length.field, error, { validate: (_pasted, value) => /^(?:0x)?[0-9a-f]*$/i.test(value.trim()) });
+    bindDataOnlyPaste(byte.field, error, { validate: (_pasted, value) => /^[0-9a-f]*$/i.test(value.trim()) });
+    const showError = (message) => {
+        error.textContent = message;
+        error.hidden = false;
+    };
     const run = async (id, arguments_) => {
-        error.textContent = "";
+        error.hidden = true;
         const next = await send("named", { id, arguments: arguments_ });
-        if (next?.request_failed) error.textContent = next.status;
+        if (next?.request_failed) showError(next.status);
         else closePanelStack();
     };
     const insert = button("Insert fill", () => {
@@ -3350,7 +3382,7 @@ function showStructural() {
             if (fill > 0xffn) throw new Error("Fill byte must fit in one byte.");
             run("edit.insert-fill", { length: count.toString(), byte: Number(fill) });
         } catch (problem) {
-            error.textContent = problem.message;
+            showError(problem.message);
         }
     });
     const remove = button("Delete bytes", () => {
@@ -3358,7 +3390,7 @@ function showStructural() {
             const count = parseHexQuantity(length.field, "Length");
             run("edit.delete-bytes", { length: count.toString() });
         } catch (problem) {
-            error.textContent = problem.message;
+            showError(problem.message);
         }
     });
     const toggle = button(frame.insert_mode ? "Use overwrite" : "Use insert", () =>
@@ -3394,7 +3426,7 @@ function showBlockFill() {
     const note = document.createElement("p");
     note.setAttribute("role", "alert");
     const apply = button("Fill block", null, "submit");
-    bindDataOnlyPaste(pattern.field, note, (pasted) => /^[0-9a-f\s]+$/i.test(pasted));
+    bindDataOnlyPaste(pattern.field, note, { validate: (pasted) => /^[0-9a-f\s]+$/i.test(pasted) });
     openPanel("Fill block", [range, pattern.wrapper, note, apply, button("Cancel", closePanel)]);
     dialogForm.onsubmit = async (event) => {
         event.preventDefault();
@@ -3436,6 +3468,13 @@ function showBlockImport() {
     placement.value = frame.insert_mode ? "insert" : "overwrite";
     const note = document.createElement("p");
     note.setAttribute("role", "alert");
+    note.hidden = true;
+    bindDataOnlyPaste(offset.field, note, { validate: isPrintableAscii });
+    bindDataOnlyPaste(length.field, note, { validate: isPrintableAscii });
+    const showNotice = (message) => {
+        note.textContent = message;
+        note.hidden = false;
+    };
     let reviewed = null;
     const check = button("Review import", null, "submit");
     const apply = button("Import block", () => {
@@ -3457,6 +3496,7 @@ function showBlockImport() {
     const invalidate = () => {
         reviewed = null;
         note.textContent = "";
+        note.hidden = true;
         apply.disabled = true;
     };
     for (const field of [file, offset.field, length.field, placement]) {
@@ -3474,7 +3514,7 @@ function showBlockImport() {
         if (check.disabled) return;
         const values = readForm();
         if (!values.file) {
-            note.textContent = "Choose a local file to import.";
+            showNotice("Choose a local file to import.");
             return;
         }
         const ticket = ++blockImportTicket;
@@ -3489,13 +3529,13 @@ function showBlockImport() {
         const current = readForm();
         if (Object.keys(current).some((key) => current[key] !== values[key])) return;
         if (!next?.block_import || next.request_failed) {
-            note.textContent = next?.status ?? "The import review was interrupted.";
+            showNotice(next?.status ?? "The import review was interrupted.");
             return;
         }
         const review = next.block_import;
         reviewed = { ticket, file: values.file };
-        note.textContent = (values.insertion ? "Insert " : "Overwrite ") + review.length + " bytes at "
-            + review.destination_offset.toString(16).toUpperCase() + ".";
+        showNotice((values.insertion ? "Insert " : "Overwrite ") + review.length + " bytes at "
+            + review.destination_offset.toString(16).toUpperCase() + ".");
         apply.disabled = false;
     };
 }
@@ -3660,12 +3700,16 @@ function offerDownload(blob, name, kind) {
 function saveScreen() {
     if (frame && !exporting) {
         pendingEditExit = null;
+        const textView = frame.mode === "Text";
         worker.postMessage({
             kind: "screen",
             version: documentVersion,
             body: {
                 columns: frame.columns - 1,
-                rows: frame.lines.map((row) => row.slice(1).map(({ text }) => text).join("")),
+                // Text units occupy one cell. Hex and Decode also use runs spanning multiple cells.
+                rows: frame.lines.map((row) => row.slice(1)
+                    .map(({ text }) => textView ? String.fromCodePoint(text.codePointAt(0) ?? 0x20) : text)
+                    .join("")),
             },
         });
     }
@@ -3998,13 +4042,15 @@ function showCommands() {
     argumentsInput.field.maxLength = 8192;
     const note = document.createElement("div");
     note.setAttribute("role", "alert");
-    bindDataOnlyPaste(argumentsInput.field, note, (_pasted, value) => {
-        try {
-            const parsed = JSON.parse(value);
-            return parsed && typeof parsed === "object" && !Array.isArray(parsed);
-        } catch {
-            return false;
-        }
+    bindDataOnlyPaste(argumentsInput.field, note, {
+        validate: (_pasted, value) => {
+            try {
+                const parsed = JSON.parse(value);
+                return parsed && typeof parsed === "object" && !Array.isArray(parsed);
+            } catch {
+                return false;
+            }
+        },
     });
     const run = button("Run", null, "submit");
     run.disabled = true;

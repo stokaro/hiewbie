@@ -19,14 +19,18 @@ Unlisted slots have no binding in the captured layer. **Unavailable** records
 the reason from the binding. **Unlabeled** identifies a binding with an empty
 footer label, and **outside footer** identifies bindings outside that style's
 displayed slots. Ctrl+G is shown when the binding explicitly registers the
-shared Help alias. Rows marked as Help shortcuts list the modified actions
+shared Help alias. In each of those states the generator opens Help with Ctrl+G
+and requires every labeled footer function to have a Help row with the same
+availability. Rows marked as Help shortcuts list the modified actions
 exposed by Help while the footer shows its ordinary layer. In Files, the root
 shortcut uses Root on Unix and Drive on Windows. In the top-level DOS
 header, macOS displays C-n for F11 Prev. Non-function controls and custom
 footer text are covered in
 the [command guide](../commands.md). The [macro panels](../commands.md#semantic-macros)
-show their ordinary commands and Help in the body. For Text, Hex, and Decode outside a dialog,
-see the [document function keys](native-document-functions.md).
+show their ordinary commands in the body. The inventory includes their executable
+Help rows with the current availability. For Text, Hex, and Decode outside a dialog,
+see the [document function keys](native-document-functions.md). Escape and
+Backspace in the same states are in the [ordinary key inventory](native-dialog-ordinary-keys.md).
 
 In the H21 fixtures, NE SelfLd leaves the summary in place when the file
 has no recognized self-loader table. In the loader panel only checked
@@ -44,9 +48,353 @@ pub(super) fn observe(
     reference: &str,
     expected_tables: usize,
 ) -> String {
-    observe_frame(output, context, reference, expected_tables, |frame| {
+    let screen = observe_frame(output, context, reference, expected_tables, |frame| {
         app.render(frame);
-    })
+    });
+    // The Help check restores the state, so key probes skip it to save time.
+    if KEY_PROBE.with_borrow(Option::is_none) {
+        check_help_fallback(app, context);
+    }
+    if PASTE_PROBE.get() && app.has_input_caret() {
+        check_paste_boundary(app, context);
+    }
+    let probe = KEY_PROBE.with_borrow_mut(|probe| {
+        let probe = probe.as_mut()?;
+        let index = probe.seen;
+        probe.seen += 1;
+        if probe.target == usize::MAX {
+            probe.screens.push((context.to_owned(), screen_rows(app)));
+        }
+        (index == probe.target).then_some(probe.code)
+    });
+    if let Some(code) = probe {
+        let known =
+            KEY_PROBE.with_borrow_mut(|probe| std::mem::take(&mut probe.as_mut().unwrap().known));
+        let effect = ordinary_key_effect(app, code, &known, context);
+        KEY_PROBE.with_borrow_mut(|probe| {
+            probe.as_mut().unwrap().effect = Some((context.to_owned(), effect));
+        });
+        std::panic::panic_any(StopWalk);
+    }
+    screen
+}
+
+/// Replays one walk to its observed state number `target`, presses an ordinary
+/// key there, and stops the walk. Enter is not probed: in a file-name prompt it
+/// would write into the test's working directory.
+struct KeyProbe {
+    target: usize,
+    seen: usize,
+    code: KeyCode,
+    /// The states of a complete run of the same walk, used to name the result.
+    known: Vec<(String, Vec<String>)>,
+    screens: Vec<(String, Vec<String>)>,
+    effect: Option<(String, String)>,
+}
+
+struct StopWalk;
+
+thread_local! {
+    static KEY_PROBE: std::cell::RefCell<Option<KeyProbe>> =
+        const { std::cell::RefCell::new(None) };
+}
+
+fn screen_rows(app: &mut Ui<MemorySource>) -> Vec<String> {
+    let mut terminal = Terminal::new(TestBackend::new(100, 30)).unwrap();
+    let frame = terminal.draw(|frame| app.render(frame)).unwrap();
+    frame
+        .buffer
+        .content
+        .chunks(100)
+        .map(|row| row.iter().map(|cell| cell.symbol()).collect())
+        .collect()
+}
+
+fn overlay_open(app: &Ui<MemorySource>) -> bool {
+    app.dialog.is_some()
+        || app.save_display.is_some()
+        || app.screen_export.is_some()
+        || app.analysis_preparation.is_some()
+        || app.editor.is_searching()
+}
+
+fn ordinary_key_effect(
+    app: &mut Ui<MemorySource>,
+    code: KeyCode,
+    known: &[(String, Vec<String>)],
+    context: &str,
+) -> String {
+    // The event loop reads keys in these phases itself and never calls Ui::key.
+    if matches!(
+        app.save_display,
+        Some(SaveDisplay::SyncingCheckpoint | SaveDisplay::Finishing(_))
+    ) {
+        return if code == KeyCode::Esc {
+            "save worker cancels before publication".to_owned()
+        } else {
+            "save worker ignores it".to_owned()
+        };
+    }
+    // With a modifier held, any key arrives with that modifier.
+    if !app.held_modifiers.is_empty() {
+        return "not probed: modifier held".to_owned();
+    }
+    let recovery = matches!(app.save_display, Some(SaveDisplay::DeviceRecovery { .. }));
+    let before = screen_rows(app);
+    let caret = app.has_input_caret();
+    let dialog = app.dialog.as_ref().map(std::mem::discriminant);
+    let bytes = bytes(app);
+    let generation = app.editor.document().generation();
+    let cursor = app.editor.cursor();
+    let action = app.key(KeyEvent::new(code, KeyModifiers::NONE));
+    let exited = matches!(action, UiAction::Exit | UiAction::ExitKeepTimestamp);
+    let after = screen_rows(app);
+    let mut effect = Vec::new();
+    match action {
+        UiAction::Continue => {}
+        UiAction::Exit | UiAction::ExitKeepTimestamp => effect.push("exits the editor".to_owned()),
+        other => {
+            let name = format!("{other:?}");
+            let name = name.split(['(', ' ', '{']).next().unwrap_or_default();
+            effect.push(format!("runs {name}"));
+        }
+    }
+    let changed = before
+        .iter()
+        .zip(&after)
+        .filter(|(old, new)| old != new)
+        .count();
+    let position = known
+        .iter()
+        .position(|(name, _)| name == context)
+        .unwrap_or(known.len());
+    let earlier = known[..position]
+        .iter()
+        .rev()
+        .find(|(_, screen)| *screen == after);
+    let later = known[position..]
+        .iter()
+        .find(|(_, screen)| *screen == after);
+    let ran = !effect.is_empty();
+    if changed == 0 {
+        if !ran {
+            effect.push("no effect".to_owned());
+        }
+    } else if !overlay_open(app) {
+        effect.push("closes".to_owned());
+    } else if let Some((name, _)) = earlier {
+        effect.push(format!("returns to {name}"));
+    } else if let Some((name, _)) = later {
+        effect.push(format!("shows {name}"));
+    } else if caret
+        && app.has_input_caret()
+        && changed <= 2
+        && app.dialog.as_ref().map(std::mem::discriminant) == dialog
+    {
+        effect.push("edits the field".to_owned());
+    } else {
+        effect.push("changes the panel".to_owned());
+    }
+    if app.editor.cursor() != cursor {
+        effect.push(format!("moves to {:#x}", app.editor.cursor().get()));
+    }
+    let changed_bytes =
+        super::bytes(app) != bytes || app.editor.document().generation() != generation;
+    // KEY-007: Escape cancels the active operation before it exits. Device
+    // recovery has nothing to cancel; it waits for F9 or Ctrl+S, or Q.
+    assert!(
+        !exited && !changed_bytes,
+        "{context}: {code:?} exited or changed bytes"
+    );
+    assert!(
+        code != KeyCode::Esc || changed != 0 || ran || recovery,
+        "{context}: Escape did nothing"
+    );
+    effect.join(", ")
+}
+
+thread_local! {
+    static PASTE_PROBE: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    static PASTE_ROUTES: std::cell::RefCell<Vec<(String, bool)>> =
+        const { std::cell::RefCell::new(Vec::new()) };
+}
+
+/// Rejected paste must leave the draft, caret, dialog, and bytes unchanged, both
+/// for terminal paste and for explicit clipboard activation.
+fn check_paste_boundary(app: &mut Ui<MemorySource>, context: &str) {
+    // A rejection message can add a dialog row above the field, so compare the
+    // caret column and the field row rather than the absolute caret position.
+    fn state(app: &mut Ui<MemorySource>) -> (u16, String) {
+        let mut terminal = Terminal::new(TestBackend::new(100, 30)).unwrap();
+        let cells = terminal
+            .draw(|frame| app.render(frame))
+            .unwrap()
+            .buffer
+            .content
+            .clone();
+        let caret = terminal.get_cursor_position().unwrap();
+        let row = cells
+            .chunks(100)
+            .nth(usize::from(caret.y))
+            .unwrap()
+            .iter()
+            .map(|cell| cell.symbol())
+            .collect();
+        (caret.x, row)
+    }
+
+    let before = state(app);
+    let message = (app.message.clone(), app.show_hex_message);
+    let screen = screen_text(app);
+    let dialog = app.dialog.as_ref().map(std::mem::discriminant);
+    let export = app.screen_export.is_some();
+    let bytes = bytes(app);
+    let generation = app.editor.document().generation();
+    let oversized = "A".repeat(1 << 20);
+    let clipboard = KeyEvent::new(KeyCode::Char('v'), KeyModifiers::CONTROL);
+    let mut explicit = false;
+    for (name, payload) in [
+        ("terminal controls", Ok("\u{1b}[201~\u{1b}[20~")),
+        ("a line feed", Ok("x\ny")),
+        ("a carriage return", Ok("x\r")),
+        ("a C1 control", Ok("x\u{9b}2J")),
+        ("oversized input", Ok(oversized.as_str())),
+        ("an unavailable clipboard", Err("Clipboard unavailable")),
+    ] {
+        let mut routes = vec!["clipboard"];
+        if let Ok(text) = payload {
+            app.paste(text);
+            routes.insert(0, "terminal paste");
+        }
+        for route in routes {
+            if route == "clipboard" {
+                // The reader gets the field limit; this one returns the text regardless.
+                let read = |_| payload.map(str::to_owned);
+                if app.clipboard_key(clipboard, read) {
+                    explicit = true;
+                } else {
+                    // Without a clipboard route the key reaches ordinary dispatch.
+                    control(app, KeyCode::Char('v'));
+                }
+            }
+            if !app.has_input_caret() {
+                // Some prompts report the rejection in a message box that Esc acknowledges.
+                assert!(
+                    screen_text(app).contains("Paste") || screen_text(app).contains("Clipboard"),
+                    "{context}: {route} with {name} left the field without a message"
+                );
+                key(app, KeyCode::Esc);
+                assert!(
+                    app.has_input_caret(),
+                    "{context}: Esc after {name} left the field"
+                );
+            }
+            assert_eq!(
+                state(app),
+                before,
+                "{context}: {route} with {name} changed the draft or caret"
+            );
+            let state = app.dialog.as_ref().map(std::mem::discriminant);
+            assert_eq!(state, dialog, "{context}: {route} with {name}");
+            assert_eq!(
+                app.screen_export.is_some(),
+                export,
+                "{context}: {route} with {name}"
+            );
+            let current = app.editor.document().generation();
+            assert_eq!(current, generation, "{context}: {route} with {name}");
+            assert_eq!(
+                super::bytes(app),
+                bytes,
+                "{context}: {route} with {name} changed bytes"
+            );
+        }
+    }
+    PASTE_ROUTES.with_borrow_mut(|routes| routes.push((context.to_owned(), explicit)));
+    // An empty paste is accepted and clears a rejection kept in the prompt.
+    // Prompts that report it in the status line leave the next key to clear it.
+    app.paste("");
+    (app.message, app.show_hex_message) = message;
+    assert_eq!(
+        screen_text(app),
+        screen,
+        "{context}: an empty paste did not restore the prompt"
+    );
+}
+
+fn screen_text(app: &mut Ui<MemorySource>) -> String {
+    let mut terminal = Terminal::new(TestBackend::new(100, 30)).unwrap();
+    let frame = terminal.draw(|frame| app.render(frame)).unwrap();
+    frame
+        .buffer
+        .content
+        .iter()
+        .map(|cell| cell.symbol())
+        .collect()
+}
+
+/// Ctrl+G must open Help with every labeled footer function of the current
+/// layer, so a terminal that cannot send function keys reaches the same actions.
+fn check_help_fallback(app: &mut Ui<MemorySource>, context: &str) {
+    let mut terminal = Terminal::new(TestBackend::new(100, 30)).unwrap();
+    let (_, tables) =
+        modal_keys::inventory::capture(|| terminal.draw(|frame| app.render(frame)).unwrap());
+    let Some(table) = tables.into_iter().next() else {
+        return;
+    };
+    if !table
+        .bindings
+        .iter()
+        .any(|binding| binding.slot == 1 && binding.help_fallback)
+    {
+        return;
+    }
+    let help_key = KeyEvent::new(KeyCode::Char('g'), KeyModifiers::CONTROL);
+    let mut gaps = Vec::new();
+    let help = if let Some(prompt) = &mut app.screen_export {
+        prompt.key(help_key, &History::default());
+        prompt.help.as_mut()
+    } else {
+        control(app, KeyCode::Char('g'));
+        app.active_help()
+    };
+    match help {
+        None => gaps.push(format!("{context}: Ctrl+G opened no Help")),
+        Some(help) => {
+            let rows: Vec<_> = help.binding_rows().map(|(_, row)| row).collect();
+            for binding in table
+                .bindings
+                .iter()
+                .filter(|binding| binding.slot != 1 && !binding.label.is_empty())
+            {
+                let event = KeyEvent::new(KeyCode::F(binding.slot), table.modifiers);
+                match rows.iter().find(|row| row.key == event) {
+                    None => gaps.push(format!(
+                        "{context}: F{} {} is missing from Help",
+                        binding.slot, binding.label
+                    )),
+                    Some(row) if row.available == binding.unavailable.is_some() => {
+                        gaps.push(format!(
+                            "{context}: F{} {} availability differs in Help",
+                            binding.slot, binding.label
+                        ));
+                    }
+                    Some(_) => {}
+                }
+            }
+        }
+    }
+    assert!(
+        gaps.is_empty(),
+        "Footer functions without a Ctrl+G Help route:\n{}",
+        gaps.join("\n")
+    );
+    let escape = KeyEvent::new(KeyCode::Esc, KeyModifiers::NONE);
+    if let Some(prompt) = &mut app.screen_export {
+        prompt.key(escape, &History::default());
+    } else {
+        key(app, KeyCode::Esc);
+    }
 }
 
 pub(in crate::terminal) fn observe_frame(
@@ -301,7 +649,7 @@ fn editing(output: &mut String) {
     key(&mut app, KeyCode::Esc);
 
     app.key(KeyEvent::new(KeyCode::F(3), KeyModifiers::SHIFT));
-    assert!(observe(output, &mut app, "Insert byte count", "H10", 0).contains("stages insertion"));
+    assert!(observe(output, &mut app, "Insert byte count", "H10", 1).contains("stages insertion"));
     key(&mut app, KeyCode::Esc);
 
     app.dispatch(Command::SelectWholeBlock);
@@ -522,9 +870,24 @@ fn crypt(output: &mut String) {
 }
 
 #[test]
-fn native_dialog_function_inventory_matches_rendered_bindings() {
-    let mut output = HEADING.to_owned();
-    for contexts in [
+fn native_prompts_keep_their_draft_when_paste_is_rejected() {
+    PASTE_PROBE.set(true);
+    record_contexts(&mut String::new());
+    PASTE_PROBE.set(false);
+    let routes = PASTE_ROUTES.with_borrow_mut(std::mem::take);
+    if let Some(path) = std::env::var_os("HIEWBIE_PASTE_MATRIX") {
+        let rows: Vec<_> = routes
+            .iter()
+            .map(|(context, explicit)| format!("{context}\t{explicit}"))
+            .collect();
+        std::fs::write(path, rows.join("\n") + "\n").unwrap();
+    }
+    assert!(routes.len() >= 44, "the paste matrix lost prompt states");
+}
+
+/// Independent walks in inventory order; each builds its own editor.
+fn walks() -> Vec<fn(&mut String)> {
+    let mut walks: Vec<fn(&mut String)> = vec![
         navigation,
         offset_menus,
         search,
@@ -534,17 +897,149 @@ fn native_dialog_function_inventory_matches_rendered_bindings() {
         text_options,
         utilities,
         crypt,
-    ] {
-        contexts(&mut output);
+        file_picker::record_inventory,
+        file_history::record_inventory,
+        symbols::record_pe_inventory,
+        structures::record_pe_resource_inventory,
+    ];
+    walks.extend(structures::LEGACY_WALKS);
+    walks.push(structures::record_portable_metadata_inventory);
+    walks.extend(utilities_inventory::WALKS);
+    walks
+}
+
+fn record_contexts(output: &mut String) {
+    for walk in walks() {
+        walk(output);
+    }
+}
+
+fn probe_walk(
+    walk: fn(&mut String),
+    target: usize,
+    code: KeyCode,
+    known: Vec<(String, Vec<String>)>,
+) -> KeyProbe {
+    KEY_PROBE.set(Some(KeyProbe {
+        target,
+        seen: 0,
+        code,
+        known,
+        screens: Vec::new(),
+        effect: None,
+    }));
+    let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        walk(&mut String::new());
+    }));
+    let probe = KEY_PROBE.take().unwrap();
+    if let Err(payload) = result
+        && !payload.is::<StopWalk>()
+    {
+        std::panic::resume_unwind(payload);
+    }
+    probe
+}
+
+/// Escape and Backspace in every dialog state reached through the shared
+/// observer. Files and History render standalone panels and keep their own
+/// regressions. Each walk replays on its own thread.
+fn ordinary_key_matrix() -> Vec<(String, String, String)> {
+    static QUIET: std::sync::Once = std::sync::Once::new();
+    QUIET.call_once(|| {
+        let previous = std::panic::take_hook();
+        std::panic::set_hook(Box::new(move |info| {
+            if !info.payload().is::<StopWalk>() {
+                previous(info);
+            }
+        }));
+    });
+    let per_walk = std::thread::scope(|scope| {
+        let handles: Vec<_> = walks()
+            .into_iter()
+            .map(|walk| {
+                scope.spawn(move || {
+                    let complete = probe_walk(walk, usize::MAX, KeyCode::Esc, Vec::new());
+                    let mut rows = Vec::new();
+                    for target in 0..complete.seen {
+                        let [escape, backspace] = [KeyCode::Esc, KeyCode::Backspace].map(|code| {
+                            probe_walk(walk, target, code, complete.screens.clone())
+                                .effect
+                                .expect("the walk did not reach the same state again")
+                        });
+                        assert_eq!(escape.0, backspace.0, "the walk is not deterministic");
+                        rows.push((escape.0, escape.1, backspace.1));
+                    }
+                    rows
+                })
+            })
+            .collect();
+        handles
+            .into_iter()
+            .map(|handle| {
+                handle
+                    .join()
+                    .unwrap_or_else(|payload| std::panic::resume_unwind(payload))
+            })
+            .collect::<Vec<_>>()
+    });
+    per_walk.into_iter().flatten().collect()
+}
+
+const ORDINARY_KEYS_HEADING: &str = "# Native dialog Escape and Backspace
+
+Generated by replaying each walk of the [dialog function key inventory](native-dialog-functions.md)
+to one of its states, pressing Escape or Backspace there, and recording the
+result at 100×30 on generated input. The context names match that inventory.
+
+**Closes** means that no dialog, save display, screen export, search, or
+analysis preparation remains. **Returns to** names an earlier state of the same
+walk with an identical screen, and **shows** names a later one. **Edits the
+field** means that at most two rows of the same dialog changed around the input
+caret. **Changes the panel** covers any other state of the dialog. **Moves to**
+gives the new cursor offset. **Runs** names the action that the event loop then
+performs, such as canceling a save.
+
+In every state, Escape changes the state or runs a cancellation, and neither key
+exits the editor or changes bytes (KEY-007). The exception is Device write
+recovery, which waits for F9 or Ctrl+S to retry or Q to quit. During the
+checkpoint sync and the final replacement, the save worker reads keys itself.
+States captured while a modifier is held are not probed, because a key pressed
+then carries that modifier.
+
+Files and History render standalone panels and keep their own regressions.
+Enter is not probed: accepting a file-name prompt would write into the test's
+working directory. Each dialog's regressions cover its Enter action.
+
+| Context | Escape | Backspace |
+| --- | --- | --- |
+";
+
+#[test]
+fn native_dialog_escape_and_backspace_match_the_inventory() {
+    let mut output = ORDINARY_KEYS_HEADING.to_owned();
+    let rows = ordinary_key_matrix();
+    assert!(rows.len() >= 170, "the key probe lost dialog states");
+    for (context, escape, backspace) in rows {
+        writeln!(output, "| {context} | {escape} | {backspace} |").unwrap();
     }
 
-    file_picker::record_inventory(&mut output);
-    file_history::record_inventory(&mut output);
-    symbols::record_pe_inventory(&mut output);
-    structures::record_pe_resource_inventory(&mut output);
-    structures::record_legacy_inventory(&mut output);
-    structures::record_portable_metadata_inventory(&mut output);
-    utilities_inventory::record(&mut output);
+    let checked_in = include_str!("../../../../docs/reference/native-dialog-ordinary-keys.md");
+    if std::env::var_os("HIEWBIE_UPDATE_DIALOG_INVENTORY").as_deref() == Some("1".as_ref()) {
+        let destination = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../docs/reference/native-dialog-ordinary-keys.md");
+        std::fs::write(destination, output).unwrap();
+        return;
+    }
+    assert_eq!(
+        checked_in, output,
+        "Regenerate the Escape and Backspace inventory with HIEWBIE_UPDATE_DIALOG_INVENTORY=1 after reviewing the changes."
+    );
+}
+
+#[test]
+fn native_dialog_function_inventory_matches_rendered_bindings() {
+    let mut output = HEADING.to_owned();
+    record_contexts(&mut output);
 
     let checked_in = include_str!("../../../../docs/reference/native-dialog-functions.md");
     if std::env::var_os("HIEWBIE_UPDATE_DIALOG_INVENTORY").as_deref() == Some("1".as_ref()) {

@@ -42,6 +42,8 @@ GridCraft's [workspace manifest](https://github.com/storytold/gridcraft/blob/97f
 declares `MIT OR Apache-2.0`. Its [MIT license](https://github.com/storytold/gridcraft/blob/97f2754c1ddf4caddff865015563d7f342b34c52/LICENSE-MIT)
 provides an MIT reuse option with the upstream copyright and permission notice.
 Inspect file-specific notices before copying or substantially adapting a file.
+No GridCraft file has been copied or adapted. Before adapting one, record its
+path, the revision above, the retained notice, and the local changes here.
 
 The inspected shared `craft-common-actions` repository had no root license file
 and its GitHub license metadata was `null`. Its workflow source is used here as

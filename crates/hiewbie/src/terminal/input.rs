@@ -104,11 +104,12 @@ impl Input {
                         return Ok(Some(input));
                     }
                 } else if let Some(transition) = head.modifier {
+                    let mut held = KeyModifiers::empty();
+                    held.set(KeyModifiers::SHIFT, transition.held.shift);
+                    held.set(KeyModifiers::CONTROL, transition.held.control);
+                    held.set(KeyModifiers::ALT, transition.held.alt);
+                    self.vt.set_held_modifiers(held);
                     if !self.vt.is_pasting() {
-                        let mut held = KeyModifiers::empty();
-                        held.set(KeyModifiers::SHIFT, transition.held.shift);
-                        held.set(KeyModifiers::CONTROL, transition.held.control);
-                        held.set(KeyModifiers::ALT, transition.held.alt);
                         return Ok(Some(ReportedInput {
                             event: Some(InputEvent::Modifier {
                                 held,
@@ -121,6 +122,15 @@ impl Input {
                 } else {
                     // Crossterm handles native console records one at a time.
                     let event = terminal_event(Duration::ZERO)?;
+                    match &event {
+                        Some(InputEvent::Terminal(Event::FocusLost | Event::FocusGained)) => {
+                            self.vt.set_held_modifiers(KeyModifiers::NONE);
+                        }
+                        Some(InputEvent::Terminal(Event::Key(key))) => {
+                            self.vt.observe_console_key(*key);
+                        }
+                        _ => {}
+                    }
                     if self.vt.is_pasting() {
                         match &event {
                             Some(InputEvent::Terminal(

@@ -21,6 +21,28 @@
     "result": "The only request produced the full captured dirty frame byte for byte. The patched download remained separate and the input file was unchanged.",
     "full_packaged_replay": "passed"
   },
+  "browser_multiscalar_text": {
+    "issue": 216,
+    "verified_on": "2026-12-08",
+    "candidate_commit": "143019e5e12b0dcec8595e086d28685a13969052",
+    "channel": "release-candidate",
+    "archive_sha256": "122068cbc6d3ff8ae8116692f1bbe3d4245a3792c448acd06ce55d658fabfaa5",
+    "browser": "Google Chrome 158.0.8127.108",
+    "host": "macOS 27.2.1 arm64",
+    "replay_script": "../../scripts/web_smoke.mjs",
+    "encoding": "whatwg-big5",
+    "source_hex": "41 88 A3 42 0D 0A 43",
+    "staged_edit": "Replace B at source offset 3 with Z, leaving the two-byte Big5 unit untouched.",
+    "visible_first_row_cells": ["A", "ê\u0304", "Z"],
+    "baseline": {
+      "commit": "2a4d91583fb0e6764ce2a7a843adfd36060bcbb6",
+      "exported_first_three_bytes_hex": "41 88 20"
+    },
+    "exported_first_three_bytes_hex": "41 88 5A",
+    "patched_download_hex": "41 88 A3 5A 0D 0A 43",
+    "result": "Export retains one CP437 byte per displayed Text cell and the viewport and edit position. The separate binary download retains the original Big5 sequence and the exact edit.",
+    "full_packaged_replay": "passed"
+  },
   "native": {
     "environment": "macOS arm64 PTY",
     "fixture": "screen_export_edit_state in scripts/pty_smoke.py",

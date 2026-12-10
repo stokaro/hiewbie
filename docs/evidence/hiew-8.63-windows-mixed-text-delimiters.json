@@ -1,0 +1,216 @@
+{
+  "schema_version": 1,
+  "scenario": "H25 mixed line endings in native Text",
+  "requirements": [
+    "UX-FRM-03",
+    "UX-TEXT-01"
+  ],
+  "reference": "Registered HIEW 8.63",
+  "candidate_target": "x86_64-pc-windows-msvc",
+  "candidate_source_commit": "acdc3be632dba73659d7569e5ebf3c54e3796ba0",
+  "windows_build": 20348,
+  "transport": "Raw ConPTY with Win32 console key and attribute records",
+  "fixture": "For each permutation of CR/LF, CR, and LF, generate 90 ASCII lines. For zero-based line index i, write the two-digit line number, a tab, abc repeated 4 + i % 35 times, and the delimiter at i % 3 in that permutation.",
+  "procedure": [
+    "Launch in native Text at offset zero with start-of-command keyboard flushing disabled.",
+    "Open F6 and identify the selected line-feed rule by its cell attributes. Escape without applying a change.",
+    "Record default Text, press Down, Page Down, Up, F2, Up, and Page Up. After each action record the top byte offset, the first three body rows, and every cell in the vertical scrollbar.",
+    "Quit with F10 and compare original file bytes and modification time."
+  ],
+  "phases": [
+    "startup",
+    "down",
+    "page-down",
+    "up-unwrapped",
+    "wrap",
+    "up-wrapped",
+    "page-up"
+  ],
+  "paired_frames_with_matching_offsets_body_rows_and_scrollbar": 84,
+  "dimensions": [
+    {
+      "size": [
+        80,
+        25
+      ],
+      "cases": [
+        {
+          "delimiter_order": "CrLf-Lf-Cr",
+          "selected_delimiter": "CR/LF",
+          "paired_viewport_offsets_hex": [
+            "00000000",
+            "00000011",
+            "0000126A",
+            "00001110",
+            "00001110",
+            "000010BF",
+            "00000ADE"
+          ],
+          "source_bytes_and_mtime_unchanged": true
+        },
+        {
+          "delimiter_order": "CrLf-Cr-Lf",
+          "selected_delimiter": "CR/LF",
+          "paired_viewport_offsets_hex": [
+            "00000000",
+            "00000011",
+            "0000126A",
+            "00001110",
+            "00001110",
+            "000010BF",
+            "00000ADE"
+          ],
+          "source_bytes_and_mtime_unchanged": true
+        },
+        {
+          "delimiter_order": "Cr-CrLf-Lf",
+          "selected_delimiter": "CR",
+          "paired_viewport_offsets_hex": [
+            "00000000",
+            "00000010",
+            "00000934",
+            "000008BE",
+            "000008BE",
+            "0000086E",
+            "00000337"
+          ],
+          "source_bytes_and_mtime_unchanged": true
+        },
+        {
+          "delimiter_order": "Cr-Lf-CrLf",
+          "selected_delimiter": "CR",
+          "paired_viewport_offsets_hex": [
+            "00000000",
+            "00000010",
+            "00000944",
+            "000008BE",
+            "000008BE",
+            "0000086E",
+            "00000337"
+          ],
+          "source_bytes_and_mtime_unchanged": true
+        },
+        {
+          "delimiter_order": "Lf-Cr-CrLf",
+          "selected_delimiter": "LF",
+          "paired_viewport_offsets_hex": [
+            "00000000",
+            "00000010",
+            "00000945",
+            "000008BE",
+            "000008BE",
+            "0000086E",
+            "00000337"
+          ],
+          "source_bytes_and_mtime_unchanged": true
+        },
+        {
+          "delimiter_order": "Lf-CrLf-Cr",
+          "selected_delimiter": "LF",
+          "paired_viewport_offsets_hex": [
+            "00000000",
+            "00000010",
+            "00000935",
+            "000008BE",
+            "000008BE",
+            "0000086E",
+            "00000337"
+          ],
+          "source_bytes_and_mtime_unchanged": true
+        }
+      ]
+    },
+    {
+      "size": [
+        100,
+        35
+      ],
+      "cases": [
+        {
+          "delimiter_order": "CrLf-Lf-Cr",
+          "selected_delimiter": "CR/LF",
+          "paired_viewport_offsets_hex": [
+            "00000000",
+            "00000011",
+            "00000011",
+            "00000000",
+            "00000000",
+            "00000000",
+            "00000000"
+          ],
+          "source_bytes_and_mtime_unchanged": true
+        },
+        {
+          "delimiter_order": "CrLf-Cr-Lf",
+          "selected_delimiter": "CR/LF",
+          "paired_viewport_offsets_hex": [
+            "00000000",
+            "00000011",
+            "00000011",
+            "00000000",
+            "00000000",
+            "00000000",
+            "00000000"
+          ],
+          "source_bytes_and_mtime_unchanged": true
+        },
+        {
+          "delimiter_order": "Cr-CrLf-Lf",
+          "selected_delimiter": "CR",
+          "paired_viewport_offsets_hex": [
+            "00000000",
+            "00000010",
+            "00000B64",
+            "00000B2A",
+            "00000B2A",
+            "00000ACA",
+            "000002AD"
+          ],
+          "source_bytes_and_mtime_unchanged": true
+        },
+        {
+          "delimiter_order": "Cr-Lf-CrLf",
+          "selected_delimiter": "CR",
+          "paired_viewport_offsets_hex": [
+            "00000000",
+            "00000010",
+            "00000BA1",
+            "00000B2A",
+            "00000B2A",
+            "00000AF2",
+            "00000290"
+          ],
+          "source_bytes_and_mtime_unchanged": true
+        },
+        {
+          "delimiter_order": "Lf-Cr-CrLf",
+          "selected_delimiter": "LF",
+          "paired_viewport_offsets_hex": [
+            "00000000",
+            "00000010",
+            "00000BA2",
+            "00000B2A",
+            "00000B2A",
+            "00000AF3",
+            "00000291"
+          ],
+          "source_bytes_and_mtime_unchanged": true
+        },
+        {
+          "delimiter_order": "Lf-CrLf-Cr",
+          "selected_delimiter": "LF",
+          "paired_viewport_offsets_hex": [
+            "00000000",
+            "00000010",
+            "00000B65",
+            "00000B2A",
+            "00000B2A",
+            "00000ACA",
+            "0000026D"
+          ],
+          "source_bytes_and_mtime_unchanged": true
+        }
+      ]
+    }
+  ]
+}
