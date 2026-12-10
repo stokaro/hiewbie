@@ -156,6 +156,8 @@ fn extension_prompts(output: &mut String) {
     assert!(
         observe(output, &mut app, "Extension edit review", "H24", 1).contains("proposes changes")
     );
+    key(&mut app, KeyCode::Esc);
+    assert!(observe(output, &mut app, "Extension findings", "H24", 1).contains("F3 Mark"));
 }
 
 fn save_decisions(output: &mut String) {

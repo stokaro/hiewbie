@@ -5,10 +5,10 @@ use hiewbie_core::annotations::{
     AnnotationDialog, AnnotationDomain, AnnotationText, AnnotationValue, MAX_ANNOTATION_TEXT,
     MarkColor, TextAnnotation,
 };
-use hiewbie_core::{ByteSource, Command};
+use hiewbie_core::{ByteSource, Command, Editor, FileOffset};
 use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use ratatui::layout::Rect;
-use ratatui::style::{Color, Style};
+use ratatui::style::{Color, Modifier, Style};
 use ratatui::{Frame, widgets::Paragraph};
 
 use super::field::{Field, check_paste};
@@ -659,6 +659,19 @@ impl<S: ByteSource> Ui<S> {
         } else {
             self.notice(escaped_text(&message));
         }
+    }
+}
+
+/// A user color first; otherwise an underline for a visible extension mark.
+pub(super) fn byte_mark_style<S: ByteSource>(
+    editor: &Editor<S>,
+    style: Style,
+    position: FileOffset,
+) -> Style {
+    match editor.annotation_color(position) {
+        Some(color) => mark_style(style, color),
+        None if editor.extension_mark(position) => style.add_modifier(Modifier::UNDERLINED),
+        None => style,
     }
 }
 

@@ -478,3 +478,62 @@ fn propose_again(ui: &mut Ui<MemorySource>, directory: &tempfile::TempDir) {
     key(ui, KeyCode::Enter);
     assert!(ui.run_pending_extension());
 }
+
+#[test]
+fn findings_marked_with_f3_underline_bytes_until_cleared_or_unloaded() {
+    use ratatui::style::Modifier;
+
+    let (_directory, manifest) = example(false);
+    let mut ui = ui(&sample());
+    ui.editor
+        .dispatch(Command::Goto(FileOffset::new(4)))
+        .unwrap();
+    load(&mut ui, &manifest);
+    key(&mut ui, KeyCode::Enter);
+    assert!(ui.run_pending_extension());
+    assert!(screen(&mut ui, 80, 25).contains("Enter goes to the finding | F3 Mark"));
+    key(&mut ui, KeyCode::F(3));
+    assert!(screen(&mut ui, 80, 25).contains("Marked 2 findings until the document changes"));
+    assert!(ui.editor.extension_mark(FileOffset::new(0x10)));
+    assert!(ui.editor.extension_mark(FileOffset::new(0x3f)));
+    assert!(!ui.editor.extension_mark(FileOffset::new(0x20)));
+    assert!(!ui.editor.document().is_dirty());
+    assert!(ui.editor.annotations().entries().is_empty());
+
+    // Enter jumps to a finding and the marks stay in the view.
+    key(&mut ui, KeyCode::Enter);
+    assert!(ui.dialog.is_none());
+    let mut terminal = Terminal::new(TestBackend::new(80, 25)).unwrap();
+    terminal.draw(|frame| ui.render(frame)).unwrap();
+    let buffer = terminal.backend().buffer();
+    let underlined = |row: u16| {
+        (0..80).any(|x| {
+            buffer[(x, row)].symbol() == "C"
+                && buffer[(x, row)].modifier.contains(Modifier::UNDERLINED)
+        })
+    };
+    let text = screen(&mut ui, 80, 25);
+    let row_of = |offset: &str| {
+        text.lines()
+            .position(|line| line.contains(offset))
+            .unwrap_or_else(|| panic!("{offset} not shown in {text}")) as u16
+    };
+    assert!(underlined(row_of("00000030:")));
+    // F3 in the list again clears the marks.
+    key(&mut ui, KeyCode::F(11));
+    key(&mut ui, KeyCode::Down);
+    key(&mut ui, KeyCode::Down);
+    key(&mut ui, KeyCode::Enter);
+    assert!(ui.run_pending_extension());
+    key(&mut ui, KeyCode::F(3));
+    assert!(screen(&mut ui, 80, 25).contains("Marks cleared"));
+    assert!(!ui.editor.extension_mark(FileOffset::new(0x10)));
+
+    // Unloading the extension removes its marks.
+    key(&mut ui, KeyCode::F(3));
+    assert!(ui.editor.extension_mark(FileOffset::new(0x10)));
+    key(&mut ui, KeyCode::Esc);
+    key(&mut ui, KeyCode::F(8));
+    assert!(screen(&mut ui, 80, 25).contains("Unloaded Int3 padding runs"));
+    assert!(!ui.editor.extension_mark(FileOffset::new(0x10)));
+}

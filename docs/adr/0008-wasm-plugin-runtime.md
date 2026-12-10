@@ -155,6 +155,15 @@ belongs to the modal catalog, so the document cannot change while it is
 open. A jump still goes through the checked file-target command and records
 a return position.
 
+Marking findings is a host action, not a capability: the module reports
+ranges either way, and the user decides to show them. The editor keeps one
+set of extension marks bound to the `DocumentRevision` of the run, at most
+256 ranges, each inside the file. Any change to the document hides them, so
+a mark never points at bytes the module did not see. They are separate from
+user annotations, which keep priority where both apply, and they are never
+persisted. Module-supplied labels, colors and persisted annotations remain
+open.
+
 A manifest that declares `capability=edit` lets the module propose bytes.
 The ABI does not change: after `hiewbie_analyze` returns and the report
 parses, the host reads the input span back from the address

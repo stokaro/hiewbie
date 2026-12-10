@@ -51,6 +51,7 @@ impl<S: ByteSource> Session<S> {
         })
     }
 
+    /// A user color first; otherwise a visible extension mark.
     pub(super) fn annotation_style(&self, offset: FileOffset) -> Option<Style> {
         self.editor
             .annotation_color(offset)
@@ -59,6 +60,11 @@ impl<S: ByteSource> Session<S> {
                 MarkColor::Cyan => Style::AnnotationCyan,
                 MarkColor::Green => Style::AnnotationGreen,
                 MarkColor::Magenta => Style::AnnotationMagenta,
+            })
+            .or_else(|| {
+                self.editor
+                    .extension_mark(offset)
+                    .then_some(Style::ExtensionMark)
             })
     }
 

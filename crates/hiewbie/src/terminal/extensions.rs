@@ -12,6 +12,7 @@ use hiewbie_core::extensions::{
     AnalysisManifest, Catalog, Descriptor, EditDecision, EditGrants, Entry, MAX_MANIFEST_BYTES,
     Operation, ProposedEdit,
 };
+use hiewbie_core::formats::FileRange;
 use hiewbie_core::{ByteSource, Command, Document, DocumentRevision, FileOffset};
 use hiewbie_plugin::{Access, Finding, MAX_MODULE_BYTES, Plugin, Rejection, Report};
 use ratatui::{
@@ -39,6 +40,7 @@ pub(super) enum ExtensionAction {
     Unload,
     Allow,
     Deny,
+    Mark,
 }
 
 const HELP_KEYS: &[Binding<ExtensionAction>] = &[Binding::help_key(ExtensionAction::Help)];
@@ -57,6 +59,12 @@ const REVIEW_KEYS: &[Binding<ExtensionAction>] = &[
         .documented("Apply, and apply this module's later proposals until it unloads"),
     Binding::new(8, "Deny", ExtensionAction::Deny)
         .documented("Discard, and discard this module's later proposals until it unloads"),
+];
+
+const RESULT_KEYS: &[Binding<ExtensionAction>] = &[
+    Binding::help_key(ExtensionAction::Help),
+    Binding::new(3, "Mark", ExtensionAction::Mark)
+        .documented("Underline the findings in the views until the document changes"),
 ];
 
 /// Directory entries examined in one scan. A larger directory is reported
@@ -104,6 +112,8 @@ struct Results {
     manifest: AnalysisManifest,
     message: Option<String>,
     base: FileOffset,
+    /// The revision the findings describe.
+    revision: DocumentRevision,
     findings: Vec<Finding>,
     selected: usize,
     /// Bytes the extension proposes. While present, the dialog asks for
@@ -148,7 +158,7 @@ impl ExtensionPicker {
             if results.proposal.is_some() {
                 REVIEW_KEYS
             } else {
-                HELP_KEYS
+                RESULT_KEYS
             }
         } else {
             LIST_KEYS
@@ -288,7 +298,7 @@ impl ExtensionPicker {
             };
             let footer = [
                 self.error.clone().unwrap_or(summary),
-                "Enter goes to the finding | F1 Help | Esc returns".into(),
+                "Enter goes to the finding | F3 Mark | Esc returns".into(),
             ];
             for (index, label) in footer.into_iter().enumerate() {
                 frame.render_widget(
@@ -423,6 +433,35 @@ impl<S: ByteSource> Ui<S> {
                                 Err(error) => picker.error = Some(error),
                             }
                         }
+                    }
+                }
+                ExtensionAction::Mark => {
+                    if let Some(results) = &picker.results {
+                        let owner = results.manifest.id.as_str();
+                        picker.error = if self.editor.extension_marks_owner() == Some(owner) {
+                            self.editor.clear_extension_marks(Some(owner));
+                            Some("Marks cleared".into())
+                        } else {
+                            let ranges = results
+                                .findings
+                                .iter()
+                                .map(|finding| FileRange {
+                                    offset: results.target(finding),
+                                    len: finding.len,
+                                })
+                                .collect();
+                            match self.editor.set_extension_marks(
+                                owner,
+                                results.revision.clone(),
+                                ranges,
+                            ) {
+                                Ok(()) => Some(format!(
+                                    "Marked {} findings until the document changes; F3 clears",
+                                    results.findings.len()
+                                )),
+                                Err(error) => Some(error.to_string()),
+                            }
+                        };
                     }
                 }
                 ExtensionAction::Unload => {
@@ -663,6 +702,7 @@ impl<S: ByteSource> Ui<S> {
         let id = descriptor.id();
         self.extension_plugins.retain(|loaded| loaded.id != id);
         self.extension_grants.revoke(id);
+        self.editor.clear_extension_marks(Some(id));
         self.extension_discovery
             .loaded
             .retain(|loaded| loaded != id);
@@ -764,7 +804,7 @@ impl<S: ByteSource> Ui<S> {
                         None
                     }
                     Some(edited) => {
-                        match ProposedEdit::new(run.base, run.revision, run.input, edited) {
+                        match ProposedEdit::new(run.base, run.revision.clone(), run.input, edited) {
                             Ok(proposal) => proposal,
                             Err(rejection) => {
                                 error = Some(rejection.to_string());
@@ -801,6 +841,7 @@ impl<S: ByteSource> Ui<S> {
                     manifest: run.manifest,
                     message: report.message,
                     base: run.base,
+                    revision: run.revision,
                     findings: report.findings,
                     selected: 0,
                     proposal,

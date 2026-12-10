@@ -701,9 +701,7 @@ impl<S: ByteSource> Ui<S> {
                 byte_style(editing, current, modified, block, position)
             };
             let style = if style == BYTE_BODY {
-                self.editor
-                    .annotation_color(position)
-                    .map_or(style, |color| super::annotations::mark_style(style, color))
+                super::annotations::byte_mark_style(&self.editor, style, position)
             } else {
                 style
             };

@@ -3616,9 +3616,16 @@ try {
     assert((await text("#dialog-form")).includes("2 int3 runs of 4 or more bytes"));
     assert.deepEqual(await evaluate(`[...document.querySelectorAll("#dialog-form .extension-finding")]
         .map((button) => button.textContent)`), ["00000010     4  int3 padding", "00000038     8  int3 padding"]);
+    // F3 underlines the findings in the view; the file stays clean.
+    await key("F3");
+    await waitStatus("Marked 2 findings until the document changes");
+    await poll("the clear-marks button", async () => (await text("#dialog-form")).includes("F3 Clear marks"));
     await evaluate('document.querySelectorAll("#dialog-form .extension-finding")[1].click()');
     await waitPosition("0000000000000038");
     await poll("the closed findings", () => evaluate('document.querySelector("#popup").hidden'));
+    await runNamed("view.set-mode", '{"mode":"hex"}');
+    await poll("the extension marks", () => evaluate("document.querySelectorAll('#viewport .extension_mark').length >= 2"));
+    assert(!(await text("#position")).includes("*"));
     await loadPlugin("spin.hxe", "spin.wasm");
     await waitStatus("Extension registered");
     await key("F11");
@@ -3628,7 +3635,7 @@ try {
     await waitStatus("Extension canceled; the document is unchanged");
     assert(!(await text("#position")).includes("*"));
     assert.deepEqual(await readFile(paddingFixture), padding);
-    console.log("PASS: Chromium verified and ran a Wasm analysis on the worker, jumped to a finding, and canceled an endless module.");
+    console.log("PASS: Chromium verified and ran a Wasm analysis on the worker, marked and jumped to a finding, and canceled an endless module.");
 
     // An edit extension proposes bytes; the browser asks before staging them.
     const editExample = fileURLToPath(new URL("../examples/plugins/int3-to-nop/", import.meta.url));

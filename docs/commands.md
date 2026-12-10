@@ -2805,7 +2805,11 @@ Enter on the entry runs the module on a worker thread. Escape or Ctrl+C
 cancels the run. The results list shows each finding's file offset, length
 and label. Up/Down, PageUp/PageDown, Home and End select a finding. Enter
 jumps to it and records a return position. Escape returns to the catalog.
-Analysis without the edit capability never changes the document and needs
+**F3 Mark** underlines every finding in Hex, Code and Text until the document
+changes; F3 again clears the marks, and unloading the extension removes
+them. A user color annotation on the same byte keeps its color. Marks are
+not annotations: they are never saved and do not appear in the annotation
+list. Analysis without the edit capability never changes the document and needs
 no permission. The module receives only the selected bytes: no path, file,
 network or host callback.
 
@@ -2818,7 +2822,10 @@ In the browser, choose **Load manifest** in the Extensions panel and select
 the manifest and its module together. Selecting only the manifest names the
 missing module. Running an entry shows its progress on the status line, and
 Escape cancels it. The findings panel lists the same rows; choosing a row
-jumps to it with a return position, and Escape closes the panel. The
+jumps to it with a return position, and Escape closes the panel. **F3 Mark
+in views**, or F3, underlines the findings in Hex and Code until the
+document changes; the browser Text view shows neither annotation colors nor
+marks. The
 [Wasm plugin runtime decision](adr/0008-wasm-plugin-runtime.md#production-analysis-abi)
 describes the ABI, and [examples/plugins](../examples/plugins/README.md) has
 buildable examples.
