@@ -65,7 +65,7 @@ without replacing an invalid configuration.
 
 The root object has `version`, `active`, and `profiles`. Each profile is
 self-contained. Omitted fields use classic defaults. Profile names have up to
-32 ASCII letters, digits, hyphens, or underscores.
+32 ASCII letters, digits, hyphens, underscores, or periods.
 
 ```json
 {
