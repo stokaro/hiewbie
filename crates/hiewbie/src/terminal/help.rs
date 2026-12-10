@@ -311,6 +311,7 @@ impl HelpTopic {
                     AnalysisPage::ElfSections | AnalysisPage::MachOSections => METADATA_SECTIONS,
                     AnalysisPage::MachOSegments => METADATA_SEGMENTS,
                     AnalysisPage::ElfLibraries => METADATA_LIBRARIES,
+                    AnalysisPage::SymbolTable => METADATA_SYMBOL_TABLE,
                     page if page.is_symbols() => METADATA_SYMBOLS,
                     _ => &[],
                 };
@@ -1797,6 +1798,10 @@ const METADATA_SEGMENTS: &[Entry] = &[
 ];
 const METADATA_LIBRARIES: &[Entry] = &[
     key("Enter", "Follow the selected DT_NEEDED entry"),
+    key("Escape", "Return to the header"),
+];
+const METADATA_SYMBOL_TABLE: &[Entry] = &[
+    key("Enter", "Follow the selected symbol to its checked bytes"),
     key("Escape", "Return to the header"),
 ];
 const METADATA_RECORDS: &[Entry] = &[

@@ -70,6 +70,8 @@ pub(super) enum AnalysisPage {
     ElfPrograms,
     ElfSections,
     ElfLibraries,
+    /// HIEW ELF and Mach-O SymTbl: every stored symbol table entry (#391).
+    SymbolTable,
     /// HIEW Mach-O Flags, SecTbl, SegTbl, and LdCmd.
     MachOFlags,
     MachOSections,
@@ -87,7 +89,7 @@ impl AnalysisPage {
 
     /// Pages whose rows come from the parsed symbol table.
     pub(super) fn needs_symbols(self) -> bool {
-        self.is_symbols() || self == Self::ElfLibraries
+        self.is_symbols() || matches!(self, Self::ElfLibraries | Self::SymbolTable)
     }
 
     pub(super) fn is_structures(self) -> bool {
@@ -115,6 +117,7 @@ impl AnalysisPage {
                     | Self::ElfPrograms
                     | Self::ElfSections
                     | Self::ElfLibraries
+                    | Self::SymbolTable
                     | Self::MachOSections
                     | Self::MachOSegments
                     | Self::LoadCommands
@@ -130,6 +133,7 @@ impl AnalysisPage {
             Self::ElfPrograms
                 | Self::ElfSections
                 | Self::ElfLibraries
+                | Self::SymbolTable
                 | Self::MachOFlags
                 | Self::MachOSections
                 | Self::MachOSegments
@@ -253,7 +257,7 @@ fn metadata_bindings(has_entry: bool) -> [Binding<AnalysisAction>; 7] {
 fn elf_header_bindings(image: &Executable, read_only: bool) -> [Binding<AnalysisAction>; 11] {
     use AnalysisAction::{Entry, Page};
     use AnalysisPage::{
-        ElfLibraries, ElfPrograms, ElfSections, Exports, Fields, Imports, Regions, Symbols,
+        ElfLibraries, ElfPrograms, ElfSections, Exports, Fields, Imports, Regions, SymbolTable,
     };
     [
         ANALYSIS_HELP,
@@ -278,7 +282,12 @@ fn elf_header_bindings(image: &Executable, read_only: bool) -> [Binding<Analysis
             ),
         Binding::new(7, "Librar", Page(ElfLibraries))
             .documented("List the libraries that DT_NEEDED names"),
-        Binding::new(8, "SymTbl", Page(Symbols)).documented("Browse parsed symbols"),
+        Binding::new(8, "SymTbl", Page(SymbolTable))
+            .documented("List the stored symbol table entries")
+            .disabled_if(
+                !portable_header::has_elf_symbol_table(image),
+                "This file has no symbol table section",
+            ),
         Binding::new(9, "Export", Page(Exports))
             .documented("Browse parsed exports and coverage notes"),
         Binding::new(4, "Fields", Page(Fields))
@@ -320,7 +329,7 @@ fn macho_header_bindings(image: &Executable, read_only: bool) -> [Binding<Analys
     use AnalysisAction::{Entry, Header, Page};
     use AnalysisPage::{
         Exports, Fields, Imports, LoadCommands, MachOFlags, MachOSections, MachOSegments, Overview,
-        Regions, Symbols,
+        Regions, SymbolTable,
     };
     [
         ANALYSIS_HELP,
@@ -344,7 +353,12 @@ fn macho_header_bindings(image: &Executable, read_only: bool) -> [Binding<Analys
                 image.macho_sections().is_empty(),
                 "This image declares no sections",
             ),
-        Binding::new(7, "SymTbl", Page(Symbols)).documented("Browse parsed symbols"),
+        Binding::new(7, "SymTbl", Page(SymbolTable))
+            .documented("List the stored nlist entries")
+            .disabled_if(
+                !portable_header::has_macho_symbol_table(image),
+                "This image has no LC_SYMTAB symbol table",
+            ),
         Binding::new(8, "Header", Page(Overview)).documented("Return to the Mach-O header"),
         Binding::new(9, "Export", Page(Exports))
             .documented("Browse parsed exports and coverage notes"),
@@ -1240,6 +1254,12 @@ impl<S: ByteSource> Ui<S> {
                 .symbols()
                 .map_or(0, |table| table.dependencies.len());
         }
+        if page == AnalysisPage::SymbolTable {
+            return self
+                .editor
+                .symbols()
+                .map_or(0, |table| table.elf_rows().len() + table.macho_rows().len());
+        }
         self.editor.executable().map_or(0, |executable| match page {
             AnalysisPage::ElfPrograms => executable.elf_programs().len(),
             AnalysisPage::ElfSections => executable.elf_sections().len(),
@@ -1249,7 +1269,7 @@ impl<S: ByteSource> Ui<S> {
             AnalysisPage::MachOSegments | AnalysisPage::MachOSegmentFlags => {
                 executable.macho_segments().len()
             }
-            AnalysisPage::ElfLibraries | AnalysisPage::MachOFlags => 0,
+            AnalysisPage::ElfLibraries | AnalysisPage::SymbolTable | AnalysisPage::MachOFlags => 0,
             AnalysisPage::Overview
             | AnalysisPage::Profiles
             | AnalysisPage::NeFlags
@@ -2633,6 +2653,27 @@ impl<S: ByteSource> Ui<S> {
                             .analysis_dispatch(Command::GotoSymbol(index), "Moved to symbol bytes");
                     }
                 }
+                AnalysisPage::SymbolTable => {
+                    let symbol = self.editor.symbols().and_then(|table| {
+                        let row = dialog.selected;
+                        match table.elf_rows().get(row) {
+                            Some(row) => row.symbol,
+                            None => table.macho_rows().get(row).and_then(|row| row.symbol),
+                        }
+                    });
+                    match symbol {
+                        Some(index) => {
+                            close = self.analysis_dispatch(
+                                Command::GotoSymbol(index),
+                                "Moved to symbol bytes",
+                            );
+                        }
+                        None if count > 0 => {
+                            self.notice("This entry is not in the symbol view; N lists those");
+                        }
+                        None => {}
+                    }
+                }
                 AnalysisPage::Profiles => {
                     if self.analysis_dispatch(
                         Command::SetDecodeMode(PROFILES[dialog.selected]),
@@ -2969,6 +3010,13 @@ impl<S: ByteSource> Ui<S> {
                 AnalysisPage::ElfSections => {
                     portable_header::render_elf_sections(frame, area, image, selected, cursor);
                 }
+                AnalysisPage::SymbolTable => portable_header::render_symbol_table(
+                    frame,
+                    area,
+                    image,
+                    self.editor.symbols(),
+                    selected,
+                ),
                 AnalysisPage::ElfLibraries => render_legacy_name_list(
                     frame,
                     area,
@@ -3176,6 +3224,7 @@ impl<S: ByteSource> Ui<S> {
             | AnalysisPage::ElfPrograms
             | AnalysisPage::ElfSections
             | AnalysisPage::ElfLibraries
+            | AnalysisPage::SymbolTable
             | AnalysisPage::MachOFlags
             | AnalysisPage::MachOSections
             | AnalysisPage::MachOSegments

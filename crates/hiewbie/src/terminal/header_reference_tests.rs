@@ -436,3 +436,104 @@ fn macho_header_keys_reach_the_header_load_commands_and_segments() {
     assert!(app.dialog.is_none());
     assert_eq!(app.editor.cursor(), FileOffset::new(0));
 }
+
+#[test]
+fn symbol_tables_use_the_hiew_layout() {
+    // Frames drawn by HIEW 8.63 for the same generated files (#391).
+    let elf32 = [
+        "╔═Sec   Num Name                     Value    Size     Bind Type Index═╗",
+        "║   4     0                          00000000 00000000 LOC  NONE     0 ║",
+        "║   4     1 target                   00000008 00000004 GLOB OBJ      2 ║",
+        "║   4     2 tls                      00000000 00000004 GLOB ?6       8 ║",
+        "║   4     3 absolute                 00001234 00000004 GLOB OBJ    -15 ║",
+        "║   4     4 common                   00000004 00000004 GLOB OBJ    -14 ║",
+    ];
+    let elf64 = [
+        "╔═ Sec  Num Name                                   Bind Type Index ╗",
+        "║   4     0                                        LOC  NONE     0 ║",
+        "║   4     1 target                                 GLOB OBJ      2 ║",
+        "║   4     2 tls                                    GLOB ?6       8 ║",
+        "║   4     3 absolute                               GLOB OBJ    -15 ║",
+        "║   4     4 common                                 GLOB OBJ    -14 ║",
+    ];
+    let elf64_wide = [
+        "╔═ Sec  Num Name                                                       Bind Type Index ╗",
+        "║   4     0                                                            LOC  NONE     0 ║",
+        "║   4     1 target                                                     GLOB OBJ      2 ║",
+    ];
+    for (name, size, (x, y, width), expected, height) in [
+        ("elf32-object", (80, 25), (4, 3, 72), &elf32[..], 19),
+        ("elf32-object", (100, 35), (14, 3, 72), &elf32[..], 29),
+        ("elf64-object", (80, 25), (6, 3, 68), &elf64[..], 19),
+        ("elf64-object", (100, 35), (6, 3, 88), &elf64_wide[..], 29),
+    ] {
+        let mut app = ui(&fixture(name));
+        app.dispatch(Command::SetMode(ViewMode::Hex));
+        key(&mut app, KeyCode::F(8));
+        key(&mut app, KeyCode::F(8));
+        assert_eq!(analysis_page(&app), Some((AnalysisPage::SymbolTable, 0)));
+        let frame = sized_table_frame(&mut app, size, x, y, width);
+        assert_eq!(frame.len(), height, "{name} {size:?}");
+        assert_eq!(&frame[..expected.len()], expected, "{name} {size:?}");
+    }
+
+    let mut app = ui(&fixture("macho64-relocatable"));
+    app.dispatch(Command::SetMode(ViewMode::Hex));
+    key(&mut app, KeyCode::F(8));
+    key(&mut app, KeyCode::F(7));
+    assert_eq!(
+        table_frame(&mut app, 6, 11, 68),
+        [
+            "╔═ #### Tp Sec Desc    Value ══════════════════════════════════════╗",
+            "║     0 0F   1 0000 00000000`00001004 _entry                       ║",
+            "║     1 0F   2 0000 00000000`00001100 _target                      ║",
+            "╚══════════════════════════════════════════════════════════════════╝",
+        ]
+    );
+    assert_eq!(
+        sized_table_frame(&mut app, (100, 35), 6, 16, 88)[1],
+        "║     0 0F   1 0000 00000000`00001004 _entry                                           ║"
+    );
+}
+
+#[test]
+fn symbol_table_enter_follows_symbols_and_skips_other_entries() {
+    let mut app = ui(&fixture("elf32-linked"));
+    app.dispatch(Command::SetMode(ViewMode::Hex));
+    key(&mut app, KeyCode::F(8));
+    key(&mut app, KeyCode::F(8));
+    // The reserved null entry is not a symbol.
+    key(&mut app, KeyCode::Enter);
+    assert_eq!(analysis_page(&app), Some((AnalysisPage::SymbolTable, 0)));
+    assert!(
+        app.message.contains("not in the symbol view"),
+        "{}",
+        app.message
+    );
+    // HIEW 8.63 follows `target` to .00400288, file offset 288h.
+    key(&mut app, KeyCode::Down);
+    key(&mut app, KeyCode::Enter);
+    assert!(app.dialog.is_none());
+    assert_eq!(app.editor.cursor(), FileOffset::new(0x288));
+    // Escape from the table returns to the header.
+    key(&mut app, KeyCode::F(8));
+    key(&mut app, KeyCode::F(8));
+    key(&mut app, KeyCode::Esc);
+    assert_eq!(analysis_page(&app), Some((AnalysisPage::Overview, 0)));
+    // Hiewbie's parsed symbol list stays on N.
+    key(&mut app, KeyCode::Char('n'));
+    assert_eq!(
+        analysis_page(&app).map(|(page, _)| page),
+        Some(AnalysisPage::Symbols)
+    );
+}
+
+#[test]
+fn macho_symbol_table_needs_lc_symtab() {
+    // The linked corpus files have no LC_SYMTAB, and HIEW ignores F7 there.
+    let mut app = ui(&fixture("macho64-main"));
+    key(&mut app, KeyCode::F(8));
+    key(&mut app, KeyCode::F(7));
+    assert_eq!(analysis_page(&app), Some((AnalysisPage::Overview, 0)));
+    assert!(app.message.contains("LC_SYMTAB"), "{}", app.message);
+}

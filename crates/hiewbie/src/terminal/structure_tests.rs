@@ -50,7 +50,7 @@ fn portable_metadata_help_uses_the_same_commands_as_physical_keys() {
 
     use AnalysisPage::{
         ElfLibraries, ElfPrograms, ElfSections, Exports, Fields, Imports, LoadCommands,
-        MachOSections, MachOSegments, Overview, Regions, Symbols,
+        MachOSections, MachOSegments, Overview, Regions, SymbolTable,
     };
     // ELF and Mach-O use the HIEW 8.63 header keys (#388); TE keeps the generic set.
     let elf_keys = vec![
@@ -58,13 +58,13 @@ fn portable_metadata_help_uses_the_same_commands_as_physical_keys() {
         (5, None, "Entry"),
         (6, Some(ElfSections), "SecTbl"),
         (7, Some(ElfLibraries), "Librar"),
-        (8, Some(Symbols), "SymTbl"),
+        (8, Some(SymbolTable), "SymTbl"),
         (9, Some(Exports), "Export"),
     ];
     let macho_keys = vec![
         (5, None, "Entry"),
         (6, Some(MachOSections), "SecTbl"),
-        (7, Some(Symbols), "SymTbl"),
+        (7, Some(SymbolTable), "SymTbl"),
         (8, Some(Overview), "Header"),
         (9, Some(Exports), "Export"),
         (10, Some(LoadCommands), "LdCmd"),
@@ -211,8 +211,8 @@ pub(super) fn record_portable_metadata_inventory(output: &mut String) {
         (
             KeyCode::F(8),
             KeyModifiers::NONE,
-            "ELF symbols",
-            "Parsed symbols",
+            "ELF symbol table",
+            "Sec  Num Name",
         ),
         (
             KeyCode::F(9),
@@ -277,6 +277,7 @@ pub(super) fn record_portable_metadata_inventory(output: &mut String) {
     for (open, name, title) in [
         (KeyCode::F(6), "Mach-O sections", "Section name"),
         (KeyCode::F(11), "Mach-O segments", "Segment name"),
+        (KeyCode::F(7), "Mach-O symbol table", "#### Tp Sec Desc"),
         (
             KeyCode::F(10),
             "Mach-O load commands",
