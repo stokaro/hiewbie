@@ -208,8 +208,22 @@ place, and operation-specific I/O errors identify the failed save stage.
   source again before rename and also checks the stage. Save Copy As remains
   available for logical bytes. A process without system-namespace privileges
   can still save using the user namespace and the native ACL interface. That
-  path cannot verify hidden system attributes. Windows audit SACLs still need
-  native preservation support.
+  path cannot verify hidden system attributes.
+- Windows audit SACL entries are visible only through a handle opened with
+  `ACCESS_SYSTEM_SECURITY`, which requires `SeSecurityPrivilege`. Before the
+  first save the editor enables that privilege if the token holds it; the
+  privilege permits reading and setting audit entries and bypasses no DACL
+  check. With it, the editor captures the source audit entries and the SACL
+  protection flag, sets them on the empty stage, verifies them before rename,
+  and treats a source audit change during staging like any other access
+  control change. A stage that cannot match refuses replacement, and Save
+  Copy As remains available. Without the privilege, the editor cannot read
+  the entries and saves as before: the replacement keeps the audit entries it
+  inherits from its directory and loses entries set directly on the file or a
+  SACL protection flag. `ReplaceFileW` does not preserve SACLs either.
+  Inherited entries are the usual way audit policy reaches files. Tests run
+  the replacement steps with a restricted token that holds no privileges.
+  Resource attribute and scoped policy entries are not compared.
 - The final validation and rename are not a cross-process compare-and-swap.
   Another writer can race that interval; metadata-preserving writes can also
   evade metadata checks. No cross-process locking or hostile-writer guarantee
