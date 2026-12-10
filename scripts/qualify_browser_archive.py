@@ -60,6 +60,43 @@ def parse_browser_version(output: str) -> tuple[str, str]:
     return family, match.group(1)
 
 
+# Notices every browser archive carries besides the per-package records.
+FIXED_NOTICES = frozenset({
+    "notices/inventory.json", "notices/dependencies.txt", "notices/rust/COPYRIGHT-library.html",
+    "notices/native-encodings/ICU-LICENSE.txt", "notices/native-encodings/source-notices.txt",
+    "notices/native-encodings/manifest.json",
+})
+
+
+def check_notice_inventory(package: zipfile.ZipFile, names: set[str]) -> int:
+    """Match the archive's notice files against its dependency inventory."""
+    present = lambda name: name in names and bool(package.read(name))
+    if not present("notices/inventory.json"):
+        raise ValueError("Browser candidate lacks its notice inventory.")
+    inventory = json.loads(package.read("notices/inventory.json"))
+    if (inventory.get("application"), inventory.get("target")) != ("hiewbie-web", "wasm32-unknown-unknown"):
+        raise ValueError("The notice inventory does not describe the WebAssembly editor graph.")
+    listed = set(FIXED_NOTICES)
+    for name in FIXED_NOTICES:
+        if not present(name):
+            raise ValueError(f"Browser candidate lacks required notice {name}.")
+    records = inventory.get("registry_packages") or []
+    for record in records:
+        package_id = f"{record.get('package')} {record.get('version')}"
+        if not record.get("notices"):
+            raise ValueError(f"{package_id} has no retained notice.")
+        if str(record.get("locked_source", "")).startswith("path+") and not record.get("source_revision"):
+            raise ValueError(f"Vendored {package_id} has no upstream revision.")
+        for name in record["notices"]:
+            if not present(name) or name in listed:
+                raise ValueError(f"{package_id} notice {name} is missing, empty, or shared.")
+            listed.add(name)
+    unlisted = sorted(name for name in names if name.startswith("notices/") and name not in listed)
+    if unlisted:
+        raise ValueError(f"Notice files outside the inventory: {', '.join(unlisted)}")
+    return len(records)
+
+
 def inspect_archive(archive: pathlib.Path, required_channel: str) -> dict:
     with zipfile.ZipFile(archive) as package:
         entries = [entry for entry in package.infolist() if not entry.is_dir()]
@@ -86,8 +123,7 @@ def inspect_archive(archive: pathlib.Path, required_channel: str) -> dict:
         if not re.fullmatch(r"[0-9a-f]{40}", str(identity.get("commit", ""))):
             raise ValueError("Browser candidate lacks an exact source commit.")
         notices = sorted(name for name in names if name.startswith("notices/"))
-        if not notices:
-            raise ValueError("Browser candidate lacks retained dependency notices.")
+        packages = check_notice_inventory(package, names)
     return {
         "name": archive.name,
         "sha256": digest(archive),
@@ -95,6 +131,7 @@ def inspect_archive(archive: pathlib.Path, required_channel: str) -> dict:
         "build": identity,
         "asset_count": len(entries),
         "notice_count": len(notices),
+        "notice_packages": packages,
     }
 
 

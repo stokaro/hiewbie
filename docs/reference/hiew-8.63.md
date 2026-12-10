@@ -1392,8 +1392,8 @@ bytes were clipped, and a following two-byte branch kept its file offset.
 At a one-byte view width, F3 opened the full byte column for editing, both
 modified arrows left it full, and Escape restored the one-byte view. The
 fixture bytes and modification time stayed unchanged in the view replay.
-Hiewbie's [native regression](../crates/hiewbie/src/terminal/tests.rs) and
-[Windows console replay](../scripts/windows_prompt_smoke.ps1) check the same
+Hiewbie's [native regression](../../crates/hiewbie/src/terminal/tests.rs) and
+[Windows console replay](../../scripts/windows_prompt_smoke.ps1) check the same
 width transitions. The native regression also checks branch-label placement
 and the edit caret on a byte hidden in view.
 
@@ -2066,7 +2066,7 @@ work and the owners of the remaining verification.
 | UX-ADV-04 | Portable WASM is a hiewbie extension boundary. The research record covers the proposed host interface. The device ledger tracks native platform-specific access, and extension admission and Windows HEM compatibility have separate acceptance criteria. | [#82](https://github.com/stokaro/hiewbie/issues/82), [#83](https://github.com/stokaro/hiewbie/issues/83), [#85](https://github.com/stokaro/hiewbie/issues/85), [#159](https://github.com/stokaro/hiewbie/issues/159) | [Candidate: extension research](../evidence/wasm-plugin-research.json), [Open oracle: contextual and version-specific boundaries](#preserve-contextual-and-version-specific-scope) |
 | UX-FRM-01 | The paired Windows runs verify FRO, FRI, FWO, and FUO across view, edit, discard, save, reopen, and edit refusal. The native PTY also asserts the overwrite title transitions, exact saved bytes, and explicit read-only refusal. | [#24](https://github.com/stokaro/hiewbie/issues/24) | [Windows: access tokens and read-only controls](../evidence/hiew-8.63-windows-access-tokens.json), [Candidate: native editing](../evidence/native-editor.cast) |
 | UX-FRM-04 | Windows records representative Classic color roles. [Candidate palette tests](../settings.md#verification) measure semantic color pairs, glyphs, and emphasis. The native PTY repeats marking, byte edits, rejected Goto, and read-only refusal with Classic, High Contrast, and Monochrome. | [#24](https://github.com/stokaro/hiewbie/issues/24), [#34](https://github.com/stokaro/hiewbie/issues/34) | [Windows: representative Classic cells](../evidence/hiew-8.63-windows-observation.json), [Candidate: editing styles](../evidence/native-editor.cast) |
-| UX-FRM-05 | Paired Windows ConPTY cases cover held modifiers and release in Text, Hex, and Decode. The candidate replays cover long function bars and Kitty transport. Capture remaining chords and terminal interception in the applicable graphical terminals. | [#40](https://github.com/stokaro/hiewbie/issues/40), [#212](https://github.com/stokaro/hiewbie/issues/212) | [Windows: document modifier layers](../evidence/hiew-8.63-windows-document-modifiers.json), [Candidate: function bar](../evidence/native-function-bar.cast), [Candidate: Kitty keyboard modes](../evidence/kitty-native-terminal-modes.json) |
+| UX-FRM-05 | Paired Windows ConPTY cases cover held modifiers and release in Text, Hex, and Decode. The candidate replays cover long function bars and Kitty transport, and the [document function inventory](native-document-functions.md) runs every modifier layer in Text, Hex, and Code. Capture physical chords and terminal interception in the applicable graphical terminals. | [#40](https://github.com/stokaro/hiewbie/issues/40), [#216](https://github.com/stokaro/hiewbie/issues/216) | [Windows: document modifier layers](../evidence/hiew-8.63-windows-document-modifiers.json), [Candidate: function bar](../evidence/native-function-bar.cast), [Candidate: Kitty keyboard modes](../evidence/kitty-native-terminal-modes.json) |
 | UX-FRM-07 | The listed captures cover selected Kitty lifecycle and Windows ConPTY paths. The full acquired-mode and failure-path matrix remains a terminal qualification requirement. | [#40](https://github.com/stokaro/hiewbie/issues/40), [#216](https://github.com/stokaro/hiewbie/issues/216) | [Candidate: Kitty suspend and resume](../evidence/kitty-native-suspend-resume.json), [Candidate: Kitty publication recovery](../evidence/kitty-screen-publication-recovery.json), [Candidate: Windows ConPTY lifecycle](../evidence/windows-x64-conpty-1809.json) |
 | UX-FRM-08 | The Linux transport replay covers SSH and tmux on x64 and ARM64, including active-dialog resize, pending Hex input after a failed export, and restoration from nondefault tty settings. The macOS and Windows terminal variants and the full P0 replay have separate qualification criteria. | [#40](https://github.com/stokaro/hiewbie/issues/40), [#216](https://github.com/stokaro/hiewbie/issues/216) | [Candidate: Linux SSH and tmux](../evidence/linux-ssh-tmux-transport.json), [Candidate: Windows ConPTY](../evidence/windows-x64-conpty-1809.json) |
 | UX-FRM-09 | Reference comparisons cover representative windows and caret coordinates. Native caret appearance and the remaining screen states require their own platform capture. | [#24](https://github.com/stokaro/hiewbie/issues/24), [#40](https://github.com/stokaro/hiewbie/issues/40) | [Windows: dialog geometry](../evidence/hiew-8.63-windows-dialogs.json), [Windows: Help](../evidence/hiew-8.63-windows-help.json), [Windows: PE tables](../evidence/hiew-8.63-windows-pe-workflows.json) |
@@ -2106,7 +2106,12 @@ that fit one cell, and displays `?` when a scalar does not fit. It addresses
 word digits by physical byte, including when beginning a nibble edit. HIEW
 zero-padded the incomplete final word in the even view. Hiewbie leaves the
 missing digits blank. The [paired Windows replay](../evidence/hiew-8.63-windows-binary-tables.json)
-records Unicode word rows, UTF-8 byte cells, and the saved XLT bytes.
+records Unicode word rows, UTF-8 byte cells, and the saved XLT bytes. The
+[table shortcut replay](../evidence/hiew-8.63-windows-table-shortcut.json)
+records that Alt+F8 opens the same Select table list in Hex, Decode, and Text
+view and F8 in Text; in Hex and Decode edit the list has no title and offers
+only As Is. A UTF-8 selection made in Hex, Decode, or Text view carries over
+to Text.
 
 ### Contextual Help audit
 

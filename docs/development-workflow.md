@@ -12,7 +12,8 @@ unrelated refactors, speculative abstractions, and repeated context dumps.
 
 The workspace pins Rust 1.100.1 for development and release builds and declares
 a minimum supported Rust version of 1.100. `cargo xtask check` validates the
-target manifest and runs `cargo fmt --all -- --check`, Clippy with warnings denied,
+target manifest, rejects tracked files named like HIEW distribution files, and
+runs `cargo fmt --all -- --check`, Clippy with warnings denied,
 and locked workspace tests, including the portable fuzz corpus replay.
 `rust.yml` runs native and compile-only jobs derived from `build/targets.json`;
 native jobs retain artifact inspection and compiled-capability JSON. Inspect
@@ -670,7 +671,15 @@ The checker resolves local files and headings and checks the spelling and
 destination of each GitHub issue link. Every native dialog context links to
 one or more existing HIEW scenarios. The contextual Help audit accounts for
 the labels in both pinned Help baselines and checks each group's scenario and
-issue ownership.
+issue ownership. The [capture index](reference/hiew-8.63-capture-index.json)
+lists every `docs/evidence/hiew-8.63-*.json` file and points to where it
+records the candidate revision, HIEW version, environment, console size,
+fixture, expected state, and the document heading with its differences. It
+also names the Rust tests, PTY smoke scenarios, or smoke scripts that check the
+candidate without the reference. The checker resolves each JSON pointer,
+heading, test, and scenario and prints the fields recorded as gaps. A capture
+that names no candidate revision gives the commit that added it. Add an entry
+with each new capture.
 When changing ownership, verify issue scope and status against GitHub. Include
 both open and closed issues to check that each issue exists. Include an open
 issue index to verify that each unresolved question still has an active owner.
