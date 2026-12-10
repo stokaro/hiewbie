@@ -47,8 +47,8 @@ pub use command::{
     AnalysisPreparation, ArgumentInfo, AssemblyPadding, AssemblyPatch, AssemblyReplay,
     AssemblySpan, BlockImportPlan, COMMAND_SCHEMA_VERSION, COMMANDS, Command, CommandExecution,
     CommandInfo, CommandRequest, CommandRequestError, CommandScript, CursorOffsetMenu,
-    CursorOffsetTarget, Editor, Effect, EncodedCharacter, FileLayoutSnapshot, FileNavigation,
-    FileVisitState, HeaderFieldTarget, IntegerEditor, IntegerTarget, IntegerWidth,
+    CursorOffsetTarget, Editor, Effect, EncodedCharacter, ExtensionMark, FileLayoutSnapshot,
+    FileNavigation, FileVisitState, HeaderFieldTarget, IntegerEditor, IntegerTarget, IntegerWidth,
     MAX_SCRIPT_BYTES, NamedCommandError, PeChecksumProgress, PeChecksumProposal, PeChecksumRun,
     ScriptPlayback, ScriptStep, ViewControl, ViewMode, command_info, resolve_command,
 };

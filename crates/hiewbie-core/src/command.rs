@@ -381,18 +381,26 @@ pub enum Effect {
     ViewControl(ViewControl),
 }
 
-/// Shared view, cursor, and edit-state semantics around a document.
-/// Findings of one extension run, bound to the revision it analyzed.
+/// A range an extension reported and what it says about it.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct ExtensionMark {
+    pub range: FileRange,
+    pub label: String,
+}
+
+/// Findings of one extension run, bound to the revision it analyzed. They
+/// belong to the extension and stay apart from the user's annotations.
 #[derive(Clone, Debug)]
 struct ExtensionMarks {
     owner: String,
     revision: DocumentRevision,
-    ranges: Vec<FileRange>,
+    marks: Vec<ExtensionMark>,
 }
 
 /// One report holds at most 256 findings.
 const MAX_EXTENSION_MARKS: usize = 256;
 
+/// Shared view, cursor, and edit-state semantics around a document.
 #[derive(Debug)]
 pub struct Editor<S: ByteSource> {
     document: Document<S>,
@@ -3349,21 +3357,21 @@ impl<S: ByteSource> Editor<S> {
         &mut self,
         owner: &str,
         revision: DocumentRevision,
-        ranges: Vec<FileRange>,
+        marks: Vec<ExtensionMark>,
     ) -> Result<(), Error> {
         if !revision.matches(&self.document) {
             return Err(Error::Analysis(
                 "The document changed after the extension ran; run it again".into(),
             ));
         }
-        if ranges.len() > MAX_EXTENSION_MARKS {
+        if marks.len() > MAX_EXTENSION_MARKS {
             return Err(Error::LimitExceeded {
                 resource: "extension marks",
                 limit: MAX_EXTENSION_MARKS,
             });
         }
         let len = self.document.len();
-        if ranges.iter().any(|range| {
+        if marks.iter().any(|ExtensionMark { range, .. }| {
             range.len == 0
                 || range
                     .offset
@@ -3378,7 +3386,7 @@ impl<S: ByteSource> Editor<S> {
         self.extension_marks = Some(ExtensionMarks {
             owner: owner.into(),
             revision,
-            ranges,
+            marks,
         });
         Ok(())
     }
@@ -3409,11 +3417,27 @@ impl<S: ByteSource> Editor<S> {
     /// during an edit and once the document has changed.
     #[must_use]
     pub fn extension_mark(&self, offset: FileOffset) -> bool {
-        !self.is_editing()
-            && self.extension_marks.as_ref().is_some_and(|marks| {
-                marks.revision.matches(&self.document)
-                    && marks.ranges.iter().any(|range| range.contains(offset))
-            })
+        self.visible_extension_marks()
+            .is_some_and(|marks| marks.marks.iter().any(|mark| mark.range.contains(offset)))
+    }
+
+    /// The extension's ID and label for the visible mark on this byte. Where
+    /// marks overlap, the shortest range describes the byte most closely.
+    #[must_use]
+    pub fn extension_label(&self, offset: FileOffset) -> Option<(&str, &str)> {
+        let marks = self.visible_extension_marks()?;
+        marks
+            .marks
+            .iter()
+            .filter(|mark| mark.range.contains(offset))
+            .min_by_key(|mark| mark.range.len)
+            .map(|mark| (marks.owner.as_str(), mark.label.as_str()))
+    }
+
+    fn visible_extension_marks(&self) -> Option<&ExtensionMarks> {
+        self.extension_marks
+            .as_ref()
+            .filter(|marks| !self.is_editing() && marks.revision.matches(&self.document))
     }
 
     /// Why a proposed extension edit cannot be applied in the current state.

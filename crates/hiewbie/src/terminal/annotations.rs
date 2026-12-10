@@ -614,6 +614,8 @@ impl<S: ByteSource> Ui<S> {
         surface.close
     }
 
+    /// The user's name and comment at the cursor, then the label of a visible
+    /// extension mark. The extension's ID keeps its text apart from the user's.
     pub(super) fn cursor_annotation(&self) -> Option<String> {
         if self.editor.is_editing() {
             return None;
@@ -638,16 +640,16 @@ impl<S: ByteSource> Ui<S> {
                 break;
             }
         }
-        match (name, comment) {
-            (Some(name), Some(comment)) => Some(format!(
-                "{}  ; {}",
-                escaped_text(name),
-                escaped_text(comment)
-            )),
-            (Some(name), None) => Some(escaped_text(name)),
-            (None, Some(comment)) => Some(format!("; {}", escaped_text(comment))),
-            (None, None) => None,
-        }
+        let mark = self.editor.extension_label(self.editor.cursor());
+        let parts: Vec<_> = [
+            name.map(|name| escaped_text(name)),
+            comment.map(|comment| format!("; {}", escaped_text(comment))),
+            mark.map(|(owner, label)| format!("[{owner}] {}", escaped_text(label))),
+        ]
+        .into_iter()
+        .flatten()
+        .collect();
+        (!parts.is_empty()).then(|| parts.join("  "))
     }
 
     pub(super) fn annotation_save_message(&mut self, message: String) {

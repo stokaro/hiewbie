@@ -3696,29 +3696,45 @@ fn a_rejected_extension_edit_leaves_bytes_history_and_state_alone() {
 fn extension_marks_show_until_the_document_changes_and_leave_annotations_alone() {
     use crate::annotations::{AnnotationDialog, MarkColor};
     let mut editor = Editor::new(memory(&[0x90; 16]), false);
-    let range = |offset: u64, len: u64| crate::formats::FileRange {
-        offset: crate::FileOffset::new(offset),
-        len,
+    let mark = |offset: u64, len: u64, label: &str| crate::ExtensionMark {
+        range: crate::formats::FileRange {
+            offset: crate::FileOffset::new(offset),
+            len,
+        },
+        label: label.into(),
     };
     let revision = editor.document().revision().unwrap();
     // Out-of-file and empty ranges are refused.
     assert!(
         editor
-            .set_extension_marks("demo", revision.clone(), vec![range(12, 8)])
+            .set_extension_marks("demo", revision.clone(), vec![mark(12, 8, "demo")])
             .is_err()
     );
     assert!(
         editor
-            .set_extension_marks("demo", revision.clone(), vec![range(0, 0)])
+            .set_extension_marks("demo", revision.clone(), vec![mark(0, 0, "demo")])
             .is_err()
     );
     editor
-        .set_extension_marks("demo", revision.clone(), vec![range(2, 2), range(8, 1)])
+        .set_extension_marks(
+            "demo",
+            revision.clone(),
+            vec![
+                mark(2, 2, "pair"),
+                mark(8, 1, "single"),
+                mark(2, 8, "outer"),
+            ],
+        )
         .unwrap();
     assert_eq!(editor.extension_marks_owner(), Some("demo"));
     assert!(editor.extension_mark(offset(3)));
     assert!(editor.extension_mark(offset(8)));
-    assert!(!editor.extension_mark(offset(4)));
+    assert!(!editor.extension_mark(offset(10)));
+    // The shortest mark names a byte that several cover.
+    assert_eq!(editor.extension_label(offset(3)), Some(("demo", "pair")));
+    assert_eq!(editor.extension_label(offset(4)), Some(("demo", "outer")));
+    assert_eq!(editor.extension_label(offset(8)), Some(("demo", "single")));
+    assert_eq!(editor.extension_label(offset(10)), None);
 
     // A user color on the same byte is untouched; marks are a separate layer.
     editor.dispatch(Command::Goto(offset(2))).unwrap();
@@ -3740,7 +3756,7 @@ fn extension_marks_show_until_the_document_changes_and_leave_annotations_alone()
     // A change to the document hides marks from the earlier revision, and
     // marks cannot be set from a stale revision.
     editor
-        .set_extension_marks("demo", revision.clone(), vec![range(2, 2)])
+        .set_extension_marks("demo", revision.clone(), vec![mark(2, 2, "demo")])
         .unwrap();
     editor.dispatch(Command::Goto(offset(10))).unwrap();
     editor.dispatch(Command::BeginEdit).unwrap();
@@ -3749,10 +3765,11 @@ fn extension_marks_show_until_the_document_changes_and_leave_annotations_alone()
     editor.dispatch(Command::Undo).unwrap();
     editor.dispatch(Command::DiscardEdit).unwrap();
     assert!(!editor.extension_mark(offset(3)));
+    assert_eq!(editor.extension_label(offset(3)), None);
     assert_eq!(editor.extension_marks_owner(), None);
     assert!(
         editor
-            .set_extension_marks("demo", revision, vec![range(2, 2)])
+            .set_extension_marks("demo", revision, vec![mark(2, 2, "demo")])
             .is_err()
     );
 }

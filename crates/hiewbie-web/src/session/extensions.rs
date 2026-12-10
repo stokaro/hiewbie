@@ -10,7 +10,7 @@ use hiewbie_core::extensions::{
     SavedEditDecision,
 };
 use hiewbie_core::formats::FileRange;
-use hiewbie_core::{ByteSource, Command, DocumentRevision, Error, FileOffset};
+use hiewbie_core::{ByteSource, Command, DocumentRevision, Error, ExtensionMark, FileOffset};
 use hiewbie_plugin::{Access, Analysis, Finding, Plugin, ViewRow};
 use serde::Serialize;
 
@@ -422,6 +422,17 @@ impl<S: ByteSource> Session<S> {
         self.extension_grants.restore(records)
     }
 
+    /// The current message, or the label of a visible mark at the cursor.
+    pub(super) fn cursor_status(&self) -> String {
+        if !self.status.is_empty() {
+            return self.status.clone();
+        }
+        self.editor
+            .extension_label(self.editor.cursor())
+            .map(|(owner, label)| format!("[{owner}] {label}"))
+            .unwrap_or_default()
+    }
+
     /// Mark the findings in the views, or clear marks they already show.
     pub(super) fn toggle_extension_marks(&mut self, ticket: u32) -> Result<(), Error> {
         let results = self
@@ -435,7 +446,7 @@ impl<S: ByteSource> Session<S> {
             self.status = "Marks cleared".into();
             return Ok(());
         }
-        let ranges = results
+        let marks = results
             .findings
             .iter()
             .map(|finding| {
@@ -443,16 +454,19 @@ impl<S: ByteSource> Session<S> {
                     .base
                     .get()
                     .checked_add(finding.offset)
-                    .map(|offset| FileRange {
-                        offset: FileOffset::new(offset),
-                        len: finding.len,
+                    .map(|offset| ExtensionMark {
+                        range: FileRange {
+                            offset: FileOffset::new(offset),
+                            len: finding.len,
+                        },
+                        label: finding.label.clone(),
                     })
                     .ok_or(Error::Unavailable("The finding lies beyond the file"))
             })
             .collect::<Result<Vec<_>, _>>()?;
-        let count = ranges.len();
+        let count = marks.len();
         let revision = results.revision.clone();
-        self.editor.set_extension_marks(&owner, revision, ranges)?;
+        self.editor.set_extension_marks(&owner, revision, marks)?;
         self.status = format!("Marked {count} findings until the document changes");
         Ok(())
     }

@@ -4953,7 +4953,7 @@ impl<S: ByteSource> Session<S> {
             offset_table,
             bookmarks,
             annotations: self.annotation_frame(),
-            status: self.status.clone(),
+            status: self.cursor_status(),
             request_failed: self.request_failed,
             extensions: self.extension_entries(),
             extension_run: self.extension_run_frame(),
@@ -5719,13 +5719,19 @@ mod tests {
         session.request(Request::ExtensionResultsClose);
         assert!(matches!(style(&session, 0x38), Some(Style::ExtensionMark)));
         session.request(Request::Mode { mode: "hex".into() });
+        // The label shows at a marked byte and nowhere else.
+        session.request(Request::Goto { input: "39".into() });
+        assert_eq!(session.frame().status, "[int3-runs] int3 padding");
         session.request(Request::Goto { input: "0".into() });
+        assert_eq!(session.frame().status, "");
         session.request(Request::Begin);
         session.request(Request::Key { input: '4' });
         assert!(session.dirty());
         session.request(Request::Undo);
         session.request(Request::Discard);
         assert!(style(&session, 0x38).is_none());
+        session.request(Request::Goto { input: "39".into() });
+        assert_eq!(session.frame().status, "");
         // A stale ticket cannot mark anything.
         session.request(Request::ExtensionMark { ticket });
         assert!(session.frame().request_failed);
