@@ -421,8 +421,10 @@ class PtySession:
 
         Cancellation scenarios use this boundary to enqueue Escape after the
         editor owns input but before a fast background preparation can publish.
+        A loaded macOS Intel runner once needed more than 5 seconds to start a
+        debug build, so the bound only catches a hang.
         """
-        deadline = min(self.deadline, time.monotonic() + 5.0)
+        deadline = min(self.deadline, time.monotonic() + 15.0)
         while time.monotonic() < deadline:
             self.read_available(0.05)
             returncode = self.poll_editor()
