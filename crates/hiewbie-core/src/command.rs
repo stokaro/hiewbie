@@ -18,7 +18,7 @@ use crate::bookmark::{
     BOOKMARK_SLOTS, Bookmark, BookmarkCommand, BookmarkMark, BookmarkViewport, Bookmarks,
 };
 use crate::calculator::{self, CalculationError};
-use crate::extensions::{MAX_EXTENSION_BYTES, Operation};
+use crate::extensions::{Input, MAX_EXTENSION_BYTES, Operation};
 use crate::formats::{
     AddressError, BinaryFormat, DosAddress, Endian, Executable, FileLayout, FileRange, NeAddress,
     StructureRef, VirtualAddress,
@@ -3227,6 +3227,47 @@ impl<S: ByteSource> Editor<S> {
             return Err(Error::Block("An empty file has no bytes to mark"));
         }
         Ok(())
+    }
+
+    /// Copy the logical bytes an analysis extension receives, including
+    /// pending edits, together with the offset of the first byte.
+    pub fn extension_input(&mut self, input: Input) -> Result<(FileOffset, Vec<u8>), Error> {
+        self.require_extension_context()?;
+        let limit = |len: u64| {
+            usize::try_from(len)
+                .ok()
+                .filter(|len| *len <= MAX_EXTENSION_BYTES)
+                .ok_or(Error::LimitExceeded {
+                    resource: "extension block",
+                    limit: MAX_EXTENSION_BYTES,
+                })
+        };
+        let (offset, len) = match input {
+            Input::Block => {
+                self.require_block_view()?;
+                let range = self
+                    .block_selection()
+                    .filter(|block| !block.is_marking)
+                    .ok_or(Error::Block(
+                        "Finish marking a block before running this extension",
+                    ))?
+                    .range;
+                (range.offset, limit(range.len)?)
+            }
+            Input::Window => {
+                let offset = self.cursor();
+                let remaining = self.document.len().saturating_sub(offset.get());
+                if remaining == 0 {
+                    return Err(Error::Analysis("No bytes remain at the cursor".into()));
+                }
+                (offset, limit(remaining.min(MAX_EXTENSION_BYTES as u64))?)
+            }
+        };
+        let mut bytes = vec![0; len];
+        if self.document.read_at(offset, &mut bytes)? != len {
+            return Err(Error::Block("Extension input extends beyond the file"));
+        }
+        Ok((offset, bytes))
     }
 
     fn require_extension_context(&self) -> Result<(), Error> {

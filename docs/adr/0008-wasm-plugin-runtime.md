@@ -5,7 +5,9 @@ implementation under #82. Use the same Wasmi validation and interpretation
 in a detached native runner and a browser worker. Keep the Component Model
 as a separately evaluated authoring and packaging route. This ADR completes
 the runtime investigation in #154. The experiment is outside the editor and
-its release package.
+its release package. The native editor now ships the first production slice,
+read-only analysis modules, described in
+[Production analysis ABI](#production-analysis-abi).
 
 ## Observed interoperability
 
@@ -83,6 +85,73 @@ reads for the fixture. The browser constructs a sparse-like File from
 shared Blob slices and copies just the selected five bytes into the
 worker. This probe covers bounded plugin input. Large-file save, sparse
 allocation, and overall editor RSS remain under #47.
+
+## Production analysis ABI
+
+The first production slice under #82 and #83 runs read-only analysis
+modules from the native F11 catalog. The `hiewbie-plugin` crate holds the
+Wasmi runtime, so the portable core keeps no Wasmi dependency. The core
+parses manifests and copies the selected logical bytes. The
+[command reference](../commands.md#analysis-extensions) gives the version 2
+manifest format and the user workflow.
+
+Loading reads at most 1 MiB of module data from the manifest's directory and
+compares its SHA-256 with the manifest. The host then validates the module
+and instantiates it once to check the ABI version. That check gets 10
+million fuel units and two seconds.
+
+Plugin ABI 1 has no imports and no start function. The module exports:
+
+| Export | Type | Meaning |
+| --- | --- | --- |
+| `memory` | memory | Linear memory, at most 16 MiB including growth |
+| `hiewbie_abi` | `() -> i32` | Returns 1 |
+| `hiewbie_input` | `(len: i32) -> i32` | Address where the host writes `len` input bytes |
+| `hiewbie_analyze` | `(len: i32) -> i32` | Analyzes the input and returns the report length |
+| `hiewbie_output` | `() -> i32` | Address of the report |
+
+The report is UTF-8 text with one record per line. `F <offset> <length>
+<label>` reports a nonempty range relative to the input start, with decimal
+numbers. `M <text>` gives at most one summary message. Labels are limited to
+64 characters and messages to 120. Control and bidirectional formatting
+characters are rejected. A report is limited to 16 KiB and 256 findings. A
+range outside the input or any other line rejects the whole report.
+
+Guests may use Wasm 1.0 plus the mutable-global, sign-extension, saturating
+float-to-int, multi-value, bulk-memory and reference-types proposals. This
+is the default feature set of Rust 1.100.1 for `wasm32-unknown-unknown`.
+Other proposals fail validation, including SIMD, memory64, multi-memory,
+tail calls and extended constants. The host sets each proposal explicitly
+instead of relying on Wasmi defaults.
+
+Each call uses a fresh instance. Its store allows one memory of 16 MiB, one
+table and one instance. The call runs in slices of one million fuel units,
+up to 200 million in total including instantiation. Between slices the host
+checks a cancellation flag and a ten-second deadline. The native editor runs
+the call on a worker thread through the same cancelable path as executable
+inspection. Escape and Ctrl+C cancel within one slice, and the terminal keeps
+redrawing. The worker is a thread, not a separate process. The guest has no
+host imports, so no transport is needed. Isolation comes from Wasmi
+validation, fuel, store limits and the deadline, not from the OS.
+
+The host adds the input start to each finding offset. The results list
+belongs to the modal catalog, so the document cannot change while it is
+open. A jump still goes through the checked file-target command and records
+a return position.
+
+Wasmi 2.0.4, its sibling crates at 2.0.5, wasmparser 0.228.0 and spin 0.9.9
+enter the native application graph. The Wasmi and wasmparser crate archives
+omit their license files. Release packaging ships copies taken from the
+source revisions the archives report, listed in
+[data/notices](../../data/notices/README.md). The
+[example plugin](../../examples/plugins/README.md) builds a 1,168-byte
+module. CI rebuilds it on Linux and compares the bytes with the checked-in
+file.
+
+Still open in this slice: protected capabilities and approvals, host
+imports, annotations, views, formats and transforms, reload and unload,
+installation paths, and execution in the browser. The browser catalog
+rejects version 2 manifests with an explicit message.
 
 ## Integration follow-up
 

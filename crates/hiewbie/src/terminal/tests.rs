@@ -10967,6 +10967,9 @@ pub(super) mod dialog_inventory;
 #[path = "strings_tests.rs"]
 mod strings_tests;
 
+#[path = "extensions_tests.rs"]
+mod extensions_tests;
+
 #[path = "native_encoding_tests.rs"]
 mod native_encoding_tests;
 

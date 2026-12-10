@@ -1,4 +1,9 @@
-//! Bounded, data-only extension manifests. Operations execute through Editor.
+//! Bounded extension manifests. Version 1 selects a built-in operation that
+//! executes through Editor. Version 2 names a WebAssembly analysis module
+//! that a frontend loads, verifies against the manifest hash, and runs on a
+//! read-only byte range.
+
+use sha2::{Digest, Sha256};
 
 use crate::Error;
 
@@ -26,6 +31,158 @@ pub struct Manifest {
     pub id: String,
     pub name: String,
     pub operation: Operation,
+}
+
+/// Which read-only bytes an analysis module receives.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum Input {
+    /// The finished marked block, up to [`MAX_EXTENSION_BYTES`].
+    Block,
+    /// Bytes from the cursor, up to [`MAX_EXTENSION_BYTES`] or the end of file.
+    Window,
+}
+
+impl Input {
+    pub const fn description(self) -> &'static str {
+        match self {
+            Self::Block => "Analyze the marked block",
+            Self::Window => "Analyze up to 64 KiB from the cursor",
+        }
+    }
+}
+
+/// A version 2 manifest for a WebAssembly analysis module. Analysis reads
+/// the selected bytes only, so it needs no permission. The manifest format
+/// has no protected capabilities yet, and modules may not import anything.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct AnalysisManifest {
+    pub id: String,
+    pub name: String,
+    pub version: String,
+    /// A file name in the manifest's own directory.
+    pub module: String,
+    pub sha256: [u8; 32],
+    pub input: Input,
+}
+
+impl AnalysisManifest {
+    /// Check that the module bytes are the ones the manifest names.
+    pub fn verify(&self, module: &[u8]) -> Result<(), Error> {
+        if Sha256::digest(module).as_slice() == self.sha256 {
+            Ok(())
+        } else {
+            Err(Error::Analysis(
+                "Module does not match the manifest SHA-256".into(),
+            ))
+        }
+    }
+}
+
+/// Either kind of manifest.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum Descriptor {
+    Operation(Manifest),
+    Analysis(AnalysisManifest),
+}
+
+impl Descriptor {
+    /// Parse a version 1 or version 2 manifest.
+    pub fn parse(input: &str) -> Result<Self, Error> {
+        if input.len() > MAX_MANIFEST_BYTES {
+            return Err(Error::LimitExceeded {
+                resource: "extension manifest",
+                limit: MAX_MANIFEST_BYTES,
+            });
+        }
+        if input.lines().next() == Some("hiewbie-extension 2") {
+            return parse_analysis(input).map(Self::Analysis);
+        }
+        Manifest::parse(input).map(Self::Operation)
+    }
+}
+
+fn manifest_error(message: &str) -> Error {
+    Error::Analysis(format!("Extension manifest: {message}"))
+}
+
+/// Read `key=value` lines in a fixed order.
+fn field<'a>(lines: &mut std::str::Lines<'a>, key: &str) -> Option<&'a str> {
+    lines.next()?.strip_prefix(key)?.strip_prefix('=')
+}
+
+fn valid_id(id: &str) -> bool {
+    !id.is_empty()
+        && id.len() <= 32
+        && id
+            .bytes()
+            .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')
+}
+
+fn valid_name(name: &str) -> bool {
+    !name.trim().is_empty() && name.len() <= 40 && name.bytes().all(|b| (b' '..=b'~').contains(&b))
+}
+
+fn parse_analysis(input: &str) -> Result<AnalysisManifest, Error> {
+    let mut lines = input.lines();
+    lines.next();
+    let id = field(&mut lines, "id")
+        .filter(|id| valid_id(id))
+        .ok_or_else(|| manifest_error("expected a lowercase ASCII id of 1 to 32 characters"))?;
+    let name = field(&mut lines, "name")
+        .filter(|name| valid_name(name))
+        .ok_or_else(|| manifest_error("expected a printable ASCII name of 1 to 40 characters"))?;
+    let version = field(&mut lines, "version")
+        .filter(|version| {
+            !version.is_empty()
+                && version.len() <= 16
+                && version.bytes().all(|b| b.is_ascii_digit() || b == b'.')
+                && !version.starts_with('.')
+                && !version.ends_with('.')
+        })
+        .ok_or_else(|| {
+            manifest_error("expected a dotted numeric version of up to 16 characters")
+        })?;
+    let module = field(&mut lines, "module")
+        .filter(|module| {
+            module.len() <= 64
+                && module.len() > ".wasm".len()
+                && module.ends_with(".wasm")
+                && !module.starts_with('.')
+                && module
+                    .bytes()
+                    .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_' | b'.'))
+        })
+        .ok_or_else(|| manifest_error("expected a .wasm file name in the manifest directory"))?;
+    let sha256 = field(&mut lines, "sha256")
+        .filter(|hash| hash.len() == 64)
+        .and_then(|hash| {
+            let mut digest = [0; 32];
+            for (index, pair) in hash.as_bytes().chunks(2).enumerate() {
+                let text = std::str::from_utf8(pair).ok()?;
+                if text.bytes().any(|b| b.is_ascii_uppercase()) {
+                    return None;
+                }
+                digest[index] = u8::from_str_radix(text, 16).ok()?;
+            }
+            Some(digest)
+        })
+        .ok_or_else(|| manifest_error("expected a lowercase hexadecimal SHA-256"))?;
+    let input = match field(&mut lines, "input") {
+        Some("block") => Input::Block,
+        Some("window") => Input::Window,
+        _ => return Err(manifest_error("expected input=block or input=window")),
+    };
+    if lines.next().is_some() {
+        return Err(manifest_error("unexpected extra line"));
+    }
+    Ok(AnalysisManifest {
+        id: id.into(),
+        name: name.into(),
+        version: version.into(),
+        module: module.into(),
+        sha256,
+        input,
+    })
 }
 
 impl Manifest {
@@ -85,7 +242,30 @@ impl Manifest {
 /// Entries may only be registered by explicit frontend actions.
 #[derive(Default)]
 pub struct Catalog {
-    local: Vec<Manifest>,
+    local: Vec<Descriptor>,
+}
+
+/// One catalog row.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum Entry<'a> {
+    Operation { name: &'a str, operation: Operation },
+    Analysis(&'a AnalysisManifest),
+}
+
+impl Entry<'_> {
+    pub fn name(&self) -> &str {
+        match self {
+            Self::Operation { name, .. } => name,
+            Self::Analysis(manifest) => &manifest.name,
+        }
+    }
+
+    pub fn description(&self) -> &'static str {
+        match self {
+            Self::Operation { operation, .. } => operation.description(),
+            Self::Analysis(manifest) => manifest.input.description(),
+        }
+    }
 }
 
 pub const BUNDLED: &[(&str, &str, Operation)] = &[
@@ -106,19 +286,50 @@ impl Catalog {
         self.len() == 0
     }
 
-    pub fn entry(&self, index: usize) -> Option<(&str, Operation)> {
+    pub fn entry(&self, index: usize) -> Option<Entry<'_>> {
         if let Some((_, name, operation)) = BUNDLED.get(index) {
-            return Some((name, *operation));
+            return Some(Entry::Operation {
+                name,
+                operation: *operation,
+            });
         }
         self.local
             .get(index.checked_sub(BUNDLED.len())?)
-            .map(|entry| (entry.name.as_str(), entry.operation))
+            .map(|entry| match entry {
+                Descriptor::Operation(manifest) => Entry::Operation {
+                    name: &manifest.name,
+                    operation: manifest.operation,
+                },
+                Descriptor::Analysis(manifest) => Entry::Analysis(manifest),
+            })
     }
 
+    /// Register a version 1 operation manifest.
     pub fn register(&mut self, input: &str) -> Result<usize, Error> {
-        let manifest = Manifest::parse(input)?;
-        if BUNDLED.iter().any(|(id, _, _)| *id == manifest.id)
-            || self.local.iter().any(|entry| entry.id == manifest.id)
+        match Descriptor::parse(input)? {
+            Descriptor::Operation(manifest) => self.add(Descriptor::Operation(manifest)),
+            Descriptor::Analysis(_) => Err(Error::Analysis(
+                "Analysis extensions are loaded with their module".into(),
+            )),
+        }
+    }
+
+    /// Register an analysis manifest whose module the frontend has verified
+    /// and loaded.
+    pub fn register_analysis(&mut self, manifest: AnalysisManifest) -> Result<usize, Error> {
+        self.add(Descriptor::Analysis(manifest))
+    }
+
+    fn add(&mut self, descriptor: Descriptor) -> Result<usize, Error> {
+        let id = match &descriptor {
+            Descriptor::Operation(manifest) => &manifest.id,
+            Descriptor::Analysis(manifest) => &manifest.id,
+        };
+        if BUNDLED.iter().any(|(bundled, _, _)| bundled == id)
+            || self.local.iter().any(|entry| match entry {
+                Descriptor::Operation(manifest) => &manifest.id == id,
+                Descriptor::Analysis(manifest) => &manifest.id == id,
+            })
         {
             return Err(Error::Analysis("Extension id is already registered".into()));
         }
@@ -129,7 +340,7 @@ impl Catalog {
             });
         }
         let index = self.len();
-        self.local.push(manifest);
+        self.local.push(descriptor);
         Ok(index)
     }
 }
@@ -172,6 +383,133 @@ mod tests {
                 .is_err()
         );
         assert!(catalog.entry(usize::MAX).is_none());
+    }
+
+    const DIGEST: &str = "979924ec78e0e97aec8c3fffbe2c6cbd59720e32240c0387925473e63e967a05";
+
+    fn analysis(lines: &[(&str, &str)]) -> String {
+        let mut text = String::from("hiewbie-extension 2\n");
+        for (key, value) in [
+            ("id", "int3-runs"),
+            ("name", "Int3 padding runs"),
+            ("version", "1.0.0"),
+            ("module", "int3-runs.wasm"),
+            ("sha256", DIGEST),
+            ("input", "window"),
+        ] {
+            let value = lines
+                .iter()
+                .find(|(replaced, _)| *replaced == key)
+                .map_or(value, |(_, value)| value);
+            text.push_str(&format!("{key}={value}\n"));
+        }
+        text
+    }
+
+    #[test]
+    fn analysis_manifests_name_a_local_module_by_hash() {
+        let Descriptor::Analysis(manifest) = Descriptor::parse(&analysis(&[])).unwrap() else {
+            panic!("expected an analysis manifest");
+        };
+        assert_eq!(manifest.id, "int3-runs");
+        assert_eq!(manifest.version, "1.0.0");
+        assert_eq!(manifest.module, "int3-runs.wasm");
+        assert_eq!(manifest.input, Input::Window);
+        assert_eq!(manifest.sha256[0], 0x97);
+        assert!(manifest.verify(b"other bytes").is_err());
+        let Descriptor::Analysis(block) =
+            Descriptor::parse(&analysis(&[("input", "block")])).unwrap()
+        else {
+            panic!("expected an analysis manifest");
+        };
+        assert_eq!(block.input, Input::Block);
+        let empty = Descriptor::parse(&analysis(&[(
+            "sha256",
+            "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        )]));
+        let Ok(Descriptor::Analysis(empty)) = empty else {
+            panic!("expected an analysis manifest");
+        };
+        empty.verify(b"").unwrap();
+
+        let upper = DIGEST.to_ascii_uppercase();
+        let short = &DIGEST[1..];
+        for invalid in [
+            analysis(&[("id", "Upper")]),
+            analysis(&[("name", "")]),
+            analysis(&[("version", "1.0.")]),
+            analysis(&[("version", "v1")]),
+            analysis(&[("module", "../escape.wasm")]),
+            analysis(&[("module", "nested/module.wasm")]),
+            analysis(&[("module", ".wasm")]),
+            analysis(&[("module", "module.bin")]),
+            analysis(&[("sha256", &upper)]),
+            analysis(&[("sha256", short)]),
+            analysis(&[("input", "file")]),
+            analysis(&[]) + "capability=write\n",
+            analysis(&[]).replace("version=1.0.0\n", ""),
+        ] {
+            assert!(Descriptor::parse(&invalid).is_err(), "{invalid}");
+        }
+    }
+
+    #[test]
+    fn analysis_entries_register_only_with_their_module() {
+        let mut catalog = Catalog::default();
+        let manifest = analysis(&[]);
+        assert!(catalog.register(&manifest).is_err());
+        let Descriptor::Analysis(parsed) = Descriptor::parse(&manifest).unwrap() else {
+            panic!("expected an analysis manifest");
+        };
+        let index = catalog.register_analysis(parsed.clone()).unwrap();
+        let entry = catalog.entry(index).unwrap();
+        assert_eq!(entry, Entry::Analysis(&parsed));
+        assert_eq!(entry.name(), "Int3 padding runs");
+        assert_eq!(entry.description(), "Analyze up to 64 KiB from the cursor");
+        assert!(catalog.register_analysis(parsed).is_err());
+        assert!(
+            catalog
+                .register(&module("int3-runs", "invert-block"))
+                .is_err()
+        );
+    }
+
+    #[test]
+    fn analysis_input_copies_the_block_or_the_bytes_from_the_cursor() {
+        let mut bytes = vec![0x5a; MAX_EXTENSION_BYTES + 0x10];
+        bytes[2] = 0xcc;
+        let mut editor = Editor::new(Document::new(MemorySource::new(bytes)), true);
+        assert!(editor.extension_input(Input::Block).is_err());
+        let (offset, window) = editor.extension_input(Input::Window).unwrap();
+        assert_eq!((offset.get(), window.len()), (0, MAX_EXTENSION_BYTES));
+        assert_eq!(window[2], 0xcc);
+        let end = (MAX_EXTENSION_BYTES + 0x0c) as u64;
+        editor
+            .dispatch(Command::Goto(FileOffset::new(end)))
+            .unwrap();
+        let (offset, window) = editor.extension_input(Input::Window).unwrap();
+        assert_eq!((offset.get(), window.len()), (end, 4));
+
+        editor.dispatch(Command::Goto(FileOffset::new(1))).unwrap();
+        editor.dispatch(Command::ToggleBlock).unwrap();
+        assert!(editor.extension_input(Input::Block).is_err());
+        editor.dispatch(Command::Goto(FileOffset::new(3))).unwrap();
+        editor.dispatch(Command::ToggleBlock).unwrap();
+        let (offset, block) = editor.extension_input(Input::Block).unwrap();
+        assert_eq!(
+            (offset.get(), block.as_slice()),
+            (1, &[0x5a, 0xcc, 0x5a][..])
+        );
+
+        editor.dispatch(Command::SelectWholeBlock).unwrap();
+        assert!(matches!(
+            editor.extension_input(Input::Block),
+            Err(Error::LimitExceeded {
+                resource: "extension block",
+                ..
+            })
+        ));
+        assert!(!editor.document().is_dirty());
     }
 
     #[test]

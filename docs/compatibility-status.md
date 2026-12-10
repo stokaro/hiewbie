@@ -783,7 +783,9 @@ their previous tty settings, including a nondefault inner discipline.
 ## EXT
 
 The shipped native and browser catalogs load data-only version 1 manifests
-that select built-in block operations. Windows HEM DLL loading, a
+that select built-in block operations. The native catalog also loads version
+2 manifests that run read-only WebAssembly analysis modules. Windows HEM DLL
+loading, a
 HEM-compatible API for rebuilding modules on macOS, Linux, and FreeBSD, and
 the general-purpose hiewbie plugin API remain development goals.
 [Extension roadmap](compatibility.md#extension-roadmap)
@@ -791,15 +793,16 @@ the general-purpose hiewbie plugin API remain development goals.
 The [executable Wasm probe](adr/0008-wasm-plugin-runtime.md) exercises two guest languages
 through a native interpreter and Chromium worker. It verifies revision-bound
 proposals, discovery errors, cancellation, and bounded access above 4 GiB.
-The experiment qualifies the approach for #154. EXT coverage still depends on
-the shipped editor, command discovery, and full extension points.
+The experiment qualifies the approach for #154. The shipped analysis slice
+covers prompt-free reads only. EXT coverage still depends on protected
+capabilities, browser execution, and the remaining extension points.
 
 | Requirement | Status | Evidence and remaining difference |
 | --- | --- | --- |
-| EXT-001 | Partial | [Extensions]: bounded navigation and transformations with bundled and local manifests. Annotation, view, and format hooks remain open. |
-| EXT-002 | Partial | [Extensions]: atomic block overwrite, read-only enforcement, undo, redo, and bounded reads use the shared core. Future extension points need further coverage. |
-| EXT-003 | Partial | [Extensions]: version 1 manifest grammar, validation, lifetime and limits are documented. The portable interface for remaining extension points is open. |
-| EXT-004 | Partial | [Extensions]: native F11/Ctrl+N and browser Hem access, local registration, keyboard and mouse selection, and contextual errors. Original HEM dialog geometry and native ABI integration remain unobserved. |
+| EXT-001 | Partial | [Extensions]: bounded navigation and transformations with bundled and local manifests. [Wasm analysis]: native F11 runs read-only WebAssembly analysis modules and lists their findings. Protected capabilities, annotation, view, format, and transform hooks remain open. |
+| EXT-002 | Partial | [Extensions]: atomic block overwrite, read-only enforcement, undo, redo, and bounded reads use the shared core. [Wasm analysis] modules receive a bounded copy of logical bytes and cannot change the document. Future extension points need further coverage. |
+| EXT-003 | Partial | [Extensions]: version 1 manifest grammar, validation, lifetime and limits are documented. [Wasm analysis]: the version 2 manifest, plugin ABI 1, guest feature list, report grammar, and resource limits are documented. The portable interface for remaining extension points is open. |
+| EXT-004 | Partial | [Extensions]: native F11/Ctrl+N and browser Hem access, local registration, keyboard and mouse selection, and contextual errors. [Wasm analysis]: native runs are cancelable and show a findings list. The browser rejects version 2 manifests. Original HEM dialog geometry and native ABI integration remain unobserved. |
 | EXT-005 | Partial | The [author specification](https://www.hiew.ru/hem.html) describes native DLL initialization and the gateway. The [HEM probe] uses independent Windows DLLs, without verifying the original gateway ABI. |
 | EXT-006 | Implemented | The capability report distinguishes portable manifests from Windows HEM DLL support. The roadmap tracks HEM source/API compatibility separately. The compatible rebuild API remains open. [Extensions], [HEM probe] |
 | EXT-007 | Verified | The investigation recorded a defer decision with x64 native and x86 WOW64 loader evidence. ARM64 runtime evidence remains open. A Windows HEM gateway is a future implementation goal. [Extensions], [HEM probe] |
@@ -1072,6 +1075,7 @@ crossing a read step, and an AArch64 branch in both ELF data byte orders.
 [Block transfer replay]: evidence/native-block-transfer.cast
 
 [Extensions]: adr/0007-extension-boundary.md
+[Wasm analysis]: adr/0008-wasm-plugin-runtime.md#production-analysis-abi
 [HEM probe]: ../experiments/hem-loader/README.md
 
 [PE checksum repair]: commands.md#pe-checksum-repair

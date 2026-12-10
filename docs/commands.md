@@ -2752,3 +2752,42 @@ are supported. A manifest is limited to 1,024 bytes and each opened document
 can register up to 16 local entries. Registration is in memory for that
 document's session. Original Windows HEM DLL loading remains unavailable.
 [Extension boundary and ABI decision](adr/0007-extension-boundary.md)
+
+### Analysis extensions
+
+A version 2 manifest adds a WebAssembly analysis module. Load it with F2 like
+a version 1 manifest. The module must sit in the manifest's directory, and its
+SHA-256 must match the manifest.
+
+```text
+hiewbie-extension 2
+id=int3-runs
+name=Int3 padding runs
+version=1.0.0
+module=int3-runs.wasm
+sha256=979924ec78e0e97aec8c3fffbe2c6cbd59720e32240c0387925473e63e967a05
+input=window
+```
+
+The lines must appear in this order. `version` is a dotted number of up to 16
+characters. `module` is a `.wasm` file name without a directory. `sha256` is
+64 lowercase hexadecimal digits. `input=block` analyzes the finished marked
+block in Hex or Decode. `input=window` analyzes up to 64 KiB from the cursor.
+Both read the current logical bytes, including staged changes. Analysis is
+unavailable during an edit, a search, or a block transfer.
+
+Enter on the entry runs the module on a worker thread. Escape or Ctrl+C
+cancels the run. The results list shows each finding's file offset, length
+and label. Up/Down, PageUp/PageDown, Home and End select a finding. Enter
+jumps to it and records a return position. Escape returns to the catalog.
+Analysis never changes the document and needs no permission. The module
+receives only the selected bytes: no path, file, network or host callback.
+
+Loading rejects a module over 1 MiB, a module with imports or a start
+function, a module without the plugin ABI 1 exports, and a module that uses
+an unsupported Wasm proposal. Each run uses a fresh instance with at most
+16 MiB of memory, 200 million fuel units and 10 seconds. The browser catalog
+rejects version 2 manifests for now. The
+[Wasm plugin runtime decision](adr/0008-wasm-plugin-runtime.md#production-analysis-abi)
+describes the ABI, and [examples/plugins](../examples/plugins/README.md) has a
+buildable example.

@@ -1500,9 +1500,12 @@ const BLOCK_WRITE_REPLACE: &[Entry] = &[
 ];
 
 const EXTENSION_LIST: &[Entry] = &[
-    key("Up / Down", "Select a portable extension"),
-    key("Enter", "Run the selected extension"),
-    key("Escape", "Close the extension list"),
+    key("Up / Down", "Select an extension, or a finding in results"),
+    key(
+        "Enter",
+        "Run the selected extension, or go to the selected finding",
+    ),
+    key("Escape", "Close the extension list, or return from results"),
 ];
 
 const FILE_SET_SETUP: &[Entry] = &[

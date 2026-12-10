@@ -3680,6 +3680,97 @@ def extensions(binary: Path, directory: Path) -> None:
         session.finish()
 
 
+def spinning_plugin() -> bytes:
+    """Encode a plugin ABI 1 module whose analysis never returns."""
+
+    def uleb(value: int) -> bytes:
+        out = bytearray()
+        while True:
+            byte = value & 0x7F
+            value >>= 7
+            out.append(byte | (0x80 if value else 0))
+            if not value:
+                return bytes(out)
+
+    def section(kind: int, body: bytes) -> bytes:
+        return bytes([kind]) + uleb(len(body)) + body
+
+    def name(text: str) -> bytes:
+        return uleb(len(text)) + text.encode("ascii")
+
+    exports = [("memory", 2, 0), ("hiewbie_abi", 0, 0), ("hiewbie_input", 0, 1),
+               ("hiewbie_analyze", 0, 2), ("hiewbie_output", 0, 3)]
+    bodies = [
+        b"\x00\x41\x01\x0b",                  # i32.const 1
+        b"\x00\x41\x80\x80\x02\x0b",          # i32.const 32768
+        b"\x00\x03\x40\x0c\x00\x0b\x41\x00\x0b",  # loop br 0 end; i32.const 0
+        b"\x00\x41\x00\x0b",                  # i32.const 0
+    ]
+    return b"".join([
+        b"\0asm\x01\0\0\0",
+        section(1, b"\x02\x60\x00\x01\x7f\x60\x01\x7f\x01\x7f"),
+        section(3, b"\x04\x00\x01\x01\x00"),
+        section(5, b"\x01\x01\x01\x02"),
+        section(7, uleb(len(exports)) + b"".join(name(n) + bytes([k, i]) for n, k, i in exports)),
+        section(10, uleb(len(bodies)) + b"".join(uleb(len(b)) + b for b in bodies)),
+    ])
+
+
+def wasm_analysis(binary: Path, directory: Path) -> None:
+    path, mtime_ns = fixture(directory)
+    source = bytearray(b"\x90" * 0x40)
+    source[0x10:0x14] = b"\xcc" * 4
+    source[0x38:0x40] = b"\xcc" * 8
+    path.write_bytes(source)
+    os.utime(path, ns=(mtime_ns, mtime_ns))
+    example = Path(__file__).resolve().parents[1] / "examples/plugins/int3-runs"
+    for file in ("int3-runs.hxe", "int3-runs.wasm"):
+        shutil.copyfile(example / file, directory / file)
+    spin = spinning_plugin()
+    (directory / "spin.wasm").write_bytes(spin)
+    (directory / "spin.hxe").write_text(
+        "hiewbie-extension 2\nid=spin\nname=Spinning analysis\nversion=1.0.0\n"
+        f"module=spin.wasm\nsha256={hashlib.sha256(spin).hexdigest()}\ninput=window\n",
+        encoding="ascii",
+    )
+    def on_screen(session: PtySession, marker: str, message: str) -> None:
+        # The renderer rewrites only changed cells, so a phrase drawn over
+        # similar text need not arrive as one contiguous byte sequence.
+        from terminal_screen import TerminalScreen
+
+        deadline = min(session.deadline, time.monotonic() + ACTION_SECONDS)
+        while True:
+            screen = TerminalScreen(WIDTH, HEIGHT)
+            screen.feed(session.output)
+            text = "\n".join(screen.lines())
+            if marker in text:
+                return
+            if time.monotonic() >= deadline:
+                session.fail(f"{message}. Actual screen: {text!r}")
+            session.read_available(0.025)
+
+    with PtySession(binary, path, "Wasm analysis on a worker, findings, and cancellation") as session:
+        session.send(F11 + F2, "Open the manifest path from the catalog", expect_output=b"Path:")
+        session.send(bracketed_paste(str(directory / "int3-runs.hxe").encode()) + b"\r",
+                     "Load and verify the example module", expect_output=b"Int3")
+        session.send(b"\r", "Run the selected analysis on a worker")
+        on_screen(session, "2 int3 runs of 4 or more bytes", "The findings did not appear")
+        session.send(DOWN + b"\r", "Jump to the second finding", expect_output=b"00000038")
+        session.send(F11 + F2, "Reopen the manifest path", expect_output=b"Path:")
+        session.send(bracketed_paste(str(directory / "spin.hxe").encode()) + b"\r",
+                     "Load a module whose analysis never returns",
+                     expect_output=b"Spinning")
+        session.send(b"\r", "Start the endless analysis")
+        on_screen(session, "Running the analysis extension", "The worker progress did not appear")
+        session.send(ESC, "Cancel it between fuel slices")
+        on_screen(session, "Extension canceled; the document is unchanged",
+                  "Cancellation did not return to the catalog")
+        session.send(ESC, "Close the catalog")
+        session.expect_file(bytes(source), mtime_ns=mtime_ns)
+        session.send(ESC, "Exit from view", expect_exit=True)
+        session.finish()
+
+
 def block_fill(binary: Path, directory: Path, *, record: bool) -> list[list]:
     from terminal_screen import TerminalScreen
 
@@ -9058,6 +9149,8 @@ def main() -> int:
             print("PASS: mouse block marking, reversed range, and click reset after resize")
             extensions(binary, root / "extensions")
             print("PASS: F11/Ctrl+N extension discovery, local manifest, undo/redo, and exact save")
+            wasm_analysis(binary, root / "wasm-analysis")
+            print("PASS: Wasm analysis extension, findings, jump, and worker cancellation")
             fill_events = block_fill(binary, root / "block-fill", record=options.record_block_fill is not None)
             print("PASS: marked block fill, nested assembly, cancel, and exact save")
             crypt_transform(binary, root / "crypt")
