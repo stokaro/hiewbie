@@ -1,6 +1,25 @@
 #!/bin/sh
 # Pin the signed release metadata. Mirrors may supply the indexes and packages.
+# `ubuntu-snapshot-apt install PACKAGE...` then installs from those sources.
 set -eu
+
+if [ "${1-}" = install ]; then
+    shift
+    # A transfer that stalls mid-file does not trip APT's timeout and once
+    # held an image build until the job limit. Bound each download pass; the
+    # next pass resumes partial files. A slow mirror needed 6 minutes for all.
+    pass=1
+    until timeout 300 apt-get install -y --download-only --no-install-recommends \
+            -o Acquire::Retries=8 -o Acquire::https::Timeout=30 "$@"; do
+        if [ "$pass" -ge 3 ]; then
+            echo "Package download failed after $pass passes" >&2
+            exit 1
+        fi
+        echo "Package download pass $pass failed or stalled; resuming" >&2
+        pass=$((pass + 1))
+    done
+    DEBIAN_FRONTEND=noninteractive exec apt-get install -y --no-install-recommends "$@"
+fi
 
 snapshot=https://snapshot.ubuntu.com/ubuntu/20261129T100000Z
 mit=https://mirrors.mit.edu/ubuntu
