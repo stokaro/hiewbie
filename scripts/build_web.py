@@ -16,8 +16,23 @@ ASSETS = (
     "assets/ibm-plex-mono-400-latin.woff2", "assets/ibm-plex-mono-400-symbols.woff2",
     "assets/OFL-Instrument-Sans.txt", "assets/OFL-IBM-Plex.txt",
 )
+NOTICES = ROOT / "data/notices"
+# Crate archives that omit their license files. The copies come from the
+# upstream revisions recorded in data/notices/README.md.
 UPSTREAM_NOTICES = {
-    ("iced-x86", "1.22.0"): ROOT / "web/notices/iced-x86-1.22.0-LICENSE.txt",
+    ("iced-x86", "1.22.0"): [ROOT / "web/notices/iced-x86-1.22.0-LICENSE.txt"],
+    **{
+        (name, version): [NOTICES / f"{name}-{version}" / file for file in files]
+        for name, version, files in (
+            ("wasmi", "2.0.4", ("LICENSE-MIT", "LICENSE-APACHE")),
+            ("wasmi_core", "2.0.5", ("LICENSE-MIT", "LICENSE-APACHE")),
+            ("wasmi_ir", "2.0.5", ("LICENSE-MIT", "LICENSE-APACHE")),
+            ("wasmi_collections", "2.0.5", ("LICENSE-MIT", "LICENSE-APACHE")),
+            ("wasmparser", "0.228.0", (
+                "LICENSE-MIT", "LICENSE-APACHE", "LICENSE-Apache-2.0_WITH_LLVM-exception",
+            )),
+        )
+    },
 }
 
 
@@ -90,8 +105,7 @@ def dependency_notices() -> dict[str, bytes]:
         ]
         if package["license_file"]:
             paths.append(pathlib.Path(package["manifest_path"]).parent / package["license_file"])
-        if (name, version) in UPSTREAM_NOTICES:
-            paths.append(UPSTREAM_NOTICES[name, version])
+        paths.extend(UPSTREAM_NOTICES.get((name, version), ()))
         if not paths and (name, version, package["license"]) != ("yaxpeax-arm", "0.5.0", "0BSD"):
             raise SystemExit(f"No retained license files for {name} {version}.")
         for path in sorted(set(paths)):

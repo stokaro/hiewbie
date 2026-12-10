@@ -3,24 +3,26 @@
 //! A plugin is one Core Wasm module without imports or a start function. The
 //! host copies a read-only byte range into guest memory, runs one analysis
 //! call in a fresh instance, and validates the returned report. The guest
-//! sees no path, document, storage, or host callback. Each call shares one
-//! instruction budget that runs in slices. Between slices the host checks
-//! for cancellation and a wall-clock deadline.
+//! sees no path, document, storage, or host callback. Each analysis has one
+//! instruction budget that runs in slices. [`Analysis::step`] runs one slice,
+//! so a host without threads stays responsive; between slices the caller
+//! checks for cancellation and passes the elapsed time for the deadline.
 //!
 //! Guests may use the Wasm 1.0 instruction set plus the mutable-global,
 //! sign-extension, saturating float-to-int, multi-value, bulk-memory, and
 //! reference-types proposals. Other proposals, including SIMD, memory64,
 //! multi-memory, and tail calls, are rejected at load.
 
+use std::{fmt, time::Duration};
+#[cfg(not(all(target_arch = "wasm32", target_os = "unknown")))]
 use std::{
-    fmt,
     sync::atomic::{AtomicBool, Ordering},
-    time::{Duration, Instant},
+    time::Instant,
 };
 
 use wasmi::{
     Config, EnforcedLimits, Engine, Instance, Linker, Memory, Module, Store, StoreLimits,
-    StoreLimitsBuilder, TrapCode, TypedFunc, TypedResumableCall, WasmParams, WasmResults,
+    StoreLimitsBuilder, TrapCode, TypedFunc, TypedResumableCall, TypedResumableCallOutOfFuel,
 };
 
 /// The plugin ABI version a module must report from `hiewbie_abi`.
@@ -35,12 +37,13 @@ pub const MAX_MESSAGE_CHARS: usize = 120;
 /// Fuel for one analysis call, including instantiation and the ABI probes.
 pub const MAX_FUEL: u64 = 200_000_000;
 /// Fuel for the instantiation and ABI check when a module is loaded. Loading
-/// runs on the caller's thread, so it gets a small budget and no input.
+/// runs on the caller's thread without a clock, so this small budget is its
+/// only bound.
 pub const LOAD_FUEL: u64 = 10_000_000;
-/// Wall-clock limits, checked between fuel slices.
+/// The analysis deadline, checked between fuel slices.
 pub const MAX_RUN_TIME: Duration = Duration::from_secs(10);
-pub const MAX_LOAD_TIME: Duration = Duration::from_secs(2);
-const FUEL_SLICE: u64 = 1_000_000;
+/// Fuel per slice. One slice takes a few milliseconds in an interpreter.
+pub const FUEL_SLICE: u64 = 1_000_000;
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum Rejection {
@@ -121,17 +124,33 @@ pub struct Plugin {
 
 struct Exports {
     memory: Memory,
+    version: TypedFunc<(), i32>,
     input: TypedFunc<i32, i32>,
     analyze: TypedFunc<i32, i32>,
     output: TypedFunc<(), i32>,
 }
 
-struct Run<'a> {
+/// One analysis in progress, in a fresh instance.
+pub struct Analysis {
     store: Store<StoreLimits>,
+    exports: Exports,
+    input: Vec<u8>,
     used: u64,
     budget: u64,
-    deadline: Instant,
-    canceled: &'a AtomicBool,
+    run_time: Duration,
+    phase: Phase,
+    pending: Option<TypedResumableCallOutOfFuel<i32>>,
+}
+
+/// The guest call an analysis is in. Each runs to completion, possibly over
+/// several slices, before the next starts.
+#[derive(Clone, Copy)]
+enum Phase {
+    Version,
+    Input,
+    Analyze,
+    Output(usize),
+    Finished,
 }
 
 impl Plugin {
@@ -171,49 +190,39 @@ impl Plugin {
             fuel: MAX_FUEL,
             run_time: MAX_RUN_TIME,
         };
-        let canceled = AtomicBool::new(false);
-        plugin.instantiate(&canceled, LOAD_FUEL, MAX_LOAD_TIME)?;
+        let mut probe = plugin.begin(Vec::new(), LOAD_FUEL)?;
+        while matches!(probe.phase, Phase::Version) {
+            probe.advance(Duration::ZERO)?;
+        }
         Ok(plugin)
     }
 
-    /// Analyze one read-only byte range. Offsets in the report are relative
-    /// to the start of `input` and stay inside it.
-    pub fn analyze(&self, input: &[u8], canceled: &AtomicBool) -> Result<Report, Rejection> {
+    /// Start analyzing one read-only byte range. Offsets in the report are
+    /// relative to the start of `input` and stay inside it.
+    pub fn start(&self, input: &[u8]) -> Result<Analysis, Rejection> {
         if input.is_empty() || input.len() > MAX_INPUT_BYTES {
             return Err(Rejection::InputSize);
         }
-        let (mut run, exports) = self.instantiate(canceled, self.fuel, self.run_time)?;
-        let len = input.len() as i32;
-        let pointer = run.call(&exports.input, len)?;
-        let pointer = usize::try_from(pointer).map_err(|_| Rejection::MemoryLimit)?;
-        exports
-            .memory
-            .write(&mut run.store, pointer, input)
-            .map_err(|_| Rejection::MemoryLimit)?;
-        let count = run.call(&exports.analyze, len)?;
-        let count = usize::try_from(count)
-            .ok()
-            .filter(|count| *count <= MAX_OUTPUT_BYTES)
-            .ok_or(Rejection::Output(
-                "the report length is negative or exceeds 16 KiB",
-            ))?;
-        let pointer = run.call(&exports.output, ())?;
-        let pointer = usize::try_from(pointer).map_err(|_| Rejection::MemoryLimit)?;
-        let mut report = vec![0; count];
-        exports
-            .memory
-            .read(&run.store, pointer, &mut report)
-            .map_err(|_| Rejection::MemoryLimit)?;
-        parse_report(&report, input.len() as u64)
+        self.begin(input.to_vec(), self.fuel)
     }
 
-    fn instantiate<'a>(
-        &self,
-        canceled: &'a AtomicBool,
-        budget: u64,
-        time: Duration,
-    ) -> Result<(Run<'a>, Exports), Rejection> {
-        let deadline = Instant::now() + time;
+    /// Run a whole analysis on this thread. Another thread may set
+    /// `canceled`; it is checked between slices.
+    #[cfg(not(all(target_arch = "wasm32", target_os = "unknown")))]
+    pub fn analyze(&self, input: &[u8], canceled: &AtomicBool) -> Result<Report, Rejection> {
+        let started = Instant::now();
+        let mut analysis = self.start(input)?;
+        loop {
+            if canceled.load(Ordering::Acquire) {
+                return Err(Rejection::Canceled);
+            }
+            if let Some(result) = analysis.step(started.elapsed()) {
+                return result;
+            }
+        }
+    }
+
+    fn begin(&self, input: Vec<u8>, budget: u64) -> Result<Analysis, Rejection> {
         let limits = StoreLimitsBuilder::new()
             .memory_size(MAX_MEMORY_BYTES)
             .memories(1)
@@ -231,13 +240,13 @@ impl Plugin {
                 _ => Rejection::MemoryLimit,
             })?;
         let missing = |_| Rejection::InvalidExports;
-        let version = instance
-            .get_typed_func::<(), i32>(&store, "hiewbie_abi")
-            .map_err(missing)?;
         let exports = Exports {
             memory: instance
                 .get_memory(&store, "memory")
                 .ok_or(Rejection::InvalidExports)?,
+            version: instance
+                .get_typed_func(&store, "hiewbie_abi")
+                .map_err(missing)?,
             input: instance
                 .get_typed_func(&store, "hiewbie_input")
                 .map_err(missing)?,
@@ -248,62 +257,109 @@ impl Plugin {
                 .get_typed_func(&store, "hiewbie_output")
                 .map_err(missing)?,
         };
-        let mut run = Run {
+        Ok(Analysis {
             used: FUEL_SLICE - store.get_fuel().unwrap_or(0),
             budget,
-            deadline,
+            run_time: self.run_time,
             store,
-            canceled,
-        };
-        match run.call(&version, ())? {
-            ABI => Ok((run, exports)),
-            other => Err(Rejection::UnsupportedVersion(other)),
-        }
+            exports,
+            input,
+            phase: Phase::Version,
+            pending: None,
+        })
     }
 }
 
-impl Run<'_> {
-    /// Call a guest export in fuel slices, checking for cancellation and the
-    /// shared budget between slices.
-    fn call<P: WasmParams, R: WasmResults>(
-        &mut self,
-        function: &TypedFunc<P, R>,
-        params: P,
-    ) -> Result<R, Rejection> {
-        let mut slice = self.next_slice()?;
-        let mut call = function
-            .call_resumable(&mut self.store, params)
-            .map_err(trap)?;
-        loop {
-            match call {
-                TypedResumableCall::Finished(results) => {
-                    self.used += slice - self.store.get_fuel().unwrap_or(0);
-                    return Ok(results);
-                }
-                TypedResumableCall::OutOfFuel(invocation) => {
-                    self.used += slice;
-                    slice = self.next_slice()?;
-                    call = invocation.resume(&mut self.store).map_err(trap)?;
-                }
-                // The linker defines no host functions.
-                TypedResumableCall::HostTrap(_) => return Err(Rejection::Trap),
+impl Analysis {
+    /// Run at most one fuel slice. `elapsed` is the time since the analysis
+    /// started, by the caller's clock. Returns `None` while the guest is
+    /// still running. After it returns a result the analysis is over, and
+    /// later calls report [`Rejection::Trap`].
+    pub fn step(&mut self, elapsed: Duration) -> Option<Result<Report, Rejection>> {
+        match self.advance(elapsed) {
+            Ok(None) => None,
+            Ok(Some(report)) => Some(Ok(report)),
+            Err(rejection) => {
+                self.phase = Phase::Finished;
+                self.pending = None;
+                Some(Err(rejection))
             }
         }
     }
 
-    fn next_slice(&mut self) -> Result<u64, Rejection> {
-        if self.canceled.load(Ordering::Acquire) {
-            return Err(Rejection::Canceled);
+    fn advance(&mut self, elapsed: Duration) -> Result<Option<Report>, Rejection> {
+        if matches!(self.phase, Phase::Finished) {
+            return Err(Rejection::Trap);
         }
-        if Instant::now() >= self.deadline {
+        if elapsed >= self.run_time {
             return Err(Rejection::Deadline);
         }
-        let slice = FUEL_SLICE.min(self.budget.saturating_sub(self.used));
-        if slice == 0 {
+        // One instruction, such as a bulk memory fill, may need more than a
+        // slice; it gets what it needs if the budget allows.
+        let needed = self.pending.as_ref().map_or(0, |call| call.required_fuel());
+        let left = self.budget.saturating_sub(self.used);
+        if left == 0 || needed > left {
             return Err(Rejection::Fuel);
         }
+        let slice = FUEL_SLICE.max(needed).min(left);
         self.store.set_fuel(slice).map_err(|_| Rejection::Fuel)?;
-        Ok(slice)
+        let len = self.input.len() as i32;
+        let exports = &self.exports;
+        let call = match self.pending.take() {
+            Some(call) => call.resume(&mut self.store),
+            None => match self.phase {
+                Phase::Version => exports.version.call_resumable(&mut self.store, ()),
+                Phase::Input => exports.input.call_resumable(&mut self.store, len),
+                Phase::Analyze => exports.analyze.call_resumable(&mut self.store, len),
+                Phase::Output(_) => exports.output.call_resumable(&mut self.store, ()),
+                Phase::Finished => return Err(Rejection::Trap),
+            },
+        }
+        .map_err(trap)?;
+        self.used += slice - self.store.get_fuel().unwrap_or(0).min(slice);
+        match call {
+            TypedResumableCall::Finished(value) => self.finish_call(value),
+            TypedResumableCall::OutOfFuel(call) => {
+                self.pending = Some(call);
+                Ok(None)
+            }
+            // The linker defines no host functions.
+            TypedResumableCall::HostTrap(_) => Err(Rejection::Trap),
+        }
+    }
+
+    fn finish_call(&mut self, value: i32) -> Result<Option<Report>, Rejection> {
+        let pointer = || usize::try_from(value).map_err(|_| Rejection::MemoryLimit);
+        self.phase = match self.phase {
+            Phase::Version if value == ABI => Phase::Input,
+            Phase::Version => return Err(Rejection::UnsupportedVersion(value)),
+            Phase::Input => {
+                self.exports
+                    .memory
+                    .write(&mut self.store, pointer()?, &self.input)
+                    .map_err(|_| Rejection::MemoryLimit)?;
+                Phase::Analyze
+            }
+            Phase::Analyze => Phase::Output(
+                usize::try_from(value)
+                    .ok()
+                    .filter(|len| *len <= MAX_OUTPUT_BYTES)
+                    .ok_or(Rejection::Output(
+                        "the report length is negative or exceeds 16 KiB",
+                    ))?,
+            ),
+            Phase::Output(len) => {
+                let mut report = vec![0; len];
+                self.exports
+                    .memory
+                    .read(&self.store, pointer()?, &mut report)
+                    .map_err(|_| Rejection::MemoryLimit)?;
+                self.phase = Phase::Finished;
+                return parse_report(&report, self.input.len() as u64).map(Some);
+            }
+            Phase::Finished => return Err(Rejection::Trap),
+        };
+        Ok(None)
     }
 }
 

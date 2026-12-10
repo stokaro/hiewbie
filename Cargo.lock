@@ -460,6 +460,7 @@ name = "hiewbie-web"
 version = "0.1.0"
 dependencies = [
  "hiewbie-core",
+ "hiewbie-plugin",
  "serde",
  "serde_json",
  "sha2",

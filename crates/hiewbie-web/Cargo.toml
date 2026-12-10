@@ -12,12 +12,14 @@ crate-type = ["cdylib", "rlib"]
 
 [target.'cfg(target_arch = "wasm32")'.dependencies]
 hiewbie-core.workspace = true
+hiewbie-plugin = { path = "../hiewbie-plugin" }
 serde.workspace = true
 serde_json.workspace = true
 sha2 = "0.10.9"
 
 [dev-dependencies]
 hiewbie-core.workspace = true
+hiewbie-plugin = { path = "../hiewbie-plugin" }
 serde.workspace = true
 serde_json.workspace = true
 sha2 = "0.10.9"

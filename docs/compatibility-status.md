@@ -740,8 +740,8 @@ their previous tty settings, including a nondefault inner discipline.
 ## EXT
 
 The shipped native and browser catalogs load data-only version 1 manifests
-that select built-in block operations. The native catalog also loads version
-2 manifests that run read-only WebAssembly analysis modules. Windows HEM DLL
+that select built-in block operations. Both also load version 2 manifests
+that run read-only WebAssembly analysis modules. Windows HEM DLL
 loading, a
 HEM-compatible API for rebuilding modules on macOS, Linux, and FreeBSD, and
 the general-purpose hiewbie plugin API remain development goals.
@@ -756,10 +756,10 @@ capabilities, browser execution, and the remaining extension points.
 
 | Requirement | Status | Evidence and remaining difference |
 | --- | --- | --- |
-| EXT-001 | Partial | [Extensions]: bounded navigation and transformations with bundled and local manifests. [Wasm analysis]: native F11 runs read-only WebAssembly analysis modules and lists their findings. Protected capabilities, annotation, view, format, and transform hooks remain open. |
+| EXT-001 | Partial | [Extensions]: bounded navigation and transformations with bundled and local manifests. [Wasm analysis]: native and browser F11 run the same read-only WebAssembly analysis modules and list their findings. Protected capabilities, annotation, view, format, and transform hooks remain open. |
 | EXT-002 | Partial | [Extensions]: atomic block overwrite, read-only enforcement, undo, redo, and bounded reads use the shared core. [Wasm analysis] modules receive a bounded copy of logical bytes and cannot change the document. Future extension points need further coverage. |
 | EXT-003 | Partial | [Extensions]: version 1 manifest grammar, validation, lifetime and limits are documented. [Wasm analysis]: the version 2 manifest, plugin ABI 1, guest feature list, report grammar, and resource limits are documented. The portable interface for remaining extension points is open. |
-| EXT-004 | Partial | [Extensions]: native F11/Ctrl+N and browser Hem access, local registration, keyboard and mouse selection, and contextual errors. [Wasm analysis]: native runs are cancelable and show a findings list. The browser rejects version 2 manifests. Original HEM dialog geometry and native ABI integration remain unobserved. |
+| EXT-004 | Partial | [Extensions]: native F11/Ctrl+N and browser Hem access, local registration, keyboard and mouse selection, and contextual errors. [Wasm analysis]: native and browser runs are cancelable and show a findings list; the browser selects the manifest and module together. Original HEM dialog geometry and native ABI integration remain unobserved. |
 | EXT-005 | Partial | The [author specification](https://www.hiew.ru/hem.html) describes native DLL initialization and the gateway. The [HEM probe] uses independent Windows DLLs, without verifying the original gateway ABI. |
 | EXT-006 | Implemented | The capability report distinguishes portable manifests from Windows HEM DLL support. The roadmap tracks HEM source/API compatibility separately. The compatible rebuild API remains open. [Extensions], [HEM probe] |
 | EXT-007 | Verified | The investigation recorded a defer decision with x64 native and x86 WOW64 loader evidence. ARM64 runtime evidence remains open. A Windows HEM gateway is a future implementation goal. [Extensions], [HEM probe] |

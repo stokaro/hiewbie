@@ -1,6 +1,7 @@
 mod annotations;
 pub(crate) mod blocks;
 mod crypt;
+mod extensions;
 
 use std::sync::Arc;
 
@@ -35,6 +36,10 @@ use crate::text::{LineFeed, TextEncoding, TextOptions};
 use annotations::{AnnotationFrame, AnnotationTransfer};
 use blocks::{BlockImportFrame, BlockImportReview, FillProgress};
 use crypt::{CryptDraft, CryptFrame, CryptPanel};
+use extensions::{
+    ExtensionEntryFrame, ExtensionResults, ExtensionResultsFrame, ExtensionRun, ExtensionRunFrame,
+    LoadedPlugin,
+};
 use hiewbie_core::annotations::sidecar::TextProfile;
 use hiewbie_core::transform::TransformSource;
 
@@ -370,6 +375,16 @@ pub(crate) enum Request {
     RunExtension {
         index: usize,
     },
+    ExtensionStep {
+        ticket: u32,
+        elapsed_ms: u32,
+    },
+    ExtensionCancel,
+    ExtensionFinding {
+        ticket: u32,
+        index: usize,
+    },
+    ExtensionResultsClose,
 }
 
 #[derive(Debug, Deserialize)]
@@ -1118,7 +1133,10 @@ pub(crate) struct Frame {
     annotations: Option<AnnotationFrame>,
     status: String,
     request_failed: bool,
-    extensions: Vec<String>,
+    extensions: Vec<ExtensionEntryFrame>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    extension_run: Option<ExtensionRunFrame>,
+    extension_results: Option<ExtensionResultsFrame>,
     block_marked: bool,
     block_offset: Option<String>,
     block_length: Option<String>,
@@ -1157,6 +1175,10 @@ pub(crate) struct Session<S: ByteSource> {
     file_set_search: Option<FileSetSearch>,
     file_set_replace: Option<FileSetReplaceFrame>,
     extensions: Catalog,
+    extension_plugins: Vec<LoadedPlugin>,
+    extension_run: Option<ExtensionRun>,
+    extension_results: Option<ExtensionResults>,
+    extension_ticket: u32,
     replay: Option<ScriptPlayback>,
     reference_visible: bool,
     reference_return: Option<(FileOffset, ViewMode)>,
@@ -1208,6 +1230,10 @@ impl<S: ByteSource> Session<S> {
             file_set_search: None,
             file_set_replace: None,
             extensions: Catalog::default(),
+            extension_plugins: Vec::new(),
+            extension_run: None,
+            extension_results: None,
+            extension_ticket: 0,
             replay: None,
             reference_visible: false,
             reference_return: None,
@@ -1499,6 +1525,16 @@ impl<S: ByteSource> Session<S> {
         {
             return;
         }
+        // A running analysis owns the session until it finishes or the user
+        // cancels it, as in the native editor.
+        if self.extension_run.is_some()
+            && !matches!(
+                request,
+                Request::ExtensionStep { .. } | Request::ExtensionCancel | Request::Resize { .. }
+            )
+        {
+            return;
+        }
         if !matches!(
             request,
             Request::SearchStep
@@ -1510,6 +1546,7 @@ impl<S: ByteSource> Session<S> {
                 | Request::CryptStep { .. }
                 | Request::StringsStep { .. }
                 | Request::MacroStep
+                | Request::ExtensionStep { .. }
                 | Request::Resize { .. }
         ) {
             self.status.clear();
@@ -1699,8 +1736,7 @@ impl<S: ByteSource> Session<S> {
                 self.editor.dispatch(Command::OpenExtensions)?;
                 if matches!(Descriptor::parse(&input)?, Descriptor::Analysis(_)) {
                     return Err(hiewbie_core::Error::Analysis(
-                        "WebAssembly analysis extensions are not yet available in the browser"
-                            .into(),
+                        "Select the manifest together with its .wasm module".into(),
                     ));
                 }
                 self.extensions.register(&input)?;
@@ -1709,12 +1745,30 @@ impl<S: ByteSource> Session<S> {
             }
             Request::RunExtension { index } => match self.extensions.entry(index) {
                 Some(Entry::Operation { operation, .. }) => Command::RunExtension(operation),
-                _ => {
+                Some(Entry::Analysis(manifest)) => {
+                    let manifest = manifest.clone();
+                    return self.start_extension(&manifest);
+                }
+                None => {
                     return Err(hiewbie_core::Error::Analysis(
                         "Extension is no longer available".into(),
                     ));
                 }
             },
+            Request::ExtensionStep { ticket, elapsed_ms } => {
+                return self.step_extension(ticket, elapsed_ms);
+            }
+            Request::ExtensionCancel => {
+                self.cancel_extension();
+                return Ok(());
+            }
+            Request::ExtensionFinding { ticket, index } => {
+                return self.open_extension_finding(ticket, index);
+            }
+            Request::ExtensionResultsClose => {
+                self.close_extension_results();
+                return Ok(());
+            }
             Request::Goto { input } => {
                 self.capture_viewport();
                 self.editor.goto_display_expression(&input)?;
@@ -4819,10 +4873,9 @@ impl<S: ByteSource> Session<S> {
             annotations: self.annotation_frame(),
             status: self.status.clone(),
             request_failed: self.request_failed,
-            extensions: (0..self.extensions.len())
-                .filter_map(|index| self.extensions.entry(index))
-                .map(|entry| entry.name().into())
-                .collect(),
+            extensions: self.extension_entries(),
+            extension_run: self.extension_run_frame(),
+            extension_results: self.extension_results_frame(),
             block_marked: block.is_some(),
             block_offset: block.map(|block| format!("{:016X}", block.range.offset.get())),
             block_length: block.map(|block| format!("{:X}", block.range.len)),
@@ -5173,29 +5226,155 @@ mod tests {
         panic!("file-set search did not finish within the bounded test steps");
     }
 
+    const PLUGIN_MANIFEST: &str = include_str!("../../../examples/plugins/int3-runs/int3-runs.hxe");
+    const PLUGIN_MODULE: &[u8] =
+        include_bytes!("../../../examples/plugins/int3-runs/int3-runs.wasm");
+
+    fn padding_sample() -> Vec<u8> {
+        let mut bytes = vec![0x90; 0x40];
+        bytes[0x10..0x14].fill(0xcc);
+        bytes[0x20..0x23].fill(0xcc);
+        bytes[0x38..0x40].fill(0xcc);
+        bytes
+    }
+
+    fn session_with_plugin() -> Session<MemorySource> {
+        let mut session = Session::new(MemorySource::new(padding_sample()));
+        session.register_analysis_extension(PLUGIN_MANIFEST.as_bytes(), PLUGIN_MODULE);
+        let frame = session.frame();
+        assert!(!frame.request_failed, "{}", frame.status);
+        session
+    }
+
+    fn analysis_index(session: &mut Session<MemorySource>) -> usize {
+        let frame = session.frame();
+        let index = frame
+            .extensions
+            .iter()
+            .position(|entry| entry.name == "Int3 padding runs")
+            .unwrap();
+        assert!(!frame.extensions[index].block);
+        index
+    }
+
     #[test]
-    fn browser_reports_that_wasm_analysis_extensions_are_unavailable() {
-        let mut session = Session::new(MemorySource::new(b"ABCD".to_vec()));
+    fn browser_runs_a_wasm_analysis_in_steps_and_goes_to_a_finding() {
+        let mut session = session_with_plugin();
+        session
+            .editor
+            .dispatch(Command::GotoFileTarget(FileOffset::new(4)))
+            .unwrap();
+        let index = analysis_index(&mut session);
+        session.request(Request::RunExtension { index });
+        let frame = session.frame();
+        assert!(!frame.request_failed, "{}", frame.status);
+        let ticket = frame.extension_run.unwrap().ticket;
+        // Other requests wait while the analysis owns the session.
+        session.request(Request::MarkBlock);
+        assert!(session.frame().block_offset.is_none());
+        let mut steps = 0;
+        while session.extension_running(ticket) {
+            steps += 1;
+            assert!(steps < 32, "the example needs only a few slices");
+            session.request(Request::ExtensionStep {
+                ticket,
+                elapsed_ms: 0,
+            });
+        }
+        assert!(session.frame().extension_run.is_none());
+        let frame = session.frame();
+        assert!(!frame.request_failed, "{}", frame.status);
+        let results = frame.extension_results.unwrap();
+        assert_eq!(results.summary, "2 int3 runs of 4 or more bytes");
+        // The window starts at the cursor, so the run at 0x10 is the first.
+        let rows: Vec<_> = results
+            .rows
+            .iter()
+            .map(|row| (row.offset.as_str(), row.length.as_str(), row.label.as_str()))
+            .collect();
+        assert_eq!(
+            rows,
+            [
+                ("00000010", "4", "int3 padding"),
+                ("00000038", "8", "int3 padding")
+            ]
+        );
+        // A stale ticket from an earlier run is refused.
+        session.request(Request::ExtensionFinding {
+            ticket: ticket + 1,
+            index: 1,
+        });
+        assert!(session.frame().request_failed);
+        session.request(Request::ExtensionFinding { ticket, index: 1 });
+        let frame = session.frame();
+        assert!(!frame.request_failed, "{}", frame.status);
+        assert!(frame.extension_results.is_none());
+        assert_eq!(session.editor.cursor().get(), 0x38);
+        session.request(Request::PointerReturn);
+        assert_eq!(session.editor.cursor().get(), 4);
+        assert!(!session.dirty());
+    }
+
+    #[test]
+    fn browser_cancels_or_times_out_an_analysis_and_verifies_the_module() {
+        let mut session = session_with_plugin();
+        let index = analysis_index(&mut session);
+        session.request(Request::RunExtension { index });
+        let ticket = session.frame().extension_run.unwrap().ticket;
+        session.request(Request::ExtensionCancel);
+        let frame = session.frame();
+        assert!(frame.extension_run.is_none());
+        assert_eq!(
+            frame.status,
+            "Extension canceled; the document is unchanged"
+        );
+        session.request(Request::ExtensionStep {
+            ticket,
+            elapsed_ms: 0,
+        });
+        assert!(session.frame().request_failed);
+
+        // The worker's clock drives the same ten-second deadline.
+        session.request(Request::RunExtension { index });
+        let ticket = session.frame().extension_run.unwrap().ticket;
+        session.request(Request::ExtensionStep {
+            ticket,
+            elapsed_ms: 10_000,
+        });
+        let frame = session.frame();
+        assert!(frame.extension_run.is_none());
+        assert!(frame.request_failed);
+        assert!(
+            frame.status.contains("10-second time limit"),
+            "{}",
+            frame.status
+        );
+        assert!(!session.dirty());
+
         let before = session.frame().extensions.len();
+        let mut tampered = PLUGIN_MODULE.to_vec();
+        *tampered.last_mut().unwrap() ^= 1;
+        let mut other = Session::new(MemorySource::new(padding_sample()));
+        other.register_analysis_extension(PLUGIN_MANIFEST.as_bytes(), &tampered);
+        let frame = other.frame();
+        assert!(frame.request_failed);
+        assert!(frame.status.contains("SHA-256"), "{}", frame.status);
+        assert_eq!(frame.extensions.len(), before - 1);
+        // A second copy of a registered extension is refused.
+        session.register_analysis_extension(PLUGIN_MANIFEST.as_bytes(), PLUGIN_MODULE);
+        assert!(session.frame().request_failed);
+        assert_eq!(session.frame().extensions.len(), before);
+        // The text-only request cannot carry a module.
         session.request(Request::RegisterExtension {
-            input: concat!(
-                "hiewbie-extension 2\nid=int3-runs\nname=Int3 padding runs\n",
-                "version=1.0.0\nmodule=int3-runs.wasm\n",
-                "sha256=979924ec78e0e97aec8c3fffbe2c6cbd59720e32240c0387925473e63e967a05\n",
-                "input=window\n"
-            )
-            .into(),
+            input: PLUGIN_MANIFEST.into(),
         });
         let frame = session.frame();
         assert!(frame.request_failed);
         assert!(
-            frame
-                .status
-                .contains("WebAssembly analysis extensions are not yet available in the browser"),
+            frame.status.contains("together with its .wasm module"),
             "{}",
             frame.status
         );
-        assert_eq!(frame.extensions.len(), before);
     }
 
     #[test]

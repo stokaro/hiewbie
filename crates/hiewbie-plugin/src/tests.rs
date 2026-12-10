@@ -415,6 +415,34 @@ fn the_wall_clock_deadline_stops_a_guest_between_fuel_slices() {
 }
 
 #[test]
+fn an_analysis_runs_one_slice_per_step_and_ends_once() {
+    // A browser worker drives the analysis without threads or a clock of
+    // the runtime's own, so each step must return after one slice.
+    let plugin = Guest::spin().load().unwrap();
+    let mut analysis = plugin.start(&[0]).unwrap();
+    for _ in 0..3 {
+        assert_eq!(analysis.step(Duration::ZERO), None);
+    }
+    assert_eq!(analysis.step(MAX_RUN_TIME), Some(Err(Rejection::Deadline)));
+    assert_eq!(analysis.step(Duration::ZERO), Some(Err(Rejection::Trap)));
+
+    let plugin = Guest::marker().load().unwrap();
+    let mut analysis = plugin.start(&[0xcc, 0]).unwrap();
+    let mut steps = 0;
+    let report = loop {
+        steps += 1;
+        if let Some(result) = analysis.step(Duration::ZERO) {
+            break result.unwrap();
+        }
+    };
+    // One step for each of the four guest calls.
+    assert_eq!(steps, 4);
+    assert_eq!(report.findings[0].offset, 0);
+    assert_eq!(analysis.step(Duration::ZERO), Some(Err(Rejection::Trap)));
+    assert_eq!(plugin.start(&[]).err(), Some(Rejection::InputSize));
+}
+
+#[test]
 fn proposals_outside_the_published_feature_list_are_rejected() {
     // return_call 2, from the tail-call proposal.
     let mut tail_call = i32_const(0);

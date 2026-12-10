@@ -89,16 +89,19 @@ allocation, and overall editor RSS remain under #47.
 ## Production analysis ABI
 
 The first production slice under #82 and #83 runs read-only analysis
-modules from the native F11 catalog. The `hiewbie-plugin` crate holds the
-Wasmi runtime, so the portable core keeps no Wasmi dependency. The core
+modules from the F11 catalog in the native editor and in the browser. The
+`hiewbie-plugin` crate holds the Wasmi runtime, so the portable core keeps
+no Wasmi dependency. The core
 parses manifests and copies the selected logical bytes. The
 [command reference](../commands.md#analysis-extensions) gives the version 2
 manifest format and the user workflow.
 
 Loading reads at most 1 MiB of module data from the manifest's directory and
-compares its SHA-256 with the manifest. The host then validates the module
-and instantiates it once to check the ABI version. That check gets 10
-million fuel units and two seconds.
+compares its SHA-256 with the manifest. The browser cannot read a directory,
+so the user selects the manifest and the module together; the hash still
+binds them. The host then validates the module and instantiates it once to
+check the ABI version. That check runs without a clock, so its 10 million
+fuel units are its only bound on both hosts.
 
 Plugin ABI 1 has no imports and no start function. The module exports:
 
@@ -126,13 +129,26 @@ instead of relying on Wasmi defaults.
 
 Each call uses a fresh instance. Its store allows one memory of 16 MiB, one
 table and one instance. The call runs in slices of one million fuel units,
-up to 200 million in total including instantiation. Between slices the host
-checks a cancellation flag and a ten-second deadline. The native editor runs
-the call on a worker thread through the same cancelable path as executable
-inspection. Escape and Ctrl+C cancel within one slice, and the terminal keeps
-redrawing. The worker is a thread, not a separate process. The guest has no
-host imports, so no transport is needed. Isolation comes from Wasmi
-validation, fuel, store limits and the deadline, not from the OS.
+up to 200 million in total including instantiation. `Analysis::step` runs
+one slice; the caller passes the time since the run started, and the
+runtime enforces a ten-second deadline with it. The native editor runs the
+steps on a worker thread through the same cancelable path as executable
+inspection and checks a cancellation flag between them. Escape and Ctrl+C
+cancel within one slice, and the terminal keeps redrawing. The worker is a
+thread, not a separate process. The guest has no host imports, so no
+transport is needed. Isolation comes from Wasmi validation, fuel, store
+limits and the deadline, not from the OS.
+
+The browser compiles the same runtime into the editor's WebAssembly module.
+Its worker has no second thread, so it calls `hx_extension_step` on a 16 ms
+timer, up to eight slices per turn, and passes elapsed time from
+`performance.now()`. Escape reaches the worker between turns and drops the
+analysis. While a run is active the session ignores other requests, as the
+native modal does. Running the guest inside the editor's worker rather than
+in a separate one keeps fuel, limits and rejections identical to the native
+host, and Wasmi gives the guest no access to editor memory. The cost is that
+one slice, a few milliseconds, blocks the editor worker, and the browser
+module grows by 1.68 MB, or 321 KB compressed.
 
 The host adds the input start to each finding offset. The results list
 belongs to the modal catalog, so the document cannot change while it is
@@ -149,9 +165,8 @@ module. CI rebuilds it on Linux and compares the bytes with the checked-in
 file.
 
 Still open in this slice: protected capabilities and approvals, host
-imports, annotations, views, formats and transforms, reload and unload,
-installation paths, and execution in the browser. The browser catalog
-rejects version 2 manifests with an explicit message.
+imports, annotations, views, formats and transforms, reload and unload, and
+installation paths.
 
 ## Integration follow-up
 
@@ -160,9 +175,11 @@ rejects version 2 manifests with an explicit message.
   negotiation, and supported input/output limits before promising stability.
 - Keep untrusted execution off the terminal and editor event loops. In the
   native adapter, give the detached runner bounded transport, an enforced
-  wall deadline and supervisor cancellation. In the browser, keep the host
-  editor and plugin in separate workers and discard replies tied to retired
-  requests. Preserve memory, validation, and fuel limits alongside deadlines.
+  wall deadline and supervisor cancellation. The browser analysis slice
+  steps the guest inside the editor's worker instead, as described above;
+  revisit a separate plugin worker when host imports or long-running views
+  need concurrency. Preserve memory, validation, and fuel limits alongside
+  deadlines.
 - Connect reviewed proposals and discovery diagnostics to #83 and #96.
   Retain explicit user confirmation and reset outstanding reviews on
   document switch or modal cancellation. A browser component route would

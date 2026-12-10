@@ -209,6 +209,45 @@ fn reserve(length: usize, limit: usize) -> *mut u8 {
     })
 }
 
+/// Reserve room for a version 2 extension manifest followed by its module.
+#[allow(unsafe_code)]
+#[unsafe(no_mangle)]
+pub extern "C" fn hx_reserve_extension(length: usize) -> *mut u8 {
+    reserve(
+        length,
+        hiewbie_core::extensions::MAX_MANIFEST_BYTES + hiewbie_plugin::MAX_MODULE_BYTES,
+    )
+}
+
+/// Register the reserved manifest, `manifest_length` bytes, with the module
+/// that follows it. The frame reports the outcome.
+#[allow(unsafe_code)]
+#[unsafe(no_mangle)]
+pub extern "C" fn hx_register_extension(manifest_length: usize) -> u32 {
+    with_session(|session| {
+        INPUT.with_borrow(|input| match input.split_at_checked(manifest_length) {
+            Some((manifest, module)) => session.register_analysis_extension(manifest, module),
+            None => session.error("The extension manifest length exceeds the input"),
+        });
+        1
+    })
+}
+
+/// Run one fuel slice of the running analysis. Returns 1 while it is still
+/// running and 2 once it has finished, so the worker stops at the boundary.
+#[allow(unsafe_code)]
+#[unsafe(no_mangle)]
+pub extern "C" fn hx_extension_step(ticket: u32, elapsed_ms: u32) -> u32 {
+    with_session(|session| {
+        session.request(Request::ExtensionStep { ticket, elapsed_ms });
+        if session.extension_running(ticket) {
+            1
+        } else {
+            2
+        }
+    })
+}
+
 #[allow(unsafe_code)]
 #[unsafe(no_mangle)]
 pub extern "C" fn hx_start_macro() -> u32 {
