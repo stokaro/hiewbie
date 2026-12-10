@@ -1088,6 +1088,22 @@ impl<S: ByteSource> Ui<S> {
         }
     }
 
+    /// HIEW 8.63 shows a Mach-O entry point in Decode; ELF and TE stay in Hex.
+    fn goto_executable_entry(&mut self) -> bool {
+        let moved =
+            self.analysis_dispatch(Command::GotoEntry, "Moved to the file-backed entry point");
+        let macho = self.editor.executable().is_some_and(|image| {
+            matches!(image.format, BinaryFormat::MachO32 | BinaryFormat::MachO64)
+        });
+        if moved && macho {
+            return self.analysis_dispatch(
+                Command::SetMode(ViewMode::Code),
+                "Moved to the Mach-O entry point in Decode",
+            );
+        }
+        moved
+    }
+
     fn analysis_dispatch(&mut self, command: Command, notice: &str) -> bool {
         match self.editor.dispatch(command) {
             Ok(Effect::PositionViewport(offset)) if self.editor.mode() == ViewMode::Hex => {
@@ -1427,6 +1443,11 @@ impl<S: ByteSource> Ui<S> {
             .and_then(|image| match page {
                 AnalysisPage::LinearObjects => linear_header::current_object(image, cursor),
                 AnalysisPage::NeSegments => ne_header::current_segment(image, cursor),
+                // HIEW opens the ELF and TE section tables on the cursor's section.
+                AnalysisPage::Regions if !pe_header::is_pe(image) => image
+                    .regions
+                    .iter()
+                    .position(|region| region.file.contains(cursor)),
                 _ => None,
             })
             .unwrap_or(0);
@@ -1472,8 +1493,7 @@ impl<S: ByteSource> Ui<S> {
                         "Moved to the stored NE entry position",
                     );
                 }
-                return self
-                    .analysis_dispatch(Command::GotoEntry, "Moved to the file-backed entry point");
+                return self.goto_executable_entry();
             }
             AnalysisAction::DosOverlay(index) => {
                 dialog.selected = index;
@@ -1827,8 +1847,22 @@ impl<S: ByteSource> Ui<S> {
             .editor
             .executable()
             .is_some_and(linear_header::is_linear);
+        // HIEW 8.63 returns from an ELF, Mach-O, or TE table to the header.
+        let is_portable = self.editor.executable().is_some_and(|image| {
+            matches!(
+                image.format,
+                BinaryFormat::Elf32
+                    | BinaryFormat::Elf64
+                    | BinaryFormat::MachO32
+                    | BinaryFormat::MachO64
+                    | BinaryFormat::Te32
+                    | BinaryFormat::Te64
+                    | BinaryFormat::TeUnknown
+            )
+        });
         if key.code == KeyCode::Esc || is_control_char(key, 'c') {
-            if (is_pe && !matches!(dialog.page, AnalysisPage::Overview | AnalysisPage::Profiles))
+            if ((is_pe || is_portable)
+                && !matches!(dialog.page, AnalysisPage::Overview | AnalysisPage::Profiles))
                 || matches!(
                     dialog.page,
                     AnalysisPage::NeSegments
@@ -2106,16 +2140,14 @@ impl<S: ByteSource> Ui<S> {
                 );
             }
             KeyCode::F(5) if dialog.page != AnalysisPage::Profiles => {
-                close = self
-                    .analysis_dispatch(Command::GotoEntry, "Moved to the file-backed entry point");
+                close = self.goto_executable_entry();
             }
             KeyCode::F(6) if dialog.page != AnalysisPage::Profiles => {
-                let page = if ne.is_some() {
-                    AnalysisPage::Structures
+                if ne.is_some() {
+                    dialog.show_page(AnalysisPage::Structures, self.editor.executable());
                 } else {
-                    AnalysisPage::Regions
-                };
-                dialog.show_page(page, self.editor.executable());
+                    self.show_prepared_analysis_page(&mut dialog, AnalysisPage::Regions);
+                }
             }
             KeyCode::F(4) if dialog.page != AnalysisPage::Profiles => {
                 dialog.show_page(AnalysisPage::Fields, self.editor.executable());
@@ -2747,9 +2779,11 @@ impl<S: ByteSource> Ui<S> {
             lines.push(Line::raw(
                 "F5 entry / F6 regions / F4 fields / S slices / G file ranges / F8 overview",
             ));
-            lines.push(Line::raw(
-                "F7 imports / F9 exports / N symbols / T structures; Esc closes",
-            ));
+            lines.push(Line::raw(if dialog.page == AnalysisPage::Overview {
+                "F7 imports / F9 exports / N symbols / T structures; Esc closes"
+            } else {
+                "F7 imports / F9 exports / N symbols / T structures; Esc returns"
+            }));
             match self.editor.executable() {
                 Some(executable) => {
                     let entry = executable.entry.map_or_else(

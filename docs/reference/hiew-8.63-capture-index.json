@@ -538,6 +538,24 @@
         "crates/hiewbie/src/terminal/structure_tests.rs::dos_header_field_edit_previews_cancels_and_commits_one_reversible_word"
       ]
     },
+    "hiew-8.63-windows-header-workflows.json": {
+      "candidate_commit": "/candidate_commit",
+      "reference_version": "/reference",
+      "environment": "/environment",
+      "dimensions": [
+        "/runs/0/size",
+        "/runs/1/size"
+      ],
+      "fixture": "/fixture_generator",
+      "expected": "/runs",
+      "differences": "reference/hiew-8.63.md#paired-te-elf-and-mach-o-headers",
+      "regression": [
+        "crates/hiewbie/src/terminal/header_reference_tests.rs::executable_titles_label_the_format_and_show_mapped_addresses",
+        "crates/hiewbie/src/terminal/header_reference_tests.rs::escape_returns_from_a_portable_table_to_the_header",
+        "crates/hiewbie/src/terminal/header_reference_tests.rs::a_section_table_opens_on_the_cursor_section",
+        "crates/hiewbie/src/terminal/header_reference_tests.rs::mach_o_entry_opens_decode_while_elf_and_te_stay_in_hex"
+      ]
+    },
     "hiew-8.63-windows-help.json": {
       "candidate_commit": {
         "commit": "6a41bf5441c4cd4422df21318cc28159124f0345",
