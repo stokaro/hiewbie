@@ -623,6 +623,9 @@ python3 scripts/pty_lifecycle_faults.py --binary target/debug/hiewbie
 The injector is loaded only into the test editor. It covers render and
 publication failures, resize during a gated replacement, and a subsequent
 shell command. On macOS it also injects read failure and EOF through libc.
+A slow-read case delays every `read` of the viewed file by 100 ms while five
+paging keys are queued. It requires the final Hex offset, at least the injected
+delay, and at most two file reads per key.
 
 ## Select meaningful checks
 
