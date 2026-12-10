@@ -1,0 +1,658 @@
+//! HIEW 8.63 ELF and Mach-O header tables over checked executable metadata.
+//!
+//! The column layouts are the ones HIEW 8.63 drew for the generated H21 corpus
+//! (`docs/evidence/hiew-8.63-windows-header-workflows.json`). Type names that
+//! the corpus does not contain are hiewbie's own labels.
+
+use hiewbie_core::FileOffset;
+use hiewbie_core::formats::{
+    BinaryFormat, ElfProgram, ElfSection, Executable, MachOSection, MachOSegment,
+};
+use ratatui::Frame;
+use ratatui::layout::Rect;
+use ratatui::style::Color;
+use ratatui::text::Line;
+use ratatui::widgets::Paragraph;
+
+use super::escaped_text;
+use super::render::{FOCUSED_ROW, HEADER, nested_table_surface};
+
+/// HIEW draws the ELF program and section tables in a fixed 72x16 frame.
+const ELF_TABLE_WIDTH: u16 = 72;
+const ELF_TABLE_HEIGHT: u16 = 16;
+/// The Mach-O section table is 70 columns wide and as tall as its rows.
+const MACHO_TABLE_WIDTH: u16 = 70;
+const FLAG_VIEW_WIDTH: u16 = 69;
+const SHT_NOBITS: u32 = 8;
+const OFFSET_OUT: &str = "═ Offset out ";
+
+pub(super) fn is_elf(image: &Executable) -> bool {
+    matches!(image.format, BinaryFormat::Elf32 | BinaryFormat::Elf64)
+}
+
+pub(super) fn is_macho(image: &Executable) -> bool {
+    matches!(image.format, BinaryFormat::MachO32 | BinaryFormat::MachO64)
+}
+
+/// The image-relative file range a program header stores, as document offsets.
+fn stored_range(image: &Executable, offset: u64, size: u64) -> Option<(u64, u64)> {
+    let start = image.slice.offset.get().checked_add(offset)?;
+    let end = start.checked_add(size)?;
+    let limit = image.slice.end().ok()?.get();
+    (size != 0 && end <= limit).then_some((start, end))
+}
+
+/// HIEW 8.63 follows a table row to its stored file offset, even when the row
+/// stores no bytes (an ELF TLS program header goes to its `p_offset`).
+fn stored_offset(image: &Executable, offset: u64) -> Option<FileOffset> {
+    (offset < image.slice.len)
+        .then(|| image.slice.offset.get().checked_add(offset))
+        .flatten()
+        .map(FileOffset::new)
+}
+
+pub(super) fn elf_program_target(image: &Executable, program: &ElfProgram) -> Option<FileOffset> {
+    stored_offset(image, program.offset)
+}
+
+pub(super) fn elf_section_target(image: &Executable, section: &ElfSection) -> Option<FileOffset> {
+    stored_offset(image, section.offset)
+}
+
+pub(super) fn macho_section_target(
+    image: &Executable,
+    section: &MachOSection,
+) -> Option<FileOffset> {
+    stored_offset(image, u64::from(section.offset))
+}
+
+/// Zero-fill Mach-O sections store no bytes, so the cursor is never inside one.
+fn macho_zero_fill(section: &MachOSection) -> bool {
+    matches!(section.flags & 0xff, 1 | 0xc | 0x12)
+}
+
+fn contains(range: Option<(u64, u64)>, cursor: FileOffset) -> bool {
+    range.is_some_and(|(start, end)| (start..end).contains(&cursor.get()))
+}
+
+pub(super) fn current_elf_program(image: &Executable, cursor: FileOffset) -> Option<usize> {
+    image
+        .elf_programs()
+        .iter()
+        .position(|row| contains(stored_range(image, row.offset, row.file_size), cursor))
+}
+
+pub(super) fn current_elf_section(image: &Executable, cursor: FileOffset) -> Option<usize> {
+    image.elf_sections().iter().position(|row| {
+        row.kind != 0
+            && row.kind != SHT_NOBITS
+            && contains(stored_range(image, row.offset, row.size), cursor)
+    })
+}
+
+pub(super) fn current_macho_section(image: &Executable, cursor: FileOffset) -> Option<usize> {
+    image.macho_sections().iter().position(|row| {
+        !macho_zero_fill(row)
+            && contains(stored_range(image, u64::from(row.offset), row.size), cursor)
+    })
+}
+
+/// The table row whose section index is `index`, for SecTbl GoLink and GoInfo.
+pub(super) fn elf_section_row(image: &Executable, index: u64) -> Option<usize> {
+    let index = usize::try_from(index).ok()?;
+    image
+        .elf_sections()
+        .iter()
+        .position(|row| row.index == index)
+}
+
+fn program_type(kind: u32, wide: bool) -> String {
+    let (long, short) = match kind {
+        0 => ("NULL", "NULL"),
+        1 => ("LOAD", "LOAD"),
+        2 => ("DYNAMIC", "DYN"),
+        3 => ("INTERP", "INTP"),
+        4 => ("NOTE", "NOTE"),
+        5 => ("SHLIB", "SHLB"),
+        6 => ("PHDR", "PHDR"),
+        7 => ("TLS", "TLS"),
+        0x6474_e550 => ("EH_FRAME", "EHFR"),
+        0x6474_e551 => ("STACK", "STCK"),
+        0x6474_e552 => ("RELRO", "RELR"),
+        0x6474_e553 => ("PROPERTY", "PROP"),
+        _ if wide => return format!("{:04X}", kind & 0xffff),
+        _ => return format!("{kind:08X}"),
+    };
+    (if wide { short } else { long }).to_owned()
+}
+
+fn section_type(kind: u32) -> String {
+    match kind {
+        0 => "NULL".into(),
+        1 => "PROG".into(),
+        2 => "SYM".into(),
+        3 => "STR".into(),
+        4 => "RELA".into(),
+        5 => "HASH".into(),
+        6 => "DYN".into(),
+        7 => "NOTE".into(),
+        8 => "BSS".into(),
+        9 => "REL".into(),
+        10 => "SHLB".into(),
+        11 => "DSYM".into(),
+        kind if kind < 100 => format!("({kind})"),
+        _ => "????".into(),
+    }
+}
+
+fn program_flags(flags: u32) -> String {
+    [(4, 'R'), (2, 'W'), (1, 'X')]
+        .into_iter()
+        .map(|(bit, mark)| if flags & bit != 0 { mark } else { '.' })
+        .collect()
+}
+
+fn section_flags(flags: u64) -> String {
+    [(4, 'X'), (2, 'A'), (1, 'W')]
+        .into_iter()
+        .map(|(bit, mark)| if flags & bit != 0 { mark } else { '.' })
+        .collect()
+}
+
+fn wide_hex(value: u64) -> String {
+    format!("{:08X}`{:08X}", value >> 32, value & 0xffff_ffff)
+}
+
+/// Clip a name to its column, keeping the frame intact.
+fn clipped(name: &str, width: usize) -> String {
+    escaped_text(name).chars().take(width).collect()
+}
+
+fn elf_program_row(program: &ElfProgram, wide: bool) -> String {
+    let flags = program_flags(program.flags);
+    if wide {
+        format!(
+            "{:>5} {:<4} {flags} {} {} {}  ",
+            program.index,
+            program_type(program.kind, true),
+            wide_hex(program.offset),
+            wide_hex(program.address),
+            wide_hex(program.physical),
+        )
+    } else {
+        format!(
+            "{:>5} {:<8} {:08X} {:08X} {:08X} {:08X} {:08X} {flags} {:>5} ",
+            program.index,
+            program_type(program.kind, false),
+            program.offset,
+            program.address,
+            program.physical,
+            program.file_size,
+            program.memory_size,
+            program.alignment,
+        )
+    }
+}
+
+fn elf_section_row_text(section: &ElfSection, wide: bool) -> String {
+    let flags = section_flags(section.flags);
+    if wide {
+        format!(
+            "{:>5} {:<17} {:<4} {flags} {} {}  ",
+            section.index,
+            clipped(&section.name, 17),
+            section_type(section.kind),
+            wide_hex(section.address),
+            wide_hex(section.offset),
+        )
+    } else {
+        format!(
+            "{:>5} {:<12} {:<4} {flags} {:08X} {:08X} {:08X} {:>4} {:>4} {:>4} ",
+            section.index,
+            clipped(&section.name, 12),
+            section_type(section.kind),
+            section.address,
+            section.offset,
+            section.size,
+            section.link,
+            section.info,
+            section.alignment,
+        )
+    }
+}
+
+fn macho_section_row(section: &MachOSection, wide: bool) -> String {
+    let address = if wide {
+        wide_hex(section.address)
+    } else {
+        format!("{:>17}", format!("{:08X}", section.address))
+    };
+    // The header stores the alignment as a power of two; HIEW shows the bytes.
+    let alignment = 1_u64
+        .checked_shl(section.alignment)
+        .map_or_else(|| "?".to_owned(), |bytes| bytes.to_string());
+    format!(
+        " {:<16} {address} {:08X} {:08X} {alignment:>4} {:08X} ",
+        clipped(&section.name, 16),
+        section.size,
+        section.offset,
+        section.flags,
+    )
+}
+
+/// Draw a HIEW table: column titles in the top border, rows inside, and the
+/// cursor note in the bottom border.
+#[expect(
+    clippy::too_many_arguments,
+    reason = "The table frame needs its geometry, titles, and rows together"
+)]
+fn render_table(
+    frame: &mut Frame<'_>,
+    area: Rect,
+    width: u16,
+    height: u16,
+    title: &str,
+    footer: &str,
+    rows: &[String],
+    selected: usize,
+) {
+    // HIEW centers a surface two columns wider on each side and one row taller
+    // at the top and bottom than the frame, below the title row.
+    let surface_width = width.saturating_add(4).min(area.width);
+    let surface_height = height.saturating_add(2);
+    let outer = Rect::new(
+        area.x + (area.width - surface_width) / 2,
+        area.y + 1 + area.height.saturating_sub(1 + surface_height) / 2,
+        surface_width,
+        surface_height,
+    );
+    let body = nested_table_surface(
+        frame,
+        area,
+        outer,
+        Line::from(title.to_owned()),
+        Line::from(footer.to_owned()),
+    );
+    let visible = usize::from(body.height);
+    // Views without a selection pass an index past the last row.
+    let start = if selected < rows.len() {
+        selected.saturating_sub(visible.saturating_sub(1))
+    } else {
+        0
+    };
+    for (row, text) in rows.iter().enumerate().skip(start).take(visible) {
+        let y = body.y + (row - start) as u16;
+        let style = if row == selected {
+            FOCUSED_ROW
+        } else {
+            HEADER.fg(Color::Blue)
+        };
+        frame.render_widget(
+            Paragraph::new(text.as_str()).style(style),
+            Rect::new(body.x, y, body.width, 1),
+        );
+    }
+}
+
+pub(super) fn render_elf_programs(
+    frame: &mut Frame<'_>,
+    area: Rect,
+    image: &Executable,
+    selected: usize,
+    cursor: FileOffset,
+) {
+    let wide = image.format == BinaryFormat::Elf64;
+    let title = if wide {
+        "═ Num Type Flg      Offset            VirtAddr          PhysAddr "
+    } else {
+        "═ Num Type      Offset  VirtAddr PhysAddr FileSize MemSize  Flg  Algn"
+    };
+    let rows: Vec<String> = image
+        .elf_programs()
+        .iter()
+        .map(|program| elf_program_row(program, wide))
+        .collect();
+    let footer = if current_elf_program(image, cursor).is_some() {
+        ""
+    } else {
+        OFFSET_OUT
+    };
+    render_table(
+        frame,
+        area,
+        ELF_TABLE_WIDTH,
+        ELF_TABLE_HEIGHT,
+        title,
+        footer,
+        &rows,
+        selected,
+    );
+}
+
+pub(super) fn render_elf_sections(
+    frame: &mut Frame<'_>,
+    area: Rect,
+    image: &Executable,
+    selected: usize,
+    cursor: FileOffset,
+) {
+    let wide = image.format == BinaryFormat::Elf64;
+    let title = if wide {
+        "═ Num Name              Type Flg      VirtAddr          Offset "
+    } else {
+        "═ Num     Name     Type Flg VirtAddr  Offset    Size   Link Info Algn"
+    };
+    let rows: Vec<String> = image
+        .elf_sections()
+        .iter()
+        .map(|section| elf_section_row_text(section, wide))
+        .collect();
+    let footer = if current_elf_section(image, cursor).is_some() {
+        ""
+    } else {
+        OFFSET_OUT
+    };
+    render_table(
+        frame,
+        area,
+        ELF_TABLE_WIDTH,
+        ELF_TABLE_HEIGHT,
+        title,
+        footer,
+        &rows,
+        selected,
+    );
+}
+
+pub(super) fn render_macho_sections(
+    frame: &mut Frame<'_>,
+    area: Rect,
+    image: &Executable,
+    selected: usize,
+    cursor: FileOffset,
+) {
+    let wide = image.format == BinaryFormat::MachO64;
+    let rows: Vec<String> = image
+        .macho_sections()
+        .iter()
+        .map(|section| macho_section_row(section, wide))
+        .collect();
+    let footer = if current_macho_section(image, cursor).is_some() {
+        ""
+    } else {
+        OFFSET_OUT
+    };
+    render_table(
+        frame,
+        area,
+        MACHO_TABLE_WIDTH,
+        fitted_height(area, rows.len()),
+        "═  Section name     Memory address    Size    Offset  Algn   Attr  ",
+        footer,
+        &rows,
+        selected,
+    );
+}
+
+/// HIEW shows Mach-O protections as lowercase `rwx`, with `-` for a clear bit.
+fn protection(value: u32) -> String {
+    [(1, 'r'), (2, 'w'), (4, 'x')]
+        .into_iter()
+        .map(|(bit, mark)| if value & bit != 0 { mark } else { '-' })
+        .collect()
+}
+
+fn macho_segment_row(segment: &MachOSegment, wide: bool) -> String {
+    let protections = format!(
+        "{} {}",
+        protection(segment.max_protection),
+        protection(segment.protection)
+    );
+    if wide {
+        format!(
+            " {:<16} {} {} {:>5} {protections} ",
+            clipped(&segment.name, 16),
+            wide_hex(segment.address),
+            wide_hex(segment.memory_size),
+            segment.sections,
+        )
+    } else {
+        format!(
+            " {:<16} {:08X} {:08X} {:08X} {:08X} {:>5} {protections} ",
+            clipped(&segment.name, 16),
+            segment.address,
+            segment.memory_size,
+            segment.offset,
+            segment.file_size,
+            segment.sections,
+        )
+    }
+}
+
+pub(super) fn current_macho_segment(image: &Executable, cursor: FileOffset) -> Option<usize> {
+    image
+        .macho_segments()
+        .iter()
+        .position(|row| contains(stored_range(image, row.offset, row.file_size), cursor))
+}
+
+pub(super) fn macho_segment_target(
+    image: &Executable,
+    segment: &MachOSegment,
+) -> Option<FileOffset> {
+    stored_offset(image, segment.offset)
+}
+
+pub(super) fn render_macho_segments(
+    frame: &mut Frame<'_>,
+    area: Rect,
+    image: &Executable,
+    selected: usize,
+    cursor: FileOffset,
+) {
+    let wide = image.format == BinaryFormat::MachO64;
+    let title = if wide {
+        "═  Segment name     Memory address    Memory Size     NSect Max Ini"
+    } else {
+        "═  Segment name    MemAddr  MemSize FileOffs FileSize NSect Max Ini"
+    };
+    let rows: Vec<String> = image
+        .macho_segments()
+        .iter()
+        .map(|segment| macho_segment_row(segment, wide))
+        .collect();
+    let footer = if current_macho_segment(image, cursor).is_some() {
+        ""
+    } else {
+        OFFSET_OUT
+    };
+    render_table(
+        frame,
+        area,
+        MACHO_TABLE_WIDTH,
+        fitted_height(area, rows.len()),
+        title,
+        footer,
+        &rows,
+        selected,
+    );
+}
+
+fn fitted_height(area: Rect, rows: usize) -> u16 {
+    u16::try_from(rows)
+        .unwrap_or(u16::MAX)
+        .saturating_add(2)
+        .min(area.height.saturating_sub(4))
+}
+
+const HEADER_FLAGS: [(u32, &str); 29] = [
+    (0x1, "NOUNDEFS"),
+    (0x2, "INCRLINK"),
+    (0x4, "DYLDLINK"),
+    (0x8, "BINDATLOAD"),
+    (0x10, "PREBOUND"),
+    (0x20, "SPLIT_SEGS"),
+    (0x40, "LAZY_INIT"),
+    (0x80, "TWOLEVEL"),
+    (0x100, "FORCE_FLAT"),
+    (0x200, "NOMULTIDEFS"),
+    (0x400, "NOFIXPREBINDING"),
+    (0x800, "PREBINDABLE"),
+    (0x1000, "ALLMODSBOUND"),
+    (0x2000, "SUBSECTIONS_VIA_SYMBOLS"),
+    (0x4000, "CANONICAL"),
+    (0x8000, "WEAK_DEFINES"),
+    (0x1_0000, "BINDS_TO_WEAK"),
+    (0x2_0000, "ALLOW_STACK_EXECUTION"),
+    (0x4_0000, "ROOT_SAFE"),
+    (0x8_0000, "SETUID_SAFE"),
+    (0x10_0000, "NO_REEXPORTED_DYLIBS"),
+    (0x20_0000, "PIE"),
+    (0x40_0000, "DEAD_STRIPPABLE_DYLIB"),
+    (0x80_0000, "HAS_TLV_DESCRIPTORS"),
+    (0x100_0000, "NO_HEAP_EXECUTION"),
+    (0x200_0000, "APP_EXTENSION_SAFE"),
+    (0x400_0000, "NLIST_OUTOFSYNC_WITH_DYLDINFO"),
+    (0x800_0000, "SIM_SUPPORT"),
+    (0x8000_0000, "DYLIB_IN_CACHE"),
+];
+
+/// Section attributes that the user sets (left column) and that the linker sets
+/// (right column, before the section type).
+const SECTION_USER_ATTRIBUTES: [(u32, &str); 7] = [
+    (0x8000_0000, "PURE_INSTRUCTIONS"),
+    (0x4000_0000, "NO_TOC"),
+    (0x2000_0000, "STRIP_STATIC_SYMS"),
+    (0x1000_0000, "NO_DEAD_STRIP"),
+    (0x0800_0000, "LIVE_SUPPORT"),
+    (0x0400_0000, "SELF_MODIFYING_CODE"),
+    (0x0200_0000, "DEBUG"),
+];
+const SECTION_SYSTEM_ATTRIBUTES: [(u32, &str); 3] = [
+    (0x400, "SOME_INSTRUCTIONS"),
+    (0x200, "EXT_RELOC"),
+    (0x100, "LOC_RELOC"),
+];
+const SECTION_TYPES: [&str; 23] = [
+    "REGULAR",
+    "ZEROFILL",
+    "CSTRING_LITERALS",
+    "4BYTE_LITERALS",
+    "8BYTE_LITERALS",
+    "LITERAL_POINTERS",
+    "NON_LAZY_SYMBOL_POINTERS",
+    "LAZY_SYMBOL_POINTERS",
+    "SYMBOL_STUBS",
+    "MOD_INIT_FUNC_POINTERS",
+    "MOD_TERM_FUNC_POINTERS",
+    "COALESCED",
+    "GB_ZEROFILL",
+    "INTERPOSING",
+    "16BYTE_LITERALS",
+    "DTRACE_DOF",
+    "LAZY_DYLIB_SYMBOL_POINTERS",
+    "THREAD_LOCAL_REGULAR",
+    "THREAD_LOCAL_ZEROFILL",
+    "THREAD_LOCAL_VARIABLES",
+    "THREAD_LOCAL_VARIABLE_POINTERS",
+    "THREAD_LOCAL_INIT_FUNCTION_POINTERS",
+    "INIT_FUNC_OFFSETS",
+];
+const SEGMENT_FLAGS: [(u32, &str); 5] = [
+    (0x1, "HIGHVM"),
+    (0x2, "FVMLIB"),
+    (0x4, "NORELOC"),
+    (0x8, "PROTECTED_VERSION_1"),
+    (0x10, "READ_ONLY"),
+];
+
+/// The stored `mach_header.flags` value.
+pub(super) fn macho_flags(image: &Executable) -> Option<u32> {
+    image
+        .fields
+        .iter()
+        .find(|field| field.name == "MachO.Flags")
+        .and_then(|field| u32::try_from(field.value).ok())
+}
+
+fn flag_cell(value: u32, name: &str) -> String {
+    format!(" {value:08X}:{:<23}", clipped(name, 23))
+}
+
+fn set_flags(flags: u32, names: &[(u32, &str)]) -> Vec<String> {
+    let known = names.iter().fold(0, |mask, (bit, _)| mask | bit);
+    names
+        .iter()
+        .filter(|(bit, _)| flags & bit != 0)
+        .map(|(bit, name)| flag_cell(*bit, name))
+        .chain((flags & !known != 0).then(|| flag_cell(flags & !known, "unknown")))
+        .collect()
+}
+
+/// HIEW's flag view: two 33-column lists separated by a bar, 69 columns wide.
+fn render_flag_columns(frame: &mut Frame<'_>, area: Rect, left: &[String], right: &[String]) {
+    let blank = " ".repeat(33);
+    let rows: Vec<String> = (0..left.len().max(right.len()))
+        .map(|row| {
+            format!(
+                "{:<33}│{:<33}",
+                left.get(row).unwrap_or(&blank),
+                right.get(row).unwrap_or(&blank)
+            )
+        })
+        .collect();
+    render_table(
+        frame,
+        area,
+        FLAG_VIEW_WIDTH,
+        fitted_height(area, rows.len()),
+        "",
+        "",
+        &rows,
+        usize::MAX,
+    );
+}
+
+/// The header flags in two columns; this layout is hiewbie's, because the H21
+/// corpus sets no header flags.
+pub(super) fn render_macho_flags(frame: &mut Frame<'_>, area: Rect, image: &Executable) {
+    let cells = set_flags(macho_flags(image).unwrap_or(0), &HEADER_FLAGS);
+    let split = cells.len().div_ceil(2);
+    render_flag_columns(frame, area, &cells[..split], &cells[split..]);
+}
+
+pub(super) fn render_section_flags(
+    frame: &mut Frame<'_>,
+    area: Rect,
+    image: &Executable,
+    selected: usize,
+) {
+    let Some(section) = image.macho_sections().get(selected) else {
+        return;
+    };
+    let kind = section.flags & 0xff;
+    let left = set_flags(section.flags & 0xff00_0000, &SECTION_USER_ATTRIBUTES);
+    let mut right = set_flags(section.flags & 0x00ff_ff00, &SECTION_SYSTEM_ATTRIBUTES);
+    right.push(flag_cell(
+        kind,
+        SECTION_TYPES
+            .get(kind as usize)
+            .copied()
+            .unwrap_or("unknown"),
+    ));
+    render_flag_columns(frame, area, &left, &right);
+}
+
+pub(super) fn render_segment_flags(
+    frame: &mut Frame<'_>,
+    area: Rect,
+    image: &Executable,
+    selected: usize,
+) {
+    let Some(segment) = image.macho_segments().get(selected) else {
+        return;
+    };
+    let cells = set_flags(segment.flags, &SEGMENT_FLAGS);
+    let split = cells.len().div_ceil(2);
+    render_flag_columns(frame, area, &cells[..split], &cells[split..]);
+}

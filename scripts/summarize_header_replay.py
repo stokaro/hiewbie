@@ -3,7 +3,8 @@
 
 The raw captures contain complete HIEW screens and stay with the operator. This
 script keeps the title format label and address, the function bar labels, the
-number of non-empty panel rows, the highlighted panel row, and whether the
+number of non-empty panel rows, the highlighted panel row, the panel frame's
+position and size with the status in its bottom border, and whether the
 program quit. Each run is one line, so a later replay shows as a line diff.
 """
 
@@ -48,23 +49,52 @@ def title(lines: list[str]) -> dict[str, object] | None:
     return result
 
 
-def panel(lines: list[str]) -> list[tuple[int, int]] | None:
-    """Return (row, first interior column) for each line inside the first box."""
-    for index, line in enumerate(lines):
-        if "╔" not in line:
-            continue
-        interior = []
-        for number, row in enumerate(lines[index + 1 :], index + 1):
-            if "╚" in row:
-                break
-            if row.count("║") >= 2:
-                interior.append((number, row.index("║") + 1))
-        return interior
-    return None
+LEFT = "║╟╠"
+RIGHT = "║╢╣"
+
+
+def top_box(lines: list[str]) -> tuple[int, int, int, int] | None:
+    """(left, top, right, bottom) of the box drawn last.
+
+    A table drawn over the header breaks the header's side borders, so the
+    box with intact borders and the lowest top edge is the one in front.
+    """
+    found = []
+    for top, line in enumerate(lines):
+        for left, cell in enumerate(line):
+            if cell != "╔":
+                continue
+            right = line.find("╗", left)
+            if right < 0:
+                continue
+            for bottom, row in enumerate(lines[top + 1 :], top + 1):
+                if row[left : left + 1] == "╚" and row[right : right + 1] == "╝":
+                    found.append((left, top, right, bottom))
+                    break
+                if row[left : left + 1] not in LEFT or row[right : right + 1] not in RIGHT:
+                    break
+    if not found:
+        return None
+    return max(found, key=lambda edge: (edge[1], -(edge[2] - edge[0]) * (edge[3] - edge[1])))
+
+
+def panel(lines: list[str], edges: tuple[int, int, int, int]) -> list[tuple[int, int, int]]:
+    """Return (row, first interior column, right border) for each interior line."""
+    left, top, right, bottom = edges
+    return [(row, left + 1, right) for row in range(top + 1, bottom)]
+
+
+def box(lines: list[str], edges: tuple[int, int, int, int]) -> str:
+    """`x,y,width,height` of the box, then any bottom border status."""
+    left, top, right, bottom = edges
+    geometry = f"{left},{top},{right - left + 1},{bottom - top + 1}"
+    status = lines[bottom][left + 1 : right].strip("═ ")
+    # Keep a word such as "Offset out", never a path from a file dialog.
+    return f"{geometry} {status}" if re.fullmatch(r"[A-Za-z ]+", status) else geometry
 
 
 def selected_row(
-    raw: dict[str, object], lines: list[str], interior: list[tuple[int, int]]
+    raw: dict[str, object], interior: list[tuple[int, int, int]]
 ) -> int | None:
     """Index of the one non-empty panel row drawn with a distinct attribute."""
     encoded = raw.get("attributes_base64")
@@ -73,9 +103,9 @@ def selected_row(
         return None
     cells = base64.b64decode(encoded)
     attributes = []
-    for row, column in interior:
+    for row, column, right in interior:
         # HIEW pads the highlight inside the border, so sample the middle.
-        middle = (column + lines[row].rindex("║")) // 2
+        middle = (column + right) // 2
         at = 2 * (row * columns + middle)
         if at + 1 >= len(cells):
             return None
@@ -94,17 +124,18 @@ def frame(raw: dict[str, object]) -> dict[str, object]:
         return {"key": key, "quit": True}
     lines = screen.split("\n")
     result: dict[str, object] = {"key": key, "title": title(lines), "footer": footer(lines)}
-    interior = panel(lines)
-    if interior is not None:
+    edges = top_box(lines)
+    if edges is not None:
         filled = [
-            (row, column)
-            for row, column in interior
-            if lines[row][column : lines[row].rindex("║")].strip()
+            (row, column, right)
+            for row, column, right in panel(lines, edges)
+            if lines[row][column:right].strip()
         ]
         result["panel_rows"] = len(filled)
-        selected = selected_row(raw, lines, filled)
+        selected = selected_row(raw, filled)
         if selected is not None:
             result["selected_row"] = selected
+        result["box"] = box(lines, edges)
     return result
 
 
@@ -171,6 +202,7 @@ def main() -> None:
             footers.index(labels),
             item.get("panel_rows"),
             item.get("selected_row"),
+            item.get("box"),
         ]
 
     for run in runs:
@@ -192,6 +224,7 @@ def main() -> None:
             "index into footers",
             "non-empty panel rows",
             "highlighted panel row",
+            "panel frame: column,row,width,height and the bottom border status",
         ],
     }
     lines = ["{"]

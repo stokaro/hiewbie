@@ -320,7 +320,11 @@ impl HelpTopic {
                     AnalysisPage::Slices if matches!(self, Self::ExecutableMetadata(_)) => {
                         METADATA_SLICES
                     }
-                    AnalysisPage::Structures => METADATA_RECORDS,
+                    AnalysisPage::Structures | AnalysisPage::LoadCommands => METADATA_RECORDS,
+                    AnalysisPage::ElfPrograms => METADATA_PROGRAMS,
+                    AnalysisPage::ElfSections | AnalysisPage::MachOSections => METADATA_SECTIONS,
+                    AnalysisPage::MachOSegments => METADATA_SEGMENTS,
+                    AnalysisPage::ElfLibraries => METADATA_LIBRARIES,
                     page if page.is_symbols() => METADATA_SYMBOLS,
                     _ => &[],
                 };
@@ -1836,6 +1840,22 @@ const METADATA_RANGES: &[Entry] = &[
     key("B", "Mark the selected file range for export"),
 ];
 const METADATA_SLICES: &[Entry] = &[key("Enter", "Select the current Mach-O slice")];
+const METADATA_PROGRAMS: &[Entry] = &[
+    key("Enter", "Follow the selected program header's stored bytes"),
+    key("Escape", "Return to the header"),
+];
+const METADATA_SECTIONS: &[Entry] = &[
+    key("Enter", "Follow the selected section's stored bytes"),
+    key("Escape", "Return to the header"),
+];
+const METADATA_SEGMENTS: &[Entry] = &[
+    key("Enter", "Follow the selected segment's stored bytes"),
+    key("Escape", "Return to the header"),
+];
+const METADATA_LIBRARIES: &[Entry] = &[
+    key("Enter", "Follow the selected DT_NEEDED entry"),
+    key("Escape", "Return to the header"),
+];
 const METADATA_RECORDS: &[Entry] = &[
     key("Enter", "Follow the selected record's checked target"),
     key("R", "Follow the record's backing bytes"),

@@ -130,14 +130,22 @@ working directory. Each dialog's regressions cover its Enter action.
 | NetWare autoload libraries | returns to NetWare module header | no effect |
 | NetWare editable header field list | closes | no effect |
 | ELF executable overview | closes | no effect |
+| ELF program headers | returns to ELF executable overview | no effect |
+| ELF section headers | returns to ELF executable overview | no effect |
+| ELF libraries | returns to ELF executable overview | no effect |
+| ELF symbols | returns to ELF executable overview | no effect |
+| ELF exports | returns to ELF executable overview | no effect |
 | ELF header fields | returns to ELF executable overview | no effect |
 | ELF regions | returns to ELF executable overview | no effect |
 | ELF imports | returns to ELF executable overview | no effect |
-| ELF exports | returns to ELF executable overview | no effect |
-| ELF symbols | returns to ELF executable overview | no effect |
+| ELF all symbols | returns to ELF executable overview | no effect |
 | ELF file ranges | returns to ELF executable overview | no effect |
 | ELF structure records | returns to ELF executable overview | no effect |
 | Mach-O object overview | closes | no effect |
+| Mach-O sections | returns to Mach-O object overview | no effect |
+| Mach-O section flags | returns to Mach-O sections | no effect |
+| Mach-O segments | returns to Mach-O object overview | no effect |
+| Mach-O load commands | returns to Mach-O object overview | no effect |
 | Universal Mach-O slices | returns to Mach-O object overview | no effect |
 | TE64 executable overview | closes | no effect |
 | TE64 structure records | returns to TE64 executable overview | no effect |

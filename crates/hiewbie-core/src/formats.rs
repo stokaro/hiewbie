@@ -516,14 +516,83 @@ pub struct Executable {
     /// ARM ELF code uses little-endian instructions when a linked image declares BE8.
     pub(crate) arm_be8: bool,
     pub(crate) elf_dynamic: Option<elf::DynamicMetadata>,
+    pub(crate) elf_programs: Vec<ElfProgram>,
+    pub(crate) elf_sections: Vec<ElfSection>,
     pub(crate) elf_sectionless: bool,
     pub(crate) elf_arm_sections: Option<elf::sections::ArmSections>,
     pub(crate) mach_o_dyld: macho::dyld::Metadata,
+    pub(crate) macho_segments: Vec<MachOSegment>,
+    pub(crate) macho_sections: Vec<MachOSection>,
     pub(crate) macho_code_data: Vec<FileRange>,
     pub(crate) macho_code_data_incomplete: bool,
     compressed_sections: Vec<compressed::CompressedSection>,
     logical_records: std::collections::BTreeMap<usize, compressed::LogicalLocation>,
     logical_targets: std::collections::BTreeMap<usize, compressed::LogicalLocation>,
+}
+
+/// One kept ELF program header, in table order, for the HIEW PrgTbl view.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct ElfProgram {
+    pub index: usize,
+    pub kind: u32,
+    pub flags: u32,
+    pub offset: u64,
+    pub address: u64,
+    pub physical: u64,
+    pub file_size: u64,
+    pub memory_size: u64,
+    pub alignment: u64,
+    /// Index of the program header's structure record, for checked navigation.
+    pub record: usize,
+}
+
+/// One kept ELF section header, in table order, for the HIEW SecTbl view.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct ElfSection {
+    pub index: usize,
+    pub name: String,
+    pub kind: u32,
+    pub flags: u64,
+    pub address: u64,
+    pub offset: u64,
+    pub size: u64,
+    pub link: u32,
+    pub info: u32,
+    pub alignment: u64,
+    /// Index of the section header's structure record. Inactive `SHT_NULL`
+    /// entries after the first keep a table row but no record, so they do not
+    /// consume the retained-record budget.
+    pub record: Option<usize>,
+}
+
+/// One Mach-O segment command, in command order, for the HIEW SegTbl view.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct MachOSegment {
+    pub name: String,
+    pub address: u64,
+    pub memory_size: u64,
+    pub offset: u64,
+    pub file_size: u64,
+    pub max_protection: u32,
+    pub protection: u32,
+    pub flags: u32,
+    pub sections: u32,
+    /// Index of the load command's structure record.
+    pub record: usize,
+}
+
+/// One Mach-O section header, in table order, for the HIEW SecTbl view.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct MachOSection {
+    pub segment: String,
+    pub name: String,
+    pub address: u64,
+    pub size: u64,
+    pub offset: u32,
+    pub alignment: u32,
+    pub flags: u32,
+    /// Index of the section header's structure record.
+    pub record: usize,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -649,9 +718,13 @@ impl Executable {
             pe_imports: pe::ImportDirectories::default(),
             arm_be8: false,
             elf_dynamic: None,
+            elf_programs: Vec::new(),
+            elf_sections: Vec::new(),
             elf_sectionless: false,
             elf_arm_sections: None,
             mach_o_dyld: macho::dyld::Metadata::default(),
+            macho_segments: Vec::new(),
+            macho_sections: Vec::new(),
             macho_code_data: Vec::new(),
             macho_code_data_incomplete: false,
             compressed_sections: Vec::new(),

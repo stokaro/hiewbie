@@ -25,7 +25,7 @@ use super::{
 };
 use super::{
     legacy_exports, linear_header, ne_header, netware_header, pe_exports, pe_header, pe_imports,
-    pe_resources,
+    pe_resources, portable_header,
     render::{PANEL, dialog_surface, render_legacy_name_list},
 };
 
@@ -66,11 +66,28 @@ pub(super) enum AnalysisPage {
     Symbols,
     Imports,
     Exports,
+    /// HIEW ELF PrgTbl, SecTbl, and Librar.
+    ElfPrograms,
+    ElfSections,
+    ElfLibraries,
+    /// HIEW Mach-O Flags, SecTbl, SegTbl, and LdCmd.
+    MachOFlags,
+    MachOSections,
+    MachOSegments,
+    LoadCommands,
+    /// The flags of the selected Mach-O section or segment, over its table.
+    MachOSectionFlags,
+    MachOSegmentFlags,
 }
 
 impl AnalysisPage {
     pub(super) fn is_symbols(self) -> bool {
         matches!(self, Self::Symbols | Self::Imports | Self::Exports)
+    }
+
+    /// Pages whose rows come from the parsed symbol table.
+    pub(super) fn needs_symbols(self) -> bool {
+        self.is_symbols() || self == Self::ElfLibraries
     }
 
     pub(super) fn is_structures(self) -> bool {
@@ -82,6 +99,7 @@ impl AnalysisPage {
                 | Self::PeResourceStrings
                 | Self::NeSegments
                 | Self::LinearObjects
+                | Self::LoadCommands
         )
     }
 
@@ -90,8 +108,44 @@ impl AnalysisPage {
             || self.is_symbols()
             || matches!(
                 self,
-                Self::Fields | Self::Regions | Self::Slices | Self::LinearImports
+                Self::Fields
+                    | Self::Regions
+                    | Self::Slices
+                    | Self::LinearImports
+                    | Self::ElfPrograms
+                    | Self::ElfSections
+                    | Self::ElfLibraries
+                    | Self::MachOSections
+                    | Self::MachOSegments
+                    | Self::LoadCommands
+                    | Self::MachOSectionFlags
+                    | Self::MachOSegmentFlags
             )
+    }
+
+    /// The HIEW ELF and Mach-O header tables (#388).
+    pub(super) fn is_portable_table(self) -> bool {
+        matches!(
+            self,
+            Self::ElfPrograms
+                | Self::ElfSections
+                | Self::ElfLibraries
+                | Self::MachOFlags
+                | Self::MachOSections
+                | Self::MachOSegments
+                | Self::LoadCommands
+                | Self::MachOSectionFlags
+                | Self::MachOSegmentFlags
+        )
+    }
+
+    /// The table that a Mach-O flag view returns to on Escape.
+    fn flag_table(self) -> Option<Self> {
+        match self {
+            Self::MachOSectionFlags => Some(Self::MachOSections),
+            Self::MachOSegmentFlags => Some(Self::MachOSegments),
+            _ => None,
+        }
     }
 
     pub(super) fn structure_rows(
@@ -114,6 +168,7 @@ impl AnalysisPage {
                         && !row.detail.is_empty()
                 }
                 Self::NeSegments | Self::LinearObjects => row.kind == StructureKind::Segment,
+                Self::LoadCommands => row.kind == StructureKind::LoadCommand,
                 _ => true,
             })
     }
@@ -152,6 +207,13 @@ enum AnalysisAction {
     FilterLegacyExports,
     EditHeader,
     EditField,
+    /// Edit the fields of the selected ELF program or section header.
+    EditTableRow,
+    /// Select the section that the selected ELF section names in `sh_link` or `sh_info`.
+    ElfSectionLink,
+    ElfSectionInfo,
+    /// Show the flags of the selected table row over the table.
+    RowFlags(AnalysisPage),
     Follow(Command, &'static str),
     NoOp,
     Unavailable,
@@ -162,6 +224,10 @@ enum FieldScope {
     DosRoot,
     DosOverlay(usize),
     Netware,
+    ElfHeader,
+    MachOHeader,
+    ElfProgram(usize),
+    ElfSection(usize),
 }
 
 fn metadata_bindings(has_entry: bool) -> [Binding<AnalysisAction>; 7] {
@@ -181,6 +247,168 @@ fn metadata_bindings(has_entry: bool) -> [Binding<AnalysisAction>; 7] {
         Binding::new(9, "Export", AnalysisAction::Page(AnalysisPage::Exports))
             .documented("Browse parsed exports and coverage notes"),
     ]
+}
+
+/// HIEW 8.63 ELF header keys. Hiewbie's own pages move to Alt and the free F9.
+fn elf_header_bindings(image: &Executable, read_only: bool) -> [Binding<AnalysisAction>; 11] {
+    use AnalysisAction::{Entry, Page};
+    use AnalysisPage::{
+        ElfLibraries, ElfPrograms, ElfSections, Exports, Fields, Imports, Regions, Symbols,
+    };
+    [
+        ANALYSIS_HELP,
+        edit_header_binding(read_only),
+        Binding::new(4, "PrgTbl", Page(ElfPrograms))
+            .documented("List the program headers")
+            .disabled_if(
+                image.elf_programs().is_empty(),
+                "This file declares no program headers",
+            ),
+        Binding::new(5, "Entry", Entry)
+            .documented("Follow the checked file-backed entry point")
+            .disabled_if(
+                image.entry.is_none(),
+                "This image declares no supported entry point",
+            ),
+        Binding::new(6, "SecTbl", Page(ElfSections))
+            .documented("List the section headers")
+            .disabled_if(
+                image.elf_sections().is_empty(),
+                "This file declares no section headers",
+            ),
+        Binding::new(7, "Librar", Page(ElfLibraries))
+            .documented("List the libraries that DT_NEEDED names"),
+        Binding::new(8, "SymTbl", Page(Symbols)).documented("Browse parsed symbols"),
+        Binding::new(9, "Export", Page(Exports))
+            .documented("Browse parsed exports and coverage notes"),
+        Binding::new(4, "Fields", Page(Fields))
+            .modified(KeyModifiers::ALT)
+            .documented("Browse header fields and their backing bytes"),
+        Binding::new(6, "Region", Page(Regions))
+            .modified(KeyModifiers::ALT)
+            .documented("Browse load regions"),
+        Binding::new(7, "Import", Page(Imports))
+            .modified(KeyModifiers::ALT)
+            .documented("Browse parsed imports and coverage notes"),
+    ]
+}
+
+fn elf_table_bindings(page: AnalysisPage, read_only: bool) -> Vec<Binding<AnalysisAction>> {
+    let mut bindings = vec![ANALYSIS_HELP];
+    if matches!(page, AnalysisPage::ElfPrograms | AnalysisPage::ElfSections) {
+        bindings.push(
+            Binding::new(3, "Edit", AnalysisAction::EditTableRow)
+                .documented("Edit the selected header's numeric fields")
+                .disabled_if(read_only, "The document is open read-only"),
+        );
+    }
+    if page == AnalysisPage::ElfSections {
+        bindings.push(
+            Binding::new(6, "GoLink", AnalysisAction::ElfSectionLink)
+                .documented("Select the section that sh_link names"),
+        );
+        bindings.push(
+            Binding::new(7, "GoInfo", AnalysisAction::ElfSectionInfo)
+                .documented("Select the section that sh_info names"),
+        );
+    }
+    bindings
+}
+
+/// HIEW 8.63 Mach-O header keys. Hiewbie's own pages move to Alt and the free F9.
+fn macho_header_bindings(image: &Executable, read_only: bool) -> [Binding<AnalysisAction>; 14] {
+    use AnalysisAction::{Entry, Header, Page};
+    use AnalysisPage::{
+        Exports, Fields, Imports, LoadCommands, MachOFlags, MachOSections, MachOSegments, Overview,
+        Regions, Symbols,
+    };
+    [
+        ANALYSIS_HELP,
+        Binding::new(2, "Flags", Page(MachOFlags))
+            .documented("Explain the header flags")
+            .disabled_if(
+                portable_header::macho_flags(image).unwrap_or(0) == 0,
+                "The Mach-O header sets no flags",
+            ),
+        edit_header_binding(read_only),
+        Binding::new(4, "GoHdr", Header).documented("Go to the Mach-O header"),
+        Binding::new(5, "Entry", Entry)
+            .documented("Follow the checked file-backed entry point")
+            .disabled_if(
+                image.entry.is_none(),
+                "This image declares no supported entry point",
+            ),
+        Binding::new(6, "SecTbl", Page(MachOSections))
+            .documented("List the sections")
+            .disabled_if(
+                image.macho_sections().is_empty(),
+                "This image declares no sections",
+            ),
+        Binding::new(7, "SymTbl", Page(Symbols)).documented("Browse parsed symbols"),
+        Binding::new(8, "Header", Page(Overview)).documented("Return to the Mach-O header"),
+        Binding::new(9, "Export", Page(Exports))
+            .documented("Browse parsed exports and coverage notes"),
+        Binding::new(10, "LdCmd", Page(LoadCommands)).documented("List the load commands"),
+        Binding::new(11, "SegTbl", Page(MachOSegments))
+            .documented("List the segment commands")
+            .disabled_if(
+                image.macho_segments().is_empty(),
+                "This image declares no segment commands",
+            ),
+        Binding::new(4, "Fields", Page(Fields))
+            .modified(KeyModifiers::ALT)
+            .documented("Browse header fields and their backing bytes"),
+        Binding::new(6, "Region", Page(Regions))
+            .modified(KeyModifiers::ALT)
+            .documented("Browse load regions"),
+        Binding::new(7, "Import", Page(Imports))
+            .modified(KeyModifiers::ALT)
+            .documented("Browse parsed imports and coverage notes"),
+    ]
+}
+
+fn macho_table_bindings(
+    image: &Executable,
+    page: AnalysisPage,
+    selected: usize,
+) -> Vec<Binding<AnalysisAction>> {
+    use AnalysisAction::{Page, RowFlags};
+    use AnalysisPage::{MachOSectionFlags, MachOSections, MachOSegmentFlags, MachOSegments};
+    let mut bindings = vec![ANALYSIS_HELP];
+    if page == MachOSections {
+        bindings.push(
+            Binding::new(2, "Flags", RowFlags(MachOSectionFlags))
+                .documented("Explain the selected section's type and attributes"),
+        );
+        bindings.push(
+            Binding::new(11, "SegTbl", Page(MachOSegments))
+                .documented("List the segment commands")
+                .disabled_if(
+                    image.macho_segments().is_empty(),
+                    "This image declares no segment commands",
+                ),
+        );
+    }
+    if page == MachOSegments {
+        let flags = image
+            .macho_segments()
+            .get(selected)
+            .map_or(0, |segment| segment.flags);
+        bindings.push(
+            Binding::new(2, "Flags", RowFlags(MachOSegmentFlags))
+                .documented("Explain the selected segment's flags")
+                .disabled_if(flags == 0, "The selected segment sets no flags"),
+        );
+        bindings.push(
+            Binding::new(6, "SecTbl", Page(MachOSections))
+                .documented("List the sections")
+                .disabled_if(
+                    image.macho_sections().is_empty(),
+                    "This image declares no sections",
+                ),
+        );
+    }
+    bindings
 }
 
 fn field_bindings(read_only: bool) -> [Binding<AnalysisAction>; 2] {
@@ -897,6 +1125,10 @@ impl FieldScope {
                 .is_some_and(|suffix| !suffix.starts_with("Overlay[")),
             Self::DosOverlay(index) => name.starts_with(&format!("DOS.Overlay[{}].", index + 1)),
             Self::Netware => name.starts_with("NetWare."),
+            Self::ElfHeader => name.starts_with("ELF."),
+            Self::MachOHeader => name.starts_with("MachO."),
+            Self::ElfProgram(index) => name.starts_with(&format!("Program[{index}].")),
+            Self::ElfSection(index) => name.starts_with(&format!("Section[{index}].")),
         }
     }
 }
@@ -918,7 +1150,7 @@ impl<S: ByteSource> Ui<S> {
 
     pub(super) fn open_analysis(&mut self, page: AnalysisPage) {
         self.clear_hex_entry();
-        let include_symbols = page.is_symbols();
+        let include_symbols = page.needs_symbols();
         if self.cooperative_analysis && self.editor.analysis_preparation_needed(include_symbols) {
             self.analysis_canceled_generation = None;
             self.analysis_preparation = Some(AnalysisPreparation::Page(page));
@@ -1009,7 +1241,22 @@ impl<S: ByteSource> Ui<S> {
         if page == AnalysisPage::Profiles {
             return PROFILES.len();
         }
+        if page == AnalysisPage::ElfLibraries {
+            return self
+                .editor
+                .symbols()
+                .map_or(0, |table| table.dependencies.len());
+        }
         self.editor.executable().map_or(0, |executable| match page {
+            AnalysisPage::ElfPrograms => executable.elf_programs().len(),
+            AnalysisPage::ElfSections => executable.elf_sections().len(),
+            AnalysisPage::MachOSections | AnalysisPage::MachOSectionFlags => {
+                executable.macho_sections().len()
+            }
+            AnalysisPage::MachOSegments | AnalysisPage::MachOSegmentFlags => {
+                executable.macho_segments().len()
+            }
+            AnalysisPage::ElfLibraries | AnalysisPage::MachOFlags => 0,
             AnalysisPage::Overview
             | AnalysisPage::Profiles
             | AnalysisPage::NeFlags
@@ -1037,6 +1284,7 @@ impl<S: ByteSource> Ui<S> {
             | AnalysisPage::PeResources
             | AnalysisPage::PeResourceStrings
             | AnalysisPage::NeSegments
+            | AnalysisPage::LoadCommands
             | AnalysisPage::LinearObjects => dialog.structure_rows(executable).count(),
             AnalysisPage::Slices => executable.slices.len(),
             AnalysisPage::Symbols | AnalysisPage::Imports | AnalysisPage::Exports => 0,
@@ -1083,6 +1331,63 @@ impl<S: ByteSource> Ui<S> {
             }
             Err(error) => {
                 self.notice(error);
+                false
+            }
+        }
+    }
+
+    /// Follow the selected row of an ELF or Mach-O header table to its stored bytes.
+    fn follow_portable_row(&mut self, page: AnalysisPage, selected: usize) -> bool {
+        let Some(image) = self.editor.executable() else {
+            return false;
+        };
+        let (target, message, missing) = match page {
+            AnalysisPage::ElfPrograms => (
+                image
+                    .elf_programs()
+                    .get(selected)
+                    .and_then(|row| portable_header::elf_program_target(image, row)),
+                "Moved to the program header's stored offset",
+                "The program header's stored offset is outside the file",
+            ),
+            AnalysisPage::ElfSections => (
+                image
+                    .elf_sections()
+                    .get(selected)
+                    .and_then(|row| portable_header::elf_section_target(image, row)),
+                "Moved to the section's stored offset",
+                "The section's stored offset is outside the file",
+            ),
+            AnalysisPage::MachOSections => (
+                image
+                    .macho_sections()
+                    .get(selected)
+                    .and_then(|row| portable_header::macho_section_target(image, row)),
+                "Moved to the section's stored offset",
+                "The section's stored offset is outside the file",
+            ),
+            AnalysisPage::MachOSegments => (
+                image
+                    .macho_segments()
+                    .get(selected)
+                    .and_then(|row| portable_header::macho_segment_target(image, row)),
+                "Moved to the segment's stored offset",
+                "The segment's stored offset is outside the file",
+            ),
+            AnalysisPage::ElfLibraries => (
+                self.editor
+                    .symbols()
+                    .and_then(|table| table.dependencies.get(selected))
+                    .map(|dependency| dependency.record.offset),
+                "Moved to the DT_NEEDED entry",
+                "The library entry is unavailable",
+            ),
+            _ => return false,
+        };
+        match target {
+            Some(offset) => self.analysis_dispatch(Command::GotoFileTarget(offset), message),
+            None => {
+                self.notice(missing);
                 false
             }
         }
@@ -1137,15 +1442,47 @@ impl<S: ByteSource> Ui<S> {
             ));
         }
         let image = self.editor.executable()?;
+        let read_only = self.editor.is_read_only();
+        if portable_header::is_elf(image) || portable_header::is_macho(image) {
+            let topic = HelpTopic::ExecutableMetadata(page);
+            if page == AnalysisPage::Fields && dialog.field_edit {
+                return Some(use_bindings(
+                    &field_bindings(read_only),
+                    Bar::TwelveSlots,
+                    topic,
+                ));
+            }
+            return Some(if portable_header::is_elf(image) {
+                if page.is_portable_table() {
+                    use_bindings(
+                        &elf_table_bindings(page, read_only),
+                        Bar::TwelveSlots,
+                        topic,
+                    )
+                } else {
+                    use_bindings(
+                        &elf_header_bindings(image, read_only),
+                        Bar::TwelveSlots,
+                        topic,
+                    )
+                }
+            } else if page.is_portable_table() {
+                use_bindings(
+                    &macho_table_bindings(image, page, dialog.selected),
+                    Bar::TwelveSlots,
+                    topic,
+                )
+            } else {
+                use_bindings(
+                    &macho_header_bindings(image, read_only),
+                    Bar::TwelveSlots,
+                    topic,
+                )
+            });
+        }
         if matches!(
             image.format,
-            BinaryFormat::Elf32
-                | BinaryFormat::Elf64
-                | BinaryFormat::MachO32
-                | BinaryFormat::MachO64
-                | BinaryFormat::Te32
-                | BinaryFormat::Te64
-                | BinaryFormat::TeUnknown
+            BinaryFormat::Te32 | BinaryFormat::Te64 | BinaryFormat::TeUnknown
         ) {
             return Some(use_bindings(
                 &metadata_bindings(image.entry.is_some()),
@@ -1443,6 +1780,14 @@ impl<S: ByteSource> Ui<S> {
             .and_then(|image| match page {
                 AnalysisPage::LinearObjects => linear_header::current_object(image, cursor),
                 AnalysisPage::NeSegments => ne_header::current_segment(image, cursor),
+                AnalysisPage::ElfPrograms => portable_header::current_elf_program(image, cursor),
+                AnalysisPage::ElfSections => portable_header::current_elf_section(image, cursor),
+                AnalysisPage::MachOSections => {
+                    portable_header::current_macho_section(image, cursor)
+                }
+                AnalysisPage::MachOSegments => {
+                    portable_header::current_macho_segment(image, cursor)
+                }
                 // HIEW opens the ELF and TE section tables on the cursor's section.
                 AnalysisPage::Regions if !pe_header::is_pe(image) => image
                     .regions
@@ -1480,6 +1825,60 @@ impl<S: ByteSource> Ui<S> {
                         "Moved to the PE signature",
                     );
                 }
+                if let Some(offset) = self
+                    .editor
+                    .executable()
+                    .filter(|image| portable_header::is_macho(image))
+                    .map(|image| image.slice.offset)
+                {
+                    return self
+                        .analysis_dispatch(Command::Goto(offset), "Moved to the Mach-O header");
+                }
+            }
+            AnalysisAction::EditTableRow => {
+                let scope = self
+                    .editor
+                    .executable()
+                    .and_then(|image| match dialog.page {
+                        AnalysisPage::ElfPrograms => image
+                            .elf_programs()
+                            .get(dialog.selected)
+                            .map(|row| FieldScope::ElfProgram(row.index)),
+                        AnalysisPage::ElfSections => image
+                            .elf_sections()
+                            .get(dialog.selected)
+                            .map(|row| FieldScope::ElfSection(row.index)),
+                        _ => None,
+                    });
+                if let Some(scope) = scope {
+                    dialog.show_field_page(Some(scope), true, self.editor.executable());
+                    if self.analysis_count(dialog) == 0 {
+                        self.notice("No editable numeric fields are available for this header");
+                    }
+                }
+            }
+            AnalysisAction::RowFlags(page) => {
+                if self.analysis_count(dialog) > 0 {
+                    dialog.page = page;
+                }
+            }
+            AnalysisAction::ElfSectionLink | AnalysisAction::ElfSectionInfo => {
+                let link = matches!(command, AnalysisAction::ElfSectionLink);
+                let target = self.editor.executable().and_then(|image| {
+                    let row = image.elf_sections().get(dialog.selected)?;
+                    let index = if link { row.link } else { row.info };
+                    Some((
+                        index,
+                        portable_header::elf_section_row(image, u64::from(index)),
+                    ))
+                });
+                match target {
+                    Some((_, Some(row))) => dialog.selected = row,
+                    Some((index, None)) => {
+                        self.notice(format!("Section {index} is not in the section table"))
+                    }
+                    None => {}
+                }
             }
             AnalysisAction::Entry => {
                 if self.editor.mode() == ViewMode::Hex
@@ -1512,6 +1911,16 @@ impl<S: ByteSource> Ui<S> {
                         None
                     }
                 });
+                let scope = scope.or_else(|| {
+                    let image = self.editor.executable()?;
+                    if portable_header::is_elf(image) {
+                        Some(FieldScope::ElfHeader)
+                    } else if portable_header::is_macho(image) {
+                        Some(FieldScope::MachOHeader)
+                    } else {
+                        None
+                    }
+                });
                 if let Some(scope) = scope {
                     dialog.show_field_page(Some(scope), true, self.editor.executable());
                     if self.analysis_count(dialog) == 0 {
@@ -1521,13 +1930,15 @@ impl<S: ByteSource> Ui<S> {
             }
             AnalysisAction::Page(page) => {
                 if self.cooperative_analysis
-                    && self.editor.analysis_preparation_needed(page.is_symbols())
+                    && self
+                        .editor
+                        .analysis_preparation_needed(page.needs_symbols())
                 {
                     self.analysis_canceled_generation = None;
                     self.analysis_preparation = Some(AnalysisPreparation::Page(page));
                     return false;
                 }
-                if page.is_symbols() && !self.cooperative_analysis {
+                if page.needs_symbols() && !self.cooperative_analysis {
                     self.editor.refresh_symbols();
                 }
                 self.show_prepared_analysis_page(dialog, page);
@@ -1860,6 +2271,13 @@ impl<S: ByteSource> Ui<S> {
                     | BinaryFormat::TeUnknown
             )
         });
+        if (key.code == KeyCode::Esc || is_control_char(key, 'c'))
+            && let Some(table) = dialog.page.flag_table()
+        {
+            dialog.page = table;
+            self.dialog = Some(Dialog::Analysis(dialog));
+            return;
+        }
         if key.code == KeyCode::Esc || is_control_char(key, 'c') {
             if ((is_pe || is_portable)
                 && !matches!(dialog.page, AnalysisPage::Overview | AnalysisPage::Profiles))
@@ -1948,6 +2366,16 @@ impl<S: ByteSource> Ui<S> {
             }
             return;
         }
+        // HIEW ignores the function keys that an ELF or Mach-O page does not bind.
+        if matches!(key.code, KeyCode::F(_))
+            && dialog.page != AnalysisPage::Profiles
+            && self.editor.executable().is_some_and(|image| {
+                portable_header::is_elf(image) || portable_header::is_macho(image)
+            })
+        {
+            self.dialog = Some(Dialog::Analysis(dialog));
+            return;
+        }
         let page = dialog.page;
         let browse_modules = matches!(
             page,
@@ -2017,7 +2445,7 @@ impl<S: ByteSource> Ui<S> {
             self.dialog = Some(Dialog::Analysis(dialog));
             return;
         }
-        if dialog.page.is_symbols() {
+        if dialog.page.needs_symbols() {
             self.editor.refresh_symbols();
         }
         let ne = self.editor.executable().and_then(|image| image.ne);
@@ -2270,10 +2698,28 @@ impl<S: ByteSource> Ui<S> {
                         "Moved to the selected region's file bytes",
                     );
                 }
+                page @ (AnalysisPage::ElfPrograms
+                | AnalysisPage::ElfSections
+                | AnalysisPage::ElfLibraries
+                | AnalysisPage::MachOSections
+                | AnalysisPage::MachOSegments)
+                    if count > 0 =>
+                {
+                    close = self.follow_portable_row(page, dialog.selected);
+                }
                 AnalysisPage::FileLayout if count > 0 => {
                     close = self.follow_file_layout_range(&dialog, false);
                 }
                 AnalysisPage::PeResourceStrings => {}
+                // HIEW 8.63 follows a load command to its own bytes.
+                AnalysisPage::LoadCommands => {
+                    if let Some(selection) = self.structure_selection(&dialog) {
+                        close = self.analysis_dispatch(
+                            Command::GotoStructureRecord(selection),
+                            "Moved to the load command",
+                        );
+                    }
+                }
                 AnalysisPage::PeDirectories => {
                     close =
                         self.run_analysis_binding(&mut dialog, AnalysisAction::PeDirectoryTarget);
@@ -2549,6 +2995,49 @@ impl<S: ByteSource> Ui<S> {
             frame.render_widget(Paragraph::new(STALE_IMAGE_ROWS).style(PANEL), content);
             return;
         }
+        if dialog.page.is_portable_table()
+            && dialog.page != AnalysisPage::LoadCommands
+            && let Some(image) = self.editor.executable()
+        {
+            let cursor = self.editor.cursor();
+            let selected = dialog.selected;
+            match dialog.page {
+                AnalysisPage::ElfPrograms => {
+                    portable_header::render_elf_programs(frame, area, image, selected, cursor);
+                }
+                AnalysisPage::ElfSections => {
+                    portable_header::render_elf_sections(frame, area, image, selected, cursor);
+                }
+                AnalysisPage::ElfLibraries => render_legacy_name_list(
+                    frame,
+                    area,
+                    "═ Library ",
+                    self.editor
+                        .symbols()
+                        .into_iter()
+                        .flat_map(|table| table.dependencies.iter())
+                        .map(|dependency| dependency.name.as_str()),
+                    selected,
+                ),
+                AnalysisPage::MachOSections => {
+                    portable_header::render_macho_sections(frame, area, image, selected, cursor);
+                }
+                AnalysisPage::MachOSegments => {
+                    portable_header::render_macho_segments(frame, area, image, selected, cursor);
+                }
+                AnalysisPage::MachOFlags => portable_header::render_macho_flags(frame, area, image),
+                AnalysisPage::MachOSectionFlags => {
+                    portable_header::render_macho_sections(frame, area, image, selected, cursor);
+                    portable_header::render_section_flags(frame, area, image, selected);
+                }
+                AnalysisPage::MachOSegmentFlags => {
+                    portable_header::render_macho_segments(frame, area, image, selected, cursor);
+                    portable_header::render_segment_flags(frame, area, image, selected);
+                }
+                _ => {}
+            }
+            return;
+        }
         if dialog.page != AnalysisPage::Profiles
             && let Some(image) = self
                 .editor
@@ -2722,7 +3211,16 @@ impl<S: ByteSource> Ui<S> {
             | AnalysisPage::LinearExports
             | AnalysisPage::Symbols
             | AnalysisPage::Imports
-            | AnalysisPage::Exports => unreachable!(),
+            | AnalysisPage::Exports
+            | AnalysisPage::ElfPrograms
+            | AnalysisPage::ElfSections
+            | AnalysisPage::ElfLibraries
+            | AnalysisPage::MachOFlags
+            | AnalysisPage::MachOSections
+            | AnalysisPage::MachOSegments
+            | AnalysisPage::LoadCommands
+            | AnalysisPage::MachOSectionFlags
+            | AnalysisPage::MachOSegmentFlags => unreachable!(),
         };
         let content = dialog_surface(frame, area, 96, 23, title, PANEL);
         let available = content.height.saturating_sub(5) as usize;

@@ -4,6 +4,18 @@ use super::{
 };
 use crate::ByteSource;
 
+impl Executable {
+    /// Segment commands kept as structure records, in command order.
+    pub fn macho_segments(&self) -> &[super::MachOSegment] {
+        &self.macho_segments
+    }
+
+    /// Section headers kept as structure records, in table order.
+    pub fn macho_sections(&self) -> &[super::MachOSection] {
+        &self.macho_sections
+    }
+}
+
 // Eight fixed header fields and at most ten fields per command or section
 // record. The unique LC_DYSYMTAB contributes ten more. A thread command
 // retains at most one known PC state within its ten fields. Each additional

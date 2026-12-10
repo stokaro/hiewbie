@@ -38,6 +38,16 @@ $plan = @(
     @{ Name = 'libraries'; Files = $elf; Actions = 'F4,F4,F8,F7,Escape,Escape' },
     @{ Name = 'symbols'; Files = $elf; Actions = 'F4,F4,F8,F8,Escape,Escape' },
     @{ Name = 'segments'; Files = $macho; Actions = 'F4,F4,F8,F6,Down,Enter,Backspace,F8,F6,Escape,Escape' },
+    # Header keys that #388 maps: ELF SecTbl links and symbols, Mach-O flags,
+    # header bytes, symbols, load commands, and segments.
+    @{ Name = 'links'; Files = $elf; Actions = 'F4,F4,F8,F6,Down,Down,Down,F6,F7,Enter,Backspace' },
+    @{ Name = 'symbolenter'; Files = $elf + $macho; Actions = 'F4,F4,F8,F8,Down,Enter,Backspace' },
+    @{ Name = 'flags'; Files = $macho; Actions = 'F4,F4,F8,F2,Escape,Escape' },
+    @{ Name = 'gohdr'; Files = $macho; Actions = 'F4,F4,F8,F4,Backspace' },
+    @{ Name = 'machosymbols'; Files = $macho; Actions = 'F4,F4,F8,F7,Down,Enter,Backspace' },
+    @{ Name = 'loadcommands'; Files = $macho; Actions = 'F4,F4,F8,F10,Down,Enter,Backspace,F8,F10,Escape,Escape' },
+    @{ Name = 'segtable'; Files = $macho; Actions = 'F4,F4,F8,F11,Down,Enter,Backspace,F8,F11,Escape,Escape' },
+    @{ Name = 'sectionkeys'; Files = $macho; Actions = 'F4,F4,F8,F6,F2,Escape,F11,Escape,Escape' },
     # Does reopening a table select the cursor's section or the last row?
     @{ Name = 'tecursor'; Files = @('te-x86'); Actions = 'F4,F4,F5,1,F,0,8,Enter,F8,F6,Escape,Escape' },
     @{ Name = 'elfcursor'; Files = @('elf32-linked', 'elf64-linked'); Actions = 'F4,F4,F5,2,8,0,Enter,F8,F6,Escape,Escape' },

@@ -1244,3 +1244,41 @@ fn oversized_optional_padded_section_table_is_rejected_before_bulk_io() {
         Ok(FileOffset::new(0x208))
     );
 }
+
+#[test]
+fn elf_table_rows_keep_stored_values_and_point_at_their_records() {
+    for bits in [32, 64] {
+        for file_type in [1, 2] {
+            let image = analyze(elf(bits, false, file_type));
+            let sections = image.elf_sections();
+            assert_eq!(sections.len(), 10, "ELF{bits} type {file_type}");
+            for (row, section) in sections.iter().enumerate() {
+                assert_eq!(section.index, row);
+                // The object's trailing SHT_NULL entry has a row but no record.
+                let Some(record) = section.record else {
+                    assert_eq!((file_type, row, section.kind), (1, 9, 0));
+                    continue;
+                };
+                let record = &image.records[record];
+                assert_eq!(record.kind, StructureKind::Section);
+                assert_eq!(record.name, format!("Section[{row}]"));
+            }
+            let symtab = &sections[4];
+            assert_eq!(
+                (symtab.name.as_str(), symtab.kind, symtab.link, symtab.info),
+                (".symtab", 2, 5, 1)
+            );
+            let programs = image.elf_programs();
+            if file_type == 1 {
+                assert!(programs.is_empty());
+                continue;
+            }
+            assert_eq!(programs.len(), 2);
+            let tls = &programs[1];
+            assert_eq!((tls.kind, tls.flags, tls.file_size), (7, 4, 0));
+            for program in programs {
+                assert_eq!(image.records[program.record].kind, StructureKind::Segment);
+            }
+        }
+    }
+}

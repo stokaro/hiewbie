@@ -81,6 +81,10 @@ fn control<S: ByteSource>(ui: &mut Ui<S>, code: KeyCode) -> UiAction {
     ui.key(KeyEvent::new(code, KeyModifiers::CONTROL))
 }
 
+fn alt<S: ByteSource>(ui: &mut Ui<S>, code: KeyCode) -> UiAction {
+    ui.key(KeyEvent::new(code, KeyModifiers::ALT))
+}
+
 fn type_text<S: ByteSource>(ui: &mut Ui<S>, text: &str) {
     for character in text.chars() {
         key(ui, KeyCode::Char(character));

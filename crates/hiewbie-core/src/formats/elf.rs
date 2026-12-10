@@ -17,6 +17,18 @@ pub(crate) use layout::{Layout, SHN_LORESERVE, SHN_XINDEX};
 
 const EF_ARM_BE8: u32 = 0x0080_0000;
 
+impl Executable {
+    /// Program headers kept as structure records, in table order.
+    pub fn elf_programs(&self) -> &[super::ElfProgram] {
+        &self.elf_programs
+    }
+
+    /// Section headers kept as structure records, in table order.
+    pub fn elf_sections(&self) -> &[super::ElfSection] {
+        &self.elf_sections
+    }
+}
+
 // Include the three encoded forms of extended header counts, up to ten
 // fields per retained record, and complete headers for independently kept
 // PT_LOAD regions when the structure list is full.
