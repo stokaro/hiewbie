@@ -1,4 +1,5 @@
 use super::*;
+use hiewbie_core::extensions::EditDecision;
 
 const MANIFEST: &str = include_str!("../../../../examples/plugins/int3-runs/int3-runs.hxe");
 const MODULE: &[u8] = include_bytes!("../../../../examples/plugins/int3-runs/int3-runs.wasm");
@@ -22,6 +23,10 @@ fn load(ui: &mut Ui<MemorySource>, manifest: &std::path::Path) {
     key(ui, KeyCode::F(2));
     ui.paste(manifest.to_str().unwrap());
     key(ui, KeyCode::Enter);
+}
+
+fn alt(ui: &mut Ui<MemorySource>, code: KeyCode) -> UiAction {
+    ui.key(KeyEvent::new(code, KeyModifiers::ALT))
 }
 
 fn sample() -> Vec<u8> {
@@ -536,4 +541,146 @@ fn findings_marked_with_f3_underline_bytes_until_cleared_or_unloaded() {
     key(&mut ui, KeyCode::F(8));
     assert!(screen(&mut ui, 80, 25).contains("Unloaded Int3 padding runs"));
     assert!(!ui.editor.extension_mark(FileOffset::new(0x10)));
+}
+
+#[test]
+fn a_saved_decision_survives_restart_and_unload_until_f6_forgets_it() {
+    let config = tempfile::tempdir().unwrap();
+    let grants = config.path().join("extension-grants.json");
+    let mut expected = sample();
+    expected[0x10..0x14].fill(0x90);
+    expected[0x38..0x40].fill(0x90);
+
+    // Without a configuration directory Alt+F5 cannot save and changes nothing.
+    let mut unsaved = ui(&sample());
+    let _unsaved_directory = propose(&mut unsaved);
+    alt(&mut unsaved, KeyCode::F(5));
+    let review = screen(&mut unsaved, 80, 25);
+    assert!(
+        review.contains("No configuration directory to save the decision in"),
+        "{review}"
+    );
+    assert!(review.contains("Enter applies once"), "{review}");
+    assert_eq!(bytes(&mut unsaved), sample());
+
+    // Alt+F5 applies and saves the decision.
+    let mut first = ui(&sample());
+    first.extension_grants_path = Some(grants.clone());
+    let directory = propose(&mut first);
+    assert!(screen(&mut first, 80, 25).contains("Alt+F5/Alt+F8 save the decision"));
+    alt(&mut first, KeyCode::F(5));
+    assert!(first.dialog.is_none());
+    assert_eq!(bytes(&mut first), expected);
+    assert!(screen(&mut first, 80, 25).contains("edits always allowed"));
+    let saved = crate::settings::extension_grants::read(&grants).unwrap();
+    assert_eq!(saved.len(), 1);
+    assert_eq!(saved[0].id, "int3-to-nop");
+    assert_eq!(saved[0].decision, EditDecision::Allow);
+    // Only the ID, the module hash and the decision are stored; no paths.
+    assert!(!std::fs::read_to_string(&grants).unwrap().contains(".hxe"));
+
+    // A new editor restores it: the proposal applies without a review.
+    let mut second = ui(&sample());
+    second.extension_grants_path = Some(grants.clone());
+    // The first run marks the block; later runs reuse the marked block.
+    let run = |ui: &mut Ui<MemorySource>, mark: bool, expect: &str| {
+        if mark {
+            ui.dispatch(Command::Goto(FileOffset::new(8)));
+            key(ui, KeyCode::Char('*'));
+            ui.dispatch(Command::Goto(FileOffset::new(0x3f)));
+            key(ui, KeyCode::Char('*'));
+        }
+        load(ui, &directory.path().join("int3-to-nop.hxe"));
+        key(ui, KeyCode::Down);
+        key(ui, KeyCode::Down);
+        let catalog = screen(ui, 80, 25);
+        assert!(catalog.contains(expect), "{catalog}");
+        key(ui, KeyCode::Enter);
+        assert!(ui.run_pending_extension());
+    };
+    run(
+        &mut second,
+        true,
+        "Analyze the marked block · edits always allowed · v1.0.0",
+    );
+    assert!(second.dialog.is_none());
+    assert_eq!(bytes(&mut second), expected);
+    control(&mut second, KeyCode::Char('z'));
+    second.dispatch(Command::DiscardEdit);
+
+    // Unload ends session decisions only; the saved one still applies.
+    key(&mut second, KeyCode::F(11));
+    key(&mut second, KeyCode::Down);
+    key(&mut second, KeyCode::Down);
+    key(&mut second, KeyCode::F(8));
+    key(&mut second, KeyCode::Esc);
+    run(&mut second, false, "edits always allowed");
+    assert_eq!(bytes(&mut second), expected);
+    control(&mut second, KeyCode::Char('z'));
+    second.dispatch(Command::DiscardEdit);
+
+    // F6 forgets it in the catalog and in the file.
+    key(&mut second, KeyCode::F(11));
+    key(&mut second, KeyCode::Down);
+    key(&mut second, KeyCode::Down);
+    key(&mut second, KeyCode::F(6));
+    let catalog = screen(&mut second, 80, 25);
+    assert!(
+        catalog.contains("Int3 padding to NOP asks again before applying edits"),
+        "{catalog}"
+    );
+    assert!(
+        crate::settings::extension_grants::read(&grants)
+            .unwrap()
+            .is_empty()
+    );
+    key(&mut second, KeyCode::F(6));
+    assert!(screen(&mut second, 80, 25).contains("No decision for Int3 padding to NOP"));
+    key(&mut second, KeyCode::Up);
+    key(&mut second, KeyCode::F(6));
+    assert!(screen(&mut second, 80, 25).contains("Only edit extensions have decisions"));
+    key(&mut second, KeyCode::Down);
+    key(&mut second, KeyCode::Enter);
+    assert!(second.run_pending_extension());
+    assert!(screen(&mut second, 80, 25).contains("proposes changes"));
+
+    // Alt+F8 discards and saves a Deny decision.
+    alt(&mut second, KeyCode::F(8));
+    let results = screen(&mut second, 80, 25);
+    assert!(
+        results.contains("Changes discarded; edits denied; F6 in the list forgets"),
+        "{results}"
+    );
+    assert_eq!(
+        crate::settings::extension_grants::read(&grants).unwrap()[0].decision,
+        EditDecision::Deny
+    );
+    assert_eq!(bytes(&mut second), sample());
+
+    // A file that is not a decision list is never replaced...
+    std::fs::remove_file(&grants).unwrap();
+    let mut third = ui(&sample());
+    third.extension_grants_path = Some(grants.clone());
+    let _third_directory = propose(&mut third);
+    std::fs::write(&grants, b"not json").unwrap();
+    alt(&mut third, KeyCode::F(5));
+    assert!(screen(&mut third, 80, 25).contains("Invalid saved decisions"));
+    assert_eq!(bytes(&mut third), sample());
+    assert_eq!(std::fs::read(&grants).unwrap(), b"not json");
+
+    // ...and the catalog reports it, also after a rescan.
+    let mut fourth = ui(&sample());
+    fourth.extension_grants_path = Some(grants.clone());
+    key(&mut fourth, KeyCode::F(11));
+    let catalog = screen(&mut fourth, 80, 25);
+    assert!(
+        catalog.contains("extension-grants.json (not loaded)"),
+        "{catalog}"
+    );
+    key(&mut fourth, KeyCode::F(5));
+    let catalog = screen(&mut fourth, 80, 25);
+    assert!(
+        catalog.contains("extension-grants.json (not loaded)"),
+        "{catalog}"
+    );
 }

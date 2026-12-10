@@ -444,7 +444,10 @@ cancels it. Choosing a finding jumps to it with a return position, and
 document changes. The
 analysis reads at most 64 KiB. A module whose manifest declares
 `capability=edit` may propose bytes: the panel shows what changes, **Apply**
-stages them as one undoable edit, and Esc discards them.
+stages them as one undoable edit, and Esc discards them. **Allow** and
+**Deny** decide until the page reloads; **Always** and **Never** save the
+decision in local storage, and **Forget** in the Extensions panel removes
+it.
 [Analysis extensions](../docs/commands.md#analysis-extensions),
 [edit extensions](../docs/commands.md#edit-extensions)
 

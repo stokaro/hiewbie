@@ -3699,7 +3699,39 @@ try {
     assert(!(await text("#position")).includes("EDITMODE"));
     await key("Escape");
     assert.deepEqual(await readFile(paddingFixture), padding);
-    console.log("PASS: Chromium reviewed, discarded, applied, exported and denied Wasm edit proposals.");
+    // Forget removes the decision. Always applies and stores the decision,
+    // and a document opened later restores it from localStorage.
+    const clickDialogButton = (label) => evaluate(`[...document.querySelectorAll("#dialog-form button")]
+        .find((button) => button.textContent === ${JSON.stringify(label)}).click()`);
+    await key("F11");
+    await clickDialogButton("Forget Int3 padding to NOP decision");
+    await waitStatus("Int3 padding to NOP asks again before applying edits");
+    await reviewEdit();
+    await clickDialogButton("Always");
+    await poll("the saved decision", async () => (await text("#status")).includes("edits always allowed"));
+    const storedDecisions = JSON.parse(await evaluate('localStorage.getItem("hiewbie.extension-decisions")'));
+    assert.deepEqual(storedDecisions.map(({ id, decision }) => ({ id, decision })),
+        [{ id: "int3-to-nop", decision: "allow" }]);
+    await discardEdits();
+    await poll("discarded saved proposal", async () => !(await text("#position")).includes("EDITMODE"));
+    await selectFile("#file", paddingFixture);
+    await loadPlugin("int3-to-nop.hxe", "int3-to-nop.wasm");
+    await waitStatus("Extension registered");
+    await mode("Hex");
+    await goto("8");
+    await key("*");
+    await goto("3F");
+    await key("*");
+    await waitStatus("Block marked");
+    await key("F11");
+    await runEntry("Int3 padding to NOP");
+    await poll("the restored decision", async () => (await text("#status"))
+        .startsWith("Staged 12 changed bytes; Int3 padding to NOP edits always allowed"));
+    assert(await evaluate('document.querySelector("#popup").hidden'));
+    await discardEdits();
+    await evaluate('localStorage.removeItem("hiewbie.extension-decisions")');
+    assert.deepEqual(await readFile(paddingFixture), padding);
+    console.log("PASS: Chromium reviewed, discarded, applied, exported, denied and saved decisions on Wasm edit proposals.");
 
     const assemblyFixture = join(directory, "asm-review.bin");
     const assemblyOriginal = Buffer.from([0xeb, 0x03, 0xcc, 0xc3, 0x90, 0xc3]);

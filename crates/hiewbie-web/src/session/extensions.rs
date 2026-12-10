@@ -6,7 +6,7 @@
 use std::time::Duration;
 
 use hiewbie_core::extensions::{
-    AnalysisManifest, Descriptor, EditDecision, Entry, Input, ProposedEdit,
+    AnalysisManifest, Descriptor, EditDecision, Entry, Input, ProposedEdit, SavedEditDecision,
 };
 use hiewbie_core::formats::FileRange;
 use hiewbie_core::{ByteSource, Command, DocumentRevision, Error, FileOffset};
@@ -51,6 +51,27 @@ pub(super) struct ExtensionEntryFrame {
     pub(super) description: String,
     /// The entry needs a finished block in Hex or Decode.
     pub(super) block: bool,
+    /// A session or saved edit decision exists; Forget removes it.
+    pub(super) decided: bool,
+}
+
+/// How long a decision about an edit proposal lasts.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(super) enum DecisionScope {
+    /// This proposal only.
+    Once,
+    /// Until the page reloads.
+    Session,
+    /// Until the user forgets it; the page stores it.
+    Saved,
+}
+
+pub(super) fn decision_scope(session: bool, save: bool) -> DecisionScope {
+    match (session, save) {
+        (_, true) => DecisionScope::Saved,
+        (true, false) => DecisionScope::Session,
+        (false, false) => DecisionScope::Once,
+    }
 }
 
 #[derive(Serialize, Debug)]
@@ -96,10 +117,15 @@ impl<S: ByteSource> Session<S> {
                     Entry::Analysis(manifest) if manifest.edits => format!(
                         "{} · {}",
                         entry.description(),
-                        match self.extension_grants.decision(manifest) {
-                            None => "proposes edits",
-                            Some(EditDecision::Allow) => "edits allowed",
-                            Some(EditDecision::Deny) => "edits denied",
+                        match (
+                            self.extension_grants.decision(manifest),
+                            self.extension_grants.is_saved(manifest),
+                        ) {
+                            (None, _) => "proposes edits",
+                            (Some(EditDecision::Allow), true) => "edits always allowed",
+                            (Some(EditDecision::Deny), true) => "edits never allowed",
+                            (Some(EditDecision::Allow), false) => "edits allowed",
+                            (Some(EditDecision::Deny), false) => "edits denied",
                         }
                     ),
                     _ => entry.description().into(),
@@ -108,6 +134,8 @@ impl<S: ByteSource> Session<S> {
                     Entry::Operation { .. } => true,
                     Entry::Analysis(manifest) => manifest.input == Input::Block,
                 },
+                decided: matches!(entry, Entry::Analysis(manifest)
+                    if self.extension_grants.decision(manifest).is_some()),
             })
             .collect()
     }
@@ -211,12 +239,17 @@ impl<S: ByteSource> Session<S> {
             Some(edited) => ProposedEdit::new(run.base, run.revision.clone(), run.input, edited)?,
             None => None,
         };
+        let lasting = if self.extension_grants.is_saved(&run.manifest) {
+            "always allowed"
+        } else {
+            "allowed this session"
+        };
         match (&proposal, self.extension_grants.decision(&run.manifest)) {
             (Some(edit), Some(EditDecision::Allow)) => {
                 let staged = self.stage_extension_edit(edit);
                 if staged.is_ok() {
                     self.status = format!(
-                        "Staged {} changed bytes; {} edits allowed this session · F9 saves",
+                        "Staged {} changed bytes; {} edits {lasting} · F9 saves",
                         edit.changed_bytes(),
                         run.manifest.name
                     );
@@ -235,7 +268,11 @@ impl<S: ByteSource> Session<S> {
                 return staged;
             }
             (Some(_), Some(EditDecision::Deny)) => {
-                self.status = "Proposed changes discarded: edits denied this session".into();
+                self.status = if self.extension_grants.is_saved(&run.manifest) {
+                    "Proposed changes discarded: edits never allowed".into()
+                } else {
+                    "Proposed changes discarded: edits denied this session".into()
+                };
                 proposal = None;
             }
             _ => {}
@@ -261,46 +298,112 @@ impl<S: ByteSource> Session<S> {
         Ok(())
     }
 
-    /// Stage the proposal the user reviewed as one undoable overwrite. A
-    /// failure drops the proposal and keeps the findings.
-    /// `session` also allows the module's later proposals until the page
-    /// reloads.
-    pub(super) fn apply_extension_edit(&mut self, ticket: u32, session: bool) -> Result<(), Error> {
-        let (proposal, manifest) = self.take_proposal(ticket)?;
-        if session {
-            self.extension_grants.set(&manifest, EditDecision::Allow)?;
+    /// Record a decision for its scope. A saved decision needs page storage.
+    fn record_decision(
+        &mut self,
+        manifest: &AnalysisManifest,
+        decision: EditDecision,
+        scope: DecisionScope,
+    ) -> Result<(), Error> {
+        match scope {
+            DecisionScope::Once => Ok(()),
+            DecisionScope::Session => self.extension_grants.set(manifest, decision),
+            DecisionScope::Saved if !self.extension_decision_storage => Err(Error::Unavailable(
+                "This browser cannot store decisions; choose Allow or Deny",
+            )),
+            DecisionScope::Saved => {
+                self.extension_grants.save(manifest, decision)?;
+                self.extension_decisions_changed = true;
+                Ok(())
+            }
         }
+    }
+
+    /// Stage the proposal the user reviewed as one undoable overwrite, and
+    /// allow the module's later proposals for the chosen scope. A failure to
+    /// record the decision keeps the proposal; a failure to stage drops it
+    /// and keeps the findings.
+    pub(super) fn apply_extension_edit(
+        &mut self,
+        ticket: u32,
+        scope: DecisionScope,
+    ) -> Result<(), Error> {
+        let manifest = self.pending_proposal_manifest(ticket)?;
+        self.record_decision(&manifest, EditDecision::Allow, scope)?;
+        let (proposal, _) = self.take_proposal(ticket)?;
         self.stage_extension_edit(&proposal)?;
-        self.status = if session {
-            format!(
-                "Staged {} changed bytes; {} edits allowed this session · F9 saves",
-                proposal.changed_bytes(),
-                manifest.name
-            )
-        } else {
-            format!(
-                "Staged {} changed bytes · F9 saves the browser session · Undo reverts",
-                proposal.changed_bytes()
-            )
+        let bytes = proposal.changed_bytes();
+        let name = &manifest.name;
+        self.status = match scope {
+            DecisionScope::Once => {
+                format!(
+                    "Staged {bytes} changed bytes · F9 saves the browser session · Undo reverts"
+                )
+            }
+            DecisionScope::Session => {
+                format!(
+                    "Staged {bytes} changed bytes; {name} edits allowed this session · F9 saves"
+                )
+            }
+            DecisionScope::Saved => {
+                format!("Staged {bytes} changed bytes; {name} edits always allowed · F9 saves")
+            }
         };
         Ok(())
     }
 
-    /// `session` also discards the module's later proposals until the page
-    /// reloads.
+    /// Discard the proposal, and the module's later proposals for the chosen
+    /// scope.
     pub(super) fn discard_extension_edit(
         &mut self,
         ticket: u32,
-        session: bool,
+        scope: DecisionScope,
     ) -> Result<(), Error> {
-        let (_, manifest) = self.take_proposal(ticket)?;
-        if session {
-            self.extension_grants.set(&manifest, EditDecision::Deny)?;
-            self.status = "Changes discarded; edits denied this session".into();
-        } else {
-            self.status = "Changes discarded; the document is unchanged".into();
+        let manifest = self.pending_proposal_manifest(ticket)?;
+        self.record_decision(&manifest, EditDecision::Deny, scope)?;
+        self.take_proposal(ticket)?;
+        self.status = match scope {
+            DecisionScope::Once => "Changes discarded; the document is unchanged",
+            DecisionScope::Session => "Changes discarded; edits denied this session",
+            DecisionScope::Saved => "Changes discarded; edits never allowed until forgotten",
         }
+        .into();
         Ok(())
+    }
+
+    fn pending_proposal_manifest(&self, ticket: u32) -> Result<AnalysisManifest, Error> {
+        self.extension_results
+            .as_ref()
+            .filter(|results| results.ticket == ticket && results.proposal.is_some())
+            .map(|results| results.manifest.clone())
+            .ok_or(Error::Unavailable("Run the extension again"))
+    }
+
+    /// Remove the session and saved decisions of a catalog entry.
+    pub(super) fn forget_extension_decision(&mut self, index: usize) -> Result<(), Error> {
+        let Some(Entry::Analysis(manifest)) = self.extensions.entry(index) else {
+            return Err(Error::Unavailable("Only edit extensions have decisions"));
+        };
+        let (id, name) = (manifest.id.clone(), manifest.name.clone());
+        if self.extension_grants.decision(manifest).is_none() {
+            self.status = format!("No decision for {name}");
+            return Ok(());
+        }
+        if self.extension_grants.forget(&id) {
+            self.extension_decisions_changed = true;
+        }
+        self.status = format!("{name} asks again before applying edits");
+        Ok(())
+    }
+
+    /// Replace the saved decisions with the ones the page stored, and allow
+    /// saving new ones.
+    pub(super) fn restore_extension_decisions(
+        &mut self,
+        records: &[SavedEditDecision],
+    ) -> Result<(), Error> {
+        self.extension_decision_storage = true;
+        self.extension_grants.restore(records)
     }
 
     /// Mark the findings in the views, or clear marks they already show.
