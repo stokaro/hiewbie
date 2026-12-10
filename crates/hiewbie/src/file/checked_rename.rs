@@ -17,8 +17,8 @@
 //! rename then cannot have displaced. On Windows the editor holds an
 //! exclusive lock on the whole source from before the final check until
 //! publication ends: byte-range locks are mandatory there, so other handles
-//! cannot read or write it. A lock does not stop a size change, which the
-//! editor reports after publication.
+//! cannot read or write it. A lock does not stop a size change or a move of the
+//! source, and the editor reports both after publication.
 
 use std::{
     fmt, fs,
@@ -154,7 +154,12 @@ pub(super) enum Displaced {
     Preserved(PathBuf),
     /// Copying the previous file failed.
     #[cfg_attr(
-        not(any(target_os = "linux", target_os = "macos", target_os = "freebsd")),
+        not(any(
+            target_os = "linux",
+            target_os = "macos",
+            target_os = "freebsd",
+            windows
+        )),
         allow(dead_code)
     )]
     Unpreserved(io::Error),
@@ -164,7 +169,12 @@ pub(super) enum Displaced {
     /// The original was moved away, so the save replaced whatever was at
     /// its path, if anything.
     #[cfg_attr(
-        not(any(target_os = "linux", target_os = "macos", target_os = "freebsd")),
+        not(any(
+            target_os = "linux",
+            target_os = "macos",
+            target_os = "freebsd",
+            windows
+        )),
         allow(dead_code)
     )]
     Moved,
@@ -262,13 +272,25 @@ fn check_renamed(from: &Path, source: &File, watch: &SourceWatch<'_>) -> io::Res
     {
         let _ = from;
         let (_, length) = watch.locked;
-        if source.metadata()?.len() == length {
-            return Ok(());
-        }
-        Err(io::Error::other(PublishedOverChange {
-            problem: "the original changed size during publication",
-            displaced: Displaced::Resized,
-        }))
+        let (problem, displaced) = match winapi_util::file::information(source) {
+            // The final check required one link, and the rename removes it
+            // from the source it displaces. A link that is left means that
+            // the rename displaced another file, or none.
+            Ok(source) if source.number_of_links() != 0 => (
+                "the original was moved before publication",
+                Displaced::Moved,
+            ),
+            Ok(source) if source.file_size() == length => return Ok(()),
+            Ok(_) => (
+                "the original changed size during publication",
+                Displaced::Resized,
+            ),
+            Err(error) => (
+                "the original could not be checked after publication",
+                Displaced::Unpreserved(error),
+            ),
+        };
+        Err(io::Error::other(PublishedOverChange { problem, displaced }))
     }
     #[cfg(not(any(
         target_os = "linux",
