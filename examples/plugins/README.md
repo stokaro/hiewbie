@@ -22,6 +22,12 @@ To try the view example, open a PE or DOS executable with the cursor on its
 headers**. Enter on a field row goes to its bytes, and Tab shows the two
 signature findings.
 
+![MZ and PE headers Wasm plugin demonstration](hiewbie-wasm-plugin.gif)
+
+The animation shows the real Wasm plugin running on the browser engine at
+commit `ead58e9`, with its output rendered into demonstration frames.
+It is not a direct screen recording of the browser UI.
+
 To try the edit example, mark a block in Hex or Decode with `*` at both ends,
 load `int3-to-nop/int3-to-nop.hxe` the same way, and run **Int3 padding to
 NOP**. Enter applies the proposed bytes, F9 saves them, and Escape discards
