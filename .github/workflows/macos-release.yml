@@ -204,13 +204,15 @@ jobs:
         with:
           name: hiewbie-universal-macos
           path: ${{ runner.temp }}/universal-candidate
-      - name: Check archive bytes, signature, native execution, and PTY cleanup
-        run: python3 build/macos/candidate.py verify --target "$BUILD_TARGET" --out "$RUNNER_TEMP/universal-candidate"
+      # The matrix runners are the selected macOS floor, so one replay both
+      # checks the archive and records the minimum-runtime evidence.
+      - name: Check archive bytes, signature, native execution, and PTY cleanup at the macOS floor
+        run: python3 build/macos/candidate.py verify --minimum-runtime --target "$BUILD_TARGET" --out "$RUNNER_TEMP/universal-candidate"
       - name: Retain native universal runtime evidence
         if: ${{ always() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: universal-runtime-${{ matrix.target }}
-          path: ${{ runner.temp }}/universal-candidate/runtime-${{ matrix.target }}
+          path: ${{ runner.temp }}/universal-candidate/runtime-${{ matrix.target }}-minimum
           if-no-files-found: error
           retention-days: 14

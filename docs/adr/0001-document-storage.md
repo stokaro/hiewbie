@@ -208,7 +208,12 @@ place, and operation-specific I/O errors identify the failed save stage.
   source again before rename and also checks the stage. Save Copy As remains
   available for logical bytes. A process without system-namespace privileges
   can still save using the user namespace and the native ACL interface. That
-  path cannot verify hidden system attributes.
+  path cannot verify hidden system attributes. The FreeBSD guest
+  qualification measures it on UFS: root sets a system attribute on a file
+  owned by an ordinary user, that user cannot list it, the replacement
+  publishes the edit, and the attribute is gone afterward. Refusing instead
+  would block every unprivileged save, because such a process cannot tell
+  whether any system attribute exists.
 - Windows audit SACL entries are visible only through a handle opened with
   `ACCESS_SYSTEM_SECURITY`, which requires `SeSecurityPrivilege`. Before the
   first save the editor enables that privilege if the token holds it; the
