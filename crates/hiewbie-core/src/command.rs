@@ -893,6 +893,13 @@ impl<S: ByteSource> Editor<S> {
                         | BinaryFormat::Ne
                         | BinaryFormat::Le
                         | BinaryFormat::Lx
+                        | BinaryFormat::Elf32
+                        | BinaryFormat::Elf64
+                        | BinaryFormat::MachO32
+                        | BinaryFormat::MachO64
+                        | BinaryFormat::Te32
+                        | BinaryFormat::Te64
+                        | BinaryFormat::TeUnknown
                 )
         }) {
             return image
@@ -2557,14 +2564,11 @@ impl<S: ByteSource> Editor<S> {
             }
             Command::GotoBlockBoundary(boundary) => {
                 self.require_block_view()?;
-                let range = self
-                    .block_selection()
-                    .ok_or(Error::Block("Mark a block with * first"))?
-                    .range;
-                let offset = match boundary {
-                    BlockBoundary::First => range.offset,
-                    BlockBoundary::Last => FileOffset::new(range.offset.get() + range.len - 1),
-                };
+                let block = self
+                    .block
+                    .filter(|_| self.block_selection().is_some())
+                    .ok_or(Error::Block("Mark a block with * first"))?;
+                let offset = block.boundary(boundary, self.block_cursor());
                 return self.dispatch(Command::Goto(offset));
             }
             Command::OpenExtensions => {

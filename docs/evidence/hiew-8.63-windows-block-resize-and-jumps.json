@@ -1,0 +1,41 @@
+{
+ "schema_version": 1,
+ "scenario": "H12 Alt+* inside longer blocks and block jumps while marking",
+ "reference": "Registered HIEW 8.63",
+ "candidate_source_commit": "f21ad04d43ca5fa812a5c9338cb2a5c957524cb9",
+ "environment": {
+  "host": "Windows Server Core LTSC 2022 in a Hyper-V-isolated container",
+  "candidate_target": "x86_64-pc-windows-msvc",
+  "terminal": "ConPTY through scripts/run_conpty.ps1",
+  "input": "Win32 console key records from scripts/hiew_reference_probe.ps1",
+  "terminal_cells": "80x25",
+  "view": "Hex"
+ },
+ "fixture_hex": "4142434445464748494A4B4C4D4E4F50",
+ "oracle": "Title offset plus the selection, cursor and normal background of the 16 byte cells after every key. [ and ] at the end of each case read back the endpoints.",
+ "extends": "hiew-8.63-windows-block-modifiers.json, whose 3-5 block cannot tell the nearer-endpoint rule from a rule that moves the first endpoint only at or before it.",
+ "result": {
+  "paired_cases": 32,
+  "matching_cases": 29,
+  "differences": [
+   "Ctrl+* with a '*' character reaches hiewbie as '*' because conhost translates it once VT input is on; the existing record names Ctrl+K as the route.",
+   "Ctrl+K marks the whole file in hiewbie and does nothing in HIEW, in two cases."
+  ]
+ },
+ "cases": [
+  {"block": "3-8 fixed, cursor 5", "key": "Alt+*", "reference": "5-8"},
+  {"block": "8-3 fixed backward, cursor 5", "key": "Alt+*", "reference": "5-8"},
+  {"block": "3-8 fixed, cursor 7", "key": "Alt+*", "reference": "3-7"},
+  {"block": "3-7 fixed, cursor 5 (tie)", "key": "Alt+*", "reference": "3-5"},
+  {"block": "7-3 fixed backward, cursor 5 (tie)", "key": "Alt+*", "reference": "3-5"},
+  {"block": "3-8 fixed, cursor 3 or 8", "key": "Alt+*", "reference": "3-8"},
+  {"block": "3-5 fixed, cursor 8 then 1", "key": "Alt+* twice", "reference": "3-8, then 1-8"},
+  {"block": "3-8 fixed, cursor 7 then 1", "key": "Alt+* twice", "reference": "3-7, then 1-7"},
+  {"block": "marking from 3, cursor 5", "key": "Alt+*, Right, *", "reference": "marking continues; * finishes 3-6"},
+  {"block": "marking from 3, cursor 5", "key": "[ then ]", "reference": "[ goes to 3 and the mark shrinks to it; ] keeps the cursor"},
+  {"block": "marking from 5, cursor 3", "key": "[", "reference": "goes to 5, where marking started; the mark shrinks to 5"},
+  {"block": "marking from 5, cursor 3", "key": "], Left", "reference": "] keeps the cursor at 3; Left extends the mark to 2-5"},
+  {"block": "5-3 fixed backward, cursor 4", "key": "] then [", "reference": "5, then 3"}
+ ],
+ "distribution_and_raw_capture_in_repository": false
+}

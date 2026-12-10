@@ -1,8 +1,8 @@
 //! A bounded splice checkpoint sealed before copying the complete save image.
 
 use super::{
-    FileId, RecordLock, RecoveryState, Revision, STAGE_PREFIX, STAGE_RANDOM_BYTES, check_entry,
-    invalid, journal_path, sync_directory,
+    CHECKPOINT_PREFIX, FileId, RecordLock, RecoveryState, Revision, STAGE_PREFIX,
+    STAGE_RANDOM_BYTES, check_entry, invalid, journal_path, sync_directory,
 };
 use crate::file::{
     FileSource, SaveError, check_temporary_identity, open_regular, save,
@@ -143,7 +143,12 @@ impl Writer {
             .checked_add(total)
             .and_then(|len| len.checked_add(DIGEST_LEN))
             .ok_or_else(|| invalid("edit checkpoint file length overflow"))?;
-        let temporary = tempfile::NamedTempFile::new_in(directory)?;
+        // A stop before publication leaves this scratch file and the partial
+        // stage. Neither is a recovery record; the prefix identifies them.
+        let temporary = tempfile::Builder::new()
+            .prefix(CHECKPOINT_PREFIX)
+            .rand_bytes(STAGE_RANDOM_BYTES)
+            .tempfile_in(directory)?;
         clear_inherited_acl(temporary.as_file())?;
         if sparse && !save::supports_sparse(temporary.as_file())? {
             return Err(SaveError::SparseUnavailable {
@@ -245,6 +250,8 @@ impl Writer {
         temporary.as_file().sync_all()?;
         check_temporary_identity(&temporary)?;
         let lock = RecordLock::acquire(temporary.as_file().try_clone()?)?;
+        #[cfg(test)]
+        crate::file::save_faults::fail_at(crate::file::save_faults::Fault::CheckpointPublish)?;
         temporary
             .persist_noclobber(&journal)
             .map_err(|err| err.error)?;

@@ -1,0 +1,75 @@
+#!/bin/busybox sh
+# Guest init for build/linux/restart.sh. The host kills this VM at a save
+# boundary, boots it again from the same ext4 disk to verify and recover, cuts
+# power once more, and boots a third time to check what recovery left behind.
+/bin/busybox --install -s /bin
+mount -t proc proc /proc
+mount -t sysfs sys /sys
+mount -t devtmpfs dev /dev
+
+fail() {
+    echo "HIEWBIE_RESTART_FAILED=$1"
+    poweroff -f
+}
+
+phase=
+boundary=
+for argument in $(cat /proc/cmdline); do
+    case "$argument" in
+        hiewbie.phase=*) phase=${argument#*=} ;;
+        hiewbie.boundary=*) boundary=${argument#*=} ;;
+    esac
+done
+[ -n "$phase" ] && [ -n "$boundary" ] || fail arguments
+
+mkdir -p /mnt
+while read -r module; do
+    insmod "$module" || fail "insmod $module"
+done < /probe/modules
+waited=0
+while [ ! -b /dev/vda ]; do
+    waited=$((waited + 1))
+    [ "$waited" -le 100 ] || fail disk
+    sleep 0.1
+done
+# A long commit interval keeps unsynced metadata out of the journal, so the
+# power cut deterministically loses everything the save has not synced.
+mount -t ext4 -o commit=60 /dev/vda /mnt || fail mount
+echo "HIEWBIE_RESTART_MOUNT $(grep ' /mnt ' /proc/mounts)"
+echo "HIEWBIE_RESTART_KERNEL $(uname -r)"
+
+export HIEWBIE_TEST_RESTART_DIRECTORY=/mnt/case
+export HIEWBIE_TEST_RESTART_BOUNDARY="$boundary"
+export HIEWBIE_TEST_RESTART_PHASE="$phase"
+case "$phase" in
+    prepare)
+        /probe/hiewbie-tests --exact file::recovery::tests::restart_durability_case \
+            --nocapture --test-threads=1 &
+        waited=0
+        while [ ! -e /mnt/case/ready ]; do
+            waited=$((waited + 1))
+            [ "$waited" -le 1200 ] || fail ready
+            sleep 0.1
+        done
+        echo HIEWBIE_RESTART_READY
+        sleep 120
+        fail kill
+        ;;
+    verify)
+        # Recovery copies and clears the record. The host cuts power again
+        # after this, so neither result may depend on a later sync.
+        /probe/hiewbie-tests --exact file::recovery::tests::restart_durability_case \
+            --nocapture --test-threads=1
+        echo "HIEWBIE_RESTART_EXIT=$?"
+        sleep 120
+        fail kill
+        ;;
+    check)
+        /probe/hiewbie-tests --exact file::recovery::tests::restart_durability_case \
+            --nocapture --test-threads=1
+        echo "HIEWBIE_RESTART_EXIT=$?"
+        umount /mnt
+        poweroff -f
+        ;;
+    *) fail phase ;;
+esac

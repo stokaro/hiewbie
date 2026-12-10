@@ -58,10 +58,9 @@ The Wasmi and wasmparser crate archives used by the native plugin runtime
 also omit their license files. Copies from their reported source revisions
 are in [data/notices](data/notices/README.md), and the notice collector adds
 them to each package.
-Native Unix packages and the browser archive collect these notices with the
-same target-specific collector, described in the
+Native packages and the browser archive collect these notices with the same
+target-specific collector, described in the
 [build and release guide](docs/build-and-release.md#4-portable-orchestration-and-repository-structure).
-Windows ZIP packaging remains open.
 
 ### Crossterm license
 

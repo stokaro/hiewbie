@@ -121,9 +121,11 @@ python3 -m unittest discover -s .agents/skills/gh-fix-ci/scripts -p 'test_*.py'
 `cargo xtask build --target TRIPLE` builds the declared application in release
 mode with locked dependencies; the WebAssembly row builds only the core.
 `cargo xtask targets` prints the validated manifest. `package` assembles a
-native Unix tarball from matching inspected evidence. `verify-package` also
+native Unix tarball or Windows ZIP from matching inspected evidence. `verify-package` also
 requires minimum-runtime evidence and verifies the entire deterministic archive.
-The full-matrix `verify-release` gate is still unimplemented.
+`verify-release` checks a complete candidate from a clean checkout of its
+commit; [build and release section 10](build-and-release.md#10-delivery-phases-and-release-gates)
+lists the asset and evidence layout.
 
 `cargo xtask inspect --target TRIPLE --artifact PATH --commit FULL_SHA`
 records binary metadata without executing the artifact. It reports target/ABI
@@ -377,7 +379,10 @@ The PTY harness keeps draining output during the same action deadline.
 An action that names its committed file gets a longer deadline than an
 ordinary key, because the recovery checkpoint flush and atomic replacement
 depend on host I/O. A staging update can precede the file commit even when
-output goes quiet.
+output goes quiet. Scenario checks for expected screen text wait for each
+marker within the action deadline instead of reading only the output before
+the first quiet window. After a file switch, for example, the cooperative
+Analyze frame can be drawn and go quiet before the new file title arrives.
 The Windows prompt replay waits for the `FUO` title marker before reading a
 saved fixture. The replacement can briefly hold the original path exclusively.
 
@@ -593,6 +598,10 @@ an unavailable post-exit terminal is never treated as a successful cleanup check
 The lifecycle rule is documented in the inspected
 [Darwin session-leader exit implementation](https://github.com/apple-oss-distributions/xnu/blob/43a90889846e00bfb5cf1d255cdc0a701a1e05a4/bsd/kern/kern_exit.c).
 
+The parent passes its remaining session time to the supervisor. The
+supervisor ends the editor only five seconds after that deadline, so a session
+that allows a long save, such as the 4 GiB transfers, keeps its editor.
+
 That exit path also waits for terminal output to drain. The parent therefore
 keeps consuming master output while reaping the supervisor on both successful
 completion and cancellation, with bounded deadlines and cleanup escalation.
@@ -604,7 +613,7 @@ The read rejects any returned input and does not reset, mask, or flush terminal
 attributes; the descriptor's original file-status flags are restored afterwards.
 The harness regressions use real child processes to check supervisor lifetime,
 nonzero/signal exit status, missing raw-mode restoration, unexpected queued input,
-and timeout cleanup.
+timeout cleanup, and screen text that arrives after a quiet window.
 
 On macOS and Linux, use the native compiler to build the PTY fault injector
 and run it against the built editor.
@@ -616,6 +625,9 @@ python3 scripts/pty_lifecycle_faults.py --binary target/debug/hiewbie
 The injector is loaded only into the test editor. It covers render and
 publication failures, resize during a gated replacement, and a subsequent
 shell command. On macOS it also injects read failure and EOF through libc.
+A slow-read case delays every `read` of the viewed file by 100 ms while five
+paging keys are queued. It requires the final Hex offset, at least the injected
+delay, and at most two file reads per key.
 
 ## Select meaningful checks
 
@@ -623,6 +635,7 @@ shell command. On macOS it also injects read failure and EOF through libc.
 | --- | --- |
 | Core behavior | Focused unit or command scenarios; a defect-reproducing regression for fixes |
 | Editing or storage | Expected bytes and state; applicable discard, undo, failed-save, external-change, boundary, and large-offset cases |
+| Save syncs, publication, or recovery | The [restart qualification](adr/0001-document-storage.md#restart-qualification): `bash build/linux/restart.sh <new-output-dir>` as root in the `build/linux/Dockerfile` image, with AppArmor unconfined so the driver can kill QEMU; CI runs it for file-layer changes |
 | Formats or instructions | Redistributable fixtures, malformed inputs, address mapping, raw fallback; relative-address and patch-span assembly cases |
 | Commands, keys, rendering | Headless scenarios, deterministic cell snapshots, appropriate PTY/ConPTY cases, terminal cleanup |
 | Browser adapter | Actual browser import, navigation, edit, export, and key translation |

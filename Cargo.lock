@@ -384,6 +384,7 @@ dependencies = [
  "hiewbie-macos-acl",
  "hiewbie-plugin",
  "hiewbie-unix-device",
+ "hiewbie-unix-publish",
  "hiewbie-windows-input",
  "hiewbie-windows-metadata",
  "libc",
@@ -450,6 +451,13 @@ dependencies = [
 
 [[package]]
 name = "hiewbie-unix-device"
+version = "0.1.0"
+dependencies = [
+ "libc",
+]
+
+[[package]]
+name = "hiewbie-unix-publish"
 version = "0.1.0"
 dependencies = [
  "libc",

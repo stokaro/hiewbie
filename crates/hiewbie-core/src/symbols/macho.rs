@@ -1,7 +1,10 @@
 //! Independently implemented from Apple's published Mach-O layout definitions.
 //! Nlist definitions are not a substitute for dyld's export and binding metadata.
 
-use super::{Reader, Symbol, SymbolKind, SymbolTable, SymbolTarget, u16_at, u32_at, u64_at};
+use super::{
+    MAX_SYMBOLS, MachOSymbolRow, Reader, Symbol, SymbolKind, SymbolTable, SymbolTarget, u16_at,
+    u32_at, u64_at,
+};
 use crate::formats::{
     Executable, FormatError, Machine, PointerRelocation, RelocatedValue, VirtualAddress,
 };
@@ -169,6 +172,35 @@ fn nlist<S: ByteSource>(
         }
         let name_index = u64::from(u32_at(&bytes, 0, image.endian));
         let flags = bytes[4];
+        let section = bytes[5];
+        let description = u16_at(&bytes, 6, image.endian);
+        let value = if image.bitness == 64 {
+            u64_at(&bytes, 8, image.endian)
+        } else {
+            u64::from(u32_at(&bytes, 8, image.endian))
+        };
+        // Every stored entry keeps a SymTbl row, STABS and unnamed entries included.
+        let row = result.macho_rows.len();
+        if row >= MAX_SYMBOLS {
+            return Err(FormatError::Limit {
+                resource: "Mach-O nlist rows",
+                limit: MAX_SYMBOLS,
+            });
+        }
+        result.macho_rows.push(MachOSymbolRow {
+            index,
+            kind: flags,
+            section,
+            description,
+            value,
+            name: if name_index != 0 && name_index < symtab.strings_size {
+                string(reader, symtab, name_index, strings_end, at)?
+            } else {
+                String::new()
+            },
+            record: reader.range(at, width)?,
+            symbol: None,
+        });
         if flags & N_STAB != 0 {
             reader.note(
                 result,
@@ -191,13 +223,6 @@ fn nlist<S: ByteSource>(
             )?;
             continue;
         }
-        let section = bytes[5];
-        let description = u16_at(&bytes, 6, image.endian);
-        let value = if image.bitness == 64 {
-            u64_at(&bytes, 8, image.endian)
-        } else {
-            u64::from(u32_at(&bytes, 8, image.endian))
-        };
         let symbol_type = flags & N_TYPE;
         if matches!(symbol_type, N_UNDF | N_ABS | N_INDR | N_PBUD) && section != 0 {
             return Err(reader.invalid("Mach-O non-section symbol has a section ordinal", at + 5));
@@ -295,6 +320,7 @@ fn nlist<S: ByteSource>(
         } else if matches!(symbol_type, N_SECT | N_ABS | N_INDR) && description & 0x80 != 0 {
             symbol.detail.push_str("; weak definition");
         }
+        result.macho_rows[row].symbol = Some(result.entries.len());
         reader.push(result, symbol)?;
     }
     Ok(())
