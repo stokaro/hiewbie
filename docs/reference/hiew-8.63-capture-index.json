@@ -205,6 +205,19 @@
         "scripts/pty_smoke.py::block_workflow"
       ]
     },
+    "hiew-8.63-windows-block-resize-and-jumps.json": {
+      "candidate_commit": "/candidate_source_commit",
+      "reference_version": "/reference",
+      "environment": "/environment",
+      "dimensions": "/environment/terminal_cells",
+      "fixture": "/fixture_hex",
+      "expected": "/cases",
+      "differences": "reference/hiew-8.63.md#block-marking-scoped-search-and-export",
+      "regression": [
+        "crates/hiewbie-core/src/tests.rs::alt_star_moves_the_nearer_fixed_endpoint_like_hiew",
+        "crates/hiewbie-core/src/tests.rs::brackets_jump_to_the_mark_start_and_cursor_while_marking"
+      ]
+    },
     "hiew-8.63-windows-block-transfer.json": {
       "candidate_commit": {
         "commit": "bd4207d1530ebb07ffce4addac469ffce09cda82",
