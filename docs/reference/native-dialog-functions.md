@@ -10,14 +10,18 @@ Unlisted slots have no binding in the captured layer. **Unavailable** records
 the reason from the binding. **Unlabeled** identifies a binding with an empty
 footer label, and **outside footer** identifies bindings outside that style's
 displayed slots. Ctrl+G is shown when the binding explicitly registers the
-shared Help alias. Rows marked as Help shortcuts list the modified actions
+shared Help alias. In each of those states the generator opens Help with Ctrl+G
+and requires every labeled footer function to have a Help row with the same
+availability. Rows marked as Help shortcuts list the modified actions
 exposed by Help while the footer shows its ordinary layer. In Files, the root
 shortcut uses Root on Unix and Drive on Windows. In the top-level DOS
 header, macOS displays C-n for F11 Prev. Non-function controls and custom
 footer text are covered in
 the [command guide](../commands.md). The [macro panels](../commands.md#semantic-macros)
-show their ordinary commands and Help in the body. For Text, Hex, and Decode outside a dialog,
-see the [document function keys](native-document-functions.md).
+show their ordinary commands in the body. The inventory includes their executable
+Help rows with the current availability. For Text, Hex, and Decode outside a dialog,
+see the [document function keys](native-document-functions.md). Escape and
+Backspace in the same states are in the [ordinary key inventory](native-dialog-ordinary-keys.md).
 
 In the H21 fixtures, NE SelfLd leaves the summary in place when the file
 has no recognized self-loader table. In the loader panel only checked
@@ -44,7 +48,7 @@ The labels remain visible in those measured states.
 | Search Files with Shift held | H08 | Empty binding table |
 | Replace Files input | H08 | `F1` / `Ctrl+G` Help<br>`F3` Encode |
 | Read block | H13 | `F1` / `Ctrl+G` Help |
-| Insert byte count | H10 | No shared binding table |
+| Insert byte count | H10 | `F1` / `Ctrl+G` Help |
 | Delete marked block confirmation | H12 | `F1` / `Ctrl+G` Help |
 | Write block | H13 | `F1` / `Ctrl+G` Help<br>`F9` Files |
 | Fill block before input | H14 | Empty binding table |
@@ -99,12 +103,19 @@ The labels remain visible in those measured states.
 | PE section list | H21 | `F1` / `Ctrl+G` Help<br>`F2` Flags **Unavailable** (Section flag editing is unavailable)<br>`F3` Edit **Unavailable** (Section editing is unavailable)<br>`F4` Add **Unavailable** (Adding sections is unavailable)<br>`F5` RVA **Unavailable** (Changing the section RVA is unavailable)<br>`F6` Offset **Unavailable** (Changing the section file offset is unavailable)<br>`F7` Clear **Unavailable** (Clearing sections is unavailable)<br>`F8` Delete **Unavailable** (Deleting sections is unavailable)<br>`F9` Update **Unavailable** (Saving section edits is unavailable) |
 | PE data directory list | H21 | `F1` / `Ctrl+G` Help<br>`F5` RVA |
 | PE import list | H21 | `F1` / `Ctrl+G` Help<br>`F3` byOrd<br>`F4` byName<br>`F5` byDll<br>`F6` All **Unavailable** (No DLL descriptor is selected)<br>`F7` DLLs<br>`F8` Delay<br>`F9` FlName<br>`F10` FlDll<br>`F11` Refer<br>`F12` RefAny **Unavailable** (Apply a name mask matching multiple x86 imports) |
-| PE import DLL chooser | H21 | Empty binding table |
+| PE import DLL chooser | H21 | `F1` / `Ctrl+G` Help |
+| PE delay DLL chooser | H21 | `F1` / `Ctrl+G` Help |
 | PE imports filtered by DLL descriptor | H21 | `F1` / `Ctrl+G` Help<br>`F3` byOrd<br>`F4` byName<br>`F5` byDll<br>`F6` All<br>`F7` DLLs<br>`F8` Delay<br>`F9` FlName<br>`F10` FlDll<br>`F11` Refer<br>`F12` RefAny **Unavailable** (Apply a name mask matching multiple x86 imports) |
 | PE import name mask | H10, H21 | `F1` / `Ctrl+G` Help |
 | PE import DLL mask | H10, H21 | `F1` / `Ctrl+G` Help |
 | PE export list | H21 | `F1` / `Ctrl+G` Help<br>`F2` byOrd<br>`F3` byOffs<br>`F4` byName<br>`F9` Filter |
 | PE export name mask | H10, H21 | `F1` / `Ctrl+G` Help |
+| PE numeric header fields | H21 | `F1` / `Ctrl+G` Help<br>`F4` Fields<br>`F5` Entry<br>`F6` Region<br>`F7` Import<br>`F8` Header<br>`F9` Export |
+| PE file ranges | H21 | `F1` / `Ctrl+G` Help<br>`F4` Fields<br>`F5` Entry<br>`F6` Region<br>`F7` Import<br>`F8` Header<br>`F9` Export |
+| PE structure records | H21 | `F1` / `Ctrl+G` Help<br>`F4` Fields<br>`F5` Entry<br>`F6` Region<br>`F7` Import<br>`F8` Header<br>`F9` Export |
+| Empty slice page on PE | H21 | `F1` / `Ctrl+G` Help<br>`F4` Fields<br>`F5` Entry<br>`F6` Region<br>`F7` Import<br>`F8` Header<br>`F9` Export |
+| PE symbol list | H21 | `F1` / `Ctrl+G` Help<br>`F4` Fields<br>`F5` Entry<br>`F6` Region<br>`F7` Import<br>`F8` Header<br>`F9` Export |
+| PE COFF auxiliary records | H21 | `F1` / `Ctrl+G` Help |
 | PE header with TLS callback | H21 | `F1` / `Ctrl+G` Help<br>`F2` Flags **Unavailable** (PE header flag editing is unavailable)<br>`F3` Edit **Unavailable** (General PE header editing is unavailable)<br>`F4` GoHdr<br>`F5` Entry<br>`F6` ObjTbl<br>`F7` Import<br>`F8` OldHdr **Unavailable** (The old header view is unavailable)<br>`F9` Export<br>`F10` Dir<br>`F11` Tls<br>`F12` Resour |
 | PE resource records | H21 | `F1` / `Ctrl+G` Help<br>`F2` byType<br>`F3` byOffs<br>`F4` bySize<br>`F9` Store |
 | PE resource strings on entry | H21 | `F1` / `Ctrl+G` Help<br>`F9` **Unlabeled** |
@@ -115,31 +126,31 @@ The labels remain visible in those measured states.
 | DOS header on the first overlay | H21 | `F1` / `Ctrl+G` Help<br>`F2` GoOvr<br>`F3` Edit<br>`F4` Image<br>`F5` Entry<br>`F6` NewExe **Unavailable** (No file-backed newer executable header)<br>`F8` NewHdr **Unavailable** (Nested DOS header browsing is unavailable)<br>`F10` GoHdr<br>`F11` Prev<br>`F12` Next |
 | DOS header on the final overlay | H21 | `F1` / `Ctrl+G` Help<br>`F2` GoOvr<br>`F3` Edit<br>`F4` Image<br>`F5` Entry<br>`F6` NewExe **Unavailable** (No file-backed newer executable header)<br>`F8` NewHdr **Unavailable** (Nested DOS header browsing is unavailable)<br>`F10` GoHdr<br>`F11` Prev<br>`F12` Next **Unavailable** (Next overlay header is unavailable) |
 | DOS editable header field list | H21 | `F1` / `Ctrl+G` Help<br>`F3` Edit |
-| DOS header field input | H10, H21 | No shared binding table |
+| DOS header field input | H10, H21 | `F1` / `Ctrl+G` Help |
 | NE header without a self-loader | H21 | `F1` / `Ctrl+G` Help<br>`F2` Flags<br>`F3` Edit **Unavailable** (Structured NE header editing is unavailable)<br>`F4` GoHdr<br>`F5` Entry<br>`F6` SegTbl<br>`F7` ModRef<br>`F8` OldHdr<br>`F9` Export<br>`F10` SelfLd |
-| NE header flags | H21 | Empty binding table |
+| NE header flags | H21 | `F1` / `Ctrl+G` Help |
 | NE segment list | H21 | `F1` / `Ctrl+G` Help<br>`F3` Edit **Unavailable** (Structured segment editing is unavailable) |
-| NE module references | H21 | Empty binding table |
+| NE module references | H21 | `F1` / `Ctrl+G` Help |
 | NE DOS stub header | H21 | `F1` / `Ctrl+G` Help<br>`F2` GoOvr<br>`F3` Edit **Unavailable** (Nested DOS stub editing is unavailable)<br>`F4` Image<br>`F5` Entry<br>`F6` NewExe<br>`F8` NewHdr<br>`F10` GoHdr<br>`F11` Prev **Unavailable** (Previous overlay header is unavailable)<br>`F12` Next **Unavailable** (Next overlay header is unavailable) |
 | NE header Help shortcuts | H21 | `Ctrl+F2` SegRaw |
 | NE exports | H21 | `F1` / `Ctrl+G` Help<br>`F2` byOrd<br>`F3` byOffs<br>`F4` byName<br>`F9` Filter |
-| NE self-loader with a checked startup target | H21 | `F2` ReLoad<br>`F3` Alloc<br>`F4` Entry<br>`F5` Start<br>`F6` Exit<br>`F7` Owner |
-| NE self-loader with three checked targets | H21 | `F2` ReLoad<br>`F3` Alloc<br>`F4` Entry<br>`F5` Start<br>`F6` Exit<br>`F7` Owner |
+| NE self-loader with a checked startup target | H21 | `F1` / `Ctrl+G` Help<br>`F2` ReLoad **Unavailable** (No checked reload procedure)<br>`F3` Alloc **Unavailable** (No checked memory allocation procedure)<br>`F4` Entry **Unavailable** (No checked entry-number procedure)<br>`F5` Start<br>`F6` Exit **Unavailable** (No checked exit procedure)<br>`F7` Owner **Unavailable** (No checked set-owner procedure) |
+| NE self-loader with three checked targets | H21 | `F1` / `Ctrl+G` Help<br>`F2` ReLoad<br>`F3` Alloc **Unavailable** (No checked memory allocation procedure)<br>`F4` Entry **Unavailable** (No checked entry-number procedure)<br>`F5` Start<br>`F6` Exit<br>`F7` Owner **Unavailable** (No checked set-owner procedure) |
 | LE header | H21 | `F1` / `Ctrl+G` Help<br>`F2` Flags<br>`F3` Edit **Unavailable** (Structured linear header editing is unavailable)<br>`F4` GoHdr<br>`F5` Entry<br>`F6` ObjTbl<br>`F7` Import<br>`F8` OldHdr<br>`F9` Export<br>`F10` EntDDB |
-| LE header flags | H21 | Empty binding table |
+| LE header flags | H21 | `F1` / `Ctrl+G` Help |
 | LE object list | H21 | `F1` / `Ctrl+G` Help<br>`F3` Edit **Unavailable** (Structured object editing is unavailable) |
-| LE imported modules | H21 | Empty binding table |
+| LE imported modules | H21 | `F1` / `Ctrl+G` Help |
 | LE exports | H21 | `F1` / `Ctrl+G` Help<br>`F2` byOrd<br>`F3` byOffs<br>`F4` byName<br>`F9` Filter |
 | LE DOS stub header | H21 | `F1` / `Ctrl+G` Help<br>`F2` GoOvr<br>`F3` Edit **Unavailable** (Nested DOS stub editing is unavailable)<br>`F4` Image<br>`F5` Entry<br>`F6` NewExe<br>`F8` NewHdr<br>`F10` GoHdr<br>`F11` Prev **Unavailable** (Previous overlay header is unavailable)<br>`F12` Next **Unavailable** (Next overlay header is unavailable) |
 | LX header | H21 | `F1` / `Ctrl+G` Help<br>`F2` Flags<br>`F3` Edit **Unavailable** (Structured linear header editing is unavailable)<br>`F4` GoHdr<br>`F5` Entry<br>`F6` ObjTbl<br>`F7` Import<br>`F8` OldHdr<br>`F9` Export<br>`F10` EntDDB |
-| LX header flags | H21 | Empty binding table |
+| LX header flags | H21 | `F1` / `Ctrl+G` Help |
 | LX object list | H21 | `F1` / `Ctrl+G` Help<br>`F3` Edit **Unavailable** (Structured object editing is unavailable) |
-| LX imported modules | H21 | Empty binding table |
+| LX imported modules | H21 | `F1` / `Ctrl+G` Help |
 | LX exports | H21 | `F1` / `Ctrl+G` Help<br>`F2` byOrd<br>`F3` byOffs<br>`F4` byName<br>`F9` Filter |
 | LX DOS stub header | H21 | `F1` / `Ctrl+G` Help<br>`F2` GoOvr<br>`F3` Edit **Unavailable** (Nested DOS stub editing is unavailable)<br>`F4` Image<br>`F5` Entry<br>`F6` NewExe<br>`F8` NewHdr<br>`F10` GoHdr<br>`F11` Prev **Unavailable** (Previous overlay header is unavailable)<br>`F12` Next **Unavailable** (Next overlay header is unavailable) |
 | NetWare module header | H21 | `F1` / `Ctrl+G` Help<br>`F2` Flags<br>`F3` Edit<br>`F4` Unload<br>`F5` Entry<br>`F6` Exit<br>`F7` Librar |
-| NetWare module flags | H21 | Empty binding table |
-| NetWare autoload libraries | H21 | Empty binding table |
+| NetWare module flags | H21 | `F1` / `Ctrl+G` Help |
+| NetWare autoload libraries | H21 | `F1` / `Ctrl+G` Help |
 | NetWare editable header field list | H21 | `F1` / `Ctrl+G` Help<br>`F3` Edit |
 | NetWare header Help shortcuts | H21 | `Ctrl+F2` Custom<br>`Ctrl+F9` Code<br>`Ctrl+F10` Data |
 | ELF executable overview | H21 | `F1` / `Ctrl+G` Help<br>`F3` Edit<br>`F4` PrgTbl<br>`F5` Entry<br>`F6` SecTbl<br>`F7` Librar<br>`F8` SymTbl<br>`F9` Export |
@@ -176,8 +187,8 @@ The labels remain visible in those measured states.
 | Command argument Help | H10 | No shared binding table |
 | Command filter history | H10 | No shared binding table |
 | Command argument history | H10 | No shared binding table |
-| Decoder profile chooser | H21 | No shared binding table |
-| Raw base entry | H10, H17 | No shared binding table |
+| Decoder profile chooser | H21 | `F1` / `Ctrl+G` Help |
+| Raw base entry | H10, H17 | `F1` / `Ctrl+G` Help |
 | Raw base history | H10, H17 | Empty binding table |
 | Extensions catalog | H24 | `F1` / `Ctrl+G` Help<br>`F2` Load |
 | Extension manifest entry | H10, H24 | `F1` / `Ctrl+G` Help |
@@ -202,9 +213,13 @@ The labels remain visible in those measured states.
 | Names import review | H22 | `F1` / `Ctrl+G` Help<br>`F2` Merge<br>`F3` Replac |
 | Names export path | H10, H22 | `F1` / `Ctrl+G` Help |
 | Macro manager with no recording | H24 | No shared binding table |
+| Macro manager Help with no recording | H24 | `R` Record / stop<br>`P` Play **Unavailable** (No macro is loaded)<br>`I` Inspect **Unavailable** (No macro is loaded)<br>`N` Rename **Unavailable** (No macro is loaded)<br>`S` Save new file **Unavailable** (No macro is loaded)<br>`L` Load file<br>`D` Clear loaded macro **Unavailable** (No macro is loaded) |
 | Macro load path | H10, H24 | No shared binding table |
 | Macro manager with a recording | H24 | No shared binding table |
+| Macro manager Help with a recording | H24 | `R` Record / stop<br>`P` Play<br>`I` Inspect<br>`N` Rename<br>`S` Save new file<br>`L` Load file<br>`D` Clear loaded macro |
 | Macro step list | H24 | No shared binding table |
+| Macro step Help at the first step | H24 | `U` Up **Unavailable** (This is the first step)<br>`D` Down<br>`X` Delete step |
+| Macro step Help with one step left | H24 | `U` Up **Unavailable** (This is the first step)<br>`D` Down **Unavailable** (This is the last step)<br>`X` Delete step **Unavailable** (Keep at least one step) |
 | Macro rename | H10, H24 | No shared binding table |
 | Macro save path | H10, H24 | No shared binding table |
 | Screen export in HIEW format | H24 | `F1` / `Ctrl+G` Help<br>`F2` Format |

@@ -1,0 +1,67 @@
+{
+  "schema_version": 1,
+  "issue": 212,
+  "scenario": "H10 prompt paste boundaries",
+  "requirements": ["UI-012", "TERM-009"],
+  "native_replay_source_commit": "b0ba44b12f18b57f0f50e27d233f52575d36b3db",
+  "verified_on": "2026-12-08",
+  "browser": {
+    "implementation_commit": "4e2293b2a50dbb6563648b1d288abe61fd6cd48c",
+    "product": "Google Chrome 158.0.8127.108",
+    "replay_script": "../../scripts/web_smoke.mjs",
+    "baseline_observations": [
+      "With the terminal script from 1e95c495 in the development archive, Structural editing did not cancel the clipboard event or report the embedded newline.",
+      "The release-candidate archive at b0ba44b1 did not cancel pasted Enter and F10 in the block import offset field or explain the rejection."
+    ],
+    "checks": [
+      "Structural length and fill reject invalid data while keeping the draft, selection, and focus. Explicit Insert fill produces the expected bytes and leaves the original file unchanged.",
+      "Instruction search rejects non-ASCII and carriage returns. A valid pasted instruction sequence starts its search only on explicit submission.",
+      "File-set Find rejects invalid Hex, newlines, and malformed Unicode. Pasted Text updates the review and finds the expected three hits after explicit submission.",
+      "File-set Replace rejects masks in the replacement field. Valid Hex paste updates the review and exports the exact reviewed replacements without changing the source files.",
+      "Block import rejects a control sequence in the source offset and an oversized length. A valid range enables import only after review and produces the expected bytes after explicit import.",
+      "Strings rejects non-digits in the minimum length and control or oversized input in the filter. A valid wildcard keeps the previous results until Collect and then returns the expected string. The filtered page survives checked navigation and return."
+    ]
+  },
+  "macos": {
+    "implementation_commit": "1e95c4951debef9dc5be8bfef018c15702e13e4a",
+    "system": "macOS 27.2.1 arm64",
+    "terminal": "Native PTY with legacy VT input at 80x25",
+    "replay_script": "../../scripts/pty_smoke.py",
+    "replay_case": "numeric_prompt_help",
+    "observation": "Raw virtual base rejects pasted Enter and F9, non-ASCII data, and a 65-character input while preserving the address draft, caret, and fixture bytes. Escape cancels the draft without setting the address."
+  },
+  "windows": {
+    "implementation_commit": "1e95c4951debef9dc5be8bfef018c15702e13e4a",
+    "system": "Windows Server 2022 Server Core 20348 x64",
+    "terminal": "Raw ConPTY at 80x25 with Win32 console records and VT input",
+    "replay_script": "../../scripts/windows_prompt_smoke.ps1",
+    "replay_case": "vt-raw-base.bin",
+    "suite_scenario_count": 47,
+    "observation": "Shift+Insert stages the pasted address. Ctrl+V rejects non-ASCII data. Bracketed paste rejects non-ASCII, oversized input, and embedded Enter and F9 without moving the caret or rewriting the draft. A valid pasted address stays in the field until Enter. The test verifies unchanged fixture bytes and timestamp and restored inherited console state."
+  },
+  "crypt_and_integer": {
+    "implementation_commit": "dab5cd52eaf987067f251f2f3761b9d3607731fe",
+    "native_replay_source_commit": "60a4aa6bb7a5973823ebf45f6dce12eec56cb7ec",
+    "requirements": ["TERM-009", "CRYPT-001", "CRYPT-003"],
+    "browser_observation": "The complete Chrome replay accepted a tab-indented program with CRLF as a draft, normalized the line endings, and rejected bare CR, terminal controls, and a source exceeding the UTF-8 byte limit. Offset and length paste stayed local until Preview. Exact Crypt and endian-sensitive Dword/Qword output followed explicit Apply. The archive at 4e2293b2 did not cancel the clipboard event in the Crypt program field.",
+    "macos_observation": "The native 80x25 PTY verified rejected control bytes in the program, a rejected non-ASCII offset, and a rejected combined length overflow. Ctrl+G opened contextual Program Help. Preview, undo, redo, and F9 preserved the intended range and saved the expected bytes.",
+    "windows_observation": "The Windows Server 2022 x64 raw ConPTY suite passed 48 scenarios, including vt-crypt.bin. Shift+Insert entered the program. Ctrl+V rejected a non-ASCII length, and bracketed paste rejected control bytes and combined length overflow. F2 still changed the default length from 1 to 2. Preview and Apply left the source unchanged until F9 saved 55 55 AA FF.",
+    "unit_observation": "The unit test also verifies that an accepted custom length remains fixed when the width is changed again."
+  },
+  "assembly_review_span": {
+    "implementation_commit": "d06c17ffa8c6d8db2472e9294c3edf9b88bd6702",
+    "baseline_commit": "d3cb41740973d2cc56e1f9b5e1de1e6e0eafbc8d",
+    "requirements": [
+      "ASM-003",
+      "ASM-004",
+      "EDIT-008",
+      "TERM-009"
+    ],
+    "browser": "Google Chrome 158.0.8127.108 on macOS 27.2.1 arm64",
+    "fixture": "asm-review.bin, generated bytes EB 03 CC C3 90 C3 at file offset zero in x86-32 Decode edit",
+    "replay_script": "../../scripts/web_smoke.mjs",
+    "baseline_observation": "The span input left a pasted newline to the browser. The packaged replay failed because the app did not cancel the clipboard event.",
+    "candidate_observation": "The complete packaged replay rejects a newline, non-ASCII text, exponent notation, an oversized draft, zero, and a span above the limit. Rejection preserves the field, selection, and any existing review. Pasting 4 leaves the transaction clean and disables Apply until Review. Review shows EB 03 CC C3 and 0F 1F 00 C3. Explicit padding changes the reviewed last byte to 90. A separate Apply replay stages one undoable overwrite. The downloaded copy contains 0F 1F 00 90 90 C3 and the original source bytes are unchanged.",
+    "evidence_boundary": "The reviewed span is a hiewbie browser control. This case uses a generated ClipboardEvent in Chrome. HIEW 8.63 and native terminal delivery remain separate observations."
+  }
+}
