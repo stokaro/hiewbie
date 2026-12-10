@@ -2744,7 +2744,8 @@ Registered HIEW 8.63 and hiewbie opened the same 18 generated files from the
 [non-PE header generator](../../tests/fixtures/non_pe_header_workflows.rs) at
 80×25 and 100×35. Each run started in Text, switched to Hex, and opened the
 header with F8. The [paired replay](../evidence/hiew-8.63-windows-header-workflows.json)
-keeps only titles, footer labels, panel row counts, and the highlighted row.
+keeps only titles, footer labels, panel row counts, the highlighted row, and
+the position, size, and bottom border status of the front panel.
 
 HIEW labels ELF32 `ELF`, ELF64 `E64`, 32-bit Mach-O `MCH`, 64-bit Mach-O `M64`,
 and TE `TE`, directly before the title address. In Decode the mode comes
@@ -2773,8 +2774,8 @@ editors show the entry at `.00401010`, file offset `F18h`.
 | Format | HIEW 8.63 header footer | hiewbie footer at the measured revision |
 | --- | --- | --- |
 | TE (i386) | F5 Entry, F6 ObjTbl. The table lists number, name, virtual size, RVA, physical size, file offset, and flags, and adds F2 Flags. | F1 Help, F4 Fields, F5 Entry, F6 Region, F7 Import, F8 Header, F9 Export. Region lists the header region before the sections. |
-| ELF | F1 Help, F3 Edit, F4 PrgTbl, F5 Entry, F6 SecTbl, F7 Librar, F8 SymTbl. SecTbl adds F6 GoLink and F7 GoInfo. | The same generic footer as TE. Region lists load segments only, so it is empty for a relocatable object. |
-| Mach-O | F1 Help, F2 Flags, F3 Edit, F4 GoHdr, F5 Entry, F6 SecTbl, F7 SymTbl, F8 Header, F10 LdCmd. | The same generic footer as TE. |
+| ELF | F1 Help, F3 Edit, F4 PrgTbl, F5 Entry, F6 SecTbl, F7 Librar, F8 SymTbl. SecTbl adds F6 GoLink and F7 GoInfo. | The HIEW keys since [#388](https://github.com/stokaro/hiewbie/issues/388), plus F9 Export. Alt+F4, Alt+F6 and Alt+F7 open Fields, Region and Import. |
+| Mach-O | F1 Help, F2 Flags, F3 Edit, F4 GoHdr, F5 Entry, F6 SecTbl, F7 SymTbl, F8 Header, F10 LdCmd, and F11 SegTbl at 100 columns. SecTbl and SegTbl add F2 Flags and switch to each other with F11 and F6. | The HIEW keys since #388, plus F9 Export and S slices, with the same Alt keys as ELF. |
 
 Destinations agree where both editors offer the action. ELF linked F5 goes
 to `.00400200`, file offset `200h`, in both widths. Mach-O `LC_MAIN` and
@@ -2783,9 +2784,8 @@ shows a Mach-O entry in Decode (`a32` or `a64` in the title) and keeps ELF and
 TE entries in Hex; hiewbie now does the same. F5 does nothing for ELF and
 Mach-O relocatable objects in either editor, and the header stays open. Enter in TE ObjTbl and in hiewbie's Region list goes to the
 selected section's first byte. In ELF SecTbl, Enter on `.text` goes to file
-offset `200h` in the relocatable object as well. Hiewbie's Region list shows
-only load segments, so it is empty for that object; its section headers are
-under T structures. For a segment with `SG_HIGHVM`, HIEW ignores the flag and
+offset `200h` in the relocatable object as well. For a segment with
+`SG_HIGHVM`, HIEW ignores the flag and
 lands at `608h`, past the segment's file bytes; hiewbie places the file bytes
 at the top of the segment and lands at `408h`.
 
@@ -2809,9 +2809,32 @@ the AArch64 member.
 
 Esc in an ELF, Mach-O, or TE table returns to the header in HIEW; hiewbie now
 does the same. Backspace after a header jump keeps HIEW at the destination,
-while hiewbie returns to the previous position as required by `KEY-004`. The
-remaining work is the format-specific header tables and keys in the table
-above; [#388](https://github.com/stokaro/hiewbie/issues/388) tracks it.
+while hiewbie returns to the previous position as required by `KEY-004`.
+
+The ELF and Mach-O header tables of [#388](https://github.com/stokaro/hiewbie/issues/388)
+were replayed in 244 paired runs, 100 of them new journeys for GoLink and
+GoInfo, Mach-O Flags, GoHdr, LdCmd, SegTbl, and the section and segment flag
+views. HIEW draws the ELF PrgTbl and SecTbl in a centered 72×16 frame, the
+Mach-O SecTbl and SegTbl 70 columns wide and as tall as their rows, and the
+flag views 69 columns wide with user attributes on the left and system
+attributes and the section type on the right. A table opens on the row that
+contains the cursor; otherwise `Offset out` appears in its bottom border. On
+an ELF object, F4 PrgTbl does nothing. Enter follows a row to its stored file
+offset even when the row stores no bytes, so the TLS program header goes to
+offset zero. Hiewbie matched 123 of the 124 table frames drawn before the first
+Backspace in their frame, rows, highlighted row, and function keys, apart from
+the F1 Help it adds. In the remaining frame the response arrived after the
+replay's 180 ms settling time and the next frame showed the expected table.
+After a Backspace the tables open on different rows, because hiewbie has
+returned to the earlier position. Leaving a table reached the same title in
+168 of 170 cases; the other two are the `SG_HIGHVM` segment above, where both
+editors stop at the segment's file offset and show different mapped addresses.
+
+HIEW's SymTbl is a separate table of the stored symbol entries: ELF32 shows
+section, number, name, value, size, binding, type, and section index, ELF64
+omits value and size, and Mach-O lists `nlist` entries. Hiewbie still opens its
+parsed symbol list there; [#391](https://github.com/stokaro/hiewbie/issues/391)
+tracks the HIEW layout.
 
 ### H22 Mixed string lists
 

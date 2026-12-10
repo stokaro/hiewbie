@@ -1758,18 +1758,37 @@ Alt+F9 toggles the timestamp between local time and UTC when the host supplies
 a local offset. The summary labels the explicit UTC mode beside the timestamp.
 The compact layout shows one column below 75 cells.
 
-For other supported formats, F5 follows the entry point, F6 lists TE sections
-or ELF/Mach-O load regions, F4 lists fields, and S lists fat Mach-O slices.
-F6 selects the region that contains the cursor, as HIEW 8.63 does for its
-section tables. F5 in a Mach-O header also switches to Decode, as HIEW does;
-ELF and TE entries keep the current view. Enter follows the selected backed range or selects a slice.
-Escape from one of these lists returns to the header, and a second Escape
-closes it. In ELF, Mach-O,
+For other supported formats, F5 follows the entry point. F5 in a Mach-O header
+also switches to Decode, as HIEW does; ELF and TE entries keep the current
+view. In a TE header, F4 lists fields and F6 lists the sections. F6 selects the
+section that contains the cursor, as HIEW 8.63 does for its section tables.
+
+ELF and Mach-O headers use the HIEW 8.63 keys. In ELF, F3 edits the header,
+F4 PrgTbl lists the program headers, F6 SecTbl the section headers, F7 Librar
+the libraries that `DT_NEEDED` names, and F8 SymTbl the parsed symbols. F4 does
+nothing in a file without program headers. SecTbl adds F6 GoLink and F7 GoInfo,
+which select the section that `sh_link` or `sh_info` names. In Mach-O, F2 Flags
+explains the header flags, F4 GoHdr goes to the header bytes, F6 SecTbl lists
+the sections, F7 SymTbl the parsed symbols, F10 LdCmd the load commands, and
+F11 SegTbl the segment commands. In SecTbl and SegTbl, F2 explains the selected
+row's flags, and F11 and F6 switch between the two tables. In every table, F3
+edits the selected row's fields and Enter follows the row to its stored file
+offset, as HIEW does, even when the row stores no bytes. A table opens on the
+row that contains the cursor; `Offset out` in its bottom border means that no
+row does. Hiewbie's own lists stay on modified keys: Alt+F4 Fields, Alt+F6
+Region and Alt+F7 Import. F9 Export and S slices are hiewbie additions. This
+replaces the earlier hiewbie keys F4 Fields, F6 Region, F7 Import and, in ELF,
+F8 Header.
+
+Enter in Region follows the selected backed range, and Enter in S selects a
+slice. Escape from a flags view returns to its table, Escape from a list or
+table returns to the header, and a second Escape closes it. In ELF, Mach-O,
 and TE metadata, F1 or Ctrl+G opens contextual Help. Press Space on a function
 command to run it through the same checks as its key. Entry is disabled when
 the image declares no supported entry point. Escape from Help keeps the
 current metadata page and selected row.
-F7 lists parsed imports, F9 exports, and N all parsed entries. These pages load
+F7 lists parsed imports (Alt+F7 in ELF and Mach-O), F9 exports, and N all
+parsed entries. These pages load
 symbols lazily. Enter dispatches `navigate.symbol`; R dispatches
 `navigate.symbol-record`. Filtered rows retain their global entry indices, which
 are tied to the current document generation and selected image. Indices are not
@@ -1826,7 +1845,7 @@ from the resource type and name. An existing output requires confirmation.
 The result contains exactly the selected payload bytes. Store preserves the
 source document, cursor, and navigation history and returns to the list.
 
-For ELF32 and ELF64, F4 and `--headers` show the resolved extended program
+For ELF32 and ELF64, Alt+F4 and `--headers` show the resolved extended program
 and section counts and section-name index. Escaped values link to their source
 fields in section header zero. A symbol using `SHN_XINDEX` can be followed
 through the same symbol commands when its resolved section provides a valid
