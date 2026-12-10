@@ -7551,7 +7551,8 @@ def structures_edit_save(binary: Path, directory: Path, *, record: bool) -> list
         expected[0x1F12] = 0x31
         session.expect_file(bytes(expected))
         session.send(F8 + b"t", "Reopen refreshed structures after the save")
-        session.send(ESC, "Close structures")
+        session.send(ESC, "Return from structures to the TE header")
+        session.send(ESC, "Close the TE header")
         session.send(ESC, "Exit TE view", expect_exit=True)
         session.finish()
         session.expect_file(bytes(expected))
@@ -7797,7 +7798,8 @@ def cancellable_elf_metadata(binary: Path, directory: Path, *, record: bool) -> 
             session.fail("modified navigation or Help moved the logical viewport")
         session.send(ESC, "Return to the original relocation row")
         session.expect_current_frame(b"Logical target L +8+4", "return did not restore the selected relocation")
-        session.send(ESC, "Close executable structures")
+        session.send(ESC, "Return from structures to the ELF header")
+        session.send(ESC, "Close the ELF header")
         session.send(F10, "Exit the unchanged compressed ELF", expect_exit=True)
         session.finish()
         session.expect_file(original, mtime_ns=mtime)
@@ -7821,7 +7823,9 @@ def executable_navigation_return(binary: Path, directory: Path) -> None:
     elf.write_bytes(elf_source)
     mtime = elf.stat().st_mtime_ns
     with PtySession(binary, elf, "ELF entry and symbol return", read_only=True) as session:
-        session.send(F4 + F2 + F5 + b"170\r", "Select an ELF file offset in Hex")
+        # Linked ELF and Mach-O titles show mapped addresses, as in HIEW.
+        session.send(F4 + F2 + b"\x1b[1;3P", "Display physical file offsets")
+        session.send(F5 + b"170\r", "Select an ELF file offset in Hex")
         session.send(F8 + F5, "Goto the mapped ELF entry point")
         expect_offset(session, "elf-entry.txt", 0x200)
         session.send(F8 + b"n", "Open ELF symbols", expect_output=b"target")
@@ -7848,7 +7852,8 @@ def executable_navigation_return(binary: Path, directory: Path) -> None:
     other_mtime = other.stat().st_mtime_ns
     with PtySession(binary, macho, "Mach-O member changes and file visit restore", read_only=True,
                     additional_files=(other.name,)) as session:
-        session.send(F4 + F2 + F5 + b"80\r", "Save an origin before changing the universal member")
+        session.send(F4 + F2 + b"\x1b[1;3P", "Display physical file offsets")
+        session.send(F5 + b"80\r", "Save an origin before changing the universal member")
         session.send(F7 + b"D1E2F3C4\r", "Search the physical file before changing members", expect_output=b"DatRef")
         expect_offset(session, "macho-search-first.txt", 0x180)
         session.send(F8 + b"s" + DOWN + b"\r", "Select the second Mach-O member")
@@ -7916,7 +7921,8 @@ def elf_structures_edit_save(binary: Path, directory: Path, *, record: bool) -> 
         session.send(F5 + b"208\r", "Return to known physical offset 0x208")
         select(b"Relocation[3:1]", "Select unknown relocation type 255")
         session.send(b"\r", "Enter leaves the unknown ELF relocation selected", require_output=False)
-        session.send(ESC, "Cancel unsupported navigation without moving the cursor")
+        session.send(ESC, "Return to the ELF header without moving the cursor")
+        session.send(ESC, "Close the ELF header")
         session.save_hex_patch(b"A5", "Save 0xA5 only at byte 0x208 to prove the cursor stayed", path)
         expected[0x208] = 0xa5
         session.expect_file(bytes(expected))
@@ -7926,7 +7932,8 @@ def elf_structures_edit_save(binary: Path, directory: Path, *, record: bool) -> 
         expected[0x318] = 0x18
         session.expect_file(bytes(expected))
         session.send(F8 + b"t", "Reinspect ELF structures after the saves")
-        session.send(ESC, "Close structures")
+        session.send(ESC, "Return from structures to the ELF header")
+        session.send(ESC, "Close the ELF header")
         session.send(ESC, "Exit ELF view", expect_exit=True)
         session.finish()
         session.expect_file(bytes(expected))
