@@ -67,6 +67,8 @@ fn interruptible_save_child() {
             Fault::CheckpointSealed
         }
         "after-checkpoint" => Fault::CheckpointSealed,
+        "before-checkpoint-sync" => Fault::CheckpointSync,
+        "before-checkpoint-publish" => Fault::CheckpointPublish,
         "during-staging" => Fault::StageChunkWritten,
         "before-metadata" => Fault::MetadataApply,
         "before-metadata-sync" => Fault::MetadataSync,
@@ -116,9 +118,18 @@ fn interrupt(directory: &Path, boundary: &str) {
     }
     assert!(directory.join("ready").exists());
     let result = Recovery::open(&source);
-    assert!(
-        matches!(result, Err(SaveError::Io(error)) if error.kind() == io::ErrorKind::WouldBlock)
-    );
+    if boundary.starts_with("before-checkpoint-") {
+        // No record is published yet, so none is found or locked.
+        assert!(
+            matches!(&result, Err(SaveError::Io(error)) if error.kind() == io::ErrorKind::NotFound),
+            "{:?}",
+            result.err()
+        );
+    } else {
+        assert!(
+            matches!(result, Err(SaveError::Io(error)) if error.kind() == io::ErrorKind::WouldBlock)
+        );
+    }
     child.0.kill().unwrap();
     assert!(!child.0.wait().unwrap().success());
 }
@@ -204,6 +215,115 @@ fn checkpoint_depends_on_original_only_when_it_needs_unchanged_bytes() {
             fs::read(directory.path().join("displaced.bin")).unwrap(),
             SOURCE
         );
+    }
+}
+
+/// Generated save scratch names in `directory`, sorted by kind.
+fn scratch(directory: &Path) -> (Vec<String>, Vec<String>, Vec<String>) {
+    let (mut stages, mut checkpoints, mut records) = (vec![], vec![], vec![]);
+    for entry in fs::read_dir(directory).unwrap() {
+        let name = entry.unwrap().file_name().to_string_lossy().into_owned();
+        if name.starts_with(STAGE_PREFIX) {
+            stages.push(name);
+        } else if name.starts_with(CHECKPOINT_PREFIX) {
+            checkpoints.push(name);
+        } else if name.starts_with(".hiewbie-recovery-") {
+            records.push(name);
+        }
+    }
+    (stages, checkpoints, records)
+}
+
+#[test]
+fn a_stop_before_the_early_record_is_published_leaves_no_record_and_an_exact_retry() {
+    for boundary in ["before-checkpoint-sync", "before-checkpoint-publish"] {
+        let directory = tempfile::tempdir().unwrap();
+        interrupt(directory.path(), boundary);
+        let source = directory.path().join("source.bin");
+        assert_eq!(fs::read(&source).unwrap(), SOURCE, "{boundary}");
+        assert!(!recovery_pending(&source).unwrap(), "{boundary}");
+        let (stages, checkpoints, records) = scratch(directory.path());
+        assert_eq!((stages.len(), checkpoints.len()), (1, 1), "{boundary}");
+        assert!(records.is_empty(), "{boundary}: {records:?}");
+
+        // The edits existed only in the stopped session. A new session can
+        // apply the same insertion once and publish it normally.
+        let mut document = Document::new(FileSource::open(&source).unwrap());
+        document.insert_fill(FileOffset::new(2), 2, b'!').unwrap();
+        save_document(&mut document).unwrap();
+        assert_eq!(fs::read(&source).unwrap(), STAGED, "{boundary}");
+        assert!(!recovery_pending(&source).unwrap(), "{boundary}");
+        let (_, _, records) = scratch(directory.path());
+        assert!(records.is_empty(), "{boundary}: {records:?}");
+    }
+}
+
+#[test]
+fn a_delta_record_refuses_an_in_place_source_write_with_restored_mtime() {
+    let directory = tempfile::tempdir().unwrap();
+    interrupt(directory.path(), "after-checkpoint");
+    let source = directory.path().join("source.bin");
+    let modified = fs::metadata(&source).unwrap().modified().unwrap();
+    #[cfg(windows)]
+    thread::sleep(Duration::from_millis(25));
+    let mut writer = File::options().write(true).open(&source).unwrap();
+    writer.write_all(b"ORIGINAL").unwrap();
+    writer.set_modified(modified).unwrap();
+    drop(writer);
+
+    let recovery = Recovery::open(&source).unwrap();
+    assert_eq!(
+        recovery.state().unwrap(),
+        RecoveryState::CheckpointSourceChanged
+    );
+    let output = directory.path().join("verified.bin");
+    assert!(recovery.copy(&output).is_err());
+    assert!(!output.exists());
+    assert!(recovery_pending(&source).unwrap());
+    assert_eq!(
+        recovery.clear().unwrap(),
+        RecoveryState::CheckpointSourceChanged
+    );
+    assert_eq!(fs::read(&source).unwrap(), b"ORIGINAL");
+    assert_eq!(fs::metadata(&source).unwrap().modified().unwrap(), modified);
+}
+
+#[test]
+fn a_complete_stage_recovers_when_the_original_path_is_unusable() {
+    for unusable in ["missing", "directory"] {
+        let directory = tempfile::tempdir().unwrap();
+        interrupt(directory.path(), "before-replace");
+        let source = directory.path().join("source.bin");
+        let displaced = directory.path().join("displaced.bin");
+        fs::rename(&source, &displaced).unwrap();
+        if unusable == "directory" {
+            fs::create_dir(&source).unwrap();
+        }
+
+        assert!(recovery_pending(&source).unwrap(), "{unusable}");
+        let recovery = Recovery::open(&source).unwrap();
+        assert_eq!(
+            recovery.state().unwrap(),
+            RecoveryState::SourceChanged,
+            "{unusable}"
+        );
+        let output = directory.path().join("verified.bin");
+        assert_eq!(
+            recovery.copy(&output).unwrap(),
+            RecoveryState::SourceChanged,
+            "{unusable}"
+        );
+        assert_eq!(fs::read(&output).unwrap(), STAGED, "{unusable}");
+        assert_eq!(
+            recovery.clear().unwrap(),
+            RecoveryState::SourceChanged,
+            "{unusable}"
+        );
+        assert!(!recovery_pending(&source).unwrap(), "{unusable}");
+        assert_eq!(fs::read(&displaced).unwrap(), SOURCE, "{unusable}");
+        assert_eq!(source.is_dir(), unusable == "directory");
+        let (stages, checkpoints, records) = scratch(directory.path());
+        assert!(stages.is_empty() && checkpoints.is_empty() && records.is_empty());
     }
 }
 
