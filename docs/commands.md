@@ -2852,7 +2852,19 @@ the module is unloaded with F8 in the catalog or by a rescan, or until the
 editor exits. A changed module asks again. The catalog detail line shows
 `edits allowed` or `edits denied`. An allowed proposal still goes through
 the same checks and stages one undoable overwrite; the status line names
-the module. Decisions are not saved between sessions.
+the module.
+
+**Alt+F5 Always** and **Alt+F8 Never** make the same decisions and save
+them in `extension-grants.json` in the configuration directory
+(`$XDG_CONFIG_HOME/hiewbie`, `~/.config/hiewbie`, or `%APPDATA%\hiewbie`).
+The file holds the extension ID, the module SHA-256 and the decision; no
+paths or document bytes. A saved decision survives unload, rescan and
+restart, and still matches only that module: an updated module asks again.
+The catalog shows `edits always allowed` or `edits never allowed`. **F6
+Forget** in the catalog removes the session and saved decisions of the
+selected extension. When the file cannot be written, nothing is saved and
+the proposal stays in the review. A file at that path that is not a list
+of decisions is reported in the catalog and never replaced.
 
 A read-only document, or a run started in Text view,
 discards the proposal and says why: Text view has its own edit encodings,
@@ -2865,5 +2877,8 @@ reads it back.
 The browser shows the same summary and preview in the findings panel.
 **Apply** stages the bytes as one undoable edit; F9 saves the browser session
 and Undo reverts them. **Allow** and **Deny** record the same decisions as F5
-and F8 until the page reloads. **Esc Discard**, or Escape, discards the
+and F8 until the page reloads. **Always** and **Never** save them in the
+browser's local storage for this site, shared by the documents open in the
+page; a browser without local storage refuses them. **Forget** next to an
+entry in the Extensions panel removes its decisions. **Esc Discard**, or Escape, discards the
 proposal and shows the findings.

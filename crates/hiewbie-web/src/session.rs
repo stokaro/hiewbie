@@ -390,6 +390,15 @@ pub(crate) enum Request {
         /// Also apply this module's later proposals in this session.
         #[serde(default)]
         session: bool,
+        /// Save the decision so that it outlasts the page.
+        #[serde(default)]
+        save: bool,
+    },
+    ExtensionForget {
+        index: usize,
+    },
+    ExtensionDecisionsRestore {
+        records: Vec<hiewbie_core::extensions::SavedEditDecision>,
     },
     ExtensionMark {
         ticket: u32,
@@ -399,6 +408,9 @@ pub(crate) enum Request {
         /// Also discard this module's later proposals in this session.
         #[serde(default)]
         session: bool,
+        /// Save the decision so that it outlasts the page.
+        #[serde(default)]
+        save: bool,
     },
 }
 
@@ -1154,6 +1166,10 @@ pub(crate) struct Frame {
     #[serde(skip_serializing_if = "Option::is_none")]
     extension_run: Option<ExtensionRunFrame>,
     extension_results: Option<ExtensionResultsFrame>,
+    /// Every saved decision, present only after a change, for the page to
+    /// store.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    saved_extension_decisions: Option<Vec<hiewbie_core::extensions::SavedEditDecision>>,
     block_marked: bool,
     block_offset: Option<String>,
     block_length: Option<String>,
@@ -1193,8 +1209,12 @@ pub(crate) struct Session<S: ByteSource> {
     file_set_replace: Option<FileSetReplaceFrame>,
     extensions: Catalog,
     extension_plugins: Vec<LoadedPlugin>,
-    /// Session decisions about edit proposals, per module artifact.
+    /// Session and saved decisions about edit proposals, per module artifact.
     extension_grants: hiewbie_core::extensions::EditGrants,
+    /// The page can store saved decisions; set by the first restore.
+    extension_decision_storage: bool,
+    /// Saved decisions changed since the last frame; the page stores them.
+    extension_decisions_changed: bool,
     extension_run: Option<ExtensionRun>,
     extension_results: Option<ExtensionResults>,
     extension_ticket: u32,
@@ -1251,6 +1271,8 @@ impl<S: ByteSource> Session<S> {
             extensions: Catalog::default(),
             extension_plugins: Vec::new(),
             extension_grants: hiewbie_core::extensions::EditGrants::default(),
+            extension_decision_storage: false,
+            extension_decisions_changed: false,
             extension_run: None,
             extension_results: None,
             extension_ticket: 0,
@@ -1521,11 +1543,14 @@ impl<S: ByteSource> Session<S> {
     }
 
     pub(crate) fn request(&mut self, request: Request) {
+        // A resize and a restore of saved decisions can reach any session at
+        // any time, so they leave its state and status alone.
         self.request_failed = false;
         self.assembly_seed = None;
         if !matches!(
             request,
             Request::Resize { .. }
+                | Request::ExtensionDecisionsRestore { .. }
                 | Request::TextCharacterApply { .. }
                 | Request::TextCharacterCancel { .. }
         ) {
@@ -1533,14 +1558,19 @@ impl<S: ByteSource> Session<S> {
         }
         if !matches!(
             request,
-            Request::Resize { .. } | Request::IntegerApply { .. }
+            Request::Resize { .. }
+                | Request::ExtensionDecisionsRestore { .. }
+                | Request::IntegerApply { .. }
         ) {
             self.integer_review = None;
         }
         if self.replay.is_some()
             && !matches!(
                 request,
-                Request::MacroStep | Request::MacroCancel | Request::Resize { .. }
+                Request::MacroStep
+                    | Request::MacroCancel
+                    | Request::Resize { .. }
+                    | Request::ExtensionDecisionsRestore { .. }
             )
         {
             return;
@@ -1550,7 +1580,10 @@ impl<S: ByteSource> Session<S> {
         if self.extension_run.is_some()
             && !matches!(
                 request,
-                Request::ExtensionStep { .. } | Request::ExtensionCancel | Request::Resize { .. }
+                Request::ExtensionStep { .. }
+                    | Request::ExtensionCancel
+                    | Request::Resize { .. }
+                    | Request::ExtensionDecisionsRestore { .. }
             )
         {
             return;
@@ -1568,6 +1601,7 @@ impl<S: ByteSource> Session<S> {
                 | Request::MacroStep
                 | Request::ExtensionStep { .. }
                 | Request::Resize { .. }
+                | Request::ExtensionDecisionsRestore { .. }
         ) {
             self.status.clear();
         }
@@ -1789,12 +1823,26 @@ impl<S: ByteSource> Session<S> {
                 self.close_extension_results();
                 return Ok(());
             }
-            Request::ExtensionApply { ticket, session } => {
-                return self.apply_extension_edit(ticket, session);
+            Request::ExtensionApply {
+                ticket,
+                session,
+                save,
+            } => {
+                return self
+                    .apply_extension_edit(ticket, extensions::decision_scope(session, save));
+            }
+            Request::ExtensionForget { index } => return self.forget_extension_decision(index),
+            Request::ExtensionDecisionsRestore { records } => {
+                return self.restore_extension_decisions(&records);
             }
             Request::ExtensionMark { ticket } => return self.toggle_extension_marks(ticket),
-            Request::ExtensionDiscard { ticket, session } => {
-                return self.discard_extension_edit(ticket, session);
+            Request::ExtensionDiscard {
+                ticket,
+                session,
+                save,
+            } => {
+                return self
+                    .discard_extension_edit(ticket, extensions::decision_scope(session, save));
             }
             Request::Goto { input } => {
                 self.capture_viewport();
@@ -4903,6 +4951,8 @@ impl<S: ByteSource> Session<S> {
             extensions: self.extension_entries(),
             extension_run: self.extension_run_frame(),
             extension_results: self.extension_results_frame(),
+            saved_extension_decisions: std::mem::take(&mut self.extension_decisions_changed)
+                .then(|| self.extension_grants.saved()),
             block_marked: block.is_some(),
             block_offset: block.map(|block| format!("{:016X}", block.range.offset.get())),
             block_length: block.map(|block| format!("{:X}", block.range.len)),
@@ -5348,6 +5398,7 @@ mod tests {
         session.request(Request::ExtensionApply {
             ticket: ticket.wrapping_add(1),
             session: false,
+            save: false,
         });
         assert!(session.frame().request_failed);
         assert_eq!(browser_bytes(&mut session), padding_sample());
@@ -5355,6 +5406,7 @@ mod tests {
         session.request(Request::ExtensionApply {
             ticket,
             session: false,
+            save: false,
         });
         let frame = session.frame();
         assert!(!frame.request_failed, "{}", frame.status);
@@ -5375,8 +5427,151 @@ mod tests {
         session.request(Request::ExtensionApply {
             ticket,
             session: false,
+            save: false,
         });
         assert!(session.frame().request_failed);
+    }
+
+    /// Run the edit example again on the block that is still marked.
+    fn rerun_in_browser(session: &mut Session<MemorySource>) {
+        let index = session
+            .frame()
+            .extensions
+            .iter()
+            .position(|entry| entry.name == "Int3 padding to NOP")
+            .unwrap();
+        session.request(Request::RunExtension { index });
+        let ticket = session.frame().extension_run.unwrap().ticket;
+        while session.extension_running(ticket) {
+            session.request(Request::ExtensionStep {
+                ticket,
+                elapsed_ms: 0,
+            });
+        }
+    }
+
+    #[test]
+    fn browser_saved_decisions_need_storage_outlast_the_session_and_can_be_forgotten() {
+        use hiewbie_core::extensions::{EditDecision, SavedEditDecision};
+
+        let mut expected = padding_sample();
+        expected[0x10..0x14].fill(0x90);
+        expected[0x38..0x40].fill(0x90);
+        // Without page storage a saved decision is refused and the proposal stays.
+        let mut first = Session::new(MemorySource::new(padding_sample()));
+        let ticket = propose_in_browser(&mut first, "hex");
+        first.request(Request::ExtensionApply {
+            ticket,
+            session: true,
+            save: true,
+        });
+        let frame = first.frame();
+        assert!(frame.request_failed);
+        assert_eq!(
+            frame.status,
+            "This browser cannot store decisions; choose Allow or Deny"
+        );
+        assert!(frame.extension_results.unwrap().proposal.is_some());
+        assert_eq!(browser_bytes(&mut first), padding_sample());
+
+        // With storage the decision is saved and reported once for the page.
+        first.request(Request::ExtensionDecisionsRestore {
+            records: Vec::new(),
+        });
+        assert!(!first.frame().request_failed);
+        first.request(Request::ExtensionApply {
+            ticket,
+            session: true,
+            save: true,
+        });
+        let frame = first.frame();
+        assert!(!frame.request_failed, "{}", frame.status);
+        assert!(
+            frame.status.contains("edits always allowed"),
+            "{}",
+            frame.status
+        );
+        let records = frame.saved_extension_decisions.unwrap();
+        assert_eq!(records.len(), 1);
+        assert_eq!(records[0].id, "int3-to-nop");
+        assert_eq!(records[0].decision, EditDecision::Allow);
+        assert!(first.frame().saved_extension_decisions.is_none());
+        assert_eq!(browser_bytes(&mut first), expected);
+
+        // A new session restores it: the proposal applies without a review.
+        let mut second = Session::new(MemorySource::new(padding_sample()));
+        second.request(Request::ExtensionDecisionsRestore {
+            records: records.clone(),
+        });
+        propose_in_browser(&mut second, "hex");
+        let frame = second.frame();
+        assert!(frame.extension_results.is_none());
+        assert!(
+            frame.status.contains("edits always allowed · F9 saves"),
+            "{}",
+            frame.status
+        );
+        assert_eq!(browser_bytes(&mut second), expected);
+        let index = frame
+            .extensions
+            .iter()
+            .position(|entry| entry.name == "Int3 padding to NOP")
+            .unwrap();
+        assert_eq!(
+            frame.extensions[index].description,
+            "Analyze the marked block · edits always allowed"
+        );
+        assert!(frame.extensions[index].decided);
+        assert!(!frame.extensions[0].decided);
+        second.request(Request::Undo);
+        second.request(Request::Discard);
+
+        // Forget removes it; the page is told to store the empty set.
+        second.request(Request::ExtensionForget { index });
+        let frame = second.frame();
+        assert_eq!(
+            frame.status,
+            "Int3 padding to NOP asks again before applying edits"
+        );
+        assert_eq!(frame.saved_extension_decisions, Some(Vec::new()));
+        assert!(!frame.extensions[index].decided);
+        second.request(Request::ExtensionForget { index });
+        assert_eq!(second.frame().status, "No decision for Int3 padding to NOP");
+        second.request(Request::ExtensionForget { index: 0 });
+        assert!(second.frame().request_failed);
+        rerun_in_browser(&mut second);
+        let ticket = second.frame().extension_results.unwrap().ticket;
+        second.request(Request::ExtensionDiscard {
+            ticket,
+            session: true,
+            save: true,
+        });
+        let frame = second.frame();
+        assert_eq!(
+            frame.status,
+            "Changes discarded; edits never allowed until forgotten"
+        );
+        assert_eq!(
+            frame.saved_extension_decisions.unwrap()[0].decision,
+            EditDecision::Deny
+        );
+        second.request(Request::ExtensionResultsClose);
+        rerun_in_browser(&mut second);
+        assert_eq!(
+            second.frame().status,
+            "Proposed changes discarded: edits never allowed"
+        );
+        assert_eq!(browser_bytes(&mut second), padding_sample());
+
+        // Invalid stored records are refused and keep the current decisions.
+        second.request(Request::ExtensionDecisionsRestore {
+            records: vec![SavedEditDecision {
+                id: "Bad".into(),
+                ..records[0].clone()
+            }],
+        });
+        assert!(second.frame().request_failed);
+        assert!(second.frame().extensions[index].decided);
     }
 
     #[test]
@@ -5386,6 +5581,7 @@ mod tests {
         session.request(Request::ExtensionApply {
             ticket,
             session: true,
+            save: false,
         });
         let frame = session.frame();
         assert!(!frame.request_failed, "{}", frame.status);
@@ -5443,6 +5639,7 @@ mod tests {
         denied.request(Request::ExtensionDiscard {
             ticket,
             session: true,
+            save: false,
         });
         assert_eq!(
             denied.frame().status,
@@ -5532,6 +5729,7 @@ mod tests {
         session.request(Request::ExtensionDiscard {
             ticket,
             session: false,
+            save: false,
         });
         let frame = session.frame();
         assert_eq!(frame.status, "Changes discarded; the document is unchanged");
@@ -5541,6 +5739,7 @@ mod tests {
         session.request(Request::ExtensionApply {
             ticket,
             session: false,
+            save: false,
         });
         assert!(session.frame().request_failed);
         assert_eq!(browser_bytes(&mut session), padding_sample());

@@ -40,6 +40,9 @@ pub(super) enum ExtensionAction {
     Unload,
     Allow,
     Deny,
+    Always,
+    Never,
+    Forget,
     Mark,
 }
 
@@ -49,6 +52,8 @@ const LIST_KEYS: &[Binding<ExtensionAction>] = &[
     Binding::new(2, "Load", ExtensionAction::Load).documented("Load a local .hxe manifest"),
     Binding::new(5, "Rescan", ExtensionAction::Rescan)
         .documented("Reload the manifests in the extension directory"),
+    Binding::new(6, "Forget", ExtensionAction::Forget)
+        .documented("Remove the saved and session edit decisions of the selected extension"),
     Binding::new(8, "Unload", ExtensionAction::Unload)
         .documented("Remove the selected local extension until the next rescan"),
 ];
@@ -59,6 +64,12 @@ const REVIEW_KEYS: &[Binding<ExtensionAction>] = &[
         .documented("Apply, and apply this module's later proposals until it unloads"),
     Binding::new(8, "Deny", ExtensionAction::Deny)
         .documented("Discard, and discard this module's later proposals until it unloads"),
+    Binding::new(5, "Always", ExtensionAction::Always)
+        .modified(KeyModifiers::ALT)
+        .documented("Apply, and save the decision to apply this module's proposals"),
+    Binding::new(8, "Never", ExtensionAction::Never)
+        .modified(KeyModifiers::ALT)
+        .documented("Discard, and save the decision to discard this module's proposals"),
 ];
 
 const RESULT_KEYS: &[Binding<ExtensionAction>] = &[
@@ -248,7 +259,7 @@ impl ExtensionPicker {
                     .as_deref()
                     .map(escaped_text)
                     .unwrap_or_default(),
-                "F5 and F8 decide for this module until it unloads".into(),
+                "F5/F8 decide until unload; Alt+F5/Alt+F8 save the decision".into(),
                 self.error.clone().unwrap_or_else(|| {
                     "Applied bytes stay pending until F9 saves; Ctrl+Z undoes".into()
                 }),
@@ -349,6 +360,12 @@ impl ExtensionPicker {
                     match (manifest.edits, grants.decision(manifest)) {
                         (false, _) => "",
                         (true, None) => " · proposes edits",
+                        (true, Some(EditDecision::Allow)) if grants.is_saved(manifest) => {
+                            " · edits always allowed"
+                        }
+                        (true, Some(EditDecision::Deny)) if grants.is_saved(manifest) => {
+                            " · edits never allowed"
+                        }
                         (true, Some(EditDecision::Allow)) => " · edits allowed",
                         (true, Some(EditDecision::Deny)) => " · edits denied",
                     },
@@ -404,36 +421,62 @@ impl<S: ByteSource> Ui<S> {
                     picker.selected = picker.selected.min(self.extension_rows().saturating_sub(1));
                     picker.error = Some(self.discovery_summary());
                 }
-                ExtensionAction::Allow | ExtensionAction::Deny => {
+                ExtensionAction::Allow
+                | ExtensionAction::Deny
+                | ExtensionAction::Always
+                | ExtensionAction::Never => {
                     if let Some(results) = &mut picker.results
                         && let Some(proposal) = results.proposal.take()
                     {
-                        let decision = if matches!(action, ExtensionAction::Allow) {
-                            EditDecision::Allow
-                        } else {
-                            EditDecision::Deny
-                        };
+                        let decision =
+                            if matches!(action, ExtensionAction::Allow | ExtensionAction::Always) {
+                                EditDecision::Allow
+                            } else {
+                                EditDecision::Deny
+                            };
                         let manifest = results.manifest.clone();
-                        if let Err(error) = self.extension_grants.set(&manifest, decision) {
-                            results.proposal = Some(proposal);
-                            picker.error = Some(error.to_string());
-                        } else if decision == EditDecision::Deny {
-                            picker.error =
-                                Some("Changes discarded; edits denied until unload".into());
-                        } else {
-                            match self.stage_edit(|editor| editor.apply_extension_edit(&proposal)) {
+                        let recorded =
+                            if matches!(action, ExtensionAction::Always | ExtensionAction::Never) {
+                                self.save_edit_decision(&manifest, decision)
+                                    .map(|()| (" always", "; F6 in the list forgets"))
+                            } else {
+                                self.extension_grants
+                                    .set(&manifest, decision)
+                                    .map(|()| ("", " until unload"))
+                                    .map_err(|error| error.to_string())
+                            };
+                        match recorded {
+                            Err(error) => {
+                                results.proposal = Some(proposal);
+                                picker.error = Some(error);
+                            }
+                            Ok((_, scope)) if decision == EditDecision::Deny => {
+                                picker.error =
+                                    Some(format!("Changes discarded; edits denied{scope}"));
+                            }
+                            Ok((always, _)) => match self
+                                .stage_edit(|editor| editor.apply_extension_edit(&proposal))
+                            {
                                 Ok(()) => {
+                                    let scope = if always.is_empty() {
+                                        " allowed until unload"
+                                    } else {
+                                        " always allowed"
+                                    };
                                     self.notice(format!(
-                                        "Staged {} changed bytes; {} edits allowed until unload",
+                                        "Staged {} changed bytes; {} edits{scope}",
                                         proposal.changed_bytes(),
                                         manifest.name
                                     ));
                                     return UiAction::Continue;
                                 }
                                 Err(error) => picker.error = Some(error),
-                            }
+                            },
                         }
                     }
+                }
+                ExtensionAction::Forget => {
+                    picker.error = Some(self.forget_edit_decision(picker.selected));
                 }
                 ExtensionAction::Mark => {
                     if let Some(results) = &picker.results {
@@ -638,6 +681,7 @@ impl<S: ByteSource> Ui<S> {
         if !self.extension_discovery.done {
             self.extension_discovery.done = true;
             self.discover_extensions();
+            self.restore_edit_decisions();
         }
     }
 
@@ -651,6 +695,7 @@ impl<S: ByteSource> Ui<S> {
             }
         }
         self.discover_extensions();
+        self.restore_edit_decisions();
     }
 
     /// Load every `.hxe` file in the extension directory, in byte order of
@@ -691,6 +736,67 @@ impl<S: ByteSource> Ui<S> {
     }
 
     /// Remove a local row and its module. Returns the removed name.
+    /// Save a decision and store every saved decision. Nothing changes when
+    /// storing fails.
+    fn save_edit_decision(
+        &mut self,
+        manifest: &AnalysisManifest,
+        decision: EditDecision,
+    ) -> Result<(), String> {
+        let Some(path) = self.extension_grants_path.clone() else {
+            return Err("No configuration directory to save the decision in".into());
+        };
+        let before = self.extension_grants.clone();
+        self.extension_grants
+            .save(manifest, decision)
+            .map_err(|error| error.to_string())?;
+        crate::settings::extension_grants::write(&path, self.extension_grants.saved()).inspect_err(
+            |_| {
+                self.extension_grants = before;
+            },
+        )
+    }
+
+    /// Remove the decisions of the extension in a catalog row.
+    fn forget_edit_decision(&mut self, index: usize) -> String {
+        let Some(Entry::Analysis(manifest)) = self.extensions.entry(index) else {
+            return "Only edit extensions have decisions".into();
+        };
+        let (id, name) = (manifest.id.clone(), manifest.name.clone());
+        if self.extension_grants.decision(manifest).is_none() {
+            return format!("No decision for {name}");
+        }
+        let before = self.extension_grants.clone();
+        if self.extension_grants.forget(&id)
+            && let Some(path) = self.extension_grants_path.clone()
+            && let Err(error) =
+                crate::settings::extension_grants::write(&path, self.extension_grants.saved())
+        {
+            self.extension_grants = before;
+            return error;
+        }
+        format!("{name} asks again before applying edits")
+    }
+
+    /// Read the saved decisions again, when the catalog first opens and on
+    /// each rescan. They mirror the file, which every change rewrites.
+    fn restore_edit_decisions(&mut self) {
+        let Some(path) = self.extension_grants_path.clone() else {
+            return;
+        };
+        let restored = crate::settings::extension_grants::read(&path).and_then(|records| {
+            self.extension_grants
+                .restore(&records)
+                .map_err(|error| error.to_string())
+        });
+        if let Err(error) = restored {
+            let file = path
+                .file_name()
+                .map_or_else(String::new, |name| name.to_string_lossy().into_owned());
+            self.extension_discovery.failures.push((file, error));
+        }
+    }
+
     fn unload_extension(&mut self, index: usize) -> Result<String, String> {
         if index >= self.extensions.len() {
             return Err("Fix the manifest, then press F5 to rescan".into());

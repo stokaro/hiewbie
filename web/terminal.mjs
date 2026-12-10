@@ -241,6 +241,37 @@ function requestSession(session, message, requestId = nextRequestId++) {
     return response;
 }
 
+// Saved Allow and Deny decisions for edit extensions: IDs, module hashes and
+// decisions only. Every session restores them after its first frame.
+const extensionDecisionsKey = "hiewbie.extension-decisions";
+
+function storedExtensionDecisions() {
+    try {
+        const text = localStorage.getItem(extensionDecisionsKey);
+        const records = text ? JSON.parse(text) : [];
+        return Array.isArray(records) ? records : [];
+    } catch {
+        // Without storage the session refuses Always and Never.
+        return null;
+    }
+}
+
+function restoreExtensionDecisions(session, records = storedExtensionDecisions()) {
+    if (records) sendToSession(session, "extension_decisions_restore", { records });
+}
+
+function storeExtensionDecisions(origin, records) {
+    try {
+        localStorage.setItem(extensionDecisionsKey, JSON.stringify(records));
+    } catch {
+        if (origin === activeSession) status.textContent = "This browser could not store the extension decision.";
+        return;
+    }
+    for (const other of sessions) {
+        if (other !== origin && other.extensionDecisionsRestored) restoreExtensionDecisions(other, records);
+    }
+}
+
 function sendToSession(session, action, args = {}) {
     if (!session?.ready || session.error || !session.frame || session.exporting
         || (session.frame.replaying && action !== "resize")) {
@@ -616,6 +647,7 @@ function handleWorkerMessage(session, data) {
         }
         break;
     case "opened":
+        session.extensionDecisionsRestored = false;
         if (session === activeSession) {
             documentVersion++;
             cancelPointerGesture();
@@ -626,6 +658,11 @@ function handleWorkerMessage(session, data) {
     case "frame":
         session.frame = data.frame;
         session.frameId = data.frameId;
+        if (data.frame.saved_extension_decisions) storeExtensionDecisions(session, data.frame.saved_extension_decisions);
+        if (!session.extensionDecisionsRestored) {
+            session.extensionDecisionsRestored = true;
+            restoreExtensionDecisions(session);
+        }
         if (data.requestId != null) {
             session.callbacks.get(data.requestId)?.(data.frame);
             session.callbacks.delete(data.requestId);
@@ -3285,7 +3322,7 @@ function showExtensions() {
     note.textContent = frame.block_marked || !blockNeeded
         ? "Original Windows HEM loader unavailable"
         : "Press * at both ends of a block. Original Windows HEM loader unavailable.";
-    const entries = frame.extensions.map((extension, index) => {
+    const entries = frame.extensions.flatMap((extension, index) => {
         const entry = button(extension.name, () => {
             closePanel();
             send("run_extension", { index });
@@ -3293,7 +3330,13 @@ function showExtensions() {
         entry.title = extension.description;
         entry.dataset.dialogContent = "";
         entry.disabled = extension.block && (!frame.block_marked || frame.mode === "Text");
-        return entry;
+        if (!extension.decided) return [entry];
+        const forget = button(`Forget ${extension.name} decision`, () => {
+            closePanel();
+            send("extension_forget", { index });
+        });
+        forget.title = "Remove the saved and session edit decisions; the extension asks again";
+        return [entry, forget];
     });
     openPanel("Extensions", [...entries, button("Load manifest", () => load.click()), load, note,
         button("Esc", closePanel)]);
@@ -3344,9 +3387,15 @@ function renderExtensionResults(data) {
         allow.title = "Apply, and apply this module's later proposals until the page reloads";
         const deny = button("Deny", () => send("extension_discard", { ticket: data.ticket, session: true }));
         deny.title = "Discard, and discard this module's later proposals until the page reloads";
+        const always = button("Always",
+            () => send("extension_apply", { ticket: data.ticket, session: true, save: true }));
+        always.title = "Apply, and save the decision to apply this module's proposals";
+        const never = button("Never",
+            () => send("extension_discard", { ticket: data.ticket, session: true, save: true }));
+        never.title = "Discard, and save the decision to discard this module's proposals";
         openPanel(`Extensions · ${data.name}`, [...lines, summary, note,
             button("Apply", () => send("extension_apply", { ticket: data.ticket })),
-            allow, deny, button("Esc Discard", discardExtensionProposal)]);
+            allow, deny, always, never, button("Esc Discard", discardExtensionProposal)]);
         return;
     }
     const rows = data.rows.map((row, index) => {

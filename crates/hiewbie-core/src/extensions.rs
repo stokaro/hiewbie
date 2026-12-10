@@ -123,6 +123,26 @@ fn field<'a>(lines: &mut std::str::Lines<'a>, key: &str) -> Option<&'a str> {
     lines.next()?.strip_prefix(key)?.strip_prefix('=')
 }
 
+/// A lowercase hexadecimal SHA-256.
+fn parse_digest(hash: &str) -> Option<[u8; 32]> {
+    if hash.len() != 64 {
+        return None;
+    }
+    let mut digest = [0; 32];
+    for (index, pair) in hash.as_bytes().chunks(2).enumerate() {
+        let text = std::str::from_utf8(pair).ok()?;
+        if text.bytes().any(|b| b.is_ascii_uppercase()) {
+            return None;
+        }
+        digest[index] = u8::from_str_radix(text, 16).ok()?;
+    }
+    Some(digest)
+}
+
+fn hex_digest(digest: &[u8; 32]) -> String {
+    digest.iter().map(|byte| format!("{byte:02x}")).collect()
+}
+
 fn valid_id(id: &str) -> bool {
     !id.is_empty()
         && id.len() <= 32
@@ -167,18 +187,7 @@ fn parse_analysis(input: &str) -> Result<AnalysisManifest, Error> {
         })
         .ok_or_else(|| manifest_error("expected a .wasm file name in the manifest directory"))?;
     let sha256 = field(&mut lines, "sha256")
-        .filter(|hash| hash.len() == 64)
-        .and_then(|hash| {
-            let mut digest = [0; 32];
-            for (index, pair) in hash.as_bytes().chunks(2).enumerate() {
-                let text = std::str::from_utf8(pair).ok()?;
-                if text.bytes().any(|b| b.is_ascii_uppercase()) {
-                    return None;
-                }
-                digest[index] = u8::from_str_radix(text, 16).ok()?;
-            }
-            Some(digest)
-        })
+        .and_then(parse_digest)
         .ok_or_else(|| manifest_error("expected a lowercase hexadecimal SHA-256"))?;
     let input = match field(&mut lines, "input") {
         Some("block") => Input::Block,
@@ -208,7 +217,8 @@ fn parse_analysis(input: &str) -> Result<AnalysisManifest, Error> {
 }
 
 /// The user's decision about one extension's edit proposals.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[derive(Clone, Copy, Debug, Eq, PartialEq, serde::Deserialize, serde::Serialize)]
+#[serde(rename_all = "snake_case")]
 pub enum EditDecision {
     /// Apply each proposal without asking.
     Allow,
@@ -216,24 +226,129 @@ pub enum EditDecision {
     Deny,
 }
 
-/// Session decisions about edit proposals. A decision belongs to one module
-/// artifact: the extension ID together with the module SHA-256. A changed
-/// module, an unload, or the end of the session ends it.
+/// A saved decision as a frontend stores it between sessions.
+#[derive(Clone, Debug, Eq, PartialEq, serde::Deserialize, serde::Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct SavedEditDecision {
+    pub id: String,
+    /// Lowercase hexadecimal SHA-256 of the module.
+    pub sha256: String,
+    pub decision: EditDecision,
+}
+
+/// Decisions about edit proposals. Each belongs to one module artifact: the
+/// extension ID together with the module SHA-256, so a changed module asks
+/// again. A session decision ends on unload or when the session ends. A
+/// saved decision lasts until it is forgotten; the frontend stores it.
 #[derive(Clone, Debug, Default)]
 pub struct EditGrants {
     entries: Vec<(String, [u8; 32], EditDecision)>,
+    saved: Vec<(String, [u8; 32], EditDecision)>,
 }
 
 /// Bundled and local entries together; one decision each is enough.
 const MAX_EDIT_GRANTS: usize = 2 * MAX_LOCAL_EXTENSIONS;
+/// Saved decisions, one per extension ID.
+pub const MAX_SAVED_EDIT_DECISIONS: usize = 64;
 
 impl EditGrants {
-    /// The decision for this exact artifact, or `None` to ask.
+    /// The decision for this exact artifact, or `None` to ask. A session
+    /// decision comes before a saved one.
     pub fn decision(&self, manifest: &AnalysisManifest) -> Option<EditDecision> {
         self.entries
             .iter()
+            .chain(&self.saved)
             .find(|(id, sha256, _)| *id == manifest.id && *sha256 == manifest.sha256)
             .map(|(_, _, decision)| *decision)
+    }
+
+    /// Whether the decision for this artifact is a saved one.
+    pub fn is_saved(&self, manifest: &AnalysisManifest) -> bool {
+        self.decision(manifest).is_some()
+            && !self
+                .entries
+                .iter()
+                .any(|(id, sha256, _)| *id == manifest.id && *sha256 == manifest.sha256)
+    }
+
+    /// Save a decision for a manifest that declares the edit capability. It
+    /// replaces any decision for the same ID; the caller stores
+    /// [`Self::saved`] afterwards.
+    pub fn save(
+        &mut self,
+        manifest: &AnalysisManifest,
+        decision: EditDecision,
+    ) -> Result<(), Error> {
+        Self::check_capability(manifest)?;
+        let replaced = self.saved.iter().any(|(id, _, _)| *id == manifest.id);
+        if !replaced && self.saved.len() == MAX_SAVED_EDIT_DECISIONS {
+            return Err(Error::LimitExceeded {
+                resource: "saved extension edit decisions",
+                limit: MAX_SAVED_EDIT_DECISIONS,
+            });
+        }
+        self.revoke(&manifest.id);
+        self.saved.retain(|(id, _, _)| *id != manifest.id);
+        self.saved
+            .push((manifest.id.clone(), manifest.sha256, decision));
+        Ok(())
+    }
+
+    /// Replace the saved decisions with stored ones. Invalid or duplicate
+    /// records reject the whole set and keep the current one.
+    pub fn restore(&mut self, records: &[SavedEditDecision]) -> Result<(), Error> {
+        let invalid = |reason: &str| Error::Analysis(format!("Invalid saved decision: {reason}"));
+        if records.len() > MAX_SAVED_EDIT_DECISIONS {
+            return Err(Error::LimitExceeded {
+                resource: "saved extension edit decisions",
+                limit: MAX_SAVED_EDIT_DECISIONS,
+            });
+        }
+        let mut saved = Vec::with_capacity(records.len());
+        for record in records {
+            if !valid_id(&record.id) {
+                return Err(invalid("expected an extension ID"));
+            }
+            let digest =
+                parse_digest(&record.sha256).ok_or_else(|| invalid("expected a SHA-256"))?;
+            if saved.iter().any(|(id, _, _)| *id == record.id) {
+                return Err(invalid("duplicate extension ID"));
+            }
+            saved.push((record.id.clone(), digest, record.decision));
+        }
+        self.saved = saved;
+        Ok(())
+    }
+
+    /// The saved decisions to store, in the order they were made.
+    pub fn saved(&self) -> Vec<SavedEditDecision> {
+        self.saved
+            .iter()
+            .map(|(id, sha256, decision)| SavedEditDecision {
+                id: id.clone(),
+                sha256: hex_digest(sha256),
+                decision: *decision,
+            })
+            .collect()
+    }
+
+    /// Remove the session and saved decisions for an extension ID. Returns
+    /// whether a saved decision was removed.
+    pub fn forget(&mut self, id: &str) -> bool {
+        self.revoke(id);
+        let before = self.saved.len();
+        self.saved.retain(|(saved, _, _)| saved != id);
+        self.saved.len() != before
+    }
+
+    fn check_capability(manifest: &AnalysisManifest) -> Result<(), Error> {
+        if manifest.edits {
+            Ok(())
+        } else {
+            Err(Error::Analysis(
+                "The extension does not declare the edit capability".into(),
+            ))
+        }
     }
 
     /// Record a decision for a manifest that declares the edit capability.
@@ -242,11 +357,7 @@ impl EditGrants {
         manifest: &AnalysisManifest,
         decision: EditDecision,
     ) -> Result<(), Error> {
-        if !manifest.edits {
-            return Err(Error::Analysis(
-                "The extension does not declare the edit capability".into(),
-            ));
-        }
+        Self::check_capability(manifest)?;
         self.revoke(&manifest.id);
         if self.entries.len() == MAX_EDIT_GRANTS {
             return Err(Error::LimitExceeded {
@@ -259,7 +370,8 @@ impl EditGrants {
         Ok(())
     }
 
-    /// Forget every decision for an extension ID.
+    /// End the session decisions for an extension ID, as an unload does.
+    /// Saved decisions stay until [`Self::forget`].
     pub fn revoke(&mut self, id: &str) {
         self.entries.retain(|(granted, _, _)| granted != id);
     }
@@ -744,6 +856,83 @@ mod tests {
             grants.set(&other, EditDecision::Allow).unwrap();
         }
         assert!(grants.set(&editing, EditDecision::Allow).is_err());
+    }
+
+    #[test]
+    fn saved_decisions_survive_unload_round_trip_and_are_forgotten_explicitly() {
+        let parse = |text: &str| match Descriptor::parse(text).unwrap() {
+            Descriptor::Analysis(manifest) => manifest,
+            Descriptor::Operation(_) => panic!("expected an analysis manifest"),
+        };
+        let editing = parse(&(analysis(&[]) + "capability=edit\n"));
+        let mut grants = EditGrants::default();
+        assert!(
+            grants
+                .save(&parse(&analysis(&[])), EditDecision::Allow)
+                .is_err()
+        );
+        grants.save(&editing, EditDecision::Allow).unwrap();
+        assert_eq!(grants.decision(&editing), Some(EditDecision::Allow));
+        assert!(grants.is_saved(&editing));
+        // Unload ends session decisions only.
+        grants.revoke(&editing.id);
+        assert_eq!(grants.decision(&editing), Some(EditDecision::Allow));
+        // A session decision takes precedence until it ends.
+        grants.set(&editing, EditDecision::Deny).unwrap();
+        assert_eq!(grants.decision(&editing), Some(EditDecision::Deny));
+        assert!(!grants.is_saved(&editing));
+        grants.revoke(&editing.id);
+
+        let records = grants.saved();
+        assert_eq!(
+            records,
+            vec![SavedEditDecision {
+                id: "int3-runs".into(),
+                sha256: DIGEST.into(),
+                decision: EditDecision::Allow,
+            }]
+        );
+        let mut restored = EditGrants::default();
+        restored.restore(&records).unwrap();
+        assert_eq!(restored.decision(&editing), Some(EditDecision::Allow));
+        // A changed module does not match the saved artifact.
+        let changed = parse(
+            &(analysis(&[(
+                "sha256",
+                "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            )]) + "capability=edit\n"),
+        );
+        assert_eq!(restored.decision(&changed), None);
+        // Saving the changed module replaces the decision for that ID.
+        restored.save(&changed, EditDecision::Deny).unwrap();
+        assert_eq!(restored.saved().len(), 1);
+        assert_eq!(restored.decision(&editing), None);
+        assert!(restored.forget(&changed.id));
+        assert!(!restored.forget(&changed.id));
+        assert_eq!(restored.decision(&changed), None);
+
+        // Invalid records reject the whole set and keep the current one.
+        restored.restore(&records).unwrap();
+        let mut bad = records.clone();
+        bad[0].sha256 = DIGEST.to_uppercase();
+        assert!(restored.restore(&bad).is_err());
+        let mut bad = records.clone();
+        bad[0].id = "Bad ID".into();
+        assert!(restored.restore(&bad).is_err());
+        let duplicate = [records[0].clone(), records[0].clone()];
+        assert!(restored.restore(&duplicate).is_err());
+        assert_eq!(restored.decision(&editing), Some(EditDecision::Allow));
+        let many = (0..=MAX_SAVED_EDIT_DECISIONS)
+            .map(|index| SavedEditDecision {
+                id: format!("id-{index}"),
+                ..records[0].clone()
+            })
+            .collect::<Vec<_>>();
+        assert!(restored.restore(&many).is_err());
+        assert!(restored.restore(&many[1..]).is_ok());
+        let mut extra = editing.clone();
+        extra.id = "extra".into();
+        assert!(restored.save(&extra, EditDecision::Allow).is_err());
     }
 
     #[test]

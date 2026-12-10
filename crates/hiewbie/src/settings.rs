@@ -1,5 +1,6 @@
 //! Versioned local preferences. Document positions belong to the separate state file.
 
+pub(crate) mod extension_grants;
 pub(crate) mod state;
 mod storage;
 
@@ -643,6 +644,11 @@ fn state_path() -> Option<PathBuf> {
 /// Manifests here load the first time the extension catalog opens.
 pub(crate) fn extension_directory() -> Option<PathBuf> {
     config_directory().map(|parent| parent.join("extensions"))
+}
+
+/// Saved Allow and Deny decisions for edit extensions.
+pub(crate) fn extension_grants_path() -> Option<PathBuf> {
+    config_directory().map(|parent| parent.join("extension-grants.json"))
 }
 
 fn config_directory() -> Option<PathBuf> {

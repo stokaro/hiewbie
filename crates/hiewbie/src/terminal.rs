@@ -297,6 +297,7 @@ fn run_session(
     ui.profile_startup = settings.profile.startup.map(ViewMode::from);
     ui.aliases = settings.aliases;
     ui.extension_directory = crate::settings::extension_directory();
+    ui.extension_grants_path = crate::settings::extension_grants_path();
     ui.text.encoding.set_tables(text_tables);
     ui.text.set_profile(ui.profile_text);
     ui.apply_startup_viewport(&startup.position, terminal.size()?.into());
@@ -1808,6 +1809,9 @@ struct Ui<S: ByteSource> {
     extensions: hiewbie_core::extensions::Catalog,
     extension_plugins: Vec<extensions::LoadedPlugin>,
     extension_directory: Option<PathBuf>,
+    /// Where saved extension edit decisions live; `None` keeps them for the
+    /// session only.
+    extension_grants_path: Option<PathBuf>,
     extension_discovery: extensions::Discovery,
     /// Session decisions about edit proposals, per module artifact.
     extension_grants: hiewbie_core::extensions::EditGrants,
@@ -1921,6 +1925,7 @@ impl<S: ByteSource> Ui<S> {
             extensions: hiewbie_core::extensions::Catalog::default(),
             extension_plugins: Vec::new(),
             extension_directory: None,
+            extension_grants_path: None,
             extension_discovery: extensions::Discovery::default(),
             extension_grants: hiewbie_core::extensions::EditGrants::default(),
             assembly_select: false,

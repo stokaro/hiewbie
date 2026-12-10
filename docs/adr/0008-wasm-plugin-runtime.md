@@ -191,9 +191,22 @@ finishes. Allow still stages the proposal through `apply_extension_edit`,
 so the revision, read-only and Text checks apply to every proposal. A
 decision can only be recorded for a manifest that declares the capability,
 a changed module does not match it, and unloading or rescanning revokes it.
-Decisions live in memory: until the editor exits natively, until the page
-reloads in the browser. Remembered approvals, and protected capabilities
-other than edit, are not implemented.
+Session decisions live in memory: until the editor exits natively, until
+the page reloads in the browser.
+
+A saved decision has the same key and the same checks. The core keeps
+saved and session decisions apart: unload and rescan end session decisions
+only, a session decision takes precedence, and Forget removes both. The
+frontend stores the saved set: the native editor in a versioned JSON file
+in the configuration directory, written atomically and never over a file
+that does not parse as one; the browser in local storage, restored into
+each session and sent to the other open documents when it changes. Storage
+holds IDs, hashes and decisions, so it reveals which modules the user
+trusts but no paths or document content. Saving needs storage: without a
+writable location the review keeps the proposal and reports why.
+
+Protected capabilities other than edit, and their registration review, are
+not implemented.
 
 Wasmi 2.0.4, its sibling crates at 2.0.5, wasmparser 0.228.0 and spin 0.9.9
 enter the native application graph. The Wasmi and wasmparser crate archives
@@ -210,7 +223,7 @@ F5 rescans that directory and F8 unloads a local entry with its module. The
 [command reference](../commands.md#installed-extensions) gives the rules.
 
 Still open in this slice: protected capabilities beyond edit consent,
-remembered approvals, host imports, annotations,
+host imports, annotations,
 views, formats, and a bundled browser extension set.
 
 ## Integration follow-up
