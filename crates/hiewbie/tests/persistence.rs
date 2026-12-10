@@ -764,6 +764,105 @@ mod windows {
         assert_eq!(fs::read_dir(directory.path()).unwrap().count(), 2);
     }
 
+    /// Whether this process's token holds SeSecurityPrivilege, which reading
+    /// and setting audit entries requires.
+    fn audit_privilege() -> bool {
+        let output = std::process::Command::new("whoami.exe")
+            .arg("/priv")
+            .output()
+            .unwrap();
+        String::from_utf8_lossy(&output.stdout).contains("SeSecurityPrivilege")
+    }
+
+    fn audit_script(path: &std::path::Path, script: &str) -> String {
+        let output = std::process::Command::new("powershell.exe")
+            .args([
+                "-NoProfile",
+                "-NonInteractive",
+                "-Command",
+                &format!("$ErrorActionPreference = 'Stop'; $a = Get-Acl -Audit -LiteralPath $env:HIEWBIE_ACL_FIXTURE; {script}"),
+            ])
+            .env("HIEWBIE_ACL_FIXTURE", path)
+            .output()
+            .unwrap();
+        assert!(
+            output.status.success(),
+            "could not use the fixture SACL: {output:?}"
+        );
+        String::from_utf8(output.stdout)
+            .unwrap()
+            .replace("\r\n", "\n")
+    }
+
+    fn add_audit_rule(path: &std::path::Path, rights: &str, protected: bool) {
+        audit_script(
+            path,
+            &format!(
+                "$a.AddAuditRule((New-Object System.Security.AccessControl.FileSystemAuditRule('Everyone', '{rights}', 'Success'))); $a.SetAuditRuleProtection(${protected}, $true); Set-Acl -LiteralPath $env:HIEWBIE_ACL_FIXTURE -AclObject $a"
+            ),
+        );
+    }
+
+    fn audit_details(path: &std::path::Path) -> String {
+        audit_script(
+            path,
+            "$a.AreAuditRulesProtected; $a.GetAuditRules($true, $true, [System.Security.Principal.SecurityIdentifier]).Count; $a.GetSecurityDescriptorSddlForm('Audit')",
+        )
+    }
+
+    #[test]
+    fn windows_replacement_preserves_explicit_and_protected_audit_entries() {
+        if !audit_privilege() {
+            eprintln!("SKIP: audit entries require SeSecurityPrivilege");
+            return;
+        }
+        for protected in [false, true] {
+            let (directory, path, document) = fixture(b"original");
+            drop(document);
+            add_audit_rule(&path, "Write", protected);
+            let expected = audit_details(&path);
+            assert!(expected.starts_with(if protected { "True\n1\n" } else { "False\n1\n" }));
+            let mut document = Document::new(FileSource::open(&path).unwrap());
+            document.overwrite(FileOffset::new(0), b"O").unwrap();
+            let replacement = save_document(&mut document).unwrap();
+            document.rebase(replacement);
+            assert_eq!(fs::read(&path).unwrap(), b"Original");
+            assert_eq!(audit_details(&path), expected);
+            assert_eq!(fs::read_dir(directory.path()).unwrap().count(), 1);
+        }
+    }
+
+    #[test]
+    fn a_windows_audit_change_after_staging_refuses_replacement_and_retains_recovery() {
+        if !audit_privilege() {
+            eprintln!("SKIP: audit entries require SeSecurityPrivilege");
+            return;
+        }
+        let (directory, path, mut document) = fixture(b"original");
+        document.overwrite(FileOffset::new(0), b"O").unwrap();
+        let mut job = start_save(&document);
+        job.step(&mut document).unwrap();
+        assert!(job.is_staged());
+
+        add_audit_rule(&path, "Read", false);
+        let changed = audit_details(&path);
+        let error = match job.commit(&document) {
+            Err(error) => error,
+            Ok(_) => panic!("replacement accepted a concurrent Windows audit change"),
+        };
+        assert!(matches!(error, SaveError::RecoveryRetained(_)), "{error}");
+        assert!(
+            error.to_string().contains("Windows access control changed"),
+            "{error}"
+        );
+        assert_eq!(fs::read(&path).unwrap(), b"original");
+        assert_eq!(audit_details(&path), changed);
+        let output = directory.path().join("recovered.bin");
+        Recovery::open(&path).unwrap().copy(&output).unwrap();
+        assert_eq!(fs::read(output).unwrap(), b"Original");
+        assert!(document.is_dirty());
+    }
+
     #[test]
     fn windows_refuses_an_integrity_label_the_stage_cannot_preserve() {
         let (directory, path, document) = fixture(b"original");
@@ -1776,6 +1875,27 @@ mod freebsd_metadata {
         );
         assert!(document.is_dirty());
         assert!(document.undo().unwrap());
+        assert!(!document.is_dirty());
+    }
+
+    #[test]
+    #[ignore = "requires a root-prepared file with a system attribute and an unprivileged user"]
+    fn an_unprivileged_save_cannot_see_system_attributes() {
+        // The guest script prepares this file as root and checks the system
+        // attribute after this unprivileged save.
+        let path = std::env::var_os("HIEWBIE_FREEBSD_HIDDEN_ATTRIBUTE")
+            .expect("missing hidden system attribute fixture");
+        let path = Path::new(&path);
+        let file = fs::File::open(path).unwrap();
+        assert_eq!(xattr::system_names(file.as_fd(), 4096).unwrap(), None);
+        drop(file);
+        let original = fs::metadata(path).unwrap();
+        let mut document = Document::new(FileSource::open(path).unwrap());
+        document.overwrite(FileOffset::new(0), b"O").unwrap();
+        let replacement = save_document(&mut document).unwrap();
+        document.rebase(replacement);
+        assert_eq!(fs::read(path).unwrap(), b"Original");
+        assert_ne!(fs::metadata(path).unwrap().ino(), original.ino());
         assert!(!document.is_dirty());
     }
 

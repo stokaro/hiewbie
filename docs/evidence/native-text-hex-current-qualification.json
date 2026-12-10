@@ -239,6 +239,42 @@
       ["varied", 24411, 80, 25, false, [["00001798", "0000183D", 7, 8], ["00002DFC", "00002E39", 12, 13], ["00003ECB", "00003EF4", 16, 17]]]
     ]
   },
+  "latest_native_recheck": {
+    "candidate_source_commit": "4600a6f97879f950991415b9cfab44821c494e80",
+    "target": "aarch64-apple-darwin",
+    "os_version": "27.2.1",
+    "candidate_profile": "debug",
+    "transport": "Native Unix PTY",
+    "command": "python3 scripts/pty_smoke.py --binary target/debug/hiewbie --only-native-text-hex",
+    "passed_cases": 22,
+    "case_catalog": "macos.passed_cases",
+    "empty_percentbar_unchanged_frames": 40,
+    "backward_tab_full_viewport_recheck": {
+      "fixture_and_assertions": "backward_text_at_tab in scripts/pty_smoke.py",
+      "dimensions": [[80, 25], [100, 35]],
+      "wrap_policies": [false, true],
+      "matching_body_rows": 112,
+      "expected_offsets_and_complete_percentbar_tracks_matched": true
+    },
+    "repetitive_search_recheck": {
+      "runner": "measure_repetitive_search in scripts/large_file_benchmark.py",
+      "cancel_budget_seconds": 1,
+      "measurements": [
+        {"logical_mib": 64, "samples": 6, "max_progress_seconds": 0.032291, "max_cancel_seconds": 0.063154},
+        {"logical_mib": 512, "samples": 6, "max_progress_seconds": 0.033988, "max_cancel_seconds": 0.060397}
+      ],
+      "prior_hit": 2,
+      "repeated_hit_after_cancel": 10,
+      "source_bytes_and_mtime_unchanged": true
+    }
+  },
+  "browser_recheck": {
+    "candidate_source_commit": "4600a6f97879f950991415b9cfab44821c494e80",
+    "archive_channel": "release-candidate",
+    "browser": "Chrome 158.0.8127.108 in headless mode",
+    "replay_script": "../../scripts/web_smoke.mjs",
+    "full_packaged_replay_passed": true
+  },
   "macos": {
     "target": "aarch64-apple-darwin",
     "version": "27.2.1",

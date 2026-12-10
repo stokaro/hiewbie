@@ -658,6 +658,132 @@ fn stale_checkpoint_cannot_publish_after_the_transaction_changes() {
 }
 
 #[test]
+fn a_document_change_after_complete_staging_refuses_publication() {
+    let (directory, path, mut document) = fixture();
+    let SaveStart::Staging(mut job) = SaveJob::begin(&document, false).unwrap() else {
+        panic!("expected an active save");
+    };
+    while !job.is_staged() {
+        job.step(&mut document).unwrap();
+    }
+    assert!(recovery_pending(&path).unwrap());
+    document.overwrite(FileOffset::new(0), b"H").unwrap();
+    let Err(error) = job.commit(&document) else {
+        panic!("a stale save published");
+    };
+    assert!(
+        error
+            .to_string()
+            .contains("document changed during save staging"),
+        "{error}"
+    );
+    assert_eq!(fs::read(&path).unwrap(), SOURCE);
+    assert!(!recovery_pending(&path).unwrap());
+    assert_eq!(fs::read_dir(directory.path()).unwrap().count(), 1);
+    assert!(document.is_dirty());
+    assert_logical(&mut document, b"Head\xa5\xa5\xa5Tail");
+    assert!(save_document(&mut document).is_ok());
+    assert_eq!(fs::read(&path).unwrap(), b"Head\xa5\xa5\xa5Tail");
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Reported {
+    Checkpoint(u64, u64),
+    Sealed,
+    Staged(u64, u64),
+}
+
+#[test]
+fn save_progress_is_monotonic_and_bounded_across_checkpoint_and_staging() {
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("source.bin");
+    let len = 3 * MAX_READ_BYTES + 17;
+    let original: Vec<u8> = (0..len).map(|index| (index % 251) as u8).collect();
+    fs::write(&path, &original).unwrap();
+    let mut document = Document::new(FileSource::open(&path).unwrap());
+    let inserted = 2 * MAX_READ_BYTES + 5;
+    document
+        .insert_fill(FileOffset::new(1), inserted as u64, 0x5a)
+        .unwrap();
+    let end = document.len() - 1;
+    document.overwrite(FileOffset::new(end), b"E").unwrap();
+    let total = document.len();
+    let SaveStart::Staging(mut job) = SaveJob::begin(&document, false).unwrap() else {
+        panic!("expected an active save");
+    };
+    let chunks = |bytes: u64| bytes.div_ceil(MAX_READ_BYTES as u64) as usize;
+    let mut reported = Vec::new();
+    while !job.is_staged() {
+        if job.checkpoint_needs_sync() {
+            job.sync_checkpoint(&document).unwrap();
+            reported.push(Reported::Sealed);
+            continue;
+        }
+        job.stage_step(&mut document).unwrap();
+        reported.push(match job.checkpoint_progress() {
+            Some((copied, total)) => Reported::Checkpoint(copied, total),
+            None => {
+                let (copied, total) = job.progress();
+                Reported::Staged(copied, total)
+            }
+        });
+        // Every step copies at most one buffer, so the work is bounded by
+        // the checkpoint payload plus the complete image.
+        assert!(reported.len() <= 2 * chunks(total) + 2, "{reported:?}");
+    }
+
+    let sealed = reported
+        .iter()
+        .position(|report| *report == Reported::Sealed)
+        .expect("the checkpoint is sealed before staging");
+    assert_eq!(
+        reported.iter().filter(|r| **r == Reported::Sealed).count(),
+        1
+    );
+    let (checkpoint, staged) = reported.split_at(sealed);
+    let staged = &staged[1..];
+    assert!(
+        checkpoint.len() >= 2,
+        "a multi-buffer checkpoint: {reported:?}"
+    );
+    assert_eq!(staged.len(), chunks(total), "{reported:?}");
+    let mut previous = None;
+    for report in checkpoint {
+        let Reported::Checkpoint(copied, of) = *report else {
+            panic!("staging reported before the checkpoint was sealed: {reported:?}");
+        };
+        assert!(copied <= of);
+        if let Some((before, before_of)) = previous {
+            assert_eq!(of, before_of, "the checkpoint total changed");
+            assert!(
+                copied > before,
+                "checkpoint progress went back: {reported:?}"
+            );
+        }
+        previous = Some((copied, of));
+    }
+    let (copied, of) = previous.unwrap();
+    assert_eq!(copied, of, "the checkpoint finished before it was sealed");
+    let mut previous = 0;
+    for report in staged {
+        let Reported::Staged(copied, of) = *report else {
+            panic!("checkpoint progress after sealing: {reported:?}");
+        };
+        assert_eq!(of, total);
+        assert!(copied > previous && copied <= total, "{reported:?}");
+        previous = copied;
+    }
+    assert_eq!(previous, total);
+
+    job.commit(&document).unwrap();
+    let mut expected = original;
+    expected.splice(1..1, std::iter::repeat_n(0x5a, inserted));
+    *expected.last_mut().unwrap() = b'E';
+    assert_eq!(fs::read(&path).unwrap(), expected);
+    assert!(!recovery_pending(&path).unwrap());
+}
+
+#[test]
 fn a_partial_write_retries_the_same_chunk_despite_the_advanced_file_cursor() {
     let directory = tempfile::tempdir().unwrap();
     let path = directory.path().join("source.bin");

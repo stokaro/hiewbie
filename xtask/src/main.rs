@@ -2,6 +2,7 @@ mod evidence;
 mod inspection;
 mod manifest;
 mod package;
+mod release;
 
 use manifest::{BuildScope, Ci, RustStd, Target};
 use std::collections::BTreeMap;
@@ -20,19 +21,24 @@ Usage:
   cargo xtask targets
   cargo xtask inspect --target <triple> --artifact <path> --commit <full-sha>
   cargo xtask validate-evidence --target <triple> --artifact <path> --commit <full-sha> --evidence <json>
-  cargo xtask package --target <unix-triple> --artifact <path> --commit <full-sha> --evidence <json> --archive <tar.gz>
-  cargo xtask verify-package --target <unix-triple> --artifact <path> --commit <full-sha> --evidence <json> --archive <tar.gz>
+  cargo xtask package --target <native-triple> --artifact <path> --commit <full-sha> --evidence <json> --archive <tar.gz|zip>
+  cargo xtask verify-package --target <native-triple> --artifact <path> --commit <full-sha> --evidence <json> --archive <tar.gz|zip>
+  cargo xtask notices --package <workspace-package> --target <triple> --output <new-directory>
+  cargo xtask verify-release --commit <full-sha> --assets <directory> --evidence <directory>
 
-check: manifest, format, lint, workspace tests and offline fuzz corpus.
+check: manifest, HIEW distribution file names, format, lint, workspace tests and offline fuzz corpus.
 build: locked target build with the selected environment; no runtime claim.
 targets: validated target/runtime-intent JSON, including pending evidence.
 inspect: hash and inspect metadata without running the artifact; JSON to stdout.
          Unsupported inspection, target mismatch or exceeded baseline fails.
 validate-evidence: compare producer records with exact artifact bytes and commit.
 
-package: create a deterministic Unix archive from matching inspected evidence.
+package: create a deterministic native archive from matching inspected evidence.
 verify-package: require minimum-runtime evidence and reconstruct exact archive bytes.
-Complete all-target and published release verification remains a separate gate.
+notices: write and verify the dependency notices for one package's target graph.
+verify-release: require exactly the manifest's assets and SHA256SUMS, rebuild every
+         native package, and match universal slices and browser reports. Run it
+         from a clean checkout of the candidate, and again on published assets.
 See docs/build-and-release.md for evidence schema, tool limits and producer trust.";
 
 #[derive(Debug, PartialEq, Eq)]
@@ -59,6 +65,16 @@ enum Invocation {
         evidence: PathBuf,
         archive: PathBuf,
         verify: bool,
+    },
+    Notices {
+        package: String,
+        target: String,
+        output: PathBuf,
+    },
+    VerifyRelease {
+        commit: String,
+        assets: PathBuf,
+        evidence: PathBuf,
     },
 }
 
@@ -95,20 +111,52 @@ fn run() -> Result<()> {
             evidence,
             archive,
             verify,
-        } => package::run(
-            &root,
-            &manifest,
-            package::Request {
-                target: &target,
-                artifact: &artifact,
-                commit: &commit,
-                evidence: &evidence,
-                archive: &archive,
-                verify,
-            },
-        ),
+        } => {
+            let summary = package::run(
+                &root,
+                &manifest,
+                package::Request {
+                    target: &target,
+                    artifact: &artifact,
+                    commit: &commit,
+                    evidence: &evidence,
+                    archive: &archive,
+                    verify,
+                },
+            )?;
+            println!("{summary}");
+            Ok(())
+        }
+        Invocation::VerifyRelease {
+            commit,
+            assets,
+            evidence,
+        } => {
+            let summary = release::run(
+                &root,
+                &manifest,
+                &release::Request {
+                    commit: &commit,
+                    assets: &assets,
+                    evidence: &evidence,
+                },
+            )?;
+            println!("{}", serde_json::to_string_pretty(&summary)?);
+            Ok(())
+        }
         Invocation::Help => unreachable!("help returned before loading"),
+        Invocation::Notices {
+            package: application,
+            target,
+            output,
+        } => {
+            manifest.target(&target)?;
+            let files = package::collect_notices(&root, &target, &application)?;
+            package::verify_notices(&files)?;
+            write_tree(&output, &files)
+        }
         Invocation::Check => {
+            check_reference_material(&root)?;
             run_cargo(&root, &["fmt", "--all", "--", "--check"], &BTreeMap::new())?;
             run_cargo(
                 &root,
@@ -264,9 +312,44 @@ fn parse_invocation(args: &[String]) -> std::result::Result<Invocation, String> 
                 })
             }
         }
-        [command, ..] if command == "verify-release" => Err(format!(
-            "{command} is not implemented: complete packaging and release verification remain required"
-        )),
+        [command, rest @ ..] if command == "notices" => {
+            let options = parse_options(rest)?;
+            let value = |key: &str| {
+                options
+                    .get(key)
+                    .cloned()
+                    .ok_or_else(|| format!("missing {key}"))
+            };
+            if options.len() != 3 {
+                return Err("notices needs --package, --target and --output".into());
+            }
+            Ok(Invocation::Notices {
+                package: value("--package")?,
+                target: value("--target")?,
+                output: PathBuf::from(value("--output")?),
+            })
+        }
+        [command, rest @ ..] if command == "verify-release" => {
+            let options = parse_options(rest)?;
+            let value = |key: &str| {
+                options
+                    .get(key)
+                    .cloned()
+                    .ok_or_else(|| format!("missing {key}"))
+            };
+            if options.len() != 3 {
+                return Err("verify-release needs --commit, --assets and --evidence".into());
+            }
+            let commit = value("--commit")?;
+            if !inspection::hex_identifier(&commit, 40) {
+                return Err("--commit requires a full lowercase Git SHA".into());
+            }
+            Ok(Invocation::VerifyRelease {
+                commit,
+                assets: PathBuf::from(value("--assets")?),
+                evidence: PathBuf::from(value("--evidence")?),
+            })
+        }
         _ => Err("invalid arguments; run cargo xtask --help".into()),
     }
 }
@@ -280,7 +363,14 @@ fn parse_options(args: &[String]) -> std::result::Result<BTreeMap<String, String
     for pair in pairs {
         if !matches!(
             pair[0].as_str(),
-            "--target" | "--artifact" | "--commit" | "--evidence" | "--archive"
+            "--target"
+                | "--artifact"
+                | "--commit"
+                | "--evidence"
+                | "--archive"
+                | "--package"
+                | "--output"
+                | "--assets"
         ) || pair[1].is_empty()
             || result.insert(pair[0].clone(), pair[1].clone()).is_some()
         {
@@ -289,6 +379,52 @@ fn parse_options(args: &[String]) -> std::result::Result<BTreeMap<String, String
     }
     Ok(result)
 }
+/// Write files below a new directory without following existing paths.
+fn write_tree(output: &Path, files: &BTreeMap<String, Vec<u8>>) -> Result<()> {
+    std::fs::create_dir(output)
+        .map_err(|error| format!("cannot create new directory {}: {error}", output.display()))?;
+    for (name, bytes) in files {
+        let relative = Path::new(name);
+        if relative.is_absolute()
+            || relative
+                .components()
+                .any(|part| !matches!(part, std::path::Component::Normal(_)))
+        {
+            return Err(format!("invalid notice path {name}").into());
+        }
+        let path = output.join(relative);
+        if let Some(parent) = path.parent() {
+            std::fs::create_dir_all(parent)?;
+        }
+        std::fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(&path)
+            .and_then(|mut file| std::io::Write::write_all(&mut file, bytes))?;
+    }
+    Ok(())
+}
+
+/// Fail when a tracked file has a HIEW distribution name.
+fn check_reference_material(root: &Path) -> Result<()> {
+    let output = Command::new("git")
+        .current_dir(root)
+        .args(["ls-files", "-z"])
+        .output()?;
+    if !output.status.success() {
+        return Err("cannot list tracked files".into());
+    }
+    let tracked = String::from_utf8(output.stdout)?;
+    let found: Vec<_> = tracked
+        .split('\0')
+        .filter(|path| package::is_reference_material(path))
+        .collect();
+    if !found.is_empty() {
+        return Err(format!("HIEW distribution files are tracked: {}", found.join(", ")).into());
+    }
+    Ok(())
+}
+
 fn workspace_root() -> Result<PathBuf> {
     Path::new(env!("CARGO_MANIFEST_DIR"))
         .parent()
@@ -363,11 +499,81 @@ mod tests {
             Ok(Invocation::Inspect { .. })
         ));
         assert!(parse_invocation(&args(&["package"])).is_err());
-        assert!(
-            parse_invocation(&args(&["verify-release"]))
-                .unwrap_err()
-                .contains("not implemented")
+        assert_eq!(
+            parse_invocation(&args(&[
+                "notices",
+                "--target",
+                "t",
+                "--package",
+                "p",
+                "--output",
+                "o"
+            ])),
+            Ok(Invocation::Notices {
+                package: "p".into(),
+                target: "t".into(),
+                output: "o".into(),
+            })
         );
+        for values in [
+            vec!["notices", "--target", "t", "--package", "p"],
+            vec![
+                "notices",
+                "--target",
+                "t",
+                "--package",
+                "p",
+                "--output",
+                "o",
+                "--commit",
+                "c",
+            ],
+        ] {
+            assert!(parse_invocation(&args(&values)).is_err());
+        }
+        let sha = "a".repeat(40);
+        assert_eq!(
+            parse_invocation(&args(&[
+                "verify-release",
+                "--commit",
+                &sha,
+                "--assets",
+                "dist",
+                "--evidence",
+                "evidence",
+            ])),
+            Ok(Invocation::VerifyRelease {
+                commit: sha.clone(),
+                assets: "dist".into(),
+                evidence: "evidence".into(),
+            })
+        );
+        for values in [
+            vec!["verify-release"],
+            vec!["verify-release", "--commit", &sha, "--assets", "dist"],
+            vec![
+                "verify-release",
+                "--commit",
+                "HEAD",
+                "--assets",
+                "dist",
+                "--evidence",
+                "e",
+            ],
+            vec![
+                "verify-release",
+                "--commit",
+                &sha,
+                "--assets",
+                "dist",
+                "--evidence",
+                "e",
+                "--target",
+                "t",
+            ],
+        ] {
+            assert!(parse_invocation(&args(&values)).is_err());
+        }
     }
     #[test]
     fn explicit_build_scope_and_blocker_are_preserved() {

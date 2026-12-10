@@ -1,5 +1,6 @@
 """Archive regressions independent of Apple tools and credentials."""
 
+import errno
 import hashlib
 import io
 import json
@@ -10,6 +11,36 @@ import unittest
 from unittest import mock
 
 import candidate
+
+
+REVISION = "0" * 40
+
+
+def fake_apple_tools(inspection_status="complete"):
+    """Model lipo, codesign and xtask inspect on fake Mach-O files.
+
+    A fake universal file is JSON mapping architectures to slice text, and a
+    signature is everything after "|sig:" in a slice.
+    """
+    def command(args, log=None):
+        args = [str(value) for value in args]
+        if args[0] == "lipo" and "-thin" in args:
+            data = Path(args[1]).read_bytes()
+            architecture = args[args.index("-thin") + 1]
+            slices = json.loads(data) if data.startswith(b"{") else {architecture: data.decode()}
+            Path(args[args.index("-output") + 1]).write_text(slices[architecture])
+        elif args[:2] == ["codesign", "--remove-signature"]:
+            path = Path(args[2])
+            path.write_bytes(path.read_bytes().split(b"|sig:")[0])
+        elif args[:3] == ["cargo", "xtask", "inspect"]:
+            binary = Path(args[args.index("--artifact") + 1])
+            return json.dumps({"status": inspection_status, "identity": {
+                "target": args[args.index("--target") + 1],
+                "source_commit": args[args.index("--commit") + 1],
+                "sha256": candidate.digest(binary), "size": binary.stat().st_size,
+            }})
+        return ""
+    return command
 
 
 class CandidateTests(unittest.TestCase):
@@ -75,42 +106,199 @@ class CandidateTests(unittest.TestCase):
                 candidate.verify("aarch64-apple-darwin", self.root)
             run.assert_not_called()
 
+    def make_signed_fixture(self, target, *, universal=False, tested_code=b"code"):
+        binary = b"code|sig:universal" if universal else b"signed executable"
+        sha256 = hashlib.sha256(binary).hexdigest()
+        (self.root / "hiewbie").write_bytes(binary)
+        (self.root / "signing").mkdir()
+        (self.root / "signing/signing.json").write_text(json.dumps({
+            "notarization_status": "Accepted", "sha256": sha256, "size": len(binary),
+        }))
+        identity = {"target": target, "source_commit": REVISION, "sha256": sha256, "size": len(binary)}
+        baseline = candidate.target_config(target)["runtime"]["id"]
+        metadata = {"files": {"hiewbie": {"sha256": sha256, "size": len(binary), "mode": 0o755}}}
+        if universal:
+            metadata.update({"kind": "macos-universal-signing-candidate", "source": {
+                "commit": REVISION, "inputs": [{
+                    "target": target, "source_commit": REVISION, "slice_sha256": sha256,
+                    "unsigned_sha256": hashlib.sha256(tested_code).hexdigest(),
+                }],
+            }})
+        else:
+            metadata.update({"identity": identity, "baseline_id": baseline})
+            (self.root / "inspected.json").write_text(json.dumps({
+                "identity": identity, "state": "inspected", "inspection": {"baseline_id": baseline},
+            }))
+        self.archive_with([
+            (self.stem + "/hiewbie", binary, tarfile.REGTYPE),
+            (self.stem + "/package.json", json.dumps(metadata).encode(), tarfile.REGTYPE),
+        ])
+        candidate.checksum(self.archive)
+        return identity
+
     def test_native_architecture_check_keeps_input_outside_lipo_architecture_list(self):
-        for target, arch in [("aarch64-apple-darwin", "arm64"), ("x86_64-apple-darwin", "x86_64")]:
-            with self.subTest(target=target):
-                out = self.root / target
-                out.mkdir()
-                binary = b"signed executable"
-                digest = hashlib.sha256(binary).hexdigest()
-                (out / "hiewbie").write_bytes(binary)
-                (out / "signing").mkdir()
-                (out / "signing/signing.json").write_text(json.dumps({
-                    "notarization_status": "Accepted", "sha256": digest, "size": len(binary),
-                }))
-                self.archive = out / f"hiewbie-0.1.0-{target}.tar.gz"
-                self.stem = self.archive.name.removesuffix(".tar.gz")
-                metadata = {"files": {"hiewbie": {"sha256": digest, "size": len(binary), "mode": 0o755}}}
-                self.archive_with([
-                    (self.stem + "/hiewbie", binary, tarfile.REGTYPE),
-                    (self.stem + "/package.json", json.dumps(metadata).encode(), tarfile.REGTYPE),
-                ])
-                candidate.checksum(self.archive)
-                architecture_checks = []
+        target = "aarch64-apple-darwin"
+        self.make_signed_fixture(target)
+        architecture_checks = []
 
-                def native_command(args, log=None):
-                    if args[0] == "lipo":
-                        option = args.index("-verify_arch")
-                        # Apple's option consumes all following arguments as architectures.
-                        self.assertEqual(args[option + 1:], [arch])
-                        self.assertEqual(len(args[1:option]), 1)
-                        self.assertEqual(Path(args[1]).read_bytes(), binary)
-                        architecture_checks.append(arch)
-                    return ""
+        def native_command(args, log=None):
+            if args[0] == "lipo":
+                option = args.index("-verify_arch")
+                # Apple's option consumes all following arguments as architectures.
+                self.assertEqual(args[option + 1:], ["arm64"])
+                self.assertEqual(len(args[1:option]), 1)
+                self.assertEqual(Path(args[1]).read_bytes(), b"signed executable")
+                architecture_checks.append(args[option + 1])
+            return ""
 
-                with mock.patch.object(candidate, "require_native"), mock.patch.object(candidate, "run", side_effect=native_command):
-                    candidate.verify(target, out)
-                self.assertEqual(architecture_checks, [arch])
-                self.assertTrue((out / f"runtime-{target}/runtime.json").is_file())
+        with (mock.patch.object(candidate, "require_native"),
+              mock.patch.object(candidate, "commit", return_value=REVISION),
+              mock.patch.object(candidate, "run", side_effect=native_command)):
+            candidate.verify(target, self.root)
+        self.assertEqual(architecture_checks, ["arm64"])
+        report = json.loads((self.root / f"runtime-{target}/runtime.json").read_text())
+        self.assertFalse(report["minimum_runtime_tested"])
+
+    def test_minimum_run_requires_the_selected_release(self):
+        target = "aarch64-apple-darwin"
+        for version in ("", "11.0", "14.8.2", "16.0", "26.1", "150.1"):
+            with (self.subTest(version=version), mock.patch.object(candidate, "require_native"),
+                  mock.patch.object(candidate.platform, "mac_ver", return_value=(version, (), "arm64")),
+                  mock.patch.object(candidate, "signed_identity") as signing):
+                with self.assertRaisesRegex(ValueError, "requires macOS 15"):
+                    candidate.verify(target, self.root, minimum_runtime=True)
+                signing.assert_not_called()
+
+    def test_minimum_report_preserves_the_architecture_package_identity(self):
+        target = "aarch64-apple-darwin"
+        identity = self.make_signed_fixture(target)
+
+        def fail_pty(args, log=None):
+            if args[0] == candidate.sys.executable:
+                raise RuntimeError("failed PTY replay")
+
+        with (mock.patch.object(candidate, "require_native"),
+              mock.patch.object(candidate.platform, "mac_ver", return_value=("15.8.3", (), "arm64")),
+              mock.patch.object(candidate, "commit", return_value=REVISION),
+              mock.patch.object(candidate, "run") as native):
+            native.side_effect = fail_pty
+            with self.assertRaisesRegex(RuntimeError, "failed PTY replay"):
+                candidate.verify(target, self.root, minimum_runtime=True)
+            reports = self.root / f"runtime-{target}-minimum"
+            self.assertFalse((reports / "runtime-verified.json").exists())
+            native.side_effect = None
+            candidate.verify(target, self.root, minimum_runtime=True)
+        summary = json.loads((reports / "runtime.json").read_text())
+        self.assertTrue(summary["minimum_runtime_tested"])
+        self.assertEqual(summary["sha256"], identity["sha256"])
+        self.assertEqual(summary["archive_sha256"], candidate.digest(self.archive))
+        evidence = json.loads((reports / "runtime-verified.json").read_text())
+        self.assertEqual(evidence["state"], "runtime-verified")
+        self.assertEqual(evidence["runtime"]["identity"], identity)
+        self.assertEqual(evidence["runtime"]["environment"]["versions"], {"os": "15.8.3"})
+        self.assertTrue(evidence["runtime"]["minimum_runtime_tested"])
+        self.assertIn("terminal-cleanup", evidence["runtime"]["checks"])
+
+    def test_universal_minimum_report_keeps_the_executed_architecture(self):
+        target = "x86_64-apple-darwin"
+        self.make_signed_fixture(target, universal=True)
+        with (mock.patch.object(candidate, "require_native"),
+              mock.patch.object(candidate.platform, "mac_ver", return_value=("15.7.9", (), "x86_64")),
+              mock.patch.object(candidate, "commit", return_value=REVISION),
+              mock.patch.object(candidate, "run", side_effect=fake_apple_tools())):
+            candidate.verify(target, self.root, minimum_runtime=True)
+        reports = self.root / f"runtime-{target}-minimum"
+        self.assertFalse((reports / "runtime-verified.json").exists())
+        summary = json.loads((reports / "runtime.json").read_text())
+        self.assertTrue(summary["minimum_runtime_tested"])
+        self.assertEqual(summary["target"], target)
+        self.assertEqual(summary["archive_sha256"], candidate.digest(self.archive))
+
+    def test_universal_verifier_requires_the_native_slice_of_the_tested_input(self):
+        target = "x86_64-apple-darwin"
+        self.make_signed_fixture(target, universal=True, tested_code=b"other code")
+        tools = fake_apple_tools()
+        executed = []
+
+        def command(args, log=None):
+            executed.append(str(args[0]))
+            return tools(args, log)
+
+        with (mock.patch.object(candidate, "require_native"),
+              mock.patch.object(candidate, "commit", return_value=REVISION),
+              mock.patch.object(candidate, "run", side_effect=command)):
+            with self.assertRaisesRegex(ValueError, "slice does not match its tested input"):
+                candidate.verify(target, self.root)
+        self.assertEqual(executed, ["lipo", "codesign"])
+
+    def test_unsigned_universal_slices_must_be_the_tested_inputs(self):
+        inputs = {"aarch64-apple-darwin": "arm code|sig:a", "x86_64-apple-darwin": "x86 code|sig:x"}
+        binaries = []
+        for target, data in inputs.items():
+            binaries.append(self.root / target)
+            binaries[-1].write_text(data)
+        universal = self.root / "hiewbie"
+        universal.write_text(json.dumps({"arm64": inputs["aarch64-apple-darwin"],
+                                         "x86_64": inputs["x86_64-apple-darwin"]}))
+        provenance = [{"target": target} for target in inputs]
+        with mock.patch.object(candidate, "run", side_effect=fake_apple_tools()):
+            candidate.record_input_slices(universal, provenance, binaries)
+            self.assertEqual([item["unsigned_sha256"] for item in provenance],
+                             [hashlib.sha256(b"arm code").hexdigest(), hashlib.sha256(b"x86 code").hexdigest()])
+            universal.write_text(json.dumps({"arm64": inputs["aarch64-apple-darwin"], "x86_64": "rebuilt"}))
+            with self.assertRaisesRegex(ValueError, "x86_64-apple-darwin slice differs"):
+                candidate.record_input_slices(universal, provenance, binaries)
+
+    def test_signed_universal_slices_match_inputs_without_signatures_and_pass_inspection(self):
+        universal = self.root / "hiewbie"
+        universal.write_text(json.dumps({"arm64": "arm code|sig:u", "x86_64": "x86 code|sig:u"}))
+        source = {"commit": REVISION, "inputs": [
+            {"target": "aarch64-apple-darwin", "unsigned_sha256": hashlib.sha256(b"arm code").hexdigest()},
+            {"target": "x86_64-apple-darwin", "unsigned_sha256": hashlib.sha256(b"x86 code").hexdigest()},
+        ]}
+        with mock.patch.object(candidate, "run", side_effect=fake_apple_tools()):
+            candidate.check_signed_slices(universal, source, self.root / "slices")
+        self.assertEqual([item["slice_sha256"] for item in source["inputs"]],
+                         [hashlib.sha256(b"arm code|sig:u").hexdigest(), hashlib.sha256(b"x86 code|sig:u").hexdigest()])
+        report = json.loads((self.root / "slices/x86_64-apple-darwin-inspection.json").read_text())
+        self.assertEqual(report["identity"]["target"], "x86_64-apple-darwin")
+        for tools, changed, message in [
+            (fake_apple_tools(), "x86 rebuilt|sig:u", "does not match its tested input"),
+            (fake_apple_tools("mismatch"), "x86 code|sig:u", "did not pass inspection"),
+        ]:
+            with self.subTest(message=message):
+                universal.write_text(json.dumps({"arm64": "arm code|sig:u", "x86_64": changed}))
+                with (tempfile.TemporaryDirectory() as reports,
+                      mock.patch.object(candidate, "run", side_effect=tools)):
+                    with self.assertRaisesRegex(ValueError, message):
+                        candidate.check_signed_slices(universal, source, Path(reports) / "slices")
+
+    def test_verifier_refuses_to_attribute_the_package_to_another_checkout(self):
+        target = "aarch64-apple-darwin"
+        self.make_signed_fixture(target)
+        with (mock.patch.object(candidate, "require_native"),
+              mock.patch.object(candidate, "commit", return_value="1" * 40),
+              mock.patch.object(candidate, "run") as native):
+            with self.assertRaisesRegex(ValueError, "does not match the checkout"):
+                candidate.verify(target, self.root)
+            native.assert_not_called()
+
+    def test_intel_native_guard_rejects_rosetta(self):
+        with (mock.patch.object(candidate.platform, "system", return_value="Darwin"),
+              mock.patch.object(candidate.platform, "machine", return_value="x86_64"),
+              mock.patch.object(candidate, "under_rosetta", return_value=True)):
+            with self.assertRaisesRegex(ValueError, "without Rosetta"):
+                candidate.require_native("x86_64-apple-darwin")
+
+    def test_rosetta_probe_handles_missing_key_but_fails_on_other_errors(self):
+        with (mock.patch.object(candidate.ctypes, "CDLL") as library,
+              mock.patch.object(candidate.ctypes, "get_errno") as get_errno):
+            library.return_value.sysctlbyname.return_value = -1
+            get_errno.return_value = errno.ENOENT
+            self.assertFalse(candidate.under_rosetta())
+            get_errno.return_value = errno.EPERM
+            with self.assertRaisesRegex(OSError, "Could not determine"):
+                candidate.under_rosetta()
 
 
 if __name__ == "__main__":

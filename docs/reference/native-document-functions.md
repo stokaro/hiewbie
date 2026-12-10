@@ -128,3 +128,33 @@ Hex and Code.
 | State file configured, Text | Ctrl+F10 | `SavSta` `file.save-state` |
 | State file configured, Hex | Ctrl+F10 | `SavSta` `file.save-state` |
 | State file configured, Code | Ctrl+F10 | `SavSta` `file.save-state` |
+
+## Enter, Escape, and Backspace
+
+Each row starts from a prepared state: view rows after Goto 69 (hex) from
+offset 0, and edit rows after typing one byte at offset 0. Effects are
+relative to that state. A change undone means the bytes match the file.
+
+| State | Enter | Escape | Backspace |
+| --- | --- | --- | --- |
+| Text view | Hex view | exit, opening time | offset 25 → 0 |
+| Hex view | Code view | exit, opening time | offset 105 → 0 |
+| Code view | Text view | exit, opening time | offset 105 → 0 |
+| Hex view, mark in progress | Code view | block cleared | offset 105 → 0 |
+| Code view, mark in progress | Text view, block completed | block cleared | offset 105 → 0 |
+| Hex view, completed block | Code view | exit, opening time | offset 105 → 0 |
+| Code view, completed block | Text view | exit, opening time | offset 105 → 0 |
+| Text edit | no effect | Text view, change undone | offset 1 → 0, change undone |
+| Hex edit | no effect | Hex view, offset 1 → 0, change undone | offset 1 → 0, change undone |
+| Code edit | assembler | Code view, change undone | offset 1 → 0, change undone |
+| Hex edit, mark in progress | no effect | Hex view, offset 1 → 0, change undone | offset 1 → 0, change undone |
+| Code edit, mark in progress | assembler | Code view, change undone | offset 1 → 0, change undone |
+| Hex edit, completed block | no effect | Hex view, offset 1 → 0, change undone | offset 1 → 0, change undone |
+| Code edit, completed block | assembler | Code view, change undone | offset 1 → 0, change undone |
+| Text read-only view | Hex view | exit, opening time | offset 25 → 0 |
+| Hex read-only view | Code view | exit, opening time | offset 105 → 0 |
+| Code read-only view | Text view | exit, opening time | offset 105 → 0 |
+| Hex read-only view, mark in progress | Code view | block cleared | offset 105 → 0 |
+| Code read-only view, mark in progress | Text view, block completed | block cleared | offset 105 → 0 |
+| Hex read-only view, completed block | Code view | exit, opening time | offset 105 → 0 |
+| Code read-only view, completed block | Text view | exit, opening time | offset 105 → 0 |
