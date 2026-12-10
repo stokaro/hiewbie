@@ -65,8 +65,8 @@ pub struct CodeRow {
     pub indirect_target: Option<VirtualAddress>,
     /// Marks the first valid row in a span whose Thumb IT context is unknown.
     pub thumb_it_unknown: bool,
-    /// A direct near branch whose destination has no file offset. HIEW 8.63
-    /// gives it no jump-table key and marks it `X`.
+    /// A direct near branch in a raw file whose destination has no file
+    /// offset. HIEW 8.63 gives it no jump-table key and marks it `X`.
     pub branch_outside_file: bool,
     pub(crate) dos_target: Option<DosAddress>,
     indirect_branch_target: Option<BranchTarget>,
@@ -1166,18 +1166,18 @@ impl Analysis {
         check_target_offset(FileOffset::new(address.get()), len)
     }
 
-    /// Whether an x86 branch destination has a file offset, using the
-    /// mapping of [`Self::branch_offset`] without its marked-data check.
-    fn x86_destination_in_file(&self, address: VirtualAddress, len: u64) -> bool {
-        if let Some(image) = &self.executable {
-            return image
-                .file_view_offset(address)
-                .is_ok_and(|offset| check_target_offset(offset, len).is_ok());
+    /// Whether a raw file has no byte at an x86 branch destination, using the
+    /// mapping of [`Self::branch_offset`]. HIEW 8.63 was observed marking such
+    /// branches on raw files only, so executable images keep their numbered
+    /// destination and its precise follow error.
+    fn raw_x86_destination_outside_file(&self, address: VirtualAddress, len: u64) -> bool {
+        if self.executable.is_some() {
+            return false;
         }
         if !self.automatic_raw() {
-            return self.virtual_offset(address, len).is_ok();
+            return self.virtual_offset(address, len).is_err();
         }
-        check_target_offset(FileOffset::new(address.get()), len).is_ok()
+        check_target_offset(FileOffset::new(address.get()), len).is_err()
     }
 
     fn aarch64_destination_problem(&self, offset: FileOffset) -> Option<&'static str> {
@@ -2361,7 +2361,7 @@ impl Analysis {
                 && ne_indirect.is_none()
                 && shared_branch.is_some_and(|(target, _)| {
                     target.mode.is_x86()
-                        && !self.x86_destination_in_file(target.address, document.len())
+                        && self.raw_x86_destination_outside_file(target.address, document.len())
                 });
             let shared_branch = shared_branch.filter(|_| !branch_outside_file);
             let numbered = shared_branch
