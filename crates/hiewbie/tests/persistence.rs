@@ -1779,6 +1779,27 @@ mod freebsd_metadata {
         assert!(!document.is_dirty());
     }
 
+    #[test]
+    #[ignore = "requires a root-prepared file with a system attribute and an unprivileged user"]
+    fn an_unprivileged_save_cannot_see_system_attributes() {
+        // The guest script prepares this file as root and checks the system
+        // attribute after this unprivileged save.
+        let path = std::env::var_os("HIEWBIE_FREEBSD_HIDDEN_ATTRIBUTE")
+            .expect("missing hidden system attribute fixture");
+        let path = Path::new(&path);
+        let file = fs::File::open(path).unwrap();
+        assert_eq!(xattr::system_names(file.as_fd(), 4096).unwrap(), None);
+        drop(file);
+        let original = fs::metadata(path).unwrap();
+        let mut document = Document::new(FileSource::open(path).unwrap());
+        document.overwrite(FileOffset::new(0), b"O").unwrap();
+        let replacement = save_document(&mut document).unwrap();
+        document.rebase(replacement);
+        assert_eq!(fs::read(path).unwrap(), b"Original");
+        assert_ne!(fs::metadata(path).unwrap().ino(), original.ino());
+        assert!(!document.is_dirty());
+    }
+
     fn exercise_acl(directory: &Path, entry: &[&str], inherit: &[&str]) {
         let path = directory.join("source.bin");
         fs::write(&path, b"original").unwrap();
