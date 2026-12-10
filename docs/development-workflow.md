@@ -593,6 +593,10 @@ an unavailable post-exit terminal is never treated as a successful cleanup check
 The lifecycle rule is documented in the inspected
 [Darwin session-leader exit implementation](https://github.com/apple-oss-distributions/xnu/blob/43a90889846e00bfb5cf1d255cdc0a701a1e05a4/bsd/kern/kern_exit.c).
 
+The parent passes its remaining session time to the supervisor. The
+supervisor ends the editor only five seconds after that deadline, so a session
+that allows a long save, such as the 4 GiB transfers, keeps its editor.
+
 That exit path also waits for terminal output to drain. The parent therefore
 keeps consuming master output while reaping the supervisor on both successful
 completion and cancellation, with bounded deadlines and cleanup escalation.
