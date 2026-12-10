@@ -2805,6 +2805,13 @@ Enter on the entry runs the module on a worker thread. Escape or Ctrl+C
 cancels the run. The results list shows each finding's file offset, length
 and label. Up/Down, PageUp/PageDown, Home and End select a finding. Enter
 jumps to it and records a return position. Escape returns to the catalog.
+
+A module can also report rows of its own view, such as the parsed fields of
+a header. The results then open on the view, which widens the dialog to fit
+120-character rows. A row tied to a range shows its file offset; Enter goes
+there and records a return position, and Enter on a row without one says so.
+Left and Right scroll long rows by eight columns. **Tab** switches between
+the view and the findings when the module reports both.
 **F3 Mark** underlines every finding in Hex, Code and Text until the document
 changes; F3 again clears the marks, and unloading the extension removes
 them. A user color annotation on the same byte keeps its color. Marks are
@@ -2821,8 +2828,9 @@ an unsupported Wasm proposal. Each run uses a fresh instance with at most
 In the browser, choose **Load manifest** in the Extensions panel and select
 the manifest and its module together. Selecting only the manifest names the
 missing module. Running an entry shows its progress on the status line, and
-Escape cancels it. The findings panel lists the same rows; choosing a row
-jumps to it with a return position, and Escape closes the panel. **F3 Mark
+Escape cancels it. The findings panel lists the module's view first, then
+the same findings; choosing a finding or a view row with an address jumps to
+it with a return position, and Escape closes the panel. **F3 Mark
 in views**, or F3, underlines the findings in Hex and Code until the
 document changes; the browser Text view shows neither annotation colors nor
 marks. The

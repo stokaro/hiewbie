@@ -384,6 +384,10 @@ pub(crate) enum Request {
         ticket: u32,
         index: usize,
     },
+    ExtensionViewRow {
+        ticket: u32,
+        index: usize,
+    },
     ExtensionResultsClose,
     ExtensionApply {
         ticket: u32,
@@ -1818,6 +1822,9 @@ impl<S: ByteSource> Session<S> {
             }
             Request::ExtensionFinding { ticket, index } => {
                 return self.open_extension_finding(ticket, index);
+            }
+            Request::ExtensionViewRow { ticket, index } => {
+                return self.open_extension_view_row(ticket, index);
             }
             Request::ExtensionResultsClose => {
                 self.close_extension_results();
@@ -5834,6 +5841,86 @@ mod tests {
         assert_eq!(session.editor.cursor().get(), 0x38);
         session.request(Request::PointerReturn);
         assert_eq!(session.editor.cursor().get(), 4);
+        assert!(!session.dirty());
+    }
+
+    #[test]
+    fn browser_shows_an_extension_view_and_goes_to_a_linked_row() {
+        // A DOS header at 10h whose e_lfanew points to an AMD64 PE header.
+        let mut bytes = vec![0; 0x10 + 0x80 + 24 + 8];
+        bytes[0x10..0x12].copy_from_slice(b"MZ");
+        bytes[0x4c..0x50].copy_from_slice(&0x80_u32.to_le_bytes());
+        bytes[0x90..0x94].copy_from_slice(b"PE\0\0");
+        bytes[0x94..0x96].copy_from_slice(&0x8664_u16.to_le_bytes());
+        let mut session = Session::new(MemorySource::new(bytes.clone()));
+        session.register_analysis_extension(
+            include_str!("../../../examples/plugins/mz-header/mz-header.hxe").as_bytes(),
+            include_bytes!("../../../examples/plugins/mz-header/mz-header.wasm"),
+        );
+        session
+            .editor
+            .dispatch(Command::GotoFileTarget(FileOffset::new(0x10)))
+            .unwrap();
+        let frame = session.frame();
+        assert!(!frame.request_failed, "{}", frame.status);
+        let index = frame
+            .extensions
+            .iter()
+            .position(|entry| entry.name == "MZ and PE headers")
+            .unwrap();
+        session.request(Request::RunExtension { index });
+        let ticket = session.frame().extension_run.unwrap().ticket;
+        while session.extension_running(ticket) {
+            session.request(Request::ExtensionStep {
+                ticket,
+                elapsed_ms: 0,
+            });
+        }
+        let results = session.frame().extension_results.unwrap();
+        assert_eq!(results.summary, "DOS and PE file headers");
+        let row = |text: &str| {
+            results
+                .view
+                .iter()
+                .position(|row| row.text.starts_with(text))
+                .unwrap()
+        };
+        assert_eq!(results.view[0].offset, None);
+        assert_eq!(results.view[0].text, "DOS header");
+        let machine = row("Machine");
+        assert_eq!(results.view[machine].offset.as_deref(), Some("00000094"));
+        assert!(results.view[machine].text.ends_with("8664  AMD64"));
+        assert_eq!(
+            results
+                .rows
+                .iter()
+                .map(|row| (row.offset.as_str(), row.label.as_str()))
+                .collect::<Vec<_>>(),
+            [("00000010", "MZ signature"), ("00000090", "PE signature")]
+        );
+
+        // A heading has no address, and a stale ticket is refused.
+        session.request(Request::ExtensionViewRow { ticket, index: 0 });
+        let frame = session.frame();
+        assert!(frame.request_failed);
+        assert!(frame.status.contains("no address"), "{}", frame.status);
+        assert!(frame.extension_results.is_some());
+        session.request(Request::ExtensionViewRow {
+            ticket: ticket + 1,
+            index: machine,
+        });
+        assert!(session.frame().request_failed);
+        session.request(Request::ExtensionViewRow {
+            ticket,
+            index: machine,
+        });
+        let frame = session.frame();
+        assert!(!frame.request_failed, "{}", frame.status);
+        assert!(frame.extension_results.is_none());
+        assert_eq!(session.editor.cursor().get(), 0x94);
+        session.request(Request::PointerReturn);
+        assert_eq!(session.editor.cursor().get(), 0x10);
+        assert_eq!(browser_bytes(&mut session), bytes[..0x40]);
         assert!(!session.dirty());
     }
 

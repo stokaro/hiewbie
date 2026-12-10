@@ -10,7 +10,7 @@ use hiewbie_core::extensions::{
 };
 use hiewbie_core::formats::FileRange;
 use hiewbie_core::{ByteSource, Command, DocumentRevision, Error, FileOffset};
-use hiewbie_plugin::{Access, Analysis, Finding, Plugin};
+use hiewbie_plugin::{Access, Analysis, Finding, Plugin, ViewRow};
 use serde::Serialize;
 
 use super::Session;
@@ -38,6 +38,8 @@ pub(super) struct ExtensionResults {
     /// The revision the findings describe.
     revision: DocumentRevision,
     findings: Vec<Finding>,
+    /// Rows of the module's own view.
+    view: Vec<ViewRow>,
     /// Bytes the extension proposes, until the user applies or discards them.
     proposal: Option<ProposedEdit>,
 }
@@ -87,6 +89,8 @@ pub(super) struct ExtensionResultsFrame {
     pub(super) name: String,
     pub(super) summary: String,
     pub(super) rows: Vec<ExtensionFindingFrame>,
+    /// Rows of the module's own view; the panel opens on them when present.
+    pub(super) view: Vec<ExtensionViewFrame>,
     pub(super) proposal: Option<ExtensionProposalFrame>,
     /// The findings are marked in the views.
     pub(super) marked: bool,
@@ -98,6 +102,13 @@ pub(super) struct ExtensionProposalFrame {
     pub(super) changes: String,
     /// The first change, before and after.
     pub(super) preview: String,
+}
+
+#[derive(Serialize, Debug)]
+pub(super) struct ExtensionViewFrame {
+    /// The file offset the row goes to, if it has one.
+    pub(super) offset: Option<String>,
+    pub(super) text: String,
 }
 
 #[derive(Serialize, Debug)]
@@ -263,6 +274,7 @@ impl<S: ByteSource> Session<S> {
                     base: run.base,
                     revision: run.revision,
                     findings: report.findings,
+                    view: report.view,
                     proposal,
                 });
                 return staged;
@@ -284,6 +296,7 @@ impl<S: ByteSource> Session<S> {
             base: run.base,
             revision: run.revision,
             findings: report.findings,
+            view: report.view,
             proposal,
         });
         Ok(())
@@ -495,6 +508,36 @@ impl<S: ByteSource> Session<S> {
         Ok(())
     }
 
+    /// Go to the range of a view row, recording a return position.
+    pub(super) fn open_extension_view_row(
+        &mut self,
+        ticket: u32,
+        index: usize,
+    ) -> Result<(), Error> {
+        let results = self
+            .extension_results
+            .as_ref()
+            .filter(|results| results.ticket == ticket)
+            .ok_or(Error::Unavailable("Run the extension again"))?;
+        let (offset, _) = results
+            .view
+            .get(index)
+            .ok_or(Error::Unavailable("The row is no longer listed"))?
+            .link
+            .ok_or(Error::Unavailable("This row has no address"))?;
+        let offset = results
+            .base
+            .get()
+            .checked_add(offset)
+            .map(FileOffset::new)
+            .ok_or(Error::Unavailable("The row lies beyond the file"))?;
+        self.capture_viewport();
+        self.dispatch(Command::GotoFileTarget(offset))?;
+        self.extension_results = None;
+        self.status = format!("Extension view row at {:016X}", offset.get());
+        Ok(())
+    }
+
     pub(super) fn close_extension_results(&mut self) {
         self.extension_results = None;
     }
@@ -527,6 +570,16 @@ impl<S: ByteSource> Session<S> {
                         offset: format!("{:08X}", results.base.get() + finding.offset),
                         length: format!("{:X}", finding.len),
                         label: finding.label.clone(),
+                    })
+                    .collect(),
+                view: results
+                    .view
+                    .iter()
+                    .map(|row| ExtensionViewFrame {
+                        offset: row
+                            .link
+                            .map(|(offset, _)| format!("{:08X}", results.base.get() + offset)),
+                        text: row.text.clone(),
                     })
                     .collect(),
                 marked: self.editor.extension_marks_owner() == Some(results.manifest.id.as_str()),

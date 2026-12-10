@@ -158,6 +158,30 @@ fn extension_prompts(output: &mut String) {
     );
     key(&mut app, KeyCode::Esc);
     assert!(observe(output, &mut app, "Extension findings", "H24", 1).contains("F3 Mark"));
+
+    // An analysis module's own view opens before its findings.
+    for (name, bytes) in [
+        (
+            "mz-header.hxe",
+            &include_bytes!("../../../../examples/plugins/mz-header/mz-header.hxe")[..],
+        ),
+        (
+            "mz-header.wasm",
+            &include_bytes!("../../../../examples/plugins/mz-header/mz-header.wasm")[..],
+        ),
+    ] {
+        std::fs::write(directory.path().join(name), bytes).unwrap();
+    }
+    let mut header = vec![0; 0x40];
+    header[..2].copy_from_slice(b"MZ");
+    let mut app = ui(&header);
+    control(&mut app, KeyCode::Char('n'));
+    key(&mut app, KeyCode::F(2));
+    app.paste(directory.path().join("mz-header.hxe").to_str().unwrap());
+    key(&mut app, KeyCode::Enter);
+    key(&mut app, KeyCode::Enter);
+    assert!(app.run_pending_extension());
+    assert!(observe(output, &mut app, "Extension view", "H24", 1).contains("Tab Findings"));
 }
 
 fn save_decisions(output: &mut String) {

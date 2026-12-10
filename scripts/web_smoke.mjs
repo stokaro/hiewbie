@@ -3637,6 +3637,38 @@ try {
     assert.deepEqual(await readFile(paddingFixture), padding);
     console.log("PASS: Chromium verified and ran a Wasm analysis on the worker, marked and jumped to a finding, and canceled an endless module.");
 
+    // A module's own view lists parsed fields; a row with an address goes there.
+    const viewExample = fileURLToPath(new URL("../examples/plugins/mz-header/", import.meta.url));
+    for (const name of ["mz-header.hxe", "mz-header.wasm"]) {
+        await writeFile(join(pluginDirectory, name), await readFile(join(viewExample, name)));
+    }
+    const peFixture = join(directory, "pe-header.bin");
+    const peHeader = Buffer.alloc(0xb0);
+    peHeader.write("MZ", 0, "latin1");
+    peHeader.writeUInt32LE(0x80, 0x3c);
+    peHeader.write("PE\0\0", 0x80, "latin1");
+    peHeader.writeUInt16LE(0x8664, 0x84);
+    await writeFile(peFixture, peHeader);
+    await selectFile("#file", peFixture);
+    await loadPlugin("mz-header.hxe", "mz-header.wasm");
+    await waitStatus("Extension registered");
+    await key("F11");
+    await runEntry("MZ and PE headers");
+    await poll("the extension view", async () =>
+        (await text("#dialog-title")) === "Extensions · MZ and PE headers");
+    const viewRows = await evaluate(`[...document.querySelectorAll("#dialog-form .extension-view > *")]
+        .map((row) => row.textContent)`);
+    assert.equal(viewRows[0], `${" ".repeat(8)} DOS header`);
+    const machineRow = `00000084 ${"Machine".padEnd(22)}8664  AMD64`;
+    assert(viewRows.includes(machineRow), viewRows.join("\n"));
+    await evaluate(`[...document.querySelectorAll("#dialog-form .extension-view > button")]
+        .find((button) => button.textContent === ${JSON.stringify(machineRow)}).click()`);
+    await waitPosition("0000000000000084");
+    await poll("the closed view", () => evaluate('document.querySelector("#popup").hidden'));
+    assert.deepEqual(await readFile(peFixture), peHeader);
+    console.log("PASS: Chromium showed a Wasm module's own view and went to the address of a field.");
+    await selectFile("#file", paddingFixture);
+
     // An edit extension proposes bytes; the browser asks before staging them.
     const editExample = fileURLToPath(new URL("../examples/plugins/int3-to-nop/", import.meta.url));
     for (const name of ["int3-to-nop.hxe", "int3-to-nop.wasm"]) {

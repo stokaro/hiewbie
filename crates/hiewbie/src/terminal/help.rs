@@ -1500,11 +1500,17 @@ const BLOCK_WRITE_REPLACE: &[Entry] = &[
 ];
 
 const EXTENSION_LIST: &[Entry] = &[
-    key("Up / Down", "Select an extension, or a finding in results"),
+    key(
+        "Up / Down",
+        "Select an extension, or a row or finding in results",
+    ),
     key(
         "Enter",
         "Run the selected extension, or go to the selected finding",
     ),
+    key("Enter", "Go to the address of the selected view row"),
+    key("Tab", "Switch between an extension's view and its findings"),
+    key("Left / Right", "Scroll the rows of an extension's view"),
     key(
         "Enter",
         "Apply bytes an edit extension proposes, after review",

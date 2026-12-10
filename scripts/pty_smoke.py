@@ -3770,6 +3770,36 @@ def wasm_analysis(binary: Path, directory: Path) -> None:
         session.send(ESC, "Exit from view", expect_exit=True)
         session.finish()
 
+    # A module's own view lists header fields; a row goes to its bytes.
+    header = bytearray(0xB0)
+    header[0:2] = b"MZ"
+    header[0x3C:0x40] = (0x80).to_bytes(4, "little")
+    header[0x80:0x84] = b"PE\0\0"
+    header[0x84:0x86] = (0x8664).to_bytes(2, "little")
+    pe_path = directory / "pe-header.bin"
+    pe_path.write_bytes(header)
+    os.utime(pe_path, ns=(mtime_ns, mtime_ns))
+    view_example = Path(__file__).resolve().parents[1] / "examples/plugins/mz-header"
+    for file in ("mz-header.hxe", "mz-header.wasm"):
+        shutil.copyfile(view_example / file, directory / file)
+    with PtySession(binary, pe_path, "Wasm module view, sideways scroll, and field navigation") as session:
+        session.send(F11 + F2, "Open the manifest path from the catalog", expect_output=b"Path:")
+        session.send(bracketed_paste(str(directory / "mz-header.hxe").encode()) + b"\r",
+                     "Load and verify the view example", expect_output=b"MZ and PE")
+        session.send(b"\r", "Run the view example on a worker")
+        on_screen(session, "00000000 e_magic", "The module view did not appear")
+        on_screen(session, "Tab Findings", "The view did not offer the findings")
+        session.send(RIGHT, "Scroll the view rows sideways")
+        on_screen(session, "00000000               5A4D  'MZ'", "The view rows did not scroll")
+        session.send(LEFT + b"\t", "Show the signature findings")
+        on_screen(session, "00000080     4  PE signature", "The findings did not replace the view")
+        session.send(b"\t" + END, "Return to the view and select the last field")
+        on_screen(session, "00000096 Characteristics", "The last field row was not shown")
+        session.send(b"\r", "Go to the field bytes", expect_output=b"00000096")
+        session.expect_file(bytes(header), mtime_ns=mtime_ns)
+        session.send(ESC, "Exit from view", expect_exit=True)
+        session.finish()
+
     # The first F11 loads the extension directory under the configuration
     # directory, in file-name order, and lists manifests that failed.
     installed = directory / "config" / "hiewbie" / "extensions"

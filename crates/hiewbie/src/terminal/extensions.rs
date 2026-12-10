@@ -14,7 +14,7 @@ use hiewbie_core::extensions::{
 };
 use hiewbie_core::formats::FileRange;
 use hiewbie_core::{ByteSource, Command, Document, DocumentRevision, FileOffset};
-use hiewbie_plugin::{Access, Finding, MAX_MODULE_BYTES, Plugin, Rejection, Report};
+use hiewbie_plugin::{Access, Finding, MAX_MODULE_BYTES, Plugin, Rejection, Report, ViewRow};
 use ratatui::{
     Frame, Terminal,
     crossterm::event::{KeyCode, KeyEvent, KeyModifiers, MouseEvent},
@@ -127,10 +127,20 @@ struct Results {
     revision: DocumentRevision,
     findings: Vec<Finding>,
     selected: usize,
+    /// Rows of the module's own view. A report with a view opens on it, and
+    /// Tab switches between the view and the findings.
+    view: Vec<ViewRow>,
+    viewing: bool,
+    view_selected: usize,
+    /// Characters of every view row scrolled off to the left.
+    column: usize,
     /// Bytes the extension proposes. While present, the dialog asks for
     /// consent before it shows the findings.
     proposal: Option<ProposedEdit>,
 }
+
+/// Columns Left and Right scroll a view row.
+const VIEW_SCROLL: usize = 8;
 
 /// Bytes of the first change shown in the consent view.
 const PREVIEW_BYTES: usize = 8;
@@ -139,6 +149,38 @@ impl Results {
     fn target(&self, finding: &Finding) -> FileOffset {
         // Findings lie inside the analyzed input, which lies inside the file.
         FileOffset::new(self.base.get() + finding.offset)
+    }
+
+    /// The file offset a view row goes to, if it has one.
+    fn view_target(&self, row: &ViewRow) -> Option<FileOffset> {
+        // Linked rows lie inside the analyzed input, like findings.
+        row.link
+            .map(|(offset, _)| FileOffset::new(self.base.get() + offset))
+    }
+
+    fn len(&self) -> usize {
+        if self.viewing {
+            self.view.len()
+        } else {
+            self.findings.len()
+        }
+    }
+
+    /// The selected row of the list on screen.
+    fn selection(&mut self) -> &mut usize {
+        if self.viewing {
+            &mut self.view_selected
+        } else {
+            &mut self.selected
+        }
+    }
+
+    fn widest_view_row(&self) -> usize {
+        self.view
+            .iter()
+            .map(|row| row.text.chars().count())
+            .max()
+            .unwrap_or(0)
     }
 }
 
@@ -151,7 +193,7 @@ impl ExtensionPicker {
     /// are open, otherwise the catalog.
     fn select(&mut self, index: usize) {
         match &mut self.results {
-            Some(results) => results.selected = index,
+            Some(results) => *results.selection() = index,
             None => self.selected = index,
         }
     }
@@ -206,15 +248,24 @@ impl ExtensionPicker {
             .results
             .as_ref()
             .is_some_and(|results| results.proposal.is_some());
-        let height = if reviewing {
-            11
-        } else {
-            (rows as u16 + 7).min(17)
+        let view_rows = self
+            .results
+            .as_ref()
+            .filter(|results| results.viewing && !reviewing)
+            .map(|results| results.view.len());
+        let (width, height) = match view_rows {
+            _ if reviewing => (66, 11),
+            // An address column, a 120-character row, and the borders.
+            Some(view_rows) => (
+                area.width.saturating_sub(2).clamp(66, 133),
+                (view_rows as u16).saturating_add(7).max(10),
+            ),
+            None => (66, (rows as u16 + 7).min(17)),
         };
         let surface = dialog_surface_layout(
             frame,
             area,
-            66,
+            width,
             height,
             Line::from(" Extensions ").centered(),
             PANEL,
@@ -271,6 +322,57 @@ impl ExtensionPicker {
             }
             return;
         }
+        if let Some(results) = &self.results
+            && results.viewing
+        {
+            let first = results
+                .view_selected
+                .saturating_sub(height.saturating_sub(1));
+            self.pointer.frame(
+                Rect {
+                    height: height as u16,
+                    ..body
+                },
+                first,
+                results.view.len(),
+                surface.close,
+            );
+            for (index, view_row) in results.view.iter().enumerate().skip(first).take(height) {
+                let style = if index == results.view_selected {
+                    FOCUSED_ROW
+                } else {
+                    PANEL
+                };
+                let address = results
+                    .view_target(view_row)
+                    .map_or_else(|| " ".repeat(9), |target| format!("{:08X} ", target.get()));
+                let text: String = view_row.text.chars().skip(results.column).collect();
+                frame.render_widget(
+                    Paragraph::new(format!("{address}{}", escaped_text(&text))).style(style),
+                    row(body, (index - first) as u16),
+                );
+            }
+            let summary = results
+                .message
+                .as_deref()
+                .map_or_else(|| escaped_text(&results.manifest.name), escaped_text);
+            let tab = if results.findings.is_empty() {
+                ""
+            } else {
+                " | Tab Findings | F3 Mark"
+            };
+            let footer = [
+                self.error.clone().unwrap_or(summary),
+                format!("Enter goes to the address{tab} | Esc returns"),
+            ];
+            for (index, label) in footer.into_iter().enumerate() {
+                frame.render_widget(
+                    Paragraph::new(label).style(PANEL),
+                    row(body, (height + 1 + index) as u16),
+                );
+            }
+            return;
+        }
         if let Some(results) = &self.results {
             let first = results.selected.saturating_sub(height.saturating_sub(1));
             self.pointer.frame(
@@ -309,7 +411,11 @@ impl ExtensionPicker {
             };
             let footer = [
                 self.error.clone().unwrap_or(summary),
-                "Enter goes to the finding | F3 Mark | Esc returns".into(),
+                if results.view.is_empty() {
+                    "Enter goes to the finding | F3 Mark | Esc returns".into()
+                } else {
+                    "Enter goes to the finding | Tab View | F3 Mark | Esc returns".into()
+                },
             ];
             for (index, label) in footer.into_iter().enumerate() {
                 frame.render_widget(
@@ -577,7 +683,7 @@ impl<S: ByteSource> Ui<S> {
                 }
             }
         } else if let Some(results) = &mut picker.results {
-            let last = results.findings.len().saturating_sub(1);
+            let last = results.len().saturating_sub(1);
             match (key.code, key.modifiers) {
                 (KeyCode::Esc, _) => {
                     picker.results = None;
@@ -585,19 +691,59 @@ impl<S: ByteSource> Ui<S> {
                 }
                 _ if is_control_char(key, 'c') => return UiAction::Continue,
                 (KeyCode::Up, KeyModifiers::NONE) => {
-                    results.selected = results.selected.saturating_sub(1)
+                    *results.selection() = results.selection().saturating_sub(1)
                 }
                 (KeyCode::Down, KeyModifiers::NONE) => {
-                    results.selected = (results.selected + 1).min(last)
+                    *results.selection() = (*results.selection() + 1).min(last)
                 }
                 (KeyCode::PageUp, KeyModifiers::NONE) => {
-                    results.selected = results.selected.saturating_sub(8)
+                    *results.selection() = results.selection().saturating_sub(8)
                 }
                 (KeyCode::PageDown, KeyModifiers::NONE) => {
-                    results.selected = (results.selected + 8).min(last)
+                    *results.selection() = (*results.selection() + 8).min(last)
                 }
-                (KeyCode::Home, KeyModifiers::NONE) => results.selected = 0,
-                (KeyCode::End, KeyModifiers::NONE) => results.selected = last,
+                (KeyCode::Home, KeyModifiers::NONE) => *results.selection() = 0,
+                (KeyCode::End, KeyModifiers::NONE) => *results.selection() = last,
+                (KeyCode::Left, KeyModifiers::NONE) if results.viewing => {
+                    results.column = results.column.saturating_sub(VIEW_SCROLL);
+                }
+                (KeyCode::Right, KeyModifiers::NONE) if results.viewing => {
+                    let widest = results.widest_view_row();
+                    results.column = (results.column + VIEW_SCROLL)
+                        .min(widest.saturating_sub(1) / VIEW_SCROLL * VIEW_SCROLL);
+                }
+                (KeyCode::Tab, KeyModifiers::NONE) => {
+                    let other_rows = if results.viewing {
+                        results.findings.len()
+                    } else {
+                        results.view.len()
+                    };
+                    if other_rows > 0 {
+                        results.viewing = !results.viewing;
+                        picker.pointer = ListPointer::default();
+                        picker.error = None;
+                    }
+                }
+                (KeyCode::Enter, KeyModifiers::NONE) if results.viewing => {
+                    let target = results
+                        .view
+                        .get(results.view_selected)
+                        .map(|row| results.view_target(row));
+                    match target {
+                        Some(Some(target)) => {
+                            match self.dispatch_checked(Command::GotoFileTarget(target)) {
+                                Ok(_) => {
+                                    self.top = self.editor.cursor().get();
+                                    self.hex_unaligned = false;
+                                    return UiAction::Continue;
+                                }
+                                Err(error) => picker.error = Some(error.to_string()),
+                            }
+                        }
+                        Some(None) => picker.error = Some("This row has no address".into()),
+                        None => {}
+                    }
+                }
                 (KeyCode::Enter, KeyModifiers::NONE) => {
                     if let Some(finding) = results.findings.get(results.selected) {
                         let target = results.target(finding);
@@ -950,6 +1096,10 @@ impl<S: ByteSource> Ui<S> {
                     revision: run.revision,
                     findings: report.findings,
                     selected: 0,
+                    viewing: !report.view.is_empty(),
+                    view: report.view,
+                    view_selected: 0,
+                    column: 0,
                     proposal,
                 }))
             }
