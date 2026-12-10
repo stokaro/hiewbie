@@ -30,6 +30,9 @@ pub(super) enum Fault {
     MetadataSync,
     Replace,
     CancelBeforeRename,
+    BeforePublication,
+    #[cfg(any(target_os = "linux", target_os = "macos"))]
+    RestoreExchange,
     ReplacedSync,
     Reopen,
     Cleanup,
@@ -44,6 +47,9 @@ impl Fault {
             Self::StageResize => io::ErrorKind::FileTooLarge,
             Self::Replace => io::ErrorKind::ResourceBusy,
             Self::CancelBeforeRename => io::ErrorKind::Interrupted,
+            Self::BeforePublication => io::ErrorKind::Other,
+            #[cfg(any(target_os = "linux", target_os = "macos"))]
+            Self::RestoreExchange => io::ErrorKind::Other,
             Self::StageSync
             | Self::CheckpointSync
             | Self::CheckpointSealed
@@ -58,9 +64,27 @@ impl Fault {
     }
 }
 
+type Action = Box<dyn FnOnce()>;
+
 thread_local! {
     static NEXT_FAULT: Cell<Option<Fault>> = const { Cell::new(None) };
     static PAUSE_AT: RefCell<Option<(Fault, PathBuf)>> = const { RefCell::new(None) };
+    static ACTION_AT: RefCell<Option<(Fault, Action)>> = const { RefCell::new(None) };
+}
+
+/// Run `action` once when the save reaches `point`, then continue normally.
+/// This reproduces another process's change at an exact interleaving.
+#[cfg(any(target_os = "linux", target_os = "macos"))]
+pub(super) fn with_action<T>(
+    point: Fault,
+    action: impl FnOnce() + 'static,
+    f: impl FnOnce() -> T,
+) -> T {
+    ACTION_AT.with(|slot| assert!(slot.replace(Some((point, Box::new(action)))).is_none()));
+    let value = f();
+    let pending = ACTION_AT.with(|slot| slot.take());
+    assert!(pending.is_none(), "action at {point:?} never ran");
+    value
 }
 
 pub(super) fn pause_at(point: Fault, marker: PathBuf) {
@@ -68,6 +92,17 @@ pub(super) fn pause_at(point: Fault, marker: PathBuf) {
 }
 
 pub(super) fn fail_at(point: Fault) -> io::Result<()> {
+    let action = ACTION_AT.with(|slot| {
+        let mut slot = slot.borrow_mut();
+        if slot.as_ref().is_some_and(|(target, _)| *target == point) {
+            slot.take().map(|(_, action)| action)
+        } else {
+            None
+        }
+    });
+    if let Some(action) = action {
+        action();
+    }
     PAUSE_AT.with(|pause| {
         if let Some((target, marker)) = pause.borrow().as_ref()
             && *target == point
@@ -281,6 +316,159 @@ fn cancellation_at_rename_drops_the_complete_record_and_keeps_undo() {
     assert_logical(&mut document, b"head\xa5\xa5\xa5tail");
     assert!(document.redo().unwrap());
     assert_retry_is_exact(&path, &mut document);
+}
+
+/// The staged save's directory entry, found while the save is in progress.
+#[cfg(any(target_os = "linux", target_os = "macos"))]
+fn stage_entry(directory: &std::path::Path) -> PathBuf {
+    let mut stages = fs::read_dir(directory)
+        .unwrap()
+        .map(|entry| entry.unwrap().path())
+        .filter(|path| {
+            path.file_name().is_some_and(|name| {
+                name.to_string_lossy()
+                    .starts_with(super::recovery::STAGE_PREFIX)
+            })
+        });
+    let stage = stages.next().expect("a staged save");
+    assert!(stages.next().is_none());
+    stage
+}
+
+/// Another process writes the same length and restores the modification time
+/// after the final check, the case a metadata comparison alone cannot see.
+#[cfg(any(target_os = "linux", target_os = "macos"))]
+fn same_length_write_with_restored_mtime(path: PathBuf) -> impl FnOnce() + 'static {
+    move || {
+        use std::io::Write;
+        let modified = fs::metadata(&path).unwrap().modified().unwrap();
+        let mut writer = fs::OpenOptions::new().write(true).open(&path).unwrap();
+        writer.write_all(b"HEADTAIL").unwrap();
+        writer.set_modified(modified).unwrap();
+    }
+}
+
+#[cfg(any(target_os = "linux", target_os = "macos"))]
+#[test]
+fn a_write_after_the_final_check_is_refused_and_left_in_place() {
+    let (directory, path, mut document) = fixture();
+    let error = with_action(
+        Fault::BeforePublication,
+        same_length_write_with_restored_mtime(path.clone()),
+        || save_document(&mut document).unwrap_err(),
+    );
+    assert!(matches!(error, SaveError::RecoveryRetained(_)), "{error:?}");
+    assert!(
+        error
+            .to_string()
+            .contains("the original changed before publication"),
+        "{error}"
+    );
+    assert_eq!(fs::read(&path).unwrap(), b"HEADTAIL");
+    assert_eq!(fs::read(stage_entry(directory.path())).unwrap(), TARGET);
+    assert_eq!(
+        Recovery::open(&path).unwrap().state().unwrap(),
+        RecoveryState::SourceChanged
+    );
+    // The editor refuses to read unchanged ranges from the changed source, so
+    // the exact edit survives in the retained stage instead.
+    assert!(document.is_dirty());
+    assert!(save_document(&mut document).is_err());
+    assert_eq!(fs::read(&path).unwrap(), b"HEADTAIL");
+}
+
+#[cfg(any(target_os = "linux", target_os = "macos"))]
+#[test]
+fn late_source_and_stage_substitutions_are_exchanged_back() {
+    let (directory, path, mut document) = fixture();
+    let moved = directory.path().join("moved.bin");
+    let (source, aside) = (path.clone(), moved.clone());
+    let error = with_action(
+        Fault::BeforePublication,
+        move || {
+            fs::rename(&source, &aside).unwrap();
+            fs::write(&source, b"intruder").unwrap();
+        },
+        || save_document(&mut document).unwrap_err(),
+    );
+    assert!(matches!(error, SaveError::RecoveryRetained(_)), "{error:?}");
+    assert!(
+        error
+            .to_string()
+            .contains("another file replaced the original"),
+        "{error}"
+    );
+    assert_eq!(fs::read(&path).unwrap(), b"intruder");
+    assert_eq!(fs::read(&moved).unwrap(), SOURCE);
+    assert_eq!(fs::read(stage_entry(directory.path())).unwrap(), TARGET);
+    assert!(recovery_pending(&path).unwrap());
+
+    let (directory, path, mut document) = fixture();
+    let staging = directory.path().to_path_buf();
+    let error = with_action(
+        Fault::BeforePublication,
+        move || {
+            let stage = stage_entry(&staging);
+            fs::remove_file(&stage).unwrap();
+            fs::write(&stage, b"intruder").unwrap();
+        },
+        || save_document(&mut document).unwrap_err(),
+    );
+    assert!(matches!(error, SaveError::RecoveryRetained(_)), "{error:?}");
+    assert!(
+        error
+            .to_string()
+            .contains("another file replaced the staged save"),
+        "{error}"
+    );
+    assert_eq!(fs::read(&path).unwrap(), SOURCE);
+    assert_eq!(
+        fs::read(stage_entry(directory.path())).unwrap(),
+        b"intruder"
+    );
+    // Both exchanges advance the original's change time, and the substituted
+    // stage no longer matches its record, so recovery refuses it.
+    assert!(document.is_dirty());
+    assert!(
+        Recovery::open(&path)
+            .and_then(|recovery| recovery.state())
+            .is_err()
+    );
+}
+
+#[cfg(any(target_os = "linux", target_os = "macos"))]
+#[test]
+fn a_change_that_cannot_be_exchanged_back_reports_the_displaced_original() {
+    let (directory, path, mut document) = fixture();
+    let SaveStart::Staging(mut job) = SaveJob::begin(&document, false).unwrap() else {
+        panic!("expected an active save");
+    };
+    while !job.is_staged() {
+        job.step(&mut document).unwrap();
+    }
+    let publication = Publication::default();
+    let mut notices = 0;
+    let result = with_action(
+        Fault::BeforePublication,
+        same_length_write_with_restored_mtime(path.clone()),
+        || {
+            with_fault(Fault::RestoreExchange, || {
+                job.commit_with_publication(&document, &publication, || notices += 1)
+            })
+        },
+    );
+    let Err(error @ SaveError::ReplacedButRefreshFailed(_)) = result else {
+        panic!("expected a published replacement over a changed source");
+    };
+    assert_eq!(notices, 1);
+    assert_eq!(publication.phase(), PublicationPhase::Published);
+    assert_eq!(fs::read(&path).unwrap(), TARGET);
+    let displaced = stage_entry(directory.path());
+    assert_eq!(fs::read(&displaced).unwrap(), b"HEADTAIL");
+    assert!(
+        error.to_string().contains(&displaced.display().to_string()),
+        "{error}"
+    );
 }
 
 #[test]

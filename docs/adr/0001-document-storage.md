@@ -229,11 +229,38 @@ place, and operation-specific I/O errors identify the failed save stage.
   Inherited entries are the usual way audit policy reaches files. Tests run
   the replacement steps with a restricted token that holds no privileges.
   Resource attribute and scoped policy entries are not compared.
-- The final validation and rename are not a cross-process compare-and-swap.
-  Another writer can race that interval; metadata-preserving writes can also
-  evade metadata checks. No cross-process locking or hostile-writer guarantee
-  is claimed. Concurrent truncation is an I/O/conflict error, not a mapped-page
-  fault. Temporary-path substitution is checked before rename.
+- On Linux and macOS, publication is checked. Before the final source check,
+  the editor arms a watch on the opened source: inotify on its descriptor
+  link on Linux, a kqueue vnode filter on macOS. It then exchanges the staged
+  file and the source in one step with `renameat2(RENAME_EXCHANGE)` or
+  `renamex_np(RENAME_SWAP)`. After the exchange it requires that the displaced
+  entry is the opened source, that the published entry is the staged file,
+  and that the watch saw no write, truncation, link, or attribute change.
+  The exchange itself reports only `IN_MOVE_SELF` on Linux (overlayfs, tmpfs,
+  ext4) and `NOTE_DELETE` on APFS, and neither is treated as a change. If the
+  watch cannot be armed (no `/proc`, or the inotify watch limit is reached),
+  only the identity checks apply.
+  If a check fails, the editor exchanges the entries back. The original path
+  then keeps whatever another process wrote or put there, the save fails, and
+  the recovery record and stage are retained. A same-length write that
+  restores the modification time is refused this way. Both exchanges advance
+  the original's change time, so the open document must be reopened; the
+  retained stage holds the exact edit unless the stage itself was substituted,
+  in which case recovery refuses it. If the exchange back fails, the
+  replacement stays published, the error names the stage path that now holds
+  the previous file, and the terminal requires a reopen. An interruption
+  between a successful check and removing the displaced original can leave
+  the previous file under the stage name.
+- A filesystem without exchange (`EINVAL`, `ENOSYS`, `ENOTSUP`), Windows,
+  and FreeBSD use an ordinary rename. There the final validation and rename
+  are not a cross-process compare-and-swap. Another writer can race that
+  interval; metadata-preserving writes can also evade metadata checks.
+  Temporary-path substitution is checked before rename. A safe refusal or
+  recovery route for those hosts remains open under #215.
+- No host protects against a writer that keeps the original open and writes
+  after publication; those writes reach the displaced file. No cross-process
+  locking is claimed. Concurrent truncation is an I/O/conflict error, not a
+  mapped-page fault.
 - The temporary file and recovery record are synced. On Unix the containing
   directory is synced before and after replacement. Power-loss durability has
   not been qualified. Atomic path replacement depends on the filesystem's
