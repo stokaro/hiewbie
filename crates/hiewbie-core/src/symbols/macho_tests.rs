@@ -2490,3 +2490,20 @@ fn editing_a_chained_word_invalidates_a_previously_checked_slot() {
     );
     assert!(editor.dispatch(Command::GotoSymbol(id)).is_err());
 }
+
+#[test]
+fn every_stored_nlist_entry_has_a_symtab_row() {
+    let bytes = crate::macho_fixtures::object(0x0100_0007, false, &[]);
+    let mut document = Document::new(MemorySource::new(bytes));
+    let image = formats::inspect(&mut document, None).unwrap().unwrap();
+    let table = crate::symbols::inspect(&mut document, &image).unwrap();
+    let rows = table.macho_rows();
+    assert!(!rows.is_empty());
+    for (index, row) in rows.iter().enumerate() {
+        assert_eq!(row.index, index as u64);
+        if let Some(symbol) = row.symbol {
+            assert_eq!(table.entries[symbol].name, row.name);
+            assert_eq!(table.entries[symbol].record, row.record);
+        }
+    }
+}

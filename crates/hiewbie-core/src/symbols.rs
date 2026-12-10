@@ -198,6 +198,46 @@ pub struct PeExportEntry {
     pub forwarder: Option<String>,
 }
 
+/// One stored ELF symbol table entry, in table order, for the HIEW SymTbl view.
+///
+/// Unlike [`Symbol`], every stored entry has a row, including the reserved null
+/// entry, unnamed section symbols, and entries the symbol view leaves out.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct ElfSymbolRow {
+    /// Section header index of the symbol table that stores the entry.
+    pub table: usize,
+    /// Entry index within that table.
+    pub index: u64,
+    /// The resolved name, or empty when the entry has none.
+    pub name: String,
+    pub value: u64,
+    pub size: u64,
+    pub binding: u8,
+    pub kind: u8,
+    pub other: u8,
+    /// The stored `st_shndx`, before extended indices are resolved.
+    pub section: u16,
+    pub record: FileRange,
+    /// Index into [`SymbolTable::entries`] when the entry is also a symbol.
+    pub symbol: Option<usize>,
+}
+
+/// One stored Mach-O `nlist` entry, in table order, for the HIEW SymTbl view.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct MachOSymbolRow {
+    pub index: u64,
+    /// The stored `n_type` byte.
+    pub kind: u8,
+    pub section: u8,
+    pub description: u16,
+    pub value: u64,
+    /// The resolved name, or empty when the entry has none.
+    pub name: String,
+    pub record: FileRange,
+    /// Index into [`SymbolTable::entries`] when the entry is also a symbol.
+    pub symbol: Option<usize>,
+}
+
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct SymbolTable {
     pub generation: u64,
@@ -209,6 +249,8 @@ pub struct SymbolTable {
     coff_auxiliaries: BTreeMap<usize, Vec<CoffAuxiliary>>,
     pe_import_descriptors: Vec<PeImportDescriptor>,
     pe_exports: Vec<PeExportEntry>,
+    elf_rows: Vec<ElfSymbolRow>,
+    macho_rows: Vec<MachOSymbolRow>,
     pub(crate) arm_mappings: Vec<ArmMapping>,
     pub(crate) arm_mappings_incomplete: bool,
     dyld_reference_sources: Option<DyldReferenceSources>,
@@ -238,6 +280,16 @@ impl SymbolTable {
         &self.pe_exports
     }
 
+    /// Every stored ELF symbol table entry, in section and entry order.
+    pub fn elf_rows(&self) -> &[ElfSymbolRow] {
+        &self.elf_rows
+    }
+
+    /// Every stored Mach-O `nlist` entry, in table order.
+    pub fn macho_rows(&self) -> &[MachOSymbolRow] {
+        &self.macho_rows
+    }
+
     fn new(image: &Executable) -> Self {
         Self {
             generation: image.generation,
@@ -249,6 +301,8 @@ impl SymbolTable {
             coff_auxiliaries: BTreeMap::new(),
             pe_import_descriptors: Vec::new(),
             pe_exports: Vec::new(),
+            elf_rows: Vec::new(),
+            macho_rows: Vec::new(),
             arm_mappings: Vec::new(),
             arm_mappings_incomplete: false,
             dyld_reference_sources: None,

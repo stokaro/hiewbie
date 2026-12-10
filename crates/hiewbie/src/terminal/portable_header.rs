@@ -6,8 +6,9 @@
 
 use hiewbie_core::FileOffset;
 use hiewbie_core::formats::{
-    BinaryFormat, ElfProgram, ElfSection, Executable, MachOSection, MachOSegment,
+    BinaryFormat, ElfProgram, ElfSection, Executable, MachOSection, MachOSegment, StructureKind,
 };
+use hiewbie_core::symbols::{ElfSymbolRow, MachOSymbolRow, SymbolTable};
 use ratatui::Frame;
 use ratatui::layout::Rect;
 use ratatui::style::Color;
@@ -24,6 +25,12 @@ const ELF_TABLE_HEIGHT: u16 = 16;
 const MACHO_TABLE_WIDTH: u16 = 70;
 const FLAG_VIEW_WIDTH: u16 = 69;
 const SHT_NOBITS: u32 = 8;
+const SHT_SYMTAB: u32 = 2;
+const SHT_DYNSYM: u32 = 11;
+/// HIEW draws SymTbl 12 columns narrower than the screen, except the fixed
+/// 72-column ELF32 layout, and the ELF tables 6 rows shorter than the screen.
+const SYMBOL_TABLE_MARGIN: u16 = 12;
+const ELF_SYMBOL_TABLE_MARGIN: u16 = 6;
 const OFFSET_OUT: &str = "═ Offset out ";
 
 pub(super) fn is_elf(image: &Executable) -> bool {
@@ -655,4 +662,142 @@ pub(super) fn render_segment_flags(
     let cells = set_flags(segment.flags, &SEGMENT_FLAGS);
     let split = cells.len().div_ceil(2);
     render_flag_columns(frame, area, &cells[..split], &cells[split..]);
+}
+
+pub(super) fn has_elf_symbol_table(image: &Executable) -> bool {
+    image
+        .elf_sections()
+        .iter()
+        .any(|section| matches!(section.kind, SHT_SYMTAB | SHT_DYNSYM))
+}
+
+pub(super) fn has_macho_symbol_table(image: &Executable) -> bool {
+    image.records.iter().any(|record| {
+        record.kind == StructureKind::LoadCommand && record.name.ends_with(" LC_SYMTAB")
+    })
+}
+
+fn symbol_binding(binding: u8) -> String {
+    match binding {
+        0 => "LOC".into(),
+        1 => "GLOB".into(),
+        2 => "WEAK".into(),
+        other => format!("?{other}"),
+    }
+}
+
+/// HIEW 8.63 shows `STT_TLS` as `?6`; FUNC, SECT and FILE are hiewbie labels.
+fn symbol_type(kind: u8) -> String {
+    match kind {
+        0 => "NONE".into(),
+        1 => "OBJ".into(),
+        2 => "FUNC".into(),
+        3 => "SECT".into(),
+        4 => "FILE".into(),
+        other => format!("?{other}"),
+    }
+}
+
+/// HIEW shows `st_shndx` as a signed 16-bit number, so `SHN_ABS` is `-15`.
+fn symbol_section(section: u16) -> i16 {
+    i16::from_ne_bytes(section.to_ne_bytes())
+}
+
+fn elf_symbol_row(row: &ElfSymbolRow, name_width: Option<usize>) -> String {
+    let binding = symbol_binding(row.binding);
+    let kind = symbol_type(row.kind);
+    let index = symbol_section(row.section);
+    match name_width {
+        Some(width) => format!(
+            "{:>4}{:>6} {:<width$} {binding:<4} {kind:<4}{index:>6} ",
+            row.table,
+            row.index,
+            clipped(&row.name, width),
+        ),
+        None => format!(
+            "{:>4}{:>6} {:<24} {:08X} {:08X} {binding:<4} {kind:<4}{index:>6} ",
+            row.table,
+            row.index,
+            clipped(&row.name, 24),
+            row.value,
+            row.size,
+        ),
+    }
+}
+
+fn macho_symbol_row(row: &MachOSymbolRow, wide: bool, name_width: usize) -> String {
+    let value = if wide {
+        wide_hex(row.value)
+    } else {
+        format!("{:08X}", row.value)
+    };
+    format!(
+        " {:>5} {:02X} {:>3} {:04X} {value} {:<name_width$}",
+        row.index,
+        row.kind,
+        row.section,
+        row.description,
+        clipped(&row.name, name_width),
+    )
+}
+
+/// HIEW SymTbl: every stored ELF symbol table entry or Mach-O `nlist` entry.
+pub(super) fn render_symbol_table(
+    frame: &mut Frame<'_>,
+    area: Rect,
+    image: &Executable,
+    symbols: Option<&SymbolTable>,
+    selected: usize,
+) {
+    let flexible = area.width.saturating_sub(SYMBOL_TABLE_MARGIN);
+    // The interior is two columns narrower than the frame.
+    let interior = usize::from(flexible.saturating_sub(2));
+    let elf_rows = symbols.map_or(&[][..], SymbolTable::elf_rows);
+    let macho_rows = symbols.map_or(&[][..], SymbolTable::macho_rows);
+    if is_elf(image) {
+        let height = area.height.saturating_sub(ELF_SYMBOL_TABLE_MARGIN);
+        let (width, name_width, title) = if image.format == BinaryFormat::Elf64 {
+            // Sec, Num, Bind, Type, Index, and their separators take 28 columns.
+            let name_width = interior.saturating_sub(28);
+            let title = format!(
+                "═ Sec  Num {:<width$}Bind Type Index ",
+                "Name",
+                width = name_width + 1
+            );
+            (flexible, Some(name_width), title)
+        } else {
+            let title =
+                "═Sec   Num Name                     Value    Size     Bind Type Index".to_owned();
+            (ELF_TABLE_WIDTH, None, title)
+        };
+        let rows: Vec<String> = elf_rows
+            .iter()
+            .map(|row| elf_symbol_row(row, name_width))
+            .collect();
+        render_table(frame, area, width, height, &title, "", &rows, selected);
+        return;
+    }
+    let wide = image.format == BinaryFormat::MachO64;
+    // Number, type, section, descriptor, value, and separators.
+    let fixed = if wide { 37 } else { 28 };
+    let name_width = interior.saturating_sub(fixed);
+    let title = if wide {
+        "═ #### Tp Sec Desc    Value "
+    } else {
+        "═ #### Tp Sec Desc  Value "
+    };
+    let rows: Vec<String> = macho_rows
+        .iter()
+        .map(|row| macho_symbol_row(row, wide, name_width))
+        .collect();
+    render_table(
+        frame,
+        area,
+        flexible,
+        fitted_height(area, rows.len()),
+        title,
+        "",
+        &rows,
+        selected,
+    );
 }

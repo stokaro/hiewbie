@@ -133,7 +133,7 @@ working directory. Each dialog's regressions cover its Enter action.
 | ELF program headers | returns to ELF executable overview | no effect |
 | ELF section headers | returns to ELF executable overview | no effect |
 | ELF libraries | returns to ELF executable overview | no effect |
-| ELF symbols | returns to ELF executable overview | no effect |
+| ELF symbol table | returns to ELF executable overview | no effect |
 | ELF exports | returns to ELF executable overview | no effect |
 | ELF header fields | returns to ELF executable overview | no effect |
 | ELF regions | returns to ELF executable overview | no effect |
@@ -145,6 +145,7 @@ working directory. Each dialog's regressions cover its Enter action.
 | Mach-O sections | returns to Mach-O object overview | no effect |
 | Mach-O section flags | returns to Mach-O sections | no effect |
 | Mach-O segments | returns to Mach-O object overview | no effect |
+| Mach-O symbol table | returns to Mach-O object overview | no effect |
 | Mach-O load commands | returns to Mach-O object overview | no effect |
 | Universal Mach-O slices | returns to Mach-O object overview | no effect |
 | TE64 executable overview | closes | no effect |

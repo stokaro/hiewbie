@@ -2923,20 +2923,26 @@ attributes and the section type on the right. A table opens on the row that
 contains the cursor; otherwise `Offset out` appears in its bottom border. On
 an ELF object, F4 PrgTbl does nothing. Enter follows a row to its stored file
 offset even when the row stores no bytes, so the TLS program header goes to
-offset zero. Hiewbie matched 123 of the 124 table frames drawn before the first
+offset zero. Hiewbie matched all 124 table frames drawn before the first
 Backspace in their frame, rows, highlighted row, and function keys, apart from
-the F1 Help it adds. In the remaining frame the response arrived after the
-replay's 180 ms settling time and the next frame showed the expected table.
-After a Backspace the tables open on different rows, because hiewbie has
+the F1 Help it adds. After a Backspace the tables open on different rows, because hiewbie has
 returned to the earlier position. Leaving a table reached the same title in
 168 of 170 cases; the other two are the `SG_HIGHVM` segment above, where both
 editors stop at the segment's file offset and show different mapped addresses.
 
 HIEW's SymTbl is a separate table of the stored symbol entries: ELF32 shows
 section, number, name, value, size, binding, type, and section index, ELF64
-omits value and size, and Mach-O lists `nlist` entries. Hiewbie still opens its
-parsed symbol list there; [#391](https://github.com/stokaro/hiewbie/issues/391)
-tracks the HIEW layout.
+omits value and size, and Mach-O lists `nlist` entries. The ELF32 table is 72
+columns wide and centered; the ELF64 and Mach-O tables leave six columns on
+each side. Enter in the ELF table goes to the symbol value; in the Mach-O
+table it does nothing. Without `LC_SYMTAB`, Mach-O F7 does nothing. Since
+[#391](https://github.com/stokaro/hiewbie/issues/391) hiewbie draws the same
+tables. In the replay all 28 SymTbl frames match HIEW's frame, rows, and
+highlighted row; hiewbie adds F1 Help. Mach-O F7 without `LC_SYMTAB` keeps the
+header open in both editors. Enter reached the same position in 26 of 32
+runs. In the other six, HIEW does nothing in the Mach-O table, and in the ELF
+objects HIEW goes to `0x208`, the symbol value added to the `.text` offset.
+The symbol is defined in `.data`, section 2, so hiewbie goes to `0x288`.
 
 ### H22 Mixed string lists
 

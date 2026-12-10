@@ -1797,17 +1797,28 @@ section that contains the cursor, as HIEW 8.63 does for its section tables.
 
 ELF and Mach-O headers use the HIEW 8.63 keys. In ELF, F3 edits the header,
 F4 PrgTbl lists the program headers, F6 SecTbl the section headers, F7 Librar
-the libraries that `DT_NEEDED` names, and F8 SymTbl the parsed symbols. F4 does
-nothing in a file without program headers. SecTbl adds F6 GoLink and F7 GoInfo,
+the libraries that `DT_NEEDED` names, and F8 SymTbl the stored symbol table
+entries. F4 does nothing in a file without program headers. SecTbl adds F6 GoLink and F7 GoInfo,
 which select the section that `sh_link` or `sh_info` names. In Mach-O, F2 Flags
 explains the header flags, F4 GoHdr goes to the header bytes, F6 SecTbl lists
-the sections, F7 SymTbl the parsed symbols, F10 LdCmd the load commands, and
-F11 SegTbl the segment commands. In SecTbl and SegTbl, F2 explains the selected
+the sections, F7 SymTbl the `nlist` entries that `LC_SYMTAB` stores, F10 LdCmd
+the load commands, and F11 SegTbl the segment commands. In SecTbl and SegTbl, F2 explains the selected
 row's flags, and F11 and F6 switch between the two tables. In every table, F3
 edits the selected row's fields and Enter follows the row to its stored file
 offset, as HIEW does, even when the row stores no bytes. A table opens on the
 row that contains the cursor; `Offset out` in its bottom border means that no
-row does. Hiewbie's own lists stay on modified keys: Alt+F4 Fields, Alt+F6
+row does.
+
+SymTbl shows every stored entry, including the reserved null entry, unnamed
+entries, and entries that the parsed symbol list leaves out, as HIEW does.
+ELF32 rows show the symbol table section, number, name, value, size, binding,
+type, and section index; ELF64 rows leave out value and size. Mach-O rows show
+the number, type, section, descriptor, value, and name. Enter follows an entry
+that is also a parsed symbol, the same as Enter in N; for any other entry it
+says that N lists the parsed symbols. SymTbl is disabled when the image has no
+`SHT_SYMTAB` or `SHT_DYNSYM` section, or no `LC_SYMTAB` command.
+
+Hiewbie's own lists stay on modified keys: Alt+F4 Fields, Alt+F6
 Region and Alt+F7 Import. F9 Export and S slices are hiewbie additions. This
 replaces the earlier hiewbie keys F4 Fields, F6 Region, F7 Import and, in ELF,
 F8 Header.
