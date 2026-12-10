@@ -168,7 +168,8 @@ working directory. Each dialog's regressions cover its Enter action.
 | Extensions catalog | closes | no effect |
 | Extension manifest entry | returns to Extensions catalog | no effect |
 | Extension manifest history | returns to Extension manifest entry | no effect |
-| Extension edit review | changes the panel | no effect |
+| Extension edit review | shows Extension findings | no effect |
+| Extension findings | changes the panel | no effect |
 | Save Copy As path history | changes the panel | no effect |
 | Dense save confirmation | closes | no effect |
 | Device write confirmation | closes | no effect |
