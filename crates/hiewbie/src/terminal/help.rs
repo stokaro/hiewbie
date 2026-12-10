@@ -1505,7 +1505,12 @@ const EXTENSION_LIST: &[Entry] = &[
         "Enter",
         "Run the selected extension, or go to the selected finding",
     ),
+    key(
+        "Enter",
+        "Apply bytes an edit extension proposes, after review",
+    ),
     key("Escape", "Close the extension list, or return from results"),
+    key("Escape", "Discard bytes an edit extension proposes"),
 ];
 
 const FILE_SET_SETUP: &[Entry] = &[

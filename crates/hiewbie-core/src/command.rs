@@ -18,7 +18,7 @@ use crate::bookmark::{
     BOOKMARK_SLOTS, Bookmark, BookmarkCommand, BookmarkMark, BookmarkViewport, Bookmarks,
 };
 use crate::calculator::{self, CalculationError};
-use crate::extensions::{Input, MAX_EXTENSION_BYTES, Operation};
+use crate::extensions::{Input, MAX_EXTENSION_BYTES, Operation, ProposedEdit};
 use crate::formats::{
     AddressError, BinaryFormat, DosAddress, Endian, Executable, FileLayout, FileRange, NeAddress,
     StructureRef, VirtualAddress,
@@ -3268,6 +3268,27 @@ impl<S: ByteSource> Editor<S> {
             return Err(Error::Block("Extension input extends beyond the file"));
         }
         Ok((offset, bytes))
+    }
+
+    /// Stage the bytes an edit extension proposed, after the user confirmed
+    /// them, as one undoable overwrite in a new edit transaction. A read-only
+    /// document, an active operation, or any change to the document since
+    /// the input was read rejects the edit and changes nothing.
+    pub fn apply_extension_edit(&mut self, edit: &ProposedEdit) -> Result<(), Error> {
+        self.require_extension_context()?;
+        if self.read_only {
+            return Err(Error::ReadOnly);
+        }
+        if !edit.matches(&mut self.document)? {
+            return Err(Error::Analysis(
+                "The document changed after the extension ran; run it again".into(),
+            ));
+        }
+        let (offset, bytes) = edit.overwrite();
+        self.document.overwrite(offset, bytes)?;
+        self.edit_session = Some(Arc::new(()));
+        self.insert_mode = false;
+        Ok(())
     }
 
     fn require_extension_context(&self) -> Result<(), Error> {

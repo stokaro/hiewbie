@@ -3796,6 +3796,38 @@ def wasm_analysis(binary: Path, directory: Path) -> None:
         session.send(ESC, "Exit from view", expect_exit=True)
         session.finish()
 
+    # An edit extension proposes bytes; nothing changes until the user
+    # confirms, and the confirmed bytes stay pending until F9.
+    edit_example = Path(__file__).resolve().parents[1] / "examples/plugins/int3-to-nop"
+    for file in ("int3-to-nop.hxe", "int3-to-nop.wasm"):
+        shutil.copyfile(edit_example / file, directory / file)
+    expected = bytearray(source)
+    expected[0x10:0x14] = b"\x90" * 4
+    expected[0x38:0x40] = b"\x90" * 8
+    with PtySession(binary, path, "Wasm edit proposal, consent, and save") as session:
+        session.send(F5 + b"8\r*" + F5 + b"3F\r*", "Mark bytes 8 to 3Fh")
+        session.send(F11 + F2, "Open the manifest path", expect_output=b"Path:")
+        session.send(bracketed_paste(str(directory / "int3-to-nop.hxe").encode()) + b"\r",
+                     "Load the edit example", expect_output=b"NOP")
+        session.send(b"\r", "Run the edit example on the marked block")
+        on_screen(session, "Int3 padding to NOP proposes changes", "The proposal was not shown")
+        on_screen(session, "12 bytes in 2 ranges, 00000010-0000003F", "The proposal summary is wrong")
+        session.send(ESC, "Discard the proposal")
+        on_screen(session, "Changes discarded; the document is unchanged",
+                  "Discarding did not keep the findings")
+        session.expect_file(bytes(source), mtime_ns=mtime_ns)
+        session.send(ESC, "Return to the catalog")
+        on_screen(session, "proposes edits", "The catalog did not return")
+        session.send(b"\r", "Run the edit example again")
+        on_screen(session, "Enter applies | F1 Help | Esc discards", "The second proposal was not shown")
+        session.send(b"\r", "Apply the proposal")
+        on_screen(session, "Staged 12 changed bytes", "The proposal was not staged")
+        session.expect_file(bytes(source), mtime_ns=mtime_ns)
+        session.send(F9, "Save the staged bytes", commit_path=path)
+        session.expect_file(bytes(expected))
+        session.send(ESC, "Exit from view", expect_exit=True)
+        session.finish()
+
 
 def block_fill(binary: Path, directory: Path, *, record: bool) -> list[list]:
     from terminal_screen import TerminalScreen
@@ -9176,7 +9208,7 @@ def main() -> int:
             extensions(binary, root / "extensions")
             print("PASS: F11/Ctrl+N extension discovery, local manifest, undo/redo, and exact save")
             wasm_analysis(binary, root / "wasm-analysis")
-            print("PASS: Wasm analysis extension, findings, jump, worker cancellation, and extension directory rescan")
+            print("PASS: Wasm analysis extension, findings, jump, worker cancellation, extension directory rescan, and edit consent")
             fill_events = block_fill(binary, root / "block-fill", record=options.record_block_fill is not None)
             print("PASS: marked block fill, nested assembly, cancel, and exact save")
             crypt_transform(binary, root / "crypt")

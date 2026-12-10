@@ -211,7 +211,8 @@ impl Guest {
     }
 
     fn run(&self, input: &[u8]) -> Result<Report, Rejection> {
-        self.load()?.analyze(input, &AtomicBool::new(false))
+        self.load()?
+            .analyze(input, Access::Read, &AtomicBool::new(false))
     }
 }
 
@@ -219,7 +220,9 @@ impl Guest {
 fn a_guest_computes_findings_from_its_input() {
     let plugin = Guest::marker().load().unwrap();
     let canceled = AtomicBool::new(false);
-    let report = plugin.analyze(&[0, 0, 0xcc, 1], &canceled).unwrap();
+    let report = plugin
+        .analyze(&[0, 0, 0xcc, 1], Access::Read, &canceled)
+        .unwrap();
     assert_eq!(
         report.findings,
         [Finding {
@@ -231,11 +234,15 @@ fn a_guest_computes_findings_from_its_input() {
     assert_eq!(report.message, None);
     // A fresh instance serves each call, so guest memory does not carry over.
     assert_eq!(
-        plugin.analyze(&[0, 0, 0], &canceled).unwrap(),
+        plugin.analyze(&[0, 0, 0], Access::Read, &canceled).unwrap(),
         Report::default()
     );
     assert_eq!(
-        plugin.analyze(&[0xcc], &canceled).unwrap().findings[0].offset,
+        plugin
+            .analyze(&[0xcc], Access::Read, &canceled)
+            .unwrap()
+            .findings[0]
+            .offset,
         0
     );
 }
@@ -383,12 +390,12 @@ fn guest_failures_and_malformed_reports_are_rejected() {
     let plugin = Guest::marker().load().unwrap();
     let canceled = AtomicBool::new(false);
     assert_eq!(
-        plugin.analyze(&[], &canceled).err(),
+        plugin.analyze(&[], Access::Read, &canceled).err(),
         Some(Rejection::InputSize)
     );
     assert_eq!(
         plugin
-            .analyze(&vec![0; MAX_INPUT_BYTES + 1], &canceled)
+            .analyze(&vec![0; MAX_INPUT_BYTES + 1], Access::Read, &canceled)
             .err(),
         Some(Rejection::InputSize)
     );
@@ -399,7 +406,9 @@ fn the_instruction_budget_stops_a_spinning_guest() {
     let mut plugin = Guest::spin().load().unwrap();
     plugin.fuel = 5 * FUEL_SLICE;
     assert_eq!(
-        plugin.analyze(&[0], &AtomicBool::new(false)).err(),
+        plugin
+            .analyze(&[0], Access::Read, &AtomicBool::new(false))
+            .err(),
         Some(Rejection::Fuel)
     );
 }
@@ -409,7 +418,9 @@ fn the_wall_clock_deadline_stops_a_guest_between_fuel_slices() {
     let mut plugin = Guest::spin().load().unwrap();
     plugin.run_time = std::time::Duration::from_millis(20);
     assert_eq!(
-        plugin.analyze(&[0], &AtomicBool::new(false)).err(),
+        plugin
+            .analyze(&[0], Access::Read, &AtomicBool::new(false))
+            .err(),
         Some(Rejection::Deadline)
     );
 }
@@ -419,7 +430,7 @@ fn an_analysis_runs_one_slice_per_step_and_ends_once() {
     // A browser worker drives the analysis without threads or a clock of
     // the runtime's own, so each step must return after one slice.
     let plugin = Guest::spin().load().unwrap();
-    let mut analysis = plugin.start(&[0]).unwrap();
+    let mut analysis = plugin.start(&[0], Access::Read).unwrap();
     for _ in 0..3 {
         assert_eq!(analysis.step(Duration::ZERO), None);
     }
@@ -427,7 +438,7 @@ fn an_analysis_runs_one_slice_per_step_and_ends_once() {
     assert_eq!(analysis.step(Duration::ZERO), Some(Err(Rejection::Trap)));
 
     let plugin = Guest::marker().load().unwrap();
-    let mut analysis = plugin.start(&[0xcc, 0]).unwrap();
+    let mut analysis = plugin.start(&[0xcc, 0], Access::Read).unwrap();
     let mut steps = 0;
     let report = loop {
         steps += 1;
@@ -439,7 +450,10 @@ fn an_analysis_runs_one_slice_per_step_and_ends_once() {
     assert_eq!(steps, 4);
     assert_eq!(report.findings[0].offset, 0);
     assert_eq!(analysis.step(Duration::ZERO), Some(Err(Rejection::Trap)));
-    assert_eq!(plugin.start(&[]).err(), Some(Rejection::InputSize));
+    assert_eq!(
+        plugin.start(&[], Access::Read).err(),
+        Some(Rejection::InputSize)
+    );
 }
 
 #[test]
@@ -463,7 +477,7 @@ fn cancellation_stops_a_running_guest_between_fuel_slices() {
             std::thread::sleep(std::time::Duration::from_millis(30));
             canceled.store(true, Ordering::Release);
         });
-        plugin.analyze(&[0], &canceled)
+        plugin.analyze(&[0], Access::Read, &canceled)
     });
     assert_eq!(result.err(), Some(Rejection::Canceled));
     assert!(started.elapsed() < std::time::Duration::from_secs(10));
@@ -479,7 +493,7 @@ fn the_example_plugin_lists_int3_runs_within_the_report_limits() {
     input[0x10..0x14].fill(0xcc);
     input[0x20..0x23].fill(0xcc);
     input[0x38..0x40].fill(0xcc);
-    let report = plugin.analyze(&input, &canceled).unwrap();
+    let report = plugin.analyze(&input, Access::Read, &canceled).unwrap();
     assert_eq!(
         report
             .findings
@@ -494,12 +508,57 @@ fn the_example_plugin_lists_int3_runs_within_the_report_limits() {
     );
 
     let padded = b"\xcc\xcc\xcc\xcc\x90".repeat(300);
-    let report = plugin.analyze(&padded, &canceled).unwrap();
+    let report = plugin.analyze(&padded, Access::Read, &canceled).unwrap();
     assert_eq!(report.findings.len(), MAX_FINDINGS);
     assert_eq!(
         report.message.as_deref(),
         Some("First 256 int3 runs of 4 or more bytes")
     );
-    let full = plugin.analyze(&[0xcc; MAX_INPUT_BYTES], &canceled).unwrap();
+    let full = plugin
+        .analyze(&[0xcc; MAX_INPUT_BYTES], Access::Read, &canceled)
+        .unwrap();
     assert_eq!(full.findings[0].len, MAX_INPUT_BYTES as u64);
+}
+
+impl Guest {
+    /// Overwrite input byte 1 with `value`, then report nothing.
+    fn patching(value: i32) -> Self {
+        let mut body = i32_const(INPUT + 1);
+        body.extend(i32_const(value));
+        body.extend([0x3a, 0, 0]);
+        body.extend(i32_const(0));
+        Self::analyze(&body)
+    }
+}
+
+#[test]
+fn only_an_edit_run_reads_the_changed_input_back() {
+    let plugin = Guest::patching(0x90).load().unwrap();
+    let canceled = AtomicBool::new(false);
+    let input = [0xcc, 0xcc, 0xcc];
+    let report = plugin.analyze(&input, Access::Edit, &canceled).unwrap();
+    assert_eq!(report.edited.as_deref(), Some(&[0xcc, 0x90, 0xcc][..]));
+    // The same guest cannot propose anything without edit access.
+    let report = plugin.analyze(&input, Access::Read, &canceled).unwrap();
+    assert_eq!(report, Report::default());
+    // Writing the byte that is already there proposes nothing.
+    let report = plugin.analyze(&[0, 0x90], Access::Edit, &canceled).unwrap();
+    assert_eq!(report.edited, None);
+    // A rejected report never yields edits.
+    let mut body = i32_const(INPUT + 1);
+    body.extend(i32_const(0x90));
+    body.extend([0x3a, 0, 0]);
+    body.extend(i32_const(2));
+    let reject = Guest {
+        analyze: body,
+        data: b"X\n".to_vec(),
+        ..Guest::patching(0x90)
+    };
+    assert_eq!(
+        reject
+            .load()
+            .unwrap()
+            .analyze(&input, Access::Edit, &canceled),
+        Err(Rejection::Output("unknown record"))
+    );
 }

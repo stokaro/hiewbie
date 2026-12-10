@@ -2280,6 +2280,15 @@ impl<S: ByteSource> Ui<S> {
     }
 
     fn apply_structural_edit(&mut self, command: Command) -> Result<(), String> {
+        self.stage_edit(|editor| editor.dispatch(command).map(|_| ()))
+    }
+
+    /// Run one editor change that may start an edit transaction, and enter
+    /// edit mode when it changed the document.
+    fn stage_edit(
+        &mut self,
+        change: impl FnOnce(&mut Editor<S>) -> Result<(), hiewbie_core::Error>,
+    ) -> Result<(), String> {
         let length = self.editor.document().len();
         let generation = self.editor.document().generation();
         let starting = !self.editor.is_editing();
@@ -2289,9 +2298,7 @@ impl<S: ByteSource> Ui<S> {
         } else {
             self.edit_format
         };
-        self.editor
-            .dispatch(command)
-            .map_err(|error| error.to_string())?;
+        change(&mut self.editor).map_err(|error| error.to_string())?;
         if self.editor.document().generation() != generation {
             self.accept_structural_edit(length, starting, format);
         }

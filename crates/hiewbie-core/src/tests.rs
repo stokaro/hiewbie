@@ -3590,3 +3590,90 @@ fn block_fill_requires_a_finished_writable_mark_and_ignores_an_unchanged_pattern
     assert!(editor.advance_block_fill().is_err());
     assert!(editor.block_fill_position().is_none());
 }
+
+fn proposal(
+    editor: &mut Editor<MemorySource>,
+    base: u64,
+    edited: &[u8],
+) -> crate::extensions::ProposedEdit {
+    let mut original = vec![0; edited.len()];
+    editor
+        .document_mut()
+        .read_at(offset(base), &mut original)
+        .unwrap();
+    crate::extensions::ProposedEdit::new(
+        offset(base),
+        editor.document().revision().unwrap(),
+        original,
+        edited.to_vec(),
+    )
+    .unwrap()
+    .unwrap()
+}
+
+#[test]
+fn a_confirmed_extension_edit_stages_one_undoable_overwrite() {
+    let mut editor = Editor::new(memory(&[0xcc; 16]), false);
+    let edit = proposal(&mut editor, 4, &[0x90, 0x90, 0xcc, 0x90, 0xcc, 0xcc]);
+    assert_eq!(edit.changed_bytes(), 3);
+    assert_eq!(edit.ranges(), 2);
+    assert_eq!(edit.bounds(), (offset(4), offset(7)));
+    assert_eq!(edit.first_run(8), (&[0xcc, 0xcc][..], &[0x90, 0x90][..]));
+    assert_eq!(edit.first_run(1), (&[0xcc][..], &[0x90][..]));
+
+    editor.apply_extension_edit(&edit).unwrap();
+    assert!(editor.is_editing());
+    let mut bytes = [0; 16];
+    editor
+        .document_mut()
+        .read_at(offset(0), &mut bytes)
+        .unwrap();
+    assert_eq!(&bytes[3..9], &[0xcc, 0x90, 0x90, 0xcc, 0x90, 0xcc]);
+    // The unchanged byte inside the span is not a pending edit.
+    assert!(editor.document().is_byte_modified(offset(5)));
+    assert!(!editor.document().is_byte_modified(offset(6)));
+    // The same proposal cannot apply twice: the revision moved.
+    assert!(editor.apply_extension_edit(&edit).is_err());
+    editor.dispatch(Command::Undo).unwrap();
+    assert!(!editor.document().is_dirty());
+    editor.dispatch(Command::DiscardEdit).unwrap();
+    assert!(editor.apply_extension_edit(&edit).is_err());
+    assert!(!editor.document().is_dirty());
+
+    // Nothing to propose.
+    let same = editor.document().revision().unwrap();
+    assert!(
+        crate::extensions::ProposedEdit::new(offset(0), same.clone(), vec![1], vec![1])
+            .unwrap()
+            .is_none()
+    );
+    assert!(crate::extensions::ProposedEdit::new(offset(0), same, vec![1], vec![]).is_err());
+}
+
+#[test]
+fn a_rejected_extension_edit_leaves_bytes_history_and_state_alone() {
+    let mut read_only = Editor::new(memory(&[0xcc; 8]), true);
+    let edit = proposal(&mut read_only, 0, &[0x90]);
+    assert!(matches!(
+        read_only.apply_extension_edit(&edit),
+        Err(Error::ReadOnly)
+    ));
+    assert!(!read_only.is_editing());
+    assert!(!read_only.document().is_dirty());
+
+    // A replacement document with the same bytes is a different revision.
+    let mut editor = Editor::new(memory(&[0xcc; 8]), false);
+    let stale = proposal(&mut editor, 0, &[0x90]);
+    let mut replacement = Editor::new(memory(&[0xcc; 8]), false);
+    assert!(replacement.apply_extension_edit(&stale).is_err());
+    assert!(!replacement.document().is_dirty());
+
+    // An edit in progress blocks the proposal.
+    editor.dispatch(Command::BeginEdit).unwrap();
+    assert!(matches!(
+        editor.apply_extension_edit(&stale),
+        Err(Error::EditingInProgress)
+    ));
+    assert!(!editor.document().is_dirty());
+    assert!(!editor.document_mut().undo().unwrap());
+}

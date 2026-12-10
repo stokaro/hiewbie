@@ -1,0 +1,8 @@
+hiewbie-extension 2
+id=int3-to-nop
+name=Int3 padding to NOP
+version=1.0.0
+module=int3-to-nop.wasm
+sha256=4d0c6a4f924527c03507844a8b47776aa954f45fb1b373183a4844772ccdec1f
+input=block
+capability=edit
