@@ -7835,9 +7835,34 @@ def executable_navigation_return(binary: Path, directory: Path) -> None:
         expect_offset(session, "elf-return-entry.txt", 0x200)
         session.send(BACKSPACE, "Return from the entry point to the earlier file offset")
         expect_offset(session, "elf-return-origin.txt", 0x170)
+        # HIEW 8.63 header keys: F6 SecTbl, whose F6 GoLink and F7 GoInfo follow
+        # sh_link and sh_info, and F4 PrgTbl.
+        session.send(F8 + F6, "Open the ELF section table", expect_output=b"GoLink")
+        session.send(DOWN * 3 + F6, "Follow .rela.text's sh_link to .symtab")
+        session.send(F7, "Follow .symtab's sh_info to .text")
+        session.send(b"\r", "Open .text")
+        expect_offset(session, "elf-section-info.txt", 0x200)
+        session.send(F8 + F4, "Open the ELF program table", expect_output=b"Flg")
+        session.send(b"\r", "Follow PT_LOAD to its stored offset")
+        expect_offset(session, "elf-program.txt", 0)
         session.send(F10, "Exit the ELF view", expect_exit=True)
         session.finish()
         session.expect_file(elf_source, mtime_ns=mtime)
+
+    commands = directory / "commands.macho"
+    commands_source = fat_structure_fixture_bytes()
+    commands.write_bytes(commands_source)
+    mtime = commands.stat().st_mtime_ns
+    with PtySession(binary, commands, "Mach-O header keys", read_only=True) as session:
+        session.send(F4 + F2 + b"\x1b[1;3P", "Display physical file offsets")
+        session.send(F8 + F10, "Open the first member's load commands", expect_output=b"Command[1]")
+        session.send(DOWN + b"\r", "Follow the second load command")
+        expect_offset(session, "macho-load-command.txt", 0x124)
+        session.send(F8 + F4, "Go to the member's Mach-O header via F4 GoHdr")
+        expect_offset(session, "macho-header.txt", 0x100)
+        session.send(F10, "Exit the Mach-O view", expect_exit=True)
+        session.finish()
+        session.expect_file(commands_source, mtime_ns=mtime)
 
     macho = directory / "navigation.macho"
     macho_source = bytearray(fat_structure_fixture_bytes())

@@ -142,16 +142,26 @@ The labels remain visible in those measured states.
 | NetWare autoload libraries | H21 | Empty binding table |
 | NetWare editable header field list | H21 | `F1` / `Ctrl+G` Help<br>`F3` Edit |
 | NetWare header Help shortcuts | H21 | `Ctrl+F2` Custom<br>`Ctrl+F9` Code<br>`Ctrl+F10` Data |
-| ELF executable overview | H21 | `F1` / `Ctrl+G` Help<br>`F4` Fields<br>`F5` Entry<br>`F6` Region<br>`F7` Import<br>`F8` Header<br>`F9` Export |
-| ELF header fields | H21 | `F1` / `Ctrl+G` Help<br>`F4` Fields<br>`F5` Entry<br>`F6` Region<br>`F7` Import<br>`F8` Header<br>`F9` Export |
-| ELF regions | H21 | `F1` / `Ctrl+G` Help<br>`F4` Fields<br>`F5` Entry<br>`F6` Region<br>`F7` Import<br>`F8` Header<br>`F9` Export |
-| ELF imports | H21 | `F1` / `Ctrl+G` Help<br>`F4` Fields<br>`F5` Entry<br>`F6` Region<br>`F7` Import<br>`F8` Header<br>`F9` Export |
-| ELF exports | H21 | `F1` / `Ctrl+G` Help<br>`F4` Fields<br>`F5` Entry<br>`F6` Region<br>`F7` Import<br>`F8` Header<br>`F9` Export |
-| ELF symbols | H21 | `F1` / `Ctrl+G` Help<br>`F4` Fields<br>`F5` Entry<br>`F6` Region<br>`F7` Import<br>`F8` Header<br>`F9` Export |
-| ELF file ranges | H21 | `F1` / `Ctrl+G` Help<br>`F4` Fields<br>`F5` Entry<br>`F6` Region<br>`F7` Import<br>`F8` Header<br>`F9` Export |
-| ELF structure records | H21 | `F1` / `Ctrl+G` Help<br>`F4` Fields<br>`F5` Entry<br>`F6` Region<br>`F7` Import<br>`F8` Header<br>`F9` Export |
-| Mach-O object overview | H21 | `F1` / `Ctrl+G` Help<br>`F4` Fields<br>`F5` Entry **Unavailable** (This image declares no supported entry point)<br>`F6` Region<br>`F7` Import<br>`F8` Header<br>`F9` Export |
-| Universal Mach-O slices | H21 | `F1` / `Ctrl+G` Help<br>`F4` Fields<br>`F5` Entry **Unavailable** (This image declares no supported entry point)<br>`F6` Region<br>`F7` Import<br>`F8` Header<br>`F9` Export |
+| ELF executable overview | H21 | `F1` / `Ctrl+G` Help<br>`F3` Edit<br>`F4` PrgTbl<br>`F5` Entry<br>`F6` SecTbl<br>`F7` Librar<br>`F8` SymTbl<br>`F9` Export |
+| ELF header Help shortcuts | H21 | `Alt+F4` Fields<br>`Alt+F6` Region<br>`Alt+F7` Import |
+| ELF program headers | H21 | `F1` / `Ctrl+G` Help<br>`F3` Edit |
+| ELF section headers | H21 | `F1` / `Ctrl+G` Help<br>`F3` Edit<br>`F6` GoLink<br>`F7` GoInfo |
+| ELF libraries | H21 | `F1` / `Ctrl+G` Help |
+| ELF symbols | H21 | `F1` / `Ctrl+G` Help<br>`F3` Edit<br>`F4` PrgTbl<br>`F5` Entry<br>`F6` SecTbl<br>`F7` Librar<br>`F8` SymTbl<br>`F9` Export |
+| ELF exports | H21 | `F1` / `Ctrl+G` Help<br>`F3` Edit<br>`F4` PrgTbl<br>`F5` Entry<br>`F6` SecTbl<br>`F7` Librar<br>`F8` SymTbl<br>`F9` Export |
+| ELF header fields | H21 | `F1` / `Ctrl+G` Help<br>`F3` Edit<br>`F4` PrgTbl<br>`F5` Entry<br>`F6` SecTbl<br>`F7` Librar<br>`F8` SymTbl<br>`F9` Export |
+| ELF regions | H21 | `F1` / `Ctrl+G` Help<br>`F3` Edit<br>`F4` PrgTbl<br>`F5` Entry<br>`F6` SecTbl<br>`F7` Librar<br>`F8` SymTbl<br>`F9` Export |
+| ELF imports | H21 | `F1` / `Ctrl+G` Help<br>`F3` Edit<br>`F4` PrgTbl<br>`F5` Entry<br>`F6` SecTbl<br>`F7` Librar<br>`F8` SymTbl<br>`F9` Export |
+| ELF all symbols | H21 | `F1` / `Ctrl+G` Help<br>`F3` Edit<br>`F4` PrgTbl<br>`F5` Entry<br>`F6` SecTbl<br>`F7` Librar<br>`F8` SymTbl<br>`F9` Export |
+| ELF file ranges | H21 | `F1` / `Ctrl+G` Help<br>`F3` Edit<br>`F4` PrgTbl<br>`F5` Entry<br>`F6` SecTbl<br>`F7` Librar<br>`F8` SymTbl<br>`F9` Export |
+| ELF structure records | H21 | `F1` / `Ctrl+G` Help<br>`F3` Edit<br>`F4` PrgTbl<br>`F5` Entry<br>`F6` SecTbl<br>`F7` Librar<br>`F8` SymTbl<br>`F9` Export |
+| Mach-O object overview | H21 | `F1` / `Ctrl+G` Help<br>`F2` Flags **Unavailable** (The Mach-O header sets no flags)<br>`F3` Edit<br>`F4` GoHdr<br>`F5` Entry **Unavailable** (This image declares no supported entry point)<br>`F6` SecTbl<br>`F7` SymTbl<br>`F8` Header<br>`F9` Export<br>`F10` LdCmd<br>`F11` SegTbl |
+| Mach-O header Help shortcuts | H21 | `Alt+F4` Fields<br>`Alt+F6` Region<br>`Alt+F7` Import |
+| Mach-O sections | H21 | `F1` / `Ctrl+G` Help<br>`F2` Flags<br>`F11` SegTbl |
+| Mach-O section flags | H21 | `F1` / `Ctrl+G` Help |
+| Mach-O segments | H21 | `F1` / `Ctrl+G` Help<br>`F2` Flags **Unavailable** (The selected segment sets no flags)<br>`F6` SecTbl |
+| Mach-O load commands | H21 | `F1` / `Ctrl+G` Help |
+| Universal Mach-O slices | H21 | `F1` / `Ctrl+G` Help<br>`F2` Flags **Unavailable** (The Mach-O header sets no flags)<br>`F3` Edit<br>`F4` GoHdr<br>`F5` Entry **Unavailable** (This image declares no supported entry point)<br>`F6` SecTbl<br>`F7` SymTbl<br>`F8` Header<br>`F9` Export<br>`F10` LdCmd<br>`F11` SegTbl |
 | TE64 executable overview | H21 | `F1` / `Ctrl+G` Help<br>`F4` Fields<br>`F5` Entry<br>`F6` Region<br>`F7` Import<br>`F8` Header<br>`F9` Export |
 | TE64 structure records | H21 | `F1` / `Ctrl+G` Help<br>`F4` Fields<br>`F5` Entry<br>`F6` Region<br>`F7` Import<br>`F8` Header<br>`F9` Export |
 | Document Help | H01 | No shared binding table |

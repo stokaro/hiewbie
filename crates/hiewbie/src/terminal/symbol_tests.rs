@@ -409,7 +409,7 @@ fn sectionless_elf_dialog_keeps_slot_record_and_failed_refresh_distinct() {
 
     key(&mut ui, KeyCode::F(8));
     assert!(ui.editor.symbols().is_none());
-    key(&mut ui, KeyCode::F(7));
+    alt(&mut ui, KeyCode::F(7));
     let output = screen(&mut ui, 80, 25);
     assert!(output.contains("slot VA 400300 external"));
     assert!(output.contains("Record FO 238+18"));
@@ -417,7 +417,7 @@ fn sectionless_elf_dialog_keeps_slot_record_and_failed_refresh_distinct() {
     assert_eq!(ui.editor.cursor().get(), 0x300);
 
     key(&mut ui, KeyCode::F(8));
-    key(&mut ui, KeyCode::F(7));
+    alt(&mut ui, KeyCode::F(7));
     key(&mut ui, KeyCode::Char('r'));
     assert_eq!(ui.editor.cursor().get(), 0x238);
     assert_eq!(bytes(&mut ui), original);
@@ -426,7 +426,7 @@ fn sectionless_elf_dialog_keeps_slot_record_and_failed_refresh_distinct() {
     fixtures::put32(&mut broken, 0x2b4, u32::MAX);
     ui.editor.complete_save(MemorySource::new(broken.clone()));
     key(&mut ui, KeyCode::F(8));
-    key(&mut ui, KeyCode::F(7));
+    alt(&mut ui, KeyCode::F(7));
     let output = screen(&mut ui, 80, 25);
     assert!(output.contains("<no entries in the parsed tables>"));
     assert!(output.contains("ELF DT_HASH unavailable"));
@@ -441,14 +441,14 @@ fn sectionless_aarch64_ilp32_dialog_follows_checked_slots_and_rejects_conflicts(
         let original = ilp32::sectionless(big);
         let mut viewer = ui(&original);
         key(&mut viewer, KeyCode::F(8));
-        key(&mut viewer, KeyCode::F(7));
+        alt(&mut viewer, KeyCode::F(7));
         let output = screen(&mut viewer, 100, 25);
         assert!(output.contains("slot VA 400300 core_call"), "{output}");
         assert!(output.contains("Record FO 1D0+10"));
         key(&mut viewer, KeyCode::Enter);
         assert_eq!(viewer.editor.cursor().get(), 0x300);
         key(&mut viewer, KeyCode::F(8));
-        key(&mut viewer, KeyCode::F(7));
+        alt(&mut viewer, KeyCode::F(7));
         key(&mut viewer, KeyCode::Char('r'));
         assert_eq!(viewer.editor.cursor().get(), 0x1d0);
         assert_eq!(bytes(&mut viewer), original);
@@ -456,7 +456,7 @@ fn sectionless_aarch64_ilp32_dialog_follows_checked_slots_and_rejects_conflicts(
         let shared = ilp32::with_shared_slot(big);
         let mut viewer = ui(&shared);
         key(&mut viewer, KeyCode::F(8));
-        key(&mut viewer, KeyCode::F(7));
+        alt(&mut viewer, KeyCode::F(7));
         let history = viewer.editor.navigation_order();
         for name in ["core_call", "core_data"] {
             let frame = screen(&mut viewer, 100, 25);
@@ -480,7 +480,7 @@ fn macho_dyld_lists_slots_and_export_records_in_the_existing_header_dialogs() {
 
     key(&mut ui, KeyCode::F(8));
     assert!(ui.editor.symbols().is_none());
-    key(&mut ui, KeyCode::F(7));
+    alt(&mut ui, KeyCode::F(7));
     let output = screen(&mut ui, 100, 25);
     assert!(output.contains("slot VA 100000800"));
     assert!(output.contains("_target"));
