@@ -12,6 +12,7 @@ ROOT = Path(__file__).resolve().parents[1]
 REQUIREMENT = r"[A-Z][A-Z0-9]*-\d{3}"
 REFERENCE = "docs/reference/hiew-8.63.md"
 DIALOG_INVENTORY = "docs/reference/native-dialog-functions.md"
+HELP_AUDIT_COUNTS = (87, 27)
 ISSUE_LINK = re.compile(r"\[#([1-9]\d*)\]\(https://github\.com/stokaro/hiewbie/issues/\1\)")
 EVIDENCE_LINK = re.compile(r"\[(Windows|Candidate|Open oracle): ([^\]]+)\]\(([^()\s]+)\)")
 
@@ -59,9 +60,7 @@ def check_evidence_link(scenario: str, link: str, reference: str) -> None:
         raise SystemExit(f"Missing evidence heading in {scenario}: {destination}")
 
 
-def check_owned_evidence(
-    name: str, issue_links: str, evidence_links: str, reference: str, issue_index: set[int] | None
-) -> set[int]:
+def check_issue_owners(name: str, issue_links: str, issue_index: set[int] | None) -> set[int]:
     issues = []
     for link in issue_links.split(", "):
         match = ISSUE_LINK.fullmatch(link)
@@ -71,10 +70,16 @@ def check_owned_evidence(
         if issue_index is not None and number not in issue_index:
             raise SystemExit(f"Implementation issue #{number} in {name} is absent from the issue index")
         issues.append(match[1])
-    issue_numbers = unique(f"{name} implementation issue", issues)
+    return {int(number) for number in unique(f"{name} implementation issue", issues)}
+
+
+def check_owned_evidence(
+    name: str, issue_links: str, evidence_links: str, reference: str, issue_index: set[int] | None
+) -> set[int]:
+    owners = check_issue_owners(name, issue_links, issue_index)
     for link in sorted(unique(f"{name} evidence link", evidence_links.split(", "))):
         check_evidence_link(name, link, reference)
-    return {int(number) for number in issue_numbers}
+    return owners
 
 
 def check_reference_scenarios(
@@ -150,6 +155,42 @@ def check_open_questions(
     return len(unique("unresolved reference question", questions))
 
 
+def check_help_audit(reference: str, scenarios: set[str], issue_index: set[int] | None) -> int:
+    section = re.search(r"^### Contextual Help audit\n(.*?)(?=^#{1,6} |\Z)", reference, re.M | re.S)
+    if section is None:
+        raise SystemExit("Missing contextual Help audit")
+    header = "| Context and command | Initial lines | Later lines | Scenarios | Owners | Current disposition |"
+    divider = "| --- | --- | --- | --- | --- | --- |"
+    _, marker, body = section[1].partition(f"\n{header}\n{divider}\n")
+    if not marker:
+        raise SystemExit("Missing contextual Help audit table")
+    contexts = []
+    baseline_lines = ([], [])
+    for line in body.split("\n\n", 1)[0].splitlines():
+        cells = line.removeprefix("| ").removesuffix(" |").split(" | ")
+        if len(cells) != 6 or any(not cell.strip() for cell in cells):
+            raise SystemExit(f"Incomplete contextual Help audit: {line}")
+        name, initial, later, references, owners, _ = cells
+        contexts.append(name)
+        if (initial, later) == ("—", "—"):
+            raise SystemExit(f"No baseline lines in contextual Help audit: {name}")
+        for value, lines in zip((initial, later), baseline_lines):
+            if value == "—":
+                continue
+            if not re.fullmatch(r"[1-9]\d*(?:, [1-9]\d*)*", value):
+                raise SystemExit(f"Invalid baseline lines in contextual Help audit: {name}")
+            lines.extend(value.split(", "))
+        unknown = unique(f"{name} scenario link", references.split(", ")) - scenarios
+        if unknown:
+            raise SystemExit(f"Unknown scenario in contextual Help audit for {name}: {', '.join(sorted(unknown))}")
+        check_issue_owners(name, owners, issue_index)
+    counts = tuple(len(unique(f"{label} Help baseline line", lines))
+                   for label, lines in zip(("initial", "later"), baseline_lines))
+    if counts != HELP_AUDIT_COUNTS:
+        raise SystemExit(f"Expected {HELP_AUDIT_COUNTS} historical Help labels, found {counts}")
+    return len(unique("contextual Help audit", contexts))
+
+
 def check_dialog_inventory(text: str, scenarios: set[str]) -> int:
     header = "| Context | Reference | Bindings |"
     divider = "| --- | --- | --- |"
@@ -179,6 +220,114 @@ def check_dialog_inventory(text: str, scenarios: set[str]) -> int:
     if not contexts:
         raise SystemExit("Native dialog inventory has no contexts")
     return len(unique("native dialog context", contexts))
+
+
+CAPTURE_INDEX = "docs/reference/hiew-8.63-capture-index.json"
+CAPTURE_FIELDS = (
+    "candidate_commit", "reference_version", "environment", "dimensions",
+    "fixture", "expected", "differences", "regression",
+)
+# A regression names a Rust test, a PTY smoke scenario, or a smoke script that
+# checks the candidate without the reference.
+REGRESSION_DEFINITIONS = {
+    ".rs": r"#\[test\][^\n]*\n(?:[ \t]*#\[[^\n]*\n)*[ \t]*fn {}\b",
+    ".py": r"^def {}\(",
+    ".ps1": r"^function {}\b",
+}
+COMMIT = re.compile(r"[0-9a-f]{7,40}")
+SIZE = re.compile(r"(?<!\d)\d{2,3}(?!\d)\D{1,24}(?<!\d)\d{2}(?!\d)")
+
+
+def resolve_pointer(document: object, pointer: str) -> object:
+    if not pointer.startswith("/"):
+        raise KeyError(pointer)
+    value = document
+    for token in pointer[1:].split("/"):
+        token = token.replace("~1", "/").replace("~0", "~")
+        if isinstance(value, dict) and token in value:
+            value = value[token]
+        elif isinstance(value, list) and token.isdigit() and int(token) < len(value):
+            value = value[int(token)]
+        else:
+            raise KeyError(pointer)
+    return value
+
+
+def check_regressions(root: Path, where: str, spec: object) -> None:
+    if not isinstance(spec, list) or not spec or not all(isinstance(ref, str) for ref in spec):
+        raise SystemExit(f"Invalid capture index value for {where}: {spec}")
+    for ref in spec:
+        path, _, symbol = ref.partition("::")
+        target = root / path
+        if not target.is_file():
+            raise SystemExit(f"Missing regression file for {where}: {ref}")
+        if not symbol:
+            continue
+        definition = REGRESSION_DEFINITIONS.get(target.suffix)
+        if path.startswith("tests/fixtures/"):
+            definition = r"^pub fn {}\b"
+        if definition is None or not re.search(
+            definition.format(re.escape(symbol)), target.read_text(encoding="utf-8"), re.M
+        ):
+            raise SystemExit(f"Missing regression for {where}: {ref}")
+
+
+def check_capture_index(index: dict, root: Path = ROOT) -> tuple[int, list[str]]:
+    """Resolve every capture's required metadata and return the open gaps."""
+    evidence = root / "docs/evidence"
+    names = {path.name for path in evidence.glob("hiew-8.63-*.json")}
+    captures = index.get("captures")
+    if not isinstance(captures, dict) or set(captures) != names:
+        listed = set(captures) if isinstance(captures, dict) else set()
+        raise SystemExit(f"Capture index coverage differs. Missing: {sorted(names - listed)}. "
+                         f"Extra: {sorted(listed - names)}.")
+    gaps = []
+    for name, entry in sorted(captures.items()):
+        if not isinstance(entry, dict) or set(entry) != set(CAPTURE_FIELDS):
+            raise SystemExit(f"Capture index entry {name} must list exactly {', '.join(CAPTURE_FIELDS)}")
+        capture = json.loads((evidence / name).read_text(encoding="utf-8"))
+        for field in CAPTURE_FIELDS:
+            spec = entry[field]
+            where = f"{name} {field}"
+            if isinstance(spec, dict) and set(spec) == {"gap"} and spec["gap"]:
+                gaps.append(f"{where}: {spec['gap']}")
+                continue
+            if isinstance(spec, dict) and set(spec) == {"not_applicable"} and spec["not_applicable"]:
+                continue
+            if field == "differences":
+                path, _, anchor = spec.partition("#") if isinstance(spec, str) else ("", "", "")
+                target = root / "docs" / path
+                if not path.endswith(".md") or not target.is_file() or anchor not in markdown_anchors(
+                    target.read_text(encoding="utf-8")
+                ):
+                    raise SystemExit(f"Missing difference heading for {where}: {spec}")
+                continue
+            if field == "regression":
+                check_regressions(root, where, spec)
+                continue
+            if field == "candidate_commit" and isinstance(spec, dict):
+                if set(spec) != {"commit", "basis"} or spec["basis"] != "recorded_with_capture" or not (
+                    isinstance(spec["commit"], str) and COMMIT.fullmatch(spec["commit"])
+                ):
+                    raise SystemExit(f"Invalid recorded commit for {where}: {spec}")
+                continue
+            pointers = spec if isinstance(spec, list) else [spec]
+            if not pointers or not all(isinstance(pointer, str) for pointer in pointers):
+                raise SystemExit(f"Invalid capture index value for {where}: {spec}")
+            values = []
+            for pointer in pointers:
+                try:
+                    value = resolve_pointer(capture, pointer)
+                except KeyError:
+                    raise SystemExit(f"Unresolved pointer for {where}: {pointer}") from None
+                if value in (None, "", [], {}):
+                    raise SystemExit(f"Empty value for {where}: {pointer}")
+                if field == "candidate_commit" and not (isinstance(value, str) and COMMIT.fullmatch(value)):
+                    raise SystemExit(f"Candidate commit for {where} is not a revision: {value}")
+                values.append(value)
+            if field == "dimensions" and not SIZE.search(json.dumps(values, ensure_ascii=False)):
+                raise SystemExit(f"Dimensions for {where} name no columns and rows: {spec}")
+    return len(captures), gaps
 
 
 def load_issue_index(path: Path) -> set[int]:
@@ -228,13 +377,18 @@ def check(issue_index: set[int] | None = None, open_issues: set[int] | None = No
     reference = read(REFERENCE)
     scenarios = check_ux_coverage(reference, ux, issue_index)
     questions = check_open_questions(reference, scenarios | ux, issue_index, open_issues)
+    help_groups = check_help_audit(reference, scenarios | ux, issue_index)
     dialogs = check_dialog_inventory(read(DIALOG_INVENTORY), scenarios)
+    captures, gaps = check_capture_index(json.loads(read(CAPTURE_INDEX)))
     if len(contract) < 156 or len(ux) < 48:
         raise SystemExit(f"Inventories below the original scope: {len(contract)} requirements, "
                          f"{len(ux)} UX scenarios.")
     print(f"Validated {len(contract)} requirement IDs, {len(ux)} UX IDs, "
           f"{len(scenarios)} reference scenario IDs, {questions} unresolved reference questions, "
-          f"and {dialogs} native dialog contexts.")
+          f"{help_groups} contextual Help audit groups, {dialogs} native dialog contexts, "
+          f"and {captures} HIEW captures with {len(gaps)} metadata gaps.")
+    for gap in gaps:
+        print(f"Capture metadata gap: {gap}")
 
 
 if __name__ == "__main__":

@@ -1,83 +1,84 @@
 {
- "schema": 1,
- "observation_date": "2026-12-10",
- "reference_version": "8.63",
- "environment": {
-  "runtime": "x64 Windows Server Core LTSC 2022 console in a Hyper-V-isolated container",
-  "candidate": "x64 MSVC build of this change in the same console",
-  "input": "Win32 console key records written by scripts/hiew_reference_probe.ps1 inside scripts/run_conpty.ps1",
-  "terminal_cells": "80x25",
-  "view": "Hex"
- },
- "fixture": {
-  "provenance": "generated",
-  "bytes": "41 through 50, 16 bytes"
- },
- "oracle": "Selection, cursor and normal background colors of the 16 byte cells after each key, plus the title offset. [ and ] after each case read back the endpoints.",
- "paired_runs": {
-  "cases": 32,
-  "matching_cases": 29,
-  "comparison": "Every frame of 29 cases had the same title offset and the same selection and cursor cells. Ctrl+* delivered with a '*' character differs because of the transport noted below. Ctrl+K differs in two cases because hiewbie adds it."
- },
- "observations": [
-  {
-   "state": "No block",
-   "key": "Ctrl+* (character 0 or '*')",
-   "reference": "Marks bytes 0-F as a finished block. The cursor stays at 5; [ goes to 0 and ] to F."
+  "schema_version": 1,
+  "scenario": "H12 Modified block commands",
+  "issue": 383,
+  "requirements": [
+    "UI-005",
+    "KEY-006",
+    "TERM-006",
+    "TERM-008",
+    "UX-BLK-01"
+  ],
+  "reference": "Registered HIEW 8.63",
+  "candidate_source_commit": "e36e971075f475183548f7fbdf79638f8b7b1008",
+  "baseline_candidate_source_commit": "34eaf0dc24e8af99011a35d824034a36a2cb9d0e",
+  "environment": {
+    "host": "Windows Server Core",
+    "windows_build": 20348,
+    "candidate_target": "x86_64-pc-windows-msvc",
+    "terminal": "Raw ConPTY",
+    "sizes": [
+      [
+        80,
+        25
+      ],
+      [
+        100,
+        35
+      ]
+    ]
   },
-  {
-   "state": "No block",
-   "key": "Alt+* (character '*' or 0)",
-   "reference": "No change and no message."
+  "fixture_hex": "606162636465666768696A6B",
+  "replay_script": "../../scripts/windows_block_modifier_replay.ps1",
+  "result": {
+    "paired_cases_passed": 30,
+    "candidate_only_cases_passed": 4,
+    "unchanged_source_bytes_and_mtime": true
   },
-  {
-   "state": "Marking from 3, cursor at 5",
-   "key": "Ctrl+*",
-   "reference": "Marks bytes 0-F as a finished block. Later cursor moves keep it."
+  "baseline_differences_at_both_sizes": [
+    "alt-live-forward",
+    "alt-live-reverse",
+    "alt-fixed-forward",
+    "alt-fixed-reverse",
+    "ctrl-unmarked",
+    "ctrl-live-forward",
+    "ctrl-live-reverse",
+    "ctrl-fixed-forward",
+    "ctrl-fixed-reverse"
+  ],
+  "frame_fields": [
+    "cursor_byte_offset",
+    "inclusive_marked_range",
+    "live_counter"
+  ],
+  "mark_visibility": "Both hexadecimal digit cells were checked at every printed offset outside the cursor. Moving the cursor exposes the previous cursor cell.",
+  "input": {
+    "multiply": "Win32 keypad Multiply records. The mixed VT route includes the explicit press and release of Ctrl.",
+    "candidate_only": "Ctrl+Multiply with zero UnicodeChar as a native record and Ctrl+K as an ASCII control key.",
+    "fallback": "With no Ctrl flags or transition after terminal translation, bare Multiply remains the ordinary block mark key. Use Ctrl+K."
   },
-  {
-   "state": "Marking from 3, cursor at 5",
-   "key": "Alt+*",
-   "reference": "No change. Marking continues: two Right keys give 3-6 and 3-7, and * then finishes 3-6."
+  "macos_candidate_spot_check": {
+    "terminal": "native aarch64-apple-darwin PTY at 80 by 25",
+    "procedure": "Mark bytes 3 through 5, use Alt+Multiply, and move right. Finish at byte 6, move to byte 2, and use Alt+Multiply to preserve the last boundary. Ctrl+K selects bytes 0 through 11.",
+    "result": "The live counter grew from three to four. Boundary keys reported 2 and 6 after Alt+Multiply, then 0 and 11 after Ctrl+K. Source bytes and modification time remained unchanged."
   },
-  {
-   "state": "Marking from 5, cursor at 3",
-   "key": "Alt+*",
-   "reference": "No change."
-  },
-  {
-   "state": "Finished block, marked either way",
-   "key": "Alt+*",
-   "reference": "Moves the endpoint nearer to the cursor; a tie moves the last byte. Block 3-5: cursor 8 gives 3-8, cursor 0 gives 0-5. Block 3-8: cursor 5 gives 5-8, cursor 7 gives 3-7, cursor 3 or 8 keeps 3-8. Block 3-7: cursor 5 gives 3-5. The block stays finished and the cursor does not move."
-  },
-  {
-   "state": "Finished block, resized twice",
-   "key": "Alt+* at 8, then at 1",
-   "reference": "Block 3-5 becomes 3-8 and then 1-8. Block 3-8 resized at 7 and then at 1 becomes 3-7 and then 1-7."
-  },
-  {
-   "state": "Marking from 3, cursor at 5",
-   "key": "[ then ]",
-   "reference": "[ goes to 3 and the mark shrinks to that byte. ] keeps the cursor."
-  },
-  {
-   "state": "Marking from 5, cursor at 3",
-   "key": "[ then ]",
-   "reference": "[ goes to 5, where marking started, and the mark shrinks to that byte. ] keeps the cursor at 3, and Left then extends the mark to 2-5."
-  },
-  {
-   "state": "Finished block marked from 5 to 3",
-   "key": "] then [",
-   "reference": "] goes to 5 and [ to 3."
-  },
-  {
-   "state": "No block or marking from 3",
-   "key": "Ctrl+K",
-   "reference": "No change. hiewbie marks the whole file, an addition that serves terminals which deliver Ctrl+* as '*'."
-  }
- ],
- "transport": [
-  "hiewbie enables VT input for bracketed paste. conhost then delivers a Ctrl+* key record that carries a '*' character as a plain '*', so the candidate starts a mark where HIEW marks the whole file. With character 0 both select the whole file. Ctrl+K reaches hiewbie as a control character and marks the whole file."
- ],
- "distribution_and_raw_capture_in_repository": false
+  "cases_at_both_sizes": [
+    {"name": "alt-unmarked", "before": [4, [], null], "after": [4, [], null], "after_move": [5, [], null]},
+    {"name": "alt-live-forward", "before": [5, [3, 5], "00000003/3"], "after": [5, [3, 5], "00000003/3"], "after_move": [6, [3, 6], "00000004/4"]},
+    {"name": "alt-live-reverse", "before": [3, [3, 5], "00000003/3"], "after": [3, [3, 5], "00000003/3"], "after_move": [4, [4, 5], "00000002/2"]},
+    {"name": "alt-before-fixed", "before": [2, [3, 5], null], "after": [2, [2, 5], null], "after_move": [3, [2, 5], null]},
+    {"name": "alt-after-fixed-reversed", "before": [7, [3, 5], null], "after": [7, [3, 7], null], "after_move": [8, [3, 7], null]},
+    {"name": "alt-on-first", "before": [3, [3, 5], null], "after": [3, [3, 5], null], "after_move": [4, [3, 5], null]},
+    {"name": "alt-inside", "before": [4, [3, 5], null], "after": [4, [3, 4], null], "after_move": [5, [3, 4], null]},
+    {"name": "alt-on-last", "before": [5, [3, 5], null], "after": [5, [3, 5], null], "after_move": [6, [3, 5], null]},
+    {"name": "alt-at-zero", "before": [0, [3, 5], null], "after": [0, [0, 5], null], "after_move": [1, [0, 5], null]},
+    {"name": "alt-at-final-byte", "before": [11, [3, 5], null], "after": [11, [3, 11], null], "after_move": [10, [3, 11], null]},
+    {"name": "ctrl-unmarked", "before": [4, [], null], "after": [4, [0, 11], null], "after_move": [5, [0, 11], null]},
+    {"name": "ctrl-live-forward", "before": [5, [3, 5], "00000003/3"], "after": [5, [0, 11], null], "after_move": [6, [0, 11], null]},
+    {"name": "ctrl-live-reverse", "before": [3, [3, 5], "00000003/3"], "after": [3, [0, 11], null], "after_move": [4, [0, 11], null]},
+    {"name": "ctrl-fixed-forward", "before": [2, [3, 5], null], "after": [2, [0, 11], null], "after_move": [3, [0, 11], null]},
+    {"name": "ctrl-fixed-reverse", "before": [7, [3, 5], null], "after": [7, [0, 11], null], "after_move": [8, [0, 11], null]},
+    {"name": "ctrl-native-record", "before": [4, [], null], "after": [4, [0, 11], null], "after_move": [5, [0, 11], null]},
+    {"name": "ctrl-k", "before": [4, [], null], "after": [4, [0, 11], null], "after_move": [5, [0, 11], null]}
+  ]
 }

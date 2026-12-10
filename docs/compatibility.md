@@ -136,7 +136,7 @@ bindings stay planned. Validate contextual details before declaring HIEW parity.
 | Code | Ctrl+F1 / Shift+F1 | Bitness / architecture |
 | Code | / | Resynchronize decoding |
 | Hex / Code view | * / [ / ] | Start, finish, or clear a block / go to its first or last byte |
-| Hex / Code view | Ctrl+* / Alt+* | Select the whole file / resize the block |
+| Hex / Code view | Ctrl+* or Ctrl+K / Alt+* | Select the whole file / adjust a fixed block boundary |
 | Blocks | Insert | Insert/overwrite |
 | Blocks | F2 / Ctrl+F2 | Export/import |
 | Blocks | Alt+F2 | Pattern fill |

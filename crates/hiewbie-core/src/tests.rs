@@ -3240,6 +3240,52 @@ fn brackets_jump_to_the_mark_start_and_cursor_while_marking() {
 }
 
 #[test]
+fn block_resize_preserves_live_marks_and_adjusts_fixed_boundaries() {
+    for (anchor, edge, direction) in [(3, 5, 1), (5, 3, -1)] {
+        let start = || {
+            let mut editor = Editor::new(memory(b"abcdefghijkl"), true);
+            editor.dispatch(Command::SetMode(ViewMode::Hex)).unwrap();
+            editor.dispatch(Command::Goto(offset(anchor))).unwrap();
+            editor.dispatch(Command::ToggleBlock).unwrap();
+            editor.dispatch(Command::Goto(offset(edge))).unwrap();
+            editor
+        };
+        let mut live = start();
+        let initial_mark = live.block_selection().unwrap();
+        live.dispatch(Command::ResizeBlock).unwrap();
+        assert_eq!(live.block_selection(), Some(initial_mark));
+        assert_eq!(live.cursor(), offset(edge));
+        live.dispatch(Command::Move(direction)).unwrap();
+        let extended = live.block_selection().unwrap();
+        assert!(extended.is_marking);
+        assert_eq!(extended.range.len, 4);
+        assert_eq!(live.document().generation(), 0);
+
+        for (cursor, first, last) in [
+            (0, 0, 5),
+            (2, 2, 5),
+            (3, 3, 5),
+            (4, 3, 4),
+            (5, 3, 5),
+            (7, 3, 7),
+            (11, 3, 11),
+        ] {
+            let mut fixed = start();
+            fixed.dispatch(Command::ToggleBlock).unwrap();
+            fixed.dispatch(Command::Goto(offset(cursor))).unwrap();
+            fixed.dispatch(Command::ResizeBlock).unwrap();
+            let mark = fixed.block_selection().unwrap();
+            assert!(!mark.is_marking);
+            assert_eq!(mark.range.offset, offset(first));
+            assert_eq!(mark.range.len, last - first + 1);
+            assert_eq!(fixed.cursor(), offset(cursor));
+            assert_eq!(fixed.document().generation(), 0);
+            assert!(!fixed.document().is_dirty());
+        }
+    }
+}
+
+#[test]
 fn block_select_all_can_span_the_full_u64_file_domain_without_reads() {
     let mut empty = Editor::new(memory(b""), true);
     assert!(matches!(

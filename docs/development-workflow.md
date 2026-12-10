@@ -12,7 +12,8 @@ unrelated refactors, speculative abstractions, and repeated context dumps.
 
 The workspace pins Rust 1.100.1 for development and release builds and declares
 a minimum supported Rust version of 1.100. `cargo xtask check` validates the
-target manifest and runs `cargo fmt --all -- --check`, Clippy with warnings denied,
+target manifest, rejects tracked files named like HIEW distribution files, and
+runs `cargo fmt --all -- --check`, Clippy with warnings denied,
 and locked workspace tests, including the portable fuzz corpus replay.
 `rust.yml` runs native and compile-only jobs derived from `build/targets.json`;
 native jobs retain artifact inspection and compiled-capability JSON. Inspect
@@ -21,14 +22,20 @@ inspection with unsupported metadata is not successful ABI verification.
 The separate `agent-tooling.yml` workflow runs the CI helper's offline
 regressions when that helper or its workflow changes.
 
-When a native document or dialog function binding changes, generate and review
-the affected table before rerunning its unit test without the update flag.
+When a native document or dialog binding changes, or the contract's
+[initial binding inventory](compatibility.md#21-initial-binding-inventory)
+changes, generate and review the affected tables before rerunning the tests
+without the update flag. The document flag also writes the
+[contract binding results](reference/native-contract-bindings.md), and the dialog
+flag also writes the [Escape and Backspace inventory](reference/native-dialog-ordinary-keys.md).
+The contract test fails when a contract key does nothing in its probed state.
 
 ```sh
 HIEWBIE_UPDATE_FUNCTION_INVENTORY=1 cargo test --locked -p hiewbie --bin hiewbie native_document_function_inventory_matches_resolver
-cargo test --locked -p hiewbie --bin hiewbie native_document_function_inventory_matches_resolver
-HIEWBIE_UPDATE_DIALOG_INVENTORY=1 cargo test --locked -p hiewbie --bin hiewbie native_dialog_function_inventory_matches_rendered_bindings
-cargo test --locked -p hiewbie --bin hiewbie native_dialog_function_inventory_matches_rendered_bindings
+HIEWBIE_UPDATE_FUNCTION_INVENTORY=1 cargo test --locked -p hiewbie --bin hiewbie every_contract_binding_acts_in_its_context
+HIEWBIE_UPDATE_DIALOG_INVENTORY=1 cargo test --locked -p hiewbie --bin hiewbie native_dialog_
+cargo test --locked -p hiewbie --bin hiewbie inventory
+cargo test --locked -p hiewbie --bin hiewbie every_contract_binding_acts_in_its_context
 ```
 
 When changing the advertised native CLI options, update the
@@ -185,6 +192,13 @@ Run the real Unix terminal scenarios after building the CLI:
 cargo build --locked --package hiewbie
 python3 -m unittest discover -s scripts -p 'test_pty_smoke.py' -v
 python3 scripts/pty_smoke.py --binary target/debug/hiewbie
+```
+
+The focused Text and Hex qualification covers the viewport, edit boundaries,
+encodings, mapped navigation, Files, History, and byte search in #213.
+
+```sh
+python3 scripts/pty_smoke.py --binary target/debug/hiewbie --only-native-text-hex
 ```
 
 Run the window-based replay on a desktop with Kitty and `kitten` installed:
@@ -360,7 +374,10 @@ the exact payload save. Native Unix CI runs the scenario without recording.
 The export scenario waits for the new destination to appear or for an
 existing destination to be atomically replaced, then checks every byte.
 The PTY harness keeps draining output during the same action deadline.
-A staging update can precede the file commit even when output goes quiet.
+An action that names its committed file gets a longer deadline than an
+ordinary key, because the recovery checkpoint flush and atomic replacement
+depend on host I/O. A staging update can precede the file commit even when
+output goes quiet.
 The Windows prompt replay waits for the `FUO` title marker before reading a
 saved fixture. The replacement can briefly hold the original path exclusively.
 
@@ -430,7 +447,7 @@ New-Item -ItemType Directory -Force target/evidence | Out-Null
 $commit = git rev-parse HEAD
 $inputDirectory = New-Item -ItemType Directory target/evidence/conpty-input
 $resizeDirectory = New-Item -ItemType Directory target/evidence/conpty-resize
-$inputFiles = @(0..5 | ForEach-Object { Join-Path $inputDirectory.FullName "input-${_}.bin" })
+$inputFiles = @(0..12 | ForEach-Object { Join-Path $inputDirectory.FullName "input-${_}.bin" })
 $resizeFiles = @(0..2 | ForEach-Object { Join-Path $resizeDirectory.FullName "resize-${_}.txt" })
 $argv = @('-NoProfile', '-File', (Resolve-Path scripts/windows_prompt_smoke.ps1).Path,
     '-Binary', (Resolve-Path target/release/hiewbie.exe).Path, '-IsolatedConsole',
@@ -445,9 +462,9 @@ $argv = @('-NoProfile', '-File', (Resolve-Path scripts/windows_prompt_smoke.ps1)
     -RejectTerminalQueries -TimeoutSeconds 90
 ```
 
-The Windows CI step supplies six generated input files and a
-`-VtInputDirectory` for the additional Search, edit Help, and key-report
-scenarios. The child publishes
+The full Windows CI step supplies thirteen generated input files and a
+`-VtInputDirectory` for Search, edit Help, key-report, raw base, and Crypt scenarios.
+The child publishes
 each file when its field is ready. The host writes the bytes into the ConPTY
 input pipe, exercising actual terminal delivery. The scenario uses mouse
 capture and checks accepted text, rejection of Enter and F10 inside the
@@ -457,7 +474,12 @@ sends a paste containing Enter, F9, and Escape, then verifies the pending
 Hex digit by completing the byte and saving it explicitly. The key-report
 scenario checks the bytes for Alt+F3 and Alt+P, confirms
 that typing and paste contents are omitted, and checks restoration of console
-input flags. The Windows MSVC jobs record their own results.
+input flags. The raw base scenario covers Shift+Insert and Ctrl+V clipboard
+activation, bracketed paste, preserved drafts and carets on rejection, and
+the separately confirmed address. The Crypt scenario uses the clipboard to
+stage a multiline program. It rejects pasted controls and an oversized length,
+keeps the automatic value width, and checks exact bytes after Preview and Apply.
+The Windows MSVC jobs record their own results.
 
 The file-set search and replacement scenario uses the Windows clipboard and
 console key records in both profiles. It runs commands through contextual Help,
@@ -517,8 +539,8 @@ cargo xtask validate-evidence --target x86_64-pc-windows-msvc `
 ```
 
 The resize handshake changes the same ConPTY from 80×25 to 100×35, then 64×20,
-and back to 80×25 while Search retains its field and caret. A successful host
-run must consume all six input fixtures and all three resize requests. The host
+and back to 80×25 while Search retains its field and caret. A successful full host
+run consumes all thirteen input fixtures and all three resize requests. The host
 regression separately proves nonzero-exit propagation, bounded trace draining,
 missing-marker rejection, unconsumed-input rejection, terminal-query rejection,
 timeout, and descendant cleanup:
@@ -647,7 +669,17 @@ Each unresolved reference question links one of those scenarios to an
 observable procedure, a current issue owner, and the existing evidence boundary.
 The checker resolves local files and headings and checks the spelling and
 destination of each GitHub issue link. Every native dialog context links to
-one or more existing HIEW scenarios.
+one or more existing HIEW scenarios. The contextual Help audit accounts for
+the labels in both pinned Help baselines and checks each group's scenario and
+issue ownership. The [capture index](reference/hiew-8.63-capture-index.json)
+lists every `docs/evidence/hiew-8.63-*.json` file and points to where it
+records the candidate revision, HIEW version, environment, console size,
+fixture, expected state, and the document heading with its differences. It
+also names the Rust tests, PTY smoke scenarios, or smoke scripts that check the
+candidate without the reference. The checker resolves each JSON pointer,
+heading, test, and scenario and prints the fields recorded as gaps. A capture
+that names no candidate revision gives the commit that added it. Add an entry
+with each new capture.
 When changing ownership, verify issue scope and status against GitHub. Include
 both open and closed issues to check that each issue exists. Include an open
 issue index to verify that each unresolved question still has an active owner.
