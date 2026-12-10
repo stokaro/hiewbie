@@ -172,6 +172,17 @@ pub(super) fn decode(
         } else {
             DecodeStatus::Unknown
         };
+        if status == DecodeStatus::Unknown
+            && let Some((length, text)) = hiew::undecoded_vex(bytes, profile)
+        {
+            return instruction(
+                &bytes[..length],
+                address,
+                text.to_owned(),
+                DecodeStatus::InvalidEncoding,
+                None,
+            );
+        }
         return fallback(bytes, address, mode, status);
     }
     if let Some(message) = prefix.rejection {

@@ -275,6 +275,37 @@ fn x87_rejection(
     invalid.then_some((2, "#UD"))
 }
 
+/// A VEX prefix the backend cannot decode. HIEW 8.63 shows the prefix and the
+/// opcode as one rejected row: `#UD(32)` or `#UD(64)` for a C4 opcode map
+/// outside 1-3, and `#UD` for an undefined opcode in a valid map. Outside
+/// 64-bit mode C4 and C5 are VEX only before a register-form ModR/M byte.
+pub(super) fn undecoded_vex(
+    bytes: &[u8],
+    profile: InstructionProfile,
+) -> Option<(usize, &'static str)> {
+    if !profile.hiew_x86 {
+        return None;
+    }
+    let long = match profile.mode {
+        DecodeMode::X86_64 => true,
+        DecodeMode::X86_32 => false,
+        _ => return None,
+    };
+    let (length, reason) = match *bytes {
+        [0xc4, payload, _, _, ..] if long || payload >= 0xc0 => (
+            4,
+            match (payload & 0x1f, long) {
+                (1..=3, _) => "#UD",
+                (_, true) => "#UD(64)",
+                (_, false) => "#UD(32)",
+            },
+        ),
+        [0xc5, payload, _, ..] if long || payload >= 0xc0 => (3, "#UD"),
+        _ => return None,
+    };
+    Some((length, reason))
+}
+
 fn group_rejection(opcode: &[u8], prefixes: &[u8]) -> Option<(usize, &'static str)> {
     let (&modrm, escape_len) = match opcode {
         [0x0f, 0xba, modrm, ..] => (modrm, 1),

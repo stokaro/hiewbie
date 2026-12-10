@@ -1,7 +1,9 @@
 use std::borrow::Cow;
 
 use hiewbie_core::formats::{BinaryFormat, Executable, VirtualAddress};
-use hiewbie_core::instructions::{AddressOperand, DecodeMode, DecodeStatus, MAX_INSTRUCTION_BYTES};
+use hiewbie_core::instructions::{
+    AddressOperand, DecodeMode, DecodeStatus, DecodedInstruction, MAX_INSTRUCTION_BYTES,
+};
 use hiewbie_core::symbols::Symbol;
 use hiewbie_core::{ByteSource, CodeRow, Command, DisplayBase, FileOffset};
 use ratatui::Frame;
@@ -336,7 +338,7 @@ impl<S: ByteSource> Ui<S> {
                 offsets,
                 operand_label,
             );
-            if row.instruction.bytes() == [0xC3] && context.mode.is_some_and(DecodeMode::is_x86) {
+            if context.mode.is_some_and(DecodeMode::is_x86) && ends_procedure(&row.instruction) {
                 instruction.extend([Span::raw(" ; "), Span::raw(format!("{}-", "-^".repeat(15)))]);
             }
             let end = mnemonic_column + instruction.iter().map(Span::width).sum::<usize>();
@@ -474,12 +476,13 @@ fn instruction_spans(
     let text = instruction.text.as_str();
     let mnemonic = text.strip_prefix("lock ").unwrap_or(text);
     let lock = if mnemonic == text { "" } else { "lock " };
-    let mnemonic = ["data16 ", "data32 "]
+    // HIEW 8.63 shows a size-prefixed far return as plain `retf`.
+    let mnemonic = ["data16 ", "data32 ", "data64 "]
         .into_iter()
         .find_map(|prefix| {
             mnemonic
                 .strip_prefix(prefix)
-                .filter(|text| text.starts_with("push "))
+                .filter(|text| text.starts_with("push ") || text.starts_with("ret far"))
         })
         .unwrap_or(mnemonic);
     let (name, mut operands) = mnemonic.split_once(' ').unwrap_or((mnemonic, ""));
@@ -591,25 +594,21 @@ fn instruction_spans(
     } else {
         None
     };
-    let qualify_memory = x87_memory_size(name, &mut operands).unwrap_or_else(|| {
-        long_mode
-            || matches!(
-                name,
-                "pop" | "rol" | "ror" | "rcl" | "rcr" | "shl" | "sal" | "shr" | "sar"
-            )
-            || immediate.is_some()
-            || !lock.is_empty()
-            || (matches!(name, "jmp" | "call")
-                && matches!(
-                    instruction.address_operand,
-                    Some(AddressOperand::Indirect { .. })
-                ))
-    });
+    // HIEW 8.63 never prints `ptr`: a memory size the backend states
+    // becomes the short prefix in every mode.
+    let qualify_memory = x87_memory_size(name, &mut operands).unwrap_or(true);
+    // Far indirect branches use their own mnemonics.
+    let (name, mut operands) = match (name, operands.strip_prefix("far ")) {
+        ("call", Some(rest)) => ("callf", rest),
+        ("jmp", Some(rest)) => ("jmpf", rest),
+        _ => (name, operands),
+    };
     let memory_size = qualify_memory.then_some(operands).and_then(|memory| {
         [
             ("byte ptr ", "b,"),
             ("word ptr ", "w,"),
             ("dword ptr ", "d,"),
+            ("fword ptr ", "f,"),
             ("qword ptr ", "q,"),
             ("tbyte ptr ", "t,"),
         ]
@@ -623,7 +622,10 @@ fn instruction_spans(
     });
     let (name, operands) = x87_stack_spelling(name, bytes).unwrap_or_else(|| match name {
         "int3" => ("int", "3"),
-        "ret" => ("retn", operands),
+        "int1" => ("#ICE1", ""),
+        "ret" => operands
+            .strip_prefix("far")
+            .map_or(("retn", operands), |rest| ("retf", rest.trim_start())),
         "je" => ("jz", operands),
         "jb" if long_mode => ("jc", operands),
         name if long_mode && string_io(name) => (name, ""),
@@ -636,7 +638,8 @@ fn instruction_spans(
     });
     let lane_operands = lane_operands(name, operands, mode, bytes);
     let operands = lane_operands.as_ref();
-    let mnemonic_style = if name == "retn" {
+    let returns = ends_procedure_name(name);
+    let mnemonic_style = if returns {
         BYTE_BODY.fg(Color::Cyan)
     } else {
         BYTE_BODY
@@ -656,9 +659,16 @@ fn instruction_spans(
     )];
     if let Some(target) = instruction.direct_branch.as_ref() {
         let file_target = offsets.branch_offset(row, target.address);
-        let value = file_target.map_or(i128::from(target.address.get()), |offset| {
-            base.apply(offset.get())
-        });
+        let value = file_target.map_or_else(
+            || {
+                if row.branch_outside_file && !mapped {
+                    i128::from(hiew_raw_target(instruction, mode, target.address.get()))
+                } else {
+                    i128::from(target.address.get())
+                }
+            },
+            |offset| base.apply(offset.get()),
+        );
         let address = display_address(
             value,
             if mapped || (matches!(offsets, CodeOffsets::File(_)) && file_target.is_none()) {
@@ -683,6 +693,26 @@ fn instruction_spans(
         spans.extend(operand_spans(
             after, name, mode, 0, false, immediate, colors,
         ));
+    } else if name == "enter"
+        && let [.., low, high, level] = *bytes
+    {
+        // Both fields are unsigned. The comment shows the frame size at its
+        // field width when it is printable, and otherwise the nesting level.
+        let size = u16::from_le_bytes([low, high]);
+        spans.push(Span::styled(
+            field_number(u64::from(size), 4),
+            dos_style(colors.number),
+        ));
+        spans.push(Span::raw(","));
+        spans.push(Span::styled(
+            field_number(u64::from(level), 2),
+            dos_style(colors.number),
+        ));
+        if size >= 0x20 {
+            append_immediate_comment(&mut spans, [high, low].into_iter());
+        } else if level >= 0x20 {
+            append_immediate_comment(&mut spans, std::iter::once(level));
+        }
     } else if name == "extrq"
         && width == 1
         && let Some(immediates) = bytes.last_chunk::<2>()
@@ -728,10 +758,59 @@ fn instruction_spans(
             ));
         }
     }
+    if returns {
+        // HIEW draws a return's operands and comment in the plain row color.
+        for span in spans.iter_mut().skip(1) {
+            span.style = BYTE_BODY;
+        }
+    }
     if !matches!(offsets, CodeOffsets::Edit(_)) {
         append_branch_indicator(&mut spans, row);
     }
     spans
+}
+
+/// The value HIEW 8.63 shows for a raw-file branch whose destination is
+/// outside the file. It computes destinations in 32 bits: a 16-bit short
+/// branch is not wrapped at 64 KiB, and a 64-bit destination keeps its low 32
+/// bits. Near 16-bit branches wrap at 64 KiB in both programs.
+fn hiew_raw_target(instruction: &DecodedInstruction, mode: Option<DecodeMode>, target: u64) -> u64 {
+    match mode {
+        Some(DecodeMode::X86_64) => target & 0xffff_ffff,
+        Some(DecodeMode::X86_16) => match instruction.bytes() {
+            [.., 0x70..=0x7f | 0xe0..=0xe3 | 0xeb, displacement] => {
+                let next = instruction
+                    .address
+                    .get()
+                    .wrapping_add(instruction.length as u64);
+                next.wrapping_add_signed(i64::from(*displacement as i8)) & 0xffff_ffff
+            }
+            _ => target,
+        },
+        _ => target,
+    }
+}
+
+/// The returns after which HIEW 8.63 draws its procedure separator: near and
+/// far returns, with or without an immediate, and IRET.
+fn ends_procedure_name(name: &str) -> bool {
+    matches!(name, "retn" | "retf" | "iret" | "iretd" | "iretq")
+}
+
+/// Whether a decoded x86 row ends a procedure, judged on the backend text.
+fn ends_procedure(instruction: &DecodedInstruction) -> bool {
+    if instruction.status != DecodeStatus::Decoded {
+        return false;
+    }
+    let text = instruction.text.as_str();
+    let text = ["data16 ", "data32 ", "data64 "]
+        .into_iter()
+        .find_map(|prefix| text.strip_prefix(prefix))
+        .unwrap_or(text);
+    matches!(
+        text.split(' ').next(),
+        Some("ret" | "iret" | "iretd" | "iretq")
+    )
 }
 
 fn import_label(symbol: &Symbol) -> String {
@@ -760,6 +839,8 @@ fn append_branch_indicator(spans: &mut Vec<Span<'static>>, row: &CodeRow) {
         };
         spans.push(Span::raw(format!(" --{arrow}")));
         spans.push(Span::styled(label.to_string(), BRANCH));
+    } else if row.branch_outside_file {
+        spans.push(Span::raw(" --X"));
     }
 }
 
@@ -816,6 +897,16 @@ fn x87_stack_spelling<'a>(name: &'a str, bytes: &[u8]) -> Option<(&'a str, &'sta
 
 fn string_io(name: &str) -> bool {
     matches!(name, "insb" | "insw" | "insd" | "outsb" | "outsw" | "outsd")
+}
+
+/// An unsigned field as HIEW prints it: decimal up to nine, otherwise
+/// hexadecimal padded to the field's digits after a leading zero.
+fn field_number(value: u64, digits: usize) -> String {
+    if value <= 9 {
+        value.to_string()
+    } else {
+        format!("0{value:0>digits$X}")
+    }
 }
 
 fn hex_literal(digits: &str) -> String {
@@ -1105,24 +1196,28 @@ fn wide_lane_register(register: &str) -> Option<&str> {
     }
 }
 
+/// The memory size of a later operand. HIEW 8.63 never prints `ptr`: a stated
+/// size becomes the short prefix, and the BOUND bounds pair has none.
 fn sized_memory_operand<'a>(source: &'a str, mnemonic: &str) -> Option<(&'a str, &'static str)> {
+    const SIZES: [(&str, &str); 6] = [
+        ("byte ptr ", "b,"),
+        ("word ptr ", "w,"),
+        ("dword ptr ", "d,"),
+        ("fword ptr ", "f,"),
+        ("qword ptr ", "q,"),
+        ("tbyte ptr ", "t,"),
+    ];
     match mnemonic {
         "vcvtpd2ps" | "vcvtpd2dq" | "vcvttpd2dq" => source
             .strip_prefix("xmmword ptr ")
             .or_else(|| source.strip_prefix("ymmword ptr "))
             .map(|memory| (memory, "")),
-        "vcvtsi2ss" | "vcvtsi2sd" => [("dword ptr ", "d,"), ("qword ptr ", "q,")]
+        "bound" => SIZES
+            .into_iter()
+            .find_map(|(prefix, _)| source.strip_prefix(prefix).map(|memory| (memory, ""))),
+        _ => SIZES
             .into_iter()
             .find_map(|(prefix, size)| source.strip_prefix(prefix).map(|memory| (memory, size))),
-        "crc32" => [
-            ("byte ptr ", "b,"),
-            ("word ptr ", "w,"),
-            ("dword ptr ", "d,"),
-            ("qword ptr ", "q,"),
-        ]
-        .into_iter()
-        .find_map(|(prefix, size)| source.strip_prefix(prefix).map(|memory| (memory, size))),
-        _ => None,
     }
 }
 

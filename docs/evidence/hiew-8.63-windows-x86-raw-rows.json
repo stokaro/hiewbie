@@ -1,0 +1,355 @@
+{
+  "schema_version": 1,
+  "scenario": "x86 Decode rows on generated raw files",
+  "observation_date": "2026-12-10",
+  "reference_version": "Registered HIEW 8.63 for Windows x64",
+  "candidate_source_commit": "c08176d22724a2de765c0d5a6412f8134143e39d",
+  "environment": {
+    "host": "Windows Server Core LTSC 2022 in a Hyper-V-isolated container",
+    "candidate_target": "x86_64-pc-windows-msvc",
+    "candidate_settings": "hiew-8.63 profile active, so raw files open in x86-16 as in HIEW",
+    "terminal": "ConPTY through scripts/run_conpty.ps1",
+    "input": "Win32 console key records from scripts/hiew_reference_probe.ps1",
+    "terminal_cells": "80x25"
+  },
+  "fixture": "Generated raw files. Each input is followed by eight or more 90 bytes. A corpus row keeps its slot offset behind 90 bytes and is followed by sixteen 90 bytes.",
+  "oracle": "After every key, the text of each row below the title from column 2 and the attribute of every nonblank cell on those rows. Enter, Enter opened Decode in x86-16; Ctrl+F1 selected x86-32 and then x86-64.",
+  "paired_checks": {
+    "terminal_size": "80x25",
+    "raw_cases": [
+      {
+        "name": "b-c5f877",
+        "bytes": "C5F8779090909090909090",
+        "keys": "Enter,Enter,Ctrl+F1,Ctrl+F1"
+      },
+      {
+        "name": "b-c4e26d98cb",
+        "bytes": "C4E26D98CB9090909090909090",
+        "keys": "Enter,Enter,Ctrl+F1,Ctrl+F1"
+      },
+      {
+        "name": "b-62f164ca58cc",
+        "bytes": "62F164CA58CC9090909090909090",
+        "keys": "Enter,Enter,Ctrl+F1,Ctrl+F1"
+      },
+      {
+        "name": "b-66c5f877",
+        "bytes": "66C5F8779090909090909090",
+        "keys": "Enter,Enter,Ctrl+F1,Ctrl+F1"
+      },
+      {
+        "name": "b-67c5f877",
+        "bytes": "67C5F8779090909090909090",
+        "keys": "Enter,Enter,Ctrl+F1,Ctrl+F1"
+      },
+      {
+        "name": "b-f3c5f877",
+        "bytes": "F3C5F8779090909090909090",
+        "keys": "Enter,Enter,Ctrl+F1,Ctrl+F1"
+      },
+      {
+        "name": "b-64c4e26d98cb",
+        "bytes": "64C4E26D98CB9090909090909090",
+        "keys": "Enter,Enter,Ctrl+F1,Ctrl+F1"
+      },
+      {
+        "name": "b-f0c4e26d98cb",
+        "bytes": "F0C4E26D98CB9090909090909090",
+        "keys": "Enter,Enter,Ctrl+F1,Ctrl+F1"
+      },
+      {
+        "name": "b-c400",
+        "bytes": "C4009090909090909090",
+        "keys": "Enter,Enter,Ctrl+F1,Ctrl+F1"
+      },
+      {
+        "name": "b-c500",
+        "bytes": "C5009090909090909090",
+        "keys": "Enter,Enter,Ctrl+F1,Ctrl+F1"
+      },
+      {
+        "name": "b-c5e9efcb",
+        "bytes": "C5E9EFCB9090909090909090",
+        "keys": "Enter,Enter,Ctrl+F1,Ctrl+F1"
+      },
+      {
+        "name": "b-c5edefcb",
+        "bytes": "C5EDEFCB9090909090909090",
+        "keys": "Enter,Enter,Ctrl+F1,Ctrl+F1"
+      },
+      {
+        "name": "b-66c5edefcb",
+        "bytes": "66C5EDEFCB9090909090909090",
+        "keys": "Enter,Enter,Ctrl+F1,Ctrl+F1"
+      },
+      {
+        "name": "b-f3c4e26d00cb",
+        "bytes": "F3C4E26D00CB9090909090909090",
+        "keys": "Enter,Enter,Ctrl+F1,Ctrl+F1"
+      },
+      {
+        "name": "b-c4e27d58ca",
+        "bytes": "C4E27D58CA9090909090909090",
+        "keys": "Enter,Enter,Ctrl+F1,Ctrl+F1"
+      },
+      {
+        "name": "b-8fe868a2cb40",
+        "bytes": "8FE868A2CB409090909090909090",
+        "keys": "Enter,Enter,Ctrl+F1,Ctrl+F1"
+      },
+      {
+        "name": "b-f08fe8",
+        "bytes": "F08FE89090909090909090",
+        "keys": "Enter,Enter,Ctrl+F1,Ctrl+F1"
+      },
+      {
+        "name": "b-f30fae2510000000",
+        "bytes": "F30FAE25100000009090909090909090",
+        "keys": "Enter,Enter,Ctrl+F1,Ctrl+F1"
+      },
+      {
+        "name": "b-f30fbcc8",
+        "bytes": "F30FBCC89090909090909090",
+        "keys": "Enter,Enter,Ctrl+F1,Ctrl+F1"
+      },
+      {
+        "name": "b-660fae38",
+        "bytes": "660FAE389090909090909090",
+        "keys": "Enter,Enter,Ctrl+F1,Ctrl+F1"
+      },
+      {
+        "name": "b-f30fae00",
+        "bytes": "F30FAE009090909090909090",
+        "keys": "Enter,Enter,Ctrl+F1,Ctrl+F1"
+      },
+      {
+        "name": "b-f30fae0510000000",
+        "bytes": "F30FAE05100000009090909090909090",
+        "keys": "Enter,Enter,Ctrl+F1,Ctrl+F1"
+      },
+      {
+        "name": "rip-at-20",
+        "bytes": "9090909090909090909090909090909090909090909090909090909090909090F30FAE05100000009090909090909090",
+        "keys": "Enter,Enter,Ctrl+F1,Ctrl+F1,F5,2,0,Enter"
+      },
+      {
+        "name": "search-16",
+        "bytes": "C5F8770190C3",
+        "keys": "Enter,Enter,Down,Down,Down,Down,F6"
+      },
+      {
+        "name": "search-32",
+        "bytes": "C5EDEFEB0190C3",
+        "keys": "Enter,Enter,Ctrl+F1,Down,Down,Down,F6"
+      },
+      {
+        "name": "search-64",
+        "bytes": "C5EDEFEB0190C3",
+        "keys": "Enter,Enter,Ctrl+F1,Ctrl+F1,Down,Down,Down,F6"
+      },
+      {
+        "name": "v-c4e07d58",
+        "bytes": "C4E07D589090909090909090",
+        "keys": "Enter,Enter,Ctrl+F1,Ctrl+F1"
+      },
+      {
+        "name": "v-c4047d58",
+        "bytes": "C4047D589090909090909090",
+        "keys": "Enter,Enter,Ctrl+F1,Ctrl+F1"
+      },
+      {
+        "name": "v-c4e37dff",
+        "bytes": "C4E37DFF9090909090909090",
+        "keys": "Enter,Enter,Ctrl+F1,Ctrl+F1"
+      },
+      {
+        "name": "v-c4e27dff",
+        "bytes": "C4E27DFF9090909090909090",
+        "keys": "Enter,Enter,Ctrl+F1,Ctrl+F1"
+      },
+      {
+        "name": "v-c41f7d58",
+        "bytes": "C41F7D589090909090909090",
+        "keys": "Enter,Enter,Ctrl+F1,Ctrl+F1"
+      },
+      {
+        "name": "v-c4c17d58",
+        "bytes": "C4C17D589090909090909090",
+        "keys": "Enter,Enter,Ctrl+F1,Ctrl+F1"
+      },
+      {
+        "name": "v-c5f890",
+        "bytes": "C5F8909090909090909090",
+        "keys": "Enter,Enter,Ctrl+F1,Ctrl+F1"
+      },
+      {
+        "name": "v-c5f8ff",
+        "bytes": "C5F8FF9090909090909090",
+        "keys": "Enter,Enter,Ctrl+F1,Ctrl+F1"
+      },
+      {
+        "name": "v-c50090",
+        "bytes": "C500909090909090909090",
+        "keys": "Enter,Enter,Ctrl+F1,Ctrl+F1"
+      },
+      {
+        "name": "v-c5f8c2",
+        "bytes": "C5F8C29090909090909090",
+        "keys": "Enter,Enter,Ctrl+F1,Ctrl+F1"
+      },
+      {
+        "name": "r-c3",
+        "bytes": "C39090909090909090",
+        "keys": "Enter,Enter,Ctrl+F1,Ctrl+F1"
+      },
+      {
+        "name": "r-c20400",
+        "bytes": "C204009090909090909090",
+        "keys": "Enter,Enter,Ctrl+F1,Ctrl+F1"
+      },
+      {
+        "name": "r-cb",
+        "bytes": "CB9090909090909090",
+        "keys": "Enter,Enter,Ctrl+F1,Ctrl+F1"
+      },
+      {
+        "name": "r-ca0400",
+        "bytes": "CA04009090909090909090",
+        "keys": "Enter,Enter,Ctrl+F1,Ctrl+F1"
+      },
+      {
+        "name": "r-66cb",
+        "bytes": "66CB9090909090909090",
+        "keys": "Enter,Enter,Ctrl+F1,Ctrl+F1"
+      },
+      {
+        "name": "r-48cb",
+        "bytes": "48CB9090909090909090",
+        "keys": "Enter,Enter,Ctrl+F1,Ctrl+F1"
+      },
+      {
+        "name": "r-cf",
+        "bytes": "CF9090909090909090",
+        "keys": "Enter,Enter,Ctrl+F1,Ctrl+F1"
+      },
+      {
+        "name": "f1",
+        "bytes": "F19090909090909090",
+        "keys": "Enter,Enter,Ctrl+F1,Ctrl+F1"
+      },
+      {
+        "name": "f1-f1",
+        "bytes": "F1F19090909090909090",
+        "keys": "Enter,Enter,Ctrl+F1,Ctrl+F1"
+      },
+      {
+        "name": "j-back-in-file",
+        "bytes": "909090EBFC9090909090909090",
+        "keys": "Enter,Enter,Ctrl+F1,Ctrl+F1"
+      },
+      {
+        "name": "j-e900ff",
+        "bytes": "E900FF9090909090909090",
+        "keys": "Enter,Enter,Ctrl+F1,Ctrl+F1"
+      },
+      {
+        "name": "j-e8-neg16",
+        "bytes": "E8F0FF9090909090909090",
+        "keys": "Enter,Enter,Ctrl+F1,Ctrl+F1"
+      },
+      {
+        "name": "j-eb00",
+        "bytes": "EB009090909090909090",
+        "keys": "Enter,Enter,Ctrl+F1,Ctrl+F1"
+      },
+      {
+        "name": "j-e9-big",
+        "bytes": "E9FFFFFF7F9090909090909090",
+        "keys": "Enter,Enter,Ctrl+F1,Ctrl+F1"
+      },
+      {
+        "name": "j-7f-beyond",
+        "bytes": "7F709090909090909090",
+        "keys": "Enter,Enter,Ctrl+F1,Ctrl+F1"
+      },
+      {
+        "name": "e-414243",
+        "bytes": "C84142439090909090909090",
+        "keys": "Enter,Enter,Ctrl+F1,Ctrl+F1"
+      },
+      {
+        "name": "e-414205",
+        "bytes": "C84142059090909090909090",
+        "keys": "Enter,Enter,Ctrl+F1,Ctrl+F1"
+      },
+      {
+        "name": "e-050043",
+        "bytes": "C80500439090909090909090",
+        "keys": "Enter,Enter,Ctrl+F1,Ctrl+F1"
+      },
+      {
+        "name": "e-410000",
+        "bytes": "C84100009090909090909090",
+        "keys": "Enter,Enter,Ctrl+F1,Ctrl+F1"
+      },
+      {
+        "name": "e-002041",
+        "bytes": "C80020419090909090909090",
+        "keys": "Enter,Enter,Ctrl+F1,Ctrl+F1"
+      },
+      {
+        "name": "bd-6200",
+        "bytes": "62009090909090909090",
+        "keys": "Enter,Enter,Ctrl+F1,Ctrl+F1"
+      },
+      {
+        "name": "bd-666200",
+        "bytes": "6662009090909090909090",
+        "keys": "Enter,Enter,Ctrl+F1,Ctrl+F1"
+      },
+      {
+        "name": "mz-0fb600",
+        "bytes": "0FB6009090909090909090",
+        "keys": "Enter,Enter,Ctrl+F1,Ctrl+F1"
+      },
+      {
+        "name": "mz-660fbf00",
+        "bytes": "660FBF009090909090909090",
+        "keys": "Enter,Enter,Ctrl+F1,Ctrl+F1"
+      }
+    ],
+    "raw_result": {
+      "cases": 60,
+      "decode_frames": 194,
+      "matching_text_frames": 191,
+      "matching_attribute_frames": 192,
+      "retained_differences": [
+        "C5 F8 90 in x86-32 and x86-64: hiewbie decodes the AVX-512 kmovw k2,[eax] over eight bytes; HIEW shows a three-byte #UD.",
+        "C4 C1 7D 58 in x86-32: hiewbie shows [eax] where HIEW shows [r8d]."
+      ]
+    },
+    "corpus_cases": {
+      "source": [
+        "tests/fixtures/x86-16-hiew-8.63.tsv",
+        "tests/fixtures/x86-32-64-hiew-8.63.tsv"
+      ],
+      "cases": 124,
+      "keys": "Enter, Enter for the 16-bit corpus; Enter, Enter, Ctrl+F1, Ctrl+F1 for the 32/64-bit corpus"
+    },
+    "corpus_result": {
+      "decode_frames": 310,
+      "matching_text_frames": 310,
+      "matching_attribute_frames": 310
+    }
+  },
+  "fixed_by_the_comparison": [
+    "A direct branch outside a raw file shows X and takes no jump key.",
+    "Such a destination uses HIEW 32-bit arithmetic: a 16-bit short branch is not wrapped at 64 KiB, and x86-64 keeps the low 32 bits.",
+    "CB and CA are retf, F1 is #ICE1, and every retn, retf, iret and iretd row ends with the procedure separator in the plain row color.",
+    "An undecodable VEX prefix and its opcode form one #UD, #UD(32) or #UD(64) row.",
+    "A stated memory size uses the short prefix in any operand and bitness, BOUND states none, and far indirect branches are callf and jmpf.",
+    "The ENTER comment shows the two-byte frame size when it is at least 20h, and otherwise the nesting level."
+  ],
+  "expected_rows": "tests/fixtures/x86-raw-rows-hiew-8.63.tsv",
+  "distribution_and_raw_capture_in_repository": false
+}

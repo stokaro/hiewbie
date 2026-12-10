@@ -1400,16 +1400,15 @@
       },
       "reference_version": "/reference_version",
       "environment": "/environment",
-      "dimensions": {
-        "gap": "The capture records 120 columns but not the row count."
-      },
+      "dimensions": "/recapture/terminal_size",
       "fixture": "/environment/fixtures",
       "expected": "/paired_checks",
       "differences": "reference/hiew-8.63.md#x86-decode-viewport",
       "regression": [
         "crates/hiewbie-core/src/analysis_tests.rs::hiew_16_branch_navigation_and_aligned_search_share_instruction_boundaries",
         "crates/hiewbie-core/src/instructions/tests.rs::hiew_16_modrm_rejection_keeps_prefixes_and_requires_the_modrm_byte",
-        "crates/hiewbie-core/src/instructions/tests.rs::x86_16_inventory_matches_portable_and_compatibility_boundaries"
+        "crates/hiewbie-core/src/instructions/tests.rs::x86_16_inventory_matches_portable_and_compatibility_boundaries",
+        "crates/hiewbie/src/terminal/tests.rs::decode_raw_rows_match_windows_reference_screens"
       ]
     },
     "hiew-8.63-windows-x86-32-64.json": {
@@ -1419,15 +1418,14 @@
       },
       "reference_version": "/reference_version",
       "environment": "/environment",
-      "dimensions": {
-        "gap": "The capture states equal console dimensions but not their size."
-      },
+      "dimensions": "/recapture/terminal_size",
       "fixture": "/environment/fixtures",
       "expected": "/paired_checks",
       "differences": "reference/hiew-8.63.md#x86-decode-viewport",
       "regression": [
         "crates/hiewbie/src/terminal/tests.rs::code_matches_the_observed_32_and_64_bit_extension_rows",
-        "crates/hiewbie-core/src/analysis_tests.rs::hiew_wide_aligned_scan_finds_the_branch_after_invalid_vex_l"
+        "crates/hiewbie-core/src/analysis_tests.rs::hiew_wide_aligned_scan_finds_the_branch_after_invalid_vex_l",
+        "crates/hiewbie/src/terminal/tests.rs::decode_raw_rows_match_windows_reference_screens"
       ]
     },
     "hiew-8.63-windows-x86-assembly.json": {
@@ -1481,6 +1479,29 @@
       "differences": "reference/hiew-8.63.md#x86-decode-viewport",
       "regression": [
         "crates/hiewbie-core/src/analysis_tests.rs::mapped_operands_follow_data_and_checked_pointer_contents_separately"
+      ]
+    },
+    "hiew-8.63-windows-x86-raw-rows.json": {
+      "candidate_commit": "/candidate_source_commit",
+      "reference_version": "/reference_version",
+      "environment": "/environment",
+      "dimensions": "/paired_checks/terminal_size",
+      "fixture": [
+        "/fixture",
+        "/paired_checks/raw_cases",
+        "/paired_checks/corpus_cases"
+      ],
+      "expected": [
+        "/expected_rows",
+        "/paired_checks/raw_result",
+        "/paired_checks/corpus_result"
+      ],
+      "differences": "reference/hiew-8.63.md#x86-decode-viewport",
+      "regression": [
+        "crates/hiewbie/src/terminal/tests.rs::decode_raw_rows_match_windows_reference_screens",
+        "crates/hiewbie/src/terminal/tests.rs::decode_group_rows_match_observed_instruction_text",
+        "crates/hiewbie-core/src/analysis_tests.rs::architectural_x86_wrap_never_wraps_the_raw_file_offset",
+        "crates/hiewbie-web/src/session.rs::browser_marks_branches_outside_the_file_without_a_key"
       ]
     }
   }

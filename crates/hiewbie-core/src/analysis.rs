@@ -65,6 +65,9 @@ pub struct CodeRow {
     pub indirect_target: Option<VirtualAddress>,
     /// Marks the first valid row in a span whose Thumb IT context is unknown.
     pub thumb_it_unknown: bool,
+    /// A direct near branch in a raw file whose destination has no file
+    /// offset. HIEW 8.63 gives it no jump-table key and marks it `X`.
+    pub branch_outside_file: bool,
     pub(crate) dos_target: Option<DosAddress>,
     indirect_branch_target: Option<BranchTarget>,
     pub(crate) branch_problem: Option<&'static str>,
@@ -1161,6 +1164,20 @@ impl Analysis {
             return self.virtual_offset(address, len);
         }
         check_target_offset(FileOffset::new(address.get()), len)
+    }
+
+    /// Whether a raw file has no byte at an x86 branch destination, using the
+    /// mapping of [`Self::branch_offset`]. HIEW 8.63 was observed marking such
+    /// branches on raw files only, so executable images keep their numbered
+    /// destination and its precise follow error.
+    fn raw_x86_destination_outside_file(&self, address: VirtualAddress, len: u64) -> bool {
+        if self.executable.is_some() {
+            return false;
+        }
+        if !self.automatic_raw() {
+            return self.virtual_offset(address, len).is_err();
+        }
+        check_target_offset(FileOffset::new(address.get()), len).is_err()
     }
 
     fn aarch64_destination_problem(&self, offset: FileOffset) -> Option<&'static str> {
@@ -2340,6 +2357,13 @@ impl Analysis {
             // slots. A label for either slot must identify its own row.
             let shared_branch =
                 branch.filter(|_| !matches!(operand, Some(AddressOperand::Indirect { .. })));
+            let branch_outside_file = dos_target.is_none()
+                && ne_indirect.is_none()
+                && shared_branch.is_some_and(|(target, _)| {
+                    target.mode.is_x86()
+                        && self.raw_x86_destination_outside_file(target.address, document.len())
+                });
+            let shared_branch = shared_branch.filter(|_| !branch_outside_file);
             let numbered = shared_branch
                 .and_then(|target| {
                     branch_destinations
@@ -2348,7 +2372,7 @@ impl Analysis {
                         .map(|index| index + 1)
                 })
                 .or_else(|| {
-                    if (branch.is_some() || operand.is_some())
+                    if (shared_branch.is_some() || operand.is_some())
                         && branch_destinations.len() < target_count
                     {
                         branch_destinations.push(shared_branch);
@@ -2405,6 +2429,7 @@ impl Analysis {
                 operand,
                 indirect_target: resolved_indirect.map(|target| target.address),
                 thumb_it_unknown,
+                branch_outside_file,
                 dos_target,
                 indirect_branch_target,
                 branch_problem,

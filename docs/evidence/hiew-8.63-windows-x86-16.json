@@ -38,5 +38,14 @@
     "observed_row": "7701 ja 000000005 --↓1",
     "comparison": "Both programs found the branch after the C5 rejection and the F8 row."
   },
-  "limits": "The observations cover selected encodings. The original shows an LDS operand for a lone C5 at EOF. The candidate reports truncated input and preserves the raw byte. Newer-extension boundary differences in 32-bit and 64-bit Decode remain open."
+  "limits": "The observations cover selected encodings. The original shows an LDS operand for a lone C5 at EOF. The candidate reports truncated input and preserves the raw byte. Newer-extension boundary differences in 32-bit and 64-bit Decode remain open.",
+  "recapture": {
+    "observation_date": "2026-12-10",
+    "terminal_size": "80x25",
+    "candidate_source_commit": "c08176d22724a2de765c0d5a6412f8134143e39d",
+    "method": "Each distinct row of tests/fixtures/x86-16-hiew-8.63.tsv alone in a generated raw file at its slot offset behind 90 bytes, opened in registered HIEW 8.63 and the candidate through ConPTY at 80x25 with keys Enter, Enter (x86-16).",
+    "comparison": "Row text below the title and the attribute of every nonblank cell, in every x86-16 Decode frame.",
+    "result": "All frames matched after the fixes recorded in hiew-8.63-windows-x86-raw-rows.json.",
+    "evidence": "hiew-8.63-windows-x86-raw-rows.json"
+  }
 }
