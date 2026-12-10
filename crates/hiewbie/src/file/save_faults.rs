@@ -545,6 +545,38 @@ fn fallback_publication_without_a_change_saves_normally() {
     assert_eq!(fs::read_dir(directory.path()).unwrap().count(), 1);
 }
 
+/// Another process moves the original away and puts a file in its place
+/// after the final check. An ordinary rename cannot refuse that, so the save
+/// reports that the original moved; the original keeps its bytes under its new
+/// name.
+#[cfg(any(target_os = "linux", target_os = "macos", target_os = "freebsd"))]
+#[test]
+fn a_source_moved_during_fallback_publication_is_reported() {
+    let (directory, path, mut document) = fixture();
+    let aside = directory.path().join("moved.bin");
+    let (source, moved) = (path.clone(), aside.clone());
+    let error = with_action(
+        Fault::BeforePublication,
+        move || {
+            fs::rename(&source, &moved).unwrap();
+            fs::write(&source, b"intruder").unwrap();
+        },
+        || by_ordinary_rename(|| save_document(&mut document).unwrap_err()),
+    );
+    assert!(
+        matches!(error, SaveError::ReplacedButRefreshFailed(_)),
+        "{error:?}"
+    );
+    assert!(
+        error
+            .to_string()
+            .contains("the original was moved before publication"),
+        "{error}"
+    );
+    assert_eq!(fs::read(&path).unwrap(), TARGET);
+    assert_eq!(fs::read(&aside).unwrap(), SOURCE);
+}
+
 /// Shrinking reports only an attribute change on APFS and UFS, and that
 /// counts as a modification of the displaced original.
 #[cfg(any(target_os = "linux", target_os = "macos", target_os = "freebsd"))]
