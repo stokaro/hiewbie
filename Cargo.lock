@@ -367,8 +367,8 @@ dependencies = [
  "hiewbie-freebsd-metadata",
  "hiewbie-freebsd-watch",
  "hiewbie-macos-acl",
- "hiewbie-macos-watch",
  "hiewbie-unix-device",
+ "hiewbie-unix-publish",
  "hiewbie-windows-input",
  "hiewbie-windows-metadata",
  "libc",
@@ -427,14 +427,14 @@ name = "hiewbie-macos-acl"
 version = "0.1.0"
 
 [[package]]
-name = "hiewbie-macos-watch"
+name = "hiewbie-unix-device"
 version = "0.1.0"
 dependencies = [
  "libc",
 ]
 
 [[package]]
-name = "hiewbie-unix-device"
+name = "hiewbie-unix-publish"
 version = "0.1.0"
 dependencies = [
  "libc",

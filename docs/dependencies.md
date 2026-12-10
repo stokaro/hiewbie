@@ -53,9 +53,11 @@ a narrow descriptor-based boundary. It uses the SDK declarations and the
 and [serialization contract](https://github.com/apple-oss-distributions/Libc/blob/71bbe350ab79eef58113991d817ccc6165061a64/posix1e/acl_copy_ext.3)
 as API references. The crate ships no Apple source, adds no registry dependency,
 and keeps the workspace's unsafe-code prohibition in the editor and core.
-The first-party `hiewbie-macos-watch` crate does the same for the kqueue vnode
-filter that checked save publication arms on the opened source. It uses only
-the locked `libc` declarations.
+The first-party `hiewbie-unix-publish` crate does the same for checked save
+publication on Linux and macOS: it exchanges entries through the C library's
+`renameat2` or `renamex_np`, so the native fault injector can interpose the
+call as it does `rename`, and on macOS it arms the kqueue vnode filter on the
+opened source. It uses only the locked `libc` declarations.
 
 The first-party `hiewbie-freebsd-metadata` crate wraps the descriptor-based
 [FreeBSD ACL API](https://github.com/freebsd/freebsd-src/blob/1e85e58a3d48efeca097629666c7d52659869898/sys/sys/acl.h)

@@ -163,13 +163,9 @@ fn verify_exchange(
 
 #[cfg(any(target_os = "linux", target_os = "macos"))]
 mod platform {
-    use std::{io, path::Path};
+    use std::io;
 
-    use rustix::fs::{CWD, RenameFlags, renameat_with};
-
-    pub(super) fn exchange(from: &Path, to: &Path) -> io::Result<()> {
-        Ok(renameat_with(CWD, from, CWD, to, RenameFlags::EXCHANGE)?)
-    }
+    pub(super) use hiewbie_unix_publish::exchange;
 
     /// The kernel or filesystem cannot exchange entries; rename instead.
     pub(super) fn exchange_unsupported(error: &io::Error) -> bool {
@@ -233,5 +229,5 @@ mod platform {
     }
 
     #[cfg(target_os = "macos")]
-    pub(super) use hiewbie_macos_watch::VnodeWatch as Watch;
+    pub(super) use hiewbie_unix_publish::VnodeWatch as Watch;
 }

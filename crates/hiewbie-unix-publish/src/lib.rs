@@ -1,15 +1,44 @@
-//! A read-only watch of one open vnode, used to refuse a save whose source
-//! changed after its final check.
+//! Publication primitives for checked saves: an exchange of two directory
+//! entries and, on macOS, a read-only watch of one open vnode.
+//!
+//! The exchange calls the C library's `renameat2` or `renamex_np` rather than
+//! a raw system call, so test injectors can interpose it like `rename`.
 
-#![cfg(target_os = "macos")]
+#![cfg(any(target_os = "linux", target_os = "macos"))]
 
+use std::{ffi::CString, io, os::unix::ffi::OsStrExt, path::Path};
+#[cfg(target_os = "macos")]
 use std::{
     fs::File,
-    io,
     os::fd::{AsRawFd, FromRawFd, OwnedFd},
     ptr,
 };
 
+/// Exchange the entries at `from` and `to` in one step.
+pub fn exchange(from: &Path, to: &Path) -> io::Result<()> {
+    let path = |path: &Path| {
+        CString::new(path.as_os_str().as_bytes())
+            .map_err(|_| io::Error::new(io::ErrorKind::InvalidInput, "path contains NUL"))
+    };
+    let (from, to) = (path(from)?, path(to)?);
+    // SAFETY: Both strings are NUL-terminated and outlive the call.
+    #[cfg(target_os = "linux")]
+    let result = unsafe {
+        libc::renameat2(
+            libc::AT_FDCWD,
+            from.as_ptr(),
+            libc::AT_FDCWD,
+            to.as_ptr(),
+            libc::RENAME_EXCHANGE,
+        )
+    };
+    // SAFETY: Both strings are NUL-terminated and outlive the call.
+    #[cfg(target_os = "macos")]
+    let result = unsafe { libc::renamex_np(from.as_ptr(), to.as_ptr(), libc::RENAME_SWAP) };
+    check(result).map(drop)
+}
+
+#[cfg(target_os = "macos")]
 #[derive(Debug)]
 pub struct VnodeWatch {
     queue: OwnedFd,
@@ -17,6 +46,7 @@ pub struct VnodeWatch {
     _file: File,
 }
 
+#[cfg(target_os = "macos")]
 impl VnodeWatch {
     /// `RENAME_SWAP` reports `NOTE_DELETE` on APFS, so deletion and rename are
     /// registered but not treated as changes; callers check identities.
@@ -73,6 +103,7 @@ impl VnodeWatch {
     }
 }
 
+/// Map a C library result to the calling thread's `errno`.
 fn check(result: libc::c_int) -> io::Result<libc::c_int> {
     if result == -1 {
         Err(io::Error::last_os_error())
@@ -84,11 +115,14 @@ fn check(result: libc::c_int) -> io::Result<libc::c_int> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::{fs, io::Write, os::unix::fs::PermissionsExt};
+    use std::fs;
 
+    #[cfg(target_os = "macos")]
     #[test]
     fn writes_and_attribute_changes_are_reported_but_rename_is_not() {
-        let directory = tempfile_dir();
+        use std::{io::Write, os::unix::fs::PermissionsExt};
+
+        let directory = tempfile_dir("watch");
         let path = directory.join("source");
         fs::write(&path, b"original").unwrap();
         let file = File::open(&path).unwrap();
@@ -108,8 +142,25 @@ mod tests {
         fs::remove_dir_all(directory).unwrap();
     }
 
-    fn tempfile_dir() -> std::path::PathBuf {
-        let path = std::env::temp_dir().join(format!("hiewbie-macos-watch-{}", std::process::id()));
+    #[test]
+    fn exchange_swaps_both_entries() {
+        let directory = tempfile_dir("exchange");
+        let (first, second) = (directory.join("first"), directory.join("second"));
+        fs::write(&first, b"one").unwrap();
+        fs::write(&second, b"two").unwrap();
+        exchange(&first, &second).unwrap();
+        assert_eq!(fs::read(&first).unwrap(), b"two");
+        assert_eq!(fs::read(&second).unwrap(), b"one");
+        let missing = exchange(&directory.join("missing"), &second).unwrap_err();
+        assert_eq!(missing.kind(), io::ErrorKind::NotFound);
+        fs::remove_dir_all(directory).unwrap();
+    }
+
+    fn tempfile_dir(test: &str) -> std::path::PathBuf {
+        let path = std::env::temp_dir().join(format!(
+            "hiewbie-unix-publish-{test}-{}",
+            std::process::id()
+        ));
         fs::create_dir_all(&path).unwrap();
         path
     }

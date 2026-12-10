@@ -59,10 +59,13 @@ HOOK(ssize_t, writev, (int fd, const struct iovec *iov, int count)) {
     return ORIGINAL(writev)(fd, iov, count);
 }
 
-HOOK(int, rename, (const char *from, const char *to)) {
+/* Fail or hold the publication of lifecycle.bin. Returns 1 to proceed with the
+ * original call and -1 with errno set to refuse it. Publication is a rename
+ * or, where the filesystem supports it, an exchange of the two entries. */
+static int replacement_fault(const char *to) {
     const char *slash = strrchr(to, '/');
     const char *name = slash ? slash + 1 : to;
-    if (strcmp(name, "lifecycle.bin") != 0) return ORIGINAL(rename)(from, to);
+    if (strcmp(name, "lifecycle.bin") != 0) return 1;
     if (unlink(".fail-replacement") == 0) {
         errno = ENOSPC;
         return -1;
@@ -72,17 +75,35 @@ HOOK(int, rename, (const char *from, const char *to)) {
         if (marker == -1) return -1;
         close(marker);
         for (int attempt = 0; attempt < 500; ++attempt) {
-            if (access(".pause-replacement", F_OK) != 0) return ORIGINAL(rename)(from, to);
+            if (access(".pause-replacement", F_OK) != 0) return 1;
             nanosleep(&(struct timespec){.tv_nsec = 10000000}, NULL);
         }
         errno = ETIMEDOUT;
         return -1;
     }
+    return 1;
+}
+
+HOOK(int, rename, (const char *from, const char *to)) {
+    if (replacement_fault(to) == -1) return -1;
     return ORIGINAL(rename)(from, to);
 }
+
+#ifdef __APPLE__
+HOOK(int, renamex_np, (const char *from, const char *to, unsigned int flags)) {
+    if (replacement_fault(to) == -1) return -1;
+    return ORIGINAL(renamex_np)(from, to, flags);
+}
+#else
+HOOK(int, renameat2, (int from_dir, const char *from, int to_dir, const char *to, unsigned int flags)) {
+    if (replacement_fault(to) == -1) return -1;
+    return ORIGINAL(renameat2)(from_dir, from, to_dir, to, flags);
+}
+#endif
 
 #ifdef __APPLE__
 INTERPOSE(write);
 INTERPOSE(writev);
 INTERPOSE(rename);
+INTERPOSE(renamex_np);
 #endif

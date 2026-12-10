@@ -68,7 +68,8 @@ function Read-FixtureWindow([string] $Target, [string] $Offset) {
 
 function Select-FixtureDevice([string] $Target) {
     Send-Key F9
-    Expect-Screen 'Files'
+    # The editor key bar also says Files; wait for the picker's own key bar.
+    Expect-Screen 'FilHis'
     Send-Key F3 0 $alt
     Expect-Screen 'F3 checks write access'
     [PromptConsole]::Clipboard($Target)
