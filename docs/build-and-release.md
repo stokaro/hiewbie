@@ -114,7 +114,8 @@ tarball with the deterministic package regenerated from those inputs.
 
 Native packages and the browser archive take their dependency notices from one
 collector, `cargo xtask notices --package <name> --target <triple> --output
-<directory>`. It walks the locked, target-filtered graph of `hiewbie` or
+<directory>`. It resolves the locked graph offline, so run `cargo fetch
+--locked` first; `scripts/build_web.py` does this itself. It walks the locked, target-filtered graph of `hiewbie` or
 `hiewbie-web`, including build edges and excluding dev edges.
 `notices/inventory.json` records each package's license expression, locked
 source, upstream source revision, and retained notice files. A vendored path

@@ -94,7 +94,7 @@ pub fn collect_for(root: &Path, target: &str, application: &str) -> Result<Files
         .output()?;
     if !output.status.success() {
         return Err(format!(
-            "cannot resolve offline notice inventory: {}",
+            "cannot resolve offline notice inventory (run `cargo fetch --locked` first): {}",
             String::from_utf8_lossy(&output.stderr)
         )
         .into());

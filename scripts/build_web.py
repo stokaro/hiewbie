@@ -67,6 +67,9 @@ def dependency_notices() -> dict[str, bytes]:
     """Collect the WebAssembly graph's notices with the native packaging collector."""
     with tempfile.TemporaryDirectory() as directory:
         output = pathlib.Path(directory) / "tree"
+        # The collector resolves the locked graph offline, which needs every
+        # package source, not only those the WebAssembly build downloaded.
+        subprocess.run(["cargo", "fetch", "--locked"], cwd=ROOT, check=True)
         subprocess.run(
             [
                 "cargo", "xtask", "notices", "--package", "hiewbie-web",
