@@ -3777,6 +3777,7 @@ def wasm_analysis(binary: Path, directory: Path) -> None:
     # A module's own view lists header fields; a row goes to its bytes.
     header = bytearray(0xB0)
     header[0:2] = b"MZ"
+    header[0x08] = 4
     header[0x3C:0x40] = (0x80).to_bytes(4, "little")
     header[0x80:0x84] = b"PE\0\0"
     header[0x84:0x86] = (0x8664).to_bytes(2, "little")
@@ -3800,6 +3801,14 @@ def wasm_analysis(binary: Path, directory: Path) -> None:
         session.send(b"\t" + END, "Return to the view and select the last field")
         on_screen(session, "00000096 Characteristics", "The last field row was not shown")
         session.send(b"\r", "Go to the field bytes", expect_output=b"00000096")
+        # A row's command runs on its range after the view closes.
+        session.send(b"\x1b[1;5H", "Return to the DOS header")
+        session.send(F11 + DOWN + DOWN + b"\r", "Run the view example again")
+        on_screen(session, "00000000 e_magic", "The module view did not appear again")
+        session.send(DOWN * 20, "Select the DOS program row")
+        on_screen(session, "Enter shows the address in Decode", "The row did not name its command")
+        session.send(b"\r", "Decode the DOS program after the view closes")
+        on_screen(session, "0000000000000040  00  .", "The command did not show the program in Decode")
         session.expect_file(bytes(header), mtime_ns=mtime_ns)
         session.send(ESC, "Exit from view", expect_exit=True)
         session.finish()

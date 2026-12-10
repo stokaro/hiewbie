@@ -275,23 +275,28 @@ fn reports_carry_view_rows_with_optional_ranges() {
         [
             ViewRow {
                 text: "Header".into(),
-                link: None
+                link: None,
+                command: None,
             },
             ViewRow {
                 text: String::new(),
-                link: None
+                link: None,
+                command: None,
             },
             ViewRow {
                 text: "  magic   'MZ'".into(),
-                link: Some((0, 2))
+                link: Some((0, 2)),
+                command: None,
             },
             ViewRow {
                 text: " indented β".into(),
-                link: None
+                link: None,
+                command: None,
             },
             ViewRow {
                 text: "last".into(),
-                link: Some((3, 1))
+                link: Some((3, 1)),
+                command: None,
             },
         ]
     );
@@ -300,6 +305,55 @@ fn reports_carry_view_rows_with_optional_ranges() {
     assert_eq!(
         Guest::report(&rows).run(&[0]).unwrap().view.len(),
         MAX_VIEW_ROWS
+    );
+}
+
+#[test]
+fn view_rows_carry_only_listed_commands() {
+    let report = Guest::report(
+        "C 1 2 block.select-file-range  Mark it\nC 0 4 view.set-mode=code\nC 3 1 analysis.reference-list Who\n",
+    )
+    .run(&[0; 4])
+    .unwrap();
+    assert_eq!(
+        report
+            .view
+            .iter()
+            .map(|row| (row.text.as_str(), row.link, row.command))
+            .collect::<Vec<_>>(),
+        [
+            (" Mark it", Some((1, 2)), Some(RowCommand::MarkBlock)),
+            (
+                "",
+                Some((0, 4)),
+                Some(RowCommand::View(hiewbie_core::ViewMode::Code))
+            ),
+            ("Who", Some((3, 1)), Some(RowCommand::References)),
+        ]
+    );
+    // Commands that change bytes, write files, or end the session exist in
+    // the catalog, but a module cannot name them.
+    for name in [
+        "",
+        "edit.truncate",
+        "block.delete",
+        "file.save",
+        "view.quit",
+        "view.set-mode",
+        "view.set-mode=HEX",
+        "block.select-file-range=1",
+    ] {
+        assert_eq!(
+            Guest::report(&format!("C 0 1 {name} text\n")).run(&[0]),
+            Err(Rejection::Output("a view row names an unknown command")),
+            "{name}"
+        );
+    }
+    assert_eq!(
+        Guest::report("C 0 2 block.select-file-range past the end\n").run(&[0]),
+        Err(Rejection::Output(
+            "a view row lies outside the analyzed bytes"
+        ))
     );
 }
 

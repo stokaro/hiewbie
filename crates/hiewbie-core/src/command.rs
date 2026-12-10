@@ -18,7 +18,7 @@ use crate::bookmark::{
     BOOKMARK_SLOTS, Bookmark, BookmarkCommand, BookmarkMark, BookmarkViewport, Bookmarks,
 };
 use crate::calculator::{self, CalculationError};
-use crate::extensions::{Input, MAX_EXTENSION_BYTES, Operation, ProposedEdit};
+use crate::extensions::{Input, MAX_EXTENSION_BYTES, Operation, ProposedEdit, RowCommand};
 use crate::formats::{
     AddressError, BinaryFormat, DosAddress, Endian, Executable, FileLayout, FileRange, NeAddress,
     StructureRef, VirtualAddress,
@@ -3283,6 +3283,63 @@ impl<S: ByteSource> Editor<S> {
             return Err(Error::Block("Extension input extends beyond the file"));
         }
         Ok((offset, bytes))
+    }
+
+    /// Check a command that a module attached to a view row, and return what
+    /// the frontend dispatches once after the view closes. A changed document,
+    /// an active operation, or a range the command cannot use is refused here,
+    /// before anything moves.
+    pub fn prepare_extension_command(
+        &mut self,
+        revision: &DocumentRevision,
+        range: FileRange,
+        command: RowCommand,
+    ) -> Result<Vec<Command>, Error> {
+        self.require_extension_context()?;
+        if !revision.matches(&self.document) {
+            return Err(Error::Analysis(
+                "The document changed after the extension ran; run it again".into(),
+            ));
+        }
+        let document_len = self.document.len();
+        if range.len == 0
+            || range
+                .offset
+                .get()
+                .checked_add(range.len)
+                .is_none_or(|end| end > document_len)
+        {
+            return Err(Error::OutOfBounds {
+                offset: range.offset.get(),
+                length: range.len,
+                document_len,
+            });
+        }
+        let goto = Command::GotoFileTarget(range.offset);
+        Ok(match command {
+            RowCommand::View(mode) => vec![goto, Command::SetMode(mode)],
+            RowCommand::MarkBlock => {
+                self.require_block_view()?;
+                vec![Command::SelectFileBlock(range)]
+            }
+            RowCommand::References => {
+                // Start the list at the range to learn whether it can run, and
+                // put the cursor and any earlier list back.
+                let cursor = std::mem::replace(&mut self.cursor, range.offset);
+                let earlier = self.reference_list.take();
+                let started = self.start_reference_list(ReferenceScope::default(), false);
+                self.reference_list = earlier;
+                self.cursor = cursor;
+                started?;
+                vec![
+                    goto,
+                    Command::OpenReferenceList {
+                        scope: None,
+                        raw_pointers: None,
+                    },
+                ]
+            }
+        })
     }
 
     /// Show ranges an extension reported in the views. They replace earlier

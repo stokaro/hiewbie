@@ -117,7 +117,8 @@ The report is UTF-8 text with one record per line. `F <offset> <length>
 <label>` reports a nonempty range relative to the input start, with decimal
 numbers. `M <text>` gives at most one summary message. `V <text>` adds a row
 to the module's own view, and `G <offset> <length> <text>` adds a row that
-goes to a range. View rows keep their order and leading spaces, may be
+goes to a range. `C <offset> <length> <command> <text>` adds a row that runs
+a command on a range. View rows keep their order and leading spaces, may be
 empty, and are limited to 120 characters and 256 rows. Labels are limited to
 64 characters and messages to 120. Control and bidirectional formatting
 characters are rejected. A report is limited to 16 KiB and 256 findings. A
@@ -126,6 +127,30 @@ range outside the input or any other line rejects the whole report.
 A view is static text the host lays out: the guest receives no key, mouse
 or resize event and cannot redraw. The host scrolls it, follows a row's
 range with a return position, and restores the editor view on Escape.
+
+A command row names one of these commands:
+
+| Command | Effect on the row's range |
+| --- | --- |
+| `view.set-mode=hex`, `=text`, `=code` | Goes to its start in that view |
+| `block.select-file-range` | Marks it as a block, in Hex and Code |
+| `analysis.reference-list` | Lists references to its start, in Hex and Code |
+
+The names are IDs from the editor's command catalog. The list is short on
+purpose: none of these commands changes bytes, writes a file or leaves the
+document, so a row needs no permission. Any other name rejects the report.
+The host describes the command itself, because the module controls only the
+row text.
+
+The command is deferred. It may open a dialog of its own, so it cannot run
+while the module's view is open. Enter first checks the document revision of
+the run, the range, and whether the command is available in the current view.
+A failed check keeps the view open and moves nothing. Otherwise the host
+closes the view and then dispatches the command through the same path as a
+key, and the jump leaves a return position. The accepted row is gone with the
+view, so the command runs once. Escape drops it. The native
+view is modal, so a module cannot be unloaded between the two steps; in the
+browser the results ticket is spent before the command runs.
 
 Guests may use Wasm 1.0 plus the mutable-global, sign-extension, saturating
 float-to-int, multi-value, bulk-memory and reference-types proposals. This

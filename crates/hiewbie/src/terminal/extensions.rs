@@ -10,7 +10,7 @@ use std::{
 use hiewbie::file::FileSource;
 use hiewbie_core::extensions::{
     AnalysisManifest, Catalog, Descriptor, EditDecision, EditGrants, Entry, MAX_MANIFEST_BYTES,
-    Operation, ProposedEdit,
+    Operation, ProposedEdit, RowCommand,
 };
 use hiewbie_core::formats::FileRange;
 use hiewbie_core::{ByteSource, Command, Document, DocumentRevision, FileOffset};
@@ -151,11 +151,13 @@ impl Results {
         FileOffset::new(self.base.get() + finding.offset)
     }
 
-    /// The file offset a view row goes to, if it has one.
-    fn view_target(&self, row: &ViewRow) -> Option<FileOffset> {
+    /// The file range of a view row, if it has one.
+    fn view_range(&self, row: &ViewRow) -> Option<FileRange> {
         // Linked rows lie inside the analyzed input, like findings.
-        row.link
-            .map(|(offset, _)| FileOffset::new(self.base.get() + offset))
+        row.link.map(|(offset, len)| FileRange {
+            offset: FileOffset::new(self.base.get() + offset),
+            len,
+        })
     }
 
     fn len(&self) -> usize {
@@ -343,9 +345,10 @@ impl ExtensionPicker {
                 } else {
                     PANEL
                 };
-                let address = results
-                    .view_target(view_row)
-                    .map_or_else(|| " ".repeat(9), |target| format!("{:08X} ", target.get()));
+                let address = results.view_range(view_row).map_or_else(
+                    || " ".repeat(9),
+                    |range| format!("{:08X} ", range.offset.get()),
+                );
                 let text: String = view_row.text.chars().skip(results.column).collect();
                 frame.render_widget(
                     Paragraph::new(format!("{address}{}", escaped_text(&text))).style(style),
@@ -361,9 +364,14 @@ impl ExtensionPicker {
             } else {
                 " | Tab Findings | F3 Mark"
             };
+            let action = results
+                .view
+                .get(results.view_selected)
+                .and_then(|row| row.command)
+                .map_or("goes to the address", RowCommand::description);
             let footer = [
                 self.error.clone().unwrap_or(summary),
-                format!("Enter goes to the address{tab} | Esc returns"),
+                format!("Enter {action}{tab} | Esc returns"),
             ];
             for (index, label) in footer.into_iter().enumerate() {
                 frame.render_widget(
@@ -725,23 +733,35 @@ impl<S: ByteSource> Ui<S> {
                     }
                 }
                 (KeyCode::Enter, KeyModifiers::NONE) if results.viewing => {
-                    let target = results
-                        .view
-                        .get(results.view_selected)
-                        .map(|row| results.view_target(row));
-                    match target {
-                        Some(Some(target)) => {
-                            match self.dispatch_checked(Command::GotoFileTarget(target)) {
-                                Ok(_) => {
-                                    self.top = self.editor.cursor().get();
-                                    self.hex_unaligned = false;
-                                    return UiAction::Continue;
+                    if let Some(row) = results.view.get(results.view_selected) {
+                        match (results.view_range(row), row.command) {
+                            (Some(range), Some(command)) => {
+                                match self.editor.prepare_extension_command(
+                                    &results.revision,
+                                    range,
+                                    command,
+                                ) {
+                                    Ok(commands) => {
+                                        // The commands may open a dialog of
+                                        // their own, so close this one first.
+                                        drop(picker);
+                                        return self.run_deferred_commands(commands);
+                                    }
+                                    Err(error) => picker.error = Some(error.to_string()),
                                 }
-                                Err(error) => picker.error = Some(error.to_string()),
                             }
+                            (Some(range), None) => {
+                                match self.dispatch_checked(Command::GotoFileTarget(range.offset)) {
+                                    Ok(_) => {
+                                        self.top = self.editor.cursor().get();
+                                        self.hex_unaligned = false;
+                                        return UiAction::Continue;
+                                    }
+                                    Err(error) => picker.error = Some(error.to_string()),
+                                }
+                            }
+                            (None, _) => picker.error = Some("This row has no address".into()),
                         }
-                        Some(None) => picker.error = Some("This row has no address".into()),
-                        None => {}
                     }
                 }
                 (KeyCode::Enter, KeyModifiers::NONE) => {
@@ -815,6 +835,24 @@ impl<S: ByteSource> Ui<S> {
         }
         self.dialog = Some(Dialog::Extensions(picker));
         UiAction::Continue
+    }
+
+    /// Run the commands of an accepted view row, after the dialog has closed.
+    /// They move the cursor, so the view starts at it, as after a jump.
+    fn run_deferred_commands(&mut self, commands: Vec<Command>) -> UiAction {
+        let mut action = UiAction::Continue;
+        for command in commands {
+            match self.dispatch_checked(command) {
+                Ok(next) => action = next,
+                Err(error) => {
+                    self.notice(error.to_string());
+                    break;
+                }
+            }
+            self.top = self.editor.cursor().get();
+            self.hex_unaligned = false;
+        }
+        action
     }
 
     /// Catalog rows plus the manifests that failed to load.
