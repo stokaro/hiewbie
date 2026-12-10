@@ -3407,11 +3407,30 @@ function renderExtensionResults(data) {
         entry.classList.add("extension-finding");
         return entry;
     });
+    // The module's own view comes before its findings. Rows with an address
+    // go to it; the others are text.
+    const view = [];
+    if (data.view.length) {
+        const list = document.createElement("div");
+        list.className = "extension-view";
+        list.setAttribute("aria-label", `${data.name} view`);
+        for (const [index, row] of data.view.entries()) {
+            const text = `${row.offset ?? " ".repeat(8)} ${row.text}`;
+            if (row.offset) {
+                list.append(button(text, () => send("extension_view_row", { ticket: data.ticket, index })));
+            } else {
+                const line = document.createElement("div");
+                line.textContent = text;
+                list.append(line);
+            }
+        }
+        view.push(list);
+    }
     const mark = button(data.marked ? "F3 Clear marks" : "F3 Mark in views",
         () => send("extension_mark", { ticket: data.ticket }));
     mark.title = "Underline the findings in the views until the document changes";
     extensionResultsPanel = { ticket: data.ticket, reviewing, marked: data.marked };
-    openPanel(`Extensions · ${data.name}`, [summary, ...rows, mark, button("Esc", closeExtensionResults)]);
+    openPanel(`Extensions · ${data.name}`, [summary, ...view, ...rows, mark, button("Esc", closeExtensionResults)]);
 }
 
 function parseHexQuantity(field, label, allowZero = false) {

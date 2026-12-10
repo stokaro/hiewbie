@@ -115,10 +115,17 @@ Plugin ABI 1 has no imports and no start function. The module exports:
 
 The report is UTF-8 text with one record per line. `F <offset> <length>
 <label>` reports a nonempty range relative to the input start, with decimal
-numbers. `M <text>` gives at most one summary message. Labels are limited to
+numbers. `M <text>` gives at most one summary message. `V <text>` adds a row
+to the module's own view, and `G <offset> <length> <text>` adds a row that
+goes to a range. View rows keep their order and leading spaces, may be
+empty, and are limited to 120 characters and 256 rows. Labels are limited to
 64 characters and messages to 120. Control and bidirectional formatting
 characters are rejected. A report is limited to 16 KiB and 256 findings. A
 range outside the input or any other line rejects the whole report.
+
+A view is static text the host lays out: the guest receives no key, mouse
+or resize event and cannot redraw. The host scrolls it, follows a row's
+range with a return position, and restores the editor view on Escape.
 
 Guests may use Wasm 1.0 plus the mutable-global, sign-extension, saturating
 float-to-int, multi-value, bulk-memory and reference-types proposals. This
@@ -223,8 +230,8 @@ F5 rescans that directory and F8 unloads a local entry with its module. The
 [command reference](../commands.md#installed-extensions) gives the rules.
 
 Still open in this slice: protected capabilities beyond edit consent,
-host imports, annotations,
-views, formats, and a bundled browser extension set.
+host imports, annotations, views that receive events or stream output,
+formats, and a bundled browser extension set.
 
 ## Integration follow-up
 

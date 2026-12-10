@@ -684,3 +684,180 @@ fn a_saved_decision_survives_restart_and_unload_until_f6_forgets_it() {
         "{catalog}"
     );
 }
+
+const MZ_MANIFEST: &str = include_str!("../../../../examples/plugins/mz-header/mz-header.hxe");
+const MZ_MODULE: &[u8] = include_bytes!("../../../../examples/plugins/mz-header/mz-header.wasm");
+
+/// A DOS header at 0x10 whose `e_lfanew` points to an AMD64 PE header.
+fn pe_sample() -> Vec<u8> {
+    let mut bytes = vec![0; 0x10 + 0x80 + 24 + 8];
+    let header = &mut bytes[0x10..];
+    header[..2].copy_from_slice(b"MZ");
+    header[0x3c..0x40].copy_from_slice(&0x80_u32.to_le_bytes());
+    header[0x80..0x84].copy_from_slice(b"PE\0\0");
+    header[0x84..0x86].copy_from_slice(&0x8664_u16.to_le_bytes());
+    header[0x86..0x88].copy_from_slice(&3_u16.to_le_bytes());
+    bytes
+}
+
+fn run_mz_header(ui: &mut Ui<MemorySource>) -> tempfile::TempDir {
+    let directory = tempfile::tempdir().unwrap();
+    let manifest = directory.path().join("mz-header.hxe");
+    std::fs::write(&manifest, MZ_MANIFEST).unwrap();
+    std::fs::write(directory.path().join("mz-header.wasm"), MZ_MODULE).unwrap();
+    load(ui, &manifest);
+    key(ui, KeyCode::Down);
+    key(ui, KeyCode::Down);
+    key(ui, KeyCode::Enter);
+    assert!(ui.run_pending_extension());
+    directory
+}
+
+#[test]
+fn an_extension_view_lists_fields_and_goes_to_their_bytes() {
+    let mut ui = ui(&pe_sample());
+    ui.editor
+        .dispatch(Command::Goto(FileOffset::new(0x10)))
+        .unwrap();
+    let _directory = run_mz_header(&mut ui);
+    let view = screen(&mut ui, 80, 25);
+    for expected in [
+        "         DOS header",
+        "00000010 e_magic               5A4D  'MZ'",
+        "00000012 e_cblp                0000",
+        "DOS and PE file headers",
+        "Enter goes to the address | Tab Findings | F3 Mark | Esc returns",
+    ] {
+        assert!(view.contains(expected), "{expected} missing in {view}");
+    }
+    // The first row is a heading without an address.
+    key(&mut ui, KeyCode::Enter);
+    assert!(screen(&mut ui, 80, 25).contains("This row has no address"));
+    assert_eq!(ui.editor.cursor().get(), 0x10);
+
+    // A taller terminal shows more rows; the PE rows follow the DOS header.
+    let tall = screen(&mut ui, 120, 50);
+    for expected in [
+        "0000004C e_lfanew              00000080",
+        "         PE file header",
+        "00000090 Signature             00004550  'PE'",
+        "00000094 Machine               8664  AMD64",
+        "00000096 NumberOfSections      0003",
+    ] {
+        assert!(tall.contains(expected), "{expected} missing in {tall}");
+    }
+
+    // Long rows scroll sideways and back.
+    let row = |frame: &str| {
+        frame
+            .lines()
+            .find(|line| line.contains("0000002C"))
+            .map(str::to_owned)
+    };
+    key(&mut ui, KeyCode::Right);
+    let scrolled = screen(&mut ui, 80, 25);
+    // Eight columns of "e_magic" and its padding scroll out of view.
+    assert!(
+        scrolled.contains("00000010               5A4D  'MZ'"),
+        "{scrolled}"
+    );
+    assert!(scrolled.contains("         er\u{20}"), "{scrolled}");
+    key(&mut ui, KeyCode::Left);
+    assert!(row(&screen(&mut ui, 80, 25)).unwrap().contains("e_res   "));
+
+    // Tab shows the findings and returns to the view.
+    key(&mut ui, KeyCode::Tab);
+    let findings = screen(&mut ui, 80, 25);
+    for expected in [
+        "00000010     2  MZ signature",
+        "00000090     4  PE signature",
+        "Tab View",
+    ] {
+        assert!(
+            findings.contains(expected),
+            "{expected} missing in {findings}"
+        );
+    }
+    key(&mut ui, KeyCode::Tab);
+    assert!(screen(&mut ui, 80, 25).contains("e_magic"));
+
+    // End selects the last field, and Enter goes to it with a return position.
+    key(&mut ui, KeyCode::End);
+    let last = screen(&mut ui, 80, 25);
+    assert!(
+        last.contains("000000A6 Characteristics       0000"),
+        "{last}"
+    );
+    key(&mut ui, KeyCode::Enter);
+    assert!(ui.dialog.is_none());
+    assert_eq!(ui.editor.cursor().get(), 0xa6);
+    ui.editor.dispatch(Command::ReturnNavigation).unwrap();
+    assert_eq!(ui.editor.cursor().get(), 0x10);
+    assert_eq!(bytes(&mut ui), pe_sample());
+    assert!(!ui.editor.document().is_dirty());
+}
+
+#[test]
+fn an_extension_view_without_findings_or_a_pe_header_stays_usable() {
+    let mut sample = pe_sample();
+    sample[0x10 + 0x3c..0x10 + 0x40].copy_from_slice(&0x1000_u32.to_le_bytes());
+    let mut plain = ui(&pe_sample());
+    let mut ui = ui(&sample);
+    ui.editor
+        .dispatch(Command::Goto(FileOffset::new(0x10)))
+        .unwrap();
+    let _directory = run_mz_header(&mut ui);
+    key(&mut ui, KeyCode::End);
+    let view = screen(&mut ui, 80, 25);
+    assert!(
+        view.contains("e_lfanew points past the analyzed bytes"),
+        "{view}"
+    );
+    assert!(view.contains("Tab Findings"), "{view}");
+
+    // Without a DOS header there is no view, only the message.
+    let _directory = run_mz_header(&mut plain);
+    let message = screen(&mut plain, 80, 25);
+    assert!(message.contains("No DOS header at the cursor"), "{message}");
+    key(&mut plain, KeyCode::Tab);
+    key(&mut plain, KeyCode::Esc);
+    assert!(screen(&mut plain, 80, 25).contains("MZ and PE headers"));
+}
+
+#[test]
+fn mouse_selection_in_an_extension_view_goes_to_the_row() {
+    use ratatui::crossterm::event::{MouseButton::Left, MouseEvent, MouseEventKind};
+    let mut ui = ui(&pe_sample());
+    ui.editor
+        .dispatch(Command::Goto(FileOffset::new(0x10)))
+        .unwrap();
+    let _directory = run_mz_header(&mut ui);
+    let frame = screen(&mut ui, 80, 25);
+    let (column, row) = frame
+        .lines()
+        .enumerate()
+        .find_map(|(y, line)| {
+            let index = line.find("00000014 e_cp")?;
+            Some((line[..index].chars().count() as u16, y as u16))
+        })
+        .unwrap();
+    let now = Instant::now();
+    for kind in [
+        MouseEventKind::Down(Left),
+        MouseEventKind::Up(Left),
+        MouseEventKind::Down(Left),
+        MouseEventKind::Up(Left),
+    ] {
+        ui.mouse_at(
+            MouseEvent {
+                kind,
+                column,
+                row,
+                modifiers: KeyModifiers::NONE,
+            },
+            now,
+        );
+    }
+    assert!(ui.dialog.is_none());
+    assert_eq!(ui.editor.cursor().get(), 0x14);
+}
