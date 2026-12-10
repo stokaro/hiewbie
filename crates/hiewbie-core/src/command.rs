@@ -893,6 +893,13 @@ impl<S: ByteSource> Editor<S> {
                         | BinaryFormat::Ne
                         | BinaryFormat::Le
                         | BinaryFormat::Lx
+                        | BinaryFormat::Elf32
+                        | BinaryFormat::Elf64
+                        | BinaryFormat::MachO32
+                        | BinaryFormat::MachO64
+                        | BinaryFormat::Te32
+                        | BinaryFormat::Te64
+                        | BinaryFormat::TeUnknown
                 )
         }) {
             return image

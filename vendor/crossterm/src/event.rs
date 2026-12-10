@@ -131,6 +131,7 @@ pub(crate) mod timeout;
 use derive_more::derive::IsVariant;
 #[cfg(feature = "event-stream")]
 pub use stream::EventStream;
+pub use key_wire::reportable_key;
 #[cfg(unix)]
 pub use key_wire::{read_with_key_wire, track_key_wire};
 #[cfg(windows)]

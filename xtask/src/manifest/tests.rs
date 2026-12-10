@@ -145,7 +145,7 @@ fn build_environment_is_reviewed_and_native_host_is_exact() {
     manifest.targets[0]
         .build
         .environment
-        .insert("MACOSX_DEPLOYMENT_TARGET".into(), "15.0".into());
+        .insert("MACOSX_DEPLOYMENT_TARGET".into(), "14.0".into());
     assert!(manifest.validate().is_err());
     let mut manifest = fixture();
     if let Ci::Native { host, .. } = &mut manifest.targets[0].ci {

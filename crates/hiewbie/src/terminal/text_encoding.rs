@@ -1098,7 +1098,7 @@ impl<S: ByteSource> Ui<S> {
             self.dialog = Some(Dialog::TextEncoding(picker));
             return;
         }
-        if key.modifiers.is_empty() {
+        if key.modifiers.is_empty() || modal_keys::action(modal_keys::HELP_KEYS, key).is_some() {
             let row = picker.selected_row();
             let last = picker.choices.len().saturating_sub(1);
             let mut highlighted = row;

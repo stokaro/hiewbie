@@ -2,7 +2,8 @@ use std::time::{Duration, Instant};
 
 use hiewbie_windows_input::DiagnosticKey;
 use ratatui::crossterm::event::{
-    Event, KeyCode, KeyModifiers, parse_windows_vt_event, reportable_key_wire,
+    Event, KeyCode, KeyEvent, KeyEventKind, KeyModifiers, parse_windows_vt_event,
+    reportable_key_wire,
 };
 
 use super::{InputEvent, ReportedInput};
@@ -15,15 +16,45 @@ const MAX_PASTE_UNITS: usize = COMMAND_ARGUMENT_LIMIT;
 const PASTE_BEGIN: &[u8] = b"\x1b[200~";
 const PASTE_END: &[u8] = b"\x1b[201~";
 
-#[derive(Default)]
 pub(super) struct WindowsVt {
     sequence: Vec<u8>,
     high_surrogate: Option<u16>,
-    escape_deadline: Option<Instant>,
+    pending_escape: Option<(Instant, KeyModifiers)>,
     paste: Option<PasteFrame>,
+    held_modifiers: KeyModifiers,
+}
+
+impl Default for WindowsVt {
+    fn default() -> Self {
+        Self {
+            sequence: Vec::new(),
+            high_surrogate: None,
+            pending_escape: None,
+            paste: None,
+            held_modifiers: KeyModifiers::NONE,
+        }
+    }
 }
 
 impl WindowsVt {
+    pub(super) fn set_held_modifiers(&mut self, held: KeyModifiers) {
+        self.held_modifiers = held;
+    }
+
+    pub(super) fn observe_console_key(&mut self, key: KeyEvent) {
+        if key.kind == KeyEventKind::Release {
+            // ConPTY can send the press as an ESC byte and the release as a
+            // native record. Preserve modifiers delivered with that release.
+            if key.code == KeyCode::Esc
+                && let Some((_, modifiers)) = &mut self.pending_escape
+            {
+                *modifiers |= key.modifiers;
+            }
+        } else if !key.modifiers.contains(KeyModifiers::CONTROL) {
+            self.held_modifiers.remove(KeyModifiers::CONTROL);
+        }
+    }
+
     pub(super) fn is_pasting(&self) -> bool {
         self.paste.is_some()
     }
@@ -35,22 +66,23 @@ impl WindowsVt {
     }
 
     pub(super) fn wait_for(&self, now: Instant, timeout: Duration) -> Duration {
-        self.escape_deadline.map_or(timeout, |end| {
+        self.pending_escape.map_or(timeout, |(end, _)| {
             timeout.min(end.saturating_duration_since(now))
         })
     }
 
     pub(super) fn expire(&mut self, now: Instant, report: bool) -> Option<ReportedInput> {
-        if self.escape_deadline.is_some_and(|end| now >= end) {
+        if self.pending_escape.is_some_and(|(end, _)| now >= end) {
             return self.finish_escape(report);
         }
         None
     }
 
     pub(super) fn finish_escape(&mut self, report: bool) -> Option<ReportedInput> {
-        self.escape_deadline.take()?;
+        let (_, modifiers) = self.pending_escape.take()?;
         self.sequence.clear();
-        Some(vt_event(Event::Key(KeyCode::Esc.into()), b"\x1b", report))
+        let key = KeyEvent::new(KeyCode::Esc, modifiers);
+        Some(vt_event(Event::Key(key), b"\x1b", report))
     }
 
     pub(super) fn push(&mut self, unit: u16, now: Instant, report: bool) -> Option<ReportedInput> {
@@ -66,10 +98,10 @@ impl WindowsVt {
             let previous = self.finish_escape(report);
             self.sequence.clear();
             self.sequence.push(0x1b);
-            self.escape_deadline = Some(now + ESCAPE_WAIT);
+            self.pending_escape = Some((now + ESCAPE_WAIT, self.held_modifiers));
             return previous;
         }
-        self.escape_deadline = None;
+        self.pending_escape = None;
         self.sequence
             .extend_from_slice(scalar.encode_utf8(&mut [0; 4]).as_bytes());
         if self.sequence == PASTE_BEGIN {
@@ -83,7 +115,18 @@ impl WindowsVt {
             Ok(event) => event,
             Err(_) => None,
         };
-        let input = event.map(|event| vt_event(event, &self.sequence, report));
+        let input = event.map(|mut event| {
+            // Win32 can emit the same VT character for Multiply and
+            // Ctrl+Multiply. An explicit console modifier supplies the distinction.
+            if self.held_modifiers.contains(KeyModifiers::CONTROL)
+                && !self.held_modifiers.contains(KeyModifiers::ALT)
+                && self.sequence.as_slice() == b"*"
+                && let Event::Key(key) = &mut event
+            {
+                key.modifiers.insert(KeyModifiers::CONTROL);
+            }
+            vt_event(event, &self.sequence, report)
+        });
         self.sequence.clear();
         input
     }
@@ -109,9 +152,11 @@ fn vt_event(event: Event, bytes: &[u8], report: bool) -> ReportedInput {
     {
         // VT character packets do not carry the AltGr/composition flags from
         // Win32. Only explicit ASCII shortcut characters are reportable.
-        let private_character = matches!(key.code, KeyCode::Char(ch)
-            if !ch.is_ascii() || key.modifiers.contains(KeyModifiers::CONTROL | KeyModifiers::ALT));
-        if !private_character && reportable_key_wire(key, bytes) {
+        let ctrl_alt_character = matches!(key.code, KeyCode::Char(_))
+            && key
+                .modifiers
+                .contains(KeyModifiers::CONTROL | KeyModifiers::ALT);
+        if !ctrl_alt_character && reportable_key_wire(key, bytes) {
             wire = Some(bytes.into());
         } else if matches!(key.code, KeyCode::Char(_)) {
             diagnostic = Some(DiagnosticKey::Text);
@@ -221,6 +266,29 @@ mod tests {
     }
 
     #[test]
+    fn conpty_multiply_uses_explicit_control_without_reinterpreting_paste() {
+        let mut vt = WindowsVt::default();
+        let now = Instant::now();
+        for modifiers in [
+            KeyModifiers::NONE,
+            KeyModifiers::CONTROL,
+            KeyModifiers::NONE,
+        ] {
+            vt.set_held_modifiers(modifiers);
+            assert!(matches!(
+                feed(&mut vt, "*", now).as_slice(),
+                [InputEvent::Terminal(Event::Key(key))]
+                    if key.code == KeyCode::Char('*') && key.modifiers == modifiers
+            ));
+        }
+        vt.set_held_modifiers(KeyModifiers::CONTROL);
+        assert!(matches!(
+            feed(&mut vt, "\x1b[200~*\x1b[201~", now).as_slice(),
+            [InputEvent::Terminal(Event::Paste(text))] if text == "*"
+        ));
+    }
+
+    #[test]
     fn conpty_alt_f3_is_a_key_press() {
         use ratatui::crossterm::event::{KeyEventKind, KeyModifiers};
 
@@ -300,5 +368,41 @@ mod tests {
             InputEvent::Terminal(Event::Key(key)),
             InputEvent::Terminal(Event::Paste(text))
         ] if key.code == KeyCode::Esc && text == "abc"));
+    }
+
+    #[test]
+    fn conpty_keeps_escape_modifiers_and_consecutive_plain_escapes() {
+        let mut vt = WindowsVt::default();
+        let now = Instant::now();
+
+        vt.set_held_modifiers(KeyModifiers::ALT);
+        assert!(feed(&mut vt, "\x1b", now).is_empty());
+        vt.set_held_modifiers(KeyModifiers::NONE);
+        assert!(matches!(
+            vt.expire(now + ESCAPE_WAIT, false).and_then(|input| input.event),
+            Some(InputEvent::Terminal(Event::Key(key)))
+                if key == KeyEvent::new(KeyCode::Esc, KeyModifiers::ALT)
+        ));
+
+        assert!(feed(&mut vt, "\x1b", now).is_empty());
+        vt.observe_console_key(KeyEvent::new_with_kind(
+            KeyCode::Esc,
+            KeyModifiers::SHIFT,
+            KeyEventKind::Release,
+        ));
+        assert!(matches!(
+            vt.expire(now + ESCAPE_WAIT, false).and_then(|input| input.event),
+            Some(InputEvent::Terminal(Event::Key(key)))
+                if key == KeyEvent::new(KeyCode::Esc, KeyModifiers::SHIFT)
+        ));
+
+        assert!(matches!(
+            feed(&mut vt, "\x1b\x1b", now).as_slice(),
+            [InputEvent::Terminal(Event::Key(key))] if *key == KeyCode::Esc.into()
+        ));
+        assert!(matches!(
+            vt.expire(now + ESCAPE_WAIT, false).and_then(|input| input.event),
+            Some(InputEvent::Terminal(Event::Key(key))) if key == KeyCode::Esc.into()
+        ));
     }
 }

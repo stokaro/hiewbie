@@ -65,6 +65,9 @@ public static class PromptConsole {
     static extern bool GetConsoleScreenBufferInfo(SafeFileHandle output, out BufferInfo info);
     [DllImport("kernel32.dll", SetLastError = true)]
     static extern bool IsWow64Process2(IntPtr process, out ushort processMachine, out ushort nativeMachine);
+    [DllImport("kernel32.dll", SetLastError = true)]
+    static extern bool ReadConsoleOutputAttribute(SafeFileHandle output, [Out] ushort[] attributes,
+        uint length, Point start, out uint read);
     [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
     static extern bool ReadConsoleOutputCharacter(SafeFileHandle output, [Out] ushort[] text,
         uint length, Point start, out uint read);
@@ -134,6 +137,23 @@ public static class PromptConsole {
             BufferInfo info;
             if (!GetConsoleScreenBufferInfo(output, out info)) throw LastError();
             return (info.cursor.x - info.window.left) + "," + (info.cursor.y - info.window.top);
+        }
+    }
+
+    public static ushort[] AttributeRow(int row) {
+        using (var output = Open("CONOUT$", 0x80000000)) {
+            BufferInfo info;
+            if (!GetConsoleScreenBufferInfo(output, out info)) throw LastError();
+            Rect box = info.window;
+            if (row < 0 || row > box.bottom - box.top)
+                throw new ArgumentOutOfRangeException("row");
+            var attributes = new ushort[box.right - box.left + 1];
+            uint read;
+            if (!ReadConsoleOutputAttribute(output, attributes, (uint)attributes.Length,
+                    new Point { x = box.left, y = (short)(box.top + row) }, out read))
+                throw LastError();
+            if (read != attributes.Length) throw new InvalidOperationException("Incomplete console row.");
+            return attributes;
         }
     }
 

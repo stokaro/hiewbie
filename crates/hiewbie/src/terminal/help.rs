@@ -104,7 +104,10 @@ pub(super) enum HelpTopic {
     SearchAssembly,
     ExecutableMetadata(AnalysisPage),
     PeHeader,
+    PeMetadata(AnalysisPage),
+    CoffAuxiliaries,
     PeImports,
+    PeImportPicker,
     PeExports,
     SymbolFilter,
     PeSections,
@@ -124,7 +127,10 @@ pub(super) enum HelpTopic {
     NeHeader,
     NeSegments,
     NeExports,
+    NeSelfLoader,
     NetwareHeader,
+    LegacyFlags,
+    LegacyModules { raw_record: bool },
     Decoder,
     OffsetTable,
     OffsetChoices,
@@ -201,7 +207,10 @@ impl HelpTopic {
             Self::SearchAssembly => "[Search assembler]",
             Self::ExecutableMetadata(_) => "[Executable metadata]",
             Self::PeHeader => "[HeaderPE]",
+            Self::PeMetadata(_) => "[PE metadata]",
+            Self::CoffAuxiliaries => "[COFF auxiliary records]",
             Self::PeImports => "[PE imports]",
+            Self::PeImportPicker => "[PE import DLL picker]",
             Self::PeExports => "[PE exports]",
             Self::SymbolFilter => "[Symbol mask]",
             Self::PeSections => "[PE Object]",
@@ -221,6 +230,9 @@ impl HelpTopic {
             Self::NeHeader => "[NE header]",
             Self::NeSegments => "[NE segments]",
             Self::NeExports => "[NE exports]",
+            Self::NeSelfLoader => "[NE self-loader]",
+            Self::LegacyFlags => "[Header flags]",
+            Self::LegacyModules { .. } => "[Module list]",
             Self::NetwareHeader => "[NetWare header]",
             Self::Decoder => "[Decoder]",
             Self::OffsetTable => "[Offset table]",
@@ -300,20 +312,30 @@ impl HelpTopic {
             Self::CryptPreview => [CRYPT_PREVIEW, &[], &[]],
             Self::CryptPath => [CRYPT_PATH, FIELD_EDITING, &[]],
             Self::SearchAssembly => [SEARCH_ASSEMBLY, &[], &[]],
-            Self::ExecutableMetadata(page) => {
+            Self::ExecutableMetadata(page) | Self::PeMetadata(page) => {
                 let selection = match page {
                     AnalysisPage::Fields => METADATA_FIELDS,
                     AnalysisPage::Regions => METADATA_REGIONS,
                     AnalysisPage::FileLayout => METADATA_RANGES,
-                    AnalysisPage::Slices => METADATA_SLICES,
+                    AnalysisPage::Slices if matches!(self, Self::ExecutableMetadata(_)) => {
+                        METADATA_SLICES
+                    }
                     AnalysisPage::Structures => METADATA_RECORDS,
                     page if page.is_symbols() => METADATA_SYMBOLS,
                     _ => &[],
                 };
-                [selection, METADATA_NAVIGATION, &[]]
+                match self {
+                    Self::PeMetadata(AnalysisPage::Symbols) => {
+                        [selection, PE_METADATA_NAVIGATION, PE_AUXILIARY_SHORTCUT]
+                    }
+                    Self::PeMetadata(_) => [selection, PE_METADATA_NAVIGATION, &[]],
+                    _ => [selection, METADATA_NAVIGATION, &[]],
+                }
             }
             Self::PeHeader => [PE_HEADER, &[], &[]],
+            Self::CoffAuxiliaries => [COFF_AUXILIARIES, &[], &[]],
             Self::PeImports => [PE_IMPORTS, &[], &[]],
+            Self::PeImportPicker => [PE_IMPORT_PICKER, &[], &[]],
             Self::PeExports => [PE_EXPORTS, &[], &[]],
             Self::SymbolFilter => [SYMBOL_FILTER, FIELD_HISTORY, FIELD_EDITING],
             Self::PeSections => [PE_SECTIONS, &[], &[]],
@@ -332,6 +354,16 @@ impl HelpTopic {
             Self::NeHeader => [NE_HEADER, &[], &[]],
             Self::NeSegments => [NE_SEGMENTS, &[], &[]],
             Self::NeExports => [NE_EXPORTS, &[], &[]],
+            Self::NeSelfLoader | Self::LegacyFlags => [LEGACY_NESTED_RETURN, &[], &[]],
+            Self::LegacyModules { raw_record } => [
+                LEGACY_MODULE_NAVIGATION,
+                if raw_record {
+                    LINEAR_IMPORT_RECORD
+                } else {
+                    &[]
+                },
+                LEGACY_NESTED_RETURN,
+            ],
             Self::Decoder => [DECODER, &[], &[]],
             Self::OffsetTable => [OFFSET_KEYS, OFFSET_TABLE_KEYS, &[]],
             Self::OffsetChoices => [OFFSET_KEYS, &[], &[]],
@@ -690,10 +722,7 @@ impl Entry {
                 format!("{binding:<8} - {label:<6} - {description}")
             }
             Self::Binding(binding) => {
-                let KeyCode::F(slot) = binding.key.code else {
-                    unreachable!("Modal help rows describe function keys");
-                };
-                let key = super::key_hints::function_key_label(slot, binding.key.modifiers);
+                let key = binding.key_label();
                 format!("{key:<8} - {:<6} - {}", binding.label, binding.description)
             }
             Self::Text(text) => text.to_owned(),
@@ -1050,10 +1079,10 @@ const TEXT: &[Entry] = &[
 
 const TEXT_MORE: &[Entry] = &[
     CURSORS,
-    key("Ctrl-Right", "Scroll 20 columns to the right"),
-    key("", "Move the wrapped origin one byte backward"),
-    key("Ctrl-Left", "Scroll 20 columns to the left"),
-    key("", "Move the wrapped origin one byte forward"),
+    key("Ctrl-Right", "Scroll right 20 columns when wrap is off"),
+    key("", "With wrap on, move the origin one byte backward"),
+    key("Ctrl-Left", "Scroll left 20 columns when wrap is off"),
+    key("", "With wrap on, move the origin one byte forward"),
     FIRST_BYTE,
     key(LAST_FILE_KEY, "Show the last full page"),
     key("Ctrl-PgDn", "Scroll forward by one row"),
@@ -1154,6 +1183,12 @@ const VIEW_FALLBACKS: &[Entry] = &[
 const DISCARD: Entry = key("Escape", "Discard the pending edits");
 const RESTORE: Entry = function("F3", "Undo", "Restore this byte (Ctrl-Z/Y for undo/redo)");
 const CRYPT: Entry = function("F7", "Crypt", "Preview a transform at the cursor");
+const XOR_AT_CURSOR: Entry = function(
+    "F8",
+    "Xor",
+    "Apply the XOR pattern at the cursor or enter the first pattern",
+);
+const EDIT_XOR_PATTERN: Entry = function("Ctrl-F8", "XorStr", "Enter or replace the XOR pattern");
 const UPDATE: Entry = function("F9", "Update", "Commit pending bytes (also Ctrl-S)");
 const SAVE_COPY: Entry = key("Alt-S", "Save a recovery copy to a new path");
 const TRUNCATE: Entry = function("F10", "Trunc", "Stage shortening the file at the cursor");
@@ -1170,7 +1205,10 @@ const PATCHES: Entry = key(
 
 const TEXT_EDIT: &[Entry] = &[
     key("Tab", "Switch between raw Hex and encoded character entry"),
-    key("Insert", "Switch between character insertion and overwrite"),
+    key(
+        "Insert / Ctrl-B",
+        "Switch between character insertion and overwrite",
+    ),
     DISCARD,
     FUNCTIONS,
     RESTORE,
@@ -1189,10 +1227,12 @@ const HEX_EDIT: &[Entry] = &[
     function("F5", "Word", "Edit the bits in the current word"),
     function("F6", "Dword", "Edit the bits in the current doubleword"),
     CRYPT,
+    XOR_AT_CURSOR,
     UPDATE,
     SAVE_COPY,
     TRUNCATE,
     CRYPT_SETTINGS,
+    EDIT_XOR_PATTERN,
     function("Alt-F3", "Dword", "Enter a doubleword value"),
     function("Alt-F4", "Qword", "Enter a quadword value"),
     key("Ctrl-T", "Choose a bit or value editor"),
@@ -1245,10 +1285,12 @@ const CODE_EDIT: &[Entry] = &[
     function("F2", "Asm", "Open the assembler"),
     RESTORE,
     CRYPT,
+    XOR_AT_CURSOR,
     UPDATE,
     SAVE_COPY,
     TRUNCATE,
     CRYPT_SETTINGS,
+    EDIT_XOR_PATTERN,
     function(
         "Alt-F2",
         "NOPs",
@@ -1735,21 +1777,14 @@ const BLOCK_TRANSFER: &[Entry] = &[
 ];
 
 const MACRO_MANAGER: &[Entry] = &[
-    key("R", "Start or stop recording accepted editor commands"),
-    key("P", "Play the loaded macro when the editor is ready"),
-    key("I", "Inspect the loaded macro's steps"),
-    key("N", "Rename the loaded macro"),
-    key("S", "Write the loaded macro to a new file"),
-    key("L", "Load a portable macro file"),
-    key("D", "Clear the loaded macro"),
+    key("Space", "Run the selected available command"),
     key("Escape", "Return to the editor"),
 ];
 
 const MACRO_STEPS: &[Entry] = &[
     key("Up / Down", "Select the previous or next step"),
     key("Home / End", "Select the first or last step"),
-    key("U / D", "Move the selected step up or down"),
-    key("X / Delete", "Remove the selected step if others remain"),
+    key("Space", "Run the selected available command"),
     key("Escape", "Return to the macro manager"),
 ];
 
@@ -1770,6 +1805,28 @@ const METADATA_NAVIGATION: &[Entry] = &[
     key("S", "Browse universal Mach-O slices when present"),
     key("T", "Browse parsed structure records"),
     key("Escape", "Return to the document"),
+];
+
+const PE_METADATA_NAVIGATION: &[Entry] = &[
+    key("G", "Browse checked file and virtual ranges"),
+    key("H", "Browse numeric fields and their source bytes"),
+    key("N", "Browse all parsed symbols"),
+    key("T", "Browse parsed structure records"),
+    key("Escape", "Return to the PE summary"),
+];
+
+const PE_AUXILIARY_SHORTCUT: &[Entry] = &[key(
+    "A",
+    "Inspect the selected symbol's COFF auxiliary records when present",
+)];
+
+const COFF_AUXILIARIES: &[Entry] = &[
+    key("Up / Down", "Select the previous or next auxiliary record"),
+    key("Page Up / Down", "Move by one page"),
+    key("Home / End", "Select the first or last auxiliary record"),
+    key("Left / Right", "Scroll the selected record's details"),
+    key("Enter", "Follow the selected auxiliary record's bytes"),
+    key("Escape", "Return to the selected symbol"),
 ];
 
 const METADATA_FIELDS: &[Entry] = &[key("Enter", "Follow the selected field's backing bytes")];
@@ -1803,20 +1860,20 @@ const PE_HEADER: &[Entry] = &[
 ];
 
 const PE_IMPORTS: &[Entry] = &[
-    key(
-        "Enter",
-        "Find the first reference to an import, or apply the DLL selection in a picker",
-    ),
+    key("Enter", "Find the first reference to the selected import"),
     key("J", "Go to the checked import pointer slot"),
-    key(
-        "R",
-        "Go to the selected symbol or DLL descriptor's file bytes",
-    ),
+    key("R", "Go to the selected symbol's file bytes"),
     key("N", "Show all parsed symbols"),
-    key(
-        "Escape",
-        "Close the picker or mask, or return to the PE summary",
-    ),
+    key("Escape", "Return to the PE summary"),
+];
+
+const PE_IMPORT_PICKER: &[Entry] = &[
+    key("Up / Down", "Move between DLL descriptors"),
+    key("Page Up / Page Down", "Move by a page of descriptors"),
+    key("Home / End", "Select the first or last DLL"),
+    key("Enter", "Select the highlighted DLL and filter Imports"),
+    key("R", "Go to the selected DLL descriptor's file bytes"),
+    key("Escape", "Return to Imports without changing the filter"),
 ];
 
 const PE_EXPORTS: &[Entry] = &[
@@ -1854,12 +1911,23 @@ const LEGACY_HEADER: &[Entry] = &[
     key("Escape", "Return to the document"),
 ];
 
+const LEGACY_NESTED_RETURN: &[Entry] = &[key("Enter / Esc", "Return to the executable header")];
+
+const LEGACY_MODULE_NAVIGATION: &[Entry] = &[
+    key("Up / Down", "Select a module"),
+    key("PgUp / PgDn", "Move one page"),
+    key("Home / End", "Select the first or last module"),
+];
+
+const LINEAR_IMPORT_RECORD: &[Entry] = &[key("R", "Go to the exact module record")];
+
 const DECODER: &[Entry] = &[
     key("0–6 / Arrows", "Select an instruction decoder"),
     key("Enter", "Apply the decoder and open Code"),
     key("L / B / E", "Select little, big, or inferred byte order"),
     key("R", "Toggle raw addressing"),
     key("V", "Edit the raw address base"),
+    key("A", "Cycle the ARM instruction revision override"),
     key("Escape", "Close the decoder picker"),
 ];
 
