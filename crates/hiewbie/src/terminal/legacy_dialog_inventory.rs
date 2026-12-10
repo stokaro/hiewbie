@@ -4,12 +4,9 @@ use crate::terminal::tests::dialog_inventory::{
     help_binding_index, observe, record_modified_help, select_help_binding,
 };
 
-pub(in crate::terminal::tests) fn record_legacy_inventory(output: &mut String) {
-    dos_overlays(output);
-    ne_headers(output);
-    linear_headers(output);
-    netware_headers(output);
-}
+/// Independent walks; each builds its own editor.
+pub(in crate::terminal::tests) const LEGACY_WALKS: [fn(&mut String); 4] =
+    [dos_overlays, ne_headers, linear_headers, netware_headers];
 
 #[track_caller]
 fn assert_page(app: &Ui<MemorySource>, page: AnalysisPage) {
@@ -80,8 +77,8 @@ fn dos_overlays(output: &mut String) {
         matches!(&app.dialog, Some(Dialog::Input(input)) if matches!(input.kind, PromptKind::HeaderField))
     );
     assert!(
-        observe(output, &mut app, "DOS header field input", "H10, H21", 0)
-            .contains("Enter previews/confirms")
+        observe(output, &mut app, "DOS header field input", "H10, H21", 1)
+            .contains("Enter previews; Enter again confirms")
     );
 
     control(&mut app, KeyCode::Char('g'));
@@ -164,6 +161,15 @@ fn linear_headers(output: &mut String) {
         let mut app = ui(&image);
         let summary = observe_header(output, &mut app, &format!("{name} header"));
         key(&mut app, KeyCode::F(10));
+        assert_eq!(screen(&mut app, 100, 30), summary);
+        control(&mut app, KeyCode::Char('g'));
+        let index = help_binding_index(
+            app.active_help().unwrap(),
+            KeyEvent::new(KeyCode::F(10), KeyModifiers::NONE),
+        );
+        select_help_binding(index, |code| {
+            key(&mut app, code);
+        });
         assert_eq!(screen(&mut app, 100, 30), summary);
         let flags = format!("{name} header flags");
         let objects = format!("{name} object list");

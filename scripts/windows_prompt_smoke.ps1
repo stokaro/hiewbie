@@ -1516,6 +1516,59 @@ try {
         Send-Key F9
         Expect-Screen 'FUO' 'EDITMODE'
     } ([byte[]](204,144,144))
+    Exercise 'macro-help.bin' ([byte[]](65,66,67,68)) {
+        Send-Key F1; Send-Key OemMinus 45
+        Expect-Screen 'No macro loaded'
+        Send-Key G 7 $control
+        Expect-Screen '[Macro manager]'
+        Send-Key DownArrow; Send-Key Spacebar 32
+        Expect-Screen 'No macro is loaded'
+        Send-Key Enter 13
+        Expect-Screen 'No macro loaded' '[Macro manager]'
+        Send-Key R 114
+        Expect-Screen 'Recording commands'
+        Send-Key RightArrow
+        Send-Key F5; Send-Key D2 50; Send-Key Enter 13
+        Send-Key F1; Send-Key OemPeriod 46
+        Expect-Screen 'Recorded 2 commands'
+        Send-Key F1; Send-Key OemMinus 45
+        Expect-Screen '2 commands ready'
+        Send-Key G 7 $control
+        Expect-Screen '[Macro manager]'
+        Send-Key DownArrow; Send-Key DownArrow; Send-Key Spacebar 32
+        Expect-Screen 'navigate.file-target' '[Macro manager]'
+        Send-Key G 7 $control
+        Expect-Screen 'This is the first step'
+        Send-Key Spacebar 32
+        Expect-Screen '[Macro steps]'
+        Send-Key DownArrow; Send-Key Spacebar 32
+        Expect-Screen 'navigate.file-target' '[Macro steps]'
+        Send-Key G 7 $control
+        Expect-Screen 'This is the last step'
+        Send-Key DownArrow; Send-Key DownArrow; Send-Key Spacebar 32
+        Expect-Screen 'navigate.file-target' '[Macro steps]'
+        Send-Key G 7 $control
+        Expect-Screen 'Keep at least one step'
+        Send-Key DownArrow; Send-Key DownArrow; Send-Key Spacebar 32
+        Expect-Screen '[Macro steps]'
+        Send-Key Escape 27
+        Send-Key Escape 27
+        Expect-Screen '1 commands ready'
+        Send-Key S 115
+        Expect-Screen 'Save new recording as'
+        [PromptConsole]::Clipboard('macro-help.json')
+        Send-Key V 22 $control
+        Expect-Screen 'macro-help.json'
+        Send-Key Enter 13
+        Expect-Screen '1 commands ready' 'Save new recording as'
+        $script = Get-Content -LiteralPath (Join-Path $root 'macro-help.json') -Raw | ConvertFrom-Json
+        if ($script.commands.Count -ne 1 -or $script.commands[0].id -ne 'navigate.file-target' -or
+                $script.commands[0].arguments.offset -ne 2) {
+            throw 'Macro Help did not save exactly the second recorded step.'
+        }
+        Send-Key Escape 27
+        Assert-Unchanged
+    }
     Exercise 'decoder-base.bin' ([byte[]](144,144,144,144)) {
         Send-Key A 1 $control
         Expect-Screen 'Decoder and raw addressing'
@@ -1536,6 +1589,29 @@ try {
         Expect-Screen 'nop' 'Decoder and raw addressing'
         Assert-Unchanged
     }
+
+    Exercise 'text-insert.txt' ([byte[]](0x41,0x58,0x0a)) {
+        Expect-Screen 'LnFeed'
+        foreach ($discard in @($true, $false)) {
+            Send-Key Home 0 $control
+            Send-Key E 5 $control
+            Expect-Screen 'TEXT ENTRY'
+            Send-Key C 67
+            if ($discard) { Send-Key Insert } else { Send-Key B 2 $control }
+            Expect-Screen 'TEXT INSERT'
+            Send-Key B 66
+            Expect-Screen 'CBX.'
+            Assert-Unchanged
+            if ($discard) {
+                Send-Key Escape 27
+                Expect-Screen 'LnFeed' 'EDITMODE'
+                Assert-Unchanged
+            } else {
+                Send-Key S 19 $control
+                Expect-Screen 'LnFeed' 'EDITMODE'
+            }
+        }
+    } ([byte[]](0x43,0x42,0x58,0x0a)) -DefaultStartup
 
     $text = 'First' + $newline + [char]0x416 + [char]0xe9 + [char]0x20ac + [char]0x2591 + $newline + 'Last'
     Exercise 'code-page.txt' ([byte[]](@(33) + [Text.Encoding]::Unicode.GetBytes($text))) {
@@ -1867,7 +1943,85 @@ try {
         Expect-Screen 'FUO' 'EDITMODE'
         Assert-Bytes $savedScreenBytes
     } $savedScreenBytes
-    if ($VtInputDirectory) { Invoke-Check 'vt-key-report-redaction' { Check-KeyReport } }
+    if ($VtInputDirectory) {
+        Invoke-Check 'vt-key-report-redaction' { Check-KeyReport }
+        Exercise 'vt-raw-base.bin' ([byte[]](144,144,144,144)) {
+            Send-Key A 1 $control
+            Expect-Screen 'Decoder and raw addressing'
+            Send-Key D3 51
+            Send-Key V 118
+            [PromptConsole]::Clipboard('3000')
+            Send-Key Insert 0 $shift
+            Expect-Screen '3000'
+            $endX, $y = [PromptConsole]::Caret().Split(',')
+            $caret = "$([int]$endX - 1),$y"
+            Send-Key LeftArrow
+            Expect-Caret $caret
+            [PromptConsole]::Clipboard([string][char]0xe9)
+            Send-Key V 22 $control
+            Expect-Screen 'Paste requires ASCII' 'raw base 3000'
+            Expect-Screen '3000'
+            Expect-Caret $caret
+
+            $esc = [string][char]27
+            $begin = $esc + '[200~'
+            $end = $esc + '[201~'
+            Send-VtFixture 7 ($begin + '5000' + [char]13 + $esc + '[20~' + $end)
+            Expect-Screen 'Paste contains control characters' '5000'
+            Expect-Screen '3000' 'raw base 3000'
+            Expect-Caret $caret
+            Send-VtFixture 8 ($begin + [char]0xe9 + $end)
+            Expect-Screen 'Paste requires ASCII' 'raw base 3000'
+            Expect-Screen '3000'
+            Expect-Caret $caret
+            Send-VtFixture 9 ($begin + ('1' * 65) + $end)
+            Expect-Screen 'Paste exceeds the field limit' '11111111'
+            Expect-Screen '3000' 'raw base 3000'
+            Expect-Caret $caret
+
+            Send-Key U 21 $control
+            Send-VtFixture 10 ($begin + '4000' + $end)
+            Expect-Screen '4000' 'raw base 4000'
+            Assert-Unchanged
+            Send-Key Enter 13
+            Expect-Screen 'raw base 4000'
+            Send-Key Enter 13
+            Expect-Screen 'nop' 'Decoder and raw addressing'
+            Assert-Unchanged
+        }
+        Exercise 'vt-crypt.bin' ([byte[]](0,85,170,255)) {
+            Send-Key F3; Send-Key F7
+            Expect-Screen 'Length (hex)  1'
+            [PromptConsole]::Clipboard("XOR AL,55`r`nLOOP 1")
+            Send-Key Insert 0 $shift
+            Expect-Screen 'LOOP 1'
+            $esc = [string][char]27
+            $begin = $esc + '[200~'
+            $end = $esc + '[201~'
+            Send-VtFixture 11 ($begin + 'MOV AL,0' + [char]13 + $esc + '[20~' + $end)
+            Expect-Screen 'Crypt program input contains a control character' 'MOV AL,0'
+            Expect-Screen 'LOOP 1'
+            Send-Key Tab 9; Send-Key Tab 9
+            [PromptConsole]::Clipboard([string][char]0xe9)
+            Send-Key V 22 $control
+            Expect-Screen 'Paste requires ASCII'
+            Expect-Screen 'Length (hex)  1'
+            Send-VtFixture 12 ($begin + ('1' * 24) + $end)
+            Expect-Screen 'Input limit reached' '11111111'
+            Expect-Screen 'Length (hex)  1'
+            Send-Key F2
+            Expect-Screen 'Length (hex)  2'
+            Assert-Unchanged
+            Send-Key F7
+            Expect-Screen '+0000  55 55'
+            Assert-Unchanged
+            Send-Key Enter 13
+            Expect-Screen '55 55 AA FF'
+            Assert-Unchanged
+            Send-Key F9
+            Expect-Screen 'FUO' 'EDITMODE'
+        } ([byte[]](85,85,170,255))
+    }
     if ($TerminalBackend -eq 'WindowsTerminal') { Check-WindowsTerminalHostInput }
     if ($DeviceFixtures) {
         . (Join-Path $PSScriptRoot 'windows_device_fixture.ps1')

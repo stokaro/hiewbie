@@ -32,7 +32,7 @@ from it. The public core exports `COMMANDS` and `Command::id()` from
 | `block.clear` | None | Cancel or remove the block mark |
 | `block.delete` | None | Delete the fixed Hex or Code block in one transaction |
 | `block.select-all` | None | Fix a block over a nonempty file |
-| `block.resize` | None | Set the tracked endpoint to the cursor and fix the block |
+| `block.resize` | None | Adjust a fixed block boundary to the cursor |
 | `block.goto-boundary` | First or last | Navigate to an inclusive block endpoint |
 | `block.copy` | Insert or overwrite placement | Stage a snapshot of the completed block at the cursor |
 | `block.move` | Insert or overwrite placement | Stage relocation of the completed block as one undoable command |
@@ -130,8 +130,11 @@ offset in file-offset display. In Hex view, Shift+F11 (Jump) adds
 the selected unsigned byte, little- or big-endian word, or little- or
 big-endian dword to the source file offset. Escape cancels a chooser.
 The offset chooser shows Help on F1. Ctrl+G opens the same controls on
-legacy terminals. Closing Help restores the same selected row. Backspace
-after a successful jump uses the general navigation history.
+legacy terminals. Closing Help restores the same selected row. A click
+selects a visible row. Double-click follows the selection in GoCurs and
+Jump. In OffTbl, Enter follows the selected value and Backspace opens its
+source offset. The close control cancels like Escape. Backspace after a
+successful jump uses the general navigation history.
 
 The [README key table](../README.md#current-controls) lists physical bindings.
 The [native document inventory](reference/native-document-functions.md) records
@@ -149,8 +152,9 @@ replaced, the panel reports the metadata error and keeps the editor on the
 same document. Enter or Esc returns to License. You can also reach the panel
 with F1 → I → I when the terminal omits standalone modifier events.
 
-In the editor's F1 Help, Tab opens the contextual function-key index on
-the Shift layer. Left opens the plain keys. Right cycles from Shift through
+F1 or Ctrl+/ opens the editor's Help. Legacy terminals may send the same
+control byte for Ctrl+/, Ctrl+_, and Ctrl+7. In Help, Tab opens the contextual
+function-key index on the Shift layer. Left opens the plain keys. Right cycles through
 Ctrl and Alt. Up and Down select a binding, and Enter runs it. Unavailable
 bindings give their reason. The plain index, bar, and physical F-keys share
 the same Text, Hex, and Decode view and edit bindings. The index also lists
@@ -288,8 +292,10 @@ use the arrow keys to select a step, U or D to move it, and X or Delete to
 remove it. At least one step must remain. These operations modify the recording
 in memory. Canceling the name prompt keeps the previous name. A name is
 optional and may use up to 128 UTF-8 bytes.
-F1 opens Help in the manager or step list. Closing Help keeps the recording
-and selected step intact.
+F1 or Ctrl+G opens Help in the manager, step list, or input prompt. Manager
+and step Help show which commands are available and why a command is disabled.
+Move to a command with the arrow keys and press Space to run it. Enter or Esc
+closes Help and keeps the recording, draft, and selected step intact.
 
 S saves the current recording to a new JSON file, L loads an existing
 recording, and D in the manager clears the loaded recording. The source JSON
@@ -393,7 +399,8 @@ an ASCII or Hex pattern of up to 20 bytes, using Tab to switch fields. F7
 opens the assembler and appends the assembled instruction to the draft.
 Enter in the pattern prompt remembers the pattern without changing the file.
 Ctrl+F8 reopens an accepted pattern. Accepting an empty field clears it, and
-Escape retains the previous pattern.
+Escape retains the previous pattern. In Edit Help, select Xor or XorStr and
+press Space to run the same action.
 
 Each later F8 XORs the bytes beginning at the cursor once and advances by the
 pattern length. A marked block keeps its range. A pattern that would cross EOF
@@ -828,9 +835,10 @@ Windows Files shows the actual read-only, archive, system, and hidden flags in
 the four-cell Attr column. Unix Files shows file type and permission bits,
 including special mode bits, in a Mode column. A symbolic link to a listed
 file or directory displays its own mode and follows the target on Enter.
-Files preserves the observed Windows DOS time columns. Those columns round
-odd seconds upward and display two-second units. The file information panel
-reports its modification time in UTC with whole-second precision.
+The Files time columns round odd seconds upward and display two-second DOS
+units. Windows uses the host's local time zone at the rounded instant. Other
+hosts use UTC. The file information panel reports its modification time in
+UTC with whole-second precision.
 
 F2 toggles hidden entries. F3 through F7 select name, extension,
 modification time, size, or filesystem listing order. In sorted views
@@ -1069,8 +1077,9 @@ and file export use CP437.
 The browser's Alt+P or Help's **Save screen** action offers a separate
 `.screen.txt` download containing the document body visible when the command
 was invoked. A later worker frame from resizing or navigation cannot change
-the captured rows. The download leaves the selected file and edit transaction
-untouched.
+the captured rows. The CP437 export uses one byte per cell. In Text, a cell
+with multiple Unicode scalars uses the leading scalar, as in the native
+capture. The download leaves the selected file and edit transaction untouched.
 
 ### Prompt editing and history
 
@@ -1087,6 +1096,11 @@ restore the draft, caret, or confirmation. A numeric header field uses Enter
 to review its value and a second Enter to stage the edit. Rejected paste keeps
 an existing review intact. The footer describes the active prompt while it
 owns the keyboard.
+
+In editor dialogs such as Goto, the mode chooser, Save Copy As, and screen
+export, Escape with a modifier preserves the draft or selection. Use
+unmodified Escape to close Help or cancel the active prompt or overwrite
+review.
 
 In Hex and Decode document editing, paste is rejected. Any typed high digit,
 the low-nibble caret, and the edited-byte preview stay in place. F9 can still
@@ -1123,8 +1137,11 @@ a text field consumes paste while preserving the covered draft and pending
 Hex digit. Browser Goto, Search, Write character, and Assembler validate paste
 without submitting the form. Write character accepts one Unicode scalar and
 applies the active encoding when submitted. Assembler accepts up to 256 bytes
-of printable ASCII. The [Chromium replay](../scripts/web_smoke.mjs) checks
-rejected input, draft and selection retention, and exact Text download bytes.
+of printable ASCII. The browser's assembly review span accepts 1 through
+65,536 decimal bytes. Leave it blank to use the current instruction size.
+A pasted span stays in the field until review. Apply stages the reviewed
+bytes. The [Chromium replay](../scripts/web_smoke.mjs) checks rejected input,
+draft and selection retention, and exact download bytes.
 The [H10 observations](reference/hiew-8.63.md#differential-scenario-inventory)
 cover selected native Goto and Search behavior.
 
@@ -1162,9 +1179,13 @@ The edit caret sits on the active digit or character and pending changes appear
 in bright yellow. The character column changes presentation only. Search and
 ASCII overwrite retain their existing input byte semantics.
 
-PE Hex viewing uses mapped virtual addresses where available. A PE32+ title
-always shows the full address. Its rows show the low eight hex digits below
-89 columns. Hex editing shows file offsets, and unavailable mappings fall
+PE, ELF, Mach-O, and TE Hex viewing and their Text and Decode titles use mapped
+virtual addresses where available, as HIEW 8.63 does. The title labels the
+format with `PE`, `PE+`, `ELF`, `E64`, `MCH`, `M64`, or `TE` directly before
+the address, after the Decode mode such as `a64` when there is one;
+`TE64` and `TE?` are hiewbie's labels for TE machines that HIEW does not
+recognize. A 64-bit title always shows the full address. Its rows show the low
+eight hex digits below 89 columns. Hex editing shows file offsets, and unavailable mappings fall
 back to raw offsets. The title uses hiewbie's identity and the Hex function
 bar dims unsupported commands.
 
@@ -1404,8 +1425,9 @@ dialog and by encoded character entry. The output maps are also available in
 the F2 block export chooser.
 
 Ctrl+E starts Text editing with the selected source encoding. Type a character
-to replace the scalar at the cursor. Insert switches to insertion and permits
-appending at EOF. A character may occupy one to four bytes. The editor stages
+to replace the scalar at the cursor. Insert or Ctrl+B switches between
+overwrite and insertion. Insertion permits appending at EOF. A character may
+occupy one to four bytes. The editor stages
 one undoable edit per keystroke, including a replacement that changes the file
 length. Cursor positions are raw byte offsets. Overwriting the final scalar
 keeps the caret at that scalar, and Insert permits advancing past it.
@@ -1415,9 +1437,9 @@ for malformed data, control bytes, or editing inside a multibyte scalar.
 Character entry requires a complete source character for overwrite and a
 character boundary for insertion. UTF-16 also requires the selected word
 alignment. The editor reports unrepresentable input and keeps the current
-bytes, cursor, and history. Ctrl+Z and Ctrl+Y undo and redo one edit. F9 saves
-the transaction and Esc discards it. This editing workflow is a hiewbie
-addition.
+bytes, cursor, and history. Ctrl+Z and Ctrl+Y undo and redo one edit. F9 or
+Ctrl+S saves the transaction and Esc discards it. This editing workflow is a
+hiewbie addition.
 
 In the browser, use **Edit → Begin editing** in Text or press Ctrl+E when the
 browser delivers the shortcut. Type a character directly or open **Edit →
@@ -1620,8 +1642,10 @@ In Hex and Code view, `*` starts a mark at the cursor. Movement tracks the
 other endpoint in either direction. The counter shows the live length in
 hexadecimal and decimal. A second `*` fixes the inclusive range. A third
 clears it. Esc cancels an active mark. `[` and `]` jump to the first and last
-byte. Alt+`*` moves the endpoint opposite the original anchor to the cursor
-and fixes the range. Ctrl+`*` or Ctrl+K marks the whole nonempty file.
+byte. Alt+`*` moves the first endpoint of a fixed block when the cursor is
+at or before it. Otherwise it moves the last endpoint. A live mark continues
+to track movement. Ctrl+`*` or Ctrl+K marks the whole nonempty file without
+moving the cursor. Use Ctrl+K if the terminal discards Ctrl on Multiply.
 Switching to Text or entering edit mode fixes a live mark.
 
 Alt+F2 opens FilBlk for a fixed, writable Hex or Code block. Input starts in
@@ -1754,9 +1778,18 @@ Alt+F9 toggles the timestamp between local time and UTC when the host supplies
 a local offset. The summary labels the explicit UTC mode beside the timestamp.
 The compact layout shows one column below 75 cells.
 
+In the PE fields, file ranges, structure records, and symbol list, F1 or
+Ctrl+G opens Help for that page. Space runs the selected enabled
+function through the same checks as its key. Escape closes Help at the
+current row. A separate Escape returns to the PE summary.
+
 For other supported formats, F5 follows the entry point, F6 lists TE sections
 or ELF/Mach-O load regions, F4 lists fields, and S lists fat Mach-O slices.
-Enter follows the selected backed range or selects a slice. In ELF, Mach-O,
+F6 selects the region that contains the cursor, as HIEW 8.63 does for its
+section tables. F5 in a Mach-O header also switches to Decode, as HIEW does;
+ELF and TE entries keep the current view. Enter follows the selected backed range or selects a slice.
+Escape from one of these lists returns to the header, and a second Escape
+closes it. In ELF, Mach-O,
 and TE metadata, F1 or Ctrl+G opens contextual Help. Press Space on a function
 command to run it through the same checks as its key. Entry is disabled when
 the image declares no supported entry point. Escape from Help keeps the
@@ -1950,6 +1983,12 @@ procedure name at its exact file offset. Outside the dialog, F5 Goto accepts `.1
 dotted value such as `.4` uses the cursor's mapped NE segment. Raw file
 offsets remain available.
 
+F10 SelfLd opens the Win16 self-loader panel when the image contains a
+recognized table. F2 Reload, F5 Startup, and F6 Exit follow checked
+procedures when available. Open Help with F1 or Ctrl+G, choose a procedure
+with the arrow keys, and press Space to follow it. The panel and Help
+disable unavailable procedures. Escape from Help restores the same panel.
+
 In NE Decode, a far CALL or JMP gets a destination label when one checked
 internal non-additive fixup replaces the entire immediate far pointer.
 An absolute CS-relative memory operand can name a checked near or far
@@ -1988,6 +2027,11 @@ imports and checked fixup sites. N opens symbols, including public and debug
 names and external records. Dotted Goto uses a code-relative offset, and an
 ordinary Goto uses a file offset.
 
+In the NE, LE/LX, and NetWare flags and module or library lists, F1 and
+Ctrl+G open local Help. Escape restores the current panel and selected row.
+Enter or Escape then returns to the header. In LE/LX module lists, R follows
+the selected module's exact file record.
+
 F3 Edit opens the checked fixed and present optional numeric fields for NLM,
 LAN, and DSK. The same preview and confirmation used by DOS stage one exact
 overwrite and refresh the summary and checked procedure targets. Missing or
@@ -1997,6 +2041,10 @@ raw and cannot acquire invented fields.
 For PE, F7 includes ordinary imports, delay IAT slots, and DLL dependencies.
 Enter or F11 finds the first checked slot reference. J follows the local
 slot, and R follows the selected lookup or DLL descriptor.
+Within Imports, F7 lists ordinary DLL descriptors and F8 lists delay-load
+DLLs. F1 or Ctrl+G opens Help for the picker. Escape from Help restores the
+selected DLL. Enter filters Imports to that descriptor, and R follows its
+stored file record. Escape from the picker keeps the previous filter.
 In F9 Exports, Enter on a forwarded export opens the stored forwarder string
 in Hex. R follows the export table entry. The external definition stays
 unresolved. `--exports` prints the string and table entry file ranges separately.
@@ -2028,6 +2076,8 @@ N also exposes embedded COFF symbols. On a symbol with auxiliary records,
 A opens their individual file spans and details. Up/Down, Page Up/Page Down
 and Home/End select a record. Left/Right scroll the selected record's details.
 Enter follows its raw bytes, and Esc returns to the selected primary symbol.
+F1 or Ctrl+G opens Help for the auxiliary records. Enter or Escape from
+Help returns to the same auxiliary record.
 Changes to the image invalidate the selection. `--symbols` prints auxiliary
 records below their owners, subject to the output limit. In T, CodeView
 targets are the in-file debug payloads. The external PDB path is shown as
@@ -2179,6 +2229,7 @@ interpretation, and V opens the raw base field. Enter applies that base and
 returns to the decoder picker with the same row selected. Esc discards the
 draft and returns to the same picker. A forced raw profile or invalid image
 can require an explicit decoder. Ctrl+F1/Ctrl+B cycles x86 bitness in Code.
+F1 or Ctrl+G opens Help in the decoder picker and the raw base field.
 An explicit big-endian override is supported for ARM and Thumb. For x86 and
 AArch64 it returns `Unsupported` with the stored bytes. Automatic AArch64 uses
 little-endian instruction bytes with either executable data order.

@@ -203,11 +203,18 @@ the distinction. Parser and decoder budgets are specified in
 
 ## Modifier input and fallback
 
-HIEW 8.63 on Windows shows a contextual function-key bar while Shift, Ctrl, or
-Alt is held. Pressing Ctrl and Alt together shows the original program's license
-information. This observation comes from a user running the original. The
-exact layer labels, release and focus behavior, and dialog geometry still need
-paired captures.
+In registered HIEW 8.63, Windows console records select the Shift, Ctrl, and Alt
+function-key bars in Text, Hex, and Decode. While Shift is also held, Ctrl and Alt
+retain their respective bars and commands. Ctrl+Alt opens license information.
+The [paired ConPTY replay](../evidence/hiew-8.63-windows-document-modifiers.json)
+records the tested commands, release, viewport, and caret at two terminal sizes.
+
+The native document view uses the same layer for the displayed function keys
+and dispatch. A configured Alt+Shift shortcut takes priority in its own slot,
+which the bar marks `Alias`. The two shifted layers apply to document view
+when the terminal also sends their standalone modifier transitions. A combined
+F-key event on its own can still run an explicit alias. Edit transactions and
+open dialogs keep their own bindings.
 
 hiewbie exposes the Shift, Ctrl, and Alt layers through Tab in the editor's F1
 Help. The layer menu shares resolution with the editor's modified F-key
@@ -305,7 +312,9 @@ report is printed after restoring the screen and modes. It includes the
 negotiated protocol, target OS and architecture, initial dimensions, known
 terminal family, SSH and tmux presence, and up to 64 recent entries. Entries
 omit environment values, ordinary typing, composed Windows text, and bracketed
-paste contents. Explicit shortcut characters can appear with their modifiers.
+paste contents. Non-ASCII characters remain private even when the terminal
+reports Option or Alt. Explicit ASCII shortcut characters can appear with their
+modifiers.
 The first Esc appears in the report so that an ambiguous Esc can be diagnosed.
 
 On an attached Windows console, each reportable key also shows the original
@@ -324,11 +333,22 @@ The Windows x64 ConPTY replay checks Shift+F7 press, repeat count and release,
 Alt+F6, and Caps Lock with no decoded event. It checks that AltGr and Alt+numpad
 input stay redacted and that the original console input mode is restored.
 
+In Windows ConPTY, a keyed Multiply with a printable character can arrive as
+a bare VT `*` even when its Win32 modifier is Ctrl. A separate native Ctrl
+transition lets hiewbie identify this chord. A native key record with its own
+Ctrl flag uses the ordinary Windows key decoder. Ctrl+K selects the whole
+file when a terminal omits the modifier information. Bracketed paste keeps
+the character as data.
+[Paired block replay](../evidence/hiew-8.63-windows-block-modifiers.json)
+
 On Unix, the vendored Crossterm reader attaches up to 64 original bytes to
 each reportable shortcut when the parser completes it. Split reads therefore
 produce one sequence paired with its decoded event. Plain text, paste data,
 and Kitty associated-text fields are excluded. Unrecognized sequences and
 terminal negotiation replies are handled by the existing input decoder.
+The [Option and Alt privacy replay](../evidence/native-key-report-text-privacy.json)
+checks the displayed report and captured bytes over legacy VT and Kitty CSI-u.
+The real Kitty session also checks inherited mode restoration after the report.
 [Crossterm source and local changes](../../vendor/crossterm/UPSTREAM.md)
 
 Both Unix event readers give a lone legacy Esc 35 milliseconds to begin
@@ -396,24 +416,36 @@ byte and the shell remains usable.
 
 [kitty-send-key]: https://sw.kovidgoyal.net/kitty/remote-control/#kitten-send-key
 
+## Terminal application and runtime evidence
+
+| Required runtime or transport | Recorded coverage |
+| --- | --- |
+| macOS Intel and Apple Silicon, native Unix PTY | Both runners verified native compiler architecture and passed the shared editing and cleanup suite at `b3ec2daa`. [Intel](https://github.com/stokaro/hiewbie/actions/runs/48106538859/job/147619822890) · [Apple Silicon](https://github.com/stokaro/hiewbie/actions/runs/48106538859/job/147619822876) |
+| macOS 15, Intel and Apple Silicon | The signed and notarized universal archive from `5aa4e696` (SHA-256 `5ccd8dd9bc1e026c91e336143aa94d7e8d309fe756fb693d48d1aa65390d26a9`) passed the help, version, capability, and PTY checks natively on Intel macOS 15.7.9 and Apple Silicon macOS 15.8.2, with `--minimum-runtime` accepting each version. [Signed run](https://github.com/stokaro/hiewbie/actions/runs/48429080937) · [Signed archive verifier](../build-and-release.md#signed-macos-candidates) |
+| Terminal.app | Application replay pending. |
+| iTerm2 3.7.9 | Physical Cmd-arrow trial recorded. The rest of the application replay remains pending. [macOS modifier observations](#modifier-input-and-fallback) |
+| Kitty 0.51.1 on Apple Silicon | Application-generated key events, resizing, restoration and output refusal passed at the recorded OS and editor revisions. Physical desktop shortcuts remain pending. [Kitty replays](#kitty-application-replay) |
+| Linux x64 and ARM64 native PTY | Shared editing and cleanup checks ran on both Linux CI runners. The matching Jammy package replays checked the minimum guest runtime. [Native jobs](https://github.com/stokaro/hiewbie/actions/runs/48106538859) · [GNU minimum replay](../evidence/linux-gnu-minimum.md) |
+| Linux x64 and ARM64 tmux, OpenSSH, and SSH into tmux | Both architectures passed each transport with legacy terminal input. [Transport reports](../evidence/linux-ssh-tmux-transport.json) |
+
 ## Unresolved terminal work
 
 Configurable bindings and context-specific actions outside the catalog remain
-open. The Kitty replay covers one Apple Silicon OS and application version.
-Terminal.app still needs an application replay, and iTerm2 still needs
-coverage beyond the Cmd-arrow trials. The [Linux transport replays](../evidence/linux-ssh-tmux-transport.json)
-cover direct tmux, direct OpenSSH, and SSH into tmux on both x64 and ARM64.
-The extended replay starts with echo disabled and Ctrl+H as the erase key.
+open. In the [Linux transport replays](../evidence/linux-ssh-tmux-transport.json),
+the extended profile starts with echo disabled and Ctrl+H as the erase key.
 Search keeps its draft while resizing from 80×25 through 23×8 and 120×35
 and back. A pending Hex digit survives another resize and a refused screen
 export to the open source. F9 publishes only the intended byte, and both
 shells retain their original tty settings. The
 [Jammy guest replay](../evidence/linux-gnu-minimum.md) checks both Linux GNU
 architectures at the selected kernel and glibc baseline through a guest PTY.
-The Windows x64 replay covers raw ConPTY. Windows Terminal physical input and
-the broader Option/Alt and modified-function-key matrix remain open. When
-macOS Fn/media keys or OS shortcuts intercept a function key, use a documented
-Ctrl alternative or run the action through Help without changing system settings.
+The [Windows screen publication recovery replay](../evidence/windows-screen-publication-recovery.json)
+verifies the primary screen and inherited Win32 input mode on exit after a
+sharing violation and successful retry in raw ConPTY. Windows Terminal
+physical input and the broader Option/Alt and modified-function-key matrix
+remain open. When macOS Fn/media keys or OS shortcuts intercept a function
+key, use a documented Ctrl alternative or run the action through Help
+without changing system settings.
 
 ## Evidence
 

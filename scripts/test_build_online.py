@@ -180,5 +180,47 @@ class SourceIdentityTests(unittest.TestCase):
         build_wasm.assert_not_called()
 
 
+
+class BrowserArchiveContentTests(unittest.TestCase):
+    def test_only_the_editor_and_fonts_may_be_binary(self):
+        assets = {
+            "hiewbie_web.wasm": b"\x00asm\xff",
+            "assets/ibm-plex-mono-400-latin.woff2": b"wOF2\xff",
+            "notices/example/LICENSE": b"Retained notice\n",
+        }
+        build_web.check_contents(assets)
+        for name in ("notices/example/blob", "assets/extra.bin"):
+            with self.subTest(name=name), self.assertRaisesRegex(SystemExit, "not text"):
+                build_web.check_contents({**assets, name: b"\xff\xfe"})
+
+    def test_notice_collection_fetches_the_locked_graph_first(self):
+        commands = []
+
+        def run(args, **kwargs):
+            commands.append(args[:3])
+            if args[:3] == ["cargo", "xtask", "notices"]:
+                tree = pathlib.Path(args[args.index("--output") + 1])
+                for name, content in build_web.encoding_data_notices().items():
+                    (tree / name).parent.mkdir(parents=True, exist_ok=True)
+                    (tree / name).write_bytes(content)
+                (tree / "notices/inventory.json").write_text(json.dumps({"registry_packages": [{
+                    "package": "vendored", "version": "1.0.0", "license": "MIT",
+                    "locked_source": "path+vendor/vendored", "source_revision": "b" * 40,
+                }]}))
+            return subprocess.CompletedProcess(args, 0)
+
+        with mock.patch.object(build_web.subprocess, "run", side_effect=run):
+            notices = build_web.dependency_notices()
+        self.assertEqual(commands, [["cargo", "fetch", "--locked"], ["cargo", "xtask", "notices"]])
+        self.assertIn(b"vendored 1.0.0 | MIT | path+vendor/vendored | " + b"b" * 40,
+                      notices["notices/dependencies.txt"])
+
+    def test_hiew_distribution_files_are_rejected(self):
+        for name in ("hiew32.exe", "assets/HIEW.HLP", "hiew8.ini", "plugin.hem"):
+            with self.subTest(name=name), self.assertRaisesRegex(SystemExit, "HIEW distribution"):
+                build_web.check_contents({name: b"text"})
+        build_web.check_contents({"hiewbie-notes.txt": b"text", "notices/hem/LICENSE": b"text"})
+
+
 if __name__ == "__main__":
     unittest.main()

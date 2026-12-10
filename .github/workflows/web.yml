@@ -65,6 +65,7 @@ jobs:
           python3 scripts/test_trigger_cloudflare_build.py
           python3 scripts/build_online.py
           python3 scripts/test_build_online.py
+          python3 scripts/test_qualify_browser_archive.py
           node scripts/check_online.mjs
       - name: Retain the tested archive and browser qualification
         if: always()
