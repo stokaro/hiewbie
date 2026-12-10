@@ -549,6 +549,23 @@ class PtySession:
         self.resize(WIDTH, HEIGHT)
         return redrawn
 
+    def wait_for_screen(self, ready, description: str, seconds: float = ACTION_SECONDS):
+        """Return the rendered screen once `ready` accepts its rows.
+
+        Fails with `description` when the deadline passes first.
+        """
+        from terminal_screen import TerminalScreen
+
+        deadline = min(self.deadline, time.monotonic() + seconds)
+        while True:
+            screen = TerminalScreen(WIDTH, HEIGHT)
+            screen.feed(self.output)
+            if ready(screen.lines()):
+                return screen
+            if time.monotonic() >= deadline:
+                self.fail(description)
+            self.read_available(0.05)
+
     def expect_current_frame(self, expected: bytes, description: str) -> None:
         if expected not in self.current_frame_output():
             self.fail(description)
@@ -7699,8 +7716,6 @@ def compressed_elf_metadata_fixture_bytes() -> bytes:
 
 def cancellable_elf_metadata(binary: Path, directory: Path, *, record: bool) -> list[list]:
     """Cancel and retry native metadata using the same headless-inspected file."""
-    from terminal_screen import TerminalScreen
-
     directory.mkdir()
     path = directory / "compressed-metadata.elf"
     original = compressed_elf_metadata_fixture_bytes()
@@ -7780,11 +7795,12 @@ def cancellable_elf_metadata(binary: Path, directory: Path, *, record: bool) -> 
         session.send(F8 + b"t" + b"\x1b[F" + UP, "Select the relocation above its symbol record")
         session.expect_current_frame(b"Logical target L +8+4", "the relocation target was not selected")
         session.send(b"d", "Open the decoded relocation target", expect_output=b"ELF logical section")
-        screen = TerminalScreen(WIDTH, HEIGHT)
-        screen.feed(session.output)
+        # The decoded bytes can be drawn after the pane title (#390).
+        screen = session.wait_for_screen(
+            lambda rows: any("45 4C 46 20 44 41 54 41" in row for row in rows),
+            "the selected relocation did not open the generated logical bytes",
+        )
         pane = screen.lines()
-        if not any("45 4C 46 20 44 41 54 41" in row for row in pane):
-            session.fail("the selected relocation did not open the generated logical bytes")
         footer = pane[-1]
         if "Help" not in footer or any(label in footer for label in ("Edit", "Search", "Quit")):
             session.fail("the logical section exposed document commands")
