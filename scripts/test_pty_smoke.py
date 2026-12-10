@@ -57,6 +57,11 @@ if command == b"l":
     time.sleep(0.6)
     os.write(1, b"\x1b[1mthird\x1b[0m.bin")
     command = os.read(0, 1)
+if command == b"e":
+    os.write(1, b"\x1b[2J\x1b[1;1HELF logical section")
+    time.sleep(0.6)
+    os.write(1, b"\x1b[3;5H45 4C 46\x1b[3;14H20 44 41 54 41")
+    command = os.read(0, 1)
 if command == b"r":
     os.write(1, b"Processing...")
     for step in range(150):
@@ -240,6 +245,14 @@ class PtyLifecycleTests(unittest.TestCase):
                 before, (b"Analyze", b"third.bin"), lambda marker: f"missing {marker!r}", strip_sgr=True
             )
             session.send(b"q", "exit after the late title", expect_exit=True)
+            session.finish()
+
+    def test_pane_contents_drawn_after_the_title_are_awaited_on_screen(self) -> None:
+        with self.session() as session:
+            session.send(b"e", "open a pane whose bytes follow its title", expect_output=b"ELF logical section")
+            screen = session.wait_for_screen("45 4C 46 20 44 41 54 41", "missing pane bytes")
+            self.assertEqual(screen.lines()[2][4:27], "45 4C 46 20 44 41 54 41")
+            session.send(b"q", "exit after the pane bytes", expect_exit=True)
             session.finish()
 
     def test_a_marker_that_never_arrives_fails_with_its_description(self) -> None:

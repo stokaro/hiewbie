@@ -34,9 +34,13 @@ import subprocess
 import sys
 import tempfile
 import time
+from typing import TYPE_CHECKING
 import zlib
 
 from patch_verify import apply_patch as reproduce_patch
+
+if TYPE_CHECKING:
+    from terminal_screen import TerminalScreen
 
 if os.name == "posix":
     import fcntl
@@ -565,6 +569,35 @@ class PtySession:
                     self.read_available()
                     if marker not in self.output[start:]:
                         self.fail(f"editor exited before {failure(marker)}")
+
+    def wait_for_screen(
+        self, text: str, failure: str, *, width: int = WIDTH, height: int = HEIGHT
+    ) -> TerminalScreen:
+        """Wait within one action deadline until a rendered row contains `text`.
+
+        A pane can draw its title, go quiet, and draw its contents later. The
+        returned screen has consumed all output read so far.
+        """
+        from terminal_screen import TerminalScreen
+
+        screen = TerminalScreen(width, height)
+        fed = 0
+        deadline = min(self.deadline, time.monotonic() + ACTION_SECONDS)
+        while True:
+            screen.feed(bytes(self.output[fed:]))
+            fed = len(self.output)
+            if any(text in row for row in screen.lines()):
+                return screen
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                self.fail(failure)
+            self.read_available(min(0.025, remaining))
+            if self.poll_editor() is not None:
+                self.read_available()
+                screen.feed(bytes(self.output[fed:]))
+                if not any(text in row for row in screen.lines()):
+                    self.fail(f"editor exited before {failure}")
+                return screen
 
     def save_hex_patch(self, digits: bytes, label: str, path: Path) -> None:
         # Draw edit mode before saving so the return of Quit marks adoption
@@ -7805,11 +7838,11 @@ def cancellable_elf_metadata(binary: Path, directory: Path, *, record: bool) -> 
         session.send(F8 + b"t" + b"\x1b[F" + UP, "Select the relocation above its symbol record")
         session.expect_current_frame(b"Logical target L +8+4", "the relocation target was not selected")
         session.send(b"d", "Open the decoded relocation target", expect_output=b"ELF logical section")
-        screen = TerminalScreen(WIDTH, HEIGHT)
-        screen.feed(session.output)
+        # The decoded bytes can be drawn after the pane title and a quiet window.
+        screen = session.wait_for_screen(
+            "45 4C 46 20 44 41 54 41", "the selected relocation did not open the generated logical bytes"
+        )
         pane = screen.lines()
-        if not any("45 4C 46 20 44 41 54 41" in row for row in pane):
-            session.fail("the selected relocation did not open the generated logical bytes")
         footer = pane[-1]
         if "Help" not in footer or any(label in footer for label in ("Edit", "Search", "Quit")):
             session.fail("the logical section exposed document commands")
