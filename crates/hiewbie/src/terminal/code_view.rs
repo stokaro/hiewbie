@@ -695,6 +695,26 @@ fn instruction_spans(
         spans.extend(operand_spans(
             after, name, mode, 0, false, immediate, colors,
         ));
+    } else if name == "enter"
+        && let [.., low, high, level] = *bytes
+    {
+        // Both fields are unsigned. The comment shows the frame size at its
+        // field width when it is printable, and otherwise the nesting level.
+        let size = u16::from_le_bytes([low, high]);
+        spans.push(Span::styled(
+            field_number(u64::from(size), 4),
+            dos_style(colors.number),
+        ));
+        spans.push(Span::raw(","));
+        spans.push(Span::styled(
+            field_number(u64::from(level), 2),
+            dos_style(colors.number),
+        ));
+        if size >= 0x20 {
+            append_immediate_comment(&mut spans, [high, low].into_iter());
+        } else if level >= 0x20 {
+            append_immediate_comment(&mut spans, std::iter::once(level));
+        }
     } else if name == "extrq"
         && width == 1
         && let Some(immediates) = bytes.last_chunk::<2>()
@@ -879,6 +899,16 @@ fn x87_stack_spelling<'a>(name: &'a str, bytes: &[u8]) -> Option<(&'a str, &'sta
 
 fn string_io(name: &str) -> bool {
     matches!(name, "insb" | "insw" | "insd" | "outsb" | "outsw" | "outsd")
+}
+
+/// An unsigned field as HIEW prints it: decimal up to nine, otherwise
+/// hexadecimal padded to the field's digits after a leading zero.
+fn field_number(value: u64, digits: usize) -> String {
+    if value <= 9 {
+        value.to_string()
+    } else {
+        format!("0{value:0>digits$X}")
+    }
 }
 
 fn hex_literal(digits: &str) -> String {
@@ -1168,24 +1198,28 @@ fn wide_lane_register(register: &str) -> Option<&str> {
     }
 }
 
+/// The memory size of a later operand. HIEW 8.63 never prints `ptr`: a stated
+/// size becomes the short prefix, and the BOUND bounds pair has none.
 fn sized_memory_operand<'a>(source: &'a str, mnemonic: &str) -> Option<(&'a str, &'static str)> {
+    const SIZES: [(&str, &str); 6] = [
+        ("byte ptr ", "b,"),
+        ("word ptr ", "w,"),
+        ("dword ptr ", "d,"),
+        ("fword ptr ", "f,"),
+        ("qword ptr ", "q,"),
+        ("tbyte ptr ", "t,"),
+    ];
     match mnemonic {
         "vcvtpd2ps" | "vcvtpd2dq" | "vcvttpd2dq" => source
             .strip_prefix("xmmword ptr ")
             .or_else(|| source.strip_prefix("ymmword ptr "))
             .map(|memory| (memory, "")),
-        "vcvtsi2ss" | "vcvtsi2sd" => [("dword ptr ", "d,"), ("qword ptr ", "q,")]
+        "bound" => SIZES
+            .into_iter()
+            .find_map(|(prefix, _)| source.strip_prefix(prefix).map(|memory| (memory, ""))),
+        _ => SIZES
             .into_iter()
             .find_map(|(prefix, size)| source.strip_prefix(prefix).map(|memory| (memory, size))),
-        "crc32" => [
-            ("byte ptr ", "b,"),
-            ("word ptr ", "w,"),
-            ("dword ptr ", "d,"),
-            ("qword ptr ", "q,"),
-        ]
-        .into_iter()
-        .find_map(|(prefix, size)| source.strip_prefix(prefix).map(|memory| (memory, size))),
-        _ => None,
     }
 }
 
