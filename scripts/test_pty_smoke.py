@@ -55,6 +55,16 @@ if command == b"v":
     time.sleep(0.4)
     os.write(1, b"Preview ready")
     command = os.read(0, 1)
+if command == b"l":
+    os.write(1, b"Analyze 10%")
+    time.sleep(0.6)
+    os.write(1, b"\x1b[1mthird\x1b[0m.bin")
+    command = os.read(0, 1)
+if command == b"e":
+    os.write(1, b"\x1b[2J\x1b[1;1HELF logical section")
+    time.sleep(0.6)
+    os.write(1, b"\x1b[3;5H45 4C 46\x1b[3;14H20 44 41 54 41")
+    command = os.read(0, 1)
 if command == b"r":
     os.write(1, b"Processing...")
     for step in range(150):
@@ -245,6 +255,37 @@ class PtyLifecycleTests(unittest.TestCase):
             self.assertIn(b"Input visiblePreview ready", session.output)
             session.send(b"q", "exit after preview", expect_exit=True)
             session.finish()
+
+    def test_markers_drawn_after_the_quiet_window_are_awaited(self) -> None:
+        with self.session() as session:
+            before = len(session.output)
+            session.send(b"l", "switch files while Analyze draws first")
+            self.assertNotIn(b"third", session.output[before:])
+            session.wait_for_markers(
+                before, (b"Analyze", b"third.bin"), lambda marker: f"missing {marker!r}", strip_sgr=True
+            )
+            session.send(b"q", "exit after the late title", expect_exit=True)
+            session.finish()
+
+    def test_pane_contents_drawn_after_the_title_are_awaited_on_screen(self) -> None:
+        with self.session() as session:
+            session.send(b"e", "open a pane whose bytes follow its title", expect_output=b"ELF logical section")
+            screen = session.wait_for_screen("45 4C 46 20 44 41 54 41", "missing pane bytes")
+            self.assertEqual(screen.lines()[2][4:27], "45 4C 46 20 44 41 54 41")
+            session.send(b"q", "exit after the pane bytes", expect_exit=True)
+            session.finish()
+
+    def test_a_marker_that_never_arrives_fails_with_its_description(self) -> None:
+        session = self.session()
+        started = time.monotonic()
+        with self.assertRaisesRegex(pty_smoke.SmokeFailure, "missing b'never drawn'"):
+            with session:
+                before = len(session.output)
+                session.send(b"l", "draw the late title", expect_output=b"third")
+                session.wait_for_markers(
+                    before, (b"third", b"never drawn"), lambda marker: f"missing {marker!r}"
+                )
+        self.assertLess(time.monotonic() - started, pty_smoke.ACTION_SECONDS + 3.0)
 
     def test_action_can_send_input_while_progress_keeps_redrawing(self) -> None:
         with self.session() as session:

@@ -377,7 +377,10 @@ The PTY harness keeps draining output during the same action deadline.
 An action that names its committed file gets a longer deadline than an
 ordinary key, because the recovery checkpoint flush and atomic replacement
 depend on host I/O. A staging update can precede the file commit even when
-output goes quiet.
+output goes quiet. Scenario checks for expected screen text wait for each
+marker within the action deadline instead of reading only the output before
+the first quiet window. After a file switch, for example, the cooperative
+Analyze frame can be drawn and go quiet before the new file title arrives.
 The Windows prompt replay waits for the `FUO` title marker before reading a
 saved fixture. The replacement can briefly hold the original path exclusively.
 
@@ -608,7 +611,7 @@ The read rejects any returned input and does not reset, mask, or flush terminal
 attributes; the descriptor's original file-status flags are restored afterwards.
 The harness regressions use real child processes to check supervisor lifetime,
 nonzero/signal exit status, missing raw-mode restoration, unexpected queued input,
-and timeout cleanup.
+timeout cleanup, and screen text that arrives after a quiet window.
 
 On macOS and Linux, use the native compiler to build the PTY fault injector
 and run it against the built editor.
