@@ -1,13 +1,16 @@
-//! Publication primitives for checked saves: an exchange of two directory
-//! entries and, on macOS, a read-only watch of one open vnode.
+//! Publication primitives for checked saves: on Linux and macOS an exchange
+//! of two directory entries, and on macOS and FreeBSD a read-only watch of one
+//! open vnode.
 //!
 //! The exchange calls the C library's `renameat2` or `renamex_np` rather than
 //! a raw system call, so test injectors can interpose it like `rename`.
 
-#![cfg(any(target_os = "linux", target_os = "macos"))]
+#![cfg(any(target_os = "linux", target_os = "macos", target_os = "freebsd"))]
 
-use std::{ffi::CString, io, os::unix::ffi::OsStrExt, path::Path};
-#[cfg(target_os = "macos")]
+use std::io;
+#[cfg(any(target_os = "linux", target_os = "macos"))]
+use std::{ffi::CString, os::unix::ffi::OsStrExt, path::Path};
+#[cfg(any(target_os = "macos", target_os = "freebsd"))]
 use std::{
     fs::File,
     os::fd::{AsRawFd, FromRawFd, OwnedFd},
@@ -15,6 +18,7 @@ use std::{
 };
 
 /// Exchange the entries at `from` and `to` in one step.
+#[cfg(any(target_os = "linux", target_os = "macos"))]
 pub fn exchange(from: &Path, to: &Path) -> io::Result<()> {
     let path = |path: &Path| {
         CString::new(path.as_os_str().as_bytes())
@@ -38,7 +42,7 @@ pub fn exchange(from: &Path, to: &Path) -> io::Result<()> {
     check(result).map(drop)
 }
 
-#[cfg(target_os = "macos")]
+#[cfg(any(target_os = "macos", target_os = "freebsd"))]
 #[derive(Debug)]
 pub struct VnodeWatch {
     queue: OwnedFd,
@@ -47,17 +51,18 @@ pub struct VnodeWatch {
 }
 
 /// Events since the previous [`VnodeWatch::take`], coalesced by `EV_CLEAR`.
-#[cfg(target_os = "macos")]
+#[cfg(any(target_os = "macos", target_os = "freebsd"))]
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct VnodeChanges {
     /// A write, extension, attribute, link, or revoke event arrived.
     pub changed: bool,
-    /// Content, size, or attributes changed. On APFS, replacing the file by
-    /// rename reports only `NOTE_DELETE`, and shrinking it only `NOTE_ATTRIB`.
+    /// Content, size, or attributes changed. On APFS and UFS, replacing the
+    /// file by rename reports only `NOTE_DELETE`, and on APFS shrinking it
+    /// reports only `NOTE_ATTRIB`.
     pub modified: bool,
 }
 
-#[cfg(target_os = "macos")]
+#[cfg(any(target_os = "macos", target_os = "freebsd"))]
 impl VnodeWatch {
     /// `RENAME_SWAP` reports `NOTE_DELETE` on APFS, so deletion and rename are
     /// registered but not treated as changes; callers check identities.
@@ -138,7 +143,7 @@ mod tests {
     use super::*;
     use std::fs;
 
-    #[cfg(target_os = "macos")]
+    #[cfg(any(target_os = "macos", target_os = "freebsd"))]
     #[test]
     fn writes_and_attribute_changes_are_reported_but_rename_is_not() {
         use std::{io::Write, os::unix::fs::PermissionsExt};
@@ -167,6 +172,7 @@ mod tests {
         fs::remove_dir_all(directory).unwrap();
     }
 
+    #[cfg(any(target_os = "linux", target_os = "macos"))]
     #[test]
     fn exchange_swaps_both_entries() {
         let directory = tempfile_dir("exchange");
@@ -181,7 +187,7 @@ mod tests {
         fs::remove_dir_all(directory).unwrap();
     }
 
-    #[cfg(target_os = "macos")]
+    #[cfg(any(target_os = "macos", target_os = "freebsd"))]
     #[test]
     fn replacing_by_rename_is_not_a_modification_but_truncation_is() {
         let directory = tempfile_dir("replace");

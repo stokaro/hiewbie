@@ -255,14 +255,18 @@ place, and operation-specific I/O errors identify the failed save stage.
   and FreeBSD use an ordinary rename, so the final validation and rename are
   not a cross-process compare-and-swap. Temporary-path substitution is checked
   before rename.
-- On Linux and macOS without exchange, the armed watch still reports a write
-  or truncation that reaches the displaced original after the final check. An
-  ordinary rename over the source reports only `IN_ATTRIB` for the link count
-  on Linux and only `NOTE_DELETE` on APFS, so neither counts. The late bytes
-  then survive only in the editor's open handle: the editor copies them to the
-  vacated stage path with mode 0600, keeps the published replacement, and
-  reports both paths. A chmod during that interval also triggers the copy on
-  macOS. Substitution of the source path itself remains undetected there.
+- On Linux and macOS without exchange, and always on FreeBSD, the armed
+  watch still reports a write or truncation that reaches the displaced
+  original after the final check. An ordinary rename over the source reports
+  only `IN_ATTRIB` for the link count on Linux and only `NOTE_DELETE` on APFS
+  and UFS, so neither counts. The late bytes then survive only in the
+  editor's open handle: the editor copies them to the vacated stage path with
+  mode 0600, keeps the published replacement, and reports both paths. A chmod
+  during that interval also triggers the copy on macOS and FreeBSD.
+  Substitution of the source path itself remains undetected there. FreeBSD
+  arms the same `EVFILT_VNODE` watch as macOS. The kernel posts these events
+  for local writes on every filesystem; a write from another NFS client is
+  not seen.
 - On Windows the editor takes an exclusive lock on the whole source before the
   final check and holds it until the rename returns. Byte-range locks are
   mandatory on Windows, so any other handle's read or write fails with
@@ -273,10 +277,12 @@ place, and operation-specific I/O errors identify the failed save stage.
   after the rename and reports the published replacement. Writes through a
   memory mapping that existed before the lock, and substitution of the source
   path, are not prevented.
-- FreeBSD has neither exchange nor mandatory locks. A UFS vnode watch could
-  report late writes the same way, but its events after an ordinary rename
-  over the source are not yet measured, so the final-check race remains open
-  under #215.
+- FreeBSD has neither exchange nor mandatory locks, so a late write cannot be
+  refused there, only preserved and reported as above. The FreeBSD guest
+  qualification runs the publication watch tests and the `file::` fault tests
+  on UFS, including an ordinary rename over a watched file, a same-length
+  write with a restored modification time, and a truncation during
+  publication.
 - No host protects against a writer that keeps the original open and writes
   after publication; those writes reach the displaced file. No cross-process
   locking is claimed. Concurrent truncation is an I/O/conflict error, not a

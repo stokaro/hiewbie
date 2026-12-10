@@ -246,7 +246,8 @@ with networking disabled. The ARM64 guest uses the pinned QEMU UEFI
 firmware. A read-only ISO carries each exact tarball and its cross-built test
 programs. The guest checks its kernel and userspace, the
 executable digest, and version/help. It runs the portable core and native
-persistence suites, decodes AArch64 code, and opens real FreeBSD PTYs for Code
+persistence suites, the publication watch tests, and the editor's `file::`
+save-fault tests, decodes AArch64 code, and opens real FreeBSD PTYs for Code
 navigation, save, reopen, discard, and sparse-file navigation. It uses
 FreeBSD `stty -g` to check PTY restoration and verifies file bytes, ownership,
 mode, and stable inode/mtime after cancel. The single system-attribute

@@ -134,6 +134,12 @@ TMPDIR="$HIEWBIE_FREEBSD_POSIX_FIXTURE" /mnt/persistence-tests \
     --exact save_preserves_untouched_bytes_across_copy_boundaries
 printf '%s\n' 'Persistence suite on the default guest filesystem'
 /mnt/persistence-tests --test-threads=2
+# An ordinary rename over the source must not count as a change to it, while
+# a write or truncation after the final check must.
+printf '%s\n' 'Publication watch on the default guest filesystem'
+/mnt/publish-tests --test-threads=1
+printf '%s\n' 'Publication and recovery faults on the default guest filesystem'
+/mnt/editor-tests --test-threads=2 file::
 
 # Execute AArch64 instructions in the editor's decoder on an x64 host.
 printf '\037\040\003\325\300\003\137\326' >arm64.bin

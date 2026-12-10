@@ -388,7 +388,7 @@ fn save_replaces_the_path_while_existing_readers_retain_original_bytes() {
 fn two_ufs_replacement_saves_keep_the_live_document_usable() {
     for _ in 0..16 {
         let (_directory, path, mut document) = fixture(b"old bytes");
-        for replacement in [b'O', b'X'] {
+        for replacement in *b"OX" {
             document
                 .overwrite(FileOffset::new(0), &[replacement])
                 .unwrap();
