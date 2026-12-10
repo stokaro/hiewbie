@@ -282,9 +282,11 @@ place, and operation-specific I/O errors identify the failed save stage.
   locking is claimed. Concurrent truncation is an I/O/conflict error, not a
   mapped-page fault.
 - The temporary file and recovery record are synced. On Unix the containing
-  directory is synced before and after replacement. Power-loss durability has
-  not been qualified. Atomic path replacement depends on the filesystem's
-  rename semantics.
+  directory is synced before and after replacement, after the record of a
+  completed save is removed, after Clear recovery, and after Save Copy As or a
+  recovery copy is published. The [restart qualification](#restart-qualification)
+  measures this on Linux ext4. Atomic path replacement depends on the
+  filesystem's rename semantics.
 - Save reads the full logical file. For a sparse source, it checks the staging
   filesystem, leaves all-zero 64 KiB blocks unallocated, and sets the logical
   length even when the file ends in a hole. On Windows it uses
@@ -397,6 +399,54 @@ drives a real F9 insertion, stops the editor while the checkpoint and partial
 stage exist, and verifies startup diagnostics. It uses the shipped CLI to
 reject a corrupt checkpoint, publish an exact copy, and clear the record.
 Reopening the copy establishes the recovered bytes as its saved baseline.
+
+### Restart qualification
+
+[`build/linux/restart.sh`](../../build/linux/restart.sh) cuts power to a
+disposable Linux VM at each save boundary. A
+[workflow](../../.github/workflows/restart-durability.yml) runs it for changes
+to the file layer. Each case formats a new ext4 disk and boots the guest three
+times. The first boot pauses a save at the boundary, and QEMU is killed. The
+second boot verifies the source and the record, writes a recovery copy to
+another directory, clears the record, and loses power again. The third boot
+checks that the copy and the clear survived.
+
+The measured host is an Ubuntu 5.15.0-203 guest kernel under QEMU 6.2 TCG,
+with a raw virtio-blk image (`cache=writeback`) formatted by mke2fs 1.46.5
+and mounted with ext4 `data=ordered,commit=60`. An fsync of a file or
+directory commits the running journal transaction. The long commit interval
+keeps anything else from committing it, so every unsynced change is lost. The
+fault model loses the guest page cache and unsubmitted I/O. Writes that QEMU
+already passed to the host persist, because the host itself does not crash.
+
+| Boundary at the power cut | Source after restart | Record after restart | Scratch files left |
+| --- | --- | --- | --- |
+| Before the early checkpoint sync | Original | None | None |
+| Before the checkpoint is published | Original | None | One partial stage and one checkpoint scratch file, which no record names |
+| After the checkpoint is published | Original | `CheckpointReady` | None after Clear recovery |
+| During complete staging | Original | `CheckpointReady` | None after Clear recovery |
+| Before replacement | Original | `Prepared` | None after Clear recovery |
+| After replacement, before its sync | Original: the rename was lost | `Prepared` | None after Clear recovery |
+| Before reopening the replacement | Replacement | `Committed` | None |
+| After a completed save | Replacement | None | None |
+| After a completed Save Copy As | Original, and the exact copy | None | None |
+
+Each recovery copy holds the exact staged bytes and survives the second power
+cut, as does each cleared record. A rename that is not yet synced may be
+lost or kept; the verifier accepts `Prepared` with the original and
+`Committed` with the replacement at that boundary.
+
+Without the directory syncs added with this qualification, a completed save
+restored its `Committed` record after the power cut, a cleared `Prepared`
+record returned, and a completed Save Copy As lost its copy. The recovery copy
+also gains a directory sync. On ext4 the later Clear recovery happened to
+commit its entry, because any fsync commits the whole journal transaction;
+other filesystems give no such guarantee.
+
+Not yet measured: loss of a volatile device write cache (a host crash or
+real power loss), other Linux filesystems and mount options, and APFS, NTFS,
+UFS, and ZFS hosts. Exports, Strings Store, and annotation files are
+published without a directory sync.
 
 [Fault tests](../../crates/hiewbie/src/file/save_faults.rs) exercise the native
 save path with real staged files and injected I/O failures:

@@ -1,0 +1,60 @@
+name: Linux restart durability
+
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/restart-durability.yml'
+      - 'build/linux/**'
+      - 'crates/hiewbie/src/file.rs'
+      - 'crates/hiewbie/src/file/**'
+      - 'crates/hiewbie-unix-publish/**'
+      - 'Cargo.lock'
+      - 'rust-toolchain.toml'
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  restart:
+    name: Cut power to an ext4 guest at each save boundary
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+      - name: Build the pinned Jammy builder image
+        run: docker build --platform linux/amd64 --tag hiewbie-linux-builder --file build/linux/Dockerfile build/linux
+      - name: Run each save boundary across two power cuts
+        id: restart
+        run: |
+          commit=$(git rev-parse HEAD)
+          echo "commit=$commit" >> "$GITHUB_OUTPUT"
+          set -o pipefail
+          # The default AppArmor profile refuses the driver's SIGKILL to QEMU.
+          container=$(docker create -i --platform linux/amd64 --security-opt apparmor=unconfined \
+            hiewbie-linux-builder bash -euo pipefail -c '
+              mkdir /src
+              tar -xf - -C /src
+              cd /src
+              bash build/linux/restart.sh /dist/restart
+            ')
+          trap 'docker rm -f "$container" >/dev/null' EXIT
+          status=0
+          git archive "$commit" | docker start -ai "$container" || status=$?
+          # docker cp places files under the runner's ownership, preserving their modes.
+          if ! docker cp "$container:/dist/restart" "$RUNNER_TEMP/restart" && [ "$status" -eq 0 ]; then
+            exit 1
+          fi
+          exit "$status"
+      - name: Retain the evidence and guest consoles
+        if: always() && steps.restart.outputs.commit != ''
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: restart-durability-${{ steps.restart.outputs.commit }}
+          path: ${{ runner.temp }}/restart
+          if-no-files-found: ignore

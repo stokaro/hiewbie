@@ -481,6 +481,8 @@ impl SaveJob {
                     )
                 })?;
                 published();
+                super::recovery::sync_directory(&path)
+                    .map_err(SaveError::CopyPublishedButRefreshFailed)?;
                 let verified = FileSource::from_file(path, persisted)
                     .map_err(SaveError::CopyPublishedButRefreshFailed)?;
                 Ok(SaveCommit::Copy(verified.path))
