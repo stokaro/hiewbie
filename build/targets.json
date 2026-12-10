@@ -16,7 +16,7 @@
         "compiler": "1.100.1",
         "msrv": "1.100",
         "environment": {
-          "MACOSX_DEPLOYMENT_TARGET": "11.0"
+          "MACOSX_DEPLOYMENT_TARGET": "15.0"
         },
         "linker": "Apple clang/ld through the selected Xcode command-line tools",
         "sysroot": "macOS SDK from Xcode; exact SDK path/version and digest recorded by the build producer",
@@ -33,13 +33,13 @@
       },
       "runtime_plan": "Run workspace tests, help/version, and Unix PTY editing/cleanup smoke on the named native runner. Retain CI logs per commit; minimum OS and complete terminal scenarios remain to be validated.",
       "release_blockers": [
-        "Minimum macOS 11 runtime remains unqualified; signed candidates are produced by macos-release.yml.",
+        "Minimum macOS 15 runtime evidence comes from signed candidates verified by macos-release.yml on the named native runner.",
         "Full-matrix publication remains blocked on the release-wide verification gate."
       ],
       "runtime": {
-        "id": "aarch64-apple-darwin-baseline-v1",
+        "id": "aarch64-apple-darwin-baseline-v2",
         "minimum_versions": {
-          "os": "11.0"
+          "os": "15.0"
         },
         "required_features": [],
         "required_evidence": [
@@ -67,7 +67,7 @@
         "system": "macos",
         "machine": "aarch64",
         "binary_format": "macho",
-        "selection_note": "Selected macOS 11.0 deployment baseline for both universal inputs. This is a conservative shared floor, not proof of execution on macOS 11.0; SDK/tool versions and minimum-runtime tests remain artifact evidence."
+        "selection_note": "Selected macOS 15 release baseline for both universal inputs, built with deployment target 15.0. Hosted macos-15 and macos-15-intel runners are the oldest native hosts available for both architectures, so the floor follows them. Runtime evidence records the exact 15.x version that ran; earlier 15.x updates are not exercised individually."
       },
       "capability_profile": "native",
       "evidence_status": "pending"
@@ -85,7 +85,7 @@
         "compiler": "1.100.1",
         "msrv": "1.100",
         "environment": {
-          "MACOSX_DEPLOYMENT_TARGET": "11.0"
+          "MACOSX_DEPLOYMENT_TARGET": "15.0"
         },
         "linker": "Apple clang/ld through the selected Xcode command-line tools",
         "sysroot": "macOS SDK from Xcode; exact SDK path/version and digest recorded by the build producer",
@@ -102,13 +102,13 @@
       },
       "runtime_plan": "Run workspace tests, help/version, and Unix PTY editing/cleanup smoke on the named native runner. Do not substitute Apple Silicon cross-compilation or lipo inspection for Intel execution.",
       "release_blockers": [
-        "Minimum macOS 11 runtime remains unqualified; signed candidates are produced by macos-release.yml.",
+        "Minimum macOS 15 runtime evidence comes from signed candidates verified by macos-release.yml on the named native runner.",
         "Full-matrix publication remains blocked on the release-wide verification gate."
       ],
       "runtime": {
-        "id": "x86_64-apple-darwin-baseline-v1",
+        "id": "x86_64-apple-darwin-baseline-v2",
         "minimum_versions": {
-          "os": "11.0"
+          "os": "15.0"
         },
         "required_features": [],
         "required_evidence": [
@@ -136,7 +136,7 @@
         "system": "macos",
         "machine": "x86_64",
         "binary_format": "macho",
-        "selection_note": "Selected macOS 11.0 deployment baseline for both universal inputs. This is a conservative shared floor, not proof of execution on macOS 11.0; SDK/tool versions and minimum-runtime tests remain artifact evidence."
+        "selection_note": "Selected macOS 15 release baseline for both universal inputs, built with deployment target 15.0. Hosted macos-15 and macos-15-intel runners are the oldest native hosts available for both architectures, so the floor follows them. Runtime evidence records the exact 15.x version that ran; earlier 15.x updates are not exercised individually."
       },
       "capability_profile": "native",
       "evidence_status": "pending"
@@ -731,7 +731,7 @@
         "aarch64-apple-darwin",
         "x86_64-apple-darwin"
       ],
-      "blocker": "Signed universal candidates combine inspected inputs and are exercised on both native architectures by macos-release.yml. Both minimum macOS 11 runtimes and the full release gate remain unqualified.",
+      "blocker": "Signed universal candidates combine inspected inputs and are exercised on both native architectures by macos-release.yml. Both minimum macOS 15 runtimes are verified on the universal archive by the same workflow. The full release gate remains unqualified.",
       "required_evidence": [
         "both-input-builds",
         "both-slice-inspections",

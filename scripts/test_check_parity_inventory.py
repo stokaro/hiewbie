@@ -126,6 +126,33 @@ class ReferenceInventoryTests(unittest.TestCase):
             inventory.check_open_questions(reference.replace("Compare first row and offset", ""), SCENARIOS, {24}, {24})
 
 
+class HelpAuditTests(unittest.TestCase):
+    table = (
+        "### Contextual Help audit\n\n"
+        "| Context and command | Initial lines | Later lines | Scenarios | Owners | Current disposition |\n"
+        "| --- | --- | --- | --- | --- | --- |\n"
+        f"| Hex table | 10 | 50 | H25 | {ISSUE} | Opens the translation picker. |\n"
+        f"| Text table | 20 | — | H25 | {ISSUE} | Opens the translation picker. |\n"
+        "\nSeparate field inventory.\n\n| Field | Key |\n"
+    )
+
+    @patch.object(inventory, "HELP_AUDIT_COUNTS", (2, 1))
+    def test_accounts_for_both_baselines_and_stops_at_the_end_of_the_table(self) -> None:
+        self.assertEqual(inventory.check_help_audit(self.table, SCENARIOS, {24}), 2)
+
+    @patch.object(inventory, "HELP_AUDIT_COUNTS", (2, 1))
+    def test_rejects_missing_or_duplicate_labels_and_unknown_references(self) -> None:
+        for original, replacement, message in (
+            ("20 | —", "10 | —", "Duplicate initial Help baseline line IDs"),
+            ("10 | 50", "10 | —", "Expected .* historical Help labels"),
+            ("H25", "H99", "Unknown scenario in contextual Help audit"),
+            (ISSUE, ISSUE.replace("#24", "#53").replace("issues/24", "issues/53"),
+             "Implementation issue #53 .* is absent"),
+        ):
+            with self.subTest(message=message), self.assertRaisesRegex(SystemExit, message):
+                inventory.check_help_audit(self.table.replace(original, replacement, 1), SCENARIOS, {24})
+
+
 class DialogInventoryTests(unittest.TestCase):
     def test_requires_contexts(self) -> None:
         with self.assertRaisesRegex(SystemExit, "has no contexts"):

@@ -1,0 +1,130 @@
+{
+  "schema_version": 1,
+  "scenario": "H21 Help in ordinary and delay-load PE DLL pickers",
+  "requirements": [
+    "UI-005",
+    "UI-006",
+    "TERM-008",
+    "UX-FMT-01"
+  ],
+  "reference": "Registered HIEW 8.63 with its Help companion",
+  "candidate_target": "x86_64-pc-windows-msvc",
+  "candidate_source_commit": "29fec3a26e8e0e2415db23e80f349be06e8bb88c",
+  "windows_build": 20348,
+  "transport": "Raw ConPTY using Win32 key records and console cell attributes",
+  "fixture_generator": "../../tests/fixtures/pe_workflows.rs",
+  "fixtures": [
+    "imports-sort-32.exe",
+    "imports-sort-64.exe"
+  ],
+  "procedure": [
+    "Launch in Decode at physical offset zero. Open PE headers with F8, then open Imports with F7.",
+    "Open the ordinary DLL picker with F7. Press Down before F1. Repeat from Imports with F8 for the delay DLL picker.",
+    "Record the footer and whether F1 opens Help. If Help opens, dismiss it with Escape and compare the selected picker cells and attributes to the opening frame.",
+    "In hiewbie repeat using Ctrl+G, compare the Help frame and dismiss it. Enter applies the selected DLL filter.",
+    "Return to the opening document. Quit and verify the original fixture bytes and modification time."
+  ],
+  "results": {
+    "reference": "F1 kept the picker frame unchanged. The plain footer did not show Help.",
+    "candidate": "The plain footer advertised F1 Help. F1 and Ctrl+G opened the same picker-specific Help. Escape restored the selected descriptor and all picker cells and attributes.",
+    "shared": "Enter applied a filter for the selected DLL kind. The document returned to its opening frame and both programs preserved the fixture bytes and modification time."
+  },
+  "paired_journeys": [
+    {
+      "size": [
+        80,
+        25
+      ],
+      "pe_bits": 32,
+      "picker": "ordinary",
+      "moved_to_a_different_row_before_help": {
+        "reference": true,
+        "candidate": true
+      }
+    },
+    {
+      "size": [
+        80,
+        25
+      ],
+      "pe_bits": 32,
+      "picker": "delay",
+      "moved_to_a_different_row_before_help": {
+        "reference": false,
+        "candidate": false
+      }
+    },
+    {
+      "size": [
+        80,
+        25
+      ],
+      "pe_bits": 64,
+      "picker": "ordinary",
+      "moved_to_a_different_row_before_help": {
+        "reference": true,
+        "candidate": true
+      }
+    },
+    {
+      "size": [
+        80,
+        25
+      ],
+      "pe_bits": 64,
+      "picker": "delay",
+      "moved_to_a_different_row_before_help": {
+        "reference": false,
+        "candidate": false
+      }
+    },
+    {
+      "size": [
+        100,
+        35
+      ],
+      "pe_bits": 32,
+      "picker": "ordinary",
+      "moved_to_a_different_row_before_help": {
+        "reference": true,
+        "candidate": true
+      }
+    },
+    {
+      "size": [
+        100,
+        35
+      ],
+      "pe_bits": 32,
+      "picker": "delay",
+      "moved_to_a_different_row_before_help": {
+        "reference": false,
+        "candidate": false
+      }
+    },
+    {
+      "size": [
+        100,
+        35
+      ],
+      "pe_bits": 64,
+      "picker": "ordinary",
+      "moved_to_a_different_row_before_help": {
+        "reference": true,
+        "candidate": true
+      }
+    },
+    {
+      "size": [
+        100,
+        35
+      ],
+      "pe_bits": 64,
+      "picker": "delay",
+      "moved_to_a_different_row_before_help": {
+        "reference": false,
+        "candidate": false
+      }
+    }
+  ]
+}

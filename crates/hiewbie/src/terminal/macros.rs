@@ -7,16 +7,82 @@ use hiewbie_core::{
     ByteSource, Command, CommandScript, MAX_SCRIPT_BYTES, ScriptPlayback, ScriptStep, ViewMode,
 };
 use ratatui::Frame;
-use ratatui::crossterm::event::{KeyCode, KeyEvent};
+use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use ratatui::layout::Rect;
+use ratatui::style::Color;
+use ratatui::text::{Line, Span};
 use ratatui::widgets::Paragraph;
 
 use super::field::TextField;
-use super::modal_keys::{self, HELP_KEYS};
+use super::modal_keys::{self, HELP_KEYS, HelpBinding};
 use super::render::{FOCUSED_ROW, PANEL, dialog_surface_layout, render_edit_field, row};
 use super::{
     Dialog, EntryColumn, FileAccess, Help, HelpTopic, Ui, UiAction, escaped_text, is_control_char,
 };
+
+const MANAGER_COMMANDS: [HelpBinding; 7] = [
+    shortcut(
+        'r',
+        "Record / stop",
+        "Start or stop recording editor commands",
+    ),
+    shortcut('p', "Play", "Play the loaded macro"),
+    shortcut('i', "Inspect", "Inspect the loaded macro's steps"),
+    shortcut('n', "Rename", "Rename the loaded macro"),
+    shortcut('s', "Save new file", "Write the loaded macro to a new file"),
+    shortcut('l', "Load file", "Load a portable macro file"),
+    shortcut('d', "Clear loaded macro", "Clear the loaded macro"),
+];
+
+const STEP_COMMANDS: [HelpBinding; 3] = [
+    shortcut('u', "Up", "Move the selected step up"),
+    shortcut('d', "Down", "Move the selected step down"),
+    shortcut('x', "Delete step", "Remove the selected step (also Delete)"),
+];
+
+const fn shortcut(key: char, label: &'static str, description: &'static str) -> HelpBinding {
+    HelpBinding {
+        key: KeyEvent::new(KeyCode::Char(key), KeyModifiers::NONE),
+        label,
+        description,
+        available: true,
+    }
+}
+
+fn with_availability(mut binding: HelpBinding, reason: Option<&'static str>) -> HelpBinding {
+    if let Some(reason) = reason {
+        binding.description = reason;
+        binding.available = false;
+    }
+    binding
+}
+
+fn step_bindings(selected: usize, count: usize) -> [HelpBinding; 3] {
+    let last = count.saturating_sub(1);
+    STEP_COMMANDS.map(|binding| {
+        let reason = match binding.key.code {
+            KeyCode::Char('u') if selected == 0 => Some("This is the first step"),
+            KeyCode::Char('d') if selected == last => Some("This is the last step"),
+            KeyCode::Char('x') if count <= 1 => Some("Keep at least one step"),
+            _ => None,
+        };
+        with_availability(binding, reason)
+    })
+}
+
+fn shortcut_spans(
+    bindings: impl IntoIterator<Item = HelpBinding>,
+) -> impl Iterator<Item = Span<'static>> {
+    bindings.into_iter().map(|binding| {
+        let text = format!("{} {}   ", binding.key_label(), binding.label);
+        let style = if binding.available {
+            PANEL
+        } else {
+            PANEL.fg(Color::DarkGray)
+        };
+        Span::styled(text, style)
+    })
+}
 
 pub(super) enum MacroPanel {
     Manage(Option<Help>),
@@ -101,6 +167,22 @@ pub(super) struct Replay {
 }
 
 impl<S: ByteSource> Ui<S> {
+    fn macro_manager_bindings(&self) -> [HelpBinding; 7] {
+        let missing = self
+            .recorded_macro
+            .is_none()
+            .then_some("No macro is loaded");
+        let play = self.check_macro_play(self.recorded_macro.as_ref()).err();
+        MANAGER_COMMANDS.map(|binding| {
+            let reason = match binding.key.code {
+                KeyCode::Char('r' | 'l') => None,
+                KeyCode::Char('p') => play,
+                _ => missing,
+            };
+            with_availability(binding, reason)
+        })
+    }
+
     pub(super) fn toggle_recording(&mut self) {
         if self.editor.is_recording() {
             match self.editor.finish_recording() {
@@ -137,8 +219,18 @@ impl<S: ByteSource> Ui<S> {
             return UiAction::Continue;
         }
         if modal_keys::action(HELP_KEYS, key).is_some() {
-            let topic = panel.help_topic();
-            *panel.help() = Some(Help::new(topic));
+            let help = Help::new(panel.help_topic());
+            let help = match &panel {
+                MacroPanel::Manage(_) => help.with_extra_commands(self.macro_manager_bindings()),
+                MacroPanel::Inspect { selected, .. } => help.with_extra_commands(step_bindings(
+                    *selected,
+                    self.recorded_macro
+                        .as_ref()
+                        .map_or(0, |script| script.commands.len()),
+                )),
+                MacroPanel::Input(_) => help,
+            };
+            *panel.help() = Some(help);
             self.dialog = Some(Dialog::Macro(panel));
             return UiAction::Continue;
         }
@@ -146,6 +238,19 @@ impl<S: ByteSource> Ui<S> {
             if !matches!(panel, MacroPanel::Manage(_)) {
                 self.dialog = Some(Dialog::Macro(MacroPanel::manage()));
             }
+            return UiAction::Continue;
+        }
+        if matches!(panel, MacroPanel::Manage(_))
+            && key.modifiers.is_empty()
+            && let Some(binding) = self
+                .macro_manager_bindings()
+                .into_iter()
+                .find(|binding| binding.key.code == key.code && !binding.available)
+        {
+            if key.code == KeyCode::Char('p') {
+                self.notice(binding.description);
+            }
+            self.dialog = Some(Dialog::Macro(panel));
             return UiAction::Continue;
         }
         match &mut panel {
@@ -158,13 +263,13 @@ impl<S: ByteSource> Ui<S> {
                     Ok(()) => return UiAction::Continue,
                     Err(error) => self.notice(error),
                 },
-                KeyCode::Char('i') if self.recorded_macro.is_some() => {
+                KeyCode::Char('i') => {
                     panel = MacroPanel::Inspect {
                         selected: 0,
                         help: None,
                     };
                 }
-                KeyCode::Char('d') if self.recorded_macro.is_some() => {
+                KeyCode::Char('d') => {
                     self.recorded_macro = None;
                 }
                 KeyCode::Char('n') => {
@@ -176,17 +281,12 @@ impl<S: ByteSource> Ui<S> {
                     }
                 }
                 KeyCode::Char('l' | 's') => {
-                    let save = key.code == KeyCode::Char('s');
-                    if !save || self.recorded_macro.is_some() {
-                        panel = MacroPanel::input(
-                            if save {
-                                MacroInput::Save
-                            } else {
-                                MacroInput::Load
-                            },
-                            TextField::path(),
-                        );
-                    }
+                    let purpose = if key.code == KeyCode::Char('s') {
+                        MacroInput::Save
+                    } else {
+                        MacroInput::Load
+                    };
+                    panel = MacroPanel::input(purpose, TextField::path());
                 }
                 _ => {}
             },
@@ -220,21 +320,30 @@ impl<S: ByteSource> Ui<S> {
             }
             MacroPanel::Inspect { selected, .. } if key.modifiers.is_empty() => {
                 if let Some(script) = &mut self.recorded_macro {
-                    let last = script.commands.len().saturating_sub(1);
-                    match key.code {
+                    let count = script.commands.len();
+                    let last = count.saturating_sub(1);
+                    let code = if key.code == KeyCode::Delete {
+                        KeyCode::Char('x')
+                    } else {
+                        key.code
+                    };
+                    let allowed = !step_bindings(*selected, count)
+                        .into_iter()
+                        .any(|binding| binding.key.code == code && !binding.available);
+                    match code {
                         KeyCode::Up => *selected = selected.saturating_sub(1),
                         KeyCode::Down => *selected = (*selected + 1).min(last),
                         KeyCode::Home => *selected = 0,
                         KeyCode::End => *selected = last,
-                        KeyCode::Char('u') if *selected > 0 => {
+                        KeyCode::Char('u') if allowed => {
                             script.commands.swap(*selected, *selected - 1);
                             *selected -= 1;
                         }
-                        KeyCode::Char('d') if *selected < last => {
+                        KeyCode::Char('d') if allowed => {
                             script.commands.swap(*selected, *selected + 1);
                             *selected += 1;
                         }
-                        KeyCode::Delete | KeyCode::Char('x') if last > 0 => {
+                        KeyCode::Char('x') if allowed => {
                             script.commands.remove(*selected);
                             *selected = (*selected).min(last - 1);
                         }
@@ -284,21 +393,26 @@ impl<S: ByteSource> Ui<S> {
         Ok(())
     }
 
+    fn check_macro_play<'a>(
+        &self,
+        script: Option<&'a CommandScript>,
+    ) -> Result<&'a CommandScript, &'static str> {
+        if self.editor.is_recording() || self.editor.is_editing() || self.recovery_on_open {
+            return Err("Finish the current recording, edit, or recovery first");
+        }
+        let script = script.ok_or("No macro is loaded")?;
+        if script.read_only && !self.editor.is_read_only() {
+            return Err("Open the input read-only to replay this recording");
+        }
+        Ok(script)
+    }
+
     pub(super) fn start_macro_replay(
         &mut self,
         startup: Option<CommandScript>,
     ) -> Result<(), String> {
         let starting_up = startup.is_some();
-        if self.editor.is_recording() || self.editor.is_editing() || self.recovery_on_open {
-            return Err("Finish the current recording, edit, or recovery first".into());
-        }
-        let script = startup
-            .as_ref()
-            .or(self.recorded_macro.as_ref())
-            .ok_or("No macro is loaded")?;
-        if script.read_only && !self.editor.is_read_only() {
-            return Err("Open the input read-only to replay this recording".into());
-        }
+        let script = self.check_macro_play(startup.as_ref().or(self.recorded_macro.as_ref()))?;
         let commands = script.prepare()?;
         if let Some(initial) = &script.initial {
             for command in initial.validate(&mut self.editor)? {
@@ -401,11 +515,13 @@ impl<S: ByteSource> Ui<S> {
         };
         match panel {
             MacroPanel::Manage(_) => {
+                let [record, play, inspect, rename, save, load, clear] =
+                    self.macro_manager_bindings();
                 for (index, line) in [
-                    status(),
-                    "R Record / stop   P Play   I Inspect   N Rename".into(),
-                    "S Save new file   L Load file   D Clear loaded macro".into(),
-                    "F1 Help   Esc Close".into(),
+                    Line::raw(status()),
+                    Line::from_iter(shortcut_spans([record, play, inspect, rename])),
+                    Line::from_iter(shortcut_spans([save, load, clear])),
+                    Line::raw("F1 Help / Ctrl+G   Esc Close"),
                 ]
                 .into_iter()
                 .enumerate()
@@ -435,7 +551,7 @@ impl<S: ByteSource> Ui<S> {
                     let message = input
                         .error
                         .as_deref()
-                        .unwrap_or("Enter Confirm   PgDn History   F1 Help   Esc Back");
+                        .unwrap_or("Enter Confirm   PgDn History   F1 Help / Ctrl+G   Esc Back");
                     frame.render_widget(
                         Paragraph::new(escaped_text(message)).style(PANEL),
                         row(body, 2),
@@ -472,13 +588,19 @@ impl<S: ByteSource> Ui<S> {
                         );
                     }
                     if body.height > 0 {
-                        let keys = if script.commands.len() > 1 {
-                            "↑/↓ Select   U/D Move   X Delete step   F1 Help   Esc Back"
+                        let footer = if script.commands.len() > 1 {
+                            let mut hints = vec![Span::raw("↑/↓ Select   ")];
+                            hints.extend(shortcut_spans(step_bindings(
+                                *selected,
+                                script.commands.len(),
+                            )));
+                            hints.push(Span::raw("F1 Help   Esc Back"));
+                            Line::from(hints)
                         } else {
-                            "F1 Help   Esc Back"
+                            Line::raw("F1 Help / Ctrl+G   Esc Back")
                         };
                         frame.render_widget(
-                            Paragraph::new(keys).style(PANEL),
+                            Paragraph::new(footer).style(PANEL),
                             row(body, body.height - 1),
                         );
                     }

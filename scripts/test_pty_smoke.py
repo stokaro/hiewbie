@@ -12,6 +12,7 @@ import sys
 import tempfile
 import time
 import unittest
+from unittest import mock
 
 if os.name == "posix":
     import pty
@@ -218,6 +219,23 @@ class PtyLifecycleTests(unittest.TestCase):
                     self.assertEqual(destination.read_bytes(), b"ABCDABCD")
                     session.send(b"q", "exit after commit", expect_exit=True)
                     session.finish()
+
+    def test_commit_wait_outlives_the_ordinary_action_deadline(self) -> None:
+        destination = self.directory / "extract.bin"
+        destination.write_bytes(b"ABCD")
+        with mock.patch.object(pty_smoke, "ACTION_SECONDS", 0.35):
+            with self.session() as session:
+                with self.assertRaisesRegex(pty_smoke.SmokeFailure, "waiting for terminal output"):
+                    session.send(pty_smoke.F9, "wait for the slow save as an ordinary action",
+                                 expect_output=b"Quit")
+            destination.write_bytes(b"ABCD")
+            with self.session() as session:
+                start = len(session.output)
+                session.send(pty_smoke.F9, "save past the ordinary deadline", commit_path=destination)
+                self.assertEqual(destination.read_bytes(), b"ABCDABCD")
+                self.assertIn(b"Quit", session.output[start:])
+                session.send(b"q", "exit after the slow commit", expect_exit=True)
+                session.finish()
 
     def test_action_waits_for_preview_after_an_earlier_redraw(self) -> None:
         with self.session() as session:

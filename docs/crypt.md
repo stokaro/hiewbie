@@ -16,6 +16,10 @@ See the [H14 reference inventory and Windows observations](reference/hiew-8.63.m
 - Type or paste a program. **Enter** adds a program line. **Tab** cycles the
   program, file offset, and length in CryBlk and Crypt. Those fields use hex
   by default and accept a trailing `t` for decimal. Offsets refer to file bytes.
+- Program paste accepts up to 16 KiB of UTF-8, normalizes CRLF to LF, and
+  allows line feeds and tabs. A pasted offset or length is limited to 24 ASCII
+  bytes. Paste preserves the draft on rejection and leaves Preview and Apply
+  to their explicit controls.
 - **F2** cycles Byte, Word, Dword, and Qword. **F3** switches between forward and
   backward traversal. **F4** clears the program and interpreter state. **F5**
   clears the registers. **F6 GoErr** moves the program caret to the last

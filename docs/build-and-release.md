@@ -101,7 +101,7 @@ The Cargo alias itself uses locked resolution. `check` validates the manifest,
 formatting, workspace Clippy with denied warnings, workspace tests, and the offline
 fuzz corpus replay. `build` selects the declared package, release profile, lockfile,
 explicit target, and reviewed `build.environment` values. The macOS rows apply
-`MACOSX_DEPLOYMENT_TARGET=11.0`; arbitrary environment injection is rejected.
+`MACOSX_DEPLOYMENT_TARGET=15.0`; arbitrary environment injection is rejected.
 The WebAssembly target selects `hiewbie-core` only and emits a limitation notice.
 Rust 1.100.1 is the pinned development and release toolchain for every target.
 The workspace MSRV is 1.100. [ADR 0003](adr/0003-build-targets.md).
@@ -171,9 +171,12 @@ against those indexes. The first APT invocation uses HTTPS with the CA bundle
 mounted from a digest-pinned Alpine 3.23.8 build stage.
 The same installation step installs Ubuntu's `ca-certificates` package for
 subsequent connections. The MIT mirror, the Ubuntu archive, and Ubuntu Snapshot
-can each supply verified indexes and packages. Ubuntu Ports supplies the RISC-V
-guest packages. The build stops if the expected release metadata, index, or
-exact package cannot be verified. Snapshot refreshes replace the release
+can each supply verified indexes and packages. Each fallback to the next mirror
+uses one APT retry, so the package installation allows eight retries. A pinned
+package that `noble-updates` has replaced is then still fetched from Ubuntu
+Snapshot. With two retries APT stopped after the MIT mirror and the archive
+returned 404. Ubuntu Ports supplies the RISC-V guest packages. The build stops
+if the expected release metadata, index, or exact package cannot be verified. Snapshot refreshes replace the release
 metadata and the corresponding by-hash indexes together.
 
 The builder context is the shared directory `build`. Use
@@ -257,7 +260,7 @@ remaining exact-artifact/minimum-runtime proof.
 
 | Targets | Selected runtime intent | Selected build inputs / remaining qualification |
 | --- | --- | --- |
-| Both macOS architectures | macOS **11.0** | Rust 1.100.1, Apple clang and macOS SDK; `MACOSX_DEPLOYMENT_TARGET=11.0` is applied by `xtask build` and derived CI settings. Exact Xcode/SDK versions belong to build evidence. |
+| Both macOS architectures | macOS **15** | Rust 1.100.1, Apple clang and macOS SDK; `MACOSX_DEPLOYMENT_TARGET=15.0` is applied by `xtask build` and derived CI settings. Exact Xcode/SDK versions belong to build evidence. |
 | Windows x64 MSVC | Windows **10 1809 / build 17763**; Server 2019 is the corresponding server API generation | MSVC tools from Visual Studio 2022 or newer and Windows SDK; record the exact toolset in build evidence. Qualify the inspected artifact with the 33-scenario `Windows1809Minimum` raw-ConPTY profile; current Windows runners separately exercise bracketed paste because build 17763 consumes that framing before the application receives it. |
 | Windows ARM64 MSVC | Windows **11 / build 22000**; runtime evidence records its reported NT kernel version as **10.0** | Native ARM64 MSVC toolchain, matching SDK, full ConPTY replay, Windows Terminal smoke, imports, and minimum-runtime evidence. |
 | Linux x64 / ARM64 GNU | Ubuntu **22.04**, kernel **5.15**, glibc **2.35** | Matching GNU development sysroot. The [Jammy guest replay](evidence/linux-gnu-minimum.md) records package qualification for both architectures at one source revision. |
@@ -509,7 +512,36 @@ archive and SHA-256 sidecar are created only after notarization. The workflow
 extracts each archive, checks every packaged file against `package.json`, checks
 that its executable is exactly the notarized one, verifies its signature, and
 runs help/version/capability output and the existing Unix PTY suite natively.
-This evidence is recorded separately from macOS 11 minimum-runtime qualification.
+This evidence is recorded separately from minimum-runtime qualification.
+
+The macOS floor is macOS 15. It was macOS 11.0 until December 2026. No macOS 11
+host was available for either architecture. Apple's virtualization framework
+starts guests at macOS 12 on Apple Silicon. GitHub's standard hosted runners no
+longer include macOS 11, and `macos-15-intel` is the oldest standard Intel
+image. An untested floor cannot be claimed, so the floor follows the oldest
+native hosts that run both architectures. When GitHub retires those images, the
+floor needs a new decision.
+
+The verifier checks the actual macOS version against `build/targets.json`,
+rejects Intel runs under Rosetta, and runs the same packaged CLI and PTY suite.
+It accepts any update of the selected release: since macOS 11, the major number
+names the release and the minor numbers are its updates. The report records
+the exact version that ran. Earlier 15.x updates are not exercised individually.
+The universal verification job repeats its checks with `--minimum-runtime` on
+both runners. To qualify a thin candidate or another host, use a checkout at the
+package's source commit, copy the complete candidate artifact directory to a
+native macOS 15 host, and use Python 3.10 or later.
+[Apple's Rosetta detection documentation](https://developer.apple.com/documentation/apple-silicon/about-the-rosetta-translation-environment)
+
+```sh
+python3 build/macos/candidate.py verify --minimum-runtime --target "$target" --out "$candidate_dir"
+```
+
+Keep `runtime-$target-minimum` with the original archive. It contains the PTY
+log and a summary tied to the exact archive and executable digests. A thin
+candidate also produces `runtime-verified.json` for `xtask validate-evidence`
+and `xtask verify-package`. Check both native architecture reports for the same
+universal archive.
 
 The universal job combines those two inputs with Apple's `lipo`, signs and
 notarizes the resulting universal executable, and writes the required universal
@@ -527,10 +559,12 @@ and [manual code signing guidance](https://developer.apple.com/documentation/sec
 
 Artifacts are named `hiewbie-macos-<triple>` and `hiewbie-universal-macos` in
 Actions; each contains the tarball, sidecar checksum, and evidence. The universal
-native checks produce separate `universal-runtime-<triple>` artifacts. The
+native checks run once on each macOS floor runner with `--minimum-runtime`
+and produce separate `universal-runtime-<triple>` artifacts that contain
+`runtime-<triple>-minimum`. The
 workflow has read-only repository permissions and **does not create or publish a
-GitHub Release**. Windows, Linux, FreeBSD, Web, macOS 11 minimum-runtime proof,
-and the full `verify-release` publication gate remain independent requirements.
+GitHub Release**. Windows, Linux, FreeBSD, Web, and the full `verify-release`
+publication gate remain independent requirements.
 
 Run the signing regressions without Apple credentials or macOS:
 
