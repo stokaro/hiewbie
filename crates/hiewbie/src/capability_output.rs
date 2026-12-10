@@ -5,7 +5,7 @@ use std::io::{self, Write};
 use hiewbie_core::capabilities::{self, Backend, Capability, Category, Registry, Status};
 
 const SAVE_METADATA: &str = if cfg!(windows) {
-    "Windows saves check the owner, primary group, DACL, integrity label, and bounded named streams. Sparse allocation is probed on the destination. Audit SACL support is pending."
+    "Windows saves check the owner, primary group, DACL, integrity label, and bounded named streams. Sparse allocation is probed on the destination. With SeSecurityPrivilege, audit SACL entries are copied and verified; without it, the replacement keeps only audit entries inherited from its directory."
 } else if cfg!(target_os = "freebsd") {
     "FreeBSD saves check ownership, modes, user xattrs, and POSIX.1e or NFSv4 access ACLs. Privileges can hide system xattrs."
 } else if cfg!(target_os = "macos") {

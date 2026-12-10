@@ -1,0 +1,868 @@
+use std::collections::BTreeMap;
+use std::path::PathBuf;
+
+use flate2::{Crc, GzBuilder};
+use serde_json::{Value, json};
+
+use super::*;
+use crate::package::archive_bytes;
+
+type Files = BTreeMap<String, Vec<u8>>;
+
+const COMMIT: &str = "0123456789abcdef0123456789abcdef01234567";
+const OTHER_COMMIT: &str = "fedcba9876543210fedcba9876543210fedcba98";
+
+fn manifest() -> Manifest {
+    serde_json::from_str(include_str!("../../../build/targets.json")).unwrap()
+}
+
+fn asset_name(template: &str) -> String {
+    template.replace("{version}", VERSION)
+}
+
+fn write_json(path: &Path, value: &Value) {
+    fs::create_dir_all(path.parent().unwrap()).unwrap();
+    fs::write(path, serde_json::to_vec_pretty(value).unwrap()).unwrap();
+}
+
+fn mode(name: &str) -> u32 {
+    if matches!(name, "hiewbie" | "hiewbie.exe") {
+        0o755
+    } else {
+        0o644
+    }
+}
+
+fn recorded(files: &Files, with_mode: bool) -> Value {
+    files
+        .iter()
+        .map(|(name, bytes)| {
+            let mut record = json!({"size": bytes.len(), "sha256": sha256(bytes)});
+            if with_mode {
+                record["mode"] = json!(mode(name));
+            }
+            (name.clone(), record)
+        })
+        .collect::<serde_json::Map<_, _>>()
+        .into()
+}
+
+fn tar_gz(stem: &str, files: &Files) -> Vec<u8> {
+    archive_bytes(false, stem, files)
+}
+
+/// A browser-style ZIP: stored entries at the root and one directory entry.
+fn stored_zip(files: &Files) -> Vec<u8> {
+    let mut output = Vec::new();
+    let mut central = Vec::new();
+    let mut entries = vec![("notices/".to_owned(), Vec::new())];
+    entries.extend(
+        files
+            .iter()
+            .map(|(name, bytes)| (name.clone(), bytes.clone())),
+    );
+    for (name, bytes) in &entries {
+        let mut crc = Crc::new();
+        crc.update(bytes);
+        let mut fields = Vec::new();
+        fields.extend(0_u16.to_le_bytes()); // flags
+        fields.extend(0_u16.to_le_bytes()); // stored
+        fields.extend(0_u32.to_le_bytes()); // time and date
+        fields.extend(crc.sum().to_le_bytes());
+        fields.extend(u32::try_from(bytes.len()).unwrap().to_le_bytes());
+        fields.extend(u32::try_from(bytes.len()).unwrap().to_le_bytes());
+        fields.extend(u16::try_from(name.len()).unwrap().to_le_bytes());
+        fields.extend(0_u16.to_le_bytes()); // extra length
+        let offset = u32::try_from(output.len()).unwrap();
+        output.extend(0x0403_4b50_u32.to_le_bytes());
+        output.extend(20_u16.to_le_bytes());
+        output.extend(&fields);
+        output.extend(name.as_bytes());
+        output.extend(bytes);
+        central.extend(0x0201_4b50_u32.to_le_bytes());
+        central.extend(20_u16.to_le_bytes()); // made by MS-DOS
+        central.extend(20_u16.to_le_bytes());
+        central.extend(&fields);
+        central.extend([0; 10]); // comment, disk, internal and external attributes
+        central.extend(offset.to_le_bytes());
+        central.extend(name.as_bytes());
+    }
+    let start = u32::try_from(output.len()).unwrap();
+    let count = u16::try_from(entries.len()).unwrap();
+    output.extend(&central);
+    output.extend(0x0605_4b50_u32.to_le_bytes());
+    output.extend([0; 4]);
+    output.extend(count.to_le_bytes());
+    output.extend(count.to_le_bytes());
+    output.extend(u32::try_from(central.len()).unwrap().to_le_bytes());
+    output.extend(start.to_le_bytes());
+    output.extend(0_u16.to_le_bytes());
+    output
+}
+
+fn fat(slices: &[(u32, &[u8])]) -> Vec<u8> {
+    let mut bytes = Vec::new();
+    bytes.extend(0xCAFE_BABE_u32.to_be_bytes());
+    bytes.extend(u32::try_from(slices.len()).unwrap().to_be_bytes());
+    let mut offset = 4096_u32;
+    let mut data = Vec::new();
+    for (cpu, slice) in slices {
+        bytes.extend(cpu.to_be_bytes());
+        bytes.extend(0_u32.to_be_bytes());
+        bytes.extend(offset.to_be_bytes());
+        bytes.extend(u32::try_from(slice.len()).unwrap().to_be_bytes());
+        bytes.extend(12_u32.to_be_bytes());
+        data.push((offset, *slice));
+        offset += 4096;
+    }
+    for (offset, slice) in data {
+        bytes.resize(offset as usize, 0);
+        bytes.extend(slice);
+    }
+    bytes
+}
+
+/// A complete candidate for every required manifest asset.
+struct Fixture {
+    _directory: tempfile::TempDir,
+    assets: PathBuf,
+    evidence: PathBuf,
+    manifest: Manifest,
+}
+
+impl Fixture {
+    fn new() -> Self {
+        let directory = tempfile::tempdir().unwrap();
+        let assets = directory.path().join("assets");
+        let evidence = directory.path().join("evidence");
+        fs::create_dir_all(&assets).unwrap();
+        fs::create_dir_all(&evidence).unwrap();
+        let fixture = Self {
+            _directory: directory,
+            assets,
+            evidence,
+            manifest: manifest(),
+        };
+        for target in fixture.manifest.targets.iter().filter(|t| t.required) {
+            if target.runtime.system == System::Browser {
+                fixture.write_browser(target);
+            } else {
+                fixture.write_native(target);
+            }
+        }
+        fixture.write_universal();
+        fixture.refresh_checksums();
+        fixture
+    }
+
+    fn native_files(target: &Target) -> Files {
+        let windows = target.runtime.system == System::Windows;
+        let executable = if windows { "hiewbie.exe" } else { "hiewbie" };
+        let mut files = Files::from([
+            (
+                executable.into(),
+                format!("{} executable", target.triple).into_bytes(),
+            ),
+            ("LICENSE".into(), b"MIT".to_vec()),
+            ("README.txt".into(), b"hiewbie".to_vec()),
+            ("notices/crossterm/LICENSE".into(), b"MIT".to_vec()),
+        ]);
+        let identity = json!({
+            "target": target.triple,
+            "source_commit": COMMIT,
+            "sha256": sha256(&files[executable]),
+            "size": files[executable].len(),
+        });
+        let record = json!({
+            "schema_version": 1,
+            "version": VERSION,
+            "identity": identity,
+            "baseline_id": target.runtime.id,
+            "build_inputs": {"rustc": "generated"},
+            "files": recorded(&files, true),
+        });
+        files.insert("package.json".into(), serde_json::to_vec(&record).unwrap());
+        files
+    }
+
+    fn write_native(&self, target: &Target) {
+        let files = Self::native_files(target);
+        self.write_native_files(target, &files);
+        let executable = files
+            .get("hiewbie")
+            .or_else(|| files.get("hiewbie.exe"))
+            .unwrap();
+        let identity = json!({
+            "target": target.triple,
+            "source_commit": COMMIT,
+            "sha256": sha256(executable),
+            "size": executable.len(),
+        });
+        write_json(
+            &self.evidence.join(format!("{}.json", target.triple)),
+            &json!({
+                "schema_version": 1,
+                "identity": identity,
+                "state": "runtime-verified",
+                "build": null,
+                "inspection": null,
+                "runtime": {
+                    "identity": identity,
+                    "baseline_id": target.runtime.id,
+                    "environment": {
+                        "class": "native",
+                        "system": target.runtime.system,
+                        "machine": target.runtime.machine,
+                        "versions": target.runtime.minimum_versions,
+                        "features": [],
+                        "description": "generated fixture",
+                    },
+                    "checks": target.runtime.runtime_checks,
+                    "verified_capabilities": [],
+                    "minimum_runtime_tested": true,
+                    "log_ref": "generated",
+                    "passed": true,
+                },
+            }),
+        );
+    }
+
+    fn write_native_files(&self, target: &Target, files: &Files) {
+        let name = asset_name(&target.artifact_template);
+        let zip = name.ends_with(".zip");
+        let stem = name
+            .strip_suffix(if zip { ".zip" } else { ".tar.gz" })
+            .unwrap();
+        fs::write(self.assets.join(&name), archive_bytes(zip, stem, files)).unwrap();
+    }
+
+    fn native_executable(&self, triple: &str) -> Vec<u8> {
+        let target = self.manifest.target(triple).unwrap();
+        let files = Self::native_files(target);
+        files
+            .get("hiewbie")
+            .or_else(|| files.get("hiewbie.exe"))
+            .unwrap()
+            .clone()
+    }
+
+    fn universal(&self) -> &SupplementalArtifact {
+        self.manifest
+            .supplemental_artifacts
+            .iter()
+            .find(|supplement| supplement.required)
+            .unwrap()
+    }
+
+    fn universal_files(&self, slices: &[(u32, &[u8])]) -> Files {
+        let supplement = self.universal();
+        let name = asset_name(&supplement.artifact_template);
+        let mut files = Files::from([
+            ("hiewbie".into(), fat(slices)),
+            ("README.txt".into(), b"hiewbie universal".to_vec()),
+            ("notices/crossterm/LICENSE".into(), b"MIT".to_vec()),
+        ]);
+        let inputs: Vec<_> = supplement
+            .inputs
+            .iter()
+            .map(|triple| {
+                let target = self.manifest.target(triple).unwrap();
+                let cpu = macho_cpu(&target.runtime.machine).unwrap();
+                // A fixture may omit a slice to test that the verifier notices.
+                let slice = slices
+                    .iter()
+                    .find(|(id, _)| *id == cpu)
+                    .map(|(_, slice)| *slice);
+                json!({
+                    "target": triple,
+                    "source_commit": COMMIT,
+                    "sha256": sha256(&self.native_executable(triple)),
+                    "slice_sha256": sha256(slice.unwrap_or_default()),
+                })
+            })
+            .collect();
+        let record = json!({
+            "schema_version": 1,
+            "kind": UNIVERSAL_KIND,
+            "source": {
+                "commit": COMMIT,
+                "version": VERSION,
+                "target": UNIVERSAL,
+                "artifact": name,
+                "inputs": inputs,
+            },
+            "signing": {"notarization_status": "Accepted"},
+            "minimum_runtime_verified": false,
+            "files": recorded(&files, false),
+        });
+        files.insert("package.json".into(), serde_json::to_vec(&record).unwrap());
+        files
+    }
+
+    fn write_universal(&self) {
+        let files = self.universal_files(&[
+            (0x0100_000C, &b"signed arm64 slice"[..]),
+            (0x0100_0007, &b"signed x86_64 slice"[..]),
+        ]);
+        self.write_universal_files(&files);
+    }
+
+    fn write_universal_files(&self, files: &Files) {
+        let supplement = self.universal();
+        let name = asset_name(&supplement.artifact_template);
+        let stem = name.strip_suffix(".tar.gz").unwrap();
+        let archive = tar_gz(stem, files);
+        let archive_sha256 = sha256(&archive);
+        fs::write(self.assets.join(&name), archive).unwrap();
+        for triple in &supplement.inputs {
+            let target = self.manifest.target(triple).unwrap();
+            write_json(
+                &self.evidence.join(UNIVERSAL).join(format!("{triple}.json")),
+                &json!({
+                    "source_commit": COMMIT,
+                    "target": triple,
+                    "class": "native",
+                    "macos_version": format!("{}.1", target.runtime.minimum_versions["os"]),
+                    "sha256": sha256(&files["hiewbie"]),
+                    "archive_sha256": archive_sha256,
+                    "help_version_capabilities_pty": "passed",
+                    "minimum_runtime_tested": true,
+                }),
+            );
+        }
+    }
+
+    fn browser_files(target: &Target) -> Files {
+        let _ = target;
+        Files::from([
+            ("hiewbie_web.wasm".into(), b"\0asm\x01\0\0\0module".to_vec()),
+            (
+                "build-info.json".into(),
+                serde_json::to_vec(&json!({"commit": COMMIT, "channel": BROWSER_CHANNEL})).unwrap(),
+            ),
+            ("LICENSE".into(), b"MIT".to_vec()),
+            ("THIRD_PARTY_NOTICES.md".into(), b"notices".to_vec()),
+            (
+                "notices/dependencies.txt".into(),
+                b"wasm-bindgen 0.2".to_vec(),
+            ),
+            (
+                "notices/inventory.json".into(),
+                serde_json::to_vec(&json!({
+                    "application": "hiewbie-web",
+                    "target": "wasm32-unknown-unknown",
+                    "registry_packages": [{
+                        "package": "wasm-bindgen",
+                        "version": "0.2.0",
+                        "notices": ["notices/wasm-bindgen-0.2.0/LICENSE-MIT"],
+                    }],
+                }))
+                .unwrap(),
+            ),
+            (
+                "notices/wasm-bindgen-0.2.0/LICENSE-MIT".into(),
+                b"MIT".to_vec(),
+            ),
+        ])
+    }
+
+    fn write_browser(&self, target: &Target) {
+        self.write_browser_files(target, &Self::browser_files(target));
+    }
+
+    fn write_browser_files(&self, target: &Target, files: &Files) {
+        let archive = stored_zip(files);
+        let minimum = &target.runtime.minimum_versions["chrome"];
+        for (file, version) in [
+            (CURRENT_BROWSER, "143.0.7499.40"),
+            (MINIMUM_BROWSER, minimum.as_str()),
+        ] {
+            write_json(
+                &self.evidence.join(file),
+                &json!({
+                    "schema": 1,
+                    "artifact": {
+                        "name": "hiewbie-web.zip",
+                        "sha256": sha256(&archive),
+                        "size": archive.len(),
+                        "build": {"commit": COMMIT, "channel": BROWSER_CHANNEL},
+                    },
+                    "fixture": {"required_checks": ["portable_workflow", "static_only"]},
+                    "browser": {"family": "Google Chrome", "version": version},
+                    "result": {
+                        "status": "passed",
+                        "exit_code": 0,
+                        "checks": {"portable_workflow": true, "static_only": true},
+                    },
+                }),
+            );
+        }
+        fs::write(
+            self.assets.join(asset_name(&target.artifact_template)),
+            archive,
+        )
+        .unwrap();
+    }
+
+    fn refresh_checksums(&self) {
+        let mut lines = String::new();
+        let mut names: Vec<_> = fs::read_dir(&self.assets)
+            .unwrap()
+            .map(|entry| entry.unwrap().file_name().into_string().unwrap())
+            .filter(|name| name != CHECKSUMS)
+            .collect();
+        names.sort();
+        for name in names {
+            let bytes = fs::read(self.assets.join(&name)).unwrap();
+            lines.push_str(&format!("{}  {name}\n", sha256(&bytes)));
+        }
+        fs::write(self.assets.join(CHECKSUMS), lines).unwrap();
+    }
+
+    fn edit_json(&self, path: &Path, edit: impl FnOnce(&mut Value)) {
+        let mut value: Value = serde_json::from_slice(&fs::read(path).unwrap()).unwrap();
+        edit(&mut value);
+        write_json(path, &value);
+    }
+
+    fn verify(&self) -> Result<(Value, Vec<String>)> {
+        let mut checked = Vec::new();
+        let summary = verify(
+            &self.manifest,
+            &Request {
+                commit: COMMIT,
+                assets: &self.assets,
+                evidence: &self.evidence,
+            },
+            &mut |package: NativePackage<'_>| {
+                assert!(package.archive.is_file() && package.evidence.is_file());
+                assert_eq!(
+                    package.executable,
+                    format!("{} executable", package.target.triple).as_bytes()
+                );
+                checked.push(package.target.triple.clone());
+                Ok(())
+            },
+        )?;
+        Ok((summary, checked))
+    }
+
+    fn error(&self) -> String {
+        self.verify().unwrap_err().to_string()
+    }
+}
+
+#[test]
+fn a_complete_candidate_passes_and_rebuilds_every_native_package() {
+    let fixture = Fixture::new();
+    let (summary, checked) = fixture.verify().unwrap();
+    let native: Vec<_> = fixture
+        .manifest
+        .targets
+        .iter()
+        .filter(|target| target.required && target.runtime.system != System::Browser)
+        .map(|target| target.triple.clone())
+        .collect();
+    let mut checked_sorted = checked.clone();
+    checked_sorted.sort();
+    let mut native_sorted = native.clone();
+    native_sorted.sort();
+    assert_eq!(checked_sorted, native_sorted);
+    assert_eq!(native.len(), 9);
+    let assets = summary["assets"].as_array().unwrap();
+    assert_eq!(assets.len(), 11);
+    let kinds: Vec<_> = assets
+        .iter()
+        .map(|asset| asset["verified"]["kind"].as_str().unwrap())
+        .collect();
+    assert_eq!(kinds.iter().filter(|kind| **kind == "native").count(), 9);
+    assert!(kinds.contains(&"universal") && kinds.contains(&"browser"));
+    assert_eq!(*kinds.last().unwrap(), "universal");
+}
+
+#[test]
+fn missing_and_unexpected_assets_fail_the_inventory() {
+    let fixture = Fixture::new();
+    let name = asset_name(&fixture.manifest.targets[6].artifact_template);
+    fs::remove_file(fixture.assets.join(&name)).unwrap();
+    let error = fixture.error();
+    assert!(
+        error.contains("lacks required assets") && error.contains(&name),
+        "{error}"
+    );
+
+    let fixture = Fixture::new();
+    fs::write(fixture.assets.join("hiewbie-0.0.1-extra.zip"), b"extra").unwrap();
+    assert!(
+        fixture
+            .error()
+            .contains("unexpected assets: hiewbie-0.0.1-extra.zip")
+    );
+
+    let fixture = Fixture::new();
+    fs::remove_file(fixture.assets.join(CHECKSUMS)).unwrap();
+    assert!(fixture.error().contains(CHECKSUMS));
+}
+
+#[test]
+fn checksum_lists_must_match_every_asset_exactly() {
+    let fixture = Fixture::new();
+    let name = asset_name(&fixture.manifest.targets[0].artifact_template);
+    let mut bytes = fs::read(fixture.assets.join(&name)).unwrap();
+    bytes.push(0);
+    fs::write(fixture.assets.join(&name), bytes).unwrap();
+    let error = fixture.error();
+    assert!(
+        error.contains(&format!("{CHECKSUMS} digest for {name}")),
+        "{error}"
+    );
+
+    let fixture = Fixture::new();
+    let list = fs::read_to_string(fixture.assets.join(CHECKSUMS)).unwrap();
+    let shorter: String = list
+        .lines()
+        .skip(1)
+        .map(|line| format!("{line}\n"))
+        .collect();
+    fs::write(fixture.assets.join(CHECKSUMS), shorter).unwrap();
+    assert!(fixture.error().contains("must list exactly"));
+
+    let fixture = Fixture::new();
+    fs::write(fixture.assets.join(CHECKSUMS), list.replacen("  ", " *", 1)).unwrap();
+    assert!(fixture.error().contains("malformed"));
+}
+
+fn rewrite_package_record(fixture: &Fixture, triple: &str, edit: impl FnOnce(&mut Value)) {
+    let target = fixture.manifest.target(triple).unwrap();
+    let mut files = Fixture::native_files(target);
+    let mut record: Value = serde_json::from_slice(&files["package.json"]).unwrap();
+    edit(&mut record);
+    files.insert("package.json".into(), serde_json::to_vec(&record).unwrap());
+    fixture.write_native_files(target, &files);
+    fixture.refresh_checksums();
+}
+
+#[test]
+fn packages_with_another_cpu_version_or_commit_are_rejected() {
+    let fixture = Fixture::new();
+    rewrite_package_record(&fixture, "x86_64-unknown-linux-gnu", |record| {
+        record["identity"]["target"] = json!("aarch64-unknown-linux-gnu");
+    });
+    let error = fixture.error();
+    assert!(
+        error.contains("holds an executable for aarch64-unknown-linux-gnu"),
+        "{error}"
+    );
+
+    let fixture = Fixture::new();
+    rewrite_package_record(&fixture, "x86_64-pc-windows-msvc", |record| {
+        record["version"] = json!("0.0.9");
+    });
+    assert!(fixture.error().contains("built as version 0.0.9"));
+
+    let fixture = Fixture::new();
+    rewrite_package_record(&fixture, "aarch64-unknown-freebsd", |record| {
+        record["identity"]["source_commit"] = json!(OTHER_COMMIT);
+    });
+    assert!(
+        fixture
+            .error()
+            .contains(&format!("was built from {OTHER_COMMIT}"))
+    );
+}
+
+#[test]
+fn a_missing_notice_or_unrecorded_file_fails_the_package() {
+    let fixture = Fixture::new();
+    let target = fixture.manifest.target("x86_64-unknown-linux-gnu").unwrap();
+    let mut files = Fixture::native_files(target);
+    files.remove("notices/crossterm/LICENSE");
+    fixture.write_native_files(target, &files);
+    fixture.refresh_checksums();
+    assert!(
+        fixture
+            .error()
+            .contains("lacks recorded file notices/crossterm/LICENSE")
+    );
+
+    let fixture = Fixture::new();
+    let target = fixture.manifest.target("aarch64-pc-windows-msvc").unwrap();
+    let mut files = Fixture::native_files(target);
+    files.insert("hiew32.ini".into(), b"[HiewIni]".to_vec());
+    fixture.write_native_files(target, &files);
+    fixture.refresh_checksums();
+    assert!(fixture.error().contains("unrecorded file hiew32.ini"));
+
+    let fixture = Fixture::new();
+    let target = fixture.manifest.target("wasm32-unknown-unknown").unwrap();
+    let mut files = Fixture::browser_files(target);
+    files.remove("notices/wasm-bindgen-0.2.0/LICENSE-MIT");
+    fixture.write_browser_files(target, &files);
+    fixture.refresh_checksums();
+    assert!(
+        fixture
+            .error()
+            .contains("lacks notices/wasm-bindgen-0.2.0/LICENSE-MIT")
+    );
+}
+
+#[test]
+fn skipped_or_stale_native_evidence_cannot_qualify_a_package() {
+    let fixture = Fixture::new();
+    fs::remove_file(fixture.evidence.join("riscv64gc-unknown-linux-gnu.json")).unwrap();
+    assert!(
+        fixture
+            .error()
+            .contains("lacks riscv64gc-unknown-linux-gnu.json")
+    );
+
+    let fixture = Fixture::new();
+    fixture.edit_json(
+        &fixture.evidence.join("x86_64-apple-darwin.json"),
+        |evidence| {
+            evidence["state"] = json!("inspected");
+        },
+    );
+    assert!(
+        fixture
+            .error()
+            .contains("no passing minimum-runtime result")
+    );
+
+    let fixture = Fixture::new();
+    fixture.edit_json(
+        &fixture.evidence.join("x86_64-apple-darwin.json"),
+        |evidence| {
+            evidence["runtime"]["minimum_runtime_tested"] = json!(false);
+        },
+    );
+    assert!(
+        fixture
+            .error()
+            .contains("no passing minimum-runtime result")
+    );
+
+    let fixture = Fixture::new();
+    fixture.edit_json(
+        &fixture.evidence.join("x86_64-unknown-freebsd.json"),
+        |evidence| {
+            evidence["identity"]["source_commit"] = json!(OTHER_COMMIT);
+        },
+    );
+    assert!(fixture.error().contains("is stale"));
+
+    let fixture = Fixture::new();
+    fixture.edit_json(
+        &fixture.evidence.join("x86_64-unknown-freebsd.json"),
+        |evidence| {
+            evidence["identity"]["sha256"] = json!("c".repeat(64));
+        },
+    );
+    assert!(fixture.error().contains("describes a different executable"));
+}
+
+#[test]
+fn the_deep_package_check_decides_after_the_records_agree() {
+    let fixture = Fixture::new();
+    let error = verify(
+        &fixture.manifest,
+        &Request {
+            commit: COMMIT,
+            assets: &fixture.assets,
+            evidence: &fixture.evidence,
+        },
+        &mut |package: NativePackage<'_>| {
+            if package.target.triple == "aarch64-unknown-linux-gnu" {
+                return Err("archive differs from the inspected executable".into());
+            }
+            Ok(())
+        },
+    )
+    .unwrap_err();
+    assert!(error.to_string().contains("archive differs"));
+}
+
+#[test]
+fn universal_slices_inputs_and_runtimes_must_match() {
+    let fixture = Fixture::new();
+    let mut files = fixture.universal_files(&[
+        (0x0100_000C, &b"signed arm64 slice"[..]),
+        (0x0100_0007, &b"signed x86_64 slice"[..]),
+    ]);
+    files.insert(
+        "hiewbie".into(),
+        fat(&[
+            (0x0100_000C, &b"another arm64 slice"[..]),
+            (0x0100_0007, &b"signed x86_64 slice"[..]),
+        ]),
+    );
+    let mut record: Value = serde_json::from_slice(&files["package.json"]).unwrap();
+    record["files"]["hiewbie"] =
+        json!({"size": files["hiewbie"].len(), "sha256": sha256(&files["hiewbie"])});
+    files.insert("package.json".into(), serde_json::to_vec(&record).unwrap());
+    fixture.write_universal_files(&files);
+    fixture.refresh_checksums();
+    let error = fixture.error();
+    assert!(
+        error.contains("universal aarch64-apple-darwin slice differs"),
+        "{error}"
+    );
+
+    let fixture = Fixture::new();
+    let files = fixture.universal_files(&[
+        (0x0100_000C, &b"signed arm64 slice"[..]),
+        (0x0100_0007, &b"x"[..]),
+    ]);
+    let mut record: Value = serde_json::from_slice(&files["package.json"]).unwrap();
+    record["source"]["inputs"][1]["sha256"] = json!("d".repeat(64));
+    let mut files = files;
+    files.insert("package.json".into(), serde_json::to_vec(&record).unwrap());
+    fixture.write_universal_files(&files);
+    fixture.refresh_checksums();
+    assert!(
+        fixture
+            .error()
+            .contains("is not the packaged x86_64-apple-darwin executable")
+    );
+
+    let fixture = Fixture::new();
+    let files = fixture.universal_files(&[(0x0100_000C, &b"signed arm64 slice"[..])]);
+    fixture.write_universal_files(&files);
+    fixture.refresh_checksums();
+    assert!(
+        fixture
+            .error()
+            .contains("lacks the x86_64-apple-darwin slice")
+    );
+
+    let fixture = Fixture::new();
+    fixture.edit_json(
+        &fixture
+            .evidence
+            .join(UNIVERSAL)
+            .join("aarch64-apple-darwin.json"),
+        |runtime| runtime["minimum_runtime_tested"] = json!(false),
+    );
+    assert!(fixture.error().contains("no passing run on macOS"));
+
+    let fixture = Fixture::new();
+    fixture.edit_json(
+        &fixture
+            .evidence
+            .join(UNIVERSAL)
+            .join("x86_64-apple-darwin.json"),
+        |runtime| runtime["macos_version"] = json!("26.1"),
+    );
+    assert!(fixture.error().contains("no passing run on macOS"));
+
+    let fixture = Fixture::new();
+    fixture.edit_json(
+        &fixture
+            .evidence
+            .join(UNIVERSAL)
+            .join("x86_64-apple-darwin.json"),
+        |runtime| runtime["source_commit"] = json!(OTHER_COMMIT),
+    );
+    assert!(
+        fixture
+            .error()
+            .contains("universal evidence for x86_64-apple-darwin is stale")
+    );
+
+    let fixture = Fixture::new();
+    fixture.edit_json(
+        &fixture
+            .evidence
+            .join(UNIVERSAL)
+            .join("x86_64-apple-darwin.json"),
+        |runtime| runtime["archive_sha256"] = json!("e".repeat(64)),
+    );
+    assert!(fixture.error().contains("describes another archive"));
+}
+
+#[test]
+fn browser_archives_need_their_commit_and_both_passing_reports() {
+    let fixture = Fixture::new();
+    fixture.edit_json(&fixture.evidence.join(MINIMUM_BROWSER), |report| {
+        report["result"]["checks"]["static_only"] = json!(false);
+    });
+    assert!(
+        fixture
+            .error()
+            .contains("browser-minimum.json has no passing browser replay")
+    );
+
+    let fixture = Fixture::new();
+    fixture.edit_json(&fixture.evidence.join(MINIMUM_BROWSER), |report| {
+        report["browser"]["version"] = json!("143.0.7499.40");
+    });
+    assert!(fixture.error().contains("not the selected minimum"));
+
+    let fixture = Fixture::new();
+    fixture.edit_json(&fixture.evidence.join(CURRENT_BROWSER), |report| {
+        report["artifact"]["build"]["commit"] = json!(OTHER_COMMIT);
+    });
+    assert!(fixture.error().contains("browser-current.json is stale"));
+
+    let fixture = Fixture::new();
+    let target = fixture.manifest.target("wasm32-unknown-unknown").unwrap();
+    let mut files = Fixture::browser_files(target);
+    files.insert(
+        "build-info.json".into(),
+        serde_json::to_vec(&json!({"commit": COMMIT, "channel": "development"})).unwrap(),
+    );
+    fixture.write_browser_files(target, &files);
+    fixture.refresh_checksums();
+    assert!(fixture.error().contains("is a development build"));
+
+    let fixture = Fixture::new();
+    fs::remove_file(fixture.evidence.join(CURRENT_BROWSER)).unwrap();
+    assert!(fixture.error().contains("lacks browser-current.json"));
+}
+
+#[test]
+fn archive_readers_refuse_unsafe_or_ambiguous_content() {
+    let traversal = Files::from([("../escape".into(), b"x".to_vec())]);
+    assert!(archive::read_zip(&stored_zip(&traversal)).is_err());
+
+    let mut builder =
+        tar::Builder::new(GzBuilder::new().write(Vec::new(), flate2::Compression::fast()));
+    let mut header = tar::Header::new_ustar();
+    header.set_entry_type(tar::EntryType::Symlink);
+    header.set_size(0);
+    header.set_link_name("/etc/passwd").unwrap();
+    builder
+        .append_data(&mut header, "stem/hiewbie", &[][..])
+        .unwrap();
+    let link = builder.into_inner().unwrap().finish().unwrap();
+    assert!(
+        archive::read_tar_gz(&link)
+            .unwrap_err()
+            .to_string()
+            .contains("not a regular file")
+    );
+
+    let files = Files::from([("a".into(), b"one".to_vec())]);
+    let mut zip = stored_zip(&files);
+    let position = zip.windows(3).position(|window| window == b"one").unwrap();
+    zip[position] = b'O';
+    assert!(
+        archive::read_zip(&zip)
+            .unwrap_err()
+            .to_string()
+            .contains("CRC")
+    );
+    let mut trailing = stored_zip(&files);
+    trailing.push(0);
+    assert!(archive::read_zip(&trailing).is_err());
+
+    let slices = fat(&[(0x0100_000C, &b"slice"[..])]);
+    assert_eq!(
+        archive::fat_slices(&slices).unwrap(),
+        vec![(0x0100_000C, &b"slice"[..])]
+    );
+    assert!(archive::fat_slices(&slices[..slices.len() - 1]).is_err());
+    let mut overlapping = slices.clone();
+    overlapping[16..20].copy_from_slice(&4_u32.to_be_bytes());
+    assert!(archive::fat_slices(&overlapping).is_err());
+}

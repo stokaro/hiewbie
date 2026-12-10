@@ -7,9 +7,11 @@ import os
 from pathlib import Path
 import select
 import signal
+import struct
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 import unittest
 from unittest import mock
@@ -52,6 +54,16 @@ if command == b"v":
     os.write(1, b"Input visible")
     time.sleep(0.4)
     os.write(1, b"Preview ready")
+    command = os.read(0, 1)
+if command == b"l":
+    os.write(1, b"Analyze 10%")
+    time.sleep(0.6)
+    os.write(1, b"\x1b[1mthird\x1b[0m.bin")
+    command = os.read(0, 1)
+if command == b"e":
+    os.write(1, b"\x1b[2J\x1b[1;1HELF logical section")
+    time.sleep(0.6)
+    os.write(1, b"\x1b[3;5H45 4C 46\x1b[3;14H20 44 41 54 41")
     command = os.read(0, 1)
 if command == b"r":
     os.write(1, b"Processing...")
@@ -244,6 +256,37 @@ class PtyLifecycleTests(unittest.TestCase):
             session.send(b"q", "exit after preview", expect_exit=True)
             session.finish()
 
+    def test_markers_drawn_after_the_quiet_window_are_awaited(self) -> None:
+        with self.session() as session:
+            before = len(session.output)
+            session.send(b"l", "switch files while Analyze draws first")
+            self.assertNotIn(b"third", session.output[before:])
+            session.wait_for_markers(
+                before, (b"Analyze", b"third.bin"), lambda marker: f"missing {marker!r}", strip_sgr=True
+            )
+            session.send(b"q", "exit after the late title", expect_exit=True)
+            session.finish()
+
+    def test_pane_contents_drawn_after_the_title_are_awaited_on_screen(self) -> None:
+        with self.session() as session:
+            session.send(b"e", "open a pane whose bytes follow its title", expect_output=b"ELF logical section")
+            screen = session.wait_for_screen("45 4C 46 20 44 41 54 41", "missing pane bytes")
+            self.assertEqual(screen.lines()[2][4:27], "45 4C 46 20 44 41 54 41")
+            session.send(b"q", "exit after the pane bytes", expect_exit=True)
+            session.finish()
+
+    def test_a_marker_that_never_arrives_fails_with_its_description(self) -> None:
+        session = self.session()
+        started = time.monotonic()
+        with self.assertRaisesRegex(pty_smoke.SmokeFailure, "missing b'never drawn'"):
+            with session:
+                before = len(session.output)
+                session.send(b"l", "draw the late title", expect_output=b"third")
+                session.wait_for_markers(
+                    before, (b"third", b"never drawn"), lambda marker: f"missing {marker!r}"
+                )
+        self.assertLess(time.monotonic() - started, pty_smoke.ACTION_SECONDS + 3.0)
+
     def test_action_can_send_input_while_progress_keeps_redrawing(self) -> None:
         with self.session() as session:
             session.send(
@@ -313,6 +356,30 @@ class PtyLifecycleTests(unittest.TestCase):
             self.assertTrue(ready, "fixture input did not reach the canonical queue")
             with self.assertRaisesRegex(pty_smoke.SmokeFailure, "unexpected input remained"):
                 session.verify_termios_restored()
+
+    def test_supervisor_keeps_the_editor_for_a_longer_session_deadline(self) -> None:
+        # A 4 GiB save on macOS outlived the default deadline; the supervisor
+        # ended the editor before its session deadline and sent no status.
+        status_reader, status_writer = os.pipe()
+        release_reader, release_writer = os.pipe()
+        # The supervisor closes its own ends of both pipes.
+        self.addCleanup(os.close, status_reader)
+        self.addCleanup(os.close, release_writer)
+        editor = [sys.executable, "-c", "import time; time.sleep(0.6)"]
+        result: list[int] = []
+        with (
+            mock.patch.object(pty_smoke, "SESSION_SECONDS", 0.1),
+            mock.patch.object(pty_smoke, "SUPERVISOR_GRACE_SECONDS", 0.0),
+        ):
+            supervisor = threading.Thread(target=lambda: result.append(
+                pty_smoke.supervise_editor(status_writer, release_reader, 3.0, editor)
+            ))
+            supervisor.start()
+            status = os.read(status_reader, 4)
+            os.write(release_writer, b"V")
+            supervisor.join(5.0)
+        self.assertEqual(struct.unpack("!i", status)[0], 0)
+        self.assertEqual(result, [0])
 
     def test_action_timeout_terminates_and_reaps_a_stubborn_editor(self) -> None:
         session = self.session()

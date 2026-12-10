@@ -1,2 +1,7 @@
 [alias]
 xtask = "run --locked --package xtask --"
+
+# Link the C runtime statically on Windows. A portable archive then needs no
+# Visual C++ redistributable, and the executable imports only Windows DLLs.
+[target.'cfg(all(windows, target_env = "msvc"))']
+rustflags = ["-C", "target-feature=+crt-static"]

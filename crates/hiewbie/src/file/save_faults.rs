@@ -18,6 +18,7 @@ use hiewbie_core::{ByteSource, Document, FileOffset, MAX_READ_BYTES};
 pub(super) enum Fault {
     StageCreate,
     CheckpointSync,
+    CheckpointPublish,
     CheckpointSealed,
     StageChunkWritten,
     SparseUnsupported,
@@ -30,6 +31,11 @@ pub(super) enum Fault {
     MetadataSync,
     Replace,
     CancelBeforeRename,
+    BeforePublication,
+    #[cfg(any(target_os = "linux", target_os = "macos"))]
+    ExchangeUnsupported,
+    #[cfg(any(target_os = "linux", target_os = "macos"))]
+    RestoreExchange,
     ReplacedSync,
     Reopen,
     Cleanup,
@@ -44,8 +50,12 @@ impl Fault {
             Self::StageResize => io::ErrorKind::FileTooLarge,
             Self::Replace => io::ErrorKind::ResourceBusy,
             Self::CancelBeforeRename => io::ErrorKind::Interrupted,
+            Self::BeforePublication => io::ErrorKind::Other,
+            #[cfg(any(target_os = "linux", target_os = "macos"))]
+            Self::ExchangeUnsupported | Self::RestoreExchange => io::ErrorKind::Other,
             Self::StageSync
             | Self::CheckpointSync
+            | Self::CheckpointPublish
             | Self::CheckpointSealed
             | Self::StageChunkWritten
             | Self::RecordSync
@@ -58,9 +68,27 @@ impl Fault {
     }
 }
 
+type Action = Box<dyn FnOnce()>;
+
 thread_local! {
     static NEXT_FAULT: Cell<Option<Fault>> = const { Cell::new(None) };
     static PAUSE_AT: RefCell<Option<(Fault, PathBuf)>> = const { RefCell::new(None) };
+    static ACTION_AT: RefCell<Option<(Fault, Action)>> = const { RefCell::new(None) };
+}
+
+/// Run `action` once when the save reaches `point`, then continue normally.
+/// This reproduces another process's change at an exact interleaving.
+#[cfg(any(target_os = "linux", target_os = "macos", windows))]
+pub(super) fn with_action<T>(
+    point: Fault,
+    action: impl FnOnce() + 'static,
+    f: impl FnOnce() -> T,
+) -> T {
+    ACTION_AT.with(|slot| assert!(slot.replace(Some((point, Box::new(action)))).is_none()));
+    let value = f();
+    let pending = ACTION_AT.with(|slot| slot.take());
+    assert!(pending.is_none(), "action at {point:?} never ran");
+    value
 }
 
 pub(super) fn pause_at(point: Fault, marker: PathBuf) {
@@ -68,6 +96,17 @@ pub(super) fn pause_at(point: Fault, marker: PathBuf) {
 }
 
 pub(super) fn fail_at(point: Fault) -> io::Result<()> {
+    let action = ACTION_AT.with(|slot| {
+        let mut slot = slot.borrow_mut();
+        if slot.as_ref().is_some_and(|(target, _)| *target == point) {
+            slot.take().map(|(_, action)| action)
+        } else {
+            None
+        }
+    });
+    if let Some(action) = action {
+        action();
+    }
     PAUSE_AT.with(|pause| {
         if let Some((target, marker)) = pause.borrow().as_ref()
             && *target == point
@@ -187,6 +226,7 @@ fn errors_before_publishing_the_complete_record_preserve_source_and_undo() {
     for point in [
         Fault::StageCreate,
         Fault::CheckpointSync,
+        Fault::CheckpointPublish,
         Fault::CheckpointSealed,
         Fault::PartialWrite,
         Fault::StageResize,
@@ -283,6 +323,301 @@ fn cancellation_at_rename_drops_the_complete_record_and_keeps_undo() {
     assert_retry_is_exact(&path, &mut document);
 }
 
+/// The staged save's directory entry, found while the save is in progress.
+#[cfg(any(target_os = "linux", target_os = "macos"))]
+fn stage_entry(directory: &std::path::Path) -> PathBuf {
+    let mut stages = fs::read_dir(directory)
+        .unwrap()
+        .map(|entry| entry.unwrap().path())
+        .filter(|path| {
+            path.file_name().is_some_and(|name| {
+                name.to_string_lossy()
+                    .starts_with(super::recovery::STAGE_PREFIX)
+            })
+        });
+    let stage = stages.next().expect("a staged save");
+    assert!(stages.next().is_none());
+    stage
+}
+
+/// Another process writes the same length and restores the modification time
+/// after the final check, the case a metadata comparison alone cannot see.
+#[cfg(any(target_os = "linux", target_os = "macos"))]
+fn same_length_write_with_restored_mtime(path: PathBuf) -> impl FnOnce() + 'static {
+    move || {
+        use std::io::Write;
+        let modified = fs::metadata(&path).unwrap().modified().unwrap();
+        let mut writer = fs::OpenOptions::new().write(true).open(&path).unwrap();
+        writer.write_all(b"HEADTAIL").unwrap();
+        writer.set_modified(modified).unwrap();
+    }
+}
+
+#[cfg(any(target_os = "linux", target_os = "macos"))]
+#[test]
+fn a_write_after_the_final_check_is_refused_and_left_in_place() {
+    let (directory, path, mut document) = fixture();
+    let error = with_action(
+        Fault::BeforePublication,
+        same_length_write_with_restored_mtime(path.clone()),
+        || save_document(&mut document).unwrap_err(),
+    );
+    assert!(matches!(error, SaveError::RecoveryRetained(_)), "{error:?}");
+    assert!(
+        error
+            .to_string()
+            .contains("the original changed before publication"),
+        "{error}"
+    );
+    assert_eq!(fs::read(&path).unwrap(), b"HEADTAIL");
+    assert_eq!(fs::read(stage_entry(directory.path())).unwrap(), TARGET);
+    assert_eq!(
+        Recovery::open(&path).unwrap().state().unwrap(),
+        RecoveryState::SourceChanged
+    );
+    // The editor refuses to read unchanged ranges from the changed source, so
+    // the exact edit survives in the retained stage instead.
+    assert!(document.is_dirty());
+    assert!(save_document(&mut document).is_err());
+    assert_eq!(fs::read(&path).unwrap(), b"HEADTAIL");
+}
+
+#[cfg(any(target_os = "linux", target_os = "macos"))]
+#[test]
+fn late_source_and_stage_substitutions_are_exchanged_back() {
+    let (directory, path, mut document) = fixture();
+    let moved = directory.path().join("moved.bin");
+    let (source, aside) = (path.clone(), moved.clone());
+    let error = with_action(
+        Fault::BeforePublication,
+        move || {
+            fs::rename(&source, &aside).unwrap();
+            fs::write(&source, b"intruder").unwrap();
+        },
+        || save_document(&mut document).unwrap_err(),
+    );
+    assert!(matches!(error, SaveError::RecoveryRetained(_)), "{error:?}");
+    assert!(
+        error
+            .to_string()
+            .contains("another file replaced the original"),
+        "{error}"
+    );
+    assert_eq!(fs::read(&path).unwrap(), b"intruder");
+    assert_eq!(fs::read(&moved).unwrap(), SOURCE);
+    assert_eq!(fs::read(stage_entry(directory.path())).unwrap(), TARGET);
+    assert!(recovery_pending(&path).unwrap());
+
+    let (directory, path, mut document) = fixture();
+    let staging = directory.path().to_path_buf();
+    let error = with_action(
+        Fault::BeforePublication,
+        move || {
+            let stage = stage_entry(&staging);
+            fs::remove_file(&stage).unwrap();
+            fs::write(&stage, b"intruder").unwrap();
+        },
+        || save_document(&mut document).unwrap_err(),
+    );
+    assert!(matches!(error, SaveError::RecoveryRetained(_)), "{error:?}");
+    assert!(
+        error
+            .to_string()
+            .contains("another file replaced the staged save"),
+        "{error}"
+    );
+    assert_eq!(fs::read(&path).unwrap(), SOURCE);
+    assert_eq!(
+        fs::read(stage_entry(directory.path())).unwrap(),
+        b"intruder"
+    );
+    // Both exchanges advance the original's change time, and the substituted
+    // stage no longer matches its record, so recovery refuses it.
+    assert!(document.is_dirty());
+    assert!(
+        Recovery::open(&path)
+            .and_then(|recovery| recovery.state())
+            .is_err()
+    );
+}
+
+#[cfg(any(target_os = "linux", target_os = "macos"))]
+#[test]
+fn a_change_that_cannot_be_exchanged_back_reports_the_displaced_original() {
+    let (directory, path, mut document) = fixture();
+    let SaveStart::Staging(mut job) = SaveJob::begin(&document, false).unwrap() else {
+        panic!("expected an active save");
+    };
+    while !job.is_staged() {
+        job.step(&mut document).unwrap();
+    }
+    let publication = Publication::default();
+    let mut notices = 0;
+    let result = with_action(
+        Fault::BeforePublication,
+        same_length_write_with_restored_mtime(path.clone()),
+        || {
+            with_fault(Fault::RestoreExchange, || {
+                job.commit_with_publication(&document, &publication, || notices += 1)
+            })
+        },
+    );
+    let Err(error @ SaveError::ReplacedButRefreshFailed(_)) = result else {
+        panic!("expected a published replacement over a changed source");
+    };
+    assert_eq!(notices, 1);
+    assert_eq!(publication.phase(), PublicationPhase::Published);
+    assert_eq!(fs::read(&path).unwrap(), TARGET);
+    let displaced = stage_entry(directory.path());
+    assert_eq!(fs::read(&displaced).unwrap(), b"HEADTAIL");
+    assert!(
+        error.to_string().contains(&displaced.display().to_string()),
+        "{error}"
+    );
+}
+
+#[cfg(any(target_os = "linux", target_os = "macos"))]
+#[test]
+fn a_write_during_fallback_publication_is_copied_beside_the_replacement() {
+    use std::os::unix::fs::PermissionsExt;
+
+    let (directory, path, mut document) = fixture();
+    let SaveStart::Staging(mut job) = SaveJob::begin(&document, false).unwrap() else {
+        panic!("expected an active save");
+    };
+    while !job.is_staged() {
+        job.step(&mut document).unwrap();
+    }
+    let publication = Publication::default();
+    let mut notices = 0;
+    let result = with_action(
+        Fault::BeforePublication,
+        same_length_write_with_restored_mtime(path.clone()),
+        || {
+            with_fault(Fault::ExchangeUnsupported, || {
+                job.commit_with_publication(&document, &publication, || notices += 1)
+            })
+        },
+    );
+    let Err(error @ SaveError::ReplacedButRefreshFailed(_)) = result else {
+        panic!("expected a published replacement over a changed source");
+    };
+    assert_eq!(notices, 1);
+    assert_eq!(publication.phase(), PublicationPhase::Published);
+    assert_eq!(fs::read(&path).unwrap(), TARGET);
+    let copy = stage_entry(directory.path());
+    assert_eq!(fs::read(&copy).unwrap(), b"HEADTAIL");
+    assert_eq!(
+        fs::metadata(&copy).unwrap().permissions().mode() & 0o777,
+        0o600
+    );
+    let message = error.to_string();
+    assert!(
+        message.contains("the original changed during publication")
+            && message.contains(&copy.display().to_string()),
+        "{message}"
+    );
+}
+
+#[cfg(any(target_os = "linux", target_os = "macos"))]
+#[test]
+fn fallback_publication_without_a_change_saves_normally() {
+    let (directory, path, mut document) = fixture();
+    with_fault(Fault::ExchangeUnsupported, || {
+        save_document(&mut document).unwrap();
+    });
+    assert_eq!(fs::read(&path).unwrap(), TARGET);
+    assert_eq!(fs::read_dir(directory.path()).unwrap().count(), 1);
+}
+
+#[cfg(windows)]
+#[test]
+fn the_locked_original_refuses_other_writers_during_publication() {
+    use std::{io::Write, rc::Rc};
+
+    let (_directory, path, mut document) = fixture();
+    let refused = Rc::new(Cell::new(None));
+    let (writer_path, outcome) = (path.clone(), Rc::clone(&refused));
+    with_action(
+        Fault::BeforePublication,
+        move || {
+            let mut writer = fs::OpenOptions::new()
+                .write(true)
+                .open(&writer_path)
+                .unwrap();
+            outcome.set(
+                writer
+                    .write_all(b"HEADTAIL")
+                    .err()
+                    .and_then(|e| e.raw_os_error()),
+            );
+        },
+        || save_document(&mut document).unwrap(),
+    );
+    // ERROR_LOCK_VIOLATION: the region is locked by another handle.
+    assert_eq!(refused.get(), Some(33));
+    assert_eq!(fs::read(&path).unwrap(), TARGET);
+}
+
+#[cfg(windows)]
+#[test]
+fn a_size_change_during_locked_publication_is_reported() {
+    let (_directory, path, mut document) = fixture();
+    let resized = path.clone();
+    let error = with_action(
+        Fault::BeforePublication,
+        move || {
+            fs::OpenOptions::new()
+                .write(true)
+                .open(&resized)
+                .unwrap()
+                .set_len(2)
+                .unwrap();
+        },
+        || save_document(&mut document).unwrap_err(),
+    );
+    assert!(
+        matches!(error, SaveError::ReplacedButRefreshFailed(_)),
+        "{error:?}"
+    );
+    assert!(
+        error
+            .to_string()
+            .contains("changed size during publication"),
+        "{error}"
+    );
+    assert_eq!(fs::read(&path).unwrap(), TARGET);
+}
+
+#[cfg(windows)]
+#[test]
+fn a_lock_held_by_another_handle_refuses_publication() {
+    let (_directory, path, mut document) = fixture();
+    let SaveStart::Staging(mut job) = SaveJob::begin(&document, false).unwrap() else {
+        panic!("expected an active save");
+    };
+    while !job.is_staged() {
+        job.step(&mut document).unwrap();
+    }
+    // Locked before staging, the lock refuses the staging reads instead.
+    let holder = fs::File::open(&path).unwrap();
+    holder.lock().unwrap();
+    let publication = Publication::default();
+    let Err(error) = job.commit_with_publication(&document, &publication, || panic!("published"))
+    else {
+        panic!("a foreign lock must refuse publication");
+    };
+    assert!(
+        error.to_string().contains("holds a lock on the original"),
+        "{error}"
+    );
+    assert_ne!(publication.phase(), PublicationPhase::Published);
+    holder.unlock().unwrap();
+    drop(holder);
+    assert_eq!(fs::read(&path).unwrap(), SOURCE);
+    assert!(recovery_pending(&path).unwrap());
+}
+
 #[test]
 fn cancel_staged_recovery_copy_keeps_the_destination_unpublished() {
     let (directory, source, mut document) = fixture();
@@ -323,6 +658,132 @@ fn stale_checkpoint_cannot_publish_after_the_transaction_changes() {
     assert_eq!(fs::read(&path).unwrap(), SOURCE);
     assert_eq!(fs::read_dir(directory.path()).unwrap().count(), 1);
     assert_logical(&mut document, b"Head\xa5\xa5\xa5Tail");
+}
+
+#[test]
+fn a_document_change_after_complete_staging_refuses_publication() {
+    let (directory, path, mut document) = fixture();
+    let SaveStart::Staging(mut job) = SaveJob::begin(&document, false).unwrap() else {
+        panic!("expected an active save");
+    };
+    while !job.is_staged() {
+        job.step(&mut document).unwrap();
+    }
+    assert!(recovery_pending(&path).unwrap());
+    document.overwrite(FileOffset::new(0), b"H").unwrap();
+    let Err(error) = job.commit(&document) else {
+        panic!("a stale save published");
+    };
+    assert!(
+        error
+            .to_string()
+            .contains("document changed during save staging"),
+        "{error}"
+    );
+    assert_eq!(fs::read(&path).unwrap(), SOURCE);
+    assert!(!recovery_pending(&path).unwrap());
+    assert_eq!(fs::read_dir(directory.path()).unwrap().count(), 1);
+    assert!(document.is_dirty());
+    assert_logical(&mut document, b"Head\xa5\xa5\xa5Tail");
+    assert!(save_document(&mut document).is_ok());
+    assert_eq!(fs::read(&path).unwrap(), b"Head\xa5\xa5\xa5Tail");
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Reported {
+    Checkpoint(u64, u64),
+    Sealed,
+    Staged(u64, u64),
+}
+
+#[test]
+fn save_progress_is_monotonic_and_bounded_across_checkpoint_and_staging() {
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("source.bin");
+    let len = 3 * MAX_READ_BYTES + 17;
+    let original: Vec<u8> = (0..len).map(|index| (index % 251) as u8).collect();
+    fs::write(&path, &original).unwrap();
+    let mut document = Document::new(FileSource::open(&path).unwrap());
+    let inserted = 2 * MAX_READ_BYTES + 5;
+    document
+        .insert_fill(FileOffset::new(1), inserted as u64, 0x5a)
+        .unwrap();
+    let end = document.len() - 1;
+    document.overwrite(FileOffset::new(end), b"E").unwrap();
+    let total = document.len();
+    let SaveStart::Staging(mut job) = SaveJob::begin(&document, false).unwrap() else {
+        panic!("expected an active save");
+    };
+    let chunks = |bytes: u64| bytes.div_ceil(MAX_READ_BYTES as u64) as usize;
+    let mut reported = Vec::new();
+    while !job.is_staged() {
+        if job.checkpoint_needs_sync() {
+            job.sync_checkpoint(&document).unwrap();
+            reported.push(Reported::Sealed);
+            continue;
+        }
+        job.stage_step(&mut document).unwrap();
+        reported.push(match job.checkpoint_progress() {
+            Some((copied, total)) => Reported::Checkpoint(copied, total),
+            None => {
+                let (copied, total) = job.progress();
+                Reported::Staged(copied, total)
+            }
+        });
+        // Every step copies at most one buffer, so the work is bounded by
+        // the checkpoint payload plus the complete image.
+        assert!(reported.len() <= 2 * chunks(total) + 2, "{reported:?}");
+    }
+
+    let sealed = reported
+        .iter()
+        .position(|report| *report == Reported::Sealed)
+        .expect("the checkpoint is sealed before staging");
+    assert_eq!(
+        reported.iter().filter(|r| **r == Reported::Sealed).count(),
+        1
+    );
+    let (checkpoint, staged) = reported.split_at(sealed);
+    let staged = &staged[1..];
+    assert!(
+        checkpoint.len() >= 2,
+        "a multi-buffer checkpoint: {reported:?}"
+    );
+    assert_eq!(staged.len(), chunks(total), "{reported:?}");
+    let mut previous = None;
+    for report in checkpoint {
+        let Reported::Checkpoint(copied, of) = *report else {
+            panic!("staging reported before the checkpoint was sealed: {reported:?}");
+        };
+        assert!(copied <= of);
+        if let Some((before, before_of)) = previous {
+            assert_eq!(of, before_of, "the checkpoint total changed");
+            assert!(
+                copied > before,
+                "checkpoint progress went back: {reported:?}"
+            );
+        }
+        previous = Some((copied, of));
+    }
+    let (copied, of) = previous.unwrap();
+    assert_eq!(copied, of, "the checkpoint finished before it was sealed");
+    let mut previous = 0;
+    for report in staged {
+        let Reported::Staged(copied, of) = *report else {
+            panic!("checkpoint progress after sealing: {reported:?}");
+        };
+        assert_eq!(of, total);
+        assert!(copied > previous && copied <= total, "{reported:?}");
+        previous = copied;
+    }
+    assert_eq!(previous, total);
+
+    job.commit(&document).unwrap();
+    let mut expected = original;
+    expected.splice(1..1, std::iter::repeat_n(0x5a, inserted));
+    *expected.last_mut().unwrap() = b'E';
+    assert_eq!(fs::read(&path).unwrap(), expected);
+    assert!(!recovery_pending(&path).unwrap());
 }
 
 #[test]
