@@ -193,3 +193,43 @@ fn settings_write_refuses_to_replace_unrelated_files() {
     assert_eq!(std::fs::read(&bad).unwrap(), b"unrelated");
     assert!(Settings::write(&options, &input).is_err());
 }
+
+#[test]
+fn every_built_in_profile_can_be_written_and_selected_again() {
+    let dir = tempfile::tempdir().unwrap();
+    let base = dir.path().join("base.json");
+    std::fs::write(
+        &base,
+        r#"{"version": 1, "active": "classic", "profiles": {}}"#,
+    )
+    .unwrap();
+    for name in BUILT_INS {
+        let path = dir.path().join(format!("{name}.json"));
+        let options = Options {
+            profile: Some((*name).into()),
+            config: Some(base.clone()),
+            ..Default::default()
+        };
+        Settings::write(&options, &path).unwrap_or_else(|error| panic!("{name}: {error}"));
+        let written = Preferences::parse(&std::fs::read(&path).unwrap()).unwrap();
+        assert_eq!(written.active, *name);
+        let (settings, ..) = resolve(
+            &Options {
+                config: Some(path),
+                ..Default::default()
+            },
+            None,
+            None,
+        );
+        assert!(
+            settings.warnings.is_empty(),
+            "{name}: {:?}",
+            settings.warnings
+        );
+        assert_eq!(
+            serde_json::to_value(&settings.profile).unwrap(),
+            serde_json::to_value(Profile::builtin(name).unwrap()).unwrap(),
+            "{name}"
+        );
+    }
+}
