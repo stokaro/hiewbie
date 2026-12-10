@@ -488,6 +488,9 @@ impl PendingReplacement {
         fail_at(Fault::Cleanup).map_err(SaveError::ReplacedButRecoveryCleanupFailed)?;
         check_entry(&self.journal, &self.record_file.0)
             .and_then(|()| fs::remove_file(&self.journal))
+            // Without this sync, a power cut can restore the record of a
+            // completed save.
+            .and_then(|()| sync_directory(&self.journal))
             .map_err(SaveError::ReplacedButRecoveryCleanupFailed)?;
         Ok(verified)
     }
@@ -713,6 +716,7 @@ impl CompleteRecovery {
         } else {
             fs::remove_file(&self.journal)?;
         }
+        sync_directory(&self.journal)?;
         Ok(state)
     }
 }
@@ -763,6 +767,8 @@ fn publish_recovery_output<T>(
             .persist_noclobber(output)
             .map_err(|error| error.error),
     )?;
+    // The copy's contents are synced; its new entry needs the directory sync.
+    sync_directory(output).map_err(SaveError::CopyPublishedButRefreshFailed)?;
     FileSource::from_file(output.to_owned(), persisted)
         .map(|_| state)
         .map_err(SaveError::CopyPublishedButRefreshFailed)

@@ -1,6 +1,6 @@
 use super::*;
 use crate::file::{
-    save_document,
+    SaveCommit, SaveJob, save_document,
     save_faults::{Fault, pause_at},
 };
 use std::{
@@ -50,11 +50,15 @@ fn interruptible_save_child() {
     let Some(directory) = std::env::var_os("HIEWBIE_TEST_RECOVERY_DIRECTORY") else {
         return;
     };
-    let directory = PathBuf::from(directory);
+    let boundary = std::env::var("HIEWBIE_TEST_RECOVERY_PAUSE").unwrap();
+    pause_save(&PathBuf::from(directory), &boundary);
+}
+
+/// Save `source.bin` in `directory` and stop at `boundary` until terminated.
+fn pause_save(directory: &Path, boundary: &str) -> ! {
     let source = directory.join("source.bin");
     let mut document = Document::new(FileSource::open(source).unwrap());
-    let boundary = std::env::var("HIEWBIE_TEST_RECOVERY_PAUSE").unwrap();
-    let fault = match boundary.as_str() {
+    let fault = match boundary {
         "checkpoint-mixed" => {
             document.overwrite(FileOffset::new(0), b"O").unwrap();
             document.delete(FileOffset::new(1), 2).unwrap();
@@ -73,7 +77,24 @@ fn interruptible_save_child() {
         "before-metadata" => Fault::MetadataApply,
         "before-metadata-sync" => Fault::MetadataSync,
         "before-replace" => Fault::Replace,
+        "before-replaced-sync" => Fault::ReplacedSync,
         "before-reopen" => Fault::Reopen,
+        "after-save" | "after-copy" => {
+            document.insert_fill(FileOffset::new(2), 2, b'!').unwrap();
+            if boundary == "after-save" {
+                save_document(&mut document).unwrap();
+            } else {
+                let copy = directory.join("copies").join("copy.bin");
+                let mut job = SaveJob::begin_copy(&document, &copy, false).unwrap();
+                while !job.is_staged() {
+                    job.step(&mut document).unwrap();
+                }
+                assert!(matches!(job.commit(&document), Ok(SaveCommit::Copy(_))));
+            }
+            fs::write(directory.join("ready"), []).unwrap();
+            thread::sleep(Duration::from_secs(30));
+            panic!("supervisor did not terminate the saved fixture");
+        }
         other => panic!("unknown interruption boundary {other}"),
     };
     if !boundary.starts_with("checkpoint-") {
@@ -82,6 +103,175 @@ fn interruptible_save_child() {
     pause_at(fault, directory.join("ready"));
     save_document(&mut document).unwrap();
     panic!("save fixture did not pause");
+}
+
+/// Boundaries for the restart qualification in `build/linux/restart.sh`.
+/// Each case runs in a disposable VM that is killed at the boundary and then
+/// booted again from the same disk.
+#[cfg(target_os = "linux")]
+const RESTART_BOUNDARIES: &[&str] = &[
+    "before-checkpoint-sync",
+    "before-checkpoint-publish",
+    "after-checkpoint",
+    "during-staging",
+    "before-replace",
+    "before-replaced-sync",
+    "before-reopen",
+    "after-save",
+    "after-copy",
+];
+
+/// Prepare, verify, or check one restart case. Without the guest's
+/// environment this test does nothing. The VM loses power after the prepare
+/// and verify phases.
+#[cfg(target_os = "linux")]
+#[test]
+fn restart_durability_case() {
+    let Some(directory) = std::env::var_os("HIEWBIE_TEST_RESTART_DIRECTORY") else {
+        return;
+    };
+    let directory = PathBuf::from(directory);
+    let boundary = std::env::var("HIEWBIE_TEST_RESTART_BOUNDARY").unwrap();
+    assert!(
+        RESTART_BOUNDARIES.contains(&boundary.as_str()),
+        "{boundary}"
+    );
+    let source = directory.join("source.bin");
+    let original = if boundary == "during-staging" {
+        SOURCE.repeat(MAX_READ_BYTES / SOURCE.len() + 1)
+    } else {
+        SOURCE.to_vec()
+    };
+    let mut staged = original.clone();
+    staged.splice(2..2, *b"!!");
+    match std::env::var("HIEWBIE_TEST_RESTART_PHASE")
+        .unwrap()
+        .as_str()
+    {
+        "prepare" => {
+            fs::create_dir(&directory).unwrap();
+            // Recovery copies go to another directory than the record.
+            fs::create_dir(recovered_path(&directory).parent().unwrap()).unwrap();
+            fs::create_dir(directory.join("copies")).unwrap();
+            fs::write(&source, &original).unwrap();
+            File::open(&source).unwrap().sync_all().unwrap();
+            // Sync every new entry, including the case directory's own.
+            sync_directory(&source).unwrap();
+            sync_directory(&directory).unwrap();
+            sync_directory(&directory.join("copies").join("entry")).unwrap();
+            pause_save(&directory, &boundary);
+        }
+        "verify" => verify_restart(&directory, &boundary, &original, &staged),
+        "check" => check_restart(&directory, &boundary, &original, &staged),
+        other => panic!("unknown restart phase {other}"),
+    }
+}
+
+#[cfg(target_os = "linux")]
+fn recovered_path(directory: &Path) -> PathBuf {
+    directory.with_file_name("recovered").join("recovered.bin")
+}
+
+#[cfg(target_os = "linux")]
+fn verify_restart(directory: &Path, boundary: &str, original: &[u8], staged: &[u8]) {
+    let source = directory.join("source.bin");
+    let on_disk = fs::read(&source).unwrap();
+    // A record that was never published cannot name its scratch files, so a
+    // cut before publication can leave them behind for the user to delete.
+    let (stages, checkpoints, _) = scratch(directory);
+    let side = if on_disk == original {
+        "original"
+    } else if on_disk == staged {
+        "replacement"
+    } else {
+        panic!("{boundary}: the source holds neither the original nor the replacement");
+    };
+    let recovery = match Recovery::open(&source) {
+        Ok(recovery) => Some(recovery),
+        Err(SaveError::Io(error)) if error.kind() == io::ErrorKind::NotFound => None,
+        Err(error) => panic!("{boundary}: the record cannot be opened: {error}"),
+    };
+    let state = recovery.as_ref().map(|recovery| recovery.state().unwrap());
+    // What each boundary has made durable before the power cut.
+    let allowed: &[(&str, Option<RecoveryState>)] = match boundary {
+        "before-checkpoint-sync" | "before-checkpoint-publish" => &[("original", None)],
+        "after-checkpoint" | "during-staging" => {
+            &[("original", Some(RecoveryState::CheckpointReady))]
+        }
+        "before-replace" => &[("original", Some(RecoveryState::Prepared))],
+        // The rename is not durable until the next sync.
+        "before-replaced-sync" => &[
+            ("original", Some(RecoveryState::Prepared)),
+            ("replacement", Some(RecoveryState::Committed)),
+        ],
+        "before-reopen" => &[("replacement", Some(RecoveryState::Committed))],
+        // A completed save has removed its record durably.
+        "after-save" => &[("replacement", None)],
+        "after-copy" => &[("original", None)],
+        other => panic!("unknown restart boundary {other}"),
+    };
+    assert!(
+        allowed.contains(&(side, state)),
+        "{boundary}: unexpected {side} source with record {state:?}"
+    );
+    if boundary == "after-copy" {
+        let copy = fs::read(directory.join("copies").join("copy.bin"));
+        assert_eq!(copy.unwrap(), staged, "the completed copy was lost");
+    }
+    let record = state.map_or_else(|| "absent".to_owned(), |state| format!("{state:?}"));
+    // Make the outcome durable before recovery changes anything, so the check
+    // phase knows what the copy and clear below must have left behind.
+    let note = directory.join("verified");
+    fs::write(&note, format!("{side} {record}")).unwrap();
+    File::open(&note).unwrap().sync_all().unwrap();
+    sync_directory(&note).unwrap();
+    if let Some(recovery) = recovery {
+        let output = recovered_path(directory);
+        assert_eq!(recovery.copy(&output).unwrap(), state.unwrap());
+        assert_eq!(fs::read(&output).unwrap(), staged, "{boundary}");
+        assert_eq!(recovery.clear().unwrap(), state.unwrap());
+    }
+    assert!(!recovery_pending(&source).unwrap());
+    assert_eq!(fs::read(&source).unwrap(), on_disk);
+    println!(
+        "HIEWBIE_RESTART_RESULT boundary={boundary} source={side} record={record} \
+         stages={} checkpoints={}",
+        stages.len(),
+        checkpoints.len()
+    );
+}
+
+/// After a second power cut, the recovery copy and the cleared record from
+/// the verify phase must both be durable.
+#[cfg(target_os = "linux")]
+fn check_restart(directory: &Path, boundary: &str, original: &[u8], staged: &[u8]) {
+    let note = fs::read_to_string(directory.join("verified")).unwrap();
+    let (side, record) = note.split_once(' ').unwrap();
+    let source = directory.join("source.bin");
+    let expected = if side == "original" { original } else { staged };
+    assert_eq!(fs::read(&source).unwrap(), expected, "{boundary}");
+    assert!(
+        !recovery_pending(&source).unwrap(),
+        "{boundary}: the cleared record returned"
+    );
+    let (stages, checkpoints, records) = scratch(directory);
+    assert!(records.is_empty(), "{boundary}: {records:?}");
+    let recovered = fs::read(recovered_path(directory));
+    if record == "absent" {
+        assert!(recovered.is_err(), "{boundary}: unexpected recovery copy");
+    } else {
+        assert_eq!(
+            recovered.unwrap(),
+            staged,
+            "{boundary}: the recovery copy was lost"
+        );
+        assert!(stages.is_empty(), "{boundary}: the cleared stage returned");
+    }
+    println!(
+        "HIEWBIE_RESTART_CHECK boundary={boundary} stages={} checkpoints={}",
+        stages.len(),
+        checkpoints.len()
+    );
 }
 
 struct RunningChild(Child);

@@ -601,6 +601,7 @@ shell command. On macOS it also injects read failure and EOF through libc.
 | --- | --- |
 | Core behavior | Focused unit or command scenarios; a defect-reproducing regression for fixes |
 | Editing or storage | Expected bytes and state; applicable discard, undo, failed-save, external-change, boundary, and large-offset cases |
+| Save syncs, publication, or recovery | The [restart qualification](adr/0001-document-storage.md#restart-qualification): `bash build/linux/restart.sh <new-output-dir>` as root in the `build/linux/Dockerfile` image, with AppArmor unconfined so the driver can kill QEMU; CI runs it for file-layer changes |
 | Formats or instructions | Redistributable fixtures, malformed inputs, address mapping, raw fallback; relative-address and patch-span assembly cases |
 | Commands, keys, rendering | Headless scenarios, deterministic cell snapshots, appropriate PTY/ConPTY cases, terminal cleanup |
 | Browser adapter | Actual browser import, navigation, edit, export, and key translation |
