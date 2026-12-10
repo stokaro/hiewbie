@@ -252,8 +252,18 @@ impl Panel {
                 }
                 Page::Draft { focus } => {
                     super::field::check_paste(data, 24)?;
-                    let focus = *focus;
-                    self.field(focus).put_text(data, 24)
+                    if !data.is_ascii() {
+                        return Err("Paste requires ASCII offset or length input");
+                    }
+                    if matches!(focus, Focus::Offset) {
+                        self.offset.put_text(data, 24)
+                    } else {
+                        self.length.put_text(data, 24)?;
+                        if !data.is_empty() {
+                            self.default_length = false;
+                        }
+                        Ok(())
+                    }
                 }
                 Page::File { path, .. } => {
                     super::field::check_paste(data, PATH_LIMIT)?;

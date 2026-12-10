@@ -9,7 +9,7 @@ use std::{
 use ratatui::{
     Terminal,
     backend::{Backend, CrosstermBackend},
-    crossterm::event::{Event, KeyCode, KeyEvent, KeyEventKind, KeyModifiers},
+    crossterm::event::{Event, KeyCode, KeyEvent, KeyEventKind, reportable_key},
     layout::{Constraint, Layout},
     text::Line,
     widgets::Paragraph,
@@ -134,14 +134,7 @@ fn add_wire_bytes(mut entry: String, wire: Option<&[u8]>) -> String {
 }
 
 fn decoded_key(key: KeyEvent, omit_text: bool) -> String {
-    let command_modifier = key.modifiers.intersects(
-        KeyModifiers::CONTROL
-            | KeyModifiers::ALT
-            | KeyModifiers::SUPER
-            | KeyModifiers::HYPER
-            | KeyModifiers::META,
-    );
-    if omit_text || (matches!(key.code, KeyCode::Char(_)) && !command_modifier) {
+    if omit_text || !reportable_key(&key) {
         return "text key (content omitted)".into();
     }
     super::escaped_text(&format!(

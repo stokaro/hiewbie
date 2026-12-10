@@ -530,6 +530,9 @@ impl<S: ByteSource> Ui<S> {
         if let Some(Dialog::Mode(picker)) = &mut self.dialog {
             picker.pointer = ListPointer::default();
         }
+        if let Some(Dialog::CursorOffsets(dialog)) = &mut self.dialog {
+            dialog.pointer.reset();
+        }
         if let Some(Dialog::Base(dialog)) = &mut self.dialog {
             dialog.pointer.reset();
         }
@@ -593,6 +596,9 @@ impl<S: ByteSource> Ui<S> {
         }
         if matches!(self.dialog, Some(Dialog::BlockWrite(_))) {
             return self.block_write_mouse(event, now);
+        }
+        if matches!(self.dialog, Some(Dialog::CursorOffsets(_))) {
+            return self.cursor_offset_mouse(event, now);
         }
         if matches!(self.dialog, Some(Dialog::Base(_))) {
             return self.base_mouse(event, now);

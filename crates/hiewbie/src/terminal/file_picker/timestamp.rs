@@ -5,7 +5,7 @@ use time::{Duration, OffsetDateTime};
 
 pub(super) fn columns(metadata: &Metadata) -> (String, String) {
     timestamp(metadata)
-        .and_then(|utc| dos_columns(display_clock(utc)))
+        .and_then(|utc| dos_columns(utc, display_clock))
         .unwrap_or_else(|| ("----------".into(), "--------".into()))
 }
 
@@ -22,19 +22,24 @@ pub(super) fn utc_modified(metadata: &Metadata) -> Option<String> {
     ))
 }
 
-fn dos_columns(clock: OffsetDateTime) -> Option<(String, String)> {
+fn dos_columns(
+    utc: OffsetDateTime,
+    display_clock: impl FnOnce(OffsetDateTime) -> OffsetDateTime,
+) -> Option<(String, String)> {
     // The DOS conversion rounds to the next even second. HIEW shows the
-    // encoded two-second counter as-is, including any minute or date carry.
-    let rounded = clock.checked_add(Duration::SECOND)?;
-    let ticks = rounded.second() / 2;
+    // encoded two-second counter as-is. Round the instant before converting
+    // to the display zone so the carry can cross a daylight-saving boundary.
+    let rounded = utc.checked_add(Duration::seconds(i64::from(utc.second() % 2)))?;
+    let clock = display_clock(rounded);
+    let ticks = clock.second() / 2;
     Some((
         format!(
             "{:02}-{:02}-{:04}",
-            rounded.day(),
-            u8::from(rounded.month()),
-            rounded.year()
+            clock.day(),
+            u8::from(clock.month()),
+            clock.year()
         ),
-        format!("{:02}:{:02}:{ticks:02}", rounded.hour(), rounded.minute()),
+        format!("{:02}:{:02}:{ticks:02}", clock.hour(), clock.minute()),
     ))
 }
 
@@ -53,37 +58,10 @@ fn display_clock(utc: OffsetDateTime) -> OffsetDateTime {
 
 #[cfg(windows)]
 fn display_clock(utc: OffsetDateTime) -> OffsetDateTime {
-    windows_display_offset(utc)
+    time::UtcOffset::local_offset_at(utc)
+        .ok()
         .and_then(|offset| utc.checked_to_offset(offset))
         .unwrap_or(utc)
-}
-
-#[cfg(windows)]
-fn windows_display_offset(utc: OffsetDateTime) -> Option<time::UtcOffset> {
-    use time::{Date, Month, UtcOffset};
-
-    let offset_in = |month| {
-        let date = Date::from_calendar_date(utc.year(), month, 15).ok()?;
-        UtcOffset::local_offset_at(date.midnight().assume_utc()).ok()
-    };
-    // The recorded Windows build applied the standard offset and subtracted
-    // the seasonal advance. Use opposite-season samples for the standard
-    // offset and fall back to UTC if the host cannot provide its offset data.
-    observed_windows_offset(
-        offset_in(Month::January)?,
-        offset_in(Month::July)?,
-        UtcOffset::local_offset_at(utc).ok()?,
-    )
-}
-
-#[cfg(any(windows, test))]
-fn observed_windows_offset(
-    january: time::UtcOffset,
-    july: time::UtcOffset,
-    actual: time::UtcOffset,
-) -> Option<time::UtcOffset> {
-    let standard = january.min(july);
-    time::UtcOffset::from_whole_seconds(2 * standard.whole_seconds() - actual.whole_seconds()).ok()
 }
 
 #[cfg(test)]
@@ -91,33 +69,37 @@ mod tests {
     use super::*;
 
     #[test]
-    fn windows_dos_columns_match_observed_standard_time_and_daylight_adjustment() {
+    fn dos_columns_round_before_a_change_of_display_offset() {
         use time::{Date, Month, UtcOffset};
 
-        let january = UtcOffset::from_hms(1, 0, 0).unwrap();
-        let july = UtcOffset::from_hms(2, 0, 0).unwrap();
-        for (day, time, actual, expected) in [
+        let standard = UtcOffset::from_hms(1, 0, 0).unwrap();
+        let daylight = UtcOffset::from_hms(2, 0, 0).unwrap();
+        for (month, day, before, after, prior_time, carried_time) in [
+            (Month::March, 29, standard, daylight, "01:59:29", "03:00:00"),
             (
-                (2025, Month::July, 9),
-                (12, 34, 39),
-                july,
-                ("09-07-2025", "12:34:20"),
-            ),
-            (
-                (2026, Month::January, 10),
-                (13, 45, 59),
-                january,
-                ("10-01-2026", "14:46:00"),
+                Month::October,
+                25,
+                daylight,
+                standard,
+                "02:59:29",
+                "02:00:00",
             ),
         ] {
-            let utc = Date::from_calendar_date(day.0, day.1, day.2)
+            let transition = Date::from_calendar_date(2026, month, day)
                 .unwrap()
-                .with_hms(time.0, time.1, time.2)
+                .with_hms(1, 0, 0)
                 .unwrap()
                 .assume_utc();
-            let offset = observed_windows_offset(january, july, actual).unwrap();
-            let (date, time) = dos_columns(utc.to_offset(offset)).unwrap();
-            assert_eq!((date.as_str(), time.as_str()), expected);
+            for (seconds_before, expected) in
+                [(2, prior_time), (1, carried_time), (0, carried_time)]
+            {
+                let utc = transition - Duration::seconds(seconds_before);
+                let (_, clock) = dos_columns(utc, |rounded| {
+                    rounded.to_offset(if rounded < transition { before } else { after })
+                })
+                .unwrap();
+                assert_eq!(clock, expected);
+            }
         }
     }
 
@@ -130,7 +112,7 @@ mod tests {
             (1_767_225_599, "01-01-2026", "00:00:00"),
         ] {
             let date = OffsetDateTime::from_unix_timestamp(seconds).unwrap();
-            let (date, clock) = dos_columns(date).unwrap();
+            let (date, clock) = dos_columns(date, |utc| utc).unwrap();
             assert_eq!(
                 (date.as_str(), clock.as_str()),
                 (expected_date, expected_time)
