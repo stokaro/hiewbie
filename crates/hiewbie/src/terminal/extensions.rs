@@ -1131,11 +1131,7 @@ impl<S: ByteSource> Ui<S> {
         let Some(run) = self.take_extension_run() else {
             return false;
         };
-        let canceled = std::sync::atomic::AtomicBool::new(false);
-        let result = run
-            .plugin
-            .analyze(&run.input, run.access, &canceled)
-            .map_err(RunError::Plugin);
+        let result = run.analyze_here();
         self.finish_extension_run(run, Some(result));
         true
     }
@@ -1159,6 +1155,17 @@ impl<S: ByteSource> Ui<S> {
             }
         };
         Some(self.key(KeyEvent::new(code, KeyModifiers::NONE)))
+    }
+}
+
+#[cfg(test)]
+impl PendingRun {
+    /// Analyze on this thread, as the worker would.
+    pub(super) fn analyze_here(&self) -> Result<Report, RunError> {
+        let canceled = std::sync::atomic::AtomicBool::new(false);
+        self.plugin
+            .analyze(&self.input, self.access, &canceled)
+            .map_err(RunError::Plugin)
     }
 }
 

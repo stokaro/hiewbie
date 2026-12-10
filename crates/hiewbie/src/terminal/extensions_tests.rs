@@ -135,6 +135,91 @@ fn a_canceled_or_failed_analysis_keeps_the_catalog_and_document() {
     assert_eq!(bytes(&mut ui), sample());
 }
 
+/// Cancellation, failure, and a reply that arrives after the catalog closed
+/// keep the marked block, the cursor, the mode, and the bytes; the next run
+/// then succeeds. Extensions are unavailable in edit mode, so a marked block
+/// is the uncommitted work outside it.
+#[test]
+fn a_failed_canceled_or_late_analysis_keeps_editor_state_and_a_later_run_succeeds() {
+    let (_directory, manifest) = example(false);
+    let mut ui = ui(&sample());
+    for (offset, toggle) in [(0x08, true), (0x0c, true), (0x30, false)] {
+        ui.editor
+            .dispatch(Command::Goto(FileOffset::new(offset)))
+            .unwrap();
+        if toggle {
+            ui.editor.dispatch(Command::ToggleBlock).unwrap();
+        }
+    }
+    let block = ui.editor.block_selection();
+    assert!(block.is_some());
+    let (mode, cursor) = (ui.editor.mode(), ui.editor.cursor());
+    let assert_kept = |ui: &mut Ui<MemorySource>| {
+        assert_eq!(bytes(ui), sample());
+        assert!(!ui.editor.document().is_dirty());
+        assert!(!ui.editor.is_editing());
+        assert_eq!(ui.editor.block_selection(), block);
+        assert_eq!(ui.editor.cursor(), cursor);
+        assert_eq!(ui.editor.mode(), mode);
+    };
+    load(&mut ui, &manifest);
+    key(&mut ui, KeyCode::Down);
+    key(&mut ui, KeyCode::Down);
+    let entry = screen(&mut ui, 80, 25);
+
+    // Canceled: the catalog stays open on the same entry.
+    key(&mut ui, KeyCode::Enter);
+    let run = ui.take_extension_run().unwrap();
+    ui.finish_extension_run(run, None);
+    assert!(screen(&mut ui, 80, 25).contains("Extension canceled; the document is unchanged"));
+    assert_kept(&mut ui);
+
+    // Failed: the trap is reported, and Enter on the same entry runs again.
+    key(&mut ui, KeyCode::Enter);
+    let run = ui.take_extension_run().unwrap();
+    ui.finish_extension_run(
+        run,
+        Some(Err(extensions::RunError::Plugin(
+            hiewbie_plugin::Rejection::Trap,
+        ))),
+    );
+    assert!(screen(&mut ui, 80, 25).contains("Extension: "));
+    assert_kept(&mut ui);
+
+    // Late: the catalog closes before the reply arrives, which is dropped.
+    key(&mut ui, KeyCode::Enter);
+    let run = ui.take_extension_run().unwrap();
+    key(&mut ui, KeyCode::Esc);
+    assert!(ui.dialog.is_none());
+    let report = run.analyze_here();
+    assert!(report.is_ok());
+    ui.finish_extension_run(run, Some(report));
+    assert!(ui.dialog.is_none());
+    assert!(!screen(&mut ui, 80, 25).contains("int3 padding"));
+    assert_kept(&mut ui);
+
+    // The next run from the same entry succeeds on the window at the cursor.
+    key(&mut ui, KeyCode::F(11));
+    key(&mut ui, KeyCode::Down);
+    key(&mut ui, KeyCode::Down);
+    assert_eq!(screen(&mut ui, 80, 25), entry);
+    key(&mut ui, KeyCode::Enter);
+    assert!(ui.run_pending_extension());
+    let results = screen(&mut ui, 80, 25);
+    assert!(
+        results.contains("00000038     8  int3 padding"),
+        "{results}"
+    );
+    assert!(
+        results.contains("1 int3 runs of 4 or more bytes"),
+        "{results}"
+    );
+    key(&mut ui, KeyCode::Esc);
+    key(&mut ui, KeyCode::Esc);
+    assert!(ui.dialog.is_none());
+    assert_kept(&mut ui);
+}
+
 #[test]
 fn a_block_input_extension_needs_a_finished_block() {
     let (directory, _) = example(false);
