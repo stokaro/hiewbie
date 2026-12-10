@@ -20,12 +20,20 @@ if (sandboxOption !== undefined && sandboxOption !== "--no-sandbox") {
 
 async function poll(label, predicate, timeout = 15_000) {
     const deadline = Date.now() + timeout;
+    let failure;
     while (Date.now() < deadline) {
-        const result = await predicate();
-        if (result) return result;
+        try {
+            const result = await predicate();
+            if (result) return result;
+            failure = undefined;
+        } catch (error) {
+            // The awaited element may not be rendered yet. Keep polling and
+            // report the last error if the deadline passes.
+            failure = error;
+        }
         await delay(35);
     }
-    throw new Error(`Timed out waiting for ${label}`);
+    throw new Error(`Timed out waiting for ${label}${failure ? `: ${failure.message}` : ""}`);
 }
 
 const directory = await mkdtemp(join(tmpdir(), "hiewbie-web-"));
