@@ -1,15 +1,18 @@
+use std::time::Instant;
+
 use hiewbie_core::{
     ByteSource, Command, CursorOffsetMenu, CursorOffsetTarget, Editor, FileOffset, IntegerTarget,
     IntegerWidth, ViewMode, formats::Endian,
 };
 use ratatui::Frame;
-use ratatui::crossterm::event::{KeyCode, KeyEvent};
+use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyModifiers, MouseEvent};
 use ratatui::layout::{Margin, Rect};
 use ratatui::style::{Color, Style};
 use ratatui::text::Line;
 use ratatui::widgets::Paragraph;
 
 use super::modal_keys::{self, HELP_KEYS};
+use super::mouse::{ListGesture, ListPointer};
 use super::{Dialog, Help, HelpTopic, Ui, UiAction, is_control_char, render};
 
 pub(super) struct OffsetDialog {
@@ -22,6 +25,7 @@ pub(super) struct OffsetDialog {
     visible: u64,
     rows: u64,
     pub(super) help: Option<Help>,
+    pub(super) pointer: ListPointer,
 }
 
 const RELATIVE_CHOICES: [(IntegerWidth, Endian); 5] = [
@@ -69,6 +73,7 @@ impl OffsetDialog {
             visible: 1,
             rows,
             help: None,
+            pointer: ListPointer::default(),
         }
     }
 
@@ -121,11 +126,18 @@ impl OffsetDialog {
             CursorOffsetMenu::Absolute => (33, self.rows as u16 + 4, " Go to "),
             CursorOffsetMenu::Relative => (18, self.rows as u16 + 4, ""),
         };
-        let body =
-            render::centered_offset_menu(frame, area, width, height, Line::raw(title).centered())
-                .inner(Margin::new(1, 0));
+        let surface =
+            render::centered_offset_menu(frame, area, width, height, Line::raw(title).centered());
+        let body = surface.content.inner(Margin::new(1, 0));
         self.visible = u64::from(body.height);
+        let previous_first = self.first;
         self.keep_selection_visible();
+        if self.first != previous_first {
+            self.pointer.reset();
+        }
+        let visible_rows = self.rows.saturating_sub(self.first).min(self.visible);
+        self.pointer
+            .frame(body, 0, visible_rows as usize, surface.close);
         if self.rows == 0 && body.height > 0 {
             frame.render_widget(
                 Paragraph::new("No complete pointer").style(render::HEADER),
@@ -195,11 +207,36 @@ fn format_address(value: u64, split: bool, digits: usize) -> String {
 }
 
 impl<S: ByteSource> Ui<S> {
+    pub(super) fn cursor_offset_mouse(
+        &mut self,
+        event: MouseEvent,
+        now: Instant,
+    ) -> Option<UiAction> {
+        let Some(Dialog::CursorOffsets(dialog)) = &mut self.dialog else {
+            return None;
+        };
+        let code = match dialog.pointer.gesture(event, now)? {
+            ListGesture::Select(row) => {
+                dialog.selected = dialog.first + row as u64;
+                return Some(UiAction::Continue);
+            }
+            ListGesture::Activate(row) if dialog.menu != CursorOffsetMenu::Table => {
+                dialog.selected = dialog.first + row as u64;
+                KeyCode::Enter
+            }
+            ListGesture::Activate(_) => return Some(UiAction::Continue),
+            ListGesture::Close => KeyCode::Esc,
+            ListGesture::Scroll(_) => return None,
+        };
+        Some(self.key(KeyEvent::new(code, KeyModifiers::NONE)))
+    }
+
     pub(super) fn cursor_offset_key(
         &mut self,
         mut dialog: OffsetDialog,
         key: KeyEvent,
     ) -> UiAction {
+        dialog.pointer.reset();
         let Some(key) = Help::route_key(&mut dialog.help, key) else {
             self.dialog = Some(Dialog::CursorOffsets(dialog));
             return UiAction::Continue;

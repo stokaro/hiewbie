@@ -65,7 +65,7 @@ without replacing an invalid configuration.
 
 The root object has `version`, `active`, and `profiles`. Each profile is
 self-contained. Omitted fields use classic defaults. Profile names have up to
-32 ASCII letters, digits, hyphens, or underscores.
+32 ASCII letters, digits, hyphens, underscores, or periods.
 
 ```json
 {
@@ -116,6 +116,10 @@ configuration error. Aliases run the existing named command. F1 Help lists the
 aliases for the current context and can run a selected alias with Space. These
 are additive bindings. Help, Escape, save, and command discovery keep their
 standard keys. Terminals and desktops may intercept modified function keys.
+When the terminal reports standalone modifier transitions, holding Alt+Shift
+in document view shows the Alt functions with any configured overrides marked
+`Alias`. Unassigned slots keep their Alt action until release. Edit contexts
+require an explicit alias for Alt+Shift.
 
 Aliasable commands in all six contexts are `view.help`, `tools.calculator`,
 and `patch.review`. View mode also offers `file.browse`,

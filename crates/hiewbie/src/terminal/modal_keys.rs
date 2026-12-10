@@ -70,6 +70,16 @@ pub(super) struct HelpBinding {
     pub(super) available: bool,
 }
 
+impl HelpBinding {
+    pub(super) fn key_label(self) -> String {
+        match self.key.code {
+            KeyCode::F(slot) => super::key_hints::function_key_label(slot, self.key.modifiers),
+            KeyCode::Char(ch) => ch.to_ascii_uppercase().to_string(),
+            code => code.to_string(),
+        }
+    }
+}
+
 pub(super) fn action<Action: Copy>(
     bindings: &[Binding<Action>],
     key: KeyEvent,
@@ -85,18 +95,6 @@ pub(super) fn action<Action: Copy>(
             && (!help_only || binding.help_fallback)
     })?;
     Some(binding.unavailable.map_or(Ok(binding.action), Err))
-}
-
-pub(super) fn with_help_fallback(key: KeyEvent) -> KeyEvent {
-    if super::is_control_char(key, 'g') {
-        KeyEvent {
-            code: KeyCode::F(1),
-            modifiers: KeyModifiers::NONE,
-            ..key
-        }
-    } else {
-        key
-    }
 }
 
 pub(super) const HELP_KEYS: &[Binding<()>] = &[Binding::help_key(())];

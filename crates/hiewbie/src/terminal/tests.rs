@@ -19,6 +19,8 @@ mod macho_signature;
 #[path = "../../../../tests/fixtures/pe_navigation.rs"]
 mod pe_navigation;
 
+#[path = "header_reference_tests.rs"]
+mod header_reference;
 #[path = "logical_section_tests.rs"]
 mod logical_sections;
 #[path = "pe_loader_tests.rs"]
@@ -210,6 +212,43 @@ fn text_replaces_and_inserts_utf8_characters_atomically() {
 }
 
 #[test]
+fn text_insert_fallback_uses_the_same_edit_transaction_as_insert() {
+    let source = "éX".as_bytes();
+    let mut direct = ui(source);
+    let mut fallback = ui(source);
+    for app in [&mut direct, &mut fallback] {
+        app.dispatch(Command::SetMode(ViewMode::Text));
+        control(app, KeyCode::Char('e'));
+        key(app, KeyCode::Char('中'));
+        assert_eq!(app.editor.cursor(), FileOffset::new(3));
+    }
+
+    key(&mut direct, KeyCode::Insert);
+    control(&mut fallback, KeyCode::Char('b'));
+    for app in [&mut direct, &mut fallback] {
+        assert!(app.editor.is_inserting());
+        assert_eq!(bytes(app), "中X".as_bytes());
+        assert_eq!(app.editor.document().generation(), 1);
+        assert!(screen(app, 80, 25).contains("TEXT INSERT"));
+        key(app, KeyCode::Char('🦀'));
+        assert_eq!(app.editor.cursor(), FileOffset::new(7));
+        assert_eq!(bytes(app), "中🦀X".as_bytes());
+        assert_eq!(app.editor.document().generation(), 2);
+    }
+
+    key(&mut direct, KeyCode::Insert);
+    control(&mut fallback, KeyCode::Char('b'));
+    for app in [&mut direct, &mut fallback] {
+        assert!(!app.editor.is_inserting());
+        assert_eq!(app.editor.cursor(), FileOffset::new(7));
+        assert_eq!(app.editor.document().generation(), 2);
+        key(app, KeyCode::Esc);
+        assert_eq!(bytes(app), source);
+        assert!(!app.editor.document().is_dirty());
+    }
+}
+
+#[test]
 fn text_keeps_the_last_scalar_addressable_and_appends_to_an_empty_file() {
     let mut overwrite = ui("é".as_bytes());
     overwrite.dispatch(Command::SetMode(ViewMode::Text));
@@ -398,6 +437,11 @@ fn save_copy_uses_the_changed_high_nibble_and_preserves_the_edit() {
     assert!(frame.contains("╔ Save Copy As ═"));
     assert!(frame.contains("File: draft.bin"), "{frame}");
     assert!(frame.contains("Enter creates a new file | F1 Help | Esc cancels"));
+    assert_eq!(
+        ui.key(KeyEvent::new(KeyCode::Esc, KeyModifiers::ALT)),
+        UiAction::Continue
+    );
+    assert_eq!(screen(&mut ui, 80, 25), frame);
     key(&mut ui, KeyCode::Esc);
     assert!(ui.save_display.is_none());
     assert!(ui.editor.is_editing());
@@ -1407,6 +1451,115 @@ fn save_staging_acknowledges_escape_while_io_is_blocked() {
 }
 
 #[test]
+fn slow_save_staging_reports_monotonic_frames_and_escape_after_progress_keeps_the_edit() {
+    use hiewbie::file::{SaveError, recovery_pending};
+    use hiewbie_core::MAX_READ_BYTES;
+    use std::sync::mpsc;
+
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("slow-staging.bin");
+    let original: Vec<u8> = (0..4 * MAX_READ_BYTES + 3)
+        .map(|index| (index % 253) as u8)
+        .collect();
+    std::fs::write(&path, &original).unwrap();
+    let mtime = std::fs::metadata(&path).unwrap().modified().unwrap();
+    let document = Document::new(FileSource::open(&path).unwrap());
+    let mut ui = Ui::new(Editor::new(document, false), "slow-staging.bin".into());
+    key(&mut ui, KeyCode::F(3));
+    type_text(&mut ui, "58");
+    let mut pending = begin_test_save(&mut ui);
+    stage_save(&mut ui, &mut pending);
+    let synced = pending
+        .as_mut()
+        .unwrap()
+        .sync_checkpoint(ui.editor.document());
+    ui.complete_checkpoint_sync(&mut pending, synced);
+    assert!(recovery_pending(&path).unwrap());
+
+    // The event side releases one buffer at a time, then waits past the
+    // frame interval so every completed step can be displayed.
+    let (release, permit) = mpsc::channel::<()>();
+    let (stepped, steps) = mpsc::channel::<()>();
+    let job = pending.as_mut().unwrap();
+    let mut job = staging::Job::Save(job);
+    let initial = job.progress();
+    let total = (4 * MAX_READ_BYTES + 3) as u64;
+    assert_eq!(initial, staging::Progress::Save(0, total));
+    let editor = &mut ui.editor;
+    let mut released = 0;
+    let mut canceled = false;
+    let mut drained = false;
+    let mut frames = Vec::new();
+    let result = staging::with_events(
+        initial,
+        move || {
+            permit.recv_timeout(Duration::from_secs(5)).unwrap();
+            let progress = job.step(editor);
+            stepped.send(()).unwrap();
+            progress
+        },
+        |timeout| {
+            if canceled {
+                if !drained {
+                    // The worker already waits in its third step. Let that
+                    // step finish only after the cancellation frame.
+                    drained = true;
+                    release.send(()).unwrap();
+                }
+                std::thread::sleep(timeout);
+                return Ok(None);
+            }
+            if released == 2 {
+                canceled = true;
+                return Ok(Some(Event::Key(KeyEvent::new(
+                    KeyCode::Esc,
+                    KeyModifiers::NONE,
+                ))));
+            }
+            release.send(()).unwrap();
+            steps.recv_timeout(Duration::from_secs(5)).unwrap();
+            released += 1;
+            std::thread::sleep(Duration::from_millis(60));
+            Ok(None)
+        },
+        |progress, acknowledged| {
+            assert_eq!(std::fs::read(&path).unwrap(), original);
+            frames.push((progress, acknowledged));
+            Ok(())
+        },
+        None,
+    )
+    .unwrap();
+    assert!(matches!(result, Err(SaveError::Canceled)));
+    let first = MAX_READ_BYTES as u64;
+    assert_eq!(
+        frames,
+        [
+            (staging::Progress::Save(first, total), false),
+            (staging::Progress::Save(2 * first, total), false),
+            (staging::Progress::Save(2 * first, total), true),
+        ]
+    );
+
+    ui.complete_save_staging(&mut pending, result);
+    assert!(pending.is_none());
+    assert!(screen(&mut ui, 80, 25).contains("Save canceled. Pending edits retained."));
+    assert!(!recovery_pending(&path).unwrap());
+    assert_eq!(std::fs::read_dir(directory.path()).unwrap().count(), 1);
+    assert_eq!(std::fs::read(&path).unwrap(), original);
+    assert_eq!(std::fs::metadata(&path).unwrap().modified().unwrap(), mtime);
+    assert!(ui.editor.is_editing());
+    assert!(ui.editor.document().is_dirty());
+    assert_eq!(bytes(&mut ui)[0], 0x58);
+
+    let mut expected = original;
+    expected[0] = 0x58;
+    let saved = hiewbie::file::save_document(ui.editor.document_mut()).unwrap();
+    ui.finish_save(Ok(hiewbie::file::SaveCommit::Replacement(saved)));
+    assert_eq!(std::fs::read(&path).unwrap(), expected);
+}
+
+#[test]
 fn escape_after_import_stages_all_bytes_prevents_applying_the_snapshot() {
     use hiewbie::file::{BlockImport, ImportBudget, SaveError};
 
@@ -1799,6 +1952,18 @@ fn mode_picker_cancels_and_restores_the_binary_offset_after_text() {
             format!("╚{}╝", "═".repeat(23)),
         ]
     );
+    for modifier in [
+        KeyModifiers::ALT,
+        KeyModifiers::SHIFT,
+        KeyModifiers::CONTROL,
+        KeyModifiers::SUPER,
+    ] {
+        assert_eq!(
+            ui.key(KeyEvent::new(KeyCode::Esc, modifier)),
+            UiAction::Continue
+        );
+        assert_eq!(screen(&mut ui, 80, 25), output);
+    }
     assert_eq!(key(&mut ui, KeyCode::Esc), UiAction::Continue);
     assert!(ui.dialog.is_none());
     assert_eq!(ui.editor.mode(), ViewMode::Hex);
@@ -2479,6 +2644,11 @@ fn screen_capture_preserves_editor_state_and_the_underlying_modal() {
     let prompt = screen(&mut ui, 80, 25);
     assert!(prompt.contains("Paste contains control characters"));
     assert!(prompt.contains("café.txt"));
+    assert_eq!(
+        ui.key(KeyEvent::new(KeyCode::Esc, KeyModifiers::ALT)),
+        UiAction::Continue
+    );
+    assert_eq!(screen(&mut ui, 80, 25), prompt);
     key(&mut ui, KeyCode::Esc);
     assert_eq!(ui.pending_nibble, pending);
     assert!(ui.editor.is_editing());
@@ -2523,6 +2693,29 @@ fn document_help_preserves_completed_edits() {
     key(&mut ui, KeyCode::Esc);
     assert!(ui.editor.is_editing());
     assert_eq!(bytes(&mut ui), b"DBC");
+}
+
+#[test]
+fn document_help_fallback_preserves_the_pending_nibble() {
+    let mut ui = ui(b"ABC");
+    key(&mut ui, KeyCode::F(3));
+    type_text(&mut ui, "B");
+    key(&mut ui, KeyCode::F(1));
+    let help = screen(&mut ui, 80, 25);
+    assert!(help.contains("[HexEdit]"));
+    key(&mut ui, KeyCode::Esc);
+
+    for character in ['/', '_', '7'] {
+        control(&mut ui, KeyCode::Char(character));
+        assert_eq!(screen(&mut ui, 80, 25), help);
+        key(&mut ui, KeyCode::Esc);
+        assert_eq!(ui.pending_nibble, Some(0xB));
+        assert_eq!(ui.editor.cursor(), FileOffset::new(0));
+        assert!(ui.editor.is_editing());
+        assert!(!ui.editor.document().is_dirty());
+    }
+    assert_eq!(key(&mut ui, KeyCode::F(9)), UiAction::Save);
+    assert_eq!(bytes(&mut ui), b"\xB1BC");
 }
 
 #[test]
@@ -3314,6 +3507,74 @@ fn search_direction_and_other_are_available_in_view_and_keep_edit_keys_scoped() 
 }
 
 #[test]
+fn macro_help_matches_direct_command_availability_and_dispatch() {
+    use dialog_inventory::{help_binding_index, select_help_binding};
+
+    fn choose(app: &mut Ui<MemorySource>, input: char, available: bool) {
+        let help = app.active_help().expect("macro Help is open");
+        let event = KeyEvent::new(KeyCode::Char(input), KeyModifiers::NONE);
+        let index = help_binding_index(help, event);
+        let (_, binding) = help.binding_rows().find(|(row, _)| *row == index).unwrap();
+        assert_eq!(binding.available, available, "{input:?}");
+        select_help_binding(index, |code| {
+            key(app, code);
+        });
+    }
+
+    let original = b"ABCD";
+    let mut via_help = ui(original);
+    let mut direct = ui(original);
+    for app in [&mut via_help, &mut direct] {
+        control(app, KeyCode::Char('-'));
+    }
+    control(&mut via_help, KeyCode::Char('g'));
+    choose(&mut via_help, 'p', false);
+    assert!(screen(&mut via_help, 80, 25).contains("No macro is loaded"));
+    assert!(via_help.active_help().is_some());
+    choose(&mut via_help, 's', false);
+    assert!(via_help.active_help().is_some());
+    choose(&mut via_help, 'l', true);
+    key(&mut direct, KeyCode::Char('l'));
+    assert_eq!(screen(&mut via_help, 80, 25), screen(&mut direct, 80, 25));
+
+    for app in [&mut via_help, &mut direct] {
+        key(app, KeyCode::Esc);
+        key(app, KeyCode::Char('r'));
+        key(app, KeyCode::Right);
+        key(app, KeyCode::F(5));
+        type_text(app, "3");
+        key(app, KeyCode::Enter);
+        app.toggle_recording();
+        assert_eq!(app.recorded_macro.as_ref().unwrap().commands.len(), 2);
+        control(app, KeyCode::Char('-'));
+    }
+    key(&mut via_help, KeyCode::F(1));
+    choose(&mut via_help, 'i', true);
+    key(&mut direct, KeyCode::Char('i'));
+    control(&mut via_help, KeyCode::Char('g'));
+    choose(&mut via_help, 'u', false);
+    assert!(via_help.active_help().is_some());
+    choose(&mut via_help, 'd', true);
+    key(&mut direct, KeyCode::Char('d'));
+    assert_eq!(screen(&mut via_help, 80, 25), screen(&mut direct, 80, 25));
+    key(&mut via_help, KeyCode::F(1));
+    choose(&mut via_help, 'x', true);
+    key(&mut direct, KeyCode::Delete);
+    assert_eq!(screen(&mut via_help, 80, 25), screen(&mut direct, 80, 25));
+    control(&mut via_help, KeyCode::Char('g'));
+    choose(&mut via_help, 'x', false);
+    assert!(via_help.active_help().is_some());
+    key(&mut via_help, KeyCode::Enter);
+    assert_eq!(via_help.recorded_macro.as_ref().unwrap().commands.len(), 1);
+    assert_eq!(
+        serde_json::to_value(&via_help.recorded_macro).unwrap(),
+        serde_json::to_value(&direct.recorded_macro).unwrap()
+    );
+    assert_eq!(bytes(&mut via_help), original);
+    assert!(!via_help.editor.document().is_dirty());
+}
+
+#[test]
 fn crypt_help_runs_the_same_actions_as_its_footer() {
     use hiewbie_core::TransformAction;
 
@@ -3431,6 +3692,36 @@ fn crypt_help_preserves_focus_and_blocks_paste_in_program_preview_and_file() {
     key(&mut ui, KeyCode::Enter);
     assert_eq!(bytes(&mut ui), [0x55, 0x55, 0xAA, 0xFF]);
     assert!(ui.editor.document().is_dirty());
+}
+
+#[test]
+fn crypt_range_rejection_does_not_detach_length_from_value_width() {
+    use hiewbie_core::TransformAction;
+
+    let fixture = [0x00, 0x55, 0xAA, 0xFF];
+    let mut ui = ui(&fixture);
+    key(&mut ui, KeyCode::F(3));
+    ui.open_transform(TransformAction::Value);
+    key(&mut ui, KeyCode::Tab);
+    ui.paste("界");
+    let rejected_offset = screen(&mut ui, 80, 25);
+    assert!(rejected_offset.contains("Paste requires ASCII"));
+    assert!(!rejected_offset.contains('界'));
+    assert!(rejected_offset.contains("Offset (hex)  0"));
+
+    key(&mut ui, KeyCode::Tab);
+    ui.paste(&"1".repeat(24));
+    let rejected_length = screen(&mut ui, 80, 25);
+    assert!(rejected_length.contains("Input limit reached"));
+    assert!(rejected_length.contains("Length (hex)  1"));
+    key(&mut ui, KeyCode::F(2));
+    assert!(screen(&mut ui, 80, 25).contains("Length (hex)  2"));
+
+    ui.paste("0");
+    key(&mut ui, KeyCode::F(2));
+    assert!(screen(&mut ui, 80, 25).contains("Length (hex)  20"));
+    assert_eq!(bytes(&mut ui), fixture);
+    assert!(!ui.editor.document().is_dirty());
 }
 
 #[test]
@@ -8089,6 +8380,49 @@ fn names_help_uses_the_same_bindings_and_availability_as_the_list() {
 }
 
 #[test]
+fn ctrl_g_opens_help_in_the_encoding_chooser_and_name_field() {
+    use hiewbie_core::annotations::{AnnotationDialog, TextAnnotation};
+
+    let fixture = b"\xff\xfeA\0";
+    let mut direct = ui(fixture);
+    let mut fallback = ui(fixture);
+    for ui in [&mut direct, &mut fallback] {
+        ui.dispatch(Command::SetMode(ViewMode::Text));
+        key(ui, KeyCode::F(8));
+        assert!(matches!(ui.dialog, Some(Dialog::TextEncoding(_))));
+    }
+    key(&mut direct, KeyCode::F(1));
+    control(&mut fallback, KeyCode::Char('g'));
+    assert!(fallback.active_help().is_some());
+    assert_eq!(screen(&mut fallback, 100, 30), screen(&mut direct, 100, 30));
+    key(&mut fallback, KeyCode::Esc);
+    assert!(fallback.active_help().is_none());
+    assert!(matches!(fallback.dialog, Some(Dialog::TextEncoding(_))));
+
+    let mut direct = ui(b"ABCD");
+    let mut fallback = ui(b"ABCD");
+    for ui in [&mut direct, &mut fallback] {
+        ui.dispatch(Command::OpenAnnotations(AnnotationDialog::Text(
+            TextAnnotation::Name,
+        )));
+        ui.paste("entry");
+    }
+    key(&mut direct, KeyCode::F(1));
+    control(&mut fallback, KeyCode::Char('g'));
+    let help = fallback.active_help().unwrap();
+    let domain = KeyEvent::new(KeyCode::F(2), KeyModifiers::NONE);
+    assert!(
+        help.binding_rows()
+            .any(|(_, row)| row.key == domain && row.available)
+    );
+    assert_eq!(screen(&mut fallback, 100, 30), screen(&mut direct, 100, 30));
+    key(&mut fallback, KeyCode::Esc);
+    assert!(fallback.active_help().is_none());
+    assert!(screen(&mut fallback, 100, 30).contains("entry"));
+    assert!(!fallback.editor.document().is_dirty());
+}
+
+#[test]
 fn names_help_preserves_the_field_and_limits_explicit_clipboard_reads() {
     use hiewbie_core::annotations::{AnnotationDialog, MAX_ANNOTATION_TEXT, TextAnnotation};
 
@@ -10621,6 +10955,8 @@ fn aarch64_code_labels_backed_data_and_restores_code_after_hex() {
 #[path = "assembly_tests.rs"]
 mod assembly_tests;
 
+#[path = "contract_binding_tests.rs"]
+mod contract_bindings;
 #[path = "dialog_inventory_tests.rs"]
 pub(super) mod dialog_inventory;
 
@@ -11479,6 +11815,69 @@ fn block_fill_draws_the_reference_frame_focus_and_shadow() {
     assert_eq!(key(&mut ui, KeyCode::F(9)), UiAction::Save);
     key(&mut ui, KeyCode::Esc);
     assert_eq!(bytes(&mut ui), b"012345");
+}
+
+#[test]
+fn edit_help_runs_xor_actions_through_the_active_function_bindings() {
+    use dialog_inventory::{help_binding_index, select_help_binding};
+
+    fn choose_xor(app: &mut Ui<MemorySource>, modifiers: KeyModifiers) -> UiAction {
+        control(app, KeyCode::Char('/'));
+        let event = KeyEvent::new(KeyCode::F(8), modifiers);
+        let row = help_binding_index(app.active_help().expect("Edit Help is open"), event);
+        let mut action = UiAction::Continue;
+        select_help_binding(row, |code| action = key(app, code));
+        action
+    }
+
+    let original = [0x00, 0x01, 0x7f, 0x80, 0xaa, 0x55, 0xfe, 0xff];
+    let edited = [0x00, 0x01, 0x7f, 0xd1, 0xf0, 0x55, 0xfe, 0xff];
+    for mode in [ViewMode::Hex, ViewMode::Code] {
+        let mut direct = ui(&original);
+        let mut via_help = ui(&original);
+        for app in [&mut direct, &mut via_help] {
+            app.dispatch(Command::SetMode(mode));
+            app.dispatch(Command::Goto(FileOffset::new(3)));
+            key(app, KeyCode::F(3));
+        }
+        assert_eq!(
+            choose_xor(&mut via_help, KeyModifiers::NONE),
+            key(&mut direct, KeyCode::F(8))
+        );
+        for app in [&mut direct, &mut via_help] {
+            assert!(screen(app, 80, 25).contains("XOR string"));
+            type_text(app, "QZ");
+            key(app, KeyCode::Enter);
+            assert_eq!(bytes(app), original);
+            assert!(!app.editor.document().is_dirty());
+        }
+        assert_eq!(
+            choose_xor(&mut via_help, KeyModifiers::NONE),
+            key(&mut direct, KeyCode::F(8))
+        );
+        assert_eq!(
+            choose_xor(&mut via_help, KeyModifiers::CONTROL),
+            control(&mut direct, KeyCode::F(8))
+        );
+        assert_eq!(screen(&mut via_help, 80, 25), screen(&mut direct, 80, 25));
+        assert!(screen(&mut via_help, 80, 25).contains("Hex: 51 5A"));
+        for app in [&mut direct, &mut via_help] {
+            key(app, KeyCode::Esc);
+            assert_eq!(bytes(app), edited);
+            assert_eq!(app.editor.cursor(), FileOffset::new(5));
+            assert!(app.editor.is_editing());
+            app.dispatch(Command::Goto(FileOffset::new(7)));
+        }
+        assert_eq!(
+            choose_xor(&mut via_help, KeyModifiers::NONE),
+            key(&mut direct, KeyCode::F(8))
+        );
+        assert_eq!(via_help.message, direct.message);
+        assert_eq!(bytes(&mut via_help), edited);
+        assert_eq!(via_help.editor.cursor(), FileOffset::new(7));
+        key(&mut via_help, KeyCode::Esc);
+        assert_eq!(bytes(&mut via_help), original);
+    }
 }
 
 #[test]
@@ -12842,6 +13241,102 @@ fn offset_dialogs_match_reference_dimensions_and_follow_checked_targets() {
 }
 
 #[test]
+fn offset_pickers_use_pointer_selection_and_checked_keyboard_actions() {
+    use ratatui::crossterm::event::{MouseButton::Left, MouseEventKind::*};
+
+    let mut original = vec![0; 0x403];
+    original[0x20] = 0x40;
+    original[0x24] = 0x50;
+    original[0x80..0x82].copy_from_slice(&[0x40, 0x01]);
+    original[0x3fd] = 0x50;
+
+    let find_cell = |frame: &str, needle: &str| {
+        frame
+            .lines()
+            .enumerate()
+            .find_map(|(y, line)| {
+                let x = line.find(needle)?;
+                Some((line[..x].chars().count() as u16, y as u16))
+            })
+            .unwrap_or_else(|| panic!("missing {needle:?} in {frame}"))
+    };
+    let click = |ui: &mut Ui<MemorySource>, (x, y)| {
+        pointer(ui, Down(Left), x, y);
+        pointer(ui, Up(Left), x, y)
+    };
+    let open = |ui: &mut Ui<MemorySource>, slot, offset| {
+        ui.dispatch(Command::Goto(FileOffset::new(offset)));
+        ui.key(KeyEvent::new(KeyCode::F(slot), KeyModifiers::SHIFT));
+    };
+
+    for (width, height) in [(80, 25), (100, 35)] {
+        let mut ui = ui(&original);
+        for (slot, origin, needle, target, mode) in [
+            (9, 0x20, "00000024: 00000050", 0x50, ViewMode::Hex),
+            (10, 0x20, "0040 │ Code", 0x40, ViewMode::Code),
+            (11, 0x80, " 0140 ", 0x1c0, ViewMode::Hex),
+        ] {
+            open(&mut ui, slot, origin);
+            let start = ui.top;
+            let position = find_cell(&screen(&mut ui, width, height), needle);
+            click(&mut ui, position);
+            assert!(matches!(ui.dialog, Some(Dialog::CursorOffsets(_))));
+            assert_eq!(ui.editor.cursor().get(), origin);
+            click(&mut ui, position);
+            if slot == 9 {
+                assert!(matches!(ui.dialog, Some(Dialog::CursorOffsets(_))));
+                key(&mut ui, KeyCode::Enter);
+            }
+            assert!(ui.dialog.is_none());
+            assert_eq!(ui.editor.cursor().get(), target);
+            assert_eq!(ui.editor.mode(), mode);
+            key(&mut ui, KeyCode::Backspace);
+            assert_eq!(ui.editor.cursor().get(), origin);
+            assert_eq!(ui.editor.mode(), ViewMode::Hex);
+            assert_eq!(ui.top, start);
+        }
+
+        open(&mut ui, 9, 0x401);
+        let frame = screen(&mut ui, width, height);
+        let last = find_cell(&frame, "000003FD: 00000050");
+        assert!(!frame.contains("00000401: 00000000"));
+        let blank = (last.0, last.1 + 1);
+        assert!(click(&mut ui, blank).is_none());
+        key(&mut ui, KeyCode::Enter);
+        assert_eq!(ui.editor.cursor().get(), 0x50);
+
+        open(&mut ui, 10, 0x20);
+        let frame = screen(&mut ui, width, height);
+        let code_row = find_cell(&frame, "0040 │ Code");
+        let close = find_cell(&frame, "[x]");
+        let start = ui.top;
+        click(&mut ui, code_row);
+        key(&mut ui, KeyCode::F(1));
+        screen(&mut ui, width, height);
+        click(&mut ui, code_row);
+        click(&mut ui, code_row);
+        assert!(ui.active_help().is_some());
+        key(&mut ui, KeyCode::Esc);
+        click(&mut ui, close);
+        assert!(ui.dialog.is_none());
+        assert_eq!(ui.editor.cursor().get(), 0x20);
+        assert_eq!(ui.top, start);
+
+        open(&mut ui, 10, 0x20);
+        let position = find_cell(&screen(&mut ui, width, height), "0040 │ Code");
+        pointer(&mut ui, Down(Left), position.0, position.1);
+        let resized = find_cell(&screen(&mut ui, width + 4, height), "0040 │ Code");
+        assert!(pointer(&mut ui, Up(Left), resized.0, resized.1).is_none());
+        click(&mut ui, resized);
+        assert!(matches!(ui.dialog, Some(Dialog::CursorOffsets(_))));
+        key(&mut ui, KeyCode::Esc);
+        assert_eq!(ui.editor.cursor().get(), 0x20);
+        assert_eq!(bytes(&mut ui), original);
+        assert!(!ui.editor.document().is_dirty());
+    }
+}
+
+#[test]
 fn alt_f1_shows_raw_pe_coordinates_and_preserves_dotted_goto() {
     let original = pe_fixture();
     let mut ui = ui(&original);
@@ -13890,6 +14385,83 @@ fn held_modifier_transitions_display_contextual_bar_until_release() {
 }
 
 #[test]
+fn shifted_control_and_alt_use_their_view_layer() {
+    use KeyModifiers as Mod;
+
+    for mode in [ViewMode::Text, ViewMode::Hex, ViewMode::Code] {
+        let mut ui = ui(b"ABCD");
+        ui.dispatch(Command::SetMode(mode));
+        let generation = ui.editor.document().generation();
+
+        for (modifier, slot) in [(Mod::CONTROL, 5), (Mod::ALT, 8)] {
+            for (width, height) in [(80, 25), (100, 35)] {
+                ui.update_held_modifiers(Mod::NONE, false);
+                let plain = screen(&mut ui, width, height);
+                ui.update_held_modifiers(modifier, true);
+                let single = screen(&mut ui, width, height);
+                assert_ne!(plain.lines().last(), single.lines().last());
+                ui.update_held_modifiers(modifier | Mod::SHIFT, true);
+                assert_eq!(screen(&mut ui, width, height), single);
+                ui.update_held_modifiers(modifier, false);
+                assert_eq!(screen(&mut ui, width, height), single);
+                ui.update_held_modifiers(Mod::NONE, false);
+                assert_eq!(screen(&mut ui, width, height), plain);
+            }
+
+            ui.update_held_modifiers(modifier, true);
+            ui.update_held_modifiers(modifier | Mod::SHIFT, true);
+            ui.key(KeyEvent::new(KeyCode::F(slot), modifier | Mod::SHIFT));
+            ui.update_held_modifiers(Mod::NONE, false);
+            match (modifier, mode) {
+                (Mod::ALT, _) => assert!(matches!(ui.dialog, Some(Dialog::TextEncoding(_)))),
+                (_, ViewMode::Text) => assert!(ui.dialog.is_none()),
+                _ => assert!(matches!(ui.dialog, Some(Dialog::Base(_)))),
+            }
+            if ui.dialog.is_some() {
+                key(&mut ui, KeyCode::Esc);
+            }
+            assert_eq!(ui.editor.cursor(), FileOffset::new(0));
+            assert_eq!(ui.editor.document().generation(), generation);
+            assert!(!ui.editor.document().is_dirty());
+        }
+        assert_eq!(bytes(&mut ui), b"ABCD");
+    }
+}
+
+#[test]
+fn shifted_alt_view_layer_advertises_alias_overrides() {
+    use KeyModifiers as Mod;
+
+    let mut ui = ui(b"ABCD");
+    ui.aliases.push(crate::settings::Alias {
+        context: crate::settings::Context::HexView,
+        slot: 8,
+        command: Command::OpenCalculator,
+    });
+    ui.update_held_modifiers(Mod::ALT | Mod::SHIFT, true);
+    let view = screen(&mut ui, 100, 35);
+    let footer = view.lines().last().unwrap();
+    assert!(footer.contains("8Alias"));
+    assert!(footer.contains("6String"));
+    assert!(!footer.contains("8Table"));
+    ui.key(KeyEvent::new(KeyCode::F(8), Mod::ALT | Mod::SHIFT));
+    assert!(matches!(ui.dialog, Some(Dialog::Calculator)));
+    key(&mut ui, KeyCode::Esc);
+    ui.update_held_modifiers(Mod::NONE, false);
+
+    key(&mut ui, KeyCode::F(3));
+    let plain_edit = screen(&mut ui, 100, 35);
+    ui.update_held_modifiers(Mod::ALT | Mod::SHIFT, true);
+    let shifted_edit = screen(&mut ui, 100, 35);
+    assert_eq!(shifted_edit.lines().last(), plain_edit.lines().last());
+    ui.key(KeyEvent::new(KeyCode::F(8), Mod::ALT | Mod::SHIFT));
+    assert!(ui.dialog.is_none());
+    assert!(ui.editor.is_editing());
+    assert!(!ui.editor.document().is_dirty());
+    assert_eq!(bytes(&mut ui), b"ABCD");
+}
+
+#[test]
 fn held_ctrl_alt_opens_the_license_without_disrupting_edits_or_dialogs() {
     use KeyModifiers as Mod;
 
@@ -13992,4 +14564,119 @@ fn escape_is_acknowledged_while_a_checksum_read_is_blocked() {
     assert_eq!(editor.document().generation(), before);
     assert!(!editor.document().is_dirty());
     assert!(!editor.is_editing());
+}
+
+#[test]
+fn synchronous_viewport_reads_are_bounded_per_event_and_survive_a_failed_read() {
+    use hiewbie_core::MAX_READ_BYTES;
+    use std::{
+        cell::{Cell, RefCell},
+        rc::Rc,
+    };
+
+    #[derive(Default)]
+    struct Log {
+        reads: RefCell<Vec<usize>>,
+        fail: Cell<bool>,
+    }
+
+    /// A 16 GiB source with synthetic bytes. A frame must not scale with it.
+    struct Viewport(Rc<Log>);
+
+    impl ByteSource for Viewport {
+        fn len(&self) -> u64 {
+            1 << 34
+        }
+
+        fn read_at(&mut self, offset: FileOffset, output: &mut [u8]) -> io::Result<usize> {
+            self.0.reads.borrow_mut().push(output.len());
+            if self.0.fail.get() {
+                return Err(io::Error::other("stalled device"));
+            }
+            let available = self.len().saturating_sub(offset.get());
+            let count = output
+                .len()
+                .min(usize::try_from(available).unwrap_or(usize::MAX));
+            for (index, byte) in output[..count].iter_mut().enumerate() {
+                *byte = ((offset.get() + index as u64) % 251) as u8;
+            }
+            Ok(count)
+        }
+    }
+
+    fn event_reads(
+        ui: &mut Ui<Viewport>,
+        log: &Log,
+        keys: &[KeyEvent],
+        (width, height): (u16, u16),
+    ) -> (Vec<usize>, String) {
+        log.reads.borrow_mut().clear();
+        for event in keys {
+            ui.key(*event);
+        }
+        let text = screen(ui, width, height);
+        (log.reads.take(), text)
+    }
+
+    let plain = |code| KeyEvent::new(code, KeyModifiers::NONE);
+    let control = |code| KeyEvent::new(code, KeyModifiers::CONTROL);
+    let log = Rc::new(Log::default());
+    let document = Document::new(Viewport(Rc::clone(&log)));
+    let mut ui = Ui::new(Editor::new(document, false), "device.bin".into());
+    for size @ (_, height) in [(80, 25), (200, 60)] {
+        let rows = usize::from(height);
+        for (mode, enter) in [
+            ("Text", [plain(KeyCode::F(4)), plain(KeyCode::F(1))]),
+            ("Hex", [plain(KeyCode::F(4)), plain(KeyCode::F(2))]),
+            ("Decode", [plain(KeyCode::F(4)), plain(KeyCode::F(3))]),
+        ] {
+            for (step, keys) in [
+                ("enter", &enter[..]),
+                ("PgDn", &[plain(KeyCode::PageDown)][..]),
+                ("Ctrl+End", &[control(KeyCode::End)][..]),
+                ("PgUp", &[plain(KeyCode::PageUp)][..]),
+                ("Ctrl+Home", &[control(KeyCode::Home)][..]),
+            ] {
+                let (reads, _) = event_reads(&mut ui, &log, keys, size);
+                let context = format!("{mode} {step} at {size:?}: {reads:?}");
+                if step == "Ctrl+End" {
+                    let end = ui.editor.document().len();
+                    assert!(ui.editor.cursor().get() + 64 * 1024 >= end, "{context}");
+                }
+                assert!(!reads.is_empty(), "{context}");
+                assert!(reads.iter().all(|&len| len <= MAX_READ_BYTES), "{context}");
+                if mode == "Decode" {
+                    // The context lookbehind spans at most 15 bytes per row and
+                    // decodes it one instruction-sized read at a time.
+                    assert!(reads.len() <= 16 * rows, "{context}");
+                    assert!(reads.iter().all(|&len| len <= 15), "{context}");
+                } else {
+                    assert!(reads.len() <= 2, "{context}");
+                    assert!(reads.iter().sum::<usize>() <= MAX_READ_BYTES, "{context}");
+                }
+            }
+        }
+    }
+
+    key(&mut ui, KeyCode::F(4));
+    key(&mut ui, KeyCode::F(2));
+    let _ = screen(&mut ui, 80, 25);
+    let cursor = ui.editor.cursor();
+    log.fail.set(true);
+    let page_down = [plain(KeyCode::PageDown)];
+    let (reads, text) = event_reads(&mut ui, &log, &page_down, (80, 25));
+    assert!(text.contains("<bytes unavailable>"), "{text}");
+    assert!(
+        text.contains("Read failed: byte source: stalled device"),
+        "{text}"
+    );
+    assert!(reads.len() <= 2, "a failed frame retried: {reads:?}");
+    let moved = ui.editor.cursor();
+    assert!(moved > cursor);
+    log.fail.set(false);
+    let (_, text) = event_reads(&mut ui, &log, &page_down, (80, 25));
+    assert!(!text.contains("Read failed"), "{text}");
+    assert!(!text.contains("<bytes unavailable>"), "{text}");
+    assert!(ui.editor.cursor() > moved);
+    assert!(!ui.editor.document().is_dirty());
 }

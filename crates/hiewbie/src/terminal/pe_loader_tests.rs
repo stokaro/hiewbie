@@ -71,6 +71,55 @@ fn pe_dll_pickers_filter_same_named_tables_and_preserve_the_editor_position() {
 }
 
 #[test]
+fn pe_dll_picker_help_preserves_the_selected_descriptor() {
+    for bits in [32, 64] {
+        let original = fixture::with_three_ordinary_imports(bits);
+        for (width, height) in [(80, 25), (100, 35)] {
+            for (slot, title, symbol) in [
+                (7, "Import DLLs", "middle_fn"),
+                (8, "Delay DLLs", "named_symbol"),
+            ] {
+                let mut ui = ui(&original);
+                ui.dispatch(Command::SetMode(ViewMode::Code));
+                let origin = FileOffset::new(fixture::CODE as u64);
+                ui.dispatch(Command::Goto(origin));
+                let history = ui.editor.navigation_order();
+                for action in [KeyCode::F(8), KeyCode::F(7), KeyCode::F(slot)] {
+                    key(&mut ui, action);
+                }
+                if slot == 7 {
+                    key(&mut ui, KeyCode::Down);
+                }
+                let picker = screen(&mut ui, width, height);
+                assert!(picker.contains(title));
+                key(&mut ui, KeyCode::F(1));
+                let help = screen(&mut ui, width, height);
+                assert!(help.contains("[PE import DLL picker]"), "{help}");
+                assert!(picker.lines().last().unwrap().contains("1Help"));
+                assert!(help.contains("Select the highlighted DLL"));
+                assert!(!help.contains("Go to the checked import pointer slot"));
+                key(&mut ui, KeyCode::Esc);
+                assert_eq!(screen(&mut ui, width, height), picker);
+                control(&mut ui, KeyCode::Char('g'));
+                assert_eq!(screen(&mut ui, width, height), help);
+                key(&mut ui, KeyCode::Esc);
+                assert_eq!(screen(&mut ui, width, height), picker);
+                ui.key(KeyEvent::new(KeyCode::F(1), KeyModifiers::SHIFT));
+                assert_eq!(screen(&mut ui, width, height), picker);
+                key(&mut ui, KeyCode::Enter);
+                let filtered = screen(&mut ui, width, height);
+                assert!(!filtered.contains(title));
+                assert!(filtered.contains(symbol), "{filtered}");
+                assert_eq!(ui.editor.cursor(), origin);
+                assert_eq!(ui.editor.navigation_order(), history);
+                assert_eq!(bytes(&mut ui), original);
+                assert!(!ui.editor.document().is_dirty());
+            }
+        }
+    }
+}
+
+#[test]
 fn pe_dll_picker_handles_empty_and_stale_descriptors() {
     let original = fixture::image(64, false);
     let mut ui = ui(&original);

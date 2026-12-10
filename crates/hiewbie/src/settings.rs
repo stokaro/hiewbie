@@ -462,12 +462,14 @@ impl Preferences {
     }
 }
 
+/// A stored profile name. The period admits the built-in `hiew-8.63`, which
+/// `--write-config` stores under its own name.
 fn valid_name(name: &str) -> bool {
     !name.is_empty()
         && name.len() <= 32
         && name
             .bytes()
-            .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_'))
+            .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_' | b'.'))
 }
 
 #[derive(Default)]

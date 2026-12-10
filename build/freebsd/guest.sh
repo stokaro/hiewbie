@@ -76,6 +76,22 @@ if [ "${1-}" = prepare ]; then
     # persistence tests and editor workflows as the ordinary guest user.
     /mnt/persistence-tests --ignored \
         --exact freebsd_metadata::replacement_refuses_unhandled_system_attributes_before_staging
+    # A user without system-namespace privilege cannot list system attributes.
+    # Record what replacement then does to one the user cannot see.
+    hidden=$HIEWBIE_FREEBSD_POSIX_FIXTURE/hidden
+    mkdir "$hidden"
+    printf original >"$hidden/source.bin"
+    setextattr system hiewbie.system-policy opaque "$hidden/source.bin"
+    chown -R nobody "$hidden"
+    HIEWBIE_FREEBSD_HIDDEN_ATTRIBUTE=$hidden/source.bin SHELL=/bin/sh su -m nobody -c \
+        'exec /mnt/persistence-tests --ignored --exact freebsd_metadata::an_unprivileged_save_cannot_see_system_attributes'
+    test "$(cat "$hidden/source.bin")" = Original
+    if getextattr -q system hiewbie.system-policy "$hidden/source.bin" >/dev/null 2>&1; then
+        echo "The unprivileged replacement kept a system attribute it cannot list" >&2
+        exit 1
+    fi
+    printf '%s\n' HIEWBIE_HIDDEN_SYSTEM_ATTRIBUTE=lost
+    rm -rf -- "$hidden"
     # `su -m` preserves the caller's environment. Give the unprivileged
     # qualification process writable, task-owned configuration roots instead
     # of inheriting root's inaccessible home directory.

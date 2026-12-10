@@ -2,12 +2,15 @@
 """Build and check macOS signing candidates; never publish a GitHub Release."""
 
 import argparse
+import ctypes
+import errno
 import gzip
 import hashlib
 import io
 import json
 from pathlib import Path, PurePosixPath
 import platform
+import re
 import shutil
 import subprocess
 import sys
@@ -19,6 +22,9 @@ from sign import digest, write_json
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "build"))
 from release_evidence import build_evidence, write_evidence
+
+
+NATIVE_ARCHITECTURES = {"aarch64-apple-darwin": "arm64", "x86_64-apple-darwin": "x86_64"}
 
 
 def run(args, log=None):
@@ -51,9 +57,38 @@ def version():
 
 
 def require_native(target):
-    expected = "arm64" if target == "aarch64-apple-darwin" else "x86_64"
+    expected = NATIVE_ARCHITECTURES[target]
     if platform.system() != "Darwin" or platform.machine() != expected:
         raise ValueError(f"{target} requires its native macOS runner")
+    if expected == "x86_64" and under_rosetta():
+        raise ValueError("An Intel macOS test must run without Rosetta translation")
+
+
+def under_rosetta():
+    # Query the verifier itself. An external sysctl process can use a different architecture.
+    sysctlbyname = ctypes.CDLL(None, use_errno=True).sysctlbyname
+    sysctlbyname.argtypes = [ctypes.c_char_p, ctypes.c_void_p, ctypes.POINTER(ctypes.c_size_t),
+                            ctypes.c_void_p, ctypes.c_size_t]
+    sysctlbyname.restype = ctypes.c_int
+    value = ctypes.c_int()
+    size = ctypes.c_size_t(ctypes.sizeof(value))
+    if sysctlbyname(b"sysctl.proc_translated", ctypes.byref(value), ctypes.byref(size), None, 0) != 0:
+        error = ctypes.get_errno()
+        if error == errno.ENOENT:
+            return False
+        raise OSError(error, "Could not determine whether the verifier is translated")
+    if size.value != ctypes.sizeof(value) or value.value not in (0, 1):
+        raise ValueError("Unexpected Rosetta status")
+    return value.value == 1
+
+
+def minimum_macos_version(target, actual):
+    # Since macOS 11 the major number names the release; minor numbers are its updates.
+    expected = target_config(target)["runtime"]["minimum_versions"]["os"]
+    major = expected.split(".")[0]
+    if not re.fullmatch(re.escape(major) + r"(?:\.[0-9]+)*", actual):
+        raise ValueError(f"Minimum-runtime verification requires macOS {major}. Found {actual or 'unknown'}")
+    return expected
 
 
 def build(target, out):
@@ -132,6 +167,61 @@ def archive_files(archive):
     return files
 
 
+def thin_slice(universal, target, output):
+    run(["lipo", universal, "-thin", NATIVE_ARCHITECTURES[target], "-output", output])
+    return output
+
+
+def unsigned_digest(binary, scratch):
+    """Digest of a Mach-O file without its code signature.
+
+    Signing the universal file rewrites each slice's signature, so a signed
+    slice can only be matched with its tested input after both signatures are
+    removed.
+    """
+    copy = scratch / f"{binary.name}.unsigned"
+    shutil.copyfile(binary, copy)
+    run(["codesign", "--remove-signature", copy])
+    return digest(copy)
+
+
+def inspect_slice(binary, target, revision):
+    inspection = json.loads(run(["cargo", "xtask", "inspect", "--target", target,
+                                 "--artifact", binary, "--commit", revision]))
+    if (inspection["status"] != "complete" or
+            inspection["identity"] != {"target": target, "source_commit": revision,
+                                       "sha256": digest(binary), "size": binary.stat().st_size}):
+        raise ValueError(f"The universal {target} slice did not pass inspection")
+    return inspection
+
+
+def record_input_slices(universal, provenance, binaries):
+    """Require each unsigned universal slice to be its tested input, byte for byte."""
+    with tempfile.TemporaryDirectory(prefix="hiewbie-slices-") as temporary:
+        scratch = Path(temporary)
+        for item, binary in zip(provenance, binaries, strict=True):
+            target = item["target"]
+            if thin_slice(universal, target, scratch / target).read_bytes() != binary.read_bytes():
+                raise ValueError(f"The universal {target} slice differs from its tested input")
+            item["unsigned_sha256"] = unsigned_digest(binary, scratch)
+
+
+def check_signed_slices(universal, source, reports):
+    """Match each signed slice with its tested input and inspect it as that target."""
+    reports.mkdir()
+    with tempfile.TemporaryDirectory(prefix="hiewbie-slices-") as temporary:
+        scratch = Path(temporary)
+        for item in source["inputs"]:
+            target = item["target"]
+            binary = thin_slice(universal, target, scratch / target)
+            if unsigned_digest(binary, scratch) != item["unsigned_sha256"]:
+                raise ValueError(f"The signed universal {target} slice does not match its tested input")
+            inspection = inspect_slice(binary, target, source["commit"])
+            write_json(reports / f"{target}-inspection.json", inspection)
+            item["slice_sha256"] = inspection["identity"]["sha256"]
+            item["slice_inspection"] = inspection["status"]
+
+
 def universal_inputs(inputs, out):
     out.mkdir(parents=True)
     supplement = next(row for row in manifest()["supplemental_artifacts"] if row["name"] == "macOS universal CLI")
@@ -166,6 +256,7 @@ def universal_inputs(inputs, out):
     run(["lipo", "-create", *binaries, "-output", out / "hiewbie"], out / "lipo.log")
     if set(run(["lipo", "-archs", out / "hiewbie"]).split()) != {"arm64", "x86_64"}:
         raise ValueError("Universal executable must contain exactly arm64 and x86_64")
+    record_input_slices(out / "hiewbie", provenance, binaries)
     payload = out / "payload"
     payload.mkdir()
     for name, (data, mode) in resources.items():
@@ -184,6 +275,8 @@ def universal_package(out):
     source = json.loads((out / "source.json").read_text())
     if source["commit"] != commit():
         raise ValueError("Universal candidate belongs to another commit")
+    check_signed_slices(out / "hiewbie", source, out / "slices")
+    write_json(out / "source.json", source)
     payload = out / "payload"
     shutil.copy2(out / "hiewbie", payload / "hiewbie")
     (payload / "README.txt").write_text(
@@ -191,7 +284,7 @@ def universal_package(out):
         "Install: put hiewbie on your PATH. Remove: delete that copy.\n"
         "Run hiewbie --help for usage. Developer ID signed and notarized.\n"
         "Apple does not support stapling a CLI; first-launch ticket lookup may require a network connection.\n"
-        "This is a signing candidate. Minimum macOS 11 and the complete release matrix remain unqualified.\n"
+        "Requires macOS 15 or later. This is a signing candidate; the complete release matrix remains unqualified.\n"
     )
     files = {
         str(path.relative_to(payload)): {"sha256": digest(path), "size": path.stat().st_size}
@@ -217,14 +310,17 @@ def universal_package(out):
     shutil.rmtree(payload)
 
 
-def verify(target, out):
+def verify(target, out, *, minimum_runtime=False):
     require_native(target)
+    macos_version = platform.mac_ver()[0]
+    minimum_version = minimum_macos_version(target, macos_version) if minimum_runtime else None
     signing = signed_identity(out)
     archives = list(out.glob("*.tar.gz"))
     if len(archives) != 1:
         raise ValueError("Expected exactly one candidate archive")
     archive = archives[0]
-    expected_checksum = f"{digest(archive)}  {archive.name}\n"
+    archive_digest = digest(archive)
+    expected_checksum = f"{archive_digest}  {archive.name}\n"
     if archive.with_name(archive.name + ".sha256").read_text() != expected_checksum:
         raise ValueError("Candidate archive checksum differs")
     files = archive_files(archive)
@@ -237,43 +333,96 @@ def verify(target, out):
             raise ValueError(f"Candidate package mode mismatch: {name}")
     if set(files) != set(metadata["files"]) | {"package.json"}:
         raise ValueError("Candidate package contains unrecorded files")
-    reports = out / f"runtime-{target}"
+    executable, _ = files["hiewbie"]
+    if hashlib.sha256(executable).hexdigest() != signing["sha256"]:
+        raise ValueError("Packaged executable differs from notarized bytes")
+    revision = commit()
+    identity = {"target": target, "source_commit": revision,
+                "sha256": signing["sha256"], "size": len(executable)}
+    inspection = None
+    universal_input = None
+    if metadata.get("kind") == "macos-universal-signing-candidate":
+        universal = metadata["source"]
+        inputs = {item["target"]: item for item in universal["inputs"]}
+        universal_input = inputs.get(target)
+        if universal["commit"] != revision or (universal_input or {}).get("source_commit") != revision:
+            raise ValueError("Universal archive does not match the checkout and selected target")
+    elif metadata.get("identity") != identity:
+        raise ValueError("Candidate archive does not match the checkout, target, or executable")
+    elif minimum_runtime:
+        inspection = json.loads((out / "inspected.json").read_text())
+        if (inspection["identity"] != identity or inspection["state"] != "inspected" or
+                metadata["baseline_id"] != target_config(target)["runtime"]["id"] or
+                inspection["inspection"]["baseline_id"] != metadata["baseline_id"]):
+            raise ValueError("Candidate inspection evidence does not match the archive or baseline")
+
+    variant = "-minimum" if minimum_runtime else ""
+    reports = out / f"runtime-{target}{variant}"
     reports.mkdir(exist_ok=True)
     with tempfile.TemporaryDirectory(prefix="hiewbie-candidate-") as temporary:
         binary = Path(temporary) / "hiewbie"
-        binary.write_bytes(files["hiewbie"][0])
+        binary.write_bytes(executable)
         binary.chmod(0o755)
-        if digest(binary) != signing["sha256"]:
-            raise ValueError("Packaged executable differs from notarized bytes")
+        if universal_input is not None:
+            scratch = Path(temporary)
+            native_slice = thin_slice(binary, target, scratch / "native-slice")
+            if (digest(native_slice) != universal_input.get("slice_sha256") or
+                    unsigned_digest(native_slice, scratch) != universal_input.get("unsigned_sha256")):
+                raise ValueError(f"The universal {target} slice does not match its tested input")
         run(["codesign", "--verify", "--strict", "--verbose=2", binary], reports / "codesign.log")
-        arch = "arm64" if target == "aarch64-apple-darwin" else "x86_64"
+        arch = NATIVE_ARCHITECTURES[target]
         run(["lipo", binary, "-verify_arch", arch], reports / "architecture.log")
         run([binary, "--help"], reports / "help.log")
         run([binary, "--version"], reports / "version.log")
         run([binary, "--capabilities", "--json"], reports / "capabilities.json")
         run([sys.executable, "-u", ROOT / "scripts/pty_smoke.py", "--binary", binary], reports / "pty.log")
+    if digest(archive) != archive_digest:
+        raise ValueError("Candidate archive changed during the runtime replay")
     write_json(reports / "runtime.json", {
-        "source_commit": commit(), "target": target, "class": "native",
-        "macos_version": platform.mac_ver()[0], "sha256": signing["sha256"],
-        "archive_sha256": digest(archive), "help_version_capabilities_pty": "passed",
-        "minimum_runtime_tested": False,
+        "source_commit": revision, "target": target, "class": "native",
+        "macos_version": macos_version, "sha256": signing["sha256"],
+        "archive_sha256": archive_digest, "help_version_capabilities_pty": "passed",
+        "minimum_runtime_tested": minimum_runtime,
     })
+    if inspection is not None:
+        # The target schema covers thin artifacts. Universal evidence stays in runtime.json.
+        baseline = target_config(target)["runtime"]
+        inspection["state"] = "runtime-verified"
+        inspection["runtime"] = {
+            "identity": identity,
+            "baseline_id": baseline["id"],
+            "environment": {
+                "class": "native", "system": "macos", "machine": baseline["machine"],
+                "versions": {"os": macos_version}, "features": [],
+                "description": f"Native macOS {macos_version} at the selected {minimum_version} baseline",
+            },
+            "checks": baseline["runtime_checks"], "verified_capabilities": [],
+            "minimum_runtime_tested": True, "log_ref": "pty.log", "passed": True,
+        }
+        write_evidence(reports, "runtime-verified", inspection)
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("operation", choices=["build", "package", "universal-inputs", "universal-package", "verify"])
-    parser.add_argument("--target")
+    parser.add_argument("--target", choices=NATIVE_ARCHITECTURES)
     parser.add_argument("--out", type=Path, required=True)
     parser.add_argument("--inputs", type=Path)
+    parser.add_argument("--minimum-runtime", action="store_true", help="Require the configured macOS floor")
     args = parser.parse_args()
+    if args.minimum_runtime and args.operation != "verify":
+        parser.error("--minimum-runtime requires verify")
+    if args.operation in ("build", "package", "verify") and not args.target:
+        parser.error(f"{args.operation} requires --target")
     out = args.out.resolve()
     if args.operation == "universal-inputs":
         universal_inputs(args.inputs.resolve(), out)
     elif args.operation == "universal-package":
         universal_package(out)
+    elif args.operation == "verify":
+        verify(args.target, out, minimum_runtime=args.minimum_runtime)
     else:
-        {"build": build, "package": package, "verify": verify}[args.operation](args.target, out)
+        {"build": build, "package": package}[args.operation](args.target, out)
 
 
 if __name__ == "__main__":

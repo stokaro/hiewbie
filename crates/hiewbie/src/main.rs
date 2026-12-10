@@ -118,6 +118,7 @@ Examples:
   hiewbie --search-instructions \"jmp 80 / ret\" --raw --arch x86-32 code.bin
 
 Start without a file to open the file browser.
+F1 or Ctrl+/ opens contextual editor Help.
 View: F9 opens the file browser. Enter cycles Text/Hex/Decode and F4 selects a mode.
       F3 begins editing in Hex or Decode. Ctrl+E also works in Text.
       F5/Ctrl+G goes to an offset. F7/Ctrl+F searches.
