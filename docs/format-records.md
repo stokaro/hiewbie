@@ -1116,6 +1116,13 @@ official HIEW format list alone does not establish the details of HIEW's labels.
 | `0xAA64` | AArch64 | 64 / TE64 | AArch64 |
 | Other values | Preserved numeric machine | Unknown width | No host-derived decoder; explicit override remains available |
 
+The title shows these labels before the address. Registered HIEW 8.63
+recognizes only the i386 machine and labels it `TE`. It shows no label for the
+x86-64, ARM, AArch64, and unknown-machine files of the
+[paired header replay](evidence/hiew-8.63-windows-header-workflows.json) and
+reads their `VZ` header as DOS MZ fields. `TE64` and `TE?` are therefore
+hiewbie's own labels, not reference behavior.
+
 UEFI assigns `0x01C2` to a mixed ARM/Thumb image. Its relocation instruction
 type is independent of the entry's execution state. The original entry RVA and
 machine field remain unchanged in metadata. Entry navigation removes the ARM
@@ -1128,6 +1135,9 @@ Let `bias = StrippedSize - 40`. A retained section's original raw pointer become
 `TE file offset = PointerToRawData - bias`; its linked address stays
 `VA = ImageBase + original RVA`. The retained header begins at
 `ImageBase + bias`. Subtracting bias again from the section VA would be wrong.
+HIEW 8.63 instead maps the header at `ImageBase` while applying the bias to the
+sections, so the two editors show different addresses for the header bytes
+and the same addresses for section bytes.
 
 The retained header prefix extends to `BaseOfCode - bias`, including padding.
 That range must contain the complete TE and section headers and fit the file.

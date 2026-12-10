@@ -4,7 +4,7 @@
 The raw captures contain complete HIEW screens and stay with the operator. This
 script keeps the title format label and address, the function bar labels, the
 number of non-empty panel rows, the highlighted panel row, and whether the
-program quit.
+program quit. Each run is one line, so a later replay shows as a line diff.
 """
 
 from __future__ import annotations
@@ -17,7 +17,10 @@ from collections import defaultdict
 from pathlib import Path
 
 RUN = re.compile(r"(reference|candidate)-(\w+)-(.+)-(\d+x\d+)")
-TITLE = re.compile(r"(?:(\S{1,4}?) ?)?([ .+])?([0-9A-F]{8}(?:`[0-9A-F]{8})?)")
+# An optional Decode mode such as `a64`, the format label, and the address.
+TITLE = re.compile(
+    r"(?:([a-z][a-z0-9]{2}) +)?(?:([A-Z][A-Z0-9+?]{1,3}) ?)?([ .])?([0-9A-F]{8}(?:`[0-9A-F]{8})?)"
+)
 FOOTER = re.compile(
     r"(\d{1,2})([A-Za-z][A-Za-z ]*?)(?=\s*\d{1,2}[A-Za-z]|\s*\d{1,2}\s|\s*$)"
 )
@@ -38,8 +41,11 @@ def title(lines: list[str]) -> dict[str, object] | None:
     match = TITLE.fullmatch(cell)
     if not match:
         return {"unparsed": True}
-    label, marker, address = match.groups()
-    return {"label": label or "", "mapped": marker == ".", "address": address}
+    mode, label, marker, address = match.groups()
+    result: dict[str, object] = {"label": label or "", "mapped": marker == ".", "address": address}
+    if mode:
+        result["decode_mode"] = mode
+    return result
 
 
 def panel(lines: list[str]) -> list[tuple[int, int]] | None:
@@ -140,7 +146,39 @@ def main() -> None:
         for run in runs:
             run["candidate"] = fresh.get((run["fixture"], run["journey"], run["size"]), "no capture")
 
-    evidence = {
+    footers: list[list[str]] = []
+
+    def compact(item: dict[str, object]) -> list[object]:
+        if item.get("quit"):
+            return [item["key"], "quit"]
+        if "exited" in item:
+            return [item["key"], "exited"]
+        heading = item.get("title")
+        text = ""
+        if isinstance(heading, dict):
+            text = "{}{}{}{}".format(
+                f"{heading['decode_mode']} " if "decode_mode" in heading else "",
+                heading["label"],
+                "." if heading["mapped"] else " ",
+                heading["address"],
+            ).strip()
+        labels = item.get("footer", [])
+        if labels not in footers:
+            footers.append(labels)
+        return [
+            item["key"],
+            text,
+            footers.index(labels),
+            item.get("panel_rows"),
+            item.get("selected_row"),
+        ]
+
+    for run in runs:
+        for side in ("reference", "candidate"):
+            if isinstance(run[side], list):
+                run[side] = [compact(item) for item in run[side]]
+
+    header = {
         "scenario": "H21 TE, ELF, and Mach-O header workflows",
         "reference": "registered HIEW 8.63 console build for Windows x86-64",
         "candidate_commit": options.candidate_commit,
@@ -148,10 +186,26 @@ def main() -> None:
         "environment": "Windows Server 2022 container without network, ConPTY",
         "fixture_generator": "tests/fixtures/non_pe_header_workflows.rs",
         "replay": "scripts/windows_header_workflow_replay.ps1",
-        "fields": "title format label and address, function bar labels, non-empty panel rows, highlighted panel row",
-        "runs": runs,
+        "frame": [
+            "key",
+            "title: Decode mode, format label, '.' for a mapped address, address",
+            "index into footers",
+            "non-empty panel rows",
+            "highlighted panel row",
+        ],
     }
-    options.output.write_text(json.dumps(evidence, indent=1, ensure_ascii=False) + "\n", encoding="utf-8")
+    lines = ["{"]
+    lines += [f"  {json.dumps(key)}: {json.dumps(value, ensure_ascii=False)}," for key, value in header.items()]
+    lines.append('  "footers": [')
+    lines += [f"    {json.dumps(labels)}," for labels in footers]
+    lines[-1] = lines[-1].rstrip(",")
+    lines.append("  ],")
+    lines.append('  "runs": [')
+    lines += [f"    {json.dumps(run, ensure_ascii=False, separators=(',', ':'))}," for run in runs]
+    lines[-1] = lines[-1].rstrip(",")
+    lines.append("  ]")
+    lines.append("}")
+    options.output.write_text("\n".join(lines) + "\n", encoding="utf-8")
     print(f"{len(runs)} paired runs")
 
 

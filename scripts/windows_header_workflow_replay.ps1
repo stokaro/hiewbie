@@ -24,8 +24,9 @@ New-Item -ItemType Directory -Force -Path $Output | Out-Null
 $te = @('te-x86', 'te-x86-64', 'te-arm', 'te-aarch64', 'te-unknown-machine',
     'te-truncated-header', 'te-malformed-extent')
 $elf = @('elf32-object', 'elf32-linked', 'elf64-object', 'elf64-linked')
+# The universal file has its own journeys because HIEW asks for a member first.
 $macho = @('macho32-main', 'macho64-main', 'macho32-thread', 'macho64-thread',
-    'macho64-high-vm', 'macho64-relocatable', 'macho-universal')
+    'macho64-high-vm', 'macho64-relocatable')
 
 # Every journey starts in Text, switches to Hex, and opens the header with F8.
 $plan = @(

@@ -1162,9 +1162,10 @@ The edit caret sits on the active digit or character and pending changes appear
 in bright yellow. The character column changes presentation only. Search and
 ASCII overwrite retain their existing input byte semantics.
 
-PE, ELF, Mach-O, and TE Hex viewing and their Text titles use mapped virtual
-addresses where available, as HIEW 8.63 does. The title labels the format with
-`PE`, `PE+`, `ELF`, `E64`, `MCH`, `M64`, or `TE` directly before the address;
+PE, ELF, Mach-O, and TE Hex viewing and their Text and Decode titles use mapped
+virtual addresses where available, as HIEW 8.63 does. The title labels the
+format with `PE`, `PE+`, `ELF`, `E64`, `MCH`, `M64`, or `TE` directly before
+the address, after the Decode mode such as `a64` when there is one;
 `TE64` and `TE?` are hiewbie's labels for TE machines that HIEW does not
 recognize. A 64-bit title always shows the full address. Its rows show the low
 eight hex digits below 89 columns. Hex editing shows file offsets, and unavailable mappings fall
@@ -1760,7 +1761,8 @@ The compact layout shows one column below 75 cells.
 For other supported formats, F5 follows the entry point, F6 lists TE sections
 or ELF/Mach-O load regions, F4 lists fields, and S lists fat Mach-O slices.
 F6 selects the region that contains the cursor, as HIEW 8.63 does for its
-section tables. Enter follows the selected backed range or selects a slice.
+section tables. F5 in a Mach-O header also switches to Decode, as HIEW does;
+ELF and TE entries keep the current view. Enter follows the selected backed range or selects a slice.
 Escape from one of these lists returns to the header, and a second Escape
 closes it. In ELF, Mach-O,
 and TE metadata, F1 or Ctrl+G opens contextual Help. Press Space on a function
