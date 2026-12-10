@@ -264,6 +264,46 @@ fn reports_carry_a_message_and_findings_in_order() {
 }
 
 #[test]
+fn reports_carry_view_rows_with_optional_ranges() {
+    let report = Guest::report(
+        "V Header\nV\nG 0 2 \x20 magic   'MZ'  \nV  indented β\nG 3 1 last\nF 0 2 magic\n",
+    )
+    .run(&[0; 4])
+    .unwrap();
+    assert_eq!(
+        report.view,
+        [
+            ViewRow {
+                text: "Header".into(),
+                link: None
+            },
+            ViewRow {
+                text: String::new(),
+                link: None
+            },
+            ViewRow {
+                text: "  magic   'MZ'".into(),
+                link: Some((0, 2))
+            },
+            ViewRow {
+                text: " indented β".into(),
+                link: None
+            },
+            ViewRow {
+                text: "last".into(),
+                link: Some((3, 1))
+            },
+        ]
+    );
+    assert_eq!(report.findings.len(), 1);
+    let rows = "V row\n".repeat(MAX_VIEW_ROWS);
+    assert_eq!(
+        Guest::report(&rows).run(&[0]).unwrap().view.len(),
+        MAX_VIEW_ROWS
+    );
+}
+
+#[test]
 fn modules_without_the_abi_contract_are_rejected_at_load() {
     let marker = Guest::marker;
     let cases = [
@@ -321,6 +361,7 @@ fn guest_failures_and_malformed_reports_are_rejected() {
     let printable = "labels and messages must be printable and within their length limits";
     let length = "the report length is negative or exceeds 16 KiB";
     let outside = "a finding lies outside the analyzed bytes";
+    let view = "view rows must be printable and at most 120 characters";
     let mut grow = i32_const(300);
     grow.extend([0x40, 0, 0x1a]);
     grow.extend(i32_const(0));
@@ -375,6 +416,27 @@ fn guest_failures_and_malformed_reports_are_rejected() {
         (
             Guest::report(&"F 0 1 a\n".repeat(MAX_FINDINGS + 1)),
             Rejection::Output("more than 256 findings"),
+        ),
+        (
+            Guest::report(&"V\n".repeat(MAX_VIEW_ROWS + 1)),
+            Rejection::Output("more than 256 view rows"),
+        ),
+        (
+            Guest::report("G 3 2 past the end\n"),
+            Rejection::Output("a view row lies outside the analyzed bytes"),
+        ),
+        (
+            Guest::report("G 0 one\n"),
+            Rejection::Output("a view row needs a decimal offset and length"),
+        ),
+        (
+            Guest::report(&format!("V {}\n", "x".repeat(MAX_VIEW_ROW_CHARS + 1))),
+            Rejection::Output(view),
+        ),
+        (Guest::report("V \u{1b}[7m\n"), Rejection::Output(view)),
+        (
+            Guest::report("V\tTab\n"),
+            Rejection::Output("unknown record"),
         ),
         (
             Guest {

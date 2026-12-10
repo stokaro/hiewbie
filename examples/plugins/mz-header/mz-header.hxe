@@ -1,0 +1,7 @@
+hiewbie-extension 2
+id=mz-header
+name=MZ and PE headers
+version=1.0.0
+module=mz-header.wasm
+sha256=7e96fdf0e617f2ae12ad60c52d8ea05fcf72c449b4cf1c9dbe4ef3522e51a8d2
+input=window

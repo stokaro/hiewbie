@@ -34,6 +34,8 @@ pub const MAX_OUTPUT_BYTES: usize = 16 * 1024;
 pub const MAX_FINDINGS: usize = 256;
 pub const MAX_LABEL_CHARS: usize = 64;
 pub const MAX_MESSAGE_CHARS: usize = 120;
+pub const MAX_VIEW_ROWS: usize = 256;
+pub const MAX_VIEW_ROW_CHARS: usize = 120;
 /// Fuel for one analysis call, including instantiation and the ABI probes.
 pub const MAX_FUEL: u64 = 200_000_000;
 /// Fuel for the instantiation and ABI check when a module is loaded. Loading
@@ -107,10 +109,21 @@ pub struct Finding {
     pub label: String,
 }
 
+/// One row of the view a plugin builds, optionally tied to a range of its
+/// input that the host can navigate to.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct ViewRow {
+    pub text: String,
+    /// Offset and length relative to the start of the input.
+    pub link: Option<(u64, u64)>,
+}
+
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub struct Report {
     pub message: Option<String>,
     pub findings: Vec<Finding>,
+    /// Rows of the plugin's own view, in order.
+    pub view: Vec<ViewRow>,
     /// The input after the guest ran, when it may propose edits and the
     /// bytes differ. The host decides whether to apply them.
     pub edited: Option<Vec<u8>>,
@@ -412,8 +425,10 @@ fn printable(text: &str) -> String {
         .collect()
 }
 
-/// Parse a report: UTF-8 lines of `F <offset> <length> <label>` for findings
-/// and at most one `M <text>` message. Numbers are decimal.
+/// Parse a report: UTF-8 lines of `F <offset> <length> <label>` for findings,
+/// at most one `M <text>` message, and view rows: `V <text>` for plain text
+/// and `G <offset> <length> <text>` for a row that goes to a range. Numbers
+/// are decimal.
 fn parse_report(report: &[u8], input_len: u64) -> Result<Report, Rejection> {
     let text =
         std::str::from_utf8(report).map_err(|_| Rejection::Output("the report is not UTF-8"))?;
@@ -428,26 +443,27 @@ fn parse_report(report: &[u8], input_len: u64) -> Result<Report, Rejection> {
             if parsed.findings.len() == MAX_FINDINGS {
                 return Err(Rejection::Output("more than 256 findings"));
             }
-            let mut fields = finding.splitn(3, ' ');
-            let number = |field: Option<&str>| {
-                field
-                    .filter(|field| {
-                        !field.is_empty() && field.bytes().all(|byte| byte.is_ascii_digit())
-                    })
-                    .and_then(|field| field.parse::<u64>().ok())
-                    .ok_or(Rejection::Output(
-                        "a finding needs a decimal offset and length",
-                    ))
-            };
-            let offset = number(fields.next())?;
-            let len = number(fields.next())?;
-            if len == 0 || offset.checked_add(len).is_none_or(|end| end > input_len) {
-                return Err(Rejection::Output(
-                    "a finding lies outside the analyzed bytes",
-                ));
-            }
-            let label = label(fields.next().unwrap_or(""), MAX_LABEL_CHARS)?;
+            let (offset, len, rest) = range(finding, input_len, FINDING_RANGE)?;
+            let label = label(rest, MAX_LABEL_CHARS)?;
             parsed.findings.push(Finding { offset, len, label });
+        } else if line == "V" || line.starts_with("V ") || line.starts_with("G ") {
+            if parsed.view.len() == MAX_VIEW_ROWS {
+                return Err(Rejection::Output("more than 256 view rows"));
+            }
+            let row = match line.strip_prefix("G ") {
+                Some(linked) => {
+                    let (offset, len, rest) = range(linked, input_len, VIEW_RANGE)?;
+                    ViewRow {
+                        text: view_text(rest)?,
+                        link: Some((offset, len)),
+                    }
+                }
+                None => ViewRow {
+                    text: view_text(line.get(2..).unwrap_or(""))?,
+                    link: None,
+                },
+            };
+            parsed.view.push(row);
         } else if !line.is_empty() {
             return Err(Rejection::Output("unknown record"));
         }
@@ -455,13 +471,56 @@ fn parse_report(report: &[u8], input_len: u64) -> Result<Report, Rejection> {
     Ok(parsed)
 }
 
-fn label(text: &str, limit: usize) -> Result<String, Rejection> {
-    // Reject controls and bidirectional formatting so a guest cannot restyle
-    // or reorder the terminal row that shows the label.
-    let unsafe_char = |c: char| {
-        c.is_control()
-            || matches!(c, '\u{061c}' | '\u{200e}' | '\u{200f}' | '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}')
+/// Rejections for a malformed range and one outside the input.
+const FINDING_RANGE: [&str; 2] = [
+    "a finding needs a decimal offset and length",
+    "a finding lies outside the analyzed bytes",
+];
+const VIEW_RANGE: [&str; 2] = [
+    "a view row needs a decimal offset and length",
+    "a view row lies outside the analyzed bytes",
+];
+
+/// Read `<offset> <length> <rest>` and check that the range is nonempty and
+/// lies inside the input.
+fn range<'a>(
+    fields: &'a str,
+    input_len: u64,
+    [malformed, outside]: [&'static str; 2],
+) -> Result<(u64, u64, &'a str), Rejection> {
+    let mut fields = fields.splitn(3, ' ');
+    let number = |field: Option<&str>| {
+        field
+            .filter(|field| !field.is_empty() && field.bytes().all(|byte| byte.is_ascii_digit()))
+            .and_then(|field| field.parse::<u64>().ok())
+            .ok_or(Rejection::Output(malformed))
     };
+    let offset = number(fields.next())?;
+    let len = number(fields.next())?;
+    if len == 0 || offset.checked_add(len).is_none_or(|end| end > input_len) {
+        return Err(Rejection::Output(outside));
+    }
+    Ok((offset, len, fields.next().unwrap_or("")))
+}
+
+/// View rows may be empty or indented, but not longer than a row or styled.
+fn view_text(text: &str) -> Result<String, Rejection> {
+    if text.chars().count() > MAX_VIEW_ROW_CHARS || text.chars().any(unsafe_char) {
+        return Err(Rejection::Output(
+            "view rows must be printable and at most 120 characters",
+        ));
+    }
+    Ok(text.trim_end().to_owned())
+}
+
+/// Controls and bidirectional formatting would let a guest restyle or reorder
+/// the terminal row that shows its text.
+fn unsafe_char(c: char) -> bool {
+    c.is_control()
+        || matches!(c, '\u{061c}' | '\u{200e}' | '\u{200f}' | '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}')
+}
+
+fn label(text: &str, limit: usize) -> Result<String, Rejection> {
     if text.trim().is_empty() || text.chars().count() > limit || text.chars().any(unsafe_char) {
         return Err(Rejection::Output(
             "labels and messages must be printable and within their length limits",

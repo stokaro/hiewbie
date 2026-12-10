@@ -9,12 +9,18 @@ version 2 manifest that names it.
 | --- | --- | --- |
 | [int3-runs](int3-runs) | 64 KiB from the cursor | Runs of four or more 0xCC bytes, which compilers use as padding between functions |
 | [int3-to-nop](int3-to-nop) | The marked block | The same runs, and proposes 0x90 (NOP) in their place; its manifest declares `capability=edit` |
+| [mz-header](mz-header) | 64 KiB from the cursor | A view of the DOS header fields and, when `e_lfanew` points inside the input, the PE signature and COFF file header; each field row goes to its bytes. The two signatures are also findings |
 
 ## Run
 
 Press F11 or Ctrl+N in the native editor, press F2, enter the path of
 `int3-runs/int3-runs.hxe`, and press Enter. Select **Int3 padding runs** and
 press Enter. Enter on a finding jumps to it.
+
+To try the view example, open a PE or DOS executable with the cursor on its
+`MZ` signature, load `mz-header/mz-header.hxe`, and run **MZ and PE
+headers**. Enter on a field row goes to its bytes, and Tab shows the two
+signature findings.
 
 To try the edit example, mark a block in Hex or Decode with `*` at both ends,
 load `int3-to-nop/int3-to-nop.hxe` the same way, and run **Int3 padding to
