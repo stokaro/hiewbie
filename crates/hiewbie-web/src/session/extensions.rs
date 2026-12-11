@@ -15,7 +15,7 @@ use hiewbie_core::formats::FileRange;
 use hiewbie_core::{ByteSource, Command, DocumentRevision, Error, FileOffset};
 use hiewbie_plugin::{
     Analysis, Finding, FollowStep, Follower, Given, MAX_STATE_BYTES, News, Plugin, Report,
-    RowStyle, StartError, Started, ViewEvent, ViewKey, ViewRow,
+    RowStyle, StartError, Started, ViewEvent, ViewKey, ViewRow, ViewSize,
 };
 use serde::Serialize;
 
@@ -183,6 +183,8 @@ pub(super) struct ExtensionResultsFrame {
     pub(super) view: Vec<ExtensionViewFrame>,
     /// The view takes keys; see `extension_view_event`.
     pub(super) interactive: bool,
+    /// The module wants the size of the view; see `extension_view_size`.
+    pub(super) sized: bool,
     pub(super) proposal: Option<ExtensionProposalFrame>,
     /// The findings are marked in the views.
     pub(super) marked: bool,
@@ -219,6 +221,10 @@ pub(super) struct ExtensionViewFrame {
     /// The text split where its style changes, if the row has a style.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub(super) segments: Vec<ExtensionSegmentFrame>,
+    /// Parts of the text that go to an offset of their own: the first
+    /// character, how many there are, and the offset.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub(super) parts: Vec<(usize, usize, String)>,
     /// What choosing the row does, if it runs a command.
     pub(super) command: Option<&'static str>,
 }
@@ -439,6 +445,7 @@ impl<S: ByteSource> Session<S> {
                     .unwrap_or_default(),
                 arguments,
                 services,
+                view: self.extension_view,
             },
         )
         .map_err(|error| match error {
@@ -936,16 +943,9 @@ impl<S: ByteSource> Session<S> {
         &mut self,
         ticket: u32,
         index: usize,
+        column: usize,
         key: &str,
     ) -> Result<(), Error> {
-        let results = self
-            .extension_results
-            .as_mut()
-            .filter(|results| results.ticket == ticket && results.proposal.is_none())
-            .ok_or(Error::Unavailable("Run the extension again"))?;
-        if index >= results.view.len() {
-            return Err(Error::Unavailable("The row is no longer listed"));
-        }
         let mut characters = key.chars();
         let key = match (key, characters.next(), characters.next()) {
             ("Enter", ..) => Some(ViewKey::Enter),
@@ -953,11 +953,57 @@ impl<S: ByteSource> Session<S> {
             _ => None,
         }
         .ok_or(Error::Unavailable("Extension views do not take this key"))?;
+        self.start_extension_event(
+            ticket,
+            ViewEvent {
+                row: index,
+                column,
+                key,
+            },
+        )
+    }
+
+    /// Keep the new size of the view, and tell it to the module that asked for
+    /// it. Its answer replaces the view, as after a key.
+    pub(super) fn resize_extension_view(
+        &mut self,
+        ticket: u32,
+        index: usize,
+        column: usize,
+        size: ViewSize,
+    ) -> Result<(), Error> {
+        let changed = std::mem::replace(&mut self.extension_view, size) != size;
+        let answers = self.extension_results.as_ref().is_some_and(|results| {
+            results.ticket == ticket && results.manifest.view && results.guest.is_some()
+        });
+        if !changed || !answers {
+            return Ok(());
+        }
+        self.start_extension_event(
+            ticket,
+            ViewEvent {
+                row: index,
+                column,
+                key: ViewKey::Resized,
+            },
+        )
+    }
+
+    fn start_extension_event(&mut self, ticket: u32, event: ViewEvent) -> Result<(), Error> {
+        let results = self
+            .extension_results
+            .as_mut()
+            .filter(|results| results.ticket == ticket && results.proposal.is_none())
+            .ok_or(Error::Unavailable("Run the extension again"))?;
+        if event.row >= results.view.len() {
+            return Err(Error::Unavailable("The row is no longer listed"));
+        }
         let mut analysis = results
             .guest
             .take()
             .ok_or(Error::Unavailable("This view does not take keys"))?;
-        if !analysis.event(ViewEvent { row: index, key }) {
+        analysis.set_view(self.extension_view);
+        if !analysis.event(event) {
             return Err(Error::Unavailable("This view does not take keys"));
         }
         self.extension_ticket = self.extension_ticket.wrapping_add(1);
@@ -1000,13 +1046,14 @@ impl<S: ByteSource> Session<S> {
         Ok(())
     }
 
-    /// Go to the range of a view row, recording a return position, or run the
-    /// row's command on it. The panel closes before the command runs, so its
-    /// ticket cannot run it again.
+    /// Go to the range of a view row, or of its part at `column`, recording a
+    /// return position, or run the row's command on it. The panel closes
+    /// before the command runs, so its ticket cannot run it again.
     pub(super) fn open_extension_view_row(
         &mut self,
         ticket: u32,
         index: usize,
+        column: usize,
     ) -> Result<(), Error> {
         let results = self
             .extension_results
@@ -1017,8 +1064,9 @@ impl<S: ByteSource> Session<S> {
             .view
             .get(index)
             .ok_or(Error::Unavailable("The row is no longer listed"))?;
-        let (offset, len) = row
-            .link
+        let part = row.part_at(column).map(|part| row.parts[part].link);
+        let (offset, len) = part
+            .or(row.link)
             .ok_or(Error::Unavailable("This row has no address"))?;
         let offset = results
             .base
@@ -1110,10 +1158,19 @@ impl<S: ByteSource> Session<S> {
                                 })
                                 .collect()
                         },
+                        parts: row
+                            .parts
+                            .iter()
+                            .map(|part| {
+                                let offset = results.base.get() + part.link.0;
+                                (part.start, part.len, format!("{offset:08X}"))
+                            })
+                            .collect(),
                         command: row.command.map(RowCommand::description),
                     })
                     .collect(),
                 interactive: results.guest.is_some(),
+                sized: results.guest.is_some() && results.manifest.view,
                 live: results.live,
                 earlier: results.earlier,
                 marked: self.editor.extension_marks_owner() == Some(results.manifest.id.as_str()),

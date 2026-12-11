@@ -260,9 +260,19 @@ pub struct ViewRow {
     pub command: Option<RowCommand>,
     /// Parts of the text with a role, in order and without overlap.
     pub styles: Vec<StyledSpan>,
+    /// Parts of the text with a range of their own, in order and without
+    /// overlap.
+    pub parts: Vec<LinkedPart>,
 }
 
 impl ViewRow {
+    /// Index of the part at a column, else of the closest one before it, else
+    /// of the first one.
+    pub fn part_at(&self, column: usize) -> Option<usize> {
+        let after = self.parts.partition_point(|part| part.start <= column);
+        (!self.parts.is_empty()).then(|| after.saturating_sub(1))
+    }
+
     /// The text split where its role changes.
     pub fn segments(&self) -> Vec<(&str, Option<RowStyle>)> {
         let mut segments = Vec::new();
@@ -294,6 +304,33 @@ pub struct StyledSpan {
     pub start: usize,
     pub len: usize,
     pub style: RowStyle,
+}
+
+/// Columns of a view row, in characters, that go to a range.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct LinkedPart {
+    pub start: usize,
+    pub len: usize,
+    /// Offset and length relative to the start of the input.
+    pub link: (u64, u64),
+}
+
+/// How much of a view a frontend shows at once.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct ViewSize {
+    /// Characters of a row, without the address before it.
+    pub columns: u16,
+    pub rows: u16,
+}
+
+impl Default for ViewSize {
+    /// For a report that is printed or shown later.
+    fn default() -> Self {
+        Self {
+            columns: 80,
+            rows: 20,
+        }
+    }
 }
 
 /// What a part of a view row is. The frontend chooses the color.
@@ -384,12 +421,17 @@ pub enum Access {
 pub struct ViewEvent {
     /// Index of the selected row in the last report.
     pub row: usize,
+    /// The selected column of that row, in characters.
+    pub column: usize,
     pub key: ViewKey,
 }
 
 /// The keys a view receives. The host keeps every other key for itself.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum ViewKey {
+    /// No key: the size of the view is another one now. Only for a module
+    /// that declares `reads=view`.
+    Resized,
     /// Enter on a row without a range.
     Enter,
     /// A printable ASCII character, including Space.
@@ -406,6 +448,7 @@ impl ViewKey {
 
     fn code(self) -> i32 {
         match self {
+            Self::Resized => 0,
             Self::Enter => 13,
             Self::Char(character) => character as i32,
         }
@@ -486,6 +529,9 @@ pub struct Analysis {
 struct Host {
     limits: StoreLimits,
     document: DocumentInfo,
+    view: ViewSize,
+    /// The selected column when the last event started.
+    column: usize,
 }
 
 /// A suspended guest call.
@@ -695,6 +741,19 @@ impl Plugin {
             }
             _ => {}
         }
+        match (imports(&VIEW_IMPORTS), manifest.view) {
+            (true, false) => {
+                return Err(Rejection::Manifest(
+                    "the module reads the size of the view, so its manifest needs reads=view",
+                ));
+            }
+            (false, true) => {
+                return Err(Rejection::Manifest(
+                    "reads=view needs a module that imports hiewbie.view_columns, view_rows or view_column",
+                ));
+            }
+            _ => {}
+        }
         match (imports(&SERVICE_IMPORTS), manifest.uses.is_empty()) {
             (true, true) => {
                 return Err(Rejection::Manifest(
@@ -821,7 +880,15 @@ impl Plugin {
             .instances(1)
             .trap_on_grow_failure(true)
             .build();
-        let mut store = Store::new(&self.engine, Host { limits, document });
+        let mut store = Store::new(
+            &self.engine,
+            Host {
+                limits,
+                document,
+                view: ViewSize::default(),
+                column: 0,
+            },
+        );
         store.limiter(|host| &mut host.limits);
         store.set_fuel(FUEL_SLICE).map_err(|_| Rejection::Fuel)?;
         let instance: Instance = imports(&self.engine)
@@ -935,6 +1002,12 @@ impl Analysis {
         self
     }
 
+    /// Say how much of a view the frontend shows. After a change, pass a
+    /// [`ViewKey::Resized`] event, so that the guest can draw it again.
+    pub fn set_view(&mut self, view: ViewSize) {
+        self.store.data_mut().view = view;
+    }
+
     /// Run the current call on this thread. Another thread may set
     /// `canceled`; it is checked between slices. A canceled guest cannot
     /// take another event. `document` serves the reads of a module with
@@ -991,6 +1064,7 @@ impl Analysis {
         if self.exports.event.is_none() || !matches!(self.phase, Phase::Finished) {
             return false;
         }
+        self.store.data_mut().column = event.column;
         self.used = 0;
         self.progress = None;
         self.shown = None;
@@ -1560,6 +1634,7 @@ const LARGE_FILE_IMPORTS: [&str; 1] = ["read_argument"];
 const REPLACE_IMPORTS: [&str; 1] = ["replace"];
 const NAMES_IMPORTS: [&str; 1] = ["names"];
 const IMAGE_IMPORTS: [&str; 1] = ["image"];
+const VIEW_IMPORTS: [&str; 3] = ["view_columns", "view_rows", "view_column"];
 const PROGRESS_IMPORTS: [&str; 1] = ["progress"];
 const SHOW_IMPORTS: [&str; 1] = ["show"];
 const SERVICE_IMPORTS: [&str; 2] = ["call", "reply"];
@@ -1572,6 +1647,7 @@ fn provided(import: &wasmi::ImportType<'_>) -> bool {
     };
     let (params, results): (&[ValType], &[ValType]) = match (import.module(), import.name()) {
         ("hiewbie", "document_len" | "cursor") => (&[], &[I64]),
+        ("hiewbie", "view_columns" | "view_rows" | "view_column") => (&[], &[I32]),
         ("hiewbie", "read") => (&[I64, I32, I32], &[I32]),
         ("hiewbie", "load" | "reply") => (&[I32, I32], &[I32]),
         ("hiewbie", "store" | "emit" | "progress" | "show") => (&[I32, I32], &[]),
@@ -1595,6 +1671,15 @@ fn imports(engine: &Engine) -> Result<Linker<Host>, wasmi::errors::LinkerError> 
         })?
         .func_wrap("hiewbie", "cursor", |caller: Caller<'_, Host>| {
             caller.data().document.cursor as i64
+        })?
+        .func_wrap("hiewbie", "view_columns", |caller: Caller<'_, Host>| {
+            i32::from(caller.data().view.columns)
+        })?
+        .func_wrap("hiewbie", "view_rows", |caller: Caller<'_, Host>| {
+            i32::from(caller.data().view.rows)
+        })?
+        .func_wrap("hiewbie", "view_column", |caller: Caller<'_, Host>| {
+            caller.data().column as i32
         })?
         .func_wrap(
             "hiewbie",
@@ -1761,6 +1846,7 @@ fn parse_report(report: &[u8], input_len: u64) -> Result<Report, Rejection> {
                     link: None,
                     command: None,
                     styles: Vec::new(),
+                    parts: Vec::new(),
                 }
             } else {
                 let (offset, len, rest) = range(fields, input_len, VIEW_RANGE)?;
@@ -1777,6 +1863,7 @@ fn parse_report(report: &[u8], input_len: u64) -> Result<Report, Rejection> {
                     link: Some((offset, len)),
                     command,
                     styles: Vec::new(),
+                    parts: Vec::new(),
                 }
             };
             parsed.view.push(row);
@@ -1808,6 +1895,22 @@ fn parse_report(report: &[u8], input_len: u64) -> Result<Report, Rejection> {
                 ));
             }
             row.styles.push(span);
+        } else if let Some(part) = line.strip_prefix("L ") {
+            let row = parsed
+                .view
+                .last_mut()
+                .filter(|row| row.command.is_none())
+                .ok_or(Rejection::Output(
+                    "a linked part needs a view row without a command before it",
+                ))?;
+            let part = linked_part(part, input_len)?;
+            let after = row.parts.last().map_or(0, |last| last.start + last.len);
+            if part.start < after || part.start + part.len > row.text.chars().count() {
+                return Err(Rejection::Output(
+                    "the linked parts of a view row must be in order, inside its text and not overlap",
+                ));
+            }
+            row.parts.push(part);
         } else if !line.is_empty() {
             return Err(Rejection::Output("unknown record"));
         }
@@ -1861,6 +1964,23 @@ fn styled_span(fields: &str) -> Result<StyledSpan, Rejection> {
         start: start as usize,
         len: len as usize,
         style,
+    })
+}
+
+/// Read `<column> <length> <offset> <length>`: columns of the row, and where
+/// they go.
+fn linked_part(fields: &str, input_len: u64) -> Result<LinkedPart, Rejection> {
+    const FORM: &str = "a linked part needs a column, a length, an offset and a length";
+    let (start, len, rest) = range(fields, MAX_VIEW_ROW_CHARS as u64, [FORM, FORM])?;
+    let outside = "a linked part lies outside the analyzed bytes";
+    let (offset, size, rest) = range(rest, input_len, [FORM, outside])?;
+    if !rest.is_empty() {
+        return Err(Rejection::Output(FORM));
+    }
+    Ok(LinkedPart {
+        start: start as usize,
+        len: len as usize,
+        link: (offset, size),
     })
 }
 

@@ -64,6 +64,7 @@ struct Guest {
     manifest_edits: Option<EditCapability>,
     manifest_names: bool,
     manifest_image: bool,
+    manifest_view: bool,
     manifest_long: bool,
     manifest_provides: Option<Service>,
     manifest_uses: Vec<Service>,
@@ -89,6 +90,7 @@ impl Guest {
             manifest_arguments: Vec::new(),
             manifest_names: false,
             manifest_image: false,
+            manifest_view: false,
             manifest_long: false,
             manifest_provides: None,
             manifest_uses: Vec::new(),
@@ -260,6 +262,7 @@ impl Guest {
             edits: self.manifest_edits,
             names: self.manifest_names,
             image: self.manifest_image,
+            view: self.manifest_view,
             long: self.manifest_long,
             provides: self.manifest_provides.clone(),
             uses: self.manifest_uses.clone(),
@@ -338,30 +341,35 @@ fn reports_carry_view_rows_with_optional_ranges() {
                 link: None,
                 command: None,
                 styles: Vec::new(),
+                parts: Vec::new(),
             },
             ViewRow {
                 text: String::new(),
                 link: None,
                 command: None,
                 styles: Vec::new(),
+                parts: Vec::new(),
             },
             ViewRow {
                 text: "  magic   'MZ'".into(),
                 link: Some((0, 2)),
                 command: None,
                 styles: Vec::new(),
+                parts: Vec::new(),
             },
             ViewRow {
                 text: " indented β".into(),
                 link: None,
                 command: None,
                 styles: Vec::new(),
+                parts: Vec::new(),
             },
             ViewRow {
                 text: "last".into(),
                 link: Some((3, 1)),
                 command: None,
                 styles: Vec::new(),
+                parts: Vec::new(),
             },
         ]
     );
@@ -371,6 +379,45 @@ fn reports_carry_view_rows_with_optional_ranges() {
         Guest::report(&rows).run(&[0]).unwrap().view.len(),
         MAX_VIEW_ROWS
     );
+}
+
+#[test]
+fn parts_of_a_view_row_have_ranges_of_their_own() {
+    let parts = |report: &str| {
+        let report = Guest::report(report).run(&[0; 4]);
+        report.map(|report| report.view.last().unwrap().clone())
+    };
+    let row = parts("V first\nG 0 4 ab\u{3b2}cd\nL 0 1 0 1\nL 2 2 1 3\n").unwrap();
+    assert_eq!(row.link, Some((0, 4)));
+    let part = |start, len, link| LinkedPart { start, len, link };
+    assert_eq!(row.parts, [part(0, 1, (0, 1)), part(2, 2, (1, 3))]);
+    // A column between two parts belongs to the one before it.
+    let at: Vec<_> = (0..6).map(|column| row.part_at(column)).collect();
+    assert_eq!(at, [0, 0, 1, 1, 1, 1].map(Some));
+    let late = parts("V  ab\nL 2 1 0 4\n").unwrap();
+    assert_eq!((late.part_at(0), late.part_at(9)), (Some(0), Some(0)));
+    assert_eq!(parts("V ab\n").unwrap().part_at(0), None);
+
+    const FORM: &str = "needs a column, a length, an offset and a length";
+    const PLACE: &str = "in order, inside its text and not overlap";
+    const ROW: &str = "needs a view row without a command before it";
+    for (report, reason) in [
+        ("L 0 1 0 1\n", ROW),
+        ("C 0 4 view.set-mode=code Code\nL 0 1 0 1\n", ROW),
+        ("V ab\nL 0 1 0\n", FORM),
+        ("V ab\nL 0 0 0 1\n", FORM),
+        ("V ab\nL 0 1 x 1\n", FORM),
+        ("V ab\nL 0 1 0 1 more\n", FORM),
+        ("V ab\nL 2 1 0 1\n", PLACE),
+        ("V ab\nL 1 2 0 1\n", PLACE),
+        ("V ab\nL 1 1 0 1\nL 0 1 0 1\n", PLACE),
+        ("V abc\nL 0 2 0 1\nL 1 1 0 1\n", PLACE),
+        ("V ab\nL 0 1 4 1\n", "outside the analyzed bytes"),
+        ("V ab\nL 0 1 0 0\n", "outside the analyzed bytes"),
+    ] {
+        let error = parts(report).unwrap_err().to_string();
+        assert!(error.contains(reason), "{report}: {error}");
+    }
 }
 
 #[test]
@@ -702,7 +749,7 @@ const EXAMPLE: &[u8] = include_bytes!("../../../examples/plugins/int3-runs/int3-
 
 #[test]
 fn the_example_plugin_lists_int3_runs_within_the_report_limits() {
-    let plugin = Plugin::load(EXAMPLE, &manifest(Input::Window, false)).unwrap();
+    let plugin = load(EXAMPLE, &manifest(Input::Window, false)).unwrap();
     let canceled = AtomicBool::new(false);
     let mut input = vec![0x90; 0x40];
     input[0x10..0x14].fill(0xcc);
@@ -808,9 +855,19 @@ impl Guest {
     }
 }
 
+/// An example whose calls have ten minutes. A busy machine needs more than the
+/// usual ten seconds for some of them, and how long they take is not what their
+/// tests are about.
+fn load(module: &[u8], manifest: &AnalysisManifest) -> Result<Plugin, Rejection> {
+    let mut plugin = Plugin::load(module, manifest)?;
+    plugin.run_time = MAX_LONG_RUN_TIME;
+    Ok(plugin)
+}
+
 fn press(row: usize, character: char) -> ViewEvent {
     ViewEvent {
         row,
+        column: 0,
         key: ViewKey::from_char(character).unwrap(),
     }
 }
@@ -842,6 +899,186 @@ fn a_view_redraws_after_each_event_in_the_same_instance() {
     for refused in ['\u{1b}', '\t', '\u{7f}', 'é'] {
         assert_eq!(ViewKey::from_char(refused), None);
     }
+}
+
+/// `V ? ? ?` with the columns, the rows and the selected column, each as one
+/// character.
+fn view_numbers() -> Guest {
+    let store: Vec<u8> = [(2, 0), (4, 1), (6, 2)]
+        .into_iter()
+        .flat_map(|(at, import)| {
+            let mut body = i32_const(at);
+            body.extend([0x10, import]);
+            body.extend([0x3a, 0, 0]);
+            body
+        })
+        .collect();
+    let body = [store, i32_const(8)].concat();
+    Guest {
+        imports: vec![
+            ("hiewbie", "view_columns", 0),
+            ("hiewbie", "view_rows", 0),
+            ("hiewbie", "view_column", 0),
+        ],
+        data: b"V ? ? ?\n".to_vec(),
+        manifest_view: true,
+        event: Some(body.clone()),
+        ..Guest::analyze(&body)
+    }
+}
+
+#[test]
+fn a_module_that_declares_it_knows_the_size_of_the_view() {
+    let canceled = AtomicBool::new(false);
+    let text = |analysis: &mut Analysis| {
+        let report = analysis.run(&canceled, &mut no_document).unwrap();
+        report.view[0].text.clone()
+    };
+    let mut analysis = view_numbers()
+        .load()
+        .unwrap()
+        .start(&[0], Access::Read)
+        .unwrap();
+    analysis.set_view(ViewSize {
+        columns: 70,
+        rows: 40,
+    });
+    // No column is selected yet, and a row cannot show the character zero.
+    assert_eq!(analysis.store.data().column, 0);
+    analysis.store.data_mut().column = 33;
+    assert_eq!(text(&mut analysis), "F ( !");
+    analysis.set_view(ViewSize {
+        columns: 120,
+        rows: 41,
+    });
+    assert!(analysis.event(ViewEvent {
+        row: 0,
+        column: 119,
+        key: ViewKey::Resized,
+    }));
+    assert_eq!(text(&mut analysis), "x ) w");
+
+    let undeclared = Guest {
+        manifest_view: false,
+        ..view_numbers()
+    };
+    let message = undeclared.load().err().unwrap().to_string();
+    assert!(message.contains("needs reads=view"), "{message}");
+    let unused = Guest {
+        manifest_view: true,
+        ..Guest::returning(0)
+    };
+    let message = unused.load().err().unwrap().to_string();
+    assert!(
+        message.contains("imports hiewbie.view_columns"),
+        "{message}"
+    );
+}
+
+const MAP: &[u8] = include_bytes!("../../../examples/plugins/byte-map/byte-map.wasm");
+
+#[test]
+fn the_map_example_fills_the_view_and_zooms_around_the_selected_part() {
+    let manifest = AnalysisManifest {
+        view: true,
+        ..manifest(Input::Document, false)
+    };
+    let plugin = load(MAP, &manifest).unwrap();
+    // 64 KiB of each kind of data.
+    let mut bytes = vec![0; 0x1_0000];
+    bytes.extend([0xff; 0x1_0000]);
+    bytes.extend(b"Some text\n".iter().cycle().take(0x1_0000));
+    bytes.extend([0x55, 0x8b, 0xec, 0xc3].iter().cycle().take(0x1_0000));
+    let mut random = 1_u32;
+    bytes.extend((0..0x1_0000).map(|_| {
+        random = random.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+        (random >> 24) as u8
+    }));
+    let len = bytes.len() as u64;
+    let mut editor = editor(bytes.clone());
+    let view = ViewSize {
+        columns: 40,
+        rows: 10,
+    };
+    let given = Given {
+        view,
+        ..Given::default()
+    };
+    let mut analysis = start(&plugin, &manifest, &mut editor, given)
+        .unwrap()
+        .analysis;
+    let run = |analysis: &mut Analysis| {
+        analysis
+            .run(&AtomicBool::new(false), &mut |offset, out: &mut [u8]| {
+                let offset = offset as usize;
+                out.copy_from_slice(&bytes[offset..offset + out.len()]);
+                Ok(())
+            })
+            .unwrap()
+    };
+    let report = run(&mut analysis);
+    let rows: Vec<_> = report.view.iter().map(|row| row.text.as_str()).collect();
+    let expected: Vec<String> = [".", "f", "t", ":", "#"]
+        .iter()
+        .flat_map(|kind| [kind.repeat(40), kind.repeat(40)])
+        .collect();
+    assert_eq!(rows, expected);
+    assert_eq!(
+        report.message.as_deref(),
+        Some("820 bytes in a character; + and - zoom, 0 shows the file")
+    );
+    // The parts follow each other and cover the file.
+    let parts = |report: &Report| -> Vec<_> {
+        let rows = report.view.iter();
+        rows.flat_map(|row| row.parts.iter().map(|part| part.link))
+            .collect()
+    };
+    let covered = parts(&report).iter().fold(0, |end, (offset, len)| {
+        assert_eq!(*offset, end);
+        end + len
+    });
+    assert_eq!(covered, len);
+
+    let mut press = |row, column, key| {
+        assert!(analysis.event(ViewEvent { row, column, key }));
+        run(&mut analysis)
+    };
+    // The first text: the map is a quarter as long, around that place.
+    let selected = report.view[4].parts[0].link.0;
+    let zoomed = press(4, 0, ViewKey::Char('+'));
+    let window = parts(&zoomed);
+    let (start, last) = (window[0].0, window[window.len() - 1]);
+    assert_eq!(last.0 + last.1 - start, len / 4);
+    assert_eq!(start, selected - len / 8);
+    // The smallest map has a byte in each character.
+    for _ in 0..8 {
+        press(0, 0, ViewKey::Char('+'));
+    }
+    let smallest = press(0, 0, ViewKey::Char('+'));
+    assert_eq!(smallest.view.len(), 1);
+    assert!(parts(&smallest).iter().all(|(_, len)| *len == 1));
+    // Zooming out stops at the file, and 0 goes there at once.
+    for _ in 0..8 {
+        press(0, 5, ViewKey::Char('-'));
+    }
+    let whole = parts(&report);
+    assert_eq!(parts(&press(0, 0, ViewKey::Char('-'))), whole);
+    press(9, 39, ViewKey::Char('+'));
+    assert_eq!(parts(&press(0, 0, ViewKey::Char('0'))), whole);
+    assert_eq!(parts(&press(0, 0, ViewKey::Char('x'))), whole);
+
+    // The largest view still fits into a report.
+    analysis.set_view(ViewSize {
+        columns: 120,
+        rows: 500,
+    });
+    assert!(analysis.event(ViewEvent {
+        row: 0,
+        column: 0,
+        key: ViewKey::Resized,
+    }));
+    let large = run(&mut analysis);
+    assert_eq!((large.view.len(), large.view[0].parts.len()), (44, 120));
 }
 
 #[test]
@@ -888,6 +1125,7 @@ fn a_failed_or_canceled_event_ends_the_view() {
     ] {
         let mut plugin = Guest::with_event(body).load().unwrap();
         plugin.fuel = 4 * FUEL_SLICE;
+        plugin.run_time = MAX_LONG_RUN_TIME;
         let mut analysis = plugin.start(&[0], Access::Read).unwrap();
         let canceled = AtomicBool::new(false);
         analysis.run(&canceled, &mut no_document).unwrap();
@@ -1319,7 +1557,7 @@ impl SparseZip {
 
 #[test]
 fn the_zip_example_lists_entries_past_4_gib_and_pages() {
-    let plugin = Plugin::load(ZIP, &manifest(Input::Document, false)).unwrap();
+    let plugin = load(ZIP, &manifest(Input::Document, false)).unwrap();
     let canceled = AtomicBool::new(false);
     for prefix in [0, 0x1_0000] {
         let zip = SparseZip::new(prefix, &["one.txt".into(), "dir/two.bin".into()]);
@@ -1391,7 +1629,7 @@ fn the_zip_example_lists_entries_past_4_gib_and_pages() {
 
 #[test]
 fn the_zip_example_survives_damaged_archives() {
-    let plugin = Plugin::load(ZIP, &manifest(Input::Document, false)).unwrap();
+    let plugin = load(ZIP, &manifest(Input::Document, false)).unwrap();
     let run = |bytes: &[u8]| {
         plugin
             .start_document(DocumentInfo {
@@ -1456,6 +1694,7 @@ fn manifest(input: Input, edits: bool) -> AnalysisManifest {
         formats: Vec::new(),
         names: false,
         image: false,
+        view: false,
         edits: edits.then_some(EditCapability::Overwrite),
         storage: false,
         output: None,
@@ -1506,7 +1745,7 @@ fn a_follower_marks_the_current_position_and_rests() {
     }
     bytes[0x300..0x304].copy_from_slice(b"WXYZ");
     bytes[0x400..0x404].copy_from_slice(b"WXYZ");
-    let plugin = Plugin::load(SAME, &manifest(Input::Document, false)).unwrap();
+    let plugin = load(SAME, &manifest(Input::Document, false)).unwrap();
     let mut editor = editor(bytes);
     let mut follower = Follower::new(manifest(Input::Document, false)).unwrap();
     let marked = |editor: &hiewbie_core::Editor<_>, offset| {
@@ -2247,7 +2486,7 @@ fn the_dword_example_reports_values_between_two_arguments() {
         ],
         ..manifest(Input::Window, false)
     };
-    let plugin = Plugin::load(DWORDS, &manifest).unwrap();
+    let plugin = load(DWORDS, &manifest).unwrap();
     let run = |bytes: Vec<u8>, low: &str, high: &str| {
         let mut editor = editor(bytes);
         let given = Given {
@@ -2386,7 +2625,7 @@ fn the_header_example_writes_the_names_as_identifiers() {
         output: Some(OutputKind::Text),
         ..manifest(Input::Document, false)
     };
-    let plugin = Plugin::load(HEADER, &manifest).unwrap();
+    let plugin = load(HEADER, &manifest).unwrap();
     let mut editor = editor(vec![0; 64]);
     let run = |editor: &mut hiewbie_core::Editor<hiewbie_core::MemorySource>| {
         let mut analysis = start(&plugin, &manifest, editor, Given::default())
@@ -2437,7 +2676,7 @@ fn the_section_example_gets_its_places_from_the_editor() {
         long: true,
         ..manifest(Input::Document, false)
     };
-    let plugin = Plugin::load(SECTIONS, &manifest).unwrap();
+    let plugin = load(SECTIONS, &manifest).unwrap();
     let run = |bytes: Vec<u8>| {
         let mut editor = editor(bytes.clone());
         editor.set_file_name("a program with a long name that ends after the limit.exe");
@@ -2509,7 +2748,7 @@ fn the_nm_example_names_the_places_of_its_list() {
         arguments: vec![argument("list", ArgumentKind::File)],
         ..manifest(Input::Document, false)
     };
-    let plugin = Plugin::load(NM, &manifest).unwrap();
+    let plugin = load(NM, &manifest).unwrap();
     // A file of 0x500 bytes that is mapped at 0x400000 as a whole.
     let mut bytes = elf_with_sections();
     bytes[32] = 64;
@@ -2612,7 +2851,7 @@ fn the_checksum_example_computes_the_chosen_sum() {
     let Ok(Descriptor::Analysis(manifest)) = Descriptor::parse(text) else {
         panic!("expected an analysis manifest");
     };
-    let plugin = Plugin::load(BLOCK_SUM, &manifest).unwrap();
+    let plugin = load(BLOCK_SUM, &manifest).unwrap();
     let sum = |choice: &str| {
         let mut editor = editor(b"-123456789-".to_vec());
         let block = hiewbie_core::formats::FileRange {
@@ -2662,7 +2901,7 @@ fn the_png_example_gives_each_field_a_color() {
         long: true,
         ..manifest(Input::Document, false)
     };
-    let plugin = Plugin::load(PNG, &manifest).unwrap();
+    let plugin = load(PNG, &manifest).unwrap();
     // The bytes and then zeros.
     let sized = |bytes: &[u8], len: u64| {
         let document = DocumentInfo { len, cursor: 0 };
@@ -2754,7 +2993,7 @@ fn the_diff_example_compares_with_a_large_file() {
         arguments: vec![argument("other", ArgumentKind::LargeFile)],
         ..manifest(Input::Document, false)
     };
-    let plugin = Plugin::load(DIFF, &manifest).unwrap();
+    let plugin = load(DIFF, &manifest).unwrap();
     let run = |own: Vec<u8>, other: Vec<u8>| {
         let mut editor = editor(own.clone());
         let given = Given {
@@ -2835,7 +3074,7 @@ fn the_pattern_example_finds_what_the_chosen_file_lists() {
         arguments: vec![argument("patterns", ArgumentKind::File)],
         ..manifest(Input::Window, false)
     };
-    let plugin = Plugin::load(PATTERNS, &manifest).unwrap();
+    let plugin = load(PATTERNS, &manifest).unwrap();
     let run = |file: &[u8]| {
         let mut editor = editor(b"\x55\x8b\xec\xe8\x01\x02\x03\x04\x59\x55\x8b\xec".to_vec());
         let given = Given {
@@ -3095,7 +3334,7 @@ fn the_entropy_example_maps_the_whole_file() {
         long: true,
         ..manifest(Input::Document, false)
     };
-    let plugin = Plugin::load(ENTROPY, &manifest).unwrap();
+    let plugin = load(ENTROPY, &manifest).unwrap();
     let map = |len: u64, byte: fn(u64) -> u8| {
         let mut texts = Vec::new();
         let report = plugin
@@ -3495,8 +3734,8 @@ fn the_base64_example_shows_what_the_decoder_example_returns() {
         uses: vec![base64],
         ..manifest(Input::Window, false)
     };
-    let provider = [Plugin::load(DECODER, &provider).unwrap()];
-    let plugin = Plugin::load(BASE64, &client).unwrap();
+    let provider = [load(DECODER, &provider).unwrap()];
+    let plugin = load(BASE64, &client).unwrap();
     let run = |data: &[u8]| {
         let mut editor = editor(data.to_vec());
         let given = Given {

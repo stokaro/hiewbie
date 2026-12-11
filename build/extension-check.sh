@@ -58,6 +58,7 @@ run int3-runs code.bin
 run int3-to-nop --extension-block 4:8 code.bin
 run same-bytes --offset 4 code.bin
 run entropy-map code.bin
+run byte-map header.bin
 run base64-text --extension-service "$extensions/base64-decoder.hxe" code.bin
 run dwords-in-range --extension-argument low=8B550000 --extension-argument high=8B55FFFF code.bin
 run block-sum --extension-block 4:8 --extension-argument sum=CRC-16 code.bin

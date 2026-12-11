@@ -14,7 +14,7 @@ use hiewbie_core::extensions::{
 };
 use hiewbie_core::formats::FileRange;
 use hiewbie_core::{Command, Document, Editor, FileOffset, ViewMode};
-use hiewbie_plugin::{MAX_PROGRESS_CHARS, Plugin, Report};
+use hiewbie_plugin::{MAX_PROGRESS_CHARS, Plugin, Report, ViewSize};
 use serde::Serialize;
 
 use crate::extension_run::{self, PendingRun, RunSource};
@@ -190,8 +190,15 @@ pub(super) fn run(
         .collect::<Result<Vec<_>, _>>()?;
     hiewbie_plugin::services(&manifest, services.iter())
         .map_err(|error| format!("{error}; give its manifest with --extension-service"))?;
-    let mut run =
-        PendingRun::prepare(editor, &manifest, &plugin, services.iter(), arguments, data)?;
+    let mut run = PendingRun::prepare(
+        editor,
+        &manifest,
+        &plugin,
+        services.iter(),
+        arguments,
+        data,
+        ViewSize::default(),
+    )?;
     let report = run.run(editor, &AtomicBool::new(false), &mut |news| {
         // What the module shows early is part of its report.
         if let Some(text) = news.progress {
@@ -395,11 +402,20 @@ struct FindingRow<'a> {
     listed: String,
 }
 
+/// A part of the text of a row that goes to a range of its own.
+#[derive(Serialize)]
+struct PartRow {
+    column: usize,
+    columns: usize,
+    target: RangeRow,
+}
+
 #[derive(Serialize)]
 struct ViewRow<'a> {
     text: &'a str,
     target: Option<RangeRow>,
     command: Option<&'static str>,
+    parts: Vec<PartRow>,
 }
 
 #[derive(Serialize)]
@@ -492,6 +508,15 @@ impl<'a> Output<'a> {
                     text: &row.text,
                     target: row.link.map(|(offset, len)| range(offset, len)),
                     command: row.command.map(|command| command.name()),
+                    parts: row
+                        .parts
+                        .iter()
+                        .map(|part| PartRow {
+                            column: part.start,
+                            columns: part.len,
+                            target: range(part.link.0, part.link.1),
+                        })
+                        .collect(),
                 })
                 .collect(),
             proposed_edit,

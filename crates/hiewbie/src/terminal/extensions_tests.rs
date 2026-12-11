@@ -1,4 +1,4 @@
-use super::extensions::render_run;
+use super::extensions::{render_run, view_size};
 use super::*;
 use crate::extension_run::{PendingRun, RunError};
 use hiewbie_core::extensions::{EditDecision, RowCommand};
@@ -1141,6 +1141,7 @@ fn show_rows(ui: &mut Ui<MemorySource>, rows: &[(&str, (u64, u64), &str)]) {
             link: Some(*range),
             command: Some(RowCommand::parse(command).unwrap()),
             styles: Vec::new(),
+            parts: Vec::new(),
         })
         .collect();
     ui.finish_extension_run(
@@ -1693,6 +1694,130 @@ fn an_extension_compares_with_a_file_above_the_limit_of_a_small_one() {
     // Enter on the row goes to the difference.
     key(&mut ui, KeyCode::Enter);
     assert_eq!(ui.editor.cursor().get(), 0x20);
+}
+
+/// Let the open view fit a terminal, and run the module if it wants to know.
+fn fit(ui: &mut Ui<MemorySource>, width: u16, height: u16) -> bool {
+    ui.fit_extension_view(ratatui::layout::Rect::new(0, 0, width, height));
+    ui.run_pending_extension()
+}
+
+/// A map of two kinds of data in a terminal of 80 x 25, whose dialog has 17
+/// rows of 61 characters.
+fn run_map(len: usize) -> Ui<MemorySource> {
+    let mut bytes = vec![0; len / 2];
+    bytes.resize(len, 0xff);
+    let mut ui = ui(&bytes);
+    let example = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../examples/plugins/byte-map/byte-map.hxe");
+    load(&mut ui, &example);
+    assert!(!fit(&mut ui, 80, 25));
+    key(&mut ui, KeyCode::Enter);
+    assert!(ui.run_pending_extension());
+    ui
+}
+
+/// The rows of the map on the screen.
+fn map_rows(ui: &mut Ui<MemorySource>, width: u16, height: u16) -> Vec<String> {
+    let frame = screen(ui, width, height);
+    let rows = frame.lines().filter_map(|line| {
+        let mut words = line.split('║').nth(1)?.split_whitespace();
+        let address = words.next().filter(|word| word.len() == 8)?;
+        u64::from_str_radix(address, 16).ok()?;
+        words.next().map(str::to_owned)
+    });
+    rows.collect()
+}
+
+#[test]
+fn a_view_that_asks_for_its_size_fills_the_dialog_after_a_resize() {
+    const BYTES: usize = 0x1_0000;
+    let mut ui = run_map(BYTES);
+    for (width, height) in [(140, 50), (200, 60), (66, 20), (80, 25)] {
+        assert!(fit(&mut ui, width, height));
+        let size = view_size(ratatui::layout::Rect::new(0, 0, width, height));
+        let rows = map_rows(&mut ui, width, height);
+        let (columns, most) = (usize::from(size.columns), usize::from(size.rows));
+        // The map has at most 44 rows, and the dialog shows every row to its
+        // last character. Only the last one can be shorter.
+        let part = BYTES.div_ceil(columns * most.min(44));
+        let count = BYTES.div_ceil(part).div_ceil(columns);
+        assert_eq!(rows.len(), count, "{width} x {height}");
+        for row in &rows[..rows.len() - 1] {
+            assert_eq!(row.len(), columns, "{width} x {height}");
+        }
+        assert!(!fit(&mut ui, width, height), "the size did not change");
+    }
+    // Nothing runs once the results are closed.
+    key(&mut ui, KeyCode::Esc);
+    assert!(!fit(&mut ui, 140, 50));
+}
+
+#[test]
+fn the_parts_of_a_row_are_selected_with_the_keys_and_the_mouse() {
+    use ratatui::crossterm::event::{MouseButton::Left, MouseEvent, MouseEventKind};
+    let mut ui = run_map(2 * 61 * 17);
+    let first = screen(&mut ui, 80, 25);
+    assert!(first.contains("00000000 ......"), "{first}");
+    assert_eq!(map_rows(&mut ui, 80, 25).len(), 17);
+
+    // Left and Right select a part, and Up and Down stay in its column.
+    for code in [
+        KeyCode::Left,
+        KeyCode::Right,
+        KeyCode::Right,
+        KeyCode::Right,
+        KeyCode::Left,
+        KeyCode::Down,
+    ] {
+        key(&mut ui, code);
+    }
+    let view = screen(&mut ui, 80, 25);
+    assert!(view.contains("0000007E ......"), "{view}");
+    assert!(view.contains("Enter goes to the address"), "{view}");
+
+    // The module learns the selected column: a quarter around this part.
+    key(&mut ui, KeyCode::Char('+'));
+    assert!(ui.run_pending_extension());
+    assert!(screen(&mut ui, 80, 25).contains("1 byte in a character"));
+    key(&mut ui, KeyCode::Char('0'));
+    assert!(ui.run_pending_extension());
+
+    // A click selects the part under the pointer, a double click goes there.
+    let view = screen(&mut ui, 80, 25);
+    let (column, row) = view
+        .lines()
+        .enumerate()
+        .find_map(|(y, line)| {
+            let index = line.find("ffffff")?;
+            Some((line[..index].chars().count() as u16, y as u16))
+        })
+        .unwrap();
+    let now = Instant::now();
+    let click = |ui: &mut Ui<MemorySource>| {
+        for kind in [MouseEventKind::Down(Left), MouseEventKind::Up(Left)] {
+            ui.mouse_at(
+                MouseEvent {
+                    kind,
+                    column: column + 10,
+                    row,
+                    modifiers: KeyModifiers::NONE,
+                },
+                now,
+            );
+        }
+    };
+    click(&mut ui);
+    // Two bytes in each character, and the row has 30 zeros before them.
+    let target = FileOffset::new((8 * 61 + 31 + 10) * 2);
+    let view = screen(&mut ui, 80, 25);
+    let shown = format!("{:08X} ", target.get());
+    assert!(view.contains(&shown), "{shown}: {view}");
+    click(&mut ui);
+    assert!(ui.dialog.is_none());
+    assert_eq!(ui.editor.cursor(), target);
+    ui.editor.dispatch(Command::ReturnNavigation).unwrap();
+    assert_eq!(ui.editor.cursor(), FileOffset::new(0));
 }
 
 /// Step the extension that follows the cursor as the main loop does.

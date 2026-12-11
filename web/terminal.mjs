@@ -541,6 +541,11 @@ let checksumPanel = null;
 let checksumTicket = 0;
 let stringsPanel = null;
 let extensionResultsPanel = null;
+// The selected character in the rows of an extension's view. It stays when
+// the module draws the view again.
+let extensionViewColumn = 0;
+// What the module was told last, so that one size is sent once.
+let extensionViewSize = "";
 let extensionOutputUrl;
 let stringsTicket = 0;
 let resourceStringsPanel = null;
@@ -3572,6 +3577,8 @@ function renderExtensionResults(data) {
     // analysis that shows results early replaces them itself.
     if (extensionResultsPanel && ((frame?.extension_run && !data.live)
         || Object.entries(shown).every(([name, value]) => extensionResultsPanel[name] === value))) return;
+    const opened = !extensionResultsPanel;
+    if (opened) extensionViewColumn = 0;
     const previous = extensionResultsPanel && dialogForm.querySelector(".extension-view");
     const position = previous && {
         row: [...previous.children].indexOf(document.activeElement),
@@ -3636,25 +3643,83 @@ function renderExtensionResults(data) {
     // the view is interactive: then they pass Enter to the module, and every
     // row passes it the printable characters.
     const view = [];
-    const sendViewKey = (index, key) => send("extension_view_event", { ticket: data.ticket, index, key });
+    const sendViewKey = (index, key) =>
+        send("extension_view_event", { ticket: data.ticket, index, column: extensionViewColumn, key });
+    const openViewRow = (index) =>
+        send("extension_view_row", { ticket: data.ticket, index, column: extensionViewColumn });
     if (data.view.length) {
         const list = document.createElement("div");
         list.className = "extension-view";
         list.setAttribute("aria-label", `${data.name} view`);
-        // The text of a row, with a class on each part that has a style.
+        // The text of a row, with a class on each part that has a style. A
+        // part with an offset of its own is an element of its own as well.
         const fill = (element, row) => {
-            element.textContent = `${row.offset ?? " ".repeat(8)} `;
+            const address = document.createElement("span");
+            address.textContent = `${row.offset ?? " ".repeat(8)} `;
+            element.append(address);
+            const ends = (row.parts ?? []).flatMap(([start, length]) => [start, start + length]);
+            let column = 0;
             for (const { text, style } of row.segments ?? [{ text: row.text }]) {
-                const part = document.createElement("span");
-                part.textContent = text;
-                if (style) part.className = `row-${style}`;
-                element.append(part);
+                const characters = [...text];
+                const end = column + characters.length;
+                const cuts = [column, ...ends.filter((at) => at > column && at < end), end];
+                for (let cut = 1; cut < cuts.length; cut++) {
+                    if (cuts[cut] === cuts[cut - 1]) continue;
+                    const piece = document.createElement("span");
+                    piece.textContent = characters.slice(cuts[cut - 1] - column, cuts[cut] - column).join("");
+                    if (style) piece.className = `row-${style}`;
+                    if (row.parts) piece.dataset.column = cuts[cut - 1];
+                    element.append(piece);
+                }
+                column = end;
             }
             return element;
         };
+        // The last part that starts at or before the column, as the module
+        // and the native editor count it, or the first one.
+        const partAt = (row) => Math.max(0, row.parts.findLastIndex(([start]) => start <= extensionViewColumn));
+        const showPart = (element, row, selected) => {
+            const [start, length, offset] = row.parts[partAt(row)];
+            element.firstChild.textContent = `${selected ? offset : row.offset ?? " ".repeat(8)} `;
+            for (const piece of element.querySelectorAll("[data-column]")) {
+                const column = Number(piece.dataset.column);
+                piece.classList.toggle("row-selected", selected && column >= start && column < start + length);
+            }
+        };
+        // A click selects a part and a double click goes to it, so that a key
+        // can ask the module about the part first.
+        const partRow = (index, row) => {
+            const entry = fill(button("", (event) => {
+                if (event.detail === 0) {
+                    openViewRow(index);
+                    return;
+                }
+                const piece = event.target.closest("[data-column]");
+                if (piece) extensionViewColumn = Number(piece.dataset.column);
+                showPart(entry, row, true);
+                if (event.detail === 2) openViewRow(index);
+            }), row);
+            entry.addEventListener("focus", () => showPart(entry, row, true));
+            entry.addEventListener("blur", () => showPart(entry, row, false));
+            entry.addEventListener("keydown", (event) => {
+                const step = { ArrowLeft: -1, ArrowRight: 1 }[event.key];
+                if (!step || event.ctrlKey || event.altKey || event.metaKey || event.shiftKey) return;
+                event.preventDefault();
+                event.stopPropagation();
+                const part = Math.min(row.parts.length - 1, Math.max(0, partAt(row) + step));
+                [extensionViewColumn] = row.parts[part];
+                showPart(entry, row, true);
+                entry.querySelector(".row-selected")?.scrollIntoView({ block: "nearest", inline: "nearest" });
+            });
+            return entry;
+        };
         for (const [index, row] of data.view.entries()) {
-            if (row.offset) {
-                const entry = fill(button("", () => send("extension_view_row", { ticket: data.ticket, index })), row);
+            if (row.parts) {
+                const entry = partRow(index, row);
+                entry.disabled = data.live;
+                list.append(entry);
+            } else if (row.offset) {
+                const entry = fill(button("", () => openViewRow(index)), row);
                 if (row.command) {
                     const command = document.createElement("small");
                     command.textContent = ` · ${row.command}`;
@@ -3668,6 +3733,16 @@ function renderExtensionResults(data) {
                 list.append(fill(document.createElement("div"), row));
             }
         }
+        list.addEventListener("keydown", (event) => {
+            const step = { ArrowUp: -1, ArrowDown: 1 }[event.key];
+            if (!step || event.ctrlKey || event.altKey || event.metaKey || event.shiftKey) return;
+            const entries = [...list.querySelectorAll("button:not(:disabled)")];
+            const index = entries.indexOf(document.activeElement);
+            if (index < 0) return;
+            event.preventDefault();
+            event.stopPropagation();
+            entries[Math.min(entries.length - 1, Math.max(0, index + step))].focus();
+        });
         if (data.interactive) {
             const printable = (event) => /^[ -~]$/.test(event.key) && !event.ctrlKey && !event.altKey && !event.metaKey;
             list.addEventListener("keydown", (event) => {
@@ -3719,6 +3794,39 @@ function renderExtensionResults(data) {
         }
         list.scrollTo(position.scrollLeft, position.scrollTop);
     }
+    // A redrawn view already has the size that was sent for it.
+    if (opened) sendExtensionViewSize();
+}
+
+// Tell a module that asked for it how much of its view the dialog can show.
+function sendExtensionViewSize() {
+    const data = frame?.extension_results;
+    const list = dialogForm.querySelector(".extension-view");
+    if (!extensionResultsPanel || !data?.sized || data.live || frame.extension_run || !list?.children.length) return;
+    const probe = document.createElement("button");
+    probe.type = "button";
+    // The dialog is as wide as its rows, up to a limit of its own. A row that
+    // is too long for any page shows where that limit is.
+    const text = document.createElement("span");
+    text.textContent = "0".repeat(1000);
+    probe.append(text);
+    list.append(probe);
+    const character = text.getBoundingClientRect().width / 1000;
+    const box = probe.getBoundingClientRect();
+    const width = list.clientWidth - (box.width - character * 1000);
+    // A row with the gap above it. One more gap follows the last row.
+    const row = box.bottom - probe.previousElementSibling.getBoundingClientRect().bottom;
+    const height = parseFloat(getComputedStyle(list).maxHeight) - (row - box.height);
+    probe.remove();
+    if (!(character > 0 && row > 0 && width > 0 && height > 0)) return;
+    // The address and a space come before the text.
+    const columns = Math.max(1, Math.floor(width / character) - 9);
+    const rows = Math.max(1, Math.floor(height / row));
+    const size = `${data.ticket} ${columns} ${rows}`;
+    if (size === extensionViewSize) return;
+    extensionViewSize = size;
+    const index = Math.max(0, [...list.children].indexOf(document.activeElement));
+    send("extension_view_size", { ticket: data.ticket, index, column: extensionViewColumn, columns, rows });
 }
 
 function parseHexQuantity(field, label, allowZero = false) {
@@ -5523,6 +5631,7 @@ download.addEventListener("click", () => {
     // The document stays based on the selected File. An OS download is not
     // an acknowledgment that the original file was replaced.
 });
+window.addEventListener("resize", sendExtensionViewSize);
 new ResizeObserver(() => {
     cancelPointerGesture();
     if (frame && !exporting) send("resize", size());

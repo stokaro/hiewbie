@@ -9,7 +9,9 @@ use std::sync::atomic::AtomicBool;
 use hiewbie::file::FileSource;
 use hiewbie_core::extensions::{AnalysisManifest, MAX_MANIFEST_BYTES, file_too_large};
 use hiewbie_core::{ByteSource, Document, DocumentRevision, Editor, FileOffset, MAX_READ_BYTES};
-use hiewbie_plugin::{Analysis, Given, MAX_MODULE_BYTES, News, Plugin, Rejection, Report};
+use hiewbie_plugin::{
+    Analysis, Given, MAX_MODULE_BYTES, News, Plugin, Rejection, Report, ViewSize,
+};
 
 use crate::settings::extension_data;
 use crate::terminal::escaped_text;
@@ -112,6 +114,8 @@ pub(crate) struct RunSource {
     pub(crate) manifest: AnalysisManifest,
     pub(crate) base: FileOffset,
     pub(crate) input: Vec<u8>,
+    /// What the module knows about the size of its view.
+    pub(crate) view: ViewSize,
 }
 
 impl PendingRun {
@@ -125,11 +129,13 @@ impl PendingRun {
         loaded: impl Iterator<Item = &'a Plugin> + Clone,
         arguments: Vec<Vec<u8>>,
         data: Option<&Path>,
+        view: ViewSize,
     ) -> Result<Self, String> {
         let given = Given {
             state: extension_data::read(data, manifest)?,
             arguments,
             services: hiewbie_plugin::services(manifest, loaded)?,
+            view,
         };
         let started = hiewbie_plugin::start(plugin, manifest, editor, given)
             .map_err(|error| error.to_string())?;
@@ -140,6 +146,7 @@ impl PendingRun {
                 manifest: manifest.clone(),
                 base: started.base,
                 input: started.input,
+                view,
             }),
         })
     }
