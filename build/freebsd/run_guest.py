@@ -39,13 +39,14 @@ class Console:
             status = failure[1].decode("ascii")
             raise RuntimeError(f"guest qualification exited with status {status}")
 
-    def _read(self, deadline, description):
+    def _receive(self, deadline, description):
+        """Record the next console output. Returns false once QEMU closed it."""
         remaining = deadline - time.monotonic()
         if remaining <= 0 or not self.selector.select(remaining):
             raise RuntimeError(f"guest console timed out waiting for {description}")
         chunk = os.read(self.process.stdout.fileno(), 65536)
         if not chunk:
-            raise RuntimeError(f"guest console closed waiting for {description}")
+            return False
         self.received += len(chunk)
         if self.received > MAX_CONSOLE_BYTES:
             raise RuntimeError("guest console exceeded output budget")
@@ -53,6 +54,25 @@ class Console:
         self.log.flush()
         self.buffer.extend(chunk)
         self.screen.feed(chunk)
+        return True
+
+    def _read(self, deadline, description):
+        if not self._receive(deadline, description):
+            raise RuntimeError(f"guest console closed waiting for {description}")
+
+    def wait_for_poweroff(self, timeout):
+        """Wait for QEMU to exit and record what the guest prints until then.
+
+        An unread console would fill its pipe and stop QEMU, and the log would
+        not say how far a shutdown came.
+        """
+        deadline = time.monotonic() + timeout
+        self._check_failure()
+        while self._receive(deadline, "the guest to power off"):
+            self._check_failure()
+        self.process.wait(timeout=5)
+        if self.process.returncode:
+            raise RuntimeError(f"QEMU returned {self.process.returncode}")
 
     def expect(self, pattern, timeout=15):
         deadline = time.monotonic() + timeout
@@ -131,8 +151,10 @@ def qualify(machine, shutdown_timeout):
     machine.expect(rb"login: ", timeout=120)
     machine.send(b"root\r")
     machine.expect(rb"root@[^\r\n]*# ", timeout=20)
+    # The shell may drop keys typed before its next prompt, so the same command
+    # powers the guest off.
     machine.send(
-        b"stty -echo; (mount_cd9660 /dev/cd0 /mnt && /bin/sh /mnt/guest.sh prepare) "
+        b"stty -echo; (mount_cd9660 /dev/cd0 /mnt && /bin/sh /mnt/guest.sh prepare && poweroff) "
         b"|| printf '\\nHIEWBIE_GUEST_FAILED=%s\\n' \"$?\"\r"
     )
 
@@ -171,10 +193,7 @@ def qualify(machine, shutdown_timeout):
     machine.send(ESC)
     expect_restoration(machine)
     machine.expect(rb"\r?\nHIEWBIE_RUNTIME_JSON=\{[^\r\n]+\}\r?\n")
-    machine.send(b"poweroff\r")
-    machine.process.wait(timeout=shutdown_timeout)
-    if machine.process.returncode:
-        raise RuntimeError(f"QEMU returned {machine.process.returncode}")
+    machine.wait_for_poweroff(shutdown_timeout)
 
 
 def main():
