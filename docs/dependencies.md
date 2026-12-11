@@ -38,11 +38,11 @@ as exclusively MIT. Native dependency versions are exact manifest pins.
 | Package and API reference | Locked version | Purpose in hiewbie | Declared license and inspected package files |
 | --- | --- | --- | --- |
 | [ratatui](https://docs.rs/ratatui/0.30.2/ratatui/) | `0.30.2` | Terminal cells, widgets, bounded viewport rendering, and deterministic `TestBackend` tests | `MIT`; `LICENSE`, including Florian Dehau and The Ratatui Developers notices |
-| [unicode-segmentation](https://github.com/unicode-rs/unicode-segmentation/tree/66a032fd8d667bc47ac5b640b151dff3f5356d07) | `=1.13.3` | Native Text grapheme boundaries and byte mapping. Already locked as a Ratatui dependency. | `MIT OR Apache-2.0`; inspected the registry archive's `LICENSE-MIT`, `LICENSE-APACHE`, and recorded revision. |
-| [tempfile](https://docs.rs/tempfile/3.23.0/tempfile/) | `3.23.0` | Sibling temporary files, replacement persistence, and generated test fixtures | `MIT OR Apache-2.0`; `LICENSE-MIT` and `LICENSE-APACHE`; MIT notice names Steven Allen |
+| [unicode-segmentation](https://github.com/unicode-rs/unicode-segmentation/tree/35ee5c10a5ff119d9e9197a475bd27fbe260978f) | `=1.14.0` | Native Text grapheme boundaries and byte mapping. Already locked as a Ratatui dependency. | `MIT OR Apache-2.0`; inspected the registry archive's `LICENSE-MIT`, `LICENSE-APACHE`, and recorded revision. |
+| [tempfile](https://docs.rs/tempfile/3.27.0/tempfile/) | `3.27.0` | Sibling temporary files, replacement persistence, and generated test fixtures | `MIT OR Apache-2.0`; `LICENSE-MIT` and `LICENSE-APACHE`; MIT notice names Steven Allen |
 | [same-file](https://docs.rs/same-file/1.0.6/same_file/) | `1.0.6` | Compare opened-file identity with path identity before reads and replacement | Manifest spells the choice `Unlicense/MIT`; `COPYING` explicitly permits either license. Inspected `LICENSE-MIT` and `UNLICENSE`; MIT notice names Andrew Gallant |
 | [time](https://docs.rs/time/0.3.55/time/) | `0.3.55` | Checked date conversion for Files timestamps. Uses `std` and enables `local-offset` on Windows. | `MIT OR Apache-2.0`. Inspected `LICENSE-MIT` and `LICENSE-Apache`. |
-| [signal-hook](https://github.com/vorner/signal-hook/tree/e343491fa55de81cc3e79aa32380764f0730d5ee) | `0.3.18` | Unix signal flags for terminal suspension and termination. Already locked through Crossterm. | Manifest spells the choice `Apache-2.0/MIT`; inspected `LICENSE-APACHE` and `LICENSE-MIT`. |
+| [signal-hook](https://github.com/vorner/signal-hook/tree/0a1de6b932a20f6e38f0503bca6b2e9bcd12472b) | `0.4.6` | Unix signal flags for terminal suspension and termination. Crossterm brings [`0.3.18`](https://github.com/vorner/signal-hook/tree/e343491fa55de81cc3e79aa32380764f0730d5ee); both register through the same `signal-hook-registry`. | `MIT OR Apache-2.0`; inspected `LICENSE-APACHE` and `LICENSE-MIT`. The manifest of `0.3.18` spells the choice `Apache-2.0/MIT`. |
 | [libc](https://docs.rs/libc/0.2.191/libc/) | `0.2.191` | `cfg(unix)` only: supplies `O_NONBLOCK` to avoid blocking while opening a path that may be a FIFO | `MIT OR Apache-2.0`; `LICENSE-MIT` and `LICENSE-APACHE`; MIT notice names The Rust Project Developers |
 | [rustix](https://github.com/bytecodealliance/rustix/tree/4a563ad698b2c20ff848515821023d2265a788d0) | `1.1.6` | Linux and macOS only. Existing locked dependency used directly with `fs` for bounded, handle-based extended attributes, Linux access ACLs, the Linux inotify source watch, and the rename exchange used for checked save publication. | `Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT`; inspected the locked registry package manifest, source and all three license files. |
 | [winapi-util](https://docs.rs/winapi-util/0.1.11/winapi_util/) | `0.1.11` | `cfg(windows)` only: safe file information used to reject replacement saves through hard-linked files | `Unlicense OR MIT`; `COPYING`, `LICENSE-MIT`, and `UNLICENSE`; MIT notice names Andrew Gallant |
@@ -183,7 +183,7 @@ The `tar` and `filetime` packages below belong to archive assembly.
 | Package | Locked version | Declared license and registry source revision |
 | --- | --- | --- |
 | flate2 | 1.1.11 | MIT OR Apache-2.0, `cd06529164c5447958f309e649ffe6c9d6329865` |
-| tar | 0.4.44 | MIT OR Apache-2.0, `0671e117756b3daf9d6e5951b22c39a516e5fd53` |
+| tar | 0.4.46 | MIT OR Apache-2.0, `fc459c149f83bf4daceaa52e17d351989002e1a9` |
 | filetime | 0.2.30 | MIT OR Apache-2.0, `13bf4e976d2488444a9c0245fe05bf177126cb28` |
 | miniz_oxide | 0.9.1 | MIT OR Zlib OR Apache-2.0, `4e582392df3a739d2b0dfd2c537dc33e8942be38` |
 | adler2 | 2.0.1 | 0BSD OR MIT OR Apache-2.0, `89a031a0f42eeff31c70dc598b398cbf31f1680f` |
@@ -304,7 +304,7 @@ the package root, which can differ from the repository root.
 | `ratatui 0.30.2`, `ratatui-core 0.1.2`, `ratatui-crossterm 0.1.2`, `ratatui-widgets 0.3.2` | [e665c36cb14752a61cd777fbd06dbef8474f2add](https://github.com/ratatui/ratatui/tree/e665c36cb14752a61cd777fbd06dbef8474f2add) |
 | `crossterm 0.29.0` | [36d95b26a26e64b0f8c12edfe11f410a6d56a812](https://github.com/crossterm-rs/crossterm/tree/36d95b26a26e64b0f8c12edfe11f410a6d56a812) |
 | `lru 0.18.5` | [f1e972197053a6814e77b77afacb51f03fc03170](https://github.com/jeromefroe/lru-rs/tree/f1e972197053a6814e77b77afacb51f03fc03170) |
-| `tempfile 3.23.0` | [fe9f4a305b785abd1f4f912c8304bcc90024f695](https://github.com/Stebalien/tempfile/tree/fe9f4a305b785abd1f4f912c8304bcc90024f695) |
+| `tempfile 3.27.0` | [5c8fa12eb584931b4f1bccfde87eb72fbfa7dc61](https://github.com/Stebalien/tempfile/tree/5c8fa12eb584931b4f1bccfde87eb72fbfa7dc61) |
 | `same-file 1.0.6` | [5799cd323b8eefd17a089c950dac113f66c89c9e](https://github.com/BurntSushi/same-file/tree/5799cd323b8eefd17a089c950dac113f66c89c9e) |
 | `libc 0.2.191` | [ccc2ff4aaab962f7fde7b8edda7379c045b1ca12](https://github.com/rust-lang/libc/tree/ccc2ff4aaab962f7fde7b8edda7379c045b1ca12) |
 | `winapi-util 0.1.11` | [803874c57dc1f10ecd42f7c86d9de72f53818432](https://github.com/BurntSushi/winapi-util/tree/803874c57dc1f10ecd42f7c86d9de72f53818432) |

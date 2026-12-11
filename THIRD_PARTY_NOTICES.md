@@ -13,7 +13,7 @@ inspected license files, and the native/core boundary are recorded in the
 | --- | --- | --- |
 | Ratatui | `0.30.2` | MIT |
 | [Crossterm, through Ratatui](vendor/crossterm/UPSTREAM.md) | `0.29.0` | MIT |
-| tempfile | `3.23.0` | MIT OR Apache-2.0 |
+| tempfile | `3.27.0` | MIT OR Apache-2.0 |
 | same-file | `1.0.6` | Unlicense OR MIT; the older manifest spells this `Unlicense/MIT`, and `COPYING` confirms the choice |
 | time and its date conversion dependencies | `0.3.55` | MIT OR Apache-2.0 |
 | libc, Unix only | `0.2.191` | MIT OR Apache-2.0 |
