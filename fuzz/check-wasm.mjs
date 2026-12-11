@@ -14,7 +14,7 @@ const git = (...args) => execFileSync("git", args, { cwd: root, timeout: 30_000 
 // tracked and nonignored new files, so a dirty working tree has an exact digest.
 async function sourceDigest() {
   const names = git("ls-files", "--cached", "--others", "--exclude-standard", "-z", "--",
-    "fuzz", "crates/hiewbie-core", "tests/fixtures", "Cargo.lock", "Cargo.toml")
+    "fuzz", "crates/hiewbie-core", "crates/hiewbie-plugin", "examples/plugins", "tests/fixtures", "Cargo.lock", "Cargo.toml")
     .toString("utf8").split("\0").filter(Boolean);
   const digest = createHash("sha256");
   for (const name of sorted([...new Set(names)])) {

@@ -9,6 +9,7 @@ description = "Portable invariant handlers and deterministic fuzz corpus replay"
 
 [dependencies]
 hiewbie-core.workspace = true
+hiewbie-plugin = { path = "../../crates/hiewbie-plugin" }
 
 [lints]
 workspace = true

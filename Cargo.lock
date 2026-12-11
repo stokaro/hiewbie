@@ -436,6 +436,7 @@ name = "hiewbie-fuzz-replay"
 version = "0.0.0"
 dependencies = [
  "hiewbie-core",
+ "hiewbie-plugin",
 ]
 
 [[package]]

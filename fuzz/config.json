@@ -3,7 +3,7 @@
   "nightly": "nightly-2026-11-26",
   "cargo_fuzz": "0.12.0",
   "libfuzzer_sys": "0.4.13",
-  "targets": ["formats_symbols", "decoder", "addresses", "search", "edit_commands", "crypt"],
+  "targets": ["formats_symbols", "decoder", "addresses", "search", "edit_commands", "crypt", "extensions"],
   "max_input_bytes": 4096,
   "input_timeout_seconds": 5,
   "rss_limit_mb": 512,

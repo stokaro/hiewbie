@@ -1209,8 +1209,8 @@ bytes and addresses rather than distributing proprietary reference binaries.
 | Performance | Sparse files beyond 4 GiB, bounded memory, first-screen timing, cancellation |
 | Distribution | Unpack every required artifact, verify architecture, launch and edit a fixture |
 
-Fuzz parsers, address arithmetic, decoder adapters, search patterns, and document
-operations. A panic is a failure, including in a native dependency boundary.
+Fuzz parsers, address arithmetic, decoder adapters, search patterns, document
+operations, and the extension runtime. A panic is a failure, including in a native dependency boundary.
 Compare architecture-neutral command results across hosts. Manual discovery is
 useful, but repetitive validation must be automated.
 

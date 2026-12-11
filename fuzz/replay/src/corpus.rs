@@ -216,6 +216,9 @@ pub fn seeds() -> Vec<Seed> {
     ] {
         add(Target::Crypt, name, bytes.to_vec());
     }
+    for (name, bytes) in crate::extensions::seeds() {
+        add(Target::Extensions, &name, bytes);
+    }
     for (name, bytes) in [
         ("pe64-symbols", symbol_fixture::pe64()),
         (

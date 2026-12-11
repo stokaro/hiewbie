@@ -32,7 +32,7 @@ def digest_files(directory: Path) -> dict:
 def source_digest() -> str:
     paths = subprocess.check_output(
         ["git", "ls-files", "--cached", "--others", "--exclude-standard", "-z", "--",
-         "fuzz", "crates/hiewbie-core", "tests/fixtures", "Cargo.lock", "Cargo.toml",
+         "fuzz", "crates/hiewbie-core", "crates/hiewbie-plugin", "examples/plugins", "tests/fixtures", "Cargo.lock", "Cargo.toml",
          "rust-toolchain.toml"],
         cwd=ROOT,
     ).split(b"\0")
