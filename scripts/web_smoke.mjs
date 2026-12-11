@@ -4256,13 +4256,27 @@ try {
     assert((await text("#dialog-form")).includes("a browser does not say where"));
     assert.equal(lookups.length, 1);
     await closeKnown();
-    // The server of this session needs no other question, and Escape ends a
-    // request that nobody answers.
+    // The server of this session needs no other question. Its status goes to the
+    // module, and an answer that the browser holds back is a failure.
+    answerLookup = (response) => response.writeHead(503).end("busy");
+    await askKnown();
+    await knownResult("The server answered with status 503");
+    await closeKnown();
+    answerLookup = (response) => {
+        response.removeHeader("Access-Control-Allow-Origin");
+        response.end('{"FileName": "secret.txt"}');
+    };
+    await askKnown();
+    await knownResult("The server did not answer");
+    assert(!(await text("#dialog-form")).includes("secret.txt"));
+    assert.equal(lookups.length, 3);
+    await closeKnown();
+    // Escape ends a request that nobody answers.
     const silent = new Promise((resolve) => {
         answerLookup = (response) => response.on("close", resolve);
     });
     await askKnown();
-    await poll("the silent request", () => lookups.length === 2);
+    await poll("the silent request", () => lookups.length === 4);
     assert(await evaluate('document.querySelector("#popup").hidden'));
     await key("Escape");
     await waitStatus("Extension canceled; the document is unchanged");
@@ -4279,9 +4293,10 @@ try {
     await key("F11");
     await runEntry("Forget Look up the file by its hash decision");
     await waitStatus("Look up the file by its hash asks again before sending requests");
-    assert.equal(lookups.length, 2);
+    assert.equal(lookups.length, 4);
     assert.deepEqual(await readFile(knownFixture), known);
     console.log("PASS: Chromium asked before a Wasm module sent a request, kept to the decisions, and stopped a silent request.");
+    console.log("PASS: Chromium gave a Wasm module the status of an answer, and no answer of a server that does not allow this site.");
 
     // A browser has no programs, so the module gets a refusal without a question.
     for (const name of ["file-type.hxe", "file-type.wasm"]) {

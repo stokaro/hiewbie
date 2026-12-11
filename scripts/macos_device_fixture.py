@@ -29,6 +29,20 @@ def check_bytes(editor, node, data, offset):
         raise RuntimeError("The generated disk did not return the exact expected bytes")
 
 
+def check_module(editor, node, size):
+    """An extension reads the device as it reads a file."""
+    module = Path(__file__).resolve().parents[1] / "examples/plugins/entropy-map/entropy-map.hxe"
+    report = subprocess.run(
+        [str(editor), "--run-extension", str(module), "--device", "--", node],
+        capture_output=True, text=True, timeout=60, check=True,
+    ).stdout
+    # Each part has every byte value equally often.
+    for line in (f"Input: document FO 0000000000000000+{size:X}",
+                 "Message: 128 of 128 parts have more than 7.50 bits per byte"):
+        if line not in report.splitlines():
+            raise RuntimeError(f"The module did not report {line!r} for the device:\n{report[:400]}")
+
+
 def edit_device(editor, regular, image, original, disk):
     raw = disk.replace("/dev/disk", "/dev/rdisk", 1)
     options = ("--kbd-flush", "off", "--state", str(regular.with_suffix(".state")))
@@ -85,6 +99,7 @@ def main():
             disk = devices[0]
             for node in (disk, disk.replace("/dev/disk", "/dev/rdisk", 1)):
                 check_bytes(editor, node, original, 0x1F8)
+                check_module(editor, node, len(original))
             expected = edit_device(editor, regular, image, original, disk)
         finally:
             for disk in devices:
@@ -92,6 +107,7 @@ def main():
         if image.read_bytes() != expected or regular.read_bytes() != b"ordinary file":
             raise RuntimeError("the device write did not preserve the unedited bytes and regular file")
     print("PASS: macOS block and raw reads, native exclusive selection, canceled write, exact patch, and reopen")
+    print("PASS: an extension read the block and the raw device")
 
 
 if __name__ == "__main__":

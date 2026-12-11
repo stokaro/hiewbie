@@ -57,6 +57,20 @@ def check_terminal(binary: Path, image: Path, selection: str):
     print("PASS: native Files picker selected, edited, confirmed, and reopened a disposable loop device")
 
 
+def check_module(editor: Path, selection: str, size: int):
+    """An extension reads the device as it reads a file."""
+    module = Path(__file__).resolve().parents[1] / "examples/plugins/entropy-map/entropy-map.hxe"
+    report = subprocess.run(
+        [str(editor), "--run-extension", str(module), "--device", "--", selection],
+        capture_output=True, text=True, timeout=60, check=True,
+    ).stdout
+    for line in (f"Input: document FO 0000000000000000+{size:X}",
+                 "Message: 0 of 128 parts have more than 7.50 bits per byte"):
+        if line not in report.splitlines():
+            raise RuntimeError(f"The module did not report {line!r} for the device:\n{report[:400]}")
+    print("PASS: an extension read the loop device")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--test-binary", type=Path, required=True)
@@ -84,6 +98,7 @@ def main():
             env["HIEWBIE_LOOP_SELECTION"] = selection
             subprocess.run(test_args, check=True, env=env)
             check_terminal(editor, image, selection)
+            check_module(editor, selection, image.stat().st_size)
         finally:
             subprocess.run(["losetup", "--detach", selection], check=True)
 

@@ -44,7 +44,7 @@ there, not that a particular module has a replacement.
 | Local connections | Part | HTTP requests also go to a server on this computer, such as `http://localhost:8080` (`known-file`). No other protocol, and a module cannot wait for a connection from outside |
 | Run another program | Works | Up to four commands of the manifest, each after a decision of the user, with a copy of the open file, input from the module and up to 16 MiB of output (`file-type`). Not in the browser. A module cannot put its own values into a command, and it gets the output when the program has ended |
 | Open a link | Works | A row shows a page of a server that the manifest names in the web browser, after a question with the whole address (`pe-time`) |
-| Documents that are not files, such as a process | Missing | The editor itself opens [devices](commands.md#native-devices); no test runs a module on one. It does not open the memory of a process, so a module cannot either |
+| Documents that are not files, such as a process | Part | A module reads a [device](commands.md#native-devices) that the editor has open, such as a disk, like a file (`entropy-map` in the Linux and macOS device tests). The editor does not open the memory of a process, so a module cannot either (#253) |
 | Elevated rights | Missing | On purpose: the editor never asks the system for more rights than it was started with. Start it with them to open a device |
 
 ## User interface
@@ -102,5 +102,5 @@ These hold for every extension and have tests of their own:
 | PE_TIME | Works | |
 | Detect It Easy HEM, Strings.py | Works | The program or the script must be in a directory of `PATH` |
 | IDA-Names-Server.py | Part | A module cannot wait for names from IDA. It can get them over HTTP from a server on this computer, or from a file, and the user keeps them with F4 |
-| SECTOR | Part | No test runs a module on a device. The editor saves a marked block of one itself |
+| SECTOR | Works | The user opens the device in the editor, and the module reads it. The editor saves a marked block of it |
 | Elevate, fsPlus | Missing | Elevated rights, process memory; see above |
