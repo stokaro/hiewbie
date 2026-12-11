@@ -1,0 +1,111 @@
+{
+  "schema_version": 1,
+  "scenarios": [
+    "H21"
+  ],
+  "reference": "Registered HIEW 8.63",
+  "candidate_source_commit": "221cb2f4",
+  "candidate_target": "x86_64-pc-windows-msvc",
+  "windows_build": 20348,
+  "console_transport": "Win32 console records",
+  "console_sizes": [
+    [
+      80,
+      25
+    ],
+    [
+      100,
+      35
+    ]
+  ],
+  "fixture": "Generated PE32+ image: one .text section with stored data at 200h-11FFh, image base 400000h; variants change the bytes after 1200h, the subsystem word at DCh, and the DOS stub words at 2h, 4h, 8h, 0Ch, 10h and 18h",
+  "summary_panel": {
+    "frame_cells": [
+      70,
+      16
+    ],
+    "panel_cells": [
+      74,
+      18
+    ],
+    "panel_origin_80x25": [
+      3,
+      4
+    ],
+    "frame_origin_80x25": [
+      5,
+      5
+    ],
+    "frame_origin_100x35": [
+      15,
+      10
+    ],
+    "overlay_row_adds": 1,
+    "overlay_moves_panel_up": 1,
+    "shadow": "two columns to the right and one row below; characters kept, color = original color AND 07h",
+    "left_column_cells": 32,
+    "right_column_cells": 31
+  },
+  "overlay_row": {
+    "offset": "end of the last section's stored data",
+    "format": "Overlay        <offset:8 hex>[<size:8 hex>/<size decimal>/<size scaled> <unit>]",
+    "examples": {
+      "1": "0,000 Kb",
+      "288": "0,281 Kb",
+      "1536": "1,500 Kb",
+      "2047": "1,999 Kb",
+      "1000000": "976,562 Kb",
+      "1024000": "1000,000 Kb",
+      "1048575": "1023,999 Kb",
+      "1048576": "1,000 Mb",
+      "5243003": "5,000 Mb"
+    },
+    "absent_when_no_bytes_follow": true,
+    "not_measured": "the Gb unit"
+  },
+  "subsystem_names": {
+    "0": "(0)",
+    "1": "Native",
+    "2": "GUI",
+    "3": "Console",
+    "4": "(4)",
+    "5": "OS/2 char",
+    "6": "(6)",
+    "7": "Posix char",
+    "8": "(8)",
+    "9": "WindowsCE",
+    "10": "EFI app",
+    "11": "EFI boot",
+    "12": "EFI driver",
+    "13": "EFI ROM",
+    "14": "(14)",
+    "16": "(16)",
+    "17": "(17)",
+    "4660": "(4660)"
+  },
+  "first_hex_row_after": {
+    "F4 GoHdr": "PE signature",
+    "F5 Entry": "entry point",
+    "ObjTbl Enter": "section's first stored byte",
+    "OldHdr F5 Entry": "DOS entry",
+    "OldHdr F4 Image": "DOS load module",
+    "OldHdr F2 GoOvr": "DOS overlay",
+    "OldHdr F6 NewExe": "PE signature"
+  },
+  "old_header": {
+    "panel": "DOS header panel, 44-cell frame titled with the stub's offset, with the NewExe offset row",
+    "frame_origin_80x25": [
+      18,
+      4
+    ],
+    "frame_origin_100x35": [
+      28,
+      9
+    ],
+    "f8_newhdr": "restores the PE summary",
+    "escape": "closes to Hex",
+    "difference": "HIEW also shows OldHdr for a stub with a zero page count; hiewbie offers it only for a stub that DOS could load"
+  },
+  "scope": "Character cells and console colors of generated fixtures. Fonts and cursor shape are not measured.",
+  "fixture_generator": "Generated PE32+ variants written byte by byte; see fixture"
+}

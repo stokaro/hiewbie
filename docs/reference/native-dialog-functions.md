@@ -98,7 +98,7 @@ The labels remain visible in those measured states.
 | File History on another file | H15 | `F1` / `Ctrl+G` Help<br>`F2` Path<br>`F4` AltPth<br>`F5` Mark<br>`F8` Delete<br>`F9` Files |
 | Open alternate path | H10, H15 | `F1` / `Ctrl+G` Help |
 | Argument file list | H15 | No shared binding table |
-| PE header without TLS callback | H21 | `F1` / `Ctrl+G` Help<br>`F2` Flags **Unavailable** (PE header flag editing is unavailable)<br>`F3` Edit **Unavailable** (General PE header editing is unavailable)<br>`F4` GoHdr<br>`F5` Entry<br>`F6` ObjTbl<br>`F7` Import<br>`F8` OldHdr **Unavailable** (The old header view is unavailable)<br>`F9` Export<br>`F10` Dir<br>`F11` Tls **Unavailable** (No stored TLS callback is available)<br>`F12` Resour |
+| PE header without TLS callback | H21 | `F1` / `Ctrl+G` Help<br>`F2` Flags **Unavailable** (PE header flag editing is unavailable)<br>`F3` Edit **Unavailable** (General PE header editing is unavailable)<br>`F4` GoHdr<br>`F5` Entry<br>`F6` ObjTbl<br>`F7` Import<br>`F8` OldHdr **Unavailable** (No valid DOS stub header is available)<br>`F9` Export<br>`F10` Dir<br>`F11` Tls **Unavailable** (No stored TLS callback is available)<br>`F12` Resour |
 | PE header Help shortcuts | H21 | `Alt+F6` StrRes<br>`Alt+F9` UTC |
 | PE section list | H21 | `F1` / `Ctrl+G` Help<br>`F2` Flags **Unavailable** (Section flag editing is unavailable)<br>`F3` Edit **Unavailable** (Section editing is unavailable)<br>`F4` Add **Unavailable** (Adding sections is unavailable)<br>`F5` RVA **Unavailable** (Changing the section RVA is unavailable)<br>`F6` Offset **Unavailable** (Changing the section file offset is unavailable)<br>`F7` Clear **Unavailable** (Clearing sections is unavailable)<br>`F8` Delete **Unavailable** (Deleting sections is unavailable)<br>`F9` Update **Unavailable** (Saving section edits is unavailable) |
 | PE data directory list | H21 | `F1` / `Ctrl+G` Help<br>`F5` RVA |
@@ -116,7 +116,7 @@ The labels remain visible in those measured states.
 | Empty slice page on PE | H21 | `F1` / `Ctrl+G` Help<br>`F4` Fields<br>`F5` Entry<br>`F6` Region<br>`F7` Import<br>`F8` Header<br>`F9` Export |
 | PE symbol list | H21 | `F1` / `Ctrl+G` Help<br>`F4` Fields<br>`F5` Entry<br>`F6` Region<br>`F7` Import<br>`F8` Header<br>`F9` Export |
 | PE COFF auxiliary records | H21 | `F1` / `Ctrl+G` Help |
-| PE header with TLS callback | H21 | `F1` / `Ctrl+G` Help<br>`F2` Flags **Unavailable** (PE header flag editing is unavailable)<br>`F3` Edit **Unavailable** (General PE header editing is unavailable)<br>`F4` GoHdr<br>`F5` Entry<br>`F6` ObjTbl<br>`F7` Import<br>`F8` OldHdr **Unavailable** (The old header view is unavailable)<br>`F9` Export<br>`F10` Dir<br>`F11` Tls<br>`F12` Resour |
+| PE header with TLS callback | H21 | `F1` / `Ctrl+G` Help<br>`F2` Flags **Unavailable** (PE header flag editing is unavailable)<br>`F3` Edit **Unavailable** (General PE header editing is unavailable)<br>`F4` GoHdr<br>`F5` Entry<br>`F6` ObjTbl<br>`F7` Import<br>`F8` OldHdr **Unavailable** (No valid DOS stub header is available)<br>`F9` Export<br>`F10` Dir<br>`F11` Tls<br>`F12` Resour |
 | PE resource records | H21 | `F1` / `Ctrl+G` Help<br>`F2` byType<br>`F3` byOffs<br>`F4` bySize<br>`F9` Store |
 | PE resource strings on entry | H21 | `F1` / `Ctrl+G` Help<br>`F9` **Unlabeled** |
 | PE resource string mask | H10, H21 | `F1` / `Ctrl+G` Help |

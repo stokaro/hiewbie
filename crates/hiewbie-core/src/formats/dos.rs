@@ -176,21 +176,24 @@ pub(super) fn parse<S: ByteSource>(
                 // Preserve the DOS stub separately from the active executable mapping.
                 if matches!(
                     new_header,
-                    NewHeader::Ne(_) | NewHeader::Le(_) | NewHeader::Lx(_)
+                    NewHeader::Pe(_) | NewHeader::Ne(_) | NewHeader::Le(_) | NewHeader::Lx(_)
                 ) {
                     if let Ok(layout) = layout {
                         // Older DOS tools can round the stub's size past the active header.
                         let stub_end =
                             layout.load.offset.get() - reader.slice.offset.get() + layout.load.len;
-                        result
-                            .file_inventory
-                            .claim_independent(reader.range(0, stub_end.min(offset)));
+                        // PE headers already map the stub as load-backed bytes.
+                        if !matches!(new_header, NewHeader::Pe(_)) {
+                            result
+                                .file_inventory
+                                .claim_independent(reader.range(0, stub_end.min(offset)));
+                        }
                         result.dos_stub = Some(DosHeader {
                             newer_header: Some(reader.range(offset, width)?.offset),
                             ..header(&bytes, &layout)
                         });
                         read_fields(reader, &mut result, &bytes)?;
-                    } else {
+                    } else if !matches!(new_header, NewHeader::Pe(_)) {
                         result.file_inventory.incomplete = true;
                     }
                 }
