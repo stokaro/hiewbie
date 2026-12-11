@@ -52,6 +52,7 @@ class ScriptedWindow:
     report_keys: tuple[str, ...]
     report_checks: tuple[str, ...]
     command_arrows = False
+    cursor_styles: tuple[int, ...] = (5,)
     private_text: tuple[str, ...] = ()
 
     def __init__(self, root: Path, command: list[str]) -> None:
@@ -173,6 +174,8 @@ class ITerm2(ScriptedWindow):
     process = "iTerm2"
     rows = 25
     reports_modes = True
+    # It takes the shape of the cursor and can keep the blinking of its profile.
+    cursor_styles = (5, 6)
     protocol = "Kitty (CSI-u)"
     export_key = "alt+p"
     report_keys = ("shift+f7", "shift+f5", "shift+f12", "f11", "insert", "alt+p", "alt+f3", "ctrl+f7")
