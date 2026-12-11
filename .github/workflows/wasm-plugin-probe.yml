@@ -22,7 +22,7 @@ permissions:
 jobs:
   prototype:
     name: Native Wasmi and Wasmtime, plus Chromium worker
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 12
     env:
       CARGO_TARGET_DIR: ${{ github.workspace }}/target/wasm-plugin-probe

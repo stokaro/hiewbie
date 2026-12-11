@@ -22,7 +22,7 @@ jobs:
     concurrency:
       group: wasm-deploy-preview-${{ github.event.workflow_run.pull_requests[0].number }}
       cancel-in-progress: true
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 5
     steps:
       - name: Check out the trusted trigger client
@@ -58,7 +58,7 @@ jobs:
     concurrency:
       group: wasm-deploy-production
       cancel-in-progress: true
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 20
     steps:
       - name: Check out the selected main commit without credentials
@@ -99,7 +99,7 @@ jobs:
   reject-non-main:
     name: Reject a non-main production request
     if: github.event_name == 'workflow_dispatch' && github.ref != 'refs/heads/main'
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     steps:
       - name: Require the production branch
         run: |
