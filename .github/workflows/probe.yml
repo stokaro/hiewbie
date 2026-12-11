@@ -29,6 +29,7 @@ jobs:
         run: python3 probe_keys.py Terminal "$RUNNER_TEMP/probe/terminal"
       - name: Install iTerm2
         if: always()
+        timeout-minutes: 4
         run: |
           brew install --cask iterm2 2>&1 | tail -1
           defaults write com.googlecode.iterm2 SUEnableAutomaticChecks -bool false
@@ -36,7 +37,8 @@ jobs:
           defaults write com.googlecode.iterm2 PromptOnQuit -bool false
           defaults write com.googlecode.iterm2 NoSyncPermissionToShowTip -bool false
           /System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister -f /Applications/iTerm.app
-          open -a /Applications/iTerm.app; sleep 5
+          xattr -dr com.apple.quarantine /Applications/iTerm.app || true
+          (open -a /Applications/iTerm.app &) ; sleep 8; screencapture -x "$RUNNER_TEMP/iterm-first.png" || true
       - name: iTerm2
         if: always()
         timeout-minutes: 6
