@@ -189,7 +189,7 @@ fn a_failed_canceled_or_late_analysis_keeps_editor_state_and_a_later_run_succeed
 
     // Late: the catalog closes before the reply arrives, which is dropped.
     key(&mut ui, KeyCode::Enter);
-    let run = ui.take_extension_run().unwrap();
+    let mut run = ui.take_extension_run().unwrap();
     key(&mut ui, KeyCode::Esc);
     assert!(ui.dialog.is_none());
     let report = run.analyze_here();
@@ -859,24 +859,19 @@ fn an_extension_view_lists_fields_and_goes_to_their_bytes() {
     let _directory = run_mz_header(&mut ui);
     let view = screen(&mut ui, 80, 25);
     for expected in [
-        "         DOS header",
+        "         - DOS header",
         "00000010 e_magic               5A4D  'MZ'",
         "00000012 e_cblp                0000",
-        "DOS and PE file headers",
-        "Enter goes to the address | Tab Findings | F3 Mark | Esc returns",
+        "DOS and PE file headers; Space folds a section",
+        "Enter acts on the row | Tab Findings | F3 Mark | Esc returns",
     ] {
         assert!(view.contains(expected), "{expected} missing in {view}");
     }
-    // The first row is a heading without an address.
-    key(&mut ui, KeyCode::Enter);
-    assert!(screen(&mut ui, 80, 25).contains("This row has no address"));
-    assert_eq!(ui.editor.cursor().get(), 0x10);
-
     // A taller terminal shows more rows; the PE rows follow the DOS header.
     let tall = screen(&mut ui, 120, 50);
     for expected in [
         "0000004C e_lfanew              00000080",
-        "         PE file header",
+        "         - PE file header",
         "00000090 Signature             00004550  'PE'",
         "00000094 Machine               8664  AMD64",
         "00000096 NumberOfSections      0003",
@@ -898,7 +893,7 @@ fn an_extension_view_lists_fields_and_goes_to_their_bytes() {
         scrolled.contains("00000010               5A4D  'MZ'"),
         "{scrolled}"
     );
-    assert!(scrolled.contains("         er\u{20}"), "{scrolled}");
+    assert!(scrolled.contains("         ader\u{20}"), "{scrolled}");
     key(&mut ui, KeyCode::Left);
     assert!(row(&screen(&mut ui, 80, 25)).unwrap().contains("e_res   "));
 
@@ -1155,4 +1150,93 @@ fn mouse_selection_in_an_extension_view_goes_to_the_row() {
     }
     assert!(ui.dialog.is_none());
     assert_eq!(ui.editor.cursor().get(), 0x14);
+}
+
+/// The section titles of the open view, with their fold marks.
+fn titles(ui: &mut Ui<MemorySource>) -> Vec<&'static str> {
+    let view = screen(ui, 100, 50);
+    [
+        "- DOS header",
+        "+ DOS header",
+        "- PE file header",
+        "+ PE file header",
+    ]
+    .into_iter()
+    .filter(|title| view.contains(title))
+    .collect()
+}
+
+#[test]
+fn a_view_folds_its_sections_and_still_goes_to_the_right_bytes() {
+    let sample = pe_sample();
+    let mut ui = ui(&sample);
+    ui.dispatch(Command::Goto(FileOffset::new(0x10)));
+    let _directory = run_mz_header(&mut ui);
+    assert_eq!(titles(&mut ui), ["- DOS header", "- PE file header"]);
+
+    // Space folds the section under the cursor. The guest keeps that state.
+    key(&mut ui, KeyCode::Char(' '));
+    assert!(ui.run_pending_extension());
+    assert_eq!(titles(&mut ui), ["+ DOS header", "- PE file header"]);
+    assert!(!screen(&mut ui, 100, 50).contains("e_magic"));
+
+    // Enter on a row without an address reaches the guest as well.
+    key(&mut ui, KeyCode::Down);
+    key(&mut ui, KeyCode::Down);
+    key(&mut ui, KeyCode::Enter);
+    assert!(ui.run_pending_extension());
+    assert_eq!(titles(&mut ui), ["+ DOS header", "+ PE file header"]);
+    key(&mut ui, KeyCode::Enter);
+    assert!(ui.run_pending_extension());
+    assert_eq!(titles(&mut ui), ["+ DOS header", "- PE file header"]);
+
+    // A key the guest does not use repeats the view, and the selection stays.
+    key(&mut ui, KeyCode::Char('x'));
+    assert!(ui.run_pending_extension());
+    assert_eq!(titles(&mut ui), ["+ DOS header", "- PE file header"]);
+
+    // The rows moved up, and Enter still goes to the bytes of the row.
+    key(&mut ui, KeyCode::Down);
+    key(&mut ui, KeyCode::Down);
+    let view = screen(&mut ui, 100, 50);
+    assert!(view.contains("00000090 Signature"), "{view}");
+    assert!(view.contains("Enter goes to the address"));
+    key(&mut ui, KeyCode::Enter);
+    assert!(ui.dialog.is_none());
+    assert_eq!(ui.editor.cursor(), FileOffset::new(0x90));
+    assert_unchanged(&mut ui, &sample);
+}
+
+#[test]
+fn a_failed_or_canceled_view_event_keeps_the_rows_and_stops_the_keys() {
+    for (result, message) in [
+        (
+            Some(Err(extensions::RunError::Plugin(
+                hiewbie_plugin::Rejection::Trap,
+            ))),
+            "Extension: module trapped; the view no longer takes keys",
+        ),
+        (None, "Canceled; the view no longer takes keys"),
+    ] {
+        let sample = pe_sample();
+        let mut ui = ui(&sample);
+        ui.dispatch(Command::Goto(FileOffset::new(0x10)));
+        let _directory = run_mz_header(&mut ui);
+        key(&mut ui, KeyCode::Char(' '));
+        let run = ui.take_extension_run().unwrap();
+        ui.finish_extension_run(run, result);
+        let view = screen(&mut ui, 100, 50);
+        assert!(view.contains(message), "{view}");
+        assert_eq!(titles(&mut ui), ["- DOS header", "- PE file header"]);
+
+        // The rows still work, but nothing reaches the guest.
+        key(&mut ui, KeyCode::Char(' '));
+        assert!(!ui.run_pending_extension());
+        key(&mut ui, KeyCode::Enter);
+        assert!(screen(&mut ui, 100, 50).contains("This row has no address"));
+        key(&mut ui, KeyCode::Down);
+        key(&mut ui, KeyCode::Enter);
+        assert_eq!(ui.editor.cursor(), FileOffset::new(0x10));
+        assert_unchanged(&mut ui, &sample);
+    }
 }

@@ -3668,7 +3668,17 @@ try {
         (await text("#dialog-title")) === "Extensions · MZ and PE headers");
     const viewRows = await evaluate(`[...document.querySelectorAll("#dialog-form .extension-view > *")]
         .map((row) => row.textContent)`);
-    assert.equal(viewRows[0], `${" ".repeat(8)} DOS header`);
+    assert.equal(viewRows[0], `${" ".repeat(8)} - DOS header`);
+    // Space and Enter on a section title reach the module, which folds it.
+    const firstRow = () => evaluate('document.querySelector("#dialog-form .extension-view > button")?.textContent.trim()');
+    await evaluate('document.querySelector("#dialog-form .extension-view > button").focus()');
+    // Real key presses, so a button that also clicked on Space would unfold it.
+    await cdpKey(" ", "Space", 0, " ");
+    await poll("the folded section", async () => (await firstRow()) === "+ DOS header");
+    assert((await evaluate('document.querySelectorAll("#dialog-form .extension-view > button").length')) < viewRows.length);
+    assert.equal(await evaluate("document.activeElement.textContent.trim()"), "+ DOS header");
+    await cdpKey("Enter", "Enter", 0, "\r");
+    await poll("the unfolded section", async () => (await firstRow()) === "- DOS header");
     const machineRow = `00000084 ${"Machine".padEnd(22)}8664  AMD64`;
     assert(viewRows.includes(machineRow), viewRows.join("\n"));
     await evaluate(`[...document.querySelectorAll("#dialog-form .extension-view > button")]
@@ -3676,7 +3686,7 @@ try {
     await waitPosition("0000000000000084");
     await poll("the closed view", () => evaluate('document.querySelector("#popup").hidden'));
     assert.deepEqual(await readFile(peFixture), peHeader);
-    console.log("PASS: Chromium showed a Wasm module's own view and went to the address of a field.");
+    console.log("PASS: Chromium showed a Wasm module's own view, folded a section with a key, and went to the address of a field.");
 
     // A row's command runs after the panel closes. This module always reports
     // one row that lists references to 10h, so the list replaces the panel.

@@ -8,6 +8,10 @@
 //! so a host without threads stays responsive; between slices the caller
 //! checks for cancellation and passes the elapsed time for the deadline.
 //!
+//! A module that also exports `hiewbie_event` can redraw its view. The host
+//! then keeps the instance while the view is open, and [`Analysis::event`]
+//! starts one more bounded call that returns a new report.
+//!
 //! Guests may use the Wasm 1.0 instruction set plus the mutable-global,
 //! sign-extension, saturating float-to-int, multi-value, bulk-memory, and
 //! reference-types proposals. Other proposals, including SIMD, memory64,
@@ -131,6 +135,8 @@ pub struct Report {
     /// The input after the guest ran, when it may propose edits and the
     /// bytes differ. The host decides whether to apply them.
     pub edited: Option<Vec<u8>>,
+    /// The guest can redraw this view; see [`Analysis::event`].
+    pub interactive: bool,
 }
 
 /// What the host does with the guest's input buffer after a run.
@@ -142,8 +148,41 @@ pub enum Access {
     Edit,
 }
 
-/// A validated module. Each analysis call uses a fresh instance, so no guest
-/// state survives between calls.
+/// What the user did on a row of an interactive view.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct ViewEvent {
+    /// Index of the selected row in the last report.
+    pub row: usize,
+    pub key: ViewKey,
+}
+
+/// The keys a view receives. The host keeps every other key for itself.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum ViewKey {
+    /// Enter on a row without a range.
+    Enter,
+    /// A printable ASCII character, including Space.
+    Char(char),
+}
+
+impl ViewKey {
+    /// The key for a character the host read, if views receive it.
+    pub fn from_char(character: char) -> Option<Self> {
+        (' '..='~')
+            .contains(&character)
+            .then_some(Self::Char(character))
+    }
+
+    fn code(self) -> i32 {
+        match self {
+            Self::Enter => 13,
+            Self::Char(character) => character as i32,
+        }
+    }
+}
+
+/// A validated module. Each analysis uses a fresh instance, so no guest state
+/// survives from one analysis to the next.
 pub struct Plugin {
     engine: Engine,
     module: Module,
@@ -157,9 +196,11 @@ struct Exports {
     input: TypedFunc<i32, i32>,
     analyze: TypedFunc<i32, i32>,
     output: TypedFunc<(), i32>,
+    /// Optional: redraws the view after a [`ViewEvent`].
+    event: Option<TypedFunc<(i32, i32), i32>>,
 }
 
-/// One analysis in progress, in a fresh instance.
+/// One analysis in a fresh instance, and the view it opened.
 pub struct Analysis {
     store: Store<StoreLimits>,
     exports: Exports,
@@ -181,8 +222,12 @@ enum Phase {
     Version,
     Input,
     Analyze,
+    Event(ViewEvent),
     Output(usize),
+    /// The last call returned a report.
     Finished,
+    /// A call failed, so the guest's state is unknown.
+    Failed,
 }
 
 impl Plugin {
@@ -247,16 +292,7 @@ impl Plugin {
         access: Access,
         canceled: &AtomicBool,
     ) -> Result<Report, Rejection> {
-        let started = Instant::now();
-        let mut analysis = self.start(input, access)?;
-        loop {
-            if canceled.load(Ordering::Acquire) {
-                return Err(Rejection::Canceled);
-            }
-            if let Some(result) = analysis.step(started.elapsed()) {
-                return result;
-            }
-        }
+        self.start(input, access)?.run(canceled)
     }
 
     fn begin(&self, input: Vec<u8>, access: Access, budget: u64) -> Result<Analysis, Rejection> {
@@ -293,6 +329,14 @@ impl Plugin {
             output: instance
                 .get_typed_func(&store, "hiewbie_output")
                 .map_err(missing)?,
+            event: match instance.get_export(&store, "hiewbie_event") {
+                Some(_) => Some(
+                    instance
+                        .get_typed_func(&store, "hiewbie_event")
+                        .map_err(missing)?,
+                ),
+                None => None,
+            },
         };
         Ok(Analysis {
             used: FUEL_SLICE - store.get_fuel().unwrap_or(0),
@@ -310,16 +354,50 @@ impl Plugin {
 }
 
 impl Analysis {
-    /// Run at most one fuel slice. `elapsed` is the time since the analysis
-    /// started, by the caller's clock. Returns `None` while the guest is
-    /// still running. After it returns a result the analysis is over, and
-    /// later calls report [`Rejection::Trap`].
+    /// Run the current call on this thread. Another thread may set
+    /// `canceled`; it is checked between slices. A canceled guest cannot
+    /// take another event.
+    #[cfg(not(all(target_arch = "wasm32", target_os = "unknown")))]
+    pub fn run(&mut self, canceled: &AtomicBool) -> Result<Report, Rejection> {
+        let started = Instant::now();
+        loop {
+            if canceled.load(Ordering::Acquire) {
+                self.phase = Phase::Failed;
+                self.pending = None;
+                return Err(Rejection::Canceled);
+            }
+            if let Some(result) = self.step(started.elapsed()) {
+                return result;
+            }
+        }
+    }
+
+    /// Pass one event to the guest after its last call returned a report.
+    /// [`Self::step`] or [`Self::run`] then gives the new report. The call
+    /// has the budget and deadline of an analysis. Returns false when the
+    /// guest takes no events or its last call failed.
+    pub fn event(&mut self, event: ViewEvent) -> bool {
+        if self.exports.event.is_none() || !matches!(self.phase, Phase::Finished) {
+            return false;
+        }
+        self.used = 0;
+        self.phase = Phase::Event(event);
+        true
+    }
+
+    /// Run at most one fuel slice. `elapsed` is the time since the current
+    /// call started, by the caller's clock. Returns `None` while the guest is
+    /// still running. After it returns a result the call is over, and later
+    /// steps report [`Rejection::Trap`] until the next event.
     pub fn step(&mut self, elapsed: Duration) -> Option<Result<Report, Rejection>> {
+        if matches!(self.phase, Phase::Finished | Phase::Failed) {
+            return Some(Err(Rejection::Trap));
+        }
         match self.advance(elapsed) {
             Ok(None) => None,
             Ok(Some(report)) => Some(Ok(report)),
             Err(rejection) => {
-                self.phase = Phase::Finished;
+                self.phase = Phase::Failed;
                 self.pending = None;
                 Some(Err(rejection))
             }
@@ -327,9 +405,6 @@ impl Analysis {
     }
 
     fn advance(&mut self, elapsed: Duration) -> Result<Option<Report>, Rejection> {
-        if matches!(self.phase, Phase::Finished) {
-            return Err(Rejection::Trap);
-        }
         if elapsed >= self.run_time {
             return Err(Rejection::Deadline);
         }
@@ -350,8 +425,16 @@ impl Analysis {
                 Phase::Version => exports.version.call_resumable(&mut self.store, ()),
                 Phase::Input => exports.input.call_resumable(&mut self.store, len),
                 Phase::Analyze => exports.analyze.call_resumable(&mut self.store, len),
+                Phase::Event(event) => {
+                    // A report has at most 256 rows, so the index fits.
+                    let arguments = (event.row as i32, event.key.code());
+                    match &exports.event {
+                        Some(call) => call.call_resumable(&mut self.store, arguments),
+                        None => return Err(Rejection::Trap),
+                    }
+                }
                 Phase::Output(_) => exports.output.call_resumable(&mut self.store, ()),
-                Phase::Finished => return Err(Rejection::Trap),
+                Phase::Finished | Phase::Failed => return Err(Rejection::Trap),
             },
         }
         .map_err(trap)?;
@@ -380,7 +463,7 @@ impl Analysis {
                     .map_err(|_| Rejection::MemoryLimit)?;
                 Phase::Analyze
             }
-            Phase::Analyze => Phase::Output(
+            Phase::Analyze | Phase::Event(_) => Phase::Output(
                 usize::try_from(value)
                     .ok()
                     .filter(|len| *len <= MAX_OUTPUT_BYTES)
@@ -394,9 +477,11 @@ impl Analysis {
                     .memory
                     .read(&self.store, pointer()?, &mut report)
                     .map_err(|_| Rejection::MemoryLimit)?;
-                self.phase = Phase::Finished;
                 let mut report = parse_report(&report, self.input.len() as u64)?;
-                if self.access == Access::Edit {
+                report.interactive = self.exports.event.is_some() && !report.view.is_empty();
+                // Only the analysis proposes an edit, never an event.
+                let access = std::mem::replace(&mut self.access, Access::Read);
+                if access == Access::Edit {
                     // Wasm memory never moves or shrinks, so the address the
                     // guest gave for its input still names the same bytes.
                     let mut edited = vec![0; self.input.len()];
@@ -406,9 +491,10 @@ impl Analysis {
                         .map_err(|_| Rejection::MemoryLimit)?;
                     report.edited = (edited != self.input).then_some(edited);
                 }
+                self.phase = Phase::Finished;
                 return Ok(Some(report));
             }
-            Phase::Finished => return Err(Rejection::Trap),
+            Phase::Finished | Phase::Failed => return Err(Rejection::Trap),
         };
         Ok(None)
     }

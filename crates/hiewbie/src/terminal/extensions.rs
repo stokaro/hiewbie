@@ -1,20 +1,24 @@
 use std::{
-    cell::Cell,
+    cell::{Cell, RefCell},
     collections::VecDeque,
+    fmt,
     io::{self, Write},
     path::{Path, PathBuf},
-    sync::Arc,
-    time::Instant,
+    sync::{Arc, atomic::AtomicBool},
+    time::{Duration, Instant},
 };
 
 use hiewbie::file::FileSource;
 use hiewbie_core::extensions::{
     AnalysisManifest, Catalog, Descriptor, EditDecision, EditGrants, Entry, MAX_MANIFEST_BYTES,
-    Operation, ProposedEdit, RowCommand,
+    Operation, ProposedEdit,
 };
 use hiewbie_core::formats::FileRange;
 use hiewbie_core::{ByteSource, Command, Document, DocumentRevision, ExtensionMark, FileOffset};
-use hiewbie_plugin::{Access, Finding, MAX_MODULE_BYTES, Plugin, Rejection, Report, ViewRow};
+use hiewbie_plugin::{
+    Access, Analysis, Finding, MAX_MODULE_BYTES, Plugin, Rejection, Report, ViewEvent, ViewKey,
+    ViewRow,
+};
 use ratatui::{
     Frame, Terminal,
     crossterm::event::{KeyCode, KeyEvent, KeyModifiers, MouseEvent},
@@ -109,11 +113,16 @@ pub(super) struct LoadedPlugin {
     plugin: Arc<Plugin>,
 }
 
-/// An analysis the main loop runs on a worker thread.
+/// A started guest call the main loop runs on a worker thread.
 pub(super) struct PendingRun {
+    analysis: Box<Analysis>,
+    /// What the analysis reads. An event of an open view has none: its
+    /// report replaces the view of the open results.
+    source: Option<RunSource>,
+}
+
+struct RunSource {
     manifest: AnalysisManifest,
-    plugin: Arc<Plugin>,
-    access: Access,
     base: FileOffset,
     revision: DocumentRevision,
     input: Vec<u8>,
@@ -137,7 +146,13 @@ struct Results {
     /// Bytes the extension proposes. While present, the dialog asks for
     /// consent before it shows the findings.
     proposal: Option<ProposedEdit>,
+    /// The guest behind an interactive view, between its events.
+    guest: Option<Box<Analysis>>,
 }
+
+/// A view event shows no progress panel before this, so that a quick redraw
+/// does not flash one.
+const EVENT_PROGRESS_DELAY: Duration = Duration::from_millis(150);
 
 /// Columns Left and Right scroll a view row.
 const VIEW_SCROLL: usize = 8;
@@ -160,6 +175,17 @@ impl Results {
         })
     }
 
+    /// Show the report of a view event and keep the guest for the next one.
+    fn redraw(&mut self, report: Report, guest: Box<Analysis>) {
+        self.guest = report.interactive.then_some(guest);
+        self.message = report.message;
+        self.findings = report.findings;
+        self.view = report.view;
+        self.viewing = !self.view.is_empty();
+        self.selected = self.selected.min(self.findings.len().saturating_sub(1));
+        self.view_selected = self.view_selected.min(self.view.len().saturating_sub(1));
+    }
+
     fn len(&self) -> usize {
         if self.viewing {
             self.view.len()
@@ -175,6 +201,18 @@ impl Results {
         } else {
             &mut self.selected
         }
+    }
+
+    /// Pass a key on the selected row to the guest, if it takes events.
+    fn event(&mut self, key: ViewKey) -> Option<PendingRun> {
+        let mut analysis = self.guest.take()?;
+        let row = self.view_selected;
+        analysis
+            .event(ViewEvent { row, key })
+            .then_some(PendingRun {
+                analysis,
+                source: None,
+            })
     }
 
     fn widest_view_row(&self) -> usize {
@@ -364,11 +402,14 @@ impl ExtensionPicker {
             } else {
                 " | Tab Findings | F3 Mark"
             };
-            let action = results
-                .view
-                .get(results.view_selected)
-                .and_then(|row| row.command)
-                .map_or("goes to the address", RowCommand::description);
+            let action = match results.view.get(results.view_selected) {
+                Some(row) if row.link.is_none() && results.guest.is_some() => "acts on the row",
+                Some(ViewRow {
+                    command: Some(command),
+                    ..
+                }) => command.description(),
+                _ => "goes to the address",
+            };
             let footer = [
                 self.error.clone().unwrap_or(summary),
                 format!("Enter {action}{tab} | Esc returns"),
@@ -763,6 +804,10 @@ impl<S: ByteSource> Ui<S> {
                                     Err(error) => picker.error = Some(error.to_string()),
                                 }
                             }
+                            (None, _) if results.guest.is_some() => {
+                                picker.pending = results.event(ViewKey::Enter);
+                                picker.error = None;
+                            }
                             (None, _) => picker.error = Some("This row has no address".into()),
                         }
                     }
@@ -778,6 +823,16 @@ impl<S: ByteSource> Ui<S> {
                             }
                             Err(error) => picker.error = Some(error.to_string()),
                         }
+                    }
+                }
+                (KeyCode::Char(character), KeyModifiers::NONE | KeyModifiers::SHIFT)
+                    if results.viewing =>
+                {
+                    if let Some(key) = ViewKey::from_char(character)
+                        && let Some(run) = results.event(key)
+                    {
+                        picker.pending = Some(run);
+                        picker.error = None;
                     }
                 }
                 _ => {}
@@ -1056,17 +1111,23 @@ impl<S: ByteSource> Ui<S> {
             .document()
             .revision()
             .map_err(|error| error.to_string())?;
+        let access = if manifest.edits {
+            Access::Edit
+        } else {
+            Access::Read
+        };
+        let analysis = plugin
+            .start(&input, access)
+            .map(Box::new)
+            .map_err(|rejection| format!("Extension: {rejection}"))?;
         Ok(PendingRun {
-            manifest: manifest.clone(),
-            plugin,
-            access: if manifest.edits {
-                Access::Edit
-            } else {
-                Access::Read
-            },
-            base,
-            revision,
-            input,
+            analysis,
+            source: Some(RunSource {
+                manifest: manifest.clone(),
+                base,
+                revision,
+                input,
+            }),
         })
     }
 
@@ -1085,9 +1146,26 @@ impl<S: ByteSource> Ui<S> {
         run: PendingRun,
         result: Option<Result<Report, RunError>>,
     ) {
-        if !matches!(self.dialog, Some(Dialog::Extensions(_))) {
+        let Some(Dialog::Extensions(picker)) = &mut self.dialog else {
             return;
-        }
+        };
+        let PendingRun { analysis, source } = run;
+        let Some(run) = source else {
+            picker.clear_pointer();
+            picker.error = match result {
+                Some(Ok(report)) => {
+                    if let Some(results) = &mut picker.results {
+                        results.redraw(report, analysis);
+                    }
+                    None
+                }
+                None | Some(Err(RunError::Plugin(Rejection::Canceled))) => {
+                    Some("Canceled; the view no longer takes keys".into())
+                }
+                Some(Err(failure)) => Some(format!("{failure}; the view no longer takes keys")),
+            };
+            return;
+        };
         let mut error = None;
         let results = match result {
             Some(Ok(report)) => {
@@ -1131,6 +1209,7 @@ impl<S: ByteSource> Ui<S> {
                     _ => {}
                 }
                 Some(Box::new(Results {
+                    guest: report.interactive.then_some(analysis),
                     manifest: run.manifest,
                     message: report.message,
                     base: run.base,
@@ -1148,12 +1227,8 @@ impl<S: ByteSource> Ui<S> {
                 error = Some("Extension canceled; the document is unchanged".into());
                 None
             }
-            Some(Err(RunError::Plugin(rejection))) => {
-                error = Some(format!("Extension: {rejection}"));
-                None
-            }
-            Some(Err(RunError::Io(failure))) => {
-                error = Some(escaped_text(&format!("Extension: {failure}")));
+            Some(Err(failure)) => {
+                error = Some(failure.to_string());
                 None
             }
         };
@@ -1169,7 +1244,7 @@ impl<S: ByteSource> Ui<S> {
     /// Run a pending analysis on this thread, for tests without a terminal.
     #[cfg(test)]
     pub(super) fn run_pending_extension(&mut self) -> bool {
-        let Some(run) = self.take_extension_run() else {
+        let Some(mut run) = self.take_extension_run() else {
             return false;
         };
         let result = run.analyze_here();
@@ -1199,14 +1274,17 @@ impl<S: ByteSource> Ui<S> {
     }
 }
 
+impl PendingRun {
+    fn run(&mut self, canceled: &AtomicBool) -> Result<Report, RunError> {
+        self.analysis.run(canceled).map_err(RunError::Plugin)
+    }
+}
+
 #[cfg(test)]
 impl PendingRun {
     /// Analyze on this thread, as the worker would.
-    pub(super) fn analyze_here(&self) -> Result<Report, RunError> {
-        let canceled = std::sync::atomic::AtomicBool::new(false);
-        self.plugin
-            .analyze(&self.input, self.access, &canceled)
-            .map_err(RunError::Plugin)
+    pub(super) fn analyze_here(&mut self) -> Result<Report, RunError> {
+        self.run(&AtomicBool::new(false))
     }
 }
 
@@ -1215,46 +1293,64 @@ pub(super) enum RunError {
     Plugin(Rejection),
 }
 
+impl fmt::Display for RunError {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Plugin(rejection) => write!(formatter, "Extension: {rejection}"),
+            Self::Io(error) => formatter.write_str(&escaped_text(&format!("Extension: {error}"))),
+        }
+    }
+}
+
 impl From<io::Error> for RunError {
     fn from(error: io::Error) -> Self {
         Self::Io(error)
     }
 }
 
-/// Run a pending analysis on a worker thread. Esc and Ctrl+C cancel it
+/// Run a pending guest call on a worker thread. Esc and Ctrl+C cancel it
 /// between instruction-budget slices.
 pub(super) fn run(
     ui: &mut Ui<FileSource>,
     terminal: &mut Terminal<EditorBackend<impl Write>>,
     guard: &mut TerminalGuard,
-    run: PendingRun,
+    mut run: PendingRun,
     deferred_keys: &mut VecDeque<KeyEvent>,
 ) -> io::Result<()> {
-    guard.set_input_caret(false)?;
-    terminal.draw(|frame| {
-        render::render_file_preparation(frame, None, FilePreparation::Extension, false)
-    })?;
+    let started = Instant::now();
+    // An analysis shows the progress panel at once, a view event only when
+    // the guest takes a moment.
+    let shown = Cell::new(false);
+    let terminal = RefCell::new(terminal);
+    let guard = RefCell::new(guard);
+    let show = |canceled| {
+        if !shown.replace(true) {
+            guard.borrow_mut().set_input_caret(false)?;
+        }
+        terminal.borrow_mut().draw(|frame| {
+            render::render_file_preparation(frame, None, FilePreparation::Extension, canceled)
+        })?;
+        io::Result::Ok(())
+    };
+    if run.source.is_some() {
+        show(false)?;
+    }
     let resumed = Cell::new(false);
-    let plugin = Arc::clone(&run.plugin);
-    let input = &run.input;
-    let access = run.access;
     let result = save::prepare_cancellable_with_events(
-        |canceled| {
-            plugin
-                .analyze(input, access, canceled)
-                .map_err(RunError::Plugin)
+        |canceled| run.run(canceled),
+        |timeout| {
+            if !shown.get() && started.elapsed() >= EVENT_PROGRESS_DELAY {
+                show(false)?;
+            }
+            guard.borrow_mut().poll_worker_event(timeout, &resumed)
         },
-        |timeout| guard.poll_worker_event(timeout, &resumed),
         |canceled| {
-            redraw_after_worker_resume(terminal, &resumed)?;
-            terminal.draw(|frame| {
-                render::render_file_preparation(frame, None, FilePreparation::Extension, canceled)
-            })?;
-            Ok(())
+            redraw_after_worker_resume(&mut terminal.borrow_mut(), &resumed)?;
+            show(canceled)
         },
         deferred_keys,
     )?;
-    redraw_after_worker_resume(terminal, &resumed)?;
+    redraw_after_worker_resume(&mut terminal.borrow_mut(), &resumed)?;
     ui.finish_extension_run(run, result);
     Ok(())
 }

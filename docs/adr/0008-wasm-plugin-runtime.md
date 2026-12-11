@@ -112,6 +112,7 @@ Plugin ABI 1 has no imports and no start function. The module exports:
 | `hiewbie_input` | `(len: i32) -> i32` | Address where the host writes `len` input bytes |
 | `hiewbie_analyze` | `(len: i32) -> i32` | Analyzes the input and returns the report length |
 | `hiewbie_output` | `() -> i32` | Address of the report |
+| `hiewbie_event` (optional) | `(row: i32, key: i32) -> i32` | Handles a key on a view row and returns the length of the new report |
 
 The report is UTF-8 text with one record per line. `F <offset> <length>
 <label>` reports a nonempty range relative to the input start, with decimal
@@ -124,9 +125,28 @@ empty, and are limited to 120 characters and 256 rows. Labels are limited to
 characters are rejected. A report is limited to 16 KiB and 256 findings. A
 range outside the input or any other line rejects the whole report.
 
-A view is static text the host lays out: the guest receives no key, mouse
-or resize event and cannot redraw. The host scrolls it, follows a row's
-range with a return position, and restores the editor view on Escape.
+The host lays out a view, scrolls it, follows a row's range with a return
+position, and restores the editor view on Escape. The guest never receives a
+mouse or resize event and knows nothing about the size of the screen.
+
+A module that exports `hiewbie_event` gets an interactive view. The host
+then passes it the index of the selected row and one key: the code of a
+printable ASCII character, or 13 for Enter on a row without a range. Enter on
+a row with a range stays with the host, as do the arrows, Tab, the function
+keys and Escape, so a module cannot trap the user in its view. The guest
+answers with a complete report that replaces the rows, findings and message.
+The host keeps the selected row index, clamped to the new rows. A module
+without the export works as before, so the ABI version stays 1. An export
+with another type is rejected when the module loads.
+
+The host keeps the instance of the run between events, so the module can
+hold state such as folded sections. That instance still sees only the input
+of the run. Each event gets its own 200 million fuel units and ten seconds,
+and Escape cancels it. An event never proposes bytes: a module with
+`capability=edit` can do that only in its analysis. A trap, a cancellation, an
+exhausted limit or an invalid report ends the instance. The last valid rows
+stay on the screen and still go to their ranges, but take no more keys.
+Closing the view drops the instance.
 
 A command row names one of these commands:
 
@@ -159,7 +179,7 @@ Other proposals fail validation, including SIMD, memory64, multi-memory,
 tail calls and extended constants. The host sets each proposal explicitly
 instead of relying on Wasmi defaults.
 
-Each call uses a fresh instance. Its store allows one memory of 16 MiB, one
+Each analysis uses a fresh instance. Its store allows one memory of 16 MiB, one
 table and one instance. The call runs in slices of one million fuel units,
 up to 200 million in total including instantiation. `Analysis::step` runs
 one slice; the caller passes the time since the run started, and the
@@ -176,7 +196,8 @@ Its worker has no second thread, so it calls `hx_extension_step` on a 16 ms
 timer, up to eight slices per turn, and passes elapsed time from
 `performance.now()`. Escape reaches the worker between turns and drops the
 analysis. While a run is active the session ignores other requests, as the
-native modal does. Running the guest inside the editor's worker rather than
+native modal does. A view event runs the same way under a new ticket, so a
+key sent from rows that have been replaced is refused. Running the guest inside the editor's worker rather than
 in a separate one keeps fuel, limits and rejections identical to the native
 host, and Wasmi gives the guest no access to editor memory. The cost is that
 one slice, a few milliseconds, blocks the editor worker, and the browser
@@ -262,8 +283,8 @@ F5 rescans that directory and F8 unloads a local entry with its module. The
 [command reference](../commands.md#installed-extensions) gives the rules.
 
 Still open in this slice: protected capabilities beyond edit consent,
-host imports, persisted annotations, views that receive events or stream
-output, formats, and a bundled browser extension set.
+host imports, persisted annotations, views that stream output or receive
+mouse and resize events, formats, and a bundled browser extension set.
 
 ## Integration follow-up
 

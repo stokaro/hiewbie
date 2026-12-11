@@ -388,6 +388,12 @@ pub(crate) enum Request {
         ticket: u32,
         index: usize,
     },
+    /// A key on a row of an interactive view: `Enter` or one character.
+    ExtensionViewEvent {
+        ticket: u32,
+        index: usize,
+        key: String,
+    },
     ExtensionResultsClose,
     ExtensionApply {
         ticket: u32,
@@ -1825,6 +1831,9 @@ impl<S: ByteSource> Session<S> {
             }
             Request::ExtensionViewRow { ticket, index } => {
                 return self.open_extension_view_row(ticket, index);
+            }
+            Request::ExtensionViewEvent { ticket, index, key } => {
+                return self.start_extension_view_event(ticket, index, &key);
             }
             Request::ExtensionResultsClose => {
                 self.close_extension_results();
@@ -5991,7 +6000,10 @@ mod tests {
             });
         }
         let results = session.frame().extension_results.unwrap();
-        assert_eq!(results.summary, "DOS and PE file headers");
+        assert_eq!(
+            results.summary,
+            "DOS and PE file headers; Space folds a section"
+        );
         let row = |text: &str| {
             results
                 .view
@@ -6000,7 +6012,7 @@ mod tests {
                 .unwrap()
         };
         assert_eq!(results.view[0].offset, None);
-        assert_eq!(results.view[0].text, "DOS header");
+        assert_eq!(results.view[0].text, "- DOS header");
         let machine = row("Machine");
         assert_eq!(results.view[machine].offset.as_deref(), Some("00000094"));
         assert!(results.view[machine].text.ends_with("8664  AMD64"));
@@ -6036,6 +6048,151 @@ mod tests {
         assert_eq!(session.editor.cursor().get(), 0x10);
         assert_eq!(browser_bytes(&mut session), bytes[..0x40]);
         assert!(!session.dirty());
+    }
+
+    /// A session whose `mz-header` view is open, with its ticket.
+    fn session_with_open_view() -> (Session<MemorySource>, u32) {
+        let mut bytes = vec![0; 0x80 + 24];
+        bytes[..2].copy_from_slice(b"MZ");
+        bytes[0x3c..0x40].copy_from_slice(&0x80_u32.to_le_bytes());
+        bytes[0x80..0x84].copy_from_slice(b"PE\0\0");
+        let mut session = Session::new(MemorySource::new(bytes));
+        session.register_analysis_extension(
+            include_str!("../../../examples/plugins/mz-header/mz-header.hxe").as_bytes(),
+            include_bytes!("../../../examples/plugins/mz-header/mz-header.wasm"),
+        );
+        let index = session
+            .frame()
+            .extensions
+            .iter()
+            .position(|entry| entry.name == "MZ and PE headers")
+            .unwrap();
+        session.request(Request::RunExtension { index });
+        let ticket = finish_extension(&mut session);
+        (session, ticket)
+    }
+
+    /// Step the running analysis or view event to its end.
+    fn finish_extension(session: &mut Session<MemorySource>) -> u32 {
+        let ticket = session.frame().extension_run.unwrap().ticket;
+        while session.extension_running(ticket) {
+            session.request(Request::ExtensionStep {
+                ticket,
+                elapsed_ms: 0,
+            });
+        }
+        ticket
+    }
+
+    #[test]
+    fn browser_passes_keys_to_an_interactive_view() {
+        let (mut session, first) = session_with_open_view();
+        let results = session.frame().extension_results.unwrap();
+        assert!(results.interactive);
+        let rows = results.view.len();
+
+        // Space folds the first section. The rows arrive under a new ticket.
+        session.request(Request::ExtensionViewEvent {
+            ticket: first,
+            index: 0,
+            key: " ".into(),
+        });
+        let second = finish_extension(&mut session);
+        assert_ne!(first, second);
+        let frame = session.frame();
+        assert!(!frame.request_failed, "{}", frame.status);
+        let results = frame.extension_results.unwrap();
+        assert_eq!(results.ticket, second);
+        assert!(results.interactive);
+        assert_eq!(results.view[0].text, "+ DOS header");
+        assert_eq!(results.view[1].text, "");
+        assert_eq!(results.view[2].text, "- PE file header");
+        assert!(results.view.len() < rows);
+
+        // Old tickets, missing rows and unsupported keys never reach the guest.
+        for (ticket, index, key) in [
+            (first, 0, " "),
+            (second, 99, " "),
+            (second, 0, "é"),
+            (second, 0, "ArrowDown"),
+            (second, 0, ""),
+        ] {
+            session.request(Request::ExtensionViewEvent {
+                ticket,
+                index,
+                key: key.into(),
+            });
+            let frame = session.frame();
+            assert!(frame.request_failed, "{ticket} {index} {key:?}");
+            assert!(frame.extension_run.is_none());
+            assert!(frame.extension_results.unwrap().interactive);
+        }
+
+        // Enter unfolds it again, and the rows still go to their bytes.
+        session.request(Request::ExtensionViewEvent {
+            ticket: second,
+            index: 0,
+            key: "Enter".into(),
+        });
+        let third = finish_extension(&mut session);
+        let results = session.frame().extension_results.unwrap();
+        assert_eq!(results.view.len(), rows);
+        let signature = results
+            .view
+            .iter()
+            .position(|row| row.text.starts_with("Signature"))
+            .unwrap();
+        session.request(Request::ExtensionViewRow {
+            ticket: third,
+            index: signature,
+        });
+        assert_eq!(session.editor.cursor().get(), 0x80);
+        assert!(!session.dirty());
+    }
+
+    #[test]
+    fn browser_stops_the_keys_after_a_canceled_or_late_view_event() {
+        for (request, message) in [
+            (
+                Request::ExtensionCancel,
+                "Canceled; the view no longer takes keys",
+            ),
+            (
+                Request::ExtensionStep {
+                    ticket: 2,
+                    elapsed_ms: 10_000,
+                },
+                "10-second time limit; the view no longer takes keys",
+            ),
+        ] {
+            let (mut session, ticket) = session_with_open_view();
+            assert_eq!(ticket, 1);
+            let rows = session.frame().extension_results.unwrap().view.len();
+            session.request(Request::ExtensionViewEvent {
+                ticket,
+                index: 0,
+                key: " ".into(),
+            });
+            session.request(request);
+            let frame = session.frame();
+            assert!(frame.status.contains(message), "{}", frame.status);
+            assert!(frame.extension_run.is_none());
+            // The last rows stay and still go to their bytes.
+            let results = frame.extension_results.unwrap();
+            assert!(!results.interactive);
+            assert_eq!(results.view.len(), rows);
+            session.request(Request::ExtensionViewEvent {
+                ticket,
+                index: 0,
+                key: " ".into(),
+            });
+            assert!(session.frame().request_failed);
+            session.request(Request::ExtensionViewRow { ticket, index: 2 });
+            let frame = session.frame();
+            assert!(!frame.request_failed, "{}", frame.status);
+            assert_eq!(session.editor.cursor().get(), 2);
+            assert!(!session.dirty());
+        }
     }
 
     #[test]

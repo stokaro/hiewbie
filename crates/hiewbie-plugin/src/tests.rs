@@ -54,6 +54,8 @@ struct Guest {
     memory: (u32, Option<u32>),
     import: bool,
     start: bool,
+    /// The body of `hiewbie_event(row, key)`, when exported.
+    event: Option<Vec<u8>>,
 }
 
 impl Guest {
@@ -68,6 +70,7 @@ impl Guest {
             memory: (1, Some(2)),
             import: false,
             start: false,
+            event: None,
         }
     }
 
@@ -117,12 +120,10 @@ impl Guest {
 
     fn encode(&self) -> Vec<u8> {
         let mut module = b"\0asm\x01\0\0\0".to_vec();
-        // Types: () -> i32, (i32) -> i32, () -> ().
-        section(
-            1,
-            &[3, 0x60, 0, 1, 0x7f, 0x60, 1, 0x7f, 1, 0x7f, 0x60, 0, 0],
-            &mut module,
-        );
+        // Types: () -> i32, (i32) -> i32, () -> (), (i32, i32) -> i32.
+        let mut types = vec![4, 0x60, 0, 1, 0x7f, 0x60, 1, 0x7f, 1, 0x7f, 0x60, 0, 0];
+        types.extend([0x60, 2, 0x7f, 0x7f, 1, 0x7f]);
+        section(1, &types, &mut module);
         let base = u8::from(self.import);
         if self.import {
             let mut imports = vec![1];
@@ -134,6 +135,10 @@ impl Guest {
         let mut functions = vec![0, 1, 1, 0];
         if self.start {
             functions.push(2);
+        }
+        let event = base + functions.len() as u8;
+        if self.event.is_some() {
+            functions.push(3);
         }
         let mut declared = vec![functions.len() as u8];
         declared.extend(functions);
@@ -151,7 +156,7 @@ impl Guest {
             }
         }
         section(5, &memory, &mut module);
-        let mut exports = vec![5];
+        let mut exports = vec![5 + u8::from(self.event.is_some())];
         name("memory", &mut exports);
         exports.extend([2, 0]);
         for (index, export) in [
@@ -166,6 +171,10 @@ impl Guest {
             name(export, &mut exports);
             exports.extend([0, base + index as u8]);
         }
+        if self.event.is_some() {
+            name("hiewbie_event", &mut exports);
+            exports.extend([0, event]);
+        }
         section(7, &exports, &mut module);
         if self.start {
             section(8, &[base + 4], &mut module);
@@ -178,6 +187,9 @@ impl Guest {
         ];
         if self.start {
             bodies.push((0, Vec::new()));
+        }
+        if let Some(event) = &self.event {
+            bodies.push((0, event.clone()));
         }
         let mut code = vec![bodies.len() as u8];
         for (locals, mut instructions) in bodies {
@@ -677,4 +689,166 @@ fn only_an_edit_run_reads_the_changed_input_back() {
             .analyze(&input, Access::Edit, &canceled),
         Err(Rejection::Output("unknown record"))
     );
+}
+
+impl Guest {
+    /// Open a view of one row, and write each event's row and key into it.
+    fn echo() -> Self {
+        const REPORT: &str = "V row ? key ?\n";
+        // i32.store8 of an event argument at a report offset.
+        let store = |at: usize, argument: u8, add: i32| {
+            let mut body = i32_const(at as i32);
+            body.extend([0x20, argument]);
+            body.extend(i32_const(add));
+            body.extend([0x6a, 0x3a, 0, 0]);
+            body
+        };
+        let mut event = store(6, 0, i32::from(b'0'));
+        event.extend(store(12, 1, 0));
+        event.extend(i32_const(REPORT.len() as i32));
+        Self {
+            event: Some(event),
+            ..Self::report(REPORT)
+        }
+    }
+
+    fn with_event(body: Vec<u8>) -> Self {
+        Self {
+            event: Some(body),
+            ..Self::echo()
+        }
+    }
+}
+
+fn press(row: usize, character: char) -> ViewEvent {
+    ViewEvent {
+        row,
+        key: ViewKey::from_char(character).unwrap(),
+    }
+}
+
+#[test]
+fn a_view_redraws_after_each_event_in_the_same_instance() {
+    let canceled = AtomicBool::new(false);
+    let plugin = Guest::echo().load().unwrap();
+    let mut analysis = plugin.start(&[0], Access::Read).unwrap();
+    let report = analysis.run(&canceled).unwrap();
+    assert!(report.interactive);
+    assert_eq!(report.view[0].text, "row ? key ?");
+    // A finished call has nothing to step, and that does not end the view.
+    assert_eq!(analysis.step(Duration::ZERO), Some(Err(Rejection::Trap)));
+
+    for (row, key) in [(0, 'x'), (3, ' '), (2, '~')] {
+        assert!(analysis.event(press(row, key)));
+        // One event at a time: the guest has not answered this one yet.
+        assert!(!analysis.event(press(9, '!')));
+        let report = analysis.run(&canceled).unwrap();
+        assert_eq!(
+            report.view[0].text,
+            format!("row {row} key {key}").trim_end()
+        );
+    }
+    for refused in ['\u{1b}', '\t', '\u{7f}', 'é'] {
+        assert_eq!(ViewKey::from_char(refused), None);
+    }
+}
+
+#[test]
+fn a_static_view_and_a_report_without_one_take_no_events() {
+    let canceled = AtomicBool::new(false);
+    let mut analysis = Guest::report("V row\n")
+        .load()
+        .unwrap()
+        .start(&[0], Access::Read)
+        .unwrap();
+    assert!(!analysis.run(&canceled).unwrap().interactive);
+    assert!(!analysis.event(press(0, ' ')));
+
+    let silent = Guest {
+        event: Guest::echo().event,
+        ..Guest::report("M nothing\n")
+    };
+    let report = silent.run(&[0]).unwrap();
+    assert!(!report.interactive);
+
+    // The export must have the documented type.
+    let mistyped = Guest {
+        analyze_export: "hiewbie_event",
+        ..Guest::returning(0)
+    };
+    assert_eq!(mistyped.load().err(), Some(Rejection::InvalidExports));
+}
+
+#[test]
+fn a_failed_or_canceled_event_ends_the_view() {
+    let spin = vec![0x03, 0x40, 0x0c, 0, 0x0b, 0x00];
+    for (body, rejection) in [
+        (vec![0x00], Rejection::Trap),
+        (
+            i32_const(-1),
+            Rejection::Output("the report length is negative or exceeds 16 KiB"),
+        ),
+        (spin.clone(), Rejection::Fuel),
+    ] {
+        let mut plugin = Guest::with_event(body).load().unwrap();
+        plugin.fuel = 4 * FUEL_SLICE;
+        let mut analysis = plugin.start(&[0], Access::Read).unwrap();
+        let canceled = AtomicBool::new(false);
+        analysis.run(&canceled).unwrap();
+        assert!(analysis.event(press(0, ' ')));
+        assert_eq!(analysis.run(&canceled), Err(rejection));
+        assert!(!analysis.event(press(0, ' ')));
+    }
+
+    let plugin = Guest::with_event(spin).load().unwrap();
+    let mut analysis = plugin.start(&[0], Access::Read).unwrap();
+    let canceled = AtomicBool::new(false);
+    analysis.run(&canceled).unwrap();
+    assert!(analysis.event(press(0, ' ')));
+    assert_eq!(analysis.step(Duration::ZERO), None);
+    canceled.store(true, Ordering::Release);
+    assert_eq!(analysis.run(&canceled), Err(Rejection::Canceled));
+    assert!(!analysis.event(press(0, ' ')));
+}
+
+#[test]
+fn every_event_has_the_budget_of_an_analysis() {
+    // Each event counts 40,000 times, so three of them exceed the total
+    // budget below, but one does not.
+    let count = {
+        let mut body = i32_const(40_000);
+        body.extend([0x21, 0, 0x03, 0x40, 0x20, 0]);
+        body.extend(i32_const(1));
+        body.extend([0x6b, 0x22, 0, 0x0d, 0, 0x0b]);
+        body.extend(i32_const(14));
+        body
+    };
+    let mut plugin = Guest::with_event(count).load().unwrap();
+    let canceled = AtomicBool::new(false);
+    let mut measured = plugin.start(&[0], Access::Read).unwrap();
+    measured.run(&canceled).unwrap();
+    assert!(measured.event(press(0, ' ')));
+    measured.run(&canceled).unwrap();
+    plugin.fuel = measured.used * 2;
+    let mut analysis = plugin.start(&[0], Access::Read).unwrap();
+    analysis.run(&canceled).unwrap();
+    for _ in 0..3 {
+        assert!(analysis.event(press(0, ' ')));
+        analysis.run(&canceled).unwrap();
+    }
+}
+
+#[test]
+fn an_event_cannot_propose_an_edit() {
+    // The event overwrites the first input byte and repeats the view.
+    let mut body = i32_const(INPUT);
+    body.extend(i32_const(0x90));
+    body.extend([0x3a, 0, 0]);
+    body.extend(i32_const(14));
+    let plugin = Guest::with_event(body).load().unwrap();
+    let canceled = AtomicBool::new(false);
+    let mut analysis = plugin.start(&[0xcc], Access::Edit).unwrap();
+    assert_eq!(analysis.run(&canceled).unwrap().edited, None);
+    assert!(analysis.event(press(0, ' ')));
+    assert_eq!(analysis.run(&canceled).unwrap().edited, None);
 }
