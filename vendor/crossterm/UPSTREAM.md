@@ -47,6 +47,12 @@ cursor API. Outside that query, the Unix decoder recognizes xterm's modified
 F3 sequence, including Ctrl+F3. Explicit enhanced key-event types remain
 unambiguous during cursor queries.
 
+The numbered function keys follow the VT220 codes: 28 and 29 are F15 and F16, and 31
+to 34 are F17 to F20. Version 0.29.0 reads them as F13 to F17, so that F15 looks like
+F13. A numbered key can also have alternate key codes, which iTerm2 sends when the
+application asks for them, as in `CSI 18:0;2~` for Shift+F7. The parser reads the first
+code and ignores the others.
+
 On Windows, the frontend can pass a buffered Windows VT packet to the same
 parser for keyboard and mouse escape decoding. The frontend owns bracketed
 paste framing and limits. The Windows VT entry point recognizes the modified
