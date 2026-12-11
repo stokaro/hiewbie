@@ -6,7 +6,7 @@ use std::path::{Path, PathBuf};
 
 use hiewbie::file::{
     BlockExport, ExportFormat, ExportOffset, FileSource, PatchExport, SaveJob, ScreenDestination,
-    name_transfer::write_names, write_new_file, write_new_transform_file,
+    append_to_file, name_transfer::write_names, write_new_file, write_new_transform_file,
 };
 use hiewbie_core::formats::FileRange;
 use hiewbie_core::patch::PatchPlan;
@@ -83,6 +83,10 @@ fn no_export_reaches_the_open_document_through_any_of_its_names() {
             (
                 "derived output",
                 write_new_file(source, name, b"new").is_err(),
+            ),
+            (
+                "appended output",
+                append_to_file(source, name, b"new").is_err(),
             ),
             ("Names", write_names(source, name, b"new").is_err()),
         ];

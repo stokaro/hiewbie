@@ -1411,6 +1411,61 @@ fn a_view_folds_its_sections_and_still_goes_to_the_right_bytes() {
 }
 
 #[test]
+fn the_function_keys_of_a_view_are_in_the_bar_and_in_the_help() {
+    let sample = pe_sample();
+    let mut ui = ui(&sample);
+    ui.dispatch(Command::Goto(FileOffset::new(0x10)));
+    let _directory = run_mz_header(&mut ui);
+    let bar = |ui: &mut Ui<MemorySource>| {
+        let screen = screen(ui, 100, 50);
+        screen.trim_end().lines().last().unwrap().to_owned()
+    };
+    let open = bar(&mut ui);
+    assert!(open.contains("5Fold") && open.contains("6Unfold"), "{open}");
+
+    // F6 has nothing to unfold yet, and the view says why.
+    key(&mut ui, KeyCode::F(6));
+    assert!(!ui.run_pending_extension());
+    assert!(screen(&mut ui, 100, 50).contains("Both sections are unfolded"));
+    key(&mut ui, KeyCode::F(5));
+    assert!(ui.run_pending_extension());
+    assert_eq!(titles(&mut ui), ["+ DOS header", "+ PE file header"]);
+    assert!(!screen(&mut ui, 100, 50).contains("Both sections are unfolded"));
+
+    // The help lists the keys of the module first and runs one with Space.
+    key(&mut ui, KeyCode::F(1));
+    let help = screen(&mut ui, 100, 60);
+    let row = |text: &str| {
+        help.lines()
+            .position(|line| line.contains(text))
+            .unwrap_or_else(|| panic!("no {text}: {help}"))
+    };
+    let disabled = row("F5       - Fold   - Both sections are folded");
+    let unfold = row("F6       - Unfold - Unfold both sections");
+    assert_eq!(unfold, disabled + 1);
+    assert!(row("remembers that") < disabled && unfold < row("F3       - Mark"));
+    assert!(!bar(&mut ui).contains("Unfold"));
+    // The heading, an empty line, the help of the manifest and "Keys".
+    for _ in 0..3 + MZ_MANIFEST.matches("\nhelp=").count() {
+        key(&mut ui, KeyCode::Down);
+    }
+    // A key that does nothing now does not run from the help either.
+    key(&mut ui, KeyCode::Char(' '));
+    assert!(!ui.run_pending_extension());
+    key(&mut ui, KeyCode::Down);
+    key(&mut ui, KeyCode::Char(' '));
+    assert!(ui.run_pending_extension());
+    assert_eq!(titles(&mut ui), ["- DOS header", "- PE file header"]);
+
+    // The list of findings does not have these keys.
+    key(&mut ui, KeyCode::Tab);
+    assert!(!bar(&mut ui).contains("Fold"));
+    key(&mut ui, KeyCode::F(5));
+    assert!(!ui.run_pending_extension());
+    assert_unchanged(&mut ui, &sample);
+}
+
+#[test]
 fn a_failed_or_canceled_view_event_keeps_the_rows_and_stops_the_keys() {
     for (result, message) in [
         (
@@ -1435,6 +1490,9 @@ fn a_failed_or_canceled_view_event_keeps_the_rows_and_stops_the_keys() {
         // The rows still work, but nothing reaches the guest.
         key(&mut ui, KeyCode::Char(' '));
         assert!(!ui.run_pending_extension());
+        key(&mut ui, KeyCode::F(5));
+        assert!(!ui.run_pending_extension());
+        assert!(screen(&mut ui, 100, 50).contains("The view no longer takes keys"));
         key(&mut ui, KeyCode::Enter);
         assert!(screen(&mut ui, 100, 50).contains("This row has no address"));
         key(&mut ui, KeyCode::Down);
@@ -2047,10 +2105,10 @@ fn derived_output_goes_to_a_new_file_the_user_names() {
 
     let save = |ui: &mut Ui<FileSource>, path: &std::path::Path| {
         ui.paste(path.to_str().unwrap());
-        let UiAction::SaveExtensionOutput(path) = key(ui, KeyCode::Enter) else {
+        let UiAction::SaveExtensionOutput { path, append } = key(ui, KeyCode::Enter) else {
             panic!("Enter saves the output");
         };
-        ui.save_extension_output(&path);
+        ui.save_extension_output(&path, append);
         screen(ui, 80, 25)
     };
     key(&mut ui, KeyCode::F(2));
@@ -2077,10 +2135,10 @@ fn derived_output_goes_to_a_new_file_the_user_names() {
     );
     assert_eq!(std::fs::read(&saved).unwrap(), b"mine");
     std::fs::remove_file(&saved).unwrap();
-    let UiAction::SaveExtensionOutput(path) = key(&mut ui, KeyCode::Enter) else {
+    let UiAction::SaveExtensionOutput { path, append } = key(&mut ui, KeyCode::Enter) else {
         panic!("the prompt keeps the path");
     };
-    ui.save_extension_output(&path);
+    ui.save_extension_output(&path, append);
     assert!(screen(&mut ui, 80, 25).contains("Saved 96 bytes to "));
     let text = std::fs::read_to_string(&saved).unwrap();
     assert!(
@@ -2093,10 +2151,28 @@ fn derived_output_goes_to_a_new_file_the_user_names() {
     key(&mut ui, KeyCode::F(2));
     key(&mut ui, KeyCode::PageDown);
     key(&mut ui, KeyCode::Enter);
+    let path = saved.clone();
     assert_eq!(
         key(&mut ui, KeyCode::Enter),
-        UiAction::SaveExtensionOutput(saved.clone())
+        UiAction::SaveExtensionOutput {
+            path: path.clone(),
+            append: false
+        }
     );
+
+    // F2 adds the output to the end of that file instead.
+    assert!(screen(&mut ui, 80, 25).contains(" 2Append"));
+    let append = true;
+    assert_eq!(
+        key(&mut ui, KeyCode::F(2)),
+        UiAction::SaveExtensionOutput { path, append }
+    );
+    ui.save_extension_output(&document, append);
+    assert!(screen(&mut ui, 80, 25).contains("this path is the open document"));
+    ui.save_extension_output(&saved, append);
+    assert!(screen(&mut ui, 80, 25).contains("Appended 96 bytes to "));
+    assert_eq!(std::fs::read_to_string(&saved).unwrap(), text.repeat(2));
+    key(&mut ui, KeyCode::F(2));
     key(&mut ui, KeyCode::Esc);
     assert!(screen(&mut ui, 80, 25).contains("2 bytes as a C array"));
 }
@@ -2676,6 +2752,114 @@ fn a_redirect_to_another_server_asks_again() {
     assert!(
         refused.contains("requests to https://hashlookup.circl.lu are refused"),
         "{refused}"
+    );
+}
+
+/// The example that runs programs, with `sort`, which every system has, in
+/// place of the one for each choice, and with a name that no system has.
+fn sorting() -> (tempfile::TempDir, std::path::PathBuf) {
+    let example = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../examples/plugins/file-type/file-type.hxe");
+    let directory = tempfile::tempdir().unwrap();
+    let manifest = directory.path().join("file-type.hxe");
+    let text = std::fs::read_to_string(&example).unwrap();
+    let text = text
+        .replace("program=file --brief {document}", "program=sort {document}")
+        .replace("program=diec {document}", "program=hiewbie-no-such-program");
+    assert!(text.contains("=sort {") && text.contains("=hiewbie-no"));
+    std::fs::write(&manifest, text).unwrap();
+    let module = example.with_extension("wasm");
+    std::fs::copy(module, directory.path().join("file-type.wasm")).unwrap();
+    (directory, manifest)
+}
+
+#[test]
+fn a_program_waits_for_a_decision_of_the_user() {
+    let config = tempfile::tempdir().unwrap();
+    let (_directory, manifest) = sorting();
+    let mut ui = ui(b"two\none\n");
+    ui.extension_grants_path = Some(config.path().join("extension-grants.json"));
+    load(&mut ui, &manifest);
+    let catalog = screen(&mut ui, 80, 25);
+    assert!(catalog.contains("runs programs"), "{catalog}");
+    let ask = |ui: &mut Ui<MemorySource>| {
+        key(ui, KeyCode::Enter);
+        key(ui, KeyCode::Enter);
+        assert!(ui.run_pending_extension());
+        screen(ui, 80, 25)
+    };
+    // The rows are in order only if the program got the content of the file. The
+    // view behind them shows it as it is.
+    let sorted = |shown: &str| {
+        let one = shown.rfind("one").unwrap_or(usize::MAX);
+        shown.contains("file says this about the file") && one < shown.rfind("two").unwrap_or(0)
+    };
+    let question = ask(&mut ui);
+    for part in [
+        "Ask a program for the file type wants to run a program",
+        "  sort {document}",
+        "sort is",
+        "{document} is a copy of the file with its changes",
+        "It has all your rights, and the editor does not limit it",
+        "F5/F8 count for this command until unload; with Alt always",
+        "Enter runs it once | F5 Allow | F8 Deny | Esc refuses",
+    ] {
+        assert!(question.contains(part), "{part}: {question}");
+    }
+
+    key(&mut ui, KeyCode::Esc);
+    assert!(ui.run_pending_extension());
+    let refused = screen(&mut ui, 80, 25);
+    assert!(refused.contains("sort may not run"), "{refused}");
+    key(&mut ui, KeyCode::Esc);
+
+    // Enter is for this run only.
+    assert_eq!(ask(&mut ui), question);
+    key(&mut ui, KeyCode::Enter);
+    assert!(ui.run_pending_extension());
+    let shown = screen(&mut ui, 80, 25);
+    assert!(sorted(&shown), "{shown}");
+    key(&mut ui, KeyCode::Esc);
+    assert_eq!(ask(&mut ui), question);
+
+    // A saved decision is for this command and this program.
+    alt(&mut ui, KeyCode::F(5));
+    assert!(ui.run_pending_extension());
+    let shown = screen(&mut ui, 80, 25);
+    assert!(sorted(&shown), "{shown}");
+    key(&mut ui, KeyCode::Esc);
+    let path = ui.extension_grants_path.clone().unwrap();
+    let saved = crate::settings::extension_grants::read(&path).unwrap();
+    assert_eq!(saved.len(), 1);
+    assert_eq!(saved[0].decision, Decision::Allow);
+    assert_eq!(
+        saved[0].program.as_ref().unwrap().command,
+        "sort {document}"
+    );
+    let shown = ask(&mut ui);
+    assert!(sorted(&shown), "{shown}");
+    key(&mut ui, KeyCode::Esc);
+    let catalog = screen(&mut ui, 80, 25);
+    assert!(catalog.contains("a program is allowed"), "{catalog}");
+    key(&mut ui, KeyCode::F(6));
+    let forgotten = screen(&mut ui, 80, 25);
+    assert!(
+        forgotten.contains("Ask a program for the file type asks again before running"),
+        "{forgotten}"
+    );
+    assert_eq!(ask(&mut ui), question);
+    control(&mut ui, KeyCode::Char('c'));
+    assert!(!ui.run_pending_extension());
+
+    // Nobody is asked about a program that is not there.
+    key(&mut ui, KeyCode::Enter);
+    key(&mut ui, KeyCode::End);
+    key(&mut ui, KeyCode::Enter);
+    assert!(ui.run_pending_extension());
+    let missing = screen(&mut ui, 80, 25);
+    assert!(
+        missing.contains("hiewbie-no-such-program is not in a directory of PATH"),
+        "{missing}"
     );
 }
 

@@ -11,6 +11,7 @@ use std::{
 };
 
 use flate2::{Compression, Crc, GzBuilder, write::DeflateEncoder};
+use hiewbie_core::patch::hex;
 use serde::Serialize;
 use sha2::{Digest, Sha256};
 
@@ -360,7 +361,7 @@ fn read_file(path: &Path, limit: u64) -> Result<Vec<u8>> {
 }
 
 fn sha256(bytes: &[u8]) -> String {
-    format!("{:x}", Sha256::digest(bytes))
+    hex(&Sha256::digest(bytes))
 }
 
 #[derive(Default)]
@@ -371,7 +372,7 @@ struct ArchiveHash {
 
 impl ArchiveHash {
     fn finish(self) -> (String, u64) {
-        (format!("{:x}", self.digest.finalize()), self.size)
+        (hex(&self.digest.finalize()), self.size)
     }
 }
 

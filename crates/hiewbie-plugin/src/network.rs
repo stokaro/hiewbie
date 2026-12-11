@@ -1,16 +1,22 @@
-//! Requests that a module sends with `hiewbie.request`.
+//! What a module asks of the world outside: requests that it sends with
+//! `hiewbie.request`, and programs that it runs with `hiewbie.execute`.
 //!
 //! The module writes a request as text. The host checks it against the servers
 //! that the manifest names, before anybody is asked and before anything is
-//! sent. The frontend sends it and passes the answer on in parts.
+//! sent. The frontend sends it and passes the answer on in parts. A program is
+//! a line of the manifest, so the module only chooses one and gives it input.
 
 use std::fmt;
 
+#[cfg(not(all(target_arch = "wasm32", target_os = "unknown")))]
+use crate::Reader;
 use crate::{Rejection, printable};
 
 /// Bytes of one request, with its first line, headers and body.
 pub const MAX_REQUEST_BYTES: usize = 1024 * 1024;
-/// Requests of one run, with those that follow a redirect.
+/// Bytes that a module can give to a program.
+pub const MAX_PROGRAM_INPUT_BYTES: usize = 1024 * 1024;
+/// Requests and programs of one run, with the requests that follow a redirect.
 pub const MAX_REQUESTS: u32 = 256;
 pub const MAX_REQUEST_HEADERS: usize = 16;
 pub const MAX_URL_BYTES: usize = 2048;
@@ -48,12 +54,28 @@ pub struct Request {
     redirects: u32,
 }
 
-/// Why a request has no answer.
+/// A program of the manifest that the module wants to run.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct Job {
+    /// The line of the manifest: the name of the program and its arguments.
+    pub command: String,
+    /// What the program reads from its standard input.
+    pub input: Vec<u8>,
+}
+
+/// A host call that needs a decision of the user first.
+pub(crate) enum Asked {
+    Request(Request),
+    Program(Job),
+}
+
+/// Why a request or a program has no answer.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Failure {
     /// The user refused it, or nobody could be asked.
     Denied,
-    /// No connection, a broken one, or one the browser did not allow.
+    /// No connection, a broken one, or one the browser did not allow. For a
+    /// program: it is not there, did not start or did not end by itself.
     Connection,
     Timeout,
     /// The server sent the request elsewhere, and the host does not follow.
@@ -61,7 +83,7 @@ pub enum Failure {
 }
 
 impl Failure {
-    /// What `hiewbie.request` and `hiewbie.response` return.
+    /// What `hiewbie.request`, `hiewbie.execute` and `hiewbie.response` return.
     pub(crate) const fn code(self) -> i32 {
         match self {
             Self::Denied => -1,
@@ -77,6 +99,8 @@ impl Failure {
 pub enum Wanted<'a> {
     /// Send this, after a decision of the user, and answer with a status.
     Answer(&'a Request),
+    /// Run this, after a decision of the user, and answer with its exit status.
+    Program(&'a Job),
     /// The next bytes of the last answer.
     Body,
 }
@@ -88,18 +112,23 @@ pub enum Answer {
     /// The value of the `Location` header. [`Wanted`] then has the request for
     /// that address, so it needs a decision of its own.
     Redirect(String),
+    /// The exit status of a program, which is not negative, and what the user
+    /// has to know about it. Its output follows as the body.
+    Exited(i32, Option<String>),
     /// Bytes of the body; none at its end.
     Body(Vec<u8>),
     /// With a reason for the user.
     Failed(Failure, String),
 }
 
-/// Sends the requests of a run that has a thread of its own.
+/// Sends the requests and runs the programs of a run that has a thread of its
+/// own.
 #[cfg(not(all(target_arch = "wasm32", target_os = "unknown")))]
 pub trait Network {
     /// Do what the run waits for. A call takes a fraction of a second at most,
-    /// so that the run notices its time limit and a cancellation.
-    fn poll(&mut self, wanted: Wanted<'_>) -> Exchanged;
+    /// so that the run notices its time limit and a cancellation. A program
+    /// can need a copy of `document`.
+    fn poll(&mut self, wanted: Wanted<'_>, document: &mut Reader<'_>) -> Exchanged;
 }
 
 #[cfg(not(all(target_arch = "wasm32", target_os = "unknown")))]
@@ -118,8 +147,8 @@ pub struct NoNetwork;
 
 #[cfg(not(all(target_arch = "wasm32", target_os = "unknown")))]
 impl Network for NoNetwork {
-    fn poll(&mut self, _: Wanted<'_>) -> Exchanged {
-        let problem = "nothing can be sent from here".into();
+    fn poll(&mut self, _: Wanted<'_>, _: &mut Reader<'_>) -> Exchanged {
+        let problem = "nothing can be sent or started from here".into();
         Exchanged::Answer(Answer::Failed(Failure::Denied, problem))
     }
 }

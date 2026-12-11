@@ -27,6 +27,10 @@ impl<S: ByteSource> Editor<S> {
         self.file_name = plain(name);
     }
 
+    pub fn file_name(&self) -> &str {
+        &self.file_name
+    }
+
     /// The file, the view and the executable image for an extension that reads
     /// them. One line each, a word and its values, which are decimal:
     ///

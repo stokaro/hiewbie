@@ -378,6 +378,17 @@ public static class PromptConsole {
         }
     }
 
+    // The clipboard can look empty for a moment, because other programs of the
+    // desktop read it too. Returns the last format seen.
+    public static uint WaitForClipboardFormat(uint expected) {
+        var waited = System.Diagnostics.Stopwatch.StartNew();
+        while (true) {
+            var format = FirstClipboardFormat();
+            if (format == expected || waited.ElapsedMilliseconds >= 5000) return format;
+            System.Threading.Thread.Sleep(50);
+        }
+    }
+
     // For a failure: who changed the clipboard, and what is in it now.
     public static string ClipboardState() {
         uint process;

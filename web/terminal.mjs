@@ -546,6 +546,8 @@ let extensionRequestPanel = null;
 // The selected character in the rows of an extension's view. It stays when
 // the module draws the view again.
 let extensionViewColumn = 0;
+// The row that had the focus last, for a key or a button of the view.
+let extensionViewRow = 0;
 // What the module was told last, so that one size is sent once.
 let extensionViewSize = "";
 let extensionOutputUrl;
@@ -3657,7 +3659,7 @@ function renderExtensionResults(data) {
     if (extensionResultsPanel && ((frame?.extension_run && !data.live)
         || Object.entries(shown).every(([name, value]) => extensionResultsPanel[name] === value))) return;
     const opened = !extensionResultsPanel;
-    if (opened) extensionViewColumn = 0;
+    if (opened) extensionViewColumn = extensionViewRow = 0;
     const previous = extensionResultsPanel && dialogForm.querySelector(".extension-view");
     const position = previous && {
         row: [...previous.children].indexOf(document.activeElement),
@@ -3666,6 +3668,7 @@ function renderExtensionResults(data) {
         scrollTop: data.live && previous.scrollTop + previous.clientHeight >= previous.scrollHeight - 1
             ? Number.MAX_SAFE_INTEGER : previous.scrollTop,
         scrollLeft: previous.scrollLeft,
+        action: document.activeElement?.dataset.extensionKey,
     };
     if (extensionResultsPanel) {
         // Replace the review with the findings instead of stacking them.
@@ -3822,6 +3825,9 @@ function renderExtensionResults(data) {
             event.stopPropagation();
             entries[Math.min(entries.length - 1, Math.max(0, index + step))].focus();
         });
+        list.addEventListener("focusin", (event) => {
+            extensionViewRow = Math.max(0, [...list.children].indexOf(event.target));
+        });
         if (data.interactive) {
             const printable = (event) => /^[ -~]$/.test(event.key) && !event.ctrlKey && !event.altKey && !event.metaKey;
             list.addEventListener("keydown", (event) => {
@@ -3838,6 +3844,15 @@ function renderExtensionResults(data) {
         }
         view.push(list);
     }
+    // The function keys of the module, which work on the last selected row.
+    const actions = data.actions.map(({ key, label, description, available }) => {
+        const entry = button(`${key} ${label}`,
+            () => sendViewKey(Math.min(extensionViewRow, data.view.length - 1), key));
+        entry.title = description;
+        entry.disabled = !available;
+        entry.dataset.extensionKey = key;
+        return entry;
+    });
     const mark = button(data.marked ? "F3 Clear marks" : "F3 Mark in views",
         () => send("extension_mark", { ticket: data.ticket }));
     mark.title = "Underline the findings in the views until the document changes";
@@ -3867,17 +3882,34 @@ function renderExtensionResults(data) {
     }
     const help = extensionHelpButton(frame.extensions.findIndex(({ name }) => name === data.name));
     openPanel(`Extensions · ${data.name}`,
-        [summary, ...problem, ...view, ...rows, ...save, mark, keep, ...header, ...help,
+        [summary, ...problem, ...view, ...actions, ...rows, ...save, mark, keep, ...header, ...help,
             button("Esc", closeExtensionResults)]);
     if (position && view.length) {
         const [list] = view;
         if (position.row >= 0) {
             list.children[Math.min(position.row, list.children.length - 1)].focus?.({ preventScroll: true });
+        } else if (position.action) {
+            const again = actions.find((entry) => entry.dataset.extensionKey === position.action && !entry.disabled);
+            (again ?? list.children[Math.min(extensionViewRow, list.children.length - 1)])
+                .focus?.({ preventScroll: true });
         }
         list.scrollTo(position.scrollLeft, position.scrollTop);
     }
     // A redrawn view already has the size that was sent for it.
     if (opened) sendExtensionViewSize();
+}
+
+// The button of a function key that the open view has. A key of a view that is
+// busy or cannot use it now does nothing, and the page does not get it either.
+function extensionAction(layer, key) {
+    if (popup.hidden || panelStack.length || !extensionResultsPanel || !/^F\d+$/.test(key)) return null;
+    const prefix = { normal: "", shift: "Shift+", ctrl: "Ctrl+", alt: "Alt+" }[layer];
+    return dialogForm.querySelector(`[data-extension-key="${prefix}${key}"]`);
+}
+
+function runExtensionAction(entry) {
+    if (entry.disabled) status.textContent = entry.title;
+    else if (!frame?.extension_run) entry.click();
 }
 
 // Tell a module that asked for it how much of its view the dialog can show.
@@ -5538,6 +5570,12 @@ document.addEventListener("keydown", (event) => {
             event.preventDefault();
             action();
         }
+        return;
+    }
+    const extensionKey = extensionAction(layer, key);
+    if (extensionKey) {
+        event.preventDefault();
+        runExtensionAction(extensionKey);
         return;
     }
     if (event.altKey) {

@@ -476,7 +476,9 @@ fn progress(stage: PatchStage, completed: u64, total: u64) -> PatchProgress {
     }
 }
 
-fn hex(bytes: &[u8]) -> String {
+/// Two lowercase digits for each byte, as in a written SHA-256.
+#[must_use]
+pub fn hex(bytes: &[u8]) -> String {
     const DIGITS: &[u8] = b"0123456789abcdef";
     let mut result = String::with_capacity(bytes.len() * 2);
     for byte in bytes {

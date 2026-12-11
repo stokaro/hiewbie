@@ -6,7 +6,7 @@ use ratatui::style::{Color, Style};
 use ratatui::text::{Line, Span};
 use ratatui::widgets::Paragraph;
 
-use super::modal_keys::{Binding, HelpBinding};
+use super::modal_keys::{Binding, HelpBinding, NamedKey, help_row};
 use super::mouse::{ListGesture, ListPointer};
 use super::render::{dialog_surface_layout, dialog_surface_with_tinted_shadow};
 use super::{AnalysisPage, Dialog, Ui, is_control_char};
@@ -405,6 +405,8 @@ pub(super) struct Help {
     /// What an extension says about itself, above everything else.
     notes: Vec<String>,
     commands: Vec<HelpBinding>,
+    /// The keys of an extension, after its notes.
+    named: Vec<NamedKey>,
     function_rows: Vec<HelpBinding>,
     jump_table: JumpTable,
     pointer: ListPointer,
@@ -425,6 +427,7 @@ impl Help {
             topic,
             notes: Vec::new(),
             commands: Vec::new(),
+            named: Vec::new(),
             function_rows: Vec::new(),
             jump_table: JumpTable::default(),
             pointer: ListPointer::default(),
@@ -439,6 +442,12 @@ impl Help {
         if !text.is_empty() {
             self.notes = [&[heading, String::new()], text].concat();
         }
+        self
+    }
+
+    /// Show the keys of an extension, which run from here as well.
+    pub(super) fn with_named_keys(mut self, keys: Vec<NamedKey>) -> Self {
+        self.named = keys;
         self
     }
 
@@ -471,8 +480,9 @@ impl Help {
     fn entries(&self) -> impl Iterator<Item = Entry> + '_ {
         let notes = (0..self.notes.len()).map(Entry::Note);
         let end = (!self.notes.is_empty()).then_some(section(2, "Keys"));
+        let named = (0..self.named.len()).map(Entry::Named);
         let commands = self.commands.iter().copied().map(Entry::Binding);
-        notes.chain(end).chain(commands).chain(
+        notes.chain(end).chain(named).chain(commands).chain(
             self.topic
                 .sections()
                 .into_iter()
@@ -495,6 +505,7 @@ impl Help {
     fn len(&self) -> usize {
         self.notes.len()
             + usize::from(!self.notes.is_empty())
+            + self.named.len()
             + self.commands.len()
             + self
                 .topic
@@ -523,10 +534,17 @@ impl Help {
     pub(super) fn action(&mut self, key: KeyEvent) -> HelpAction {
         if key.code == KeyCode::Char(' ')
             && key.modifiers.is_empty()
-            && let Some(Entry::Binding(binding)) = self.entries().nth(self.selected)
+            && let Some((command, available)) = match self.entries().nth(self.selected) {
+                Some(Entry::Binding(binding)) => Some((binding.key, binding.available)),
+                Some(Entry::Named(index)) => {
+                    let named = &self.named[index];
+                    Some((named.key, named.available))
+                }
+                _ => None,
+            }
         {
-            return if binding.available && key.kind == KeyEventKind::Press {
-                HelpAction::Run(binding.key)
+            return if available && key.kind == KeyEventKind::Press {
+                HelpAction::Run(command)
             } else {
                 HelpAction::Continue
             };
@@ -654,6 +672,7 @@ impl Help {
             let style = if selected { SELECTED } else { BODY };
             let mut text = match entry {
                 Entry::Note(index) => self.notes[index].clone(),
+                Entry::Named(index) => self.named[index].help_row(),
                 entry => entry.text(self.jump_table),
             };
             let line = if text.chars().count() > usize::from(width) {
@@ -681,6 +700,8 @@ enum Entry {
     Text(&'static str),
     /// A line of [`Help::notes`].
     Note(usize),
+    /// One of [`Help::named`].
+    Named(usize),
 }
 
 const fn key(binding: &'static str, description: &'static str) -> Entry {
@@ -747,12 +768,9 @@ impl Entry {
             Self::Function(binding, label, description) => {
                 format!("{binding:<8} - {label:<6} - {description}")
             }
-            Self::Binding(binding) => {
-                let key = binding.key_label();
-                format!("{key:<8} - {:<6} - {}", binding.label, binding.description)
-            }
+            Self::Binding(binding) => help_row(binding.key, binding.label, binding.description),
             Self::Text(text) => text.to_owned(),
-            Self::Note(_) => String::new(),
+            Self::Note(_) | Self::Named(_) => String::new(),
             Self::Section(lead, title) => {
                 let tail = 60 - lead - title.len();
                 format!("{} {title} {}", "─".repeat(lead), "─".repeat(tail))

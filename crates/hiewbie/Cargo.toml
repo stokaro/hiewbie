@@ -12,7 +12,7 @@ hiewbie-core.workspace = true
 hiewbie-plugin = { path = "../hiewbie-plugin" }
 serde.workspace = true
 serde_json.workspace = true
-sha2 = "=0.10.9"
+sha2 = "=0.11.3"
 ratatui.workspace = true
 unicode-segmentation = "=1.13.3"
 tempfile.workspace = true
@@ -31,7 +31,7 @@ signal-hook = { version = "=0.3.18", default-features = false }
 hiewbie-unix-publish = { path = "../hiewbie-unix-publish" }
 
 [target.'cfg(any(target_os = "linux", target_os = "macos"))'.dependencies]
-rustix = { version = "=1.1.6", features = ["fs"] }
+rustix = { version = "=1.1.6", features = ["fs", "process"] }
 
 [target.'cfg(target_os = "macos")'.dependencies]
 hiewbie-macos-acl = { path = "../hiewbie-macos-acl" }
@@ -41,6 +41,7 @@ hiewbie-unix-device = { path = "../hiewbie-unix-device" }
 hiewbie-freebsd-metadata = { path = "../hiewbie-freebsd-metadata" }
 hiewbie-freebsd-watch = { path = "../hiewbie-freebsd-watch" }
 hiewbie-unix-device = { path = "../hiewbie-unix-device" }
+rustix = { version = "=1.1.6", features = ["process"] }
 
 [target.'cfg(windows)'.dependencies]
 hiewbie-windows-input = { path = "../hiewbie-windows-input" }

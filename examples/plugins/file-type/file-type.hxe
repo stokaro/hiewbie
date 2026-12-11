@@ -1,0 +1,17 @@
+hiewbie-extension 2
+id=file-type
+name=Ask a program for the file type
+version=1.0.0
+module=file-type.wasm
+sha256=a8639b78f4ff561f15d4c79ee63346277bc4f55ff2bf91a5e9ed47dac3380e96
+input=document
+argument=program:choice:Program:file|diec
+program=file --brief {document}
+program=diec {document}
+help=Runs a program that knows many file types, and shows what it
+help=says about the open file. The program gets a copy of the file
+help=with your changes that are not saved yet.
+help=
+help=file is part of most systems except Windows. diec is the
+help=command line program of Detect It Easy. The editor looks for
+help=them in the directories of PATH.

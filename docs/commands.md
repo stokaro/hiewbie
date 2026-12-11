@@ -2832,8 +2832,10 @@ lines are optional after `input`, in this order: `format=` lines make F8
 [keep data](#private-data) between runs, `output=text` or `output=bytes` lets
 it [derive a file](#derived-output) from the input, `run=long` allows it a
 [longer run](#long-runs), up to four `uses=` lines name
-[services](#services-of-other-modules) of other modules, and up to four `argument=`
-lines ask for [values](#values-for-a-module) before each run. `capability=edit` or
+[services](#services-of-other-modules) of other modules, up to four `argument=`
+lines ask for [values](#values-for-a-module) before each run, `http=` lines name
+[servers](#requests-to-a-server), `program=` lines [programs](#other-programs), and up to
+eight `key=` lines [function keys](#function-keys-of-a-view). `capability=edit` or
 `capability=resize` lets it propose [edits](#edit-extensions) instead of an output.
 Analysis is unavailable during an edit, a search, or a block transfer.
 
@@ -2868,7 +2870,7 @@ without an address; the last line then reads **Enter acts on the row**. The
 module answers with new rows, for example with a section folded. Escape
 cancels a slow answer. After a canceled or failed answer the rows stay and
 still go to their addresses, but the module receives no more keys until the
-next run.
+next run. A module can also have [function keys](#function-keys-of-a-view) of its own.
 **F3 Mark** underlines every finding in Hex, Code and Text until the document
 changes; F3 again clears the marks, and unloading the extension removes
 them. With the cursor on a marked byte, the status line shows the finding's
@@ -2964,8 +2966,9 @@ an open editor and do not count.
 
 A module that derives output prints its size and kind. `--extension-output OUTPUT`
 writes the output to a new path, under the same rule: the input file and an
-existing file are never replaced. You name the file, so no saved decision is
-needed.
+existing file are never replaced. `--extension-append OUTPUT` adds it to the end of
+a file, or creates the file, so a script can collect the output of several runs. You
+name the file, so no saved decision is needed.
 
 `--extension-argument ID=VALUE` sets one value the module asks for and can be
 repeated. The other values keep the defaults from the manifest. A value that does
@@ -3009,8 +3012,9 @@ with it. Read the address: it can contain parts of the open file.
 
 A decision belongs to one module with its ID and SHA-256, and to one server. A changed
 module asks again, and so does another server. The catalog shows `requests allowed` or
-`requests denied` when there is a decision, and **F6 Forget** removes it. Ctrl+C at the question ends the run. Saved decisions are in the same `extension-grants.json` as those about
-[edits](#edit-extensions). The time you need for an answer does not count for the
+`requests denied` when there is a decision, and **F6 Forget** removes it. Ctrl+C at the
+question ends the run. Saved decisions are in the same `extension-grants.json` as those
+about [edits](#edit-extensions). The time you need for an answer does not count for the
 limits of the run.
 
 A module that gets no answer can go on without it. The results then say why, for example
@@ -3023,18 +3027,58 @@ saved decision **Always**, or if you name the server:
 hiewbie --run-extension known-file.hxe --extension-allow https://hashlookup.circl.lu FILE
 ```
 
-`--extension-allow SERVER` counts for this run and saves nothing. The server must be one
-of the manifest. You can repeat the option.
+`--extension-allow NAME` counts for this run and saves nothing. The server, or the
+[program](#other-programs), must be one of the manifest. You can repeat the option.
 
 The browser asks the same question with the buttons **Send**, **Allow**, **Deny**,
 **Always**, **Never** and **Esc Refuse**. It has two limits of its own. A server
 answers a web page only if it allows other sites, and many do not. The request then fails
-with "no connection, or the server does not allow requests from this page". And a page cannot see where a redirect
-goes, so the browser does not follow one.
+with "no connection, or the server does not allow requests from this page". And a page
+cannot see where a redirect goes, so the browser does not follow one.
 
 The [known-file example](../examples/plugins/README.md) looks up the hash of the open
 file. The public server in its list does not allow other sites, so use it from the
 terminal.
+
+### Other programs
+
+A module can run a program that is installed on your computer, for example `file`, and
+show what it says. Its manifest has the whole command:
+
+```text
+program=file --brief {document}
+program=diec {document}
+```
+
+The catalog shows `runs programs` for such an entry, and nothing runs without your
+decision. The dialog shows the command, the file that the editor found for it in the
+directories of `PATH`, and how many bytes the module passes to it. `{document}` is a
+private copy of the open file with the changes that you have not saved. The program cannot
+change the open file through it, and the copy is removed afterward.
+
+**A program has all your rights, and the editor does not limit it.** Allow only commands
+that you would type yourself. Be careful with a command that starts a shell or another
+interpreter, because the module then decides what it does.
+
+The keys are the same as for [requests](#requests-to-a-server). A decision belongs to one
+module, one command and one program. When the program changes, for example after an
+update, the editor asks again. The catalog shows `a program is allowed` or `a program is
+denied` when there is a decision. Escape ends a program that takes too long, and one that
+wants to read from the terminal ends at once. On Windows,
+programs that this one started can go on.
+
+On the command line, name the program:
+
+```sh
+hiewbie --run-extension file-type.hxe --extension-allow file FILE
+```
+
+If a program fails, the results show its exit status and the first line of its error
+output. The browser cannot run programs; a module gets a refusal there and can go on
+without them.
+
+The [file-type example](../examples/plugins/README.md) asks `file` or the command line
+program of Detect It Easy.
 
 ### Long runs
 
@@ -3190,6 +3234,22 @@ fit into the window, and draws the view again when you resize it. The catalog sh
 `fits the window` for such an entry. `--run-extension` has no window, so the module gets
 80 columns and 20 rows there.
 
+### Function keys of a view
+
+`key=` lines in a manifest give the view of a module function keys of its own, for
+example `key=F5:Fold:Fold both sections`. The bar shows their labels next to **F3 Mark**
+and **F4 Keep** while the view is open, and holding Shift, Ctrl or Alt shows the keys with
+that modifier. F1 lists them with their descriptions under the help of the module, and
+Space there runs the selected one. A dimmed label means that the key does nothing in this
+view; press it, or look at the help, to see why.
+
+A module can use F5, F6, F7 and F9, alone or with one of the modifiers. The keys work on
+the selected row. They are not there in the list of findings, and they stop with the
+module after a canceled or failed answer.
+
+In the browser each key is a button below the view as well, and its tooltip has the
+description. F5 does not reload the page while the view of such a module is open.
+
 ### Derived output
 
 A module whose manifest says `output=text` or `output=bytes` can build data from
@@ -3199,10 +3259,15 @@ whether to save it:
 
 - In the native editor, **F2 Save** asks for a path. Enter creates the file; the
   open document and an existing file are refused, and the path stays in the field
-  for a correction. Page Down lists earlier paths. `*` copies text output to the
-  clipboard, as in the [screen export](#screen-export).
+  for a correction. **F2 Append** adds the output to the end of an existing file
+  instead, or creates it. Page Down lists earlier paths. `*` copies text output to
+  the clipboard, as in the [screen export](#screen-export).
 - In the browser, **F2 Save** in the results panel prepares a download link, and
   F2 again starts the download. **Copy** puts text output on the clipboard.
+
+Appending puts nothing between the old end and the output. The editor replaces the
+file with a complete copy, so a failure leaves the old file. It refuses a link, the
+open document under any name, and a file above 256 MiB.
 
 The output belongs to the results on screen: closing them drops it, and a key that
 changes the module's view replaces it. Text output must be valid UTF-8 without NUL

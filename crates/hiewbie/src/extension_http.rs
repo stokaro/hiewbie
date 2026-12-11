@@ -9,9 +9,11 @@ use std::thread;
 use std::time::Duration;
 
 use hiewbie_core::extensions::{AnalysisManifest, Decision, Grants, Permission};
-use hiewbie_plugin::{Answer, Exchanged, Failure, Method, Network, Request, Wanted};
+use hiewbie_plugin::{Answer, Exchanged, Failure, Method, Request};
 use ureq::tls::{RootCerts, TlsConfig};
 use ureq::{Agent, AsSendBody, Body, http};
+
+use crate::extension_run::Choice;
 
 /// How long one poll waits for the server.
 const POLL: Duration = Duration::from_millis(40);
@@ -19,15 +21,6 @@ const CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
 /// The longest silence of a server in the middle of an answer.
 const READ_TIMEOUT: Duration = Duration::from_secs(30);
 const PART_BYTES: usize = 64 * 1024;
-
-/// What the user wants for a question about one request.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub(crate) enum Choice {
-    /// Send this one, and ask again for the next.
-    Once,
-    /// Decide for every request of this run to the same server.
-    Run(Decision),
-}
 
 /// The requests of one run.
 #[derive(Default)]
@@ -103,14 +96,13 @@ impl Client {
             Err(error) => Exchanged::Answer(Answer::Failed(Failure::Connection, error.to_string())),
         }
     }
-}
 
-impl Network for Client {
-    fn poll(&mut self, wanted: Wanted<'_>) -> Exchanged {
-        let answers = match (&self.answers, wanted) {
+    /// Send a request, or get the next part of the last answer.
+    pub(crate) fn poll(&mut self, request: Option<&Request>) -> Exchanged {
+        let answers = match (&self.answers, request) {
             (Some(answers), _) => answers,
-            (None, Wanted::Answer(request)) => return self.start(request),
-            (None, Wanted::Body) => return Exchanged::Answer(Answer::Body(Vec::new())),
+            (None, Some(request)) => return self.start(request),
+            (None, None) => return Exchanged::Answer(Answer::Body(Vec::new())),
         };
         let answer = match answers.recv_timeout(POLL) {
             Ok(answer) => answer,
@@ -123,7 +115,7 @@ impl Network for Client {
         let more = match &answer {
             Answer::Status(_) => true,
             Answer::Body(bytes) => !bytes.is_empty(),
-            Answer::Redirect(_) | Answer::Failed(..) => false,
+            Answer::Redirect(_) | Answer::Exited(..) | Answer::Failed(..) => false,
         };
         if !more {
             self.answers = None;
@@ -266,7 +258,7 @@ mod tests {
         client
     }
 
-    fn wait(client: &mut Client, wanted: Wanted<'_>) -> Answer {
+    fn wait(client: &mut Client, wanted: Option<&Request>) -> Answer {
         let started = Instant::now();
         loop {
             match client.poll(wanted) {
@@ -280,7 +272,7 @@ mod tests {
     fn body(client: &mut Client) -> Result<Vec<u8>, Failure> {
         let mut all = Vec::new();
         loop {
-            match wait(client, Wanted::Body) {
+            match wait(client, None) {
                 Answer::Body(part) if part.is_empty() => return Ok(all),
                 Answer::Body(part) => all.extend(part),
                 Answer::Failed(failure, _) => return Err(failure),
@@ -302,10 +294,7 @@ mod tests {
             &server,
             "POST ORIGIN/a?b=c\nx-key: one two\ncontent-type: text/plain\n\nthe data",
         );
-        assert_eq!(
-            wait(&mut client, Wanted::Answer(&post)),
-            Answer::Status(404)
-        );
+        assert_eq!(wait(&mut client, Some(&post)), Answer::Status(404));
         assert_eq!(body(&mut client), Ok(large));
         let sent = server.requests.recv().unwrap().to_ascii_lowercase();
         assert!(sent.starts_with("post /a?b=c http/1.1\r\n"), "{sent}");
@@ -322,14 +311,11 @@ mod tests {
         }
 
         let head = request(&server, "HEAD ORIGIN/\n\n");
-        assert_eq!(
-            wait(&mut client, Wanted::Answer(&head)),
-            Answer::Status(200)
-        );
+        assert_eq!(wait(&mut client, Some(&head)), Answer::Status(200));
         assert_eq!(body(&mut client), Ok(Vec::new()));
         // Nothing is left of an answer that the module did not read.
         let get = request(&server, "GET ORIGIN/\n\n");
-        assert_eq!(wait(&mut client, Wanted::Answer(&get)), Answer::Status(204));
+        assert_eq!(wait(&mut client, Some(&get)), Answer::Status(204));
     }
 
     #[test]
@@ -356,11 +342,10 @@ mod tests {
         let server = serve(vec![answer("200 OK", b"")]);
         let get = request(&server, "GET ORIGIN/\n\n");
         let mut client = Client::default();
-        assert!(matches!(client.poll(Wanted::Answer(&get)), Exchanged::Ask));
+        assert!(matches!(client.poll(Some(&get)), Exchanged::Ask));
         client.decide(&server.origin, Choice::Run(Decision::Deny));
         for _ in 0..2 {
-            let Answer::Failed(Failure::Denied, problem) = wait(&mut client, Wanted::Answer(&get))
-            else {
+            let Answer::Failed(Failure::Denied, problem) = wait(&mut client, Some(&get)) else {
                 panic!("the request was not refused");
             };
             assert_eq!(
@@ -370,8 +355,7 @@ mod tests {
         }
         let mut client = Client::default();
         client.never_ask("nobody is here");
-        let Answer::Failed(Failure::Denied, problem) = wait(&mut client, Wanted::Answer(&get))
-        else {
+        let Answer::Failed(Failure::Denied, problem) = wait(&mut client, Some(&get)) else {
             panic!("the request was not refused");
         };
         assert!(problem.contains("nobody is here"), "{problem}");
@@ -380,9 +364,9 @@ mod tests {
         // A decision for one request does not count for the next.
         let mut client = Client::default();
         client.decide(&server.origin, Choice::Once);
-        assert_eq!(wait(&mut client, Wanted::Answer(&get)), Answer::Status(200));
+        assert_eq!(wait(&mut client, Some(&get)), Answer::Status(200));
         assert_eq!(body(&mut client), Ok(Vec::new()));
-        assert!(matches!(client.poll(Wanted::Answer(&get)), Exchanged::Ask));
+        assert!(matches!(client.poll(Some(&get)), Exchanged::Ask));
     }
 
     #[test]
@@ -395,10 +379,10 @@ mod tests {
         let get = request(&server, "GET ORIGIN/\n\n");
         let mut client = allowed(&server);
         assert_eq!(
-            wait(&mut client, Wanted::Answer(&get)),
+            wait(&mut client, Some(&get)),
             Answer::Redirect("/next?a".into())
         );
-        assert_eq!(wait(&mut client, Wanted::Answer(&get)), Answer::Status(302));
+        assert_eq!(wait(&mut client, Some(&get)), Answer::Status(302));
         assert_eq!(server.requests.iter().take(2).count(), 2);
     }
 
@@ -411,24 +395,17 @@ mod tests {
         ]);
         let get = request(&server, "GET ORIGIN/\n\n");
         let mut client = allowed(&server);
-        assert_eq!(wait(&mut client, Wanted::Answer(&get)), Answer::Status(200));
+        assert_eq!(wait(&mut client, Some(&get)), Answer::Status(200));
         assert_eq!(body(&mut client), Err(Failure::Connection));
-        let Answer::Failed(Failure::Connection, problem) = wait(&mut client, Wanted::Answer(&get))
-        else {
+        let Answer::Failed(Failure::Connection, problem) = wait(&mut client, Some(&get)) else {
             panic!("the answer was accepted");
         };
         assert!(problem.starts_with(&server.origin), "{problem}");
 
         // A poll returns soon, so that the run can end at any time.
-        assert!(matches!(
-            client.poll(Wanted::Answer(&get)),
-            Exchanged::Nothing
-        ));
+        assert!(matches!(client.poll(Some(&get)), Exchanged::Nothing));
         let started = Instant::now();
-        assert!(matches!(
-            client.poll(Wanted::Answer(&get)),
-            Exchanged::Nothing
-        ));
+        assert!(matches!(client.poll(Some(&get)), Exchanged::Nothing));
         assert!(started.elapsed() < Duration::from_secs(5));
 
         // Nothing listens on the port of a listener that is gone.
@@ -440,7 +417,7 @@ mod tests {
         let mut client = Client::default();
         client.decide(&origin, Choice::Once);
         assert!(matches!(
-            wait(&mut client, Wanted::Answer(&get)),
+            wait(&mut client, Some(&get)),
             Answer::Failed(Failure::Connection, _)
         ));
     }

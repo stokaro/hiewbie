@@ -10,7 +10,10 @@ use super::{
     FileSource, Fingerprint, SaveError, check_temporary_identity, open_regular, resolved_entry,
     save_io,
 };
-use hiewbie_core::{ByteSource, Document, FileOffset, MAX_READ_BYTES, patch::PatchPlan};
+use hiewbie_core::{
+    ByteSource, Document, FileOffset, MAX_READ_BYTES,
+    patch::{PatchPlan, hex},
+};
 use same_file::Handle;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
@@ -192,8 +195,8 @@ fn journal_path(source: &Path) -> Result<PathBuf, SaveError> {
     let normalized = name.to_string_lossy().to_uppercase();
     #[cfg(windows)]
     let name = std::ffi::OsStr::new(&normalized);
-    let key = Sha256::digest(name.as_encoded_bytes());
-    Ok(entry.with_file_name(format!(".hiewbie-recovery-{key:x}.json")))
+    let key = hex(&Sha256::digest(name.as_encoded_bytes()));
+    Ok(entry.with_file_name(format!(".hiewbie-recovery-{key}.json")))
 }
 
 /// Check for an interrupted save without reading its record or hashing the file.

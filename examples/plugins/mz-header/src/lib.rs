@@ -7,8 +7,10 @@
 //! two signatures are also reported as findings, so F3 can mark them.
 //!
 //! The view takes events: Space or Enter on one of the two title rows folds
-//! or unfolds the fields under it. The manifest declares `storage=private`, so
-//! the next run starts with the same sections folded.
+//! or unfolds the fields under it. The manifest also names F5 and F6, which fold
+//! and unfold both; a `U` record switches off the one that would change nothing.
+//! The manifest declares `storage=private`, so the next run starts with the same
+//! sections folded.
 //!
 //! Build with `examples/plugins/build.sh`; the script refreshes the module
 //! and the SHA-256 in the manifest.
@@ -123,18 +125,26 @@ pub extern "C" fn hiewbie_analyze(len: i32) -> i32 {
     report(state)
 }
 
-/// Fold or unfold the section whose title is on `row`; other rows and keys
-/// repeat the view.
+/// Fold or unfold the section whose title is on `row`, or all with F5 and F6;
+/// other rows and keys repeat the view.
 #[unsafe(no_mangle)]
 pub extern "C" fn hiewbie_event(row: i32, key: i32) -> i32 {
     const ENTER: i32 = 13;
     const SPACE: i32 = 32;
+    /// A function key of the manifest: 256 and its number.
+    const F5: i32 = 256 + 5;
+    const F6: i32 = 256 + 6;
     // SAFETY: as in `hiewbie_analyze`.
     let state = unsafe { &mut *addr_of_mut!(STATE) };
-    if key == ENTER || key == SPACE {
+    if matches!(key, ENTER | SPACE | F5 | F6) {
         for section in &mut state.sections {
-            if section.title == usize::try_from(row).ok() {
-                section.folded = !section.folded;
+            match key {
+                F5 => section.folded = true,
+                F6 => section.folded = false,
+                _ if section.title == usize::try_from(row).ok() => {
+                    section.folded = !section.folded;
+                }
+                _ => {}
             }
         }
         let mut saved = [STATE_VERSION, 0];
@@ -155,6 +165,14 @@ fn report(state: &mut State) -> i32 {
         len: 0,
         rows: 0,
     };
+    for (folded, record) in [
+        (true, b"U F5 Both sections are folded\n" as &[u8]),
+        (false, b"U F6 Both sections are unfolded\n"),
+    ] {
+        if state.sections.iter().all(|section| section.folded == folded) {
+            report.text(record);
+        }
+    }
     let [dos, pe_section] = &mut state.sections;
     if input.len() < DOS_HEADER || &input[..2] != b"MZ" {
         report.text(b"M No DOS header at the cursor; place it on the MZ signature\n");

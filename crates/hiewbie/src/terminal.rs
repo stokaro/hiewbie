@@ -1222,7 +1222,9 @@ fn run_session(
                 ui.report_transform_load(result);
             }
             UiAction::CryptFile(operation, path) => ui.write_transform_file(operation, &path),
-            UiAction::SaveExtensionOutput(path) => ui.save_extension_output(&path),
+            UiAction::SaveExtensionOutput { path, append } => {
+                ui.save_extension_output(&path, append);
+            }
             UiAction::SaveStrings => {
                 let Some(path) = ui.strings_store_path() else {
                     continue;
@@ -1583,7 +1585,7 @@ enum UiAction {
     SaveScreen,
     SaveStrings,
     CryptFile(transform::FileOperation, PathBuf),
-    SaveExtensionOutput(PathBuf),
+    SaveExtensionOutput { path: PathBuf, append: bool },
     Exit,
     ExitKeepTimestamp,
 }

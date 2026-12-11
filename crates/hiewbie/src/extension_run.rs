@@ -8,14 +8,18 @@ use std::sync::atomic::AtomicBool;
 use std::time::Duration;
 
 use hiewbie::file::FileSource;
-use hiewbie_core::extensions::{AnalysisManifest, MAX_MANIFEST_BYTES, file_too_large};
+use hiewbie_core::extensions::{
+    AnalysisManifest, Decision, Grants, MAX_MANIFEST_BYTES, file_too_large,
+};
 use hiewbie_core::{ByteSource, Document, DocumentRevision, Editor, FileOffset, MAX_READ_BYTES};
 use hiewbie_plugin::{
-    Analysis, Given, MAX_MODULE_BYTES, News, Plugin, Rejection, Report, Request, ViewSize, Wanted,
+    Analysis, Answer, Exchanged, Given, MAX_MODULE_BYTES, Network, News, Plugin, Reader, Rejection,
+    Report, Request, ViewSize, Wanted,
 };
 
 use crate::clipboard;
-use crate::extension_http::{Choice, Client};
+use crate::extension_http::Client;
+use crate::extension_program::Programs;
 use crate::settings::extension_data;
 use crate::terminal::escaped_text;
 
@@ -107,6 +111,71 @@ fn read_module(path: &Path) -> Result<Vec<u8>, String> {
     Ok(module)
 }
 
+/// What the user wants for a question about a request or a program.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) enum Choice {
+    /// Do it, and ask again for the next.
+    Once,
+    /// Decide for the same server or command in the whole run.
+    Run(Decision),
+}
+
+/// What a run waits for until the user decides.
+#[derive(Clone, Copy)]
+pub(crate) enum Question<'a> {
+    Request(&'a Request),
+    Program {
+        /// The line of the manifest.
+        command: &'a str,
+        /// Bytes that it gets from the module.
+        input: usize,
+        path: &'a Path,
+        identity: &'a [u8; 32],
+    },
+}
+
+/// What a run does outside of the editor, after a decision about each server
+/// and program.
+#[derive(Default)]
+pub(crate) struct Outside {
+    pub(crate) requests: Client,
+    pub(crate) programs: Programs,
+    /// The last answer is the output of a program.
+    printed: bool,
+}
+
+impl Outside {
+    /// Use the decisions that the user made for this module before. One that
+    /// the user made for this run counts more.
+    pub(crate) fn remember(&mut self, manifest: &AnalysisManifest, grants: &Grants) {
+        self.requests.remember(manifest, grants);
+        self.programs.remember(manifest, grants);
+    }
+
+    /// Refuse what has no decision for this reason instead of asking.
+    pub(crate) fn never_ask(&mut self, reason: &'static str) {
+        self.requests.never_ask(reason);
+        self.programs.never_ask(reason);
+    }
+}
+
+impl Network for Outside {
+    fn poll(&mut self, wanted: Wanted<'_>, document: &mut Reader<'_>) -> Exchanged {
+        match wanted {
+            Wanted::Answer(request) => {
+                self.printed = false;
+                self.requests.poll(Some(request))
+            }
+            Wanted::Program(job) => {
+                self.printed = true;
+                self.programs.poll(job, document)
+            }
+            Wanted::Body if self.printed => Exchanged::Answer(Answer::Body(self.programs.output())),
+            Wanted::Body => self.requests.poll(None),
+        }
+    }
+}
+
 /// A started guest call. The editor runs it on a worker thread.
 pub(crate) struct PendingRun {
     pub(crate) analysis: Box<Analysis>,
@@ -115,8 +184,7 @@ pub(crate) struct PendingRun {
     /// What the analysis starts from. An event of an open view has none: its
     /// report replaces the view of the open results.
     pub(crate) source: Option<RunSource>,
-    /// Sends the requests of the run, after a decision about each server.
-    pub(crate) requests: Client,
+    pub(crate) outside: Outside,
     /// How long it ran, without the time it waited for the user.
     pub(crate) spent: Duration,
     /// What it showed before it stopped for a question.
@@ -161,21 +229,23 @@ impl PendingRun {
                 input: started.input,
                 view,
             }),
-            requests: Client::default(),
+            outside: Outside::default(),
             spent: Duration::ZERO,
             news: News::default(),
         })
     }
 
-    /// Run until the report, or until only the user can decide about the
-    /// request of [`Analysis::wanted`]. That is `None`, and the next call goes
-    /// on from there.
+    /// Run until the report, or until only the user can decide about what the
+    /// run waits for. That is `None`, and the next call goes on from there.
     pub(crate) fn run<S: ByteSource>(
         &mut self,
         editor: &mut Editor<S>,
         canceled: &AtomicBool,
         news: &mut dyn FnMut(News),
     ) -> Result<Option<Report>, RunError> {
+        self.outside
+            .programs
+            .describe(editor.file_name(), editor.document().len());
         let revision = &self.revision;
         let mut document = |offset, out: &mut [u8]| {
             editor
@@ -188,23 +258,34 @@ impl PendingRun {
                 &mut self.spent,
                 news,
                 &mut document,
-                &mut self.requests,
+                &mut self.outside,
             )
             .transpose()
             .map_err(RunError::Plugin)
     }
 
-    /// Decide about the request that the run stopped with.
+    /// Decide about what the run stopped with.
     pub(crate) fn decide(&mut self, choice: Choice) {
-        if let Some(Wanted::Answer(request)) = self.analysis.wanted() {
-            self.requests.decide(request.origin(), choice);
+        match self.analysis.wanted() {
+            Some(Wanted::Answer(request)) => self.outside.requests.decide(request.origin(), choice),
+            Some(Wanted::Program(job)) => self.outside.programs.decide(&job.command, choice),
+            Some(Wanted::Body) | None => {}
         }
     }
 
-    /// The request that the run stopped with for a decision.
-    pub(crate) fn request(&self) -> Option<&Request> {
+    /// What the run stopped with for a decision.
+    pub(crate) fn question(&self) -> Option<Question<'_>> {
         match self.analysis.wanted()? {
-            Wanted::Answer(request) => Some(request),
+            Wanted::Answer(request) => Some(Question::Request(request)),
+            Wanted::Program(job) => {
+                let found = self.outside.programs.found()?;
+                Some(Question::Program {
+                    command: &job.command,
+                    input: job.input.len(),
+                    path: &found.path,
+                    identity: &found.identity,
+                })
+            }
             Wanted::Body => None,
         }
     }

@@ -525,6 +525,17 @@ fn derived_output_is_written_only_to_the_named_new_file() {
         assert_eq!(fs::read(root.join(path)).unwrap(), before);
     }
 
+    // Unless the user asks for the end of the file, which can also be a new one.
+    for (path, content) in [("data.h", header.repeat(2)), ("new.h", header.clone())] {
+        let added = run(&["--extension-append", path]);
+        assert!(added.status.success(), "{added:?}");
+        assert_eq!(fs::read_to_string(root.join(path)).unwrap(), content);
+    }
+    let error = refusal(&run(&["--extension-append", "data.bin"]));
+    assert!(error.contains("the open document"), "{error}");
+    let both = ["--extension-append", "a.h", "--extension-output", "b.h"];
+    assert!(refusal(&run(&both)).contains("only once"));
+
     let runs = example("int3-runs");
     let arguments = ["--run-extension", runs.to_str().unwrap(), "data.bin"];
     let extra = ["--extension-output", "runs.txt"];
@@ -859,7 +870,7 @@ fn the_check_for_release_guests_accepts_the_examples() {
         "Extension int3-runs {}",
         manifest_field("int3-runs", "sha256")
     )));
-    assert!(said.ends_with("HIEWBIE_EXTENSIONS=18\n"), "{said}");
+    assert!(said.ends_with("HIEWBIE_EXTENSIONS=19\n"), "{said}");
 }
 
 #[test]
@@ -891,7 +902,7 @@ fn a_request_needs_a_decision_about_its_server() {
     let output = asking(&["--json"]);
     let json = report(&output);
     assert_eq!(json["message"], "The server was not asked");
-    let problem = json["failed_request"].as_str().unwrap();
+    let problem = json["problem"].as_str().unwrap();
     assert!(problem.contains("--extension-allow"), "{problem}");
     assert!(problem.contains(&server.origin), "{problem}");
     assert!(server.requests.try_recv().is_err());
@@ -901,7 +912,7 @@ fn a_request_needs_a_decision_about_its_server() {
     let allow = ["--extension-allow", &server.origin, "--json"];
     let json = report(&asking(&allow));
     assert_eq!(json["message"], "The server knows this file");
-    assert_eq!(json["failed_request"], Value::Null);
+    assert_eq!(json["problem"], Value::Null);
     let rows: Vec<_> = json["view"]
         .as_array()
         .unwrap()
@@ -960,7 +971,10 @@ fn a_request_needs_a_decision_about_its_server() {
     assert_eq!(server.requests.iter().take(3).count(), 3);
 
     let other = refusal(&asking(&["--extension-allow", "https://other.example"]));
-    assert!(other.contains("needs a server of the manifest"), "{other}");
+    assert!(
+        other.contains("needs a server or a program of the manifest"),
+        "{other}"
+    );
     assert!(
         other.contains("https://hashlookup.circl.lu, http"),
         "{other}"
@@ -976,4 +990,59 @@ fn a_request_needs_a_decision_about_its_server() {
         ],
     ));
     assert!(none.contains("names none"), "{none}");
+}
+
+#[test]
+fn a_program_needs_a_decision_too() {
+    let directory = tempfile::tempdir().unwrap();
+    let root = directory.path();
+    fs::write(root.join("words.txt"), "two\none\n").unwrap();
+    let text = fs::read_to_string(example("file-type")).unwrap();
+    let brief = "program=file --brief {document}";
+    assert_eq!(text.matches(brief).count(), 1);
+    // Every system has this one.
+    let text = text.replace(brief, "program=sort {document}");
+    let manifest = root.join("file-type.hxe");
+    fs::write(&manifest, text).unwrap();
+    let module = example("file-type").with_extension("wasm");
+    fs::copy(module, root.join("file-type.wasm")).unwrap();
+    let manifest = manifest.to_str().unwrap();
+    let running = |more: &[&str]| {
+        let arguments = ["--run-extension", manifest, "words.txt"];
+        invoke(root, &[&arguments[..], more].concat())
+    };
+
+    let json = report(&running(&["--json"]));
+    assert_eq!(json["message"], "file was not run");
+    let problem = json["problem"].as_str().unwrap();
+    assert!(problem.starts_with("sort did not run: allow it with --extension-allow"));
+
+    let rows = |json: &Value| -> Vec<String> {
+        let rows = json["view"].as_array().unwrap().iter();
+        rows.map(|row| row["text"].as_str().unwrap().to_owned())
+            .collect()
+    };
+    let json = report(&running(&["--extension-allow", "sort", "--json"]));
+    assert_eq!(json["message"], "file says this about the file");
+    assert_eq!(json["problem"], Value::Null);
+    assert_eq!(rows(&json), ["one", "two"]);
+
+    // A saved decision is for one program, and this is the hash of another.
+    let saved = json!({"version": 1, "extensions": [{
+        "id": "file-type",
+        "sha256": manifest_field("file-type", "sha256"),
+        "program": {"command": "sort {document}", "sha256": "00".repeat(32)},
+        "decision": "allow",
+    }]});
+    fs::create_dir_all(root.join("hiewbie")).unwrap();
+    let path = root.join("hiewbie").join("extension-grants.json");
+    fs::write(path, serde_json::to_vec(&saved).unwrap()).unwrap();
+    let json = report(&running(&["--json"]));
+    assert_eq!(json["message"], "file was not run");
+    assert_eq!(
+        json["problem"],
+        "sort is not the program of the saved decision"
+    );
+    let other = refusal(&running(&["--extension-allow", "rm"]));
+    assert!(other.contains("names sort, diec"), "{other}");
 }
