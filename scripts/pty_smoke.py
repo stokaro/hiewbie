@@ -8059,13 +8059,18 @@ def pe_alignment_goto(binary: Path, directory: Path) -> None:
             consumed = 0
 
             def expect_offset(offset: int) -> tuple[str, ...]:
+                # The form and the new position are separate frames.
                 nonlocal consumed
-                screen.feed(session.output[consumed:])
-                consumed = len(session.output)
-                title, *rows = screen.lines()
-                if f"{offset:08X}│" not in title:
-                    session.fail(f"expected selected file offset {offset:X} in {title!r}")
-                return tuple(rows[:-1])
+                deadline = min(session.deadline, time.monotonic() + ACTION_SECONDS)
+                while True:
+                    screen.feed(session.output[consumed:])
+                    consumed = len(session.output)
+                    title, *rows = screen.lines()
+                    if f"{offset:08X}│" in title:
+                        return tuple(rows[:-1])
+                    if time.monotonic() >= deadline:
+                        session.fail(f"expected selected file offset {offset:X} in {title!r}")
+                    session.read_available(0.025)
 
             session.send(b"\x1b[1;3P", "Display physical file offsets")
             for origin, target, result in (
