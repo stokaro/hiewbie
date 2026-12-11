@@ -1,0 +1,165 @@
+name: Terminal applications
+
+on:
+  pull_request:
+    paths:
+      - .github/workflows/terminal-applications.yml
+      - crates/hiewbie/src/terminal/input.rs
+      - crates/hiewbie/src/terminal/input/**
+      - crates/hiewbie/src/terminal/key_report.rs
+      - crates/hiewbie/src/terminal/lifecycle.rs
+      - crates/hiewbie/src/terminal/lifecycle/**
+      - crates/hiewbie-windows-input/**
+      - scripts/kitty_terminal_smoke.py
+      - scripts/macos_terminal_smoke.py
+      - scripts/terminal_screen.py
+      - scripts/windows_prompt_console.ps1
+      - scripts/windows_prompt_smoke.ps1
+      - scripts/windows_terminal_host.ps1
+      - scripts/windows_terminal_smoke.ps1
+      - vendor/crossterm/**
+  push:
+    branches: [main]
+    paths:
+      - .github/workflows/terminal-applications.yml
+      - crates/hiewbie/src/terminal/**
+      - crates/hiewbie-windows-input/**
+      - scripts/*terminal*
+      - scripts/windows_prompt_*
+      - vendor/crossterm/**
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: terminal-applications-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  macos:
+    name: Terminal.app, iTerm2 and Kitty · ${{ matrix.machine }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: macos-15
+            machine: arm64
+          - runner: macos-15-intel
+            machine: x86_64
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 40
+    env:
+      CARGO_TERM_COLOR: always
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install the pinned Rust toolchain
+        run: rustup toolchain install 1.100.1 --profile minimal
+      - name: Build the native editor
+        run: |
+          cargo build --locked --package hiewbie
+          test "$(uname -m)" = "${{ matrix.machine }}"
+          file target/debug/hiewbie | grep -w "${{ matrix.machine }}"
+      - name: Install iTerm2 and Kitty
+        run: |
+          brew install --cask iterm2 kitty
+          for setting in SUEnableAutomaticChecks PromptOnQuit NoSyncPermissionToShowTip; do
+            defaults write com.googlecode.iterm2 "$setting" -bool false
+          done
+          defaults write com.googlecode.iterm2 NoSyncTipsDisabled -bool true
+          # The bundle must be known by its identifier before AppleScript names it.
+          /System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister \
+            -f /Applications/iTerm.app
+      - name: Let this job control the terminals
+        run: |
+          # These hosts are discarded after the job. Nobody can answer the
+          # question that macOS asks before one application controls another.
+          database="Library/Application Support/com.apple.TCC/TCC.db"
+          for client in /bin/bash /usr/bin/osascript /opt/hca/hosted-compute-agent \
+              /usr/local/opt/runner/provisioner/provisioner; do
+            for target in com.apple.Terminal com.googlecode.iterm2 com.apple.systemevents; do
+              row="insert or replace into access (service, client, client_type, auth_value, auth_reason,
+                auth_version, indirect_object_identifier_type, indirect_object_identifier, flags)
+                values ('kTCCServiceAppleEvents', '$client', 1, 2, 0, 1, 0, '$target', 0)"
+              sudo sqlite3 "/$database" "$row"
+              sqlite3 "$HOME/$database" "$row"
+            done
+          done
+      - name: Replay the editor in each application
+        run: |
+          commit="$(git rev-parse HEAD)"
+          failed=
+          for application in terminal iterm2 kitty; do
+            echo "::group::$application"
+            if ! python3 scripts/macos_terminal_smoke.py --binary target/debug/hiewbie --commit "$commit" \
+                --application "$application" --report "target/evidence/$application.json"; then
+              failed="$failed $application"
+              screencapture -x "target/evidence/$application.png" || true
+            fi
+            echo "::endgroup::"
+          done
+          if [ -n "$failed" ]; then
+            echo "::error::Failed in:$failed"
+            exit 1
+          fi
+      - name: Retain the reports
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: terminal-applications-macos-${{ matrix.machine }}-${{ github.run_attempt }}
+          retention-days: 30
+          path: target/evidence
+
+  windows:
+    name: Windows Terminal · ${{ matrix.target }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: windows-2025
+            target: x86_64-pc-windows-msvc
+            machine: x86_64
+          - runner: windows-11-arm
+            target: aarch64-pc-windows-msvc
+            machine: aarch64
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 40
+    env:
+      CARGO_TERM_COLOR: always
+      RUSTUP_TOOLCHAIN: 1.100.1-${{ matrix.target }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install the pinned native Rust toolchain
+        shell: pwsh
+        run: rustup toolchain install $env:RUSTUP_TOOLCHAIN --profile minimal
+      - name: Build and inspect the native editor
+        shell: bash
+        run: |
+          if [ -d "/c/Program Files/LLVM/bin" ]; then
+            export PATH="/c/Program Files/LLVM/bin:$PATH"
+          fi
+          mkdir -p target/evidence
+          cargo build --locked --release --package hiewbie
+          cargo xtask inspect --target "${{ matrix.target }}" --artifact target/release/hiewbie.exe \
+            --commit "$(git rev-parse HEAD)" > target/evidence/inspection.json
+      - name: Replay the editor in Windows Terminal
+        shell: powershell
+        run: |
+          ./scripts/windows_terminal_host.ps1 -Binary target/release/hiewbie.exe `
+            -Inspection target/evidence/inspection.json -Commit (git rev-parse HEAD) `
+            -Target '${{ matrix.target }}' -Machine '${{ matrix.machine }}' `
+            -Report target/evidence/windows-terminal.json
+      - name: Retain the report
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: terminal-applications-windows-${{ matrix.machine }}-${{ github.run_attempt }}
+          retention-days: 30
+          path: target/evidence
