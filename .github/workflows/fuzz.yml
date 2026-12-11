@@ -35,10 +35,10 @@ jobs:
       - name: Install pinned fuzz tools and locked dependencies
         run: |
           rustup toolchain install 1.100.1 --profile minimal
-          rustup toolchain install nightly-2026-11-26 --profile minimal
+          rustup toolchain install nightly-2026-12-11 --profile minimal
           cargo +1.100.1 install cargo-fuzz --version 0.12.0 --locked
           cargo +1.100.1 fetch --locked
-          cargo +nightly-2026-11-26 fetch --locked --manifest-path fuzz/libfuzzer/Cargo.toml
+          cargo +nightly-2026-12-11 fetch --locked --manifest-path fuzz/libfuzzer/Cargo.toml
       - name: Run the bounded campaign
         env:
           FUZZ_EVENT: ${{ github.event_name }}
