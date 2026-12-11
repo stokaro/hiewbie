@@ -835,11 +835,18 @@ try {
         assert.equal(await evaluate(`document.querySelector(${JSON.stringify(menuAction(id))}).getAttribute("aria-disabled")`), "false");
         await click(menuAction(id));
     };
-    const discardEdits = () => runMenuAction("Edit", "edit.discard");
     const waitEditExit = () => poll("the closed edit transaction", () => evaluate(`
         !keyboardFrameForTest.frame.editing && !keyboardFrameForTest.frame.dirty &&
         document.querySelector("#popup").hidden
     `));
+    // The worker discards after the click returns. Without the wait, the next
+    // step can still see the edits.
+    const discardEdits = async () => {
+        await runMenuAction("Edit", "edit.discard");
+        await waitEditExit();
+        await poll("the position without edits", async () =>
+            !(await text("#position")).includes("EDITMODE"));
+    };
     const assertInactiveSearch = async (query, id, enabled, group = "All") => {
         const before = [await text("#position"), await text("#viewport .row")];
         await openActions();
@@ -3786,6 +3793,25 @@ try {
     assert.deepEqual(await readFile(archiveFixture), archiveBytes);
     console.log("PASS: Chromium let a Wasm module read the end of a File and went to the entry it found.");
 
+    // F8 opens the extension whose manifest names the format of the File.
+    const plainArchive = join(directory, "plain.zip");
+    await writeFile(plainArchive, archiveBytes.subarray(archivePrefix.length));
+    await selectFile("#file", plainArchive);
+    await loadPlugin("zip-entries.hxe", "zip-entries.wasm");
+    await waitStatus("Extension registered");
+    await mode("Hex");
+    await key("F8");
+    await poll("the archive instead of a header", async () =>
+        (await text("#dialog-title")) === "Extensions · ZIP entries"
+        && (await text("#dialog-form")).includes("note.txt"));
+    await key("F8");
+    await poll("the editor's own page", async () =>
+        (await text("#dialog-title")) === "Executable inspection"
+        && (await text("#dialog-form")).includes("Raw bytes"));
+    await key("Escape");
+    await poll("the closed inspection", () => evaluate('document.querySelector("#popup").hidden'));
+    console.log("PASS: Chromium opened the Wasm module for the format of a File with the header key.");
+
     // An extension that follows the cursor marks copies of the bytes there. The
     // worker runs it again after each move, without a request from the page.
     const followExample = fileURLToPath(new URL("../examples/plugins/same-bytes/", import.meta.url));
@@ -3908,6 +3934,78 @@ try {
     await poll("the closed catalog", () => evaluate('document.querySelector("#popup").hidden'));
     assert.deepEqual(await readFile(addressFixture), addresses);
     console.log("PASS: Chromium asked for the values of a Wasm module and kept them for the next run.");
+
+    // A value can be a file. The page reads it, and the module gets its content.
+    const listExample = fileURLToPath(new URL("../examples/plugins/pattern-list/", import.meta.url));
+    for (const name of ["pattern-list.hxe", "pattern-list.wasm"]) {
+        await writeFile(join(pluginDirectory, name), await readFile(join(listExample, name)));
+    }
+    const patternFixture = join(directory, "patterns.txt");
+    const largeFixture = join(directory, "large.txt");
+    await writeFile(patternFixture, "low address: 00 10 40 ??\n");
+    await writeFile(largeFixture, Buffer.alloc(1024 * 1024 + 1));
+    await loadPlugin("pattern-list.hxe", "pattern-list.wasm");
+    await waitStatus("Extension registered");
+    const submitForm = () => evaluate('document.querySelector("#dialog-form button[type=submit]").click()');
+    const openPatterns = async () => {
+        await key("F11");
+        await runEntry("Patterns from a file");
+        await poll("the file field", () => evaluate(
+            'document.querySelector("#dialog-form label input")?.type === "file"'));
+    };
+    await openPatterns();
+    await submitForm();
+    await poll("the missing file", async () =>
+        (await text('#dialog-form [role="alert"]')).includes("Pattern file: choose a file"));
+    await setFileInput("#dialog-form label input", [largeFixture]);
+    await submitForm();
+    await poll("the large file", async () =>
+        (await text('#dialog-form [role="alert"]')) === "large.txt has more than 1 MiB.");
+    await setFileInput("#dialog-form label input", [patternFixture]);
+    await submitForm();
+    const foundPattern = async () => (await text("#dialog-form")).includes("1 matches of 1 patterns")
+        && (await text("#dialog-form")).includes("low address");
+    await poll("the match of the chosen file", foundPattern);
+    await key("Escape");
+    await poll("the closed matches", () => evaluate('document.querySelector("#popup").hidden'));
+    // The choice stays for the next run.
+    await openPatterns();
+    assert((await text("#dialog-form")).includes("Last: patterns.txt"));
+    await submitForm();
+    await poll("the match without a new choice", foundPattern);
+    await key("Escape");
+    await poll("the closed second matches", () => evaluate('document.querySelector("#popup").hidden'));
+    console.log("PASS: Chromium gave a Wasm module the content of a file the user chose.");
+
+    // A module that declares reads=names gets the names of the open document.
+    const namesExample = fileURLToPath(new URL("../examples/plugins/names-to-header/", import.meta.url));
+    for (const name of ["names-to-header.hxe", "names-to-header.wasm"]) {
+        await writeFile(join(pluginDirectory, name), await readFile(join(namesExample, name)));
+    }
+    await runNamed("view.set-mode", '{"mode":"hex"}');
+    await goto("8");
+    await openNames();
+    await clickFormButton("Add name");
+    await enterAnnotation("Name", "lookup table");
+    await poll("the name for the module", async () =>
+        (await namesRows()).some((row) => row.includes("lookup table")));
+    await key("Escape");
+    await poll("the closed Names", () => evaluate('document.querySelector("#popup").hidden'));
+    await loadPlugin("names-to-header.hxe", "names-to-header.wasm");
+    await waitStatus("Extension registered");
+    await key("F11");
+    await runEntry("Names as a C header");
+    await poll("the header from the names", async () =>
+        (await text("#dialog-title")) === "Extensions · Names as a C header"
+        && (await text("#dialog-form")).includes("1 name as a C header"));
+    await key("F2");
+    await poll("the header download", async () => (await outputControl()).tag === "A");
+    assert.equal(await evaluate("extensionDownload.text()"),
+        "/* Names from hiewbie, for a file of 32 bytes. */\n#define lookup_table 0x8 /* file offset */\n");
+    await key("Escape");
+    await poll("the closed header results", () => evaluate('document.querySelector("#popup").hidden'));
+    assert.deepEqual(await readFile(addressFixture), addresses);
+    console.log("PASS: Chromium gave a Wasm module the names of the document.");
 
     // A row's command runs after the panel closes. This module always reports
     // one row that lists references to 10h, so the list replaces the panel.

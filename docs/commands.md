@@ -2814,10 +2814,13 @@ characters. `module` is a `.wasm` file name without a directory. `sha256` is
 block in Hex or Decode. `input=window` analyzes up to 64 KiB from the cursor.
 `input=document` lets the module read any part of the open file, whatever its
 size. All three use the current logical bytes, including staged changes. More
-lines are optional after `input`, in this order: `storage=private` lets the
-module [keep data](#private-data) between runs, `output=text` or `output=bytes` lets
+lines are optional after `input`, in this order: `format=` lines make F8
+[open the module](#opening-a-format) for matching files, `reads=names` gives the module your
+[names and comments](#names-for-a-module), `storage=private` lets it
+[keep data](#private-data) between runs, `output=text` or `output=bytes` lets
 it [derive a file](#derived-output) from the input, and up to four `argument=`
-lines ask for [values](#values-for-a-module) before each run. `capability=edit` or `capability=resize` lets it propose [edits](#edit-extensions) instead of an output.
+lines ask for [values](#values-for-a-module) before each run. `capability=edit` or
+`capability=resize` lets it propose [edits](#edit-extensions) instead of an output.
 Analysis is unavailable during an edit, a search, or a block transfer.
 
 Enter on the entry runs the module on a worker thread. Escape or Ctrl+C
@@ -2957,6 +2960,7 @@ argument=key:hex:Key bytes:
 | `text` | Text, or nothing | UTF-8 |
 | `hex` | Pairs of hexadecimal digits, with or without spaces | The bytes |
 | `number` | Hexadecimal, or decimal with the suffix `t` | An unsigned 64-bit number, least significant byte first |
+| `file` | The path of a file of at most 1 MiB; in the browser, a file you choose | The content of the file |
 
 Enter on such an entry opens a form. Typing replaces the value a field starts
 with; a caret key keeps it for editing. Tab, Up and Down change the field, Enter
@@ -2969,6 +2973,53 @@ catalog shows `has values` for such an entry.
 The browser shows the same form after you choose the entry.
 The [dwords-in-range example](../examples/plugins/README.md) finds 32-bit values
 between two numbers.
+
+A `file` gives a module more than fits in a field, such as a list of patterns. The
+module gets the content and never the path, and it cannot open another file. A
+manifest cannot have a default for it, so a module never suggests a file of yours.
+Devices, pipes and directories are refused. The file is read again for each run in the
+native editor; the browser keeps the content you chose until you choose another one or
+close the page. The [pattern-list example](../examples/plugins/README.md) finds the
+byte patterns listed in a text file.
+
+### Opening a format
+
+F8 in Hex and Decode shows the header of an executable. For another file it can open
+an extension that knows the format. The manifest names the files by their bytes:
+
+```text
+input=document
+format=0:504B0304
+format=0:504B0506
+```
+
+Each `format=` line has a file offset and up to 16 bytes, both hexadecimal. A module
+can have up to four lines, and one match is enough. Such a module reads the whole
+file with `input=document`; it cannot ask for values or propose an edit, because F8
+runs it at once.
+
+A header that the editor recognizes always comes first. If several extensions match,
+the first one in the catalog opens. Staged bytes count. The first F8 on a file without
+a header loads the extension directory, like the first F11. Escape in the results
+returns to the file. **F8 Header** there shows the editor's own page for a raw file.
+The catalog shows `opens with F8` for such an entry. In the browser, F8 and
+**Executable headers** work the same way.
+
+The [zip-entries example](../examples/plugins/README.md) opens ZIP archives.
+
+### Names for a module
+
+A module whose manifest says `reads=names` gets your names and comments on its
+input, so it can use them in its report or write them in another format. It gets a
+copy and cannot change them, so it needs no permission. Comments that another
+extension left are included, colors and stale entries are not. The catalog shows
+`reads names` for such an entry.
+
+In the editor these are the names you see, saved or not. `--run-extension` reads
+them from the sidecar next to the file. A sidecar for another revision of the file
+ends the command with an error; reconcile it in the editor first. The
+[names-to-header example](../examples/plugins/README.md) writes the names as a C
+header.
 
 ### Derived output
 

@@ -1,6 +1,6 @@
 use crate::annotations::{
-    AnnotationAnchor, AnnotationDomain, AnnotationValue, Annotations, KeptFindings, MarkColor,
-    TextAnnotation,
+    Annotation, AnnotationAnchor, AnnotationDomain, AnnotationValue, Annotations, KeptFindings,
+    MarkColor, TextAnnotation,
 };
 use crate::document::DocumentRevision;
 use crate::formats::FileRange;
@@ -46,6 +46,46 @@ impl<S: ByteSource> Editor<S> {
         }
         self.annotations = annotations;
         Ok(())
+    }
+
+    /// The names and comments on `range` for an extension that reads them. One
+    /// line each, in file order: `N` or `C`, the offset from the start of the
+    /// range, the virtual address or `-`, and the text. Numbers are decimal.
+    /// Stale entries are left out.
+    pub fn annotation_lines(&mut self, range: FileRange) -> String {
+        let text = |entry: &Annotation| match &entry.value {
+            AnnotationValue::Name(text) => Some(("N", text.clone())),
+            AnnotationValue::Comment(text) => Some(("C", text.clone())),
+            AnnotationValue::Color(_) => None,
+        };
+        if !self.annotations.entries().iter().any(|e| text(e).is_some()) {
+            return String::new();
+        }
+        self.refresh_analysis();
+        let image = self.executable();
+        let mut rows: Vec<_> = self
+            .annotations
+            .entries()
+            .iter()
+            .filter_map(|entry| {
+                let (kind, text) = text(entry)?;
+                let at = entry.anchor.resolve(self.document.len(), image)?.offset;
+                let virtual_address =
+                    image.and_then(|image| Some(image.unique_file_to_va(at).ok()?.get()));
+                if !range.contains(at) {
+                    return None;
+                }
+                Some((at.get() - range.offset.get(), kind, virtual_address, text))
+            })
+            .collect();
+        // A comment comes before the name of the same byte, as in the alphabet.
+        rows.sort();
+        rows.into_iter()
+            .map(|(offset, kind, address, text)| {
+                let address = address.map_or_else(|| "-".to_owned(), |address| address.to_string());
+                format!("{kind} {offset} {address} {text}\n")
+            })
+            .collect()
     }
 
     /// Keep the findings of an extension as comments that belong to it, or

@@ -3900,6 +3900,27 @@ def wasm_analysis(binary: Path, directory: Path) -> None:
         session.send(ESC, "Exit from view", expect_exit=True)
         session.finish()
 
+    # The header command opens the installed extension that names the format.
+    readers = directory / "reader-config" / "hiewbie" / "extensions"
+    readers.mkdir(parents=True)
+    for file in ("zip-entries.hxe", "zip-entries.wasm"):
+        shutil.copyfile(zip_example / file, readers / file)
+    with PtySession(binary, archive, "Wasm module opened by the header command",
+                    editor_options=("--mode", "hex"),
+                    editor_environment={"XDG_CONFIG_HOME": str(directory / "reader-config")}) as session:
+        session.settle(require_output=False, output_marker=(0, b"Quit"))
+        session.send(F8, "Open the header of an archive")
+        on_screen(session, "entry-000.txt", "F8 did not open the extension for archives")
+        session.send(F8, "Ask for the editor's own page")
+        on_screen(session, "<raw bytes;", "F8 did not return to the editor's own page")
+        session.send(ESC, "Close the page")
+        session.send(F8, "Open the archive again")
+        on_screen(session, "entry-000.txt", "The second F8 did not open the extension")
+        session.send(ESC, "Return to the view without the catalog")
+        session.expect_file(archive_bytes, mtime_ns=mtime_ns)
+        session.send(ESC, "Exit from view", expect_exit=True)
+        session.finish()
+
     # An extension that follows the cursor marks copies of the bytes there
     # after each move, without a key of its own.
     repeated = directory / "repeated.bin"
@@ -3987,6 +4008,60 @@ def wasm_analysis(binary: Path, directory: Path) -> None:
         session.send(b"\r", "Open the form again")
         on_screen(session, "401FFF", "The form forgot the last values")
         session.send(ESC + ESC, "Return to the view")
+        session.expect_file(address_bytes, mtime_ns=addresses_mtime)
+        session.send(ESC, "Exit from view", expect_exit=True)
+        session.finish()
+
+    # A value can be a file. The module gets its content.
+    list_example = Path(__file__).resolve().parents[1] / "examples/plugins/pattern-list"
+    for file in ("pattern-list.hxe", "pattern-list.wasm"):
+        shutil.copyfile(list_example / file, directory / file)
+    patterns = directory / "patterns.txt"
+    patterns.write_text("low address: 00 10 40 ??\n", encoding="ascii")
+    with PtySession(binary, addresses, "Wasm module with a file the user names") as session:
+        session.send(F11 + F2, "Open the manifest path from the catalog", expect_output=b"Path:")
+        session.send(bracketed_paste(str(directory / "pattern-list.hxe").encode()) + b"\r",
+                     "Load and verify the pattern example")
+        on_screen(session, "has values", "The pattern example did not load")
+        session.send(b"\r", "Open the form")
+        on_screen(session, "Enter the path of a file, at most 1 MiB", "The form does not ask for a path")
+        session.send(bracketed_paste(str(directory).encode()) + b"\r", "Try a directory")
+        on_screen(session, "Pattern file: ", "The directory was not refused")
+        session.send(b"\x15" + bracketed_paste(str(patterns).encode()) + b"\r", "Name the file")
+        on_screen(session, "1 matches of 1 patterns", "The module did not get the file")
+        on_screen(session, "low address", "The finding has no name from the file")
+        session.send(ESC + ESC, "Return to the view")
+        session.expect_file(address_bytes, mtime_ns=addresses_mtime)
+        session.send(ESC, "Exit from view", expect_exit=True)
+        session.finish()
+
+    # A module that declares reads=names gets the names of the open document.
+    names_example = Path(__file__).resolve().parents[1] / "examples/plugins/names-to-header"
+    for file in ("names-to-header.hxe", "names-to-header.wasm"):
+        shutil.copyfile(names_example / file, directory / file)
+    names_path = directory / "names.h"
+    with PtySession(binary, addresses, "Wasm module that reads the names",
+                    editor_options=("--mode", "hex")) as session:
+        session.settle(require_output=False, output_marker=(0, b"Quit"))
+        session.send(F5 + b"8\r", "Go to the first address")
+        session.send(b"\x1b[24;2~", "Open the name field")
+        session.send(b"lookup table\r", "Name the byte")
+        on_screen(session, "lookup table", "The name did not appear")
+        session.send(b"\x1b[21;5~", "Save the name in the sidecar")
+        on_screen(session, "Annotation sidecar saved", "Ctrl+F10 did not save the name")
+        session.send(F11 + F2, "Open the manifest path from the catalog", expect_output=b"Path:")
+        session.send(bracketed_paste(str(directory / "names-to-header.hxe").encode()) + b"\r",
+                     "Load and verify the names example")
+        on_screen(session, "reads names, has output", "The catalog does not say that the module reads names")
+        session.send(b"\r", "Run the module")
+        on_screen(session, "1 name as a C header", "The module did not get the name")
+        session.send(F2 + bracketed_paste(str(names_path).encode()) + b"\r", "Save the header")
+        on_screen(session, "Saved ", "The header was not saved")
+        saved_names = names_path.read_text(encoding="ascii")
+        if not saved_names.endswith("*/\n#define lookup_table 0x8 /* file offset */\n"):
+            raise AssertionError(f"The header is wrong: {saved_names!r}")
+        session.send(ESC, "Close the results")
+        session.send(ESC, "Close the catalog")
         session.expect_file(address_bytes, mtime_ns=addresses_mtime)
         session.send(ESC, "Exit from view", expect_exit=True)
         session.finish()

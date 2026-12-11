@@ -1,0 +1,9 @@
+hiewbie-extension 2
+id=names-to-header
+name=Names as a C header
+version=1.0.0
+module=names-to-header.wasm
+sha256=56166142be3c6dd573e5fc65201695110327face19c1185103462a1372ee190f
+input=document
+reads=names
+output=text

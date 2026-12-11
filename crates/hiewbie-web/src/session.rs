@@ -1193,6 +1193,8 @@ pub(crate) struct Frame {
     extension_run: Option<ExtensionRunFrame>,
     /// The worker steps the extension that follows the cursor.
     extension_follow_pending: bool,
+    /// The extension to open instead of the executable inspection.
+    format_reader: Option<usize>,
     extension_results: Option<ExtensionResultsFrame>,
     /// Every saved decision, present only after a change, for the page to
     /// store.
@@ -4999,6 +5001,7 @@ impl<S: ByteSource> Session<S> {
             extensions: self.extension_entries(),
             extension_run: self.extension_run_frame(),
             extension_follow_pending: self.extension_follow_pending(),
+            format_reader: self.format_reader(),
             extension_results: self.extension_results_frame(),
             saved_extension_decisions: std::mem::take(&mut self.extension_decisions_changed)
                 .then(|| self.extension_grants.saved()),
@@ -6397,6 +6400,84 @@ mod tests {
     }
 
     #[test]
+    fn browser_keeps_the_file_the_user_chose_for_an_extension() {
+        let mut session = Session::new(MemorySource::new(b"\x90\x55\x8b\xec".to_vec()));
+        session.register_analysis_extension(
+            include_str!("../../../examples/plugins/pattern-list/pattern-list.hxe").as_bytes(),
+            include_bytes!("../../../examples/plugins/pattern-list/pattern-list.wasm"),
+        );
+        let frame = session.frame();
+        let index = frame.extensions.len() - 1;
+        assert!(frame.extensions[index].arguments[0].file);
+        let run = |session: &mut Session<MemorySource>, name: &str| {
+            session.request(Request::RunExtension {
+                index,
+                arguments: vec![name.to_owned()],
+            });
+        };
+        // A name without its bytes starts nothing.
+        for name in ["", "list.txt"] {
+            run(&mut session, name);
+            let frame = session.frame();
+            assert!(frame.request_failed && frame.status.contains("Pattern file: choose a file"));
+            assert!(frame.extension_run.is_none());
+        }
+        session.set_extension_file(index, 0, b"frame: 55 8B EC\n");
+        for _ in 0..2 {
+            run(&mut session, "list.txt");
+            finish_extension(&mut session);
+            let results = session.frame().extension_results.unwrap();
+            assert_eq!(results.summary, "1 matches of 1 patterns");
+            assert_eq!(
+                session.frame().extensions[index].arguments[0].text,
+                "list.txt"
+            );
+        }
+        session.set_extension_file(index, 1, b"");
+        assert!(session.frame().request_failed);
+        session.set_extension_file(0, 0, b"");
+        assert!(session.frame().request_failed);
+    }
+
+    #[test]
+    fn browser_gives_the_names_to_a_module_that_reads_them() {
+        use hiewbie_core::annotations::{AnnotationDomain, AnnotationText, TextAnnotation};
+
+        let mut session = Session::new(MemorySource::new(vec![0; 32]));
+        session.register_analysis_extension(
+            include_str!("../../../examples/plugins/names-to-header/names-to-header.hxe")
+                .as_bytes(),
+            include_bytes!("../../../examples/plugins/names-to-header/names-to-header.wasm"),
+        );
+        let frame = session.frame();
+        assert!(!frame.request_failed, "{}", frame.status);
+        let index = frame.extensions.len() - 1;
+        let description = &frame.extensions[index].description;
+        assert!(description.ends_with("· reads names, has output"));
+        for command in [
+            Command::SetMode(ViewMode::Hex),
+            Command::Goto(FileOffset::new(8)),
+            Command::SetAnnotationText {
+                kind: TextAnnotation::Name,
+                domain: AnnotationDomain::File,
+                text: AnnotationText::new("lookup table").unwrap(),
+                id: None,
+            },
+        ] {
+            session.editor.dispatch(command).unwrap();
+        }
+        session.request(Request::RunExtension {
+            index,
+            arguments: Vec::new(),
+        });
+        let ticket = finish_extension(&mut session);
+        let results = session.frame().extension_results.unwrap();
+        assert_eq!(results.summary, "1 name as a C header");
+        let text = std::str::from_utf8(session.extension_output(ticket).unwrap()).unwrap();
+        assert!(text.ends_with("#define lookup_table 0x8 /* file offset */\n"));
+    }
+
+    #[test]
     fn browser_passes_private_data_to_the_page_and_back() {
         let (mut session, ticket) = session_with_open_view();
         let frame = session.frame();
@@ -6659,6 +6740,31 @@ mod tests {
         session.request(Request::ExtensionViewRow { ticket, index: 0 });
         assert_eq!(session.editor.cursor().get(), prefix as u64);
         assert!(!session.dirty());
+    }
+
+    #[test]
+    fn browser_offers_the_extension_that_names_the_format() {
+        let reader = |bytes: &[u8], load: bool| {
+            let mut session = Session::new(MemorySource::new(bytes.to_vec()));
+            if load {
+                session.register_analysis_extension(
+                    include_str!("../../../examples/plugins/zip-entries/zip-entries.hxe")
+                        .as_bytes(),
+                    include_bytes!("../../../examples/plugins/zip-entries/zip-entries.wasm"),
+                );
+            }
+            let frame = session.frame();
+            frame.format_reader.map(|index| {
+                let entry = &frame.extensions[index];
+                assert!(entry.description.ends_with("· opens with F8"));
+                entry.name.clone()
+            })
+        };
+        let empty = b"PK\x05\x06\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0";
+        assert_eq!(reader(empty, true).as_deref(), Some("ZIP entries"));
+        assert_eq!(reader(empty, false), None);
+        assert_eq!(reader(&empty[..3], true), None);
+        assert_eq!(reader(&empty[1..], true), None);
     }
 
     #[test]

@@ -575,3 +575,95 @@ fn values_come_from_the_command_line_or_the_manifest() {
     let error = refusal(&invoke(root, &["--extension-argument", "a=1", "data.bin"]));
     assert!(error.contains("require --run-extension"), "{error}");
 }
+
+#[test]
+fn names_come_from_the_sidecar_of_this_revision() {
+    use hiewbie::file::{FileSource, annotations};
+    use hiewbie_core::annotations::{AnnotationDomain, AnnotationText, TextAnnotation};
+    use hiewbie_core::{Command, Document, Editor, FileOffset, ViewMode};
+
+    let directory = tempfile::tempdir().unwrap();
+    let root = directory.path();
+    let path = root.join("data.bin");
+    fs::write(&path, [0x90; 32]).unwrap();
+    let manifest = example("names-to-header");
+    let run = || {
+        let arguments = ["--run-extension", manifest.to_str().unwrap(), "data.bin"];
+        invoke(root, &arguments)
+    };
+    let message = |text: &str| {
+        let output = run();
+        assert!(output.status.success(), "{output:?}");
+        let report = String::from_utf8(output.stdout).unwrap();
+        assert!(report.contains(text), "{report}");
+    };
+    message("The file has no names");
+
+    let mut editor = Editor::new(Document::new(FileSource::open(&path).unwrap()), false);
+    for command in [
+        Command::SetMode(ViewMode::Hex),
+        Command::Goto(FileOffset::new(16)),
+        Command::SetAnnotationText {
+            kind: TextAnnotation::Name,
+            domain: AnnotationDomain::File,
+            text: AnnotationText::new("table").unwrap(),
+            id: None,
+        },
+    ] {
+        editor.dispatch(command).unwrap();
+    }
+    let source = editor.document().source();
+    annotations::save(
+        source,
+        &annotations::SidecarStamp::default(),
+        annotations::Revision::capture(source, &|| false).unwrap(),
+        &annotations::Metadata {
+            annotations: editor.annotations().clone(),
+            bookmarks: None,
+            text_profile: None,
+        },
+    )
+    .unwrap();
+    message("1 name as a C header");
+
+    // Another file content would put the names on the wrong bytes.
+    fs::write(&path, [0x91; 32]).unwrap();
+    let error = refusal(&run());
+    assert!(error.contains("another revision of the file"), "{error}");
+    fs::write(annotations::sidecar_path(&path), b"{").unwrap();
+    let error = refusal(&run());
+    assert!(
+        error.contains("cannot read the annotation sidecar"),
+        "{error}"
+    );
+}
+
+#[test]
+fn a_file_for_an_extension_is_named_on_the_command_line() {
+    let directory = tempfile::tempdir().unwrap();
+    let root = directory.path();
+    fs::write(root.join("data.bin"), b"\x90\x55\x8b\xec").unwrap();
+    fs::write(root.join("patterns.txt"), "frame: 55 8B EC\n").unwrap();
+    let manifest = example("pattern-list");
+    let run = |extra: &[&str]| {
+        let arguments = ["--run-extension", manifest.to_str().unwrap(), "data.bin"];
+        invoke(root, &[&arguments[..], extra].concat())
+    };
+    let found = report(&run(&[
+        "--json",
+        "--extension-argument",
+        "patterns=patterns.txt",
+    ]));
+    assert_eq!(found["findings"][0]["offset"], "1");
+    assert_eq!(found["findings"][0]["label"], "frame");
+
+    let error = refusal(&run(&[]));
+    assert!(
+        error.contains("Pattern file: choose a file; give it with --extension-argument patterns="),
+        "{error}"
+    );
+    for path in ["missing.txt", "."] {
+        let error = refusal(&run(&["--extension-argument", &format!("patterns={path}")]));
+        assert!(error.contains("Pattern file: "), "{error}");
+    }
+}

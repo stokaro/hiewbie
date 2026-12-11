@@ -131,6 +131,8 @@ impl OutputKind {
 pub const MAX_ARGUMENTS: usize = 4;
 /// The longest text of one argument, as entered and as the module gets it.
 pub const MAX_ARGUMENT_BYTES: usize = 256;
+/// The most bytes a module gets from a file the user chose.
+pub const MAX_ARGUMENT_FILE_BYTES: usize = 1024 * 1024;
 
 /// How the text a user enters becomes the bytes a module receives.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -142,6 +144,8 @@ pub enum ArgumentKind {
     /// An unsigned 64-bit number: hexadecimal, or decimal with the suffix t.
     /// The module gets eight bytes, least significant first.
     Number,
+    /// The path of a file. The module gets its bytes and not the path.
+    File,
 }
 
 impl ArgumentKind {
@@ -150,6 +154,7 @@ impl ArgumentKind {
             Self::Text => "text",
             Self::Hex => "hex",
             Self::Number => "number",
+            Self::File => "file",
         }
     }
 
@@ -159,6 +164,7 @@ impl ArgumentKind {
             Self::Text => "text",
             Self::Hex => "hex bytes, such as DE AD",
             Self::Number => "hex number, or decimal with t",
+            Self::File => "the path of a file, at most 1 MiB",
         }
     }
 }
@@ -182,6 +188,7 @@ impl Argument {
             "text" => ArgumentKind::Text,
             "hex" => ArgumentKind::Hex,
             "number" => ArgumentKind::Number,
+            "file" => ArgumentKind::File,
             _ => return None,
         };
         let label = fields
@@ -194,11 +201,13 @@ impl Argument {
             label: label.into(),
             default: default.into(),
         };
+        // Only the user names a file: a manifest must not suggest one.
         (default.is_empty() || argument.value(default).is_ok()).then_some(argument)
     }
 
-    /// The bytes the module receives for what the user entered.
-    pub fn value(&self, text: &str) -> Result<Vec<u8>, &'static str> {
+    /// The bytes the module receives for what the user entered. A frontend
+    /// reads a file itself.
+    fn value(&self, text: &str) -> Result<Vec<u8>, &'static str> {
         if text.len() > MAX_ARGUMENT_BYTES {
             return Err("longer than 256 bytes");
         }
@@ -223,6 +232,7 @@ impl Argument {
             ArgumentKind::Number => crate::offset::parse_number(text.trim())
                 .map(|number| number.to_le_bytes().to_vec())
                 .map_err(|_| "enter hex, or decimal with t"),
+            ArgumentKind::File => Err("choose a file"),
         }
     }
 }
@@ -240,6 +250,12 @@ pub struct AnalysisManifest {
     pub module: String,
     pub sha256: [u8; 32],
     pub input: Input,
+    /// Declared with `format=` lines: bytes that identify the files this
+    /// module shows a view of. The header command opens it for such a file.
+    pub formats: Vec<Signature>,
+    /// Declared with `reads=names`: the module gets the names and comments on
+    /// its input. It only reads them, so it needs no permission.
+    pub names: bool,
     /// Declared with `capability=`: the module may propose changes.
     pub edits: Option<EditCapability>,
     /// Declared with `storage=private`: the host keeps a small block of data
@@ -251,6 +267,53 @@ pub struct AnalysisManifest {
     pub output: Option<OutputKind>,
     /// Declared with `argument=` lines: values the user enters before a run.
     pub arguments: Vec<Argument>,
+}
+
+/// Bytes at a file offset that identify a format.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct Signature {
+    pub offset: FileOffset,
+    pub bytes: Vec<u8>,
+}
+
+/// Signatures in one manifest.
+pub const MAX_SIGNATURES: usize = 4;
+/// Bytes of one signature.
+pub const MAX_SIGNATURE_BYTES: usize = 16;
+
+impl Signature {
+    /// Read `offset:bytes`, both hexadecimal.
+    fn parse(text: &str) -> Option<Self> {
+        let (offset, digits) = text.split_once(':')?;
+        let hexadecimal =
+            |text: &str| !text.is_empty() && text.bytes().all(|digit| digit.is_ascii_hexdigit());
+        if !hexadecimal(offset)
+            || !hexadecimal(digits)
+            || digits.len() % 2 != 0
+            || digits.len() > 2 * MAX_SIGNATURE_BYTES
+        {
+            return None;
+        }
+        Some(Self {
+            offset: FileOffset::new(u64::from_str_radix(offset, 16).ok()?),
+            bytes: (0..digits.len())
+                .step_by(2)
+                .map(|at| u8::from_str_radix(&digits[at..at + 2], 16))
+                .collect::<Result<_, _>>()
+                .ok()?,
+        })
+    }
+
+    /// Whether the document, with pending edits, has these bytes there. A
+    /// range that cannot be read does not match.
+    fn matches<S: ByteSource>(&self, document: &mut Document<S>) -> bool {
+        let mut found = [0; MAX_SIGNATURE_BYTES];
+        let found = &mut found[..self.bytes.len()];
+        document
+            .read_at(self.offset, found)
+            .is_ok_and(|read| read == found.len())
+            && *found == *self.bytes
+    }
 }
 
 /// Which changes a module may propose. Every one needs the user's consent.
@@ -277,7 +340,14 @@ impl EditCapability {
 impl AnalysisManifest {
     /// Convert what the user entered, one text for each argument. An error
     /// carries the index of the argument to correct.
-    pub fn argument_values(&self, texts: &[String]) -> Result<Vec<Vec<u8>>, (usize, String)> {
+    ///
+    /// `read_file` returns the bytes of the file named for the argument with
+    /// this index, at most [`MAX_ARGUMENT_FILE_BYTES`].
+    pub fn argument_values(
+        &self,
+        texts: &[String],
+        read_file: &mut impl FnMut(usize, &str) -> Result<Vec<u8>, String>,
+    ) -> Result<Vec<Vec<u8>>, (usize, String)> {
         if texts.len() != self.arguments.len() {
             return Err((0, "the extension needs other arguments now".into()));
         }
@@ -286,9 +356,17 @@ impl AnalysisManifest {
             .zip(texts)
             .enumerate()
             .map(|(index, (argument, text))| {
-                argument
-                    .value(text)
-                    .map_err(|error| (index, format!("{}: {error}", argument.label)))
+                if argument.kind == ArgumentKind::File && !text.is_empty() {
+                    read_file(index, text).and_then(|bytes| {
+                        if bytes.len() > MAX_ARGUMENT_FILE_BYTES {
+                            return Err("the file has more than 1 MiB".into());
+                        }
+                        Ok(bytes)
+                    })
+                } else {
+                    argument.value(text).map_err(str::to_owned)
+                }
+                .map_err(|error| (index, format!("{}: {error}", argument.label)))
             })
             .collect()
     }
@@ -298,6 +376,8 @@ impl AnalysisManifest {
     #[must_use]
     pub fn traits(&self) -> String {
         let traits: Vec<&str> = [
+            (!self.formats.is_empty(), "opens with F8"),
+            (self.names, "reads names"),
             (self.storage, "keeps data"),
             (self.output.is_some(), "has output"),
             (!self.arguments.is_empty(), "has values"),
@@ -453,6 +533,29 @@ fn parse_analysis(input: &str) -> Result<AnalysisManifest, Error> {
         }
     };
     let mut line = lines.next();
+    let mut formats = Vec::new();
+    while let Some(signature) = line.and_then(|line| line.strip_prefix("format=")) {
+        line = lines.next();
+        if input != Input::Document {
+            return Err(manifest_error("format= needs input=document"));
+        }
+        if formats.len() == MAX_SIGNATURES {
+            return Err(manifest_error("a module can name 4 signatures"));
+        }
+        formats.push(Signature::parse(signature).ok_or_else(|| {
+            manifest_error("expected format=offset:bytes with up to 16 hexadecimal bytes")
+        })?);
+    }
+    let names = match line {
+        Some("reads=names") => {
+            line = lines.next();
+            true
+        }
+        Some(line) if line.starts_with("reads=") => {
+            return Err(manifest_error("a module can only read names"));
+        }
+        _ => false,
+    };
     let storage = match line {
         Some("storage=private") => {
             line = lines.next();
@@ -511,6 +614,12 @@ fn parse_analysis(input: &str) -> Result<AnalysisManifest, Error> {
     if lines.next().is_some() {
         return Err(manifest_error("unexpected extra line"));
     }
+    // The header command only shows a file, at once and without a question.
+    if !formats.is_empty() && (edits.is_some() || !arguments.is_empty()) {
+        return Err(manifest_error(
+            "a module that opens a format cannot ask for values or propose an edit",
+        ));
+    }
     Ok(AnalysisManifest {
         id: id.into(),
         name: name.into(),
@@ -518,6 +627,8 @@ fn parse_analysis(input: &str) -> Result<AnalysisManifest, Error> {
         module: module.into(),
         sha256,
         input,
+        formats,
+        names,
         edits,
         storage,
         output,
@@ -1146,6 +1257,20 @@ impl Catalog {
             })
     }
 
+    /// The first module whose manifest has a signature that matches.
+    pub fn format_reader<S: ByteSource>(&self, document: &mut Document<S>) -> Option<usize> {
+        self.local
+            .iter()
+            .position(|entry| match entry {
+                Descriptor::Analysis(manifest) => manifest
+                    .formats
+                    .iter()
+                    .any(|signature| signature.matches(document)),
+                Descriptor::Operation(_) => false,
+            })
+            .map(|index| BUNDLED.len() + index)
+    }
+
     /// Register a version 1 operation manifest.
     pub fn register(&mut self, input: &str) -> Result<usize, Error> {
         match Descriptor::parse(input)? {
@@ -1319,7 +1444,41 @@ mod tests {
             assert_eq!(writer.output, Some(kind));
             assert_eq!(writer.edits, None);
         }
-        assert!(!manifest.storage && manifest.output.is_none());
+        assert!(!manifest.names && !manifest.storage && manifest.output.is_none());
+        let document = analysis(&[]).replace("input=window", "input=document");
+        let Descriptor::Analysis(reader) = Descriptor::parse(
+            &(document.clone() + "format=0:504B0304\nformat=101:7573746172\nstorage=private\n"),
+        )
+        .unwrap() else {
+            panic!("expected an analysis manifest");
+        };
+        assert_eq!(reader.formats[1].offset, FileOffset::new(0x101));
+        assert_eq!(reader.formats[1].bytes, b"ustar");
+        assert!(reader.storage);
+        for signatures in [
+            "format=0\n".to_owned(),
+            "format=0:\n".into(),
+            "format=:50\n".into(),
+            "format=0:5\n".into(),
+            "format=+1:50\n".into(),
+            "format=0:+550\n".into(),
+            "format=10000000000000000:50\n".into(),
+            format!("format=0:{}\n", "50".repeat(MAX_SIGNATURE_BYTES + 1)),
+            "format=0:50\n".repeat(MAX_SIGNATURES + 1),
+            "format=0:50\ncapability=resize\n".into(),
+            "format=0:50\nargument=low:number:Low:0\n".into(),
+        ] {
+            let manifest = document.clone() + &signatures;
+            assert!(Descriptor::parse(&manifest).is_err(), "{signatures}");
+        }
+        let Descriptor::Analysis(reader) =
+            Descriptor::parse(&(analysis(&[]) + "reads=names\nstorage=private\noutput=text\n"))
+                .unwrap()
+        else {
+            panic!("expected an analysis manifest");
+        };
+        assert!(reader.names && reader.storage);
+        assert_eq!(reader.traits(), " · reads names, keeps data, has output");
         assert!(manifest.verify(b"other bytes").is_err());
         let Descriptor::Analysis(block) =
             Descriptor::parse(&analysis(&[("input", "block")])).unwrap()
@@ -1359,6 +1518,9 @@ mod tests {
             analysis(&[("sha256", short)]),
             analysis(&[("input", "file")]),
             analysis(&[]) + "capability=write\n",
+            analysis(&[]) + "reads=files\n",
+            analysis(&[]) + "format=0:504B0304\n",
+            analysis(&[]) + "storage=private\nreads=names\n",
             analysis(&[]) + "storage=shared\n",
             analysis(&[]) + "storage=private\nstorage=private\n",
             analysis(&[]) + "capability=edit\nstorage=private\n",
@@ -1783,7 +1945,9 @@ mod tests {
         };
         assert!(manifest.edits.is_some());
         assert_eq!(manifest.default_arguments(), ["DE ad", "10", "a:b"]);
-        let values = |texts: [&str; 3]| manifest.argument_values(&texts.map(String::from));
+        let values = |texts: [&str; 3]| {
+            manifest.argument_values(&texts.map(String::from), &mut |_, _| unreachable!())
+        };
         assert_eq!(
             values(["DE ad", "10", "a:b"]).unwrap(),
             [
@@ -1810,7 +1974,11 @@ mod tests {
             assert_eq!(at, index);
             assert!(error.starts_with(message), "{error}");
         }
-        assert!(manifest.argument_values(&[]).is_err());
+        assert!(
+            manifest
+                .argument_values(&[], &mut |_, _| unreachable!())
+                .is_err()
+        );
 
         // Four fit, five do not.
         let many = |count: usize| {
@@ -1819,6 +1987,37 @@ mod tests {
                 .collect();
             Descriptor::parse(&(analysis(&[]) + &lines))
         };
+        // A file has no default: only the user names one.
+        let parse = |line: &str| Descriptor::parse(&(analysis(&[]) + line));
+        assert!(parse("argument=list:file:List:/etc/hosts\n").is_err());
+        let Descriptor::Analysis(with_file) =
+            parse("argument=list:file:List:\nargument=low:number:Low:0\n").unwrap()
+        else {
+            panic!("expected an analysis manifest");
+        };
+        let values = |path: &str, len: usize| {
+            with_file.argument_values(&[path.into(), "1".into()], &mut |index, name| {
+                assert_eq!((index, name), (0, "a:b"));
+                if len == 0 {
+                    return Err("no such file".into());
+                }
+                Ok(vec![7; len])
+            })
+        };
+        assert_eq!(values("a:b", 2).unwrap()[0], [7, 7]);
+        assert!(values("a:b", MAX_ARGUMENT_FILE_BYTES).is_ok());
+        for (path, len, message) in [
+            ("", 1, "List: choose a file"),
+            ("a:b", 0, "List: no such file"),
+            (
+                "a:b",
+                MAX_ARGUMENT_FILE_BYTES + 1,
+                "List: the file has more than 1 MiB",
+            ),
+        ] {
+            assert_eq!(values(path, len), Err((0, message.to_owned())));
+        }
+
         assert!(many(MAX_ARGUMENTS).is_ok());
         assert!(many(MAX_ARGUMENTS + 1).is_err());
     }

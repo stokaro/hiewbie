@@ -43,7 +43,8 @@ An [extension](commands.md#analysis-extensions) can add comments when you press 
 results. The list shows its ID before the text. The sidecar stores that ID in the
 optional `owner` field of the entry, which only a comment may have. Editing or
 reattaching the comment clears the field. Exports to other formats contain the
-text without the ID.
+text without the ID. An extension can also [read the names and
+comments](commands.md#names-for-a-module), but it cannot change them.
 
 The default keeps all eight slots per view in memory. Tab and History restore
 those slots for an unchanged visit. Opening an argument starts with empty

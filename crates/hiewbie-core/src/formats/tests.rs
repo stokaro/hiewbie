@@ -1529,6 +1529,91 @@ fn pe_summary_fields_use_the_width_of_the_declared_optional_header() {
 }
 
 #[test]
+fn an_extension_gets_names_with_offsets_in_its_input_and_addresses() {
+    use crate::annotations::{AnnotationDomain, AnnotationText, MarkColor, TextAnnotation};
+    use crate::{Command, Editor};
+
+    let bytes = pe_fixture(32);
+    let len = bytes.len() as u64;
+    let mut editor = Editor::new(Document::new(MemorySource::new(bytes)), false);
+    let whole = |len| FileRange {
+        offset: FileOffset::new(0),
+        len,
+    };
+    assert_eq!(editor.annotation_lines(whole(len)), "");
+    editor.dispatch(Command::GotoEntry).unwrap();
+    let entry = editor.cursor().get();
+    let address = {
+        let image = editor.executable().unwrap();
+        image.unique_file_to_va(editor.cursor()).unwrap().get()
+    };
+    for (offset, kind, domain, text) in [
+        (
+            entry,
+            TextAnnotation::Name,
+            AnnotationDomain::Virtual,
+            "start",
+        ),
+        (
+            entry,
+            TextAnnotation::Comment,
+            AnnotationDomain::File,
+            "two words",
+        ),
+        (2, TextAnnotation::Name, AnnotationDomain::File, "stub"),
+        // No section maps the end of the file.
+        (
+            len - 1,
+            TextAnnotation::Name,
+            AnnotationDomain::File,
+            "tail",
+        ),
+    ] {
+        editor
+            .dispatch(Command::GotoFileTarget(FileOffset::new(offset)))
+            .unwrap();
+        editor
+            .dispatch(Command::SetAnnotationText {
+                kind,
+                domain,
+                text: AnnotationText::new(text).unwrap(),
+                id: None,
+            })
+            .unwrap();
+    }
+    editor
+        .dispatch(Command::SetAnnotationColor(MarkColor::Cyan))
+        .unwrap();
+    assert_eq!(
+        editor.annotation_lines(whole(len)),
+        format!(
+            "N 2 {} stub\nC {entry} {address} two words\nN {entry} {address} start\nN {} - tail\n",
+            0x40_0002,
+            len - 1
+        )
+    );
+    // Offsets start at the input, and what lies outside it is left out.
+    let block = FileRange {
+        offset: FileOffset::new(entry - 1),
+        len: 2,
+    };
+    assert_eq!(
+        editor.annotation_lines(block),
+        format!("C 1 {address} two words\nN 1 {address} start\n")
+    );
+    assert_eq!(
+        editor.annotation_lines(whole(entry)),
+        format!("N 2 {} stub\n", 0x40_0002)
+    );
+
+    // Nobody knows where a stale entry belongs.
+    let mut stale = editor.annotations().clone();
+    stale.mark_stale();
+    editor.replace_annotations(stale).unwrap();
+    assert_eq!(editor.annotation_lines(whole(len)), "");
+}
+
+#[test]
 fn annotation_domains_distinguish_the_same_virtual_address_in_two_members() {
     use crate::annotations::{AnnotationDomain, AnnotationText, TextAnnotation};
     use crate::{BookmarkCommand, BookmarkViewport, Command, Editor};

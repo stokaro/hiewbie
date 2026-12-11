@@ -60,7 +60,9 @@ fn argument_values(
             })?;
         texts[index].clone_from(text);
     }
-    manifest.argument_values(&texts).map_err(|(index, error)| {
+    let mut read_file = |_, path: &str| extension_run::read_argument_file(path);
+    let values = manifest.argument_values(&texts, &mut read_file);
+    values.map_err(|(index, error)| {
         format!(
             "{error}; give it with --extension-argument {}=VALUE",
             manifest.arguments[index].id
@@ -151,6 +153,9 @@ pub(super) fn run(
     }
     let arguments = argument_values(&manifest, &request.arguments)?;
     select_input(editor, &manifest, request.block.as_ref())?;
+    if manifest.names {
+        load_names(editor)?;
+    }
     let plugin = extension_run::load_module(&request.manifest, &manifest)?;
     let mut run = PendingRun::prepare(editor, &manifest, &plugin, arguments, data)?;
     let mut report = run
@@ -253,6 +258,27 @@ fn select_input(
             dispatch(editor, Command::SelectFileBlock(range))
         }
     }
+}
+
+/// The names and comments of the sidecar, which the editor loads at startup. A
+/// sidecar for another revision is an error here: nobody can reconcile it, and
+/// a report without names would look like a file that has none.
+fn load_names(editor: &mut Editor<FileSource>) -> Result<(), String> {
+    let loaded = file::annotations::load(editor.document().source(), &|| false)
+        .map_err(|error| format!("cannot read the annotation sidecar: {error}"))?;
+    let Some(loaded) = loaded else {
+        return Ok(());
+    };
+    if loaded.stale {
+        return Err(
+            "the annotation sidecar belongs to another revision of the file; \
+             reconcile it in the editor with F12 and F4 first"
+                .into(),
+        );
+    }
+    editor
+        .replace_annotations(loaded.metadata.annotations)
+        .map_err(|error| error.to_string())
 }
 
 fn write_copy(document: &mut Document<FileSource>, path: &Path) -> Result<(), SaveError> {

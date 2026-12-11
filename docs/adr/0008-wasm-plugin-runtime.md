@@ -104,9 +104,10 @@ check the ABI version. That check runs without a clock, so its 10 million
 fuel units are its only bound on both hosts.
 
 Plugin ABI 1 has no start function. A module has imports only if it
-[reads the document](#reading-the-document) itself,
-[keeps private data](#private-data), [derives output](#derived-output) or
-[takes arguments](#arguments). The module exports:
+[reads the document](#reading-the-document) itself, [reads names](#names),
+[keeps private data](#private-data), [derives output](#derived-output),
+[takes arguments](#arguments) or replaces ranges with `capability=resize`. The
+module exports:
 
 | Export | Type | Meaning |
 | --- | --- | --- |
@@ -191,6 +192,55 @@ other import. `capability=edit` cannot be combined with it, because it changes
 bytes that the host copied up front. `capability=resize` can, because it names
 each range.
 
+### Format signatures
+
+A manifest with `input=document` can have up to four lines
+`format=<offset>:<bytes>`, both hexadecimal, with up to 16 bytes each. When the user
+asks for the header of a file in which the editor recognizes no executable format, the
+host runs the first module with a matching signature instead of its raw page.
+
+The signatures are data in the manifest and not a call into the module. The host
+can decide without running code, so an installed module costs nothing for other files
+and cannot claim every file by answering yes. The built-in readers come first: an
+extension cannot hide or imitate the header of an executable. The user always reaches
+the raw page from the view.
+
+Opening runs the module at once. So such a manifest cannot have `argument=` lines or a
+`capability=`; the run only reads. A module that also edits can be a second manifest.
+
+### Names
+
+A module that declares `reads=names` in its manifest can use one more import:
+
+| Import | Type | Meaning |
+| --- | --- | --- |
+| `names` | `(from: i32, to: i32, len: i32) -> i32` | Copies up to `len` bytes of the list, starting at its byte `from`, to guest memory and returns the length of the whole list |
+
+The list is UTF-8 text with one line for each name and comment on the input:
+
+```text
+N 512 4198400 start
+C 512 4198400 sets up the stack
+N 1535 - tail
+```
+
+The fields are `N` for a name or `C` for a comment, the offset from the start of the
+input, the virtual address or `-` when the byte has none or more than one, and the
+text up to the end of the line. Numbers are decimal. Lines follow the file offset;
+at the same byte comments come first. A text has no control characters, so a line
+never splits. With `input=document` the offsets are file offsets. A document has at
+most 1,024 annotations of 160 bytes, so the list stays below 256 KiB.
+
+The host makes the list when the run starts, and view events get the same one. A
+call costs 1,000 fuel units plus one per copied byte. Reading past the end copies
+nothing.
+
+The list is a copy of something the user already attached to the open document,
+like its bytes, and the module has no way to send it anywhere. So it needs no
+permission, only the declaration that the catalog shows. A module cannot change a
+name: the user keeps findings as comments with a command of their own. Stale
+entries are left out, because nobody knows where they belong.
+
 ### Private data
 
 A module that declares `storage=private` in its manifest can use two more
@@ -262,8 +312,8 @@ call costs 1,000 fuel units plus one per copied byte, and an argument stays the 
 for the whole run, including view events.
 
 The host draws the form, reads the keys and converts the text. The guest gets bytes
-that already fit the declared kind: UTF-8 text, bytes, or a 64-bit number, least
-significant byte first. So the module has no prompt of its own, cannot ask in the
+that already fit the declared kind: UTF-8 text, bytes, a 64-bit number, least
+significant byte first, or the content of a file. So the module has no prompt of its own, cannot ask in the
 middle of a run and cannot imitate a question of the editor. It also never waits
 for the user, which keeps its deadline meaningful and lets the command line pass
 the same values as options.
@@ -271,6 +321,14 @@ the same values as options.
 The manifest holds the questions because the host must know them before it runs
 any code. The form names the extension that asks. Arguments need no permission: the
 user typed them for this module. A module with arguments cannot follow the cursor.
+
+The kind `file` is how a module reads a second file. The user names it in the form or
+on the command line; the host opens it, accepts only an ordinary file of at most 1 MiB,
+and passes a copy through the same import. Naming the file for this module and this run
+is the consent, so there is no saved permission that could cover another file later.
+The module does not learn the path and has no import that opens one. The default in the
+manifest must be empty: a filled-in path that the user accepts with Enter would let the
+author of a module choose the file.
 
 ### Row commands
 

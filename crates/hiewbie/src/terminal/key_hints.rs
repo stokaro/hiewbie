@@ -710,7 +710,7 @@ impl<S: ByteSource> Ui<S> {
             RepeatSearch => self.repeat_search(),
             ReverseSearch => self.reverse_search(),
             FindDifferentByte => self.find_different_byte(),
-            Header => self.open_analysis(AnalysisPage::Overview),
+            Header => self.open_header(),
             Profiles => self.open_analysis(AnalysisPage::Profiles),
             Bitness => return self.cycle_bitness(),
             NarrowOpcodeColumn => self.step_opcode_column(false),

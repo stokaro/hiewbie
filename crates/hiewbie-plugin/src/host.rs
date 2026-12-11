@@ -76,10 +76,22 @@ pub fn start<S: ByteSource>(
         Input::Block | Input::Window => plugin.start(&input, access),
     }
     .map_err(StartError::Plugin)?;
+    let names = if manifest.names {
+        editor.annotation_lines(FileRange {
+            offset: base,
+            len: match manifest.input {
+                Input::Document => editor.document().len(),
+                Input::Block | Input::Window => input.len() as u64,
+            },
+        })
+    } else {
+        String::new()
+    };
     Ok(Started {
         analysis: analysis
             .with_state(given.state)
-            .with_arguments(given.arguments),
+            .with_arguments(given.arguments)
+            .with_names(names),
         revision,
         base,
         input,

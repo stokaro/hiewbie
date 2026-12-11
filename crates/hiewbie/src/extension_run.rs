@@ -7,7 +7,7 @@ use std::path::Path;
 use std::sync::atomic::AtomicBool;
 
 use hiewbie::file::FileSource;
-use hiewbie_core::extensions::{AnalysisManifest, MAX_MANIFEST_BYTES};
+use hiewbie_core::extensions::{AnalysisManifest, MAX_ARGUMENT_FILE_BYTES, MAX_MANIFEST_BYTES};
 use hiewbie_core::{ByteSource, Document, DocumentRevision, Editor, FileOffset};
 use hiewbie_plugin::{Analysis, Given, MAX_MODULE_BYTES, Plugin, Rejection, Report};
 
@@ -27,6 +27,27 @@ pub(crate) fn read_manifest(path: &Path) -> Result<String, String> {
         .read_at(FileOffset::new(0), &mut input)
         .map_err(|error| escaped_text(&format!("Manifest: {error}")))?;
     String::from_utf8(input).map_err(|_| "Extension manifest must be UTF-8".into())
+}
+
+/// The bytes of a file the user named for an argument. Only an ordinary file
+/// counts, so a device or a pipe cannot block the editor.
+pub(crate) fn read_argument_file(path: &str) -> Result<Vec<u8>, String> {
+    // The message follows a label in one line of a dialog.
+    let describe = |error: io::Error| match error.kind() {
+        io::ErrorKind::NotFound => "no such file".to_owned(),
+        io::ErrorKind::PermissionDenied => "no permission to read it".to_owned(),
+        _ => escaped_text(&error.to_string()),
+    };
+    let source = FileSource::open(Path::new(path)).map_err(describe)?;
+    if source.len() > MAX_ARGUMENT_FILE_BYTES as u64 {
+        return Err("the file has more than 1 MiB".into());
+    }
+    let mut bytes = vec![0; source.len() as usize];
+    let read = Document::new(source)
+        .read_at(FileOffset::new(0), &mut bytes)
+        .map_err(|error| escaped_text(&error.to_string()))?;
+    bytes.truncate(read);
+    Ok(bytes)
 }
 
 /// Load the module a manifest names from the manifest's own directory, and

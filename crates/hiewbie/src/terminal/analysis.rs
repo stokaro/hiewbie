@@ -1177,6 +1177,25 @@ impl<S: ByteSource> Ui<S> {
         self.complete_analysis_preparation(page);
     }
 
+    /// Show the header page, or the view of an extension that names the format
+    /// of a file without an executable header.
+    pub(super) fn open_header(&mut self) {
+        self.clear_hex_entry();
+        if self.cooperative_analysis && self.editor.analysis_preparation_needed(false) {
+            self.analysis_canceled_generation = None;
+            self.analysis_preparation = Some(AnalysisPreparation::Header);
+            return;
+        }
+        self.editor.refresh_analysis();
+        self.complete_header_preparation();
+    }
+
+    pub(super) fn complete_header_preparation(&mut self) {
+        if !self.open_format_extension() {
+            self.complete_analysis_preparation(AnalysisPage::Overview);
+        }
+    }
+
     pub(super) fn complete_analysis_preparation(&mut self, page: AnalysisPage) {
         if let Some(Dialog::Analysis(mut dialog)) = self.dialog.take() {
             self.show_prepared_analysis_page(&mut dialog, page);

@@ -23,6 +23,10 @@
 //! unpacked bytes. [`Report::derived`] returns it. The user decides whether
 //! and where to save it, so the module needs no access to files.
 //!
+//! A module whose manifest says `reads=names` imports `hiewbie.names` and copies
+//! the user's names and comments on its input, as text. It gets them as they
+//! were when the run started and cannot change them.
+//!
 //! A module whose manifest has `argument=` lines imports `hiewbie.argument` and
 //! reads the values the user entered before the run.
 //!
@@ -318,6 +322,8 @@ pub struct Analysis {
     replaced: Option<Vec<LiteralReplacement>>,
     /// What the user entered, in manifest order.
     arguments: Vec<Vec<u8>>,
+    /// The names and comments on the input.
+    names: String,
     used: u64,
     budget: u64,
     run_time: Duration,
@@ -356,6 +362,8 @@ enum HostCall {
         from: i32,
         len: i32,
     },
+    /// `hiewbie.names(from, to, len) -> length`
+    Names { from: i32, to: i32, len: i32 },
     /// `hiewbie.argument(index, to, len) -> length`
     Argument { index: i32, to: i32, len: i32 },
 }
@@ -470,6 +478,19 @@ impl Plugin {
             (false, false) => {
                 return Err(Rejection::Manifest(
                     "an argument= line needs a module that imports hiewbie.argument",
+                ));
+            }
+            _ => {}
+        }
+        match (imports(&NAMES_IMPORTS), manifest.names) {
+            (true, false) => {
+                return Err(Rejection::Manifest(
+                    "the module reads names, so its manifest needs reads=names",
+                ));
+            }
+            (false, true) => {
+                return Err(Rejection::Manifest(
+                    "reads=names needs a module that imports hiewbie.names",
                 ));
             }
             _ => {}
@@ -610,6 +631,7 @@ impl Plugin {
             derived: Vec::new(),
             replaced: self.resizes.then(Vec::new),
             arguments: Vec::new(),
+            names: String::new(),
             phase: Phase::Version,
             pending: None,
         })
@@ -630,6 +652,14 @@ impl Analysis {
     #[must_use]
     pub fn with_arguments(mut self, arguments: Vec<Vec<u8>>) -> Self {
         self.arguments = arguments;
+        self
+    }
+
+    /// Give the guest the names and comments on its input; see
+    /// [`hiewbie_core::Editor::annotation_lines`].
+    #[must_use]
+    pub fn with_names(mut self, names: String) -> Self {
+        self.names = names;
         self
     }
 
@@ -787,6 +817,7 @@ impl Analysis {
                         self.replace(offset, removed, from, len)?;
                         None
                     }
+                    HostCall::Names { from, to, len } => Some(self.load_names(from, to, len)?),
                     HostCall::Argument { index, to, len } => {
                         Some(self.load_argument(index, to, len)?)
                     }
@@ -872,6 +903,21 @@ impl Analysis {
             .write(&mut self.store, to, copied)
             .map_err(|_| Rejection::MemoryLimit)?;
         Ok(value.len() as i32)
+    }
+
+    /// Copy the names and comments from a position on into guest memory and
+    /// return the length of all of them.
+    fn load_names(&mut self, from: i32, to: i32, len: i32) -> Result<i32, Rejection> {
+        let (from, _) = guest_range(from, 0)?;
+        let (to, len) = guest_range(to, len)?;
+        let rest = self.names.as_bytes().get(from..).unwrap_or_default();
+        let copied = rest[..len.min(rest.len())].to_vec();
+        self.charge(copied.len())?;
+        self.exports
+            .memory
+            .write(&mut self.store, to, &copied)
+            .map_err(|_| Rejection::MemoryLimit)?;
+        i32::try_from(self.names.len()).map_err(|_| Rejection::MemoryLimit)
     }
 
     /// Append to the data this call derives.
@@ -1022,6 +1068,7 @@ const STORAGE_IMPORTS: [&str; 2] = ["load", "store"];
 const OUTPUT_IMPORTS: [&str; 1] = ["emit"];
 const ARGUMENT_IMPORTS: [&str; 1] = ["argument"];
 const REPLACE_IMPORTS: [&str; 1] = ["replace"];
+const NAMES_IMPORTS: [&str; 1] = ["names"];
 
 /// Whether the host provides this import, with its exact type.
 fn provided(import: &wasmi::ImportType<'_>) -> bool {
@@ -1034,7 +1081,7 @@ fn provided(import: &wasmi::ImportType<'_>) -> bool {
         ("hiewbie", "read") => (&[I64, I32, I32], &[I32]),
         ("hiewbie", "load") => (&[I32, I32], &[I32]),
         ("hiewbie", "store" | "emit") => (&[I32, I32], &[]),
-        ("hiewbie", "argument") => (&[I32, I32, I32], &[I32]),
+        ("hiewbie", "argument" | "names") => (&[I32, I32, I32], &[I32]),
         ("hiewbie", "replace") => (&[I64, I64, I32, I32], &[]),
         _ => return false,
     };
@@ -1092,6 +1139,13 @@ fn imports(engine: &Engine) -> Result<Linker<Host>, wasmi::errors::LinkerError> 
                     from,
                     len,
                 }))
+            },
+        )?
+        .func_wrap(
+            "hiewbie",
+            "names",
+            |from: i32, to: i32, len: i32| -> Result<i32, wasmi::Error> {
+                Err(wasmi::Error::host(HostCall::Names { from, to, len }))
             },
         )?
         .func_wrap(
