@@ -46,3 +46,8 @@ warnings = "deny"
 lto = "thin"
 codegen-units = 1
 strip = "debuginfo"
+
+# The tests run modules with the time limits of the editor. Without optimization
+# the interpreter is 35 times slower, and a slow machine exceeds ten seconds.
+[profile.dev.package.wasmi]
+opt-level = 2
