@@ -146,13 +146,15 @@ impl Guest {
         let mut module = b"\0asm\x01\0\0\0".to_vec();
         // Types: () -> i32, (i32) -> i32, () -> (), (i32, i32) -> i32,
         // () -> i64, (i64, i32, i32) -> i32, (i32, i32) -> (),
-        // (i32, i32, i32) -> i32, (i64, i64, i32, i32) -> ().
-        let mut types = vec![9, 0x60, 0, 1, 0x7f, 0x60, 1, 0x7f, 1, 0x7f, 0x60, 0, 0];
+        // (i32, i32, i32) -> i32, (i64, i64, i32, i32) -> (),
+        // (i32, i64, i32, i32) -> i32.
+        let mut types = vec![10, 0x60, 0, 1, 0x7f, 0x60, 1, 0x7f, 1, 0x7f, 0x60, 0, 0];
         types.extend([0x60, 2, 0x7f, 0x7f, 1, 0x7f, 0x60, 0, 1, 0x7e]);
         types.extend([0x60, 3, 0x7e, 0x7f, 0x7f, 1, 0x7f]);
         types.extend([0x60, 2, 0x7f, 0x7f, 0]);
         types.extend([0x60, 3, 0x7f, 0x7f, 0x7f, 1, 0x7f]);
         types.extend([0x60, 4, 0x7e, 0x7e, 0x7f, 0x7f, 0]);
+        types.extend([0x60, 4, 0x7f, 0x7e, 0x7f, 0x7f, 1, 0x7f]);
         section(1, &types, &mut module);
         let base = self.imports.len() as u8;
         if !self.imports.is_empty() {
@@ -2146,6 +2148,55 @@ fn arguments_are_copied_up_to_the_room_the_guest_gives() {
 }
 
 #[test]
+fn a_large_file_is_read_in_parts() {
+    let run = |index: i32, offset: i64, to: i32, room: i32| {
+        let guest = Guest {
+            imports: vec![("hiewbie", "read_argument", 9), ("hiewbie", "argument", 7)],
+            manifest_arguments: vec![argument("other", ArgumentKind::LargeFile)],
+            data: b"V .... ?\n".to_vec(),
+            memory: (4, Some(4)),
+            ..Guest::analyze(
+                &[
+                    // Keep the count, and show it as one digit.
+                    i32_const(7),
+                    i32_const(index),
+                    i64_const(offset),
+                    i32_const(to),
+                    i32_const(room),
+                    vec![0x10, 0],
+                    i32_const(i32::from(b'0')),
+                    vec![0x6a, 0x3a, 0, 0],
+                    i32_const(9),
+                ]
+                .concat(),
+            )
+        };
+        guest
+            .load()
+            .unwrap()
+            .start(&[0], Access::Read)
+            .unwrap()
+            .with_arguments(vec![b"abcdefgh".to_vec(), vec![b'x'; 200 * 1024]])
+            .run(&AtomicBool::new(false), &mut no_document)
+            .map(|report| report.view[0].text.clone())
+    };
+    assert_eq!(run(0, 0, 2, 4), Ok("abcd 4".into()));
+    assert_eq!(run(0, 5, 2, 4), Ok("fgh. 3".into()));
+    // Past the end there is nothing to read, as in the document.
+    for offset in [8, 9, i64::MAX] {
+        assert_eq!(run(0, offset, 2, 4), Ok(".... 0".into()), "{offset}");
+    }
+    assert_eq!(run(2, 0, 2, 4), Err(Rejection::Trap));
+    assert_eq!(run(-1, 0, 2, 4), Err(Rejection::Trap));
+    for (offset, to, room) in [(-1, 2, 4), (0, 2, -1), (0, -1, 4), (0, 256 * 1024 - 1, 4)] {
+        assert_eq!(run(0, offset, to, room), Err(Rejection::MemoryLimit));
+    }
+    // One call returns at most 64 KiB: the digit is the low byte of the
+    // count, which is zero for 0x10000.
+    assert_eq!(run(1, 1, 4096, 64 * 1024 + 5), Ok(".... 0".into()));
+}
+
+#[test]
 fn the_manifest_and_the_module_agree_about_arguments() {
     let undeclared = Guest {
         imports: vec![("hiewbie", "argument", 7)],
@@ -2159,6 +2210,29 @@ fn the_manifest_and_the_module_agree_about_arguments() {
     };
     let message = unused.load().err().unwrap().to_string();
     assert!(message.contains("imports hiewbie.argument"), "{message}");
+
+    // Only a module that can read in parts may ask for a large file.
+    let parts = |imports, kind| {
+        let guest = Guest {
+            imports,
+            manifest_arguments: vec![argument("other", kind)],
+            ..Guest::returning(0)
+        };
+        guest.load().map(|_| ()).map_err(|error| error.to_string())
+    };
+    let whole = ("hiewbie", "argument", 7);
+    let in_parts = ("hiewbie", "read_argument", 9);
+    assert_eq!(
+        parts(vec![whole, in_parts], ArgumentKind::LargeFile),
+        Ok(())
+    );
+    let message = parts(vec![whole], ArgumentKind::LargeFile).unwrap_err();
+    assert!(
+        message.contains("imports hiewbie.read_argument"),
+        "{message}"
+    );
+    let message = parts(vec![whole, in_parts], ArgumentKind::File).unwrap_err();
+    assert!(message.contains("with large-file"), "{message}");
 }
 
 const DWORDS: &[u8] =
@@ -2178,7 +2252,7 @@ fn the_dword_example_reports_values_between_two_arguments() {
         let mut editor = editor(bytes);
         let given = Given {
             arguments: manifest
-                .argument_values(&[low.into(), high.into()], &mut |_, _| unreachable!())
+                .argument_values(&[low.into(), high.into()], &mut |_, _, _| unreachable!())
                 .unwrap(),
             ..Given::default()
         };
@@ -2548,7 +2622,7 @@ fn the_checksum_example_computes_the_chosen_sum() {
         editor.dispatch(Command::SelectFileBlock(block)).unwrap();
         let given = Given {
             arguments: manifest
-                .argument_values(&[choice.into()], &mut |_, _| unreachable!())
+                .argument_values(&[choice.into()], &mut |_, _, _| unreachable!())
                 .unwrap(),
             ..Given::default()
         };
@@ -2671,6 +2745,88 @@ fn the_png_example_gives_each_field_a_color() {
     assert_eq!(report.view.len(), 1000);
 }
 
+const DIFF: &[u8] = include_bytes!("../../../examples/plugins/file-diff/file-diff.wasm");
+
+#[test]
+fn the_diff_example_compares_with_a_large_file() {
+    let manifest = AnalysisManifest {
+        long: true,
+        arguments: vec![argument("other", ArgumentKind::LargeFile)],
+        ..manifest(Input::Document, false)
+    };
+    let plugin = Plugin::load(DIFF, &manifest).unwrap();
+    let run = |own: Vec<u8>, other: Vec<u8>| {
+        let mut editor = editor(own.clone());
+        let given = Given {
+            arguments: vec![other],
+            ..Given::default()
+        };
+        start(&plugin, &manifest, &mut editor, given)
+            .unwrap()
+            .analysis
+            .run(&AtomicBool::new(false), &mut |offset, out: &mut [u8]| {
+                let offset = offset as usize;
+                out.copy_from_slice(&own[offset..offset + out.len()]);
+                Ok(())
+            })
+            .unwrap()
+    };
+    let own: Vec<u8> = (0..200_000_u32).map(|at| at as u8).collect();
+    let report = run(own.clone(), own.clone());
+    assert_eq!(report.message.as_deref(), Some("The files are equal"));
+    assert!(report.findings.is_empty() && report.view.is_empty());
+
+    // More than the 16 MiB of memory that a module has.
+    let mut other = own.clone();
+    other.resize(20 << 20, 0);
+    other[0x10] = 0xff;
+    // Three equal bytes between two changes join them, four do not.
+    for at in [0x100, 0x104, 0x200, 0x205] {
+        other[at] = 0xee;
+    }
+    // A difference across the end of a part, and one at the very end.
+    other[0xfffc..0x1_0008].fill(0xaa);
+    other[199_999] = 0;
+    let report = run(own.clone(), other);
+    assert_eq!(
+        report.message.as_deref(),
+        Some("6 differences; the other file has 20771520 more bytes")
+    );
+    let found: Vec<_> = report
+        .findings
+        .iter()
+        .map(|finding| (finding.offset, finding.len, finding.label.as_str()))
+        .collect();
+    assert_eq!(
+        found,
+        [
+            (0x10, 1, "other: FF"),
+            (0x100, 5, "other: EE 01 02 03 EE"),
+            (0x200, 1, "other: EE"),
+            (0x205, 1, "other: EE"),
+            (0xfffc, 12, "other: AA AA AA AA AA AA AA AA .."),
+            (199_999, 1, "other: 00"),
+        ]
+    );
+    assert_eq!(
+        report.view[4].text,
+        "0000FFFC     12  FC FD FE FF 00 01 02 03 ..  AA AA AA AA AA AA AA AA .."
+    );
+
+    let report = run(vec![0; 9000], vec![1; 10]);
+    assert_eq!(
+        report.message.as_deref(),
+        Some("1 difference; this file has 8990 more bytes")
+    );
+    let every_fifth: Vec<u8> = (0..9000).map(|at| u8::from(at % 5 == 0)).collect();
+    let report = run(vec![0; 9000], every_fifth);
+    assert_eq!(
+        report.message.as_deref(),
+        Some("The first 1000 differences")
+    );
+    assert_eq!((report.findings.len(), report.view.len()), (1000, 1000));
+}
+
 const PATTERNS: &[u8] = include_bytes!("../../../examples/plugins/pattern-list/pattern-list.wasm");
 
 #[test]
@@ -2684,7 +2840,7 @@ fn the_pattern_example_finds_what_the_chosen_file_lists() {
         let mut editor = editor(b"\x55\x8b\xec\xe8\x01\x02\x03\x04\x59\x55\x8b\xec".to_vec());
         let given = Given {
             arguments: manifest
-                .argument_values(&["list.txt".into()], &mut |index, name| {
+                .argument_values(&["list.txt".into()], &mut |index, name, _| {
                     assert_eq!((index, name), (0, "list.txt"));
                     Ok(file.to_vec())
                 })

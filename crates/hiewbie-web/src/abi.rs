@@ -242,7 +242,7 @@ pub extern "C" fn hx_register_extension(manifest_length: usize) -> u32 {
 #[allow(unsafe_code)]
 #[unsafe(no_mangle)]
 pub extern "C" fn hx_reserve_extension_file(length: usize) -> *mut u8 {
-    reserve(length, hiewbie_core::extensions::MAX_ARGUMENT_FILE_BYTES)
+    reserve(length, hiewbie_core::extensions::MAX_LARGE_FILE_BYTES)
 }
 
 /// Keep the reserved file for one argument of the extension in a catalog row.
@@ -250,7 +250,9 @@ pub extern "C" fn hx_reserve_extension_file(length: usize) -> *mut u8 {
 #[unsafe(no_mangle)]
 pub extern "C" fn hx_set_extension_file(index: usize, argument: usize) -> u32 {
     with_session(|session| {
-        INPUT.with_borrow(|input| session.set_extension_file(index, argument, input));
+        // The file can be large, so the session takes it over.
+        let file = INPUT.take();
+        session.set_extension_file(index, argument, file);
         1
     })
 }

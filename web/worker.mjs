@@ -5,8 +5,8 @@ const CACHE_PAGES = 8;
 const MAX_MACRO_BYTES = 512 * 1024;
 const MAX_SIDECAR_BYTES = 1024 * 1024;
 const MAX_MANIFEST_BYTES = 4096;
-const MAX_ARGUMENT_FILE_BYTES = 1024 * 1024;
 const MAX_MODULE_BYTES = 1024 * 1024;
+const MAX_LARGE_FILE_BYTES = 64 * 1024 * 1024;
 const MAX_FILE_BYTES = BigInt(Number.MAX_SAFE_INTEGER);
 const encoder = new TextEncoder();
 const decoder = new TextDecoder();
@@ -632,12 +632,11 @@ self.onmessage = async ({ data: message }) => {
         case "extension_file": {
             const { file, index, argument } = message;
             if (!source || !(file instanceof File)) throw new Error("Choose a file for the extension.");
-            if (file.size > MAX_ARGUMENT_FILE_BYTES) {
-                throw new Error(`${file.name} has more than 1 MiB.`);
-            }
+            // The session checks the limit of this argument.
+            const pointer = file.size <= MAX_LARGE_FILE_BYTES
+                ? wasm.hx_reserve_extension_file(file.size) >>> 0 : 0;
+            if (!pointer) throw new Error(`${file.name} is too large.`);
             const bytes = new Uint8Array(reader.readAsArrayBuffer(file));
-            const pointer = wasm.hx_reserve_extension_file(bytes.length) >>> 0;
-            if (!pointer) throw new Error("The file exceeds the input limit.");
             new Uint8Array(wasm.memory.buffer, pointer, bytes.length).set(bytes);
             wasm.hx_set_extension_file(index, argument);
             break;

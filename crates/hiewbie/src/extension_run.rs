@@ -7,7 +7,7 @@ use std::path::Path;
 use std::sync::atomic::AtomicBool;
 
 use hiewbie::file::FileSource;
-use hiewbie_core::extensions::{AnalysisManifest, MAX_ARGUMENT_FILE_BYTES, MAX_MANIFEST_BYTES};
+use hiewbie_core::extensions::{AnalysisManifest, MAX_MANIFEST_BYTES, file_too_large};
 use hiewbie_core::{ByteSource, Document, DocumentRevision, Editor, FileOffset, MAX_READ_BYTES};
 use hiewbie_plugin::{Analysis, Given, MAX_MODULE_BYTES, News, Plugin, Rejection, Report};
 
@@ -31,7 +31,7 @@ pub(crate) fn read_manifest(path: &Path) -> Result<String, String> {
 
 /// The bytes of a file the user named for an argument. Only an ordinary file
 /// counts, so a device or a pipe cannot block the editor.
-pub(crate) fn read_argument_file(path: &str) -> Result<Vec<u8>, String> {
+pub(crate) fn read_argument_file(path: &str, limit: usize) -> Result<Vec<u8>, String> {
     // The message follows a label in one line of a dialog.
     let describe = |error: io::Error| match error.kind() {
         io::ErrorKind::NotFound => "no such file".to_owned(),
@@ -39,8 +39,8 @@ pub(crate) fn read_argument_file(path: &str) -> Result<Vec<u8>, String> {
         _ => escaped_text(&error.to_string()),
     };
     let source = FileSource::open(Path::new(path)).map_err(describe)?;
-    if source.len() > MAX_ARGUMENT_FILE_BYTES as u64 {
-        return Err("the file has more than 1 MiB".into());
+    if source.len() > limit as u64 {
+        return Err(file_too_large(limit));
     }
     read_whole(source)
 }

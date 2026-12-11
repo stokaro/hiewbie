@@ -152,6 +152,8 @@ pub const MAX_ARGUMENT_BYTES: usize = 256;
 pub const MAX_CHOICES: usize = 16;
 /// The most bytes a module gets from a file the user chose.
 pub const MAX_ARGUMENT_FILE_BYTES: usize = 1024 * 1024;
+/// The most bytes of a file that a module reads in parts.
+pub const MAX_LARGE_FILE_BYTES: usize = 64 * 1024 * 1024;
 
 /// How the text a user enters becomes the bytes a module receives.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -165,6 +167,8 @@ pub enum ArgumentKind {
     Number,
     /// The path of a file. The module gets its bytes and not the path.
     File,
+    /// As [`Self::File`], with a higher limit. The module reads it in parts.
+    LargeFile,
     /// One of the texts the manifest lists. The module gets that text.
     Choice,
 }
@@ -176,7 +180,17 @@ impl ArgumentKind {
             Self::Hex => "hex",
             Self::Number => "number",
             Self::File => "file",
+            Self::LargeFile => "large-file",
             Self::Choice => "choice",
+        }
+    }
+
+    /// The most bytes of the file that the user names, if it is one.
+    pub const fn file_limit(self) -> Option<usize> {
+        match self {
+            Self::File => Some(MAX_ARGUMENT_FILE_BYTES),
+            Self::LargeFile => Some(MAX_LARGE_FILE_BYTES),
+            Self::Text | Self::Hex | Self::Number | Self::Choice => None,
         }
     }
 
@@ -187,9 +201,16 @@ impl ArgumentKind {
             Self::Hex => "hex bytes, such as DE AD",
             Self::Number => "hex number, or decimal with t",
             Self::File => "the path of a file, at most 1 MiB",
+            Self::LargeFile => "the path of a file, at most 64 MiB",
             Self::Choice => "one of the listed values",
         }
     }
+}
+
+/// Why a file that the user named cannot be used.
+#[must_use]
+pub fn file_too_large(limit: usize) -> String {
+    format!("the file has more than {} MiB", limit / (1024 * 1024))
 }
 
 /// A value the user enters before a module runs.
@@ -216,6 +237,7 @@ impl Argument {
             "hex" => ArgumentKind::Hex,
             "number" => ArgumentKind::Number,
             "file" => ArgumentKind::File,
+            "large-file" => ArgumentKind::LargeFile,
             "choice" => ArgumentKind::Choice,
             _ => return None,
         };
@@ -276,7 +298,7 @@ impl Argument {
             ArgumentKind::Number => crate::offset::parse_number(text.trim())
                 .map(|number| number.to_le_bytes().to_vec())
                 .map_err(|_| "enter hex, or decimal with t".into()),
-            ArgumentKind::File => Err("choose a file".into()),
+            ArgumentKind::File | ArgumentKind::LargeFile => Err("choose a file".into()),
             ArgumentKind::Choice => {
                 if self.choices.iter().any(|choice| choice == text) {
                     Ok(text.as_bytes().to_vec())
@@ -442,11 +464,11 @@ impl AnalysisManifest {
     /// carries the index of the argument to correct.
     ///
     /// `read_file` returns the bytes of the file named for the argument with
-    /// this index, at most [`MAX_ARGUMENT_FILE_BYTES`].
+    /// this index, or [`file_too_large`] for a file above the limit it gets.
     pub fn argument_values(
         &self,
         texts: &[String],
-        read_file: &mut impl FnMut(usize, &str) -> Result<Vec<u8>, String>,
+        read_file: &mut impl FnMut(usize, &str, usize) -> Result<Vec<u8>, String>,
     ) -> Result<Vec<Vec<u8>>, (usize, String)> {
         if texts.len() != self.arguments.len() {
             return Err((0, "the extension needs other arguments now".into()));
@@ -456,15 +478,14 @@ impl AnalysisManifest {
             .zip(texts)
             .enumerate()
             .map(|(index, (argument, text))| {
-                if argument.kind == ArgumentKind::File && !text.is_empty() {
-                    read_file(index, text).and_then(|bytes| {
-                        if bytes.len() > MAX_ARGUMENT_FILE_BYTES {
-                            return Err("the file has more than 1 MiB".into());
+                match argument.kind.file_limit().filter(|_| !text.is_empty()) {
+                    Some(limit) => read_file(index, text, limit).and_then(|bytes| {
+                        if bytes.len() > limit {
+                            return Err(file_too_large(limit));
                         }
                         Ok(bytes)
-                    })
-                } else {
-                    argument.value(text)
+                    }),
+                    None => argument.value(text),
                 }
                 .map_err(|error| (index, format!("{}: {error}", argument.label)))
             })
@@ -2176,7 +2197,7 @@ mod tests {
         assert!(manifest.edits.is_some());
         assert_eq!(manifest.default_arguments(), ["DE ad", "10", "a:b"]);
         let values = |texts: [&str; 3]| {
-            manifest.argument_values(&texts.map(String::from), &mut |_, _| unreachable!())
+            manifest.argument_values(&texts.map(String::from), &mut |_, _, _| unreachable!())
         };
         assert_eq!(
             values(["DE ad", "10", "a:b"]).unwrap(),
@@ -2206,7 +2227,7 @@ mod tests {
         }
         assert!(
             manifest
-                .argument_values(&[], &mut |_, _| unreachable!())
+                .argument_values(&[], &mut |_, _, _| unreachable!())
                 .is_err()
         );
 
@@ -2223,7 +2244,7 @@ mod tests {
         assert_eq!(with_choice.default_arguments(), ["CRC-32"]);
         assert_eq!(with_choice.arguments[0].choices, ["CRC-32", "a:b = c", "x"]);
         let value =
-            |text: &str| with_choice.argument_values(&[text.into()], &mut |_, _| unreachable!());
+            |text: &str| with_choice.argument_values(&[text.into()], &mut |_, _, _| unreachable!());
         assert_eq!(value("a:b = c").unwrap(), [b"a:b = c"]);
         for text in ["", "crc-32", "X", "CRC-32|x"] {
             assert_eq!(
@@ -2268,8 +2289,8 @@ mod tests {
             panic!("expected an analysis manifest");
         };
         let values = |path: &str, len: usize| {
-            with_file.argument_values(&[path.into(), "1".into()], &mut |index, name| {
-                assert_eq!((index, name), (0, "a:b"));
+            with_file.argument_values(&[path.into(), "1".into()], &mut |index, name, limit| {
+                assert_eq!((index, name, limit), (0, "a:b", MAX_ARGUMENT_FILE_BYTES));
                 if len == 0 {
                     return Err("no such file".into());
                 }
@@ -2289,6 +2310,24 @@ mod tests {
         ] {
             assert_eq!(values(path, len), Err((0, message.to_owned())));
         }
+
+        // A larger one needs a module that reads it in parts.
+        assert!(parse("argument=other:large-file:Other:/etc/hosts\n").is_err());
+        let Descriptor::Analysis(with_large) = parse("argument=other:large-file:Other:\n").unwrap()
+        else {
+            panic!("expected an analysis manifest");
+        };
+        let large = |len: usize| {
+            with_large.argument_values(&["big".into()], &mut |_, _, limit| {
+                assert_eq!(limit, MAX_LARGE_FILE_BYTES);
+                Ok(vec![0; len])
+            })
+        };
+        assert!(large(MAX_LARGE_FILE_BYTES).is_ok());
+        assert_eq!(
+            large(MAX_LARGE_FILE_BYTES + 1),
+            Err((0, "Other: the file has more than 64 MiB".into()))
+        );
 
         assert!(many(MAX_ARGUMENTS).is_ok());
 

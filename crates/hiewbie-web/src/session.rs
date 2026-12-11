@@ -6619,7 +6619,10 @@ mod tests {
         );
         let frame = session.frame();
         let index = frame.extensions.len() - 1;
-        assert!(frame.extensions[index].arguments[0].file);
+        assert_eq!(
+            frame.extensions[index].arguments[0].file_limit,
+            Some(1024 * 1024)
+        );
         let run = |session: &mut Session<MemorySource>, name: &str| {
             session.request(Request::RunExtension {
                 index,
@@ -6633,7 +6636,7 @@ mod tests {
             assert!(frame.request_failed && frame.status.contains("Pattern file: choose a file"));
             assert!(frame.extension_run.is_none());
         }
-        session.set_extension_file(index, 0, b"frame: 55 8B EC\n");
+        session.set_extension_file(index, 0, b"frame: 55 8B EC\n".to_vec());
         for _ in 0..2 {
             run(&mut session, "list.txt");
             finish_extension(&mut session);
@@ -6644,9 +6647,9 @@ mod tests {
                 "list.txt"
             );
         }
-        session.set_extension_file(index, 1, b"");
+        session.set_extension_file(index, 1, b"".to_vec());
         assert!(session.frame().request_failed);
-        session.set_extension_file(0, 0, b"");
+        session.set_extension_file(0, 0, b"".to_vec());
         assert!(session.frame().request_failed);
     }
 
@@ -6742,7 +6745,7 @@ mod tests {
             include_bytes!("../../../examples/plugins/nm-names/nm-names.wasm"),
         );
         let index = session.frame().extensions.len() - 1;
-        session.set_extension_file(index, 0, b"400010 T run_once\n400040 D table\n");
+        session.set_extension_file(index, 0, b"400010 T run_once\n400040 D table\n".to_vec());
         session.request(Request::RunExtension {
             index,
             arguments: vec!["symbols.txt".into()],

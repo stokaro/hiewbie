@@ -3022,6 +3022,7 @@ argument=key:hex:Key bytes:
 | `hex` | Pairs of hexadecimal digits, with or without spaces | The bytes |
 | `number` | Hexadecimal, or decimal with the suffix `t` | An unsigned 64-bit number, least significant byte first |
 | `file` | The path of a file of at most 1 MiB; in the browser, a file you choose | The content of the file |
+| `large-file` | The same, with at most 64 MiB | The content, in the parts it asks for |
 | `choice` | One of up to 16 texts that the manifest lists | The text |
 
 Enter on such an entry opens a form. Typing replaces the value a field starts
@@ -3055,6 +3056,10 @@ Devices, pipes and directories are refused. The file is read again for each run 
 native editor; the browser keeps the content you chose until you choose another one or
 close the page. The [pattern-list example](../examples/plugins/README.md) finds the
 byte patterns listed in a text file.
+
+A `large-file` has the same rules and up to 64 MiB. A module has 16 MiB of memory, so it
+reads such a file in parts. The [file-diff example](../examples/plugins/README.md)
+compares the open file with another one and lists the differences.
 
 ### Opening a format
 

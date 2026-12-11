@@ -78,13 +78,13 @@ fn check_manifest(data: &[u8]) {
         .map(|default| entered.next().map_or(default, str::to_owned))
         .collect();
     let mut named = Vec::new();
-    let values = manifest.argument_values(&texts, &mut |index, name| {
+    let values = manifest.argument_values(&texts, &mut |index, name, limit| {
+        assert_eq!(manifest.arguments[index].kind.file_limit(), Some(limit));
         named.push((index, name.to_owned()));
         Ok(vec![0x5a])
     });
     // Only a file argument opens a file, and only the one the user named.
     for (index, name) in named {
-        assert_eq!(manifest.arguments[index].kind, ArgumentKind::File);
         assert_eq!(texts[index], name);
     }
     if let Ok(values) = values {
@@ -94,7 +94,7 @@ fn check_manifest(data: &[u8]) {
                 ArgumentKind::Text => assert_eq!(value, text.as_bytes()),
                 ArgumentKind::Number => assert_eq!(value.len(), 8),
                 ArgumentKind::Hex => assert!(!value.is_empty() && value.len() * 2 <= text.len()),
-                ArgumentKind::File => assert_eq!(value, [0x5a]),
+                ArgumentKind::File | ArgumentKind::LargeFile => assert_eq!(value, [0x5a]),
                 ArgumentKind::Choice => {
                     assert!(argument.choices.contains(text));
                     assert_eq!(value, text.as_bytes());
@@ -155,6 +155,7 @@ fn manifest_text(manifest: &AnalysisManifest) -> String {
             ArgumentKind::Hex => "hex",
             ArgumentKind::Number => "number",
             ArgumentKind::File => "file",
+            ArgumentKind::LargeFile => "large-file",
             ArgumentKind::Choice => "choice",
         };
         let rest = if argument.kind == ArgumentKind::Choice {
@@ -373,6 +374,7 @@ enum Import {
     Load,
     Store,
     Argument,
+    ReadArgument,
     Names,
     Image,
     Progress,
@@ -384,7 +386,7 @@ const I32: u8 = 0x7f;
 const I64: u8 = 0x7e;
 
 impl Import {
-    const ALL: [Self; 14] = [
+    const ALL: [Self; 15] = [
         Self::DocumentLen,
         Self::Cursor,
         Self::Read,
@@ -394,6 +396,7 @@ impl Import {
         Self::Load,
         Self::Store,
         Self::Argument,
+        Self::ReadArgument,
         Self::Names,
         Self::Image,
         Self::Progress,
@@ -413,6 +416,7 @@ impl Import {
             Self::Load => ("load", &[I32, I32], Some(I32)),
             Self::Store => ("store", &[I32, I32], None),
             Self::Argument => ("argument", &[I32, I32, I32], Some(I32)),
+            Self::ReadArgument => ("read_argument", &[I32, I64, I32, I32], Some(I32)),
             Self::Names => ("names", &[I32, I32, I32], Some(I32)),
             Self::Image => ("image", &[I32, I32, I32], Some(I32)),
             Self::Progress => ("progress", &[I32, I32], None),
@@ -572,19 +576,20 @@ fn check_calls(data: &[u8]) {
     manifest.storage = true;
     manifest.long = true;
     manifest.arguments = vec![argument(0), argument(1)];
+    manifest.arguments[1].kind = ArgumentKind::LargeFile;
     let imports: &[Import] = if document {
         manifest.output = Some(match byte(0) & 4 {
             0 => OutputKind::Bytes,
             _ => OutputKind::Text,
         });
         manifest.uses = SERVICE.provides().cloned().into_iter().collect();
-        &Import::ALL[..13]
+        &Import::ALL[..14]
     } else if byte(0) % 3 == 1 {
         manifest.edits = Some(EditCapability::Resize);
         &Import::ALL[6..]
     } else {
         manifest.edits = Some(EditCapability::Overwrite);
-        &Import::ALL[6..13]
+        &Import::ALL[6..14]
     };
 
     // Sizes near the interesting ones are more useful than evenly spread ones.
@@ -671,6 +676,16 @@ fn check_calls(data: &[u8]) {
                 // The index of a service or an argument; few are valid.
                 Import::Call | Import::Argument => vec![
                     Value::I32(i32::from(chunk[1] % 8) - 1).first(import, chunk[2]),
+                    Value::I32(values[1]),
+                    Value::I32(values[2]),
+                ],
+                Import::ReadArgument => vec![
+                    Value::I32(i32::from(chunk[1] % 8) - 1),
+                    // Around the end of either argument as well.
+                    Value::I64(match chunk[3] & 1 {
+                        0 => i64::from(values[0]) % 12,
+                        _ => i64::from(values[0]) % (contents.len() as i64 + 2),
+                    }),
                     Value::I32(values[1]),
                     Value::I32(values[2]),
                 ],
@@ -763,7 +778,8 @@ fn check_calls(data: &[u8]) {
 /// A module whose manifest does not declare what it imports never loads.
 fn check_withheld(module: &[u8], manifest: &AnalysisManifest, choice: u8) {
     let mut manifest = manifest.clone();
-    match choice % 8 {
+    match choice % 9 {
+        8 => manifest.arguments[1].kind = ArgumentKind::File,
         0 => manifest.names = false,
         1 => manifest.storage = false,
         2 => manifest.long = false,
@@ -942,6 +958,25 @@ impl Model {
                     .ok_or(Rejection::Trap)?;
                 return self.give(given[1].i32(), given[2].i32(), &bytes);
             }
+            Import::ReadArgument => {
+                let (offset, to, len) = (given[1].i64(), given[2].i32(), given[3].i32());
+                let offset = u64::try_from(offset).map_err(|_| Rejection::MemoryLimit)?;
+                let value = usize::try_from(given[0].i32())
+                    .ok()
+                    .and_then(|index| self.arguments.get(index))
+                    .ok_or(Rejection::Trap)?;
+                if to < 0 || len < 0 {
+                    return Err(Rejection::MemoryLimit);
+                }
+                let bytes: Vec<u8> = value
+                    .iter()
+                    .skip(offset as usize)
+                    .take((len as usize).min(MAX_GUEST_READ_BYTES))
+                    .copied()
+                    .collect();
+                self.copy_in(to, &bytes)?;
+                return Ok(Some(Value::I32(bytes.len() as i32)));
+            }
             Import::Names | Import::Image => {
                 let text = match import {
                     Import::Names => &self.names,
@@ -1033,6 +1068,9 @@ fn check_module(data: &[u8]) {
     manifest.output =
         [None, Some(OutputKind::Text), Some(OutputKind::Bytes), None][usize::from(flags >> 3 & 3)];
     manifest.arguments = (0..usize::from(flags >> 5 & 3)).map(argument).collect();
+    if let Some(last) = manifest.arguments.last_mut().filter(|_| choice & 32 != 0) {
+        last.kind = ArgumentKind::LargeFile;
+    }
     manifest.uses = flag(7).then(service).into_iter().collect();
     manifest.edits = [
         None,
@@ -1148,6 +1186,7 @@ pub(super) fn seeds() -> Vec<(String, Vec<u8>)> {
         example!("block-sum", 0, 0x20),
         example!("copy-as-c", 0, 0x08),
         example!("dwords-in-range", 1, 0x40),
+        example!("file-diff", 34, 0x24),
         example!("hex-to-bytes", 0, 0x10),
         example!("int3-runs", 1, 0),
         example!("int3-to-nop", 4, 0),
@@ -1167,10 +1206,16 @@ pub(super) fn seeds() -> Vec<(String, Vec<u8>)> {
     let every_line = "hiewbie-extension 2\nid=all\nname=All lines\nversion=1.2\nmodule=all.wasm\n\
          sha256=0000000000000000000000000000000000000000000000000000000000000000\n\
          input=document\nreads=names\nreads=image\nstorage=private\noutput=text\nrun=long\nuses=echo:1\n\
-         argument=key:hex:Key:55 8B\nargument=from:number:From:10t\nargument=list:file:List:\n";
+         argument=key:hex:Key:55 8B\nargument=from:number:From:10t\nargument=list:file:List:\n\
+         argument=other:large-file:Other:\n";
     seeds.push((
         "manifest-every-line".into(),
-        [&[0], every_line.as_bytes(), b"\0aa bb\n0x20\nlist.txt"].concat(),
+        [
+            &[0],
+            every_line.as_bytes(),
+            b"\0aa bb\n0x20\nlist.txt\nbig.bin",
+        ]
+        .concat(),
     ));
 
     let report = |text: &str| [&[1], &0x1000_u64.to_le_bytes()[..], &[0], text.as_bytes()].concat();
@@ -1190,10 +1235,14 @@ pub(super) fn seeds() -> Vec<(String, Vec<u8>)> {
     seeds.push(("report-control".into(), report("V a\u{1b}[2Jb\u{202e}c\n")));
 
     for (name, first, calls) in [
-        ("document", 0, &[2, 4, 5, 6, 7, 8, 9, 10, 11, 0, 1, 3][..]),
-        ("text-output", 4, &[3, 3, 11, 10]),
-        ("resize", 1, &[6, 6, 0, 1, 2, 3, 4, 5, 6]),
-        ("overwrite", 2, &[2, 3, 0, 1, 4, 5]),
+        (
+            "document",
+            0,
+            &[2, 4, 5, 6, 7, 8, 9, 10, 11, 12, 0, 1, 3][..],
+        ),
+        ("text-output", 4, &[3, 3, 12, 11]),
+        ("resize", 1, &[8, 8, 0, 1, 2, 3, 4, 5, 6, 7]),
+        ("overwrite", 2, &[2, 3, 4, 0, 1, 5, 6]),
         ("outside", 0, &[2, 6, 4]),
     ] {
         let mut bytes = vec![0; 25];
@@ -1243,9 +1292,9 @@ mod tests {
         for round in 0..2_000 {
             let variant = (round % 3) as u8;
             let imports = match variant {
-                0 => &Import::ALL[..13],
+                0 => &Import::ALL[..14],
                 1 => &Import::ALL[6..],
-                _ => &Import::ALL[6..13],
+                _ => &Import::ALL[6..14],
             };
             let count = 1 + next() as usize % 24;
             let mut input = vec![2];

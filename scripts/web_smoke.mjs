@@ -4136,6 +4136,42 @@ try {
     await poll("the closed second matches", () => evaluate('document.querySelector("#popup").hidden'));
     console.log("PASS: Chromium gave a Wasm module the content of a file the user chose.");
 
+    // A larger file is read in parts. This one has the highest size there is.
+    const diffExample = fileURLToPath(new URL("../examples/plugins/file-diff/", import.meta.url));
+    for (const name of ["file-diff.hxe", "file-diff.wasm"]) {
+        await writeFile(join(pluginDirectory, name), await readFile(join(diffExample, name)));
+    }
+    const startFixture = join(directory, "opened.bin");
+    const comparedFixture = join(directory, "other.bin");
+    const tooLargeFixture = join(directory, "huge-other.bin");
+    const startBytes = Buffer.alloc(20 * 1024 * 1024);
+    startBytes[0x100_0010] = 0x55;
+    await writeFile(startFixture, startBytes);
+    await writeFile(comparedFixture, "");
+    await truncate(comparedFixture, 64 * 1024 * 1024);
+    await writeFile(tooLargeFixture, "");
+    await truncate(tooLargeFixture, 64 * 1024 * 1024 + 1);
+    await selectFile("#file", startFixture);
+    await loadPlugin("file-diff.hxe", "file-diff.wasm");
+    await waitStatus("Extension registered");
+    await key("F11");
+    await runEntry("Differences from a file");
+    await poll("the field for the other file", () => evaluate(
+        'document.querySelector("#dialog-form label input")?.type === "file"'));
+    await setFileInput("#dialog-form label input", [tooLargeFixture]);
+    await submitForm();
+    await poll("the file above the limit", async () =>
+        (await text('#dialog-form [role="alert"]')) === "huge-other.bin has more than 64 MiB.");
+    await setFileInput("#dialog-form label input", [comparedFixture]);
+    await submitForm();
+    await poll("the compared files", async () =>
+        (await text("#dialog-form")).includes("1 difference; the other file has 46137344 more bytes"));
+    assert((await text("#dialog-form")).includes("01000010      1  55"));
+    await key("Escape");
+    await poll("the closed differences", () => evaluate('document.querySelector("#popup").hidden'));
+    await selectFile("#file", addressFixture);
+    console.log("PASS: Chromium compared the document with a file of 64 MiB.");
+
     // A module that declares reads=names gets the names of the open document.
     const namesExample = fileURLToPath(new URL("../examples/plugins/names-to-header/", import.meta.url));
     for (const name of ["names-to-header.hxe", "names-to-header.wasm"]) {

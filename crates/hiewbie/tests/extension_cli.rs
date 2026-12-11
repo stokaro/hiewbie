@@ -719,6 +719,51 @@ fn a_module_can_be_larger_than_one_read() {
 }
 
 #[test]
+fn a_large_file_for_an_extension_has_a_limit_of_its_own() {
+    let directory = tempfile::tempdir().unwrap();
+    let root = directory.path();
+    let size = 70_000;
+    fs::write(root.join("data.bin"), vec![0; size]).unwrap();
+    // More than the memory of a module.
+    let mut other = vec![0; 17 * 1024 * 1024];
+    other[size - 1] = 0xc3;
+    fs::write(root.join("other.bin"), &other).unwrap();
+    fs::File::create(root.join("huge.bin"))
+        .unwrap()
+        .set_len(64 * 1024 * 1024 + 1)
+        .unwrap();
+    let manifest = example("file-diff");
+    let run = |other: &str| {
+        let manifest = manifest.to_str().unwrap();
+        let other = format!("other={other}");
+        invoke(
+            root,
+            &[
+                "--run-extension",
+                manifest,
+                "--json",
+                "--extension-argument",
+                &other,
+                "data.bin",
+            ],
+        )
+    };
+    let found = report(&run("other.bin"));
+    assert_eq!(
+        found["message"],
+        "1 difference; the other file has 17755792 more bytes"
+    );
+    assert_eq!(found["findings"][0]["offset"], (size - 1).to_string());
+    assert_eq!(found["findings"][0]["label"], "other: C3");
+
+    let error = refusal(&run("huge.bin"));
+    assert!(
+        error.contains("Other file: the file has more than 64 MiB"),
+        "{error}"
+    );
+}
+
+#[test]
 fn a_service_is_named_on_the_command_line() {
     let directory = tempfile::tempdir().unwrap();
     let root = directory.path();
@@ -791,5 +836,5 @@ fn the_check_for_release_guests_accepts_the_examples() {
         "Extension int3-runs {}",
         manifest_field("int3-runs", "sha256")
     )));
-    assert!(said.ends_with("HIEWBIE_EXTENSIONS=15\n"), "{said}");
+    assert!(said.ends_with("HIEWBIE_EXTENSIONS=16\n"), "{said}");
 }
