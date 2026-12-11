@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { execFileSync, spawn } from "node:child_process";
 import { once } from "node:events";
 import { createHash } from "node:crypto";
-import { mkdtemp, mkdir, readFile, rm, truncate, writeFile } from "node:fs/promises";
+import { mkdtemp, mkdir, readdir, readFile, rm, truncate, writeFile } from "node:fs/promises";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { basename, join, resolve } from "node:path";
@@ -3643,7 +3643,13 @@ try {
     padding.fill(0xcc, 0x38, 0x40);
     await writeFile(paddingFixture, padding);
     await selectFile("#file", paddingFixture);
+    // The checked-in modules that ran here, with the SHA-256 of the bytes.
+    const modulesRun = new Map();
     const loadPlugin = async (...names) => {
+        for (const name of names.filter((file) => file.endsWith(".wasm"))) {
+            const hash = createHash("sha256").update(await readFile(join(pluginDirectory, name))).digest("hex");
+            modulesRun.set(basename(name, ".wasm"), hash);
+        }
         await click("#extension-menu");
         await setFileInput('#dialog-form input[type="file"]', names.map((name) => join(pluginDirectory, name)));
     };
@@ -4182,6 +4188,23 @@ try {
     assert.deepEqual(await readFile(knownFixture), known);
     console.log("PASS: Chromium asked before a Wasm module sent a request, kept to the decisions, and stopped a silent request.");
 
+    // A browser has no programs, so the module gets a refusal without a question.
+    for (const name of ["file-type.hxe", "file-type.wasm"]) {
+        const source = fileURLToPath(new URL(`../examples/plugins/file-type/${name}`, import.meta.url));
+        await writeFile(join(pluginDirectory, name), await readFile(source));
+    }
+    await loadPlugin("file-type.hxe", "file-type.wasm");
+    await waitStatus("Extension registered");
+    await key("F11");
+    await runEntry("Ask a program for the file type");
+    await poll("the program field", () => evaluate('Boolean(document.querySelector("#dialog-form select"))'));
+    await runEntry("Run");
+    await poll("the refused program", async () =>
+        (await text("#dialog-form")).includes("a browser cannot run file"));
+    await key("Escape");
+    await poll("the closed refusal", () => evaluate('document.querySelector("#popup").hidden'));
+    console.log("PASS: Chromium refused to run a program for a Wasm module, and the module went on.");
+
     // A long run says how far it is, and Escape still ends it.
     const entropyExample = fileURLToPath(new URL("../examples/plugins/entropy-map/", import.meta.url));
     for (const name of ["entropy-map.hxe", "entropy-map.wasm"]) {
@@ -4681,6 +4704,17 @@ try {
     await evaluate('localStorage.removeItem("hiewbie.extension-decisions")');
     assert.deepEqual(await readFile(paddingFixture), padding);
     console.log("PASS: Chromium reviewed, discarded, applied, exported, denied and saved decisions on Wasm edit proposals.");
+
+    // The browser ran every checked-in module, byte for byte the same file that
+    // `build/extension-check.sh` runs in the native editor.
+    const examples = fileURLToPath(new URL("../examples/plugins/", import.meta.url));
+    const directories = (await readdir(examples, { withFileTypes: true })).filter((entry) => entry.isDirectory());
+    for (const { name } of directories) {
+        const hash = createHash("sha256").update(await readFile(join(examples, name, `${name}.wasm`))).digest("hex");
+        assert.equal(modulesRun.get(name), hash, `the browser did not run ${name}`);
+        console.log(`Extension ${name} ${hash}`);
+    }
+    console.log(`HIEWBIE_EXTENSIONS=${directories.length}`);
 
     const assemblyFixture = join(directory, "asm-review.bin");
     const assemblyOriginal = Buffer.from([0xeb, 0x03, 0xcc, 0xc3, 0x90, 0xc3]);

@@ -280,9 +280,10 @@ Each guest also runs most of the [example extensions](../examples/plugins/README
 with the packaged editor. [`build/extension-check.sh`](../build/extension-check.sh)
 compares what they report with the
 [expected text](../build/extension-check.txt) and prints the SHA-256 of each module
-into the guest log. The Ubuntu guests do the same. Native CI jobs run this check on
-macOS and Linux, and the extension tests use the same module files on Windows and in
-the browser.
+into the guest log. The Ubuntu guests do the same, and so does each native CI job on
+macOS, Linux and Windows with the editor that it built. The browser smoke runs all
+modules in Chromium and prints the same list, with the SHA-256 of the files that it
+loaded.
 
 After the runtime marker, the driver requests an orderly guest poweroff and
 still requires QEMU to exit successfully. The bounded shutdown grace is 30
