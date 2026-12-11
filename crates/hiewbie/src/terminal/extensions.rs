@@ -12,8 +12,8 @@ use std::{
 
 use hiewbie::file::{self, FileSource};
 use hiewbie_core::extensions::{
-    AnalysisManifest, ArgumentKind, Catalog, DOCUMENT_WORD, Decision, Descriptor, Entry, Grants,
-    Operation, OutputKind, Permission, ProposedEdit,
+    ActionKey, AnalysisManifest, ArgumentKind, Catalog, DOCUMENT_WORD, Decision, Descriptor, Entry,
+    Grants, KeyLayer, Operation, OutputKind, Permission, ProposedEdit,
 };
 use hiewbie_core::formats::FileRange;
 use hiewbie_core::{ByteSource, Command, DocumentRevision, FileOffset};
@@ -41,7 +41,7 @@ use super::analysis::AnalysisPage;
 use super::annotations::mark_style;
 use super::field::{History, TextField};
 use super::hex_view::BYTE_BODY;
-use super::modal_keys::{self, Binding};
+use super::modal_keys::{self, Binding, NamedKey};
 use super::mouse::{ListGesture, ListPointer};
 use super::render::{self, ACTIVE, FOCUSED_ROW, PANEL, dialog_surface_layout, row};
 use super::{
@@ -349,7 +349,12 @@ struct Results {
     derived: Option<Vec<u8>>,
     /// The guest behind an interactive view, between its events.
     guest: Option<Box<Analysis>>,
+    /// The keys of the manifest that do nothing in this view, and why.
+    unavailable: Vec<(ActionKey, String)>,
 }
+
+/// A module that failed or was canceled keeps its last view.
+const VIEW_STOPPED: &str = "the view no longer takes keys";
 
 /// A view event shows no progress panel before this, so that a quick redraw
 /// does not flash one.
@@ -403,6 +408,7 @@ impl Results {
     /// Show the report of a view event and keep the guest for the next one.
     fn redraw(&mut self, report: Report, guest: Box<Analysis>) {
         self.guest = report.interactive.then_some(guest);
+        self.unavailable = report.unavailable;
         self.message = report.message;
         self.derived = report.derived;
         self.findings = report.findings;
@@ -437,6 +443,39 @@ impl Results {
         } else {
             &mut self.selected
         }
+    }
+
+    /// The function keys of the module, while its view is on the screen.
+    fn keys(&self) -> Vec<NamedKey> {
+        if !self.viewing || self.proposal.is_some() {
+            return Vec::new();
+        }
+        let gone = self
+            .guest
+            .is_none()
+            .then_some("The view no longer takes keys");
+        let reason = |key| {
+            let mut reasons = self.unavailable.iter();
+            gone.or_else(|| Some(reasons.find(|(other, _)| *other == key)?.1.as_str()))
+        };
+        self.manifest
+            .actions
+            .iter()
+            .map(|action| NamedKey {
+                key: KeyEvent::new(
+                    KeyCode::F(action.key.slot()),
+                    match action.key.layer() {
+                        KeyLayer::Plain => KeyModifiers::NONE,
+                        KeyLayer::Shift => KeyModifiers::SHIFT,
+                        KeyLayer::Ctrl => KeyModifiers::CONTROL,
+                        KeyLayer::Alt => KeyModifiers::ALT,
+                    },
+                ),
+                label: action.label.clone(),
+                description: reason(action.key).unwrap_or(&action.description).to_owned(),
+                available: reason(action.key).is_none(),
+            })
+            .collect()
     }
 
     /// Pass a key on the selected row to the guest, if it takes events.
@@ -530,6 +569,31 @@ impl ExtensionPicker {
             let shown = usize::from(column.saturating_sub(ADDRESS_COLUMNS));
             results.view_column = results.column + shown;
         }
+    }
+
+    /// The function keys of the module whose view has the focus.
+    fn named_keys(&self) -> Vec<NamedKey> {
+        let covered = self.path.is_some() || self.form.is_some() || self.question.is_some();
+        match &self.results {
+            Some(results) if !covered => results.keys(),
+            _ => Vec::new(),
+        }
+    }
+
+    pub(super) fn render_functions(&self, frame: &mut Frame<'_>, area: Rect, held: KeyModifiers) {
+        let named = if self.help.is_some() {
+            Vec::new()
+        } else {
+            self.named_keys()
+        };
+        modal_keys::render_named(
+            frame,
+            area,
+            self.functions(),
+            &named,
+            modal_keys::Bar::Compact,
+            held,
+        );
     }
 
     pub(super) fn functions(&self) -> &'static [Binding<ExtensionAction>] {
@@ -986,6 +1050,20 @@ impl<S: ByteSource> Ui<S> {
             self.dialog = Some(Dialog::Extensions(picker));
             return UiAction::Continue;
         }
+        let named = picker.named_keys();
+        if let Some(index) = named.iter().position(|named| named.key == key) {
+            if let Some(results) = &mut picker.results {
+                let action = results.manifest.actions[index].key;
+                if named[index].available {
+                    picker.pending = results.event(ViewKey::Action(action)).map(Box::new);
+                    picker.error = None;
+                } else {
+                    picker.error = Some(named[index].description.clone());
+                }
+            }
+            self.dialog = Some(Dialog::Extensions(picker));
+            return UiAction::Continue;
+        }
         if let Some(Ok(action)) = modal_keys::action(picker.functions(), key) {
             match action {
                 ExtensionAction::Help => {
@@ -994,7 +1072,9 @@ impl<S: ByteSource> Ui<S> {
                     } else {
                         HelpTopic::Extensions
                     };
-                    let mut help = Help::new(topic).with_bindings(picker.functions());
+                    let mut help = Help::new(topic)
+                        .with_bindings(picker.functions())
+                        .with_named_keys(picker.named_keys());
                     if let Some(manifest) = picker.described(&self.extensions) {
                         let heading = format!("{} {}", manifest.name, manifest.version);
                         help = help.with_notes(heading, &manifest.help);
@@ -1941,9 +2021,9 @@ impl<S: ByteSource> Ui<S> {
                     problem.map(|problem| escaped_text(&problem))
                 }
                 None | Some(Err(RunError::Plugin(Rejection::Canceled))) => {
-                    Some("Canceled; the view no longer takes keys".into())
+                    Some(format!("Canceled; {VIEW_STOPPED}"))
                 }
-                Some(Err(failure)) => Some(format!("{failure}; the view no longer takes keys")),
+                Some(Err(failure)) => Some(format!("{failure}; {VIEW_STOPPED}")),
             };
             return;
         };
@@ -2032,6 +2112,7 @@ impl<S: ByteSource> Ui<S> {
                     view_column: 0,
                     size: run.view,
                     proposal,
+                    unavailable: report.unavailable,
                 }))
             }
             None | Some(Err(RunError::Plugin(Rejection::Canceled))) => {

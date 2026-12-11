@@ -2832,8 +2832,10 @@ lines are optional after `input`, in this order: `format=` lines make F8
 [keep data](#private-data) between runs, `output=text` or `output=bytes` lets
 it [derive a file](#derived-output) from the input, `run=long` allows it a
 [longer run](#long-runs), up to four `uses=` lines name
-[services](#services-of-other-modules) of other modules, and up to four `argument=`
-lines ask for [values](#values-for-a-module) before each run. `capability=edit` or
+[services](#services-of-other-modules) of other modules, up to four `argument=`
+lines ask for [values](#values-for-a-module) before each run, `http=` lines name
+[servers](#requests-to-a-server), `program=` lines [programs](#other-programs), and up to
+eight `key=` lines [function keys](#function-keys-of-a-view). `capability=edit` or
 `capability=resize` lets it propose [edits](#edit-extensions) instead of an output.
 Analysis is unavailable during an edit, a search, or a block transfer.
 
@@ -2868,7 +2870,7 @@ without an address; the last line then reads **Enter acts on the row**. The
 module answers with new rows, for example with a section folded. Escape
 cancels a slow answer. After a canceled or failed answer the rows stay and
 still go to their addresses, but the module receives no more keys until the
-next run.
+next run. A module can also have [function keys](#function-keys-of-a-view) of its own.
 **F3 Mark** underlines every finding in Hex, Code and Text until the document
 changes; F3 again clears the marks, and unloading the extension removes
 them. With the cursor on a marked byte, the status line shows the finding's
@@ -3230,6 +3232,22 @@ A module whose manifest says `reads=view` learns how many characters and rows of
 fit into the window, and draws the view again when you resize it. The catalog shows
 `fits the window` for such an entry. `--run-extension` has no window, so the module gets
 80 columns and 20 rows there.
+
+### Function keys of a view
+
+`key=` lines in a manifest give the view of a module function keys of its own, for
+example `key=F5:Fold:Fold both sections`. The bar shows their labels next to **F3 Mark**
+and **F4 Keep** while the view is open, and holding Shift, Ctrl or Alt shows the keys with
+that modifier. F1 lists them with their descriptions under the help of the module, and
+Space there runs the selected one. A dimmed label means that the key does nothing in this
+view; press it, or look at the help, to see why.
+
+A module can use F5, F6, F7 and F9, alone or with one of the modifiers. The keys work on
+the selected row. They are not there in the list of findings, and they stop with the
+module after a canceled or failed answer.
+
+In the browser each key is a button below the view as well, and its tooltip has the
+description. F5 does not reload the page while the view of such a module is open.
 
 ### Derived output
 

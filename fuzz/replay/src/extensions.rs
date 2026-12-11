@@ -8,17 +8,17 @@ use std::sync::LazyLock;
 use std::time::Duration;
 
 use hiewbie_core::extensions::{
-    AnalysisManifest, Argument, ArgumentKind, Descriptor, EditCapability, Edited, Input,
-    MAX_ARGUMENTS, MAX_ORIGINS, MAX_PROGRAMS, MAX_SERVICES, MAX_SIGNATURES, OutputKind, Service,
-    Signature,
+    Action, ActionKey, AnalysisManifest, Argument, ArgumentKind, Descriptor, EditCapability,
+    Edited, Input, MAX_ACTIONS, MAX_ARGUMENTS, MAX_ORIGINS, MAX_PROGRAMS, MAX_SERVICES,
+    MAX_SIGNATURES, OutputKind, Service, Signature,
 };
 use hiewbie_core::{FileOffset, LiteralReplacement, MAX_EDIT_BYTES};
 use hiewbie_plugin::{
     ABI, Access, Analysis, Answer, DocumentInfo, MAX_DERIVED_BYTES, MAX_FINDINGS,
     MAX_GUEST_READ_BYTES, MAX_INPUT_BYTES, MAX_LABEL_CHARS, MAX_LONG_RUN_TIME, MAX_MESSAGE_CHARS,
-    MAX_OUTPUT_BYTES, MAX_PROGRESS_CHARS, MAX_REPLACED_RANGES, MAX_REPLACEMENT_BYTES,
-    MAX_STATE_BYTES, MAX_VIEW_ROW_CHARS, MAX_VIEW_ROWS, News, Plugin, Rejection, Report, Request,
-    ViewEvent, ViewKey, ViewSize, Wanted,
+    MAX_OUTPUT_BYTES, MAX_PROGRESS_CHARS, MAX_REASON_CHARS, MAX_REPLACED_RANGES,
+    MAX_REPLACEMENT_BYTES, MAX_STATE_BYTES, MAX_VIEW_ROW_CHARS, MAX_VIEW_ROWS, News, Plugin,
+    Rejection, Report, Request, ViewEvent, ViewKey, ViewSize, Wanted,
 };
 
 use super::word;
@@ -58,6 +58,15 @@ fn check_manifest(data: &[u8]) {
     assert!(manifest.arguments.len() <= MAX_ARGUMENTS);
     assert!(manifest.origins.len() <= MAX_ORIGINS);
     assert!(manifest.programs.len() <= MAX_PROGRAMS);
+    assert!(manifest.actions.len() <= MAX_ACTIONS);
+    for (index, action) in manifest.actions.iter().enumerate() {
+        // Not the keys that the editor has over results.
+        assert!(![1, 2, 3, 4, 8].contains(&action.key.slot()));
+        assert!(action.key.code() > i32::from(u8::MAX));
+        assert!(action.label.chars().count() <= 6);
+        let mut before = manifest.actions[..index].iter();
+        assert!(before.all(|other| other.key.code() != action.key.code()));
+    }
     for command in &manifest.programs {
         // Nothing here is a path, a shell or an option.
         let name = command.split(' ').next().unwrap();
@@ -276,6 +285,12 @@ fn manifest_text(manifest: &AnalysisManifest) -> String {
             .iter()
             .map(|command| format!("program={command}")),
     );
+    lines.extend(
+        manifest
+            .actions
+            .iter()
+            .map(|action| format!("key={}:{}:{}", action.key, action.label, action.description)),
+    );
     lines.extend(manifest.edits.map(|capability| match capability {
         EditCapability::Overwrite => "capability=edit".into(),
         EditCapability::Resize => "capability=resize".into(),
@@ -296,6 +311,7 @@ fn check_report(data: &[u8]) {
     let result = parsed(text, extent);
     let mut analysis = guest_with(&EARLY, text, extent);
     let (early, news) = run(&mut analysis);
+    let early = early.map(unattended);
     assert_same(&early, &result);
     let Ok(report) = result else {
         assert_eq!(news.report, None);
@@ -317,6 +333,11 @@ fn assert_bounded(report: &Report, extent: u64) {
     };
     if let Some(message) = &report.message {
         printable(message, MAX_MESSAGE_CHARS);
+    }
+    assert!(report.unavailable.len() <= KEYS.len());
+    for (key, reason) in &report.unavailable {
+        assert!(KEYS.contains(&key.to_string().as_str()));
+        printable(reason, MAX_REASON_CHARS);
     }
     assert!(report.findings.len() <= MAX_FINDINGS && report.view.len() <= MAX_VIEW_ROWS);
     for finding in &report.findings {
@@ -356,6 +377,12 @@ fn assert_bounded(report: &Report, extent: u64) {
 fn report_text(report: &Report) -> String {
     let mut lines = Vec::new();
     lines.extend(report.message.iter().map(|message| format!("M {message}")));
+    lines.extend(
+        report
+            .unavailable
+            .iter()
+            .map(|(key, reason)| format!("U {key} {reason}")),
+    );
     lines.extend(report.findings.iter().map(|finding| {
         let record = if finding.is_name { 'N' } else { 'F' };
         let color = match finding.color {
@@ -414,6 +441,7 @@ fn echo(early: bool) -> Plugin {
     let mut manifest = manifest(Input::Document);
     manifest.arguments = vec![argument(0)];
     manifest.long = early;
+    manifest.actions = actions();
     let imports = if early {
         body.extend(i32_const(0));
         body.extend([0x20, 0, 0x10, 2]);
@@ -427,12 +455,37 @@ fn echo(early: bool) -> Plugin {
         &[Import::Argument, Import::Read]
     };
     body.extend([0x20, 0]);
-    Plugin::load(&module(imports, 0, &[], &body, 0), &manifest).unwrap()
+    let event = i32_const(0);
+    let module = module_with_event(imports, 0, &[], &body, 0, Some(&event));
+    Plugin::load(&module, &manifest).unwrap()
+}
+
+/// The function keys of every view here.
+const KEYS: [&str; 3] = ["F5", "F6", "Alt+F9"];
+
+fn actions() -> Vec<Action> {
+    KEYS.map(|key| Action {
+        key: ActionKey::parse(key).unwrap(),
+        label: "Do".into(),
+        description: "Do it".into(),
+    })
+    .to_vec()
 }
 
 /// How the host reads a report of a document of this length.
 fn parsed(text: &[u8], extent: u64) -> Result<Report, Rejection> {
-    run(&mut guest_with(&PLAIN, text, extent)).0
+    let (result, _) = run(&mut guest_with(&PLAIN, text, extent));
+    result.map(unattended)
+}
+
+/// The report without the mark that its view takes keys. A view gets it when the
+/// analysis is done, and only from a module that handles events.
+fn unattended(report: Report) -> Report {
+    assert_eq!(report.interactive, !report.view.is_empty());
+    Report {
+        interactive: false,
+        ..report
+    }
 }
 
 fn guest_with(plugin: &Plugin, text: &[u8], extent: u64) -> Analysis {
@@ -565,8 +618,6 @@ impl Import {
     }
 }
 
-/// Encode a module with one page of memory. The type of each import precedes
-/// the types of the exports.
 fn module(
     imports: &[Import],
     input_at: i32,
@@ -574,8 +625,22 @@ fn module(
     analyze: &[u8],
     output_at: i32,
 ) -> Vec<u8> {
+    module_with_event(imports, input_at, data, analyze, output_at, None)
+}
+
+/// Encode a module with one page of memory. The type of each import precedes
+/// the types of the exports.
+fn module_with_event(
+    imports: &[Import],
+    input_at: i32,
+    data: &[u8],
+    analyze: &[u8],
+    output_at: i32,
+    event: Option<&[u8]>,
+) -> Vec<u8> {
+    let exported = 4 + event.iter().len() as u8;
     let base = imports.len() as u8;
-    let mut types = vec![base + 2];
+    let mut types = vec![base + 3];
     let mut imported = vec![base];
     for (index, import) in imports.iter().enumerate() {
         let (field, params, result) = import.signature();
@@ -588,11 +653,12 @@ fn module(
         imported.extend([0, index as u8]);
     }
     types.extend([0x60, 0, 1, I32, 0x60, 1, I32, 1, I32]);
+    types.extend([0x60, 2, I32, I32, 1, I32]);
 
-    let mut exports = vec![5];
+    let mut exports = vec![1 + exported];
     name("memory", &mut exports);
     exports.extend([2, 0]);
-    let mut code = vec![4];
+    let mut code = vec![exported];
     for (index, (export, body)) in [
         ("hiewbie_abi", i32_const(ABI)),
         ("hiewbie_input", i32_const(input_at)),
@@ -600,6 +666,7 @@ fn module(
         ("hiewbie_output", i32_const(output_at)),
     ]
     .into_iter()
+    .chain(event.map(|event| ("hiewbie_event", event.to_vec())))
     .enumerate()
     {
         name(export, &mut exports);
@@ -615,11 +682,14 @@ fn module(
     uleb(data.len(), &mut segment);
     segment.extend(data);
 
+    let mut functions = vec![exported, base, base + 1, base + 1, base];
+    functions.extend(event.map(|_| base + 2));
+
     let mut module = b"\0asm\x01\0\0\0".to_vec();
     for (id, body) in [
         (1, types),
         (2, imported),
-        (3, vec![4, base, base + 1, base + 1, base]),
+        (3, functions),
         (5, vec![1, 1, 1, 1]),
         (7, exports),
         (10, code),
@@ -686,6 +756,7 @@ fn manifest(input: Input) -> AnalysisManifest {
         arguments: Vec::new(),
         origins: Vec::new(),
         programs: Vec::new(),
+        actions: Vec::new(),
         help: Vec::new(),
     }
 }
@@ -1252,6 +1323,10 @@ fn check_module(data: &[u8]) {
     if manifest.input == Input::Request {
         manifest.provides = Some(service());
     }
+    const EVENT: &[u8] = b"hiewbie_event";
+    if bytes.windows(EVENT.len()).any(|bytes| bytes == EVENT) {
+        manifest.actions = actions();
+    }
     let Ok(plugin) = Plugin::load(bytes, &manifest) else {
         return;
     };
@@ -1287,10 +1362,10 @@ fn check_module(data: &[u8]) {
         && let event = (ViewEvent {
             row: report.view.len().saturating_sub(1),
             column: usize::from(*choice),
-            key: if manifest.view {
-                ViewKey::Resized
-            } else {
-                ViewKey::Char(' ')
+            key: match manifest.actions.first() {
+                _ if manifest.view => ViewKey::Resized,
+                Some(action) if !manifest.image => ViewKey::Action(action.key),
+                _ => ViewKey::Char(' '),
             },
         })
         && report.interactive
@@ -1397,6 +1472,7 @@ pub(super) fn seeds() -> Vec<(String, Vec<u8>)> {
         example!("hex-to-bytes", 0, 0x10),
         example!("int3-runs", 1, 0),
         example!("int3-to-nop", 4, 0),
+        example!("mz-header", 1, 0x02),
         example!("names-to-header", 2, 0x09),
         example!("pattern-list", 1, 0x20),
         example!("same-bytes", 2, 0),
@@ -1460,7 +1536,8 @@ pub(super) fn seeds() -> Vec<(String, Vec<u8>)> {
          input=document\nreads=names\nreads=image\nreads=view\nstorage=private\noutput=text\nrun=long\n\
          argument=key:hex:Key:55 8B\nargument=from:number:From:10t\nargument=list:file:List:\n\
          argument=other:large-file:Other:\nhttp=https://one.example\nhttp=http://[::1]:8080\n\
-         program=file --brief {document}\nprogram=python3.12 -\n";
+         program=file --brief {document}\nprogram=python3.12 -\n\
+         key=F5:Again:Ask: again\nkey=Ctrl+F9:Undo:Undo the last step\n";
     seeds.push((
         "manifest-every-line".into(),
         [
@@ -1477,7 +1554,8 @@ pub(super) fn seeds() -> Vec<(String, Vec<u8>)> {
         report(
             "M Two parts\nF 0 16 header\nF 4095 1 last \u{3b2}\nK cyan\nN 7 1 _start\nV Name   Size\nS 0 4 heading\n\
              S 7 4 heading\nV\nG 16 32  text   \nS 1 2 good\nS 3 90 dim\nL 0 2 16 1\nL 3 1 17 31\n\
-             C 48 4 view.set-mode=code start\nC 0 8 block.select-file-range\n",
+             C 48 4 view.set-mode=code start\nC 0 8 block.select-file-range\n\
+             U Alt+F9 Nothing to undo\n",
         ),
     ));
     seeds.push(("report-outside".into(), report("F 4096 1 beyond\n")));

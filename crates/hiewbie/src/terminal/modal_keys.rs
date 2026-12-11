@@ -70,16 +70,6 @@ pub(super) struct HelpBinding {
     pub(super) available: bool,
 }
 
-impl HelpBinding {
-    pub(super) fn key_label(self) -> String {
-        match self.key.code {
-            KeyCode::F(slot) => super::key_hints::function_key_label(slot, self.key.modifiers),
-            KeyCode::Char(ch) => ch.to_ascii_uppercase().to_string(),
-            code => code.to_string(),
-        }
-    }
-}
-
 pub(super) fn action<Action: Copy>(
     bindings: &[Binding<Action>],
     key: KeyEvent,
@@ -98,6 +88,42 @@ pub(super) fn action<Action: Copy>(
 }
 
 pub(super) const HELP_KEYS: &[Binding<()>] = &[Binding::help_key(())];
+
+/// A function key that a part of the program outside the editor names, such as
+/// the view of an extension.
+#[derive(Clone, Debug)]
+pub(super) struct NamedKey {
+    pub(super) key: KeyEvent,
+    pub(super) label: String,
+    /// What it does, or why it does nothing now.
+    pub(super) description: String,
+    pub(super) available: bool,
+}
+
+impl NamedKey {
+    pub(super) fn help_row(&self) -> String {
+        help_row(self.key, &self.label, &self.description)
+    }
+}
+
+impl HelpBinding {
+    pub(super) fn key_label(self) -> String {
+        key_label(self.key)
+    }
+}
+
+fn key_label(key: KeyEvent) -> String {
+    match key.code {
+        KeyCode::F(slot) => super::key_hints::function_key_label(slot, key.modifiers),
+        KeyCode::Char(ch) => ch.to_ascii_uppercase().to_string(),
+        code => code.to_string(),
+    }
+}
+
+/// The row of a key with a label in the help.
+pub(super) fn help_row(key: KeyEvent, label: &str, description: &str) -> String {
+    format!("{:<8} - {label:<6} - {description}", key_label(key))
+}
 
 pub(super) enum Bar {
     Compact,
@@ -123,6 +149,18 @@ pub(super) fn render_layer<Action>(
     style: Bar,
     modifiers: KeyModifiers,
 ) {
+    render_named(frame, area, bindings, &[], style, modifiers);
+}
+
+/// Draw the bar with the keys of the editor and the `named` ones.
+pub(super) fn render_named<Action>(
+    frame: &mut Frame<'_>,
+    area: Rect,
+    bindings: &[Binding<Action>],
+    named: &[NamedKey],
+    style: Bar,
+    modifiers: KeyModifiers,
+) {
     let mut labels = [""; 12];
     let mut disabled = [0; 12];
     let mut count = 0;
@@ -135,6 +173,18 @@ pub(super) fn render_layer<Action>(
         if binding.unavailable.is_some() {
             disabled[count] = slot;
             count += 1;
+        }
+    }
+    for named in named
+        .iter()
+        .filter(|named| named.key.modifiers == modifiers)
+    {
+        if let KeyCode::F(slot @ 1..=12) = named.key.code {
+            labels[usize::from(slot) - 1] = &named.label;
+            if !named.available && count < disabled.len() {
+                disabled[count] = slot.into();
+                count += 1;
+            }
         }
     }
     let disabled = &disabled[..count];

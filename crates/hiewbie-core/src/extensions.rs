@@ -349,6 +349,9 @@ pub struct AnalysisManifest {
     /// Declared with `program=` lines: the programs the module can run on this
     /// computer, each with its arguments and the user's consent.
     pub programs: Vec<String>,
+    /// Declared with `key=` lines: function keys that do something in the
+    /// module's view.
+    pub actions: Vec<Action>,
     /// Declared with `capability=`: the module may propose changes.
     pub edits: Option<EditCapability>,
     /// Declared with `storage=private`: the host keeps a small block of data
@@ -721,6 +724,119 @@ fn valid_command(text: &str) -> bool {
         && !matches!(lower.as_str(), ".exe" | ".com" | ".bat" | ".cmd")
 }
 
+/// Function keys one view can use for actions of its own.
+pub const MAX_ACTIONS: usize = 8;
+/// A slot of the function key bar has room for this.
+const MAX_ACTION_LABEL: usize = 6;
+/// What fits into a row of the help next to the key and the label.
+const MAX_ACTION_HELP: usize = 48;
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum KeyLayer {
+    Plain,
+    Shift,
+    Ctrl,
+    Alt,
+}
+
+/// A function key that the editor leaves to the view of a module.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct ActionKey {
+    layer: KeyLayer,
+    slot: u8,
+}
+
+impl ActionKey {
+    /// `None` for a key that the editor uses itself over results.
+    #[must_use]
+    pub fn new(layer: KeyLayer, slot: u8) -> Option<Self> {
+        matches!(slot, 5 | 6 | 7 | 9).then_some(Self { layer, slot })
+    }
+
+    /// Read a name such as `F5` or `Shift+F5`.
+    #[must_use]
+    pub fn parse(name: &str) -> Option<Self> {
+        let (layer, key) = match name.split_once('+') {
+            None => (KeyLayer::Plain, name),
+            Some(("Shift", key)) => (KeyLayer::Shift, key),
+            Some(("Ctrl", key)) => (KeyLayer::Ctrl, key),
+            Some(("Alt", key)) => (KeyLayer::Alt, key),
+            Some(_) => return None,
+        };
+        match key.as_bytes() {
+            [b'F', slot @ b'1'..=b'9'] => Self::new(layer, slot - b'0'),
+            _ => None,
+        }
+    }
+
+    #[must_use]
+    pub const fn layer(self) -> KeyLayer {
+        self.layer
+    }
+
+    #[must_use]
+    pub const fn slot(self) -> u8 {
+        self.slot
+    }
+
+    /// The number that the module gets: the number of the key, and 256, 512,
+    /// 768 or 1024 for no modifier, Shift, Ctrl and Alt. Characters are below.
+    #[must_use]
+    pub const fn code(self) -> i32 {
+        let layer = match self.layer {
+            KeyLayer::Plain => 1,
+            KeyLayer::Shift => 2,
+            KeyLayer::Ctrl => 3,
+            KeyLayer::Alt => 4,
+        };
+        layer * 256 + self.slot as i32
+    }
+}
+
+/// The name [`ActionKey::parse`] reads.
+impl std::fmt::Display for ActionKey {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let layer = match self.layer {
+            KeyLayer::Plain => "",
+            KeyLayer::Shift => "Shift+",
+            KeyLayer::Ctrl => "Ctrl+",
+            KeyLayer::Alt => "Alt+",
+        };
+        write!(f, "{layer}F{}", self.slot)
+    }
+}
+
+/// What a function key does in the view of a module. The module only gets the
+/// key; the editor shows the label and the description.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct Action {
+    pub key: ActionKey,
+    pub label: String,
+    pub description: String,
+}
+
+impl Action {
+    fn parse(line: &str) -> Option<Self> {
+        let mut fields = line.splitn(3, ':');
+        let key = ActionKey::parse(fields.next()?)?;
+        let mut text = |limit: usize| {
+            fields
+                .next()
+                .filter(|text| {
+                    (1..=limit).contains(&text.len())
+                        && text.trim() == *text
+                        && text.bytes().all(|byte| (b' '..=b'~').contains(&byte))
+                })
+                .map(str::to_owned)
+        };
+        Some(Self {
+            key,
+            label: text(MAX_ACTION_LABEL)?,
+            description: text(MAX_ACTION_HELP)?,
+        })
+    }
+}
+
 fn valid_name(name: &str) -> bool {
     !name.trim().is_empty() && name.len() <= 40 && name.bytes().all(|b| (b' '..=b'~').contains(&b))
 }
@@ -934,6 +1050,21 @@ fn parse_analysis(input: &str) -> Result<AnalysisManifest, Error> {
             "a program= line with {document} needs input=document",
         ));
     }
+    let mut actions = Vec::<Action>::new();
+    while let Some(action) = line.and_then(|line| line.strip_prefix("key=")) {
+        line = lines.next();
+        let action = Action::parse(action)
+            .filter(|action| actions.iter().all(|other| other.key != action.key))
+            .ok_or_else(|| {
+                manifest_error(
+                    "expected key=F5:label:description with a new key out of F5, F6, F7 and F9",
+                )
+            })?;
+        if actions.len() == MAX_ACTIONS {
+            return Err(manifest_error("a view can have 8 keys"));
+        }
+        actions.push(action);
+    }
     let asks = !origins.is_empty() || !programs.is_empty();
     let edits = match line {
         None => None,
@@ -985,6 +1116,7 @@ fn parse_analysis(input: &str) -> Result<AnalysisManifest, Error> {
         view,
         origins,
         programs,
+        actions,
         edits,
         storage,
         output,
@@ -1754,6 +1886,88 @@ mod tests {
         ] {
             assert!(Descriptor::parse(&invalid).is_err(), "{invalid}");
         }
+    }
+
+    #[test]
+    fn a_view_names_the_function_keys_that_the_editor_leaves_free() {
+        let codes = [
+            ("F5", 261),
+            ("F9", 265),
+            ("Shift+F6", 518),
+            ("Ctrl+F7", 775),
+            ("Alt+F9", 1033),
+        ];
+        for (name, code) in codes {
+            let key = ActionKey::parse(name).unwrap();
+            assert_eq!((key.to_string().as_str(), key.code()), (name, code));
+        }
+        for name in [
+            "",
+            "F",
+            "F1",
+            "F2",
+            "F3",
+            "F4",
+            "F8",
+            "F10",
+            "F55",
+            "f5",
+            "5",
+            "+F5",
+            "shift+F5",
+            "Shift+",
+            "Shift+Alt+F5",
+            "F5 ",
+        ] {
+            assert_eq!(ActionKey::parse(name), None, "{name}");
+        }
+
+        let parse = |lines: &str| match Descriptor::parse(&(analysis(&[]) + lines)) {
+            Ok(Descriptor::Analysis(manifest)) => Ok(manifest.actions),
+            Ok(Descriptor::Operation(_)) => panic!("expected an analysis manifest"),
+            Err(error) => Err(error.to_string()),
+        };
+        let long = "a".repeat(MAX_ACTION_HELP);
+        let actions = parse(&format!(
+            "key=F5:Again:Ask: again\nkey=Alt+F5:Unfold:{long}\ncapability=edit\n"
+        ))
+        .unwrap();
+        let shown: Vec<_> = actions
+            .iter()
+            .map(|action| (action.label.as_str(), action.description.as_str()))
+            .collect();
+        assert_eq!(shown, [("Again", "Ask: again"), ("Unfold", long.as_str())]);
+
+        for lines in [
+            "key=F5:Again\n",
+            "key=F5::Ask again\n",
+            "key=F5:Again:\n",
+            "key=F5:Toolong:Ask again\n",
+            "key=F5: Again:Ask again\n",
+            "key=F5:Again:Ask again \n",
+            "key=F5:\u{e9}:Ask again\n",
+            "key=F8:Again:Ask again\n",
+            "key=F5:Again:Ask again\nkey=F5:Other:Ask another\n",
+            &format!("key=F5:Again:{long}a\n"),
+        ] {
+            let error = parse(lines).unwrap_err();
+            assert!(
+                error.contains("expected key=F5:label:description"),
+                "{lines}: {error}"
+            );
+        }
+        let keys = |count| {
+            ["", "Shift+", "Ctrl+"]
+                .iter()
+                .flat_map(|layer| [5, 6, 7, 9].map(|slot| format!("key={layer}F{slot}:Do:Do it\n")))
+                .take(count)
+                .collect::<String>()
+        };
+        assert_eq!(parse(&keys(MAX_ACTIONS)).unwrap().len(), MAX_ACTIONS);
+        let error = parse(&keys(MAX_ACTIONS + 1)).unwrap_err();
+        assert!(error.contains("8 keys"), "{error}");
+        let error = parse("capability=edit\nkey=F5:Again:Ask again\n").unwrap_err();
+        assert!(error.contains("unexpected extra line"), "{error}");
     }
 
     #[test]

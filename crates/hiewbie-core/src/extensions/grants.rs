@@ -370,6 +370,7 @@ mod tests {
             edits: None,
             origins: Vec::new(),
             programs: Vec::new(),
+            actions: Vec::new(),
             ..manifest(DIGEST)
         }
     }

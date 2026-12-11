@@ -62,10 +62,12 @@ pub extern "C" fn hiewbie_analyze(_len: i32) -> i32 {
     look_up()
 }
 
-/// Ask the server again with `r`. Other keys change nothing.
+/// Ask the server again with F5, which the manifest names, or with `r`. Other
+/// keys change nothing.
 #[unsafe(no_mangle)]
 pub extern "C" fn hiewbie_event(_row: i32, key: i32) -> i32 {
-    if key == i32::from(b'r') {
+    const F5: i32 = 256 + 5;
+    if key == F5 || key == i32::from(b'r') {
         return look_up();
     }
     // SAFETY: the host calls one export at a time, on one thread.

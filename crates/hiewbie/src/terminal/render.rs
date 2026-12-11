@@ -1445,7 +1445,7 @@ impl<S: ByteSource> Ui<S> {
             return;
         }
         if let Some(Dialog::Extensions(dialog)) = self.dialog.as_ref() {
-            modal_keys::render(frame, area, dialog.functions(), Bar::Compact);
+            dialog.render_functions(frame, area, self.held_modifiers);
             return;
         }
         match self.dialog.as_ref() {

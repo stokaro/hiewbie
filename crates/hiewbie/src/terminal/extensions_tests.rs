@@ -1411,6 +1411,61 @@ fn a_view_folds_its_sections_and_still_goes_to_the_right_bytes() {
 }
 
 #[test]
+fn the_function_keys_of_a_view_are_in_the_bar_and_in_the_help() {
+    let sample = pe_sample();
+    let mut ui = ui(&sample);
+    ui.dispatch(Command::Goto(FileOffset::new(0x10)));
+    let _directory = run_mz_header(&mut ui);
+    let bar = |ui: &mut Ui<MemorySource>| {
+        let screen = screen(ui, 100, 50);
+        screen.trim_end().lines().last().unwrap().to_owned()
+    };
+    let open = bar(&mut ui);
+    assert!(open.contains("5Fold") && open.contains("6Unfold"), "{open}");
+
+    // F6 has nothing to unfold yet, and the view says why.
+    key(&mut ui, KeyCode::F(6));
+    assert!(!ui.run_pending_extension());
+    assert!(screen(&mut ui, 100, 50).contains("Both sections are unfolded"));
+    key(&mut ui, KeyCode::F(5));
+    assert!(ui.run_pending_extension());
+    assert_eq!(titles(&mut ui), ["+ DOS header", "+ PE file header"]);
+    assert!(!screen(&mut ui, 100, 50).contains("Both sections are unfolded"));
+
+    // The help lists the keys of the module first and runs one with Space.
+    key(&mut ui, KeyCode::F(1));
+    let help = screen(&mut ui, 100, 60);
+    let row = |text: &str| {
+        help.lines()
+            .position(|line| line.contains(text))
+            .unwrap_or_else(|| panic!("no {text}: {help}"))
+    };
+    let disabled = row("F5       - Fold   - Both sections are folded");
+    let unfold = row("F6       - Unfold - Unfold both sections");
+    assert_eq!(unfold, disabled + 1);
+    assert!(row("remembers that") < disabled && unfold < row("F3       - Mark"));
+    assert!(!bar(&mut ui).contains("Unfold"));
+    // The heading, an empty line, the help of the manifest and "Keys".
+    for _ in 0..3 + MZ_MANIFEST.matches("\nhelp=").count() {
+        key(&mut ui, KeyCode::Down);
+    }
+    // A key that does nothing now does not run from the help either.
+    key(&mut ui, KeyCode::Char(' '));
+    assert!(!ui.run_pending_extension());
+    key(&mut ui, KeyCode::Down);
+    key(&mut ui, KeyCode::Char(' '));
+    assert!(ui.run_pending_extension());
+    assert_eq!(titles(&mut ui), ["- DOS header", "- PE file header"]);
+
+    // The list of findings does not have these keys.
+    key(&mut ui, KeyCode::Tab);
+    assert!(!bar(&mut ui).contains("Fold"));
+    key(&mut ui, KeyCode::F(5));
+    assert!(!ui.run_pending_extension());
+    assert_unchanged(&mut ui, &sample);
+}
+
+#[test]
 fn a_failed_or_canceled_view_event_keeps_the_rows_and_stops_the_keys() {
     for (result, message) in [
         (
@@ -1435,6 +1490,9 @@ fn a_failed_or_canceled_view_event_keeps_the_rows_and_stops_the_keys() {
         // The rows still work, but nothing reaches the guest.
         key(&mut ui, KeyCode::Char(' '));
         assert!(!ui.run_pending_extension());
+        key(&mut ui, KeyCode::F(5));
+        assert!(!ui.run_pending_extension());
+        assert!(screen(&mut ui, 100, 50).contains("The view no longer takes keys"));
         key(&mut ui, KeyCode::Enter);
         assert!(screen(&mut ui, 100, 50).contains("This row has no address"));
         key(&mut ui, KeyCode::Down);

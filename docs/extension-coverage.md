@@ -55,8 +55,8 @@ there, not that a particular module has a replacement.
 | Ask during a run | Missing | |
 | List of results with navigation | Works | Findings and view rows go to their bytes and keep a return position |
 | Long lists | Works | Up to 4,096 rows and as many findings in a report of 256 KiB. A module can turn pages with keys when there are more (`zip-entries`) |
-| Actions on a row | Part | The module gets printable keys and Enter (`mz-header` folds sections). Function keys belong to the editor, and the module cannot label the bar |
-| Help of the module | Works | F1 shows the text of the manifest above the keys (`block-sum`). A key cannot have a help entry of its own |
+| Actions on a row | Works | The module gets printable keys, Enter, and up to eight function keys with a label in the bar, a description and a disabled state (`mz-header`). It can use F5, F6, F7 and F9 with Shift, Ctrl and Alt; the editor keeps the others |
+| Help of the module | Works | F1 shows the text of the manifest and the function keys of the module above the keys of the editor (`block-sum`, `mz-header`) |
 | Styled text | Part | Five styles for parts of a row (`entropy-map`). No text longer than a row, and no editing |
 | Graphs and maps | Works | Rows of characters, each with an address of its own, that fill the window and are drawn again after a resize (`byte-map`). The keys or the mouse select a character, and the module learns the place with the next key. No pixels, and no event for the mouse or the focus alone |
 | Progress, early results and cancel | Works | `entropy-map` |

@@ -8,8 +8,8 @@ use std::time::Duration;
 
 use hiewbie_core::annotations::MarkColor;
 use hiewbie_core::extensions::{
-    AnalysisManifest, Decision, Descriptor, Entry, Input, Permission, ProposedEdit, RowCommand,
-    SavedDecision,
+    ActionKey, AnalysisManifest, Decision, Descriptor, Entry, Input, Permission, ProposedEdit,
+    RowCommand, SavedDecision,
 };
 use hiewbie_core::formats::FileRange;
 use hiewbie_core::{ByteSource, Command, DocumentRevision, Error, FileOffset};
@@ -65,6 +65,8 @@ pub(super) struct ExtensionResults {
     derived: Option<Vec<u8>>,
     /// The guest behind an interactive view, between its events.
     guest: Option<Analysis>,
+    /// The keys of the manifest that do nothing in this view, and why.
+    unavailable: Vec<(ActionKey, String)>,
     /// The analysis still runs, and this is what it showed early.
     live: bool,
     /// How many reports the run has shown before this one.
@@ -74,6 +76,31 @@ pub(super) struct ExtensionResults {
 }
 
 impl ExtensionResults {
+    fn unavailable(&self, key: ActionKey) -> Option<&str> {
+        let mut unavailable = self.unavailable.iter();
+        unavailable
+            .find(|(other, _)| *other == key)
+            .map(|(_, reason)| reason.as_str())
+    }
+
+    fn actions(&self) -> Vec<ExtensionActionFrame> {
+        if self.guest.is_none() {
+            return Vec::new();
+        }
+        let actions = self.manifest.actions.iter();
+        actions
+            .map(|action| {
+                let reason = self.unavailable(action.key);
+                ExtensionActionFrame {
+                    key: action.key.to_string(),
+                    label: action.label.clone(),
+                    description: reason.unwrap_or(&action.description).to_owned(),
+                    available: reason.is_none(),
+                }
+            })
+            .collect()
+    }
+
     /// What an analysis showed early, after the host ended it.
     fn incomplete(mut self) -> Self {
         let report = Report {
@@ -192,6 +219,8 @@ pub(super) struct ExtensionResultsFrame {
     pub(super) view: Vec<ExtensionViewFrame>,
     /// The view takes keys; see `extension_view_event`.
     pub(super) interactive: bool,
+    /// The function keys that the view has, when it takes keys.
+    pub(super) actions: Vec<ExtensionActionFrame>,
     /// The module wants the size of the view; see `extension_view_size`.
     pub(super) sized: bool,
     pub(super) proposal: Option<ExtensionProposalFrame>,
@@ -204,6 +233,16 @@ pub(super) struct ExtensionResultsFrame {
     /// How many reports the run has shown before this one.
     pub(super) earlier: u32,
     pub(super) problem: Option<String>,
+}
+
+#[derive(Serialize, Debug)]
+pub(super) struct ExtensionActionFrame {
+    /// Such as `F5` or `Shift+F5`, for `extension_view_event`.
+    pub(super) key: String,
+    pub(super) label: String,
+    /// What it does, or why it does nothing now.
+    pub(super) description: String,
+    pub(super) available: bool,
 }
 
 #[derive(Serialize, Debug)]
@@ -535,6 +574,7 @@ impl<S: ByteSource> Session<S> {
                     derived: None,
                     proposal: None,
                     guest: None,
+                    unavailable: Vec::new(),
                     live: true,
                     earlier,
                     problem: None,
@@ -568,6 +608,7 @@ impl<S: ByteSource> Session<S> {
             if let Some(results) = &mut self.extension_results {
                 results.ticket = ticket;
                 results.guest = report.interactive.then_some(analysis);
+                results.unavailable = report.unavailable;
                 results.message = report.message;
                 results.findings = report.findings;
                 results.view = report.view;
@@ -628,6 +669,7 @@ impl<S: ByteSource> Session<S> {
                     derived: report.derived,
                     proposal,
                     guest: report.interactive.then_some(analysis),
+                    unavailable: report.unavailable,
                     live: false,
                     earlier: 0,
                     problem: report.problem,
@@ -655,6 +697,7 @@ impl<S: ByteSource> Session<S> {
             derived: report.derived,
             proposal,
             guest: report.interactive.then_some(analysis),
+            unavailable: report.unavailable,
             live: false,
             earlier: 0,
             problem: report.problem,
@@ -998,7 +1041,7 @@ impl<S: ByteSource> Session<S> {
         let key = match (key, characters.next(), characters.next()) {
             ("Enter", ..) => Some(ViewKey::Enter),
             (_, Some(character), None) => ViewKey::from_char(character),
-            _ => None,
+            (name, ..) => ActionKey::parse(name).map(ViewKey::Action),
         }
         .ok_or(Error::Unavailable("Extension views do not take this key"))?;
         self.start_extension_event(
@@ -1045,6 +1088,12 @@ impl<S: ByteSource> Session<S> {
             .ok_or(Error::Unavailable("Run the extension again"))?;
         if event.row >= results.view.len() {
             return Err(Error::Unavailable("The row is no longer listed"));
+        }
+        if let ViewKey::Action(key) = event.key {
+            let mut actions = results.manifest.actions.iter();
+            if !actions.any(|action| action.key == key) || results.unavailable(key).is_some() {
+                return Err(Error::Unavailable("This view does not take this key now"));
+            }
         }
         let mut analysis = results
             .guest
@@ -1223,6 +1272,7 @@ impl<S: ByteSource> Session<S> {
                     })
                     .collect(),
                 interactive: results.guest.is_some(),
+                actions: results.actions(),
                 sized: results.guest.is_some() && results.manifest.view,
                 live: results.live,
                 earlier: results.earlier,

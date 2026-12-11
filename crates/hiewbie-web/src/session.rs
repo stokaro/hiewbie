@@ -6411,6 +6411,57 @@ mod tests {
     }
 
     #[test]
+    fn browser_runs_the_function_keys_of_a_view() {
+        let (mut session, ticket) = session_with_open_view();
+        let actions = |session: &mut Session<MemorySource>| {
+            let results = session.frame().extension_results.unwrap();
+            results
+                .actions
+                .into_iter()
+                .map(|action| {
+                    assert!(["Fold", "Unfold"].contains(&action.label.as_str()));
+                    (action.key, action.description, action.available)
+                })
+                .collect::<Vec<_>>()
+        };
+        let row = |key: &str, text: &str, available| (key.to_owned(), text.to_owned(), available);
+        assert_eq!(
+            actions(&mut session),
+            [
+                row("F5", "Fold both sections", true),
+                row("F6", "Both sections are unfolded", false)
+            ]
+        );
+
+        // A key that does nothing now, or that the manifest does not name, does
+        // not reach the module and does not end the view.
+        let press = |session: &mut Session<MemorySource>, ticket, key: &str| {
+            session.request(Request::ExtensionViewEvent {
+                ticket,
+                index: 3,
+                column: 0,
+                key: key.into(),
+            });
+        };
+        for key in ["F6", "F7", "Shift+F5", "F8", "F55"] {
+            press(&mut session, ticket, key);
+            assert!(session.frame().request_failed, "{key}");
+            assert!(session.extension_run.is_none());
+        }
+        press(&mut session, ticket, "F5");
+        finish_extension(&mut session);
+        let folded = session.frame().extension_results.unwrap();
+        assert_eq!(folded.view[0].text, "+ DOS header");
+        assert_eq!(
+            actions(&mut session),
+            [
+                row("F5", "Both sections are folded", false),
+                row("F6", "Unfold both sections", true)
+            ]
+        );
+    }
+
+    #[test]
     fn browser_offers_derived_output_until_the_results_close() {
         let mut session = Session::new(MemorySource::new(vec![0xde, 0xad, 0xbe, 0xef]));
         session.register_analysis_extension(

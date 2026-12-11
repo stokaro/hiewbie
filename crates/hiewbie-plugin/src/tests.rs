@@ -1,6 +1,6 @@
 use super::*;
 use hiewbie_core::Command;
-use hiewbie_core::extensions::{Argument, ArgumentKind, Descriptor};
+use hiewbie_core::extensions::{Action, Argument, ArgumentKind, Descriptor};
 
 const INPUT: i32 = 32768;
 
@@ -65,6 +65,7 @@ struct Guest {
     manifest_names: bool,
     manifest_image: bool,
     manifest_view: bool,
+    manifest_keys: &'static [&'static str],
     manifest_long: bool,
     manifest_provides: Option<Service>,
     manifest_uses: Vec<Service>,
@@ -93,6 +94,7 @@ impl Guest {
             manifest_names: false,
             manifest_image: false,
             manifest_view: false,
+            manifest_keys: &[],
             manifest_long: false,
             manifest_provides: None,
             manifest_uses: Vec::new(),
@@ -267,6 +269,7 @@ impl Guest {
             names: self.manifest_names,
             image: self.manifest_image,
             view: self.manifest_view,
+            actions: actions(self.manifest_keys),
             long: self.manifest_long,
             provides: self.manifest_provides.clone(),
             uses: self.manifest_uses.clone(),
@@ -904,6 +907,105 @@ fn a_view_redraws_after_each_event_in_the_same_instance() {
     }
     for refused in ['\u{1b}', '\t', '\u{7f}', 'é'] {
         assert_eq!(ViewKey::from_char(refused), None);
+    }
+}
+
+fn actions(keys: &[&str]) -> Vec<Action> {
+    keys.iter()
+        .map(|key| Action {
+            key: ActionKey::parse(key).unwrap(),
+            label: "Do".into(),
+            description: "Do it".into(),
+        })
+        .collect()
+}
+
+#[test]
+fn a_view_gets_only_the_function_keys_of_its_manifest() {
+    let canceled = AtomicBool::new(false);
+    // Write the two bytes of the key as digits into the row.
+    let digit = |at: i32, shift: i32| {
+        let mut body = i32_const(at);
+        body.extend([0x20, 1]);
+        body.extend(i32_const(shift));
+        body.push(0x76);
+        body.extend(i32_const(0xff));
+        body.push(0x71);
+        body.extend(i32_const(i32::from(b'0')));
+        body.extend([0x6a, 0x3a, 0, 0]);
+        body
+    };
+    let report = "V ? ?\n";
+    let guest = Guest {
+        manifest_keys: &["F5", "Alt+F9"],
+        event: Some([digit(2, 8), digit(4, 0), i32_const(report.len() as i32)].concat()),
+        ..Guest::report(report)
+    };
+    let mut analysis = guest.load().unwrap().start(&[0], Access::Read).unwrap();
+    analysis.run(&canceled, &mut no_document).unwrap();
+    let event = |name: &str| ViewEvent {
+        key: ViewKey::Action(ActionKey::parse(name).unwrap()),
+        ..press(0, ' ')
+    };
+    for (name, row) in [("F5", "1 5"), ("Alt+F9", "4 9")] {
+        for other in ["F6", "Alt+F5", "F9"] {
+            assert!(!analysis.event(event(other)), "{other}");
+        }
+        assert!(analysis.event(event(name)));
+        let report = analysis.run(&canceled, &mut no_document).unwrap();
+        assert_eq!(report.view[0].text, row, "{name}");
+    }
+
+    let deaf = Guest {
+        manifest_keys: &["F5"],
+        ..Guest::returning(0)
+    };
+    let message = deaf.load().err().unwrap().to_string();
+    assert!(
+        message.contains("key= line needs a module that exports hiewbie_event"),
+        "{message}"
+    );
+}
+
+#[test]
+fn a_view_says_which_of_its_keys_do_nothing() {
+    let run = |report: &str| {
+        let guest = Guest {
+            manifest_keys: &["F5", "Shift+F6"],
+            ..Guest::with_event(i32_const(0))
+        };
+        let data = report.as_bytes().to_vec();
+        let analyze = i32_const(data.len() as i32);
+        Guest {
+            data,
+            analyze,
+            ..guest
+        }
+        .run(&[0])
+    };
+    let report = run("U Shift+F6 Nothing to undo\nV row\nU F5 Not here\n").unwrap();
+    let unavailable: Vec<_> = report
+        .unavailable
+        .iter()
+        .map(|(key, reason)| (key.to_string(), reason.as_str()))
+        .collect();
+    assert_eq!(
+        unavailable,
+        [
+            ("Shift+F6".to_owned(), "Nothing to undo"),
+            ("F5".to_owned(), "Not here")
+        ]
+    );
+    let long = format!("U F5 {}\n", "a".repeat(MAX_REASON_CHARS + 1));
+    for (report, reason) in [
+        ("U F6 Not declared\n", "needs a key= line"),
+        ("U x Not a key\n", "needs a key= line"),
+        ("U F5 One\nU F5 Two\n", "more than once"),
+        ("U F5\n", "must be printable"),
+        (&long, "must be printable"),
+    ] {
+        let error = run(report).unwrap_err().to_string();
+        assert!(error.contains(reason), "{report}: {error}");
     }
 }
 
@@ -1709,6 +1811,7 @@ fn manifest(input: Input, edits: bool) -> AnalysisManifest {
         uses: Vec::new(),
         origins: Vec::new(),
         programs: Vec::new(),
+        actions: Vec::new(),
         arguments: Vec::new(),
         help: Vec::new(),
     }
@@ -1963,6 +2066,7 @@ fn the_header_example_remembers_its_folded_sections() {
         HEADERS,
         &AnalysisManifest {
             storage: true,
+            actions: actions(&["F5", "F6"]),
             ..manifest(Input::Window, false)
         },
     )
@@ -2004,6 +2108,19 @@ fn the_header_example_remembers_its_folded_sections() {
     let open = second.run(&canceled, &mut no_document).unwrap();
     assert_eq!(open.view[0].text, "- DOS header");
     assert!(open.stored.is_some());
+
+    // F5 folds both sections and F6 unfolds both, wherever the selection is.
+    for (name, mark, rows) in [("F5", "+ ", 3), ("F6", "- ", 31)] {
+        let key = ActionKey::parse(name).unwrap();
+        assert!(second.event(ViewEvent {
+            key: ViewKey::Action(key),
+            ..press(2, ' ')
+        }));
+        let all = second.run(&canceled, &mut no_document).unwrap();
+        let titles = all.view.iter().filter(|row| row.text.starts_with(mark));
+        assert_eq!((titles.count(), all.view.len()), (2, rows), "{name}");
+        assert_eq!(all.unavailable[0].0, key);
+    }
 
     // Data this version does not know is ignored.
     for state in [&b"\xff"[..], b"garbage from another version"] {

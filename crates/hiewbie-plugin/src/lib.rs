@@ -67,8 +67,8 @@ use std::{
 
 use hiewbie_core::annotations::MarkColor;
 use hiewbie_core::extensions::{
-    AnalysisManifest, ArgumentKind, DOCUMENT_WORD, EditCapability, Edited, Input, OutputKind,
-    RowCommand, Service, is_printable,
+    ActionKey, AnalysisManifest, ArgumentKind, DOCUMENT_WORD, EditCapability, Edited, Input,
+    OutputKind, RowCommand, Service, is_printable,
 };
 use hiewbie_core::{FileOffset, LiteralReplacement, MAX_EDIT_BYTES};
 use wasmi::{
@@ -96,6 +96,8 @@ pub const MAX_INPUT_BYTES: usize = 64 * 1024;
 pub const MAX_OUTPUT_BYTES: usize = 256 * 1024;
 /// The most bytes one `hiewbie.read` returns. A longer request is short.
 pub const MAX_GUEST_READ_BYTES: usize = 64 * 1024;
+/// The most characters that say why a key does nothing in a view.
+pub const MAX_REASON_CHARS: usize = 48;
 /// The most private data the host keeps for one extension.
 pub const MAX_STATE_BYTES: usize = 64 * 1024;
 /// The most data one call may derive from its input.
@@ -402,6 +404,8 @@ pub struct Report {
     pub derived: Option<Vec<u8>>,
     /// The guest can redraw this view; see [`Analysis::event`].
     pub interactive: bool,
+    /// The keys of the manifest that do nothing in this view, and why.
+    pub unavailable: Vec<(ActionKey, String)>,
     /// Why the last request or program of the call failed. The guest knows only
     /// the kind of the failure.
     pub problem: Option<String>,
@@ -460,6 +464,8 @@ pub enum ViewKey {
     Enter,
     /// A printable ASCII character, including Space.
     Char(char),
+    /// A function key that the manifest names.
+    Action(ActionKey),
 }
 
 impl ViewKey {
@@ -475,6 +481,7 @@ impl ViewKey {
             Self::Resized => 0,
             Self::Enter => 13,
             Self::Char(character) => character as i32,
+            Self::Action(key) => key.code(),
         }
     }
 }
@@ -496,6 +503,8 @@ pub struct Plugin {
     origins: Vec<String>,
     /// The programs it can run, with their arguments.
     programs: Vec<String>,
+    /// The function keys of its view.
+    actions: Vec<ActionKey>,
     fuel: u64,
     run_time: Duration,
 }
@@ -541,6 +550,7 @@ pub struct Analysis {
     /// The result of the last service call, or of this call if it serves one.
     reply: Vec<u8>,
     serves: bool,
+    actions: Vec<ActionKey>,
     /// The servers and the programs of the manifest.
     origins: Vec<String>,
     programs: Vec<String>,
@@ -841,6 +851,15 @@ impl Plugin {
             }
             _ => {}
         }
+        if !manifest.actions.is_empty()
+            && !module
+                .exports()
+                .any(|export| export.name() == "hiewbie_event")
+        {
+            return Err(Rejection::Manifest(
+                "a key= line needs a module that exports hiewbie_event",
+            ));
+        }
         match (imports(&SERVICE_IMPORTS), manifest.uses.is_empty()) {
             (true, true) => {
                 return Err(Rejection::Manifest(
@@ -928,6 +947,7 @@ impl Plugin {
             provides: manifest.provides.clone(),
             origins: manifest.origins.clone(),
             programs: manifest.programs.clone(),
+            actions: manifest.actions.iter().map(|action| action.key).collect(),
             fuel: if manifest.long {
                 MAX_LONG_FUEL
             } else {
@@ -1056,6 +1076,7 @@ impl Plugin {
             serves: self.provides.is_some(),
             origins: self.origins.clone(),
             programs: self.programs.clone(),
+            actions: self.actions.clone(),
             network: Exchange {
                 end: Some(0),
                 ..Exchange::default()
@@ -1203,8 +1224,14 @@ impl Analysis {
     /// Pass one event to the guest after its last call returned a report.
     /// [`Self::step`] or [`Self::run`] then gives the new report. The call
     /// has the budget and deadline of a short analysis. Returns false when the
-    /// guest takes no events or its last call failed.
+    /// guest takes no events, its manifest does not name the key, or its last
+    /// call failed.
     pub fn event(&mut self, event: ViewEvent) -> bool {
+        if let ViewKey::Action(key) = event.key
+            && !self.actions.contains(&key)
+        {
+            return false;
+        }
         if self.exports.event.is_none() || !matches!(self.phase, Phase::Finished) {
             return false;
         }
@@ -1717,7 +1744,7 @@ impl Analysis {
         }
         self.charge(len)?;
         let report = self.guest_bytes(from, len)?;
-        self.shown = Some(parse_report(&report, self.extent)?);
+        self.shown = Some(parse_report(&report, self.extent, &self.actions)?);
         Ok(())
     }
 
@@ -1892,7 +1919,7 @@ impl Analysis {
                     self.phase = Phase::Finished;
                     return Ok(Some(Report::default()));
                 }
-                let mut report = parse_report(&report, self.extent)?;
+                let mut report = parse_report(&report, self.extent, &self.actions)?;
                 report.interactive = self.exports.event.is_some() && !report.view.is_empty();
                 // Only the analysis proposes an edit, never an event.
                 let access = std::mem::replace(&mut self.access, Access::Read);
@@ -2157,7 +2184,9 @@ fn printable(text: &str) -> String {
 /// and `G <offset> <length> <text>` for a row that goes to a range. Numbers
 /// are decimal. `K <color>` gives the finding before it a color, and
 /// `S <column> <length> <style>` styles a part of the row before it.
-fn parse_report(report: &[u8], input_len: u64) -> Result<Report, Rejection> {
+/// `U <key> <reason>` says that a key of the manifest, one of `actions`, does
+/// nothing in this view.
+fn parse_report(report: &[u8], input_len: u64, actions: &[ActionKey]) -> Result<Report, Rejection> {
     let text =
         std::str::from_utf8(report).map_err(|_| Rejection::Output("the report is not UTF-8"))?;
     let mut parsed = Report::default();
@@ -2263,6 +2292,19 @@ fn parse_report(report: &[u8], input_len: u64) -> Result<Report, Rejection> {
                 ));
             }
             row.parts.push(part);
+        } else if let Some(line) = line.strip_prefix("U ") {
+            let (name, reason) = line.split_once(' ').unwrap_or((line, ""));
+            let key = ActionKey::parse(name)
+                .filter(|key| actions.contains(key))
+                .ok_or(Rejection::Output(
+                    "an unavailable key needs a key= line of the manifest",
+                ))?;
+            if parsed.unavailable.iter().any(|(other, _)| *other == key) {
+                return Err(Rejection::Output("a key is unavailable more than once"));
+            }
+            parsed
+                .unavailable
+                .push((key, label(reason, MAX_REASON_CHARS)?));
         } else if !line.is_empty() {
             return Err(Rejection::Output("unknown record"));
         }
