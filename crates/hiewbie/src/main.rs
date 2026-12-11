@@ -1151,6 +1151,7 @@ fn run(options: Options) -> Result<(), String> {
                 &mut editor,
                 request,
                 settings::extension_grants_path().as_deref(),
+                settings::extension_data_directory().as_deref(),
                 &mut io::stdout().lock(),
             );
         }

@@ -272,6 +272,34 @@ function storeExtensionDecisions(origin, records) {
     }
 }
 
+// Private data of extensions, one hexadecimal item per extension ID. The page
+// passes it to the session before each run, so every tab and file sees the
+// newest one. Data the browser refuses to store lasts until the page reloads.
+const extensionDataKey = (id) => `hiewbie.extension-data.${id}`;
+const unstoredExtensionData = new Map();
+
+function storedExtensionData(id) {
+    if (unstoredExtensionData.has(id)) return unstoredExtensionData.get(id);
+    try {
+        return localStorage.getItem(extensionDataKey(id)) ?? "";
+    } catch {
+        return "";
+    }
+}
+
+function storeExtensionData(session, { id, data }) {
+    try {
+        if (data) localStorage.setItem(extensionDataKey(id), data);
+        else localStorage.removeItem(extensionDataKey(id));
+        unstoredExtensionData.delete(id);
+    } catch {
+        unstoredExtensionData.set(id, data);
+        if (session === activeSession) {
+            status.textContent = "This browser could not store the extension's data. It lasts until the page reloads.";
+        }
+    }
+}
+
 function sendToSession(session, action, args = {}) {
     if (!session?.ready || session.error || !session.frame || session.exporting
         || (session.frame.replaying && action !== "resize")) {
@@ -662,6 +690,7 @@ function handleWorkerMessage(session, data) {
         session.frame = data.frame;
         session.frameId = data.frameId;
         if (data.frame.saved_extension_decisions) storeExtensionDecisions(session, data.frame.saved_extension_decisions);
+        if (data.frame.extension_data) storeExtensionData(session, data.frame.extension_data);
         if (!session.extensionDecisionsRestored) {
             session.extensionDecisionsRestored = true;
             restoreExtensionDecisions(session);
@@ -3328,6 +3357,9 @@ function showExtensions() {
     const entries = frame.extensions.flatMap((extension, index) => {
         const entry = button(extension.name, () => {
             closePanel();
+            if (extension.storage) {
+                send("extension_data", { id: extension.storage, data: storedExtensionData(extension.storage) });
+            }
             send("run_extension", { index });
         });
         entry.title = extension.description;
@@ -3342,12 +3374,15 @@ function showExtensions() {
             follow.title = "Run the extension again as the cursor moves and mark its findings";
             return [entry, follow];
         }
-        if (!extension.decided) return [entry];
-        const forget = button(`Forget ${extension.name} decision`, () => {
+        const kept = [extension.decided && "decision", extension.storage && "data"].filter(Boolean).join(" and ");
+        if (!kept) return [entry];
+        const forget = button(`Forget ${extension.name} ${kept}`, () => {
             closePanel();
             send("extension_forget", { index });
         });
-        forget.title = "Remove the saved and session edit decisions; the extension asks again";
+        forget.title = extension.decided
+            ? "Remove the saved and session edit decisions; the extension asks again"
+            : "Remove what the extension keeps in this browser";
         return [entry, forget];
     });
     openPanel("Extensions", [...entries, button("Load manifest", () => load.click()), load, note,

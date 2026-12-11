@@ -17,6 +17,7 @@ use hiewbie_plugin::Report;
 use serde::Serialize;
 
 use crate::extension_run::{self, PendingRun, RunSource};
+use crate::settings::extension_data;
 use crate::settings::extension_grants;
 use crate::terminal::escaped_text;
 
@@ -87,6 +88,7 @@ pub(super) fn run(
     editor: &mut Editor<FileSource>,
     request: &Request,
     decisions: Option<&Path>,
+    data: Option<&Path>,
     output: &mut impl Write,
 ) -> Result<(), String> {
     let text = extension_run::read_manifest(&request.manifest)?;
@@ -110,10 +112,13 @@ pub(super) fn run(
     }
     select_input(editor, &manifest, request.block.as_ref())?;
     let plugin = extension_run::load_module(&request.manifest, &manifest)?;
-    let mut run = PendingRun::prepare(editor, &manifest, &plugin)?;
+    let mut run = PendingRun::prepare(editor, &manifest, &plugin, data)?;
     let mut report = run
         .run(editor, &AtomicBool::new(false))
         .map_err(|error| error.to_string())?;
+    if let Some(kept) = report.stored.take() {
+        extension_data::write(data, &manifest, &kept)?;
+    }
     let PendingRun {
         revision, source, ..
     } = run;

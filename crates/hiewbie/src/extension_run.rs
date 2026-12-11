@@ -11,6 +11,7 @@ use hiewbie_core::extensions::{AnalysisManifest, MAX_MANIFEST_BYTES};
 use hiewbie_core::{ByteSource, Document, DocumentRevision, Editor, FileOffset};
 use hiewbie_plugin::{Analysis, MAX_MODULE_BYTES, Plugin, Rejection, Report};
 
+use crate::settings::extension_data;
 use crate::terminal::escaped_text;
 
 pub(crate) fn read_manifest(path: &Path) -> Result<String, String> {
@@ -42,8 +43,7 @@ pub(crate) fn load_module(
     manifest
         .verify(&module)
         .map_err(|error| error.to_string())?;
-    Plugin::load(&module, manifest.input)
-        .map_err(|rejection| format!("Extension module: {rejection}"))
+    Plugin::load(&module, manifest).map_err(|rejection| format!("Extension module: {rejection}"))
 }
 
 fn read_module(path: &Path) -> Result<Vec<u8>, String> {
@@ -82,14 +82,17 @@ pub(crate) struct RunSource {
 }
 
 impl PendingRun {
-    /// Read the input a manifest asks for and start its module on it.
+    /// Read the input a manifest asks for and start its module on it, with
+    /// the private data it kept in `data`.
     pub(crate) fn prepare<S: ByteSource>(
         editor: &mut Editor<S>,
         manifest: &AnalysisManifest,
         plugin: &Plugin,
+        data: Option<&Path>,
     ) -> Result<Self, String> {
-        let started =
-            hiewbie_plugin::start(plugin, manifest, editor).map_err(|error| error.to_string())?;
+        let kept = extension_data::read(data, manifest)?;
+        let started = hiewbie_plugin::start(plugin, manifest, editor, kept)
+            .map_err(|error| error.to_string())?;
         Ok(Self {
             analysis: Box::new(started.analysis),
             revision: started.revision,

@@ -3,6 +3,7 @@ pub(crate) mod blocks;
 mod crypt;
 mod extensions;
 
+use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use hiewbie_core::codepage::{encode_cp437, pc_glyph};
@@ -37,8 +38,8 @@ use annotations::{AnnotationFrame, AnnotationTransfer};
 use blocks::{BlockImportFrame, BlockImportReview, FillProgress};
 use crypt::{CryptDraft, CryptFrame, CryptPanel};
 use extensions::{
-    ExtensionEntryFrame, ExtensionResults, ExtensionResultsFrame, ExtensionRun, ExtensionRunFrame,
-    LoadedPlugin,
+    ExtensionDataFrame, ExtensionEntryFrame, ExtensionResults, ExtensionResultsFrame, ExtensionRun,
+    ExtensionRunFrame, LoadedPlugin,
 };
 use hiewbie_core::annotations::sidecar::TextProfile;
 use hiewbie_core::transform::TransformSource;
@@ -409,6 +410,12 @@ pub(crate) enum Request {
     },
     ExtensionFollow {
         index: usize,
+    },
+    /// The private data the page stored for an extension, before a run.
+    ExtensionData {
+        id: String,
+        /// Hexadecimal; empty when there is none.
+        data: String,
     },
     ExtensionDecisionsRestore {
         records: Vec<hiewbie_core::extensions::SavedEditDecision>,
@@ -1185,6 +1192,9 @@ pub(crate) struct Frame {
     /// store.
     #[serde(skip_serializing_if = "Option::is_none")]
     saved_extension_decisions: Option<Vec<hiewbie_core::extensions::SavedEditDecision>>,
+    /// Private data an extension changed, present once, for the page to store.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    extension_data: Option<ExtensionDataFrame>,
     block_marked: bool,
     block_offset: Option<String>,
     block_length: Option<String>,
@@ -1227,6 +1237,10 @@ pub(crate) struct Session<S: ByteSource> {
     /// Session and saved decisions about edit proposals, per module artifact.
     extension_grants: hiewbie_core::extensions::EditGrants,
     /// The page can store saved decisions; set by the first restore.
+    /// Private data by extension ID, until the page reloads.
+    extension_data: BTreeMap<String, Vec<u8>>,
+    /// The extension whose private data changed since the last frame.
+    extension_data_changed: Option<String>,
     extension_decision_storage: bool,
     /// Saved decisions changed since the last frame; the page stores them.
     extension_decisions_changed: bool,
@@ -1287,6 +1301,8 @@ impl<S: ByteSource> Session<S> {
             extensions: Catalog::default(),
             extension_plugins: Vec::new(),
             extension_grants: hiewbie_core::extensions::EditGrants::default(),
+            extension_data: BTreeMap::new(),
+            extension_data_changed: None,
             extension_decision_storage: false,
             extension_decisions_changed: false,
             extension_run: None,
@@ -1854,8 +1870,9 @@ impl<S: ByteSource> Session<S> {
                 return self
                     .apply_extension_edit(ticket, extensions::decision_scope(session, save));
             }
-            Request::ExtensionForget { index } => return self.forget_extension_decision(index),
+            Request::ExtensionForget { index } => return self.forget_extension(index),
             Request::ExtensionFollow { index } => return self.toggle_extension_follow(index),
+            Request::ExtensionData { id, data } => return self.set_extension_data(&id, &data),
             Request::ExtensionDecisionsRestore { records } => {
                 return self.restore_extension_decisions(&records);
             }
@@ -4978,6 +4995,7 @@ impl<S: ByteSource> Session<S> {
             extension_results: self.extension_results_frame(),
             saved_extension_decisions: std::mem::take(&mut self.extension_decisions_changed)
                 .then(|| self.extension_grants.saved()),
+            extension_data: self.changed_extension_data(),
             block_marked: block.is_some(),
             block_offset: block.map(|block| format!("{:016X}", block.range.offset.get())),
             block_length: block.map(|block| format!("{:X}", block.range.len)),
@@ -6142,6 +6160,91 @@ mod tests {
         session.request(Request::RunExtension { index });
         let ticket = finish_extension(&mut session);
         (session, ticket)
+    }
+
+    #[test]
+    fn browser_passes_private_data_to_the_page_and_back() {
+        let (mut session, ticket) = session_with_open_view();
+        let frame = session.frame();
+        let index = frame
+            .extensions
+            .iter()
+            .position(|entry| entry.storage.as_deref() == Some("mz-header"))
+            .unwrap();
+        assert!(frame.extension_data.is_none());
+        let first_row = |session: &mut Session<MemorySource>| {
+            session.frame().extension_results.unwrap().view[0]
+                .text
+                .clone()
+        };
+        let fold = |session: &mut Session<MemorySource>, ticket| {
+            session.request(Request::ExtensionViewEvent {
+                ticket,
+                index: 0,
+                key: " ".into(),
+            });
+        };
+
+        // A canceled event leaves the data alone.
+        fold(&mut session, ticket);
+        session.request(Request::ExtensionCancel);
+        assert!(session.frame().extension_data.is_none());
+
+        session.request(Request::RunExtension { index });
+        let ticket = finish_extension(&mut session);
+        fold(&mut session, ticket);
+        let running = session.frame().extension_run.unwrap().ticket;
+        while session.extension_running(running) {
+            session.request(Request::ExtensionStep {
+                ticket: running,
+                elapsed_ms: 0,
+            });
+        }
+        // The page gets the data in one frame.
+        let data = session.frame().extension_data.unwrap();
+        assert_eq!(
+            (data.id.as_str(), data.data.as_str()),
+            ("mz-header", "0101")
+        );
+        assert!(session.frame().extension_data.is_none());
+
+        // Another document starts with what the page stored.
+        let (mut second, _) = session_with_open_view();
+        assert_eq!(first_row(&mut second), "- DOS header");
+        second.request(Request::ExtensionData {
+            id: data.id,
+            data: data.data,
+        });
+        assert!(!second.frame().request_failed);
+        second.request(Request::RunExtension { index });
+        finish_extension(&mut second);
+        assert_eq!(first_row(&mut second), "+ DOS header");
+        assert!(second.frame().extension_data.is_none());
+
+        second.request(Request::ExtensionForget { index });
+        let frame = second.frame();
+        assert_eq!(
+            frame.status,
+            "Removed the private data of MZ and PE headers"
+        );
+        assert_eq!(frame.extension_data.unwrap().data, "");
+        second.request(Request::RunExtension { index });
+        finish_extension(&mut second);
+        assert_eq!(first_row(&mut second), "- DOS header");
+
+        // Damaged or oversized data, and an extension that keeps none.
+        for (id, data) in [
+            ("mz-header", "0"),
+            ("mz-header", "+1"),
+            ("mz-header", &"00".repeat(64 * 1024 + 1)),
+            ("int3-runs", "01"),
+        ] {
+            second.request(Request::ExtensionData {
+                id: id.into(),
+                data: data.into(),
+            });
+            assert!(second.frame().request_failed);
+        }
     }
 
     /// Step the running analysis or view event to its end.

@@ -12,8 +12,8 @@ use hiewbie_core::extensions::{
 use hiewbie_core::formats::FileRange;
 use hiewbie_core::{ByteSource, Command, DocumentRevision, Error, FileOffset};
 use hiewbie_plugin::{
-    Analysis, Finding, FollowStep, Follower, Plugin, StartError, Started, ViewEvent, ViewKey,
-    ViewRow,
+    Analysis, Finding, FollowStep, Follower, MAX_STATE_BYTES, Plugin, Report, StartError, Started,
+    ViewEvent, ViewKey, ViewRow,
 };
 use serde::Serialize;
 
@@ -73,6 +73,35 @@ pub(super) struct ExtensionEntryFrame {
     pub(super) decided: bool,
     /// Whether the entry follows the cursor; `None` when it cannot.
     pub(super) follows: Option<bool>,
+    /// The ID the page stores private data under, if the module keeps any.
+    pub(super) storage: Option<String>,
+}
+
+#[derive(Serialize, Debug)]
+pub(super) struct ExtensionDataFrame {
+    pub(super) id: String,
+    /// Hexadecimal; empty removes the data.
+    pub(super) data: String,
+}
+
+fn hex_text(bytes: &[u8]) -> String {
+    use std::fmt::Write;
+
+    let mut text = String::with_capacity(bytes.len() * 2);
+    for byte in bytes {
+        let _ = write!(text, "{byte:02x}");
+    }
+    text
+}
+
+fn hex_bytes(text: &str) -> Option<Vec<u8>> {
+    if !text.len().is_multiple_of(2) || !text.bytes().all(|byte| byte.is_ascii_hexdigit()) {
+        return None;
+    }
+    (0..text.len())
+        .step_by(2)
+        .map(|at| u8::from_str_radix(&text[at..at + 2], 16).ok())
+        .collect()
 }
 
 /// How long a decision about an edit proposal lasts.
@@ -161,6 +190,9 @@ impl<S: ByteSource> Session<S> {
                             (Some(EditDecision::Deny), false) => "edits denied",
                         }
                     ),
+                    Entry::Analysis(manifest) if manifest.storage => {
+                        format!("{} · keeps data", entry.description())
+                    }
                     _ => entry.description().into(),
                 },
                 block: match entry {
@@ -173,6 +205,10 @@ impl<S: ByteSource> Session<S> {
                     Entry::Analysis(manifest) if Follower::supports(manifest) => {
                         Some(self.follows(&manifest.id))
                     }
+                    _ => None,
+                },
+                storage: match entry {
+                    Entry::Analysis(manifest) if manifest.storage => Some(manifest.id.clone()),
                     _ => None,
                 },
             })
@@ -205,7 +241,7 @@ impl<S: ByteSource> Session<S> {
             return Err("Load a version 1 manifest without a module".into());
         };
         manifest.verify(module).map_err(|error| error.to_string())?;
-        let plugin = Plugin::load(module, manifest.input)
+        let plugin = Plugin::load(module, &manifest)
             .map_err(|rejection| format!("Extension module: {rejection}"))?;
         let id = manifest.id.clone();
         self.extensions
@@ -229,11 +265,18 @@ impl<S: ByteSource> Session<S> {
             revision,
             base,
             input,
-        } = hiewbie_plugin::start(&plugin.plugin, manifest, &mut self.editor).map_err(|error| {
-            match error {
-                StartError::Input(error) => error,
-                StartError::Plugin(_) => Error::Analysis(error.to_string()),
-            }
+        } = hiewbie_plugin::start(
+            &plugin.plugin,
+            manifest,
+            &mut self.editor,
+            self.extension_data
+                .get(&manifest.id)
+                .cloned()
+                .unwrap_or_default(),
+        )
+        .map_err(|error| match error {
+            StartError::Input(error) => error,
+            StartError::Plugin(_) => Error::Analysis(error.to_string()),
         })?;
         self.extension_ticket = self.extension_ticket.wrapping_add(1);
         self.extension_results = None;
@@ -279,6 +322,12 @@ impl<S: ByteSource> Session<S> {
         else {
             return Ok(());
         };
+        if let Ok(Report {
+            stored: Some(data), ..
+        }) = &result
+        {
+            self.keep_extension_data(&manifest.id, data.clone());
+        }
         let Some(run) = source else {
             let report = result.map_err(|rejection| {
                 Error::Analysis(format!("Extension: {rejection}; {VIEW_STOPPED}"))
@@ -448,21 +497,73 @@ impl<S: ByteSource> Session<S> {
             .ok_or(Error::Unavailable("Run the extension again"))
     }
 
-    /// Remove the session and saved decisions of a catalog entry.
-    pub(super) fn forget_extension_decision(&mut self, index: usize) -> Result<(), Error> {
+    /// Remember the data for later runs, and let the page store it.
+    fn keep_extension_data(&mut self, id: &str, data: Vec<u8>) {
+        if data.is_empty() {
+            self.extension_data.remove(id);
+        } else {
+            self.extension_data.insert(id.into(), data);
+        }
+        self.extension_data_changed = Some(id.into());
+    }
+
+    /// Replace the data of an extension with what the page stored. Another
+    /// tab or file may have changed it since the last run here.
+    pub(super) fn set_extension_data(&mut self, id: &str, data: &str) -> Result<(), Error> {
+        let keeps_data = (0..self.extensions.len()).any(|index| {
+            matches!(self.extensions.entry(index), Some(Entry::Analysis(manifest))
+                if manifest.id == id && manifest.storage)
+        });
+        if !keeps_data {
+            return Err(Error::Unavailable("This extension keeps no data"));
+        }
+        let data = hex_bytes(data)
+            .filter(|data| data.len() <= MAX_STATE_BYTES)
+            .ok_or(Error::Unavailable("The stored extension data is damaged"))?;
+        self.extension_data.insert(id.into(), data);
+        Ok(())
+    }
+
+    pub(super) fn changed_extension_data(&mut self) -> Option<ExtensionDataFrame> {
+        let id = self.extension_data_changed.take()?;
+        let data = self.extension_data.get(&id).map_or(&[][..], Vec::as_slice);
+        Some(ExtensionDataFrame {
+            data: hex_text(data),
+            id,
+        })
+    }
+
+    /// Remove what the page keeps for a catalog entry: its private data and
+    /// the session and saved decisions about its edits.
+    pub(super) fn forget_extension(&mut self, index: usize) -> Result<(), Error> {
         let Some(Entry::Analysis(manifest)) = self.extensions.entry(index) else {
-            return Err(Error::Unavailable("Only edit extensions have decisions"));
+            return Err(Error::Unavailable("Nothing is kept for this command"));
         };
-        let (id, name) = (manifest.id.clone(), manifest.name.clone());
+        let manifest = manifest.clone();
+        let removed = format!("Removed the private data of {}", manifest.name);
+        if manifest.storage {
+            self.keep_extension_data(&manifest.id, Vec::new());
+            self.status.clone_from(&removed);
+        }
+        if manifest.edits || !manifest.storage {
+            self.forget_extension_decision(&manifest);
+            if manifest.storage {
+                self.status = format!("{removed}; {}", self.status);
+            }
+        }
+        Ok(())
+    }
+
+    fn forget_extension_decision(&mut self, manifest: &AnalysisManifest) {
+        let (id, name) = (&manifest.id, &manifest.name);
         if self.extension_grants.decision(manifest).is_none() {
             self.status = format!("No decision for {name}");
-            return Ok(());
+            return;
         }
-        if self.extension_grants.forget(&id) {
+        if self.extension_grants.forget(id) {
             self.extension_decisions_changed = true;
         }
         self.status = format!("{name} asks again before applying edits");
-        Ok(())
     }
 
     /// Replace the saved decisions with the ones the page stored, and allow

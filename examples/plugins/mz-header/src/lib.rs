@@ -7,7 +7,8 @@
 //! two signatures are also reported as findings, so F3 can mark them.
 //!
 //! The view takes events: Space or Enter on one of the two title rows folds
-//! or unfolds the fields under it.
+//! or unfolds the fields under it. The manifest declares `storage=private`, so
+//! the next run starts with the same sections folded.
 //!
 //! Build with `examples/plugins/build.sh`; the script refreshes the module
 //! and the SHA-256 in the manifest.
@@ -21,6 +22,18 @@ const MAX_OUTPUT: usize = 16 * 1024;
 const DOS_HEADER: usize = 0x40;
 /// The PE signature and the 20-byte COFF file header.
 const PE_HEADER: usize = 24;
+
+/// The private data: this version, then one byte with a bit per folded section.
+const STATE_VERSION: u8 = 1;
+
+#[link(wasm_import_module = "hiewbie")]
+unsafe extern "C" {
+    /// Copy up to `len` bytes of the private data to `to` and return the
+    /// length of all of it.
+    safe fn load(to: *mut u8, len: i32) -> i32;
+    /// Replace the private data.
+    safe fn store(from: *const u8, len: i32);
+}
 
 static mut INPUT: [u8; MAX_INPUT] = [0; MAX_INPUT];
 static mut OUTPUT: [u8; MAX_OUTPUT] = [0; MAX_OUTPUT];
@@ -101,6 +114,12 @@ pub extern "C" fn hiewbie_analyze(len: i32) -> i32 {
     // not touch guest memory during a call.
     let state = unsafe { &mut *addr_of_mut!(STATE) };
     state.len = usize::try_from(len).unwrap_or(0).min(MAX_INPUT);
+    let mut saved = [0; 2];
+    if load(saved.as_mut_ptr(), 2) == 2 && saved[0] == STATE_VERSION {
+        for (index, section) in state.sections.iter_mut().enumerate() {
+            section.folded = saved[1] & 1 << index != 0;
+        }
+    }
     report(state)
 }
 
@@ -118,6 +137,11 @@ pub extern "C" fn hiewbie_event(row: i32, key: i32) -> i32 {
                 section.folded = !section.folded;
             }
         }
+        let mut saved = [STATE_VERSION, 0];
+        for (index, section) in state.sections.iter().enumerate() {
+            saved[1] |= u8::from(section.folded) << index;
+        }
+        store(saved.as_ptr(), 2);
     }
     report(state)
 }

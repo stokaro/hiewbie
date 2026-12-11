@@ -25,6 +25,7 @@ use ratatui::{
 };
 
 use crate::extension_run::{PendingRun, RunError, load_module, read_manifest};
+use crate::settings::extension_data;
 
 use super::field::{History, TextField};
 use super::modal_keys::{self, Binding};
@@ -60,7 +61,7 @@ const LIST_KEYS: &[Binding<ExtensionAction>] = &[
     Binding::new(5, "Rescan", ExtensionAction::Rescan)
         .documented("Reload the manifests in the extension directory"),
     Binding::new(6, "Forget", ExtensionAction::Forget)
-        .documented("Remove the saved and session edit decisions of the selected extension"),
+        .documented("Remove the edit decisions and the private data of the selected extension"),
     Binding::new(8, "Unload", ExtensionAction::Unload)
         .documented("Remove the selected local extension until the next rescan"),
 ];
@@ -511,7 +512,7 @@ impl ExtensionPicker {
             .clone()
             .or_else(|| match catalog.entry(self.selected) {
                 Some(Entry::Analysis(manifest)) => Some(format!(
-                    "{}{}{} · v{}",
+                    "{}{}{}{} · v{}",
                     manifest.input.description(),
                     match (manifest.edits, grants.decision(manifest)) {
                         (false, _) => "",
@@ -524,6 +525,11 @@ impl ExtensionPicker {
                         }
                         (true, Some(EditDecision::Allow)) => " · edits allowed",
                         (true, Some(EditDecision::Deny)) => " · edits denied",
+                    },
+                    if manifest.storage {
+                        " · keeps data"
+                    } else {
+                        ""
                     },
                     if following == Some(manifest.id.as_str()) {
                         " · follows the cursor"
@@ -640,7 +646,7 @@ impl<S: ByteSource> Ui<S> {
                     picker.error = Some(self.toggle_extension_follow(picker.selected));
                 }
                 ExtensionAction::Forget => {
-                    picker.error = Some(self.forget_edit_decision(picker.selected));
+                    picker.error = Some(self.forget_extension(picker.selected));
                 }
                 ExtensionAction::Mark => {
                     if let Some(results) = &picker.results {
@@ -1071,17 +1077,38 @@ impl<S: ByteSource> Ui<S> {
         )
     }
 
-    /// Remove the decisions of the extension in a catalog row.
-    fn forget_edit_decision(&mut self, index: usize) -> String {
+    /// Remove what the editor keeps for the extension in a catalog row: its
+    /// private data and the decisions about its edits.
+    fn forget_extension(&mut self, index: usize) -> String {
         let Some(Entry::Analysis(manifest)) = self.extensions.entry(index) else {
-            return "Only edit extensions have decisions".into();
+            return "Nothing is kept for this command".into();
         };
-        let (id, name) = (manifest.id.clone(), manifest.name.clone());
+        let manifest = manifest.clone();
+        let mut messages = Vec::new();
+        if manifest.storage {
+            let removed = match &self.extension_data_directory {
+                Some(directory) => extension_data::remove(directory, &manifest.id),
+                None => Ok(false),
+            };
+            messages.push(match removed {
+                Ok(true) => format!("Removed the private data of {}", manifest.name),
+                Ok(false) => format!("No private data of {}", manifest.name),
+                Err(error) => error,
+            });
+        }
+        if manifest.edits || !manifest.storage {
+            messages.push(self.forget_edit_decision(&manifest));
+        }
+        messages.join("; ")
+    }
+
+    fn forget_edit_decision(&mut self, manifest: &AnalysisManifest) -> String {
+        let (id, name) = (&manifest.id, &manifest.name);
         if self.extension_grants.decision(manifest).is_none() {
             return format!("No decision for {name}");
         }
         let before = self.extension_grants.clone();
-        if self.extension_grants.forget(&id)
+        if self.extension_grants.forget(id)
             && let Some(path) = self.extension_grants_path.clone()
             && let Err(error) =
                 crate::settings::extension_grants::write(&path, self.extension_grants.saved())
@@ -1173,7 +1200,12 @@ impl<S: ByteSource> Ui<S> {
             .find(|loaded| loaded.id == manifest.id)
             .map(|loaded| Arc::clone(&loaded.plugin))
             .ok_or_else(|| "Extension module is no longer loaded".to_owned())?;
-        PendingRun::prepare(&mut self.editor, manifest, &plugin)
+        PendingRun::prepare(
+            &mut self.editor,
+            manifest,
+            &plugin,
+            self.extension_data_directory.as_deref(),
+        )
     }
 
     pub(super) fn take_extension_run(&mut self) -> Option<PendingRun> {
@@ -1183,14 +1215,49 @@ impl<S: ByteSource> Ui<S> {
         }
     }
 
-    /// Show a finished analysis. `None` means the user canceled it. A
-    /// session decision for the module applies or discards a proposal
-    /// without asking.
+    /// Keep the private data of a finished run and show the result. `None`
+    /// means the user canceled it.
     pub(super) fn finish_extension_run(
         &mut self,
         run: PendingRun,
         result: Option<Result<Report, RunError>>,
     ) {
+        let kept = self.keep_extension_data(&run, result.as_ref());
+        self.show_extension_run(run, result);
+        if let Err(error) = kept {
+            match &mut self.dialog {
+                Some(Dialog::Extensions(picker)) => picker.error = Some(error),
+                _ => self.notice(error),
+            }
+        }
+    }
+
+    fn keep_extension_data(
+        &self,
+        run: &PendingRun,
+        result: Option<&Result<Report, RunError>>,
+    ) -> Result<(), String> {
+        let Some(Ok(Report {
+            stored: Some(data), ..
+        })) = result
+        else {
+            return Ok(());
+        };
+        // A view event runs the module of the open results.
+        let manifest = match (&run.source, &self.dialog) {
+            (Some(source), _) => &source.manifest,
+            (None, Some(Dialog::Extensions(picker))) => match &picker.results {
+                Some(results) => &results.manifest,
+                None => return Ok(()),
+            },
+            _ => return Ok(()),
+        };
+        extension_data::write(self.extension_data_directory.as_deref(), manifest, data)
+    }
+
+    /// Show a finished analysis. A session decision for the module applies or
+    /// discards a proposal without asking.
+    fn show_extension_run(&mut self, run: PendingRun, result: Option<Result<Report, RunError>>) {
         let Some(Dialog::Extensions(picker)) = &mut self.dialog else {
             return;
         };

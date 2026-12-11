@@ -10,8 +10,13 @@ use hiewbie_core::{ByteSource, EditSnapshot, FileOffset, MAX_READ_BYTES, MAX_SCR
 use crate::session::blocks::MAX_BROWSER_FILE_BYTES;
 use crate::session::{CopyChunk, Frame, Request, Session, encode_screen_snapshot};
 
-// Crypt source is limited to 16 KiB before JSON escaping.
-const MAX_REQUEST_BYTES: usize = hiewbie_core::transform::MAX_TRANSFORM_SOURCE * 6 + 512;
+// Crypt source is limited to 16 KiB before JSON escaping, and the private data
+// of an extension to 64 KiB before it is written as hexadecimal.
+const MAX_REQUEST_BYTES: usize = {
+    let script = hiewbie_core::transform::MAX_TRANSFORM_SOURCE * 6;
+    let data = hiewbie_plugin::MAX_STATE_BYTES * 2;
+    (if script > data { script } else { data }) + 512
+};
 
 #[allow(unsafe_code)]
 #[link(wasm_import_module = "hiewbie")]

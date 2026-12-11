@@ -3,6 +3,7 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Output, Stdio};
 
 use serde_json::{Value, json};
+use sha2::{Digest, Sha256};
 
 const NOP_ID: &str = "int3-to-nop";
 
@@ -338,4 +339,71 @@ fn invalid_requests_fail_before_the_module_runs() {
         refusal(&builtin).contains("built-in command"),
         "{builtin:?}"
     );
+}
+
+/// A module that loads 16 bytes of its private data, sets the first one to 7,
+/// and stores 4 bytes:
+///
+/// ```wat
+/// (drop (call $load (i32.const 32768) (i32.const 16)))
+/// (i32.store8 (i32.const 32768) (i32.const 7))
+/// (call $store (i32.const 32768) (i32.const 4))
+/// ```
+const STORING_MODULE: &str = "0061736d010000000123076000017f60017f017f60000060027f7f017f\
+6000017e60037e7f7f017f60027f7f000220020768696577626965046c6f6164000307686965776269650573746f7265\
+000603050400010100050401010102074b05066d656d6f727902000b686965776269655f61626900020d686965776269\
+655f696e70757400030f686965776269655f616e616c797a6500040e686965776269655f6f757470757400050a310404\
+0041010b0600418080020b1e0041808002411010001a4180800241073a0000418080024104100141000b040041000b";
+
+#[test]
+fn private_data_is_shared_with_the_editor() {
+    let directory = tempfile::tempdir().unwrap();
+    let root = directory.path();
+    let data = root.join("hiewbie").join("extensions");
+    let module: Vec<u8> = (0..STORING_MODULE.len())
+        .step_by(2)
+        .map(|at| u8::from_str_radix(&STORING_MODULE[at..at + 2], 16).unwrap())
+        .collect();
+    fs::write(root.join("storing.wasm"), &module).unwrap();
+    let digest: String = Sha256::digest(&module)
+        .iter()
+        .map(|byte| format!("{byte:02x}"))
+        .collect();
+    let manifest = format!(
+        "hiewbie-extension 2\nid=storing\nname=Storing\nversion=1\nmodule=storing.wasm\n\
+         sha256={digest}\ninput=window\nstorage=private\n"
+    );
+    fs::write(root.join("storing.hxe"), manifest).unwrap();
+    fs::write(root.join("a.bin"), [0; 4]).unwrap();
+    let run = || invoke(root, &["--run-extension", "storing.hxe", "a.bin"]);
+
+    assert!(run().status.success());
+    let file = data.join("extension-storing.data");
+    assert_eq!(fs::read(&file).unwrap(), [7, 0, 0, 0]);
+    fs::write(&file, b"abcdef").unwrap();
+    assert!(run().status.success());
+    assert_eq!(fs::read(&file).unwrap(), b"\x07bcd");
+
+    // Data that cannot be read stops the run instead of starting over.
+    fs::write(&file, vec![0; 64 * 1024 + 1]).unwrap();
+    let error = refusal(&run());
+    assert!(error.contains("Private data"), "{error}");
+    assert_eq!(fs::metadata(&file).unwrap().len(), 64 * 1024 + 1);
+
+    // What the editor stored applies here: the DOS header stays folded.
+    let mut headers = vec![0; 0x100];
+    headers[..2].copy_from_slice(b"MZ");
+    fs::write(root.join("a.exe"), headers).unwrap();
+    fs::write(data.join("extension-mz-header.data"), [1, 1]).unwrap();
+    let manifest = example("mz-header");
+    let json = report(&invoke(
+        root,
+        &[
+            "--json",
+            "--run-extension",
+            manifest.to_str().unwrap(),
+            "a.exe",
+        ],
+    ));
+    assert_eq!(json["view"][0]["text"], "+ DOS header", "{json}");
 }

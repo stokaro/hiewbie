@@ -56,6 +56,7 @@ struct Guest {
     imports: Vec<(&'static str, &'static str, u8)>,
     /// What the manifest declares.
     manifest_input: Input,
+    manifest_storage: bool,
     start: bool,
     /// The body of `hiewbie_event(row, key)`, when exported.
     event: Option<Vec<u8>>,
@@ -73,6 +74,7 @@ impl Guest {
             memory: (1, Some(2)),
             imports: Vec::new(),
             manifest_input: Input::Window,
+            manifest_storage: false,
             start: false,
             event: None,
         }
@@ -125,10 +127,11 @@ impl Guest {
     fn encode(&self) -> Vec<u8> {
         let mut module = b"\0asm\x01\0\0\0".to_vec();
         // Types: () -> i32, (i32) -> i32, () -> (), (i32, i32) -> i32,
-        // () -> i64, (i64, i32, i32) -> i32.
-        let mut types = vec![6, 0x60, 0, 1, 0x7f, 0x60, 1, 0x7f, 1, 0x7f, 0x60, 0, 0];
+        // () -> i64, (i64, i32, i32) -> i32, (i32, i32) -> ().
+        let mut types = vec![7, 0x60, 0, 1, 0x7f, 0x60, 1, 0x7f, 1, 0x7f, 0x60, 0, 0];
         types.extend([0x60, 2, 0x7f, 0x7f, 1, 0x7f, 0x60, 0, 1, 0x7e]);
         types.extend([0x60, 3, 0x7e, 0x7f, 0x7f, 1, 0x7f]);
+        types.extend([0x60, 2, 0x7f, 0x7f, 0]);
         section(1, &types, &mut module);
         let base = self.imports.len() as u8;
         if !self.imports.is_empty() {
@@ -227,7 +230,11 @@ impl Guest {
     }
 
     fn load(&self) -> Result<Plugin, Rejection> {
-        Plugin::load(&self.encode(), self.manifest_input)
+        let manifest = AnalysisManifest {
+            storage: self.manifest_storage,
+            ..manifest(self.manifest_input, false)
+        };
+        Plugin::load(&self.encode(), &manifest)
     }
 
     fn run(&self, input: &[u8]) -> Result<Report, Rejection> {
@@ -421,11 +428,15 @@ fn modules_without_the_abi_contract_are_rejected_at_load() {
         assert_eq!(guest.load().err(), Some(expected), "case {index}");
     }
     assert_eq!(
-        Plugin::load(b"not wasm", Input::Window).err(),
+        Plugin::load(b"not wasm", &manifest(Input::Window, false)).err(),
         Some(Rejection::InvalidModule)
     );
     assert_eq!(
-        Plugin::load(&vec![0; MAX_MODULE_BYTES + 1], Input::Window).err(),
+        Plugin::load(
+            &vec![0; MAX_MODULE_BYTES + 1],
+            &manifest(Input::Window, false)
+        )
+        .err(),
         Some(Rejection::ModuleSize)
     );
 }
@@ -632,7 +643,7 @@ const EXAMPLE: &[u8] = include_bytes!("../../../examples/plugins/int3-runs/int3-
 
 #[test]
 fn the_example_plugin_lists_int3_runs_within_the_report_limits() {
-    let plugin = Plugin::load(EXAMPLE, Input::Window).unwrap();
+    let plugin = Plugin::load(EXAMPLE, &manifest(Input::Window, false)).unwrap();
     let canceled = AtomicBool::new(false);
     let mut input = vec![0x90; 0x40];
     input[0x10..0x14].fill(0xcc);
@@ -1248,7 +1259,7 @@ impl SparseZip {
 
 #[test]
 fn the_zip_example_lists_entries_past_4_gib_and_pages() {
-    let plugin = Plugin::load(ZIP, Input::Document).unwrap();
+    let plugin = Plugin::load(ZIP, &manifest(Input::Document, false)).unwrap();
     let canceled = AtomicBool::new(false);
     for prefix in [0, 0x1_0000] {
         let zip = SparseZip::new(prefix, &["one.txt".into(), "dir/two.bin".into()]);
@@ -1320,7 +1331,7 @@ fn the_zip_example_lists_entries_past_4_gib_and_pages() {
 
 #[test]
 fn the_zip_example_survives_damaged_archives() {
-    let plugin = Plugin::load(ZIP, Input::Document).unwrap();
+    let plugin = Plugin::load(ZIP, &manifest(Input::Document, false)).unwrap();
     let run = |bytes: &[u8]| {
         plugin
             .start_document(DocumentInfo {
@@ -1374,8 +1385,8 @@ fn the_zip_example_survives_damaged_archives() {
 
 const SAME: &[u8] = include_bytes!("../../../examples/plugins/same-bytes/same-bytes.wasm");
 
-fn manifest(input: Input, edits: bool) -> hiewbie_core::extensions::AnalysisManifest {
-    hiewbie_core::extensions::AnalysisManifest {
+fn manifest(input: Input, edits: bool) -> AnalysisManifest {
+    AnalysisManifest {
         id: "follow".into(),
         name: "Follow".into(),
         version: "1.0".into(),
@@ -1383,6 +1394,7 @@ fn manifest(input: Input, edits: bool) -> hiewbie_core::extensions::AnalysisMani
         sha256: [0; 32],
         input,
         edits,
+        storage: false,
     }
 }
 
@@ -1425,7 +1437,7 @@ fn a_follower_marks_the_current_position_and_rests() {
     }
     bytes[0x300..0x304].copy_from_slice(b"WXYZ");
     bytes[0x400..0x404].copy_from_slice(b"WXYZ");
-    let plugin = Plugin::load(SAME, Input::Document).unwrap();
+    let plugin = Plugin::load(SAME, &manifest(Input::Document, false)).unwrap();
     let mut editor = editor(bytes);
     let mut follower = Follower::new(manifest(Input::Document, false)).unwrap();
     let marked = |editor: &hiewbie_core::Editor<_>, offset| {
@@ -1485,6 +1497,11 @@ fn a_follower_only_takes_modules_that_need_no_answer() {
     assert!(Follower::supports(&manifest(Input::Document, false)));
     assert!(Follower::new(manifest(Input::Window, true)).is_err());
     assert!(Follower::new(manifest(Input::Block, false)).is_err());
+    let storage = AnalysisManifest {
+        storage: true,
+        ..manifest(Input::Window, false)
+    };
+    assert!(!Follower::supports(&storage));
 
     // A position without input clears the marks and keeps following.
     let plugin = Guest::report("F 0 1 here\n").load().unwrap();
@@ -1496,4 +1513,168 @@ fn a_follower_only_takes_modules_that_need_no_answer() {
     );
     assert!(!editor.extension_mark(hiewbie_core::FileOffset::new(0)));
     assert!(!follower.is_pending(&editor));
+}
+
+const LOAD: [u8; 2] = [0x10, 0];
+const STORE: [u8; 2] = [0x10, 1];
+
+impl Guest {
+    /// A module with private data. `LOAD` and `STORE` call its imports.
+    fn storing(body: &[u8]) -> Self {
+        Self {
+            imports: vec![("hiewbie", "load", 3), ("hiewbie", "store", 6)],
+            manifest_storage: true,
+            ..Self::analyze(body)
+        }
+    }
+}
+
+/// Load into `INPUT`, change the first byte to `marker`, and store `len` bytes.
+fn load_and_store(marker: i32, len: i32) -> Vec<u8> {
+    let mut body = [i32_const(INPUT), i32_const(16), LOAD.to_vec(), vec![0x1a]].concat();
+    body.extend([i32_const(INPUT), i32_const(marker), vec![0x3a, 0, 0]].concat());
+    body.extend([i32_const(INPUT), i32_const(len), STORE.to_vec()].concat());
+    body
+}
+
+#[test]
+fn private_data_comes_back_only_from_a_call_that_succeeded() {
+    let run = |guest: &Guest, state: &[u8]| {
+        guest
+            .load()
+            .unwrap()
+            .start(&[0; 4], Access::Read)
+            .unwrap()
+            .with_state(state.to_vec())
+            .run(&AtomicBool::new(false), &mut no_document)
+    };
+    let ok = Guest::storing(&[load_and_store(7, 4), i32_const(0)].concat());
+    assert_eq!(run(&ok, b"").unwrap().stored, Some(vec![7, 0, 0, 0]));
+    // The guest sees what the host kept, and equal data is not reported.
+    assert_eq!(run(&ok, b"abcd").unwrap().stored, Some(b"\x07bcd".to_vec()));
+    assert_eq!(run(&ok, b"\x07bcd").unwrap().stored, None);
+    // Storing nothing removes the data.
+    let clear = Guest::storing(&[load_and_store(7, 0), i32_const(0)].concat());
+    assert_eq!(run(&clear, b"abcd").unwrap().stored, Some(Vec::new()));
+
+    // `load` returns the whole length although only 16 bytes fit.
+    let mut body = [i32_const(0), i32_const(16), LOAD.to_vec()].concat();
+    body.extend([i32_const(40), vec![0x47, 0x04, 0x40, 0, 0x0b], i32_const(0)].concat());
+    assert_eq!(run(&Guest::storing(&body), &[1; 40]).unwrap().stored, None);
+
+    // A call that traps or returns a bad report stores nothing.
+    let trap = Guest::storing(&[load_and_store(7, 4), vec![0]].concat());
+    assert_eq!(run(&trap, b""), Err(Rejection::Trap));
+    let bad = Guest::storing(&[load_and_store(7, 4), i32_const(-1)].concat());
+    assert!(matches!(run(&bad, b""), Err(Rejection::Output(_))));
+}
+
+#[test]
+fn private_data_is_bounded_and_needs_its_declaration() {
+    let run = |body: &[u8]| Guest::storing(body).run(&[0; 4]);
+    let store = |from: i32, len: i32| {
+        [
+            i32_const(from),
+            i32_const(len),
+            STORE.to_vec(),
+            i32_const(0),
+        ]
+        .concat()
+    };
+    assert_eq!(
+        run(&store(0, MAX_STATE_BYTES as i32)).unwrap().stored,
+        Some(vec![0; MAX_STATE_BYTES])
+    );
+    assert_eq!(
+        run(&store(0, MAX_STATE_BYTES as i32 + 1)),
+        Err(Rejection::StateSize)
+    );
+    for (from, len) in [(0, -1), (-1, 1), (64 * 1024 - 1, 2)] {
+        assert_eq!(run(&store(from, len)), Err(Rejection::MemoryLimit));
+    }
+    // Each copy costs fuel by its size, so a loop ends at the budget.
+    let mut body = vec![0x03, 0x40];
+    body.extend(
+        [
+            i32_const(0),
+            i32_const(MAX_STATE_BYTES as i32),
+            STORE.to_vec(),
+        ]
+        .concat(),
+    );
+    body.extend([0x0c, 0, 0x0b, 0]);
+    assert_eq!(run(&body), Err(Rejection::Fuel));
+
+    let undeclared = Guest {
+        manifest_storage: false,
+        ..Guest::storing(&i32_const(0))
+    };
+    let message = undeclared.load().err().unwrap().to_string();
+    assert!(message.contains("needs storage=private"), "{message}");
+    let unused = Guest {
+        manifest_storage: true,
+        ..Guest::returning(0)
+    };
+    let message = unused.load().err().unwrap().to_string();
+    assert!(
+        message.contains("hiewbie.load or hiewbie.store"),
+        "{message}"
+    );
+}
+
+const HEADERS: &[u8] = include_bytes!("../../../examples/plugins/mz-header/mz-header.wasm");
+
+#[test]
+fn the_header_example_remembers_its_folded_sections() {
+    let plugin = Plugin::load(
+        HEADERS,
+        &AnalysisManifest {
+            storage: true,
+            ..manifest(Input::Window, false)
+        },
+    )
+    .unwrap();
+    let mut input = vec![0; 0x100];
+    input[..2].copy_from_slice(b"MZ");
+    input[0x3c] = 0x80;
+    input[0x80..0x84].copy_from_slice(b"PE\0\0");
+    let canceled = AtomicBool::new(false);
+    let start = |state: &[u8]| {
+        plugin
+            .start(&input, Access::Read)
+            .unwrap()
+            .with_state(state.to_vec())
+    };
+
+    let mut first = start(b"");
+    let open = first.run(&canceled, &mut no_document).unwrap();
+    assert_eq!(
+        (open.view[0].text.as_str(), open.stored),
+        ("- DOS header", None)
+    );
+    assert!(first.event(press(0, ' ')));
+    let folded = first.run(&canceled, &mut no_document).unwrap();
+    assert_eq!(folded.view[0].text, "+ DOS header");
+    let state = folded.stored.unwrap();
+
+    // The next run starts folded and has nothing new to store. A key that
+    // changes nothing stores nothing either.
+    let mut second = start(&state);
+    let again = second.run(&canceled, &mut no_document).unwrap();
+    assert_eq!((again.view, again.stored), (folded.view, None));
+    assert!(second.event(press(0, 'x')));
+    assert_eq!(
+        second.run(&canceled, &mut no_document).unwrap().stored,
+        None
+    );
+    assert!(second.event(press(0, ' ')));
+    let open = second.run(&canceled, &mut no_document).unwrap();
+    assert_eq!(open.view[0].text, "- DOS header");
+    assert!(open.stored.is_some());
+
+    // Data this version does not know is ignored.
+    for state in [&b"\xff"[..], b"garbage from another version"] {
+        let report = start(state).run(&canceled, &mut no_document).unwrap();
+        assert_eq!(report.view[0].text, "- DOS header");
+    }
 }
