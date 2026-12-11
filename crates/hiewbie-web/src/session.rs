@@ -6196,6 +6196,51 @@ mod tests {
     }
 
     #[test]
+    fn browser_serves_document_reads_between_steps() {
+        // One empty entry named "a" in front of 200 KiB of archive comment
+        // would not fit a window, so put the bytes before the archive.
+        let prefix = 200 * 1024;
+        let mut bytes = vec![0; prefix];
+        bytes.extend(b"PK\x03\x04");
+        bytes.resize(prefix + 30, 0);
+        let directory = bytes.len();
+        bytes.extend(b"PK\x01\x02");
+        bytes.resize(directory + 28, 0);
+        bytes.extend([1, 0]);
+        bytes.resize(directory + 46, 0);
+        bytes.push(b'a');
+        let end = bytes.len();
+        bytes.extend(b"PK\x05\x06\0\0\0\0\x01\0\x01\0");
+        bytes.extend(((end - directory) as u32).to_le_bytes());
+        bytes.extend(30_u32.to_le_bytes());
+        bytes.extend([0, 0]);
+        let mut session = Session::new(MemorySource::new(bytes));
+        session.register_analysis_extension(
+            include_str!("../../../examples/plugins/zip-entries/zip-entries.hxe").as_bytes(),
+            include_bytes!("../../../examples/plugins/zip-entries/zip-entries.wasm"),
+        );
+        let frame = session.frame();
+        assert!(!frame.request_failed, "{}", frame.status);
+        let index = frame
+            .extensions
+            .iter()
+            .position(|entry| entry.name == "ZIP entries")
+            .unwrap();
+        // The module needs no marked block.
+        assert!(!frame.extensions[index].block);
+        session.request(Request::RunExtension { index });
+        let ticket = finish_extension(&mut session);
+        let frame = session.frame();
+        assert!(!frame.request_failed, "{}", frame.status);
+        let results = frame.extension_results.unwrap();
+        assert_eq!(results.summary, "1-1 of 1 entries");
+        assert_eq!(results.view[0].offset.as_deref(), Some("00032000"));
+        session.request(Request::ExtensionViewRow { ticket, index: 0 });
+        assert_eq!(session.editor.cursor().get(), prefix as u64);
+        assert!(!session.dirty());
+    }
+
+    #[test]
     fn browser_cancels_or_times_out_an_analysis_and_verifies_the_module() {
         let mut session = session_with_plugin();
         let index = analysis_index(&mut session);

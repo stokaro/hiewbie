@@ -3688,6 +3688,46 @@ try {
     assert.deepEqual(await readFile(peFixture), peHeader);
     console.log("PASS: Chromium showed a Wasm module's own view, folded a section with a key, and went to the address of a field.");
 
+    // A module with input=document reads the directory at the end of the File.
+    // The bytes before it exceed the 64 KiB window of the other modules.
+    const archiveExample = fileURLToPath(new URL("../examples/plugins/zip-entries/", import.meta.url));
+    for (const name of ["zip-entries.hxe", "zip-entries.wasm"]) {
+        await writeFile(join(pluginDirectory, name), await readFile(join(archiveExample, name)));
+    }
+    const archiveFixture = join(directory, "entries.zip");
+    const entryName = Buffer.from("note.txt", "latin1");
+    const entryHeader = (signature, length) => {
+        const header = Buffer.alloc(length);
+        header.write(signature, 0, "latin1");
+        return header;
+    };
+    const localHeader = entryHeader("PK\x03\x04", 30);
+    localHeader.writeUInt16LE(entryName.length, 26);
+    const directoryEntry = entryHeader("PK\x01\x02", 46);
+    directoryEntry.writeUInt16LE(entryName.length, 28);
+    const endRecord = entryHeader("PK\x05\x06", 22);
+    endRecord.writeUInt16LE(1, 8);
+    endRecord.writeUInt16LE(1, 10);
+    endRecord.writeUInt32LE(directoryEntry.length + entryName.length, 12);
+    endRecord.writeUInt32LE(localHeader.length + entryName.length, 16);
+    const archivePrefix = Buffer.alloc(0x50000, 0x90);
+    const archiveBytes = Buffer.concat([archivePrefix, localHeader, entryName, directoryEntry, entryName, endRecord]);
+    await writeFile(archiveFixture, archiveBytes);
+    await selectFile("#file", archiveFixture);
+    await loadPlugin("zip-entries.hxe", "zip-entries.wasm");
+    await waitStatus("Extension registered");
+    await key("F11");
+    await runEntry("ZIP entries");
+    await poll("the archive entries", async () => (await text("#dialog-title")) === "Extensions · ZIP entries");
+    assert((await text("#dialog-form")).includes("1-1 of 1 entries"));
+    const entryRow = `00050000 ${"0".padStart(12)}  stored     note.txt`;
+    assert.equal(await evaluate('document.querySelector("#dialog-form .extension-view > button").textContent'), entryRow);
+    await evaluate('document.querySelector("#dialog-form .extension-view > button").click()');
+    await waitPosition("0000000000050000");
+    await poll("the closed archive view", () => evaluate('document.querySelector("#popup").hidden'));
+    assert.deepEqual(await readFile(archiveFixture), archiveBytes);
+    console.log("PASS: Chromium let a Wasm module read the end of a File and went to the entry it found.");
+
     // A row's command runs after the panel closes. This module always reports
     // one row that lists references to 10h, so the list replaces the panel.
     const report = Buffer.from("C 16 2 analysis.reference-list Callers\n", "latin1");

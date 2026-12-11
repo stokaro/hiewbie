@@ -10,6 +10,7 @@ version 2 manifest that names it.
 | [int3-runs](int3-runs) | 64 KiB from the cursor | Runs of four or more 0xCC bytes, which compilers use as padding between functions |
 | [int3-to-nop](int3-to-nop) | The marked block | The same runs, and proposes 0x90 (NOP) in their place; its manifest declares `capability=edit` |
 | [mz-header](mz-header) | 64 KiB from the cursor | A view of the DOS header fields and, when `e_lfanew` points inside the input, the PE signature and COFF file header; Space or Enter on a section title folds the section, each field row goes to its bytes, one row decodes the DOS program, and one marks the PE header as a block. The two signatures are also findings |
+| [zip-entries](zip-entries) | The whole file | The entries of a ZIP or ZIP64 archive with their size and method; each row goes to the local header, and `n` and `p` show the next and previous page. It reads only the end record and the directory, so a large archive is as quick as a small one |
 
 ## Run
 
@@ -28,6 +29,10 @@ The animation shows the real Wasm plugin running on the browser engine at
 commit `ead58e9`, with its output rendered into demonstration frames.
 It is not a direct screen recording of the browser UI, and it predates the
 folding sections.
+
+For the document example, open a ZIP, JAR, APK, DOCX or self-extracting archive,
+load `zip-entries/zip-entries.hxe` and run **ZIP entries**. The cursor position
+does not matter.
 
 To try the edit example, mark a block in Hex or Decode with `*` at both ends,
 load `int3-to-nop/int3-to-nop.hxe` the same way, and run **Int3 padding to
@@ -52,4 +57,5 @@ x64 build.
 
 Each plugin is a separate Cargo workspace without dependencies. It uses
 `no_std`, static input and output buffers, and a panic handler that traps.
-That keeps the module free of imports, which ABI 1 rejects.
+That keeps the module free of imports, apart from the document reads that
+`zip-entries` declares. ABI 1 rejects any other import.

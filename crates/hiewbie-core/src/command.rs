@@ -3253,7 +3253,9 @@ impl<S: ByteSource> Editor<S> {
     }
 
     /// Copy the logical bytes an analysis extension receives, including
-    /// pending edits, together with the offset of the first byte.
+    /// pending edits, together with the offset of the first byte. A module
+    /// that reads the document itself receives none; see
+    /// [`Self::read_for_extension`].
     pub fn extension_input(&mut self, input: Input) -> Result<(FileOffset, Vec<u8>), Error> {
         self.require_extension_context()?;
         let limit = |len: u64| {
@@ -3285,12 +3287,40 @@ impl<S: ByteSource> Editor<S> {
                 }
                 (offset, limit(remaining.min(MAX_EXTENSION_BYTES as u64))?)
             }
+            Input::Document => {
+                if self.document.is_empty() {
+                    return Err(Error::Analysis("The file is empty".into()));
+                }
+                (FileOffset::new(0), 0)
+            }
         };
         let mut bytes = vec![0; len];
         if self.document.read_at(offset, &mut bytes)? != len {
             return Err(Error::Block("Extension input extends beyond the file"));
         }
         Ok((offset, bytes))
+    }
+
+    /// Fill `out` with logical bytes, including pending edits, for a module
+    /// that reads the document itself. `revision` is the one its run started
+    /// with, so one run never mixes bytes from two states of the document.
+    pub fn read_for_extension(
+        &mut self,
+        revision: &DocumentRevision,
+        offset: FileOffset,
+        out: &mut [u8],
+    ) -> Result<(), Error> {
+        if !revision.matches(&self.document) {
+            return Err(Error::Analysis(
+                "The document changed after the extension started".into(),
+            ));
+        }
+        if self.document.read_at(offset, out)? != out.len() {
+            return Err(Error::Analysis(
+                "The read extends beyond the end of the file".into(),
+            ));
+        }
+        Ok(())
     }
 
     /// Check a command that a module attached to a view row, and return what

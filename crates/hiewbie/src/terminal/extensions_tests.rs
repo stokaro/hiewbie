@@ -192,7 +192,7 @@ fn a_failed_canceled_or_late_analysis_keeps_editor_state_and_a_later_run_succeed
     let mut run = ui.take_extension_run().unwrap();
     key(&mut ui, KeyCode::Esc);
     assert!(ui.dialog.is_none());
-    let report = run.analyze_here();
+    let report = run.analyze_here(&mut ui.editor);
     assert!(report.is_ok());
     ui.finish_extension_run(run, Some(report));
     assert!(ui.dialog.is_none());
@@ -1239,4 +1239,95 @@ fn a_failed_or_canceled_view_event_keeps_the_rows_and_stops_the_keys() {
         assert_eq!(ui.editor.cursor(), FileOffset::new(0x10));
         assert_unchanged(&mut ui, &sample);
     }
+}
+
+/// A ZIP archive with one stored, empty entry per name.
+fn zip_sample(names: &[&str]) -> Vec<u8> {
+    let mut bytes = Vec::new();
+    let mut directory = Vec::new();
+    for name in names {
+        let offset = bytes.len() as u32;
+        let len = name.len() as u16;
+        bytes.extend(b"PK\x03\x04");
+        bytes.extend([0; 22]);
+        bytes.extend(len.to_le_bytes());
+        bytes.extend([0; 2]);
+        bytes.extend(name.as_bytes());
+        directory.extend(b"PK\x01\x02");
+        directory.extend([0; 24]);
+        directory.extend(len.to_le_bytes());
+        directory.extend([0; 12]);
+        directory.extend(offset.to_le_bytes());
+        directory.extend(name.as_bytes());
+    }
+    let start = bytes.len() as u32;
+    let size = directory.len() as u32;
+    let count = (names.len() as u16).to_le_bytes();
+    bytes.append(&mut directory);
+    bytes.extend(b"PK\x05\x06\0\0\0\0");
+    bytes.extend([count, count].concat());
+    bytes.extend(size.to_le_bytes());
+    bytes.extend(start.to_le_bytes());
+    bytes.extend([0; 2]);
+    bytes
+}
+
+#[test]
+fn a_document_module_reads_the_whole_file_with_its_pending_edits() {
+    let directory = tempfile::tempdir().unwrap();
+    let manifest = directory.path().join("zip-entries.hxe");
+    let files: [(&str, &[u8]); 2] = [
+        (
+            "zip-entries.hxe",
+            include_bytes!("../../../../examples/plugins/zip-entries/zip-entries.hxe"),
+        ),
+        (
+            "zip-entries.wasm",
+            include_bytes!("../../../../examples/plugins/zip-entries/zip-entries.wasm"),
+        ),
+    ];
+    for (name, bytes) in files {
+        std::fs::write(directory.path().join(name), bytes).unwrap();
+    }
+    let names: Vec<_> = (0..300).map(|index| format!("entry-{index:03}")).collect();
+    let names: Vec<_> = names.iter().map(String::as_str).collect();
+    let mut sample = zip_sample(&names);
+    let mut ui = ui(&sample);
+    // Rename the first entry in the directory without saving.
+    let at = sample
+        .windows(13)
+        .position(|window| window[..4] == *b"PK\x01\x02")
+        .unwrap()
+        + 46;
+    ui.editor
+        .document_mut()
+        .overwrite(FileOffset::new(at as u64), b"EDITED")
+        .unwrap();
+    sample[at..at + 6].copy_from_slice(b"EDITED");
+    load(&mut ui, &manifest);
+    assert!(screen(&mut ui, 100, 40).contains("Analyze the whole file"));
+    key(&mut ui, KeyCode::Down);
+    key(&mut ui, KeyCode::Down);
+    key(&mut ui, KeyCode::Enter);
+    assert!(ui.run_pending_extension());
+    let first = screen(&mut ui, 100, 40);
+    assert!(
+        first.contains("00000000            0  stored     EDITED000"),
+        "{first}"
+    );
+    assert!(first.contains("of 300 entries; n and p change the page"));
+
+    // The next page comes from a read during the key press.
+    key(&mut ui, KeyCode::Char('n'));
+    assert!(ui.run_pending_extension());
+    let second = screen(&mut ui, 100, 40);
+    assert!(!second.contains("EDITED000"), "{second}");
+    assert!(second.contains("-300 of 300 entries"), "{second}");
+
+    // End selects the last entry, and Enter goes to its local header.
+    key(&mut ui, KeyCode::End);
+    key(&mut ui, KeyCode::Enter);
+    assert!(ui.dialog.is_none());
+    assert_eq!(ui.editor.cursor(), FileOffset::new(299 * 39));
+    assert_eq!(bytes(&mut ui), sample);
 }

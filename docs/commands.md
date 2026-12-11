@@ -2812,8 +2812,9 @@ The lines must appear in this order. `version` is a dotted number of up to 16
 characters. `module` is a `.wasm` file name without a directory. `sha256` is
 64 lowercase hexadecimal digits. `input=block` analyzes the finished marked
 block in Hex or Decode. `input=window` analyzes up to 64 KiB from the cursor.
-Both read the current logical bytes, including staged changes. Analysis is
-unavailable during an edit, a search, or a block transfer.
+`input=document` lets the module read any part of the open file, whatever its
+size. All three use the current logical bytes, including staged changes.
+Analysis is unavailable during an edit, a search, or a block transfer.
 
 Enter on the entry runs the module on a worker thread. Escape or Ctrl+C
 cancels the run. The results list shows each finding's file offset, length
@@ -2848,11 +2849,11 @@ label after the extension ID, as in `[int3-runs] int3 padding`. Your own name
 and comment for that byte come first, and a user color keeps its color. Marks
 are not annotations: they are never saved and do not appear in the annotation
 list. Analysis without the edit capability never changes the document and needs
-no permission. The module receives only the selected bytes: no path, file,
-network or host callback.
+no permission. The module sees only the selected bytes, or with
+`input=document` the open file: no path, no other file and no network.
 
-Loading rejects a module over 1 MiB, a module with imports or a start
-function, a module without the plugin ABI 1 exports, and a module that uses
+Loading rejects a module over 1 MiB, a module with a start function or with
+imports other than the document reads that `input=document` allows, a module without the plugin ABI 1 exports, and a module that uses
 an unsupported Wasm proposal. Each run uses a fresh instance with at most
 16 MiB of memory, 200 million fuel units and 10 seconds. A key in a view has the same limits.
 
