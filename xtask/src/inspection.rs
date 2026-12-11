@@ -7,6 +7,7 @@ use std::process::{Command, Stdio};
 use std::sync::mpsc;
 use std::time::{Duration, Instant};
 
+use hiewbie_core::patch::hex;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
@@ -54,7 +55,7 @@ impl ArtifactIdentity {
         Ok(Self {
             target: target.into(),
             source_commit: commit.into(),
-            sha256: format!("{:x}", digest.finalize()),
+            sha256: hex(&digest.finalize()),
             size,
         })
     }
@@ -192,7 +193,7 @@ pub fn inspect(path: &Path, target: &Target, commit: &str) -> Result<InspectionR
                 report.tool = Some(ToolEvidence {
                     program: (*program).into(),
                     arguments: flags.iter().map(|value| (*value).into()).collect(),
-                    output_sha256: format!("{:x}", Sha256::digest(output.as_bytes())),
+                    output_sha256: hex(&Sha256::digest(output.as_bytes())),
                     output,
                 });
                 break;
