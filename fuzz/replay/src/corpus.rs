@@ -735,7 +735,34 @@ pub fn seeds() -> Vec<Seed> {
         input.extend_from_slice(&operation);
     }
     add(Target::EditCommands, "hex-eof-cursor", input);
+    add(
+        Target::FormatsSymbols,
+        "elf32-full-program-table",
+        full_elf32_program_table(),
+    );
     seeds
+}
+
+/// A big-endian ELF32 header that declares 4,096 program headers. In the sparse
+/// replay they are all NULL entries with eight fields each, so the image has
+/// more than the default 32,768 fields. A bounded campaign on 29319c67 found
+/// this; the check used the default instead of the ELF limit.
+fn full_elf32_program_table() -> Vec<u8> {
+    let mut bytes = vec![0; 0x34];
+    bytes[..7].copy_from_slice(b"\x7fELF\x01\x02\x01");
+    for (at, value) in [
+        (0x10, 3_u16), // ET_DYN
+        (0x12, 183),   // EM_AARCH64
+        (0x28, 0x34),
+        (0x2a, 0x20),
+        (0x2c, 4096),
+    ] {
+        bytes[at..at + 2].copy_from_slice(&value.to_be_bytes());
+    }
+    for (at, value) in [(0x14, 1_u32), (0x1c, 0x34)] {
+        bytes[at..at + 4].copy_from_slice(&value.to_be_bytes());
+    }
+    bytes
 }
 
 #[cfg(test)]
@@ -832,6 +859,16 @@ mod tests {
             let symbols = symbols::inspect(&mut document, &image).unwrap();
             assert!(!symbols.entries.is_empty());
         }
+    }
+
+    #[test]
+    fn full_program_table_seed_passes_the_default_field_limit() {
+        let mut bytes = super::full_elf32_program_table();
+        bytes.resize(0x34 + 4096 * 0x20, 0);
+        let mut document = Document::new(MemorySource::new(bytes));
+        let image = formats::inspect(&mut document, None).unwrap().unwrap();
+        assert!(image.fields.len() > formats::MAX_FORMAT_FIELDS);
+        assert!(image.fields.len() <= image.format.max_fields());
     }
 
     #[test]
