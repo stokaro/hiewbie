@@ -18,6 +18,11 @@
 //! that the host keeps for the extension. The guest works on a copy, and
 //! [`Report::stored`] returns it only when the call succeeded.
 //!
+//! A module whose manifest has an `output=` line imports `hiewbie.emit` and
+//! builds up to [`MAX_DERIVED_BYTES`] of derived data, such as source code or
+//! unpacked bytes. [`Report::derived`] returns it. The user decides whether
+//! and where to save it, so the module needs no access to files.
+//!
 //! A module that also exports `hiewbie_event` can redraw its view. The host
 //! then keeps the instance while the view is open, and [`Analysis::event`]
 //! starts one more bounded call that returns a new report.
@@ -34,7 +39,7 @@ use std::{
     time::Instant,
 };
 
-use hiewbie_core::extensions::{AnalysisManifest, Input, RowCommand};
+use hiewbie_core::extensions::{AnalysisManifest, Input, OutputKind, RowCommand};
 use wasmi::{
     Caller, Config, EnforcedLimits, Engine, Instance, Linker, Memory, Module, Store, StoreLimits,
     StoreLimitsBuilder, TrapCode, TypedFunc, TypedResumableCall, TypedResumableCallHostTrap,
@@ -55,6 +60,8 @@ pub const MAX_OUTPUT_BYTES: usize = 16 * 1024;
 pub const MAX_GUEST_READ_BYTES: usize = 64 * 1024;
 /// The most private data the host keeps for one extension.
 pub const MAX_STATE_BYTES: usize = 64 * 1024;
+/// The most data one call may derive from its input.
+pub const MAX_DERIVED_BYTES: usize = 16 * 1024 * 1024;
 /// Fuel for one host call that copies bytes, in addition to one unit per byte.
 pub const READ_FUEL: u64 = 1_000;
 pub const MAX_FINDINGS: usize = 256;
@@ -85,6 +92,8 @@ pub enum Rejection {
     Manifest(&'static str),
     /// The guest stored more than [`MAX_STATE_BYTES`].
     StateSize,
+    /// The guest derived more than [`MAX_DERIVED_BYTES`].
+    DerivedSize,
     /// The host could not read the document.
     Read(String),
     InvalidExports,
@@ -114,6 +123,11 @@ impl fmt::Display for Rejection {
                 formatter,
                 "module stored more than {} KiB of private data",
                 MAX_STATE_BYTES / 1024
+            ),
+            Self::DerivedSize => write!(
+                formatter,
+                "module output exceeds {} MiB",
+                MAX_DERIVED_BYTES / (1024 * 1024)
             ),
             Self::Read(error) => write!(formatter, "cannot read the document: {error}"),
             Self::InvalidExports => formatter.write_str(
@@ -186,6 +200,8 @@ pub struct Report {
     /// The extension's private data, when this call changed it. The host
     /// replaces what it keeps for the extension; empty data removes it.
     pub stored: Option<Vec<u8>>,
+    /// Data this call derived from the input, when it derived any.
+    pub derived: Option<Vec<u8>>,
     /// The guest can redraw this view; see [`Analysis::event`].
     pub interactive: bool,
 }
@@ -238,6 +254,7 @@ pub struct Plugin {
     engine: Engine,
     module: Module,
     input: Input,
+    output: Option<OutputKind>,
     fuel: u64,
     run_time: Duration,
 }
@@ -267,6 +284,9 @@ pub struct Analysis {
     state: Vec<u8>,
     /// The private data the host has.
     saved_state: Vec<u8>,
+    output: Option<OutputKind>,
+    /// What the current call derived so far.
+    derived: Vec<u8>,
     used: u64,
     budget: u64,
     run_time: Duration,
@@ -296,6 +316,8 @@ enum HostCall {
     Load { to: i32, len: i32 },
     /// `hiewbie.store(from, len)`
     Store { from: i32, len: i32 },
+    /// `hiewbie.emit(from, len)`
+    Emit { from: i32, len: i32 },
 }
 
 impl fmt::Display for HostCall {
@@ -386,10 +408,24 @@ impl Plugin {
             }
             _ => {}
         }
+        match (imports(&OUTPUT_IMPORTS), manifest.output) {
+            (true, None) => {
+                return Err(Rejection::Manifest(
+                    "the module derives data, so its manifest needs output=text or output=bytes",
+                ));
+            }
+            (false, Some(_)) => {
+                return Err(Rejection::Manifest(
+                    "an output= line needs a module that imports hiewbie.emit",
+                ));
+            }
+            _ => {}
+        }
         let plugin = Self {
             engine,
             module,
             input: manifest.input,
+            output: manifest.output,
             fuel: MAX_FUEL,
             run_time: MAX_RUN_TIME,
         };
@@ -502,6 +538,8 @@ impl Plugin {
             access,
             state: Vec::new(),
             saved_state: Vec::new(),
+            output: self.output,
+            derived: Vec::new(),
             phase: Phase::Version,
             pending: None,
         })
@@ -658,6 +696,10 @@ impl Analysis {
                         self.store_state(from, len)?;
                         None
                     }
+                    HostCall::Emit { from, len } => {
+                        self.emit(from, len)?;
+                        None
+                    }
                 };
                 self.pending = Some(Pending::Host(call, value));
                 Ok(None)
@@ -721,13 +763,30 @@ impl Analysis {
             return Err(Rejection::StateSize);
         }
         self.charge(len)?;
-        let mut state = vec![0; len];
+        self.state = self.guest_bytes(from, len)?;
+        Ok(())
+    }
+
+    /// Append to the data this call derives.
+    fn emit(&mut self, from: i32, len: i32) -> Result<(), Rejection> {
+        let (from, len) = guest_range(from, len)?;
+        if len > MAX_DERIVED_BYTES - self.derived.len() {
+            return Err(Rejection::DerivedSize);
+        }
+        self.charge(len)?;
+        let bytes = self.guest_bytes(from, len)?;
+        self.derived.extend(bytes);
+        Ok(())
+    }
+
+    /// Copy guest memory. The caller bounds `len`.
+    fn guest_bytes(&self, from: usize, len: usize) -> Result<Vec<u8>, Rejection> {
+        let mut bytes = vec![0; len];
         self.exports
             .memory
-            .read(&self.store, from, &mut state)
+            .read(&self.store, from, &mut bytes)
             .map_err(|_| Rejection::MemoryLimit)?;
-        self.state = state;
-        Ok(())
+        Ok(bytes)
     }
 
     fn finish_call(&mut self, value: i32) -> Result<Option<Report>, Rejection> {
@@ -772,6 +831,15 @@ impl Analysis {
                         .map_err(|_| Rejection::MemoryLimit)?;
                     report.edited = (edited != self.input).then_some(edited);
                 }
+                let derived = std::mem::take(&mut self.derived);
+                if self.output == Some(OutputKind::Text)
+                    && (derived.contains(&0) || std::str::from_utf8(&derived).is_err())
+                {
+                    return Err(Rejection::Output(
+                        "the text output is not UTF-8 or contains a NUL",
+                    ));
+                }
+                report.derived = (!derived.is_empty()).then_some(derived);
                 if self.state != self.saved_state {
                     self.saved_state.clone_from(&self.state);
                     report.stored = Some(self.state.clone());
@@ -798,6 +866,7 @@ fn no_document(_: u64, _: &mut [u8]) -> Result<(), String> {
 
 const DOCUMENT_IMPORTS: [&str; 3] = ["document_len", "cursor", "read"];
 const STORAGE_IMPORTS: [&str; 2] = ["load", "store"];
+const OUTPUT_IMPORTS: [&str; 1] = ["emit"];
 
 /// Whether the host provides this import, with its exact type.
 fn provided(import: &wasmi::ImportType<'_>) -> bool {
@@ -809,7 +878,7 @@ fn provided(import: &wasmi::ImportType<'_>) -> bool {
         ("hiewbie", "document_len" | "cursor") => (&[], &[I64]),
         ("hiewbie", "read") => (&[I64, I32, I32], &[I32]),
         ("hiewbie", "load") => (&[I32, I32], &[I32]),
-        ("hiewbie", "store") => (&[I32, I32], &[]),
+        ("hiewbie", "store" | "emit") => (&[I32, I32], &[]),
         _ => return false,
     };
     ty.params() == params && ty.results() == results
@@ -847,6 +916,13 @@ fn imports(engine: &Engine) -> Result<Linker<Host>, wasmi::errors::LinkerError> 
             "store",
             |from: i32, len: i32| -> Result<(), wasmi::Error> {
                 Err(wasmi::Error::host(HostCall::Store { from, len }))
+            },
+        )?
+        .func_wrap(
+            "hiewbie",
+            "emit",
+            |from: i32, len: i32| -> Result<(), wasmi::Error> {
+                Err(wasmi::Error::host(HostCall::Emit { from, len }))
             },
         )?;
     Ok(linker)

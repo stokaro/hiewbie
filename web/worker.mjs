@@ -653,6 +653,16 @@ self.onmessage = async ({ data: message }) => {
                 blob: new Blob([output()], { type: "application/octet-stream" }),
             });
             break;
+        case "extension_output": {
+            const found = wasm.hx_extension_output(message.ticket);
+            const type = message.text ? "text/plain;charset=utf-8" : "application/octet-stream";
+            postMessage({
+                kind: "extension_output_download",
+                ticket: message.ticket,
+                blob: found ? new Blob([output()], { type }) : undefined,
+            });
+            break;
+        }
         case "block_import":
             await importBlock(message.file, message.ticket);
             break;

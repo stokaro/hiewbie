@@ -67,6 +67,7 @@ Options:
       --run-extension MANIFEST  Run a WebAssembly extension and print its report
       --extension-block START:END  Select the block a module with input=block analyzes
       --extension-copy OUTPUT  Write the proposed edit to a new file, if a saved decision allows it
+      --extension-output OUTPUT  Write what the extension derives to a new file
       --symbols       Print at most 64 parsed symbols, imports, and exports
       --imports       Print at most 64 parsed imports
       --exports       Print at most 64 parsed exports
@@ -288,6 +289,7 @@ fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<Invocation, St
     let mut search = search_output::Options::default();
     let mut extension_block = None;
     let mut extension_copy = None;
+    let mut extension_derived = None;
     let mut preferences = settings::Options::default();
     let mut startup_macro = None;
     let mut positional_only = false;
@@ -402,6 +404,7 @@ fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<Invocation, St
                         manifest: manifest.into(),
                         block: None,
                         copy: None,
+                        output: None,
                         json: false,
                     });
                     if output.replace(OutputMode::Extension(request)).is_some() {
@@ -427,6 +430,18 @@ fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<Invocation, St
                         .filter(|path| !path.is_empty())
                         .ok_or("--extension-copy requires an output path")?;
                     set_once(&mut extension_copy, PathBuf::from(path), "--extension-copy")?;
+                    continue;
+                }
+                Some("--extension-output") => {
+                    let path = args
+                        .next()
+                        .filter(|path| !path.is_empty())
+                        .ok_or("--extension-output requires an output path")?;
+                    set_once(
+                        &mut extension_derived,
+                        PathBuf::from(path),
+                        "--extension-output",
+                    )?;
                     continue;
                 }
                 Some("--search-limit") => {
@@ -831,9 +846,13 @@ fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<Invocation, St
         }
         request.block = extension_block;
         request.copy = extension_copy;
+        request.output = extension_derived;
         request.json = json;
-    } else if extension_block.is_some() || extension_copy.is_some() {
-        return Err("--extension-block and --extension-copy require --run-extension".into());
+    } else if extension_block.is_some() || extension_copy.is_some() || extension_derived.is_some() {
+        return Err(
+            "--extension-block, --extension-copy and --extension-output require --run-extension"
+                .into(),
+        );
     } else if json {
         return Err(
             "--json requires --capabilities, --commands, --encodings or --run-extension".into(),

@@ -53,6 +53,8 @@ pub(super) struct ExtensionResults {
     view: Vec<ViewRow>,
     /// Bytes the extension proposes, until the user applies or discards them.
     proposal: Option<ProposedEdit>,
+    /// Data derived from the input, for the page to offer as a download.
+    derived: Option<Vec<u8>>,
     /// The guest behind an interactive view, between its events.
     guest: Option<Analysis>,
 }
@@ -143,6 +145,15 @@ pub(super) struct ExtensionResultsFrame {
     pub(super) proposal: Option<ExtensionProposalFrame>,
     /// The findings are marked in the views.
     pub(super) marked: bool,
+    /// Data the page can fetch with `hx_extension_output`.
+    pub(super) output: Option<ExtensionOutputFrame>,
+}
+
+#[derive(Serialize, Debug)]
+pub(super) struct ExtensionOutputFrame {
+    /// `text` or `bytes`.
+    pub(super) kind: &'static str,
+    pub(super) length: usize,
 }
 
 #[derive(Serialize, Debug)]
@@ -190,9 +201,16 @@ impl<S: ByteSource> Session<S> {
                             (Some(EditDecision::Deny), false) => "edits denied",
                         }
                     ),
-                    Entry::Analysis(manifest) if manifest.storage => {
-                        format!("{} · keeps data", entry.description())
-                    }
+                    Entry::Analysis(manifest) => format!(
+                        "{}{}",
+                        entry.description(),
+                        match (manifest.storage, manifest.output) {
+                            (true, None) => " · keeps data",
+                            (true, Some(_)) => " · keeps data, has output",
+                            (false, Some(_)) => " · has output",
+                            (false, None) => "",
+                        }
+                    ),
                     _ => entry.description().into(),
                 },
                 block: match entry {
@@ -339,6 +357,7 @@ impl<S: ByteSource> Session<S> {
                 results.message = report.message;
                 results.findings = report.findings;
                 results.view = report.view;
+                results.derived = report.derived;
             }
             return Ok(());
         };
@@ -378,6 +397,7 @@ impl<S: ByteSource> Session<S> {
                     revision,
                     findings: report.findings,
                     view: report.view,
+                    derived: report.derived,
                     proposal,
                     guest: report.interactive.then_some(analysis),
                 });
@@ -401,6 +421,7 @@ impl<S: ByteSource> Session<S> {
             revision,
             findings: report.findings,
             view: report.view,
+            derived: report.derived,
             proposal,
             guest: report.interactive.then_some(analysis),
         });
@@ -835,6 +856,15 @@ impl<S: ByteSource> Session<S> {
         })
     }
 
+    /// What the module behind the open results derived from its input.
+    pub(crate) fn extension_output(&self, ticket: u32) -> Option<&[u8]> {
+        self.extension_results
+            .as_ref()
+            .filter(|results| results.ticket == ticket)?
+            .derived
+            .as_deref()
+    }
+
     pub(super) fn extension_results_frame(&self) -> Option<ExtensionResultsFrame> {
         self.extension_results
             .as_ref()
@@ -870,6 +900,12 @@ impl<S: ByteSource> Session<S> {
                     .collect(),
                 interactive: results.guest.is_some(),
                 marked: self.editor.extension_marks_owner() == Some(results.manifest.id.as_str()),
+                output: results.derived.as_ref().zip(results.manifest.output).map(
+                    |(derived, kind)| ExtensionOutputFrame {
+                        kind: kind.name(),
+                        length: derived.len(),
+                    },
+                ),
                 proposal: results
                     .proposal
                     .as_ref()

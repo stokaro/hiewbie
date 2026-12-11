@@ -2813,10 +2813,11 @@ characters. `module` is a `.wasm` file name without a directory. `sha256` is
 64 lowercase hexadecimal digits. `input=block` analyzes the finished marked
 block in Hex or Decode. `input=window` analyzes up to 64 KiB from the cursor.
 `input=document` lets the module read any part of the open file, whatever its
-size. All three use the current logical bytes, including staged changes. Two more
+size. All three use the current logical bytes, including staged changes. More
 lines are optional after `input`, in this order: `storage=private` lets the
-module [keep data](#private-data) between runs, and `capability=edit` lets it
-propose [edits](#edit-extensions).
+module [keep data](#private-data) between runs, and `output=text` or
+`output=bytes` lets it [derive a file](#derived-output) from the input.
+`capability=edit` lets it propose [edits](#edit-extensions) instead of an output.
 Analysis is unavailable during an edit, a search, or a block transfer.
 
 Enter on the entry runs the module on a worker thread. Escape or Ctrl+C
@@ -2868,7 +2869,7 @@ cannot follow. The [same-bytes example](../examples/plugins/README.md) uses this
 to mark copies of the four bytes at the cursor.
 
 Loading rejects a module over 1 MiB, a module with a start function or with
-imports that its `input` and `storage` lines do not allow, a module
+imports that its `input`, `storage` and `output` lines do not allow, a module
 without the plugin ABI 1 exports, and a module that uses an unsupported Wasm
 proposal. Each run uses a fresh instance with at most 16 MiB of memory, 200
 million fuel units and 10 seconds. A key in a view has the same limits.
@@ -2919,6 +2920,32 @@ saved in the editor for that exact module. Without one the command ends with
 `approval required`, and after **Never** with `edit denied`. Both exit with an
 error, write no file and never wait for an answer. Session decisions belong to
 an open editor and do not count.
+
+A module that derives output prints its size and kind. `--extension-output OUTPUT`
+writes the output to a new path, under the same rule: the input file and an
+existing file are never replaced. You name the file, so no saved decision is
+needed.
+
+### Derived output
+
+A module whose manifest says `output=text` or `output=bytes` can build data from
+its input, up to 16 MiB a run: source code, a decoded block, unpacked content.
+The module never writes it anywhere. The results show its size, and you decide
+whether to save it:
+
+- In the native editor, **F2 Save** asks for a path. Enter creates the file; the
+  open document and an existing file are refused, and the path stays in the field
+  for a correction. Page Down lists earlier paths. On Windows, `*` copies text
+  output to the clipboard, as in other HIEW export prompts.
+- In the browser, **F2 Save** in the results panel prepares a download link, and
+  F2 again starts the download.
+
+The output belongs to the results on screen: closing them drops it, and a key that
+changes the module's view replaces it. Text output must be valid UTF-8 without NUL
+characters. The catalog shows `has output` for such an entry. An extension that
+follows the cursor only marks its findings, so its output is ignored. The
+[copy-as-c example](../examples/plugins/README.md) writes a marked block as a C
+array.
 
 ### Private data
 

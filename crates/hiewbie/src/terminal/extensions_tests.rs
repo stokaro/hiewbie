@@ -19,7 +19,7 @@ fn example(tamper: bool) -> (tempfile::TempDir, std::path::PathBuf) {
     (directory, manifest)
 }
 
-fn load(ui: &mut Ui<MemorySource>, manifest: &std::path::Path) {
+fn load<S: ByteSource>(ui: &mut Ui<S>, manifest: &std::path::Path) {
     key(ui, KeyCode::F(11));
     key(ui, KeyCode::F(2));
     ui.paste(manifest.to_str().unwrap());
@@ -1527,4 +1527,104 @@ fn private_data_returns_in_the_next_session_until_f6_removes_it() {
     let view = screen(&mut second, 80, 25);
     assert!(view.contains("+ DOS header"), "{view}");
     assert!(view.contains("No state directory to keep"), "{view}");
+}
+
+#[test]
+fn derived_output_goes_to_a_new_file_the_user_names() {
+    let directory = tempfile::tempdir().unwrap();
+    let root = directory.path();
+    let (document, saved) = (root.join("data.bin"), root.join("data.h"));
+    std::fs::write(&document, [0xde, 0xad, 0xbe, 0xef]).unwrap();
+    let source = Document::new(FileSource::open(&document).unwrap());
+    let mut ui = Ui::new(
+        Editor::new(source, false),
+        document.clone().into_os_string(),
+    );
+    let example = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../examples/plugins/copy-as-c/copy-as-c.hxe");
+    for offset in [1, 2] {
+        ui.dispatch(Command::Goto(FileOffset::new(offset)));
+        key(&mut ui, KeyCode::Char('*'));
+    }
+    load(&mut ui, &example);
+    let catalog = screen(&mut ui, 80, 25);
+    assert!(catalog.contains("· has output · v1.0.0"), "{catalog}");
+    key(&mut ui, KeyCode::Enter);
+    assert!(ui.run_pending_extension());
+    let results = screen(&mut ui, 80, 25);
+    assert!(results.contains("2 bytes as a C array"), "{results}");
+    assert!(results.contains("F2 saves 96 bytes of text"), "{results}");
+
+    let save = |ui: &mut Ui<FileSource>, path: &std::path::Path| {
+        ui.paste(path.to_str().unwrap());
+        let UiAction::SaveExtensionOutput(path) = key(ui, KeyCode::Enter) else {
+            panic!("Enter saves the output");
+        };
+        ui.save_extension_output(&path);
+        screen(ui, 80, 25)
+    };
+    key(&mut ui, KeyCode::F(2));
+    let prompt = screen(&mut ui, 80, 25);
+    assert!(prompt.contains("Enter creates a file with 96 bytes of text"));
+    assert!(matches!(key(&mut ui, KeyCode::Enter), UiAction::Continue));
+    assert!(screen(&mut ui, 80, 25).contains("Enter an output path"));
+
+    // The open document and an existing file stay as they are, and the prompt
+    // keeps the path for a correction.
+    let refused = save(&mut ui, &document);
+    assert!(
+        refused.contains("this path is the open document"),
+        "{refused}"
+    );
+    assert_eq!(std::fs::read(&document).unwrap(), [0xde, 0xad, 0xbe, 0xef]);
+    key(&mut ui, KeyCode::Esc);
+    key(&mut ui, KeyCode::F(2));
+    std::fs::write(&saved, "mine").unwrap();
+    let refused = save(&mut ui, &saved);
+    assert!(
+        refused.contains("the file exists; choose a new path"),
+        "{refused}"
+    );
+    assert_eq!(std::fs::read(&saved).unwrap(), b"mine");
+    std::fs::remove_file(&saved).unwrap();
+    let UiAction::SaveExtensionOutput(path) = key(&mut ui, KeyCode::Enter) else {
+        panic!("the prompt keeps the path");
+    };
+    ui.save_extension_output(&path);
+    assert!(screen(&mut ui, 80, 25).contains("Saved 96 bytes to "));
+    let text = std::fs::read_to_string(&saved).unwrap();
+    assert!(
+        text.ends_with("data[2] = {\n    0xad, 0xbe,\n};\n"),
+        "{text}"
+    );
+    assert_eq!(text.len(), 96);
+
+    // The output stays available, and the next prompt offers the last path.
+    key(&mut ui, KeyCode::F(2));
+    key(&mut ui, KeyCode::PageDown);
+    key(&mut ui, KeyCode::Enter);
+    assert_eq!(
+        key(&mut ui, KeyCode::Enter),
+        UiAction::SaveExtensionOutput(saved.clone())
+    );
+    key(&mut ui, KeyCode::Esc);
+    assert!(screen(&mut ui, 80, 25).contains("2 bytes as a C array"));
+    if cfg!(not(windows)) {
+        key(&mut ui, KeyCode::F(2));
+        ui.save_extension_output(std::path::Path::new("*"));
+        assert!(screen(&mut ui, 80, 25).contains("clipboard target needs Windows"));
+    }
+}
+
+#[test]
+fn a_report_without_output_has_nothing_to_save() {
+    let mut ui = ui(&sample());
+    let examples = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/plugins");
+    load(&mut ui, &examples.join("int3-runs/int3-runs.hxe"));
+    key(&mut ui, KeyCode::Enter);
+    assert!(ui.run_pending_extension());
+    let results = screen(&mut ui, 80, 25);
+    assert!(results.contains("Enter goes to the finding | F3 Mark"));
+    assert!(matches!(key(&mut ui, KeyCode::F(2)), UiAction::Continue));
+    assert_eq!(screen(&mut ui, 80, 25), results);
 }

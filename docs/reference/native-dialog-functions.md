@@ -197,6 +197,9 @@ The labels remain visible in those measured states.
 | Extension edit review | H24 | `F1` / `Ctrl+G` Help<br>`F5` Allow<br>`F8` Deny |
 | Extension findings | H24 | `F1` / `Ctrl+G` Help<br>`F3` Mark |
 | Extension view | H24 | `F1` / `Ctrl+G` Help<br>`F3` Mark |
+| Extension output | H24 | `F1` / `Ctrl+G` Help<br>`F2` Save<br>`F3` Mark |
+| Extension output path | H10, H24 | `F1` / `Ctrl+G` Help |
+| Extension output history | H10, H24 | Empty binding table |
 | Save Copy As path history | H05, H10 | Empty binding table |
 | Dense save confirmation | H05 | Empty binding table |
 | Device write confirmation | H05 | Empty binding table |

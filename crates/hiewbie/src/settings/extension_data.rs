@@ -76,6 +76,7 @@ mod tests {
             input: Input::Window,
             edits: false,
             storage,
+            output: None,
         }
     }
 

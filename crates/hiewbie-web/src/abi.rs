@@ -269,6 +269,23 @@ pub extern "C" fn hx_extension_follow_step(previous_ms: u32) -> u32 {
     })
 }
 
+/// Copy what the extension behind the open results derived to the output.
+/// Return 0 when the results are gone or have none.
+#[allow(unsafe_code)]
+#[unsafe(no_mangle)]
+pub extern "C" fn hx_extension_output(ticket: u32) -> u32 {
+    with_session(|session| {
+        let Some(bytes) = session.extension_output(ticket) else {
+            return 0;
+        };
+        OUTPUT.with_borrow_mut(|output| {
+            output.clear();
+            output.extend_from_slice(bytes);
+        });
+        1
+    })
+}
+
 #[allow(unsafe_code)]
 #[unsafe(no_mangle)]
 pub extern "C" fn hx_start_macro() -> u32 {

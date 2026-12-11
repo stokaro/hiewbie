@@ -492,6 +492,7 @@ impl FileSession {
         next.patch_export_history = std::mem::take(&mut ui.patch_export_history);
         next.string_filter_history = std::mem::take(&mut ui.string_filter_history);
         next.extension_path_history = std::mem::take(&mut ui.extension_path_history);
+        next.extension_output_history = std::mem::take(&mut ui.extension_output_history);
         next.macro_histories = std::mem::take(&mut ui.macro_histories);
         next.command_index_history = std::mem::take(&mut ui.command_index_history);
         // Loaded extensions and the decisions about them belong to the

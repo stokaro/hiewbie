@@ -104,8 +104,9 @@ check the ABI version. That check runs without a clock, so its 10 million
 fuel units are its only bound on both hosts.
 
 Plugin ABI 1 has no start function. A module has imports only if it
-[reads the document](#reading-the-document) itself or
-[keeps private data](#private-data). The module exports:
+[reads the document](#reading-the-document) itself,
+[keeps private data](#private-data) or [derives output](#derived-output). The
+module exports:
 
 | Export | Type | Meaning |
 | --- | --- | --- |
@@ -221,6 +222,30 @@ The native editor and the command line store a file for each extension in the
 state directory, replaced atomically. The browser page stores an item in local
 storage and passes it to the worker before each run. No lock spans a run: if two
 editors run an extension at once, the last one to finish wins.
+
+### Derived output
+
+A module that declares `output=text` or `output=bytes` can use one more import:
+
+| Import | Type | Meaning |
+| --- | --- | --- |
+| `emit` | `(from: i32, len: i32) -> ()` | Appends guest memory to the output of this call |
+
+One call derives at most 16 MiB. `emit` costs 1,000 fuel units plus one per byte.
+The report carries the output only when the whole call succeeded; text must also
+be valid UTF-8 without NUL, checked over the joined pieces, so a character may be
+split between two `emit` calls.
+
+The module has no way to name a destination, and nothing leaves the editor when it
+calls `emit`. The host keeps the bytes with the results, and saving them is a
+command of the user: a path in the native prompt, `--extension-output` on the
+command line, a download in the browser. This is why output is not a protected
+capability and has no saved decision. A module that writes to a file of its own
+choice would need one.
+
+The native editor and the command line only create new files, through a synced
+temporary file in the same directory. A module cannot declare both an output and
+`capability=edit`: accepting an edit closes the results that own the output.
 
 ### Row commands
 
