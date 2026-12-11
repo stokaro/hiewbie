@@ -40,7 +40,7 @@ there, not that a particular module has a replacement.
 | Use another module | Works | A versioned service gets bytes and returns bytes (`base64-text` and `base64-decoder`). A service has no state between calls and returns one reply, not a stream |
 | HTTP | Works | GET, HEAD and POST to servers that the manifest names, each after a decision of the user (`known-file`). In the browser the server must allow requests from the site |
 | Other network access, local connections | Missing | |
-| Run another program | Missing | |
+| Run another program | Works | Up to four commands of the manifest, each after a decision of the user, with a copy of the open file, input from the module and up to 16 MiB of output (`file-type`). Not in the browser. A module cannot put its own values into a command, and it gets the output when the program has ended |
 | Open a link | Missing | |
 | Documents that are not files, such as a process | Missing | The editor itself opens [devices](commands.md#native-devices); no test runs a module on one |
 | Elevated rights | Missing | |
@@ -99,7 +99,7 @@ These hold for every extension and have tests of their own:
 | cursor | Part | A color for the whole line |
 | KBD_CYR | Missing | Key mappings |
 | PE_TIME | Missing | File times |
-| Detect It Easy HEM, Strings.py | Missing | Running another program. A scanner inside a module works |
+| Detect It Easy HEM, Strings.py | Works | The program or the script must be in a directory of `PATH` |
 | IDA-Names-Server.py | Missing | Local connections |
 | SECTOR | Part | No test runs a module on a device. The editor saves a marked block of one itself |
 | Elevate, fsPlus | Missing | Elevated rights, process memory |

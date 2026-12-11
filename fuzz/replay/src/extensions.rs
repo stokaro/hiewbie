@@ -9,7 +9,8 @@ use std::time::Duration;
 
 use hiewbie_core::extensions::{
     AnalysisManifest, Argument, ArgumentKind, Descriptor, EditCapability, Edited, Input,
-    MAX_ARGUMENTS, MAX_ORIGINS, MAX_SERVICES, MAX_SIGNATURES, OutputKind, Service, Signature,
+    MAX_ARGUMENTS, MAX_ORIGINS, MAX_PROGRAMS, MAX_SERVICES, MAX_SIGNATURES, OutputKind, Service,
+    Signature,
 };
 use hiewbie_core::{FileOffset, LiteralReplacement, MAX_EDIT_BYTES};
 use hiewbie_plugin::{
@@ -56,6 +57,18 @@ fn check_manifest(data: &[u8]) {
     assert!(manifest.uses.len() <= MAX_SERVICES);
     assert!(manifest.arguments.len() <= MAX_ARGUMENTS);
     assert!(manifest.origins.len() <= MAX_ORIGINS);
+    assert!(manifest.programs.len() <= MAX_PROGRAMS);
+    for command in &manifest.programs {
+        // Nothing here is a path, a shell or an option.
+        let name = command.split(' ').next().unwrap();
+        assert!(name.starts_with(|first: char| first.is_ascii_alphanumeric()));
+        assert!(!name.contains(['/', '\\', ':', '%', '$']));
+        assert!(!name.to_ascii_lowercase().ends_with(".bat"));
+        assert!(command.bytes().all(|byte| (b' '..=b'~').contains(&byte)));
+    }
+    if manifest.asks_during_run() {
+        assert!(manifest.uses.is_empty() && manifest.formats.is_empty());
+    }
     assert_eq!(
         manifest.provides.is_some(),
         manifest.input == Input::Request
@@ -256,6 +269,12 @@ fn manifest_text(manifest: &AnalysisManifest) -> String {
             .origins
             .iter()
             .map(|origin| format!("http={origin}")),
+    );
+    lines.extend(
+        manifest
+            .programs
+            .iter()
+            .map(|command| format!("program={command}")),
     );
     lines.extend(manifest.edits.map(|capability| match capability {
         EditCapability::Overwrite => "capability=edit".into(),
@@ -466,8 +485,8 @@ fn assert_same(left: &Result<Report, Rejection>, right: &Result<Report, Rejectio
     }
 }
 
-/// The host functions. [`Import::ALL`] has the same order, without the two that
-/// need a server.
+/// The host functions. [`Import::ALL`] has the same order, without those that
+/// need a server or a program.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 enum Import {
     DocumentLen,
@@ -489,6 +508,7 @@ enum Import {
     Show,
     Replace,
     Request,
+    Execute,
     Response,
 }
 
@@ -539,6 +559,7 @@ impl Import {
             Self::Show => ("show", &[I32, I32], None),
             Self::Replace => ("replace", &[I64, I64, I32, I32], None),
             Self::Request => ("request", &[I32, I32], Some(I32)),
+            Self::Execute => ("execute", &[I32, I32, I32], Some(I32)),
             Self::Response => ("response", &[I32, I32], Some(I32)),
         }
     }
@@ -664,6 +685,7 @@ fn manifest(input: Input) -> AnalysisManifest {
         uses: Vec::new(),
         arguments: Vec::new(),
         origins: Vec::new(),
+        programs: Vec::new(),
         help: Vec::new(),
     }
 }
@@ -1177,7 +1199,9 @@ impl Model {
                     bytes: self.copy_out(from, len)?,
                 });
             }
-            Import::Request | Import::Response => unreachable!("not in Import::ALL"),
+            Import::Request | Import::Execute | Import::Response => {
+                unreachable!("not in Import::ALL")
+            }
         }
         Ok(None)
     }
@@ -1222,6 +1246,9 @@ fn check_module(data: &[u8]) {
         Some(EditCapability::Resize),
         None,
     ][usize::from(choice >> 2 & 3)];
+    if choice >> 2 & 3 == 3 {
+        manifest.programs = vec![COMMAND.into()];
+    }
     if manifest.input == Input::Request {
         manifest.provides = Some(service());
     }
@@ -1277,6 +1304,7 @@ fn check_module(data: &[u8]) {
 
 /// The server of a module that may send requests.
 const SERVER: &str = "http://localhost:8080";
+const COMMAND: &str = "tool --brief {document}";
 
 /// Run a few slices, and end the call with its deadline if it is not done.
 /// Every request gets an answer with one part.
@@ -1311,6 +1339,12 @@ fn run_slices(analysis: &mut Analysis, extent: u64) -> Result<Report, Rejection>
                 analysis.answer(Answer::Status(200));
                 parts = 1;
             }
+            Some(Wanted::Program(job)) => {
+                assert_eq!(job.command, COMMAND);
+                assert!(job.input.len() <= MAX_REPLACEMENT_BYTES);
+                analysis.answer(Answer::Exited(1, Some("tool ended with 1".into())));
+                parts = 1;
+            }
             Some(Wanted::Body) => {
                 let part = if parts == 0 { &b""[..] } else { b"{\"a\": 1}" };
                 analysis.answer(Answer::Body(part.to_vec()));
@@ -1323,7 +1357,8 @@ fn run_slices(analysis: &mut Analysis, extent: u64) -> Result<Report, Rejection>
 
 const SERVERS: &str = "hiewbie-extension 2\nid=ask\nname=Ask\nversion=1\nmodule=ask.wasm\n\
      sha256=0000000000000000000000000000000000000000000000000000000000000000\n\
-     input=document\nhttp=https://one.example\nhttp=http://localhost:8080\n";
+     input=document\nhttp=https://one.example\nhttp=http://localhost:8080\n\
+     program=file --brief {document}\n";
 
 /// Examples of every kind of input. The modules and manifests are the ones in
 /// `examples/plugins`, as far as they fit into an input.
@@ -1391,6 +1426,19 @@ pub(super) fn seeds() -> Vec<(String, Vec<u8>)> {
         "module-request".into(),
         [&[3, 0x82, 0][..], &sender].concat(),
     ));
+    // Run a program with this text as its input, and show what it prints.
+    let mut body = [i32_const(0), i32_const(2), i32_const(16)].concat();
+    body.extend([0x10, 0, 0x1a]);
+    body.extend([i32_const(2), i32_const(0x100)].concat());
+    body.extend([0x10, 1]);
+    body.extend(i32_const(2));
+    body.push(0x6a);
+    let imports = [Import::Execute, Import::Response, Import::Read];
+    let runner = module(&imports, 0x200, b"V input for tool ", &body, 0);
+    seeds.push((
+        "module-program".into(),
+        [&[3, 0x0e, 0][..], &runner].concat(),
+    ));
     for (name, rest) in [
         (
             "get",
@@ -1409,9 +1457,10 @@ pub(super) fn seeds() -> Vec<(String, Vec<u8>)> {
     }
     let every_line = "hiewbie-extension 2\nid=all\nname=All lines\nversion=1.2\nmodule=all.wasm\n\
          sha256=0000000000000000000000000000000000000000000000000000000000000000\n\
-         input=document\nreads=names\nreads=image\nreads=view\nstorage=private\noutput=text\nrun=long\nuses=echo:1\n\
+         input=document\nreads=names\nreads=image\nreads=view\nstorage=private\noutput=text\nrun=long\n\
          argument=key:hex:Key:55 8B\nargument=from:number:From:10t\nargument=list:file:List:\n\
-         argument=other:large-file:Other:\nhttp=https://one.example\nhttp=http://[::1]:8080\n";
+         argument=other:large-file:Other:\nhttp=https://one.example\nhttp=http://[::1]:8080\n\
+         program=file --brief {document}\nprogram=python3.12 -\n";
     seeds.push((
         "manifest-every-line".into(),
         [
@@ -1476,11 +1525,28 @@ pub(super) fn seeds() -> Vec<(String, Vec<u8>)> {
 
 #[cfg(test)]
 mod tests {
-    use super::{CALL_BYTES, Import, check};
+    use super::{CALL_BYTES, Descriptor, Import, check, seeds};
 
     /// Text for reports and progress, in lines of 32 bytes.
     const LINES: &[u8; 64] =
         b"V a row of the view \xce\xb2 and more\nG 3 4 bytes three to six or so\n\n";
+
+    #[test]
+    fn the_written_manifests_parse() {
+        let seeds = seeds();
+        let written = seeds.iter().filter(|(name, _)| {
+            name.starts_with("manifest-request") || name == "manifest-every-line"
+        });
+        let mut count = 0;
+        for (name, seed) in written {
+            let text = seed[1..].split(|&byte| byte == 0).next().unwrap();
+            let text = std::str::from_utf8(text).unwrap();
+            let parsed = Descriptor::parse(text);
+            assert!(parsed.is_ok(), "{name}: {:?}", parsed.err());
+            count += 1;
+        }
+        assert_eq!(count, 4);
+    }
 
     /// Host calls from a fixed sequence of numbers. Most are well formed, so
     /// that long sequences reach their end.

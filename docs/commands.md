@@ -3009,8 +3009,9 @@ with it. Read the address: it can contain parts of the open file.
 
 A decision belongs to one module with its ID and SHA-256, and to one server. A changed
 module asks again, and so does another server. The catalog shows `requests allowed` or
-`requests denied` when there is a decision, and **F6 Forget** removes it. Ctrl+C at the question ends the run. Saved decisions are in the same `extension-grants.json` as those about
-[edits](#edit-extensions). The time you need for an answer does not count for the
+`requests denied` when there is a decision, and **F6 Forget** removes it. Ctrl+C at the
+question ends the run. Saved decisions are in the same `extension-grants.json` as those
+about [edits](#edit-extensions). The time you need for an answer does not count for the
 limits of the run.
 
 A module that gets no answer can go on without it. The results then say why, for example
@@ -3023,18 +3024,58 @@ saved decision **Always**, or if you name the server:
 hiewbie --run-extension known-file.hxe --extension-allow https://hashlookup.circl.lu FILE
 ```
 
-`--extension-allow SERVER` counts for this run and saves nothing. The server must be one
-of the manifest. You can repeat the option.
+`--extension-allow NAME` counts for this run and saves nothing. The server, or the
+[program](#other-programs), must be one of the manifest. You can repeat the option.
 
 The browser asks the same question with the buttons **Send**, **Allow**, **Deny**,
 **Always**, **Never** and **Esc Refuse**. It has two limits of its own. A server
 answers a web page only if it allows other sites, and many do not. The request then fails
-with "no connection, or the server does not allow requests from this page". And a page cannot see where a redirect
-goes, so the browser does not follow one.
+with "no connection, or the server does not allow requests from this page". And a page
+cannot see where a redirect goes, so the browser does not follow one.
 
 The [known-file example](../examples/plugins/README.md) looks up the hash of the open
 file. The public server in its list does not allow other sites, so use it from the
 terminal.
+
+### Other programs
+
+A module can run a program that is installed on your computer, for example `file`, and
+show what it says. Its manifest has the whole command:
+
+```text
+program=file --brief {document}
+program=diec {document}
+```
+
+The catalog shows `runs programs` for such an entry, and nothing runs without your
+decision. The dialog shows the command, the file that the editor found for it in the
+directories of `PATH`, and how many bytes the module passes to it. `{document}` is a
+private copy of the open file with the changes that you have not saved. The program cannot
+change the open file through it, and the copy is removed afterward.
+
+**A program has all your rights, and the editor does not limit it.** Allow only commands
+that you would type yourself. Be careful with a command that starts a shell or another
+interpreter, because the module then decides what it does.
+
+The keys are the same as for [requests](#requests-to-a-server). A decision belongs to one
+module, one command and one program. When the program changes, for example after an
+update, the editor asks again. The catalog shows `a program is allowed` or `a program is
+denied` when there is a decision. Escape ends a program that takes too long, and one that
+wants to read from the terminal ends at once. On Windows,
+programs that this one started can go on.
+
+On the command line, name the program:
+
+```sh
+hiewbie --run-extension file-type.hxe --extension-allow file FILE
+```
+
+If a program fails, the results show its exit status and the first line of its error
+output. The browser cannot run programs; a module gets a refusal there and can go on
+without them.
+
+The [file-type example](../examples/plugins/README.md) asks `file` or the command line
+program of Detect It Easy.
 
 ### Long runs
 

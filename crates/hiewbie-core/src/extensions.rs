@@ -14,7 +14,7 @@ use crate::{
     ByteSource, Document, DocumentRevision, Error, FileOffset, LiteralReplacement, ViewMode,
 };
 
-pub use grants::{Decision, Grants, MAX_DECISIONS, Permission, SavedDecision};
+pub use grants::{Decision, Grants, MAX_DECISIONS, Permission, SavedDecision, SavedProgram};
 
 pub const MAX_MANIFEST_BYTES: usize = 4096;
 pub const MAX_EXTENSION_BYTES: usize = 64 * 1024;
@@ -346,6 +346,9 @@ pub struct AnalysisManifest {
     /// Declared with `http=` lines: the servers the module can send requests
     /// to, each with the user's consent.
     pub origins: Vec<String>,
+    /// Declared with `program=` lines: the programs the module can run on this
+    /// computer, each with its arguments and the user's consent.
+    pub programs: Vec<String>,
     /// Declared with `capability=`: the module may propose changes.
     pub edits: Option<EditCapability>,
     /// Declared with `storage=private`: the host keeps a small block of data
@@ -520,6 +523,7 @@ impl AnalysisManifest {
             (self.long, "can take minutes"),
             (!self.uses.is_empty(), "uses a service"),
             (!self.origins.is_empty(), "sends requests"),
+            (!self.programs.is_empty(), "runs programs"),
             (!self.arguments.is_empty(), "has values"),
         ]
         .into_iter()
@@ -534,12 +538,28 @@ impl AnalysisManifest {
 
     /// What the user decides about, for a message that it asks again.
     #[must_use]
-    pub fn protected_effects(&self) -> &'static str {
-        match (self.edits.is_some(), self.origins.is_empty()) {
-            (_, true) => "applying edits",
-            (false, false) => "sending requests",
-            (true, false) => "applying edits or sending requests",
-        }
+    pub fn protected_effects(&self) -> String {
+        let effects: Vec<&str> = [
+            (self.edits.is_some(), "applying edits"),
+            (!self.origins.is_empty(), "sending requests"),
+            (!self.programs.is_empty(), "running programs"),
+        ]
+        .into_iter()
+        .filter_map(|(declared, effect)| declared.then_some(effect))
+        .collect();
+        effects.join(" or ")
+    }
+
+    /// Whether a run can stop for a decision of the user.
+    #[must_use]
+    pub fn asks_during_run(&self) -> bool {
+        !self.origins.is_empty() || !self.programs.is_empty()
+    }
+
+    /// Whether there can be decisions about this module.
+    #[must_use]
+    pub fn needs_decisions(&self) -> bool {
+        self.edits.is_some() || self.asks_during_run()
     }
 
     /// The texts the fields start with.
@@ -673,6 +693,32 @@ fn valid_origin(text: &str) -> bool {
                 .all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit() || byte == b'-')
     });
     text.len() <= MAX_ORIGIN_BYTES && valid_port && (here || (name && text.starts_with("https://")))
+}
+
+/// Programs one module can run.
+pub const MAX_PROGRAMS: usize = 4;
+/// So that a question of the editor shows all of it.
+const MAX_COMMAND_BYTES: usize = 224;
+
+/// The word of a `program=` line that stands for a copy of the open file.
+pub const DOCUMENT_WORD: &str = "{document}";
+
+/// Whether the text is the bare name of a program and its arguments, with one
+/// space between them. A name with a path could be a file that came with the
+/// module or the open file.
+fn valid_command(text: &str) -> bool {
+    let name = text.split(' ').next().unwrap_or_default();
+    let mut lower = name.to_ascii_lowercase();
+    lower.drain(..lower.rfind('.').unwrap_or(lower.len()));
+    text.len() <= MAX_COMMAND_BYTES
+        && text.bytes().all(|byte| (b' '..=b'~').contains(&byte))
+        && text.split(' ').all(|word| !word.is_empty())
+        && name.starts_with(|first: char| first.is_ascii_alphanumeric())
+        && name
+            .bytes()
+            .all(|byte| byte.is_ascii_alphanumeric() || b"._+-".contains(&byte))
+        // Windows adds this itself, and it runs other kinds in a shell.
+        && !matches!(lower.as_str(), ".exe" | ".com" | ".bat" | ".cmd")
 }
 
 fn valid_name(name: &str) -> bool {
@@ -866,6 +912,29 @@ fn parse_analysis(input: &str) -> Result<AnalysisManifest, Error> {
         }
         origins.push(origin.into());
     }
+    let mut programs = Vec::<String>::new();
+    while let Some(command) = line.and_then(|line| line.strip_prefix("program=")) {
+        line = lines.next();
+        if !valid_command(command) || programs.iter().any(|other| other == command) {
+            return Err(manifest_error(
+                "expected a new program=name with arguments, without a path or .exe",
+            ));
+        }
+        if programs.len() == MAX_PROGRAMS {
+            return Err(manifest_error("a module can run 4 programs"));
+        }
+        programs.push(command.into());
+    }
+    if input != Input::Document
+        && programs
+            .iter()
+            .any(|command| command.contains(DOCUMENT_WORD))
+    {
+        return Err(manifest_error(
+            "a program= line with {document} needs input=document",
+        ));
+    }
+    let asks = !origins.is_empty() || !programs.is_empty();
     let edits = match line {
         None => None,
         Some("capability=edit") if input == Input::Document => {
@@ -892,15 +961,15 @@ fn parse_analysis(input: &str) -> Result<AnalysisManifest, Error> {
     }
     // A saved decision belongs to one module. With a service, another module
     // would decide what it applies to.
-    if !uses.is_empty() && (edits.is_some() || !origins.is_empty()) {
+    if !uses.is_empty() && (edits.is_some() || asks) {
         return Err(manifest_error(
-            "a module that uses a service cannot propose an edit or send requests",
+            "a module that uses a service cannot propose an edit, send requests or run programs",
         ));
     }
     // The header command only shows a file, at once and without a question.
-    if !formats.is_empty() && (edits.is_some() || !arguments.is_empty() || !origins.is_empty()) {
+    if !formats.is_empty() && (edits.is_some() || !arguments.is_empty() || asks) {
         return Err(manifest_error(
-            "a module that opens a format cannot ask for values, send requests or propose an edit",
+            "a module that opens a format cannot ask for values or do what the user decides about",
         ));
     }
     Ok(AnalysisManifest {
@@ -915,6 +984,7 @@ fn parse_analysis(input: &str) -> Result<AnalysisManifest, Error> {
         image,
         view,
         origins,
+        programs,
         edits,
         storage,
         output,
@@ -1684,6 +1754,75 @@ mod tests {
         ] {
             assert!(Descriptor::parse(&invalid).is_err(), "{invalid}");
         }
+    }
+
+    #[test]
+    fn a_program_is_a_bare_name_with_arguments() {
+        for command in [
+            "file",
+            "file --brief {document}",
+            "python3.12 -m json.tool {document}",
+            "x86_64-elf-objdump --file={document}",
+            "g++",
+        ] {
+            assert!(valid_command(command), "{command}");
+        }
+        for command in [
+            "",
+            " file",
+            "file ",
+            "file  --brief",
+            "file\t--brief",
+            "./file",
+            "/usr/bin/file",
+            "C:\\file",
+            "..",
+            ".file",
+            "-file",
+            "{document}",
+            "file.exe",
+            "file.BAT {document}",
+            "fil\u{e9}",
+            "file \u{e9}",
+        ] {
+            assert!(!valid_command(command), "{command}");
+        }
+        assert!(!valid_command(&format!(
+            "file {}",
+            "a".repeat(MAX_COMMAND_BYTES)
+        )));
+
+        let parse = |text: String| match Descriptor::parse(&text) {
+            Ok(Descriptor::Analysis(manifest)) => Ok(*manifest),
+            Ok(Descriptor::Operation(_)) => panic!("expected an analysis manifest"),
+            Err(error) => Err(error.to_string()),
+        };
+        let programs = |lines: &str| parse(analysis(&[("input", "document")]) + lines);
+        let manifest =
+            programs("http=https://example.com\nprogram=a {document}\nprogram=a\n").unwrap();
+        assert_eq!(manifest.programs, ["a {document}", "a"]);
+        assert!(manifest.traits().contains("sends requests, runs programs"));
+        assert_eq!(
+            manifest.protected_effects(),
+            "sending requests or running programs"
+        );
+        for (lines, reason) in [
+            ("program=a\nprogram=a\n", "expected a new program="),
+            (
+                "program=1\nprogram=2\nprogram=3\nprogram=4\nprogram=5\n",
+                "4 programs",
+            ),
+            ("program=a\nhttp=https://example.com\n", "extra line"),
+            ("uses=base64:1\nprogram=a\n", "uses a service"),
+        ] {
+            let error = programs(lines).unwrap_err();
+            assert!(error.contains(reason), "{lines}: {error}");
+        }
+        // A program cannot get more of the file than the manifest says.
+        let window = |command: &str| parse(format!("{}program={command}\n", analysis(&[])));
+        assert!(window("a").is_ok());
+        let error = window("a --file={document}").unwrap_err();
+        assert!(error.contains("needs input=document"), "{error}");
     }
 
     #[test]

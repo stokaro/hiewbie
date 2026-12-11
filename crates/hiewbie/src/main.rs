@@ -6,6 +6,7 @@ mod command_output;
 mod encoding_output;
 mod extension_http;
 mod extension_output;
+mod extension_program;
 mod extension_run;
 mod hiew_ini;
 mod hiew_xlt;
@@ -72,7 +73,7 @@ Options:
       --extension-output OUTPUT  Write what the extension derives to a new file
       --extension-argument ID=VALUE  Set a value the extension asks for (repeatable)
       --extension-service MANIFEST   Load a service the extension uses (repeatable)
-      --extension-allow SERVER       Let it send requests to a server of its manifest (repeatable)
+      --extension-allow NAME         Let it use a server or a program of its manifest (repeatable)
       --symbols       Print at most 64 parsed symbols, imports, and exports
       --imports       Print at most 64 parsed imports
       --exports       Print at most 64 parsed exports
@@ -468,12 +469,14 @@ fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<Invocation, St
                     continue;
                 }
                 Some("--extension-allow") => {
-                    let server = args
+                    let name = args
                         .next()
                         .and_then(|value| value.into_string().ok())
-                        .filter(|server| !server.is_empty())
-                        .ok_or("--extension-allow requires a server such as https://example.com")?;
-                    extension_allowed.push(server);
+                        .filter(|name| !name.is_empty())
+                        .ok_or(
+                            "--extension-allow requires a server or a program of the manifest",
+                        )?;
+                    extension_allowed.push(name);
                     continue;
                 }
                 Some("--extension-output") => {

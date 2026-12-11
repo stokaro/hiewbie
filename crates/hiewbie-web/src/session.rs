@@ -5734,7 +5734,10 @@ mod tests {
             frame.extensions[index].description,
             "Analyze the marked block · edits always allowed"
         );
-        assert_eq!(frame.extensions[index].decided, Some("applying edits"));
+        assert_eq!(
+            frame.extensions[index].decided.as_deref(),
+            Some("applying edits")
+        );
         assert_eq!(frame.extensions[0].decided, None);
         second.request(Request::Undo);
         second.request(Request::Discard);
@@ -7233,6 +7236,30 @@ mod tests {
     }
 
     #[test]
+    fn browser_refuses_a_program_and_the_module_goes_on() {
+        let mut session = Session::new(MemorySource::new(b"abc".to_vec()));
+        session.register_analysis_extension(
+            include_bytes!("../../../examples/plugins/file-type/file-type.hxe"),
+            include_bytes!("../../../examples/plugins/file-type/file-type.wasm"),
+        );
+        let index = session.frame().extensions.len() - 1;
+        for program in ["file", "diec"] {
+            request(
+                &mut session,
+                &format!(
+                    r#"{{"action":"run_extension","index":{index},"arguments":["{program}"]}}"#
+                ),
+            );
+            let frame = step_extension(&mut session);
+            assert!(frame.extension_run.is_none());
+            let results = frame.extension_results.unwrap();
+            assert_eq!(results.summary, format!("{program} was not run"));
+            let problem = format!("a browser cannot run {program}");
+            assert_eq!(results.problem, Some(problem));
+        }
+    }
+
+    #[test]
     fn browser_asks_before_the_worker_sends_a_request() {
         let mut session = Session::new(MemorySource::new(b"abc".to_vec()));
         session.register_analysis_extension(
@@ -7357,7 +7384,10 @@ mod tests {
         assert_eq!(results.summary, "The server did not answer");
         let problem = results.problem.unwrap();
         assert!(problem.contains("does not say where"), "{problem}");
-        assert_eq!(frame.extensions[index].decided, Some("sending requests"));
+        assert_eq!(
+            frame.extensions[index].decided.as_deref(),
+            Some("sending requests")
+        );
         let frame = run(&mut session, public);
         assert_eq!(frame.extension_run.unwrap().state, "sending");
         request(&mut session, r#"{"action":"extension_cancel"}"#);

@@ -69,6 +69,7 @@ struct Guest {
     manifest_provides: Option<Service>,
     manifest_uses: Vec<Service>,
     manifest_origins: Vec<String>,
+    manifest_programs: Vec<String>,
     start: bool,
     /// The body of `hiewbie_event(row, key)`, when exported.
     event: Option<Vec<u8>>,
@@ -96,6 +97,7 @@ impl Guest {
             manifest_provides: None,
             manifest_uses: Vec::new(),
             manifest_origins: Vec::new(),
+            manifest_programs: Vec::new(),
             manifest_edits: None,
             start: false,
             event: None,
@@ -269,6 +271,7 @@ impl Guest {
             provides: self.manifest_provides.clone(),
             uses: self.manifest_uses.clone(),
             origins: self.manifest_origins.clone(),
+            programs: self.manifest_programs.clone(),
             ..manifest(self.manifest_input, false)
         };
         Plugin::load(&self.encode(), &manifest)
@@ -1705,6 +1708,7 @@ fn manifest(input: Input, edits: bool) -> AnalysisManifest {
         provides: None,
         uses: Vec::new(),
         origins: Vec::new(),
+        programs: Vec::new(),
         arguments: Vec::new(),
         help: Vec::new(),
     }
@@ -3661,6 +3665,7 @@ fn a_service_can_do_nothing_but_answer() {
         ("hiewbie", "call", 7),
         ("hiewbie", "progress", 6),
         ("hiewbie", "request", 3),
+        ("hiewbie", "execute", 7),
     ] {
         let guest = Guest {
             imports: vec![imports],
@@ -3795,6 +3800,27 @@ impl Guest {
     fn fetching() -> Self {
         Self::asking(&[send(), vec![0x1a], receive(0, 4096)].concat())
     }
+}
+
+impl Guest {
+    /// A module that runs programs. `execute` and `response` are its imports.
+    fn running(body: &[u8]) -> Self {
+        Self {
+            imports: vec![("hiewbie", "execute", 7), ("hiewbie", "response", 3)],
+            manifest_programs: vec!["first --brief".into(), "second".into()],
+            ..Self::analyze(body)
+        }
+    }
+
+    /// Give the whole input to a program and read its output as the report.
+    fn piping(program: i32) -> Self {
+        Self::running(&[execute(program), vec![0x1a], receive(0, 4096)].concat())
+    }
+}
+
+/// Call `hiewbie.execute` with the whole input.
+fn execute(program: i32) -> Vec<u8> {
+    [i32_const(program), send()].concat()
 }
 
 fn send() -> Vec<u8> {
@@ -3967,6 +3993,104 @@ fn a_request_that_the_manifest_does_not_cover_ends_the_run() {
 }
 
 #[test]
+fn a_guest_reads_the_output_of_a_program() {
+    let mut analysis = asked(&Guest::piping(1), b"to the program");
+    let job = Job {
+        command: "second".into(),
+        input: b"to the program".to_vec(),
+    };
+    assert_eq!(analysis.wanted(), Some(Wanted::Program(&job)));
+    // A redirect belongs to a request.
+    analysis.answer(Answer::Redirect("https://one.example/".into()));
+    assert_eq!(analysis.wanted(), Some(Wanted::Program(&job)));
+    analysis.answer(Answer::Exited(0, None));
+    assert!(advance(&mut analysis).is_none());
+    assert_eq!(analysis.wanted(), Some(Wanted::Body));
+    analysis.answer(Answer::Body(b"M printed\n".to_vec()));
+    let report = advance(&mut analysis).unwrap().unwrap();
+    assert_eq!(report.message.as_deref(), Some("printed"));
+    assert_eq!(report.problem, None);
+}
+
+#[test]
+fn a_guest_gets_the_status_of_a_program() {
+    // The offset of the finding is the digit for the status plus 4.
+    let mut body = [i32_const(2), i32_const(52), execute(0)].concat();
+    body.extend([0x6a, 0x3a, 0, 0]);
+    body.extend(i32_const(8));
+    let guest = Guest {
+        data: b"F 0 1 x\n".to_vec(),
+        ..Guest::running(&body)
+    };
+    let problem = Some("first: wrong option".to_owned());
+    for (answer, offset) in [
+        (Answer::Exited(2, problem.clone()), 6),
+        // Only a failure is negative for the guest.
+        (Answer::Exited(-2, problem.clone()), 4),
+        (Answer::Failed(Failure::Denied, problem.clone().unwrap()), 3),
+        (
+            Answer::Failed(Failure::Connection, problem.clone().unwrap()),
+            2,
+        ),
+    ] {
+        let mut analysis = asked(&guest, GET);
+        analysis.answer(answer);
+        let report = advance(&mut analysis).unwrap().unwrap();
+        assert_eq!(report.findings[0].offset, offset);
+        assert_eq!(report.problem, problem);
+    }
+}
+
+#[test]
+fn a_program_that_the_manifest_does_not_have_ends_the_run() {
+    let run = |guest: &Guest| {
+        let mut analysis = guest.load().unwrap().start(b"x", Access::Read).unwrap();
+        let result = advance(&mut analysis);
+        assert_eq!(analysis.wanted(), None);
+        result.unwrap().unwrap_err()
+    };
+    for program in [-1, 2] {
+        let error = run(&Guest::piping(program)).to_string();
+        assert!(error.contains(&format!("no program {program}")), "{error}");
+    }
+    let give = |from: i32, len: i32| {
+        let call = [i32_const(0), i32_const(from), i32_const(len)].concat();
+        Guest::running(&[call, vec![0x10, 0]].concat())
+    };
+    assert_eq!(run(&give(1 << 30, 4)), Rejection::MemoryLimit);
+    let error = run(&give(0, 2 << 20)).to_string();
+    assert!(error.contains("1 MiB"), "{error}");
+
+    let undeclared = Guest {
+        manifest_programs: Vec::new(),
+        ..Guest::piping(0)
+    };
+    let message = undeclared.load().err().unwrap().to_string();
+    assert!(message.contains("needs program= lines"), "{message}");
+    let unused = Guest {
+        manifest_programs: vec!["first".into()],
+        ..Guest::returning(0)
+    };
+    let message = unused.load().err().unwrap().to_string();
+    assert!(message.contains("imports hiewbie.execute"), "{message}");
+    // The module does not have to read a document that its program gets.
+    let mut reader = Guest {
+        manifest_input: Input::Document,
+        ..Guest::piping(0)
+    };
+    let message = reader.load().err().unwrap().to_string();
+    assert!(message.contains("imports hiewbie.read"), "{message}");
+    reader.manifest_programs[0] = "first {document}".into();
+    reader.load().unwrap();
+    let answer = Guest {
+        imports: vec![("hiewbie", "response", 3)],
+        ..Guest::returning(0)
+    };
+    let message = answer.load().err().unwrap().to_string();
+    assert!(message.contains("http= or program= lines"), "{message}");
+}
+
+#[test]
 fn a_redirect_is_a_request_of_its_own() {
     let mut analysis = asked(&Guest::fetching(), GET);
     for step in 0..5 {
@@ -4007,13 +4131,14 @@ fn a_run_sends_a_limited_number_of_requests() {
 fn a_run_pauses_while_the_user_decides() {
     struct Ask(u32);
     impl Network for Ask {
-        fn poll(&mut self, wanted: Wanted<'_>) -> Exchanged {
+        fn poll(&mut self, wanted: Wanted<'_>, _: &mut Reader<'_>) -> Exchanged {
             self.0 += 1;
             match (wanted, self.0) {
                 (Wanted::Answer(_), 1) => Exchanged::Nothing,
                 (Wanted::Answer(_), 2) => Exchanged::Ask,
                 (Wanted::Answer(_), _) => Exchanged::Answer(Answer::Status(200)),
                 (Wanted::Body, _) => Exchanged::Answer(Answer::Body(b"M yes\n".to_vec())),
+                (Wanted::Program(_), _) => panic!("it runs no program"),
             }
         }
     }

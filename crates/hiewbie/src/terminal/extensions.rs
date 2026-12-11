@@ -12,8 +12,8 @@ use std::{
 
 use hiewbie::file::{self, FileSource};
 use hiewbie_core::extensions::{
-    AnalysisManifest, ArgumentKind, Catalog, Decision, Descriptor, Entry, Grants, Operation,
-    OutputKind, Permission, ProposedEdit,
+    AnalysisManifest, ArgumentKind, Catalog, DOCUMENT_WORD, Decision, Descriptor, Entry, Grants,
+    Operation, OutputKind, Permission, ProposedEdit,
 };
 use hiewbie_core::formats::FileRange;
 use hiewbie_core::{ByteSource, Command, DocumentRevision, FileOffset};
@@ -31,8 +31,10 @@ use ratatui::{
 };
 
 use crate::clipboard::{self, Copied};
-use crate::extension_http::{Choice, Client};
-use crate::extension_run::{PendingRun, RunError, load_module, read_argument_file, read_manifest};
+use crate::extension_program::program_name;
+use crate::extension_run::{
+    Choice, Outside, PendingRun, Question, RunError, load_module, read_argument_file, read_manifest,
+};
 use crate::settings::extension_data;
 
 use super::analysis::AnalysisPage;
@@ -97,15 +99,15 @@ const REVIEW_KEYS: &[Binding<ExtensionAction>] = &[
 const REQUEST_KEYS: &[Binding<ExtensionAction>] = &[
     Binding::help_key(ExtensionAction::Help),
     Binding::new(5, "Allow", ExtensionAction::Allow)
-        .documented("Send it, and this module's later requests to this server until it unloads"),
+        .documented("Allow it, and the same server or command of this module until it unloads"),
     Binding::new(8, "Deny", ExtensionAction::Deny)
-        .documented("Refuse this module's requests to this server until it unloads"),
+        .documented("Refuse it, and the same server or command of this module until it unloads"),
     Binding::new(5, "Always", ExtensionAction::Always)
         .modified(KeyModifiers::ALT)
-        .documented("Send it, and save the decision for this module and server"),
+        .documented("Allow it, and save the decision for this module and server or program"),
     Binding::new(8, "Never", ExtensionAction::Never)
         .modified(KeyModifiers::ALT)
-        .documented("Refuse it, and save the decision for this module and server"),
+        .documented("Refuse it, and save the decision for this module and server or program"),
 ];
 
 const MARK_KEY: Binding<ExtensionAction> = Binding::new(3, "Mark", ExtensionAction::Mark)
@@ -170,7 +172,7 @@ pub(super) struct ExtensionPicker {
     pointer: ListPointer,
     results: Option<Box<Results>>,
     pending: Option<Box<PendingRun>>,
-    /// A run that waits until the user decides about its request.
+    /// A run that waits until the user decides about its request or program.
     question: Option<Box<PendingRun>>,
     /// The header command opened this, so the results close to the view.
     format: bool,
@@ -450,7 +452,7 @@ impl Results {
             analysis,
             revision: self.revision.clone(),
             source: None,
-            requests: Client::default(),
+            outside: Outside::default(),
             spent: Duration::ZERO,
             news: News::default(),
         })
@@ -628,9 +630,9 @@ impl ExtensionPicker {
             .as_ref()
             .filter(|results| results.viewing && !reviewing)
             .map(|results| results.view.len());
-        let question = self.question.as_ref().and_then(|run| run.request());
+        let question = self.question.as_ref().and_then(|run| run.question());
         let (width, height) = match view_rows {
-            _ if let Some(request) = question => (66, request_lines(request).len() as u16 + 8),
+            _ if let Some(question) = question => (66, question_lines(question).len() as u16 + 5),
             _ if reviewing => (66, 11),
             _ if self.form.is_some() => (66, 10),
             Some(view_rows) => (
@@ -687,19 +689,22 @@ impl ExtensionPicker {
             return;
         }
 
-        if let Some(request) = question {
+        if let Some(question) = question {
             self.pointer.frame(Rect::default(), 0, 0, surface.close);
             let name = self
                 .running(catalog)
                 .map_or("The extension", |manifest| manifest.name.as_str());
-            let mut lines = vec![format!("{} wants to send a request", escaped_text(name))];
-            lines.extend(request_lines(request));
-            lines.extend([
-                "It can contain parts of the open file".into(),
-                "F5/F8 count for this server until unload; with Alt always".into(),
-                self.error.clone().unwrap_or_default(),
-                "Enter sends it once | F5 Allow | F8 Deny | Esc refuses".into(),
-            ]);
+            let mut lines = vec![format!("{} {}", escaped_text(name), wish(question))];
+            lines.extend(question_lines(question));
+            lines.push(self.error.clone().unwrap_or_default());
+            lines.push(match question {
+                Question::Request(_) => {
+                    "Enter sends it once | F5 Allow | F8 Deny | Esc refuses".into()
+                }
+                Question::Program { .. } => {
+                    "Enter runs it once | F5 Allow | F8 Deny | Esc refuses".into()
+                }
+            });
             for (index, line) in lines.into_iter().enumerate() {
                 let style = if index == 0 { FOCUSED_ROW } else { PANEL };
                 frame.render_widget(Paragraph::new(line).style(style), row(body, index as u16));
@@ -907,7 +912,7 @@ impl ExtensionPicker {
             .clone()
             .or_else(|| match catalog.entry(self.selected) {
                 Some(Entry::Analysis(manifest)) => Some(format!(
-                    "{}{}{}{}{} · v{}",
+                    "{}{}{}{}{}{} · v{}",
                     manifest.input.description(),
                     match (manifest.edits, grants.decision(manifest, Permission::Edits),) {
                         (None, _) => String::new(),
@@ -925,12 +930,18 @@ impl ExtensionPicker {
                         (Some(_), Some(Decision::Allow)) => " · edits allowed".into(),
                         (Some(_), Some(Decision::Deny)) => " · edits denied".into(),
                     },
-                    manifest.traits(),
+                    // Before what does not change, because the row can end here.
                     match grants.requests(manifest) {
                         None => "",
                         Some(Decision::Allow) => " · requests allowed",
                         Some(Decision::Deny) => " · requests denied",
                     },
+                    match grants.programs(manifest).next() {
+                        None => "",
+                        Some((.., Decision::Allow)) => " · a program is allowed",
+                        Some((.., Decision::Deny)) => " · a program is denied",
+                    },
+                    manifest.traits(),
                     if following == Some(manifest.id.as_str()) {
                         " · follows the cursor"
                     } else {
@@ -1005,7 +1016,7 @@ impl<S: ByteSource> Ui<S> {
                 | ExtensionAction::Never
                     if picker.question.is_some() =>
                 {
-                    self.decide_request(&mut picker, action);
+                    self.decide_question(&mut picker, action);
                 }
                 ExtensionAction::Allow
                 | ExtensionAction::Deny
@@ -1622,9 +1633,9 @@ impl<S: ByteSource> Ui<S> {
         }
     }
 
-    /// Decide about the request of a paused run with a key that also counts
-    /// for later runs, and let the run go on.
-    fn decide_request(&mut self, picker: &mut ExtensionPicker, action: ExtensionAction) {
+    /// Decide about what a paused run waits for with a key that also counts for
+    /// later runs, and let the run go on.
+    fn decide_question(&mut self, picker: &mut ExtensionPicker, action: ExtensionAction) {
         let Some(manifest) = picker.running(&self.extensions).cloned() else {
             return;
         };
@@ -1635,8 +1646,16 @@ impl<S: ByteSource> Ui<S> {
             ExtensionAction::Allow | ExtensionAction::Always => Decision::Allow,
             _ => Decision::Deny,
         };
-        let origin = run.request().map(|request| request.origin().to_owned());
-        let permission = Permission::Requests(origin.as_deref().unwrap_or_default());
+        let permission = match run.question() {
+            Some(Question::Request(request)) => Permission::Requests(request.origin()),
+            Some(Question::Program {
+                command, identity, ..
+            }) => Permission::Program(command, identity),
+            None => {
+                picker.question = Some(run);
+                return;
+            }
+        };
         let recorded = match action {
             ExtensionAction::Always | ExtensionAction::Never => {
                 self.save_decision(&manifest, permission, decision)
@@ -1700,7 +1719,7 @@ impl<S: ByteSource> Ui<S> {
                 Err(error) => error,
             });
         }
-        if manifest.edits.is_some() || !manifest.origins.is_empty() || !manifest.storage {
+        if manifest.needs_decisions() || !manifest.storage {
             messages.push(self.forget_decisions(&manifest));
         }
         messages.join("; ")
@@ -1838,13 +1857,13 @@ impl<S: ByteSource> Ui<S> {
         let results = picker.results.as_ref().map(|results| &results.manifest);
         let source = run.source.as_ref().map(|source| &source.manifest);
         if let Some(manifest) = source.or(results) {
-            run.requests.remember(manifest, &self.extension_grants);
+            run.outside.remember(manifest, &self.extension_grants);
         }
         Some(*run)
     }
 
-    /// Show what a run wants to send, and wait for a decision.
-    pub(super) fn ask_extension_request(&mut self, run: PendingRun) {
+    /// Show what a run wants to send or start, and wait for a decision.
+    pub(super) fn ask_extension_question(&mut self, run: PendingRun) {
         if let Some(Dialog::Extensions(picker)) = &mut self.dialog {
             picker.clear_pointer();
             picker.error = None;
@@ -2043,7 +2062,7 @@ impl<S: ByteSource> Ui<S> {
         };
         match run.analyze_here(&mut self.editor).transpose() {
             Some(result) => self.finish_extension_run(run, Some(result), None),
-            None => self.ask_extension_request(run),
+            None => self.ask_extension_question(run),
         }
         true
     }
@@ -2219,7 +2238,7 @@ pub(super) fn run(
     match result.map(Result::transpose) {
         Some(None) => {
             run.news = latest;
-            ui.ask_extension_request(run);
+            ui.ask_extension_question(run);
         }
         Some(result) => ui.finish_extension_run(run, result, latest.report),
         None => ui.finish_extension_run(run, None, latest.report),
@@ -2227,23 +2246,70 @@ pub(super) fn run(
     Ok(())
 }
 
-/// Rows of a dialog for the address of a request. The rest of a longer one is
-/// not shown.
-const URL_ROWS: usize = 4;
+/// Rows of a dialog for an address, a command or a path. The rest of a longer
+/// one is not shown.
+const LONG_ROWS: usize = 4;
 /// What a row of the dialog has room for after two spaces.
-const URL_COLUMNS: usize = 56;
+const LONG_COLUMNS: usize = 56;
+
+fn long_lines(text: &str) -> Vec<String> {
+    let text: Vec<char> = text.chars().collect();
+    let rows = text.chunks(LONG_COLUMNS).take(LONG_ROWS);
+    let mut lines: Vec<String> = rows
+        .map(|row| format!("  {}", row.iter().collect::<String>()))
+        .collect();
+    let hidden = text.len().saturating_sub(LONG_ROWS * LONG_COLUMNS);
+    if hidden > 0 {
+        lines.push(format!("  and {hidden} more characters"));
+    }
+    lines
+}
+
+const fn wish(question: Question<'_>) -> &'static str {
+    match question {
+        Question::Request(_) => "wants to send a request",
+        Question::Program { .. } => "wants to run a program",
+    }
+}
+
+/// What the user has to know for the decision about a request or a program.
+fn question_lines(question: Question<'_>) -> Vec<String> {
+    match question {
+        Question::Request(request) => {
+            let mut lines = request_lines(request);
+            lines.push("It can contain parts of the open file".into());
+            lines.push("F5/F8 count for this server until unload; with Alt always".into());
+            lines
+        }
+        Question::Program {
+            command,
+            input,
+            path,
+            ..
+        } => {
+            let mut lines = long_lines(command);
+            lines.push(format!("{} is", program_name(command)));
+            lines.extend(long_lines(&escaped_text(&path.display().to_string())));
+            if command.contains(DOCUMENT_WORD) {
+                lines.push(format!(
+                    "{DOCUMENT_WORD} is a copy of the file with its changes"
+                ));
+            }
+            if input > 0 {
+                lines.push(format!("It gets {input} bytes of input from the extension"));
+            }
+            lines.push("It has all your rights, and the editor does not limit it".into());
+            lines.push("F5/F8 count for this command until unload; with Alt always".into());
+            lines
+        }
+    }
+}
 
 /// What a request sends, for the question about it. A request has only
 /// printable ASCII, so a character is one column.
 fn request_lines(request: &Request) -> Vec<String> {
-    let url: Vec<char> = request.url.chars().collect();
     let mut lines = vec![format!("{} to", request.method.name())];
-    let rows = url.chunks(URL_COLUMNS).take(URL_ROWS);
-    lines.extend(rows.map(|row| format!("  {}", row.iter().collect::<String>())));
-    let hidden = url.len().saturating_sub(URL_ROWS * URL_COLUMNS);
-    if hidden > 0 {
-        lines.push(format!("  and {hidden} more characters"));
-    }
+    lines.extend(long_lines(&request.url));
     let names: Vec<&str> = request
         .headers
         .iter()

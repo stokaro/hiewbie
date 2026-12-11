@@ -2679,6 +2679,114 @@ fn a_redirect_to_another_server_asks_again() {
     );
 }
 
+/// The example that runs programs, with `sort`, which every system has, in
+/// place of the one for each choice, and with a name that no system has.
+fn sorting() -> (tempfile::TempDir, std::path::PathBuf) {
+    let example = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../examples/plugins/file-type/file-type.hxe");
+    let directory = tempfile::tempdir().unwrap();
+    let manifest = directory.path().join("file-type.hxe");
+    let text = std::fs::read_to_string(&example).unwrap();
+    let text = text
+        .replace("program=file --brief {document}", "program=sort {document}")
+        .replace("program=diec {document}", "program=hiewbie-no-such-program");
+    assert!(text.contains("=sort {") && text.contains("=hiewbie-no"));
+    std::fs::write(&manifest, text).unwrap();
+    let module = example.with_extension("wasm");
+    std::fs::copy(module, directory.path().join("file-type.wasm")).unwrap();
+    (directory, manifest)
+}
+
+#[test]
+fn a_program_waits_for_a_decision_of_the_user() {
+    let config = tempfile::tempdir().unwrap();
+    let (_directory, manifest) = sorting();
+    let mut ui = ui(b"two\none\n");
+    ui.extension_grants_path = Some(config.path().join("extension-grants.json"));
+    load(&mut ui, &manifest);
+    let catalog = screen(&mut ui, 80, 25);
+    assert!(catalog.contains("runs programs"), "{catalog}");
+    let ask = |ui: &mut Ui<MemorySource>| {
+        key(ui, KeyCode::Enter);
+        key(ui, KeyCode::Enter);
+        assert!(ui.run_pending_extension());
+        screen(ui, 80, 25)
+    };
+    // The rows are in order only if the program got the content of the file. The
+    // view behind them shows it as it is.
+    let sorted = |shown: &str| {
+        let one = shown.rfind("one").unwrap_or(usize::MAX);
+        shown.contains("file says this about the file") && one < shown.rfind("two").unwrap_or(0)
+    };
+    let question = ask(&mut ui);
+    for part in [
+        "Ask a program for the file type wants to run a program",
+        "  sort {document}",
+        "sort is",
+        "{document} is a copy of the file with its changes",
+        "It has all your rights, and the editor does not limit it",
+        "F5/F8 count for this command until unload; with Alt always",
+        "Enter runs it once | F5 Allow | F8 Deny | Esc refuses",
+    ] {
+        assert!(question.contains(part), "{part}: {question}");
+    }
+
+    key(&mut ui, KeyCode::Esc);
+    assert!(ui.run_pending_extension());
+    let refused = screen(&mut ui, 80, 25);
+    assert!(refused.contains("sort may not run"), "{refused}");
+    key(&mut ui, KeyCode::Esc);
+
+    // Enter is for this run only.
+    assert_eq!(ask(&mut ui), question);
+    key(&mut ui, KeyCode::Enter);
+    assert!(ui.run_pending_extension());
+    let shown = screen(&mut ui, 80, 25);
+    assert!(sorted(&shown), "{shown}");
+    key(&mut ui, KeyCode::Esc);
+    assert_eq!(ask(&mut ui), question);
+
+    // A saved decision is for this command and this program.
+    alt(&mut ui, KeyCode::F(5));
+    assert!(ui.run_pending_extension());
+    let shown = screen(&mut ui, 80, 25);
+    assert!(sorted(&shown), "{shown}");
+    key(&mut ui, KeyCode::Esc);
+    let path = ui.extension_grants_path.clone().unwrap();
+    let saved = crate::settings::extension_grants::read(&path).unwrap();
+    assert_eq!(saved.len(), 1);
+    assert_eq!(saved[0].decision, Decision::Allow);
+    assert_eq!(
+        saved[0].program.as_ref().unwrap().command,
+        "sort {document}"
+    );
+    let shown = ask(&mut ui);
+    assert!(sorted(&shown), "{shown}");
+    key(&mut ui, KeyCode::Esc);
+    let catalog = screen(&mut ui, 80, 25);
+    assert!(catalog.contains("a program is allowed"), "{catalog}");
+    key(&mut ui, KeyCode::F(6));
+    let forgotten = screen(&mut ui, 80, 25);
+    assert!(
+        forgotten.contains("Ask a program for the file type asks again before running"),
+        "{forgotten}"
+    );
+    assert_eq!(ask(&mut ui), question);
+    control(&mut ui, KeyCode::Char('c'));
+    assert!(!ui.run_pending_extension());
+
+    // Nobody is asked about a program that is not there.
+    key(&mut ui, KeyCode::Enter);
+    key(&mut ui, KeyCode::End);
+    key(&mut ui, KeyCode::Enter);
+    assert!(ui.run_pending_extension());
+    let missing = screen(&mut ui, 80, 25);
+    assert!(
+        missing.contains("hiewbie-no-such-program is not in a directory of PATH"),
+        "{missing}"
+    );
+}
+
 #[test]
 fn a_request_waits_for_a_decision_of_the_user() {
     use crate::extension_http::test_server::{answer, serve};

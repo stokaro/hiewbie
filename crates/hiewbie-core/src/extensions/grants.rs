@@ -21,22 +21,21 @@ pub enum Permission<'a> {
     Edits,
     /// Send requests to this origin.
     Requests(&'a str),
+    /// Run this command of the manifest with the program that has this identity.
+    Program(&'a str, &'a [u8; 32]),
 }
 
 impl Permission<'_> {
-    fn origin(self) -> Option<String> {
-        match self {
-            Self::Edits => None,
-            Self::Requests(origin) => Some(origin.to_owned()),
-        }
-    }
-
     fn check(self, manifest: &AnalysisManifest) -> Result<(), Error> {
         let (declared, missing) = match self {
             Self::Edits => (manifest.edits.is_some(), "an edit capability"),
             Self::Requests(origin) => (
                 manifest.origins.iter().any(|declared| declared == origin),
                 "requests to this server",
+            ),
+            Self::Program(command, _) => (
+                manifest.programs.iter().any(|declared| declared == command),
+                "this program",
             ),
         };
         if declared {
@@ -56,17 +55,58 @@ pub struct SavedDecision {
     pub id: String,
     /// Lowercase hexadecimal SHA-256 of the module.
     pub sha256: String,
-    /// The server a decision about requests is for; none for edits.
+    /// The server a decision about requests is for.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub origin: Option<String>,
+    /// The program a decision is for. Without this and a server, it is for edits.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub program: Option<SavedProgram>,
     pub decision: Decision,
+}
+
+/// The program of a saved decision.
+#[derive(Clone, Debug, Eq, PartialEq, serde::Deserialize, serde::Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct SavedProgram {
+    /// As the manifest writes it, with the arguments.
+    pub command: String,
+    /// Lowercase hexadecimal SHA-256 of the path and the content, so that the
+    /// record does not name a path.
+    pub sha256: String,
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+enum Effect {
+    Edits,
+    Requests(String),
+    Program(String, [u8; 32]),
+}
+
+impl Effect {
+    /// Whether both are about the same thing, even if the program changed.
+    fn same_subject(&self, other: &Self) -> bool {
+        match (self, other) {
+            (Self::Program(command, _), Self::Program(other, _)) => command == other,
+            _ => self == other,
+        }
+    }
+}
+
+impl From<Permission<'_>> for Effect {
+    fn from(permission: Permission<'_>) -> Self {
+        match permission {
+            Permission::Edits => Self::Edits,
+            Permission::Requests(origin) => Self::Requests(origin.to_owned()),
+            Permission::Program(command, identity) => Self::Program(command.to_owned(), *identity),
+        }
+    }
 }
 
 #[derive(Clone, Debug)]
 struct Grant {
     id: String,
     sha256: [u8; 32],
-    origin: Option<String>,
+    effect: Effect,
     decision: Decision,
 }
 
@@ -75,30 +115,38 @@ impl Grant {
         Self {
             id: manifest.id.clone(),
             sha256: manifest.sha256,
-            origin: permission.origin(),
+            effect: permission.into(),
             decision,
         }
     }
 
+    fn is_about(&self, manifest: &AnalysisManifest) -> bool {
+        self.id == manifest.id && self.sha256 == manifest.sha256
+    }
+
     fn is_for(&self, manifest: &AnalysisManifest, permission: Permission<'_>) -> bool {
-        self.id == manifest.id
-            && self.sha256 == manifest.sha256
-            && match permission {
-                Permission::Edits => self.origin.is_none(),
-                Permission::Requests(origin) => self.origin.as_deref() == Some(origin),
+        self.is_about(manifest)
+            && match (&self.effect, permission) {
+                (Effect::Edits, Permission::Edits) => true,
+                (Effect::Requests(origin), Permission::Requests(other)) => origin == other,
+                (Effect::Program(command, identity), Permission::Program(other, found)) => {
+                    command == other && identity == found
+                }
+                _ => false,
             }
     }
 
     /// Whether a new decision for the same ID takes the place of this one:
     /// the same effect, or another module under that ID.
     fn is_replaced_by(&self, new: &Self) -> bool {
-        self.id == new.id && (self.sha256 != new.sha256 || self.origin == new.origin)
+        self.id == new.id && (self.sha256 != new.sha256 || self.effect.same_subject(&new.effect))
     }
 }
 
 /// Decisions about protected effects. Each belongs to one module artifact,
 /// the extension ID together with the module SHA-256, and to one effect. So a
-/// changed module asks again, and so does another server. A session decision
+/// changed module asks again, and so does another server or a changed program. A
+/// session decision
 /// ends on unload or when the session ends. A saved decision lasts until it is
 /// forgotten; the frontend stores it.
 #[derive(Clone, Debug, Default)]
@@ -137,7 +185,25 @@ impl Grants {
         self.session
             .iter()
             .chain(&self.saved)
-            .any(|grant| grant.id == manifest.id && grant.sha256 == manifest.sha256)
+            .any(|grant| grant.is_about(manifest))
+    }
+
+    /// Every decision about a program for this artifact, as the command, the
+    /// identity of the program and the decision. Session decisions come first.
+    pub fn programs<'a>(
+        &'a self,
+        manifest: &'a AnalysisManifest,
+    ) -> impl Iterator<Item = (&'a str, &'a [u8; 32], Decision)> {
+        self.session
+            .iter()
+            .chain(&self.saved)
+            .filter(|grant| grant.is_about(manifest))
+            .filter_map(|grant| match &grant.effect {
+                Effect::Program(command, identity) => {
+                    Some((command.as_str(), identity, grant.decision))
+                }
+                _ => None,
+            })
     }
 
     /// The decision that covers every server of the module, if there is one.
@@ -191,18 +257,23 @@ impl Grants {
             if !valid_id(&record.id) {
                 return Err(invalid("expected an extension ID"));
             }
+            let digest = |text| parse_digest(text).ok_or_else(|| invalid("expected a SHA-256"));
+            let effect = match (&record.origin, &record.program) {
+                (None, None) => Effect::Edits,
+                (Some(origin), None) if super::valid_origin(origin) => {
+                    Effect::Requests(origin.clone())
+                }
+                (None, Some(program)) if super::valid_command(&program.command) => {
+                    Effect::Program(program.command.clone(), digest(&program.sha256)?)
+                }
+                _ => return Err(invalid("expected a server or a program")),
+            };
             let grant = Grant {
                 id: record.id.clone(),
-                sha256: parse_digest(&record.sha256)
-                    .ok_or_else(|| invalid("expected a SHA-256"))?,
-                origin: record.origin.clone(),
+                sha256: digest(&record.sha256)?,
+                effect,
                 decision: record.decision,
             };
-            if let Some(origin) = &grant.origin
-                && !super::valid_origin(origin)
-            {
-                return Err(invalid("expected a server"));
-            }
             if saved.iter().any(|old| old.is_replaced_by(&grant)) {
                 return Err(invalid("duplicate extension ID"));
             }
@@ -219,7 +290,17 @@ impl Grants {
             .map(|grant| SavedDecision {
                 id: grant.id.clone(),
                 sha256: hex_digest(&grant.sha256),
-                origin: grant.origin.clone(),
+                origin: match &grant.effect {
+                    Effect::Requests(origin) => Some(origin.clone()),
+                    _ => None,
+                },
+                program: match &grant.effect {
+                    Effect::Program(command, identity) => Some(SavedProgram {
+                        command: command.clone(),
+                        sha256: hex_digest(identity),
+                    }),
+                    _ => None,
+                },
                 decision: grant.decision,
             })
             .collect()
@@ -267,12 +348,15 @@ mod tests {
     const DIGEST: &str = "979924ec78e0e97aec8c3fffbe2c6cbd59720e32240c0387925473e63e967a05";
     const FIRST: Permission<'_> = Permission::Requests("https://one.example");
     const SECOND: Permission<'_> = Permission::Requests("https://two.example:8443");
+    const COMMAND: &str = "tool --brief {document}";
+    const TOOL: Permission<'_> = Permission::Program(COMMAND, &[1; 32]);
 
     fn manifest(digest: &str) -> AnalysisManifest {
         let text = format!(
             "hiewbie-extension 2\nid=asks\nname=Asks\nversion=1\nmodule=asks.wasm\n\
-             sha256={digest}\ninput=window\nhttp=https://one.example\n\
-             http=https://two.example:8443\ncapability=edit\n"
+             sha256={digest}\ninput=document\nhttp=https://one.example\n\
+             http=https://two.example:8443\nprogram=tool --brief {{document}}\n\
+             capability=resize\n"
         );
         match Descriptor::parse(&text).unwrap() {
             Descriptor::Analysis(manifest) => *manifest,
@@ -285,6 +369,7 @@ mod tests {
         AnalysisManifest {
             edits: None,
             origins: Vec::new(),
+            programs: Vec::new(),
             ..manifest(DIGEST)
         }
     }
@@ -316,7 +401,7 @@ mod tests {
         assert!(!grants.any(&asks));
 
         // Nobody can grant what a manifest does not declare.
-        for permission in [Permission::Edits, FIRST] {
+        for permission in [Permission::Edits, FIRST, TOOL] {
             assert!(grants.set(&plain(), permission, Decision::Allow).is_err());
             assert!(grants.save(&plain(), permission, Decision::Allow).is_err());
         }
@@ -335,6 +420,55 @@ mod tests {
                 .unwrap();
         }
         assert!(grants.set(&asks, FIRST, Decision::Allow).is_err());
+    }
+
+    #[test]
+    fn a_changed_program_asks_again() {
+        let asks = manifest(DIGEST);
+        let changed = Permission::Program(COMMAND, &[2; 32]);
+        let mut grants = Grants::default();
+        grants.save(&asks, TOOL, Decision::Allow).unwrap();
+        grants.save(&asks, FIRST, Decision::Deny).unwrap();
+        assert_eq!(grants.decision(&asks, TOOL), Some(Decision::Allow));
+        assert_eq!(grants.decision(&asks, changed), None);
+        let other = Permission::Program("tool", &[1; 32]);
+        assert!(grants.save(&asks, other, Decision::Allow).is_err());
+
+        let records = grants.saved();
+        let program = records[0].program.clone().unwrap();
+        assert_eq!(program.command, COMMAND);
+        assert_eq!(program.sha256, "01".repeat(32));
+        let mut restored = Grants::default();
+        restored.restore(&records).unwrap();
+        assert_eq!(restored.saved(), records);
+        assert_eq!(
+            restored.programs(&asks).collect::<Vec<_>>(),
+            [(COMMAND, &[1; 32], Decision::Allow)]
+        );
+        // The decision about the changed program takes the place of the old one.
+        restored.save(&asks, changed, Decision::Deny).unwrap();
+        assert_eq!(restored.decision(&asks, TOOL), None);
+        assert_eq!(restored.saved().len(), 2);
+
+        for (command, sha256, origin) in [
+            ("/bin/tool", program.sha256.clone(), None),
+            (COMMAND, "01".into(), None),
+            (
+                COMMAND,
+                program.sha256.clone(),
+                Some("https://one.example".into()),
+            ),
+        ] {
+            let bad = SavedDecision {
+                program: Some(SavedProgram {
+                    command: command.into(),
+                    sha256,
+                }),
+                origin,
+                ..records[0].clone()
+            };
+            assert!(restored.restore(&[bad]).is_err(), "{command}");
+        }
     }
 
     #[test]
@@ -369,6 +503,7 @@ mod tests {
             id: "asks".into(),
             sha256: DIGEST.into(),
             origin: origin.map(Into::into),
+            program: None,
             decision,
         };
         assert_eq!(

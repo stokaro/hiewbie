@@ -102,7 +102,7 @@ pub(super) struct ExtensionEntryFrame {
     pub(super) block: bool,
     /// What a session or saved decision is about, if there is one; Forget
     /// removes it.
-    pub(super) decided: Option<&'static str>,
+    pub(super) decided: Option<String>,
     /// Whether the entry follows the cursor; `None` when it cannot.
     pub(super) follows: Option<bool>,
     /// The ID the page stores private data under, if the module keeps any.
@@ -277,12 +277,12 @@ impl<S: ByteSource> Session<S> {
                                 self.edit_decision(manifest).unwrap_or(edits.description()),
                             );
                         }
-                        text.push_str(&manifest.traits());
                         text.push_str(match self.extension_grants.requests(manifest) {
                             None => "",
                             Some(Decision::Allow) => " · requests allowed",
                             Some(Decision::Deny) => " · requests denied",
                         });
+                        text.push_str(&manifest.traits());
                         text
                     }
                     _ => entry.description().into(),
@@ -797,7 +797,7 @@ impl<S: ByteSource> Session<S> {
             self.keep_extension_data(&manifest.id, Vec::new());
             self.status.clone_from(&removed);
         }
-        if manifest.edits.is_some() || !manifest.origins.is_empty() || !manifest.storage {
+        if manifest.needs_decisions() || !manifest.storage {
             self.forget_extension_decision(&manifest);
             if manifest.storage {
                 self.status = format!("{removed}; {}", self.status);
