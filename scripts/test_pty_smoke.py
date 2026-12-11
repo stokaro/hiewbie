@@ -297,6 +297,14 @@ class PtyLifecycleTests(unittest.TestCase):
             self.assertNotIn(b"Scan completed", session.output)
             session.finish()
 
+    def test_action_returns_on_its_first_output_while_progress_keeps_redrawing(self) -> None:
+        with self.session() as session:
+            session.send(b"r", "start a scan without a marker", wait_for_quiet=False)
+            session.send(b"q", "cancel before the scan completes", expect_exit=True)
+            self.assertIn(b"Scan canceled", session.output)
+            self.assertNotIn(b"Scan completed", session.output)
+            session.finish()
+
     def test_commit_waits_for_the_editor_redraw_after_inode_replacement(self) -> None:
         destination = self.directory / "extract.bin"
         destination.write_bytes(b"ABCD")

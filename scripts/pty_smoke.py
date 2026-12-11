@@ -459,7 +459,8 @@ class PtySession:
         one also waits for that filesystem change and the end of the finishing
         dialog, when present. A specific output marker
         waits for the indicated cells from this action even after a quiet window.
-        An active operation can return on its marker to allow input during redraws.
+        An active operation can return on its marker, or on its first output
+        without one, to allow input during redraws.
         """
         started = time.monotonic()
         deadline = min(self.deadline, started + action_seconds)
@@ -479,7 +480,8 @@ class PtySession:
                 output_marker is not None
                 and self.output.find(output_marker[1], output_marker[0]) != -1
             )
-            if not wait_for_quiet and marker_seen and not expect_exit and commit is None:
+            started_drawing = received if output_marker is None else marker_seen
+            if not wait_for_quiet and started_drawing and not expect_exit and commit is None:
                 return
             now = time.monotonic()
             if (
