@@ -332,6 +332,9 @@ pub struct AnalysisManifest {
     /// Declared with `reads=image`: the module gets the file's name, the view
     /// and the sections and addresses of an executable.
     pub image: bool,
+    /// Declared with `reads=view`: the module gets the size of the view and
+    /// the selected column, and an event when the size changes.
+    pub view: bool,
     /// Declared with `capability=`: the module may propose changes.
     pub edits: Option<EditCapability>,
     /// Declared with `storage=private`: the host keeps a small block of data
@@ -500,6 +503,7 @@ impl AnalysisManifest {
             (!self.formats.is_empty(), "opens with F8"),
             (self.names, "reads names"),
             (self.image, "reads sections"),
+            (self.view, "fits the window"),
             (self.storage, "keeps data"),
             (self.output.is_some(), "has output"),
             (self.long, "can take minutes"),
@@ -725,8 +729,11 @@ fn parse_analysis(input: &str) -> Result<AnalysisManifest, Error> {
     };
     let names = reads("names");
     let image = reads("image");
+    let view = reads("view");
     if line.is_some_and(|line| line.starts_with("reads=")) {
-        return Err(manifest_error("expected reads=names, then reads=image"));
+        return Err(manifest_error(
+            "expected reads=names, then reads=image, then reads=view",
+        ));
     }
     let storage = match line {
         Some("storage=private") => {
@@ -830,6 +837,7 @@ fn parse_analysis(input: &str) -> Result<AnalysisManifest, Error> {
         formats,
         names,
         image,
+        view,
         edits,
         storage,
         output,
@@ -1677,16 +1685,17 @@ mod tests {
             assert!(Descriptor::parse(&manifest).is_err(), "{signatures}");
         }
         let Descriptor::Analysis(reader) = Descriptor::parse(
-            &(analysis(&[]) + "reads=names\nreads=image\nstorage=private\noutput=text\nrun=long\n"),
+            &(analysis(&[])
+                + "reads=names\nreads=image\nreads=view\nstorage=private\noutput=text\nrun=long\n"),
         )
         .unwrap() else {
             panic!("expected an analysis manifest");
         };
-        assert!(reader.names && reader.image && reader.storage);
-        assert!(reader.long && !manifest.long && !manifest.image);
+        assert!(reader.names && reader.image && reader.view && reader.storage);
+        assert!(reader.long && !manifest.long && !manifest.image && !manifest.view);
         assert_eq!(
             reader.traits(),
-            " · reads names, reads sections, keeps data, has output, can take minutes"
+            " · reads names, reads sections, fits the window, keeps data, has output, can take minutes"
         );
         assert!(manifest.verify(b"other bytes").is_err());
         let Descriptor::Analysis(block) =
@@ -1730,6 +1739,7 @@ mod tests {
             analysis(&[]) + "reads=files\n",
             analysis(&[]) + "reads=image\nreads=names\n",
             analysis(&[]) + "reads=image\nreads=image\n",
+            analysis(&[]) + "reads=view\nreads=image\n",
             analysis(&[]) + "format=0:504B0304\n",
             analysis(&[]) + "storage=private\nreads=names\n",
             analysis(&[]) + "storage=shared\n",

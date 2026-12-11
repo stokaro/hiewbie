@@ -18,8 +18,8 @@ use hiewbie_core::extensions::{
 use hiewbie_core::formats::FileRange;
 use hiewbie_core::{ByteSource, Command, DocumentRevision, FileOffset};
 use hiewbie_plugin::{
-    Analysis, Finding, FollowStep, Follower, News, Plugin, Rejection, Report, RowStyle, ViewEvent,
-    ViewKey, ViewRow,
+    Analysis, Finding, FollowStep, Follower, LinkedPart, MAX_VIEW_ROW_CHARS, News, Plugin,
+    Rejection, Report, RowStyle, ViewEvent, ViewKey, ViewRow, ViewSize,
 };
 use ratatui::{
     Frame, Terminal,
@@ -39,7 +39,7 @@ use super::field::{History, TextField};
 use super::hex_view::BYTE_BODY;
 use super::modal_keys::{self, Binding};
 use super::mouse::{ListGesture, ListPointer};
-use super::render::{self, FOCUSED_ROW, PANEL, dialog_surface_layout, row};
+use super::render::{self, ACTIVE, FOCUSED_ROW, PANEL, dialog_surface_layout, row};
 use super::{
     Dialog, EditorBackend, Help, HelpTopic, TerminalGuard, Ui, UiAction, escaped_text,
     is_control_char, redraw_after_worker_resume, save,
@@ -317,6 +317,11 @@ struct Results {
     view_selected: usize,
     /// Characters of every view row scrolled off to the left.
     column: usize,
+    /// The selected column of the view. In a row with linked parts it selects
+    /// one, so that Up and Down stay in the same place of a map.
+    view_column: usize,
+    /// What the guest knows about the size of the view.
+    size: ViewSize,
     /// Bytes the extension proposes. While present, the dialog asks for
     /// consent before it shows the findings.
     proposal: Option<ProposedEdit>,
@@ -333,6 +338,26 @@ const EVENT_PROGRESS_DELAY: Duration = Duration::from_millis(150);
 /// Columns Left and Right scroll a view row.
 const VIEW_SCROLL: usize = 8;
 
+/// Columns of the address before a view row.
+const ADDRESS_COLUMNS: u16 = 9;
+
+/// How much of a view with many rows fits into the dialog.
+pub(super) fn view_size(area: Rect) -> ViewSize {
+    let (frame, footer) = (8, 7);
+    ViewSize {
+        columns: view_dialog_width(area)
+            .min(area.width)
+            .saturating_sub(frame + ADDRESS_COLUMNS)
+            .clamp(1, MAX_VIEW_ROW_CHARS as u16),
+        rows: area.height.saturating_sub(1 + footer).max(1),
+    }
+}
+
+/// An address column, a row of 120 characters, and the borders.
+fn view_dialog_width(area: Rect) -> u16 {
+    area.width.saturating_sub(2).clamp(66, 137)
+}
+
 /// Bytes of the first change shown in the consent view.
 const PREVIEW_BYTES: usize = 8;
 
@@ -344,11 +369,15 @@ impl Results {
 
     /// The file range of a view row, if it has one.
     fn view_range(&self, row: &ViewRow) -> Option<FileRange> {
-        // Linked rows lie inside the analyzed input, like findings.
-        row.link.map(|(offset, len)| FileRange {
+        row.link.map(|link| self.range(link))
+    }
+
+    /// Linked rows and parts lie inside the analyzed input, like findings.
+    fn range(&self, (offset, len): (u64, u64)) -> FileRange {
+        FileRange {
             offset: FileOffset::new(self.base.get() + offset),
             len,
-        })
+        }
     }
 
     /// Show the report of a view event and keep the guest for the next one.
@@ -393,12 +422,59 @@ impl Results {
     /// Pass a key on the selected row to the guest, if it takes events.
     fn event(&mut self, key: ViewKey) -> Option<PendingRun> {
         let mut analysis = self.guest.take()?;
-        let row = self.view_selected;
-        analysis.event(ViewEvent { row, key }).then(|| PendingRun {
+        analysis.set_view(self.size);
+        let event = ViewEvent {
+            row: self.view_selected,
+            column: self.selected_column(),
+            key,
+        };
+        analysis.event(event).then(|| PendingRun {
             analysis,
             revision: self.revision.clone(),
             source: None,
         })
+    }
+
+    /// The selected linked part of the selected view row.
+    fn selected_part(&self) -> Option<&LinkedPart> {
+        let row = self.view.get(self.view_selected)?;
+        row.part_at(self.view_column).map(|part| &row.parts[part])
+    }
+
+    /// The selected column of the selected view row: the start of a linked
+    /// part, or where the mouse was.
+    fn selected_column(&self) -> usize {
+        match (self.selected_part(), self.view.get(self.view_selected)) {
+            (Some(part), _) => part.start,
+            (None, Some(row)) => self.view_column.min(row.text.chars().count()),
+            (None, None) => 0,
+        }
+    }
+
+    /// Select the next linked part of the row, or the one before it. Returns
+    /// false if the row has none.
+    fn step_part(&mut self, forward: bool) -> bool {
+        let Some(row) = self.view.get(self.view_selected) else {
+            return false;
+        };
+        let Some(part) = row.part_at(self.view_column) else {
+            return false;
+        };
+        let part = if forward {
+            (part + 1).min(row.parts.len() - 1)
+        } else {
+            part.saturating_sub(1)
+        };
+        self.view_column = row.parts[part].start;
+        true
+    }
+
+    /// Scroll sideways until the selected part is inside `columns`.
+    fn show_part(&mut self, columns: usize) {
+        if let Some(part) = self.selected_part() {
+            let (start, end) = (part.start, part.start + part.len);
+            self.column = self.column.max(end.saturating_sub(columns)).min(start);
+        }
     }
 
     fn widest_view_row(&self) -> usize {
@@ -421,6 +497,15 @@ impl ExtensionPicker {
         match &mut self.results {
             Some(results) => *results.selection() = index,
             None => self.selected = index,
+        }
+    }
+
+    /// Select what the pointer is on in a view row. `column` counts from the
+    /// left edge of the list.
+    fn select_column(&mut self, column: u16) {
+        if let Some(results) = self.results.as_mut().filter(|results| results.viewing) {
+            let shown = usize::from(column.saturating_sub(ADDRESS_COLUMNS));
+            results.view_column = results.column + shown;
         }
     }
 
@@ -515,9 +600,8 @@ impl ExtensionPicker {
         let (width, height) = match view_rows {
             _ if reviewing => (66, 11),
             _ if self.form.is_some() => (66, 10),
-            // An address column, a 120-character row, and the borders.
             Some(view_rows) => (
-                area.width.saturating_sub(2).clamp(66, 133),
+                view_dialog_width(area),
                 (view_rows as u16).saturating_add(7).max(10),
             ),
             None => (66, (rows as u16 + 7).min(17)),
@@ -597,9 +681,10 @@ impl ExtensionPicker {
             }
             return;
         }
-        if let Some(results) = &self.results
+        if let Some(results) = &mut self.results
             && results.viewing
         {
+            results.show_part(usize::from(body.width.saturating_sub(ADDRESS_COLUMNS)));
             let first = results
                 .view_selected
                 .saturating_sub(height.saturating_sub(1));
@@ -622,7 +707,7 @@ impl ExtensionPicker {
                     results.base,
                     view_row,
                     results.column,
-                    index != results.view_selected,
+                    (index == results.view_selected).then_some(results.view_column),
                 );
                 frame.render_widget(
                     Paragraph::new(line).style(style),
@@ -644,7 +729,11 @@ impl ExtensionPicker {
                 " | Tab Findings | F3 Mark"
             };
             let action = match results.view.get(results.view_selected) {
-                Some(row) if row.link.is_none() && results.guest.is_some() => "acts on the row",
+                Some(row)
+                    if row.link.is_none() && row.parts.is_empty() && results.guest.is_some() =>
+                {
+                    "acts on the row"
+                }
                 Some(ViewRow {
                     command: Some(command),
                     ..
@@ -1101,12 +1190,16 @@ impl<S: ByteSource> Ui<S> {
                 (KeyCode::Home, KeyModifiers::NONE) => *results.selection() = 0,
                 (KeyCode::End, KeyModifiers::NONE) => *results.selection() = last,
                 (KeyCode::Left, KeyModifiers::NONE) if results.viewing => {
-                    results.column = results.column.saturating_sub(VIEW_SCROLL);
+                    if !results.step_part(false) {
+                        results.column = results.column.saturating_sub(VIEW_SCROLL);
+                    }
                 }
                 (KeyCode::Right, KeyModifiers::NONE) if results.viewing => {
-                    let widest = results.widest_view_row();
-                    results.column = (results.column + VIEW_SCROLL)
-                        .min(widest.saturating_sub(1) / VIEW_SCROLL * VIEW_SCROLL);
+                    if !results.step_part(true) {
+                        let widest = results.widest_view_row();
+                        results.column = (results.column + VIEW_SCROLL)
+                            .min(widest.saturating_sub(1) / VIEW_SCROLL * VIEW_SCROLL);
+                    }
                 }
                 (KeyCode::Tab, KeyModifiers::NONE) => {
                     let other_rows = if results.viewing {
@@ -1122,7 +1215,11 @@ impl<S: ByteSource> Ui<S> {
                 }
                 (KeyCode::Enter, KeyModifiers::NONE) if results.viewing => {
                     if let Some(row) = results.view.get(results.view_selected) {
-                        match (results.view_range(row), row.command) {
+                        let range = match results.selected_part() {
+                            Some(part) => Some(results.range(part.link)),
+                            None => results.view_range(row),
+                        };
+                        match (range, row.command) {
                             (Some(range), Some(command)) => {
                                 match self.editor.prepare_extension_command(
                                     &results.revision,
@@ -1602,6 +1699,7 @@ impl<S: ByteSource> Ui<S> {
             self.extension_plugins.iter().map(|loaded| &*loaded.plugin),
             arguments,
             self.extension_data_directory.as_deref(),
+            self.extension_view,
         )
     }
 
@@ -1761,6 +1859,8 @@ impl<S: ByteSource> Ui<S> {
                     view: report.view,
                     view_selected: 0,
                     column: 0,
+                    view_column: 0,
+                    size: run.view,
                     proposal,
                 }))
             }
@@ -1799,21 +1899,42 @@ impl<S: ByteSource> Ui<S> {
         let Some(Dialog::Extensions(picker)) = &mut self.dialog else {
             return None;
         };
-        let code = match picker.pointer.gesture(event, now)? {
+        let gesture = picker.pointer.gesture(event, now)?;
+        let column = picker.pointer.column(event);
+        let code = match gesture {
             ListGesture::Close => KeyCode::Esc,
             ListGesture::Scroll(true) => KeyCode::Down,
             ListGesture::Scroll(false) => KeyCode::Up,
             ListGesture::Select(index) => {
                 picker.select(index);
+                picker.select_column(column);
                 picker.error = None;
                 return Some(UiAction::Continue);
             }
             ListGesture::Activate(index) => {
                 picker.select(index);
+                picker.select_column(column);
                 KeyCode::Enter
             }
         };
         Some(self.key(KeyEvent::new(code, KeyModifiers::NONE)))
+    }
+
+    /// Note how much of a view fits into the terminal. A module that asked for
+    /// the size draws its open view again.
+    pub(super) fn fit_extension_view(&mut self, area: Rect) {
+        self.extension_view = view_size(area);
+        if let Some(Dialog::Extensions(picker)) = &mut self.dialog
+            && picker.pending.is_none()
+            && let Some(results) = &mut picker.results
+            && results.viewing
+            && results.manifest.view
+            && results.proposal.is_none()
+            && results.size != self.extension_view
+        {
+            results.size = self.extension_view;
+            picker.pending = results.event(ViewKey::Resized).map(Box::new);
+        }
     }
 }
 
@@ -1943,19 +2064,46 @@ pub(super) fn run(
 }
 
 /// A view row after its address, without the first `hidden` characters. The
-/// selected row keeps its own colors, which are readable for every role.
-fn view_line(base: FileOffset, row: &ViewRow, mut hidden: usize, colored: bool) -> Line<'static> {
-    let mut line = Line::raw(row.link.map_or_else(
-        || " ".repeat(9),
+/// selected row keeps its own colors, which are readable for every role, and
+/// shows the linked part at the `selected` column with its address.
+fn view_line(
+    base: FileOffset,
+    row: &ViewRow,
+    mut hidden: usize,
+    selected: Option<usize>,
+) -> Line<'static> {
+    let part = selected
+        .and_then(|column| row.part_at(column))
+        .map(|part| &row.parts[part]);
+    let link = part.map(|part| part.link).or(row.link);
+    let mut line = Line::raw(link.map_or_else(
+        || " ".repeat(ADDRESS_COLUMNS.into()),
         |(offset, _)| format!("{:08X} ", base.get() + offset),
     ));
-    for (text, role) in row.segments() {
+    let mut add = |text: &str, style| {
         let shown: String = text.chars().skip(hidden).collect();
         hidden = hidden.saturating_sub(text.chars().count());
-        line.push_span(Span::styled(
-            escaped_text(&shown),
-            role.filter(|_| colored).map_or_else(Style::new, row_style),
-        ));
+        line.push_span(Span::styled(escaped_text(&shown), style));
+    };
+    match part {
+        Some(part) => {
+            let text: Vec<char> = row.text.chars().collect();
+            let (before, rest) = text.split_at(part.start);
+            let (linked, after) = rest.split_at(part.len);
+            for (text, style) in [
+                (before, Style::new()),
+                (linked, ACTIVE),
+                (after, Style::new()),
+            ] {
+                add(&text.iter().collect::<String>(), style);
+            }
+        }
+        None => {
+            for (text, role) in row.segments() {
+                let role = role.filter(|_| selected.is_none());
+                add(text, role.map_or_else(Style::new, row_style));
+            }
+        }
     }
     line
 }
@@ -1996,7 +2144,7 @@ pub(super) fn render_run(frame: &mut Frame<'_>, base: FileOffset, news: &News, c
         if report.view.is_empty() {
             66
         } else {
-            area.width.saturating_sub(2).clamp(66, 133)
+            view_dialog_width(area)
         },
         (rows as u16).saturating_add(7).max(10),
         Line::from(" Extensions ").centered(),
@@ -2012,7 +2160,7 @@ pub(super) fn render_run(frame: &mut Frame<'_>, base: FileOffset, news: &News, c
             .collect()
     } else {
         let rows = report.view.iter().skip(first);
-        rows.map(|row| view_line(base, row, 0, true)).collect()
+        rows.map(|row| view_line(base, row, 0, None)).collect()
     };
     let count = lines.len();
     for (index, line) in lines.into_iter().enumerate() {

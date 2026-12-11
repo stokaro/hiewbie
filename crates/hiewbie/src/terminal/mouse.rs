@@ -718,6 +718,11 @@ impl ListPointer {
         self.clicked = None;
     }
 
+    /// Columns between the left edge of the list and the pointer.
+    pub(super) fn column(&self, event: MouseEvent) -> u16 {
+        event.column.saturating_sub(self.rows.x)
+    }
+
     pub(super) fn gesture(
         &mut self,
         event: MouseEvent,

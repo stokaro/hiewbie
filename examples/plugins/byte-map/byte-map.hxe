@@ -1,0 +1,23 @@
+hiewbie-extension 2
+id=byte-map
+name=Map of the file
+version=1.0.0
+module=byte-map.wasm
+sha256=7eb9cdef36f33b6d0d56d36ef0a9a73871551c79cb7755a2cc80b311c6e0013b
+input=document
+reads=view
+help=Shows the file as a map that fills the window. Each character
+help=stands for a part of the file and says what its first bytes
+help=are:
+help=
+help=  .  zeros
+help=  f  FF bytes
+help=  t  text
+help=  :  other data
+help=  #  dense data, such as compressed or encrypted bytes
+help=
+help=The arrow keys or a click select a part. Enter or a double
+help=click goes to it.
+help=
+help=+ shows a quarter of the map around the selected part, - shows
+help=four times as much, and 0 shows the whole file.

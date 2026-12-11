@@ -43,6 +43,7 @@ use extensions::{
 };
 use hiewbie_core::annotations::sidecar::TextProfile;
 use hiewbie_core::transform::TransformSource;
+use hiewbie_plugin::ViewSize;
 
 #[derive(Deserialize)]
 #[serde(tag = "action", rename_all = "snake_case")]
@@ -395,12 +396,25 @@ pub(crate) enum Request {
     ExtensionViewRow {
         ticket: u32,
         index: usize,
+        /// The selected character, in a row whose parts have their own ranges.
+        #[serde(default)]
+        column: usize,
     },
     /// A key on a row of an interactive view: `Enter` or one character.
     ExtensionViewEvent {
         ticket: u32,
         index: usize,
+        #[serde(default)]
+        column: usize,
         key: String,
+    },
+    /// How much of a view the page can show at once.
+    ExtensionViewSize {
+        ticket: u32,
+        index: usize,
+        column: usize,
+        columns: u16,
+        rows: u16,
     },
     ExtensionResultsClose,
     ExtensionApply {
@@ -1264,6 +1278,8 @@ pub(crate) struct Session<S: ByteSource> {
     extension_follower: Option<hiewbie_plugin::Follower>,
     extension_results: Option<ExtensionResults>,
     extension_ticket: u32,
+    /// How much of a view the page shows, for the next run as well.
+    extension_view: ViewSize,
     replay: Option<ScriptPlayback>,
     reference_visible: bool,
     reference_return: Option<(FileOffset, ViewMode)>,
@@ -1325,6 +1341,7 @@ impl<S: ByteSource> Session<S> {
             extension_follower: None,
             extension_results: None,
             extension_ticket: 0,
+            extension_view: ViewSize::default(),
             replay: None,
             reference_visible: false,
             reference_return: None,
@@ -1872,11 +1889,33 @@ impl<S: ByteSource> Session<S> {
             Request::ExtensionFinding { ticket, index } => {
                 return self.open_extension_finding(ticket, index);
             }
-            Request::ExtensionViewRow { ticket, index } => {
-                return self.open_extension_view_row(ticket, index);
+            Request::ExtensionViewRow {
+                ticket,
+                index,
+                column,
+            } => {
+                return self.open_extension_view_row(ticket, index, column);
             }
-            Request::ExtensionViewEvent { ticket, index, key } => {
-                return self.start_extension_view_event(ticket, index, &key);
+            Request::ExtensionViewEvent {
+                ticket,
+                index,
+                column,
+                key,
+            } => {
+                return self.start_extension_view_event(ticket, index, column, &key);
+            }
+            Request::ExtensionViewSize {
+                ticket,
+                index,
+                column,
+                columns,
+                rows,
+            } => {
+                let size = ViewSize {
+                    columns: columns.max(1),
+                    rows: rows.max(1),
+                };
+                return self.resize_extension_view(ticket, index, column, size);
             }
             Request::ExtensionResultsClose => {
                 self.close_extension_results();
@@ -6141,6 +6180,7 @@ mod tests {
         session.request(Request::ExtensionViewRow {
             ticket,
             index: block,
+            column: 0,
         });
         let frame = session.frame();
         assert!(!frame.request_failed, "{}", frame.status);
@@ -6153,6 +6193,7 @@ mod tests {
         session.request(Request::ExtensionViewRow {
             ticket,
             index: block,
+            column: 0,
         });
         assert!(session.frame().request_failed);
         assert!(session.editor.block_selection().is_none());
@@ -6167,6 +6208,7 @@ mod tests {
         session.request(Request::ExtensionViewRow {
             ticket,
             index: code,
+            column: 0,
         });
         assert!(session.frame().request_failed);
         assert_eq!(session.editor.mode(), ViewMode::Hex);
@@ -6183,6 +6225,7 @@ mod tests {
         session.request(Request::ExtensionViewRow {
             ticket,
             index: code,
+            column: 0,
         });
         let frame = session.frame();
         assert!(frame.status.contains("changed after"), "{}", frame.status);
@@ -6197,6 +6240,7 @@ mod tests {
         session.request(Request::ExtensionViewRow {
             ticket,
             index: code,
+            column: 0,
         });
         assert_eq!(session.editor.mode(), ViewMode::Code);
         assert_eq!(session.editor.cursor().get(), 0x40);
@@ -6265,7 +6309,11 @@ mod tests {
         );
 
         // A heading has no address, and a stale ticket is refused.
-        session.request(Request::ExtensionViewRow { ticket, index: 0 });
+        session.request(Request::ExtensionViewRow {
+            ticket,
+            index: 0,
+            column: 0,
+        });
         let frame = session.frame();
         assert!(frame.request_failed);
         assert!(frame.status.contains("no address"), "{}", frame.status);
@@ -6273,11 +6321,13 @@ mod tests {
         session.request(Request::ExtensionViewRow {
             ticket: ticket + 1,
             index: machine,
+            column: 0,
         });
         assert!(session.frame().request_failed);
         session.request(Request::ExtensionViewRow {
             ticket,
             index: machine,
+            column: 0,
         });
         let frame = session.frame();
         assert!(!frame.request_failed, "{}", frame.status);
@@ -6520,7 +6570,11 @@ mod tests {
 
         let (mut session, ticket) = running();
         // The run owns the session, so its rows do nothing yet.
-        session.request(Request::ExtensionViewRow { ticket, index: 1 });
+        session.request(Request::ExtensionViewRow {
+            ticket,
+            index: 1,
+            column: 0,
+        });
         assert_eq!(session.frame().cursor, format!("{:016X}", 0));
         session.request(Request::ExtensionCancel);
         let frame = session.frame();
@@ -6529,7 +6583,11 @@ mod tests {
         assert!(!results.live && !results.interactive);
         assert_eq!(results.summary, "Not complete");
         assert!((2..128).contains(&results.view.len()));
-        session.request(Request::ExtensionViewRow { ticket, index: 1 });
+        session.request(Request::ExtensionViewRow {
+            ticket,
+            index: 1,
+            column: 0,
+        });
         assert_eq!(session.frame().cursor, format!("{:016X}", 0x3000));
         assert!(!session.dirty());
 
@@ -6784,6 +6842,7 @@ mod tests {
             session.request(Request::ExtensionViewEvent {
                 ticket,
                 index: 0,
+                column: 0,
                 key: " ".into(),
             });
         };
@@ -6882,6 +6941,7 @@ mod tests {
         session.request(Request::ExtensionViewEvent {
             ticket: first,
             index: 0,
+            column: 0,
             key: " ".into(),
         });
         let second = finish_extension(&mut session);
@@ -6907,6 +6967,7 @@ mod tests {
             session.request(Request::ExtensionViewEvent {
                 ticket,
                 index,
+                column: 0,
                 key: key.into(),
             });
             let frame = session.frame();
@@ -6919,6 +6980,7 @@ mod tests {
         session.request(Request::ExtensionViewEvent {
             ticket: second,
             index: 0,
+            column: 0,
             key: "Enter".into(),
         });
         let third = finish_extension(&mut session);
@@ -6932,9 +6994,84 @@ mod tests {
         session.request(Request::ExtensionViewRow {
             ticket: third,
             index: signature,
+            column: 0,
         });
         assert_eq!(session.editor.cursor().get(), 0x80);
         assert!(!session.dirty());
+    }
+
+    #[test]
+    fn browser_fits_a_map_into_the_page_and_opens_its_parts() {
+        let mut bytes = vec![0; 0x1000];
+        bytes.extend([0xff; 0x1000]);
+        let mut session = Session::new(MemorySource::new(bytes));
+        session.register_analysis_extension(
+            include_str!("../../../examples/plugins/byte-map/byte-map.hxe").as_bytes(),
+            include_bytes!("../../../examples/plugins/byte-map/byte-map.wasm"),
+        );
+        let index = session.frame().extensions.len() - 1;
+        let start = |session: &mut Session<MemorySource>| {
+            session.request(Request::RunExtension {
+                index,
+                arguments: Vec::new(),
+            });
+            finish_extension(session)
+        };
+        let rows = |session: &mut Session<MemorySource>| {
+            let results = session.frame().extension_results.unwrap();
+            assert!(results.sized && results.interactive);
+            let texts = results.view.iter().map(|row| row.text.clone());
+            (texts.collect::<Vec<_>>(), results.view)
+        };
+        let resize = |session: &mut Session<MemorySource>, ticket, columns, rows| {
+            session.request(Request::ExtensionViewSize {
+                ticket,
+                index: 1,
+                column: 2,
+                columns,
+                rows,
+            });
+            let frame = session.frame();
+            assert!(!frame.request_failed, "{}", frame.status);
+            frame.extension_run.is_some()
+        };
+        let ticket = start(&mut session);
+        // Six bytes in each character of the 80 x 20 that a run starts with.
+        assert_eq!(rows(&mut session).0.len(), 18);
+
+        // The module draws the map again, and the same size changes nothing.
+        assert!(resize(&mut session, ticket, 16, 4));
+        let ticket = finish_extension(&mut session);
+        let (texts, view) = rows(&mut session);
+        let (zeros, ones) = (".".repeat(16), "f".repeat(16));
+        assert_eq!(texts, [&*zeros, &*zeros, &*ones, &*ones]);
+        assert_eq!(view[1].parts[2], (2, 1, "00000900".into()));
+        assert!(!resize(&mut session, ticket, 16, 4));
+
+        // A quarter of the map, around the selected part.
+        session.request(Request::ExtensionViewEvent {
+            ticket,
+            index: 2,
+            column: 0,
+            key: "+".into(),
+        });
+        let ticket = finish_extension(&mut session);
+        assert_eq!(rows(&mut session).0, texts);
+        assert_eq!(rows(&mut session).1[0].parts[0].2, "00000C00");
+        session.request(Request::ExtensionViewRow {
+            ticket,
+            index: 2,
+            column: 3,
+        });
+        assert_eq!(session.editor.cursor().get(), 0x1060);
+        session.request(Request::PointerReturn);
+        assert_eq!(session.editor.cursor().get(), 0);
+
+        // The next run starts with the size of the page. A size for closed
+        // results is kept and runs nothing.
+        assert!(!resize(&mut session, ticket, 8, 2));
+        start(&mut session);
+        assert_eq!(rows(&mut session).0, [&zeros[..8], &ones[..8]]);
     }
 
     #[test]
@@ -6958,6 +7095,7 @@ mod tests {
             session.request(Request::ExtensionViewEvent {
                 ticket,
                 index: 0,
+                column: 0,
                 key: " ".into(),
             });
             session.request(request);
@@ -6971,10 +7109,15 @@ mod tests {
             session.request(Request::ExtensionViewEvent {
                 ticket,
                 index: 0,
+                column: 0,
                 key: " ".into(),
             });
             assert!(session.frame().request_failed);
-            session.request(Request::ExtensionViewRow { ticket, index: 2 });
+            session.request(Request::ExtensionViewRow {
+                ticket,
+                index: 2,
+                column: 0,
+            });
             let frame = session.frame();
             assert!(!frame.request_failed, "{}", frame.status);
             assert_eq!(session.editor.cursor().get(), 2);
@@ -7025,7 +7168,11 @@ mod tests {
         let results = frame.extension_results.unwrap();
         assert_eq!(results.summary, "1-1 of 1 entries");
         assert_eq!(results.view[0].offset.as_deref(), Some("00032000"));
-        session.request(Request::ExtensionViewRow { ticket, index: 0 });
+        session.request(Request::ExtensionViewRow {
+            ticket,
+            index: 0,
+            column: 0,
+        });
         assert_eq!(session.editor.cursor().get(), prefix as u64);
         assert!(!session.dirty());
     }

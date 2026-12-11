@@ -2846,6 +2846,11 @@ file; the [ABI](adr/0008-wasm-plugin-runtime.md#production-analysis-abi)
 lists them.
 Left and Right scroll long rows by eight columns. **Tab** switches between
 the view and the findings when the module reports both.
+A row can also have several addresses, one for each part of its text, like a map of the
+file. Then Left and Right, or a click, select a part, and the row shows its file offset.
+Enter or a double click goes there. Up and Down stay in the same column. The
+[byte-map example](../examples/plugins/README.md) shows the whole file this way; **+** and
+**-** change how much of it the map covers.
 Some modules accept keys in their view. Letters, digits, punctuation and
 Space go to the module with the selected row, and so does Enter on a row
 without an address; the last line then reads **Enter acts on the row**. The
@@ -2933,7 +2938,7 @@ that `--offset`, `--entry` or `--end` selects. A module with `input=block` needs
 `--extension-block START:END`, a half-open range of hexadecimal file offsets. The
 report lists the message, the view rows and the findings with their file
 offsets. `--json` prints the same as a schema version 1 object, with offsets and
-lengths as decimal text. Keys are never sent to the module, so a view with
+lengths as decimal text, and also the parts of a row that have an offset of their own. Keys are never sent to the module, so a view with
 several pages shows its first one. Version 1 manifests name a built-in command
 and are refused.
 
@@ -3109,6 +3114,13 @@ sections. So it can show virtual addresses and work on one section without its o
 parser. The catalog shows `reads sections` for such an entry. The
 [section-entropy example](../examples/plugins/README.md) lists the sections with their
 entropy.
+
+### Size of a view
+
+A module whose manifest says `reads=view` learns how many characters and rows of its view
+fit into the window, and draws the view again when you resize it. The catalog shows
+`fits the window` for such an entry. `--run-extension` has no window, so the module gets
+80 columns and 20 rows there.
 
 ### Derived output
 

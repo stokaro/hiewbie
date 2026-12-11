@@ -29,7 +29,7 @@ pub(super) const PANEL: Style = Style::new().fg(Color::Black).bg(Color::Gray);
 pub(super) const FOCUSED_ROW: Style = Style::new().fg(Color::White).bg(Color::Black);
 pub(super) const ERROR_PANEL: Style = Style::new().fg(Color::LightYellow).bg(Color::Red);
 pub(super) const ACTIVE_SEARCH_FIELD: Style = Style::new().fg(Color::White).bg(Color::Cyan);
-const ACTIVE: Style = Style::new().fg(Color::Black).bg(Color::Yellow);
+pub(super) const ACTIVE: Style = Style::new().fg(Color::Black).bg(Color::Yellow);
 pub(super) const HEADER: Style = Style::new().fg(Color::Black).bg(Color::Cyan);
 
 /// Redraw the write phase without reading from the active document.

@@ -7,7 +7,7 @@ use hiewbie_core::extensions::{AnalysisManifest, EditCapability, Input, Service}
 use hiewbie_core::formats::FileRange;
 use hiewbie_core::{ByteSource, DocumentRevision, Editor, Error, ExtensionMark, FileOffset};
 
-use crate::{Access, Analysis, DocumentInfo, Finding, Plugin, Rejection};
+use crate::{Access, Analysis, DocumentInfo, Finding, Plugin, Rejection, ViewSize};
 
 /// An analysis started on the input its manifest asks for.
 pub struct Started {
@@ -47,6 +47,8 @@ pub struct Given {
     pub arguments: Vec<Vec<u8>>,
     /// One module for each service in the manifest; see [`services`].
     pub services: Vec<Plugin>,
+    /// How much of a view the frontend shows now.
+    pub view: ViewSize,
 }
 
 /// Find the modules for the services a manifest uses among the loaded ones.
@@ -126,13 +128,15 @@ pub fn start<S: ByteSource>(
     } else {
         String::new()
     };
+    let mut analysis = analysis
+        .with_state(given.state)
+        .with_arguments(given.arguments)
+        .with_services(given.services)
+        .with_names(names)
+        .with_image(image);
+    analysis.set_view(given.view);
     Ok(Started {
-        analysis: analysis
-            .with_state(given.state)
-            .with_arguments(given.arguments)
-            .with_services(given.services)
-            .with_names(names)
-            .with_image(image),
+        analysis,
         revision,
         base,
         input,

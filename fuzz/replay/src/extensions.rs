@@ -17,6 +17,7 @@ use hiewbie_plugin::{
     MAX_INPUT_BYTES, MAX_LABEL_CHARS, MAX_LONG_RUN_TIME, MAX_MESSAGE_CHARS, MAX_OUTPUT_BYTES,
     MAX_PROGRESS_CHARS, MAX_REPLACED_RANGES, MAX_REPLACEMENT_BYTES, MAX_STATE_BYTES,
     MAX_VIEW_ROW_CHARS, MAX_VIEW_ROWS, News, Plugin, Rejection, Report, ViewEvent, ViewKey,
+    ViewSize,
 };
 
 use super::word;
@@ -137,6 +138,7 @@ fn manifest_text(manifest: &AnalysisManifest) -> String {
     );
     lines.extend(manifest.names.then(|| "reads=names".into()));
     lines.extend(manifest.image.then(|| "reads=image".into()));
+    lines.extend(manifest.view.then(|| "reads=view".into()));
     lines.extend(manifest.storage.then(|| "storage=private".into()));
     lines.extend(manifest.output.map(|kind| match kind {
         OutputKind::Text => "output=text".into(),
@@ -218,7 +220,16 @@ fn assert_bounded(report: &Report, extent: u64) {
         if let Some((offset, len)) = row.link {
             inside(offset, len);
         }
-        assert!(row.command.is_none() || row.link.is_some());
+        assert!(row.command.is_none() || row.link.is_some() && row.parts.is_empty());
+        let mut end = 0;
+        for (index, part) in row.parts.iter().enumerate() {
+            inside(part.link.0, part.link.1);
+            assert!(part.len > 0 && part.start >= end);
+            end = part.start + part.len;
+            assert!(end <= row.text.chars().count());
+            assert_eq!(row.part_at(part.start), Some(index));
+            assert_eq!(row.part_at(end - 1), Some(index));
+        }
         let mut styles = vec![None; MAX_VIEW_ROW_CHARS];
         for span in &row.styles {
             for style in &mut styles[span.start..span.start + span.len] {
@@ -266,6 +277,10 @@ fn report_text(report: &Report) -> String {
                 .iter()
                 .map(|span| format!("S {} {} {}", span.start, span.len, span.style.name())),
         );
+        lines.extend(row.parts.iter().map(|part| {
+            let (offset, len) = part.link;
+            format!("L {} {} {offset} {len}", part.start, part.len)
+        }));
     }
     lines.join("\n")
 }
@@ -377,6 +392,9 @@ enum Import {
     ReadArgument,
     Names,
     Image,
+    ViewColumns,
+    ViewRows,
+    ViewColumn,
     Progress,
     Show,
     Replace,
@@ -386,7 +404,7 @@ const I32: u8 = 0x7f;
 const I64: u8 = 0x7e;
 
 impl Import {
-    const ALL: [Self; 15] = [
+    const ALL: [Self; 18] = [
         Self::DocumentLen,
         Self::Cursor,
         Self::Read,
@@ -399,6 +417,9 @@ impl Import {
         Self::ReadArgument,
         Self::Names,
         Self::Image,
+        Self::ViewColumns,
+        Self::ViewRows,
+        Self::ViewColumn,
         Self::Progress,
         Self::Show,
         Self::Replace,
@@ -419,6 +440,9 @@ impl Import {
             Self::ReadArgument => ("read_argument", &[I32, I64, I32, I32], Some(I32)),
             Self::Names => ("names", &[I32, I32, I32], Some(I32)),
             Self::Image => ("image", &[I32, I32, I32], Some(I32)),
+            Self::ViewColumns => ("view_columns", &[], Some(I32)),
+            Self::ViewRows => ("view_rows", &[], Some(I32)),
+            Self::ViewColumn => ("view_column", &[], Some(I32)),
             Self::Progress => ("progress", &[I32, I32], None),
             Self::Show => ("show", &[I32, I32], None),
             Self::Replace => ("replace", &[I64, I64, I32, I32], None),
@@ -537,6 +561,7 @@ fn manifest(input: Input) -> AnalysisManifest {
         formats: Vec::new(),
         names: false,
         image: false,
+        view: false,
         edits: None,
         storage: false,
         output: None,
@@ -573,6 +598,7 @@ fn check_calls(data: &[u8]) {
     let document = manifest.input == Input::Document;
     manifest.names = true;
     manifest.image = true;
+    manifest.view = true;
     manifest.storage = true;
     manifest.long = true;
     manifest.arguments = vec![argument(0), argument(1)];
@@ -583,13 +609,13 @@ fn check_calls(data: &[u8]) {
             _ => OutputKind::Text,
         });
         manifest.uses = SERVICE.provides().cloned().into_iter().collect();
-        &Import::ALL[..14]
+        &Import::ALL[..17]
     } else if byte(0) % 3 == 1 {
         manifest.edits = Some(EditCapability::Resize);
         &Import::ALL[6..]
     } else {
         manifest.edits = Some(EditCapability::Overwrite);
-        &Import::ALL[6..14]
+        &Import::ALL[6..17]
     };
 
     // Sizes near the interesting ones are more useful than evenly spread ones.
@@ -627,9 +653,14 @@ fn check_calls(data: &[u8]) {
         cursor: extent / 2,
     };
 
+    let view = ViewSize {
+        columns: 1 + u16::from(byte(2)),
+        rows: 1 + u16::from(byte(3)),
+    };
     let mut model = Model {
         memory: vec![0; PAGE],
         info,
+        view,
         names: names.clone(),
         image: image.clone(),
         arguments: arguments.clone(),
@@ -661,7 +692,11 @@ fn check_calls(data: &[u8]) {
                 _ => i64::from(value) << shift,
             };
             let arguments = match import {
-                Import::DocumentLen | Import::Cursor => Vec::new(),
+                Import::DocumentLen
+                | Import::Cursor
+                | Import::ViewColumns
+                | Import::ViewRows
+                | Import::ViewColumn => Vec::new(),
                 Import::Read => vec![
                     Value::I64(wide(values[0], u32::from(chunk[2] & 63))),
                     Value::I32(values[1]),
@@ -746,6 +781,7 @@ fn check_calls(data: &[u8]) {
     .with_state(state.clone())
     .with_arguments(arguments)
     .with_services(manifest.uses.iter().map(|_| SERVICE.clone()).collect());
+    analysis.set_view(view);
     let (result, news) = run(&mut analysis);
 
     let expected = expected.and_then(|()| {
@@ -778,8 +814,9 @@ fn check_calls(data: &[u8]) {
 /// A module whose manifest does not declare what it imports never loads.
 fn check_withheld(module: &[u8], manifest: &AnalysisManifest, choice: u8) {
     let mut manifest = manifest.clone();
-    match choice % 9 {
+    match choice % 10 {
         8 => manifest.arguments[1].kind = ArgumentKind::File,
+        9 => manifest.view = false,
         0 => manifest.names = false,
         1 => manifest.storage = false,
         2 => manifest.long = false,
@@ -830,6 +867,7 @@ impl Value {
 struct Model {
     memory: Vec<u8>,
     info: DocumentInfo,
+    view: ViewSize,
     names: String,
     image: String,
     arguments: Vec<Vec<u8>>,
@@ -846,6 +884,7 @@ impl Default for Model {
         Self {
             memory: Vec::new(),
             info: DocumentInfo { len: 0, cursor: 0 },
+            view: ViewSize::default(),
             names: String::new(),
             image: String::new(),
             arguments: Vec::new(),
@@ -899,6 +938,10 @@ impl Model {
         match import {
             Import::DocumentLen => return Ok(Some(Value::I64(self.info.len as i64))),
             Import::Cursor => return Ok(Some(Value::I64(self.info.cursor as i64))),
+            Import::ViewColumns => return Ok(Some(Value::I32(self.view.columns.into()))),
+            Import::ViewRows => return Ok(Some(Value::I32(self.view.rows.into()))),
+            // Nothing is selected before the first view.
+            Import::ViewColumn => return Ok(Some(Value::I32(0))),
             Import::Read => {
                 let (offset, to, len) = (given[0].i64(), given[1].i32(), given[2].i32());
                 let offset = u64::try_from(offset).map_err(|_| Rejection::MemoryLimit)?;
@@ -1063,6 +1106,7 @@ fn check_module(data: &[u8]) {
     };
     manifest.names = flag(0);
     manifest.image = choice & 16 != 0;
+    manifest.view = choice & 64 != 0;
     manifest.storage = flag(1);
     manifest.long = flag(2);
     manifest.output =
@@ -1115,7 +1159,12 @@ fn check_module(data: &[u8]) {
     if let Ok(report) = first
         && let event = (ViewEvent {
             row: report.view.len().saturating_sub(1),
-            key: ViewKey::Char(' '),
+            column: usize::from(*choice),
+            key: if manifest.view {
+                ViewKey::Resized
+            } else {
+                ViewKey::Char(' ')
+            },
         })
         && report.interactive
     {
@@ -1184,6 +1233,7 @@ pub(super) fn seeds() -> Vec<(String, Vec<u8>)> {
         example!("base64-decoder", 3, 0),
         example!("base64-text", 1, 0x80),
         example!("block-sum", 0, 0x20),
+        example!("byte-map", 66, 0),
         example!("copy-as-c", 0, 0x08),
         example!("dwords-in-range", 1, 0x40),
         example!("file-diff", 34, 0x24),
@@ -1205,7 +1255,7 @@ pub(super) fn seeds() -> Vec<(String, Vec<u8>)> {
     }
     let every_line = "hiewbie-extension 2\nid=all\nname=All lines\nversion=1.2\nmodule=all.wasm\n\
          sha256=0000000000000000000000000000000000000000000000000000000000000000\n\
-         input=document\nreads=names\nreads=image\nstorage=private\noutput=text\nrun=long\nuses=echo:1\n\
+         input=document\nreads=names\nreads=image\nreads=view\nstorage=private\noutput=text\nrun=long\nuses=echo:1\n\
          argument=key:hex:Key:55 8B\nargument=from:number:From:10t\nargument=list:file:List:\n\
          argument=other:large-file:Other:\n";
     seeds.push((
@@ -1223,7 +1273,7 @@ pub(super) fn seeds() -> Vec<(String, Vec<u8>)> {
         "report-every-record".into(),
         report(
             "M Two parts\nF 0 16 header\nF 4095 1 last \u{3b2}\nK cyan\nN 7 1 _start\nV Name   Size\nS 0 4 heading\n\
-             S 7 4 heading\nV\nG 16 32  text   \nS 1 2 good\nS 3 90 dim\n\
+             S 7 4 heading\nV\nG 16 32  text   \nS 1 2 good\nS 3 90 dim\nL 0 2 16 1\nL 3 1 17 31\n\
              C 48 4 view.set-mode=code start\nC 0 8 block.select-file-range\n",
         ),
     ));
@@ -1238,11 +1288,11 @@ pub(super) fn seeds() -> Vec<(String, Vec<u8>)> {
         (
             "document",
             0,
-            &[2, 4, 5, 6, 7, 8, 9, 10, 11, 12, 0, 1, 3][..],
+            &[2, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 0, 1, 3][..],
         ),
-        ("text-output", 4, &[3, 3, 12, 11]),
-        ("resize", 1, &[8, 8, 0, 1, 2, 3, 4, 5, 6, 7]),
-        ("overwrite", 2, &[2, 3, 4, 0, 1, 5, 6]),
+        ("text-output", 4, &[3, 3, 15, 11]),
+        ("resize", 1, &[11, 11, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10]),
+        ("overwrite", 2, &[2, 3, 4, 0, 1, 5, 6, 7, 8, 9]),
         ("outside", 0, &[2, 6, 4]),
     ] {
         let mut bytes = vec![0; 25];
@@ -1292,9 +1342,9 @@ mod tests {
         for round in 0..2_000 {
             let variant = (round % 3) as u8;
             let imports = match variant {
-                0 => &Import::ALL[..14],
+                0 => &Import::ALL[..17],
                 1 => &Import::ALL[6..],
-                _ => &Import::ALL[6..14],
+                _ => &Import::ALL[6..17],
             };
             let count = 1 + next() as usize % 24;
             let mut input = vec![2];
