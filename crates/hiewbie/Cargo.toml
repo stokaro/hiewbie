@@ -25,7 +25,7 @@ rustls = { version = "=0.23.48", default-features = false, features = ["ring", "
 
 [target.'cfg(unix)'.dependencies]
 libc = "=0.2.191"
-signal-hook = { version = "=0.3.18", default-features = false }
+signal-hook = { version = "=0.4.6", default-features = false }
 
 [target.'cfg(any(target_os = "linux", target_os = "macos", target_os = "freebsd"))'.dependencies]
 hiewbie-unix-publish = { path = "../hiewbie-unix-publish" }
