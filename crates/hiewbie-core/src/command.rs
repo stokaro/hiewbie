@@ -609,8 +609,11 @@ impl<S: ByteSource> Editor<S> {
     /// Adopt a complete preparation only if its captured document revision is
     /// still current. A stale completion leaves the active analysis untouched.
     pub fn apply_analysis(&mut self, preparation: AnalysisPreparation) -> Result<(), Error> {
-        self.analysis
-            .apply_prepared(&self.document, preparation.prepared)
+        self.analysis.apply_prepared(
+            &self.document,
+            preparation.prepared,
+            self.mode == ViewMode::Code,
+        )
     }
 
     #[must_use]
