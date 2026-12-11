@@ -238,6 +238,7 @@ class PtySession:
         wait_for_startup: bool = True,
         editor_environment: dict[str, str] | None = None,
         session_seconds: float = SESSION_SECONDS,
+        late_input: bytes = b"",
     ) -> None:
         self.binary = binary
         self.fixture = fixture
@@ -261,6 +262,8 @@ class PtySession:
         self.wait_for_startup = wait_for_startup
         self.editor_environment = editor_environment
         self.keyboard_query_answered = False
+        # What the terminal sent before it saw the end of the session.
+        self.late_input = late_input
         self.master: int | None = None
         self.slave: int | None = None
         self.process: subprocess.Popen[bytes] | None = None
@@ -396,6 +399,12 @@ class PtySession:
             self.output.extend(chunk)
             self.last_output = time.monotonic()
             self.event("o", self.decoder.decode(chunk))
+            if (
+                self.keyboard_query_answered
+                and self.answer_device_attributes
+                and b"\x1b[c" in self.output[-len(chunk) - 2:]
+            ):
+                os.write(self.master, self.late_input + b"\x1b[?62;52;c")
             if (
                 self.answer_keyboard_query
                 and not self.keyboard_query_answered
@@ -6438,6 +6447,17 @@ def terminal_application_keys(binary: Path, directory: Path) -> None:
             session.send(ESC if not kitty else KITTY_ESC, "Exit from view", expect_exit=True)
             session.finish()
             session.expect_file(original)
+    # Over a slow connection the release of Esc and of the mouse button arrive
+    # after the editor is gone. The shell must get neither.
+    late = b"\x1b[27;1:3u\x1b[<0;70;25m"
+    with PtySession(binary, path, "Reports that arrive after the end", editor_options=("--mode", "hex"),
+                    kitty_keyboard=True, late_input=late) as session:
+        session.send(KITTY_ESC, "Exit from view", expect_exit=True)
+        session.finish(check_shell=True)
+        after = session.output[session.output.rfind(b"\x1b[?1049l"):]
+        if b"27;1:3u" in after or b"0;70;25" in after:
+            session.fail("the shell got a report of the terminal")
+        session.expect_file(original)
     # Terminal.app sends the codes of F13 to F20 for Shift with F5 to F12. They are
     # the keys F13 to F20 in other terminals.
     codes = (25, 26, 28, 29, 31, 32, 33, 34)

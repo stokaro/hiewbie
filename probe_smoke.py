@@ -19,7 +19,7 @@ old = termios.tcgetattr(0); tty.setraw(0)
 try:
     while True:
         ready = select.select([0, master], [], [])[0]
-        if 0 in ready: data = os.read(0, 4096); note("in ", data); os.write(master, data)
+        if 0 in ready: data = os.read(0, 4096); note("in %.3f" % time.time(), data); os.write(master, data)
         if master in ready:
             data = os.read(master, 65536)
             if not data: break
@@ -30,18 +30,24 @@ termios.tcsetattr(0, termios.TCSANOW, old); code = os.waitstatus_to_exitcode(os.
 (OUT / "proxy.py").write_text(PROXY)
 expected = scenario.first_frame(BINARY)
 scenario.first_frame = lambda binary: expected
-class NoResize(smoke.ITerm2):
-    def resize(self, width, height): pass
-class Slow(smoke.ITerm2):
-    def key(self, *keys): time.sleep(3); super().key(*keys)
-class Twice(smoke.ITerm2):
+class Logged(smoke.ITerm2):
     def key(self, *keys):
-        for _ in range(6):
-            super().key(*keys); time.sleep(1)
+        print(f"   {time.time():.3f} press {keys}", flush=True); super().key(*keys)
+class Pause(Logged):
+    def key(self, *keys):
+        if keys != ("enter",): time.sleep(2)
+        super().key(*keys)
+class NoPrompt(Logged):
+    loses_first_press = False
+class Twice(Logged):
+    def key(self, *keys):
+        if keys == ("enter",): return super().key(*keys)
+        for _ in range(4):
+            super().key(*keys); time.sleep(1.5)
             shown = self.screen().strip().splitlines()
             print("   after a key:", shown[:1], flush=True)
             if shown[:1] == ["BEFORE"]: return
-for number, kind in enumerate((smoke.ITerm2, NoResize, Slow, Twice, smoke.ITerm2)):
+for number, kind in enumerate((Logged, Twice, Pause, NoPrompt, Twice, Logged)):
     log = OUT / f"log-{number}.txt"; wrapper = OUT / f"hiewbie-{number}"
     wrapper.write_text(f"#!/bin/sh\nexec python3 '{OUT}/proxy.py' '{log}' '{BINARY}' \"$@\"\n"); wrapper.chmod(0o755)
     os.environ["HIEWBIE_SCREENSHOTS"] = str(OUT)
@@ -52,4 +58,4 @@ for number, kind in enumerate((smoke.ITerm2, NoResize, Slow, Twice, smoke.ITerm2
         print("   failed:", str(error)[:200], flush=True)
     if log.exists():
         lines = log.read_text().splitlines()
-        print("\n".join(lines[:14] + ["..."] + lines[-16:]), flush=True)
+        print("\n".join([line[:150] for line in lines if " out " not in line]), flush=True)

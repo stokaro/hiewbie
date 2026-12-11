@@ -16,7 +16,7 @@ use ratatui::crossterm::{
 #[cfg(unix)]
 use ratatui::crossterm::{
     event::{self, DisableFocusChange, EnableFocusChange},
-    terminal::{TerminalSessionStatus, query_terminal_session_status},
+    terminal::{TerminalSessionStatus, discard_late_input, query_terminal_session_status},
 };
 
 #[cfg(windows)]
@@ -41,6 +41,9 @@ pub(super) fn finish<T>(result: io::Result<T>) -> io::Result<T> {
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 enum Mode {
     Raw,
+    /// Reports that the terminal sent before it knew that they are off.
+    #[cfg(unix)]
+    LateInput,
     Alternate,
     BracketedPaste,
     HiddenCursor(bool),
@@ -65,6 +68,10 @@ impl Mode {
         match (self, enable) {
             (Self::Raw, true) => enable_raw_mode(),
             (Self::Raw, false) => disable_raw_mode(),
+            #[cfg(unix)]
+            (Self::LateInput, true) => Ok(()),
+            #[cfg(unix)]
+            (Self::LateInput, false) => discard_late_input(LATE_INPUT_LIMIT),
             (Self::Alternate, true) => execute!(io::stdout(), EnterAlternateScreen),
             (Self::Alternate, false) => execute!(io::stdout(), LeaveAlternateScreen),
             (Self::BracketedPaste, true) => execute!(io::stdout(), EnableBracketedPaste),
@@ -99,6 +106,10 @@ impl Mode {
         }
     }
 }
+
+/// How long the end of a session waits for a terminal that answered before.
+#[cfg(unix)]
+const LATE_INPUT_LIMIT: Duration = Duration::from_millis(500);
 
 fn xterm_mode(mode: u16, enable: bool) -> io::Result<()> {
     let suffix = if enable { 'h' } else { 'l' };
@@ -236,6 +247,10 @@ impl TerminalGuard {
             self.acquire(Mode::EncodedKeys)?;
         }
         let keyboard = probe_keyboard(self);
+        #[cfg(unix)]
+        if (keyboard || mouse) && self.inherited_modes.answers_queries {
+            self.acquire(Mode::LateInput)?;
+        }
         self.acquire(Mode::Alternate)?;
         if bracketed {
             self.acquire(Mode::BracketedPaste)?;

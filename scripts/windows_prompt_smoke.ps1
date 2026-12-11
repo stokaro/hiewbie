@@ -295,10 +295,11 @@ function Check-WindowsTerminalHostInput {
         [PromptConsole]::Clipboard('wt-host-paste')
         Send-HostKey V $control
         Expect-Screen 'wt-host-paste'
+        # Windows Terminal removes the escape character itself, so this is text
+        # and not F10.
         [PromptConsole]::Clipboard([string][char]27 + '[21~')
         Send-HostKey V $control
-        Expect-Screen 'Paste contains control characters'
-        Expect-Screen 'wt-host-paste' 'Target not found'
+        Expect-Screen 'wt-host-paste[21~'
         Send-Key Escape 27
         Expect-Screen 'host-input.bin' 'Forward'
         Assert-Unchanged

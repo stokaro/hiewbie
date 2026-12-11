@@ -42,9 +42,20 @@ public static class PromptConsole {
         public uint time;
         public IntPtr extraInfo;
     }
+    // The largest member. SendInput refuses a record of any other size.
+    [StructLayout(LayoutKind.Sequential)]
+    struct MouseInput {
+        public int x;
+        public int y;
+        public uint data;
+        public uint flags;
+        public uint time;
+        public IntPtr extraInfo;
+    }
     [StructLayout(LayoutKind.Explicit)]
     struct InputUnion {
         [FieldOffset(0)] public KeyboardInput keyboard;
+        [FieldOffset(0)] public MouseInput mouse;
     }
     [StructLayout(LayoutKind.Sequential)]
     struct NativeInput {
@@ -82,6 +93,12 @@ public static class PromptConsole {
     [DllImport("user32.dll")] static extern uint MapVirtualKeyW(uint key, uint kind);
     [DllImport("user32.dll", SetLastError = true)]
     static extern uint SendInput(uint count, NativeInput[] inputs, int size);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    static extern IntPtr FindWindow(string type, string name);
+    [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
+    [DllImport("user32.dll")] static extern bool SetForegroundWindow(IntPtr window);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    static extern int GetWindowText(IntPtr window, StringBuilder text, int size);
     [DllImport("user32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
     static extern IntPtr CreateWindowEx(int ex, string type, string name, int style, int x, int y,
         int width, int height, IntPtr parent, IntPtr menu, IntPtr instance, IntPtr parameters);
@@ -234,7 +251,30 @@ public static class PromptConsole {
         } };
     }
 
+    // A physical key goes to the window in front, whatever that is. Windows lets
+    // a process change it after a key press, so press Alt first.
+    static void BringTerminalToFront() {
+        var terminal = FindWindow("CASCADIA_HOSTING_WINDOW_CLASS", null);
+        if (terminal == IntPtr.Zero) throw new InvalidOperationException("Windows Terminal has no window.");
+        for (int attempt = 0; GetForegroundWindow() != terminal; attempt++) {
+            if (attempt == 50) {
+                var title = new StringBuilder(256);
+                GetWindowText(GetForegroundWindow(), title, title.Capacity);
+                throw new InvalidOperationException("In front of Windows Terminal: " + title);
+            }
+            SendKeys(new NativeInput[] { PhysicalKeyRecord(0x12, false), PhysicalKeyRecord(0x12, true) });
+            SetForegroundWindow(terminal);
+            Thread.Sleep(100);
+        }
+    }
+
+    static void SendKeys(NativeInput[] input) {
+        uint sent = SendInput((uint)input.Length, input, Marshal.SizeOf(typeof(NativeInput)));
+        if (sent != input.Length) throw LastError();
+    }
+
     public static void PhysicalKey(ushort key, uint state) {
+        BringTerminalToFront();
         var records = new List<NativeInput>();
         bool shift = (state & 0x10) != 0;
         bool control = (state & 0x0C) != 0;
@@ -247,9 +287,7 @@ public static class PromptConsole {
         if (alt) records.Add(PhysicalKeyRecord(0x12, true));
         if (control) records.Add(PhysicalKeyRecord(0x11, true));
         if (shift) records.Add(PhysicalKeyRecord(0x10, true));
-        var input = records.ToArray();
-        uint sent = SendInput((uint)input.Length, input, Marshal.SizeOf(typeof(NativeInput)));
-        if (sent != input.Length) throw LastError();
+        SendKeys(records.ToArray());
     }
 
     public static void Mouse(short x, short y, uint buttons, uint state, uint flags) {
