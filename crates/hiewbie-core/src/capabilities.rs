@@ -642,10 +642,12 @@ const BUILT_INS: &[Capability<'static>] = &[
         modes: &[],
         byte_orders: &[],
         limitations: &[
-            "Version 1 manifests select two bounded block operations. Native DLLs, executable plugins and other extension points are unavailable.",
+            "Version 1 manifests select two bounded block operations. Version 2 manifests run WebAssembly analysis modules that report findings and a view, and may propose edits that need consent.",
+            "Formats, persisted annotations, resident views, and capabilities other than edit are unavailable. Native DLLs do not load.",
         ],
         evidence: &[
             "docs/capabilities.md",
+            "docs/adr/0008-wasm-plugin-runtime.md",
             "https://github.com/stokaro/hiewbie/issues/82",
         ],
     },

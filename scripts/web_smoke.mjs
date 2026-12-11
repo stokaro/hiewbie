@@ -712,11 +712,24 @@ try {
         await setFileInput(selector, [path]);
         if (selector === "#file") {
             const name = basename(path);
-            await poll(`the ready ${name} editor session`, () => evaluate(`
-                document.querySelector("#filename").textContent === ${JSON.stringify(name)} &&
-                document.querySelector("#position").textContent.length > 0 &&
-                !document.querySelector("#status").textContent.includes("Opening the local file")
-            `));
+            try {
+                await poll(`the ready ${name} editor session`, () => evaluate(`
+                    document.querySelector("#filename").textContent === ${JSON.stringify(name)} &&
+                    document.querySelector("#position").textContent.length > 0 &&
+                    !document.querySelector("#status").textContent.includes("Opening the local file")
+                `));
+            } catch (error) {
+                // Without this state a stalled worker, a lost file choice and
+                // a failed open all look alike in the CI log.
+                const state = await evaluate(`JSON.stringify({
+                    filename: document.querySelector("#filename").textContent,
+                    position: document.querySelector("#position").textContent,
+                    status: document.querySelector("#status").textContent,
+                    dialog: document.querySelector("#popup").hidden ? null
+                        : document.querySelector("#dialog-title").textContent,
+                })`).catch((failure) => failure.message);
+                throw new Error(`${error.message}; page state ${state}`);
+            }
         }
     }
     async function playMacro(path) {

@@ -39,6 +39,12 @@ load `int3-to-nop/int3-to-nop.hxe` the same way, and run **Int3 padding to
 NOP**. Enter applies the proposed bytes, F9 saves them, and Escape discards
 them.
 
+The same modules run without a terminal, for example in a script:
+
+```sh
+hiewbie --run-extension zip-entries/zip-entries.hxe --json archive.zip
+```
+
 ## Build
 
 The modules are built from source with the toolchain pinned in

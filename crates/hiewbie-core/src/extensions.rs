@@ -37,6 +37,18 @@ impl RowCommand {
         })
     }
 
+    /// The name [`Self::parse`] reads.
+    #[must_use]
+    pub const fn name(self) -> &'static str {
+        match self {
+            Self::View(ViewMode::Hex) => "view.set-mode=hex",
+            Self::View(ViewMode::Text) => "view.set-mode=text",
+            Self::View(ViewMode::Code) => "view.set-mode=code",
+            Self::MarkBlock => "block.select-file-range",
+            Self::References => "analysis.reference-list",
+        }
+    }
+
     /// What accepting the row does. Frontends show this text beside the
     /// module's own, so a row cannot misname its command.
     #[must_use]
@@ -95,9 +107,9 @@ impl Input {
 }
 
 /// A version 2 manifest for a WebAssembly analysis module. Analysis reads
-/// the selected bytes only, so it needs no permission. Proposing edits needs
-/// the declared edit capability and the user's consent for each proposal.
-/// Modules may not import anything.
+/// the selected bytes or the open document only, so it needs no permission.
+/// Proposing edits needs the declared edit capability and the user's consent
+/// for each proposal.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct AnalysisManifest {
     pub id: String,
@@ -113,6 +125,11 @@ pub struct AnalysisManifest {
 }
 
 impl AnalysisManifest {
+    /// The module hash as a manifest writes it.
+    pub fn sha256_text(&self) -> String {
+        hex_digest(&self.sha256)
+    }
+
     /// Check that the module bytes are the ones the manifest names.
     pub fn verify(&self, module: &[u8]) -> Result<(), Error> {
         if Sha256::digest(module).as_slice() == self.sha256 {
@@ -758,6 +775,19 @@ impl Catalog {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn every_row_command_has_the_name_it_parses_from() {
+        for command in [
+            RowCommand::View(ViewMode::Hex),
+            RowCommand::View(ViewMode::Text),
+            RowCommand::View(ViewMode::Code),
+            RowCommand::MarkBlock,
+            RowCommand::References,
+        ] {
+            assert_eq!(RowCommand::parse(command.name()), Some(command));
+        }
+    }
     use crate::formats::FileRange;
     use crate::{Command, Document, Editor, Effect, FileOffset, MemorySource};
 
