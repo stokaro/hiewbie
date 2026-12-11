@@ -68,6 +68,7 @@ Options:
       --extension-block START:END  Select the block a module with input=block analyzes
       --extension-copy OUTPUT  Write the proposed edit to a new file, if a saved decision allows it
       --extension-output OUTPUT  Write what the extension derives to a new file
+      --extension-argument ID=VALUE  Set a value the extension asks for (repeatable)
       --symbols       Print at most 64 parsed symbols, imports, and exports
       --imports       Print at most 64 parsed imports
       --exports       Print at most 64 parsed exports
@@ -290,6 +291,7 @@ fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<Invocation, St
     let mut extension_block = None;
     let mut extension_copy = None;
     let mut extension_derived = None;
+    let mut extension_arguments = Vec::<(String, String)>::new();
     let mut preferences = settings::Options::default();
     let mut startup_macro = None;
     let mut positional_only = false;
@@ -405,6 +407,7 @@ fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<Invocation, St
                         block: None,
                         copy: None,
                         output: None,
+                        arguments: Vec::new(),
                         json: false,
                     });
                     if output.replace(OutputMode::Extension(request)).is_some() {
@@ -430,6 +433,22 @@ fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<Invocation, St
                         .filter(|path| !path.is_empty())
                         .ok_or("--extension-copy requires an output path")?;
                     set_once(&mut extension_copy, PathBuf::from(path), "--extension-copy")?;
+                    continue;
+                }
+                Some("--extension-argument") => {
+                    let given = args
+                        .next()
+                        .and_then(|value| value.into_string().ok())
+                        .ok_or("--extension-argument requires ID=VALUE in UTF-8")?;
+                    let (id, value) = given
+                        .split_once('=')
+                        .ok_or("--extension-argument requires ID=VALUE")?;
+                    if extension_arguments.iter().any(|(other, _)| other == id) {
+                        return Err(format!(
+                            "--extension-argument {id} may be supplied only once"
+                        ));
+                    }
+                    extension_arguments.push((id.to_owned(), value.to_owned()));
                     continue;
                 }
                 Some("--extension-output") => {
@@ -847,10 +866,15 @@ fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<Invocation, St
         request.block = extension_block;
         request.copy = extension_copy;
         request.output = extension_derived;
+        request.arguments = extension_arguments;
         request.json = json;
-    } else if extension_block.is_some() || extension_copy.is_some() || extension_derived.is_some() {
+    } else if extension_block.is_some()
+        || extension_copy.is_some()
+        || extension_derived.is_some()
+        || !extension_arguments.is_empty()
+    {
         return Err(
-            "--extension-block, --extension-copy and --extension-output require --run-extension"
+            "--extension-block, --extension-copy, --extension-output and --extension-argument require --run-extension"
                 .into(),
         );
     } else if json {

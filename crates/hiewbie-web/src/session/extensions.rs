@@ -12,8 +12,8 @@ use hiewbie_core::extensions::{
 use hiewbie_core::formats::FileRange;
 use hiewbie_core::{ByteSource, Command, DocumentRevision, Error, FileOffset};
 use hiewbie_plugin::{
-    Analysis, Finding, FollowStep, Follower, MAX_STATE_BYTES, Plugin, Report, StartError, Started,
-    ViewEvent, ViewKey, ViewRow,
+    Analysis, Finding, FollowStep, Follower, Given, MAX_STATE_BYTES, Plugin, Report, StartError,
+    Started, ViewEvent, ViewKey, ViewRow,
 };
 use serde::Serialize;
 
@@ -22,6 +22,8 @@ use super::Session;
 pub(super) struct LoadedPlugin {
     id: String,
     plugin: Plugin,
+    /// What the user entered for the last run.
+    arguments: Option<Vec<String>>,
 }
 
 pub(super) struct ExtensionRun {
@@ -77,6 +79,16 @@ pub(super) struct ExtensionEntryFrame {
     pub(super) follows: Option<bool>,
     /// The ID the page stores private data under, if the module keeps any.
     pub(super) storage: Option<String>,
+    /// The values to enter before a run.
+    pub(super) arguments: Vec<ExtensionArgumentFrame>,
+}
+
+#[derive(Serialize, Debug)]
+pub(super) struct ExtensionArgumentFrame {
+    pub(super) label: String,
+    pub(super) hint: &'static str,
+    /// What the user entered last, or the default of the manifest.
+    pub(super) text: String,
 }
 
 #[derive(Serialize, Debug)]
@@ -201,16 +213,9 @@ impl<S: ByteSource> Session<S> {
                             (Some(EditDecision::Deny), false) => "edits denied",
                         }
                     ),
-                    Entry::Analysis(manifest) => format!(
-                        "{}{}",
-                        entry.description(),
-                        match (manifest.storage, manifest.output) {
-                            (true, None) => " · keeps data",
-                            (true, Some(_)) => " · keeps data, has output",
-                            (false, Some(_)) => " · has output",
-                            (false, None) => "",
-                        }
-                    ),
+                    Entry::Analysis(manifest) => {
+                        format!("{}{}", entry.description(), manifest.traits())
+                    }
                     _ => entry.description().into(),
                 },
                 block: match entry {
@@ -229,6 +234,29 @@ impl<S: ByteSource> Session<S> {
                     Entry::Analysis(manifest) if manifest.storage => Some(manifest.id.clone()),
                     _ => None,
                 },
+                arguments: match entry {
+                    Entry::Analysis(manifest) => self.argument_frames(manifest),
+                    Entry::Operation { .. } => Vec::new(),
+                },
+            })
+            .collect()
+    }
+
+    fn argument_frames(&self, manifest: &AnalysisManifest) -> Vec<ExtensionArgumentFrame> {
+        let texts = self
+            .extension_plugins
+            .iter()
+            .find(|loaded| loaded.id == manifest.id)
+            .and_then(|loaded| loaded.arguments.clone())
+            .unwrap_or_else(|| manifest.default_arguments());
+        manifest
+            .arguments
+            .iter()
+            .zip(texts)
+            .map(|(argument, text)| ExtensionArgumentFrame {
+                label: argument.label.clone(),
+                hint: argument.kind.hint(),
+                text,
             })
             .collect()
     }
@@ -265,19 +293,32 @@ impl<S: ByteSource> Session<S> {
         self.extensions
             .register_analysis(manifest)
             .map_err(|error| error.to_string())?;
-        self.extension_plugins.push(LoadedPlugin { id, plugin });
+        self.extension_plugins.push(LoadedPlugin {
+            id,
+            plugin,
+            arguments: None,
+        });
         Ok(())
     }
 
-    pub(super) fn start_extension(&mut self, manifest: &AnalysisManifest) -> Result<(), Error> {
+    /// Run a module with what the user entered for its arguments.
+    pub(super) fn start_extension(
+        &mut self,
+        manifest: &AnalysisManifest,
+        texts: Vec<String>,
+    ) -> Result<(), Error> {
         if self.extension_run.is_some() {
             return Err(Error::Analysis("An extension is already running".into()));
         }
+        let arguments = manifest
+            .argument_values(&texts)
+            .map_err(|(_, error)| Error::Analysis(error))?;
         let plugin = self
             .extension_plugins
-            .iter()
+            .iter_mut()
             .find(|loaded| loaded.id == manifest.id)
             .ok_or_else(|| Error::Analysis("Extension module is no longer loaded".into()))?;
+        plugin.arguments = Some(texts);
         let Started {
             analysis,
             revision,
@@ -287,10 +328,14 @@ impl<S: ByteSource> Session<S> {
             &plugin.plugin,
             manifest,
             &mut self.editor,
-            self.extension_data
-                .get(&manifest.id)
-                .cloned()
-                .unwrap_or_default(),
+            Given {
+                state: self
+                    .extension_data
+                    .get(&manifest.id)
+                    .cloned()
+                    .unwrap_or_default(),
+                arguments,
+            },
         )
         .map_err(|error| match error {
             StartError::Input(error) => error,

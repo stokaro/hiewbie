@@ -23,6 +23,9 @@
 //! unpacked bytes. [`Report::derived`] returns it. The user decides whether
 //! and where to save it, so the module needs no access to files.
 //!
+//! A module whose manifest has `argument=` lines imports `hiewbie.argument` and
+//! reads the values the user entered before the run.
+//!
 //! A module that also exports `hiewbie_event` can redraw its view. The host
 //! then keeps the instance while the view is open, and [`Analysis::event`]
 //! starts one more bounded call that returns a new report.
@@ -48,7 +51,7 @@ use wasmi::{
 
 mod host;
 
-pub use host::{FollowStep, Follower, StartError, Started, marks, start};
+pub use host::{FollowStep, Follower, Given, StartError, Started, marks, start};
 
 /// The plugin ABI version a module must report from `hiewbie_abi`.
 pub const ABI: i32 = 1;
@@ -287,6 +290,8 @@ pub struct Analysis {
     output: Option<OutputKind>,
     /// What the current call derived so far.
     derived: Vec<u8>,
+    /// What the user entered, in manifest order.
+    arguments: Vec<Vec<u8>>,
     used: u64,
     budget: u64,
     run_time: Duration,
@@ -318,6 +323,8 @@ enum HostCall {
     Store { from: i32, len: i32 },
     /// `hiewbie.emit(from, len)`
     Emit { from: i32, len: i32 },
+    /// `hiewbie.argument(index, to, len) -> length`
+    Argument { index: i32, to: i32, len: i32 },
 }
 
 impl fmt::Display for HostCall {
@@ -417,6 +424,19 @@ impl Plugin {
             (false, Some(_)) => {
                 return Err(Rejection::Manifest(
                     "an output= line needs a module that imports hiewbie.emit",
+                ));
+            }
+            _ => {}
+        }
+        match (imports(&ARGUMENT_IMPORTS), manifest.arguments.is_empty()) {
+            (true, true) => {
+                return Err(Rejection::Manifest(
+                    "the module reads arguments, so its manifest needs argument= lines",
+                ));
+            }
+            (false, false) => {
+                return Err(Rejection::Manifest(
+                    "an argument= line needs a module that imports hiewbie.argument",
                 ));
             }
             _ => {}
@@ -540,6 +560,7 @@ impl Plugin {
             saved_state: Vec::new(),
             output: self.output,
             derived: Vec::new(),
+            arguments: Vec::new(),
             phase: Phase::Version,
             pending: None,
         })
@@ -552,6 +573,14 @@ impl Analysis {
     pub fn with_state(mut self, state: Vec<u8>) -> Self {
         self.saved_state.clone_from(&state);
         self.state = state;
+        self
+    }
+
+    /// Give the guest the argument values, in manifest order; see
+    /// [`AnalysisManifest::argument_values`].
+    #[must_use]
+    pub fn with_arguments(mut self, arguments: Vec<Vec<u8>>) -> Self {
+        self.arguments = arguments;
         self
     }
 
@@ -700,6 +729,9 @@ impl Analysis {
                         self.emit(from, len)?;
                         None
                     }
+                    HostCall::Argument { index, to, len } => {
+                        Some(self.load_argument(index, to, len)?)
+                    }
                 };
                 self.pending = Some(Pending::Host(call, value));
                 Ok(None)
@@ -765,6 +797,23 @@ impl Analysis {
         self.charge(len)?;
         self.state = self.guest_bytes(from, len)?;
         Ok(())
+    }
+
+    /// Copy one argument into guest memory and return its whole length.
+    fn load_argument(&mut self, index: i32, to: i32, len: i32) -> Result<i32, Rejection> {
+        let value = usize::try_from(index)
+            .ok()
+            .and_then(|index| self.arguments.get(index))
+            .cloned()
+            .ok_or(Rejection::Trap)?;
+        let (to, len) = guest_range(to, len)?;
+        let copied = &value[..len.min(value.len())];
+        self.charge(copied.len())?;
+        self.exports
+            .memory
+            .write(&mut self.store, to, copied)
+            .map_err(|_| Rejection::MemoryLimit)?;
+        Ok(value.len() as i32)
     }
 
     /// Append to the data this call derives.
@@ -867,6 +916,7 @@ fn no_document(_: u64, _: &mut [u8]) -> Result<(), String> {
 const DOCUMENT_IMPORTS: [&str; 3] = ["document_len", "cursor", "read"];
 const STORAGE_IMPORTS: [&str; 2] = ["load", "store"];
 const OUTPUT_IMPORTS: [&str; 1] = ["emit"];
+const ARGUMENT_IMPORTS: [&str; 1] = ["argument"];
 
 /// Whether the host provides this import, with its exact type.
 fn provided(import: &wasmi::ImportType<'_>) -> bool {
@@ -879,6 +929,7 @@ fn provided(import: &wasmi::ImportType<'_>) -> bool {
         ("hiewbie", "read") => (&[I64, I32, I32], &[I32]),
         ("hiewbie", "load") => (&[I32, I32], &[I32]),
         ("hiewbie", "store" | "emit") => (&[I32, I32], &[]),
+        ("hiewbie", "argument") => (&[I32, I32, I32], &[I32]),
         _ => return false,
     };
     ty.params() == params && ty.results() == results
@@ -923,6 +974,13 @@ fn imports(engine: &Engine) -> Result<Linker<Host>, wasmi::errors::LinkerError> 
             "emit",
             |from: i32, len: i32| -> Result<(), wasmi::Error> {
                 Err(wasmi::Error::host(HostCall::Emit { from, len }))
+            },
+        )?
+        .func_wrap(
+            "hiewbie",
+            "argument",
+            |index: i32, to: i32, len: i32| -> Result<i32, wasmi::Error> {
+                Err(wasmi::Error::host(HostCall::Argument { index, to, len }))
             },
         )?;
     Ok(linker)

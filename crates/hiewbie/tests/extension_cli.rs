@@ -463,3 +463,67 @@ fn derived_output_is_written_only_to_the_named_new_file() {
     let error = refusal(&invoke(root, &["--extension-output", "x.txt", "data.bin"]));
     assert!(error.contains("require --run-extension"), "{error}");
 }
+
+#[test]
+fn values_come_from_the_command_line_or_the_manifest() {
+    let directory = tempfile::tempdir().unwrap();
+    let root = directory.path();
+    let mut bytes = vec![0; 32];
+    bytes[8..12].copy_from_slice(&0x40_1000_u32.to_le_bytes());
+    bytes[16..20].copy_from_slice(&0x50_0000_u32.to_le_bytes());
+    fs::write(root.join("data.bin"), bytes).unwrap();
+    let manifest = example("dwords-in-range");
+    let run = |extra: &[&str]| {
+        let arguments = ["--run-extension", manifest.to_str().unwrap(), "data.bin"];
+        invoke(root, &[&arguments[..], extra].concat())
+    };
+    let offsets = |extra: &[&str]| -> Vec<String> {
+        report(&run(&[&["--json"], extra].concat()))["findings"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|finding| finding["offset"].as_str().unwrap().to_owned())
+            .collect()
+    };
+    assert_eq!(offsets(&[]), ["8"]);
+    assert_eq!(
+        offsets(&["--extension-argument", "high=500000"]),
+        ["8", "16"]
+    );
+    assert_eq!(
+        offsets(&[
+            "--extension-argument",
+            "low=5242880t",
+            "--extension-argument",
+            "high=500000"
+        ]),
+        ["16"]
+    );
+
+    for (arguments, message) in [
+        (
+            &["--extension-argument", "high=much"][..],
+            "Highest value: enter hex, or decimal with t; \
+             give it with --extension-argument high=VALUE",
+        ),
+        (
+            &["--extension-argument", "other=1"],
+            "no argument named other",
+        ),
+        (&["--extension-argument", "high"], "requires ID=VALUE"),
+        (
+            &[
+                "--extension-argument",
+                "low=1",
+                "--extension-argument",
+                "low=2",
+            ],
+            "low may be supplied only once",
+        ),
+    ] {
+        let error = refusal(&run(arguments));
+        assert!(error.contains(message), "{error}");
+    }
+    let error = refusal(&invoke(root, &["--extension-argument", "a=1", "data.bin"]));
+    assert!(error.contains("require --run-extension"), "{error}");
+}

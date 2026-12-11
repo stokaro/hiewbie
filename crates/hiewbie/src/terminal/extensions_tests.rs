@@ -1628,3 +1628,92 @@ fn a_report_without_output_has_nothing_to_save() {
     assert!(matches!(key(&mut ui, KeyCode::F(2)), UiAction::Continue));
     assert_eq!(screen(&mut ui, 80, 25), results);
 }
+
+#[test]
+fn an_extension_asks_for_its_values_and_remembers_them() {
+    let mut bytes = vec![0; 32];
+    bytes[8..12].copy_from_slice(&0x40_1000_u32.to_le_bytes());
+    let mut ui = ui(&bytes);
+    let example = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../examples/plugins/dwords-in-range/dwords-in-range.hxe");
+    load(&mut ui, &example);
+    let catalog = screen(&mut ui, 80, 25);
+    assert!(catalog.contains("· has values · v1.0.0"), "{catalog}");
+    key(&mut ui, KeyCode::F(3));
+    assert!(screen(&mut ui, 80, 25).contains("asks for values cannot follow the cursor"));
+
+    // Enter asks first. Nothing runs until the values are valid.
+    key(&mut ui, KeyCode::Enter);
+    assert!(!ui.run_pending_extension());
+    let form = screen(&mut ui, 80, 25);
+    for text in [
+        "Dwords in a range needs values",
+        "Lowest value:",
+        "400000",
+        "Highest value:",
+        "40FFFF",
+        "Enter hex number, or decimal with t",
+        "Enter runs | Tab next value | Esc returns",
+    ] {
+        assert!(form.contains(text), "{text}: {form}");
+    }
+    // Typing replaces the value the field came with, and an error moves to
+    // the field to correct.
+    for character in "401000".chars() {
+        key(&mut ui, KeyCode::Char(character));
+    }
+    key(&mut ui, KeyCode::Tab);
+    ui.paste("high");
+    key(&mut ui, KeyCode::Up);
+    key(&mut ui, KeyCode::Enter);
+    assert!(!ui.run_pending_extension());
+    let error = screen(&mut ui, 80, 25);
+    assert!(
+        error.contains("Highest value: enter hex, or decimal with t"),
+        "{error}"
+    );
+    for _ in 0.."high".len() {
+        key(&mut ui, KeyCode::Backspace);
+    }
+    for character in "4198400t".chars() {
+        key(&mut ui, KeyCode::Char(character));
+    }
+    key(&mut ui, KeyCode::Enter);
+    assert!(ui.run_pending_extension());
+    let results = screen(&mut ui, 80, 25);
+    assert!(results.contains("1 dwords in the range"), "{results}");
+    assert!(results.contains("dword 00401000"), "{results}");
+
+    // The next form starts with the last values; Escape returns to the list.
+    key(&mut ui, KeyCode::Esc);
+    key(&mut ui, KeyCode::Enter);
+    let form = screen(&mut ui, 80, 25);
+    assert!(
+        form.contains("401000") && form.contains("4198400t"),
+        "{form}"
+    );
+    key(&mut ui, KeyCode::Esc);
+    assert!(screen(&mut ui, 80, 25).contains("Enter runs | F2 load"));
+}
+
+#[test]
+fn every_label_and_error_of_a_value_fits_the_dialog() {
+    for kind in ["text", "hex", "number"] {
+        let manifest = format!(
+            "hiewbie-extension 2\nid=a\nname=A\nversion=1\nmodule=a.wasm\nsha256={}\n\
+             input=window\nargument=a:{kind}:{}:\n",
+            "0".repeat(64),
+            "L".repeat(24),
+        );
+        let Ok(hiewbie_core::extensions::Descriptor::Analysis(manifest)) =
+            hiewbie_core::extensions::Descriptor::parse(&manifest)
+        else {
+            panic!("expected an analysis manifest");
+        };
+        for text in [String::new(), "zz".into(), "x".repeat(257), "\t".into()] {
+            if let Err((_, error)) = manifest.argument_values(&[text]) {
+                assert!(error.len() <= 58, "{error}");
+            }
+        }
+    }
+}

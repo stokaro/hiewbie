@@ -34,7 +34,38 @@ pub(super) struct Request {
     pub(super) copy: Option<PathBuf>,
     /// Where to write what the module derives from its input.
     pub(super) output: Option<PathBuf>,
+    /// Argument IDs with the text given for them. The others keep the
+    /// defaults of the manifest.
+    pub(super) arguments: Vec<(String, String)>,
     pub(super) json: bool,
+}
+
+/// The values of every argument the module asks for.
+fn argument_values(
+    manifest: &AnalysisManifest,
+    given: &[(String, String)],
+) -> Result<Vec<Vec<u8>>, String> {
+    let mut texts = manifest.default_arguments();
+    for (id, text) in given {
+        let index = manifest
+            .arguments
+            .iter()
+            .position(|argument| argument.id == *id)
+            .ok_or_else(|| {
+                format!(
+                    "{} has no argument named {}",
+                    manifest.name,
+                    escaped_text(id)
+                )
+            })?;
+        texts[index].clone_from(text);
+    }
+    manifest.argument_values(&texts).map_err(|(index, error)| {
+        format!(
+            "{error}; give it with --extension-argument {}=VALUE",
+            manifest.arguments[index].id
+        )
+    })
 }
 
 #[derive(Clone, Copy, Serialize)]
@@ -118,9 +149,10 @@ pub(super) fn run(
             manifest.name
         ));
     }
+    let arguments = argument_values(&manifest, &request.arguments)?;
     select_input(editor, &manifest, request.block.as_ref())?;
     let plugin = extension_run::load_module(&request.manifest, &manifest)?;
-    let mut run = PendingRun::prepare(editor, &manifest, &plugin, data)?;
+    let mut run = PendingRun::prepare(editor, &manifest, &plugin, arguments, data)?;
     let mut report = run
         .run(editor, &AtomicBool::new(false))
         .map_err(|error| error.to_string())?;

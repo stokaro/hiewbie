@@ -3360,11 +3360,12 @@ function showExtensions() {
         : "Press * at both ends of a block. Original Windows HEM loader unavailable.";
     const entries = frame.extensions.flatMap((extension, index) => {
         const entry = button(extension.name, () => {
-            closePanel();
-            if (extension.storage) {
-                send("extension_data", { id: extension.storage, data: storedExtensionData(extension.storage) });
+            if (extension.arguments.length) {
+                showExtensionArguments(extension, index);
+                return;
             }
-            send("run_extension", { index });
+            closePanel();
+            runExtension(extension, index);
         });
         entry.title = extension.description;
         entry.dataset.dialogContent = "";
@@ -3391,6 +3392,45 @@ function showExtensions() {
     });
     openPanel("Extensions", [...entries, button("Load manifest", () => load.click()), load, note,
         button("Esc", closePanel)]);
+}
+
+function runExtension(extension, index, values = []) {
+    if (extension.storage) {
+        send("extension_data", { id: extension.storage, data: storedExtensionData(extension.storage) });
+    }
+    return send("run_extension", { index, arguments: values });
+}
+
+// Opens over the catalog, so Cancel returns there. The worker checks the text.
+function showExtensionArguments(extension, index) {
+    const fields = extension.arguments.map((argument) => {
+        const entry = input(argument.label, argument.text);
+        entry.field.maxLength = 256;
+        entry.field.placeholder = argument.hint;
+        entry.field.title = `Enter ${argument.hint}`;
+        return entry;
+    });
+    const note = document.createElement("p");
+    note.setAttribute("role", "alert");
+    note.hidden = true;
+    for (const { field } of fields) bindDataOnlyPaste(field, note);
+    const run = button("Run", null, "submit");
+    openPanel(`Extensions · ${extension.name}`,
+        [...fields.map(({ wrapper }) => wrapper), note, run, button("Cancel", closePanel)]);
+    dialogForm.onsubmit = async (event) => {
+        event.preventDefault();
+        if (run.disabled) return;
+        run.disabled = true;
+        const next = await runExtension(extension, index, fields.map(({ field }) => field.value));
+        if (!dialogForm.contains(run)) return;
+        if (next && !next.request_failed) {
+            closePanelStack();
+            return;
+        }
+        note.textContent = next?.status ?? "The extension did not start.";
+        note.hidden = false;
+        run.disabled = false;
+    };
 }
 
 function discardExtensionProposal() {

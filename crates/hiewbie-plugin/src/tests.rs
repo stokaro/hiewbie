@@ -1,4 +1,5 @@
 use super::*;
+use hiewbie_core::extensions::{Argument, ArgumentKind};
 
 const INPUT: i32 = 32768;
 
@@ -58,6 +59,7 @@ struct Guest {
     manifest_input: Input,
     manifest_storage: bool,
     manifest_output: Option<OutputKind>,
+    manifest_arguments: Vec<Argument>,
     start: bool,
     /// The body of `hiewbie_event(row, key)`, when exported.
     event: Option<Vec<u8>>,
@@ -77,6 +79,7 @@ impl Guest {
             manifest_input: Input::Window,
             manifest_storage: false,
             manifest_output: None,
+            manifest_arguments: Vec::new(),
             start: false,
             event: None,
         }
@@ -129,11 +132,13 @@ impl Guest {
     fn encode(&self) -> Vec<u8> {
         let mut module = b"\0asm\x01\0\0\0".to_vec();
         // Types: () -> i32, (i32) -> i32, () -> (), (i32, i32) -> i32,
-        // () -> i64, (i64, i32, i32) -> i32, (i32, i32) -> ().
-        let mut types = vec![7, 0x60, 0, 1, 0x7f, 0x60, 1, 0x7f, 1, 0x7f, 0x60, 0, 0];
+        // () -> i64, (i64, i32, i32) -> i32, (i32, i32) -> (),
+        // (i32, i32, i32) -> i32.
+        let mut types = vec![8, 0x60, 0, 1, 0x7f, 0x60, 1, 0x7f, 1, 0x7f, 0x60, 0, 0];
         types.extend([0x60, 2, 0x7f, 0x7f, 1, 0x7f, 0x60, 0, 1, 0x7e]);
         types.extend([0x60, 3, 0x7e, 0x7f, 0x7f, 1, 0x7f]);
         types.extend([0x60, 2, 0x7f, 0x7f, 0]);
+        types.extend([0x60, 3, 0x7f, 0x7f, 0x7f, 1, 0x7f]);
         section(1, &types, &mut module);
         let base = self.imports.len() as u8;
         if !self.imports.is_empty() {
@@ -235,6 +240,7 @@ impl Guest {
         let manifest = AnalysisManifest {
             storage: self.manifest_storage,
             output: self.manifest_output,
+            arguments: self.manifest_arguments.clone(),
             ..manifest(self.manifest_input, false)
         };
         Plugin::load(&self.encode(), &manifest)
@@ -1399,6 +1405,7 @@ fn manifest(input: Input, edits: bool) -> AnalysisManifest {
         edits,
         storage: false,
         output: None,
+        arguments: Vec::new(),
     }
 }
 
@@ -1818,4 +1825,136 @@ fn the_c_array_example_writes_every_byte_once() {
         .map(|value| u8::from_str_radix(value, 16).unwrap())
         .collect();
     assert_eq!(parsed, input);
+}
+
+fn argument(id: &str, kind: ArgumentKind) -> Argument {
+    Argument {
+        id: id.into(),
+        kind,
+        label: id.into(),
+        default: String::new(),
+    }
+}
+
+#[test]
+fn arguments_are_copied_up_to_the_room_the_guest_gives() {
+    const ARGUMENT: [u8; 2] = [0x10, 0];
+    let run = |index: i32, to: i32, room: i32, values: &[&[u8]]| {
+        let guest = Guest {
+            imports: vec![("hiewbie", "argument", 7)],
+            manifest_arguments: vec![argument("key", ArgumentKind::Hex)],
+            data: b"V ....\n".to_vec(),
+            // The report is the row above, with the copied bytes in it, or
+            // nothing when the returned length is not four.
+            ..Guest::analyze(
+                &[
+                    i32_const(index),
+                    i32_const(to),
+                    i32_const(room),
+                    ARGUMENT.to_vec(),
+                    i32_const(4),
+                    vec![0x46],
+                    i32_const(7),
+                    vec![0x6c],
+                ]
+                .concat(),
+            )
+        };
+        guest
+            .load()
+            .unwrap()
+            .start(&[0], Access::Read)
+            .unwrap()
+            .with_arguments(values.iter().map(|value| value.to_vec()).collect())
+            .run(&AtomicBool::new(false), &mut no_document)
+            .map(|report| report.view.first().map(|row| row.text.clone()))
+    };
+    assert_eq!(run(0, 2, 4, &[b"wxyz"]), Ok(Some("wxyz".into())));
+    // The guest learns the whole length even if it gave less room.
+    assert_eq!(run(0, 2, 2, &[b"wxyz"]), Ok(Some("wx..".into())));
+    assert_eq!(run(0, 2, 8, &[b"wx"]), Ok(None));
+    assert_eq!(run(1, 2, 4, &[b"wxyz"]), Err(Rejection::Trap));
+    assert_eq!(run(-1, 2, 4, &[b"wxyz"]), Err(Rejection::Trap));
+    assert_eq!(run(0, 2, 4, &[]), Err(Rejection::Trap));
+    assert_eq!(run(0, 2, -1, &[b"wxyz"]), Err(Rejection::MemoryLimit));
+    assert_eq!(
+        run(0, 64 * 1024 - 1, 4, &[b"wxyz"]),
+        Err(Rejection::MemoryLimit)
+    );
+}
+
+#[test]
+fn the_manifest_and_the_module_agree_about_arguments() {
+    let undeclared = Guest {
+        imports: vec![("hiewbie", "argument", 7)],
+        ..Guest::returning(0)
+    };
+    let message = undeclared.load().err().unwrap().to_string();
+    assert!(message.contains("needs argument= lines"), "{message}");
+    let unused = Guest {
+        manifest_arguments: vec![argument("key", ArgumentKind::Text)],
+        ..Guest::returning(0)
+    };
+    let message = unused.load().err().unwrap().to_string();
+    assert!(message.contains("imports hiewbie.argument"), "{message}");
+}
+
+const DWORDS: &[u8] =
+    include_bytes!("../../../examples/plugins/dwords-in-range/dwords-in-range.wasm");
+
+#[test]
+fn the_dword_example_reports_values_between_two_arguments() {
+    let manifest = AnalysisManifest {
+        arguments: vec![
+            argument("low", ArgumentKind::Number),
+            argument("high", ArgumentKind::Number),
+        ],
+        ..manifest(Input::Window, false)
+    };
+    let plugin = Plugin::load(DWORDS, &manifest).unwrap();
+    let run = |bytes: Vec<u8>, low: &str, high: &str| {
+        let mut editor = editor(bytes);
+        let given = Given {
+            arguments: manifest
+                .argument_values(&[low.into(), high.into()])
+                .unwrap(),
+            ..Given::default()
+        };
+        start(&plugin, &manifest, &mut editor, given)
+            .unwrap()
+            .analysis
+            .run(&AtomicBool::new(false), &mut no_document)
+            .unwrap()
+    };
+    // At any alignment, with both ends of the range included.
+    let mut bytes = vec![0xff; 64];
+    for (offset, value) in [(1, 0x40_1000_u32), (9, 0x40_1fff), (20, 0x40_2000)] {
+        bytes[offset..offset + 4].copy_from_slice(&value.to_le_bytes());
+    }
+    let report = run(bytes.clone(), "401000", "4202495t");
+    let found: Vec<_> = report
+        .findings
+        .iter()
+        .map(|finding| (finding.offset, finding.len, finding.label.as_str()))
+        .collect();
+    assert_eq!(found, [(1, 4, "dword 00401000"), (9, 4, "dword 00401FFF")]);
+    assert_eq!(report.message.unwrap(), "2 dwords in the range");
+    let swapped = run(bytes, "402000", "401000");
+    assert!(swapped.findings.is_empty());
+    assert!(swapped.message.unwrap().contains("above the highest"));
+    let many = run(vec![0; 64 * 1024], "0", "0");
+    assert_eq!(many.findings.len(), 256);
+    assert_eq!(
+        many.message.unwrap(),
+        "65533 dwords in the range; the list has the first 256"
+    );
+
+    // A host cannot start the module without its values, and following the
+    // cursor would have to ask for them.
+    let mut editor = editor(vec![0; 4]);
+    let error = start(&plugin, &manifest, &mut editor, Given::default())
+        .err()
+        .unwrap();
+    assert!(error.to_string().contains("enter its values first"));
+    assert!(!Follower::supports(&manifest));
 }

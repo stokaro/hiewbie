@@ -9,7 +9,7 @@ use std::sync::atomic::AtomicBool;
 use hiewbie::file::FileSource;
 use hiewbie_core::extensions::{AnalysisManifest, MAX_MANIFEST_BYTES};
 use hiewbie_core::{ByteSource, Document, DocumentRevision, Editor, FileOffset};
-use hiewbie_plugin::{Analysis, MAX_MODULE_BYTES, Plugin, Rejection, Report};
+use hiewbie_plugin::{Analysis, Given, MAX_MODULE_BYTES, Plugin, Rejection, Report};
 
 use crate::settings::extension_data;
 use crate::terminal::escaped_text;
@@ -83,15 +83,19 @@ pub(crate) struct RunSource {
 
 impl PendingRun {
     /// Read the input a manifest asks for and start its module on it, with
-    /// the private data it kept in `data`.
+    /// the values the user entered and the private data it kept in `data`.
     pub(crate) fn prepare<S: ByteSource>(
         editor: &mut Editor<S>,
         manifest: &AnalysisManifest,
         plugin: &Plugin,
+        arguments: Vec<Vec<u8>>,
         data: Option<&Path>,
     ) -> Result<Self, String> {
-        let kept = extension_data::read(data, manifest)?;
-        let started = hiewbie_plugin::start(plugin, manifest, editor, kept)
+        let given = Given {
+            state: extension_data::read(data, manifest)?,
+            arguments,
+        };
+        let started = hiewbie_plugin::start(plugin, manifest, editor, given)
             .map_err(|error| error.to_string())?;
         Ok(Self {
             analysis: Box::new(started.analysis),
