@@ -1071,6 +1071,7 @@ fn actions(keys: &[&str]) -> Vec<Action> {
             key: ActionKey::parse(key).unwrap(),
             label: "Do".into(),
             description: "Do it".into(),
+            asks: None,
         })
         .collect()
 }
@@ -2472,6 +2473,52 @@ fn replaced_ranges_come_back_in_order_from_a_call_that_succeeded() {
     }
 }
 
+/// A module that sets a flag and then computes a checksum needs its own bytes.
+#[test]
+fn a_document_module_reads_the_bytes_it_has_replaced() {
+    let replace = |offset, removed, from, len| {
+        let mut call = replace(offset, removed, from, len);
+        *call.last_mut().unwrap() = 3;
+        call
+    };
+    let read = |offset, to, len| {
+        let call = [i64_const(offset), i32_const(to), i32_const(len)].concat();
+        [call, READ.to_vec(), vec![0x1a]].concat()
+    };
+    let body = [
+        read(100, INPUT, 8),
+        replace(99, 2, 0, 2),
+        replace(103, 2, 1, 2),
+        // Of another length, so the document as it is has no place for it.
+        replace(106, 1, 0, 3),
+        read(100, INPUT + 8, 8),
+        replace(200, 16, INPUT, 16),
+        i32_const(0),
+    ]
+    .concat();
+    let mut guest = Guest::document(&body);
+    guest.imports.push(("hiewbie", "replace", 8));
+    guest.manifest_edits = Some(EditCapability::Resize);
+    guest.data = b"WXYZ".to_vec();
+    let document = DocumentInfo {
+        len: 300,
+        cursor: 0,
+    };
+    let report = guest
+        .read_document(document, &mut |offset, out| {
+            for (at, byte) in (offset..).zip(out) {
+                *byte = b'a' + (at - 100) as u8;
+            }
+            Ok(())
+        })
+        .unwrap();
+    let Some(Edited::Ranges(ranges)) = report.edited else {
+        panic!("expected ranges");
+    };
+    assert_eq!(ranges.len(), 4);
+    assert_eq!(ranges[3].bytes, *b"abcdefghXbcXYfgh");
+}
+
 #[test]
 fn replaced_ranges_are_bounded_and_need_their_declaration() {
     let run = |count: usize, len: usize| {
@@ -3039,6 +3086,138 @@ fn the_section_example_gets_its_places_from_the_editor() {
             color: None,
         }]
     );
+}
+
+const LIBRARY: &[u8] =
+    include_bytes!("../../../examples/plugins/library-symbols/library-symbols.wasm");
+
+/// Members of a static library, each with a name that fits into the header.
+fn library(members: &[(&str, &[u8])]) -> Vec<u8> {
+    let mut file = b"!<arch>\n".to_vec();
+    for (name, data) in members {
+        let size = data.len();
+        file.extend(format!("{name:<48}{size:<10}`\n").bytes());
+        file.extend(*data);
+        file.resize(file.len().next_multiple_of(2), b'\n');
+    }
+    file
+}
+
+#[test]
+fn the_library_example_filters_its_symbols_with_a_value_of_the_view() {
+    let manifest = AnalysisManifest {
+        arguments: vec![argument("filter", ArgumentKind::Text)],
+        actions: actions(&["F5"]),
+        ..manifest(Input::Document, false)
+    };
+    let plugin = load(LIBRARY, &manifest).unwrap();
+    let canceled = AtomicBool::new(false);
+    let rows = |report: &Report| -> Vec<_> {
+        let row = |row: &ViewRow| {
+            let words: Vec<_> = row.text.split_whitespace().map(str::to_owned).collect();
+            (words.join(" "), row.link)
+        };
+        report.view.iter().map(row).collect()
+    };
+    let open = |file: Vec<u8>| {
+        let given = Given {
+            arguments: vec![Vec::new()],
+            ..Given::default()
+        };
+        let mut editor = editor(file.clone());
+        let Started { mut analysis, .. } = start(&plugin, &manifest, &mut editor, given).unwrap();
+        let report = analysis
+            .run(&canceled, &mut |offset, out: &mut [u8]| {
+                let at = offset as usize;
+                out.copy_from_slice(&file[at..at + out.len()]);
+                Ok(())
+            })
+            .unwrap();
+        (report, analysis)
+    };
+
+    // The layout of GNU ar and of Microsoft LIB: 12 + 4 bytes of numbers.
+    let table = |first: u32, second: u32| {
+        let numbers = [3, first, first, second].map(u32::to_be_bytes).concat();
+        [&numbers[..], b"alpha\0Beta\0?gamma@@YAXXZ\0"].concat()
+    };
+    let long: &[u8] = b"a_long_member_name.obj/\n";
+    let members = |first, second| {
+        library(&[
+            ("/", &table(first, second)),
+            ("//", long),
+            ("one.obj/", b"1"),
+            ("/0", b"2"),
+        ])
+    };
+    let empty = members(0, 0);
+    let place = |name: &str| {
+        let header = format!("\n{name:<48}");
+        let found = empty.windows(49).position(|part| part == header.as_bytes());
+        found.unwrap() as u64 + 1
+    };
+    let (first, second) = (place("one.obj/"), place("/0"));
+    let file = members(first as u32, second as u32);
+    let (report, mut analysis) = open(file.clone());
+    assert_eq!(report.message.as_deref(), Some("3 symbols"));
+    let all = [
+        ("alpha one.obj".to_owned(), Some((first, 60))),
+        ("Beta one.obj".to_owned(), Some((first, 60))),
+        (
+            "?gamma@@YAXXZ a_long_member_name.obj".to_owned(),
+            Some((second, 60)),
+        ),
+    ];
+    assert_eq!(rows(&report), all);
+
+    // The host puts the new value in place, and the key makes the module read it.
+    let mut filter = |text: &[u8]| {
+        analysis.set_argument(0, text.to_vec());
+        assert!(analysis.event(ViewEvent {
+            row: 0,
+            column: 0,
+            key: ViewKey::Action(ActionKey::parse("F5").unwrap()),
+        }));
+        analysis
+            .run(&canceled, &mut |offset, out: &mut [u8]| {
+                let at = offset as usize;
+                out.copy_from_slice(&file[at..at + out.len()]);
+                Ok(())
+            })
+            .unwrap()
+    };
+    let report = filter(b"BET");
+    assert_eq!(report.message.as_deref(), Some("1 of 3 symbols"));
+    assert_eq!(rows(&report), all[1..2]);
+    let report = filter(b"nothing");
+    assert_eq!(report.message.as_deref(), Some("0 of 3 symbols"));
+    assert_eq!(report.view[0].text, "No symbol has this text in its name");
+    assert_eq!(rows(&filter(b"")), all);
+
+    // The layout of the ar of macOS, whose long names come before the data.
+    let mut table = [16_u32, 0, 8, 6, 8, 12].map(u32::to_le_bytes).concat();
+    table.extend(b"_main\0_exit\0");
+    let data = [b"__.SYMDEF SORTED\0\0\0\0" as &[u8], &table].concat();
+    let file = library(&[("#1/20", &data), ("#1/8", b"long.o\0\0code")]);
+    let (report, _) = open(file);
+    assert_eq!(report.message.as_deref(), Some("2 symbols"));
+    assert_eq!(rows(&report)[0].0, "_main __.SYMDEF SORTED");
+
+    // A damaged table stops the list and not the module.
+    for (table, message) in [
+        (&b"\0\0\0\x02\0\0\0\x08\0\0\0\x08one\0two"[..], "1 symbol;"),
+        (b"\xff\xff\xff\xff\0\0\0\x08one\0", "0 symbols;"),
+        (b"\0\0", "0 symbols;"),
+    ] {
+        let (report, _) = open(library(&[("/", table)]));
+        let expected = format!("{message} the table is damaged or too long");
+        assert_eq!(report.message.as_deref(), Some(expected.as_str()));
+    }
+    for file in [&b"!<arch>\n"[..], b"MZ"] {
+        let (report, _) = open(file.to_vec());
+        let message = report.message.unwrap();
+        assert_eq!(message, "No static library with a table of symbols");
+    }
 }
 
 const NM: &[u8] = include_bytes!("../../../examples/plugins/nm-names/nm-names.wasm");

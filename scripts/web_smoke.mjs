@@ -4743,6 +4743,108 @@ try {
     await discardEdits();
     await poll("the discarded resize", async () => !(await text("#position")).includes("EDITMODE"));
     console.log("PASS: Chromium let a Wasm module shorten the document after consent.");
+    // One module shows a field, marks it, leads to its bytes and corrects them.
+    const checksumExample = fileURLToPath(new URL("../examples/plugins/pe-checksum/", import.meta.url));
+    for (const name of ["pe-checksum.hxe", "pe-checksum.wasm"]) {
+        await writeFile(join(pluginDirectory, name), await readFile(join(checksumExample, name)));
+    }
+    const checksumFixture = join(directory, "checksum.exe");
+    const wrongChecksum = Buffer.alloc(0x9c);
+    wrongChecksum.write("MZ", 0, "latin1");
+    wrongChecksum.writeUInt32LE(0x40, 0x3c);
+    wrongChecksum.write("PE\0\0", 0x40, "latin1");
+    wrongChecksum.writeUInt16LE(0x8664, 0x44);
+    wrongChecksum.writeUInt16LE(240, 0x54);
+    wrongChecksum.writeUInt16LE(0x20b, 0x58);
+    wrongChecksum.writeUInt32LE(1, 0x98);
+    const rightChecksum = Buffer.from(wrongChecksum);
+    const words = new Uint16Array(wrongChecksum.buffer.slice(wrongChecksum.byteOffset, wrongChecksum.byteOffset + 0x98));
+    const wordSum = words.reduce((sum, word) => sum + word, 0);
+    rightChecksum.writeUInt32LE((wordSum & 0xffff) + (wordSum >>> 16) + wrongChecksum.length, 0x98);
+    await writeFile(checksumFixture, wrongChecksum);
+    await selectFile("#file", checksumFixture);
+    await mode("Hex");
+    await loadPlugin("pe-checksum.hxe", "pe-checksum.wasm");
+    await waitStatus("Extension registered");
+    const runChecksum = async (action) => {
+        await key("F11");
+        await runEntry("PE checksum");
+        await poll("the action of the module", () =>
+            evaluate('Boolean(document.querySelector("#dialog-form label select"))'));
+        await evaluate(`document.querySelector("#dialog-form label select").value = ${JSON.stringify(action)}`);
+        await submitForm();
+        await poll("the checked field", async () => (await text("#dialog-form")).includes("The checksum is wrong"));
+    };
+    await runChecksum("Show");
+    assert(!(await text("#dialog-form")).includes("proposes changes"));
+    await key("F4");
+    await waitStatus("Added 2 comments");
+    await key("F3");
+    await waitStatus("Marked 2 findings until the document changes");
+    await evaluate(`[...document.querySelectorAll("#dialog-form .extension-view > button")]
+        .find((button) => button.textContent.includes("CheckSum  00000001")).click()`);
+    await waitPosition("0000000000000098");
+    await poll("the marked field", () => evaluate('Boolean(document.querySelector("#viewport .extension_magenta"))'));
+    assert(!(await text("#position")).includes("EDITMODE"));
+    await runChecksum("Correct");
+    assert((await text("#dialog-form")).includes("00000098: 01 00 00 00 → "));
+    await runEntry("Apply");
+    await poll("the staged correction", async () => (await text("#position")).includes("EDITMODE"));
+    await key("s", true);
+    await waitStatus("Patched copy ready");
+    await click("#download");
+    assert.deepEqual(await downloadBytes("checksum.exe.patched", rightChecksum.length), rightChecksum);
+    await key("z", true);
+    await poll("the undone correction", async () => /01[ -]00[ -]00[ -]00/.test(await text("#viewport")));
+    await discardEdits();
+    await poll("the discarded correction", async () => !(await text("#position")).includes("EDITMODE"));
+    await openNames();
+    await poll("the kept comment", async () =>
+        (await namesRows()).some((row) => row.includes("[pe-checksum] PE checksum, wrong")));
+    await key("Escape");
+    await poll("the closed Names list", () => evaluate('document.querySelector("#popup").hidden'));
+    assert.deepEqual(await readFile(checksumFixture), wrongChecksum);
+    console.log("PASS: Chromium let one Wasm module show, mark, visit and correct a field, and undid the change.");
+    // A function key of a view asks for a value before the module gets it.
+    const libraryExample = fileURLToPath(new URL("../examples/plugins/library-symbols/", import.meta.url));
+    for (const name of ["library-symbols.hxe", "library-symbols.wasm"]) {
+        await writeFile(join(pluginDirectory, name), await readFile(join(libraryExample, name)));
+    }
+    const libraryFixture = join(directory, "symbols.a");
+    const member = (name, data) => Buffer.concat(
+        [Buffer.from(`${name.padEnd(48)}${String(data.length).padEnd(10)}\`\n`, "latin1"), data]);
+    // Two symbols of the member `b.o`, whose header is at 0x62.
+    await writeFile(libraryFixture, Buffer.concat([Buffer.from("!<arch>\n"),
+        member("/", Buffer.from("\0\0\0\x02\0\0\0\x62\0\0\0\x62first_one\0second\0\0", "latin1")),
+        member("b.o/", Buffer.from("code"))]));
+    await selectFile("#file", libraryFixture);
+    await mode("Hex");
+    await loadPlugin("library-symbols.hxe", "library-symbols.wasm");
+    await waitStatus("Extension registered");
+    await key("F11");
+    await runEntry("Symbols of a library");
+    await poll("the form of the module", () => evaluate('Boolean(document.querySelector("#dialog-form label input"))'));
+    await submitForm();
+    const libraryView = async () => evaluate(`document.querySelector("#dialog-form .extension-view")?.textContent ?? ""`);
+    await poll("all symbols", async () => (await text("#dialog-form")).includes("2 symbols"));
+    await key("F5");
+    await poll("the question of the key", async () =>
+        (await text("#dialog-form")).includes("Show the names that contain a text"));
+    await key("Escape");
+    await poll("the view after Escape", async () => (await libraryView()).includes("first_one"));
+    await key("F5");
+    await poll("the field", () => evaluate('document.activeElement?.matches("#dialog-form label input")'));
+    await evaluate('document.activeElement.value = "SEC"');
+    await submitForm();
+    await poll("the filtered symbols", async () => (await text("#dialog-form")).includes("1 of 2 symbols"));
+    assert(!(await libraryView()).includes("first_one"));
+    assert(await evaluate('document.activeElement.matches(".extension-view > button")'), "the rows lost the focus");
+    await key("F5");
+    await poll("the last value", () => evaluate('document.activeElement?.value === "SEC"'));
+    await key("Escape");
+    await evaluate(`document.querySelector("#dialog-form .extension-view > button").click()`);
+    await waitPosition("0000000000000062");
+    console.log("PASS: Chromium asked for a value over the view of a Wasm module.");
     await selectFile("#file", paddingFixture);
     await loadPlugin("int3-to-nop.hxe", "int3-to-nop.wasm");
     await waitStatus("Extension registered");

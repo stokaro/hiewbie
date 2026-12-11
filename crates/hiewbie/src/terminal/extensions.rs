@@ -12,8 +12,8 @@ use std::{
 
 use hiewbie::file::{self, FileSource};
 use hiewbie_core::extensions::{
-    ActionKey, AnalysisManifest, ArgumentKind, Catalog, DOCUMENT_WORD, Decision, Descriptor, Entry,
-    Grants, KeyLayer, Operation, OutputKind, Permission, ProposedEdit,
+    Action, ActionKey, AnalysisManifest, ArgumentKind, Catalog, DOCUMENT_WORD, Decision,
+    Descriptor, Entry, Grants, KeyLayer, Operation, OutputKind, Permission, ProposedEdit,
 };
 use hiewbie_core::formats::FileRange;
 use hiewbie_core::{ByteSource, Command, DocumentRevision, FileOffset};
@@ -205,11 +205,14 @@ pub(super) struct LoadedPlugin {
     arguments: Option<Vec<String>>,
 }
 
-/// The values a module asks for before it runs.
+/// The values a module asks for before it runs, or the one that a function key
+/// of its view asks for.
 struct ArgumentForm {
+    /// With only the argument to ask for, if a key asks.
     manifest: AnalysisManifest,
     fields: Vec<TextField>,
     active: usize,
+    asked_by: Option<Action>,
 }
 
 impl ArgumentForm {
@@ -227,7 +230,18 @@ impl ArgumentForm {
                 })
                 .collect(),
             active: 0,
+            asked_by: None,
         }
+    }
+
+    /// The form for the argument that `action` asks for, with what the user
+    /// entered last. `None` if the key asks for nothing.
+    fn for_key(manifest: &AnalysisManifest, texts: &[String], action: &Action) -> Option<Self> {
+        let text = texts.get(action.asks?)?;
+        Some(Self {
+            asked_by: Some(action.clone()),
+            ..Self::new(&manifest.asking(action)?, std::slice::from_ref(text))
+        })
     }
 
     fn texts(&self) -> Vec<String> {
@@ -280,7 +294,11 @@ impl ArgumentForm {
     }
 
     fn render(&self, frame: &mut Frame<'_>, body: Rect, error: Option<&str>) {
-        let title = format!("{} needs values", escaped_text(&self.manifest.name));
+        let name = escaped_text(&self.manifest.name);
+        let title = match &self.asked_by {
+            Some(action) => format!("{name}: {}", action.description),
+            None => format!("{name} needs values"),
+        };
         frame.render_widget(Paragraph::new(title).style(PANEL), row(body, 0));
         for (index, (argument, field)) in
             self.manifest.arguments.iter().zip(&self.fields).enumerate()
@@ -314,7 +332,9 @@ impl ArgumentForm {
         } else {
             format!("Enter {}", argument.kind.hint())
         };
-        let keys = if self.fields.len() > 1 {
+        let keys = if self.asked_by.is_some() {
+            "Enter passes it on | Esc returns"
+        } else if self.fields.len() > 1 {
             "Enter runs | Tab next value | Esc returns"
         } else {
             "Enter runs | Esc returns"
@@ -1102,10 +1122,16 @@ impl<S: ByteSource> Ui<S> {
         let named = picker.named_keys();
         if let Some(index) = named.iter().position(|named| named.key == key) {
             if let Some(results) = &mut picker.results {
-                let action = results.manifest.actions[index].key;
+                let action = &results.manifest.actions[index];
                 if named[index].available {
-                    picker.pending = results.event(ViewKey::Action(action)).map(Box::new);
+                    let texts = self.argument_texts(&results.manifest);
                     picker.error = None;
+                    picker.form =
+                        ArgumentForm::for_key(&results.manifest, &texts, action).map(Box::new);
+                    if picker.form.is_none() {
+                        let key = ViewKey::Action(action.key);
+                        picker.pending = results.event(key).map(Box::new);
+                    }
                 } else {
                     picker.error = Some(named[index].description.clone());
                 }
@@ -1317,6 +1343,24 @@ impl<S: ByteSource> Ui<S> {
                     let texts = form.texts();
                     let mut read_file = |_, path: &str, limit| read_argument_file(path, limit);
                     match form.manifest.argument_values(&texts, &mut read_file) {
+                        Ok(mut values) if form.asked_by.is_some() => {
+                            let action = form.asked_by.clone();
+                            if let Some(results) = &mut picker.results
+                                && let Some((action, value)) = action.zip(values.pop())
+                                && let Some(index) = action.asks
+                            {
+                                let mut all = self.argument_texts(&results.manifest);
+                                all.splice(index..=index, texts);
+                                self.remember_arguments(&results.manifest.id, all);
+                                if let Some(guest) = &mut results.guest {
+                                    guest.set_argument(index, value);
+                                }
+                                let key = ViewKey::Action(action.key);
+                                picker.pending = results.event(key).map(Box::new);
+                            }
+                            picker.form = None;
+                            picker.error = None;
+                        }
                         Ok(values) => {
                             let manifest = form.manifest.clone();
                             self.remember_arguments(&manifest.id, texts);
@@ -1555,12 +1599,7 @@ impl<S: ByteSource> Ui<S> {
                 (KeyCode::Enter, KeyModifiers::NONE) => {
                     match self.extensions.entry(picker.selected) {
                         Some(Entry::Analysis(manifest)) if !manifest.arguments.is_empty() => {
-                            let texts = self
-                                .extension_plugins
-                                .iter()
-                                .find(|loaded| loaded.id == manifest.id)
-                                .and_then(|loaded| loaded.arguments.clone())
-                                .unwrap_or_else(|| manifest.default_arguments());
+                            let texts = self.argument_texts(manifest);
                             picker.form = Some(Box::new(ArgumentForm::new(manifest, &texts)));
                             picker.error = None;
                         }
@@ -1979,6 +2018,15 @@ impl<S: ByteSource> Ui<S> {
             arguments: None,
         });
         Ok(index)
+    }
+
+    /// What the user entered last for the module, or what its manifest says.
+    fn argument_texts(&self, manifest: &AnalysisManifest) -> Vec<String> {
+        self.extension_plugins
+            .iter()
+            .find(|loaded| loaded.id == manifest.id)
+            .and_then(|loaded| loaded.arguments.clone())
+            .unwrap_or_else(|| manifest.default_arguments())
     }
 
     fn remember_arguments(&mut self, id: &str, texts: Vec<String>) {

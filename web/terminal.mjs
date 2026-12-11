@@ -3451,45 +3451,83 @@ function showExtensionHelp(extension) {
         [text, button("Editor help", showHelp), button("Esc", closePanel)]);
 }
 
-// Opens over the catalog, so Cancel returns there. The worker checks the text.
-function showExtensionArguments(extension, index) {
-    const fields = extension.arguments.map((argument) => {
-        if (argument.choices.length) {
-            const wrapper = document.createElement("label");
-            const field = document.createElement("select");
-            field.replaceChildren(...argument.choices.map((choice) => new Option(choice, choice)));
-            field.value = argument.text;
-            wrapper.append(argument.label, field);
-            return { wrapper, field, choice: true };
-        }
-        const entry = input(argument.label, argument.file_limit ? "" : argument.text);
-        if (argument.file_limit) {
-            // A page cannot fill in a file, so the last choice is named beside
-            // the field and stays in use until another one replaces it.
-            entry.field.type = "file";
-            if (argument.text) entry.wrapper.append(`Last: ${argument.text}`);
-            const paste = button("Use clipboard text", async () => {
-                try {
-                    const content = new DataTransfer();
-                    content.items.add(new File([await navigator.clipboard.readText()], "clipboard.txt"));
-                    entry.field.files = content.files;
-                    note.hidden = true;
-                } catch {
-                    note.textContent = "The browser did not allow to read the clipboard.";
-                    note.hidden = false;
-                }
-            });
-            return { ...entry, paste, limit: argument.file_limit, last: argument.text };
-        }
-        entry.field.maxLength = 256;
-        entry.field.placeholder = argument.hint;
-        entry.field.title = `Enter ${argument.hint}`;
-        return entry;
-    });
+// The field for one value of a module, and `note` for its errors.
+function extensionField(argument, note) {
+    if (argument.choices.length) {
+        const wrapper = document.createElement("label");
+        const field = document.createElement("select");
+        field.replaceChildren(...argument.choices.map((choice) => new Option(choice, choice)));
+        field.value = argument.text;
+        wrapper.append(argument.label, field);
+        return { wrapper, field };
+    }
+    const entry = input(argument.label, argument.file_limit ? "" : argument.text);
+    if (argument.file_limit) {
+        // A page cannot fill in a file, so the last choice is named beside
+        // the field and stays in use until another one replaces it.
+        entry.field.type = "file";
+        if (argument.text) entry.wrapper.append(`Last: ${argument.text}`);
+        const paste = button("Use clipboard text", async () => {
+            try {
+                const content = new DataTransfer();
+                content.items.add(new File([await navigator.clipboard.readText()], "clipboard.txt"));
+                entry.field.files = content.files;
+                note.hidden = true;
+            } catch {
+                note.textContent = "The browser did not allow to read the clipboard.";
+                note.hidden = false;
+            }
+        });
+        return { ...entry, paste, limit: argument.file_limit, last: argument.text };
+    }
+    entry.field.maxLength = 256;
+    entry.field.placeholder = argument.hint;
+    entry.field.title = `Enter ${argument.hint}`;
+    bindDataOnlyPaste(entry.field, note);
+    return entry;
+}
+
+function extensionNote() {
     const note = document.createElement("p");
     note.setAttribute("role", "alert");
     note.hidden = true;
-    for (const { field, limit, choice } of fields) if (!limit && !choice) bindDataOnlyPaste(field, note);
+    return note;
+}
+
+// Opens over the results, so Cancel returns there. The module gets the function
+// key after the worker has accepted the value that the key asks for.
+function askExtensionValue(data, { key, label, description, asks }, index) {
+    const note = extensionNote();
+    const { wrapper, field } = extensionField(asks, note);
+    const line = document.createElement("p");
+    line.textContent = description;
+    const pass = button(label, null, "submit");
+    openPanel(`Extensions · ${data.name}`, [line, wrapper, note, pass,
+        ...extensionHelpButton(frame.extensions.findIndex(({ name }) => name === data.name)),
+        button("Cancel", closePanel)]);
+    field.focus();
+    dialogForm.onsubmit = async (event) => {
+        event.preventDefault();
+        if (pass.disabled) return;
+        pass.disabled = true;
+        const next = await send("extension_view_value",
+            { ticket: data.ticket, index, column: extensionViewColumn, key, value: field.value });
+        // The new view can be there before this answer.
+        if (!dialogForm.contains(pass)) return;
+        if (next && !next.request_failed) {
+            closePanel();
+            return;
+        }
+        note.textContent = next?.status ?? "The extension did not get the value.";
+        note.hidden = false;
+        pass.disabled = false;
+    };
+}
+
+// Opens over the catalog, so Cancel returns there. The worker checks the text.
+function showExtensionArguments(extension, index) {
+    const note = extensionNote();
+    const fields = extension.arguments.map((argument) => extensionField(argument, note));
     const run = button("Run", null, "submit");
     openPanel(`Extensions · ${extension.name}`,
         [...fields.flatMap(({ wrapper, paste }) => paste ? [wrapper, paste] : [wrapper]), note, run,
@@ -3690,6 +3728,8 @@ function renderExtensionResults(data) {
         || Object.entries(shown).every(([name, value]) => extensionResultsPanel[name] === value))) return;
     const opened = !extensionResultsPanel;
     if (opened) extensionViewColumn = extensionViewRow = 0;
+    // The question of a function key can still cover the view it is about.
+    else while (panelStack.length) closePanel();
     const previous = extensionResultsPanel && dialogForm.querySelector(".extension-view");
     const position = previous && {
         row: [...previous.children].indexOf(document.activeElement),
@@ -3880,9 +3920,13 @@ function renderExtensionResults(data) {
         view.push(list);
     }
     // The function keys of the module, which work on the last selected row.
-    const actions = data.actions.map(({ key, label, description, available }) => {
-        const entry = button(`${key} ${label}`,
-            () => sendViewKey(Math.min(extensionViewRow, data.view.length - 1), key));
+    const actions = data.actions.map((action) => {
+        const { key, label, description, available, asks } = action;
+        const entry = button(`${key} ${label}`, () => {
+            const index = Math.min(extensionViewRow, data.view.length - 1);
+            if (asks) askExtensionValue(data, action, index);
+            else sendViewKey(index, key);
+        });
         entry.title = description;
         entry.disabled = !available;
         entry.dataset.extensionKey = key;

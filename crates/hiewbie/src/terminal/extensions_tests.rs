@@ -510,6 +510,176 @@ fn a_resize_proposal_says_what_moves_and_one_undo_restores_the_length() {
     assert_eq!(all(&mut ui), b"\x4d\x5a\x90\x00 tail");
 }
 
+/// One module takes the whole way: from the fields of a format to marks and
+/// comments, to the bytes, and to a change that can be undone.
+#[test]
+fn one_module_shows_marks_visits_and_corrects_a_field() {
+    use hiewbie_core::PeChecksumProgress;
+
+    // PE32+ with a wrong checksum and an odd length.
+    const FIELD: usize = 0x40 + 88;
+    let mut file = vec![0; 0x40 + 24 + 240 + 77];
+    file[..2].copy_from_slice(b"MZ");
+    file[0x3c] = 0x40;
+    file[0x40..0x46].copy_from_slice(b"PE\0\0\x64\x86");
+    file[0x54] = 240;
+    file[0x58..0x5a].copy_from_slice(&[0x0b, 0x02]);
+    // The alignments, and the sizes of the image and of its headers.
+    for (at, value) in [(32, 0x1000_u32), (36, 0x200), (56, 0x1000), (60, 0x148)] {
+        file[0x58 + at..][..4].copy_from_slice(&value.to_le_bytes());
+    }
+    for (index, byte) in file[0x148..].iter_mut().enumerate() {
+        *byte = index as u8 + 1;
+    }
+    file[FIELD] = 1;
+    let mut ui = ui(&file);
+    ui.editor.dispatch(Command::SetMode(ViewMode::Hex)).unwrap();
+    let example = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../examples/plugins/pe-checksum/pe-checksum.hxe");
+    load(&mut ui, &example);
+    key(&mut ui, KeyCode::Enter);
+    assert!(screen(&mut ui, 80, 25).contains("< Show >"));
+    key(&mut ui, KeyCode::Enter);
+    assert!(ui.run_pending_extension());
+
+    // The fields, with the value that the editor itself computes.
+    let mut run = ui.editor.begin_pe_checksum().unwrap();
+    let computed = loop {
+        match ui.editor.step_pe_checksum(run).unwrap() {
+            PeChecksumProgress::Pending(next) => run = next,
+            PeChecksumProgress::Ready(proposal) => break proposal.proposed(),
+        }
+    };
+    let view = screen(&mut ui, 80, 25);
+    let row = format!("CheckSum  00000001  must be {computed:08X}");
+    for expected in ["The checksum is wrong", "PE signature", &row] {
+        assert!(view.contains(expected), "{expected} missing in {view}");
+    }
+    assert!(!view.contains("proposes changes"), "{view}");
+
+    // Marks and comments, then the bytes of the field.
+    key(&mut ui, KeyCode::F(3));
+    key(&mut ui, KeyCode::F(4));
+    assert!(screen(&mut ui, 80, 25).contains("Added 2 comments"));
+    key(&mut ui, KeyCode::Down);
+    key(&mut ui, KeyCode::Enter);
+    assert!(ui.dialog.is_none());
+    let field = FileOffset::new(FIELD as u64);
+    assert_eq!(ui.editor.cursor(), field);
+    assert!(ui.editor.extension_mark(field));
+    let shown = screen(&mut ui, 80, 25);
+    assert!(
+        shown.contains("; [pe-checksum] PE checksum, wrong"),
+        "{shown}"
+    );
+    assert!(!ui.editor.document().is_dirty());
+
+    // The same module proposes the four bytes.
+    key(&mut ui, KeyCode::F(11));
+    key(&mut ui, KeyCode::Down);
+    key(&mut ui, KeyCode::Down);
+    key(&mut ui, KeyCode::Enter);
+    key(&mut ui, KeyCode::Right);
+    key(&mut ui, KeyCode::Enter);
+    assert!(ui.run_pending_extension());
+    let review = screen(&mut ui, 80, 25);
+    let change = format!("{FIELD:08X}: 01 00 00 00 → ");
+    for expected in ["PE checksum proposes changes", &change] {
+        assert!(review.contains(expected), "{expected} missing in {review}");
+    }
+    key(&mut ui, KeyCode::Enter);
+    let all = |ui: &mut Ui<MemorySource>| {
+        let mut bytes = vec![0; ui.editor.document().len() as usize];
+        let document = ui.editor.document_mut();
+        document.read_at(FileOffset::new(0), &mut bytes).unwrap();
+        bytes
+    };
+    let mut corrected = file.clone();
+    corrected[FIELD..FIELD + 4].copy_from_slice(&computed.to_le_bytes());
+    assert_eq!(all(&mut ui), corrected);
+    // The marks described the old bytes. The comments belong to the user now.
+    assert!(!ui.editor.extension_mark(field));
+    assert_eq!(ui.editor.annotations().entries().len(), 2);
+    control(&mut ui, KeyCode::Char('z'));
+    assert_eq!(all(&mut ui), file);
+    control(&mut ui, KeyCode::Char('y'));
+    assert_eq!(all(&mut ui), corrected);
+}
+
+#[test]
+fn a_function_key_asks_for_a_value_over_the_view() {
+    // Two symbols of the member `b.o`, whose header is at 0x62.
+    let mut file = b"!<arch>\n".to_vec();
+    let table = b"\0\0\0\x02\0\0\0\x62\0\0\0\x62first_one\0second\0\0";
+    for (name, data) in [("/", &table[..]), ("b.o/", b"code")] {
+        file.extend(format!("{name:<48}{:<10}`\n", data.len()).bytes());
+        file.extend(data);
+    }
+    assert_eq!(&file[0x62..0x65], b"b.o");
+    let mut ui = ui(&file);
+    let example = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../examples/plugins/library-symbols/library-symbols.hxe");
+    load(&mut ui, &example);
+    key(&mut ui, KeyCode::Enter);
+    assert!(screen(&mut ui, 80, 25).contains("Symbols of a library needs values"));
+    key(&mut ui, KeyCode::Enter);
+    assert!(ui.run_pending_extension());
+    let view = screen(&mut ui, 80, 25);
+    for expected in ["2 symbols", "first_one", "second", "5Filter"] {
+        assert!(view.contains(expected), "{expected} missing in {view}");
+    }
+
+    // The question lies over the view, and Escape leads back to it.
+    key(&mut ui, KeyCode::Down);
+    key(&mut ui, KeyCode::F(5));
+    assert!(!ui.run_pending_extension());
+    let question = screen(&mut ui, 80, 25);
+    for expected in [
+        "Symbols of a library: Show the names that contain a text",
+        "Part of the name:",
+        "Enter passes it on | Esc returns",
+    ] {
+        assert!(
+            question.contains(expected),
+            "{expected} missing in {question}"
+        );
+    }
+    assert!(!question.contains("5Filter"), "{question}");
+    type_text(&mut ui, "SEC");
+    key(&mut ui, KeyCode::Esc);
+    assert!(!ui.run_pending_extension());
+    assert!(screen(&mut ui, 80, 25).contains("2 symbols"));
+
+    // Enter gives the module the value and then the key.
+    key(&mut ui, KeyCode::F(5));
+    type_text(&mut ui, "SEC");
+    key(&mut ui, KeyCode::Enter);
+    assert!(ui.run_pending_extension());
+    let view = screen(&mut ui, 80, 25);
+    assert!(view.contains("1 of 2 symbols"), "{view}");
+    assert!(
+        view.contains(" second  ") && !view.contains(" first_one  "),
+        "{view}"
+    );
+
+    // The field starts with the last value, here and in the form of a new run.
+    key(&mut ui, KeyCode::F(5));
+    assert!(screen(&mut ui, 80, 25).contains("SEC"));
+    key(&mut ui, KeyCode::Esc);
+    key(&mut ui, KeyCode::Esc);
+    key(&mut ui, KeyCode::Enter);
+    let form = screen(&mut ui, 80, 25);
+    assert!(
+        form.contains("needs values") && form.contains("SEC"),
+        "{form}"
+    );
+    key(&mut ui, KeyCode::Enter);
+    assert!(ui.run_pending_extension());
+    assert!(screen(&mut ui, 80, 25).contains("1 of 2 symbols"));
+    key(&mut ui, KeyCode::Enter);
+    assert_eq!(ui.editor.cursor(), FileOffset::new(0x62));
+}
+
 #[test]
 fn a_discarded_or_read_only_proposal_leaves_the_document_unchanged() {
     let mut ui = ui(&sample());

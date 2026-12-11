@@ -7366,6 +7366,51 @@ def extension_commands(binary: Path, directory: Path) -> None:
         session.finish()
 
 
+def extension_key_value(binary: Path, directory: Path) -> None:
+    """Enter a value that a function key of an extension asks for."""
+    directory.mkdir()
+    path = directory / "symbols.a"
+    original = b"!<arch>\n"
+    # Two symbols of the member `b.o`, whose header is at 0x62.
+    table = b"\0\0\0\x02\0\0\0\x62\0\0\0\x62first_one\0second\0\0"
+    for name, data in (("/", table), ("b.o/", b"code")):
+        original += f"{name:<48}{len(data):<10}`\n".encode() + data
+    path.write_bytes(original)
+    mtime_ns = path.stat().st_mtime_ns
+    example = (Path(__file__).resolve().parents[1]
+               / "examples/plugins/library-symbols/library-symbols.hxe")
+    environment = {
+        "XDG_CONFIG_HOME": str(directory / "config"), "XDG_STATE_HOME": str(directory / "state"),
+    }
+    with PtySession(binary, path, "Extension key with a value", editor_options=("--mode", "hex"),
+                    editor_environment=environment) as session:
+        def shows(marker: str) -> None:
+            session.wait_until(lambda rows, _: any(marker in row for row in rows), f"{marker!r} did not appear")
+
+        session.send(F11 + F2 + bracketed_paste(str(example).encode()) + b"\r", "Load the example")
+        shows("Symbols of a library")
+        session.send(b"\r", "Open the form")
+        shows("Symbols of a library needs values")
+        session.send(b"\r", "Run the example without a filter")
+        shows("2 symbols")
+        session.send(F5, "Press the key of the module")
+        shows("Enter passes it on | Esc returns")
+        session.send(ESC, "Return to the rows")
+        shows("2 symbols")
+        session.send(F5, "Press the key again")
+        shows("Enter passes it on | Esc returns")
+        session.send(b"SEC", "Enter a part of a name")
+        shows("SEC")
+        session.send(b"\r", "Pass the value to the module")
+        shows("1 of 2 symbols")
+        session.send(b"\r", "Go to the member")
+        session.wait_until(lambda rows, _: not any("1 of 2 symbols" in row for row in rows)
+                           and any("00000062" in row for row in rows), "The row did not go to the member")
+        session.expect_file(original, mtime_ns=mtime_ns)
+        session.send(ESC, "Exit from view", expect_exit=True)
+        session.finish()
+
+
 def extension_row_effects(binary: Path, directory: Path) -> None:
     """Open a link and change the time of the file from the rows of an extension."""
     directory.mkdir()
@@ -10349,6 +10394,7 @@ def main() -> int:
             extension_programs(binary, root / "extension-programs")
             print("PASS: an extension runs a program only after consent, and Escape ends the program")
             extension_commands(binary, root / "extension-commands")
+            extension_key_value(binary, root / "extension-key-value")
             extension_row_effects(binary, root / "extension-row-effects")
             print("PASS: rows of an extension open commands of the editor after the view closes")
             print("PASS: screen export Help hides the lower caret and restores the destination")

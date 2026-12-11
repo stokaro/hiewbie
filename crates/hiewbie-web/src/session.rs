@@ -409,6 +409,15 @@ pub(crate) enum Request {
         column: usize,
         key: String,
     },
+    /// A function key of a view with the value that it asks for.
+    ExtensionViewValue {
+        ticket: u32,
+        index: usize,
+        #[serde(default)]
+        column: usize,
+        key: String,
+        value: String,
+    },
     /// How much of a view the page can show at once.
     ExtensionViewSize {
         ticket: u32,
@@ -1964,7 +1973,17 @@ impl<S: ByteSource> Session<S> {
                 column,
                 key,
             } => {
-                return self.start_extension_view_event(ticket, index, column, &key);
+                return self.start_extension_view_event(ticket, index, column, &key, None);
+            }
+            Request::ExtensionViewValue {
+                ticket,
+                index,
+                column,
+                key,
+                value,
+            } => {
+                let value = Some(value);
+                return self.start_extension_view_event(ticket, index, column, &key, value);
             }
             Request::ExtensionViewSize {
                 ticket,
@@ -6555,6 +6574,91 @@ mod tests {
         });
         let ticket = finish_extension(&mut session);
         (session, ticket)
+    }
+
+    #[test]
+    fn browser_passes_a_value_with_a_function_key() {
+        let mut file = b"!<arch>\n".to_vec();
+        let table = b"\0\0\0\x02\0\0\0\x62\0\0\0\x62first_one\0second\0\0";
+        for (name, data) in [("/", &table[..]), ("b.o/", b"code")] {
+            file.extend(format!("{name:<48}{:<10}`\n", data.len()).bytes());
+            file.extend(data);
+        }
+        let mut session = Session::new(MemorySource::new(file));
+        // The value is hexadecimal here, so that a wrong one is possible.
+        let manifest =
+            include_str!("../../../examples/plugins/library-symbols/library-symbols.hxe")
+                .replace("filter:text:", "filter:hex:");
+        session.register_analysis_extension(
+            manifest.as_bytes(),
+            include_bytes!("../../../examples/plugins/library-symbols/library-symbols.wasm"),
+        );
+        let index = session.frame().extensions.len() - 1;
+        session.request(Request::RunExtension {
+            index,
+            arguments: vec!["6F".into()],
+        });
+        let ticket = finish_extension(&mut session);
+        let results = |session: &mut Session<MemorySource>| {
+            let results = session.frame().extension_results.unwrap();
+            let [action] = &results.actions[..] else {
+                panic!("expected one key");
+            };
+            assert_eq!(
+                (action.key.as_str(), action.label.as_str()),
+                ("F5", "Filter")
+            );
+            let asks = action.asks.as_ref().unwrap();
+            assert_eq!(asks.label, "Part of the name");
+            (results.summary, asks.text.clone())
+        };
+        assert_eq!(
+            results(&mut session),
+            ("2 of 2 symbols".into(), "6F".into())
+        );
+
+        let pass = |session: &mut Session<MemorySource>, key: &str, value: &str| {
+            session.request(Request::ExtensionViewValue {
+                ticket,
+                index: 0,
+                column: 0,
+                key: key.into(),
+                value: value.into(),
+            });
+        };
+        // The key needs a value, the value has to fit, and other keys take none.
+        session.request(Request::ExtensionViewEvent {
+            ticket,
+            index: 0,
+            column: 0,
+            key: "F5".into(),
+        });
+        assert!(session.frame().status.contains("This key asks for a value"));
+        pass(&mut session, "F5", "7x");
+        let frame = session.frame();
+        assert!(frame.request_failed, "{}", frame.status);
+        assert!(
+            frame.status.contains("Part of the name:"),
+            "{}",
+            frame.status
+        );
+        pass(&mut session, "a", "73");
+        assert!(session.frame().status.contains("This key takes no value"));
+        assert!(session.frame().extension_run.is_none());
+        assert_eq!(
+            results(&mut session),
+            ("2 of 2 symbols".into(), "6F".into())
+        );
+
+        // "sec"
+        pass(&mut session, "F5", "73 65 63");
+        finish_extension(&mut session);
+        let expected = ("1 of 2 symbols".into(), "73 65 63".into());
+        assert_eq!(results(&mut session), expected);
+        assert_eq!(
+            session.frame().extensions[index].arguments[0].text,
+            "73 65 63"
+        );
     }
 
     #[test]

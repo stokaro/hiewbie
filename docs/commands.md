@@ -2868,7 +2868,8 @@ it [derive a file](#derived-output) from the input, `run=long` allows it a
 lines ask for [values](#values-for-a-module) before each run, `http=` lines name
 [servers](#requests-to-a-server), `link=` lines servers of
 [links](#links-and-the-file-time), `program=` lines [programs](#other-programs), and up to
-eight `key=` lines [function keys](#function-keys-of-a-view). `writes=modified-time` lets it
+eight `key=` lines [function keys](#function-keys-of-a-view), which `asks=` lines join to one
+of the values. `writes=modified-time` lets it
 offer a [file time](#links-and-the-file-time). `capability=edit` or
 `capability=resize` lets it propose [edits](#edit-extensions) instead of an output.
 Analysis is unavailable during an edit, a search, or a block transfer.
@@ -3317,6 +3318,13 @@ view; press it, or look at the help, to see why.
 A module can use F5, F6, F7 and F9, alone or with one of the modifiers. The keys work on
 the selected row. They are not there in the list of findings, and they stop with the
 module after a canceled or failed answer.
+
+A key can ask for a value first. The manifest joins it to one of the module's
+[values](#values-for-a-module) with a line such as `asks=F5:filter`. The key then opens a
+field over the view with the last value. Enter passes the new one to the module, which
+draws its view again, and Escape returns to the view without a change. The
+[library-symbols example](../examples/plugins/README.md) asks for a part of a name this way
+and shows the symbols of a static library that contain it.
 
 In the browser each key is a button below the view as well, and its tooltip has the
 description. F5 does not reload the page while the view of such a module is open.

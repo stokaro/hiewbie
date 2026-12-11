@@ -24,9 +24,9 @@ there, not that a particular module has a replacement.
 | Cursor and file length | Works | `same-bytes` works on the bytes at the cursor |
 | Section addresses, file name and current mode | Works | `section-entropy`. Mapped ranges translate between a file offset, an RVA and a VA |
 | Second file | Works | The user names a file of up to 64 MiB before the run, and the module reads its content (`pattern-list`, `file-diff`). A module cannot ask for a file during a run |
-| Change bytes | Works | One proposal in a run, one undo step, with consent (`int3-to-nop`) |
+| Change bytes | Works | One proposal in a run, one undo step, with consent (`int3-to-nop`, `pe-checksum`) |
 | Insert and remove bytes | Works | Up to 256 ranges in one undo step (`hex-to-bytes`) |
-| Read back its own change in the same run | Missing | The module sees the file as it was when the run started |
+| Read back its own change in the same run | Works | `hiewbie.read` returns the bytes that the run has put in place of the same number (`a_document_module_reads_the_bytes_it_has_replaced`). After an insertion or a removal the module still sees the old bytes, because their offsets would move |
 | Write a new file | Works | Up to 16 MiB of derived data that the user saves under a name of their choice (`copy-as-c`) |
 | Append to a file | Works | The user can add the same data to the end of a file with F2 in the prompt or `--extension-append`. Native only: a browser page can only download a new file |
 | Change file times | Works | The modification time of the open file, after a question each time (`pe-time`). Not in the browser |
@@ -54,7 +54,7 @@ there, not that a particular module has a replacement.
 | List, load, reload and unload | Works | F11 with the extension directory, F2, F5 and F8; a manifest that does not load stays in the list with its error |
 | Open for a file type | Works | F8 for files that the manifest describes by their bytes (`zip-entries`) |
 | Ask for values | Part | Up to four fields before the run: text, hexadecimal bytes, a number, a file or a choice from a list (`dwords-in-range`, `block-sum`). No linked text and hexadecimal fields |
-| Ask during a run | Part | A module can end its run with a view and ask there: its rows take keys, and each key starts the module again with what it remembers (`mz-header`). It cannot ask for a typed value or stop in the middle of an analysis |
+| Ask during a run | Part | A module can end its run with a view and ask there: its rows take keys (`mz-header`), and a function key can ask for a typed value (`library-symbols`). Each answer starts the module again with what it remembers. It cannot stop in the middle of an analysis to ask |
 | List of results with navigation | Works | Findings and view rows go to their bytes and keep a return position |
 | Long lists | Works | Up to 4,096 rows and as many findings in a report of 256 KiB. A module can turn pages with keys when there are more (`zip-entries`) |
 | Actions on a row | Works | The module gets printable keys, Enter, and up to eight function keys with a label in the bar, a description and a disabled state (`mz-header`). It can use F5, F6, F7 and F9 with Shift, Ctrl and Alt; the editor keeps the others |
@@ -93,8 +93,8 @@ These hold for every extension and have tests of their own:
 | PE_SPLIT | Part | One run derives one file, so a split needs a run for each part |
 | BL_FILE, Locate, CRACK | Works | |
 | NamesPeMap, LoadMapEx, DSymLoad | Part | Choice of what wins when a name exists: the name of the user always stays. A file has at most 16,384 names and comments. The editor itself imports [MAP files](annotations.md) |
-| MSVC Demangler, LibView | Part | No fields that the user can edit in the view. The name or the filter is a value before the run |
-| HiewLua, CalcLuator, TempLuator, PyHiew | Part | Scripts run as a module with the script as a file. No calls back, output streams or edited text |
+| MSVC Demangler, LibView | Works | A function key asks for the name or the filter over the view. `library-symbols` lists and filters a library; a demangler has to bring its own rules for names |
+| HiewLua, CalcLuator, TempLuator, PyHiew | Part | Scripts run as a module with the script as a file, and a function key asks for the next line of a console. No calls back into other commands and no text of more than one line |
 | SciView | Missing | A text editor as a service |
 | Hiewkey | Works | `command-menu` is such a menu |
 | cursor | Part | A color for the whole line |
