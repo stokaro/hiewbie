@@ -6,8 +6,6 @@ on:
       - '.github/workflows/macos-release.yml'
       - '.github/workflows/rust.yml'
       - 'build/macos/**'
-  push:
-    tags: ['v*']
   workflow_dispatch:
   workflow_call:
     secrets:
@@ -110,8 +108,10 @@ jobs:
           APPLE_API_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
           APPLE_API_ISSUER_ID: ${{ secrets.APPLE_API_ISSUER_ID }}
         run: python3 build/macos/sign.py sign "$RUNNER_TEMP/macos-candidate/hiewbie" "$RUNNER_TEMP/macos-candidate/signing"
-      - name: Package signed bytes and exercise the extracted command
-        run: python3 build/macos/candidate.py package --target "$BUILD_TARGET" --out "$RUNNER_TEMP/macos-candidate"
+      # The native runners are the selected macOS floor, so this replay is the
+      # minimum-runtime evidence of the package.
+      - name: Package signed bytes and exercise the extracted command at the macOS floor
+        run: python3 build/macos/candidate.py package --minimum-runtime --target "$BUILD_TARGET" --out "$RUNNER_TEMP/macos-candidate"
       - name: Remove temporary signing credentials
         if: ${{ always() }}
         run: python3 build/macos/sign.py cleanup "$RUNNER_TEMP"

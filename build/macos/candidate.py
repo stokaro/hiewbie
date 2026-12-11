@@ -124,7 +124,7 @@ def checksum(archive):
     archive.with_name(archive.name + ".sha256").write_text(f"{digest(archive)}  {archive.name}\n")
 
 
-def package(target, out):
+def package(target, out, *, minimum_runtime=False):
     require_native(target)
     signing = signed_identity(out)
     source = json.loads((out / "source.json").read_text())
@@ -145,7 +145,7 @@ def package(target, out):
     archive = out / name
     run(["cargo", "xtask", "package", *args, "--evidence", out / "inspected.json", "--archive", archive], out / "package.log")
     checksum(archive)
-    verify(target, out)
+    verify(target, out, minimum_runtime=minimum_runtime)
 
 
 def archive_files(archive):
@@ -410,8 +410,8 @@ def main():
     parser.add_argument("--inputs", type=Path)
     parser.add_argument("--minimum-runtime", action="store_true", help="Require the configured macOS floor")
     args = parser.parse_args()
-    if args.minimum_runtime and args.operation != "verify":
-        parser.error("--minimum-runtime requires verify")
+    if args.minimum_runtime and args.operation not in ("package", "verify"):
+        parser.error("--minimum-runtime requires package or verify")
     if args.operation in ("build", "package", "verify") and not args.target:
         parser.error(f"{args.operation} requires --target")
     out = args.out.resolve()
@@ -421,8 +421,10 @@ def main():
         universal_package(out)
     elif args.operation == "verify":
         verify(args.target, out, minimum_runtime=args.minimum_runtime)
+    elif args.operation == "package":
+        package(args.target, out, minimum_runtime=args.minimum_runtime)
     else:
-        {"build": build, "package": package}[args.operation](args.target, out)
+        build(args.target, out)
 
 
 if __name__ == "__main__":

@@ -97,4 +97,3 @@ function keys.
 - Each application has one version per system. The runner image decides about
   Terminal.app and Windows Terminal, iTerm2 is the current one of Homebrew, and the
   workflow names the version of Kitty.
-- Windows ARM64 build 22000 is not measured. The jobs have build 26200.

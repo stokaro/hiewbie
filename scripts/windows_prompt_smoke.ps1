@@ -1921,6 +1921,10 @@ try {
         Expect-Screen 'EDITMODE' 'Screen copied to the clipboard'
         $inputPage = [PromptConsole]::GetConsoleCP()
         $outputPage = [PromptConsole]::GetConsoleOutputCP()
+        # ConPTY on build 17763 reports page 0 until a program sets one.
+        $oemPage = [Globalization.CultureInfo]::CurrentCulture.TextInfo.OEMCodePage
+        if (!$inputPage) { $inputPage = $oemPage }
+        if (!$outputPage) { $outputPage = $oemPage }
         try {
             if (![PromptConsole]::SetConsoleCP(866) -or ![PromptConsole]::SetConsoleOutputCP(866)) {
                 throw 'Could not set the alternate console code page.'
@@ -2076,7 +2080,7 @@ try {
     $minimumScenarios = if ($TerminalBackend -eq 'WindowsTerminal') {
         35
     } elseif ($ScenarioProfile -eq 'Windows1809Minimum') {
-        33
+        44
     } elseif ($TerminalBackend -eq 'RawConPTY') {
         34
     } else {

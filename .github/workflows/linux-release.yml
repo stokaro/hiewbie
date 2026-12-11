@@ -1,0 +1,71 @@
+name: Linux GNU release
+
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/linux-release.yml'
+      - 'build/linux/**'
+      - 'build/release_evidence.py'
+      - 'scripts/linux_guest_smoke.py'
+      - 'xtask/**'
+  workflow_dispatch:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  qualify:
+    name: Qualify ${{ matrix.target }} archive in Ubuntu 22.04
+    runs-on: ubuntu-26.04
+    # The ARM64 guest runs the whole PTY suite under TCG.
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        target: [x86_64-unknown-linux-gnu, aarch64-unknown-linux-gnu]
+    env:
+      LINUX_TARGET: ${{ matrix.target }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+      - name: Build the pinned Jammy builder image
+        run: docker build --platform linux/amd64 --tag hiewbie-linux-builder --file build/linux/Dockerfile build
+      - name: Build, package, and boot the minimum runtime
+        id: qualify
+        run: |
+          commit=$(git rev-parse HEAD)
+          echo "commit=$commit" >> "$GITHUB_OUTPUT"
+          set -o pipefail
+          container=$(docker create -i --platform linux/amd64 hiewbie-linux-builder \
+            bash -euo pipefail -c '
+              mkdir /src
+              tar -xf - -C /src
+              cd /src
+              bash build/linux/qualify.sh "$1" /dist "$2"
+            ' qualify "$commit" "$LINUX_TARGET")
+          trap 'docker rm -f "$container" >/dev/null' EXIT
+          status=0
+          git archive "$commit" | docker start -ai "$container" || status=$?
+          if ! docker cp "$container:/dist/$LINUX_TARGET" "$RUNNER_TEMP/linux-dist" && [ "$status" -eq 0 ]; then
+            exit 1
+          fi
+          exit "$status"
+      - name: Retain the exact tested archive and evidence
+        if: success()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: hiewbie-linux-${{ matrix.target }}
+          path: ${{ runner.temp }}/linux-dist
+          if-no-files-found: error
+      - name: Retain diagnostics from incomplete qualification
+        if: failure() && steps.qualify.outputs.commit != ''
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: linux-diagnostics-${{ matrix.target }}
+          path: |
+            ${{ runner.temp }}/linux-dist/*.log
+            ${{ runner.temp }}/linux-dist/*.txt
+          if-no-files-found: ignore

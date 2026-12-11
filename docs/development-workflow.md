@@ -141,7 +141,9 @@ and optional research probes remain separate from this report.
 
 ## Minimum Linux GNU runtime replay
 
-Use the [Jammy builder](../build/linux/Dockerfile) on a Linux x64 Docker
+The [Linux GNU workflow](../.github/workflows/linux-release.yml) runs this replay for
+changes to the packager or the guest, and for every release candidate. To run it by
+hand, use the [Jammy builder](../build/linux/Dockerfile) on a Linux x64 Docker
 context. Copy the tracked source for the requested commit into the builder.
 From that source directory run both targets into a fresh output directory.
 
@@ -513,23 +515,17 @@ the raw bracketed-paste and key-report coverage. The profile rejects any OS
 other than build 17763, any backend other than raw ConPTY, and any supplied VT
 input directory so that it cannot silently weaken an ordinary CI run.
 
+[`scripts/windows_minimum_replay.ps1`](../scripts/windows_minimum_replay.ps1) runs this
+profile. It needs no other tools, so a Hyper-V isolated container of
+`mcr.microsoft.com/windows/servercore:ltsc2019` can run it on a newer host. The
+[release candidate workflow](build-and-release.md#release-candidates) does the same.
+ConPTY on build 17763 reports console code page 0 until a program sets one; the
+screen-copy scenario then restores the OEM page.
+
 ```powershell
-$resizeDirectory = New-Item -ItemType Directory target/evidence/conpty-resize
-$resizeFiles = @(0..2 | ForEach-Object {
-    Join-Path $resizeDirectory.FullName "resize-${_}.txt"
-})
-$argv = @('-NoProfile', '-File', (Resolve-Path scripts/windows_prompt_smoke.ps1).Path,
-    '-Binary', (Resolve-Path target/release/hiewbie.exe).Path, '-IsolatedConsole',
-    '-ExpectedTarget', 'x86_64-pc-windows-msvc', '-ExpectedMachine', 'x86_64',
-    '-Commit', $commit, '-Inspection', (Resolve-Path target/evidence/inspection.json).Path,
-    '-Report', (Join-Path (Resolve-Path target/evidence).Path 'windows-1809.json'),
-    '-TerminalBackend', 'RawConPTY', '-ScenarioProfile', 'Windows1809Minimum',
-    '-ResizeRequestDirectory', $resizeDirectory.FullName)
-./scripts/run_conpty.ps1 -Executable (Join-Path $PSHOME powershell.exe) `
-    -Arguments $argv -ResizeRequests $resizeFiles `
-    -Trace target/evidence/windows-1809.vt `
-    -RequireText 'WINDOWS PROMPT SMOKE PASSED' -RejectTerminalQueries `
-    -TimeoutSeconds 120
+./scripts/windows_minimum_replay.ps1 -Binary target/release/hiewbie.exe `
+    -Inspection target/evidence/inspection.json -Commit $commit `
+    -Report target/evidence/windows-1809.json
 ```
 
 Promote the matching inspected CI envelope only after the minimum report has

@@ -56,12 +56,12 @@ if ($binaryHash -ne $evidence.identity.sha256 -or
 
 $minimumProfile = if ($target.runtime.machine -eq 'x86_64') {
     if ($prompt.scenario_profile -ne 'Windows1809Minimum' -or
-            $prompt.scenario_count -lt 33) {
+            $prompt.scenario_count -lt 44) {
         throw 'The x64 minimum requires the complete Windows 1809 scenario profile.'
     }
     'Windows1809Minimum'
 } else {
-    if ($prompt.scenario_profile -ne 'Full' -or $prompt.scenario_count -lt 36) {
+    if ($prompt.scenario_profile -ne 'Full' -or $prompt.scenario_count -lt 55) {
         throw 'The ARM64 minimum requires the complete full scenario profile.'
     }
     'Full'

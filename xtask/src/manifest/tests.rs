@@ -24,7 +24,7 @@ fn complete_manifest_and_explicit_baselines_are_valid() {
     }
     let windows_arm = manifest.target("aarch64-pc-windows-msvc").unwrap();
     assert_eq!(windows_arm.runtime.minimum_versions["os"], "10.0");
-    assert_eq!(windows_arm.runtime.minimum_versions["build"], "22000");
+    assert_eq!(windows_arm.runtime.minimum_versions["build"], "26200");
     let browser = manifest.target("wasm32-unknown-unknown").unwrap();
     assert_eq!(browser.runtime.minimum_versions["chrome"], "120.0.6099.109");
 }
