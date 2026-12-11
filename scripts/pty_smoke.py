@@ -22,6 +22,7 @@ from collections.abc import Callable, Iterable, Iterator
 import contextlib
 import errno
 import hashlib
+import http.server
 import json
 from itertools import count
 import os
@@ -34,6 +35,7 @@ import struct
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 from typing import TYPE_CHECKING
 import zipfile
@@ -7162,6 +7164,98 @@ def clipboard(binary: Path, directory: Path) -> None:
         session.finish()
 
 
+def extension_requests(binary: Path, directory: Path) -> None:
+    """Ask before a request, send it after consent, and leave a silent server with Escape."""
+    directory.mkdir()
+    path = directory / "request.bin"
+    original = b"abc"
+    path.write_bytes(original)
+    mtime_ns = path.stat().st_mtime_ns
+    digest = hashlib.sha256(original).hexdigest().upper()
+    answers = threading.Event()
+    answers.set()
+    requests: list[str] = []
+
+    class Lookup(http.server.BaseHTTPRequestHandler):
+        def do_GET(self) -> None:
+            requests.append(self.path)
+            answers.wait(60)
+            body = b'{"FileName": "abc.txt", "FileSize": "3", "source": "test"}'
+            with contextlib.suppress(OSError):
+                self.send_response(200)
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+
+        def log_message(self, *_: object) -> None:
+            pass
+
+    server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Lookup)
+    server.daemon_threads = True
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    origin = f"http://127.0.0.1:{server.server_port}"
+    example = Path(__file__).resolve().parents[1] / "examples/plugins/known-file"
+    text = (example / "known-file.hxe").read_text(encoding="utf-8")
+    manifest = directory / "known-file.hxe"
+    manifest.write_text(re.sub(r"(?m)^argument=.*$", f"argument=server:choice:Server:{origin}|https://other.example",
+                               text.replace("http=http://127.0.0.1:5000", f"http={origin}\nhttp=https://other.example")),
+                        encoding="utf-8")
+    shutil.copyfile(example / "known-file.wasm", directory / "known-file.wasm")
+    environment = {
+        "XDG_CONFIG_HOME": str(directory / "config"), "XDG_STATE_HOME": str(directory / "state"),
+        # Nothing listens there. A server on this computer needs no proxy.
+        "ALL_PROXY": "http://127.0.0.1:1",
+    }
+    run, question = "Look up the file by its hash", "wants to send a request"
+    try:
+        for number in range(2):
+            with PtySession(binary, path, f"Extension requests {number + 1}", editor_environment=environment) as session:
+                def shows(marker: str) -> None:
+                    session.wait_until(lambda rows, _: any(marker in row for row in rows), f"{marker!r} did not appear")
+
+                session.send(F11 + F2 + bracketed_paste(str(manifest).encode()) + b"\r", "Load the example")
+                shows("sends requests")
+                if number:
+                    # The decision was saved, so there is no question.
+                    session.send(b"\r\r", "Run the example again")
+                    shows("The server knows this file")
+                else:
+                    session.send(b"\r", "Open the form")
+                    shows(origin)
+                    session.send(b"\r", "Run the example")
+                    shows(question)
+                    shows("Enter sends it once")
+                    if requests:
+                        session.fail(f"the editor sent a request without a decision: {requests}")
+                    session.send(ESC, "Refuse the request")
+                    shows(f"requests to {origin} are refused")
+                    session.send(ESC, "Return to the catalog")
+                    shows(run)
+                    answers.clear()
+                    session.send(b"\r\r", "Run the example again")
+                    shows(question)
+                    session.send(b"\r", "Send one request to a silent server")
+                    session.wait_until(lambda _rows, _caret: len(requests) == 1, "the server got no request")
+                    session.send(ESC, "Cancel the run")
+                    shows("Extension canceled")
+                    answers.set()
+                    session.send(b"\r\r", "Run the example a third time")
+                    shows(question)
+                    session.send(b"\x1b[15;3~", "Always allow this server")
+                    shows("The server knows this file")
+                    shows("abc.txt")
+                session.send(ESC + ESC, "Return to the view")
+                session.expect_file(original, mtime_ns=mtime_ns)
+                session.send(ESC, "Exit from view", expect_exit=True)
+                session.finish()
+    finally:
+        answers.set()
+        server.shutdown()
+        server.server_close()
+    if requests != [f"/lookup/sha256/{digest}"] * 3:
+        raise SmokeFailure(f"the server got other requests: {requests}")
+
+
 def screen_export_nested_caret(binary: Path, directory: Path) -> None:
     directory.mkdir()
     path = directory / "nested.bin"
@@ -9981,6 +10075,8 @@ def main() -> int:
             print("PASS: exact HIEW body and full UTF-8 export, modal capture, cancellation, and confirmed replacement")
             screen_export_nested_caret(binary, root / "screen-nested-caret")
             clipboard(binary, root / "clipboard")
+            extension_requests(binary, root / "extension-requests")
+            print("PASS: an extension sends a request only after consent, and Escape leaves a silent server")
             print("PASS: screen export Help hides the lower caret and restores the destination")
             screen_export_edit_state(binary, root / "screen-edit-state")
             print("PASS: screen export preserves a pending Hex edit and refuses read-only, aliased, or replaced destinations")

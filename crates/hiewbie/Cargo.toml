@@ -18,6 +18,10 @@ unicode-segmentation = "=1.13.3"
 tempfile.workspace = true
 same-file.workspace = true
 time = { version = "=0.3.55", default-features = false, features = ["local-offset"] }
+# The requests of extensions. ring and the certificates of the system keep
+# AWS-LC and a copy of the Mozilla roots out of the build.
+ureq = { version = "=3.6.0", default-features = false, features = ["rustls-no-provider", "platform-verifier"] }
+rustls = { version = "=0.23.48", default-features = false, features = ["ring", "std", "tls12"] }
 
 [target.'cfg(unix)'.dependencies]
 libc = "=0.2.191"

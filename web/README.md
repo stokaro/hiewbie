@@ -54,6 +54,8 @@ The footer links to the build's actual source revision from the packaged
 This same-origin metadata request contains no selected-file information. The
 shell, editor worker, fonts, and WebAssembly are served from the same origin;
 there are no analytics, accounts, remote font requests, or file uploads.
+An extension that you load can ask to send a request to a server that its manifest
+names. The page shows the address and sends nothing until you allow it.
 
 ### Menus, pointer actions, and keyboard shortcuts
 

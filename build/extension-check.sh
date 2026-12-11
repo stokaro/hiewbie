@@ -71,6 +71,8 @@ run zip-entries archive.zip
 run png-chunks empty.png
 run section-entropy program.elf
 run nm-names --extension-argument list=symbols.txt program.elf
+# Nobody allowed a request, so this sends nothing.
+run known-file code.bin
 cat block.c >>report.txt
 
 diff "$expected" report.txt

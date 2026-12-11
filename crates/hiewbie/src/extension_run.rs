@@ -5,15 +5,17 @@ use std::fmt;
 use std::io;
 use std::path::Path;
 use std::sync::atomic::AtomicBool;
+use std::time::Duration;
 
 use hiewbie::file::FileSource;
 use hiewbie_core::extensions::{AnalysisManifest, MAX_MANIFEST_BYTES, file_too_large};
 use hiewbie_core::{ByteSource, Document, DocumentRevision, Editor, FileOffset, MAX_READ_BYTES};
 use hiewbie_plugin::{
-    Analysis, Given, MAX_MODULE_BYTES, News, Plugin, Rejection, Report, ViewSize,
+    Analysis, Given, MAX_MODULE_BYTES, News, Plugin, Rejection, Report, Request, ViewSize, Wanted,
 };
 
 use crate::clipboard;
+use crate::extension_http::{Choice, Client};
 use crate::settings::extension_data;
 use crate::terminal::escaped_text;
 
@@ -113,6 +115,12 @@ pub(crate) struct PendingRun {
     /// What the analysis starts from. An event of an open view has none: its
     /// report replaces the view of the open results.
     pub(crate) source: Option<RunSource>,
+    /// Sends the requests of the run, after a decision about each server.
+    pub(crate) requests: Client,
+    /// How long it ran, without the time it waited for the user.
+    pub(crate) spent: Duration,
+    /// What it showed before it stopped for a question.
+    pub(crate) news: News,
 }
 
 pub(crate) struct RunSource {
@@ -153,15 +161,21 @@ impl PendingRun {
                 input: started.input,
                 view,
             }),
+            requests: Client::default(),
+            spent: Duration::ZERO,
+            news: News::default(),
         })
     }
 
+    /// Run until the report, or until only the user can decide about the
+    /// request of [`Analysis::wanted`]. That is `None`, and the next call goes
+    /// on from there.
     pub(crate) fn run<S: ByteSource>(
         &mut self,
         editor: &mut Editor<S>,
         canceled: &AtomicBool,
         news: &mut dyn FnMut(News),
-    ) -> Result<Report, RunError> {
+    ) -> Result<Option<Report>, RunError> {
         let revision = &self.revision;
         let mut document = |offset, out: &mut [u8]| {
             editor
@@ -169,8 +183,30 @@ impl PendingRun {
                 .map_err(|error| error.to_string())
         };
         self.analysis
-            .run_with_news(canceled, news, &mut document)
+            .run_with_news(
+                canceled,
+                &mut self.spent,
+                news,
+                &mut document,
+                &mut self.requests,
+            )
+            .transpose()
             .map_err(RunError::Plugin)
+    }
+
+    /// Decide about the request that the run stopped with.
+    pub(crate) fn decide(&mut self, choice: Choice) {
+        if let Some(Wanted::Answer(request)) = self.analysis.wanted() {
+            self.requests.decide(request.origin(), choice);
+        }
+    }
+
+    /// The request that the run stopped with for a decision.
+    pub(crate) fn request(&self) -> Option<&Request> {
+        match self.analysis.wanted()? {
+            Wanted::Answer(request) => Some(request),
+            Wanted::Body => None,
+        }
     }
 }
 
@@ -180,7 +216,7 @@ impl PendingRun {
     pub(crate) fn analyze_here<S: ByteSource>(
         &mut self,
         editor: &mut Editor<S>,
-    ) -> Result<Report, RunError> {
+    ) -> Result<Option<Report>, RunError> {
         self.run(editor, &AtomicBool::new(false), &mut |_| {})
     }
 }

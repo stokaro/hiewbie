@@ -7,6 +7,9 @@ const MAX_SIDECAR_BYTES = 1024 * 1024;
 const MAX_MANIFEST_BYTES = 4096;
 const MAX_MODULE_BYTES = 1024 * 1024;
 const MAX_LARGE_FILE_BYTES = 64 * 1024 * 1024;
+const MAX_ANSWER_PART_BYTES = 64 * 1024;
+// How long a server may take to answer a request, and for each part of it.
+const ANSWER_TIMEOUT = 30_000;
 const MAX_FILE_BYTES = BigInt(Number.MAX_SAFE_INTEGER);
 const encoder = new TextEncoder();
 const decoder = new TextDecoder();
@@ -19,8 +22,10 @@ let macroActive = false;
 let checksumActive = false;
 let extensionActive = false;
 // The analysis deadline runs on the worker's clock, from the first frame
-// that shows the run.
+// that shows the run. It stops while the user decides about a request.
 let extensionClock;
+// The request of the running extension that this worker sent.
+let extensionRequest;
 let followTimer;
 let stringsActive = false;
 let logicalActive = false;
@@ -159,6 +164,130 @@ function scheduleFollow() {
     }, 16);
 }
 
+// Do what the running extension needs next: steps, a request, or more of the
+// answer to one.
+function driveExtension(run) {
+    extensionActive = Boolean(run);
+    const number = run?.request?.number;
+    if (extensionRequest && (extensionRequest.ticket !== run?.ticket
+        || (number !== undefined && extensionRequest.number !== number))) {
+        extensionRequest.controller.abort();
+        extensionRequest = undefined;
+    }
+    if (!run) return;
+    const now = performance.now();
+    if (extensionClock?.ticket !== run.ticket) extensionClock = { ticket: run.ticket, started: now };
+    if (run.state === "asking") {
+        extensionClock.paused ??= now;
+        return;
+    }
+    if (extensionClock.paused !== undefined) {
+        extensionClock.started += now - extensionClock.paused;
+        extensionClock.paused = undefined;
+    }
+    if (run.state === "sending" && !extensionRequest) void sendExtensionRequest(run);
+    else if (run.state === "receiving") void receiveExtensionAnswer(extensionRequest);
+    // While the extension waits for a server, only its deadline can end it.
+    stepExtension(run.ticket, run.state === "scanning" ? 16 : 250);
+}
+
+function stepExtension(ticket, delay) {
+    if (operationTimer !== undefined) return;
+    operationTimer = setTimeout(() => {
+        operationTimer = undefined;
+        try {
+            // One fuel slice per call; yield after a bounded group so Esc
+            // can reach the worker, and stop when the analysis ends or waits.
+            let state = 1;
+            for (let step = 0; step < 8 && state === 1; step++) {
+                const elapsed = Math.min(0xffffffff, Math.max(0,
+                    Math.round(performance.now() - extensionClock.started)));
+                state = wasm.hx_extension_step(ticket, elapsed);
+            }
+            if (state === 3 && delay !== 16) stepExtension(ticket, delay);
+            else publish();
+        } catch (error) {
+            postMessage({ kind: "error", text: String(error.message ?? error) });
+        }
+    }, delay);
+}
+
+// Send a request that the user allowed. Cookies stay here, and a redirect
+// could lead to a server that nobody allowed.
+async function sendExtensionRequest({ ticket, request: { number, method, url, headers, body_length: length } }) {
+    const controller = new AbortController();
+    const current = { ticket, number, controller };
+    extensionRequest = current;
+    const body = length && wasm.hx_extension_request_body(ticket) ? output().slice() : undefined;
+    let outcome;
+    try {
+        const response = await answerInTime(current, fetch(url, {
+            method, headers, body, signal: controller.signal, redirect: "manual",
+            credentials: "omit", cache: "no-store", referrerPolicy: "no-referrer",
+        }));
+        current.body = response.body?.getReader();
+        outcome = response.type === "opaqueredirect" ? "redirect" : { status: response.status };
+    } catch {
+        outcome = current.late ? "timeout" : "connection";
+    }
+    passExtensionAnswer(current, () => request({ action: "extension_request_answer", ticket, number, outcome }));
+}
+
+async function receiveExtensionAnswer(current) {
+    if (!current || current.reading) return;
+    current.reading = true;
+    let part = current.rest;
+    let outcome;
+    try {
+        // An empty part would end the answer.
+        for (let done = !current.body; !part?.length && !done;) {
+            ({ done, value: part } = await answerInTime(current, current.body.read()));
+        }
+        await undefined;
+    } catch {
+        outcome = current.late ? "timeout" : "connection";
+    }
+    current.reading = false;
+    passExtensionAnswer(current, () => {
+        const { ticket, number } = current;
+        if (outcome) {
+            request({ action: "extension_request_answer", ticket, number, outcome });
+            return;
+        }
+        const now = part?.subarray(0, MAX_ANSWER_PART_BYTES) ?? new Uint8Array();
+        current.rest = part?.subarray(MAX_ANSWER_PART_BYTES);
+        const pointer = wasm.hx_reserve_extension_answer(now.length) >>> 0;
+        if (!pointer) throw new Error("The answer exceeds the input limit.");
+        new Uint8Array(wasm.memory.buffer, pointer, now.length).set(now);
+        wasm.hx_add_extension_answer(ticket, number);
+    });
+}
+
+async function answerInTime(current, answer) {
+    const timer = setTimeout(() => {
+        current.late = true;
+        current.controller.abort();
+    }, ANSWER_TIMEOUT);
+    try {
+        return await answer;
+    } finally {
+        clearTimeout(timer);
+    }
+}
+
+// Go on with the extension at once instead of at the next check of its deadline.
+function passExtensionAnswer(current, pass) {
+    if (extensionRequest !== current) return;
+    clearTimeout(operationTimer);
+    operationTimer = undefined;
+    try {
+        pass();
+        publish();
+    } catch (error) {
+        postMessage({ kind: "error", text: String(error.message ?? error) });
+    }
+}
+
 function publish(requestId, startsHexEdit) {
     if (!wasm.hx_frame()) return;
     const frame = JSON.parse(decoder.decode(output()));
@@ -186,28 +315,7 @@ function publish(requestId, startsHexEdit) {
     blockTransferActive = blockTransferScanning;
     cryptActive = frame.crypt?.state === "scanning";
     if (frame.extension_follow_pending) scheduleFollow();
-    const extensionRun = frame.extension_run?.state === "scanning" ? frame.extension_run : undefined;
-    extensionActive = Boolean(extensionRun);
-    if (extensionRun && extensionClock?.ticket !== extensionRun.ticket) {
-        extensionClock = { ticket: extensionRun.ticket, started: performance.now() };
-    }
-    if (extensionRun && operationTimer === undefined) {
-        operationTimer = setTimeout(() => {
-            operationTimer = undefined;
-            try {
-                // One fuel slice per call; yield after a bounded group so Esc
-                // can reach the worker, and stop when the analysis ends.
-                for (let step = 0; step < 8; step++) {
-                    const elapsed = Math.min(0xffffffff, Math.max(0,
-                        Math.round(performance.now() - extensionClock.started)));
-                    if (wasm.hx_extension_step(extensionRun.ticket, elapsed) !== 1) break;
-                }
-                publish();
-            } catch (error) {
-                postMessage({ kind: "error", text: String(error.message ?? error) });
-            }
-        }, 16);
-    }
+    driveExtension(frame.extension_run);
     if ((frame.searching || referencesScanning || checksumScanning || stringsScanning || logicalScanning ||
         blockTransferScanning || cryptActive || blockFillActive || macroActive) &&
         operationTimer === undefined) {
@@ -689,6 +797,7 @@ self.onmessage = async ({ data: message }) => {
             operationTimer = undefined;
             clearTimeout(followTimer);
             followTimer = undefined;
+            extensionRequest?.controller.abort();
             await releaseAllSnapshots();
             self.close();
             break;
@@ -709,7 +818,8 @@ self.onmessage = async ({ data: message }) => {
             break;
         }
         case "cancel":
-            if (operationTimer !== undefined) {
+            // An extension that waits for a decision has no timer.
+            if (operationTimer !== undefined || extensionActive) {
                 clearTimeout(operationTimer);
                 operationTimer = undefined;
                 request({ action: macroActive ? "macro_cancel"

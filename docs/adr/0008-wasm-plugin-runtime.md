@@ -494,6 +494,73 @@ and no pointer. A caller cannot have a `capability=` line, because a saved decis
 covers one module by its hash, and with a service another module would decide what is
 applied.
 
+### Requests
+
+A manifest can name up to eight servers, after the arguments and the lines about the
+input:
+
+```text
+http=https://example.com
+http=http://127.0.0.1:5000
+```
+
+Each one is an origin as a browser writes it: scheme, host in lower case, and the port if
+it is not the default. Plain `http` is possible only for this computer (`localhost`,
+`127.0.0.1` and `[::1]`), because a request can carry file content. Such a module has two
+more imports, and an `http=` line without them is an error, as they are without it:
+
+| Import | Type | Meaning |
+| --- | --- | --- |
+| `request` | `(from: i32, len: i32) -> i32` | Sends the request in this text and returns the HTTP status, or a negative number: -1 refused, -2 no connection, -3 timeout, -4 redirect that the host does not follow |
+| `response` | `(to: i32, len: i32) -> i32` | Copies the next bytes of the last answer, at most 64 KiB, and returns how many; 0 at the end, or a negative number if the answer broke off |
+
+The text of a request is the method, a space and the URL in the first line, one
+`name: value` line for each header, an empty line, and the body. The methods are `GET`,
+`HEAD` and `POST`. The URL has at most 2,048 characters and must start with a server of
+the manifest and a slash. The header names are `accept`, `authorization`, `content-type`
+and those that start with `x-`, because the others belong to the connection or to the
+person. A request has at most 16 headers and 1 MiB, and a run can send 256 of them. A
+request that breaks one of these rules ends the run before anybody is asked, because the
+module is wrong.
+
+The guest waits in `request` while the host asks the user, sends the request and gets the
+status. The module crate knows nothing about sockets: `Analysis::wanted` tells the
+frontend what the guest waits for, and `Analysis::answer` passes the result on. So the
+native editor and the browser share the checks, the limits and the error codes, and each
+uses the network that its platform has. The time limit of the run includes the time of the
+server, and does not include the time that the user needs for a decision. Escape ends a run
+that waits for a server at once.
+
+A redirect makes a new request, at most five times, and only for `GET` and `HEAD`. The new
+address goes through the same checks, so it must be on a server of the manifest, and
+another server needs a decision of its own. It gets none of the headers except `accept`,
+because a key for one server is not for the next one.
+
+`EditGrants` became `Grants`, with a decision for each pair of a module and a permission:
+to edit, or to send requests to one server. A decision for one server says nothing about
+another. Files of the older format still load. A decision can be for one request, for the
+run, for the session or saved. Without somebody to ask, a missing decision is a refusal,
+and the guest gets -1 and can go on without the answer. The catalog, the report and
+`--run-extension` say why a request failed. `--extension-allow` is a decision for one run.
+
+Natively, [ureq](https://docs.rs/ureq/3.6.0/ureq/) sends the request on a thread of its
+own, with rustls and the certificates of the operating system. It uses the proxy from the
+environment, as other programs do, but not for a server on this computer. The host adds
+`user-agent: hiewbie`, and no cookie, referrer or compression. A server has ten seconds
+for the connection and may be silent for 30 seconds in the middle of an answer.
+
+In the browser `worker.mjs` sends the request with `fetch`, without cookies, referrer and
+cache. The rules of the browser apply on top: the server must allow requests from this
+site, and an `https` page reaches only `https` servers and this computer. `fetch` hides
+where a redirect goes, so there it always fails with -4. The editor's worker is the only
+script whose content security policy allows connections to other servers; pages and other
+workers keep `connect-src 'self'`. A policy cannot name `[::1]`, so the online editor does
+not reach that address.
+
+A module with `http=` lines cannot call a service, open a format with F8 or follow the
+cursor. With a service, another module would decide what is sent. F8 runs a module at
+once, and a module that follows the cursor would ask again for each move.
+
 ### Row styles
 
 A `S` record names a part of the last row, in characters from 0, and one of these
@@ -690,7 +757,7 @@ started in Text view, whose edits go through a Text encoding. The browser
 binds Apply and Discard to the results ticket, so a stale panel cannot apply
 a later proposal.
 
-`EditGrants` in the core records Allow or Deny per module artifact: the
+`Grants` in the core records Allow or Deny per module artifact: the
 extension ID and the module SHA-256. Both hosts consult it when a run
 finishes. Allow still stages the proposal through `apply_extension_edit`,
 so the revision, read-only and Text checks apply to every proposal. A
@@ -720,8 +787,8 @@ and again right before the copy, for the case that it is removed meanwhile.
 Without Allow the process exits with an error that says whether approval is
 missing or was denied.
 
-Protected capabilities other than edit, and their registration review, are
-not implemented.
+Requests use the same decisions for another permission, see [Requests](#requests).
+Running a program, local connections and appending to a file are not implemented.
 
 Wasmi 2.0.5 with its sibling crates, wasmparser 0.228.0 and spin 0.9.9 enter
 the native application graph. The Wasmi and wasmparser crate archives
@@ -737,7 +804,7 @@ default settings file the first time the catalog opens, in file-name order.
 F5 rescans that directory and F8 unloads a local entry with its module. The
 [command reference](../commands.md#installed-extensions) gives the rules.
 
-Still open in this slice: protected capabilities beyond edit consent, and a bundled
+Still open in this slice: protected capabilities beyond edits and requests, and a bundled
 browser extension set.
 
 ## Integration follow-up

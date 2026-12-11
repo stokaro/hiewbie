@@ -10,6 +10,8 @@ import { basename, join, resolve } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 
+import online from "../online-worker.mjs";
+
 const [archive, chrome = "google-chrome", screenshot, sandboxOption] = process.argv.slice(2);
 if (!archive) {
     throw new Error("Usage: node scripts/web_smoke.mjs ARCHIVE [CHROME [SCREENSHOT [--no-sandbox]]]");
@@ -384,10 +386,24 @@ const server = createServer(async (request, response) => {
     }
     try {
         const [path, mime] = asset;
-        response.writeHead(200, { "Content-Type": mime }).end(await readFile(join(site, path)));
+        // The browser applies the same policy as on the public site.
+        const { headers } = await online.fetch(new Request(`https://online.hiewbie.com${request.url}`),
+            { ASSETS: { fetch: async () => new Response() } });
+        response.writeHead(200, {
+            "Content-Type": mime, "Content-Security-Policy": headers.get("Content-Security-Policy"),
+        }).end(await readFile(join(site, path)));
     } catch {
         response.end();
     }
+});
+
+// A server that an extension asks. It records every request.
+const lookups = [];
+let answerLookup;
+const lookup = createServer((request, response) => {
+    lookups.push([request.method, request.url, request.headers]);
+    response.setHeader("Access-Control-Allow-Origin", "*");
+    answerLookup(response);
 });
 
 let browser;
@@ -4055,6 +4071,100 @@ try {
     await key("Escape");
     await poll("the closed decoded text", () => evaluate('document.querySelector("#popup").hidden'));
     console.log("PASS: Chromium ran a Wasm module with the service of another module.");
+
+    // A module sends a request only after the user allows its server.
+    lookup.listen(0, "127.0.0.1");
+    await once(lookup, "listening");
+    const lookupServer = `http://127.0.0.1:${lookup.address().port}`;
+    const knownExample = fileURLToPath(new URL("../examples/plugins/known-file/", import.meta.url));
+    const knownManifest = await readFile(join(knownExample, "known-file.hxe"), "utf8");
+    await writeFile(join(pluginDirectory, "known-file.hxe"),
+        knownManifest.replaceAll("http://127.0.0.1:5000", lookupServer));
+    await writeFile(join(pluginDirectory, "known-file.wasm"),
+        await readFile(join(knownExample, "known-file.wasm")));
+    const knownFixture = join(directory, "known.bin");
+    const known = Buffer.from("known file");
+    const knownPath = `/lookup/sha256/${createHash("sha256").update(known).digest("hex").toUpperCase()}`;
+    await writeFile(knownFixture, known);
+    await selectFile("#file", knownFixture);
+    await loadPlugin("known-file.hxe", "known-file.wasm");
+    await waitStatus("Extension registered");
+    const knownTitle = "Extensions · Look up the file by its hash";
+    const askKnown = async () => {
+        await key("F11");
+        await runEntry("Look up the file by its hash");
+        await poll("the server field", () => evaluate('Boolean(document.querySelector("#dialog-form select"))'));
+        await evaluate(`document.querySelector("#dialog-form select").value = ${JSON.stringify(lookupServer)}`);
+        await runEntry("Run");
+    };
+    const knownQuestion = () => poll("the question about a request", () =>
+        evaluate('Boolean(document.querySelector("#dialog-form .extension-request"))'));
+    const knownResult = (expected) => poll(expected, async () => (await text("#dialog-title")) === knownTitle
+        && (await text("#dialog-form")).includes(expected));
+    const closeKnown = async () => {
+        await key("Escape");
+        await poll("the closed lookup", () => evaluate('document.querySelector("#popup").hidden'));
+    };
+    answerLookup = (response) => {
+        // Two parts, and the second one comes late.
+        response.write('{"FileName": "known.txt", ');
+        setTimeout(() => response.end('"FileSize": "10", "source": "test"}'), 300);
+    };
+    await askKnown();
+    await knownQuestion();
+    assert.equal(await text("#dialog-form .extension-request-url"), lookupServer + knownPath);
+    assert((await text("#dialog-form")).includes("with headers accept"));
+    await key("Escape");
+    await knownResult("The server was not asked");
+    assert((await text("#dialog-form")).includes(`requests to ${lookupServer} are refused`));
+    assert.deepEqual(lookups, []);
+    await closeKnown();
+    await askKnown();
+    await knownQuestion();
+    await runEntry("Send");
+    await knownResult("The server knows this file");
+    assert((await text("#dialog-form")).includes("Name       known.txt"));
+    assert.equal(lookups.length, 1);
+    const [lookupMethod, lookupPath, lookupHeaders] = lookups.pop();
+    assert.deepEqual([lookupMethod, lookupPath], ["GET", knownPath]);
+    assert.equal(lookupHeaders.cookie, undefined);
+    assert.equal(lookupHeaders.referer, undefined);
+    await closeKnown();
+    // A browser does not say where a redirect leads, so nobody can allow it.
+    answerLookup = (response) => response.writeHead(307, { Location: `${base}/build-info.json` }).end();
+    await askKnown();
+    await knownQuestion();
+    await runEntry("Allow");
+    await knownResult("The server did not answer");
+    assert((await text("#dialog-form")).includes("a browser does not say where"));
+    assert.equal(lookups.length, 1);
+    await closeKnown();
+    // The server of this session needs no other question, and Escape ends a
+    // request that nobody answers.
+    const silent = new Promise((resolve) => {
+        answerLookup = (response) => response.on("close", resolve);
+    });
+    await askKnown();
+    await poll("the silent request", () => lookups.length === 2);
+    assert(await evaluate('document.querySelector("#popup").hidden'));
+    await key("Escape");
+    await waitStatus("Extension canceled; the document is unchanged");
+    await silent;
+    await key("F11");
+    await runEntry("Forget Look up the file by its hash decision");
+    await waitStatus("Look up the file by its hash asks again before sending requests");
+    await askKnown();
+    await knownQuestion();
+    await runEntry("Never");
+    await knownResult("The server was not asked");
+    assert((await evaluate('localStorage.getItem("hiewbie.extension-decisions")')).includes(lookupServer));
+    await closeKnown();
+    await key("F11");
+    await runEntry("Forget Look up the file by its hash decision");
+    await waitStatus("Look up the file by its hash asks again before sending requests");
+    assert.equal(lookups.length, 2);
+    assert.deepEqual(await readFile(knownFixture), known);
+    console.log("PASS: Chromium asked before a Wasm module sent a request, kept to the decisions, and stopped a silent request.");
 
     // A long run says how far it is, and Escape still ends it.
     const entropyExample = fileURLToPath(new URL("../examples/plugins/entropy-map/", import.meta.url));
@@ -9260,5 +9370,7 @@ try {
     // Chromium subprocesses can hold the inherited diagnostic pipe open.
     browser?.stderr?.destroy();
     server.close();
+    lookup.close();
+    lookup.closeAllConnections();
     await rm(directory, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
 }

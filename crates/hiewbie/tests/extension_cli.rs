@@ -5,6 +5,9 @@ use std::process::{Command, Output, Stdio};
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 
+#[path = "support/http_server.rs"]
+mod http_server;
+
 const NOP_ID: &str = "int3-to-nop";
 
 fn invoke(directory: &Path, arguments: &[&str]) -> Output {
@@ -14,6 +17,10 @@ fn invoke(directory: &Path, arguments: &[&str]) -> Output {
         .env("XDG_STATE_HOME", directory)
         .env("APPDATA", directory)
         .env("LOCALAPPDATA", directory)
+        // Nothing listens there. A server on this computer needs no proxy.
+        .env("ALL_PROXY", "http://127.0.0.1:1")
+        .env_remove("NO_PROXY")
+        .env_remove("no_proxy")
         .stdin(Stdio::null())
         .args(arguments)
         .output()
@@ -63,6 +70,22 @@ fn decide(directory: &Path, id: &str, sha256: &str, decision: &str) {
         serde_json::to_vec(&saved).unwrap(),
     )
     .unwrap();
+}
+
+/// Copy the example that sends requests, with a server of this test in place of
+/// the one that it expects on this computer.
+fn known_file(directory: &Path, origin: &str) -> String {
+    let text = fs::read_to_string(example("known-file")).unwrap();
+    let local = "http://127.0.0.1:5000";
+    assert_eq!(text.matches(local).count(), 2);
+    let path = directory.join("known-file.hxe");
+    fs::write(&path, text.replace(local, origin)).unwrap();
+    fs::copy(
+        example("known-file").with_extension("wasm"),
+        directory.join("known-file.wasm"),
+    )
+    .unwrap();
+    path.to_str().unwrap().to_owned()
 }
 
 #[test]
@@ -836,5 +859,121 @@ fn the_check_for_release_guests_accepts_the_examples() {
         "Extension int3-runs {}",
         manifest_field("int3-runs", "sha256")
     )));
-    assert!(said.ends_with("HIEWBIE_EXTENSIONS=17\n"), "{said}");
+    assert!(said.ends_with("HIEWBIE_EXTENSIONS=18\n"), "{said}");
+}
+
+#[test]
+fn a_request_needs_a_decision_about_its_server() {
+    let server = http_server::serve(vec![
+        http_server::answer(
+            "200 OK",
+            br#"{"FileName": "bin/\"true\"", "FileSize": "3", "source": "test"}"#,
+        ),
+        http_server::answer("404 Not Found", b"{}"),
+        b"HTTP/1.1 307 Moved\r\nLocation: https://elsewhere.example/\r\n\r\n".to_vec(),
+        http_server::answer("500 Broken", b""),
+    ]);
+    let directory = tempfile::tempdir().unwrap();
+    let root = directory.path();
+    fs::write(root.join("abc.bin"), b"abc").unwrap();
+    let manifest = known_file(root, &server.origin);
+    let choice = format!("server={}", server.origin);
+    let arguments = [
+        "--run-extension",
+        &manifest,
+        "--extension-argument",
+        &choice,
+        "abc.bin",
+    ];
+    let asking = |more: &[&str]| invoke(root, &[&arguments[..], more].concat());
+
+    // Nobody can be asked here, so nothing is sent.
+    let output = asking(&["--json"]);
+    let json = report(&output);
+    assert_eq!(json["message"], "The server was not asked");
+    let problem = json["failed_request"].as_str().unwrap();
+    assert!(problem.contains("--extension-allow"), "{problem}");
+    assert!(problem.contains(&server.origin), "{problem}");
+    assert!(server.requests.try_recv().is_err());
+
+    // SHA-256 of "abc", from FIPS 180-4.
+    let digest = "BA7816BF8F01CFEA414140DE5DAE2223B00361A396177A9CB410FF61F20015AD";
+    let allow = ["--extension-allow", &server.origin, "--json"];
+    let json = report(&asking(&allow));
+    assert_eq!(json["message"], "The server knows this file");
+    assert_eq!(json["failed_request"], Value::Null);
+    let rows: Vec<_> = json["view"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|row| row["text"].as_str().unwrap())
+        .collect();
+    assert_eq!(
+        rows,
+        [
+            &format!("SHA-256  {}", &digest[..32]),
+            &format!("         {}", &digest[32..]),
+            r#"Name       bin/\"true\""#,
+            "Size       3",
+            "Source     test",
+        ]
+    );
+    let request = server.requests.recv().unwrap();
+    assert!(
+        request.starts_with(&format!("GET /lookup/sha256/{digest} HTTP/1.1\r\n")),
+        "{request}"
+    );
+
+    // A saved decision allows it too.
+    let sha256 = manifest_field("known-file", "sha256");
+    let grants = root.join("hiewbie");
+    let save = |decision: &str| {
+        fs::create_dir_all(&grants).unwrap();
+        let saved = json!({"version": 1, "extensions": [{
+            "id": "known-file", "sha256": sha256, "origin": server.origin, "decision": decision,
+        }]});
+        let path = grants.join("extension-grants.json");
+        fs::write(path, serde_json::to_vec(&saved).unwrap()).unwrap();
+    };
+    save("allow");
+    let text = String::from_utf8(asking(&[]).stdout).unwrap();
+    assert!(
+        text.contains("Message: The server does not know this file"),
+        "{text}"
+    );
+    // A server cannot send the request on to one that the manifest does not name.
+    let text = String::from_utf8(asking(&[]).stdout).unwrap();
+    assert!(
+        text.contains("Message: The server did not answer"),
+        "{text}"
+    );
+    assert!(
+        text.contains("redirects to https://elsewhere.example/"),
+        "{text}"
+    );
+    save("deny");
+    let json = report(&asking(&["--json"]));
+    assert_eq!(json["message"], "The server was not asked");
+    // The option counts more than a saved decision.
+    let json = report(&asking(&allow));
+    assert_eq!(json["message"], "The server answered with status 500");
+    assert_eq!(server.requests.iter().take(3).count(), 3);
+
+    let other = refusal(&asking(&["--extension-allow", "https://other.example"]));
+    assert!(other.contains("needs a server of the manifest"), "{other}");
+    assert!(
+        other.contains("https://hashlookup.circl.lu, http"),
+        "{other}"
+    );
+    let none = refusal(&invoke(
+        root,
+        &[
+            "--run-extension",
+            example("int3-runs").to_str().unwrap(),
+            "--extension-allow",
+            &server.origin,
+            "abc.bin",
+        ],
+    ));
+    assert!(none.contains("names none"), "{none}");
 }

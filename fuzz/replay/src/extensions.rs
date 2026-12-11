@@ -9,15 +9,15 @@ use std::time::Duration;
 
 use hiewbie_core::extensions::{
     AnalysisManifest, Argument, ArgumentKind, Descriptor, EditCapability, Edited, Input,
-    MAX_ARGUMENTS, MAX_SERVICES, MAX_SIGNATURES, OutputKind, Service, Signature,
+    MAX_ARGUMENTS, MAX_ORIGINS, MAX_SERVICES, MAX_SIGNATURES, OutputKind, Service, Signature,
 };
 use hiewbie_core::{FileOffset, LiteralReplacement, MAX_EDIT_BYTES};
 use hiewbie_plugin::{
-    ABI, Access, Analysis, DocumentInfo, MAX_DERIVED_BYTES, MAX_FINDINGS, MAX_GUEST_READ_BYTES,
-    MAX_INPUT_BYTES, MAX_LABEL_CHARS, MAX_LONG_RUN_TIME, MAX_MESSAGE_CHARS, MAX_OUTPUT_BYTES,
-    MAX_PROGRESS_CHARS, MAX_REPLACED_RANGES, MAX_REPLACEMENT_BYTES, MAX_STATE_BYTES,
-    MAX_VIEW_ROW_CHARS, MAX_VIEW_ROWS, News, Plugin, Rejection, Report, ViewEvent, ViewKey,
-    ViewSize,
+    ABI, Access, Analysis, Answer, DocumentInfo, MAX_DERIVED_BYTES, MAX_FINDINGS,
+    MAX_GUEST_READ_BYTES, MAX_INPUT_BYTES, MAX_LABEL_CHARS, MAX_LONG_RUN_TIME, MAX_MESSAGE_CHARS,
+    MAX_OUTPUT_BYTES, MAX_PROGRESS_CHARS, MAX_REPLACED_RANGES, MAX_REPLACEMENT_BYTES,
+    MAX_STATE_BYTES, MAX_VIEW_ROW_CHARS, MAX_VIEW_ROWS, News, Plugin, Rejection, Report, Request,
+    ViewEvent, ViewKey, ViewSize, Wanted,
 };
 
 use super::word;
@@ -55,6 +55,7 @@ fn check_manifest(data: &[u8]) {
     assert!(manifest.formats.len() <= MAX_SIGNATURES);
     assert!(manifest.uses.len() <= MAX_SERVICES);
     assert!(manifest.arguments.len() <= MAX_ARGUMENTS);
+    assert!(manifest.origins.len() <= MAX_ORIGINS);
     assert_eq!(
         manifest.provides.is_some(),
         manifest.input == Input::Request
@@ -71,7 +72,11 @@ fn check_manifest(data: &[u8]) {
         Descriptor::Analysis(manifest.clone())
     );
 
-    let entered = String::from_utf8_lossy(entered.get(1..).unwrap_or_default());
+    let entered = entered.get(1..).unwrap_or_default();
+    if !manifest.origins.is_empty() {
+        check_request(&manifest.origins, entered);
+    }
+    let entered = String::from_utf8_lossy(entered);
     let mut entered = entered.lines();
     let texts: Vec<String> = manifest
         .default_arguments()
@@ -103,6 +108,84 @@ fn check_manifest(data: &[u8]) {
             }
         }
     }
+}
+
+/// A module sends any text as a request, and the server sends it on to any
+/// address. Every request stays with the servers of the manifest.
+fn check_request(origins: &[String], data: &[u8]) {
+    let split = data.iter().position(|&byte| byte == 0);
+    let (text, locations) = data.split_at(split.unwrap_or(data.len()));
+    let text = &text[..text.len().min(PAGE)];
+    let locations = String::from_utf8_lossy(locations.get(1..).unwrap_or_default());
+    let mut locations = locations.lines();
+
+    // Argument 0 to address 0, send it, and report nothing.
+    let mut body = [i32_const(0), i32_const(0), i32_const(PAGE as i32)].concat();
+    body.extend([0x10, 0, 0x21, 0]);
+    body.extend(i32_const(0));
+    body.extend([0x20, 0, 0x10, 1, 0x1a]);
+    body.extend(i32_const(0));
+    let mut manifest = manifest(Input::Document);
+    manifest.arguments = vec![argument(0)];
+    manifest.origins = origins.to_vec();
+    let imports = [
+        Import::Argument,
+        Import::Request,
+        Import::Response,
+        Import::Read,
+    ];
+    let wasm = module(&imports, 0, &[], &body, 0);
+    let mut analysis = guest_with(&Plugin::load(&wasm, &manifest).unwrap(), text, 0);
+
+    let expected = Request::parse(text, origins);
+    let mut sent = 0;
+    let result = loop {
+        if let Some(result) = analysis.step(Duration::ZERO, &mut document_bytes) {
+            break result;
+        }
+        let Some(wanted) = analysis.wanted() else {
+            continue;
+        };
+        let Wanted::Answer(request) = wanted else {
+            panic!("the module reads no answer");
+        };
+        let origin = request.origin();
+        assert!(origins.iter().any(|declared| declared == origin));
+        assert!(request.url[origin.len()..].starts_with('/'));
+        assert!(request.url.bytes().all(|byte| byte.is_ascii_graphic()));
+        if sent == 0 {
+            assert_eq!(Ok(request), expected.as_ref());
+            assert_eq!(request_text(request), text);
+        } else {
+            assert!(request.body.is_empty());
+            let first = expected.as_ref().unwrap();
+            let same_server = first.origin() == origin;
+            for header in &request.headers {
+                assert!(first.headers.contains(header));
+                assert!(same_server || header.0 == "accept");
+            }
+        }
+        sent += 1;
+        analysis.answer(match locations.next() {
+            Some(location) => Answer::Redirect(location.to_owned()),
+            None => Answer::Status(200),
+        });
+    };
+    assert!(sent <= 6);
+    assert_eq!(sent == 0, expected.is_err());
+    match expected {
+        Ok(_) => assert!(result.is_ok()),
+        Err(expected) => assert_same(&result, &Err(expected)),
+    }
+}
+
+fn request_text(request: &Request) -> Vec<u8> {
+    let mut lines = request.to_string();
+    for (name, value) in &request.headers {
+        lines.push_str(&format!("\n{name}: {value}"));
+    }
+    lines.push_str("\n\n");
+    [lines.as_bytes(), &request.body].concat()
 }
 
 fn manifest_text(manifest: &AnalysisManifest) -> String {
@@ -168,6 +251,12 @@ fn manifest_text(manifest: &AnalysisManifest) -> String {
         };
         format!("argument={}:{kind}:{}:{rest}", argument.id, argument.label)
     }));
+    lines.extend(
+        manifest
+            .origins
+            .iter()
+            .map(|origin| format!("http={origin}")),
+    );
     lines.extend(manifest.edits.map(|capability| match capability {
         EditCapability::Overwrite => "capability=edit".into(),
         EditCapability::Resize => "capability=resize".into(),
@@ -377,7 +466,8 @@ fn assert_same(left: &Result<Report, Rejection>, right: &Result<Report, Rejectio
     }
 }
 
-/// The host functions, in the order of [`Import::ALL`].
+/// The host functions. [`Import::ALL`] has the same order, without the two that
+/// need a server.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 enum Import {
     DocumentLen,
@@ -398,6 +488,8 @@ enum Import {
     Progress,
     Show,
     Replace,
+    Request,
+    Response,
 }
 
 const I32: u8 = 0x7f;
@@ -446,6 +538,8 @@ impl Import {
             Self::Progress => ("progress", &[I32, I32], None),
             Self::Show => ("show", &[I32, I32], None),
             Self::Replace => ("replace", &[I64, I64, I32, I32], None),
+            Self::Request => ("request", &[I32, I32], Some(I32)),
+            Self::Response => ("response", &[I32, I32], Some(I32)),
         }
     }
 }
@@ -569,6 +663,7 @@ fn manifest(input: Input) -> AnalysisManifest {
         provides: None,
         uses: Vec::new(),
         arguments: Vec::new(),
+        origins: Vec::new(),
         help: Vec::new(),
     }
 }
@@ -1082,6 +1177,7 @@ impl Model {
                     bytes: self.copy_out(from, len)?,
                 });
             }
+            Import::Request | Import::Response => unreachable!("not in Import::ALL"),
         }
         Ok(None)
     }
@@ -1107,6 +1203,10 @@ fn check_module(data: &[u8]) {
     manifest.names = flag(0);
     manifest.image = choice & 16 != 0;
     manifest.view = choice & 64 != 0;
+    manifest.origins = (choice & 128 != 0)
+        .then(|| SERVER.to_owned())
+        .into_iter()
+        .collect();
     manifest.storage = flag(1);
     manifest.long = flag(2);
     manifest.output =
@@ -1175,9 +1275,14 @@ fn check_module(data: &[u8]) {
     }
 }
 
+/// The server of a module that may send requests.
+const SERVER: &str = "http://localhost:8080";
+
 /// Run a few slices, and end the call with its deadline if it is not done.
+/// Every request gets an answer with one part.
 fn run_slices(analysis: &mut Analysis, extent: u64) -> Result<Report, Rejection> {
     let last = std::iter::once(MAX_LONG_RUN_TIME);
+    let mut parts = 0;
     for elapsed in std::iter::repeat_n(Duration::ZERO, MAX_SLICES).chain(last) {
         let step = analysis.step(elapsed, &mut document_bytes);
         if let Some(report) = analysis.take_news().report {
@@ -1199,9 +1304,26 @@ fn run_slices(analysis: &mut Analysis, extent: u64) -> Result<Report, Rejection>
             }
             return result;
         }
+        match analysis.wanted() {
+            None => {}
+            Some(Wanted::Answer(request)) => {
+                assert_eq!(request.origin(), SERVER);
+                analysis.answer(Answer::Status(200));
+                parts = 1;
+            }
+            Some(Wanted::Body) => {
+                let part = if parts == 0 { &b""[..] } else { b"{\"a\": 1}" };
+                analysis.answer(Answer::Body(part.to_vec()));
+                parts = 0;
+            }
+        }
     }
     panic!("the deadline did not end the run");
 }
+
+const SERVERS: &str = "hiewbie-extension 2\nid=ask\nname=Ask\nversion=1\nmodule=ask.wasm\n\
+     sha256=0000000000000000000000000000000000000000000000000000000000000000\n\
+     input=document\nhttp=https://one.example\nhttp=http://localhost:8080\n";
 
 /// Examples of every kind of input. The modules and manifests are the ones in
 /// `examples/plugins`, as far as they fit into an input.
@@ -1253,11 +1375,43 @@ pub(super) fn seeds() -> Vec<(String, Vec<u8>)> {
             seeds.push((format!("module-{name}"), [&header, module].concat()));
         }
     }
+    // Send a request, read its answer, and report the answer as a view row.
+    let request = format!("V GET {SERVER}/a?b\naccept: text/plain\n\n");
+    let mut body = i32_const(2);
+    body.extend(i32_const(request.len() as i32 - 2));
+    body.extend([0x10, 0, 0x1a]);
+    body.extend(i32_const(2));
+    body.extend(i32_const(0x100));
+    body.extend([0x10, 1]);
+    body.extend(i32_const(2));
+    body.push(0x6a);
+    let imports = [Import::Request, Import::Response, Import::Read];
+    let sender = module(&imports, 0x200, request.as_bytes(), &body, 0);
+    seeds.push((
+        "module-request".into(),
+        [&[3, 0x82, 0][..], &sender].concat(),
+    ));
+    for (name, rest) in [
+        (
+            "get",
+            "GET http://localhost:8080/a/b?c\naccept: text/plain\nx-key: 1\n\n\0d\n/e\nhttps://one.example/f\n//two.example/g",
+        ),
+        (
+            "post",
+            "POST https://one.example/\ncontent-type: text/plain\n\nbody\n\0/again",
+        ),
+        ("outside", "GET https://one.example.evil/\n\n"),
+    ] {
+        seeds.push((
+            format!("manifest-request-{name}"),
+            [&[0], SERVERS.as_bytes(), b"\0", rest.as_bytes()].concat(),
+        ));
+    }
     let every_line = "hiewbie-extension 2\nid=all\nname=All lines\nversion=1.2\nmodule=all.wasm\n\
          sha256=0000000000000000000000000000000000000000000000000000000000000000\n\
          input=document\nreads=names\nreads=image\nreads=view\nstorage=private\noutput=text\nrun=long\nuses=echo:1\n\
          argument=key:hex:Key:55 8B\nargument=from:number:From:10t\nargument=list:file:List:\n\
-         argument=other:large-file:Other:\n";
+         argument=other:large-file:Other:\nhttp=https://one.example\nhttp=http://[::1]:8080\n";
     seeds.push((
         "manifest-every-line".into(),
         [
