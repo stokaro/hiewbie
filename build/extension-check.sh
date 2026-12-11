@@ -17,6 +17,8 @@ cd "$work"
 printf 'MZ\220\000\314\314\314\314\125\213\354 aGVsbG8gd29ybGQgZnJvbSBoaWV3Ymll \314\314\314\314\314\000' >code.bin
 printf '48 65 6C 6C 6F' >text.bin
 printf 'frame: 55 8B ??\n' >patterns.txt
+# A PNG image that has only the last chunk.
+printf '\211PNG\r\n\032\n\000\000\000\000IEND\256\102\140\202' >empty.png
 printf '0000000000400078 T start\n                 U exit\n' >symbols.txt
 # An archive with the stored file `a`, which contains `hi`.
 {
@@ -38,7 +40,7 @@ printf '%b' \
     '\0000\0000\0100\0000\0000\0000\0000\0000\0000\0000\0100\0000\0000\0000\0000\0000' \
     '\0200\0000\0000\0000\0000\0000\0000\0000\0200\0000\0000\0000\0000\0000\0000\0000' \
     '\0000\0020\0000\0000\0000\0000\0000\0000\0314\0314\0314\0314\0314\0314\0314\0303' >program.elf
-before=$(cksum ./*.bin program.elf archive.zip)
+before=$(cksum ./*.bin program.elf archive.zip empty.png)
 
 run() {
     extension=$1
@@ -61,11 +63,12 @@ run mz-header header.bin
 run copy-as-c --extension-block 4:8 --extension-output block.c code.bin
 run hex-to-bytes --extension-block 0:E text.bin
 run zip-entries archive.zip
+run png-chunks empty.png
 run section-entropy program.elf
 run nm-names --extension-argument list=symbols.txt program.elf
 cat block.c >>report.txt
 
 diff "$expected" report.txt
-test "$(cksum ./*.bin program.elf archive.zip)" = "$before"
+test "$(cksum ./*.bin program.elf archive.zip empty.png)" = "$before"
 cat identities.txt
 echo "HIEWBIE_EXTENSIONS=$(($(wc -l <identities.txt)))"

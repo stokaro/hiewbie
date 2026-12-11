@@ -3818,6 +3818,37 @@ try {
     await poll("the closed inspection", () => evaluate('document.querySelector("#popup").hidden'));
     console.log("PASS: Chromium opened the Wasm module for the format of a File with the header key.");
 
+    // A module can give each finding a color.
+    const imageExample = fileURLToPath(new URL("../examples/plugins/png-chunks/", import.meta.url));
+    for (const name of ["png-chunks.hxe", "png-chunks.wasm"]) {
+        await writeFile(join(pluginDirectory, name), await readFile(join(imageExample, name)));
+    }
+    const imageFixture = join(directory, "pixel.png");
+    const image = Buffer.from("89504e470d0a1a0a0000000d49484452000000010000000108000000003a7e9b55"
+        + "0000000a49444154789c6368000000820081000000000000000049454e44ae426082", "hex");
+    await writeFile(imageFixture, image);
+    await selectFile("#file", imageFixture);
+    await mode("Hex");
+    await loadPlugin("png-chunks.hxe", "png-chunks.wasm");
+    await waitStatus("Extension registered");
+    await key("F8");
+    await poll("the chunks of the image", async () =>
+        (await text("#dialog-form")).includes("3 chunks; 1 wrong CRC"));
+    assert.deepEqual(await evaluate(`[...document.querySelectorAll("#dialog-form .extension-finding")]
+        .slice(3, 6).map((row) => [row.textContent, row.firstChild.className])`), [
+        ["00000021     4  length", "extension_yellow"],
+        ["00000025     4  IDAT", "extension_cyan"],
+        ["00000033     4  wrong CRC", "extension_magenta"],
+    ]);
+    await key("F3");
+    await waitStatus("Marked 9 findings until the document changes");
+    await key("Escape");
+    await poll("the closed chunks", () => evaluate('document.querySelector("#popup").hidden'));
+    await poll("the colors in the view", () => evaluate(`["yellow", "cyan", "green", "magenta"].every((color) =>
+        document.querySelector("#viewport .extension_" + color))`));
+    assert.deepEqual(await readFile(imageFixture), image);
+    console.log("PASS: Chromium showed the fields of a format in the colors of a Wasm module.");
+
     // An extension that follows the cursor marks copies of the bytes there. The
     // worker runs it again after each move, without a request from the page.
     const followExample = fileURLToPath(new URL("../examples/plugins/same-bytes/", import.meta.url));

@@ -286,6 +286,7 @@ fn a_guest_computes_findings_from_its_input() {
             len: 1,
             label: "marker".into(),
             is_name: false,
+            color: None,
         }]
     );
     assert_eq!(report.message, None);
@@ -516,6 +517,18 @@ fn guest_failures_and_malformed_reports_are_rejected() {
         (
             Guest::report("X unknown\n"),
             Rejection::Output("unknown record"),
+        ),
+        (
+            Guest::report("K cyan\n"),
+            Rejection::Output("a color needs a finding before it"),
+        ),
+        (
+            Guest::report("F 0 1 a\nK Cyan\n"),
+            Rejection::Output("a finding has an unknown color"),
+        ),
+        (
+            Guest::report("F 0 1 a\nK cyan\nK cyan\n"),
+            Rejection::Output("a finding has more than one color"),
         ),
         (
             Guest::report("M one\nM two\n"),
@@ -2398,6 +2411,7 @@ fn the_section_example_gets_its_places_from_the_editor() {
             len: 0x100,
             label: ".packed has 8.00 bits per byte".into(),
             is_name: false,
+            color: None,
         }]
     );
 }
@@ -2551,6 +2565,102 @@ fn the_checksum_example_computes_the_chosen_sum() {
             "XOR of bytes: 31",
         ]
     );
+}
+
+const PNG: &[u8] = include_bytes!("../../../examples/plugins/png-chunks/png-chunks.wasm");
+
+/// A PNG image with one pixel.
+const PIXEL: &[u8] = b"\x89PNG\r\n\x1a\n\
+    \0\0\0\x0dIHDR\0\0\0\x01\0\0\0\x01\x08\0\0\0\0\x3a\x7e\x9b\x55\
+    \0\0\0\x0aIDATx\x9c\x63\x68\0\0\0\x82\0\x81\x77\xcd\x72\xb6\
+    \0\0\0\0IEND\xae\x42\x60\x82";
+
+#[test]
+fn the_png_example_gives_each_field_a_color() {
+    let manifest = AnalysisManifest {
+        long: true,
+        ..manifest(Input::Document, false)
+    };
+    let plugin = Plugin::load(PNG, &manifest).unwrap();
+    // The bytes and then zeros.
+    let sized = |bytes: &[u8], len: u64| {
+        let document = DocumentInfo { len, cursor: 0 };
+        let mut read = |offset: u64, out: &mut [u8]| {
+            let bytes = bytes.get(offset as usize..).unwrap_or_default();
+            let count = bytes.len().min(out.len());
+            out[..count].copy_from_slice(&bytes[..count]);
+            out[count..].fill(0);
+            Ok(())
+        };
+        plugin
+            .start_document(document)
+            .unwrap()
+            .run(&AtomicBool::new(false), &mut read)
+            .unwrap()
+    };
+    let run = |bytes: Vec<u8>| sized(&bytes, bytes.len() as u64);
+    let message = |bytes: Vec<u8>| run(bytes).message.unwrap();
+    let report = run(PIXEL.to_vec());
+    assert_eq!(report.message.as_deref(), Some("3 chunks"));
+    let fields: Vec<_> = report.findings[3..6]
+        .iter()
+        .map(|finding| (finding.offset, finding.label.as_str(), finding.color))
+        .collect();
+    assert_eq!(
+        fields,
+        [
+            (33, "length", Some(MarkColor::Yellow)),
+            (37, "IDAT", Some(MarkColor::Cyan)),
+            (51, "CRC", Some(MarkColor::Green)),
+        ]
+    );
+    assert_eq!(report.view[1].text, "IDAT         10");
+    assert_eq!(report.view[1].link, Some((33, 22)));
+
+    let mut damaged = PIXEL.to_vec();
+    damaged[42] ^= 1;
+    let report = run(damaged);
+    assert_eq!(report.message.as_deref(), Some("3 chunks; 1 wrong CRC"));
+    assert_eq!(report.findings[5].color, Some(MarkColor::Magenta));
+    assert_eq!(
+        report.view[1].segments().last(),
+        Some(&("wrong CRC", Some(RowStyle::Error)))
+    );
+
+    assert_eq!(message(b"\x89PNG".to_vec()), "not a PNG image");
+    assert_eq!(message(PIXEL[..8].to_vec()), "0 chunks; no IEND at the end");
+    assert_eq!(
+        message(PIXEL[..50].to_vec()),
+        "1 chunk; the last chunk is cut off"
+    );
+    assert_eq!(
+        message([PIXEL, b"more"].concat()),
+        "3 chunks; more bytes after IEND"
+    );
+    assert_eq!(
+        message([&PIXEL[..33], &[0; 12]].concat()),
+        "1 chunk; then bytes that are not a chunk"
+    );
+    // The CRC of a chunk over the limit stays unchecked, at once.
+    let mut large = PIXEL[..33].to_vec();
+    large.extend([0x20, 0, 0, 0]);
+    large.extend(b"IDAT");
+    let report = sized(&large, 33 + 12 + 0x2000_0000);
+    assert_eq!(
+        report.message.as_deref(),
+        Some("2 chunks; no IEND at the end; 1 CRC not checked")
+    );
+    assert_eq!(report.findings[5].color, None);
+    let mut many = PIXEL[..33].to_vec();
+    for _ in 0..100 {
+        many.extend(b"\0\0\0\0tEXt\0\0\0\0");
+    }
+    let report = run(many);
+    assert_eq!(
+        report.message.as_deref(),
+        Some("80 chunks and more; 79 wrong CRC")
+    );
+    assert_eq!(report.findings.len(), 240);
 }
 
 const PATTERNS: &[u8] = include_bytes!("../../../examples/plugins/pattern-list/pattern-list.wasm");

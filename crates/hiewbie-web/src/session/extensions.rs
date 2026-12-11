@@ -6,6 +6,7 @@
 use std::collections::BTreeMap;
 use std::time::Duration;
 
+use hiewbie_core::annotations::MarkColor;
 use hiewbie_core::extensions::{
     AnalysisManifest, ArgumentKind, Descriptor, EditDecision, Entry, Input,
     MAX_ARGUMENT_FILE_BYTES, ProposedEdit, RowCommand, SavedEditDecision,
@@ -233,6 +234,8 @@ pub(super) struct ExtensionFindingFrame {
     pub(super) offset: String,
     pub(super) length: String,
     pub(super) label: String,
+    /// The color of the marks.
+    pub(super) color: Option<&'static str>,
 }
 
 impl<S: ByteSource> Session<S> {
@@ -1084,6 +1087,7 @@ impl<S: ByteSource> Session<S> {
                         offset: format!("{:08X}", results.base.get() + finding.offset),
                         length: format!("{:X}", finding.len),
                         label: finding.listed(),
+                        color: finding.color.map(MarkColor::name),
                     })
                     .collect(),
                 view: results

@@ -8,6 +8,7 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::AtomicBool;
 
 use hiewbie::file::{self, FileSource, SaveError, SaveJob};
+use hiewbie_core::annotations::MarkColor;
 use hiewbie_core::extensions::{
     AnalysisManifest, Descriptor, EditDecision, EditGrants, Input, ProposedEdit,
 };
@@ -389,6 +390,7 @@ struct FindingRow<'a> {
     label: &'a str,
     /// The label is a name for the first byte.
     name: bool,
+    color: Option<&'static str>,
     #[serde(skip)]
     listed: String,
 }
@@ -479,6 +481,7 @@ impl<'a> Output<'a> {
                     range: range(finding.offset, finding.len),
                     label: &finding.label,
                     name: finding.is_name,
+                    color: finding.color.map(MarkColor::name),
                     listed: finding.listed(),
                 })
                 .collect(),

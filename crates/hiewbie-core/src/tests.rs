@@ -4021,6 +4021,7 @@ fn extension_marks_show_until_the_document_changes_and_leave_annotations_alone()
         },
         label: label.into(),
         is_name: false,
+        color: None,
     };
     let revision = editor.document().revision().unwrap();
     // Out-of-file and empty ranges are refused.
@@ -4039,7 +4040,10 @@ fn extension_marks_show_until_the_document_changes_and_leave_annotations_alone()
             "demo",
             revision.clone(),
             vec![
-                mark(2, 2, "pair"),
+                crate::ExtensionMark {
+                    color: Some(MarkColor::Cyan),
+                    ..mark(2, 2, "pair")
+                },
                 mark(8, 1, "single"),
                 mark(2, 8, "outer"),
             ],
@@ -4054,6 +4058,9 @@ fn extension_marks_show_until_the_document_changes_and_leave_annotations_alone()
     assert_eq!(editor.extension_label(offset(4)), Some(("demo", "outer")));
     assert_eq!(editor.extension_label(offset(8)), Some(("demo", "single")));
     assert_eq!(editor.extension_label(offset(10)), None);
+    // The color comes from the same mark as the label.
+    assert_eq!(editor.extension_color(offset(3)), Some(MarkColor::Cyan));
+    assert_eq!(editor.extension_color(offset(4)), None);
 
     // A user color on the same byte is untouched; marks are a separate layer.
     editor.dispatch(Command::Goto(offset(2))).unwrap();

@@ -33,7 +33,7 @@ there, not that a particular module has a replacement.
 | Search | Part | A module scans the bytes itself. It cannot start the editor's search or continue it with F7 |
 | Read names and comments | Works | `names-to-header` |
 | Add names and comments | Works | The user keeps up to 256 findings of a run as names and comments with F4 (`nm-names`, `int3-runs`). A name or comment that is there already stays, and a module cannot change or delete what the user wrote |
-| Color ranges in the views | Part | Findings are underlined in Hex, Decode and, in the native editor, Text. A module cannot choose a color |
+| Color ranges in the views | Works | F3 marks findings in Hex, Decode and, in the native editor, Text, in one of four colors that the module chooses (`png-chunks`) or only underlined. The user's colors come first |
 | Clipboard | Part | On Windows, text output can go to the clipboard. A module cannot read the clipboard |
 | Keep settings | Works | 64 KiB for each extension (`mz-header`) |
 | Packaged data files | Part | Data can be a part of the module, which has at most 1 MiB |
@@ -86,7 +86,7 @@ These hold for every extension and have tests of their own:
 | Entropy Analyzer, EntropyView, MapAndJump | Part | Mouse, zoom and size events |
 | FileWalker, ElTorito, PE_TAIL!, GOTO, PeVerify, PE Sniffer | Works | A module has to parse what is not a section itself, such as a directory or a signature database |
 | VerInfoX, WhereComesFrom, PInvoke Viewer | Part | Reports longer than 256 rows need pages |
-| Kiewtai | Part | Colors for fields, more than 256 fields |
+| Kiewtai | Part | More than 256 fields |
 | PeEntryPointHere, PE_RWE, PE_ASLR, PE_HINTS, PE_Win9x, PE CheckSum Adjuster | Works | |
 | PE_TAILS, PE_OVL | Works | An overlay above 16 MiB cannot be saved by the module; the editor saves a marked block of any size |
 | PE_SPLIT | Part | More than one output file |

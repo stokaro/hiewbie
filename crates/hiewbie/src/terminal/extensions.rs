@@ -34,6 +34,7 @@ use crate::extension_run::{PendingRun, RunError, load_module, read_argument_file
 use crate::settings::extension_data;
 
 use super::analysis::AnalysisPage;
+use super::annotations::mark_style;
 use super::field::{History, TextField};
 use super::hex_view::BYTE_BODY;
 use super::modal_keys::{self, Binding};
@@ -680,7 +681,12 @@ impl ExtensionPicker {
                     PANEL
                 };
                 frame.render_widget(
-                    Paragraph::new(finding_line(results.base, finding)).style(style),
+                    Paragraph::new(finding_line(
+                        results.base,
+                        finding,
+                        index != results.selected,
+                    ))
+                    .style(style),
                     row(body, (index - first) as u16),
                 );
             }
@@ -1954,13 +1960,19 @@ fn view_line(base: FileOffset, row: &ViewRow, mut hidden: usize, colored: bool) 
     line
 }
 
-fn finding_line(base: FileOffset, finding: &Finding) -> String {
-    format!(
-        "{:08X} {:>5X}  {}",
-        base.get() + finding.offset,
-        finding.len,
-        escaped_text(&finding.listed())
-    )
+/// The offset has the color that the bytes get with F3, except in the selected
+/// row.
+fn finding_line(base: FileOffset, finding: &Finding, colored: bool) -> Line<'static> {
+    let color = finding.color.filter(|_| colored);
+    let style = color.map_or_else(Style::new, |color| mark_style(BYTE_BODY, color));
+    Line::from(vec![
+        Span::styled(format!("{:08X}", base.get() + finding.offset), style),
+        Span::raw(format!(
+            " {:>5X}  {}",
+            finding.len,
+            escaped_text(&finding.listed())
+        )),
+    ])
 }
 
 /// The panel of a running analysis: what it showed so far, with the newest
@@ -1996,7 +2008,7 @@ pub(super) fn render_run(frame: &mut Frame<'_>, base: FileOffset, news: &News, c
     let lines: Vec<Line<'_>> = if report.view.is_empty() {
         let findings = report.findings.iter().skip(first);
         findings
-            .map(|finding| Line::raw(finding_line(base, finding)))
+            .map(|finding| finding_line(base, finding, true))
             .collect()
     } else {
         let rows = report.view.iter().skip(first);
