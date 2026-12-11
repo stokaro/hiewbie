@@ -1,6 +1,7 @@
 //! Native command-line entry point. File bytes and commands live in the shared core.
 
 mod capability_output;
+mod clipboard;
 mod command_output;
 mod encoding_output;
 mod extension_output;

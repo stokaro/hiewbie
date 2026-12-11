@@ -1,6 +1,8 @@
 use std::path::Path;
 
 use hiewbie::file::{FileSource, MAX_SCREEN_BYTES, SaveError, ScreenDestination};
+#[cfg(unix)]
+use hiewbie_core::codepage::cp437;
 use hiewbie_core::screen::{MAX_SCREEN_CELLS, encode_body};
 use ratatui::Frame;
 use ratatui::buffer::Buffer;
@@ -11,6 +13,8 @@ use ratatui::widgets::Paragraph;
 use super::field::{Field, History, HistoryMenu, check_paste};
 use super::modal_keys::{self, Bar, Binding};
 use super::render::{PANEL, SELECTED, dialog_surface, render_edit_field, row};
+use crate::clipboard::{self, Copied};
+
 use super::{
     Help, HelpTopic, KeyCode, KeyEvent, KeyModifiers, escaped_text, unsafe_terminal_character,
 };
@@ -254,29 +258,38 @@ impl ScreenPrompt {
         self.path.values() == ['*']
     }
 
-    #[cfg(windows)]
-    pub(super) fn copy_snapshot(&self) -> Result<(), SaveError> {
-        use hiewbie_windows_input::{write_oem_clipboard_text, write_unicode_clipboard_text};
-
-        match self.format {
-            Format::Hiew => write_oem_clipboard_text(self.bytes()?)?,
+    pub(super) fn copy_snapshot(&self) -> Result<Copied, SaveError> {
+        let copied = match self.format {
+            // The reference puts OEM text on the Windows clipboard.
+            #[cfg(windows)]
+            Format::Hiew => {
+                hiewbie_windows_input::write_oem_clipboard_text(self.bytes()?)?;
+                Copied::Clipboard
+            }
+            #[cfg(unix)]
+            Format::Hiew => {
+                // Only the line ends are control characters in the body.
+                let text: String = self
+                    .bytes()?
+                    .iter()
+                    .filter(|&&byte| byte != b'\r')
+                    .map(|&byte| match byte {
+                        0x7f => '⌂',
+                        byte => cp437(byte),
+                    })
+                    .collect();
+                clipboard::write(&text)?
+            }
             Format::Utf8 => {
                 let text = self
                     .snapshot
                     .utf8
                     .as_deref()
                     .map_err(|&message| SaveError::Unsupported(message))?;
-                write_unicode_clipboard_text(&text.replace('\n', "\r\n"))?;
+                clipboard::write(text)?
             }
-        }
-        Ok(())
-    }
-
-    #[cfg(not(windows))]
-    pub(super) fn copy_snapshot(&self) -> Result<(), SaveError> {
-        Err(SaveError::Unsupported(
-            "Clipboard export is unavailable in this terminal",
-        ))
+        };
+        Ok(copied)
     }
 
     pub(super) fn confirm_destination(&mut self, destination: ScreenDestination) {
@@ -322,11 +335,7 @@ impl ScreenPrompt {
             let message = if self.overwrite.is_some() {
                 "File exists. Y replaces it / N edits the path / Esc cancels"
             } else {
-                let instructions = if cfg!(windows) {
-                    "* copies / F2 format / PgDn history / Esc cancels"
-                } else {
-                    "Enter saves / F2 format / PgDn history / Esc cancels"
-                };
+                let instructions = "* copies / F2 format / PgDn history / Esc cancels";
                 self.error.as_deref().unwrap_or(instructions)
             };
             frame.render_widget(Paragraph::new(message).style(PANEL), row(body, 1));

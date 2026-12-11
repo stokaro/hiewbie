@@ -849,7 +849,10 @@ function handleWorkerMessage(session, data) {
         }
         break;
     case "extension_output_download":
-        if (session === activeSession && extensionResultsPanel?.ticket === data.ticket) offerExtensionOutput(data.blob);
+        if (session === activeSession && extensionResultsPanel?.ticket === data.ticket) {
+            if (data.copy) copyExtensionOutput(data.blob);
+            else offerExtensionOutput(data.blob);
+        }
         break;
     case "screen_download":
         if (session === activeSession && data.version === documentVersion && !exporting) {
@@ -3459,7 +3462,18 @@ function showExtensionArguments(extension, index) {
             // the field and stays in use until another one replaces it.
             entry.field.type = "file";
             if (argument.text) entry.wrapper.append(`Last: ${argument.text}`);
-            return { ...entry, limit: argument.file_limit, last: argument.text };
+            const paste = button("Use clipboard text", async () => {
+                try {
+                    const content = new DataTransfer();
+                    content.items.add(new File([await navigator.clipboard.readText()], "clipboard.txt"));
+                    entry.field.files = content.files;
+                    note.hidden = true;
+                } catch {
+                    note.textContent = "The browser did not allow to read the clipboard.";
+                    note.hidden = false;
+                }
+            });
+            return { ...entry, paste, limit: argument.file_limit, last: argument.text };
         }
         entry.field.maxLength = 256;
         entry.field.placeholder = argument.hint;
@@ -3472,7 +3486,8 @@ function showExtensionArguments(extension, index) {
     for (const { field, limit, choice } of fields) if (!limit && !choice) bindDataOnlyPaste(field, note);
     const run = button("Run", null, "submit");
     openPanel(`Extensions · ${extension.name}`,
-        [...fields.map(({ wrapper }) => wrapper), note, run, ...extensionHelpButton(index),
+        [...fields.flatMap(({ wrapper, paste }) => paste ? [wrapper, paste] : [wrapper]), note, run,
+            ...extensionHelpButton(index),
             button("Cancel", closePanel)]);
     dialogForm.onsubmit = async (event) => {
         event.preventDefault();
@@ -3518,9 +3533,18 @@ function showOwnHeader() {
 }
 
 // The module only derives the bytes. The browser asks where to save them.
-function requestExtensionOutput() {
+function requestExtensionOutput(copy) {
     const { ticket, output } = extensionResultsPanel;
-    worker.postMessage({ kind: "extension_output", ticket, text: output.kind === "text" });
+    worker.postMessage({ kind: "extension_output", ticket, copy, text: output.kind === "text" });
+}
+
+async function copyExtensionOutput(blob) {
+    try {
+        await navigator.clipboard.writeText(await blob.text());
+        status.textContent = `Copied ${blob.size} bytes of text`;
+    } catch {
+        status.textContent = "The browser did not allow the copy. Use F2 Save.";
+    }
 }
 
 function offerExtensionOutput(blob) {
@@ -3769,9 +3793,11 @@ function renderExtensionResults(data) {
     const save = [];
     if (data.output) {
         const { kind, length } = data.output;
-        save.push(button(`F2 Save ${length} ${kind === "text" ? "bytes of text" : "bytes"}`, requestExtensionOutput));
+        save.push(button(`F2 Save ${length} ${kind === "text" ? "bytes of text" : "bytes"}`,
+            () => requestExtensionOutput(false)));
         save[0].classList.add("extension-output");
         save[0].title = "Prepare a download of what the extension derived";
+        if (kind === "text") save.push(button("Copy", () => requestExtensionOutput(true)));
     }
     if (data.live) {
         // The run owns the session. Escape stops it and keeps these rows.

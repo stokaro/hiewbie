@@ -99,6 +99,7 @@ use ratatui::buffer::Buffer;
 use ratatui::crossterm::event::{Event, KeyCode, KeyEvent, KeyEventKind, KeyModifiers};
 use ratatui::layout::Rect;
 
+use crate::clipboard::Copied;
 use crate::startup::FileStartup;
 
 use analysis::{AnalysisDialog, AnalysisPage};
@@ -1260,9 +1261,12 @@ fn run_session(
                 if let Some(prompt) = &mut ui.screen_export {
                     if prompt.clipboard_destination() {
                         match prompt.copy_snapshot() {
-                            Ok(()) => {
+                            Ok(copied) => {
                                 ui.screen_export = None;
-                                ui.notice("Screen copied to the clipboard");
+                                ui.notice(match copied {
+                                    Copied::Clipboard => "Screen copied to the clipboard",
+                                    Copied::Terminal => "Screen sent to the terminal's clipboard",
+                                });
                             }
                             Err(error) => prompt.report_failure(error),
                         }

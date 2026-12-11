@@ -30,6 +30,7 @@ use ratatui::{
     widgets::{Block, Paragraph},
 };
 
+use crate::clipboard::{self, Copied};
 use crate::extension_run::{PendingRun, RunError, load_module, read_argument_file, read_manifest};
 use crate::settings::extension_data;
 
@@ -1939,8 +1940,8 @@ impl<S: ByteSource> Ui<S> {
 }
 
 impl Ui<FileSource> {
-    /// Save the open results' output to a new file or, for text on Windows,
-    /// to the clipboard with `*`.
+    /// Save the open results' output to a new file or, for text, to the
+    /// clipboard with `*`.
     pub(super) fn save_extension_output(&mut self, path: &Path) {
         let Some(Dialog::Extensions(picker)) = &mut self.dialog else {
             return;
@@ -1952,7 +1953,7 @@ impl Ui<FileSource> {
             return;
         };
         let saved = if path == Path::new("*") {
-            copy_output(derived, kind).map(|()| format!("Copied {} bytes of text", derived.len()))
+            copy_output(derived, kind)
         } else {
             file::write_new_file(self.editor.document().source(), path, derived)
                 .map(|()| {
@@ -1976,19 +1977,22 @@ impl Ui<FileSource> {
     }
 }
 
-#[cfg(windows)]
-fn copy_output(derived: &[u8], kind: OutputKind) -> Result<(), String> {
+fn copy_output(derived: &[u8], kind: OutputKind) -> Result<String, String> {
     let text = match kind {
         OutputKind::Text => std::str::from_utf8(derived).map_err(|error| error.to_string())?,
         OutputKind::Bytes => return Err("Only text output can go to the clipboard".into()),
     };
-    let text = text.replace("\r\n", "\n").replace('\n', "\r\n");
-    hiewbie_windows_input::write_unicode_clipboard_text(&text).map_err(|error| error.to_string())
-}
-
-#[cfg(not(windows))]
-fn copy_output(_: &[u8], _: OutputKind) -> Result<(), String> {
-    Err("The * clipboard target needs Windows; enter a file path".into())
+    clipboard::write(text)
+        .map(|copied| match copied {
+            Copied::Clipboard => format!("Copied {} bytes of text", derived.len()),
+            Copied::Terminal => {
+                format!(
+                    "Sent {} bytes of text to the terminal's clipboard",
+                    derived.len()
+                )
+            }
+        })
+        .map_err(|error| error.to_string())
 }
 
 impl From<io::Error> for RunError {
