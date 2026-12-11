@@ -141,10 +141,10 @@ verification and update this inventory when the lockfile changes.
 
 ## Artifact evidence and portable patch hashing
 
-`xtask` pins `sha2 =0.10.9` to calculate SHA-256 while streaming an artifact.
+`xtask` pins `sha2 =0.11.3` to calculate SHA-256 while streaming an artifact.
 The digest binds inspection and runtime records to the same bytes; it does not
 prove who built them or turn a declared result into an independent attestation.
-The portable core also uses the same pinned `sha2 =0.10.9` for the
+The portable core also uses the same pinned `sha2 =0.11.3` for the
 [patch format](patch-format.md): complete source/target revision hashes and
 original-range preconditions are calculated in bounded chunks. This adds the
 already reviewed hashing graph below to the native and WASM application graph;
@@ -159,14 +159,14 @@ option. No upstream implementation was copied or vendored into hiewbie.
 
 | Package | Reported source revision | Declared license and shipped notices |
 | --- | --- | --- |
-| `sha2 0.10.9` | [RustCrypto/hashes, `82c36a4`](https://github.com/RustCrypto/hashes/tree/82c36a428f8d6f05f3bfccdedb243e9d1f85359d/sha2) | `MIT OR Apache-2.0`; `LICENSE-MIT`, `LICENSE-APACHE`; Graydon Hoare, Mozilla Foundation and Artyom Pavlov |
-| `digest 0.10.7` | [RustCrypto/traits, `3443894`](https://github.com/RustCrypto/traits/tree/344389411fd9718a0742435152e933a9e71461ee/digest) | `MIT OR Apache-2.0`; `LICENSE-MIT`, `LICENSE-APACHE`; Artyom Pavlov |
-| `block-buffer 0.10.4` | [RustCrypto/utils, `6d35952`](https://github.com/RustCrypto/utils/tree/6d35952d3d3b124bc1049ad6fb406b42b1ce4bfe/block-buffer) | `MIT OR Apache-2.0`; `LICENSE-MIT`, `LICENSE-APACHE`; RustCrypto Project Developers |
-| `crypto-common 0.1.7` | [RustCrypto/traits, `66a997c`](https://github.com/RustCrypto/traits/tree/66a997ccf5776ce873da5a48e2885a9908e940f6/crypto-common) | `MIT OR Apache-2.0`; `LICENSE-MIT`, `LICENSE-APACHE`; RustCrypto Developers |
-| `cpufeatures 0.2.17` | [RustCrypto/utils, `9d92d5e`](https://github.com/RustCrypto/utils/tree/9d92d5e95ab4c07c5d8bfd024bf2a17e96d20feb/cpufeatures) | `MIT OR Apache-2.0`; `LICENSE-MIT`, `LICENSE-APACHE`; RustCrypto Project Developers |
-| `generic-array 0.14.7` | [fizyk20/generic-array, `1397d2b`](https://github.com/fizyk20/generic-array/tree/1397d2bb40c406901b7827161b73b34b056cbe3a) | `MIT`; `LICENSE`; Bartłomiej Kamiński |
+| `sha2 0.11.3` | [RustCrypto/hashes, `9efc7ca`](https://github.com/RustCrypto/hashes/tree/9efc7ca3478f4618751e7ad3391f86e774d753f1/sha2) | `MIT OR Apache-2.0`; `LICENSE-MIT`, `LICENSE-APACHE`; RustCrypto Project Developers, Artyom Pavlov, Mozilla Foundation and Graydon Hoare |
+| `digest 0.11.3` | [RustCrypto/traits, `2fb9ed8`](https://github.com/RustCrypto/traits/tree/2fb9ed8922e244117040bb037a7d141a6a2b8228/digest) | `MIT OR Apache-2.0`; `LICENSE-MIT`, `LICENSE-APACHE`; RustCrypto Developers and Artyom Pavlov |
+| `block-buffer 0.12.2` | [RustCrypto/utils, `f2b3916`](https://github.com/RustCrypto/utils/tree/f2b391665afefdbfcdc5402b9703b4e7cfe19f8b/block-buffer) | `MIT OR Apache-2.0`; `LICENSE-MIT`, `LICENSE-APACHE`; RustCrypto Project Developers |
+| `crypto-common 0.2.2` | [RustCrypto/traits, `93dee26`](https://github.com/RustCrypto/traits/tree/93dee26c6bde3741a197f1c5f6b7baac277705f3/crypto-common) | `MIT OR Apache-2.0`; `LICENSE-MIT`, `LICENSE-APACHE`; RustCrypto Developers |
+| `cpufeatures 0.3.2` | [RustCrypto/utils, `2fc6c85`](https://github.com/RustCrypto/utils/tree/2fc6c859c8ae574a73a5f7adec530b0d92e9c3dd/cpufeatures) | `MIT OR Apache-2.0`; `LICENSE-MIT`, `LICENSE-APACHE`; RustCrypto Project Developers |
+| `hybrid-array 0.4.16` | [RustCrypto/hybrid-array, `88165fa`](https://github.com/RustCrypto/hybrid-array/tree/88165faad1f7e0cc8c27f35498820b04b4522655) | `MIT OR Apache-2.0`; `LICENSE-MIT`, `LICENSE-APACHE`; RustCrypto Project Developers |
+| `const-oid 0.10.3` | [RustCrypto/formats, `3c35e97`](https://github.com/RustCrypto/formats/tree/3c35e972cd4bbaf72c947364fdb964f8f95c3e9a/const-oid) | `Apache-2.0 OR MIT`; `LICENSE-MIT`, `LICENSE-APACHE`; RustCrypto Project Developers |
 | `typenum 1.20.1` | [paholg/typenum, `0db9a0f`](https://github.com/paholg/typenum/tree/0db9a0f731981f29266b63586c29fa07e4477b1a) | `MIT OR Apache-2.0`; `LICENSE`, `LICENSE-MIT`, `LICENSE-APACHE`; Paho Lurie-Gregg |
-| `version_check 0.9.5` | [SergioBenitez/version_check, `d77ef9f`](https://github.com/SergioBenitez/version_check/tree/d77ef9f27cc336719b2d839d09ee6635dd22f758) | Manifest spells `MIT/Apache-2.0`; `LICENSE-MIT`, `LICENSE-APACHE`; Sergio Benitez |
 
 The actual binary metadata tools (`readelf`, `otool` and `llvm-readobj`) are
 external developer/runner tools. They are invoked for inspection and are not

@@ -52,7 +52,7 @@ pub(crate) fn linux_report() -> InspectionReport {
                 .iter()
                 .map(|value| (*value).into())
                 .collect(),
-            output_sha256: format!("{:x}", Sha256::digest(output.as_bytes())),
+            output_sha256: hex(&Sha256::digest(output.as_bytes())),
             output: output.into(),
         }),
         diagnostics,

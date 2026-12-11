@@ -3,7 +3,7 @@ use std::collections::{BTreeMap, HashSet};
 use std::fs;
 use std::path::Path;
 
-use hiewbie_core::capabilities;
+use hiewbie_core::{capabilities, patch::hex};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
@@ -144,7 +144,7 @@ pub fn validate(
             .ok_or("inspection lacks metadata-tool evidence")?;
         if tool.output.is_empty()
             || tool.arguments.is_empty()
-            || tool.output_sha256 != format!("{:x}", Sha256::digest(tool.output.as_bytes()))
+            || tool.output_sha256 != hex(&Sha256::digest(tool.output.as_bytes()))
         {
             return Err("inspection tool output or its digest is missing/inconsistent".into());
         }
