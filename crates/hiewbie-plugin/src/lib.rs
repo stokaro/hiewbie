@@ -60,7 +60,8 @@ use std::{
 
 use hiewbie_core::annotations::MarkColor;
 use hiewbie_core::extensions::{
-    AnalysisManifest, EditCapability, Edited, Input, OutputKind, RowCommand, Service, is_printable,
+    AnalysisManifest, ArgumentKind, EditCapability, Edited, Input, OutputKind, RowCommand, Service,
+    is_printable,
 };
 use hiewbie_core::{FileOffset, LiteralReplacement, MAX_EDIT_BYTES};
 use wasmi::{
@@ -78,7 +79,8 @@ pub const ABI: i32 = 1;
 pub const MAX_MODULE_BYTES: usize = 1024 * 1024;
 pub const MAX_MEMORY_BYTES: usize = 16 * 1024 * 1024;
 pub const MAX_INPUT_BYTES: usize = 64 * 1024;
-pub const MAX_OUTPUT_BYTES: usize = 16 * 1024;
+/// The most bytes of a report.
+pub const MAX_OUTPUT_BYTES: usize = 256 * 1024;
 /// The most bytes one `hiewbie.read` returns. A longer request is short.
 pub const MAX_GUEST_READ_BYTES: usize = 64 * 1024;
 /// The most private data the host keeps for one extension.
@@ -94,10 +96,10 @@ pub const MAX_REPLACEMENT_BYTES: usize = 1024 * 1024;
 pub const READ_FUEL: u64 = 1_000;
 /// Bytes of a service's memory that cost one unit of fuel for each call.
 const MEMORY_BYTES_PER_FUEL: u64 = 64;
-pub const MAX_FINDINGS: usize = 256;
+pub const MAX_FINDINGS: usize = 4096;
 pub const MAX_LABEL_CHARS: usize = 64;
 pub const MAX_MESSAGE_CHARS: usize = 120;
-pub const MAX_VIEW_ROWS: usize = 256;
+pub const MAX_VIEW_ROWS: usize = 4096;
 pub const MAX_VIEW_ROW_CHARS: usize = 120;
 /// Fuel for one analysis call, including instantiation and the ABI probes.
 pub const MAX_FUEL: u64 = 200_000_000;
@@ -519,6 +521,13 @@ enum HostCall {
     Image { from: i32, to: i32, len: i32 },
     /// `hiewbie.argument(index, to, len) -> length`
     Argument { index: i32, to: i32, len: i32 },
+    /// `hiewbie.read_argument(index, offset, to, len) -> count`
+    ReadArgument {
+        index: i32,
+        offset: i64,
+        to: i32,
+        len: i32,
+    },
     /// `hiewbie.progress(from, len)`
     Progress { from: i32, len: i32 },
     /// `hiewbie.show(from, len)`
@@ -639,6 +648,23 @@ impl Plugin {
             (false, false) => {
                 return Err(Rejection::Manifest(
                     "an argument= line needs a module that imports hiewbie.argument",
+                ));
+            }
+            _ => {}
+        }
+        let large = manifest
+            .arguments
+            .iter()
+            .any(|argument| argument.kind == ArgumentKind::LargeFile);
+        match (imports(&LARGE_FILE_IMPORTS), large) {
+            (true, false) => {
+                return Err(Rejection::Manifest(
+                    "the module reads a file in parts, so its manifest needs an argument= line with large-file",
+                ));
+            }
+            (false, true) => {
+                return Err(Rejection::Manifest(
+                    "a large-file argument needs a module that imports hiewbie.read_argument",
                 ));
             }
             _ => {}
@@ -1049,7 +1075,7 @@ impl Analysis {
                 },
                 Phase::Analyze => exports.analyze.call_resumable(&mut self.store, len),
                 Phase::Event(event) => {
-                    // A report has at most 256 rows, so the index fits.
+                    // A report has at most `MAX_VIEW_ROWS` rows, so the index fits.
                     let arguments = (event.row as i32, event.key.code());
                     match &exports.event {
                         Some(call) => call.call_resumable(&mut self.store, arguments),
@@ -1108,6 +1134,12 @@ impl Analysis {
                     HostCall::Argument { index, to, len } => {
                         Some(self.load_argument(index, to, len)?)
                     }
+                    HostCall::ReadArgument {
+                        index,
+                        offset,
+                        to,
+                        len,
+                    } => Some(self.read_argument(index, offset, to, len)?),
                     HostCall::Call { service, from, len } => {
                         let (name, service) = self.call_service(service, from, len)?;
                         self.pending = Some(Pending::Service(call, name, Box::new(service)));
@@ -1292,19 +1324,48 @@ impl Analysis {
 
     /// Copy one argument into guest memory and return its whole length.
     fn load_argument(&mut self, index: i32, to: i32, len: i32) -> Result<i32, Rejection> {
+        self.copy_argument(index, 0, to, len, usize::MAX)
+            .map(|(_, whole)| whole as i32)
+    }
+
+    /// Copy a part of one argument into guest memory and return its length. As
+    /// with [`Self::read_document`], a long part is short.
+    fn read_argument(
+        &mut self,
+        index: i32,
+        offset: i64,
+        to: i32,
+        len: i32,
+    ) -> Result<i32, Rejection> {
+        let offset = u64::try_from(offset).map_err(|_| Rejection::MemoryLimit)?;
+        let offset = usize::try_from(offset).unwrap_or(usize::MAX);
+        self.copy_argument(index, offset, to, len, MAX_GUEST_READ_BYTES)
+            .map(|(copied, _)| copied as i32)
+    }
+
+    /// Returns how many bytes it copied, and the length of the argument.
+    fn copy_argument(
+        &mut self,
+        index: i32,
+        offset: usize,
+        to: i32,
+        len: i32,
+        limit: usize,
+    ) -> Result<(usize, usize), Rejection> {
         let value = usize::try_from(index)
             .ok()
             .and_then(|index| self.arguments.get(index))
-            .cloned()
             .ok_or(Rejection::Trap)?;
         let (to, len) = guest_range(to, len)?;
-        let copied = &value[..len.min(value.len())];
-        self.charge(copied.len())?;
+        let whole = value.len();
+        let part = &value[offset.min(whole)..];
+        let part = part[..len.min(limit).min(part.len())].to_vec();
+        self.charge(part.len())?;
         self.exports
             .memory
-            .write(&mut self.store, to, copied)
+            .write(&mut self.store, to, &part)
             .map_err(|_| Rejection::MemoryLimit)?;
-        Ok(value.len() as i32)
+        Ok((part.len(), whole))
     }
 
     /// Copy a text of the host from a position on into guest memory and return
@@ -1495,6 +1556,7 @@ const DOCUMENT_IMPORTS: [&str; 3] = ["document_len", "cursor", "read"];
 const STORAGE_IMPORTS: [&str; 2] = ["load", "store"];
 const OUTPUT_IMPORTS: [&str; 1] = ["emit"];
 const ARGUMENT_IMPORTS: [&str; 1] = ["argument"];
+const LARGE_FILE_IMPORTS: [&str; 1] = ["read_argument"];
 const REPLACE_IMPORTS: [&str; 1] = ["replace"];
 const NAMES_IMPORTS: [&str; 1] = ["names"];
 const IMAGE_IMPORTS: [&str; 1] = ["image"];
@@ -1514,6 +1576,7 @@ fn provided(import: &wasmi::ImportType<'_>) -> bool {
         ("hiewbie", "load" | "reply") => (&[I32, I32], &[I32]),
         ("hiewbie", "store" | "emit" | "progress" | "show") => (&[I32, I32], &[]),
         ("hiewbie", "argument" | "names" | "image" | "call") => (&[I32, I32, I32], &[I32]),
+        ("hiewbie", "read_argument") => (&[I32, I64, I32, I32], &[I32]),
         ("hiewbie", "replace") => (&[I64, I64, I32, I32], &[]),
         _ => return false,
     };
@@ -1596,6 +1659,18 @@ fn imports(engine: &Engine) -> Result<Linker<Host>, wasmi::errors::LinkerError> 
         )?
         .func_wrap(
             "hiewbie",
+            "read_argument",
+            |index: i32, offset: i64, to: i32, len: i32| -> Result<i32, wasmi::Error> {
+                Err(wasmi::Error::host(HostCall::ReadArgument {
+                    index,
+                    offset,
+                    to,
+                    len,
+                }))
+            },
+        )?
+        .func_wrap(
+            "hiewbie",
             "call",
             |service: i32, from: i32, len: i32| -> Result<i32, wasmi::Error> {
                 Err(wasmi::Error::host(HostCall::Call { service, from, len }))
@@ -1660,7 +1735,7 @@ fn parse_report(report: &[u8], input_len: u64) -> Result<Report, Rejection> {
             .find_map(|(record, is_name)| Some((is_name, line.strip_prefix(record)?)))
         {
             if parsed.findings.len() == MAX_FINDINGS {
-                return Err(Rejection::Output("more than 256 findings"));
+                return Err(Rejection::Output("more than 4096 findings"));
             }
             let (offset, len, rest) = range(finding, input_len, FINDING_RANGE)?;
             let label = label(rest, MAX_LABEL_CHARS)?;
@@ -1677,7 +1752,7 @@ fn parse_report(report: &[u8], input_len: u64) -> Result<Report, Rejection> {
                 .any(|record| line.starts_with(record))
         {
             if parsed.view.len() == MAX_VIEW_ROWS {
-                return Err(Rejection::Output("more than 256 view rows"));
+                return Err(Rejection::Output("more than 4096 view rows"));
             }
             let fields = line.get(2..).unwrap_or("");
             let row = if line.starts_with('V') {
@@ -1740,7 +1815,7 @@ fn parse_report(report: &[u8], input_len: u64) -> Result<Report, Rejection> {
     Ok(parsed)
 }
 
-const REPORT_LENGTH: &str = "the report length is negative or exceeds 16 KiB";
+const REPORT_LENGTH: &str = "the report length is negative or exceeds 256 KiB";
 
 /// Rejections for a malformed range and one outside the input.
 const FINDING_RANGE: [&str; 2] = [

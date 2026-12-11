@@ -3437,8 +3437,6 @@ function showExtensionHelp(extension) {
         [text, button("Editor help", showHelp), button("Esc", closePanel)]);
 }
 
-const MAX_ARGUMENT_FILE_BYTES = 1024 * 1024;
-
 // Opens over the catalog, so Cancel returns there. The worker checks the text.
 function showExtensionArguments(extension, index) {
     const fields = extension.arguments.map((argument) => {
@@ -3450,13 +3448,13 @@ function showExtensionArguments(extension, index) {
             wrapper.append(argument.label, field);
             return { wrapper, field, choice: true };
         }
-        const entry = input(argument.label, argument.file ? "" : argument.text);
-        if (argument.file) {
+        const entry = input(argument.label, argument.file_limit ? "" : argument.text);
+        if (argument.file_limit) {
             // A page cannot fill in a file, so the last choice is named beside
             // the field and stays in use until another one replaces it.
             entry.field.type = "file";
             if (argument.text) entry.wrapper.append(`Last: ${argument.text}`);
-            return { ...entry, file: true, last: argument.text };
+            return { ...entry, limit: argument.file_limit, last: argument.text };
         }
         entry.field.maxLength = 256;
         entry.field.placeholder = argument.hint;
@@ -3466,7 +3464,7 @@ function showExtensionArguments(extension, index) {
     const note = document.createElement("p");
     note.setAttribute("role", "alert");
     note.hidden = true;
-    for (const { field, file, choice } of fields) if (!file && !choice) bindDataOnlyPaste(field, note);
+    for (const { field, limit, choice } of fields) if (!limit && !choice) bindDataOnlyPaste(field, note);
     const run = button("Run", null, "submit");
     openPanel(`Extensions · ${extension.name}`,
         [...fields.map(({ wrapper }) => wrapper), note, run, ...extensionHelpButton(index),
@@ -3474,15 +3472,15 @@ function showExtensionArguments(extension, index) {
     dialogForm.onsubmit = async (event) => {
         event.preventDefault();
         if (run.disabled) return;
-        const large = fields.find(({ field }) => field.files?.[0]?.size > MAX_ARGUMENT_FILE_BYTES);
+        const large = fields.find(({ field, limit }) => field.files?.[0]?.size > limit);
         if (large) {
-            note.textContent = `${large.field.files[0].name} has more than 1 MiB.`;
+            note.textContent = `${large.field.files[0].name} has more than ${large.limit / 2 ** 20} MiB.`;
             note.hidden = false;
             return;
         }
         run.disabled = true;
-        const values = fields.map(({ field, file, last }, argument) => {
-            if (!file) return field.value;
+        const values = fields.map(({ field, limit, last }, argument) => {
+            if (!limit) return field.value;
             const [chosen] = field.files;
             if (!chosen) return last;
             activeSession.worker.postMessage({ kind: "extension_file", file: chosen, index, argument });

@@ -238,9 +238,9 @@ REGRESSION_DEFINITIONS = {
 # match the test APIs that read them, so the audit notices a comparison that
 # stopped checking one, not whether the expected value is right.
 OUTCOMES = {
-    "cursor": r"\bcursor\(\)|\bcursor_position\(|\b[0-9A-F]{8}\b|:08X\}",
+    "cursor": r"\bcursor\(\)|\bcursor_position\(|\bwait_for_draft\(|\b[0-9A-F]{8}\b|:08X\}",
     "viewport": r"\bscreen\(|\bscreen_text\(|\.buffer\(\)|\.top\b|\bcode_(?:rows|viewport|page)\("
-                r"|\bdecode_rows\(|\bcell_text\(|\bexpect_output=|\bwait_for_markers\(|\bexpect_current_frame\(|\bscreen\.lines\(",
+                r"|\bdecode_rows\(|\bcell_text\(|\bexpect_output=|\bwait_for_markers\(|\bexpect_current_frame\(|\bscreen\.lines\(|\bwait_until\(",
     "bytes": r"\bread_at\(|\bbytes\(&mut|\bassert_unchanged\(|\bfs::read(?:_to_string)?\(|\bread_bytes\(|\bexpect_file\(",
     # A PTY editor exits on one key only when no edit is pending.
     "transaction": r"\bis_dirty\(\)|\bis_editing\(\)|\bgeneration\(\)|\bassert_unchanged\(|\bEDITMODE\b"

@@ -146,13 +146,15 @@ impl Guest {
         let mut module = b"\0asm\x01\0\0\0".to_vec();
         // Types: () -> i32, (i32) -> i32, () -> (), (i32, i32) -> i32,
         // () -> i64, (i64, i32, i32) -> i32, (i32, i32) -> (),
-        // (i32, i32, i32) -> i32, (i64, i64, i32, i32) -> ().
-        let mut types = vec![9, 0x60, 0, 1, 0x7f, 0x60, 1, 0x7f, 1, 0x7f, 0x60, 0, 0];
+        // (i32, i32, i32) -> i32, (i64, i64, i32, i32) -> (),
+        // (i32, i64, i32, i32) -> i32.
+        let mut types = vec![10, 0x60, 0, 1, 0x7f, 0x60, 1, 0x7f, 1, 0x7f, 0x60, 0, 0];
         types.extend([0x60, 2, 0x7f, 0x7f, 1, 0x7f, 0x60, 0, 1, 0x7e]);
         types.extend([0x60, 3, 0x7e, 0x7f, 0x7f, 1, 0x7f]);
         types.extend([0x60, 2, 0x7f, 0x7f, 0]);
         types.extend([0x60, 3, 0x7f, 0x7f, 0x7f, 1, 0x7f]);
         types.extend([0x60, 4, 0x7e, 0x7e, 0x7f, 0x7f, 0]);
+        types.extend([0x60, 4, 0x7f, 0x7e, 0x7f, 0x7f, 1, 0x7f]);
         section(1, &types, &mut module);
         let base = self.imports.len() as u8;
         if !self.imports.is_empty() {
@@ -480,7 +482,7 @@ fn modules_without_the_abi_contract_are_rejected_at_load() {
 #[test]
 fn guest_failures_and_malformed_reports_are_rejected() {
     let printable = "labels and messages must be printable and within their length limits";
-    let length = "the report length is negative or exceeds 16 KiB";
+    let length = "the report length is negative or exceeds 256 KiB";
     let outside = "a finding lies outside the analyzed bytes";
     let view = "view rows must be printable and at most 120 characters";
     let mut grow = i32_const(300);
@@ -503,7 +505,10 @@ fn guest_failures_and_malformed_reports_are_rejected() {
             },
             Rejection::MemoryLimit,
         ),
-        (Guest::returning(16_385), Rejection::Output(length)),
+        (
+            Guest::returning(MAX_OUTPUT_BYTES as i32 + 1),
+            Rejection::Output(length),
+        ),
         (Guest::returning(-1), Rejection::Output(length)),
         (
             Guest::report("F 3 2 past the end\n"),
@@ -547,12 +552,16 @@ fn guest_failures_and_malformed_reports_are_rejected() {
             Rejection::Output(printable),
         ),
         (
-            Guest::report(&"F 0 1 a\n".repeat(MAX_FINDINGS + 1)),
-            Rejection::Output("more than 256 findings"),
+            Guest {
+                // Behind the report, which is longer than the usual place.
+                input: 40_000,
+                ..Guest::report(&"F 0 1 a\n".repeat(MAX_FINDINGS + 1))
+            },
+            Rejection::Output("more than 4096 findings"),
         ),
         (
             Guest::report(&"V\n".repeat(MAX_VIEW_ROWS + 1)),
-            Rejection::Output("more than 256 view rows"),
+            Rejection::Output("more than 4096 view rows"),
         ),
         (
             Guest::report("G 3 2 past the end\n"),
@@ -600,6 +609,8 @@ fn guest_failures_and_malformed_reports_are_rejected() {
 fn the_instruction_budget_stops_a_spinning_guest() {
     let mut plugin = Guest::spin().load().unwrap();
     plugin.fuel = 5 * FUEL_SLICE;
+    // A busy machine must not reach the other limit first.
+    plugin.run_time = std::time::Duration::from_secs(600);
     assert_eq!(
         plugin
             .analyze(&[0], Access::Read, &AtomicBool::new(false))
@@ -713,7 +724,8 @@ fn the_example_plugin_lists_int3_runs_within_the_report_limits() {
 
     let padded = b"\xcc\xcc\xcc\xcc\x90".repeat(300);
     let report = plugin.analyze(&padded, Access::Read, &canceled).unwrap();
-    assert_eq!(report.findings.len(), MAX_FINDINGS);
+    // The example has a limit of its own.
+    assert_eq!(report.findings.len(), 256);
     assert_eq!(
         report.message.as_deref(),
         Some("First 256 int3 runs of 4 or more bytes")
@@ -870,7 +882,7 @@ fn a_failed_or_canceled_event_ends_the_view() {
         (vec![0x00], Rejection::Trap),
         (
             i32_const(-1),
-            Rejection::Output("the report length is negative or exceeds 16 KiB"),
+            Rejection::Output("the report length is negative or exceeds 256 KiB"),
         ),
         (spin.clone(), Rejection::Fuel),
     ] {
@@ -2136,6 +2148,55 @@ fn arguments_are_copied_up_to_the_room_the_guest_gives() {
 }
 
 #[test]
+fn a_large_file_is_read_in_parts() {
+    let run = |index: i32, offset: i64, to: i32, room: i32| {
+        let guest = Guest {
+            imports: vec![("hiewbie", "read_argument", 9), ("hiewbie", "argument", 7)],
+            manifest_arguments: vec![argument("other", ArgumentKind::LargeFile)],
+            data: b"V .... ?\n".to_vec(),
+            memory: (4, Some(4)),
+            ..Guest::analyze(
+                &[
+                    // Keep the count, and show it as one digit.
+                    i32_const(7),
+                    i32_const(index),
+                    i64_const(offset),
+                    i32_const(to),
+                    i32_const(room),
+                    vec![0x10, 0],
+                    i32_const(i32::from(b'0')),
+                    vec![0x6a, 0x3a, 0, 0],
+                    i32_const(9),
+                ]
+                .concat(),
+            )
+        };
+        guest
+            .load()
+            .unwrap()
+            .start(&[0], Access::Read)
+            .unwrap()
+            .with_arguments(vec![b"abcdefgh".to_vec(), vec![b'x'; 200 * 1024]])
+            .run(&AtomicBool::new(false), &mut no_document)
+            .map(|report| report.view[0].text.clone())
+    };
+    assert_eq!(run(0, 0, 2, 4), Ok("abcd 4".into()));
+    assert_eq!(run(0, 5, 2, 4), Ok("fgh. 3".into()));
+    // Past the end there is nothing to read, as in the document.
+    for offset in [8, 9, i64::MAX] {
+        assert_eq!(run(0, offset, 2, 4), Ok(".... 0".into()), "{offset}");
+    }
+    assert_eq!(run(2, 0, 2, 4), Err(Rejection::Trap));
+    assert_eq!(run(-1, 0, 2, 4), Err(Rejection::Trap));
+    for (offset, to, room) in [(-1, 2, 4), (0, 2, -1), (0, -1, 4), (0, 256 * 1024 - 1, 4)] {
+        assert_eq!(run(0, offset, to, room), Err(Rejection::MemoryLimit));
+    }
+    // One call returns at most 64 KiB: the digit is the low byte of the
+    // count, which is zero for 0x10000.
+    assert_eq!(run(1, 1, 4096, 64 * 1024 + 5), Ok(".... 0".into()));
+}
+
+#[test]
 fn the_manifest_and_the_module_agree_about_arguments() {
     let undeclared = Guest {
         imports: vec![("hiewbie", "argument", 7)],
@@ -2149,6 +2210,29 @@ fn the_manifest_and_the_module_agree_about_arguments() {
     };
     let message = unused.load().err().unwrap().to_string();
     assert!(message.contains("imports hiewbie.argument"), "{message}");
+
+    // Only a module that can read in parts may ask for a large file.
+    let parts = |imports, kind| {
+        let guest = Guest {
+            imports,
+            manifest_arguments: vec![argument("other", kind)],
+            ..Guest::returning(0)
+        };
+        guest.load().map(|_| ()).map_err(|error| error.to_string())
+    };
+    let whole = ("hiewbie", "argument", 7);
+    let in_parts = ("hiewbie", "read_argument", 9);
+    assert_eq!(
+        parts(vec![whole, in_parts], ArgumentKind::LargeFile),
+        Ok(())
+    );
+    let message = parts(vec![whole], ArgumentKind::LargeFile).unwrap_err();
+    assert!(
+        message.contains("imports hiewbie.read_argument"),
+        "{message}"
+    );
+    let message = parts(vec![whole, in_parts], ArgumentKind::File).unwrap_err();
+    assert!(message.contains("with large-file"), "{message}");
 }
 
 const DWORDS: &[u8] =
@@ -2168,7 +2252,7 @@ fn the_dword_example_reports_values_between_two_arguments() {
         let mut editor = editor(bytes);
         let given = Given {
             arguments: manifest
-                .argument_values(&[low.into(), high.into()], &mut |_, _| unreachable!())
+                .argument_values(&[low.into(), high.into()], &mut |_, _, _| unreachable!())
                 .unwrap(),
             ..Given::default()
         };
@@ -2477,20 +2561,17 @@ fn the_nm_example_names_the_places_of_its_list() {
     assert_eq!(run(b"").message.as_deref(), Some("0 names"));
     let one = format!("400200 T {}\n", "n".repeat(90));
     assert_eq!(run(one.as_bytes()).findings[0].label, "n".repeat(64));
-    // The report has room for 256 short names, and for fewer long ones.
-    let report = run("400200 a\n".repeat(300).as_bytes());
-    assert_eq!(report.findings.len(), 256);
+    let report = run("400200 a\n".repeat(1100).as_bytes());
+    assert_eq!(report.findings.len(), 1000);
     assert_eq!(
-        report.message.unwrap(),
-        "256 names; 44 did not fit into the report"
+        report.message.as_deref(),
+        Some("1000 names; 100 did not fit into the report")
     );
-    let report = run(one.repeat(300).as_bytes());
-    let count = report.findings.len();
-    assert!((200..256).contains(&count), "{count}");
-    assert_eq!(
-        report.message.unwrap(),
-        format!("{count} names; {} did not fit into the report", 300 - count)
-    );
+    // The longest names fit too.
+    let one = format!("400200 {}\n", "n".repeat(80));
+    let report = run(one.repeat(1000).as_bytes());
+    assert_eq!(report.findings.len(), 1000);
+    assert_eq!(report.message.as_deref(), Some("1000 names"));
 }
 
 /// An x86-64 ELF file with `.packed` at 0x200, `.bss` and `.shstrtab`.
@@ -2541,7 +2622,7 @@ fn the_checksum_example_computes_the_chosen_sum() {
         editor.dispatch(Command::SelectFileBlock(block)).unwrap();
         let given = Given {
             arguments: manifest
-                .argument_values(&[choice.into()], &mut |_, _| unreachable!())
+                .argument_values(&[choice.into()], &mut |_, _, _| unreachable!())
                 .unwrap(),
             ..Given::default()
         };
@@ -2652,15 +2733,98 @@ fn the_png_example_gives_each_field_a_color() {
     );
     assert_eq!(report.findings[5].color, None);
     let mut many = PIXEL[..33].to_vec();
-    for _ in 0..100 {
+    for _ in 0..1100 {
         many.extend(b"\0\0\0\0tEXt\0\0\0\0");
     }
     let report = run(many);
     assert_eq!(
         report.message.as_deref(),
-        Some("80 chunks and more; 79 wrong CRC")
+        Some("1000 chunks and more; 999 wrong CRC")
     );
-    assert_eq!(report.findings.len(), 240);
+    assert_eq!(report.findings.len(), 3000);
+    assert_eq!(report.view.len(), 1000);
+}
+
+const DIFF: &[u8] = include_bytes!("../../../examples/plugins/file-diff/file-diff.wasm");
+
+#[test]
+fn the_diff_example_compares_with_a_large_file() {
+    let manifest = AnalysisManifest {
+        long: true,
+        arguments: vec![argument("other", ArgumentKind::LargeFile)],
+        ..manifest(Input::Document, false)
+    };
+    let plugin = Plugin::load(DIFF, &manifest).unwrap();
+    let run = |own: Vec<u8>, other: Vec<u8>| {
+        let mut editor = editor(own.clone());
+        let given = Given {
+            arguments: vec![other],
+            ..Given::default()
+        };
+        start(&plugin, &manifest, &mut editor, given)
+            .unwrap()
+            .analysis
+            .run(&AtomicBool::new(false), &mut |offset, out: &mut [u8]| {
+                let offset = offset as usize;
+                out.copy_from_slice(&own[offset..offset + out.len()]);
+                Ok(())
+            })
+            .unwrap()
+    };
+    let own: Vec<u8> = (0..200_000_u32).map(|at| at as u8).collect();
+    let report = run(own.clone(), own.clone());
+    assert_eq!(report.message.as_deref(), Some("The files are equal"));
+    assert!(report.findings.is_empty() && report.view.is_empty());
+
+    // More than the 16 MiB of memory that a module has.
+    let mut other = own.clone();
+    other.resize(20 << 20, 0);
+    other[0x10] = 0xff;
+    // Three equal bytes between two changes join them, four do not.
+    for at in [0x100, 0x104, 0x200, 0x205] {
+        other[at] = 0xee;
+    }
+    // A difference across the end of a part, and one at the very end.
+    other[0xfffc..0x1_0008].fill(0xaa);
+    other[199_999] = 0;
+    let report = run(own.clone(), other);
+    assert_eq!(
+        report.message.as_deref(),
+        Some("6 differences; the other file has 20771520 more bytes")
+    );
+    let found: Vec<_> = report
+        .findings
+        .iter()
+        .map(|finding| (finding.offset, finding.len, finding.label.as_str()))
+        .collect();
+    assert_eq!(
+        found,
+        [
+            (0x10, 1, "other: FF"),
+            (0x100, 5, "other: EE 01 02 03 EE"),
+            (0x200, 1, "other: EE"),
+            (0x205, 1, "other: EE"),
+            (0xfffc, 12, "other: AA AA AA AA AA AA AA AA .."),
+            (199_999, 1, "other: 00"),
+        ]
+    );
+    assert_eq!(
+        report.view[4].text,
+        "0000FFFC     12  FC FD FE FF 00 01 02 03 ..  AA AA AA AA AA AA AA AA .."
+    );
+
+    let report = run(vec![0; 9000], vec![1; 10]);
+    assert_eq!(
+        report.message.as_deref(),
+        Some("1 difference; this file has 8990 more bytes")
+    );
+    let every_fifth: Vec<u8> = (0..9000).map(|at| u8::from(at % 5 == 0)).collect();
+    let report = run(vec![0; 9000], every_fifth);
+    assert_eq!(
+        report.message.as_deref(),
+        Some("The first 1000 differences")
+    );
+    assert_eq!((report.findings.len(), report.view.len()), (1000, 1000));
 }
 
 const PATTERNS: &[u8] = include_bytes!("../../../examples/plugins/pattern-list/pattern-list.wasm");
@@ -2676,7 +2840,7 @@ fn the_pattern_example_finds_what_the_chosen_file_lists() {
         let mut editor = editor(b"\x55\x8b\xec\xe8\x01\x02\x03\x04\x59\x55\x8b\xec".to_vec());
         let given = Given {
             arguments: manifest
-                .argument_values(&["list.txt".into()], &mut |index, name| {
+                .argument_values(&["list.txt".into()], &mut |index, name, _| {
                     assert_eq!((index, name), (0, "list.txt"));
                     Ok(file.to_vec())
                 })
@@ -2850,7 +3014,7 @@ fn an_early_report_has_the_rules_of_a_report() {
     assert_eq!(
         run(b"a", MAX_OUTPUT_BYTES as i32 + 1),
         Err(Rejection::Output(
-            "the report length is negative or exceeds 16 KiB"
+            "the report length is negative or exceeds 256 KiB"
         ))
     );
     assert_eq!(run(b"a", -1), Err(Rejection::MemoryLimit));

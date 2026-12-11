@@ -51,6 +51,15 @@ Message: 1 matches of 1 patterns
 Findings (1):
   FO 0000000000000008+3 frame
 
+Extension: Differences from a file 1.0.0 (file-diff)
+Input: document FO 0000000000000000+E
+Message: 1 difference; this file has 3 more bytes
+View rows (1):
+  00000007      1  43                          44
+    Target: FO 0000000000000007+1
+Findings (1):
+  FO 0000000000000007+1 other: 44
+
 Extension: MZ and PE headers 1.0.0 (mz-header)
 Input: window FO 0000000000000000+40
 Message: DOS header; Space folds it

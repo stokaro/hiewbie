@@ -33,10 +33,11 @@ unsafe extern "C" {
 
 const MAX_LIST: usize = 1024 * 1024;
 const MAX_IMAGE: usize = 256 * 1024;
-const MAX_OUTPUT: usize = 16 * 1024;
-/// The limits of a report, and room for the message at its end.
-const MAX_NAMES: u64 = 256;
+const MAX_OUTPUT: usize = 128 * 1024;
+/// The editor keeps at most 1,024 names and comments for a file.
+const MAX_NAMES: u64 = 1000;
 const MAX_NAME: usize = 64;
+/// Room for the message at the end of the report.
 const MESSAGE: usize = 160;
 
 static mut LIST: [u8; MAX_LIST] = [0; MAX_LIST];

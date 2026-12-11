@@ -1,0 +1,18 @@
+hiewbie-extension 2
+id=file-diff
+name=Differences from a file
+version=1.0.0
+module=file-diff.wasm
+sha256=1bca0e2ff96c9b99c4a3e19ddac1a580cdbc831c4825b6e7176eba4fe54d0012
+input=document
+run=long
+argument=other:large-file:Other file:
+help=Compares the open file with another one, byte by byte at the
+help=same offset. It does not look for moved or inserted bytes.
+help=
+help=Each row shows the offset and the length of a difference,
+help=the bytes here and the bytes in the other file. Differences
+help=with less than 4 equal bytes between them are one row.
+help=
+help=It lists up to 1,000 differences. The other file can have up
+help=to 64 MiB.

@@ -128,9 +128,9 @@ to the module's own view, and `G <offset> <length> <text>` adds a row that
 goes to a range. `C <offset> <length> <command> <text>` adds a row that runs
 a command on a range. `S <column> <length> <style>` gives a part of the row before it
 a [style](#row-styles). View rows keep their order and leading spaces, may be
-empty, and are limited to 120 characters and 256 rows. Labels are limited to
+empty, and are limited to 120 characters and 4,096 rows. Labels are limited to
 64 characters and messages to 120. Control and bidirectional formatting
-characters are rejected. A report is limited to 16 KiB and 256 `F` and `N` records. A
+characters are rejected. A report is limited to 256 KiB and 4,096 `F` and `N` records. A
 range outside the input or any other line rejects the whole report.
 
 The host lays out a view, scrolls it, follows a row's range with a return
@@ -369,6 +369,7 @@ module then has one more import:
 | Import | Type | Meaning |
 | --- | --- | --- |
 | `argument` | `(index: i32, to: i32, len: i32) -> i32` | Copies up to `len` bytes of an argument to guest memory and returns its whole length |
+| `read_argument` | `(index: i32, offset: i64, to: i32, len: i32) -> i32` | Copies up to `len` bytes of an argument from `offset` on, at most 64 KiB in a call, and returns how many it copied |
 
 The index follows the order of the manifest lines; another one ends the call. A
 call costs 1,000 fuel units plus one per copied byte, and an argument stays the same
@@ -399,6 +400,14 @@ is the consent, so there is no saved permission that could cover another file la
 The module does not learn the path and has no import that opens one. The default in the
 manifest must be empty: a filled-in path that the user accepts with Enter would let the
 author of a module choose the file.
+
+The kind `large-file` has the same rules and a limit of 64 MiB. A guest has at most
+16 MiB of memory, so `argument` alone cannot give it such a file. The host requires that
+a module with this kind imports `read_argument`, and that a module with this import asks
+for such a file. The guest calls `argument` with a length of zero for the size. The host
+reads the whole file before the run and keeps it in memory. The content therefore cannot
+change during a run, and a run needs no access to the file system. This is also why there
+is a limit.
 
 ### Long runs
 

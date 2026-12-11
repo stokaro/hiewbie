@@ -86,7 +86,7 @@ fn argument_values(
             })?;
         texts[index].clone_from(text);
     }
-    let mut read_file = |_, path: &str| extension_run::read_argument_file(path);
+    let mut read_file = |_, path: &str, limit| extension_run::read_argument_file(path, limit);
     let values = manifest.argument_values(&texts, &mut read_file);
     values.map_err(|(index, error)| {
         format!(

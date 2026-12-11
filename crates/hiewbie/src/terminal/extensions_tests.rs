@@ -662,6 +662,33 @@ fn f3_shows_the_colors_that_the_extension_chose() {
     assert!(!color_at(&mut ui, row, byte(0)).1);
 }
 
+#[test]
+fn a_long_report_can_be_read_to_its_end_and_marked() {
+    let mut image = b"\x89PNG\r\n\x1a\n".to_vec();
+    for _ in 0..1000 {
+        image.extend(b"\0\0\0\0tEXt\0\0\0\0");
+    }
+    let mut ui = ui(&image);
+    ui.editor.dispatch(Command::SetMode(ViewMode::Hex)).unwrap();
+    let example = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../examples/plugins/png-chunks/png-chunks.hxe");
+    load(&mut ui, &example);
+    key(&mut ui, KeyCode::Enter);
+    assert!(ui.run_pending_extension());
+    assert!(screen(&mut ui, 80, 25).contains("1000 chunks; no IEND at the end; 1000 wrong CRC"));
+    key(&mut ui, KeyCode::F(3));
+    assert!(screen(&mut ui, 80, 25).contains("Marked 3000 findings until the document changes"));
+    key(&mut ui, KeyCode::End);
+    key(&mut ui, KeyCode::Enter);
+    let last = 8 + 999 * 12;
+    assert_eq!(ui.editor.cursor(), FileOffset::new(last));
+    assert_eq!(
+        ui.editor.extension_label(FileOffset::new(last + 11)),
+        Some(("png-chunks", "wrong CRC"))
+    );
+    assert!(!ui.editor.extension_mark(FileOffset::new(last + 12)));
+}
+
 /// Load the edit example from an existing directory and run it on the
 /// block that is still marked.
 fn propose_again(ui: &mut Ui<MemorySource>, directory: &tempfile::TempDir) {
@@ -1639,6 +1666,35 @@ fn an_extension_gets_the_content_of_the_file_the_user_names() {
     assert!(ui.run_pending_extension());
 }
 
+#[test]
+fn an_extension_compares_with_a_file_above_the_limit_of_a_small_one() {
+    let directory = tempfile::tempdir().unwrap();
+    let other = directory.path().join("other.bin");
+    let mut ui = ui(&[0x90; 0x40]);
+    let mut bytes = vec![0x90; 3 * 1024 * 1024];
+    bytes[0x20..0x22].fill(0xcc);
+    std::fs::write(&other, &bytes).unwrap();
+    let example = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../examples/plugins/file-diff/file-diff.hxe");
+    load(&mut ui, &example);
+    key(&mut ui, KeyCode::Enter);
+    let form = screen(&mut ui, 80, 25);
+    assert!(form.contains("Other file:"), "{form}");
+    assert!(form.contains("Enter the path of a file, at most 64 MiB"));
+    ui.paste(other.to_str().unwrap());
+    key(&mut ui, KeyCode::Enter);
+    assert!(ui.run_pending_extension());
+    let results = screen(&mut ui, 80, 25);
+    assert!(results.contains("1 difference"), "{results}");
+    assert!(
+        results.contains("00000020      2  90 90                       CC CC"),
+        "{results}"
+    );
+    // Enter on the row goes to the difference.
+    key(&mut ui, KeyCode::Enter);
+    assert_eq!(ui.editor.cursor().get(), 0x20);
+}
+
 /// Step the extension that follows the cursor as the main loop does.
 fn follow(ui: &mut Ui<MemorySource>) -> bool {
     let mut redraw = false;
@@ -2139,7 +2195,9 @@ fn every_label_and_error_of_a_value_fits_the_dialog() {
             panic!("expected an analysis manifest");
         };
         for text in [String::new(), "zz".into(), "x".repeat(257), "\t".into()] {
-            if let Err((_, error)) = manifest.argument_values(&[text], &mut |_, _| Ok(Vec::new())) {
+            if let Err((_, error)) =
+                manifest.argument_values(&[text], &mut |_, _, _| Ok(Vec::new()))
+            {
                 assert!(error.len() <= 58, "{error}");
             }
         }

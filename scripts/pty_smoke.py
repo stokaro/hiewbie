@@ -271,6 +271,7 @@ class PtySession:
         self.editor_stopped = False
         self.original_termios: list | None = None
         self.output = bytearray()
+        self.last_output = time.monotonic()
         self.events: list[list] = []
         self.steps: list[str] = []
         self.decoder = codecs.getincrementaldecoder("utf-8")("replace")
@@ -393,6 +394,7 @@ class PtySession:
             if len(self.output) + len(chunk) > MAX_OUTPUT_BYTES:
                 self.fail(f"terminal output exceeded {MAX_OUTPUT_BYTES} bytes")
             self.output.extend(chunk)
+            self.last_output = time.monotonic()
             self.event("o", self.decoder.decode(chunk))
             if (
                 self.answer_keyboard_query
@@ -638,6 +640,41 @@ class PtySession:
         while expected not in self.current_frame_output():
             if time.monotonic() >= deadline:
                 self.fail(description)
+
+    def wait_until(
+        self, shown: Callable[[tuple[str, ...], tuple[int, int]], bool], failure: str
+    ) -> tuple[tuple[str, ...], tuple[int, int]]:
+        """Wait within one action deadline for the rows and the caret that `shown` accepts.
+
+        A form, its caret and each typed character can have a frame of their own,
+        so a quiet terminal does not mean that the last one has arrived. The
+        returned frame is complete: no output followed it for a moment.
+        """
+        from terminal_screen import TerminalScreen
+
+        screen = TerminalScreen(WIDTH, HEIGHT)
+        fed = 0
+        deadline = min(self.deadline, time.monotonic() + ACTION_SECONDS)
+        while True:
+            screen.feed(bytes(self.output[fed:]))
+            fed = len(self.output)
+            state = (screen.lines(), screen.cursor())
+            if shown(*state) and not self.read_available(self.last_output + 0.08 - time.monotonic()):
+                return state
+            remaining = deadline - time.monotonic()
+            if remaining <= 0 or self.poll_editor() is not None:
+                self.fail(f"{failure}; the first row is {state[0][0]!r}")
+            if fed == len(self.output):
+                self.read_available(min(0.025, remaining))
+
+    def wait_for_draft(self, title: str, text: str) -> tuple[tuple[str, ...], tuple[int, int]]:
+        """Wait for a form that shows `text` with the caret on its last character."""
+        def drafted(lines: tuple[str, ...], caret: tuple[int, int]) -> bool:
+            row, column = caret
+            return (any(title in line for line in lines)
+                    and lines[row][:column].endswith(text[:-1]) and lines[row][column] == text[-1])
+
+        return self.wait_until(drafted, f"{title} did not show the draft {text} and its caret")
 
     def send_signal(self, command: bytes) -> None:
         if self.poll_editor() is not None or self.release_writer is None:
@@ -1871,8 +1908,6 @@ def jump_table_navigation(binary: Path, directory: Path, *, record: bool) -> lis
 
 
 def invalid_jump_table_navigation(binary: Path, directory: Path) -> None:
-    from terminal_screen import TerminalScreen
-
     directory.mkdir()
     path = directory / "invalid-keys.exe"
     original = pe_fixture_bytes()
@@ -1884,11 +1919,9 @@ def invalid_jump_table_navigation(binary: Path, directory: Path) -> None:
     with PtySession(binary, path, "invalid JumpTable keeps default follow and return",
                     editor_options=("--mode", "decode", "--ini", invalid_ini.name)) as session:
         def expect_position(suffix: str, *, branch_label: bool = False) -> None:
-            screen = TerminalScreen(WIDTH, HEIGHT)
-            screen.feed(session.output)
-            if f"00000001`{suffix}" not in screen.lines()[0]:
-                session.fail(f"expected mapped JumpTable address {suffix}")
-            if branch_label and not screen.contains("--↓1"):
+            lines, _ = session.wait_until(lambda lines, _: f"00000001`{suffix}" in lines[0],
+                                          f"expected mapped JumpTable address {suffix}")
+            if branch_label and not any("--↓1" in line for line in lines):
                 session.fail("the rendered branch did not use the fallback label")
 
         session.settle(require_output=False, output_marker=(0, b"JumpTable keys must be distinct"))
@@ -1928,16 +1961,18 @@ def mixed_mapped_navigation(binary: Path, directory: Path) -> None:
 
             def expect(address: str, *, marked: bool | None = None) -> str:
                 nonlocal consumed
+                (title, row, *_), _ = session.wait_until(
+                    lambda lines, _: f"{address}│" in lines[0], f"expected title address {address!r}")
                 screen.feed(session.output[consumed:])
                 consumed = len(session.output)
-                title, row, *_ = screen.lines()
-                if f"{address}│" not in title:
-                    session.fail(f"expected title address {address!r}, got {title!r}")
                 if marked is not None and ("♦" in title) != marked:
                     session.fail(f"unexpected bookmark slot at address {address!r}")
                 return row
 
             session.send(F5 + b".140001000\r", "Select the mapped PE entry")
+            # The title had this address before Goto too. Only Goto puts the
+            # entry in the middle, with the end of the headers above it.
+            session.wait_until(lambda lines, _: ".400001EA:" in lines[1], "Goto did not place the PE entry")
             entry = expect("00000001`40001000")
             session.send(follow, "Follow the visible branch label")
             expect("00000001`40001006")
@@ -1946,7 +1981,9 @@ def mixed_mapped_navigation(binary: Path, directory: Path) -> None:
                 session.fail("branch return did not restore the mapped Decode viewport")
             session.send(b"+", "Save Decode slot one")
 
-            session.send(F5 + b".140001006\r" + F6, "Find the first reference to the mapped destination")
+            session.send(F5 + b".140001006\r", "Go to the mapped destination")
+            expect("00000001`40001006")
+            session.send(F6, "Find the first reference to the mapped destination")
             if expect("00000001`40001000", marked=True) != entry:
                 session.fail("the first reference did not use the same Code context as Goto")
             session.send(b"\x1b[17;5~", "Find the second reference", expect_output=b"jmp")
@@ -3550,8 +3587,6 @@ def cancel_sparse_scans(binary: Path, directory: Path) -> None:
 
 
 def block_workflow(binary: Path, directory: Path, *, record: bool) -> list[list]:
-    from terminal_screen import TerminalScreen
-
     path, mtime_ns = fixture(directory)
     with PtySession(binary, path, "reverse block, scoped search, and export", record=record) as session:
         session.send(F5 + b"5\r", "Goto file offset 5")
@@ -3604,46 +3639,22 @@ def block_workflow(binary: Path, directory: Path, *, record: bool) -> list[list]
         selected.write_bytes(previous)
         selected_mtime = selected.stat().st_mtime_ns
 
-        def capture() -> tuple[tuple[str, ...], tuple[int, int]]:
-            screen = TerminalScreen(WIDTH, HEIGHT)
-            screen.feed(session.output)
-            return screen.lines(), screen.cursor()
-
-        def settled(shown) -> bool:
-            # The picker disappears in one frame and the form with its caret
-            # can come in a later one. Each key of a draft can also have a
-            # frame of its own.
-            deadline = min(session.deadline, time.monotonic() + ACTION_SECONDS)
-            while not shown(*capture()):
-                if time.monotonic() >= deadline:
-                    return False
-                session.read_available(0.025)
-            return True
-
-        def drafted(lines: tuple[str, ...], caret: tuple[int, int]) -> bool:
-            row, column = caret
-            return lines[row][:column].endswith("output folder/picked.bi") and lines[row][column] == "n"
-
         session.send(F2 + b"output folder/picked.bin" + LEFT, "Draft an existing path at an interior caret")
-        if not settled(drafted):
-            session.fail("the drafted output path or its caret did not appear")
-        draft = capture()
+        draft = session.wait_for_draft("Write block", "output folder/picked.bin")
         session.send(F9, "Open Files for the output directory", expect_output=b">UP---DIR<")
         session.send(HOME + b"\r", "Return to the parent directory", expect_output=b"output folder")
         session.send(b"\r", "Enter the directory with spaces again", expect_output=b"picked.bin")
         session.send(ESC, "Cancel the picker without changing the draft")
-        if not settled(lambda *shown: shown == draft):
-            session.fail("Canceling output selection changed the block form or its caret")
+        session.wait_until(lambda *shown: shown == draft,
+                           "Canceling output selection changed the block form or its caret")
         session.send(F9, "Reopen Files directly", expect_output=b">UP---DIR<")
         session.send(b"\r", "Choose the highlighted output file through F9")
-        if not settled(lambda lines, caret: "picked.bin" in lines[caret[0]][:caret[1]]):
-            session.fail("File selection did not restore the output form with the selected path")
-        direct = capture()
+        direct = session.wait_until(lambda lines, caret: "picked.bin" in lines[caret[0]][:caret[1]],
+                                    "File selection did not restore the output form with the selected path")
         session.send(CTRL_G, "Open Write block Help", expect_output=b"Choose an output file")
         session.send(b" ", "Open the same picker through Help", expect_output=b">UP---DIR<")
         session.send(b"\r", "Choose the highlighted output file through Help")
-        if not settled(lambda *shown: shown == direct):
-            session.fail("F9 and Help returned different output drafts")
+        session.wait_until(lambda *shown: shown == direct, "F9 and Help returned different output drafts")
         if not any("Write block" in line for line in direct[0]):
             session.fail("File selection did not restore the output form with the selected path")
         if selected.read_bytes() != previous or selected.stat().st_mtime_ns != selected_mtime:
@@ -4187,6 +4198,28 @@ def wasm_analysis(binary: Path, directory: Path) -> None:
         session.send(b"\x15" + bracketed_paste(str(patterns).encode()) + b"\r", "Name the file")
         on_screen(session, "1 matches of 1 patterns", "The module did not get the file")
         on_screen(session, "low address", "The finding has no name from the file")
+        session.send(ESC + ESC, "Return to the view")
+        session.expect_file(address_bytes, mtime_ns=addresses_mtime)
+        session.send(ESC, "Exit from view", expect_exit=True)
+        session.finish()
+
+    # A larger file is read in parts.
+    diff_example = Path(__file__).resolve().parents[1] / "examples/plugins/file-diff"
+    for file in ("file-diff.hxe", "file-diff.wasm"):
+        shutil.copyfile(diff_example / file, directory / file)
+    other = directory / "other.bin"
+    other.write_bytes(address_bytes[:4] + bytes([address_bytes[4] ^ 0xff]) + address_bytes[5:]
+                      + bytes(2 * 1024 * 1024))
+    with PtySession(binary, addresses, "Wasm module that compares with a large file") as session:
+        session.send(F11 + F2, "Open the manifest path from the catalog", expect_output=b"Path:")
+        session.send(bracketed_paste(str(directory / "file-diff.hxe").encode()) + b"\r",
+                     "Load and verify the comparison example")
+        on_screen(session, "has values", "The comparison example did not load")
+        session.send(b"\r", "Open the form")
+        on_screen(session, "Enter the path of a file, at most 64 MiB", "The form does not name the limit")
+        session.send(bracketed_paste(str(other).encode()) + b"\r", "Name the file")
+        on_screen(session, "1 difference; the other file has 2097152 more bytes",
+                  "The module did not compare the files")
         session.send(ESC + ESC, "Return to the view")
         session.expect_file(address_bytes, mtime_ns=addresses_mtime)
         session.send(ESC, "Exit from view", expect_exit=True)
@@ -5087,10 +5120,10 @@ def malformed_text_raw_edit(binary: Path, directory: Path) -> None:
 
             def expect_frame(text: str) -> None:
                 nonlocal consumed
+                session.wait_until(lambda lines, _: any(text in line for line in lines),
+                                   f"missing {text!r} in the settled frame")
                 screen.feed(session.output[consumed:])
                 consumed = len(session.output)
-                if not screen.contains(text):
-                    session.fail(f"missing {text!r} in the settled frame")
 
             if profile == "utf8":
                 session.send(F8 + b"\x1b[4~\r", "Select Utf-8 despite malformed input")
@@ -6405,23 +6438,24 @@ def kitty_modified_dialog_escape(binary: Path, directory: Path) -> None:
 
         session.send(F4 + F2, "Select Hex")
         session.send(F5 + b"1A2B" + LEFT, "Type a Goto draft and move its caret left")
-        draft = capture()
+        draft = session.wait_for_draft("", "1A2B")
         session.send(b"\x1b[27;3u", "Press Alt+Escape in Goto", require_output=False)
-        if not any("1A2B" in row for row in draft[0]) or capture() != draft:
+        if capture() != draft:
             session.fail("Alt+Escape changed the Goto draft or caret")
         session.send(KITTY_ESC, "Cancel Goto with unmodified Escape")
-        if any("1A2B" in row for row in capture()[0]):
-            session.fail("unmodified Escape did not discard the Goto draft")
+        session.wait_until(lambda lines, _: not any("1A2B" in row for row in lines),
+                           "unmodified Escape did not discard the Goto draft")
 
         session.send(F4 + DOWN, "Select Decode in the mode chooser")
-        chooser = capture()[0]
+        chooser = session.wait_until(lambda lines, _: any("Select mode" in row for row in lines),
+                                     "F4 did not open the mode chooser")[0]
         session.send(b"\x1b[27;2u", "Press Shift+Escape in the mode chooser", require_output=False)
-        if not any("Select mode" in row for row in chooser) or capture()[0] != chooser:
+        if capture()[0] != chooser:
             session.fail("Shift+Escape changed the mode chooser or selected option")
         session.send(KITTY_ESC, "Cancel the mode chooser with unmodified Escape")
-        view = capture()[0]
-        if any("Select mode" in row for row in view) or "00 01 02 03-04" not in view[1]:
-            session.fail("unmodified Escape did not return to Hex")
+        session.wait_until(
+            lambda lines, _: not any("Select mode" in row for row in lines) and "00 01 02 03-04" in lines[1],
+            "unmodified Escape did not return to Hex")
         session.send(F3 + b"44", "Stage an edit before opening the export dialogs")
         output = directory / "snapshot.txt"
         output.write_bytes(b"existing screen")
@@ -6431,31 +6465,29 @@ def kitty_modified_dialog_escape(binary: Path, directory: Path) -> None:
             (b"\x1bs", copy.name, "Save Copy As"),
         ):
             session.send(command + name.encode() + LEFT, f"Draft a path for {title}")
-            draft = capture()
-            if not any(title in row for row in draft[0]) or not any(name in row for row in draft[0]):
-                session.fail(f"{title} did not show its destination draft")
+            draft = session.wait_for_draft(title, name)
             session.send(b"\x1b[27;3u", f"Press Alt+Escape in {title}", require_output=False)
             if capture() != draft:
                 session.fail(f"Alt+Escape changed the {title} draft or caret")
             session.send(CTRL_G, f"Open {title} Help without F1")
-            help_frame = capture()
+            help_frame = session.wait_until(lambda lines, _: lines != draft[0],
+                                            f"{title} Help did not open")
             session.send(b"\x1b[27;2u", f"Press Shift+Escape in {title} Help", require_output=False)
             if capture() != help_frame:
                 session.fail(f"Shift+Escape closed {title} Help")
             session.send(KITTY_ESC, f"Return from {title} Help to the same draft")
-            if capture() != draft:
-                session.fail(f"plain Escape from Help did not restore the {title} draft and caret")
+            session.wait_until(lambda *shown: shown == draft,
+                               f"plain Escape from Help did not restore the {title} draft and caret")
             if title == "Save screen":
                 session.send(b"\r", "Review replacing the existing screen export")
-                review = capture()
-                if not any("Y replaces" in row for row in review[0]):
-                    session.fail("screen export did not ask before replacing the output")
+                review = session.wait_until(lambda lines, _: any("Y replaces" in row for row in lines),
+                                            "screen export did not ask before replacing the output")
                 session.send(b"\x1b[27;3u", "Press Alt+Escape in overwrite review", require_output=False)
                 if capture() != review:
                     session.fail("Alt+Escape closed the screen overwrite review")
             session.send(KITTY_ESC, f"Cancel {title} with unmodified Escape")
-            if not any("EDITMODE" in row for row in capture()[0]):
-                session.fail(f"canceling {title} did not restore the pending edit")
+            session.wait_until(lambda lines, _: any("EDITMODE" in row for row in lines),
+                               f"canceling {title} did not restore the pending edit")
         if output.read_bytes() != b"existing screen" or copy.exists():
             session.fail("canceling export modified or created a destination")
         session.expect_file(FIXTURE_BYTES, mtime_ns=mtime_ns)
