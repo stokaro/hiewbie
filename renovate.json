@@ -2,5 +2,35 @@
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
   "extends": [
     "config:recommended"
+  ],
+  "packageRules": [
+    {
+      "description": "The glibc of the builder release is the oldest one that the archives need",
+      "matchDatasources": ["docker"],
+      "matchPackageNames": ["ubuntu"],
+      "matchUpdateTypes": ["major", "minor"],
+      "enabled": false
+    },
+    {
+      "description": "These images change together with the package snapshot in build/ubuntu-snapshot",
+      "matchFileNames": ["build/freebsd/Dockerfile", "build/riscv/Dockerfile"],
+      "matchPackageNames": ["ubuntu"],
+      "enabled": false
+    }
+  ],
+  "customManagers": [
+    {
+      "description": "The fuzz runner checks that all pins of the nightly agree",
+      "customType": "regex",
+      "managerFilePatterns": [
+        "fuzz/config.json",
+        "fuzz/test_run.py",
+        "docs/fuzzing.md",
+        ".github/workflows/fuzz.yml"
+      ],
+      "matchStrings": ["(?<currentValue>nightly-\\d{4}-\\d{2}-\\d{2})"],
+      "depNameTemplate": "rust",
+      "datasourceTemplate": "rust-version"
+    }
   ]
 }

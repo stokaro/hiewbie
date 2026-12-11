@@ -60,9 +60,11 @@ fuel. The normal guest worker always uses Wasmi.
   [Apache-2.0 with LLVM exception, Apache-2.0, or MIT][wasmparser].
   Cargo checksums pin the artifacts in the separate [Cargo lockfile](Cargo.lock).
 - Wasmtime 36.0.12 is [Apache-2.0 with LLVM exception][wasmtime]. The experiment
-  invokes its release CLI as a comparator. jco 1.16.1 is distributed with the
+  invokes its release CLI as a comparator. jco 1.43.0 is distributed with the
   same license. npm tarball integrity and transitive versions are in the
-  [npm lockfile](tools/package-lock.json).
+  [npm lockfile](tools/package-lock.json). The manifest overrides `tar` and
+  `minimatch`, because the versions that jco 1.43.0 asks for have published
+  vulnerabilities.
 - The editor's Cargo graph and release assets do not include these tools. A
   future production runtime or shipped generated adapter needs its own
   resolved dependency and notice audit under #97.

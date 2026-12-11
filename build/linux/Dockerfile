@@ -1,4 +1,6 @@
-FROM ubuntu@sha256:b000e69a50ff940390233025e7a337fb8469b509e2334fa4d018ac30f3e18cdb
+# The glibc of this release is the oldest one that the archives need to run.
+ARG BUILDER_IMAGE=ubuntu:22.04@sha256:b000e69a50ff940390233025e7a337fb8469b509e2334fa4d018ac30f3e18cdb
+FROM ${BUILDER_IMAGE}
 
 RUN sed -i 's/^deb /deb [arch=amd64] /' /etc/apt/sources.list \
     && dpkg --add-architecture arm64 \
@@ -20,4 +22,5 @@ RUN curl --fail --location --retry 3 --silent --show-error \
     && rm /tmp/rustup-init
 
 ENV PATH="/root/.cargo/bin:${PATH}"
-ENV HIEWBIE_BUILDER_IMAGE="ubuntu@sha256:b000e69a50ff940390233025e7a337fb8469b509e2334fa4d018ac30f3e18cdb"
+ARG BUILDER_IMAGE
+ENV HIEWBIE_BUILDER_IMAGE="${BUILDER_IMAGE}"

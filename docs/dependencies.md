@@ -125,8 +125,8 @@ the [research probe](../experiments/assembler/README.md).
 | Package and API reference | Locked version | Relationship and purpose | Declared license and inspected package files |
 | --- | --- | --- | --- |
 | [crossterm](https://docs.rs/crossterm/0.29.0/crossterm/) | `0.29.0` | Transitive through Ratatui and used through its re-export for key events, paste handling, raw mode, cursor, and alternate-screen lifecycle | `MIT`; `LICENSE`, with the Timon notice |
-| [serde](https://docs.rs/serde/1.0.229/serde/) | `1.0.229` | Core capability serialization and typed `xtask` target/evidence validation, with `derive` | `MIT OR Apache-2.0`; `LICENSE-MIT` and `LICENSE-APACHE` |
-| [serde_json](https://docs.rs/serde_json/1.0.154/serde_json/) | `1.0.154` | Portable patch JSONL, native `--capabilities --json`, and `xtask` manifest/evidence input and output | `MIT OR Apache-2.0`; `LICENSE-MIT` and `LICENSE-APACHE` |
+| [serde](https://docs.rs/serde/1.0.230/serde/) | `1.0.230` | Core capability serialization and typed `xtask` target/evidence validation, with `derive` | `MIT OR Apache-2.0`; `LICENSE-MIT` and `LICENSE-APACHE` |
+| [serde_json](https://docs.rs/serde_json/1.0.157/serde_json/) | `1.0.157` | Portable patch JSONL, native `--capabilities --json`, and `xtask` manifest/evidence input and output | `MIT OR Apache-2.0`; `LICENSE-MIT` and `LICENSE-APACHE` |
 
 The split Ratatui core, Crossterm backend, and widget crates ship the
 same MIT notice as Ratatui. The layout package resolves `lru 0.18.5`
@@ -273,8 +273,8 @@ the package root, which can differ from the repository root.
 | `winconsole 0.11.1` | [1b8304d1486c0e827aa493d16f54dffc41700b7c](https://github.com/omarkmu/winconsole/tree/1b8304d1486c0e827aa493d16f54dffc41700b7c) |
 | `rgb 0.8.53` | [f453adedbbd1a672c654239b0eb0576de606d7d2](https://github.com/kornelski/rust-rgb/tree/f453adedbbd1a672c654239b0eb0576de606d7d2) |
 | `bytemuck 1.25.2` | [f363643e951a7ac9e4b9921de982f2b0918902e3](https://github.com/Lokathor/bytemuck/tree/f363643e951a7ac9e4b9921de982f2b0918902e3) |
-| `serde 1.0.229` | [7fc3b4c30c94f73a96ebd1553f2b090d928fc3a8](https://github.com/serde-rs/serde/tree/7fc3b4c30c94f73a96ebd1553f2b090d928fc3a8), package path `serde` |
-| `serde_json 1.0.154` | [20572a6d066958542d79cdd6cf1a7cd9f0c8e1f8](https://github.com/serde-rs/json/tree/20572a6d066958542d79cdd6cf1a7cd9f0c8e1f8) |
+| `serde 1.0.230` | [0233d417233589e5429d6235cacdb93d738d543a](https://github.com/serde-rs/serde/tree/0233d417233589e5429d6235cacdb93d738d543a), package path `serde` |
+| `serde_json 1.0.157` | [fb0e0849a5f39efdf2847519d762fd130ec9f290](https://github.com/serde-rs/json/tree/fb0e0849a5f39efdf2847519d762fd130ec9f290) |
 | `iced-x86 1.22.0` | [cae65b1e90451f22c65f580d4acc752c8a486754](https://github.com/icedland/iced/tree/cae65b1e90451f22c65f580d4acc752c8a486754), package path `src/rust/iced-x86` |
 | `yaxpeax-arm 0.5.0` | [a2723ae2043777472dd373feef4b9c40d52569bb](https://github.com/iximeow/yaxpeax-arm/tree/a2723ae2043777472dd373feef4b9c40d52569bb) |
 | `yaxpeax-arch 0.3.3` | [d369694a22e2b10aca1c497fc31cdc94fa9a6f41](https://github.com/iximeow/yaxpeax-arch/tree/d369694a22e2b10aca1c497fc31cdc94fa9a6f41) |
