@@ -190,10 +190,17 @@ a return position.
 Marking findings is a host action, not a capability: the module reports
 ranges either way, and the user decides to show them. The editor keeps one
 set of extension marks bound to the `DocumentRevision` of the run, at most
-256 ranges, each inside the file. Any change to the document hides them, so
-a mark never points at bytes the module did not see. They are separate from
-user annotations, which keep priority where both apply, and they are never
-persisted. Module-supplied labels, colors and persisted annotations remain
+256 ranges, each inside the file, with the label of each finding. Any change
+to the document hides them, so a mark never points at bytes the module did
+not see.
+
+Marks belong to the extension and are separate from user annotations. At the
+cursor the editor shows the user's name and comment first and then the label
+of the mark, after the extension ID in brackets, so module text cannot pass
+for the user's. Where marks overlap, the shortest range gives the label. A
+user color covers the underline. Clearing the marks, unloading the extension,
+or marking another run removes them and leaves user annotations alone. Marks
+are never persisted. Module-supplied colors and persisted annotations remain
 open.
 
 A manifest that declares `capability=edit` lets the module propose bytes.
@@ -255,8 +262,8 @@ F5 rescans that directory and F8 unloads a local entry with its module. The
 [command reference](../commands.md#installed-extensions) gives the rules.
 
 Still open in this slice: protected capabilities beyond edit consent,
-host imports, annotations, views that receive events or stream output,
-formats, and a bundled browser extension set.
+host imports, persisted annotations, views that receive events or stream
+output, formats, and a bundled browser extension set.
 
 ## Integration follow-up
 

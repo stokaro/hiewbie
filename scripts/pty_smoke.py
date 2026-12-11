@@ -3759,7 +3759,10 @@ def wasm_analysis(binary: Path, directory: Path) -> None:
                      "Load and verify the example module", expect_output=b"Int3")
         session.send(b"\r", "Run the selected analysis on a worker")
         on_screen(session, "2 int3 runs of 4 or more bytes", "The findings did not appear")
+        session.send(F3, "Mark the findings in the views")
+        on_screen(session, "Marked 2 findings", "F3 did not mark the findings")
         session.send(DOWN + b"\r", "Jump to the second finding", expect_output=b"00000038")
+        on_screen(session, "[int3-runs] int3 padding", "The mark's label did not appear at the cursor")
         session.send(F11 + F2, "Reopen the manifest path", expect_output=b"Path:")
         session.send(bracketed_paste(str(directory / "spin.hxe").encode()) + b"\r",
                      "Load a module whose analysis never returns",

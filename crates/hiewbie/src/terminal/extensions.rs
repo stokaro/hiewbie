@@ -13,7 +13,7 @@ use hiewbie_core::extensions::{
     Operation, ProposedEdit, RowCommand,
 };
 use hiewbie_core::formats::FileRange;
-use hiewbie_core::{ByteSource, Command, Document, DocumentRevision, FileOffset};
+use hiewbie_core::{ByteSource, Command, Document, DocumentRevision, ExtensionMark, FileOffset};
 use hiewbie_plugin::{Access, Finding, MAX_MODULE_BYTES, Plugin, Rejection, Report, ViewRow};
 use ratatui::{
     Frame, Terminal,
@@ -75,7 +75,7 @@ const REVIEW_KEYS: &[Binding<ExtensionAction>] = &[
 const RESULT_KEYS: &[Binding<ExtensionAction>] = &[
     Binding::help_key(ExtensionAction::Help),
     Binding::new(3, "Mark", ExtensionAction::Mark)
-        .documented("Underline the findings in the views until the document changes"),
+        .documented("Underline and label the findings until the document changes"),
 ];
 
 /// Directory entries examined in one scan. A larger directory is reported
@@ -599,18 +599,21 @@ impl<S: ByteSource> Ui<S> {
                             self.editor.clear_extension_marks(Some(owner));
                             Some("Marks cleared".into())
                         } else {
-                            let ranges = results
+                            let marks = results
                                 .findings
                                 .iter()
-                                .map(|finding| FileRange {
-                                    offset: results.target(finding),
-                                    len: finding.len,
+                                .map(|finding| ExtensionMark {
+                                    range: FileRange {
+                                        offset: results.target(finding),
+                                        len: finding.len,
+                                    },
+                                    label: finding.label.clone(),
                                 })
                                 .collect();
                             match self.editor.set_extension_marks(
                                 owner,
                                 results.revision.clone(),
-                                ranges,
+                                marks,
                             ) {
                                 Ok(()) => Some(format!(
                                     "Marked {} findings until the document changes; F3 clears",

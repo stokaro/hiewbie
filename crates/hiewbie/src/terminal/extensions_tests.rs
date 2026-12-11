@@ -572,6 +572,7 @@ fn propose_again(ui: &mut Ui<MemorySource>, directory: &tempfile::TempDir) {
 
 #[test]
 fn findings_marked_with_f3_underline_bytes_until_cleared_or_unloaded() {
+    use hiewbie_core::annotations::{AnnotationDomain, AnnotationText, TextAnnotation};
     use ratatui::style::Modifier;
 
     let (_directory, manifest) = example(false);
@@ -610,6 +611,37 @@ fn findings_marked_with_f3_underline_bytes_until_cleared_or_unloaded() {
             .unwrap_or_else(|| panic!("{offset} not shown in {text}")) as u16
     };
     assert!(underlined(row_of("00000030:")));
+
+    // The cursor shows the label of the mark under it, after the user's own
+    // name and comment, and nothing between marks.
+    assert!(text.contains("[int3-runs] int3 padding"), "{text}");
+    for (kind, value) in [
+        (TextAnnotation::Name, "gap"),
+        (TextAnnotation::Comment, "check this"),
+    ] {
+        ui.editor
+            .dispatch(Command::SetAnnotationText {
+                id: None,
+                domain: AnnotationDomain::File,
+                kind,
+                text: AnnotationText::new(value).unwrap(),
+            })
+            .unwrap();
+    }
+    let both = screen(&mut ui, 80, 25);
+    assert!(
+        both.contains("gap  ; check this  [int3-runs] int3 padding"),
+        "{both}"
+    );
+    assert_eq!(ui.editor.annotations().entries().len(), 2);
+    ui.editor
+        .dispatch(Command::Goto(FileOffset::new(0x20)))
+        .unwrap();
+    assert!(!screen(&mut ui, 80, 25).contains("[int3-runs]"));
+    ui.editor
+        .dispatch(Command::Goto(FileOffset::new(4)))
+        .unwrap();
+
     // F3 in the list again clears the marks.
     key(&mut ui, KeyCode::F(11));
     key(&mut ui, KeyCode::Down);
@@ -619,6 +651,8 @@ fn findings_marked_with_f3_underline_bytes_until_cleared_or_unloaded() {
     key(&mut ui, KeyCode::F(3));
     assert!(screen(&mut ui, 80, 25).contains("Marks cleared"));
     assert!(!ui.editor.extension_mark(FileOffset::new(0x10)));
+    // Clearing the marks leaves the user's annotations.
+    assert_eq!(ui.editor.annotations().entries().len(), 2);
 
     // Unloading the extension removes its marks.
     key(&mut ui, KeyCode::F(3));

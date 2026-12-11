@@ -2836,8 +2836,10 @@ Left and Right scroll long rows by eight columns. **Tab** switches between
 the view and the findings when the module reports both.
 **F3 Mark** underlines every finding in Hex, Code and Text until the document
 changes; F3 again clears the marks, and unloading the extension removes
-them. A user color annotation on the same byte keeps its color. Marks are
-not annotations: they are never saved and do not appear in the annotation
+them. With the cursor on a marked byte, the status line shows the finding's
+label after the extension ID, as in `[int3-runs] int3 padding`. Your own name
+and comment for that byte come first, and a user color keeps its color. Marks
+are not annotations: they are never saved and do not appear in the annotation
 list. Analysis without the edit capability never changes the document and needs
 no permission. The module receives only the selected bytes: no path, file,
 network or host callback.
@@ -2856,7 +2858,8 @@ it with a return position, and Escape closes the panel. A row with a command
 shows what it does after its text; choosing it closes the panel and runs the
 command once. **F3 Mark
 in views**, or F3, underlines the findings in Hex and Code until the
-document changes; the browser Text view shows neither annotation colors nor
+document changes, and the status line shows the label at the cursor when it
+has no other message; the browser Text view shows neither annotation colors nor
 marks. The
 [Wasm plugin runtime decision](adr/0008-wasm-plugin-runtime.md#production-analysis-abi)
 describes the ABI, and [examples/plugins](../examples/plugins/README.md) has

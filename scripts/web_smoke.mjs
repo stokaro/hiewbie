@@ -3633,6 +3633,8 @@ try {
     await poll("the closed findings", () => evaluate('document.querySelector("#popup").hidden'));
     await runNamed("view.set-mode", '{"mode":"hex"}');
     await poll("the extension marks", () => evaluate("document.querySelectorAll('#viewport .extension_mark').length >= 2"));
+    // The cursor is on a marked byte, so the status line shows its label.
+    await waitStatus("[int3-runs] int3 padding");
     assert(!(await text("#position")).includes("*"));
     await loadPlugin("spin.hxe", "spin.wasm");
     await waitStatus("Extension registered");
