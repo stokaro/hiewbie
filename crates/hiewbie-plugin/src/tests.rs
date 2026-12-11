@@ -600,6 +600,8 @@ fn guest_failures_and_malformed_reports_are_rejected() {
 fn the_instruction_budget_stops_a_spinning_guest() {
     let mut plugin = Guest::spin().load().unwrap();
     plugin.fuel = 5 * FUEL_SLICE;
+    // A busy machine must not reach the other limit first.
+    plugin.run_time = std::time::Duration::from_secs(600);
     assert_eq!(
         plugin
             .analyze(&[0], Access::Read, &AtomicBool::new(false))
