@@ -24,8 +24,9 @@ pub(super) struct Query {
     pub(super) options: Options,
 }
 
-pub(super) fn parse_range(input: &str) -> Result<Range<FileOffset>, String> {
-    let invalid = || "--search-range requires increasing file offsets START:END".to_owned();
+/// Parse the half-open file range an option takes.
+pub(super) fn parse_range(flag: &str, input: &str) -> Result<Range<FileOffset>, String> {
+    let invalid = || format!("{flag} requires increasing file offsets START:END");
     let (start, end) = input.split_once(':').ok_or_else(invalid)?;
     let offset = |source: &str| {
         if source.trim_start().starts_with('.') {

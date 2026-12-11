@@ -3,6 +3,8 @@
 mod capability_output;
 mod command_output;
 mod encoding_output;
+mod extension_output;
+mod extension_run;
 mod hiew_ini;
 mod hiew_xlt;
 mod logical_output;
@@ -62,6 +64,11 @@ Options:
       --search-by-byte   Try each byte instead of decoded instruction starts
       --search-range START:END  Restrict the search to a half-open file range
       --search-limit N  Print up to N instruction matches (1–64, decimal)
+      --run-extension MANIFEST  Run a WebAssembly extension and print its report
+      --extension-block START:END  Select the block a module with input=block analyzes
+      --extension-copy OUTPUT  Write the proposed edit to a new file, if a saved decision allows it
+      --extension-output OUTPUT  Write what the extension derives to a new file
+      --extension-argument ID=VALUE  Set a value the extension asks for (repeatable)
       --symbols       Print at most 64 parsed symbols, imports, and exports
       --imports       Print at most 64 parsed imports
       --exports       Print at most 64 parsed exports
@@ -69,7 +76,8 @@ Options:
       --capabilities  Report compiled features, backends, and limitations
       --commands      List semantic command IDs and argument schemas
       --encodings     List native encodings and individual operation capabilities
-      --json          Emit a schema v1 report (with --capabilities, --commands or --encodings)
+      --json          Emit a schema v1 report (with --capabilities, --commands, --encodings,
+                      or an extension run)
       --replay-commands SCRIPT FILE  Replay semantic commands in memory
       --macro SCRIPT  Replay a portable JSON macro when opening a file
       --offset VALUE  Start at a file offset, .VA, or DOS segment:offset
@@ -116,6 +124,7 @@ Examples:
   hiewbie --disassemble --slice 1 --entry universal-macho
   hiewbie --assemble \"adrp x0, 4000\" --arch aarch64 --base 0x1000 code.bin
   hiewbie --search-instructions \"jmp 80 / ret\" --raw --arch x86-32 code.bin
+  hiewbie --run-extension zip-entries.hxe --json archive.zip
 
 Start without a file to open the file browser.
 F1 or Ctrl+/ opens contextual editor Help.
@@ -168,6 +177,7 @@ enum OutputMode {
     Symbols,
     Imports,
     Exports,
+    Extension(Box<extension_output::Request>),
 }
 
 #[derive(Debug, Eq, PartialEq)]
@@ -278,6 +288,10 @@ fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<Invocation, St
     let mut range_page = None;
     let mut section_page = None;
     let mut search = search_output::Options::default();
+    let mut extension_block = None;
+    let mut extension_copy = None;
+    let mut extension_derived = None;
+    let mut extension_arguments = Vec::<(String, String)>::new();
     let mut preferences = settings::Options::default();
     let mut startup_macro = None;
     let mut positional_only = false;
@@ -378,8 +392,74 @@ fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<Invocation, St
                         .ok_or("--search-range requires file offsets START:END")?;
                     set_once(
                         &mut search.range,
-                        search_output::parse_range(&value)?,
+                        search_output::parse_range("--search-range", &value)?,
                         "--search-range",
+                    )?;
+                    continue;
+                }
+                Some("--run-extension") => {
+                    let manifest = args
+                        .next()
+                        .filter(|path| !path.is_empty())
+                        .ok_or("--run-extension requires a manifest path")?;
+                    let request = Box::new(extension_output::Request {
+                        manifest: manifest.into(),
+                        block: None,
+                        copy: None,
+                        output: None,
+                        arguments: Vec::new(),
+                        json: false,
+                    });
+                    if output.replace(OutputMode::Extension(request)).is_some() {
+                        return Err("noninteractive output modes are mutually exclusive".into());
+                    }
+                    continue;
+                }
+                Some("--extension-block") => {
+                    let value = args
+                        .next()
+                        .and_then(|value| value.into_string().ok())
+                        .ok_or("--extension-block requires file offsets START:END")?;
+                    set_once(
+                        &mut extension_block,
+                        search_output::parse_range("--extension-block", &value)?,
+                        "--extension-block",
+                    )?;
+                    continue;
+                }
+                Some("--extension-copy") => {
+                    let path = args
+                        .next()
+                        .filter(|path| !path.is_empty())
+                        .ok_or("--extension-copy requires an output path")?;
+                    set_once(&mut extension_copy, PathBuf::from(path), "--extension-copy")?;
+                    continue;
+                }
+                Some("--extension-argument") => {
+                    let given = args
+                        .next()
+                        .and_then(|value| value.into_string().ok())
+                        .ok_or("--extension-argument requires ID=VALUE in UTF-8")?;
+                    let (id, value) = given
+                        .split_once('=')
+                        .ok_or("--extension-argument requires ID=VALUE")?;
+                    if extension_arguments.iter().any(|(other, _)| other == id) {
+                        return Err(format!(
+                            "--extension-argument {id} may be supplied only once"
+                        ));
+                    }
+                    extension_arguments.push((id.to_owned(), value.to_owned()));
+                    continue;
+                }
+                Some("--extension-output") => {
+                    let path = args
+                        .next()
+                        .filter(|path| !path.is_empty())
+                        .ok_or("--extension-output requires an output path")?;
+                    set_once(
+                        &mut extension_derived,
+                        PathBuf::from(path),
+                        "--extension-output",
                     )?;
                     continue;
                 }
@@ -776,8 +856,31 @@ fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<Invocation, St
             Report::Encodings => Invocation::Encodings { json },
         });
     }
-    if json {
-        return Err("--json requires --capabilities, --commands or --encodings".into());
+    if let Some(OutputMode::Extension(request)) = &mut output {
+        if extension_copy.is_some() && (read_only || device_access.is_some()) {
+            return Err("--extension-copy cannot be combined with --read-only or --device".into());
+        }
+        if extension_block.is_some() && position_requested {
+            return Err("--extension-block already selects the position".into());
+        }
+        request.block = extension_block;
+        request.copy = extension_copy;
+        request.output = extension_derived;
+        request.arguments = extension_arguments;
+        request.json = json;
+    } else if extension_block.is_some()
+        || extension_copy.is_some()
+        || extension_derived.is_some()
+        || !extension_arguments.is_empty()
+    {
+        return Err(
+            "--extension-block, --extension-copy, --extension-output and --extension-argument require --run-extension"
+                .into(),
+        );
+    } else if json {
+        return Err(
+            "--json requires --capabilities, --commands, --encodings or --run-extension".into(),
+        );
     }
     if preferences.ini.is_some() && preferences.config.is_some() {
         return Err("--config and --ini select different configuration formats. Choose one".into());
@@ -1086,6 +1189,15 @@ fn run(options: Options) -> Result<(), String> {
     };
     if options.output != OutputMode::Interactive {
         options.startup.apply(&mut editor)?;
+        if let OutputMode::Extension(request) = &options.output {
+            return extension_output::run(
+                &mut editor,
+                request,
+                settings::extension_grants_path().as_deref(),
+                settings::extension_data_directory().as_deref(),
+                &mut io::stdout().lock(),
+            );
+        }
         let offset = editor.cursor();
         let mut output = io::stdout().lock();
         let result = match options.output {
@@ -1119,7 +1231,7 @@ fn run(options: Options) -> Result<(), String> {
             OutputMode::Exports => {
                 symbol_output::write(&mut editor, Some(SymbolKind::Export), &mut output)
             }
-            OutputMode::Interactive => unreachable!(),
+            OutputMode::Interactive | OutputMode::Extension(_) => unreachable!(),
         };
         return match result {
             Ok(()) => Ok(()),

@@ -298,6 +298,7 @@ fn run_session(
     ui.aliases = settings.aliases;
     ui.extension_directory = crate::settings::extension_directory();
     ui.extension_grants_path = crate::settings::extension_grants_path();
+    ui.extension_data_directory = crate::settings::extension_data_directory();
     ui.text.encoding.set_tables(text_tables);
     ui.text.set_profile(ui.profile_text);
     ui.apply_startup_viewport(&startup.position, terminal.size()?.into());
@@ -586,6 +587,9 @@ fn run_session(
         let action = loop {
             let timeout = if ui.macro_replay.is_some() && ui.screen_export.is_none() {
                 Duration::ZERO
+            } else if ui.follow_pending() {
+                // Step the extension as soon as no input is waiting.
+                Duration::ZERO
             } else {
                 Duration::from_millis(100)
             };
@@ -692,6 +696,9 @@ fn run_session(
             }
             if ui.macro_replay.is_some() && ui.screen_export.is_none() {
                 ui.advance_macro();
+                continue 'draw;
+            }
+            if ui.step_follower() {
                 continue 'draw;
             }
         };
@@ -1213,6 +1220,7 @@ fn run_session(
                 ui.report_transform_load(result);
             }
             UiAction::CryptFile(operation, path) => ui.write_transform_file(operation, &path),
+            UiAction::SaveExtensionOutput(path) => ui.save_extension_output(&path),
             UiAction::SaveStrings => {
                 let Some(path) = ui.strings_store_path() else {
                     continue;
@@ -1568,6 +1576,7 @@ enum UiAction {
     SaveScreen,
     SaveStrings,
     CryptFile(transform::FileOperation, PathBuf),
+    SaveExtensionOutput(PathBuf),
     Exit,
     ExitKeepTimestamp,
 }
@@ -1797,6 +1806,7 @@ struct Ui<S: ByteSource> {
     string_filter_history: History<String>,
     strings_store_history: History<String>,
     extension_path_history: History<String>,
+    extension_output_history: History<String>,
     integer_value_histories: [History<String>; 2],
     macro_histories: [History<String>; 3],
     command_index_history: command_index::CommandHistory,
@@ -1812,7 +1822,10 @@ struct Ui<S: ByteSource> {
     /// Where saved extension edit decisions live; `None` keeps them for the
     /// session only.
     extension_grants_path: Option<PathBuf>,
+    extension_data_directory: Option<PathBuf>,
     extension_discovery: extensions::Discovery,
+    /// Runs again after each cursor move and marks its findings.
+    extension_follower: Option<hiewbie_plugin::Follower>,
     /// Session decisions about edit proposals, per module artifact.
     extension_grants: hiewbie_core::extensions::EditGrants,
     assembly_select: bool,
@@ -1913,6 +1926,7 @@ impl<S: ByteSource> Ui<S> {
             string_filter_history: History::default(),
             strings_store_history: History::default(),
             extension_path_history: History::default(),
+            extension_output_history: History::default(),
             integer_value_histories: Default::default(),
             macro_histories: Default::default(),
             command_index_history: Default::default(),
@@ -1926,7 +1940,9 @@ impl<S: ByteSource> Ui<S> {
             extension_plugins: Vec::new(),
             extension_directory: None,
             extension_grants_path: None,
+            extension_data_directory: None,
             extension_discovery: extensions::Discovery::default(),
+            extension_follower: None,
             extension_grants: hiewbie_core::extensions::EditGrants::default(),
             assembly_select: false,
             cooperative_analysis: !eager_analysis,

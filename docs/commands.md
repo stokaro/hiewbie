@@ -2812,8 +2812,13 @@ The lines must appear in this order. `version` is a dotted number of up to 16
 characters. `module` is a `.wasm` file name without a directory. `sha256` is
 64 lowercase hexadecimal digits. `input=block` analyzes the finished marked
 block in Hex or Decode. `input=window` analyzes up to 64 KiB from the cursor.
-Both read the current logical bytes, including staged changes. Analysis is
-unavailable during an edit, a search, or a block transfer.
+`input=document` lets the module read any part of the open file, whatever its
+size. All three use the current logical bytes, including staged changes. More
+lines are optional after `input`, in this order: `storage=private` lets the
+module [keep data](#private-data) between runs, `output=text` or `output=bytes` lets
+it [derive a file](#derived-output) from the input, and up to four `argument=`
+lines ask for [values](#values-for-a-module) before each run. `capability=edit` or `capability=resize` lets it propose [edits](#edit-extensions) instead of an output.
+Analysis is unavailable during an edit, a search, or a block transfer.
 
 Enter on the entry runs the module on a worker thread. Escape or Ctrl+C
 cancels the run. The results list shows each finding's file offset, length
@@ -2848,13 +2853,36 @@ label after the extension ID, as in `[int3-runs] int3 padding`. Your own name
 and comment for that byte come first, and a user color keeps its color. Marks
 are not annotations: they are never saved and do not appear in the annotation
 list. Analysis without the edit capability never changes the document and needs
-no permission. The module receives only the selected bytes: no path, file,
-network or host callback.
+no permission. The module sees only the selected bytes, or with
+`input=document` the open file: no path, no other file and no network.
 
-Loading rejects a module over 1 MiB, a module with imports or a start
-function, a module without the plugin ABI 1 exports, and a module that uses
-an unsupported Wasm proposal. Each run uses a fresh instance with at most
-16 MiB of memory, 200 million fuel units and 10 seconds. A key in a view has the same limits.
+**F4 Keep** adds the findings to [Names](annotations.md) as comments, each at the
+first byte of its finding. F2 in Names or Ctrl+F10 saves them with your own
+annotations, so they are there the next time you open the file. The extension ID
+comes first, as in `; [int3-runs] int3 padding`. A byte that already has a comment,
+yours or that of another extension, keeps it, and the dialog counts such findings.
+F4 on the same findings removes the comments again, and F4 after another run of the
+extension replaces them. Once you edit or reattach such a comment it is yours, and
+F4 leaves it alone. Unloading the extension does not remove them.
+
+**F3 Follow** in the catalog lets the selected extension follow the cursor. The
+editor then runs it again after each cursor move and each change of the
+document, and shows its findings as marks in the views. The marks are a separate
+layer: the ones **F3 Mark** made stay. The run takes place between key presses,
+so moving the cursor never waits for it, and a newer position replaces an
+unfinished run. An edit, a search or an open dialog pauses it. One extension
+follows at a time. F3 on the same row stops it, as does unloading the extension,
+and its marks disappear at once. Following continues in the next file you open. If
+a run fails, it stops and the status line gives the reason. Extensions that
+propose edits, analyze a marked block, keep data or ask for values cannot follow.
+The [same-bytes example](../examples/plugins/README.md) uses this
+to mark copies of the four bytes at the cursor.
+
+Loading rejects a module over 1 MiB, a module with a start function or with
+imports that its other manifest lines do not allow, a module
+without the plugin ABI 1 exports, and a module that uses an unsupported Wasm
+proposal. Each run uses a fresh instance with at most 16 MiB of memory, 200
+million fuel units and 10 seconds. A key in a view has the same limits.
 
 In the browser, choose **Load manifest** in the Extensions panel and select
 the manifest and its module together. Selecting only the manifest names the
@@ -2867,23 +2895,141 @@ command once. When a view accepts keys, they go to the module with the
 focused row. **F3 Mark in views**, or F3, underlines the findings in Hex and Code until the
 document changes, and the status line shows the label at the cursor when it
 has no other message; the browser Text view shows neither annotation colors nor
-marks. The
+marks. **F4 Keep as comments**, or F4, adds the findings to Names, and the sidecar
+export includes them. **Follow with** next to an entry does the same as F3 in the native
+catalog, and **Stop following with** ends it. The
 [Wasm plugin runtime decision](adr/0008-wasm-plugin-runtime.md#production-analysis-abi)
 describes the ABI, and [examples/plugins](../examples/plugins/README.md) has
 buildable examples.
+
+### Extensions on the command line
+
+`--run-extension` runs one analysis module on one file without a terminal and
+prints its report:
+
+```sh
+hiewbie --run-extension zip-entries.hxe archive.zip
+hiewbie --run-extension int3-runs.hxe --offset 0x400 --json program.exe
+hiewbie --run-extension int3-to-nop.hxe --extension-block 400:600 program.exe
+```
+
+The manifest, the hash check, the limits and the module's view of the file are
+the same as in the editor. A module with `input=window` starts at the position
+that `--offset`, `--entry` or `--end` selects. A module with `input=block` needs
+`--extension-block START:END`, a half-open range of hexadecimal file offsets. The
+report lists the message, the view rows and the findings with their file
+offsets. `--json` prints the same as a schema version 1 object, with offsets and
+lengths as decimal text. Keys are never sent to the module, so a view with
+several pages shows its first one. Version 1 manifests name a built-in command
+and are refused.
+
+An edit extension prints a summary of its proposal and whether a saved decision
+covers it. Nothing is applied. With `--extension-copy OUTPUT` the command writes
+the file with the proposal applied to a new path; the input file never changes,
+and an existing output is never replaced. That needs the decision **Always**,
+saved in the editor for that exact module. Without one the command ends with
+`approval required`, and after **Never** with `edit denied`. Both exit with an
+error, write no file and never wait for an answer. Session decisions belong to
+an open editor and do not count.
+
+A module that derives output prints its size and kind. `--extension-output OUTPUT`
+writes the output to a new path, under the same rule: the input file and an
+existing file are never replaced. You name the file, so no saved decision is
+needed.
+
+`--extension-argument ID=VALUE` sets one value the module asks for and can be
+repeated. The other values keep the defaults from the manifest. A value that does
+not fit its kind ends the command before the module runs.
+
+### Values for a module
+
+A module can ask for up to four values before it runs, for example a key or a
+range of addresses. Each one is a manifest line with an ID, a kind, a label and the
+text the field starts with:
+
+```text
+argument=low:number:Lowest value:400000
+argument=key:hex:Key bytes:
+```
+
+| Kind | What you enter | What the module gets |
+| --- | --- | --- |
+| `text` | Text, or nothing | UTF-8 |
+| `hex` | Pairs of hexadecimal digits, with or without spaces | The bytes |
+| `number` | Hexadecimal, or decimal with the suffix `t` | An unsigned 64-bit number, least significant byte first |
+
+Enter on such an entry opens a form. Typing replaces the value a field starts
+with; a caret key keeps it for editing. Tab, Up and Down change the field, Enter
+runs the module, and Escape returns to the catalog. A value that does not fit its
+kind is reported next to the form, and nothing runs. The form starts with your last
+values until the extension is unloaded. A value is limited to 256 bytes. The ID
+follows the rules of an extension ID, and a label has up to 24 characters. The
+catalog shows `has values` for such an entry.
+
+The browser shows the same form after you choose the entry.
+The [dwords-in-range example](../examples/plugins/README.md) finds 32-bit values
+between two numbers.
+
+### Derived output
+
+A module whose manifest says `output=text` or `output=bytes` can build data from
+its input, up to 16 MiB a run: source code, a decoded block, unpacked content.
+The module never writes it anywhere. The results show its size, and you decide
+whether to save it:
+
+- In the native editor, **F2 Save** asks for a path. Enter creates the file; the
+  open document and an existing file are refused, and the path stays in the field
+  for a correction. Page Down lists earlier paths. On Windows, `*` copies text
+  output to the clipboard, as in other HIEW export prompts.
+- In the browser, **F2 Save** in the results panel prepares a download link, and
+  F2 again starts the download.
+
+The output belongs to the results on screen: closing them drops it, and a key that
+changes the module's view replaces it. Text output must be valid UTF-8 without NUL
+characters. The catalog shows `has output` for such an entry. An extension that
+follows the cursor only marks its findings, so its output is ignored. The
+[copy-as-c example](../examples/plugins/README.md) writes a marked block as a C
+array.
+
+### Private data
+
+A module whose manifest says `storage=private` can keep one block of up to
+64 KiB, for example its settings. The editor stores it under the extension ID
+after a run or a view key that succeeded; a canceled or failed one stores
+nothing. The module cannot name a file or reach the data of another extension,
+so it needs no permission. The catalog shows `keeps data` for such an entry.
+
+The native editor and `--run-extension` use the file `extension-ID.data` in
+`$XDG_STATE_HOME/hiewbie/extensions`, `~/.local/state/hiewbie/extensions` or
+`%LOCALAPPDATA%\hiewbie\extensions`. The browser uses its local storage for this
+site. The data survives unload, rescan, restart and a new module version with the
+same ID. A module can store parts of a file it analyzed there. **F6 Forget** in
+the catalog, or **Forget** next to the entry in the browser, removes the data.
+Two editors that run the same extension at once keep the data stored last.
+An extension that keeps data cannot follow the cursor.
 
 ### Edit extensions
 
 A version 2 manifest may end with one more line, `capability=edit`. Such a
 module may change its copy of the input, and the editor then offers the
 changed bytes as a proposal. The catalog detail line shows
-`proposes edits` for these entries. Any other `capability=` value rejects the
-manifest.
+`proposes edits` for these entries.
+
+With `capability=resize` instead, a module may replace ranges of its input with more
+or fewer bytes, so the file can get longer or shorter. One run may replace up to 256
+ranges with at most 64 KiB each and 1 MiB in all. It also works with
+`input=document`, and then reaches any part of the open file. The catalog shows
+`proposes edits, can resize`. The summary then counts the removed and the added bytes,
+as in `-11 +4 bytes in 1 range, 00000000-0000000A`, and another line says whether the
+bytes after the change move. All ranges are one undoable edit. A device keeps its
+length, so such proposals are discarded there. The
+[hex-to-bytes example](../examples/plugins/README.md) replaces hexadecimal text with
+the bytes it spells. Any other `capability=` value rejects the manifest.
 
 When the run finishes, the dialog names the extension, the number of changed
 bytes and ranges, the first and last changed offsets, and the first change as
 hex bytes before and after. **Enter** applies the proposal as one undoable
-overwrite and enters edit mode; the bytes stay pending until **F9** saves
+edit and enters edit mode; the bytes stay pending until **F9** saves
 them, and Ctrl+Z undoes them. **Escape** or Ctrl+C discards the proposal and
 shows the findings. Nothing reaches the document before Enter.
 
@@ -2893,7 +3039,7 @@ decision belongs to that exact module, its ID and SHA-256, and lasts until
 the module is unloaded with F8 in the catalog or by a rescan, or until the
 editor exits. A changed module asks again. The catalog detail line shows
 `edits allowed` or `edits denied`. An allowed proposal still goes through
-the same checks and stages one undoable overwrite; the status line names
+the same checks and stages one undoable edit; the status line names
 the module.
 
 **Alt+F5 Always** and **Alt+F8 Never** make the same decisions and save
@@ -2904,7 +3050,7 @@ paths or document bytes. A saved decision survives unload, rescan and
 restart, and still matches only that module: an updated module asks again.
 The catalog shows `edits always allowed` or `edits never allowed`. **F6
 Forget** in the catalog removes the session and saved decisions of the
-selected extension. When the file cannot be written, nothing is saved and
+selected extension, and its private data. When the file cannot be written, nothing is saved and
 the proposal stays in the review. A file at that path that is not a list
 of decisions is reported in the catalog and never replaced.
 
@@ -2922,5 +3068,5 @@ and Undo reverts them. **Allow** and **Deny** record the same decisions as F5
 and F8 until the page reloads. **Always** and **Never** save them in the
 browser's local storage for this site, shared by the documents open in the
 page; a browser without local storage refuses them. **Forget** next to an
-entry in the Extensions panel removes its decisions. **Esc Discard**, or Escape, discards the
+entry in the Extensions panel removes its decisions and its private data. **Esc Discard**, or Escape, discards the
 proposal and shows the findings.

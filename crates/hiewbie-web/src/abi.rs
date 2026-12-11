@@ -10,8 +10,13 @@ use hiewbie_core::{ByteSource, EditSnapshot, FileOffset, MAX_READ_BYTES, MAX_SCR
 use crate::session::blocks::MAX_BROWSER_FILE_BYTES;
 use crate::session::{CopyChunk, Frame, Request, Session, encode_screen_snapshot};
 
-// Crypt source is limited to 16 KiB before JSON escaping.
-const MAX_REQUEST_BYTES: usize = hiewbie_core::transform::MAX_TRANSFORM_SOURCE * 6 + 512;
+// Crypt source is limited to 16 KiB before JSON escaping, and the private data
+// of an extension to 64 KiB before it is written as hexadecimal.
+const MAX_REQUEST_BYTES: usize = {
+    let script = hiewbie_core::transform::MAX_TRANSFORM_SOURCE * 6;
+    let data = hiewbie_plugin::MAX_STATE_BYTES * 2;
+    (if script > data { script } else { data }) + 512
+};
 
 #[allow(unsafe_code)]
 #[link(wasm_import_module = "hiewbie")]
@@ -245,6 +250,39 @@ pub extern "C" fn hx_extension_step(ticket: u32, elapsed_ms: u32) -> u32 {
         } else {
             2
         }
+    })
+}
+
+/// Run one fuel slice of the extension that follows the cursor.
+/// `previous_ms` is how long the last call took. Returns 0 when it has nothing
+/// to do, 1 while it is still running, and 2 when the view changed.
+#[allow(unsafe_code)]
+#[unsafe(no_mangle)]
+pub extern "C" fn hx_extension_follow_step(previous_ms: u32) -> u32 {
+    with_session(|session| {
+        let previous = std::time::Duration::from_millis(u64::from(previous_ms));
+        match session.step_extension_follow(previous) {
+            hiewbie_plugin::FollowStep::Idle => 0,
+            hiewbie_plugin::FollowStep::Running => 1,
+            hiewbie_plugin::FollowStep::Changed | hiewbie_plugin::FollowStep::Failed(_) => 2,
+        }
+    })
+}
+
+/// Copy what the extension behind the open results derived to the output.
+/// Return 0 when the results are gone or have none.
+#[allow(unsafe_code)]
+#[unsafe(no_mangle)]
+pub extern "C" fn hx_extension_output(ticket: u32) -> u32 {
+    with_session(|session| {
+        let Some(bytes) = session.extension_output(ticket) else {
+            return 0;
+        };
+        OUTPUT.with_borrow_mut(|output| {
+            output.clear();
+            output.extend_from_slice(bytes);
+        });
+        1
     })
 }
 

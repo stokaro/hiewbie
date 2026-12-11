@@ -29,7 +29,7 @@ pub use recovery::{Recovery, RecoveryState, recovery_pending};
 pub use save::{SaveCommit, SaveJob, SaveStart};
 pub use screen_export::{MAX_SCREEN_BYTES, ScreenDestination, TextExportDestination};
 
-pub use transform::{read_transform_program, write_new_transform_file};
+pub use transform::{read_transform_program, write_new_file, write_new_transform_file};
 
 use std::{
     fmt,

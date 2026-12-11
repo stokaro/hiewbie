@@ -712,11 +712,24 @@ try {
         await setFileInput(selector, [path]);
         if (selector === "#file") {
             const name = basename(path);
-            await poll(`the ready ${name} editor session`, () => evaluate(`
-                document.querySelector("#filename").textContent === ${JSON.stringify(name)} &&
-                document.querySelector("#position").textContent.length > 0 &&
-                !document.querySelector("#status").textContent.includes("Opening the local file")
-            `));
+            try {
+                await poll(`the ready ${name} editor session`, () => evaluate(`
+                    document.querySelector("#filename").textContent === ${JSON.stringify(name)} &&
+                    document.querySelector("#position").textContent.length > 0 &&
+                    !document.querySelector("#status").textContent.includes("Opening the local file")
+                `));
+            } catch (error) {
+                // Without this state a stalled worker, a lost file choice and
+                // a failed open all look alike in the CI log.
+                const state = await evaluate(`JSON.stringify({
+                    filename: document.querySelector("#filename").textContent,
+                    position: document.querySelector("#position").textContent,
+                    status: document.querySelector("#status").textContent,
+                    dialog: document.querySelector("#popup").hidden ? null
+                        : document.querySelector("#dialog-title").textContent,
+                })`).catch((failure) => failure.message);
+                throw new Error(`${error.message}; page state ${state}`);
+            }
         }
     }
     async function playMacro(path) {
@@ -3628,6 +3641,13 @@ try {
     await key("F3");
     await waitStatus("Marked 2 findings until the document changes");
     await poll("the clear-marks button", async () => (await text("#dialog-form")).includes("F3 Clear marks"));
+    // F4 keeps them as comments, and F4 again takes them back.
+    await key("F4");
+    await waitStatus("Added 2 comments");
+    await key("F4");
+    await waitStatus("Removed 2 comments");
+    await key("F4");
+    await waitStatus("Added 2 comments");
     await evaluate('document.querySelectorAll("#dialog-form .extension-finding")[1].click()');
     await waitPosition("0000000000000038");
     await poll("the closed findings", () => evaluate('document.querySelector("#popup").hidden'));
@@ -3636,6 +3656,14 @@ try {
     // The cursor is on a marked byte, so the status line shows its label.
     await waitStatus("[int3-runs] int3 padding");
     assert(!(await text("#position")).includes("*"));
+    await key("F12");
+    await poll("the kept findings in Names", async () =>
+        (await text("#dialog-title")) === "Names and annotations");
+    assert.deepEqual(await evaluate(`[...document.querySelectorAll('#dialog-form [aria-label="Annotations"] option')]
+        .map((row) => row.textContent)`),
+    ["FO 10 · comment · [int3-runs] int3 padding", "FO 38 · comment · [int3-runs] int3 padding"]);
+    await key("Escape");
+    await poll("the closed Names", () => evaluate('document.querySelector("#popup").hidden'));
     await loadPlugin("spin.hxe", "spin.wasm");
     await waitStatus("Extension registered");
     await key("F11");
@@ -3645,7 +3673,7 @@ try {
     await waitStatus("Extension canceled; the document is unchanged");
     assert(!(await text("#position")).includes("*"));
     assert.deepEqual(await readFile(paddingFixture), padding);
-    console.log("PASS: Chromium verified and ran a Wasm analysis on the worker, marked and jumped to a finding, and canceled an endless module.");
+    console.log("PASS: Chromium verified and ran a Wasm analysis on the worker, marked, kept and jumped to a finding, and canceled an endless module.");
 
     // A module's own view lists parsed fields; a row with an address goes there.
     const viewExample = fileURLToPath(new URL("../examples/plugins/mz-header/", import.meta.url));
@@ -3687,6 +3715,199 @@ try {
     await poll("the closed view", () => evaluate('document.querySelector("#popup").hidden'));
     assert.deepEqual(await readFile(peFixture), peHeader);
     console.log("PASS: Chromium showed a Wasm module's own view, folded a section with a key, and went to the address of a field.");
+
+    // The module keeps the folded sections as private data. A File opened
+    // later runs in another worker and gets them from localStorage.
+    const extensionData = () => evaluate('localStorage.getItem("hiewbie.extension-data.mz-header")');
+    const openHeaderView = async () => {
+        await key("F11");
+        await runEntry("MZ and PE headers");
+        await poll("the extension view", async () =>
+            (await text("#dialog-title")) === "Extensions · MZ and PE headers");
+    };
+    assert.equal(await extensionData(), "0100");
+    await goto("0");
+    await openHeaderView();
+    await evaluate('document.querySelector("#dialog-form .extension-view > button").focus()');
+    await cdpKey(" ", "Space", 0, " ");
+    await poll("the stored private data", async () => (await extensionData()) === "0101");
+    await selectFile("#file", peFixture);
+    await loadPlugin("mz-header.hxe", "mz-header.wasm");
+    await waitStatus("Extension registered");
+    await openHeaderView();
+    assert.equal(await firstRow(), "+ DOS header");
+    await runEntry("Esc");
+    await key("F11");
+    await runEntry("Forget MZ and PE headers data");
+    await waitStatus("Removed the private data of MZ and PE headers");
+    assert.equal(await extensionData(), null);
+    await openHeaderView();
+    assert.equal(await firstRow(), "- DOS header");
+    await runEntry("Esc");
+    console.log("PASS: Chromium kept a Wasm module's private data for the next File until Forget removed it.");
+
+    // A module with input=document reads the directory at the end of the File.
+    // The bytes before it exceed the 64 KiB window of the other modules.
+    const archiveExample = fileURLToPath(new URL("../examples/plugins/zip-entries/", import.meta.url));
+    for (const name of ["zip-entries.hxe", "zip-entries.wasm"]) {
+        await writeFile(join(pluginDirectory, name), await readFile(join(archiveExample, name)));
+    }
+    const archiveFixture = join(directory, "entries.zip");
+    const entryName = Buffer.from("note.txt", "latin1");
+    const entryHeader = (signature, length) => {
+        const header = Buffer.alloc(length);
+        header.write(signature, 0, "latin1");
+        return header;
+    };
+    const localHeader = entryHeader("PK\x03\x04", 30);
+    localHeader.writeUInt16LE(entryName.length, 26);
+    const directoryEntry = entryHeader("PK\x01\x02", 46);
+    directoryEntry.writeUInt16LE(entryName.length, 28);
+    const endRecord = entryHeader("PK\x05\x06", 22);
+    endRecord.writeUInt16LE(1, 8);
+    endRecord.writeUInt16LE(1, 10);
+    endRecord.writeUInt32LE(directoryEntry.length + entryName.length, 12);
+    endRecord.writeUInt32LE(localHeader.length + entryName.length, 16);
+    const archivePrefix = Buffer.alloc(0x50000, 0x90);
+    const archiveBytes = Buffer.concat([archivePrefix, localHeader, entryName, directoryEntry, entryName, endRecord]);
+    await writeFile(archiveFixture, archiveBytes);
+    await selectFile("#file", archiveFixture);
+    await loadPlugin("zip-entries.hxe", "zip-entries.wasm");
+    await waitStatus("Extension registered");
+    await key("F11");
+    await runEntry("ZIP entries");
+    await poll("the archive entries", async () => (await text("#dialog-title")) === "Extensions · ZIP entries");
+    assert((await text("#dialog-form")).includes("1-1 of 1 entries"));
+    const entryRow = `00050000 ${"0".padStart(12)}  stored     note.txt`;
+    assert.equal(await evaluate('document.querySelector("#dialog-form .extension-view > button").textContent'), entryRow);
+    await evaluate('document.querySelector("#dialog-form .extension-view > button").click()');
+    await waitPosition("0000000000050000");
+    await poll("the closed archive view", () => evaluate('document.querySelector("#popup").hidden'));
+    assert.deepEqual(await readFile(archiveFixture), archiveBytes);
+    console.log("PASS: Chromium let a Wasm module read the end of a File and went to the entry it found.");
+
+    // An extension that follows the cursor marks copies of the bytes there. The
+    // worker runs it again after each move, without a request from the page.
+    const followExample = fileURLToPath(new URL("../examples/plugins/same-bytes/", import.meta.url));
+    for (const name of ["same-bytes.hxe", "same-bytes.wasm"]) {
+        await writeFile(join(pluginDirectory, name), await readFile(join(followExample, name)));
+    }
+    const repeatedFixture = join(directory, "repeated.bin");
+    const repeated = Buffer.alloc(0x80);
+    for (const [offset, value] of [[0x00, "ABCD"], [0x18, "WXYZ"], [0x24, "ABCD"], [0x40, "WXYZ"]]) {
+        repeated.write(value, offset, "latin1");
+    }
+    await writeFile(repeatedFixture, repeated);
+    await selectFile("#file", repeatedFixture);
+    await mode("Hex");
+    await loadPlugin("same-bytes.hxe", "same-bytes.wasm");
+    await waitStatus("Extension registered");
+    // Marked bytes in the hexadecimal column, as text.
+    const markedText = () => evaluate(`[...document.querySelectorAll("#viewport .extension_mark")]
+        .map((span) => span.textContent).join(" ")`);
+    assert.equal(await markedText(), "");
+    await key("F11");
+    await runEntry("Follow with Same bytes nearby");
+    await poll("marks of the copy at 24", async () => /41\s*42\s*43\s*44/.test(await markedText()));
+    assert(!/57\s*58/.test(await markedText()));
+    await goto("18");
+    await poll("marks of the copy at 40", async () => {
+        const marked = await markedText();
+        return /57\s*58\s*59\s*5A/.test(marked) && !/41\s*42/.test(marked);
+    });
+    await key("F11");
+    await runEntry("Stop following with Same bytes nearby");
+    await waitStatus("Same bytes nearby no longer follows the cursor");
+    assert.equal(await markedText(), "");
+    assert.deepEqual(await readFile(repeatedFixture), repeated);
+    console.log("PASS: Chromium let a Wasm module follow the cursor and removed its marks when stopped.");
+
+    // What a module derives waits in the results until the user asks for it.
+    const outputExample = fileURLToPath(new URL("../examples/plugins/copy-as-c/", import.meta.url));
+    for (const name of ["copy-as-c.hxe", "copy-as-c.wasm"]) {
+        await writeFile(join(pluginDirectory, name), await readFile(join(outputExample, name)));
+    }
+    await selectFile("#file", repeatedFixture);
+    await loadPlugin("copy-as-c.hxe", "copy-as-c.wasm");
+    await waitStatus("Extension registered");
+    await mode("Hex");
+    for (const offset of ["18", "1b"]) {
+        await goto(offset);
+        await key("*");
+    }
+    // The catalog offers the entry only once the page knows about the block.
+    await waitStatus("Block marked");
+    await key("F11");
+    await runEntry("Block as a C array");
+    await poll("the output results", async () =>
+        (await text("#dialog-title")) === "Extensions · Block as a C array");
+    const outputControl = () => evaluate(`(() => {
+        const control = document.querySelector("#dialog-form .extension-output");
+        return { tag: control.tagName, text: control.textContent, name: control.download };
+    })()`);
+    assert.equal((await outputControl()).text, "F2 Save 108 bytes of text");
+    await key("F2");
+    await poll("the output download", async () => (await outputControl()).tag === "A");
+    assert.deepEqual(await outputControl(),
+        { tag: "A", text: "Download repeated.bin.txt", name: "repeated.bin.txt" });
+    assert.equal(await evaluate("extensionDownload.text()"),
+        "/* Generated by hiewbie copy-as-c. */\nstatic const unsigned char data[4] = {\n"
+        + "    0x57, 0x58, 0x59, 0x5a,\n};\n");
+    await key("Escape");
+    await poll("the closed output results", () => evaluate('document.querySelector("#popup").hidden'));
+    assert.deepEqual(await readFile(repeatedFixture), repeated);
+    console.log("PASS: Chromium offered what a Wasm module derived from a block as a download.");
+
+    // A module that declares arguments runs only after the user entered them.
+    const valuesExample = fileURLToPath(new URL("../examples/plugins/dwords-in-range/", import.meta.url));
+    for (const name of ["dwords-in-range.hxe", "dwords-in-range.wasm"]) {
+        await writeFile(join(pluginDirectory, name), await readFile(join(valuesExample, name)));
+    }
+    const addressFixture = join(directory, "addresses.bin");
+    const addresses = Buffer.alloc(0x20);
+    addresses.writeUInt32LE(0x401000, 8);
+    addresses.writeUInt32LE(0x402000, 16);
+    await writeFile(addressFixture, addresses);
+    await selectFile("#file", addressFixture);
+    await loadPlugin("dwords-in-range.hxe", "dwords-in-range.wasm");
+    await waitStatus("Extension registered");
+    const openValues = async () => {
+        await key("F11");
+        await runEntry("Dwords in a range");
+        await poll("the form of the module", async () =>
+            (await evaluate('document.querySelectorAll("#dialog-form label input").length')) === 2);
+    };
+    const formValues = () => evaluate(`[...document.querySelectorAll("#dialog-form label input")]
+        .map((field) => field.value)`);
+    const runValues = (low, high) => evaluate(`(() => {
+        const [low, high] = document.querySelectorAll("#dialog-form label input");
+        low.value = ${JSON.stringify(low)};
+        high.value = ${JSON.stringify(high)};
+        document.querySelector("#dialog-form button[type=submit]").click();
+    })()`);
+    await openValues();
+    assert.deepEqual(await formValues(), ["400000", "40FFFF"]);
+    await runValues("401000", "4Z1FFF");
+    await poll("the refused value", async () =>
+        (await text('#dialog-form [role="alert"]')).includes("Highest value: enter hex, or decimal with t"));
+    assert.deepEqual(await formValues(), ["401000", "4Z1FFF"]);
+    await runValues("401000", "401FFF");
+    await poll("the results for the entered values", async () =>
+        (await text("#dialog-title")) === "Extensions · Dwords in a range"
+        && (await text("#dialog-form")).includes("1 dwords in the range"));
+    assert((await text("#dialog-form")).includes("dword 00401000"));
+    await key("Escape");
+    await poll("the closed results", () => evaluate('document.querySelector("#popup").hidden'));
+    await openValues();
+    assert.deepEqual(await formValues(), ["401000", "401FFF"]);
+    // Cancel returns to the catalog.
+    await evaluate(`[...document.querySelectorAll("#dialog-form button")]
+        .find((control) => control.textContent === "Cancel").click()`);
+    await poll("the catalog behind the form", async () => (await text("#dialog-title")) === "Extensions");
+    await key("Escape");
+    await poll("the closed catalog", () => evaluate('document.querySelector("#popup").hidden'));
+    assert.deepEqual(await readFile(addressFixture), addresses);
+    console.log("PASS: Chromium asked for the values of a Wasm module and kept them for the next run.");
 
     // A row's command runs after the panel closes. This module always reports
     // one row that lists references to 10h, so the list replaces the panel.
@@ -3784,6 +4005,49 @@ try {
     assert.deepEqual(await readFile(paddingFixture), padding);
     await discardEdits();
     await poll("discarded proposal", async () => !(await text("#position")).includes("EDITMODE"));
+    // With capability=resize a proposal can change the length of the document.
+    const resizeExample = fileURLToPath(new URL("../examples/plugins/hex-to-bytes/", import.meta.url));
+    for (const name of ["hex-to-bytes.hxe", "hex-to-bytes.wasm"]) {
+        await writeFile(join(pluginDirectory, name), await readFile(join(resizeExample, name)));
+    }
+    const hexFixture = join(directory, "hex.txt");
+    await writeFile(hexFixture, "4D 5A 90 00 tail");
+    await selectFile("#file", hexFixture);
+    await loadPlugin("hex-to-bytes.hxe", "hex-to-bytes.wasm");
+    await waitStatus("Extension registered");
+    await mode("Hex");
+    for (const offset of ["0", "A"]) {
+        await goto(offset);
+        await key("*");
+    }
+    await waitStatus("Block marked");
+    await key("F11");
+    await runEntry("Hex text to bytes");
+    await poll("the resize proposal", async () => (await text("#dialog-form")).includes("proposes changes"));
+    const resizeReview = await text("#dialog-form");
+    for (const line of ["-11 +4 bytes in 1 range, 00000000-0000000A",
+        "The file gets 7 bytes shorter; what follows moves"]) {
+        assert(resizeReview.includes(line), `${line} missing in ${resizeReview}`);
+    }
+    await evaluate(`[...document.querySelectorAll("#dialog-form button")]
+        .find((button) => button.textContent === "Apply").click()`);
+    await poll("the staged resize", async () => (await text("#status")).startsWith("Staged -11 +4 bytes"));
+    await key("s", true);
+    await waitStatus("Patched copy ready");
+    await click("#download");
+    assert.deepEqual(await downloadBytes("hex.txt.patched", 9), Buffer.from("MZ\x90\x00 tail", "latin1"));
+    await discardEdits();
+    await poll("the discarded resize", async () => !(await text("#position")).includes("EDITMODE"));
+    console.log("PASS: Chromium let a Wasm module shorten the document after consent.");
+    await selectFile("#file", paddingFixture);
+    await loadPlugin("int3-to-nop.hxe", "int3-to-nop.wasm");
+    await waitStatus("Extension registered");
+    await mode("Hex");
+    for (const offset of ["8", "3F"]) {
+        await goto(offset);
+        await key("*");
+    }
+    await waitStatus("Block marked");
     // Deny discards this proposal and the module's later ones.
     await reviewEdit();
     await evaluate(`[...document.querySelectorAll("#dialog-form button")]

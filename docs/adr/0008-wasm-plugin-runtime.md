@@ -103,7 +103,10 @@ binds them. The host then validates the module and instantiates it once to
 check the ABI version. That check runs without a clock, so its 10 million
 fuel units are its only bound on both hosts.
 
-Plugin ABI 1 has no imports and no start function. The module exports:
+Plugin ABI 1 has no start function. A module has imports only if it
+[reads the document](#reading-the-document) itself,
+[keeps private data](#private-data), [derives output](#derived-output) or
+[takes arguments](#arguments). The module exports:
 
 | Export | Type | Meaning |
 | --- | --- | --- |
@@ -148,6 +151,129 @@ exhausted limit or an invalid report ends the instance. The last valid rows
 stay on the screen and still go to their ranges, but take no more keys.
 Closing the view drops the instance.
 
+### Reading the document
+
+A module with `input=block` or `input=window` receives at most 64 KiB and
+imports nothing. That is too little for a format whose index is far from the
+cursor, such as a ZIP directory. A manifest with `input=document` names a
+module that fetches bytes itself, through these imports from `hiewbie`:
+
+| Import | Type | Meaning |
+| --- | --- | --- |
+| `document_len` | `() -> i64` | Length of the document |
+| `cursor` | `() -> i64` | File offset of the cursor when the run started |
+| `read` | `(offset: i64, to: i32, len: i32) -> i32` | Copies document bytes to guest memory and returns how many |
+
+The host then calls `hiewbie_analyze` with 0 and does not need
+`hiewbie_input`. Ranges in the report are file offsets. Bytes include pending
+edits. A read is short at the end of the document and after 64 KiB, and
+returns 0 past the end. A negative argument or a target outside guest memory
+ends the call. Offsets are 64-bit, so a module can work beyond 4 GiB.
+
+`hiewbie.read` raises a host error, which suspends the guest. The runtime asks
+the frontend for the bytes, writes them, and resumes the call. The native
+worker reads from the editor it borrows, and the browser session reads between
+fuel slices, so both use one code path and the guest never blocks the browser
+worker inside a read. A read costs 1,000 fuel units plus one per byte. The
+budget of 200 million units therefore also bounds reading, to less than
+200 MB for each call, and no separate quota exists.
+
+Every read checks the document revision of the run. A change ends the call, so
+one report never mixes two states of the document. View events use the same
+revision, which lets a module load the next part of a long list when the user
+asks for it. A read that fails ends the call with the reason.
+
+Reading the open document is part of the analysis that needs no permission.
+The module learns no path and cannot reach another file. The manifest must
+declare `input=document` so that the catalog says **Analyze the whole file**; a
+module whose imports and manifest disagree is rejected when it loads, as is any
+other import. `capability=edit` cannot be combined with it, because it changes
+bytes that the host copied up front. `capability=resize` can, because it names
+each range.
+
+### Private data
+
+A module that declares `storage=private` in its manifest can use two more
+imports from `hiewbie`:
+
+| Import | Type | Meaning |
+| --- | --- | --- |
+| `load` | `(to: i32, len: i32) -> i32` | Copies up to `len` bytes of the private data to guest memory and returns the length of all of it |
+| `store` | `(from: i32, len: i32) -> ()` | Replaces the private data of this run |
+
+The data is one block of at most 64 KiB for each extension ID. The guest works on
+a copy: a frontend passes the stored block when a run starts, and gets the new one
+with the report of an analysis or a view event that succeeded. So a trap, an
+invalid report, a cancellation and an exhausted limit all leave the stored data
+as it was, and an unchanged block is not written again. Storing nothing removes
+it. Both calls cost 1,000 fuel units plus one per byte.
+
+The module gets no path, file or key, only its own block. The host chooses the
+place and bounds the size, so this is not file access and asks for no
+permission. The manifest must still declare it: the catalog then says that the
+extension keeps data, and a module whose imports and manifest disagree is
+rejected when it loads.
+
+The data belongs to the ID and not to the module hash, unlike an edit decision.
+Settings should survive an update, and the data grants nothing. A module with the
+same ID can therefore read what an earlier one stored. Only one module with an ID
+can be loaded at a time.
+
+The native editor and the command line store a file for each extension in the
+state directory, replaced atomically. The browser page stores an item in local
+storage and passes it to the worker before each run. No lock spans a run: if two
+editors run an extension at once, the last one to finish wins.
+
+### Derived output
+
+A module that declares `output=text` or `output=bytes` can use one more import:
+
+| Import | Type | Meaning |
+| --- | --- | --- |
+| `emit` | `(from: i32, len: i32) -> ()` | Appends guest memory to the output of this call |
+
+One call derives at most 16 MiB. `emit` costs 1,000 fuel units plus one per byte.
+The report carries the output only when the whole call succeeded; text must also
+be valid UTF-8 without NUL, checked over the joined pieces, so a character may be
+split between two `emit` calls.
+
+The module has no way to name a destination, and nothing leaves the editor when it
+calls `emit`. The host keeps the bytes with the results, and saving them is a
+command of the user: a path in the native prompt, `--extension-output` on the
+command line, a download in the browser. This is why output is not a protected
+capability and has no saved decision. A module that writes to a file of its own
+choice would need one.
+
+The native editor and the command line only create new files, through a synced
+temporary file in the same directory. A module cannot declare both an output and
+`capability=edit`: accepting an edit closes the results that own the output.
+
+### Arguments
+
+A manifest can have up to four lines `argument=<id>:<kind>:<label>:<default>`. The
+module then has one more import:
+
+| Import | Type | Meaning |
+| --- | --- | --- |
+| `argument` | `(index: i32, to: i32, len: i32) -> i32` | Copies up to `len` bytes of an argument to guest memory and returns its whole length |
+
+The index follows the order of the manifest lines; another one ends the call. A
+call costs 1,000 fuel units plus one per copied byte, and an argument stays the same
+for the whole run, including view events.
+
+The host draws the form, reads the keys and converts the text. The guest gets bytes
+that already fit the declared kind: UTF-8 text, bytes, or a 64-bit number, least
+significant byte first. So the module has no prompt of its own, cannot ask in the
+middle of a run and cannot imitate a question of the editor. It also never waits
+for the user, which keeps its deadline meaningful and lets the command line pass
+the same values as options.
+
+The manifest holds the questions because the host must know them before it runs
+any code. The form names the extension that asks. Arguments need no permission: the
+user typed them for this module. A module with arguments cannot follow the cursor.
+
+### Row commands
+
 A command row names one of these commands:
 
 | Command | Effect on the row's range |
@@ -187,8 +313,8 @@ runtime enforces a ten-second deadline with it. The native editor runs the
 steps on a worker thread through the same cancelable path as executable
 inspection and checks a cancellation flag between them. Escape and Ctrl+C
 cancel within one slice, and the terminal keeps redrawing. The worker is a
-thread, not a separate process. The guest has no host imports, so no
-transport is needed. Isolation comes from Wasmi validation, fuel, store
+thread, not a separate process. The only host function suspends the guest
+until the same thread has read the document, so no transport is needed. Isolation comes from Wasmi validation, fuel, store
 limits and the deadline, not from the OS.
 
 The browser compiles the same runtime into the editor's WebAssembly module.
@@ -221,8 +347,32 @@ of the mark, after the extension ID in brackets, so module text cannot pass
 for the user's. Where marks overlap, the shortest range gives the label. A
 user color covers the underline. Clearing the marks, unloading the extension,
 or marking another run removes them and leaves user annotations alone. Marks
-are never persisted. Module-supplied colors and persisted annotations remain
-open.
+are never persisted. Module-supplied colors remain open.
+
+Findings become annotations only when the user presses F4. The editor then adds a
+comment at the first byte of each finding and records the extension ID as its
+owner. `Annotations::toggle_owned` touches only entries with that owner: it
+replaces the earlier ones, or removes them if nothing would change. A byte with a
+comment from anyone else is skipped and counted. The change is complete or does not
+happen, for example when it would exceed 1,024 annotations. Editing an owned
+comment clears the owner, so no later run can overwrite the user's text. This is a
+host action like F3, so the module needs no capability and cannot cause it.
+
+An extension can also follow the cursor. This is a host mode, not an ABI or
+manifest feature: the user turns it on for any module that only reads and needs
+no marked block. `Follower` in `hiewbie-plugin` holds the state for both hosts.
+It compares the cursor and the `DocumentRevision` with the ones its marks
+describe, starts a fresh instance when they differ, and drops an unfinished run
+as soon as they differ again. The native main loop runs one fuel slice between
+polls for input, on the same thread; the browser worker runs up to eight on a
+timer of its own. Only the time spent in slices counts toward the deadline, so a
+suspended process does not end the run. The marks live in a second layer of the
+editor, bound to the revision like the first one. Stopping, unloading or a failed
+run clears that layer and leaves nothing that could write to it later.
+
+A fresh instance per position keeps runs independent, at the cost of repeating
+the instantiation. A module that kept state between positions would need an ABI
+for events outside a view, which no extension needs yet.
 
 A manifest that declares `capability=edit` lets the module propose bytes.
 The ABI does not change: after `hiewbie_analyze` returns and the report
@@ -232,11 +382,28 @@ still names the same bytes. Without the capability the host never reads the
 buffer, so an undeclared edit has no effect and leads to no prompt. A
 rejected report yields no proposal.
 
+A manifest that declares `capability=resize` needs a module that imports
+`hiewbie.replace(offset: i64, removed: i64, from: i32, len: i32)`. Each call names a
+range relative to the start of the input, or a document offset for
+`input=document`, and the bytes to put there. The host copies them at once. Calls
+must come in order, and ranges may not overlap or start at the same offset, so every
+proposal has one meaning. The offsets always count from the input as the module
+received it, not from the result of an earlier call. A call may remove everything
+(`len` 0) or only insert (`removed` 0). Only `hiewbie_analyze` may call it, and the
+host does not read the input buffer back in this mode. The limits are 256 ranges,
+64 KiB for one range and 1 MiB in all.
+
+The two capabilities exclude each other by the imports of the module: a module that
+imports `hiewbie.replace` loads only with `capability=resize`, and any other module
+only without it. A saved decision is bound to the module's SHA-256, so a decision
+for in-place edits can never cover a resize.
+
 The core binds a proposal to the `DocumentRevision` captured with the
 input: the layout identity and generation. `Editor::apply_extension_edit`
 rechecks read-only state, active operations, that revision and the
-original bytes, then stages the smallest covering overwrite as one undo
-step in a new edit transaction. The overwrite records only bytes that
+original bytes, then stages the smallest covering overwrite, or all replaced ranges
+together, as one undo step in a new edit transaction. Replaced ranges that already
+hold the proposed bytes are left out. The overwrite records only bytes that
 differ, so unchanged bytes inside the span stay unmodified. The native
 dialog and the browser panel ask for each proposal separately, with the
 same summary and preview text from the core. `extension_edit_blocker`
@@ -265,6 +432,16 @@ holds IDs, hashes and decisions, so it reveals which modules the user
 trusts but no paths or document content. Saving needs storage: without a
 writable location the review keeps the proposal and reports why.
 
+The command line runs a module through the same loader, input selection and
+runtime as the editor. It has no way to ask, so it never creates a decision: it
+reads the saved ones and treats a missing one as a refusal. Reading the report of
+an edit extension needs no approval, because the proposal has no effect. The
+effect is `--extension-copy`, which applies the proposal in memory and publishes
+the result as a new file. The saved decision is checked before the module runs
+and again right before the copy, for the case that it is removed meanwhile.
+Without Allow the process exits with an error that says whether approval is
+missing or was denied.
+
 Protected capabilities other than edit, and their registration review, are
 not implemented.
 
@@ -282,9 +459,9 @@ default settings file the first time the catalog opens, in file-name order.
 F5 rescans that directory and F8 unloads a local entry with its module. The
 [command reference](../commands.md#installed-extensions) gives the rules.
 
-Still open in this slice: protected capabilities beyond edit consent,
-host imports, persisted annotations, views that stream output or receive
-mouse and resize events, formats, and a bundled browser extension set.
+Still open in this slice: protected capabilities beyond edit consent, views
+that stream output or receive mouse and resize events, formats, and a bundled
+browser extension set.
 
 ## Integration follow-up
 

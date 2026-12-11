@@ -7,6 +7,7 @@ using System.Collections.Generic;
 using System.ComponentModel;
 using System.Runtime.InteropServices;
 using System.Text;
+using System.Threading;
 using Microsoft.Win32.SafeHandles;
 
 public static class PromptConsole {
@@ -265,6 +266,16 @@ public static class PromptConsole {
         Mouse(x, y, (uint)(ushort)delta << 16, 0, 4);
     }
 
+    // Another process, such as the clipboard service, can hold the clipboard
+    // for a moment. Opening it then fails with ERROR_ACCESS_DENIED.
+    static void WaitForClipboard(IntPtr owner) {
+        for (int attempt = 0; !OpenClipboard(owner); attempt++) {
+            var error = new Win32Exception(Marshal.GetLastWin32Error());
+            if (error.NativeErrorCode != 5 || attempt == 200) throw error;
+            Thread.Sleep(10);
+        }
+    }
+
     public static void Clipboard(string value) {
         var bytes = Encoding.Unicode.GetBytes(value + "\0");
         // A message-only window can own CF_UNICODETEXT without appearing on screen.
@@ -279,7 +290,7 @@ public static class PromptConsole {
             if (data == IntPtr.Zero) throw LastError();
             try { Marshal.Copy(bytes, 0, data, bytes.Length); }
             finally { GlobalUnlock(memory); }
-            if (!OpenClipboard(owner)) throw LastError();
+            WaitForClipboard(owner);
             try {
                 if (!EmptyClipboard()) throw LastError();
                 if (SetClipboardData(13, memory) == IntPtr.Zero) throw LastError();
@@ -293,13 +304,13 @@ public static class PromptConsole {
         }
     }
     public static uint FirstClipboardFormat() {
-        if (!OpenClipboard(IntPtr.Zero)) throw LastError();
+        WaitForClipboard(IntPtr.Zero);
         try { return EnumClipboardFormats(0); }
         finally { CloseClipboard(); }
     }
 
     public static byte[] ClipboardBytes(uint format) {
-        if (!OpenClipboard(IntPtr.Zero)) throw LastError();
+        WaitForClipboard(IntPtr.Zero);
         try {
             var memory = GetClipboardData(format);
             if (memory == IntPtr.Zero) throw LastError();

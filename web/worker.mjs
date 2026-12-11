@@ -20,6 +20,7 @@ let extensionActive = false;
 // The analysis deadline runs on the worker's clock, from the first frame
 // that shows the run.
 let extensionClock;
+let followTimer;
 let stringsActive = false;
 let logicalActive = false;
 let blockTransferActive = false;
@@ -135,6 +136,28 @@ function samePointerLayout(previous, frame) {
         && frame.lines.every((row, index) => samePointerRow(previous.lines[index], row));
 }
 
+// Step the extension that follows the cursor between other requests. A newer
+// position replaces an unfinished run, so this never holds up input.
+function scheduleFollow() {
+    if (followTimer !== undefined) return;
+    followTimer = setTimeout(() => {
+        followTimer = undefined;
+        try {
+            let state = 1;
+            let previous = 0;
+            for (let step = 0; step < 8 && state === 1; step++) {
+                const started = performance.now();
+                state = wasm.hx_extension_follow_step(previous);
+                previous = Math.max(0, Math.ceil(performance.now() - started));
+            }
+            if (state === 1) scheduleFollow();
+            else if (state === 2) publish();
+        } catch (error) {
+            postMessage({ kind: "error", text: String(error.message ?? error) });
+        }
+    }, 16);
+}
+
 function publish(requestId, startsHexEdit) {
     if (!wasm.hx_frame()) return;
     const frame = JSON.parse(decoder.decode(output()));
@@ -161,6 +184,7 @@ function publish(requestId, startsHexEdit) {
     logicalActive = logicalScanning;
     blockTransferActive = blockTransferScanning;
     cryptActive = frame.crypt?.state === "scanning";
+    if (frame.extension_follow_pending) scheduleFollow();
     const extensionRun = frame.extension_run?.state === "scanning" ? frame.extension_run : undefined;
     extensionActive = Boolean(extensionRun);
     if (extensionRun && extensionClock?.ticket !== extensionRun.ticket) {
@@ -535,6 +559,8 @@ self.onmessage = async ({ data: message }) => {
             if (!wasm.hx_open(BigInt(file.size))) throw new Error("The editor could not open the local file.");
             clearTimeout(operationTimer);
             operationTimer = undefined;
+            clearTimeout(followTimer);
+            followTimer = undefined;
             source = file;
             pointerFrame = undefined;
             sessionModified = false;
@@ -627,6 +653,16 @@ self.onmessage = async ({ data: message }) => {
                 blob: new Blob([output()], { type: "application/octet-stream" }),
             });
             break;
+        case "extension_output": {
+            const found = wasm.hx_extension_output(message.ticket);
+            const type = message.text ? "text/plain;charset=utf-8" : "application/octet-stream";
+            postMessage({
+                kind: "extension_output_download",
+                ticket: message.ticket,
+                blob: found ? new Blob([output()], { type }) : undefined,
+            });
+            break;
+        }
         case "block_import":
             await importBlock(message.file, message.ticket);
             break;
@@ -636,6 +672,8 @@ self.onmessage = async ({ data: message }) => {
         case "dispose":
             clearTimeout(operationTimer);
             operationTimer = undefined;
+            clearTimeout(followTimer);
+            followTimer = undefined;
             await releaseAllSnapshots();
             self.close();
             break;

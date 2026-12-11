@@ -18,7 +18,10 @@ use crate::bookmark::{
     BOOKMARK_SLOTS, Bookmark, BookmarkCommand, BookmarkMark, BookmarkViewport, Bookmarks,
 };
 use crate::calculator::{self, CalculationError};
-use crate::extensions::{Input, MAX_EXTENSION_BYTES, Operation, ProposedEdit, RowCommand};
+use crate::extensions::{
+    AnalysisManifest, EditCapability, Input, MAX_EXTENSION_BYTES, Operation, ProposedEdit,
+    RowCommand,
+};
 use crate::formats::{
     AddressError, BinaryFormat, DosAddress, Endian, Executable, FileLayout, FileRange, NeAddress,
     StructureRef, VirtualAddress,
@@ -426,6 +429,9 @@ pub struct Editor<S: ByteSource> {
     /// Ranges an extension reported, shown in the views until the document
     /// changes. They are not user annotations and are never saved.
     extension_marks: Option<ExtensionMarks>,
+    /// The same for an extension that follows the cursor. A separate layer
+    /// keeps the marks of a finished run while this one is replaced.
+    followed_marks: Option<ExtensionMarks>,
     navigation: NavigationHistory,
     display_base: DisplayBase,
     show_file_offsets: bool,
@@ -469,6 +475,7 @@ impl<S: ByteSource> Editor<S> {
             persist_bookmarks: false,
             annotations: Annotations::default(),
             extension_marks: None,
+            followed_marks: None,
             navigation: NavigationHistory::default(),
             display_base: DisplayBase::default(),
             show_file_offsets: false,
@@ -3253,7 +3260,9 @@ impl<S: ByteSource> Editor<S> {
     }
 
     /// Copy the logical bytes an analysis extension receives, including
-    /// pending edits, together with the offset of the first byte.
+    /// pending edits, together with the offset of the first byte. A module
+    /// that reads the document itself receives none; see
+    /// [`Self::read_for_extension`].
     pub fn extension_input(&mut self, input: Input) -> Result<(FileOffset, Vec<u8>), Error> {
         self.require_extension_context()?;
         let limit = |len: u64| {
@@ -3285,12 +3294,40 @@ impl<S: ByteSource> Editor<S> {
                 }
                 (offset, limit(remaining.min(MAX_EXTENSION_BYTES as u64))?)
             }
+            Input::Document => {
+                if self.document.is_empty() {
+                    return Err(Error::Analysis("The file is empty".into()));
+                }
+                (FileOffset::new(0), 0)
+            }
         };
         let mut bytes = vec![0; len];
         if self.document.read_at(offset, &mut bytes)? != len {
             return Err(Error::Block("Extension input extends beyond the file"));
         }
         Ok((offset, bytes))
+    }
+
+    /// Fill `out` with logical bytes, including pending edits, for a module
+    /// that reads the document itself. `revision` is the one its run started
+    /// with, so one run never mixes bytes from two states of the document.
+    pub fn read_for_extension(
+        &mut self,
+        revision: &DocumentRevision,
+        offset: FileOffset,
+        out: &mut [u8],
+    ) -> Result<(), Error> {
+        if !revision.matches(&self.document) {
+            return Err(Error::Analysis(
+                "The document changed after the extension started".into(),
+            ));
+        }
+        if self.document.read_at(offset, out)? != out.len() {
+            return Err(Error::Analysis(
+                "The read extends beyond the end of the file".into(),
+            ));
+        }
+        Ok(())
     }
 
     /// Check a command that a module attached to a view row, and return what
@@ -3359,6 +3396,32 @@ impl<S: ByteSource> Editor<S> {
         revision: DocumentRevision,
         marks: Vec<ExtensionMark>,
     ) -> Result<(), Error> {
+        self.extension_marks = Some(self.bind_marks(owner, revision, marks)?);
+        Ok(())
+    }
+
+    /// Show the current findings of the extension that follows the cursor, in
+    /// place of its earlier ones. Marks of a finished run stay.
+    pub fn set_followed_marks(
+        &mut self,
+        owner: &str,
+        revision: DocumentRevision,
+        marks: Vec<ExtensionMark>,
+    ) -> Result<(), Error> {
+        self.followed_marks = Some(self.bind_marks(owner, revision, marks)?);
+        Ok(())
+    }
+
+    pub fn clear_followed_marks(&mut self) {
+        self.followed_marks = None;
+    }
+
+    fn bind_marks(
+        &self,
+        owner: &str,
+        revision: DocumentRevision,
+        marks: Vec<ExtensionMark>,
+    ) -> Result<ExtensionMarks, Error> {
         if !revision.matches(&self.document) {
             return Err(Error::Analysis(
                 "The document changed after the extension ran; run it again".into(),
@@ -3383,12 +3446,11 @@ impl<S: ByteSource> Editor<S> {
                 "An extension mark lies outside the file".into(),
             ));
         }
-        self.extension_marks = Some(ExtensionMarks {
+        Ok(ExtensionMarks {
             owner: owner.into(),
             revision,
             marks,
-        });
-        Ok(())
+        })
     }
 
     /// Remove the marks, or only those of `owner`. Returns whether any were
@@ -3418,34 +3480,48 @@ impl<S: ByteSource> Editor<S> {
     #[must_use]
     pub fn extension_mark(&self, offset: FileOffset) -> bool {
         self.visible_extension_marks()
-            .is_some_and(|marks| marks.marks.iter().any(|mark| mark.range.contains(offset)))
+            .any(|marks| marks.marks.iter().any(|mark| mark.range.contains(offset)))
     }
 
     /// The extension's ID and label for the visible mark on this byte. Where
-    /// marks overlap, the shortest range describes the byte most closely.
+    /// marks overlap, the shortest range describes the byte most closely. A
+    /// finished run comes before the extension that follows the cursor.
     #[must_use]
     pub fn extension_label(&self, offset: FileOffset) -> Option<(&str, &str)> {
-        let marks = self.visible_extension_marks()?;
-        marks
-            .marks
-            .iter()
-            .filter(|mark| mark.range.contains(offset))
-            .min_by_key(|mark| mark.range.len)
-            .map(|mark| (marks.owner.as_str(), mark.label.as_str()))
+        self.visible_extension_marks().find_map(|marks| {
+            marks
+                .marks
+                .iter()
+                .filter(|mark| mark.range.contains(offset))
+                .min_by_key(|mark| mark.range.len)
+                .map(|mark| (marks.owner.as_str(), mark.label.as_str()))
+        })
     }
 
-    fn visible_extension_marks(&self) -> Option<&ExtensionMarks> {
-        self.extension_marks
-            .as_ref()
+    fn visible_extension_marks(&self) -> impl Iterator<Item = &ExtensionMarks> {
+        [&self.extension_marks, &self.followed_marks]
+            .into_iter()
+            .flatten()
             .filter(|marks| !self.is_editing() && marks.revision.matches(&self.document))
     }
 
-    /// Why a proposed extension edit cannot be applied in the current state.
-    /// Frontends check this before they ask for consent.
+    /// Whether an analysis could start now: no edit, search or block
+    /// operation is active.
     #[must_use]
-    pub fn extension_edit_blocker(&self) -> Option<&'static str> {
+    pub fn can_run_extension(&self) -> bool {
+        self.require_extension_context().is_ok()
+    }
+
+    /// Why an edit that this module proposes cannot be applied in the current
+    /// state. Frontends check this before they ask for consent.
+    #[must_use]
+    pub fn extension_edit_blocker(&self, manifest: &AnalysisManifest) -> Option<&'static str> {
         if self.read_only {
             Some("the document is open read-only")
+        } else if manifest.edits == Some(EditCapability::Resize)
+            && !self.document.source().supports_structural_edits()
+        {
+            Some("a device keeps its length")
         } else if self.mode == ViewMode::Text {
             Some("Text view cannot apply them; run the extension in Hex or Decode")
         } else {
@@ -3453,8 +3529,8 @@ impl<S: ByteSource> Editor<S> {
         }
     }
 
-    /// Stage the bytes an edit extension proposed, after the user confirmed
-    /// them, as one undoable overwrite in a new edit transaction. A read-only
+    /// Stage the change an extension proposed, after the user confirmed it,
+    /// as one undoable command in a new edit transaction. A read-only
     /// document, an active operation, or any change to the document since
     /// the input was read rejects the edit and changes nothing.
     pub fn apply_extension_edit(&mut self, edit: &ProposedEdit) -> Result<(), Error> {
@@ -3467,13 +3543,10 @@ impl<S: ByteSource> Editor<S> {
                 "Switch to Hex or Decode to apply extension edits",
             ));
         }
-        if !edit.matches(&mut self.document)? {
-            return Err(Error::Analysis(
-                "The document changed after the extension ran; run it again".into(),
-            ));
+        edit.stage(&mut self.document)?;
+        if edit.moves_bytes() {
+            self.structure_changed();
         }
-        let (offset, bytes) = edit.overwrite();
-        self.document.overwrite(offset, bytes)?;
         self.edit_session = Some(Arc::new(()));
         self.insert_mode = false;
         Ok(())

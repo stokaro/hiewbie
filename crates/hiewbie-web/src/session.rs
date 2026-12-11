@@ -3,6 +3,7 @@ pub(crate) mod blocks;
 mod crypt;
 mod extensions;
 
+use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use hiewbie_core::codepage::{encode_cp437, pc_glyph};
@@ -37,8 +38,8 @@ use annotations::{AnnotationFrame, AnnotationTransfer};
 use blocks::{BlockImportFrame, BlockImportReview, FillProgress};
 use crypt::{CryptDraft, CryptFrame, CryptPanel};
 use extensions::{
-    ExtensionEntryFrame, ExtensionResults, ExtensionResultsFrame, ExtensionRun, ExtensionRunFrame,
-    LoadedPlugin,
+    ExtensionDataFrame, ExtensionEntryFrame, ExtensionResults, ExtensionResultsFrame, ExtensionRun,
+    ExtensionRunFrame, LoadedPlugin,
 };
 use hiewbie_core::annotations::sidecar::TextProfile;
 use hiewbie_core::transform::TransformSource;
@@ -374,6 +375,9 @@ pub(crate) enum Request {
     },
     RunExtension {
         index: usize,
+        /// What the user entered, one text for each argument.
+        #[serde(default)]
+        arguments: Vec<String>,
     },
     ExtensionStep {
         ticket: u32,
@@ -407,8 +411,20 @@ pub(crate) enum Request {
     ExtensionForget {
         index: usize,
     },
+    ExtensionFollow {
+        index: usize,
+    },
+    /// The private data the page stored for an extension, before a run.
+    ExtensionData {
+        id: String,
+        /// Hexadecimal; empty when there is none.
+        data: String,
+    },
     ExtensionDecisionsRestore {
         records: Vec<hiewbie_core::extensions::SavedEditDecision>,
+    },
+    ExtensionKeep {
+        ticket: u32,
     },
     ExtensionMark {
         ticket: u32,
@@ -1175,11 +1191,16 @@ pub(crate) struct Frame {
     extensions: Vec<ExtensionEntryFrame>,
     #[serde(skip_serializing_if = "Option::is_none")]
     extension_run: Option<ExtensionRunFrame>,
+    /// The worker steps the extension that follows the cursor.
+    extension_follow_pending: bool,
     extension_results: Option<ExtensionResultsFrame>,
     /// Every saved decision, present only after a change, for the page to
     /// store.
     #[serde(skip_serializing_if = "Option::is_none")]
     saved_extension_decisions: Option<Vec<hiewbie_core::extensions::SavedEditDecision>>,
+    /// Private data an extension changed, present once, for the page to store.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    extension_data: Option<ExtensionDataFrame>,
     block_marked: bool,
     block_offset: Option<String>,
     block_length: Option<String>,
@@ -1222,10 +1243,15 @@ pub(crate) struct Session<S: ByteSource> {
     /// Session and saved decisions about edit proposals, per module artifact.
     extension_grants: hiewbie_core::extensions::EditGrants,
     /// The page can store saved decisions; set by the first restore.
+    /// Private data by extension ID, until the page reloads.
+    extension_data: BTreeMap<String, Vec<u8>>,
+    /// The extension whose private data changed since the last frame.
+    extension_data_changed: Option<String>,
     extension_decision_storage: bool,
     /// Saved decisions changed since the last frame; the page stores them.
     extension_decisions_changed: bool,
     extension_run: Option<ExtensionRun>,
+    extension_follower: Option<hiewbie_plugin::Follower>,
     extension_results: Option<ExtensionResults>,
     extension_ticket: u32,
     replay: Option<ScriptPlayback>,
@@ -1281,9 +1307,12 @@ impl<S: ByteSource> Session<S> {
             extensions: Catalog::default(),
             extension_plugins: Vec::new(),
             extension_grants: hiewbie_core::extensions::EditGrants::default(),
+            extension_data: BTreeMap::new(),
+            extension_data_changed: None,
             extension_decision_storage: false,
             extension_decisions_changed: false,
             extension_run: None,
+            extension_follower: None,
             extension_results: None,
             extension_ticket: 0,
             replay: None,
@@ -1807,11 +1836,11 @@ impl<S: ByteSource> Session<S> {
                 self.status = "Extension registered".into();
                 return Ok(());
             }
-            Request::RunExtension { index } => match self.extensions.entry(index) {
+            Request::RunExtension { index, arguments } => match self.extensions.entry(index) {
                 Some(Entry::Operation { operation, .. }) => Command::RunExtension(operation),
                 Some(Entry::Analysis(manifest)) => {
                     let manifest = manifest.clone();
-                    return self.start_extension(&manifest);
+                    return self.start_extension(&manifest, arguments);
                 }
                 None => {
                     return Err(hiewbie_core::Error::Analysis(
@@ -1847,10 +1876,13 @@ impl<S: ByteSource> Session<S> {
                 return self
                     .apply_extension_edit(ticket, extensions::decision_scope(session, save));
             }
-            Request::ExtensionForget { index } => return self.forget_extension_decision(index),
+            Request::ExtensionForget { index } => return self.forget_extension(index),
+            Request::ExtensionFollow { index } => return self.toggle_extension_follow(index),
+            Request::ExtensionData { id, data } => return self.set_extension_data(&id, &data),
             Request::ExtensionDecisionsRestore { records } => {
                 return self.restore_extension_decisions(&records);
             }
+            Request::ExtensionKeep { ticket } => return self.keep_extension_findings(ticket),
             Request::ExtensionMark { ticket } => return self.toggle_extension_marks(ticket),
             Request::ExtensionDiscard {
                 ticket,
@@ -4966,9 +4998,11 @@ impl<S: ByteSource> Session<S> {
             request_failed: self.request_failed,
             extensions: self.extension_entries(),
             extension_run: self.extension_run_frame(),
+            extension_follow_pending: self.extension_follow_pending(),
             extension_results: self.extension_results_frame(),
             saved_extension_decisions: std::mem::take(&mut self.extension_decisions_changed)
                 .then(|| self.extension_grants.saved()),
+            extension_data: self.changed_extension_data(),
             block_marked: block.is_some(),
             block_offset: block.map(|block| format!("{:016X}", block.range.offset.get())),
             block_length: block.map(|block| format!("{:X}", block.range.len)),
@@ -5376,7 +5410,10 @@ mod tests {
             .iter()
             .position(|entry| entry.name == "Int3 padding to NOP")
             .unwrap();
-        session.request(Request::RunExtension { index });
+        session.request(Request::RunExtension {
+            index,
+            arguments: Vec::new(),
+        });
         let frame = session.frame();
         assert!(!frame.request_failed, "{}", frame.status);
         let ticket = frame.extension_run.unwrap().ticket;
@@ -5400,6 +5437,63 @@ mod tests {
     }
 
     #[test]
+    fn browser_resizes_the_document_after_consent() {
+        let original = b"4D 5A 90 00 tail".to_vec();
+        let mut session = Session::new(MemorySource::new(original.clone()));
+        session.register_analysis_extension(
+            include_str!("../../../examples/plugins/hex-to-bytes/hex-to-bytes.hxe").as_bytes(),
+            include_bytes!("../../../examples/plugins/hex-to-bytes/hex-to-bytes.wasm"),
+        );
+        session.request(Request::Mode { mode: "hex".into() });
+        session.request(Request::Goto { input: "0".into() });
+        session.request(Request::MarkBlock);
+        session.request(Request::Goto { input: "A".into() });
+        session.request(Request::MarkBlock);
+        let index = session
+            .frame()
+            .extensions
+            .iter()
+            .position(|entry| entry.name == "Hex text to bytes")
+            .unwrap();
+        session.request(Request::RunExtension {
+            index,
+            arguments: Vec::new(),
+        });
+        let ticket = session.frame().extension_run.unwrap().ticket;
+        while session.extension_running(ticket) {
+            session.request(Request::ExtensionStep {
+                ticket,
+                elapsed_ms: 0,
+            });
+        }
+        let proposal = session.frame().extension_results.unwrap().proposal.unwrap();
+        assert_eq!(
+            proposal.changes,
+            "-11 +4 bytes in 1 range, 00000000-0000000A"
+        );
+        assert_eq!(
+            proposal.movement.unwrap(),
+            "The file gets 7 bytes shorter; what follows moves"
+        );
+        session.request(Request::ExtensionApply {
+            ticket,
+            session: false,
+            save: false,
+        });
+        let frame = session.frame();
+        assert!(!frame.request_failed, "{}", frame.status);
+        assert!(
+            frame.status.starts_with("Staged -11 +4 bytes"),
+            "{}",
+            frame.status
+        );
+        assert_eq!(session.editor.document().len(), 9);
+        session.request(Request::Undo);
+        assert_eq!(session.editor.document().len(), original.len() as u64);
+        assert!(!session.dirty());
+    }
+
+    #[test]
     fn browser_asks_before_it_stages_an_extension_edit() {
         let mut session = Session::new(MemorySource::new(padding_sample()));
         let ticket = propose_in_browser(&mut session, "hex");
@@ -5409,6 +5503,7 @@ mod tests {
         let proposal = results.proposal.unwrap();
         assert_eq!(proposal.changes, "12 bytes in 2 ranges, 00000010-0000003F");
         assert_eq!(proposal.preview, "00000010: CC CC CC CC → 90 90 90 90");
+        assert_eq!(proposal.movement, None);
         assert_eq!(results.summary, "2 int3 runs become NOP");
         assert_eq!(browser_bytes(&mut session), padding_sample());
 
@@ -5458,7 +5553,10 @@ mod tests {
             .iter()
             .position(|entry| entry.name == "Int3 padding to NOP")
             .unwrap();
-        session.request(Request::RunExtension { index });
+        session.request(Request::RunExtension {
+            index,
+            arguments: Vec::new(),
+        });
         let ticket = session.frame().extension_run.unwrap().ticket;
         while session.extension_running(ticket) {
             session.request(Request::ExtensionStep {
@@ -5632,7 +5730,10 @@ mod tests {
             .iter()
             .position(|entry| entry.name == "Int3 padding to NOP")
             .unwrap();
-        session.request(Request::RunExtension { index });
+        session.request(Request::RunExtension {
+            index,
+            arguments: Vec::new(),
+        });
         let ticket = session.frame().extension_run.unwrap().ticket;
         while session.extension_running(ticket) {
             session.request(Request::ExtensionStep {
@@ -5670,7 +5771,10 @@ mod tests {
             .iter()
             .position(|entry| entry.name == "Int3 padding to NOP")
             .unwrap();
-        denied.request(Request::RunExtension { index });
+        denied.request(Request::RunExtension {
+            index,
+            arguments: Vec::new(),
+        });
         let ticket = denied.frame().extension_run.unwrap().ticket;
         while denied.extension_running(ticket) {
             denied.request(Request::ExtensionStep {
@@ -5691,6 +5795,48 @@ mod tests {
     }
 
     #[test]
+    fn browser_keeps_findings_as_comments_and_removes_them_again() {
+        let mut session = session_with_plugin();
+        session
+            .editor
+            .dispatch(Command::GotoFileTarget(FileOffset::new(4)))
+            .unwrap();
+        let index = analysis_index(&mut session);
+        session.request(Request::RunExtension {
+            index,
+            arguments: Vec::new(),
+        });
+        let ticket = session.frame().extension_run.unwrap().ticket;
+        while session.extension_running(ticket) {
+            session.request(Request::ExtensionStep {
+                ticket,
+                elapsed_ms: 0,
+            });
+        }
+        session.request(Request::ExtensionKeep { ticket: ticket + 1 });
+        assert!(session.frame().request_failed);
+        session.request(Request::ExtensionKeep { ticket });
+        let frame = session.frame();
+        assert!(!frame.request_failed, "{}", frame.status);
+        assert_eq!(frame.status, "Added 2 comments");
+        let owners: Vec<_> = session
+            .editor
+            .annotations()
+            .entries()
+            .iter()
+            .map(|entry| (entry.anchor.offset, entry.owner.as_deref()))
+            .collect();
+        assert_eq!(
+            owners,
+            [(0x10, Some("int3-runs")), (0x38, Some("int3-runs"))]
+        );
+        assert!(!session.dirty());
+        session.request(Request::ExtensionKeep { ticket });
+        assert_eq!(session.frame().status, "Removed 2 comments");
+        assert!(session.editor.annotations().entries().is_empty());
+    }
+
+    #[test]
     fn browser_marks_findings_until_cleared_or_the_document_changes() {
         let mut session = session_with_plugin();
         session
@@ -5698,7 +5844,10 @@ mod tests {
             .dispatch(Command::GotoFileTarget(FileOffset::new(4)))
             .unwrap();
         let index = analysis_index(&mut session);
-        session.request(Request::RunExtension { index });
+        session.request(Request::RunExtension {
+            index,
+            arguments: Vec::new(),
+        });
         let ticket = session.frame().extension_run.unwrap().ticket;
         while session.extension_running(ticket) {
             session.request(Request::ExtensionStep {
@@ -5747,6 +5896,69 @@ mod tests {
     }
 
     #[test]
+    fn browser_extension_follows_the_cursor_until_stopped() {
+        use hiewbie_plugin::FollowStep;
+        use std::time::Duration;
+
+        let follow = |session: &mut Session<MemorySource>| {
+            let mut changed = false;
+            while session.extension_follow_pending() {
+                changed |= session.step_extension_follow(Duration::ZERO) != FollowStep::Running;
+            }
+            changed
+        };
+        let marked = |session: &Session<MemorySource>, offset: u64| {
+            session.editor.extension_mark(FileOffset::new(offset))
+        };
+        let mut session = session_with_plugin();
+        session.request(Request::Mode { mode: "hex".into() });
+        let index = analysis_index(&mut session);
+        assert_eq!(session.frame().extensions[0].follows, None);
+        assert_eq!(session.frame().extensions[index].follows, Some(false));
+        assert!(!session.frame().extension_follow_pending);
+
+        session.request(Request::ExtensionFollow { index });
+        let frame = session.frame();
+        assert_eq!(frame.status, "Int3 padding runs follows the cursor");
+        assert_eq!(frame.extensions[index].follows, Some(true));
+        assert!(frame.extension_follow_pending);
+        assert!(follow(&mut session));
+        assert!(marked(&session, 0x10) && marked(&session, 0x38));
+        assert!(!session.frame().extension_follow_pending);
+
+        // The analysis starts at the cursor, so moving past a run drops it.
+        session.request(Request::Goto { input: "20".into() });
+        assert!(session.frame().extension_follow_pending);
+        assert!(follow(&mut session));
+        assert!(!marked(&session, 0x10) && marked(&session, 0x38));
+
+        // An edit pauses it and hides the marks; the next state resumes it.
+        session.request(Request::Begin);
+        session.request(Request::Key { input: '4' });
+        assert!(!session.frame().extension_follow_pending);
+        assert!(!marked(&session, 0x38));
+        assert_eq!(
+            session.step_extension_follow(Duration::ZERO),
+            FollowStep::Idle
+        );
+        session.request(Request::Discard);
+        assert!(follow(&mut session));
+        assert!(marked(&session, 0x38));
+        assert!(!session.dirty());
+
+        session.request(Request::ExtensionFollow { index });
+        let frame = session.frame();
+        assert_eq!(
+            frame.status,
+            "Int3 padding runs no longer follows the cursor"
+        );
+        assert_eq!(frame.extensions[index].follows, Some(false));
+        assert!(!marked(&session, 0x38) && !frame.extension_follow_pending);
+        session.request(Request::ExtensionFollow { index: 0 });
+        assert!(session.frame().request_failed);
+    }
+
+    #[test]
     fn browser_discards_a_proposal_or_refuses_it_in_read_only_and_text_view() {
         let mut session = Session::new(MemorySource::new(padding_sample()));
         let ticket = propose_in_browser(&mut session, "hex");
@@ -5783,7 +5995,10 @@ mod tests {
             mode: "text".into(),
         });
         let index = text.frame().extensions.len() - 1;
-        text.request(Request::RunExtension { index });
+        text.request(Request::RunExtension {
+            index,
+            arguments: Vec::new(),
+        });
         let ticket = text.frame().extension_run.unwrap().ticket;
         while text.extension_running(ticket) {
             text.request(Request::ExtensionStep {
@@ -5811,7 +6026,10 @@ mod tests {
             .dispatch(Command::GotoFileTarget(FileOffset::new(4)))
             .unwrap();
         let index = analysis_index(&mut session);
-        session.request(Request::RunExtension { index });
+        session.request(Request::RunExtension {
+            index,
+            arguments: Vec::new(),
+        });
         let frame = session.frame();
         assert!(!frame.request_failed, "{}", frame.status);
         let ticket = frame.extension_run.unwrap().ticket;
@@ -5880,7 +6098,10 @@ mod tests {
             .unwrap();
         let run = |session: &mut Session<MemorySource>| {
             let index = session.frame().extensions.len() - 1;
-            session.request(Request::RunExtension { index });
+            session.request(Request::RunExtension {
+                index,
+                arguments: Vec::new(),
+            });
             let ticket = session.frame().extension_run.unwrap().ticket;
             while session.extension_running(ticket) {
                 session.request(Request::ExtensionStep {
@@ -5991,7 +6212,10 @@ mod tests {
             .iter()
             .position(|entry| entry.name == "MZ and PE headers")
             .unwrap();
-        session.request(Request::RunExtension { index });
+        session.request(Request::RunExtension {
+            index,
+            arguments: Vec::new(),
+        });
         let ticket = session.frame().extension_run.unwrap().ticket;
         while session.extension_running(ticket) {
             session.request(Request::ExtensionStep {
@@ -6067,9 +6291,203 @@ mod tests {
             .iter()
             .position(|entry| entry.name == "MZ and PE headers")
             .unwrap();
-        session.request(Request::RunExtension { index });
+        session.request(Request::RunExtension {
+            index,
+            arguments: Vec::new(),
+        });
         let ticket = finish_extension(&mut session);
         (session, ticket)
+    }
+
+    #[test]
+    fn browser_offers_derived_output_until_the_results_close() {
+        let mut session = Session::new(MemorySource::new(vec![0xde, 0xad, 0xbe, 0xef]));
+        session.register_analysis_extension(
+            include_str!("../../../examples/plugins/copy-as-c/copy-as-c.hxe").as_bytes(),
+            include_bytes!("../../../examples/plugins/copy-as-c/copy-as-c.wasm"),
+        );
+        let frame = session.frame();
+        assert!(!frame.request_failed, "{}", frame.status);
+        let index = frame.extensions.len() - 1;
+        assert!(frame.extensions[index].block);
+        assert!(
+            frame.extensions[index]
+                .description
+                .ends_with("· has output")
+        );
+        for offset in [1, 2] {
+            session
+                .editor
+                .dispatch(Command::Goto(FileOffset::new(offset)))
+                .unwrap();
+            session.editor.dispatch(Command::ToggleBlock).unwrap();
+        }
+        session.request(Request::RunExtension {
+            index,
+            arguments: Vec::new(),
+        });
+        let ticket = finish_extension(&mut session);
+        let results = session.frame().extension_results.unwrap();
+        assert_eq!(results.summary, "2 bytes as a C array");
+        let output = results.output.unwrap();
+        assert_eq!((output.kind, output.length), ("text", 96));
+        let text = std::str::from_utf8(session.extension_output(ticket).unwrap()).unwrap();
+        assert!(text.ends_with("    0xad, 0xbe,\n};\n"), "{text}");
+        assert!(session.extension_output(ticket + 1).is_none());
+        session.request(Request::ExtensionResultsClose);
+        assert!(session.extension_output(ticket).is_none());
+        assert!(!session.dirty());
+    }
+
+    #[test]
+    fn browser_asks_for_the_values_an_extension_needs() {
+        let mut bytes = vec![0; 32];
+        bytes[8..12].copy_from_slice(&0x40_1000_u32.to_le_bytes());
+        let mut session = Session::new(MemorySource::new(bytes));
+        session.register_analysis_extension(
+            include_str!("../../../examples/plugins/dwords-in-range/dwords-in-range.hxe")
+                .as_bytes(),
+            include_bytes!("../../../examples/plugins/dwords-in-range/dwords-in-range.wasm"),
+        );
+        let frame = session.frame();
+        assert!(!frame.request_failed, "{}", frame.status);
+        let index = frame.extensions.len() - 1;
+        let entry = &frame.extensions[index];
+        assert!(entry.description.ends_with("· has values"));
+        assert_eq!(entry.follows, None);
+        let fields = |session: &mut Session<MemorySource>| {
+            session.frame().extensions[index]
+                .arguments
+                .iter()
+                .map(|argument| (argument.label.clone(), argument.text.clone()))
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(
+            fields(&mut session),
+            [
+                ("Lowest value".to_owned(), "400000".to_owned()),
+                ("Highest value".to_owned(), "40FFFF".to_owned()),
+            ]
+        );
+
+        // Wrong text or a missing value starts nothing and keeps the fields.
+        for (arguments, message) in [
+            (vec![], "the extension needs other arguments now"),
+            (
+                vec!["400000".to_owned(), "high".to_owned()],
+                "Highest value: enter hex, or decimal with t",
+            ),
+        ] {
+            session.request(Request::RunExtension { index, arguments });
+            let frame = session.frame();
+            assert!(frame.request_failed && frame.status.contains(message));
+            assert!(frame.extension_run.is_none());
+        }
+        assert_eq!(fields(&mut session)[1].1, "40FFFF");
+
+        session.request(Request::RunExtension {
+            index,
+            arguments: vec!["401000".into(), "4198400t".into()],
+        });
+        finish_extension(&mut session);
+        let results = session.frame().extension_results.unwrap();
+        assert_eq!(results.summary, "1 dwords in the range");
+        assert_eq!(results.rows[0].label, "dword 00401000");
+        assert_eq!(fields(&mut session)[1].1, "4198400t");
+    }
+
+    #[test]
+    fn browser_passes_private_data_to_the_page_and_back() {
+        let (mut session, ticket) = session_with_open_view();
+        let frame = session.frame();
+        let index = frame
+            .extensions
+            .iter()
+            .position(|entry| entry.storage.as_deref() == Some("mz-header"))
+            .unwrap();
+        assert!(frame.extension_data.is_none());
+        let first_row = |session: &mut Session<MemorySource>| {
+            session.frame().extension_results.unwrap().view[0]
+                .text
+                .clone()
+        };
+        let fold = |session: &mut Session<MemorySource>, ticket| {
+            session.request(Request::ExtensionViewEvent {
+                ticket,
+                index: 0,
+                key: " ".into(),
+            });
+        };
+
+        // A canceled event leaves the data alone.
+        fold(&mut session, ticket);
+        session.request(Request::ExtensionCancel);
+        assert!(session.frame().extension_data.is_none());
+
+        session.request(Request::RunExtension {
+            index,
+            arguments: Vec::new(),
+        });
+        let ticket = finish_extension(&mut session);
+        fold(&mut session, ticket);
+        let running = session.frame().extension_run.unwrap().ticket;
+        while session.extension_running(running) {
+            session.request(Request::ExtensionStep {
+                ticket: running,
+                elapsed_ms: 0,
+            });
+        }
+        // The page gets the data in one frame.
+        let data = session.frame().extension_data.unwrap();
+        assert_eq!(
+            (data.id.as_str(), data.data.as_str()),
+            ("mz-header", "0101")
+        );
+        assert!(session.frame().extension_data.is_none());
+
+        // Another document starts with what the page stored.
+        let (mut second, _) = session_with_open_view();
+        assert_eq!(first_row(&mut second), "- DOS header");
+        second.request(Request::ExtensionData {
+            id: data.id,
+            data: data.data,
+        });
+        assert!(!second.frame().request_failed);
+        second.request(Request::RunExtension {
+            index,
+            arguments: Vec::new(),
+        });
+        finish_extension(&mut second);
+        assert_eq!(first_row(&mut second), "+ DOS header");
+        assert!(second.frame().extension_data.is_none());
+
+        second.request(Request::ExtensionForget { index });
+        let frame = second.frame();
+        assert_eq!(
+            frame.status,
+            "Removed the private data of MZ and PE headers"
+        );
+        assert_eq!(frame.extension_data.unwrap().data, "");
+        second.request(Request::RunExtension {
+            index,
+            arguments: Vec::new(),
+        });
+        finish_extension(&mut second);
+        assert_eq!(first_row(&mut second), "- DOS header");
+
+        // Damaged or oversized data, and an extension that keeps none.
+        for (id, data) in [
+            ("mz-header", "0"),
+            ("mz-header", "+1"),
+            ("mz-header", &"00".repeat(64 * 1024 + 1)),
+            ("int3-runs", "01"),
+        ] {
+            second.request(Request::ExtensionData {
+                id: id.into(),
+                data: data.into(),
+            });
+            assert!(second.frame().request_failed);
+        }
     }
 
     /// Step the running analysis or view event to its end.
@@ -6196,10 +6614,61 @@ mod tests {
     }
 
     #[test]
+    fn browser_serves_document_reads_between_steps() {
+        // One empty entry named "a" in front of 200 KiB of archive comment
+        // would not fit a window, so put the bytes before the archive.
+        let prefix = 200 * 1024;
+        let mut bytes = vec![0; prefix];
+        bytes.extend(b"PK\x03\x04");
+        bytes.resize(prefix + 30, 0);
+        let directory = bytes.len();
+        bytes.extend(b"PK\x01\x02");
+        bytes.resize(directory + 28, 0);
+        bytes.extend([1, 0]);
+        bytes.resize(directory + 46, 0);
+        bytes.push(b'a');
+        let end = bytes.len();
+        bytes.extend(b"PK\x05\x06\0\0\0\0\x01\0\x01\0");
+        bytes.extend(((end - directory) as u32).to_le_bytes());
+        bytes.extend(30_u32.to_le_bytes());
+        bytes.extend([0, 0]);
+        let mut session = Session::new(MemorySource::new(bytes));
+        session.register_analysis_extension(
+            include_str!("../../../examples/plugins/zip-entries/zip-entries.hxe").as_bytes(),
+            include_bytes!("../../../examples/plugins/zip-entries/zip-entries.wasm"),
+        );
+        let frame = session.frame();
+        assert!(!frame.request_failed, "{}", frame.status);
+        let index = frame
+            .extensions
+            .iter()
+            .position(|entry| entry.name == "ZIP entries")
+            .unwrap();
+        // The module needs no marked block.
+        assert!(!frame.extensions[index].block);
+        session.request(Request::RunExtension {
+            index,
+            arguments: Vec::new(),
+        });
+        let ticket = finish_extension(&mut session);
+        let frame = session.frame();
+        assert!(!frame.request_failed, "{}", frame.status);
+        let results = frame.extension_results.unwrap();
+        assert_eq!(results.summary, "1-1 of 1 entries");
+        assert_eq!(results.view[0].offset.as_deref(), Some("00032000"));
+        session.request(Request::ExtensionViewRow { ticket, index: 0 });
+        assert_eq!(session.editor.cursor().get(), prefix as u64);
+        assert!(!session.dirty());
+    }
+
+    #[test]
     fn browser_cancels_or_times_out_an_analysis_and_verifies_the_module() {
         let mut session = session_with_plugin();
         let index = analysis_index(&mut session);
-        session.request(Request::RunExtension { index });
+        session.request(Request::RunExtension {
+            index,
+            arguments: Vec::new(),
+        });
         let ticket = session.frame().extension_run.unwrap().ticket;
         session.request(Request::ExtensionCancel);
         let frame = session.frame();
@@ -6215,7 +6684,10 @@ mod tests {
         assert!(session.frame().request_failed);
 
         // The worker's clock drives the same ten-second deadline.
-        session.request(Request::RunExtension { index });
+        session.request(Request::RunExtension {
+            index,
+            arguments: Vec::new(),
+        });
         let ticket = session.frame().extension_run.unwrap().ticket;
         session.request(Request::ExtensionStep {
             ticket,
@@ -6282,12 +6754,18 @@ mod tests {
         let before = state(&mut session);
         assert!(before.0.is_some());
 
-        session.request(Request::RunExtension { index });
+        session.request(Request::RunExtension {
+            index,
+            arguments: Vec::new(),
+        });
         let canceled = session.frame().extension_run.unwrap().ticket;
         session.request(Request::ExtensionCancel);
         assert_eq!(state(&mut session), before);
 
-        session.request(Request::RunExtension { index });
+        session.request(Request::RunExtension {
+            index,
+            arguments: Vec::new(),
+        });
         let timed_out = session.frame().extension_run.unwrap().ticket;
         session.request(Request::ExtensionStep {
             ticket: timed_out,
@@ -6308,7 +6786,10 @@ mod tests {
             assert_eq!(state(&mut session), before);
         }
 
-        session.request(Request::RunExtension { index });
+        session.request(Request::RunExtension {
+            index,
+            arguments: Vec::new(),
+        });
         let frame = session.frame();
         assert!(!frame.request_failed, "{}", frame.status);
         let ticket = frame.extension_run.unwrap().ticket;

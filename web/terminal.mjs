@@ -272,6 +272,34 @@ function storeExtensionDecisions(origin, records) {
     }
 }
 
+// Private data of extensions, one hexadecimal item per extension ID. The page
+// passes it to the session before each run, so every tab and file sees the
+// newest one. Data the browser refuses to store lasts until the page reloads.
+const extensionDataKey = (id) => `hiewbie.extension-data.${id}`;
+const unstoredExtensionData = new Map();
+
+function storedExtensionData(id) {
+    if (unstoredExtensionData.has(id)) return unstoredExtensionData.get(id);
+    try {
+        return localStorage.getItem(extensionDataKey(id)) ?? "";
+    } catch {
+        return "";
+    }
+}
+
+function storeExtensionData(session, { id, data }) {
+    try {
+        if (data) localStorage.setItem(extensionDataKey(id), data);
+        else localStorage.removeItem(extensionDataKey(id));
+        unstoredExtensionData.delete(id);
+    } catch {
+        unstoredExtensionData.set(id, data);
+        if (session === activeSession) {
+            status.textContent = "This browser could not store the extension's data. It lasts until the page reloads.";
+        }
+    }
+}
+
 function sendToSession(session, action, args = {}) {
     if (!session?.ready || session.error || !session.frame || session.exporting
         || (session.frame.replaying && action !== "resize")) {
@@ -513,6 +541,7 @@ let checksumPanel = null;
 let checksumTicket = 0;
 let stringsPanel = null;
 let extensionResultsPanel = null;
+let extensionOutputUrl;
 let stringsTicket = 0;
 let resourceStringsPanel = null;
 let logicalPanel = null;
@@ -662,6 +691,7 @@ function handleWorkerMessage(session, data) {
         session.frame = data.frame;
         session.frameId = data.frameId;
         if (data.frame.saved_extension_decisions) storeExtensionDecisions(session, data.frame.saved_extension_decisions);
+        if (data.frame.extension_data) storeExtensionData(session, data.frame.extension_data);
         if (!session.extensionDecisionsRestored) {
             session.extensionDecisionsRestored = true;
             restoreExtensionDecisions(session);
@@ -812,6 +842,9 @@ function handleWorkerMessage(session, data) {
             if (data.kind === "crypt_export_error") cryptPanel.error.textContent = "The Crypt preview is unavailable.";
             else offerCryptDownload(data.blob, session.file.name + ".crypt.bin");
         }
+        break;
+    case "extension_output_download":
+        if (session === activeSession && extensionResultsPanel?.ticket === data.ticket) offerExtensionOutput(data.blob);
         break;
     case "screen_download":
         if (session === activeSession && data.version === documentVersion && !exporting) {
@@ -2961,7 +2994,8 @@ function showAnnotationList(data) {
         snapshot.checked = data.bookmarks;
         const labels = { file: "FO", virtual: "VA", slice: "SL" };
         rows.replaceChildren(...data.rows.map((row) => new Option(
-            labels[row.domain] + " " + row.address + " · " + row.value.kind + " · " + row.value.value
+            labels[row.domain] + " " + row.address + " · " + row.value.kind + " · "
+            + (row.owner ? "[" + row.owner + "] " : "") + row.value.value
             + (row.value.kind === "color" ? " · " + row.length + " bytes" : "")
             + (row.resolved ? "" : " · Unresolved"), row.id,
         )));
@@ -3327,26 +3361,110 @@ function showExtensions() {
         : "Press * at both ends of a block. Original Windows HEM loader unavailable.";
     const entries = frame.extensions.flatMap((extension, index) => {
         const entry = button(extension.name, () => {
+            if (extension.arguments.length) {
+                showExtensionArguments(extension, index);
+                return;
+            }
             closePanel();
-            send("run_extension", { index });
+            runExtension(extension, index);
         });
         entry.title = extension.description;
         entry.dataset.dialogContent = "";
         entry.disabled = extension.block && (!frame.block_marked || frame.mode === "Text");
-        if (!extension.decided) return [entry];
-        const forget = button(`Forget ${extension.name} decision`, () => {
+        if (extension.follows != null) {
+            const follow = button(extension.follows
+                ? `Stop following with ${extension.name}` : `Follow with ${extension.name}`, () => {
+                closePanel();
+                send("extension_follow", { index });
+            });
+            follow.title = "Run the extension again as the cursor moves and mark its findings";
+            return [entry, follow];
+        }
+        const kept = [extension.decided && "decision", extension.storage && "data"].filter(Boolean).join(" and ");
+        if (!kept) return [entry];
+        const forget = button(`Forget ${extension.name} ${kept}`, () => {
             closePanel();
             send("extension_forget", { index });
         });
-        forget.title = "Remove the saved and session edit decisions; the extension asks again";
+        forget.title = extension.decided
+            ? "Remove the saved and session edit decisions; the extension asks again"
+            : "Remove what the extension keeps in this browser";
         return [entry, forget];
     });
     openPanel("Extensions", [...entries, button("Load manifest", () => load.click()), load, note,
         button("Esc", closePanel)]);
 }
 
+function runExtension(extension, index, values = []) {
+    if (extension.storage) {
+        send("extension_data", { id: extension.storage, data: storedExtensionData(extension.storage) });
+    }
+    return send("run_extension", { index, arguments: values });
+}
+
+// Opens over the catalog, so Cancel returns there. The worker checks the text.
+function showExtensionArguments(extension, index) {
+    const fields = extension.arguments.map((argument) => {
+        const entry = input(argument.label, argument.text);
+        entry.field.maxLength = 256;
+        entry.field.placeholder = argument.hint;
+        entry.field.title = `Enter ${argument.hint}`;
+        return entry;
+    });
+    const note = document.createElement("p");
+    note.setAttribute("role", "alert");
+    note.hidden = true;
+    for (const { field } of fields) bindDataOnlyPaste(field, note);
+    const run = button("Run", null, "submit");
+    openPanel(`Extensions · ${extension.name}`,
+        [...fields.map(({ wrapper }) => wrapper), note, run, button("Cancel", closePanel)]);
+    dialogForm.onsubmit = async (event) => {
+        event.preventDefault();
+        if (run.disabled) return;
+        run.disabled = true;
+        const next = await runExtension(extension, index, fields.map(({ field }) => field.value));
+        if (!dialogForm.contains(run)) return;
+        if (next && !next.request_failed) {
+            closePanelStack();
+            return;
+        }
+        note.textContent = next?.status ?? "The extension did not start.";
+        note.hidden = false;
+        run.disabled = false;
+    };
+}
+
 function discardExtensionProposal() {
     if (extensionResultsPanel) send("extension_discard", { ticket: extensionResultsPanel.ticket });
+}
+
+// The module only derives the bytes. The browser asks where to save them.
+function requestExtensionOutput() {
+    const { ticket, output } = extensionResultsPanel;
+    worker.postMessage({ kind: "extension_output", ticket, text: output.kind === "text" });
+}
+
+function offerExtensionOutput(blob) {
+    const save = dialogForm.querySelector(".extension-output");
+    if (!save) return;
+    if (!blob) {
+        status.textContent = "The extension output is unavailable. Run the extension again.";
+        return;
+    }
+    releaseExtensionOutput();
+    extensionOutputUrl = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.className = "extension-output";
+    link.href = extensionOutputUrl;
+    link.download = `${activeSession.file.name}.${extensionResultsPanel.output.kind === "text" ? "txt" : "bin"}`;
+    link.textContent = `Download ${link.download}`;
+    save.replaceWith(link);
+    link.focus();
+}
+
+function releaseExtensionOutput() {
+    if (extensionOutputUrl) URL.revokeObjectURL(extensionOutputUrl);
+    extensionOutputUrl = undefined;
 }
 
 function closeExtensionResults() {
@@ -3355,6 +3473,7 @@ function closeExtensionResults() {
         cancelOperation();
         return;
     }
+    releaseExtensionOutput();
     extensionResultsPanel = null;
     send("extension_results_close");
     closePanel();
@@ -3363,6 +3482,7 @@ function closeExtensionResults() {
 function renderExtensionResults(data) {
     if (!data) {
         if (extensionResultsPanel) {
+            releaseExtensionOutput();
             extensionResultsPanel = null;
             panelStack.length = 0;
             closePanel();
@@ -3389,7 +3509,9 @@ function renderExtensionResults(data) {
     summary.setAttribute("aria-live", "polite");
     summary.textContent = data.summary;
     if (reviewing) {
-        const lines = [`${data.name} proposes changes`, data.proposal.changes, data.proposal.preview]
+        const lines = [`${data.name} proposes changes`, data.proposal.changes, data.proposal.preview,
+            data.proposal.movement]
+            .filter(Boolean)
             .map((text) => {
                 const line = document.createElement("p");
                 line.textContent = text;
@@ -3470,8 +3592,19 @@ function renderExtensionResults(data) {
     const mark = button(data.marked ? "F3 Clear marks" : "F3 Mark in views",
         () => send("extension_mark", { ticket: data.ticket }));
     mark.title = "Underline the findings in the views until the document changes";
-    extensionResultsPanel = shown;
-    openPanel(`Extensions · ${data.name}`, [summary, ...view, ...rows, mark, button("Esc", closeExtensionResults)]);
+    const keep = button("F4 Keep as comments", () => send("extension_keep", { ticket: data.ticket }));
+    keep.title = "Add the findings to Names; choose again to remove them";
+    releaseExtensionOutput();
+    extensionResultsPanel = { ...shown, output: data.output };
+    const save = [];
+    if (data.output) {
+        const { kind, length } = data.output;
+        save.push(button(`F2 Save ${length} ${kind === "text" ? "bytes of text" : "bytes"}`, requestExtensionOutput));
+        save[0].classList.add("extension-output");
+        save[0].title = "Prepare a download of what the extension derived";
+    }
+    openPanel(`Extensions · ${data.name}`,
+        [summary, ...view, ...rows, ...save, mark, keep, button("Esc", closeExtensionResults)]);
     if (position && view.length) {
         const [list] = view;
         if (position.row >= 0) {
@@ -5188,6 +5321,12 @@ document.addEventListener("keydown", (event) => {
         else if (extensionResultsPanel?.reviewing && key === "Escape" && !panelStack.length) action = discardExtensionProposal;
         else if (extensionResultsPanel && !extensionResultsPanel.reviewing && key === "F3" && !panelStack.length) {
             action = () => send("extension_mark", { ticket: extensionResultsPanel.ticket });
+        }
+        else if (extensionResultsPanel && !extensionResultsPanel.reviewing && key === "F4" && !panelStack.length) {
+            action = () => send("extension_keep", { ticket: extensionResultsPanel.ticket });
+        }
+        else if (extensionResultsPanel?.output && key === "F2" && !panelStack.length) {
+            action = () => dialogForm.querySelector(".extension-output")?.click();
         }
         else if (extensionResultsPanel && key === "Escape" && !panelStack.length) action = closeExtensionResults;
         else if (checksumPanel && key === "Escape" && !panelStack.length) action = closeChecksum;

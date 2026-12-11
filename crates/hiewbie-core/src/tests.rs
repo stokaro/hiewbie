@@ -1,5 +1,6 @@
 use std::{cell::Cell, io, mem::size_of, rc::Rc};
 
+use crate::extensions::{AnalysisManifest, Descriptor, Edited, ProposedEdit};
 use crate::*;
 
 fn offset(value: u64) -> FileOffset {
@@ -3591,21 +3592,38 @@ fn block_fill_requires_a_finished_writable_mark_and_ignores_an_unchanged_pattern
     assert!(editor.block_fill_position().is_none());
 }
 
-fn proposal(
-    editor: &mut Editor<MemorySource>,
-    base: u64,
-    edited: &[u8],
-) -> crate::extensions::ProposedEdit {
+fn file_range(at: u64, len: u64) -> crate::formats::FileRange {
+    crate::formats::FileRange {
+        offset: offset(at),
+        len,
+    }
+}
+
+/// A manifest with this capability.
+fn edits(capability: &str) -> AnalysisManifest {
+    let text = format!(
+        "hiewbie-extension 2\nid=edits\nname=Edits\nversion=1.0.0\nmodule=edits.wasm\nsha256={}\ninput=block\ncapability={capability}\n",
+        "0".repeat(64)
+    );
+    let Descriptor::Analysis(manifest) = Descriptor::parse(&text).unwrap() else {
+        panic!("a version 2 manifest names a module");
+    };
+    manifest
+}
+
+fn proposal(editor: &mut Editor<MemorySource>, base: u64, edited: &[u8]) -> ProposedEdit {
     let mut original = vec![0; edited.len()];
     editor
         .document_mut()
         .read_at(offset(base), &mut original)
         .unwrap();
-    crate::extensions::ProposedEdit::new(
+    let revision = editor.document().revision().unwrap();
+    ProposedEdit::new(
+        editor.document_mut(),
         offset(base),
-        editor.document().revision().unwrap(),
+        revision,
         original,
-        edited.to_vec(),
+        Edited::Input(edited.to_vec()),
     )
     .unwrap()
     .unwrap()
@@ -3617,13 +3635,15 @@ fn a_confirmed_extension_edit_stages_one_undoable_overwrite() {
     let edit = proposal(&mut editor, 4, &[0x90, 0x90, 0xcc, 0x90, 0xcc, 0xcc]);
     assert_eq!(edit.changed_bytes(), 3);
     assert_eq!(edit.ranges(), 2);
-    assert_eq!(edit.bounds(), (offset(4), offset(7)));
+    assert_eq!(edit.range(), file_range(4, 4));
+    assert_eq!(edit.length_change(), 0);
+    assert_eq!(edit.movement(), None);
     assert_eq!(edit.first_run(8), (&[0xcc, 0xcc][..], &[0x90, 0x90][..]));
     assert_eq!(edit.first_run(1), (&[0xcc][..], &[0x90][..]));
     assert_eq!(edit.summary(), "3 bytes in 2 ranges, 00000004-00000007");
     assert_eq!(edit.preview(8), "00000004: CC CC → 90 90");
     assert_eq!(edit.preview(1), "00000004: CC … → 90 …");
-    assert_eq!(editor.extension_edit_blocker(), None);
+    assert_eq!(editor.extension_edit_blocker(&edits("edit")), None);
 
     editor.apply_extension_edit(&edit).unwrap();
     assert!(editor.is_editing());
@@ -3646,18 +3666,127 @@ fn a_confirmed_extension_edit_stages_one_undoable_overwrite() {
 
     // Nothing to propose.
     let same = editor.document().revision().unwrap();
+    let mut propose = |edited| {
+        let document = editor.document_mut();
+        ProposedEdit::new(document, offset(0), same.clone(), vec![1], edited)
+    };
+    assert!(propose(Edited::Input(vec![1])).unwrap().is_none());
+    assert!(propose(Edited::Input(vec![])).is_err());
+}
+
+#[test]
+fn a_confirmed_resize_replaces_ranges_as_one_undoable_command() {
+    let mut editor = Editor::new(memory(b"0123456789"), false);
+    editor.dispatch(Command::Goto(offset(9))).unwrap();
+    let revision = editor.document().revision().unwrap();
+    let range = |at: u64, removed: u64, bytes: &[u8]| LiteralReplacement {
+        offset: offset(at),
+        removed,
+        bytes: bytes.to_vec(),
+    };
+    let propose = |editor: &mut Editor<MemorySource>, revision, ranges: &[LiteralReplacement]| {
+        let edited = Edited::Ranges(ranges.to_vec());
+        ProposedEdit::new(
+            editor.document_mut(),
+            offset(1),
+            revision,
+            Vec::new(),
+            edited,
+        )
+    };
+    // Ranges count from the input, which starts at 1. The range that gets
+    // the bytes it has is left out.
+    let ranges = [range(0, 3, b"X"), range(4, 1, b"5"), range(6, 0, b"yz")];
+    let edit = propose(&mut editor, revision.clone(), &ranges)
+        .unwrap()
+        .unwrap();
+    assert_eq!(edit.ranges(), 2);
+    assert_eq!(edit.changed_bytes(), 3);
+    assert_eq!(edit.length_change(), 0);
+    assert_eq!(edit.range(), file_range(1, 6));
+    assert_eq!(edit.summary(), "-3 +3 bytes in 2 ranges, 00000001-00000006");
+    assert_eq!(edit.preview(2), "00000001: 31 32 … → 58");
+    assert_eq!(
+        edit.movement().unwrap(),
+        "The file keeps its length, but bytes move in it"
+    );
+    editor.apply_extension_edit(&edit).unwrap();
+    assert!(editor.is_editing());
+    let bytes = |editor: &mut Editor<MemorySource>| logical(editor.document_mut());
+    assert_eq!(bytes(&mut editor), b"0X456yz789");
+    assert!(editor.apply_extension_edit(&edit).is_err());
+    // One command took all ranges, so one undo puts them back.
+    editor.dispatch(Command::Undo).unwrap();
+    assert_eq!(bytes(&mut editor), b"0123456789");
+    assert!(!editor.document().is_dirty());
+    editor.dispatch(Command::DiscardEdit).unwrap();
+
+    // Removing the end moves the cursor into the file again.
+    let revision = editor.document().revision().unwrap();
+    let edit = propose(&mut editor, revision.clone(), &[range(4, 5, b"")])
+        .unwrap()
+        .unwrap();
+    assert_eq!(edit.summary(), "-5 +0 bytes in 1 range, 00000005-00000009");
+    assert_eq!(edit.preview(8), "00000005: 35 36 37 38 39 → nothing");
+    assert_eq!(
+        edit.movement().unwrap(),
+        "The file gets 5 bytes shorter; what follows moves"
+    );
+    editor.apply_extension_edit(&edit).unwrap();
+    assert_eq!(bytes(&mut editor), b"01234");
+    assert!(editor.cursor().get() <= 5);
+    editor.dispatch(Command::DiscardEdit).unwrap();
+
+    let revision = editor.document().revision().unwrap();
+    let insertion = propose(&mut editor, revision.clone(), &[range(0, 0, b"!")])
+        .unwrap()
+        .unwrap();
+    assert_eq!(insertion.summary(), "-0 +1 bytes in 1 range, 00000001");
+    assert_eq!(insertion.preview(8), "00000001: nothing → 21");
+    // Nothing to do, outside the file, or for another revision.
+    let same = [range(0, 1, b"1"), range(2, 0, b"")];
     assert!(
-        crate::extensions::ProposedEdit::new(offset(0), same.clone(), vec![1], vec![1])
+        propose(&mut editor, revision.clone(), &same)
             .unwrap()
             .is_none()
     );
-    assert!(crate::extensions::ProposedEdit::new(offset(0), same, vec![1], vec![]).is_err());
+    assert!(propose(&mut editor, revision.clone(), &[range(8, 4, b"")]).is_err());
+    editor.dispatch(Command::BeginEdit).unwrap();
+    editor.dispatch(Command::WriteByte(0)).unwrap();
+    assert!(propose(&mut editor, revision, &[range(0, 1, b"")]).is_err());
+}
+
+#[test]
+fn a_device_refuses_an_edit_that_could_change_its_length() {
+    struct FixedSource;
+
+    impl ByteSource for FixedSource {
+        fn len(&self) -> u64 {
+            512
+        }
+
+        fn read_at(&mut self, _: FileOffset, out: &mut [u8]) -> io::Result<usize> {
+            out.fill(0);
+            Ok(out.len())
+        }
+
+        fn supports_structural_edits(&self) -> bool {
+            false
+        }
+    }
+
+    let device = Editor::new(Document::new(FixedSource), false);
+    assert_eq!(device.extension_edit_blocker(&edits("edit")), None);
+    assert_eq!(
+        device.extension_edit_blocker(&edits("resize")),
+        Some("a device keeps its length")
+    );
 }
 
 #[test]
 fn a_rejected_extension_edit_leaves_bytes_history_and_state_alone() {
     let mut read_only = Editor::new(memory(&[0xcc; 8]), true);
-    assert!(read_only.extension_edit_blocker().is_some());
+    assert!(read_only.extension_edit_blocker(&edits("edit")).is_some());
     let edit = proposal(&mut read_only, 0, &[0x90]);
     assert!(matches!(
         read_only.apply_extension_edit(&edit),
@@ -3677,7 +3806,7 @@ fn a_rejected_extension_edit_leaves_bytes_history_and_state_alone() {
     let mut text = Editor::new(memory(&[0xcc; 8]), false);
     text.dispatch(Command::SetMode(ViewMode::Text)).unwrap();
     let in_text = proposal(&mut text, 0, &[0x90]);
-    assert!(text.extension_edit_blocker().is_some());
+    assert!(text.extension_edit_blocker(&edits("edit")).is_some());
     assert!(text.apply_extension_edit(&in_text).is_err());
     assert!(!text.is_editing());
     assert!(!text.document().is_dirty());

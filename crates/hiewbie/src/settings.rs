@@ -1,5 +1,6 @@
 //! Versioned local preferences. Document positions belong to the separate state file.
 
+pub(crate) mod extension_data;
 pub(crate) mod extension_grants;
 pub(crate) mod state;
 mod storage;
@@ -631,6 +632,15 @@ fn config_path() -> Option<PathBuf> {
 }
 
 fn state_path() -> Option<PathBuf> {
+    state_directory().map(|directory| directory.join("session.json"))
+}
+
+/// Private data of extensions, one file each.
+pub(crate) fn extension_data_directory() -> Option<PathBuf> {
+    state_directory().map(|directory| directory.join("extensions"))
+}
+
+fn state_directory() -> Option<PathBuf> {
     #[cfg(windows)]
     let directory = std::env::var_os("LOCALAPPDATA").map(PathBuf::from);
     #[cfg(not(windows))]
@@ -638,7 +648,7 @@ fn state_path() -> Option<PathBuf> {
         .map(PathBuf::from)
         .filter(|path| path.is_absolute())
         .or_else(|| std::env::var_os("HOME").map(|home| PathBuf::from(home).join(".local/state")));
-    Some(directory?.join("hiewbie").join("session.json"))
+    Some(directory?.join("hiewbie"))
 }
 
 /// Manifests here load the first time the extension catalog opens.

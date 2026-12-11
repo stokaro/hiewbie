@@ -314,7 +314,7 @@ and verifies that inspection preserves the stored file bytes.
 The layout allows at most 131,072 entries in each extended header table.
 Inactive NULL entries do not exhaust the structure list merely to reach a
 valid high index. Retained output is independently capped at 4,096 structure
-records, 32,768 numeric fields, 4,096 regions, 256 notes and 1,024 bytes per
+records, 73,751 numeric fields, 4,096 regions, 256 notes and 1,024 bytes per
 record/detail string. Section-name input is capped at 256 bytes. Record and
 numeric-field caps preserve already retained metadata and add omission notes
 while note capacity remains; diagnostics themselves are capped. Exceeding the

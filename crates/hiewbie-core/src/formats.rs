@@ -69,6 +69,7 @@ pub const MAX_FORMAT_ENTRIES: usize = 4096;
 /// Maximum architectures in a universal Mach-O container.
 pub const MAX_FAT_SLICES: usize = 64;
 /// Default maximum interpreted numeric fields retained by one inspection.
+/// [`BinaryFormat::max_fields`] is the limit of one format.
 pub const MAX_FORMAT_FIELDS: usize = 32768;
 // Mach-O has one name per segment command and two per section descriptor.
 const MAX_RAW_HEADER_FIELDS: usize = 3 * MAX_FORMAT_ENTRIES;
@@ -219,6 +220,18 @@ pub enum BinaryFormat {
     Te64,
     /// The common TE header with a machine whose instruction width is unknown.
     TeUnknown,
+}
+
+impl BinaryFormat {
+    /// Maximum interpreted numeric fields retained by one inspection.
+    pub const fn max_fields(self) -> usize {
+        match self {
+            Self::Pe32 | Self::Pe64 => pe::MAX_FIELDS,
+            Self::Elf32 | Self::Elf64 => elf::MAX_FIELDS,
+            Self::MachO32 | Self::MachO64 => macho::MAX_FIELDS,
+            _ => MAX_FORMAT_FIELDS,
+        }
+    }
 }
 
 impl fmt::Display for BinaryFormat {
@@ -1315,12 +1328,7 @@ impl<S: ByteSource> Reader<'_, S> {
         offset: u64,
         len: u64,
     ) -> Result<(), FormatError> {
-        let limit = match image.format {
-            BinaryFormat::Pe32 | BinaryFormat::Pe64 => pe::MAX_FIELDS,
-            BinaryFormat::Elf32 | BinaryFormat::Elf64 => elf::MAX_FIELDS,
-            BinaryFormat::MachO32 | BinaryFormat::MachO64 => macho::MAX_FIELDS,
-            _ => MAX_FORMAT_FIELDS,
-        };
+        let limit = image.format.max_fields();
         if image.fields.len() >= limit {
             return Err(FormatError::Limit {
                 resource: "header fields",

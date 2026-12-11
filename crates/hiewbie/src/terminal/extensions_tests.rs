@@ -19,7 +19,7 @@ fn example(tamper: bool) -> (tempfile::TempDir, std::path::PathBuf) {
     (directory, manifest)
 }
 
-fn load(ui: &mut Ui<MemorySource>, manifest: &std::path::Path) {
+fn load<S: ByteSource>(ui: &mut Ui<S>, manifest: &std::path::Path) {
     key(ui, KeyCode::F(11));
     key(ui, KeyCode::F(2));
     ui.paste(manifest.to_str().unwrap());
@@ -128,7 +128,7 @@ fn a_canceled_or_failed_analysis_keeps_the_catalog_and_document() {
     let run = ui.take_extension_run().unwrap();
     ui.finish_extension_run(
         run,
-        Some(Err(extensions::RunError::Plugin(
+        Some(Err(crate::extension_run::RunError::Plugin(
             hiewbie_plugin::Rejection::Fuel,
         ))),
     );
@@ -180,7 +180,7 @@ fn a_failed_canceled_or_late_analysis_keeps_editor_state_and_a_later_run_succeed
     let run = ui.take_extension_run().unwrap();
     ui.finish_extension_run(
         run,
-        Some(Err(extensions::RunError::Plugin(
+        Some(Err(crate::extension_run::RunError::Plugin(
             hiewbie_plugin::Rejection::Trap,
         ))),
     );
@@ -192,7 +192,7 @@ fn a_failed_canceled_or_late_analysis_keeps_editor_state_and_a_later_run_succeed
     let mut run = ui.take_extension_run().unwrap();
     key(&mut ui, KeyCode::Esc);
     assert!(ui.dialog.is_none());
-    let report = run.analyze_here();
+    let report = run.analyze_here(&mut ui.editor);
     assert!(report.is_ok());
     ui.finish_extension_run(run, Some(report));
     assert!(ui.dialog.is_none());
@@ -463,6 +463,50 @@ fn an_edit_extension_asks_before_it_stages_one_undoable_change() {
 }
 
 #[test]
+fn a_resize_proposal_says_what_moves_and_one_undo_restores_the_length() {
+    let original = b"4D 5A 90 00 tail";
+    let mut ui = ui(original);
+    let examples = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/plugins");
+    ui.dispatch(Command::Goto(FileOffset::new(0)));
+    key(&mut ui, KeyCode::Char('*'));
+    ui.dispatch(Command::Goto(FileOffset::new(10)));
+    key(&mut ui, KeyCode::Char('*'));
+    load(&mut ui, &examples.join("hex-to-bytes/hex-to-bytes.hxe"));
+    let catalog = screen(&mut ui, 80, 25);
+    assert!(
+        catalog.contains("Analyze the marked block · proposes edits, can resize"),
+        "{catalog}"
+    );
+    key(&mut ui, KeyCode::Enter);
+    assert!(ui.run_pending_extension());
+    let review = screen(&mut ui, 80, 25);
+    for expected in [
+        "Hex text to bytes proposes changes",
+        "-11 +4 bytes in 1 range, 00000000-0000000A",
+        "00000000: 34 44 20 35 41 20 39 30 … → 4D 5A 90 00",
+        "The file gets 7 bytes shorter; what follows moves",
+        "11 characters spell 4 bytes",
+        "Enter applies once | F5 Allow | F8 Deny | Esc discards",
+    ] {
+        assert!(review.contains(expected), "{expected} missing in {review}");
+    }
+    key(&mut ui, KeyCode::Enter);
+    assert!(ui.dialog.is_none());
+    let all = |ui: &mut Ui<MemorySource>| {
+        let mut bytes = vec![0; ui.editor.document().len() as usize];
+        let document = ui.editor.document_mut();
+        document.read_at(FileOffset::new(0), &mut bytes).unwrap();
+        bytes
+    };
+    assert_eq!(all(&mut ui), b"\x4d\x5a\x90\x00 tail");
+    assert!(screen(&mut ui, 80, 25).contains("Staged -11 +4 bytes; F9 saves"));
+    control(&mut ui, KeyCode::Char('z'));
+    assert_eq!(all(&mut ui), original);
+    control(&mut ui, KeyCode::Char('y'));
+    assert_eq!(all(&mut ui), b"\x4d\x5a\x90\x00 tail");
+}
+
+#[test]
 fn a_discarded_or_read_only_proposal_leaves_the_document_unchanged() {
     let mut ui = ui(&sample());
     let _directory = propose(&mut ui);
@@ -664,6 +708,61 @@ fn findings_marked_with_f3_underline_bytes_until_cleared_or_unloaded() {
 }
 
 #[test]
+fn findings_kept_with_f4_become_comments_that_f4_removes_again() {
+    use hiewbie_core::annotations::{AnnotationDomain, AnnotationText, TextAnnotation};
+
+    let (_directory, manifest) = example(false);
+    let mut ui = ui(&sample());
+    let goto = |ui: &mut Ui<MemorySource>, offset: u64| {
+        ui.editor
+            .dispatch(Command::Goto(FileOffset::new(offset)))
+            .unwrap();
+    };
+    goto(&mut ui, 0x10);
+    ui.editor
+        .dispatch(Command::SetAnnotationText {
+            id: None,
+            domain: AnnotationDomain::File,
+            kind: TextAnnotation::Comment,
+            text: AnnotationText::new("mine").unwrap(),
+        })
+        .unwrap();
+    goto(&mut ui, 4);
+    load(&mut ui, &manifest);
+    key(&mut ui, KeyCode::Enter);
+    assert!(ui.run_pending_extension());
+    assert!(!ui.annotation_visit.dirty);
+    key(&mut ui, KeyCode::F(4));
+    let shown = screen(&mut ui, 80, 25);
+    assert!(
+        shown.contains("Added 1 comment; 1 already commented"),
+        "{shown}"
+    );
+    // The sidecar is unsaved, the document is unchanged.
+    assert!(ui.annotation_visit.dirty);
+    assert!(!ui.editor.document().is_dirty());
+    key(&mut ui, KeyCode::F(4));
+    assert!(screen(&mut ui, 80, 25).contains("Removed 1 comment"));
+    assert_eq!(ui.editor.annotations().entries().len(), 1);
+    key(&mut ui, KeyCode::F(4));
+    key(&mut ui, KeyCode::Esc);
+    key(&mut ui, KeyCode::Esc);
+    assert!(ui.dialog.is_none());
+
+    // The comment names its extension in the view and in Names.
+    goto(&mut ui, 0x38);
+    let shown = screen(&mut ui, 80, 25);
+    assert!(shown.contains("; [int3-runs] int3 padding"), "{shown}");
+    key(&mut ui, KeyCode::F(12));
+    let shown = screen(&mut ui, 80, 25);
+    assert!(shown.contains("FO 10  ; mine"), "{shown}");
+    assert!(
+        shown.contains("FO 38  ; [int3-runs] int3 padding"),
+        "{shown}"
+    );
+}
+
+#[test]
 fn a_saved_decision_survives_restart_and_unload_until_f6_forgets_it() {
     let config = tempfile::tempdir().unwrap();
     let grants = config.path().join("extension-grants.json");
@@ -758,7 +857,7 @@ fn a_saved_decision_survives_restart_and_unload_until_f6_forgets_it() {
     assert!(screen(&mut second, 80, 25).contains("No decision for Int3 padding to NOP"));
     key(&mut second, KeyCode::Up);
     key(&mut second, KeyCode::F(6));
-    assert!(screen(&mut second, 80, 25).contains("Only edit extensions have decisions"));
+    assert!(screen(&mut second, 80, 25).contains("Nothing is kept for this command"));
     key(&mut second, KeyCode::Down);
     key(&mut second, KeyCode::Enter);
     assert!(second.run_pending_extension());
@@ -1211,7 +1310,7 @@ fn a_view_folds_its_sections_and_still_goes_to_the_right_bytes() {
 fn a_failed_or_canceled_view_event_keeps_the_rows_and_stops_the_keys() {
     for (result, message) in [
         (
-            Some(Err(extensions::RunError::Plugin(
+            Some(Err(crate::extension_run::RunError::Plugin(
                 hiewbie_plugin::Rejection::Trap,
             ))),
             "Extension: module trapped; the view no longer takes keys",
@@ -1238,5 +1337,482 @@ fn a_failed_or_canceled_view_event_keeps_the_rows_and_stops_the_keys() {
         key(&mut ui, KeyCode::Enter);
         assert_eq!(ui.editor.cursor(), FileOffset::new(0x10));
         assert_unchanged(&mut ui, &sample);
+    }
+}
+
+/// A ZIP archive with one stored, empty entry per name.
+fn zip_sample(names: &[&str]) -> Vec<u8> {
+    let mut bytes = Vec::new();
+    let mut directory = Vec::new();
+    for name in names {
+        let offset = bytes.len() as u32;
+        let len = name.len() as u16;
+        bytes.extend(b"PK\x03\x04");
+        bytes.extend([0; 22]);
+        bytes.extend(len.to_le_bytes());
+        bytes.extend([0; 2]);
+        bytes.extend(name.as_bytes());
+        directory.extend(b"PK\x01\x02");
+        directory.extend([0; 24]);
+        directory.extend(len.to_le_bytes());
+        directory.extend([0; 12]);
+        directory.extend(offset.to_le_bytes());
+        directory.extend(name.as_bytes());
+    }
+    let start = bytes.len() as u32;
+    let size = directory.len() as u32;
+    let count = (names.len() as u16).to_le_bytes();
+    bytes.append(&mut directory);
+    bytes.extend(b"PK\x05\x06\0\0\0\0");
+    bytes.extend([count, count].concat());
+    bytes.extend(size.to_le_bytes());
+    bytes.extend(start.to_le_bytes());
+    bytes.extend([0; 2]);
+    bytes
+}
+
+#[test]
+fn a_document_module_reads_the_whole_file_with_its_pending_edits() {
+    let directory = tempfile::tempdir().unwrap();
+    let manifest = directory.path().join("zip-entries.hxe");
+    let files: [(&str, &[u8]); 2] = [
+        (
+            "zip-entries.hxe",
+            include_bytes!("../../../../examples/plugins/zip-entries/zip-entries.hxe"),
+        ),
+        (
+            "zip-entries.wasm",
+            include_bytes!("../../../../examples/plugins/zip-entries/zip-entries.wasm"),
+        ),
+    ];
+    for (name, bytes) in files {
+        std::fs::write(directory.path().join(name), bytes).unwrap();
+    }
+    let names: Vec<_> = (0..300).map(|index| format!("entry-{index:03}")).collect();
+    let names: Vec<_> = names.iter().map(String::as_str).collect();
+    let mut sample = zip_sample(&names);
+    let mut ui = ui(&sample);
+    // Rename the first entry in the directory without saving.
+    let at = sample
+        .windows(13)
+        .position(|window| window[..4] == *b"PK\x01\x02")
+        .unwrap()
+        + 46;
+    ui.editor
+        .document_mut()
+        .overwrite(FileOffset::new(at as u64), b"EDITED")
+        .unwrap();
+    sample[at..at + 6].copy_from_slice(b"EDITED");
+    load(&mut ui, &manifest);
+    assert!(screen(&mut ui, 100, 40).contains("Analyze the whole file"));
+    key(&mut ui, KeyCode::Down);
+    key(&mut ui, KeyCode::Down);
+    key(&mut ui, KeyCode::Enter);
+    assert!(ui.run_pending_extension());
+    let first = screen(&mut ui, 100, 40);
+    assert!(
+        first.contains("00000000            0  stored     EDITED000"),
+        "{first}"
+    );
+    assert!(first.contains("of 300 entries; n and p change the page"));
+
+    // The next page comes from a read during the key press.
+    key(&mut ui, KeyCode::Char('n'));
+    assert!(ui.run_pending_extension());
+    let second = screen(&mut ui, 100, 40);
+    assert!(!second.contains("EDITED000"), "{second}");
+    assert!(second.contains("-300 of 300 entries"), "{second}");
+
+    // End selects the last entry, and Enter goes to its local header.
+    key(&mut ui, KeyCode::End);
+    key(&mut ui, KeyCode::Enter);
+    assert!(ui.dialog.is_none());
+    assert_eq!(ui.editor.cursor(), FileOffset::new(299 * 39));
+    assert_eq!(bytes(&mut ui), sample);
+}
+
+/// Step the extension that follows the cursor as the main loop does.
+fn follow(ui: &mut Ui<MemorySource>) -> bool {
+    let mut redraw = false;
+    while ui.follow_pending() {
+        redraw |= ui.step_follower();
+    }
+    redraw
+}
+
+#[test]
+fn an_extension_follows_the_cursor_until_it_is_stopped_or_unloaded() {
+    let directory = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../examples/plugins/same-bytes/same-bytes.hxe");
+    let mut data = vec![0; 0x80];
+    for (index, offset) in [0x10, 0x30, 0x50].into_iter().enumerate() {
+        data[offset..offset + 4].copy_from_slice(b"ABCD");
+        data[offset + 8..offset + 12].copy_from_slice(&[index as u8 + 1; 4]);
+    }
+    data[0x60..0x64].fill(1);
+    let mut ui = ui(&data);
+    ui.dispatch(Command::SetMode(ViewMode::Hex));
+    load(&mut ui, &directory);
+    let marked = |ui: &Ui<MemorySource>, offset| ui.editor.extension_mark(FileOffset::new(offset));
+
+    // Nothing runs behind the open catalog; closing it starts the first run.
+    key(&mut ui, KeyCode::F(3));
+    let catalog = screen(&mut ui, 80, 25);
+    assert!(
+        catalog.contains("Same bytes nearby follows the cursor; F3 stops it"),
+        "{catalog}"
+    );
+    assert!(!ui.follow_pending());
+    key(&mut ui, KeyCode::Esc);
+    ui.dispatch(Command::Goto(FileOffset::new(0x30)));
+    assert!(follow(&mut ui));
+    assert!(marked(&ui, 0x10) && marked(&ui, 0x53) && !marked(&ui, 0x30));
+    assert!(!follow(&mut ui));
+
+    // Each move replaces the marks. The label names the extension.
+    ui.dispatch(Command::Goto(FileOffset::new(0x18)));
+    assert!(follow(&mut ui));
+    assert!(marked(&ui, 0x60) && !marked(&ui, 0x10));
+    ui.dispatch(Command::Goto(FileOffset::new(0x60)));
+    assert!(follow(&mut ui));
+    assert!(marked(&ui, 0x18));
+    assert!(!ui.editor.document().is_dirty());
+    assert!(ui.editor.annotations().entries().is_empty());
+
+    // Marks of a finished run are a layer of their own.
+    let mark = hiewbie_core::ExtensionMark {
+        range: hiewbie_core::formats::FileRange {
+            offset: FileOffset::new(0x70),
+            len: 2,
+        },
+        label: "kept".into(),
+    };
+    let revision = ui.editor.document().revision().unwrap();
+    ui.editor
+        .set_extension_marks("other", revision, vec![mark])
+        .unwrap();
+    ui.dispatch(Command::Goto(FileOffset::new(0x10)));
+    assert!(follow(&mut ui));
+    assert!(marked(&ui, 0x70) && marked(&ui, 0x30));
+
+    // The catalog names the state, and F3 ends it.
+    key(&mut ui, KeyCode::F(11));
+    key(&mut ui, KeyCode::Down);
+    key(&mut ui, KeyCode::Down);
+    let catalog = screen(&mut ui, 80, 25);
+    assert!(catalog.contains("· follows the cursor"), "{catalog}");
+    key(&mut ui, KeyCode::F(3));
+    assert!(screen(&mut ui, 80, 25).contains("no longer follows the cursor"));
+    assert!(marked(&ui, 0x70) && !marked(&ui, 0x30));
+
+    // Unloading ends it too, and no late step brings the marks back.
+    key(&mut ui, KeyCode::F(3));
+    key(&mut ui, KeyCode::Esc);
+    assert!(follow(&mut ui));
+    assert!(marked(&ui, 0x30));
+    key(&mut ui, KeyCode::F(11));
+    key(&mut ui, KeyCode::Down);
+    key(&mut ui, KeyCode::Down);
+    key(&mut ui, KeyCode::F(8));
+    key(&mut ui, KeyCode::Esc);
+    assert!(!marked(&ui, 0x30) && !ui.follow_pending());
+    ui.dispatch(Command::Goto(FileOffset::new(0x30)));
+    assert!(!follow(&mut ui));
+    assert_eq!(bytes(&mut ui), data);
+}
+
+#[test]
+fn an_extension_that_fails_while_following_stops_and_says_why() {
+    // An entry count without a directory makes the ZIP example end normally;
+    // an edit extension and a built-in command cannot follow at all.
+    let mut ui = ui(&sample());
+    ui.dispatch(Command::SetMode(ViewMode::Hex));
+    key(&mut ui, KeyCode::F(11));
+    key(&mut ui, KeyCode::F(3));
+    assert!(screen(&mut ui, 80, 25).contains("Only analysis extensions can follow the cursor"));
+    key(&mut ui, KeyCode::Esc);
+    let examples = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/plugins");
+    load(&mut ui, &examples.join("int3-to-nop/int3-to-nop.hxe"));
+    key(&mut ui, KeyCode::F(3));
+    assert!(screen(&mut ui, 80, 25).contains("that proposes edits cannot follow the cursor"));
+    key(&mut ui, KeyCode::Esc);
+    assert!(!ui.follow_pending());
+
+    // A module that disappears from the session leaves nothing behind.
+    load(&mut ui, &examples.join("int3-runs/int3-runs.hxe"));
+    key(&mut ui, KeyCode::F(3));
+    key(&mut ui, KeyCode::Esc);
+    assert!(follow(&mut ui));
+    assert!(ui.editor.extension_mark(FileOffset::new(0x10)));
+    ui.extension_plugins.clear();
+    ui.dispatch(Command::Goto(FileOffset::new(1)));
+    assert!(follow(&mut ui));
+    assert!(!ui.editor.extension_mark(FileOffset::new(0x10)));
+    assert!(!ui.follow_pending());
+}
+
+#[test]
+fn private_data_returns_in_the_next_session_until_f6_removes_it() {
+    let state = tempfile::tempdir().unwrap();
+    let data = state.path().join("extensions");
+    let file = data.join("extension-mz-header.data");
+    let fold = |ui: &mut Ui<MemorySource>| {
+        key(ui, KeyCode::Home);
+        key(ui, KeyCode::Char(' '));
+    };
+
+    let mut first = ui(&pe_sample());
+    first.dispatch(Command::Goto(FileOffset::new(0x10)));
+    first.extension_data_directory = Some(data.clone());
+    let _directory = run_mz_header(&mut first);
+    assert!(screen(&mut first, 80, 25).contains("- DOS header"));
+    assert!(!file.exists());
+
+    // A canceled or failed event stores nothing, even if the guest did.
+    fold(&mut first);
+    let mut run = first.take_extension_run().unwrap();
+    assert!(run.analyze_here(&mut first.editor).is_ok());
+    first.finish_extension_run(run, None);
+    assert!(!file.exists());
+    key(&mut first, KeyCode::Esc);
+    key(&mut first, KeyCode::Enter);
+    assert!(first.run_pending_extension());
+    fold(&mut first);
+    assert!(first.run_pending_extension());
+    assert!(screen(&mut first, 80, 25).contains("+ DOS header"));
+    assert_eq!(std::fs::read(&file).unwrap(), [1, 1]);
+    assert!(!first.editor.document().is_dirty());
+
+    // Another editor starts with the section folded, also after an unload.
+    let mut second = ui(&pe_sample());
+    second.dispatch(Command::Goto(FileOffset::new(0x10)));
+    second.extension_data_directory = Some(data.clone());
+    let _directory = load_mz_header(&mut second);
+    key(&mut second, KeyCode::Down);
+    key(&mut second, KeyCode::Down);
+    let catalog = screen(&mut second, 80, 25);
+    assert!(catalog.contains("· keeps data · v1.0.0"), "{catalog}");
+    key(&mut second, KeyCode::F(3));
+    assert!(screen(&mut second, 80, 25).contains("keeps private data cannot follow"));
+    key(&mut second, KeyCode::F(8));
+    key(&mut second, KeyCode::Esc);
+    let _directory = run_mz_header(&mut second);
+    assert!(screen(&mut second, 80, 25).contains("+ DOS header"));
+
+    // F6 removes it. A run that stores nothing leaves no file.
+    key(&mut second, KeyCode::Esc);
+    key(&mut second, KeyCode::F(6));
+    assert!(screen(&mut second, 80, 25).contains("Removed the private data of MZ and PE headers"));
+    assert!(!file.exists());
+    key(&mut second, KeyCode::F(6));
+    assert!(screen(&mut second, 80, 25).contains("No private data of MZ and PE headers"));
+    key(&mut second, KeyCode::Enter);
+    assert!(second.run_pending_extension());
+    assert!(screen(&mut second, 80, 25).contains("- DOS header"));
+    assert!(!file.exists());
+
+    // Data the editor cannot read or keep is reported.
+    key(&mut second, KeyCode::Esc);
+    std::fs::write(&file, vec![0; 64 * 1024 + 1]).unwrap();
+    key(&mut second, KeyCode::Enter);
+    assert!(!second.run_pending_extension());
+    assert!(screen(&mut second, 80, 25).contains("Private data: "));
+    key(&mut second, KeyCode::F(6));
+    second.extension_data_directory = None;
+    key(&mut second, KeyCode::Enter);
+    assert!(second.run_pending_extension());
+    fold(&mut second);
+    assert!(second.run_pending_extension());
+    let view = screen(&mut second, 80, 25);
+    assert!(view.contains("+ DOS header"), "{view}");
+    assert!(view.contains("No state directory to keep"), "{view}");
+}
+
+#[test]
+fn derived_output_goes_to_a_new_file_the_user_names() {
+    let directory = tempfile::tempdir().unwrap();
+    let root = directory.path();
+    let (document, saved) = (root.join("data.bin"), root.join("data.h"));
+    std::fs::write(&document, [0xde, 0xad, 0xbe, 0xef]).unwrap();
+    let source = Document::new(FileSource::open(&document).unwrap());
+    let mut ui = Ui::new(
+        Editor::new(source, false),
+        document.clone().into_os_string(),
+    );
+    let example = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../examples/plugins/copy-as-c/copy-as-c.hxe");
+    for offset in [1, 2] {
+        ui.dispatch(Command::Goto(FileOffset::new(offset)));
+        key(&mut ui, KeyCode::Char('*'));
+    }
+    load(&mut ui, &example);
+    let catalog = screen(&mut ui, 80, 25);
+    assert!(catalog.contains("· has output · v1.0.0"), "{catalog}");
+    key(&mut ui, KeyCode::Enter);
+    assert!(ui.run_pending_extension());
+    let results = screen(&mut ui, 80, 25);
+    assert!(results.contains("2 bytes as a C array"), "{results}");
+    assert!(results.contains("F2 saves 96 bytes of text"), "{results}");
+
+    let save = |ui: &mut Ui<FileSource>, path: &std::path::Path| {
+        ui.paste(path.to_str().unwrap());
+        let UiAction::SaveExtensionOutput(path) = key(ui, KeyCode::Enter) else {
+            panic!("Enter saves the output");
+        };
+        ui.save_extension_output(&path);
+        screen(ui, 80, 25)
+    };
+    key(&mut ui, KeyCode::F(2));
+    let prompt = screen(&mut ui, 80, 25);
+    assert!(prompt.contains("Enter creates a file with 96 bytes of text"));
+    assert!(matches!(key(&mut ui, KeyCode::Enter), UiAction::Continue));
+    assert!(screen(&mut ui, 80, 25).contains("Enter an output path"));
+
+    // The open document and an existing file stay as they are, and the prompt
+    // keeps the path for a correction.
+    let refused = save(&mut ui, &document);
+    assert!(
+        refused.contains("this path is the open document"),
+        "{refused}"
+    );
+    assert_eq!(std::fs::read(&document).unwrap(), [0xde, 0xad, 0xbe, 0xef]);
+    key(&mut ui, KeyCode::Esc);
+    key(&mut ui, KeyCode::F(2));
+    std::fs::write(&saved, "mine").unwrap();
+    let refused = save(&mut ui, &saved);
+    assert!(
+        refused.contains("the file exists; choose a new path"),
+        "{refused}"
+    );
+    assert_eq!(std::fs::read(&saved).unwrap(), b"mine");
+    std::fs::remove_file(&saved).unwrap();
+    let UiAction::SaveExtensionOutput(path) = key(&mut ui, KeyCode::Enter) else {
+        panic!("the prompt keeps the path");
+    };
+    ui.save_extension_output(&path);
+    assert!(screen(&mut ui, 80, 25).contains("Saved 96 bytes to "));
+    let text = std::fs::read_to_string(&saved).unwrap();
+    assert!(
+        text.ends_with("data[2] = {\n    0xad, 0xbe,\n};\n"),
+        "{text}"
+    );
+    assert_eq!(text.len(), 96);
+
+    // The output stays available, and the next prompt offers the last path.
+    key(&mut ui, KeyCode::F(2));
+    key(&mut ui, KeyCode::PageDown);
+    key(&mut ui, KeyCode::Enter);
+    assert_eq!(
+        key(&mut ui, KeyCode::Enter),
+        UiAction::SaveExtensionOutput(saved.clone())
+    );
+    key(&mut ui, KeyCode::Esc);
+    assert!(screen(&mut ui, 80, 25).contains("2 bytes as a C array"));
+    if cfg!(not(windows)) {
+        key(&mut ui, KeyCode::F(2));
+        ui.save_extension_output(std::path::Path::new("*"));
+        assert!(screen(&mut ui, 80, 25).contains("clipboard target needs Windows"));
+    }
+}
+
+#[test]
+fn a_report_without_output_has_nothing_to_save() {
+    let mut ui = ui(&sample());
+    let examples = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/plugins");
+    load(&mut ui, &examples.join("int3-runs/int3-runs.hxe"));
+    key(&mut ui, KeyCode::Enter);
+    assert!(ui.run_pending_extension());
+    let results = screen(&mut ui, 80, 25);
+    assert!(results.contains("Enter goes to the finding | F3 Mark"));
+    assert!(matches!(key(&mut ui, KeyCode::F(2)), UiAction::Continue));
+    assert_eq!(screen(&mut ui, 80, 25), results);
+}
+
+#[test]
+fn an_extension_asks_for_its_values_and_remembers_them() {
+    let mut bytes = vec![0; 32];
+    bytes[8..12].copy_from_slice(&0x40_1000_u32.to_le_bytes());
+    let mut ui = ui(&bytes);
+    let example = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../examples/plugins/dwords-in-range/dwords-in-range.hxe");
+    load(&mut ui, &example);
+    let catalog = screen(&mut ui, 80, 25);
+    assert!(catalog.contains("· has values · v1.0.0"), "{catalog}");
+    key(&mut ui, KeyCode::F(3));
+    assert!(screen(&mut ui, 80, 25).contains("asks for values cannot follow the cursor"));
+
+    // Enter asks first. Nothing runs until the values are valid.
+    key(&mut ui, KeyCode::Enter);
+    assert!(!ui.run_pending_extension());
+    let form = screen(&mut ui, 80, 25);
+    for text in [
+        "Dwords in a range needs values",
+        "Lowest value:",
+        "400000",
+        "Highest value:",
+        "40FFFF",
+        "Enter hex number, or decimal with t",
+        "Enter runs | Tab next value | Esc returns",
+    ] {
+        assert!(form.contains(text), "{text}: {form}");
+    }
+    // Typing replaces the value the field came with, and an error moves to
+    // the field to correct.
+    for character in "401000".chars() {
+        key(&mut ui, KeyCode::Char(character));
+    }
+    key(&mut ui, KeyCode::Tab);
+    ui.paste("high");
+    key(&mut ui, KeyCode::Up);
+    key(&mut ui, KeyCode::Enter);
+    assert!(!ui.run_pending_extension());
+    let error = screen(&mut ui, 80, 25);
+    assert!(
+        error.contains("Highest value: enter hex, or decimal with t"),
+        "{error}"
+    );
+    for _ in 0.."high".len() {
+        key(&mut ui, KeyCode::Backspace);
+    }
+    for character in "4198400t".chars() {
+        key(&mut ui, KeyCode::Char(character));
+    }
+    key(&mut ui, KeyCode::Enter);
+    assert!(ui.run_pending_extension());
+    let results = screen(&mut ui, 80, 25);
+    assert!(results.contains("1 dwords in the range"), "{results}");
+    assert!(results.contains("dword 00401000"), "{results}");
+
+    // The next form starts with the last values; Escape returns to the list.
+    key(&mut ui, KeyCode::Esc);
+    key(&mut ui, KeyCode::Enter);
+    let form = screen(&mut ui, 80, 25);
+    assert!(
+        form.contains("401000") && form.contains("4198400t"),
+        "{form}"
+    );
+    key(&mut ui, KeyCode::Esc);
+    assert!(screen(&mut ui, 80, 25).contains("Enter runs | F2 load"));
+}
+
+#[test]
+fn every_label_and_error_of_a_value_fits_the_dialog() {
+    for kind in ["text", "hex", "number"] {
+        let manifest = format!(
+            "hiewbie-extension 2\nid=a\nname=A\nversion=1\nmodule=a.wasm\nsha256={}\n\
+             input=window\nargument=a:{kind}:{}:\n",
+            "0".repeat(64),
+            "L".repeat(24),
+        );
+        let Ok(hiewbie_core::extensions::Descriptor::Analysis(manifest)) =
+            hiewbie_core::extensions::Descriptor::parse(&manifest)
+        else {
+            panic!("expected an analysis manifest");
+        };
+        for text in [String::new(), "zz".into(), "x".repeat(257), "\t".into()] {
+            if let Err((_, error)) = manifest.argument_values(&[text]) {
+                assert!(error.len() <= 58, "{error}");
+            }
+        }
     }
 }

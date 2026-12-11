@@ -182,6 +182,68 @@ fn extension_prompts(output: &mut String) {
     key(&mut app, KeyCode::Enter);
     assert!(app.run_pending_extension());
     assert!(observe(output, &mut app, "Extension view", "H24", 1).contains("Tab Findings"));
+
+    // Output a module derived can go to a new file.
+    for (name, bytes) in [
+        (
+            "copy-as-c.hxe",
+            &include_bytes!("../../../../examples/plugins/copy-as-c/copy-as-c.hxe")[..],
+        ),
+        (
+            "copy-as-c.wasm",
+            &include_bytes!("../../../../examples/plugins/copy-as-c/copy-as-c.wasm")[..],
+        ),
+    ] {
+        std::fs::write(directory.path().join(name), bytes).unwrap();
+    }
+    let mut app = ui(b"ABCD");
+    key(&mut app, KeyCode::Char('*'));
+    app.dispatch(Command::Goto(FileOffset::new(3)));
+    key(&mut app, KeyCode::Char('*'));
+    control(&mut app, KeyCode::Char('n'));
+    key(&mut app, KeyCode::F(2));
+    app.paste(directory.path().join("copy-as-c.hxe").to_str().unwrap());
+    key(&mut app, KeyCode::Enter);
+    key(&mut app, KeyCode::Enter);
+    assert!(app.run_pending_extension());
+    assert!(observe(output, &mut app, "Extension output", "H24", 1).contains("F2 saves"));
+    key(&mut app, KeyCode::F(2));
+    assert!(
+        observe(output, &mut app, "Extension output path", "H10, H24", 1)
+            .contains("Enter creates a file")
+    );
+    app.extension_output_history.remember("fixture.h".into());
+    key(&mut app, KeyCode::PageDown);
+    assert!(
+        observe(output, &mut app, "Extension output history", "H10, H24", 1).contains("fixture.h")
+    );
+
+    // A module can ask for values before it runs.
+    for (name, bytes) in [
+        (
+            "dwords-in-range.hxe",
+            &include_bytes!("../../../../examples/plugins/dwords-in-range/dwords-in-range.hxe")[..],
+        ),
+        (
+            "dwords-in-range.wasm",
+            &include_bytes!("../../../../examples/plugins/dwords-in-range/dwords-in-range.wasm")[..],
+        ),
+    ] {
+        std::fs::write(directory.path().join(name), bytes).unwrap();
+    }
+    let mut app = ui(b"ABCD");
+    control(&mut app, KeyCode::Char('n'));
+    key(&mut app, KeyCode::F(2));
+    app.paste(
+        directory
+            .path()
+            .join("dwords-in-range.hxe")
+            .to_str()
+            .unwrap(),
+    );
+    key(&mut app, KeyCode::Enter);
+    key(&mut app, KeyCode::Enter);
+    assert!(observe(output, &mut app, "Extension values", "H10, H24", 1).contains("needs values"));
 }
 
 fn save_decisions(output: &mut String) {

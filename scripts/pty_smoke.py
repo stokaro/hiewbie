@@ -35,6 +35,7 @@ import sys
 import tempfile
 import time
 from typing import TYPE_CHECKING
+import zipfile
 import zlib
 
 from patch_verify import apply_patch as reproduce_patch
@@ -3761,8 +3762,13 @@ def wasm_analysis(binary: Path, directory: Path) -> None:
         on_screen(session, "2 int3 runs of 4 or more bytes", "The findings did not appear")
         session.send(F3, "Mark the findings in the views")
         on_screen(session, "Marked 2 findings", "F3 did not mark the findings")
+        session.send(F4, "Keep the findings as comments")
+        on_screen(session, "Added 2 comments", "F4 did not keep the findings")
         session.send(DOWN + b"\r", "Jump to the second finding", expect_output=b"00000038")
-        on_screen(session, "[int3-runs] int3 padding", "The mark's label did not appear at the cursor")
+        on_screen(session, "; [int3-runs] int3 padding  [int3-runs] int3 padding",
+                  "The comment and the mark's label did not appear at the cursor")
+        session.send(b"\x1b[21;5~", "Save the comments in the sidecar")
+        on_screen(session, "Annotation sidecar saved", "Ctrl+F10 did not save the comments")
         session.send(F11 + F2, "Reopen the manifest path", expect_output=b"Path:")
         session.send(bracketed_paste(str(directory / "spin.hxe").encode()) + b"\r",
                      "Load a module whose analysis never returns",
@@ -3777,6 +3783,17 @@ def wasm_analysis(binary: Path, directory: Path) -> None:
         session.send(ESC, "Exit from view", expect_exit=True)
         session.finish()
 
+    # The comments outlive the editor. The marks do not.
+    with PtySession(binary, path, "Findings kept as comments after a restart") as session:
+        session.send(b"\x1b[24~", "Open Names")
+        on_screen(session, "FO 38  ; [int3-runs] int3 padding", "Names did not list the kept finding")
+        session.send(ESC, "Close Names")
+        session.expect_file(bytes(source), mtime_ns=mtime_ns)
+        session.send(ESC, "Exit from view", expect_exit=True)
+        session.finish()
+    # A later scenario edits this file and would have to save the sidecar too.
+    path.with_name(path.name + ".hiewbie-meta.json").unlink()
+
     # A module's own view lists header fields; a row goes to its bytes.
     header = bytearray(0xB0)
     header[0:2] = b"MZ"
@@ -3790,7 +3807,10 @@ def wasm_analysis(binary: Path, directory: Path) -> None:
     view_example = Path(__file__).resolve().parents[1] / "examples/plugins/mz-header"
     for file in ("mz-header.hxe", "mz-header.wasm"):
         shutil.copyfile(view_example / file, directory / file)
-    with PtySession(binary, pe_path, "Wasm module view, sideways scroll, and field navigation") as session:
+    # The module keeps its folded sections. Do not touch the user's own state.
+    state = {"XDG_STATE_HOME": str(directory / "state")}
+    with PtySession(binary, pe_path, "Wasm module view, sideways scroll, and field navigation",
+                    editor_environment=state) as session:
         session.send(F11 + F2, "Open the manifest path from the catalog", expect_output=b"Path:")
         session.send(bracketed_paste(str(directory / "mz-header.hxe").encode()) + b"\r",
                      "Load and verify the view example", expect_output=b"MZ and PE")
@@ -3820,6 +3840,154 @@ def wasm_analysis(binary: Path, directory: Path) -> None:
         session.send(b"\r", "Decode the DOS program after the view closes")
         on_screen(session, "0000000000000040  00  .", "The command did not show the program in Decode")
         session.expect_file(bytes(header), mtime_ns=mtime_ns)
+        session.send(ESC, "Exit from view", expect_exit=True)
+        session.finish()
+
+    # The folded section outlives the editor, until F6 removes it.
+    kept = directory / "state/hiewbie/extensions/extension-mz-header.data"
+    for action in ("Keep a folded section", "Restore it after a restart"):
+        with PtySession(binary, pe_path, action, editor_environment=state) as session:
+            session.send(F11 + F2, "Open the manifest path from the catalog", expect_output=b"Path:")
+            session.send(bracketed_paste(str(directory / "mz-header.hxe").encode()) + b"\r",
+                         "Load and verify the view example", expect_output=b"MZ and PE")
+            session.send(b"\r", "Run the view example")
+            if action == "Keep a folded section":
+                on_screen(session, "- DOS header", "The section did not start unfolded")
+                session.send(b" ", "Fold the DOS header section")
+                on_screen(session, "+ DOS header", "Space did not fold the section")
+                session.send(ESC, "Return to the catalog")
+            else:
+                on_screen(session, "+ DOS header", "The section did not start folded")
+                if kept.read_bytes() != b"\x01\x01":
+                    raise AssertionError("The editor stored other private data than the module gave it")
+                session.send(ESC + F6, "Forget the private data")
+                on_screen(session, "Removed the private data", "F6 did not remove the private data")
+                if kept.exists():
+                    raise AssertionError("F6 left the private data file")
+            session.send(ESC, "Close the catalog")
+            session.expect_file(bytes(header), mtime_ns=mtime_ns)
+            session.send(ESC, "Exit from view", expect_exit=True)
+            session.finish()
+
+    # A module with input=document finds the directory at the end of an archive
+    # and reads the next page when a key asks for it.
+    archive = directory / "archive.zip"
+    with zipfile.ZipFile(archive, "w", zipfile.ZIP_DEFLATED) as output:
+        for index in range(400):
+            entry = zipfile.ZipInfo(f"entry-{index:03}.txt", (1980, 1, 1, 0, 0, 0))
+            output.writestr(entry, b"x" * (1024 * 1024 if index == 0 else 64))
+    archive_bytes = archive.read_bytes()
+    with zipfile.ZipFile(archive) as entries:
+        last = entries.getinfo("entry-399.txt").header_offset
+    os.utime(archive, ns=(mtime_ns, mtime_ns))
+    zip_example = Path(__file__).resolve().parents[1] / "examples/plugins/zip-entries"
+    for file in ("zip-entries.hxe", "zip-entries.wasm"):
+        shutil.copyfile(zip_example / file, directory / file)
+    with PtySession(binary, archive, "Wasm module that reads the whole document") as session:
+        session.send(F11 + F2, "Open the manifest path from the catalog", expect_output=b"Path:")
+        session.send(bracketed_paste(str(directory / "zip-entries.hxe").encode()) + b"\r",
+                     "Load and verify the document example", expect_output=b"ZIP entries")
+        on_screen(session, "Analyze the whole file", "The catalog did not say what the module reads")
+        session.send(b"\r", "Run the document example on a worker")
+        on_screen(session, "entry-000.txt", "The archive entries did not appear")
+        on_screen(session, "of 400 entries; n and p change the page", "The page summary did not appear")
+        session.send(b"n", "Read the next page")
+        on_screen(session, "-400 of 400 entries", "The next page did not appear")
+        session.send(END, "Select the last entry")
+        on_screen(session, "entry-399.txt", "The last entry was not shown")
+        session.send(b"\r", "Go to its local header", expect_output=f"{last:08X}".encode())
+        session.expect_file(archive_bytes, mtime_ns=mtime_ns)
+        session.send(ESC, "Exit from view", expect_exit=True)
+        session.finish()
+
+    # An extension that follows the cursor marks copies of the bytes there
+    # after each move, without a key of its own.
+    repeated = directory / "repeated.bin"
+    repeated_bytes = bytearray(0x80)
+    for offset, value in ((0x00, b"ABCD"), (0x18, b"WXYZ"), (0x24, b"ABCD"), (0x40, b"WXYZ")):
+        repeated_bytes[offset:offset + 4] = value
+    repeated.write_bytes(repeated_bytes)
+    os.utime(repeated, ns=(mtime_ns, mtime_ns))
+    same_example = Path(__file__).resolve().parents[1] / "examples/plugins/same-bytes"
+    for file in ("same-bytes.hxe", "same-bytes.wasm"):
+        shutil.copyfile(same_example / file, directory / file)
+    with PtySession(binary, repeated, "Wasm module that follows the cursor") as session:
+        session.send(F4 + F2, "Open Hex")
+        session.send(F11 + F2, "Open the manifest path from the catalog", expect_output=b"Path:")
+        session.send(bracketed_paste(str(directory / "same-bytes.hxe").encode()) + b"\r",
+                     "Load and verify the following example", expect_output=b"Same bytes nearby")
+        session.send(F3, "Follow the cursor")
+        on_screen(session, "Same bytes nearby follows the cursor", "The catalog did not confirm following")
+        # The screen model has no styles, so look for the underline itself.
+        session.send(ESC, "Close the catalog and mark the copy at 24", expect_output=b"\x1b[4m")
+        session.send(F5 + b"18\r", "Mark the copy of the other value", expect_output=b"\x1b[4m")
+        session.send(F11, "Open the catalog again")
+        on_screen(session, "Same bytes nearby", "The followed extension left the catalog")
+        session.send(DOWN + DOWN, "Select the followed extension")
+        on_screen(session, "follows the cursor", "The catalog did not show the state")
+        session.send(F3, "Stop following")
+        on_screen(session, "no longer follows the cursor", "F3 did not stop following")
+        session.send(ESC, "Close the catalog")
+        session.expect_file(bytes(repeated_bytes), mtime_ns=mtime_ns)
+        session.send(ESC, "Exit from view", expect_exit=True)
+        session.finish()
+
+    # What a module derives goes only to the new file the user names.
+    output_example = Path(__file__).resolve().parents[1] / "examples/plugins/copy-as-c"
+    for file in ("copy-as-c.hxe", "copy-as-c.wasm"):
+        shutil.copyfile(output_example / file, directory / file)
+    header_path = directory / "block.h"
+    with PtySession(binary, path, "Wasm module output, refused and saved") as session:
+        session.send(F5 + b"0F\r*" + F5 + b"10\r*", "Mark bytes 0Fh and 10h")
+        session.send(F11 + F2, "Open the manifest path from the catalog", expect_output=b"Path:")
+        session.send(bracketed_paste(str(directory / "copy-as-c.hxe").encode()) + b"\r",
+                     "Load and verify the output example", expect_output=b"C array")
+        session.send(b"\r", "Run the output example on the marked block")
+        on_screen(session, "F2 saves 96 bytes of text", "The results did not offer the output")
+        session.send(F2, "Ask for the output path")
+        on_screen(session, "Enter creates a file with 96 bytes of text", "The output prompt did not open")
+        session.send(bracketed_paste(str(path).encode()) + b"\r", "Try to replace the open document")
+        on_screen(session, "this path is the open document", "The open document was not refused")
+        session.send(ESC + F2 + bracketed_paste(str(header_path).encode()) + b"\r", "Save the output")
+        on_screen(session, "Saved 96 bytes to", "The output was not saved")
+        derived = header_path.read_text(encoding="ascii")
+        if not derived.endswith(f"data[2] = {{\n    0x{source[0x0F]:02x}, 0x{source[0x10]:02x},\n}};\n"):
+            raise AssertionError(f"The module output is wrong: {derived!r}")
+        session.send(F2 + bracketed_paste(str(header_path).encode()) + b"\r", "Try to replace the saved output")
+        on_screen(session, "the file exists; choose a new path", "The existing file was not refused")
+        if header_path.read_text(encoding="ascii") != derived:
+            raise AssertionError("A refused save changed the existing file")
+        session.send(ESC + ESC + ESC, "Return to the view")
+        session.expect_file(bytes(source), mtime_ns=mtime_ns)
+        session.send(ESC, "Exit from view", expect_exit=True)
+        session.finish()
+
+    # A module that declares arguments runs only after the user entered them.
+    values_example = Path(__file__).resolve().parents[1] / "examples/plugins/dwords-in-range"
+    for file in ("dwords-in-range.hxe", "dwords-in-range.wasm"):
+        shutil.copyfile(values_example / file, directory / file)
+    addresses = directory / "addresses.bin"
+    address_bytes = bytes(8) + struct.pack("<I", 0x401000) + bytes(4) + struct.pack("<I", 0x402000)
+    addresses.write_bytes(address_bytes)
+    addresses_mtime = addresses.stat().st_mtime_ns
+    with PtySession(binary, addresses, "Wasm module with entered values") as session:
+        session.send(F11 + F2, "Open the manifest path from the catalog", expect_output=b"Path:")
+        session.send(bracketed_paste(str(directory / "dwords-in-range.hxe").encode()) + b"\r",
+                     "Load and verify the example with values")
+        on_screen(session, "has values", "The example with values did not load")
+        session.send(b"\r", "Open the form")
+        on_screen(session, "Dwords in a range needs values", "The form did not open")
+        on_screen(session, "40FFFF", "The form did not start with the manifest defaults")
+        session.send(b"401000\t" + bracketed_paste(b"4Z1FFF") + b"\r", "Try a value that is not a number")
+        on_screen(session, "Highest value: enter hex, or decimal with t", "The wrong value was not refused")
+        session.send(b"\x7f" * 6 + b"401FFF\r", "Correct the value and run the module")
+        on_screen(session, "1 dwords in the range", "The module did not use the entered values")
+        on_screen(session, "dword 00401000", "The finding is missing")
+        session.send(ESC, "Return to the catalog")
+        session.send(b"\r", "Open the form again")
+        on_screen(session, "401FFF", "The form forgot the last values")
+        session.send(ESC + ESC, "Return to the view")
+        session.expect_file(address_bytes, mtime_ns=addresses_mtime)
         session.send(ESC, "Exit from view", expect_exit=True)
         session.finish()
 
@@ -3878,6 +4046,27 @@ def wasm_analysis(binary: Path, directory: Path) -> None:
         session.expect_file(bytes(source), mtime_ns=mtime_ns)
         session.send(F9, "Save the staged bytes", commit_path=path)
         session.expect_file(bytes(expected))
+        session.send(ESC, "Exit from view", expect_exit=True)
+        session.finish()
+
+    # With capability=resize the proposal can change the length of the file.
+    hex_path = directory / "hex.txt"
+    hex_path.write_bytes(b"4D 5A 90 00 tail")
+    hex_example = Path(__file__).resolve().parents[1] / "examples/plugins/hex-to-bytes"
+    with PtySession(binary, hex_path, "Wasm proposal that shortens the file") as session:
+        session.send(F4 + F2 + F5 + b"0\r*" + F5 + b"A\r*", "Mark the text in Hex")
+        session.send(F11 + F2, "Open the manifest path", expect_output=b"Path:")
+        session.send(bracketed_paste(str(hex_example / "hex-to-bytes.hxe").encode()) + b"\r",
+                     "Load the resize example")
+        on_screen(session, "proposes edits, can resize", "The catalog did not name the capability")
+        session.send(b"\r", "Run the resize example on the marked block")
+        on_screen(session, "-11 +4 bytes in 1 range, 00000000-0000000A", "The proposal summary is wrong")
+        on_screen(session, "The file gets 7 bytes shorter; what follows moves",
+                  "The review did not say that bytes move")
+        session.send(b"\r", "Apply the proposal")
+        on_screen(session, "Staged -11 +4 bytes", "The proposal was not staged")
+        session.send(F9, "Save the shorter file", commit_path=hex_path)
+        session.expect_file(b"MZ\x90\x00 tail")
         session.send(ESC, "Exit from view", expect_exit=True)
         session.finish()
 
@@ -4047,7 +4236,7 @@ def crypt_transform(binary: Path, directory: Path) -> None:
         session.send(b"\r", "Refuse to apply to the read-only source", expect_output=b"read-only")
         session.send(F1, "Open Crypt preview Help", expect_output=b"[Crypt preview]")
         session.send(b" ", "Choose Export without a function key", expect_output=b"Export Crypt preview")
-        session.send(os.fsencode(path) + b"\r", "Refuse the source as output", expect_output=b"distinct")
+        session.send(os.fsencode(path) + b"\r", "Refuse the source as output", expect_output=b"document")
         session.send(CTRL_U + os.fsencode(export_path) + b"\r", "Export only the preview bytes", commit_path=export_path)
         if export_path.read_bytes() != original[2:6]:
             session.fail("Crypt export contains unexpected bytes")
@@ -5416,12 +5605,19 @@ def hex_pending_digit_at_row_boundary(binary: Path, directory: Path) -> None:
         consumed = 0
 
         def verify_bytes(tail: str, next_byte: str) -> None:
+            # A pause in the output can come before the frame that answers the
+            # last key, for example while a resize is still being redrawn.
             nonlocal consumed
-            screen.feed(session.output[consumed:])
-            consumed = len(session.output)
-            rows = screen.lines()
-            if rows[1][55:60] != tail or rows[2][13:15] != next_byte:
-                session.fail(f"unexpected contents across the Hex row boundary: {rows[1:3]!r}")
+            deadline = min(session.deadline, time.monotonic() + ACTION_SECONDS)
+            while True:
+                screen.feed(session.output[consumed:])
+                consumed = len(session.output)
+                rows = screen.lines()
+                if rows[1][55:60] == tail and rows[2][13:15] == next_byte:
+                    return
+                if time.monotonic() >= deadline:
+                    session.fail(f"unexpected contents across the Hex row boundary: {rows[1:3]!r}")
+                session.read_available(0.025)
 
         session.send(F5 + b"E\r" + F3 + b"81A", "Stage a byte and the high digit at the end of the row",
                      expect_output=b"\x1b[2;60H")

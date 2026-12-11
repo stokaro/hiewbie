@@ -1,12 +1,36 @@
 //! Bounded WebAssembly analysis plugins, plugin ABI 1.
 //!
-//! A plugin is one Core Wasm module without imports or a start function. The
-//! host copies a read-only byte range into guest memory, runs one analysis
-//! call in a fresh instance, and validates the returned report. The guest
-//! sees no path, document, storage, or host callback. Each analysis has one
-//! instruction budget that runs in slices. [`Analysis::step`] runs one slice,
-//! so a host without threads stays responsive; between slices the caller
-//! checks for cancellation and passes the elapsed time for the deadline.
+//! A plugin is one Core Wasm module without a start function. The host
+//! copies a read-only byte range into guest memory, runs one analysis call in
+//! a fresh instance, and validates the returned report. The guest sees no
+//! path and no file. Each analysis has one instruction budget that runs in
+//! slices. [`Analysis::step`] runs one slice, so a host without threads stays
+//! responsive; between slices the caller checks for cancellation and passes
+//! the elapsed time for the deadline.
+//!
+//! A module whose manifest says `input=document` receives no bytes up front.
+//! It imports `hiewbie.read` instead and reads any part of the open document.
+//! Each read suspends the guest while the caller's [`Reader`] fills a bounded
+//! buffer, and costs fuel by its size.
+//!
+//! A module whose manifest says `storage=private` may import `hiewbie.load`
+//! and `hiewbie.store`. They copy one block of at most [`MAX_STATE_BYTES`]
+//! that the host keeps for the extension. The guest works on a copy, and
+//! [`Report::stored`] returns it only when the call succeeded.
+//!
+//! A module whose manifest has an `output=` line imports `hiewbie.emit` and
+//! builds up to [`MAX_DERIVED_BYTES`] of derived data, such as source code or
+//! unpacked bytes. [`Report::derived`] returns it. The user decides whether
+//! and where to save it, so the module needs no access to files.
+//!
+//! A module whose manifest has `argument=` lines imports `hiewbie.argument` and
+//! reads the values the user entered before the run.
+//!
+//! A module whose manifest says `capability=edit` may change its copy of the
+//! input, and the host reads that copy back. One with `capability=resize`
+//! calls `hiewbie.replace` for each range it wants to change, also with more or
+//! fewer bytes. [`Report::edited`] returns either as a proposal, which needs
+//! the user's consent.
 //!
 //! A module that also exports `hiewbie_event` can redraw its view. The host
 //! then keeps the instance while the view is open, and [`Analysis::event`]
@@ -24,11 +48,19 @@ use std::{
     time::Instant,
 };
 
-use hiewbie_core::extensions::RowCommand;
-use wasmi::{
-    Config, EnforcedLimits, Engine, Instance, Linker, Memory, Module, Store, StoreLimits,
-    StoreLimitsBuilder, TrapCode, TypedFunc, TypedResumableCall, TypedResumableCallOutOfFuel,
+use hiewbie_core::extensions::{
+    AnalysisManifest, EditCapability, Edited, Input, OutputKind, RowCommand,
 };
+use hiewbie_core::{FileOffset, LiteralReplacement, MAX_EDIT_BYTES};
+use wasmi::{
+    Caller, Config, EnforcedLimits, Engine, Instance, Linker, Memory, Module, Store, StoreLimits,
+    StoreLimitsBuilder, TrapCode, TypedFunc, TypedResumableCall, TypedResumableCallHostTrap,
+    TypedResumableCallOutOfFuel, Val, ValType,
+};
+
+mod host;
+
+pub use host::{FollowStep, Follower, Given, StartError, Started, marks, start};
 
 /// The plugin ABI version a module must report from `hiewbie_abi`.
 pub const ABI: i32 = 1;
@@ -36,6 +68,19 @@ pub const MAX_MODULE_BYTES: usize = 1024 * 1024;
 pub const MAX_MEMORY_BYTES: usize = 16 * 1024 * 1024;
 pub const MAX_INPUT_BYTES: usize = 64 * 1024;
 pub const MAX_OUTPUT_BYTES: usize = 16 * 1024;
+/// The most bytes one `hiewbie.read` returns. A longer request is short.
+pub const MAX_GUEST_READ_BYTES: usize = 64 * 1024;
+/// The most private data the host keeps for one extension.
+pub const MAX_STATE_BYTES: usize = 64 * 1024;
+/// The most data one call may derive from its input.
+pub const MAX_DERIVED_BYTES: usize = 16 * 1024 * 1024;
+/// The most ranges one analysis may propose to replace.
+pub const MAX_REPLACED_RANGES: usize = 256;
+/// The most bytes it may put there in all. One range takes at most
+/// [`MAX_EDIT_BYTES`], as in any other edit.
+pub const MAX_REPLACEMENT_BYTES: usize = 1024 * 1024;
+/// Fuel for one host call that copies bytes, in addition to one unit per byte.
+pub const READ_FUEL: u64 = 1_000;
 pub const MAX_FINDINGS: usize = 256;
 pub const MAX_LABEL_CHARS: usize = 64;
 pub const MAX_MESSAGE_CHARS: usize = 120;
@@ -56,7 +101,20 @@ pub const FUEL_SLICE: u64 = 1_000_000;
 pub enum Rejection {
     ModuleSize,
     InvalidModule,
-    Import { module: String, name: String },
+    Import {
+        module: String,
+        name: String,
+    },
+    /// The module's imports and the manifest disagree.
+    Manifest(&'static str),
+    /// The guest stored more than [`MAX_STATE_BYTES`].
+    StateSize,
+    /// The guest derived more than [`MAX_DERIVED_BYTES`].
+    DerivedSize,
+    /// The guest replaced too many ranges or put too many bytes there.
+    ReplacementSize,
+    /// The host could not read the document.
+    Read(String),
     InvalidExports,
     UnsupportedVersion(i32),
     MemoryLimit,
@@ -77,8 +135,26 @@ impl fmt::Display for Rejection {
             ),
             Self::Import { module, name } => write!(
                 formatter,
-                "module imports {module}.{name}, but plugin ABI {ABI} provides no host imports"
+                "module imports {module}.{name}, which plugin ABI {ABI} does not provide"
             ),
+            Self::Manifest(problem) => formatter.write_str(problem),
+            Self::StateSize => write!(
+                formatter,
+                "module stored more than {} KiB of private data",
+                MAX_STATE_BYTES / 1024
+            ),
+            Self::DerivedSize => write!(
+                formatter,
+                "module output exceeds {} MiB",
+                MAX_DERIVED_BYTES / (1024 * 1024)
+            ),
+            Self::ReplacementSize => write!(
+                formatter,
+                "module replaced more than {MAX_REPLACED_RANGES} ranges, or put over {} KiB in one or {} MiB in all",
+                MAX_EDIT_BYTES / 1024,
+                MAX_REPLACEMENT_BYTES / (1024 * 1024)
+            ),
+            Self::Read(error) => write!(formatter, "cannot read the document: {error}"),
             Self::InvalidExports => formatter.write_str(
                 "module must export memory, hiewbie_abi, hiewbie_input, hiewbie_analyze, and hiewbie_output",
             ),
@@ -106,6 +182,17 @@ impl fmt::Display for Rejection {
 
 impl std::error::Error for Rejection {}
 
+/// The open document, as a module with `input=document` sees it.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct DocumentInfo {
+    pub len: u64,
+    pub cursor: u64,
+}
+
+/// Fills a buffer with document bytes from an offset. The range is nonempty,
+/// inside the document, and at most [`MAX_GUEST_READ_BYTES`] long.
+pub type Reader<'a> = dyn FnMut(u64, &mut [u8]) -> Result<(), String> + 'a;
+
 /// One range the plugin reports, relative to the start of its input.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Finding {
@@ -132,9 +219,14 @@ pub struct Report {
     pub findings: Vec<Finding>,
     /// Rows of the plugin's own view, in order.
     pub view: Vec<ViewRow>,
-    /// The input after the guest ran, when it may propose edits and the
-    /// bytes differ. The host decides whether to apply them.
-    pub edited: Option<Vec<u8>>,
+    /// What the guest proposes to change, if its manifest allows that. The
+    /// host decides whether to apply it.
+    pub edited: Option<Edited>,
+    /// The extension's private data, when this call changed it. The host
+    /// replaces what it keeps for the extension; empty data removes it.
+    pub stored: Option<Vec<u8>>,
+    /// Data this call derived from the input, when it derived any.
+    pub derived: Option<Vec<u8>>,
     /// The guest can redraw this view; see [`Analysis::event`].
     pub interactive: bool,
 }
@@ -186,6 +278,9 @@ impl ViewKey {
 pub struct Plugin {
     engine: Engine,
     module: Module,
+    input: Input,
+    output: Option<OutputKind>,
+    resizes: bool,
     fuel: u64,
     run_time: Duration,
 }
@@ -193,7 +288,8 @@ pub struct Plugin {
 struct Exports {
     memory: Memory,
     version: TypedFunc<(), i32>,
-    input: TypedFunc<i32, i32>,
+    /// Absent when the module reads the document itself.
+    input: Option<TypedFunc<i32, i32>>,
     analyze: TypedFunc<i32, i32>,
     output: TypedFunc<(), i32>,
     /// Optional: redraws the view after a [`ViewEvent`].
@@ -202,18 +298,77 @@ struct Exports {
 
 /// One analysis in a fresh instance, and the view it opened.
 pub struct Analysis {
-    store: Store<StoreLimits>,
+    store: Store<Host>,
     exports: Exports,
     input: Vec<u8>,
+    /// Bytes the ranges of a report must stay inside.
+    extent: u64,
     /// Guest address of the input, once written.
     input_at: usize,
     access: Access,
+    /// The private data as the guest sees it.
+    state: Vec<u8>,
+    /// The private data the host has.
+    saved_state: Vec<u8>,
+    output: Option<OutputKind>,
+    /// What the current call derived so far.
+    derived: Vec<u8>,
+    /// What the analysis wants to replace so far; `None` when the guest may
+    /// not replace anything.
+    replaced: Option<Vec<LiteralReplacement>>,
+    /// What the user entered, in manifest order.
+    arguments: Vec<Vec<u8>>,
     used: u64,
     budget: u64,
     run_time: Duration,
     phase: Phase,
-    pending: Option<TypedResumableCallOutOfFuel<i32>>,
+    pending: Option<Pending>,
 }
+
+/// Store data: the guest's limits and what its imports return.
+struct Host {
+    limits: StoreLimits,
+    document: DocumentInfo,
+}
+
+/// A suspended guest call.
+enum Pending {
+    OutOfFuel(TypedResumableCallOutOfFuel<i32>),
+    /// A host call that is done, and the value it returns, if any.
+    Host(TypedResumableCallHostTrap<i32>, Option<i32>),
+}
+
+/// A call that copies bytes. The host function raises it to suspend the guest.
+#[derive(Clone, Copy, Debug)]
+enum HostCall {
+    /// `hiewbie.read(offset, to, len)`
+    Read { offset: i64, to: i32, len: i32 },
+    /// `hiewbie.load(to, len)`
+    Load { to: i32, len: i32 },
+    /// `hiewbie.store(from, len)`
+    Store { from: i32, len: i32 },
+    /// `hiewbie.emit(from, len)`
+    Emit { from: i32, len: i32 },
+    /// `hiewbie.replace(offset, removed, from, len)`
+    Replace {
+        offset: i64,
+        removed: i64,
+        from: i32,
+        len: i32,
+    },
+    /// `hiewbie.argument(index, to, len) -> length`
+    Argument { index: i32, to: i32, len: i32 },
+}
+
+impl fmt::Display for HostCall {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.write_str("host call")
+    }
+}
+
+impl std::error::Error for HostCall {}
+
+impl wasmi::errors::HostError for HostCall {}
 
 /// The guest call an analysis is in. Each runs to completion, possibly over
 /// several slices, before the next starts.
@@ -231,8 +386,9 @@ enum Phase {
 }
 
 impl Plugin {
-    /// Validate the module and its ABI without giving it any input.
-    pub fn load(bytes: &[u8]) -> Result<Self, Rejection> {
+    /// Validate the module, its ABI and what its manifest declares, without
+    /// giving it any bytes.
+    pub fn load(bytes: &[u8], manifest: &AnalysisManifest) -> Result<Self, Rejection> {
         if bytes.len() > MAX_MODULE_BYTES {
             return Err(Rejection::ModuleSize);
         }
@@ -255,21 +411,96 @@ impl Plugin {
             .wasm_wide_arithmetic(false);
         let engine = Engine::new(&config);
         let module = Module::new(&engine, bytes).map_err(|_| Rejection::InvalidModule)?;
-        if let Some(import) = module.imports().next() {
+        if let Some(import) = module.imports().find(|import| !provided(import)) {
             return Err(Rejection::Import {
                 module: printable(import.module()),
                 name: printable(import.name()),
             });
         }
+        let imports = |names: &[&str]| {
+            module
+                .imports()
+                .any(|import| names.contains(&import.name()))
+        };
+        match (imports(&DOCUMENT_IMPORTS), manifest.input) {
+            (true, Input::Block | Input::Window) => {
+                return Err(Rejection::Manifest(
+                    "the module reads the document, so its manifest needs input=document",
+                ));
+            }
+            (false, Input::Document) => {
+                return Err(Rejection::Manifest(
+                    "input=document needs a module that imports hiewbie.read",
+                ));
+            }
+            _ => {}
+        }
+        match (imports(&STORAGE_IMPORTS), manifest.storage) {
+            (true, false) => {
+                return Err(Rejection::Manifest(
+                    "the module keeps private data, so its manifest needs storage=private",
+                ));
+            }
+            (false, true) => {
+                return Err(Rejection::Manifest(
+                    "storage=private needs a module that imports hiewbie.load or hiewbie.store",
+                ));
+            }
+            _ => {}
+        }
+        match (imports(&OUTPUT_IMPORTS), manifest.output) {
+            (true, None) => {
+                return Err(Rejection::Manifest(
+                    "the module derives data, so its manifest needs output=text or output=bytes",
+                ));
+            }
+            (false, Some(_)) => {
+                return Err(Rejection::Manifest(
+                    "an output= line needs a module that imports hiewbie.emit",
+                ));
+            }
+            _ => {}
+        }
+        match (imports(&ARGUMENT_IMPORTS), manifest.arguments.is_empty()) {
+            (true, true) => {
+                return Err(Rejection::Manifest(
+                    "the module reads arguments, so its manifest needs argument= lines",
+                ));
+            }
+            (false, false) => {
+                return Err(Rejection::Manifest(
+                    "an argument= line needs a module that imports hiewbie.argument",
+                ));
+            }
+            _ => {}
+        }
+        let resizes = manifest.edits == Some(EditCapability::Resize);
+        match (imports(&REPLACE_IMPORTS), resizes) {
+            (true, false) => {
+                return Err(Rejection::Manifest(
+                    "the module replaces ranges, so its manifest needs capability=resize",
+                ));
+            }
+            (false, true) => {
+                return Err(Rejection::Manifest(
+                    "capability=resize needs a module that imports hiewbie.replace",
+                ));
+            }
+            _ => {}
+        }
         let plugin = Self {
             engine,
             module,
+            input: manifest.input,
+            output: manifest.output,
+            resizes,
             fuel: MAX_FUEL,
             run_time: MAX_RUN_TIME,
         };
-        let mut probe = plugin.begin(Vec::new(), Access::Read, LOAD_FUEL)?;
+        let empty = DocumentInfo { len: 0, cursor: 0 };
+        let mut probe = plugin.begin(Vec::new(), empty, Access::Read, LOAD_FUEL)?;
         while matches!(probe.phase, Phase::Version) {
-            probe.advance(Duration::ZERO)?;
+            probe.advance(Duration::ZERO, &mut no_document)?;
         }
         Ok(plugin)
     }
@@ -277,10 +508,20 @@ impl Plugin {
     /// Start analyzing one byte range. Offsets in the report are relative
     /// to the start of `input` and stay inside it.
     pub fn start(&self, input: &[u8], access: Access) -> Result<Analysis, Rejection> {
-        if input.is_empty() || input.len() > MAX_INPUT_BYTES {
+        if self.input == Input::Document || input.is_empty() || input.len() > MAX_INPUT_BYTES {
             return Err(Rejection::InputSize);
         }
-        self.begin(input.to_vec(), access, self.fuel)
+        let none = DocumentInfo { len: 0, cursor: 0 };
+        self.begin(input.to_vec(), none, access, self.fuel)
+    }
+
+    /// Start a module that reads the document itself. Offsets in the report
+    /// are document offsets.
+    pub fn start_document(&self, document: DocumentInfo) -> Result<Analysis, Rejection> {
+        if self.input != Input::Document {
+            return Err(Rejection::InputSize);
+        }
+        self.begin(Vec::new(), document, Access::Read, self.fuel)
     }
 
     /// Run a whole analysis on this thread. Another thread may set
@@ -292,10 +533,16 @@ impl Plugin {
         access: Access,
         canceled: &AtomicBool,
     ) -> Result<Report, Rejection> {
-        self.start(input, access)?.run(canceled)
+        self.start(input, access)?.run(canceled, &mut no_document)
     }
 
-    fn begin(&self, input: Vec<u8>, access: Access, budget: u64) -> Result<Analysis, Rejection> {
+    fn begin(
+        &self,
+        input: Vec<u8>,
+        document: DocumentInfo,
+        access: Access,
+        budget: u64,
+    ) -> Result<Analysis, Rejection> {
         let limits = StoreLimitsBuilder::new()
             .memory_size(MAX_MEMORY_BYTES)
             .memories(1)
@@ -303,10 +550,11 @@ impl Plugin {
             .instances(1)
             .trap_on_grow_failure(true)
             .build();
-        let mut store = Store::new(&self.engine, limits);
-        store.limiter(|limits| limits);
+        let mut store = Store::new(&self.engine, Host { limits, document });
+        store.limiter(|host| &mut host.limits);
         store.set_fuel(FUEL_SLICE).map_err(|_| Rejection::Fuel)?;
-        let instance: Instance = Linker::new(&self.engine)
+        let instance: Instance = imports(&self.engine)
+            .map_err(|_| Rejection::InvalidModule)?
             .instantiate_and_start(&mut store, &self.module)
             .map_err(|error| match error.as_trap_code() {
                 Some(TrapCode::OutOfFuel) => Rejection::Fuel,
@@ -320,9 +568,14 @@ impl Plugin {
             version: instance
                 .get_typed_func(&store, "hiewbie_abi")
                 .map_err(missing)?,
-            input: instance
-                .get_typed_func(&store, "hiewbie_input")
-                .map_err(missing)?,
+            input: match self.input {
+                Input::Document => None,
+                Input::Block | Input::Window => Some(
+                    instance
+                        .get_typed_func(&store, "hiewbie_input")
+                        .map_err(missing)?,
+                ),
+            },
             analyze: instance
                 .get_typed_func(&store, "hiewbie_analyze")
                 .map_err(missing)?,
@@ -342,11 +595,21 @@ impl Plugin {
             used: FUEL_SLICE - store.get_fuel().unwrap_or(0),
             budget,
             run_time: self.run_time,
+            extent: match self.input {
+                Input::Document => document.len,
+                Input::Block | Input::Window => input.len() as u64,
+            },
             store,
             exports,
             input,
             input_at: 0,
             access,
+            state: Vec::new(),
+            saved_state: Vec::new(),
+            output: self.output,
+            derived: Vec::new(),
+            replaced: self.resizes.then(Vec::new),
+            arguments: Vec::new(),
             phase: Phase::Version,
             pending: None,
         })
@@ -354,11 +617,32 @@ impl Plugin {
 }
 
 impl Analysis {
+    /// Give the guest the private data the host keeps for its extension.
+    #[must_use]
+    pub fn with_state(mut self, state: Vec<u8>) -> Self {
+        self.saved_state.clone_from(&state);
+        self.state = state;
+        self
+    }
+
+    /// Give the guest the argument values, in manifest order; see
+    /// [`AnalysisManifest::argument_values`].
+    #[must_use]
+    pub fn with_arguments(mut self, arguments: Vec<Vec<u8>>) -> Self {
+        self.arguments = arguments;
+        self
+    }
+
     /// Run the current call on this thread. Another thread may set
     /// `canceled`; it is checked between slices. A canceled guest cannot
-    /// take another event.
+    /// take another event. `document` serves the reads of a module with
+    /// `input=document`.
     #[cfg(not(all(target_arch = "wasm32", target_os = "unknown")))]
-    pub fn run(&mut self, canceled: &AtomicBool) -> Result<Report, Rejection> {
+    pub fn run(
+        &mut self,
+        canceled: &AtomicBool,
+        document: &mut Reader<'_>,
+    ) -> Result<Report, Rejection> {
         let started = Instant::now();
         loop {
             if canceled.load(Ordering::Acquire) {
@@ -366,7 +650,7 @@ impl Analysis {
                 self.pending = None;
                 return Err(Rejection::Canceled);
             }
-            if let Some(result) = self.step(started.elapsed()) {
+            if let Some(result) = self.step(started.elapsed(), document) {
                 return result;
             }
         }
@@ -385,32 +669,52 @@ impl Analysis {
         true
     }
 
-    /// Run at most one fuel slice. `elapsed` is the time since the current
-    /// call started, by the caller's clock. Returns `None` while the guest is
-    /// still running. After it returns a result the call is over, and later
-    /// steps report [`Rejection::Trap`] until the next event.
-    pub fn step(&mut self, elapsed: Duration) -> Option<Result<Report, Rejection>> {
+    /// Run about one fuel slice, including the document reads it makes.
+    /// `elapsed` is the time since the current call started, by the caller's
+    /// clock. Returns `None` while the guest is still running. After it
+    /// returns a result the call is over, and later steps report
+    /// [`Rejection::Trap`] until the next event.
+    pub fn step(
+        &mut self,
+        elapsed: Duration,
+        document: &mut Reader<'_>,
+    ) -> Option<Result<Report, Rejection>> {
         if matches!(self.phase, Phase::Finished | Phase::Failed) {
             return Some(Err(Rejection::Trap));
         }
-        match self.advance(elapsed) {
-            Ok(None) => None,
-            Ok(Some(report)) => Some(Ok(report)),
-            Err(rejection) => {
-                self.phase = Phase::Failed;
-                self.pending = None;
-                Some(Err(rejection))
+        let started = self.used;
+        loop {
+            match self.advance(elapsed, document) {
+                // Small copies share a step, or each would cost the caller a
+                // turn of its event loop.
+                Ok(None)
+                    if matches!(self.pending, Some(Pending::Host(..)))
+                        && self.used - started < FUEL_SLICE => {}
+                Ok(None) => return None,
+                Ok(Some(report)) => return Some(Ok(report)),
+                Err(rejection) => {
+                    self.phase = Phase::Failed;
+                    self.pending = None;
+                    return Some(Err(rejection));
+                }
             }
         }
     }
 
-    fn advance(&mut self, elapsed: Duration) -> Result<Option<Report>, Rejection> {
+    fn advance(
+        &mut self,
+        elapsed: Duration,
+        document: &mut Reader<'_>,
+    ) -> Result<Option<Report>, Rejection> {
         if elapsed >= self.run_time {
             return Err(Rejection::Deadline);
         }
         // One instruction, such as a bulk memory fill, may need more than a
         // slice; it gets what it needs if the budget allows.
-        let needed = self.pending.as_ref().map_or(0, |call| call.required_fuel());
+        let needed = match &self.pending {
+            Some(Pending::OutOfFuel(call)) => call.required_fuel(),
+            _ => 0,
+        };
         let left = self.budget.saturating_sub(self.used);
         if left == 0 || needed > left {
             return Err(Rejection::Fuel);
@@ -420,10 +724,17 @@ impl Analysis {
         let len = self.input.len() as i32;
         let exports = &self.exports;
         let call = match self.pending.take() {
-            Some(call) => call.resume(&mut self.store),
+            Some(Pending::OutOfFuel(call)) => call.resume(&mut self.store),
+            Some(Pending::Host(call, value)) => {
+                let value = value.map(Val::I32);
+                call.resume(&mut self.store, value.as_slice())
+            }
             None => match self.phase {
                 Phase::Version => exports.version.call_resumable(&mut self.store, ()),
-                Phase::Input => exports.input.call_resumable(&mut self.store, len),
+                Phase::Input => match &exports.input {
+                    Some(call) => call.call_resumable(&mut self.store, len),
+                    None => return Err(Rejection::Trap),
+                },
                 Phase::Analyze => exports.analyze.call_resumable(&mut self.store, len),
                 Phase::Event(event) => {
                     // A report has at most 256 rows, so the index fits.
@@ -442,17 +753,196 @@ impl Analysis {
         match call {
             TypedResumableCall::Finished(value) => self.finish_call(value),
             TypedResumableCall::OutOfFuel(call) => {
-                self.pending = Some(call);
+                self.pending = Some(Pending::OutOfFuel(call));
                 Ok(None)
             }
-            // The linker defines no host functions.
-            TypedResumableCall::HostTrap(_) => Err(Rejection::Trap),
+            TypedResumableCall::HostTrap(call) => {
+                let Some(request) = call.host_error().downcast_ref::<HostCall>().copied() else {
+                    return Err(Rejection::Trap);
+                };
+                // Only an analysis or an event may call the host, not the
+                // ABI probes.
+                if !matches!(self.phase, Phase::Analyze | Phase::Event(_)) {
+                    return Err(Rejection::Trap);
+                }
+                let value = match request {
+                    HostCall::Read { offset, to, len } => {
+                        Some(self.read_document(offset, to, len, document)?)
+                    }
+                    HostCall::Load { to, len } => Some(self.load_state(to, len)?),
+                    HostCall::Store { from, len } => {
+                        self.store_state(from, len)?;
+                        None
+                    }
+                    HostCall::Emit { from, len } => {
+                        self.emit(from, len)?;
+                        None
+                    }
+                    HostCall::Replace {
+                        offset,
+                        removed,
+                        from,
+                        len,
+                    } => {
+                        self.replace(offset, removed, from, len)?;
+                        None
+                    }
+                    HostCall::Argument { index, to, len } => {
+                        Some(self.load_argument(index, to, len)?)
+                    }
+                };
+                self.pending = Some(Pending::Host(call, value));
+                Ok(None)
+            }
         }
+    }
+
+    /// Charge the guest for a host call that copies `len` bytes.
+    fn charge(&mut self, len: usize) -> Result<(), Rejection> {
+        self.used += READ_FUEL + len as u64;
+        if self.used > self.budget {
+            return Err(Rejection::Fuel);
+        }
+        Ok(())
+    }
+
+    /// Copy document bytes into guest memory and return how many. The count
+    /// is short at the end of the document and for an oversized request.
+    fn read_document(
+        &mut self,
+        offset: i64,
+        to: i32,
+        len: i32,
+        document: &mut Reader<'_>,
+    ) -> Result<i32, Rejection> {
+        let offset = u64::try_from(offset).map_err(|_| Rejection::MemoryLimit)?;
+        let (to, wanted) = guest_range(to, len)?;
+        let left = self.store.data().document.len.saturating_sub(offset);
+        let len = wanted
+            .min(MAX_GUEST_READ_BYTES)
+            .min(usize::try_from(left).unwrap_or(usize::MAX));
+        self.charge(len)?;
+        if len > 0 {
+            let mut bytes = vec![0; len];
+            document(offset, &mut bytes).map_err(Rejection::Read)?;
+            self.exports
+                .memory
+                .write(&mut self.store, to, &bytes)
+                .map_err(|_| Rejection::MemoryLimit)?;
+        }
+        Ok(len as i32)
+    }
+
+    /// Copy the start of the private data into guest memory and return the
+    /// length of all of it, so a guest can tell that its buffer is too small.
+    fn load_state(&mut self, to: i32, len: i32) -> Result<i32, Rejection> {
+        let (to, wanted) = guest_range(to, len)?;
+        let len = wanted.min(self.state.len());
+        self.charge(len)?;
+        self.exports
+            .memory
+            .write(&mut self.store, to, &self.state[..len])
+            .map_err(|_| Rejection::MemoryLimit)?;
+        i32::try_from(self.state.len()).map_err(|_| Rejection::StateSize)
+    }
+
+    /// Replace the private data of this run.
+    fn store_state(&mut self, from: i32, len: i32) -> Result<(), Rejection> {
+        let (from, len) = guest_range(from, len)?;
+        if len > MAX_STATE_BYTES {
+            return Err(Rejection::StateSize);
+        }
+        self.charge(len)?;
+        self.state = self.guest_bytes(from, len)?;
+        Ok(())
+    }
+
+    /// Copy one argument into guest memory and return its whole length.
+    fn load_argument(&mut self, index: i32, to: i32, len: i32) -> Result<i32, Rejection> {
+        let value = usize::try_from(index)
+            .ok()
+            .and_then(|index| self.arguments.get(index))
+            .cloned()
+            .ok_or(Rejection::Trap)?;
+        let (to, len) = guest_range(to, len)?;
+        let copied = &value[..len.min(value.len())];
+        self.charge(copied.len())?;
+        self.exports
+            .memory
+            .write(&mut self.store, to, copied)
+            .map_err(|_| Rejection::MemoryLimit)?;
+        Ok(value.len() as i32)
+    }
+
+    /// Append to the data this call derives.
+    fn emit(&mut self, from: i32, len: i32) -> Result<(), Rejection> {
+        let (from, len) = guest_range(from, len)?;
+        if len > MAX_DERIVED_BYTES - self.derived.len() {
+            return Err(Rejection::DerivedSize);
+        }
+        self.charge(len)?;
+        let bytes = self.guest_bytes(from, len)?;
+        self.derived.extend(bytes);
+        Ok(())
+    }
+
+    /// Note one range to replace. The bytes are copied now, so the guest may
+    /// reuse its buffer.
+    fn replace(&mut self, offset: i64, removed: i64, from: i32, len: i32) -> Result<(), Rejection> {
+        const RANGE: Rejection =
+            Rejection::Output("replaced ranges must be inside the input, in order, and apart");
+        let (from, len) = guest_range(from, len)?;
+        let (Ok(start), Ok(removed)) = (u64::try_from(offset), u64::try_from(removed)) else {
+            return Err(RANGE);
+        };
+        if start
+            .checked_add(removed)
+            .is_none_or(|end| end > self.extent)
+        {
+            return Err(RANGE);
+        }
+        let Some(replaced) = &self.replaced else {
+            return Err(Rejection::Output("only the analysis may replace a range"));
+        };
+        if replaced.last().is_some_and(|last| {
+            let last_start = last.offset.get();
+            start == last_start || start < last_start + last.removed
+        }) {
+            return Err(RANGE);
+        }
+        let earlier: usize = replaced.iter().map(|range| range.bytes.len()).sum();
+        if replaced.len() == MAX_REPLACED_RANGES
+            || len > MAX_EDIT_BYTES
+            || earlier + len > MAX_REPLACEMENT_BYTES
+        {
+            return Err(Rejection::ReplacementSize);
+        }
+        self.charge(len)?;
+        let bytes = self.guest_bytes(from, len)?;
+        if let Some(replaced) = &mut self.replaced {
+            replaced.push(LiteralReplacement {
+                offset: FileOffset::new(start),
+                removed,
+                bytes,
+            });
+        }
+        Ok(())
+    }
+
+    /// Copy guest memory. The caller bounds `len`.
+    fn guest_bytes(&self, from: usize, len: usize) -> Result<Vec<u8>, Rejection> {
+        let mut bytes = vec![0; len];
+        self.exports
+            .memory
+            .read(&self.store, from, &mut bytes)
+            .map_err(|_| Rejection::MemoryLimit)?;
+        Ok(bytes)
     }
 
     fn finish_call(&mut self, value: i32) -> Result<Option<Report>, Rejection> {
         let pointer = || usize::try_from(value).map_err(|_| Rejection::MemoryLimit);
         self.phase = match self.phase {
+            Phase::Version if value == ABI && self.exports.input.is_none() => Phase::Analyze,
             Phase::Version if value == ABI => Phase::Input,
             Phase::Version => return Err(Rejection::UnsupportedVersion(value)),
             Phase::Input => {
@@ -477,7 +967,7 @@ impl Analysis {
                     .memory
                     .read(&self.store, pointer()?, &mut report)
                     .map_err(|_| Rejection::MemoryLimit)?;
-                let mut report = parse_report(&report, self.input.len() as u64)?;
+                let mut report = parse_report(&report, self.extent)?;
                 report.interactive = self.exports.event.is_some() && !report.view.is_empty();
                 // Only the analysis proposes an edit, never an event.
                 let access = std::mem::replace(&mut self.access, Access::Read);
@@ -489,7 +979,23 @@ impl Analysis {
                         .memory
                         .read(&self.store, self.input_at, &mut edited)
                         .map_err(|_| Rejection::MemoryLimit)?;
-                    report.edited = (edited != self.input).then_some(edited);
+                    report.edited = (edited != self.input).then_some(Edited::Input(edited));
+                }
+                if let Some(ranges) = self.replaced.take().filter(|ranges| !ranges.is_empty()) {
+                    report.edited = Some(Edited::Ranges(ranges));
+                }
+                let derived = std::mem::take(&mut self.derived);
+                if self.output == Some(OutputKind::Text)
+                    && (derived.contains(&0) || std::str::from_utf8(&derived).is_err())
+                {
+                    return Err(Rejection::Output(
+                        "the text output is not UTF-8 or contains a NUL",
+                    ));
+                }
+                report.derived = (!derived.is_empty()).then_some(derived);
+                if self.state != self.saved_state {
+                    self.saved_state.clone_from(&self.state);
+                    report.stored = Some(self.state.clone());
                 }
                 self.phase = Phase::Finished;
                 return Ok(Some(report));
@@ -498,6 +1004,104 @@ impl Analysis {
         };
         Ok(None)
     }
+}
+
+/// An address and a length from the guest.
+fn guest_range(address: i32, len: i32) -> Result<(usize, usize), Rejection> {
+    let checked = |value: i32| usize::try_from(value).map_err(|_| Rejection::MemoryLimit);
+    Ok((checked(address)?, checked(len)?))
+}
+
+/// The reader for a module that received its bytes up front.
+fn no_document(_: u64, _: &mut [u8]) -> Result<(), String> {
+    Err("no document".into())
+}
+
+const DOCUMENT_IMPORTS: [&str; 3] = ["document_len", "cursor", "read"];
+const STORAGE_IMPORTS: [&str; 2] = ["load", "store"];
+const OUTPUT_IMPORTS: [&str; 1] = ["emit"];
+const ARGUMENT_IMPORTS: [&str; 1] = ["argument"];
+const REPLACE_IMPORTS: [&str; 1] = ["replace"];
+
+/// Whether the host provides this import, with its exact type.
+fn provided(import: &wasmi::ImportType<'_>) -> bool {
+    use ValType::{I32, I64};
+    let Some(ty) = import.ty().func() else {
+        return false;
+    };
+    let (params, results): (&[ValType], &[ValType]) = match (import.module(), import.name()) {
+        ("hiewbie", "document_len" | "cursor") => (&[], &[I64]),
+        ("hiewbie", "read") => (&[I64, I32, I32], &[I32]),
+        ("hiewbie", "load") => (&[I32, I32], &[I32]),
+        ("hiewbie", "store" | "emit") => (&[I32, I32], &[]),
+        ("hiewbie", "argument") => (&[I32, I32, I32], &[I32]),
+        ("hiewbie", "replace") => (&[I64, I64, I32, I32], &[]),
+        _ => return false,
+    };
+    ty.params() == params && ty.results() == results
+}
+
+/// The host functions of plugin ABI 1. They give no access beyond the open
+/// document and the extension's own private data, so a module needs no
+/// permission for them.
+fn imports(engine: &Engine) -> Result<Linker<Host>, wasmi::errors::LinkerError> {
+    let mut linker = Linker::new(engine);
+    // A document is at most i64::MAX bytes long, as file offsets are.
+    linker
+        .func_wrap("hiewbie", "document_len", |caller: Caller<'_, Host>| {
+            caller.data().document.len as i64
+        })?
+        .func_wrap("hiewbie", "cursor", |caller: Caller<'_, Host>| {
+            caller.data().document.cursor as i64
+        })?
+        .func_wrap(
+            "hiewbie",
+            "read",
+            |offset: i64, to: i32, len: i32| -> Result<i32, wasmi::Error> {
+                Err(wasmi::Error::host(HostCall::Read { offset, to, len }))
+            },
+        )?
+        .func_wrap(
+            "hiewbie",
+            "load",
+            |to: i32, len: i32| -> Result<i32, wasmi::Error> {
+                Err(wasmi::Error::host(HostCall::Load { to, len }))
+            },
+        )?
+        .func_wrap(
+            "hiewbie",
+            "store",
+            |from: i32, len: i32| -> Result<(), wasmi::Error> {
+                Err(wasmi::Error::host(HostCall::Store { from, len }))
+            },
+        )?
+        .func_wrap(
+            "hiewbie",
+            "emit",
+            |from: i32, len: i32| -> Result<(), wasmi::Error> {
+                Err(wasmi::Error::host(HostCall::Emit { from, len }))
+            },
+        )?
+        .func_wrap(
+            "hiewbie",
+            "replace",
+            |offset: i64, removed: i64, from: i32, len: i32| -> Result<(), wasmi::Error> {
+                Err(wasmi::Error::host(HostCall::Replace {
+                    offset,
+                    removed,
+                    from,
+                    len,
+                }))
+            },
+        )?
+        .func_wrap(
+            "hiewbie",
+            "argument",
+            |index: i32, to: i32, len: i32| -> Result<i32, wasmi::Error> {
+                Err(wasmi::Error::host(HostCall::Argument { index, to, len }))
+            },
+        )?;
+    Ok(linker)
 }
 
 fn trap(error: wasmi::Error) -> Rejection {

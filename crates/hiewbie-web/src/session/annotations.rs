@@ -13,6 +13,8 @@ pub(super) struct AnnotationRow {
     address: String,
     length: String,
     value: AnnotationValue,
+    /// The extension the comment came from.
+    owner: Option<String>,
     resolved: bool,
 }
 
@@ -45,6 +47,7 @@ impl<S: ByteSource> Session<S> {
                     address: format!("{:X}", entry.anchor.address),
                     length: entry.anchor.length.to_string(),
                     value: entry.value.clone(),
+                    owner: entry.owner.clone(),
                     resolved: self.editor.annotation_range(entry.id).is_some(),
                 })
                 .collect(),

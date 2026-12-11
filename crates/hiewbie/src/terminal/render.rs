@@ -891,10 +891,17 @@ impl<S: ByteSource> Ui<S> {
             picker.render(
                 frame,
                 area,
-                &self.extensions,
-                &self.extension_discovery.failures,
-                &self.extension_grants,
+                &super::extensions::Entries {
+                    catalog: &self.extensions,
+                    failures: &self.extension_discovery.failures,
+                    grants: &self.extension_grants,
+                    following: self
+                        .extension_follower
+                        .as_ref()
+                        .map(hiewbie_plugin::Follower::id),
+                },
                 &self.extension_path_history,
+                &self.extension_output_history,
             );
             return;
         }
