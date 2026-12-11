@@ -191,8 +191,11 @@ pub(super) fn run(
         .map_err(|error| format!("{error}; give its manifest with --extension-service"))?;
     let mut run =
         PendingRun::prepare(editor, &manifest, &plugin, services.iter(), arguments, data)?;
-    let report = run.run(editor, &AtomicBool::new(false), &mut |text| {
-        show_progress(&text);
+    let report = run.run(editor, &AtomicBool::new(false), &mut |news| {
+        // What the module shows early is part of its report.
+        if let Some(text) = news.progress {
+            show_progress(&text);
+        }
     });
     if manifest.long {
         show_progress("");

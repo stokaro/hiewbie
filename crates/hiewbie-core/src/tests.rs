@@ -890,8 +890,8 @@ fn shared_commands_enforce_edit_state_read_only_and_cursor_rules() {
     assert!(!read_only.document().is_dirty());
 }
 
-#[test]
-fn command_registry_contains_every_stable_command_once() {
+/// One example of each command in the registry.
+fn every_command() -> Vec<Command> {
     let structure = crate::formats::StructureRef {
         generation: 0,
         slice: crate::formats::FileRange {
@@ -901,7 +901,7 @@ fn command_registry_contains_every_stable_command_once() {
         selected_slice: None,
         index: 0,
     };
-    let commands = [
+    vec![
         Command::OpenAnnotations(crate::annotations::AnnotationDialog::List),
         Command::OpenAnnotations(crate::annotations::AnnotationDialog::Text(
             crate::annotations::TextAnnotation::Name,
@@ -1108,7 +1108,12 @@ fn command_registry_contains_every_stable_command_once() {
         Command::FileNavigation(FileNavigation::Close),
         Command::Save,
         Command::SaveCopy,
-    ];
+    ]
+}
+
+#[test]
+fn command_registry_contains_every_stable_command_once() {
+    let commands = every_command();
     assert_eq!(commands.len(), COMMANDS.len());
     for command in commands {
         assert_eq!(
@@ -1121,6 +1126,190 @@ fn command_registry_contains_every_stable_command_once() {
     }
     assert_eq!(Command::WriteByte(0xFF).id(), "edit.write-byte");
     assert_eq!(Command::Save.id(), "file.save");
+}
+
+#[test]
+fn no_command_edits_or_saves_a_read_only_document() {
+    let original: Vec<u8> = (1..=64).collect();
+    let mut edits = std::collections::BTreeSet::new();
+    for mode in [ViewMode::Text, ViewMode::Hex, ViewMode::Code] {
+        for command in every_command() {
+            let run = |read_only: bool| {
+                let mut editor = Editor::new(memory(&original), read_only);
+                // With a block, block commands get past their first check.
+                editor.dispatch(Command::SetMode(ViewMode::Hex)).unwrap();
+                editor.dispatch(Command::SelectWholeBlock).unwrap();
+                editor.dispatch(Command::SetMode(mode)).unwrap();
+                if !read_only {
+                    editor.dispatch(Command::BeginEdit).unwrap();
+                }
+                let effect = editor.dispatch(command);
+                (editor, effect)
+            };
+            let (mut editor, effect) = run(true);
+            let id = command.id();
+            assert_eq!(logical(editor.document_mut()), original, "{id}");
+            assert!(!editor.document().is_dirty(), "{id}");
+            assert!(!editor.is_editing(), "{id}");
+            assert!(!matches!(effect, Ok(Effect::Save)), "{id}");
+
+            let (editor, _) = run(false);
+            if editor.document().is_dirty() {
+                edits.insert(id);
+            }
+        }
+    }
+    // The same calls do edit a document that is not read-only. The others
+    // need an earlier edit, another file format or a source of bytes.
+    assert!(edits.contains("edit.write-byte"), "{edits:?}");
+    assert!(edits.contains("edit.truncate"), "{edits:?}");
+    assert!(edits.len() >= 6, "{edits:?}");
+}
+
+/// Edits of ranges that no document has.
+fn commands_out_of_range() -> Vec<Command> {
+    let far = [u64::from(u32::MAX), u64::MAX - 1, u64::MAX].map(offset);
+    let mut commands = vec![
+        Command::DeleteBytes(u64::MAX),
+        Command::InsertFill {
+            length: u64::MAX,
+            byte: 1,
+        },
+    ];
+    for at in far {
+        commands.extend([
+            Command::WriteInteger {
+                target: crate::IntegerTarget {
+                    offset: at,
+                    width: crate::IntegerWidth::Qword,
+                    order: crate::formats::Endian::Little,
+                },
+                value: 1,
+            },
+            Command::SelectFileBlock(crate::formats::FileRange { offset: at, len: 2 }),
+            Command::SelectFileBlock(crate::formats::FileRange {
+                offset: offset(1),
+                len: at.get(),
+            }),
+        ]);
+        // A range that does not end inside 64 bits has no replay at all.
+        commands.extend(
+            crate::AssemblyReplay::new(
+                crate::formats::FileRange { offset: at, len: 1 },
+                crate::formats::VirtualAddress::new(0),
+                crate::instructions::DecodeMode::X86_32,
+                &[0x90],
+                crate::AssemblyPadding::Preserve,
+                [0; 32],
+            )
+            .map(Command::ReplayAssembly),
+        );
+    }
+    commands
+}
+
+#[test]
+fn every_edit_is_one_undo_step_and_a_rejected_command_changes_nothing() {
+    let mut edits = std::collections::BTreeSet::new();
+    let mut rejected = std::collections::BTreeSet::new();
+    for original in [Vec::new(), vec![7], (1..=64).collect::<Vec<u8>>()] {
+        let len = original.len() as u64;
+        let mut positions = vec![0, len / 2, len.saturating_sub(1), len];
+        positions.dedup();
+        for mode in [ViewMode::Text, ViewMode::Hex, ViewMode::Code] {
+            for (editing, &at) in [false, true]
+                .into_iter()
+                .flat_map(|editing| positions.iter().map(move |at| (editing, at)))
+            {
+                let out_of_range = commands_out_of_range();
+                let outside = every_command().len();
+                for (index, command) in every_command().into_iter().chain(out_of_range).enumerate()
+                {
+                    let id = command.id();
+                    let mut editor = Editor::new(memory(&original), false);
+                    editor.dispatch(Command::SetMode(ViewMode::Hex)).unwrap();
+                    if len != 0 {
+                        let block = crate::formats::FileRange {
+                            offset: offset(0),
+                            len: len.div_ceil(4),
+                        };
+                        editor.dispatch(Command::SelectFileBlock(block)).unwrap();
+                    }
+                    editor.dispatch(Command::Goto(offset(at))).unwrap();
+                    if editing {
+                        // A changed byte at the cursor and a step to redo.
+                        editor.dispatch(Command::BeginEdit).unwrap();
+                        if at != len {
+                            editor.dispatch(Command::WriteByte(0x80)).unwrap();
+                        }
+                        let insert = Command::InsertFill {
+                            length: 1,
+                            byte: 0x81,
+                        };
+                        editor.dispatch(insert).unwrap();
+                        editor.dispatch(Command::Undo).unwrap();
+                        editor.dispatch(Command::Goto(offset(at))).unwrap();
+                    }
+                    if at == len {
+                        editor.dispatch(Command::GotoHexEof).unwrap();
+                    }
+                    editor.dispatch(Command::SetMode(mode)).unwrap();
+                    let before = logical(editor.document_mut());
+                    if before.is_empty() && index >= outside {
+                        // A run of any length fits into an empty document.
+                        continue;
+                    }
+                    let generation = editor.document().generation();
+                    let context = format!("{id} at {at} of {len} in {mode:?}, editing: {editing}");
+
+                    let result = editor.dispatch(command);
+                    let changed = editor.document().generation() != generation;
+                    assert!(index < outside || result.is_err(), "{context}");
+                    if result.is_err() {
+                        assert!(!changed, "{context}");
+                        assert_eq!(editor.is_editing(), editing, "{context}");
+                        assert_eq!(logical(editor.document_mut()), before, "{context}");
+                        if editing {
+                            editor.dispatch(Command::Redo).unwrap();
+                            let redone = logical(editor.document_mut());
+                            assert_eq!(redone.len(), before.len() + 1, "{context}");
+                        }
+                        rejected.insert(id);
+                        continue;
+                    }
+                    if !changed || matches!(id, "edit.undo" | "edit.redo" | "edit.discard") {
+                        continue;
+                    }
+                    let after = logical(editor.document_mut());
+                    assert!(editor.is_editing(), "{context}");
+                    editor.dispatch(Command::Undo).unwrap();
+                    assert_eq!(logical(editor.document_mut()), before, "{context}");
+                    editor.dispatch(Command::Redo).unwrap();
+                    assert_eq!(logical(editor.document_mut()), after, "{context}");
+                    edits.insert(id);
+                }
+            }
+        }
+    }
+    // Both answers were seen for the commands that edit. Fills and transforms
+    // finish in later calls, and a header field or an assembly replay needs a
+    // matching file; their own tests cover them.
+    for id in [
+        "block.copy",
+        "block.delete",
+        "block.move",
+        "edit.delete-bytes",
+        "edit.insert-fill",
+        "edit.restore-byte",
+        "edit.truncate",
+        "edit.write-byte",
+        "edit.write-character",
+        "edit.write-integer",
+        "edit.xor-pattern",
+    ] {
+        assert!(edits.contains(id), "{id} edited nothing");
+        assert!(rejected.contains(id), "{id} was never rejected");
+    }
 }
 
 #[test]

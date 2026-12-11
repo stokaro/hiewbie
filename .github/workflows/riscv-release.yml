@@ -8,6 +8,8 @@ on:
       - 'build/**'
       - 'crates/hiewbie/**'
       - 'crates/hiewbie-core/**'
+      - 'crates/hiewbie-plugin/**'
+      - 'examples/plugins/**'
       - 'scripts/patch_verify.py'
       - 'scripts/pty_smoke.py'
       - 'scripts/linux_guest_smoke.py'

@@ -1,0 +1,1261 @@
+//! What an extension can send to the host: a manifest, a report, host calls
+//! with any arguments, and the module itself. The host calls are compared
+//! with a model that owns plain byte vectors.
+
+use std::borrow::Cow;
+use std::mem::discriminant;
+use std::sync::LazyLock;
+use std::time::Duration;
+
+use hiewbie_core::extensions::{
+    AnalysisManifest, Argument, ArgumentKind, Descriptor, EditCapability, Edited, Input,
+    MAX_ARGUMENTS, MAX_SERVICES, MAX_SIGNATURES, OutputKind, Service, Signature,
+};
+use hiewbie_core::{FileOffset, LiteralReplacement, MAX_EDIT_BYTES};
+use hiewbie_plugin::{
+    ABI, Access, Analysis, DocumentInfo, MAX_DERIVED_BYTES, MAX_FINDINGS, MAX_GUEST_READ_BYTES,
+    MAX_INPUT_BYTES, MAX_LABEL_CHARS, MAX_LONG_RUN_TIME, MAX_MESSAGE_CHARS, MAX_OUTPUT_BYTES,
+    MAX_PROGRESS_CHARS, MAX_REPLACED_RANGES, MAX_REPLACEMENT_BYTES, MAX_STATE_BYTES,
+    MAX_VIEW_ROW_CHARS, MAX_VIEW_ROWS, News, Plugin, Rejection, Report, ViewEvent, ViewKey,
+};
+
+use super::word;
+
+/// The guests of this target have one page of memory.
+const PAGE: usize = 0x1_0000;
+/// Where a generated guest keeps what its host calls return.
+const RESULTS: i32 = 0xfe00;
+const MAX_CALLS: usize = 64;
+const CALL_BYTES: usize = 12;
+/// Guest instructions of an arbitrary module are bounded in host slices.
+const MAX_SLICES: usize = 8;
+
+pub(super) fn check(input: &[u8]) {
+    let Some((&choice, data)) = input.split_first() else {
+        return;
+    };
+    match choice % 4 {
+        0 => check_manifest(data),
+        1 => check_report(data),
+        2 => check_calls(data),
+        _ => check_module(data),
+    }
+}
+
+/// An accepted manifest says the same when it is written again, and the host
+/// turns argument texts into bounded values.
+fn check_manifest(data: &[u8]) {
+    let split = data.iter().position(|&byte| byte == 0);
+    let (text, entered) = data.split_at(split.unwrap_or(data.len()));
+    let Ok(Descriptor::Analysis(manifest)) = Descriptor::parse(&String::from_utf8_lossy(text))
+    else {
+        return;
+    };
+    assert!(manifest.formats.len() <= MAX_SIGNATURES);
+    assert!(manifest.uses.len() <= MAX_SERVICES);
+    assert!(manifest.arguments.len() <= MAX_ARGUMENTS);
+    assert_eq!(
+        manifest.provides.is_some(),
+        manifest.input == Input::Request
+    );
+    if manifest.edits.is_some() {
+        // Only a module that works alone on given bytes may propose an edit.
+        assert!(manifest.output.is_none() && manifest.uses.is_empty());
+        assert!(
+            manifest.input != Input::Document || manifest.edits == Some(EditCapability::Resize)
+        );
+    }
+    assert_eq!(
+        Descriptor::parse(&manifest_text(&manifest)).unwrap(),
+        Descriptor::Analysis(manifest.clone())
+    );
+
+    let entered = String::from_utf8_lossy(entered.get(1..).unwrap_or_default());
+    let mut entered = entered.lines();
+    let texts: Vec<String> = manifest
+        .default_arguments()
+        .into_iter()
+        .map(|default| entered.next().map_or(default, str::to_owned))
+        .collect();
+    let mut named = Vec::new();
+    let values = manifest.argument_values(&texts, &mut |index, name| {
+        named.push((index, name.to_owned()));
+        Ok(vec![0x5a])
+    });
+    // Only a file argument opens a file, and only the one the user named.
+    for (index, name) in named {
+        assert_eq!(manifest.arguments[index].kind, ArgumentKind::File);
+        assert_eq!(texts[index], name);
+    }
+    if let Ok(values) = values {
+        assert_eq!(values.len(), texts.len());
+        for ((argument, text), value) in manifest.arguments.iter().zip(&texts).zip(values) {
+            match argument.kind {
+                ArgumentKind::Text => assert_eq!(value, text.as_bytes()),
+                ArgumentKind::Number => assert_eq!(value.len(), 8),
+                ArgumentKind::Hex => assert!(!value.is_empty() && value.len() * 2 <= text.len()),
+                ArgumentKind::File => assert_eq!(value, [0x5a]),
+            }
+        }
+    }
+}
+
+fn manifest_text(manifest: &AnalysisManifest) -> String {
+    let mut lines = vec![
+        "hiewbie-extension 2".to_owned(),
+        format!("id={}", manifest.id),
+        format!("name={}", manifest.name),
+        format!("version={}", manifest.version),
+        format!("module={}", manifest.module),
+        format!("sha256={}", hex(&manifest.sha256)),
+        format!(
+            "input={}",
+            match manifest.input {
+                Input::Block => "block",
+                Input::Window => "window",
+                Input::Document => "document",
+                Input::Request => "request",
+            }
+        ),
+    ];
+    let service = |service: &Service| format!("{}:{}", service.name, service.version);
+    lines.extend(
+        manifest
+            .provides
+            .iter()
+            .map(|provided| format!("provides={}", service(provided))),
+    );
+    lines.extend(
+        manifest
+            .formats
+            .iter()
+            .map(|Signature { offset, bytes }| format!("format={:x}:{}", offset.get(), hex(bytes))),
+    );
+    lines.extend(manifest.names.then(|| "reads=names".into()));
+    lines.extend(manifest.storage.then(|| "storage=private".into()));
+    lines.extend(manifest.output.map(|kind| match kind {
+        OutputKind::Text => "output=text".into(),
+        OutputKind::Bytes => "output=bytes".into(),
+    }));
+    lines.extend(manifest.long.then(|| "run=long".into()));
+    lines.extend(
+        manifest
+            .uses
+            .iter()
+            .map(|used| format!("uses={}", service(used))),
+    );
+    lines.extend(manifest.arguments.iter().map(|argument| {
+        let kind = match argument.kind {
+            ArgumentKind::Text => "text",
+            ArgumentKind::Hex => "hex",
+            ArgumentKind::Number => "number",
+            ArgumentKind::File => "file",
+        };
+        format!(
+            "argument={}:{kind}:{}:{}",
+            argument.id, argument.label, argument.default
+        )
+    }));
+    lines.extend(manifest.edits.map(|capability| match capability {
+        EditCapability::Overwrite => "capability=edit".into(),
+        EditCapability::Resize => "capability=resize".into(),
+    }));
+    lines.join("\n")
+}
+
+fn hex(bytes: &[u8]) -> String {
+    bytes.iter().map(|byte| format!("{byte:02x}")).collect()
+}
+
+/// An accepted report stays inside its limits and its document, reads the same
+/// when it is written again, and is the same when the analysis shows it early.
+fn check_report(data: &[u8]) {
+    let extent = (word(data, 0) & i64::MAX as u64) >> (data.get(8).unwrap_or(&0) & 63);
+    let text = data.get(9..).unwrap_or_default();
+    let result = parsed(text, extent);
+    let mut analysis = guest_with(&EARLY, text, extent);
+    let (early, news) = run(&mut analysis);
+    assert_same(&early, &result);
+    let Ok(report) = result else {
+        assert_eq!(news.report, None);
+        return;
+    };
+    assert_eq!(news.report.as_ref(), Some(&report));
+    assert_bounded(&report, extent);
+    let written = report_text(&report);
+    assert!(written.len() <= text.len());
+    assert_eq!(parsed(written.as_bytes(), extent), Ok(report));
+}
+
+fn assert_bounded(report: &Report, extent: u64) {
+    let printable = |text: &str, limit: usize| {
+        assert!(text.chars().count() <= limit && !text.chars().any(char::is_control));
+    };
+    let inside = |offset: u64, len: u64| {
+        assert!(len > 0 && offset.checked_add(len).unwrap() <= extent);
+    };
+    if let Some(message) = &report.message {
+        printable(message, MAX_MESSAGE_CHARS);
+    }
+    assert!(report.findings.len() <= MAX_FINDINGS && report.view.len() <= MAX_VIEW_ROWS);
+    for finding in &report.findings {
+        printable(&finding.label, MAX_LABEL_CHARS);
+        inside(finding.offset, finding.len);
+    }
+    for row in &report.view {
+        printable(&row.text, MAX_VIEW_ROW_CHARS);
+        if let Some((offset, len)) = row.link {
+            inside(offset, len);
+        }
+        assert!(row.command.is_none() || row.link.is_some());
+        let mut styles = vec![None; MAX_VIEW_ROW_CHARS];
+        for span in &row.styles {
+            for style in &mut styles[span.start..span.start + span.len] {
+                assert_eq!(*style, None);
+                *style = Some(span.style);
+            }
+        }
+        let shown = row.segments().into_iter().flat_map(|(text, style)| {
+            assert!(!text.is_empty());
+            text.chars().map(move |character| (character, style))
+        });
+        assert!(shown.eq(row.text.chars().zip(styles)));
+    }
+}
+
+fn report_text(report: &Report) -> String {
+    let mut lines = Vec::new();
+    lines.extend(report.message.iter().map(|message| format!("M {message}")));
+    lines.extend(
+        report
+            .findings
+            .iter()
+            .map(|finding| format!("F {} {} {}", finding.offset, finding.len, finding.label)),
+    );
+    for row in &report.view {
+        lines.push(match (row.link, row.command) {
+            (None, _) if row.text.is_empty() => "V".into(),
+            (None, _) => format!("V {}", row.text),
+            (Some((offset, len)), None) if row.text.is_empty() => format!("G {offset} {len}"),
+            (Some((offset, len)), None) => format!("G {offset} {len} {}", row.text),
+            (Some((offset, len)), Some(command)) if row.text.is_empty() => {
+                format!("C {offset} {len} {}", command.name())
+            }
+            (Some((offset, len)), Some(command)) => {
+                format!("C {offset} {len} {} {}", command.name(), row.text)
+            }
+        });
+        lines.extend(
+            row.styles
+                .iter()
+                .map(|span| format!("S {} {} {}", span.start, span.len, span.style.name())),
+        );
+    }
+    lines.join("\n")
+}
+
+/// A module that reports its first argument.
+static PLAIN: LazyLock<Plugin> = LazyLock::new(|| echo(false));
+/// The same module, which also shows the report before it is done.
+static EARLY: LazyLock<Plugin> = LazyLock::new(|| echo(true));
+/// A service that replies with its request.
+static SERVICE: LazyLock<Plugin> = LazyLock::new(|| {
+    let mut manifest = manifest(Input::Request);
+    manifest.provides = Some(Service {
+        name: "echo".into(),
+        version: 1,
+    });
+    Plugin::load(&module(&[], 0, &[], &[0x20, 0], 0), &manifest).unwrap()
+});
+
+fn echo(early: bool) -> Plugin {
+    // Argument 0 to address 0; its whole length is the result.
+    let mut body = [i32_const(0), i32_const(0), i32_const(PAGE as i32)].concat();
+    body.extend([0x10, 0, 0x21, 0]);
+    let mut manifest = manifest(Input::Document);
+    manifest.arguments = vec![argument(0)];
+    manifest.long = early;
+    let imports = if early {
+        body.extend(i32_const(0));
+        body.extend([0x20, 0, 0x10, 2]);
+        &[
+            Import::Argument,
+            Import::Read,
+            Import::Show,
+            Import::Progress,
+        ][..]
+    } else {
+        &[Import::Argument, Import::Read]
+    };
+    body.extend([0x20, 0]);
+    Plugin::load(&module(imports, 0, &[], &body, 0), &manifest).unwrap()
+}
+
+/// How the host reads a report of a document of this length.
+fn parsed(text: &[u8], extent: u64) -> Result<Report, Rejection> {
+    run(&mut guest_with(&PLAIN, text, extent)).0
+}
+
+fn guest_with(plugin: &Plugin, text: &[u8], extent: u64) -> Analysis {
+    let document = DocumentInfo {
+        len: extent,
+        cursor: 0,
+    };
+    plugin
+        .start_document(document)
+        .unwrap()
+        .with_arguments(vec![text.to_vec()])
+}
+
+/// Run a guest that has no loop, and keep the latest of what it said.
+fn run(analysis: &mut Analysis) -> (Result<Report, Rejection>, News) {
+    let mut latest = News::default();
+    loop {
+        let step = analysis.step(Duration::ZERO, &mut document_bytes);
+        let news = analysis.take_news();
+        latest.progress = news.progress.or(latest.progress);
+        latest.report = news.report.or(latest.report);
+        if let Some(result) = step {
+            return (result, latest);
+        }
+    }
+}
+
+/// A document of any length: each byte follows from its offset.
+fn document_bytes(offset: u64, out: &mut [u8]) -> Result<(), String> {
+    assert!(!out.is_empty() && out.len() <= MAX_GUEST_READ_BYTES);
+    for (index, byte) in out.iter_mut().enumerate() {
+        *byte = document_byte(offset + index as u64);
+    }
+    Ok(())
+}
+
+fn document_byte(offset: u64) -> u8 {
+    (offset ^ (offset >> 8)) as u8
+}
+
+/// Two runs agree on the report, or on the kind of failure.
+fn assert_same(left: &Result<Report, Rejection>, right: &Result<Report, Rejection>) {
+    match (left, right) {
+        (Err(left), Err(right)) => assert_eq!(
+            discriminant(left),
+            discriminant(right),
+            "{left:?} and {right:?}"
+        ),
+        _ => assert_eq!(left, right),
+    }
+}
+
+/// The host functions, in the order of [`Import::ALL`].
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+enum Import {
+    DocumentLen,
+    Cursor,
+    Read,
+    Emit,
+    Call,
+    Reply,
+    Load,
+    Store,
+    Argument,
+    Names,
+    Progress,
+    Show,
+    Replace,
+}
+
+const I32: u8 = 0x7f;
+const I64: u8 = 0x7e;
+
+impl Import {
+    const ALL: [Self; 13] = [
+        Self::DocumentLen,
+        Self::Cursor,
+        Self::Read,
+        Self::Emit,
+        Self::Call,
+        Self::Reply,
+        Self::Load,
+        Self::Store,
+        Self::Argument,
+        Self::Names,
+        Self::Progress,
+        Self::Show,
+        Self::Replace,
+    ];
+
+    /// Name, parameters and result.
+    fn signature(self) -> (&'static str, &'static [u8], Option<u8>) {
+        match self {
+            Self::DocumentLen => ("document_len", &[], Some(I64)),
+            Self::Cursor => ("cursor", &[], Some(I64)),
+            Self::Read => ("read", &[I64, I32, I32], Some(I32)),
+            Self::Emit => ("emit", &[I32, I32], None),
+            Self::Call => ("call", &[I32, I32, I32], Some(I32)),
+            Self::Reply => ("reply", &[I32, I32], Some(I32)),
+            Self::Load => ("load", &[I32, I32], Some(I32)),
+            Self::Store => ("store", &[I32, I32], None),
+            Self::Argument => ("argument", &[I32, I32, I32], Some(I32)),
+            Self::Names => ("names", &[I32, I32, I32], Some(I32)),
+            Self::Progress => ("progress", &[I32, I32], None),
+            Self::Show => ("show", &[I32, I32], None),
+            Self::Replace => ("replace", &[I64, I64, I32, I32], None),
+        }
+    }
+}
+
+/// Encode a module with one page of memory. The type of each import precedes
+/// the types of the exports.
+fn module(
+    imports: &[Import],
+    input_at: i32,
+    data: &[u8],
+    analyze: &[u8],
+    output_at: i32,
+) -> Vec<u8> {
+    let base = imports.len() as u8;
+    let mut types = vec![base + 2];
+    let mut imported = vec![base];
+    for (index, import) in imports.iter().enumerate() {
+        let (field, params, result) = import.signature();
+        types.extend([0x60, params.len() as u8]);
+        types.extend(params);
+        types.push(u8::from(result.is_some()));
+        types.extend(result);
+        name("hiewbie", &mut imported);
+        name(field, &mut imported);
+        imported.extend([0, index as u8]);
+    }
+    types.extend([0x60, 0, 1, I32, 0x60, 1, I32, 1, I32]);
+
+    let mut exports = vec![5];
+    name("memory", &mut exports);
+    exports.extend([2, 0]);
+    let mut code = vec![4];
+    for (index, (export, body)) in [
+        ("hiewbie_abi", i32_const(ABI)),
+        ("hiewbie_input", i32_const(input_at)),
+        ("hiewbie_analyze", analyze.to_vec()),
+        ("hiewbie_output", i32_const(output_at)),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        name(export, &mut exports);
+        exports.extend([0, base + index as u8]);
+        uleb(body.len() + 2, &mut code);
+        code.push(0);
+        code.extend(body);
+        code.push(0x0b);
+    }
+    let mut segment = vec![1, 0];
+    segment.extend(i32_const(0));
+    segment.push(0x0b);
+    uleb(data.len(), &mut segment);
+    segment.extend(data);
+
+    let mut module = b"\0asm\x01\0\0\0".to_vec();
+    for (id, body) in [
+        (1, types),
+        (2, imported),
+        (3, vec![4, base, base + 1, base + 1, base]),
+        (5, vec![1, 1, 1, 1]),
+        (7, exports),
+        (10, code),
+        (11, segment),
+    ] {
+        module.push(id);
+        uleb(body.len(), &mut module);
+        module.extend(body);
+    }
+    module
+}
+
+fn uleb(mut value: usize, out: &mut Vec<u8>) {
+    while value > 0x7f {
+        out.push(value as u8 | 0x80);
+        value >>= 7;
+    }
+    out.push(value as u8);
+}
+
+fn sleb(mut value: i64, out: &mut Vec<u8>) {
+    while !(-64..64).contains(&value) {
+        out.push(value as u8 | 0x80);
+        value >>= 7;
+    }
+    out.push(value as u8 & 0x7f);
+}
+
+fn name(text: &str, out: &mut Vec<u8>) {
+    uleb(text.len(), out);
+    out.extend_from_slice(text.as_bytes());
+}
+
+fn i32_const(value: i32) -> Vec<u8> {
+    let mut out = vec![0x41];
+    sleb(value.into(), &mut out);
+    out
+}
+
+fn i64_const(value: i64) -> Vec<u8> {
+    let mut out = vec![0x42];
+    sleb(value, &mut out);
+    out
+}
+
+fn manifest(input: Input) -> AnalysisManifest {
+    AnalysisManifest {
+        id: "fuzz".into(),
+        name: "Fuzz".into(),
+        version: "1".into(),
+        module: "fuzz.wasm".into(),
+        sha256: [0; 32],
+        input,
+        formats: Vec::new(),
+        names: false,
+        edits: None,
+        storage: false,
+        output: None,
+        long: false,
+        provides: None,
+        uses: Vec::new(),
+        arguments: Vec::new(),
+    }
+}
+
+fn argument(index: usize) -> Argument {
+    Argument {
+        id: format!("value{index}"),
+        kind: ArgumentKind::Text,
+        label: "Value".into(),
+        default: String::new(),
+    }
+}
+
+/// Run host calls with the arguments of the input, and compare guest memory,
+/// what the calls return, and what the host keeps with the model.
+fn check_calls(data: &[u8]) {
+    let byte = |index: usize| data.get(index).copied().unwrap_or(0);
+    let header = data.get(..24).unwrap_or(data);
+    let body = data.get(24..).unwrap_or_default();
+    let (calls, contents) = body.split_at(body.len() / 2 / CALL_BYTES * CALL_BYTES);
+
+    let mut manifest = manifest(match byte(0) % 3 {
+        0 => Input::Document,
+        _ => Input::Block,
+    });
+    let document = manifest.input == Input::Document;
+    manifest.names = true;
+    manifest.storage = true;
+    manifest.long = true;
+    manifest.arguments = vec![argument(0), argument(1)];
+    let imports: &[Import] = if document {
+        manifest.output = Some(match byte(0) & 4 {
+            0 => OutputKind::Bytes,
+            _ => OutputKind::Text,
+        });
+        manifest.uses = SERVICE.provides().cloned().into_iter().collect();
+        &Import::ALL[..12]
+    } else if byte(0) % 3 == 1 {
+        manifest.edits = Some(EditCapability::Resize);
+        &Import::ALL[6..]
+    } else {
+        manifest.edits = Some(EditCapability::Overwrite);
+        &Import::ALL[6..12]
+    };
+
+    // Sizes near the interesting ones are more useful than evenly spread ones.
+    let place = |value: u32| -> i32 {
+        match value >> 28 {
+            0..9 => (value & 0x7ff) as i32,
+            9..12 => (value & 0xffff) as i32,
+            12 | 13 => 0xff00 + (value & 0x1ff) as i32,
+            14 => [0, -1, i32::MIN, i32::MAX][value as usize & 3],
+            _ => value as i32,
+        }
+    };
+    let part = |index: usize| word(header, index) as u32;
+    let input_at = place(part(4) & 0xcfff_ffff);
+    let output_at = place(part(8) & 0xcfff_ffff);
+    let output_len = match byte(1) & 3 {
+        0 => place(part(12)),
+        _ => 0,
+    };
+
+    let names = String::from_utf8_lossy(contents);
+    let names: String = names.chars().take(usize::from(byte(2)) * 4).collect();
+    let state = contents[..contents.len().min(usize::from(byte(3)))].to_vec();
+    let arguments = vec![contents.to_vec(), b"second".to_vec()];
+    let input = contents[..contents.len().clamp(1, 512).min(contents.len())].to_vec();
+    let input = if input.is_empty() { vec![0x90] } else { input };
+    let extent = if document {
+        (word(header, 16) & i64::MAX as u64) >> (byte(1) >> 2)
+    } else {
+        input.len() as u64
+    };
+    let info = DocumentInfo {
+        len: extent,
+        cursor: extent / 2,
+    };
+
+    let mut model = Model {
+        memory: vec![0; PAGE],
+        info,
+        names: names.clone(),
+        arguments: arguments.clone(),
+        state: state.clone(),
+        ..Model::default()
+    };
+    model.memory[..contents.len()].copy_from_slice(contents);
+
+    let mut analyze = Vec::new();
+    let mut expected = Ok(());
+    if !document {
+        expected = model.copy_in(input_at, &input);
+    }
+    let dump = [Value::I32(0), Value::I32(PAGE as i32)];
+    let dump = (manifest.output == Some(OutputKind::Bytes)).then_some((Import::Emit, dump));
+    let operations = calls
+        .as_chunks::<CALL_BYTES>()
+        .0
+        .iter()
+        .take(MAX_CALLS)
+        .map(|chunk| {
+            let import = imports[usize::from(chunk[0]) % imports.len()];
+            let word_at = |at| word(chunk, at) as u32;
+            let values = [word_at(1), word_at(4), word_at(8)].map(place);
+            let wide = |value: i32, shift: u32| match import {
+                // Ranges of the input, in order often enough to be accepted.
+                Import::Replace => i64::from(value) % (extent as i64 + 2),
+                _ if chunk[3] & 1 == 0 => (extent as i64).wrapping_sub(i64::from(value)),
+                _ => i64::from(value) << shift,
+            };
+            let arguments = match import {
+                Import::DocumentLen | Import::Cursor => Vec::new(),
+                Import::Read => vec![
+                    Value::I64(wide(values[0], u32::from(chunk[2] & 63))),
+                    Value::I32(values[1]),
+                    Value::I32(values[2]),
+                ],
+                Import::Replace => vec![
+                    Value::I64(wide(values[0], 0)),
+                    Value::I64(i64::from(chunk[3] & 7)),
+                    Value::I32(values[1]),
+                    Value::I32(values[2]),
+                ],
+                // The index of a service or an argument; few are valid.
+                Import::Call | Import::Argument => vec![
+                    Value::I32(i32::from(chunk[1] % 8) - 1).first(import, chunk[2]),
+                    Value::I32(values[1]),
+                    Value::I32(values[2]),
+                ],
+                Import::Names => values.map(Value::I32).to_vec(),
+                _ => values[1..].iter().copied().map(Value::I32).collect(),
+            };
+            (import, arguments)
+        })
+        .chain(dump.map(|(import, arguments)| (import, arguments.to_vec())))
+        .enumerate();
+    for (index, (import, arguments)) in operations {
+        let (_, _, result) = import.signature();
+        let slot = RESULTS + 8 * (index % MAX_CALLS) as i32;
+        if result.is_some() {
+            analyze.extend(i32_const(slot));
+        }
+        for value in &arguments {
+            analyze.extend(match *value {
+                Value::I32(value) => i32_const(value),
+                Value::I64(value) => i64_const(value),
+            });
+        }
+        let function = imports.iter().position(|other| *other == import).unwrap();
+        analyze.extend([0x10, function as u8]);
+        match result {
+            Some(I64) => analyze.extend([0x37, 3, 0]),
+            Some(_) => analyze.extend([0x36, 2, 0]),
+            None => {}
+        }
+        if expected.is_ok() {
+            expected = model
+                .call(import, &arguments)
+                .and_then(|returned| match returned {
+                    Some(Value::I32(value)) => model.copy_in(slot, &value.to_le_bytes()),
+                    Some(Value::I64(value)) => model.copy_in(slot, &value.to_le_bytes()),
+                    None => Ok(()),
+                });
+        }
+    }
+    analyze.extend(i32_const(output_len));
+
+    let bytes = module(imports, input_at, contents, &analyze, output_at);
+    let plugin = Plugin::load(&bytes, &manifest).unwrap();
+    check_withheld(&bytes, &manifest, byte(1) >> 2);
+    let access = if manifest.edits == Some(EditCapability::Overwrite) {
+        Access::Edit
+    } else {
+        Access::Read
+    };
+    let mut analysis = if document {
+        plugin.start_document(info)
+    } else {
+        plugin.start(&input, access)
+    }
+    .unwrap()
+    .with_names(names)
+    .with_state(state.clone())
+    .with_arguments(arguments)
+    .with_services(manifest.uses.iter().map(|_| SERVICE.clone()).collect());
+    let (result, news) = run(&mut analysis);
+
+    let expected = expected.and_then(|()| {
+        let text = model.report_at(output_at, output_len)?;
+        let mut report = parsed(&text, extent)?;
+        if access == Access::Edit {
+            let edited = model.copy_out(input_at, input.len() as i32)?;
+            report.edited = (edited != input).then_some(Edited::Input(edited));
+        }
+        if !model.replaced.is_empty() {
+            report.edited = Some(Edited::Ranges(std::mem::take(&mut model.replaced)));
+        }
+        if manifest.output == Some(OutputKind::Text)
+            && std::str::from_utf8(&model.derived).map_or(true, |text| text.contains('\0'))
+        {
+            return Err(Rejection::Output("text"));
+        }
+        report.derived = (!model.derived.is_empty()).then(|| std::mem::take(&mut model.derived));
+        report.stored = (model.state != state).then(|| std::mem::take(&mut model.state));
+        Ok(report)
+    });
+    assert_same(&result, &expected);
+    assert_eq!(news.progress, model.progress);
+    assert_eq!(news.report, model.shown);
+    if let Ok(report) = &result {
+        assert_bounded(report, extent);
+    }
+}
+
+/// A module whose manifest does not declare what it imports never loads.
+fn check_withheld(module: &[u8], manifest: &AnalysisManifest, choice: u8) {
+    let mut manifest = manifest.clone();
+    match choice % 7 {
+        0 => manifest.names = false,
+        1 => manifest.storage = false,
+        2 => manifest.long = false,
+        3 => manifest.arguments.clear(),
+        4 if manifest.output.is_some() => manifest.output = None,
+        5 if !manifest.uses.is_empty() => manifest.uses.clear(),
+        _ if manifest.input == Input::Document => manifest.input = Input::Window,
+        _ if manifest.edits == Some(EditCapability::Resize) => manifest.edits = None,
+        _ => manifest.input = Input::Document,
+    }
+    assert!(matches!(
+        Plugin::load(module, &manifest),
+        Err(Rejection::Manifest(_))
+    ));
+}
+
+#[derive(Clone, Copy, Debug)]
+enum Value {
+    I32(i32),
+    I64(i64),
+}
+
+impl Value {
+    /// Most service calls name the service there is.
+    fn first(self, import: Import, choice: u8) -> Self {
+        match import {
+            Import::Call if choice & 7 != 0 => Self::I32(0),
+            _ => self,
+        }
+    }
+
+    fn i32(self) -> i32 {
+        match self {
+            Self::I32(value) => value,
+            Self::I64(_) => unreachable!("the import takes an i32"),
+        }
+    }
+
+    fn i64(self) -> i64 {
+        match self {
+            Self::I64(value) => value,
+            Self::I32(_) => unreachable!("the import takes an i64"),
+        }
+    }
+}
+
+struct Model {
+    memory: Vec<u8>,
+    info: DocumentInfo,
+    names: String,
+    arguments: Vec<Vec<u8>>,
+    state: Vec<u8>,
+    reply: Vec<u8>,
+    derived: Vec<u8>,
+    replaced: Vec<LiteralReplacement>,
+    progress: Option<String>,
+    shown: Option<Report>,
+}
+
+impl Default for Model {
+    fn default() -> Self {
+        Self {
+            memory: Vec::new(),
+            info: DocumentInfo { len: 0, cursor: 0 },
+            names: String::new(),
+            arguments: Vec::new(),
+            state: Vec::new(),
+            reply: Vec::new(),
+            derived: Vec::new(),
+            replaced: Vec::new(),
+            progress: None,
+            shown: None,
+        }
+    }
+}
+
+impl Model {
+    fn range(&self, at: i32, len: i32) -> Result<std::ops::Range<usize>, Rejection> {
+        let (Ok(at), Ok(len)) = (usize::try_from(at), usize::try_from(len)) else {
+            return Err(Rejection::MemoryLimit);
+        };
+        if at + len > self.memory.len() {
+            return Err(Rejection::MemoryLimit);
+        }
+        Ok(at..at + len)
+    }
+
+    fn copy_out(&self, at: i32, len: i32) -> Result<Vec<u8>, Rejection> {
+        Ok(self.memory[self.range(at, len)?].to_vec())
+    }
+
+    fn copy_in(&mut self, at: i32, bytes: &[u8]) -> Result<(), Rejection> {
+        let range = self.range(at, bytes.len() as i32)?;
+        self.memory[range].copy_from_slice(bytes);
+        Ok(())
+    }
+
+    /// Copy what fits into the guest's buffer and return the whole length.
+    fn give(&mut self, at: i32, len: i32, bytes: &[u8]) -> Result<Option<Value>, Rejection> {
+        let len = usize::try_from(len).map_err(|_| Rejection::MemoryLimit)?;
+        self.copy_in(at, &bytes[..len.min(bytes.len())])?;
+        Ok(Some(Value::I32(bytes.len() as i32)))
+    }
+
+    /// The text of a report, which has a limit of its own.
+    fn report_at(&self, at: i32, len: i32) -> Result<Vec<u8>, Rejection> {
+        if usize::try_from(len).map_or(true, |len| len > MAX_OUTPUT_BYTES) {
+            return Err(Rejection::Output("length"));
+        }
+        self.copy_out(at, len)
+    }
+
+    fn call(&mut self, import: Import, given: &[Value]) -> Result<Option<Value>, Rejection> {
+        match import {
+            Import::DocumentLen => return Ok(Some(Value::I64(self.info.len as i64))),
+            Import::Cursor => return Ok(Some(Value::I64(self.info.cursor as i64))),
+            Import::Read => {
+                let (offset, to, len) = (given[0].i64(), given[1].i32(), given[2].i32());
+                let offset = u64::try_from(offset).map_err(|_| Rejection::MemoryLimit)?;
+                if to < 0 || len < 0 {
+                    return Err(Rejection::MemoryLimit);
+                }
+                let end = offset
+                    .saturating_add(len as u64)
+                    .min(self.info.len)
+                    .min(offset.saturating_add(MAX_GUEST_READ_BYTES as u64));
+                let bytes: Vec<u8> = (offset..end).map(document_byte).collect();
+                if !bytes.is_empty() {
+                    self.copy_in(to, &bytes)?;
+                }
+                return Ok(Some(Value::I32(bytes.len() as i32)));
+            }
+            Import::Emit => {
+                let (from, len) = (given[0].i32(), given[1].i32());
+                let left = MAX_DERIVED_BYTES - self.derived.len();
+                if from >= 0 && usize::try_from(len).is_ok_and(|len| len > left) {
+                    return Err(Rejection::DerivedSize);
+                }
+                let bytes = self.copy_out(from, len)?;
+                self.derived.extend(bytes);
+            }
+            Import::Call => {
+                if given[0].i32() != 0 {
+                    return Err(Rejection::Trap);
+                }
+                let (from, len) = (given[1].i32(), given[2].i32());
+                if from >= 0 && usize::try_from(len).is_ok_and(|len| len > MAX_INPUT_BYTES) {
+                    return Err(Rejection::InputSize);
+                }
+                self.reply = self.copy_out(from, len)?;
+                return Ok(Some(Value::I32(len)));
+            }
+            Import::Reply => {
+                let bytes = Cow::from(&self.reply).into_owned();
+                return self.give(given[0].i32(), given[1].i32(), &bytes);
+            }
+            Import::Load => {
+                let bytes = self.state.clone();
+                return self.give(given[0].i32(), given[1].i32(), &bytes);
+            }
+            Import::Store => {
+                let (from, len) = (given[0].i32(), given[1].i32());
+                if from >= 0 && usize::try_from(len).is_ok_and(|len| len > MAX_STATE_BYTES) {
+                    return Err(Rejection::StateSize);
+                }
+                self.state = self.copy_out(from, len)?;
+            }
+            Import::Argument => {
+                let bytes = usize::try_from(given[0].i32())
+                    .ok()
+                    .and_then(|index| self.arguments.get(index))
+                    .cloned()
+                    .ok_or(Rejection::Trap)?;
+                return self.give(given[1].i32(), given[2].i32(), &bytes);
+            }
+            Import::Names => {
+                let from = usize::try_from(given[0].i32()).map_err(|_| Rejection::MemoryLimit)?;
+                let rest = self.names.as_bytes().get(from..).unwrap_or(&[]).to_vec();
+                self.give(given[1].i32(), given[2].i32(), &rest)?;
+                return Ok(Some(Value::I32(self.names.len() as i32)));
+            }
+            Import::Progress => {
+                let (from, len) = (given[0].i32(), given[1].i32());
+                if from >= 0 && len > 4 * MAX_PROGRESS_CHARS as i32 {
+                    return Err(Rejection::Output("progress"));
+                }
+                let text = String::from_utf8(self.copy_out(from, len)?)
+                    .map_err(|_| Rejection::Output("progress"))?;
+                // A message has the same rules and a higher limit.
+                let message = parsed(format!("M {text}").as_bytes(), 0)
+                    .ok()
+                    .filter(|_| text.chars().count() <= MAX_PROGRESS_CHARS && !text.is_empty())
+                    .and_then(|report| report.message)
+                    .filter(|message| *message == text)
+                    .ok_or(Rejection::Output("progress"))?;
+                self.progress = Some(message);
+            }
+            Import::Show => {
+                let (from, len) = (given[0].i32(), given[1].i32());
+                if from < 0 || len < 0 {
+                    return Err(Rejection::MemoryLimit);
+                }
+                let text = self.report_at(from, len)?;
+                self.shown = Some(parsed(&text, self.info.len)?);
+            }
+            Import::Replace => {
+                let (offset, removed) = (given[0].i64(), given[1].i64());
+                let (from, len) = (given[2].i32(), given[3].i32());
+                if from < 0 || len < 0 {
+                    return Err(Rejection::MemoryLimit);
+                }
+                let end = i128::from(offset) + i128::from(removed);
+                let apart = self.replaced.last().is_none_or(|last| {
+                    let start = last.offset.get() as i64;
+                    offset != start && offset >= start + last.removed as i64
+                });
+                if offset < 0 || removed < 0 || end > i128::from(self.info.len) || !apart {
+                    return Err(Rejection::Output("range"));
+                }
+                let earlier: usize = self.replaced.iter().map(|range| range.bytes.len()).sum();
+                if self.replaced.len() == MAX_REPLACED_RANGES
+                    || len as usize > MAX_EDIT_BYTES
+                    || earlier + len as usize > MAX_REPLACEMENT_BYTES
+                {
+                    return Err(Rejection::ReplacementSize);
+                }
+                self.replaced.push(LiteralReplacement {
+                    offset: FileOffset::new(offset as u64),
+                    removed: removed as u64,
+                    bytes: self.copy_out(from, len)?,
+                });
+            }
+        }
+        Ok(None)
+    }
+}
+
+/// An arbitrary module either fails to load or runs within the host's slices,
+/// and what it reports stays inside its limits.
+fn check_module(data: &[u8]) {
+    let [choice, flags, bytes @ ..] = data else {
+        return;
+    };
+    let flag = |bit: u8| flags & (1 << bit) != 0;
+    let mut manifest = manifest(match choice & 3 {
+        0 => Input::Block,
+        1 => Input::Window,
+        2 => Input::Document,
+        _ => Input::Request,
+    });
+    let service = || Service {
+        name: "echo".into(),
+        version: 1,
+    };
+    manifest.names = flag(0);
+    manifest.storage = flag(1);
+    manifest.long = flag(2);
+    manifest.output =
+        [None, Some(OutputKind::Text), Some(OutputKind::Bytes), None][usize::from(flags >> 3 & 3)];
+    manifest.arguments = (0..usize::from(flags >> 5 & 3)).map(argument).collect();
+    manifest.uses = flag(7).then(service).into_iter().collect();
+    manifest.edits = [
+        None,
+        Some(EditCapability::Overwrite),
+        Some(EditCapability::Resize),
+        None,
+    ][usize::from(choice >> 2 & 3)];
+    if manifest.input == Input::Request {
+        manifest.provides = Some(service());
+    }
+    let Ok(plugin) = Plugin::load(bytes, &manifest) else {
+        return;
+    };
+    let input = b"MZ\x90\0\x03\0\0\0U\x8b\xec\xcc\xcc\xe8\x01\x02\x03\x04Y\xc3 aGVsbG8gd29ybGQh";
+    let info = DocumentInfo {
+        len: 0x1_2345,
+        cursor: 2,
+    };
+    let (started, extent) = match manifest.input {
+        Input::Document => (plugin.start_document(info), info.len),
+        _ => (plugin.start(input, Access::Edit), input.len() as u64),
+    };
+    if manifest.input == Input::Request {
+        assert_eq!(started.err(), Some(Rejection::InputSize));
+        return;
+    }
+    let mut analysis = started
+        .unwrap()
+        .with_names("1000 name start\n".into())
+        .with_state(b"state".to_vec())
+        .with_arguments(
+            manifest
+                .arguments
+                .iter()
+                .map(|_| b"55 8B".to_vec())
+                .collect(),
+        )
+        .with_services(manifest.uses.iter().map(|_| SERVICE.clone()).collect());
+    let first = run_slices(&mut analysis, extent);
+    // One key, as long as the view takes any.
+    if let Ok(report) = first
+        && let event = (ViewEvent {
+            row: report.view.len().saturating_sub(1),
+            key: ViewKey::Char(' '),
+        })
+        && report.interactive
+    {
+        assert!(analysis.event(event));
+        if let Ok(report) = run_slices(&mut analysis, extent) {
+            assert_eq!(report.edited, None, "a key never proposes an edit");
+        }
+    }
+}
+
+/// Run a few slices, and end the call with its deadline if it is not done.
+fn run_slices(analysis: &mut Analysis, extent: u64) -> Result<Report, Rejection> {
+    let last = std::iter::once(MAX_LONG_RUN_TIME);
+    for elapsed in std::iter::repeat_n(Duration::ZERO, MAX_SLICES).chain(last) {
+        let step = analysis.step(elapsed, &mut document_bytes);
+        if let Some(report) = analysis.take_news().report {
+            assert_bounded(&report, extent);
+            assert_eq!(
+                (&report.edited, &report.stored, &report.derived),
+                (&None, &None, &None)
+            );
+        }
+        if let Some(result) = step {
+            if let Ok(report) = &result {
+                assert_bounded(report, extent);
+                assert!(
+                    report
+                        .stored
+                        .as_ref()
+                        .is_none_or(|data| data.len() <= MAX_STATE_BYTES)
+                );
+            }
+            return result;
+        }
+    }
+    panic!("the deadline did not end the run");
+}
+
+/// Examples of every kind of input. The modules and manifests are the ones in
+/// `examples/plugins`, as far as they fit into an input.
+pub(super) fn seeds() -> Vec<(String, Vec<u8>)> {
+    macro_rules! example {
+        ($name:literal, $choice:literal, $flags:literal) => {
+            (
+                $name,
+                &include_bytes!(concat!(
+                    "../../../examples/plugins/",
+                    $name,
+                    "/",
+                    $name,
+                    ".hxe"
+                ))[..],
+                &include_bytes!(concat!(
+                    "../../../examples/plugins/",
+                    $name,
+                    "/",
+                    $name,
+                    ".wasm"
+                ))[..],
+                [3, $choice, $flags],
+            )
+        };
+    }
+    let mut seeds = Vec::new();
+    for (name, manifest, module, header) in [
+        example!("base64-decoder", 3, 0),
+        example!("base64-text", 1, 0x80),
+        example!("copy-as-c", 0, 0x08),
+        example!("dwords-in-range", 1, 0x40),
+        example!("hex-to-bytes", 0, 0x10),
+        example!("int3-runs", 1, 0),
+        example!("int3-to-nop", 4, 0),
+        example!("names-to-header", 2, 0x09),
+        example!("pattern-list", 1, 0x20),
+        example!("same-bytes", 2, 0),
+        example!("zip-entries", 2, 0),
+    ] {
+        seeds.push((
+            format!("manifest-{name}"),
+            [&[0], manifest, b"\0" as &[u8], b"10\n20\n"].concat(),
+        ));
+        if module.len() + header.len() <= super::MAX_INPUT_BYTES {
+            seeds.push((format!("module-{name}"), [&header, module].concat()));
+        }
+    }
+    let every_line = "hiewbie-extension 2\nid=all\nname=All lines\nversion=1.2\nmodule=all.wasm\n\
+         sha256=0000000000000000000000000000000000000000000000000000000000000000\n\
+         input=document\nreads=names\nstorage=private\noutput=text\nrun=long\nuses=echo:1\n\
+         argument=key:hex:Key:55 8B\nargument=from:number:From:10t\nargument=list:file:List:\n";
+    seeds.push((
+        "manifest-every-line".into(),
+        [&[0], every_line.as_bytes(), b"\0aa bb\n0x20\nlist.txt"].concat(),
+    ));
+
+    let report = |text: &str| [&[1], &0x1000_u64.to_le_bytes()[..], &[0], text.as_bytes()].concat();
+    seeds.push((
+        "report-every-record".into(),
+        report(
+            "M Two parts\nF 0 16 header\nF 4095 1 last \u{3b2}\nV Name   Size\nS 0 4 heading\n\
+             S 7 4 heading\nV\nG 16 32  text   \nS 1 2 good\nS 3 90 dim\n\
+             C 48 4 view.set-mode=code start\nC 0 8 block.select-file-range\n",
+        ),
+    ));
+    seeds.push(("report-outside".into(), report("F 4096 1 beyond\n")));
+    seeds.push((
+        "report-huge-range".into(),
+        report("G 18446744073709551615 18446744073709551615 x\n"),
+    ));
+    seeds.push(("report-control".into(), report("V a\u{1b}[2Jb\u{202e}c\n")));
+
+    for (name, first, calls) in [
+        ("document", 0, &[2, 4, 5, 6, 7, 8, 9, 10, 11, 0, 1, 3][..]),
+        ("text-output", 4, &[3, 3, 11, 10]),
+        ("resize", 1, &[6, 6, 0, 1, 2, 3, 4, 5, 6]),
+        ("overwrite", 2, &[2, 3, 0, 1, 4, 5]),
+        ("outside", 0, &[2, 6, 4]),
+    ] {
+        let mut bytes = vec![0; 25];
+        bytes[..5].copy_from_slice(&[2, first, 0, 9, 5]);
+        // The input goes to 0x600, and a window has 0x80 bytes.
+        bytes[5..9].copy_from_slice(&0x600_u32.to_le_bytes());
+        bytes[17..25].copy_from_slice(&0x1_2345_u64.to_le_bytes());
+        for (index, &call) in calls.iter().enumerate() {
+            let index = index as u8;
+            let at = match name {
+                // A pointer one byte before the end of the memory.
+                "outside" => 0xc000_00ff_u32,
+                _ => u32::from(index) * 0x40,
+            };
+            bytes.extend([call, 1 + index * 2, 1, 0]);
+            bytes.extend(at.to_le_bytes());
+            bytes.extend(10_u32.to_le_bytes());
+        }
+        // The calls are half of what follows; the rest is guest memory.
+        let mut memory = "V row text\n\u{3b2} abc\n".repeat(64).into_bytes();
+        memory.resize(calls.len() * CALL_BYTES + CALL_BYTES - 1, b'x');
+        bytes.extend(memory);
+        seeds.push((format!("calls-{name}"), bytes));
+    }
+    seeds
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{CALL_BYTES, Import, check};
+
+    /// Text for reports and progress, in lines of 32 bytes.
+    const LINES: &[u8; 64] =
+        b"V a row of the view \xce\xb2 and more\nG 3 4 bytes three to six or so\n\n";
+
+    /// Host calls from a fixed sequence of numbers. Most are well formed, so
+    /// that long sequences reach their end.
+    #[test]
+    fn generated_host_calls_agree_with_the_byte_model() {
+        let mut state = 0x9e37_79b9_7f4a_7c15_u64;
+        let mut next = || {
+            state ^= state << 13;
+            state ^= state >> 7;
+            state ^= state << 17;
+            state >> 16
+        };
+        for round in 0..2_000 {
+            let variant = (round % 3) as u8;
+            let imports = match variant {
+                0 => &Import::ALL[..12],
+                1 => &Import::ALL[6..],
+                _ => &Import::ALL[6..12],
+            };
+            let count = 1 + next() as usize % 24;
+            let mut input = vec![2];
+            for _ in 0..3 {
+                input.extend(next().to_le_bytes());
+            }
+            input[1] = variant + 12 * (next() % 2) as u8;
+            input[2] |= 3;
+            input[8] &= 0x0f;
+            let mut offset = 0_u8;
+            for _ in 0..count {
+                let mut call = [next().to_le_bytes(), next().to_le_bytes()].concat();
+                let choice = next() as usize % imports.len();
+                if next() % 64 != 0 {
+                    let lines = 32 * (next() % 4) as u32;
+                    let (place, len) = match imports[choice] {
+                        Import::Progress => (lines, 2 + next() as u32 % 24),
+                        Import::Show => (lines, 64),
+                        _ => (next() as u32 & 0x7ff, next() as u32 & 0x3ff),
+                    };
+                    let valid = 1 + (next() % 2) as u8;
+                    let first = match imports[choice] {
+                        // Often apart from the range before, or right at it.
+                        Import::Replace => {
+                            offset = offset.saturating_add([0, 4, 9][next() as usize % 3]);
+                            [offset, 0]
+                        }
+                        Import::Names => [next() as u8, 0],
+                        _ => [valid; 2],
+                    };
+                    call[..3].copy_from_slice(&[choice as u8, first[0], first[1]]);
+                    call[4..8].copy_from_slice(&place.to_le_bytes());
+                    call[8..12].copy_from_slice(&len.to_le_bytes());
+                }
+                input.extend(&call[..CALL_BYTES]);
+            }
+            input.extend(
+                LINES
+                    .iter()
+                    .cycle()
+                    .take(count * CALL_BYTES + CALL_BYTES - 1),
+            );
+            let shown = input.clone();
+            if std::panic::catch_unwind(|| check(&input)).is_err() {
+                panic!("input {shown:?}");
+            }
+        }
+    }
+}

@@ -7,7 +7,7 @@
 //!
 //! A large file takes longer than the usual limits allow. The manifest
 //! declares `run=long`, and the module says with `hiewbie.progress` how far
-//! it is.
+//! it is. With `hiewbie.show` each part appears as soon as it is done.
 //!
 //! Build with `examples/plugins/build.sh`; the script refreshes the module
 //! and the SHA-256 in the manifest.
@@ -23,6 +23,8 @@ unsafe extern "C" {
     fn read(offset: i64, to: *mut u8, len: i32) -> i32;
     /// Tell the user how far the analysis is, in at most 40 characters.
     fn progress(from: *const u8, len: i32);
+    /// Show a report of what is done so far.
+    fn show(from: *const u8, len: i32);
 }
 
 const CHUNK: usize = 64 * 1024;
@@ -84,6 +86,8 @@ pub extern "C" fn hiewbie_analyze(_len: i32) -> i32 {
         packed += u64::from(entropy > PACKED);
         parts += 1;
         report.row(start, end - start, entropy);
+        // SAFETY: the pointer and length describe the written part of `OUTPUT`.
+        unsafe { show(report.buffer.as_ptr(), report.len as i32) };
         start = end;
     }
     report.put(b"M ");

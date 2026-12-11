@@ -6,10 +6,12 @@ mod corpus;
 mod crypt;
 mod decoder;
 mod edits;
+mod extensions;
 mod formats;
 mod native_encoding;
 mod search;
 mod source;
+mod structure_edits;
 
 #[path = "../../../tests/fixtures/a32_data_processing_conformance.rs"]
 mod a32_data_processing_conformance;
@@ -76,16 +78,18 @@ pub enum Target {
     Search,
     EditCommands,
     Crypt,
+    Extensions,
 }
 
 impl Target {
-    pub const ALL: [Self; 6] = [
+    pub const ALL: [Self; 7] = [
         Self::FormatsSymbols,
         Self::Decoder,
         Self::Addresses,
         Self::Search,
         Self::EditCommands,
         Self::Crypt,
+        Self::Extensions,
     ];
 
     pub const fn name(self) -> &'static str {
@@ -96,6 +100,7 @@ impl Target {
             Self::Search => "search",
             Self::EditCommands => "edit_commands",
             Self::Crypt => "crypt",
+            Self::Extensions => "extensions",
         }
     }
 
@@ -112,6 +117,7 @@ impl Target {
             Self::Search => search::check(data),
             Self::EditCommands => edits::check(data),
             Self::Crypt => crypt::check(data),
+            Self::Extensions => extensions::check(data),
         }
     }
 }

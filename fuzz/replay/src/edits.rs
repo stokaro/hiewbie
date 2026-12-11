@@ -174,6 +174,9 @@ fn dispatch(model: &mut Model, editor: &mut Editor<MemorySource>, command: Comma
 }
 
 pub(crate) fn check(data: &[u8]) {
+    if data.first().copied().unwrap_or(0) & 2 != 0 {
+        return crate::structure_edits::check(data);
+    }
     let read_only = data.first().copied().unwrap_or(0) & 1 != 0;
     let body = data.get(2..).unwrap_or_default();
     let length = usize::from(data.get(1).copied().unwrap_or(0) % 65).min(body.len());

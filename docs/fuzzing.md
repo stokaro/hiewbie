@@ -2,8 +2,9 @@
 
 Issue [#28](https://github.com/stokaro/hiewbie/issues/28) adds five bounded
 invariant handlers, deterministic corpus replay, and a separate libFuzzer
-campaign. [Crypt](crypt.md) adds a sixth handler. The production core does not depend on libFuzzer, a nightly compiler,
-Python, Node, or a C++ runtime.
+campaign. [Crypt](crypt.md) adds a sixth handler and the
+[extension runtime](adr/0008-wasm-plugin-runtime.md) a seventh. The production core does
+not depend on libFuzzer, a nightly compiler, Python, Node, or a C++ runtime.
 
 The [replay crate](../fuzz/replay/src/lib.rs) supplies the same handlers to three
 input producers: workspace tests and the stable `replay` command, a small
@@ -20,31 +21,34 @@ complete format or command compatibility.
 | `decoder` | All six implemented modes: x86-16/32/64, ARM, Thumb and AArch64; both byte-order requests; invalid/truncated encodings, bounded instruction text, nonzero progress, raw-byte identity, addresses near overflow and raw fallback after unsupported interpretation |
 | `addresses` | File offsets, virtual addresses, image bases and slices; a separate `u128` interval model checks mapped, unmapped, zero-fill, ambiguous and overflowing translations; absolute/relative goto parsing remains within the document |
 | `search` | Byte and UTF-8 requests, ASCII case folding, forward/backward search, scopes and even-offset filtering; a separate brute-force matcher checks results; zero/nonzero step budgets, short reads, progress, completion, stale generations and rejected oversized patterns |
-| `edit_commands` | A bounded full-byte snapshot model checks the core's sparse overlay, cursor, edit/read-only state, mode, generation and undo/redo effects across command sequences; out-of-range/oversized edits and rejected commands preserve bytes and history; save completion, discard, undo and redo have explicit expected transitions |
+| `edit_commands` | A bounded full-byte snapshot model checks the core's sparse overlay, cursor, edit/read-only state, mode, generation and undo/redo effects across command sequences; out-of-range/oversized edits and rejected commands preserve bytes and history; save completion, discard, undo and redo have explicit expected transitions. A second model, a plain byte vector, covers the commands that change the length or work on a block: insert, delete, truncate, block delete, copy, move and fill, XOR patterns, integer writes and the range edits of an extension. Offsets and lengths go past 32 and 64 bits |
 | `crypt` | Arbitrary and generated programs, settings round trips, budgeted execution, output length and completion, and an independent XOR round trip across all four widths and both traversals. |
+| `extensions` | Everything an extension can send to the host. Manifests: an accepted one reads the same when it is written again, and only a file argument opens a file. Reports: ranges inside the document, text and style limits, and the same result when the report is written again or shown early. Host calls: sequences with valid, borderline and extreme arguments against a byte model of guest memory, private data, arguments, names, derived output, replaced ranges and service replies; what the calls return, the report and the kind of failure must agree. A module whose manifest lacks one of its capabilities never loads. Arbitrary modules: loading, a few fuel slices, one view key and the deadline, without a panic |
 
 Each input is at most **4,096 bytes**. The edit model uses at most 64 document
-bytes and 128 commands; the address model uses at most eight regions. Parser and
-symbol readers retain their separate production limits. Format inspection is
-capped at 1 MiB by default. Large ELF program tables have an 8 MiB phase limit;
-extended ELF program/section inspection shares a 16 MiB cumulative limit. Symbol
-inspection is capped at 8 MiB. The counting source checks actual read
-work even for short reads. Symbol-name limits apply to source bytes: lossy
-UTF-8 output can be three times larger, while the retained-text budget still
-applies to its actual output size.
+bytes and 128 commands, and the model for lengths and blocks starts with at most
+64 bytes, runs 96 commands and stops growing near 1 KiB; the address model uses
+at most eight regions. A generated extension makes at most 64 host calls and has
+64 KiB of memory. Parser and symbol readers retain their separate
+production limits. Format inspection is capped at 1 MiB by default. Large ELF
+program tables have an 8 MiB phase limit; extended ELF program/section
+inspection shares a 16 MiB cumulative limit. Symbol inspection is capped at 8
+MiB. The counting source checks actual read work even for short reads.
+Symbol-name limits apply to source bytes: lossy UTF-8 output can be three times
+larger, while the retained-text budget still applies to its actual output size.
 
 These handlers supplement the existing unit and integration tests. They do not
 exercise terminal input, filesystem save failures, every history-capacity limit,
 all legacy executable formats, production text assembly, or a browser frontend.
-The portable extension API and loader remain unavailable under
-[#82](https://github.com/stokaro/hiewbie/issues/82); there is no invented extension
-input target. Add one when a real input boundary exists, retaining allocation,
-capability and no-mutation properties at that boundary.
+The extension target covers the runtime, which cannot change a document. Consent
+and the edit itself are covered by the frontend tests and by the length model of
+`edit_commands`.
 
 ## Corpus provenance and stable replay
 
-All initial seeds are generated by original MIT-licensed hiewbie code in
-[`corpus.rs`](../fuzz/replay/src/corpus.rs) and the existing
+All initial seeds come from original MIT-licensed hiewbie code: the manifests and
+modules of the [example extensions](../examples/plugins/README.md), and what
+[`corpus.rs`](../fuzz/replay/src/corpus.rs) generates with the existing
 [`symbol_images.rs`](../tests/fixtures/symbol_images.rs),
 [`elf_structures.rs`](../tests/fixtures/elf_structures.rs),
 [`te_images.rs`](../tests/fixtures/te_images.rs), and
@@ -108,11 +112,11 @@ reference and provenance, once the parser/model defect is fixed.
 The isolated [libFuzzer manifest](../fuzz/libfuzzer/Cargo.toml), its lockfile and
 toolchain file keep native development tooling out of the production dependency
 graph. The separate [WASM manifest](../fuzz/wasm/Cargo.toml) has its own lockfile
-and uses the stable replay/core crates without the fuzz engine.
+and uses the stable replay, core and plugin crates without the fuzz engine.
 
 | Component | Exact version/source | License and target constraints |
 | --- | --- | --- |
-| Stable replay and WASM adapter | Rust 1.100.1, workspace MSRV 1.100 | Original hiewbie harnesses are MIT; core dependency notices continue to apply. Native replay uses the ordinary host toolchain; WASM replay targets `wasm32-unknown-unknown`. |
+| Stable replay and WASM adapter | Rust 1.100.1, workspace MSRV 1.100 | Original hiewbie harnesses are MIT; core dependency notices continue to apply. Native replay uses the ordinary host toolchain; WASM replay targets `wasm32-unknown-unknown`. The extension target uses the production runtime, [Wasmi](dependencies.md), and adds it to both fuzz lockfiles. |
 | Instrumented compiler | `nightly-2026-11-26` | Development-only compiler pin for sanitizer and coverage flags. The runner records the actual Cargo version; it does not change the production toolchain. |
 | `cargo-fuzz` | 0.12.0, [`351f11df33b9416c778265843d98c8ebe61060f9`](https://github.com/rust-fuzz/cargo-fuzz/tree/351f11df33b9416c778265843d98c8ebe61060f9) | Declares `MIT OR Apache-2.0`; exact source and notices are in the published package. The campaign uses a native C/C++ build toolchain and POSIX process groups; CI qualifies Ubuntu Linux, not all release hosts. |
 | `libfuzzer-sys` | 0.4.13, [`719e4efb9b8857ebaa782ae59376c8cbb78fed0f`](https://github.com/rust-fuzz/libfuzzer/tree/719e4efb9b8857ebaa782ae59376c8cbb78fed0f) | Package metadata declares `(MIT OR Apache-2.0) AND NCSA`; the Rust wrapper's license must not be substituted for the bundled native engine's notices. |

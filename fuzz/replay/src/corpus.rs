@@ -216,6 +216,9 @@ pub fn seeds() -> Vec<Seed> {
     ] {
         add(Target::Crypt, name, bytes.to_vec());
     }
+    for (name, bytes) in crate::extensions::seeds() {
+        add(Target::Extensions, &name, bytes);
+    }
     for (name, bytes) in [
         ("pe64-symbols", symbol_fixture::pe64()),
         (
@@ -735,12 +738,89 @@ pub fn seeds() -> Vec<Seed> {
         input.extend_from_slice(&operation);
     }
     add(Target::EditCommands, "hex-eof-cursor", input);
+    for (name, operations) in structure_edit_seeds() {
+        let mut input = vec![2, 12];
+        input.extend_from_slice(b"abcdefghijkl");
+        input.extend(operations.iter().flatten());
+        add(Target::EditCommands, name, input);
+    }
     add(
         Target::FormatsSymbols,
         "elf32-full-program-table",
         full_elf32_program_table(),
     );
     seeds
+}
+
+/// Operations as kind, position, size and value. A position or size of 255 or
+/// 254 is far outside the file, and a position of 253 is its end.
+fn structure_edit_seeds() -> [(&'static str, &'static [[u8; 4]]); 4] {
+    [
+        (
+            "structure-lengths",
+            &[
+                [4, 3, 2, b'+'],   // Insert two bytes and begin an edit.
+                [4, 0, 255, 0],    // A run that ends outside 64 bits.
+                [5, 4, 3, 0],      // Delete three bytes.
+                [5, 4, 200, 0],    // Delete past the end.
+                [5, 4, 255, 0],    // Delete a length that overflows.
+                [4, 253, 1, b'!'], // Append.
+                [6, 5, 0, 0],      // Truncate.
+                [1, 0, 0, 0],      // Undo.
+                [2, 0, 0, 0],      // Redo.
+                [4, 1, 0, 0],      // Insert nothing.
+            ],
+        ),
+        (
+            "structure-blocks",
+            &[
+                [7, 0, 0, 0],   // No block yet.
+                [3, 2, 4, 0],   // Mark four bytes.
+                [3, 10, 4, 0],  // A block past the end keeps the mark.
+                [3, 255, 2, 0], // A block that overflows.
+                [8, 10, 0, 1],  // Copy over the end.
+                [9, 8, 0, 1],   // Move by overwrite.
+                [0, 0, 0, 1],   // Discard.
+                [3, 2, 4, 0],
+                [9, 253, 0, 0], // Move to the end by insertion.
+                [0, 0, 0, 1],
+                [3, 2, 4, 0],
+                [8, 3, 0, 0], // Copy into itself.
+                [0, 0, 0, 1],
+                [3, 2, 5, 0],
+                [10, 0, 2, b'-'], // Fill with three bytes.
+                [0, 0, 0, 1],
+                [3, 2, 5, 0],
+                [7, 0, 0, 0], // Delete the block.
+            ],
+        ),
+        (
+            "structure-overwrites",
+            &[
+                [11, 0, 1, 7],   // XOR needs an edit.
+                [0, 0, 0, 0],    // Begin editing.
+                [11, 2, 2, 7],   // XOR three bytes.
+                [11, 10, 2, 7],  // XOR past the end.
+                [12, 1, 9, 9],   // Write an integer.
+                [12, 10, 9, 9],  // An integer past the end.
+                [12, 255, 9, 9], // An offset that overflows.
+                [11, 2, 0, 0],   // XOR with zero changes nothing.
+            ],
+        ),
+        (
+            "structure-extension-ranges",
+            &[
+                [13, 1, 0x35, 8],    // Two ranges in one step.
+                [13, 1, 0x35, 8],    // Refused during an edit.
+                [1, 0, 0, 0],        // One undo restores both.
+                [0, 0, 0, 1],        // Discard.
+                [13, 8, 0x35, 1],    // The other order.
+                [13, 1, 0x35, 60],   // The second range is outside.
+                [13, 1, 0x35, 255],  // The second range overflows.
+                [13, 253, 0x00, 70], // Insertions past the end.
+            ],
+        ),
+    ]
 }
 
 /// A big-endian ELF32 header that declares 4,096 program headers. In the sparse

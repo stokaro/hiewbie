@@ -6436,6 +6436,74 @@ mod tests {
     }
 
     #[test]
+    fn browser_keeps_what_a_stopped_analysis_showed() {
+        // Step a fresh run of the example until it has shown some parts.
+        let running = || {
+            let mut session = Session::new(MemorySource::new(vec![b'A'; 0x18_0000]));
+            session.register_analysis_extension(
+                include_str!("../../../examples/plugins/entropy-map/entropy-map.hxe").as_bytes(),
+                include_bytes!("../../../examples/plugins/entropy-map/entropy-map.wasm"),
+            );
+            let index = session.frame().extensions.len() - 1;
+            session.request(Request::RunExtension {
+                index,
+                arguments: Vec::new(),
+            });
+            let ticket = session.frame().extension_run.unwrap().ticket;
+            let mut earlier = None;
+            while earlier.is_none_or(|earlier| earlier < 2) {
+                assert!(session.extension_running(ticket));
+                session.request(Request::ExtensionStep {
+                    ticket,
+                    elapsed_ms: 0,
+                });
+                if let Some(results) = session.frame().extension_results {
+                    assert!(results.live && earlier <= Some(results.earlier));
+                    earlier = Some(results.earlier);
+                }
+            }
+            (session, ticket)
+        };
+
+        let (mut session, ticket) = running();
+        // The run owns the session, so its rows do nothing yet.
+        session.request(Request::ExtensionViewRow { ticket, index: 1 });
+        assert_eq!(session.frame().cursor, format!("{:016X}", 0));
+        session.request(Request::ExtensionCancel);
+        let frame = session.frame();
+        assert!(frame.extension_run.is_none());
+        let results = frame.extension_results.unwrap();
+        assert!(!results.live && !results.interactive);
+        assert_eq!(results.summary, "Not complete");
+        assert!((2..128).contains(&results.view.len()));
+        session.request(Request::ExtensionViewRow { ticket, index: 1 });
+        assert_eq!(session.frame().cursor, format!("{:016X}", 0x3000));
+        assert!(!session.dirty());
+
+        let (mut session, ticket) = running();
+        session.request(Request::ExtensionStep {
+            ticket,
+            elapsed_ms: 600_000,
+        });
+        let frame = session.frame();
+        assert!(frame.status.contains("600-second time limit"));
+        assert_eq!(frame.extension_results.unwrap().summary, "Not complete");
+
+        // A finished analysis replaces what it showed.
+        let (mut session, ticket) = running();
+        while session.extension_running(ticket) {
+            session.request(Request::ExtensionStep {
+                ticket,
+                elapsed_ms: 0,
+            });
+        }
+        let results = session.frame().extension_results.unwrap();
+        assert!(!results.live);
+        assert_eq!(results.view.len(), 128);
+        assert!(results.summary.starts_with("0 of 128 parts"));
+    }
+
+    #[test]
     fn browser_shows_what_a_long_run_says() {
         let mut session = Session::new(MemorySource::new(vec![b'A'; 0x18_0000]));
         session.register_analysis_extension(

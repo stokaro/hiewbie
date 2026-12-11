@@ -1,0 +1,57 @@
+#!/bin/sh
+# Run the checked-in example extensions with a release binary and compare what
+# they report. The minimum-runtime guests use this, so it needs only a POSIX
+# shell. hiewbie itself checks each module against the SHA-256 in its manifest.
+# Usage: extension-check.sh <hiewbie> <directory with .hxe and .wasm> <expected>
+set -eu
+
+binary=$1
+extensions=$(cd "$2" && pwd)
+expected=$(cd "$(dirname "$3")" && pwd)/$(basename "$3")
+work=$(mktemp -d)
+trap 'rm -rf -- "$work"' EXIT
+# One example keeps private data.
+export XDG_STATE_HOME="$work/state" XDG_CONFIG_HOME="$work/config"
+cd "$work"
+
+printf 'MZ\220\000\314\314\314\314\125\213\354 aGVsbG8gd29ybGQgZnJvbSBoaWV3Ymll \314\314\314\314\314\000' >code.bin
+printf '48 65 6C 6C 6F' >text.bin
+printf 'frame: 55 8B ??\n' >patterns.txt
+# An archive with the stored file `a`, which contains `hi`.
+{
+    printf 'PK\003\004\024\000\000\000\000\000\000\000\041\000\254\052\223\330\002\000\000\000\002\000\000\000\001\000\000\000ahi'
+    printf 'PK\001\002\024\000\024\000\000\000\000\000\000\000\041\000\254\052\223\330\002\000\000\000\002\000\000\000\001\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000a'
+    printf 'PK\005\006\000\000\000\000\001\000\001\000\057\000\000\000\041\000\000\000\000\000'
+} >archive.zip
+{
+    printf MZ
+    dd if=/dev/zero bs=62 count=1 2>/dev/null
+} >header.bin
+before=$(cksum ./*.bin archive.zip)
+
+run() {
+    extension=$1
+    shift
+    "$binary" --run-extension "$extensions/$extension.hxe" "$@" >>report.txt
+    echo >>report.txt
+    printf 'Extension %s %s\n' "$extension" "$(sed -n 's/^sha256=//p' "$extensions/$extension.hxe")" |
+        tr -d '\r' >>identities.txt
+}
+
+run int3-runs code.bin
+run int3-to-nop --extension-block 4:8 code.bin
+run same-bytes --offset 4 code.bin
+run entropy-map code.bin
+run base64-text --extension-service "$extensions/base64-decoder.hxe" code.bin
+run dwords-in-range --extension-argument low=8B550000 --extension-argument high=8B55FFFF code.bin
+run pattern-list --extension-argument patterns=patterns.txt code.bin
+run mz-header header.bin
+run copy-as-c --extension-block 4:8 --extension-output block.c code.bin
+run hex-to-bytes --extension-block 0:E text.bin
+run zip-entries archive.zip
+cat block.c >>report.txt
+
+diff "$expected" report.txt
+test "$(cksum ./*.bin archive.zip)" = "$before"
+cat identities.txt
+echo "HIEWBIE_EXTENSIONS=$(($(wc -l <identities.txt)))"

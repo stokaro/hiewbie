@@ -128,6 +128,9 @@ cargo xtask package "${args[@]}" --evidence "$out/inspected.json" --archive "$ar
     tee "$out/package.log"
 install -m 644 "$archive" "$work/guest/release.tar.gz"
 install -m 644 build/freebsd/guest.sh "$work/guest/guest.sh"
+mkdir "$work/guest/extensions"
+install -m 644 examples/plugins/*/*.{hxe,wasm} "$work/guest/extensions/"
+install -m 644 build/extension-check.{sh,txt} "$work/guest/"
 digest=$(sha256sum "$binary")
 printf '%s %s %s\n' "$version" "${digest%% *}" "${target%%-*}" > "$work/guest/identity"
 genisoimage -quiet -R -V HIEWBIE -o "$work/media.iso" "$work/guest"

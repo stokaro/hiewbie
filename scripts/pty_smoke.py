@@ -629,8 +629,15 @@ class PtySession:
         return redrawn
 
     def expect_current_frame(self, expected: bytes, description: str) -> None:
-        if expected not in self.current_frame_output():
-            self.fail(description)
+        """Redraw the screen until it has the text, within one action deadline.
+
+        A dialog and the text typed into it can have frames of their own, so the
+        first redraw may come before the editor has read all of the input.
+        """
+        deadline = min(self.deadline, time.monotonic() + ACTION_SECONDS)
+        while expected not in self.current_frame_output():
+            if time.monotonic() >= deadline:
+                self.fail(description)
 
     def send_signal(self, command: bytes) -> None:
         if self.poll_editor() is not None or self.release_writer is None:
@@ -3328,8 +3335,6 @@ def reverse_and_other_search(binary: Path, directory: Path, *, record: bool = Fa
 
 
 def search_chunk_boundaries(binary: Path, directory: Path) -> None:
-    from terminal_screen import TerminalScreen
-
     directory.mkdir()
     literal = bytearray(b"x" * 0x30000)
     for offset, match in ((0xFFFE, b"AQA"), (0x10020, b"A!A"), (0x1FFFF, b"AZA")):
@@ -3359,14 +3364,16 @@ def search_chunk_boundaries(binary: Path, directory: Path) -> None:
         mtime_ns = path.stat().st_mtime_ns
         with PtySession(binary, path, f"{mode} search spanning 64 KiB reads",
                         editor_options=("--mode", mode)) as session:
-            screen = TerminalScreen(WIDTH, HEIGHT)
-            consumed = 0
             for keys, expected in actions:
                 session.send(keys, f"Search to physical offset {expected:X}h", require_output=False)
-                screen.feed(session.output[consumed:])
-                consumed = len(session.output)
-                if f"{expected:08X}│" not in screen.lines()[0] or screen.contains("Target not found"):
-                    session.fail(f"wrong search result at a scan boundary, expected {expected:X}h")
+                # A slow search draws "Processing..." and can go quiet before
+                # its result.
+                screen = session.wait_for_screen(
+                    f"{expected:08X}│",
+                    f"wrong search result at a scan boundary, expected {expected:X}h",
+                )
+                if screen.contains("Target not found"):
+                    session.fail(f"the search at {expected:X}h reported a miss")
             session.send(F10, "Exit after search", expect_exit=True)
             session.finish()
             session.expect_file(data, mtime_ns=mtime_ns)
@@ -3602,24 +3609,42 @@ def block_workflow(binary: Path, directory: Path, *, record: bool) -> list[list]
             screen.feed(session.output)
             return screen.lines(), screen.cursor()
 
+        def settled(shown) -> bool:
+            # The picker disappears in one frame and the form with its caret
+            # can come in a later one. Each key of a draft can also have a
+            # frame of its own.
+            deadline = min(session.deadline, time.monotonic() + ACTION_SECONDS)
+            while not shown(*capture()):
+                if time.monotonic() >= deadline:
+                    return False
+                session.read_available(0.025)
+            return True
+
+        def drafted(lines: tuple[str, ...], caret: tuple[int, int]) -> bool:
+            row, column = caret
+            return lines[row][:column].endswith("output folder/picked.bi") and lines[row][column] == "n"
+
         session.send(F2 + b"output folder/picked.bin" + LEFT, "Draft an existing path at an interior caret")
+        if not settled(drafted):
+            session.fail("the drafted output path or its caret did not appear")
         draft = capture()
         session.send(F9, "Open Files for the output directory", expect_output=b">UP---DIR<")
         session.send(HOME + b"\r", "Return to the parent directory", expect_output=b"output folder")
         session.send(b"\r", "Enter the directory with spaces again", expect_output=b"picked.bin")
         session.send(ESC, "Cancel the picker without changing the draft")
-        if capture() != draft:
+        if not settled(lambda *shown: shown == draft):
             session.fail("Canceling output selection changed the block form or its caret")
         session.send(F9, "Reopen Files directly", expect_output=b">UP---DIR<")
         session.send(b"\r", "Choose the highlighted output file through F9")
+        if not settled(lambda lines, caret: "picked.bin" in lines[caret[0]][:caret[1]]):
+            session.fail("File selection did not restore the output form with the selected path")
         direct = capture()
         session.send(CTRL_G, "Open Write block Help", expect_output=b"Choose an output file")
         session.send(b" ", "Open the same picker through Help", expect_output=b">UP---DIR<")
         session.send(b"\r", "Choose the highlighted output file through Help")
-        form, caret = capture()
-        if (form, caret) != direct:
+        if not settled(lambda *shown: shown == direct):
             session.fail("F9 and Help returned different output drafts")
-        if not any("Write block" in line for line in form) or not any("picked.bin" in line for line in form):
+        if not any("Write block" in line for line in direct[0]):
             session.fail("File selection did not restore the output form with the selected path")
         if selected.read_bytes() != previous or selected.stat().st_mtime_ns != selected_mtime:
             session.fail("File selection wrote to the destination")
@@ -3738,12 +3763,13 @@ def wasm_analysis(binary: Path, directory: Path) -> None:
         f"module=spin.wasm\nsha256={hashlib.sha256(spin).hexdigest()}\ninput=window\n",
         encoding="ascii",
     )
-    def on_screen(session: PtySession, marker: str, message: str) -> None:
+    def on_screen(session: PtySession, marker: str, message: str,
+                  seconds: float = ACTION_SECONDS) -> None:
         # The renderer rewrites only changed cells, so a phrase drawn over
         # similar text need not arrive as one contiguous byte sequence.
         from terminal_screen import TerminalScreen
 
-        deadline = min(session.deadline, time.monotonic() + ACTION_SECONDS)
+        deadline = min(session.deadline, time.monotonic() + seconds)
         while True:
             screen = TerminalScreen(WIDTH, HEIGHT)
             screen.feed(session.output)
@@ -4052,6 +4078,26 @@ def wasm_analysis(binary: Path, directory: Path) -> None:
         on_screen(session, "Extension canceled; the document is unchanged",
                   "Escape did not end the long run")
         session.send(ESC, "Close the catalog")
+        session.send(ESC, "Exit from view", expect_exit=True)
+        session.finish()
+    # The parts that are done appear while the run goes on, and stay after it.
+    with huge.open("wb") as file:
+        file.truncate(1 << 24)
+    with PtySession(binary, huge, "Wasm module that shows results early", session_seconds=60) as session:
+        session.send(F11 + F2, "Open the manifest path from the catalog", expect_output=b"Path:")
+        session.send(bracketed_paste(str(directory / "entropy-map.hxe").encode()) + b"\r",
+                     "Load the entropy example for a shorter run")
+        on_screen(session, "can take minutes", "The catalog does not name the long run")
+        session.send(b"\r", "Start reading 16 MiB")
+        # A debug build needs seconds for a part on a slow runner.
+        on_screen(session, "Esc stops and keeps these results", "No part appeared early", 20)
+        on_screen(session, "00020000 00020000 ....", "The second part did not appear early", 20)
+        session.send(ESC, "Stop the run")
+        screen = session.wait_for_screen("Not complete", "the stopped run has no results")
+        if not screen.contains("00020000 00020000 ...."):
+            session.fail("a stopped run lost the parts that were done")
+        session.send(DOWN + b"\r", "Go to the second part")
+        on_screen(session, "00020000│", "The row of a stopped run did not go to its part")
         session.send(ESC, "Exit from view", expect_exit=True)
         session.finish()
     huge.unlink()
@@ -6670,11 +6716,11 @@ def search_overwrite_and_help(binary: Path, directory: Path) -> None:
                 session.fail("Help cancellation changed the Search draft")
             session.expect_file(original, mtime_ns=mtime)
 
-            before = len(session.output)
             session.send(b"\r", "Run the overwritten query")
-            screen.feed(session.output[before:])
-            if f"{match:08X}" not in screen.lines()[0]:
-                session.fail(f"Search did not select the unique overwritten query at offset {match:X}")
+            session.wait_for_screen(
+                f"{match:08X}",
+                f"Search did not select the unique overwritten query at offset {match:X}",
+            )
             session.send(ESC, "Exit the unmodified file", expect_exit=True)
             session.finish()
             session.expect_file(original, mtime_ns=mtime)
@@ -8022,13 +8068,18 @@ def pe_alignment_goto(binary: Path, directory: Path) -> None:
             consumed = 0
 
             def expect_offset(offset: int) -> tuple[str, ...]:
+                # The form and the new position are separate frames.
                 nonlocal consumed
-                screen.feed(session.output[consumed:])
-                consumed = len(session.output)
-                title, *rows = screen.lines()
-                if f"{offset:08X}│" not in title:
-                    session.fail(f"expected selected file offset {offset:X} in {title!r}")
-                return tuple(rows[:-1])
+                deadline = min(session.deadline, time.monotonic() + ACTION_SECONDS)
+                while True:
+                    screen.feed(session.output[consumed:])
+                    consumed = len(session.output)
+                    title, *rows = screen.lines()
+                    if f"{offset:08X}│" in title:
+                        return tuple(rows[:-1])
+                    if time.monotonic() >= deadline:
+                        session.fail(f"expected selected file offset {offset:X} in {title!r}")
+                    session.read_available(0.025)
 
             session.send(b"\x1b[1;3P", "Display physical file offsets")
             for origin, target, result in (
