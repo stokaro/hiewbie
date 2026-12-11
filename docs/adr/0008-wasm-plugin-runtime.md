@@ -128,9 +128,9 @@ to the module's own view, and `G <offset> <length> <text>` adds a row that
 goes to a range. `C <offset> <length> <command> <text>` adds a row that runs
 a command on a range. `S <column> <length> <style>` gives a part of the row before it
 a [style](#row-styles). View rows keep their order and leading spaces, may be
-empty, and are limited to 120 characters and 256 rows. Labels are limited to
+empty, and are limited to 120 characters and 4,096 rows. Labels are limited to
 64 characters and messages to 120. Control and bidirectional formatting
-characters are rejected. A report is limited to 16 KiB and 256 `F` and `N` records. A
+characters are rejected. A report is limited to 256 KiB and 4,096 `F` and `N` records. A
 range outside the input or any other line rejects the whole report.
 
 The host lays out a view, scrolls it, follows a row's range with a return

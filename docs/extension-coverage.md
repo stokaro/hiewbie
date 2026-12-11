@@ -32,7 +32,7 @@ there, not that a particular module has a replacement.
 | Go to an address, change the mode, mark a block, list references | Works | The module attaches the command to a row, and the user accepts the row (`mz-header`) |
 | Search | Part | A module scans the bytes itself. It cannot start the editor's search or continue it with F7 |
 | Read names and comments | Works | `names-to-header` |
-| Add names and comments | Works | The user keeps up to 256 findings of a run as names and comments with F4 (`nm-names`, `int3-runs`). A name or comment that is there already stays, and a module cannot change or delete what the user wrote |
+| Add names and comments | Works | The user keeps the findings of a run as names and comments with F4, up to 1,024 for a file (`nm-names`, `int3-runs`). A name or comment that is there already stays, and a module cannot change or delete what the user wrote |
 | Color ranges in the views | Works | F3 marks findings in Hex, Decode and, in the native editor, Text, in one of four colors that the module chooses (`png-chunks`) or only underlined. The user's colors come first |
 | Clipboard | Part | On Windows, text output can go to the clipboard. A module cannot read the clipboard |
 | Keep settings | Works | 64 KiB for each extension (`mz-header`) |
@@ -53,7 +53,7 @@ there, not that a particular module has a replacement.
 | Ask for values | Part | Up to four fields before the run: text, hexadecimal bytes, a number, a file or a choice from a list (`dwords-in-range`, `block-sum`). No linked text and hexadecimal fields |
 | Ask during a run | Missing | |
 | List of results with navigation | Works | Findings and view rows go to their bytes and keep a return position |
-| Long lists | Part | 256 rows at a time. A module can turn pages with keys (`zip-entries`) |
+| Long lists | Works | Up to 4,096 rows and as many findings in a report of 256 KiB. A module can turn pages with keys when there are more (`zip-entries`) |
 | Actions on a row | Part | The module gets printable keys and Enter (`mz-header` folds sections). Function keys belong to the editor, and the module cannot label the bar |
 | Help of the module | Works | F1 shows the text of the manifest above the keys (`block-sum`). A key cannot have a help entry of its own |
 | Styled text | Part | Five styles for parts of a row (`entropy-map`). No text longer than a row, and no editing |
@@ -85,14 +85,13 @@ These hold for every extension and have tests of their own:
 | Hash Calculator | Part | Reading the clipboard |
 | Entropy Analyzer, EntropyView, MapAndJump | Part | Mouse, zoom and size events |
 | FileWalker, ElTorito, PE_TAIL!, GOTO, PeVerify, PE Sniffer | Works | A module has to parse what is not a section itself, such as a directory or a signature database |
-| VerInfoX, WhereComesFrom, PInvoke Viewer | Part | Reports longer than 256 rows need pages |
-| Kiewtai | Part | More than 256 fields |
+| VerInfoX, WhereComesFrom, PInvoke Viewer, Kiewtai | Works | |
 | PeEntryPointHere, PE_RWE, PE_ASLR, PE_HINTS, PE_Win9x, PE CheckSum Adjuster | Works | |
 | PE_TAILS, PE_OVL | Works | An overlay above 16 MiB cannot be saved by the module; the editor saves a marked block of any size |
 | PE_SPLIT | Part | More than one output file |
 | BL_FILE, Locate | Part | Append, clipboard |
 | CRACK | Part | A second file above 1 MiB, append |
-| NamesPeMap, LoadMapEx, DSymLoad | Part | More than 256 names in a run, choice of what wins when a name exists, network access for a symbol server. The editor itself imports [MAP files](annotations.md) |
+| NamesPeMap, LoadMapEx, DSymLoad | Part | More than 1,024 names and comments in a file, choice of what wins when a name exists, network access for a symbol server. The editor itself imports [MAP files](annotations.md) |
 | MSVC Demangler, LibView | Part | Fields that the user can edit in the view |
 | HiewLua, CalcLuator, TempLuator, PyHiew | Part | Scripts run as a module with the script as a file. No calls back, output streams or edited text |
 | SciView | Missing | A text editor as a service |

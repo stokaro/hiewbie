@@ -78,7 +78,8 @@ pub const ABI: i32 = 1;
 pub const MAX_MODULE_BYTES: usize = 1024 * 1024;
 pub const MAX_MEMORY_BYTES: usize = 16 * 1024 * 1024;
 pub const MAX_INPUT_BYTES: usize = 64 * 1024;
-pub const MAX_OUTPUT_BYTES: usize = 16 * 1024;
+/// The most bytes of a report.
+pub const MAX_OUTPUT_BYTES: usize = 256 * 1024;
 /// The most bytes one `hiewbie.read` returns. A longer request is short.
 pub const MAX_GUEST_READ_BYTES: usize = 64 * 1024;
 /// The most private data the host keeps for one extension.
@@ -94,10 +95,10 @@ pub const MAX_REPLACEMENT_BYTES: usize = 1024 * 1024;
 pub const READ_FUEL: u64 = 1_000;
 /// Bytes of a service's memory that cost one unit of fuel for each call.
 const MEMORY_BYTES_PER_FUEL: u64 = 64;
-pub const MAX_FINDINGS: usize = 256;
+pub const MAX_FINDINGS: usize = 4096;
 pub const MAX_LABEL_CHARS: usize = 64;
 pub const MAX_MESSAGE_CHARS: usize = 120;
-pub const MAX_VIEW_ROWS: usize = 256;
+pub const MAX_VIEW_ROWS: usize = 4096;
 pub const MAX_VIEW_ROW_CHARS: usize = 120;
 /// Fuel for one analysis call, including instantiation and the ABI probes.
 pub const MAX_FUEL: u64 = 200_000_000;
@@ -1049,7 +1050,7 @@ impl Analysis {
                 },
                 Phase::Analyze => exports.analyze.call_resumable(&mut self.store, len),
                 Phase::Event(event) => {
-                    // A report has at most 256 rows, so the index fits.
+                    // A report has at most `MAX_VIEW_ROWS` rows, so the index fits.
                     let arguments = (event.row as i32, event.key.code());
                     match &exports.event {
                         Some(call) => call.call_resumable(&mut self.store, arguments),
@@ -1660,7 +1661,7 @@ fn parse_report(report: &[u8], input_len: u64) -> Result<Report, Rejection> {
             .find_map(|(record, is_name)| Some((is_name, line.strip_prefix(record)?)))
         {
             if parsed.findings.len() == MAX_FINDINGS {
-                return Err(Rejection::Output("more than 256 findings"));
+                return Err(Rejection::Output("more than 4096 findings"));
             }
             let (offset, len, rest) = range(finding, input_len, FINDING_RANGE)?;
             let label = label(rest, MAX_LABEL_CHARS)?;
@@ -1677,7 +1678,7 @@ fn parse_report(report: &[u8], input_len: u64) -> Result<Report, Rejection> {
                 .any(|record| line.starts_with(record))
         {
             if parsed.view.len() == MAX_VIEW_ROWS {
-                return Err(Rejection::Output("more than 256 view rows"));
+                return Err(Rejection::Output("more than 4096 view rows"));
             }
             let fields = line.get(2..).unwrap_or("");
             let row = if line.starts_with('V') {
@@ -1740,7 +1741,7 @@ fn parse_report(report: &[u8], input_len: u64) -> Result<Report, Rejection> {
     Ok(parsed)
 }
 
-const REPORT_LENGTH: &str = "the report length is negative or exceeds 16 KiB";
+const REPORT_LENGTH: &str = "the report length is negative or exceeds 256 KiB";
 
 /// Rejections for a malformed range and one outside the input.
 const FINDING_RANGE: [&str; 2] = [

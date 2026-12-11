@@ -119,6 +119,7 @@ mod block_import;
 mod block_transfer;
 mod catalog;
 mod cursor_offsets;
+mod extension_marks;
 mod header_field_edit;
 mod image_lines;
 mod integer_edit;
@@ -128,6 +129,8 @@ mod xor;
 
 use block_fill::BlockFill;
 use block_transfer::PendingTransfer;
+pub use extension_marks::ExtensionMark;
+use extension_marks::{ExtensionMarks, MAX_EXTENSION_MARKS};
 
 pub use assembly_patch::{AssemblyPadding, AssemblyPatch, AssemblyReplay, AssemblySpan};
 pub use block_import::BlockImportPlan;
@@ -384,29 +387,6 @@ pub enum Effect {
     OpenDisplayBase,
     ViewControl(ViewControl),
 }
-
-/// A range an extension reported and what it says about it.
-#[derive(Clone, Debug, Eq, PartialEq)]
-pub struct ExtensionMark {
-    pub range: FileRange,
-    pub label: String,
-    /// The label is a name for the first byte and not a remark about the range.
-    pub is_name: bool,
-    /// The color of the range. Without one it is only underlined.
-    pub color: Option<MarkColor>,
-}
-
-/// Findings of one extension run, bound to the revision it analyzed. They
-/// belong to the extension and stay apart from the user's annotations.
-#[derive(Clone, Debug)]
-struct ExtensionMarks {
-    owner: String,
-    revision: DocumentRevision,
-    marks: Vec<ExtensionMark>,
-}
-
-/// One report holds at most 256 findings.
-const MAX_EXTENSION_MARKS: usize = 256;
 
 /// Shared view, cursor, and edit-state semantics around a document.
 #[derive(Debug)]
@@ -3460,11 +3440,7 @@ impl<S: ByteSource> Editor<S> {
                 "An extension mark lies outside the file".into(),
             ));
         }
-        Ok(ExtensionMarks {
-            owner: owner.into(),
-            revision,
-            marks,
-        })
+        Ok(ExtensionMarks::new(owner, revision, marks))
     }
 
     /// Remove the marks, or only those of `owner`. Returns whether any were
@@ -3494,7 +3470,7 @@ impl<S: ByteSource> Editor<S> {
     #[must_use]
     pub fn extension_mark(&self, offset: FileOffset) -> bool {
         self.visible_extension_marks()
-            .any(|marks| marks.marks.iter().any(|mark| mark.range.contains(offset)))
+            .any(|marks| marks.at(offset).is_some())
     }
 
     /// The extension's ID and label for the visible mark on this byte. Where
@@ -3513,14 +3489,8 @@ impl<S: ByteSource> Editor<S> {
     }
 
     fn closest_mark(&self, offset: FileOffset) -> Option<(&str, &ExtensionMark)> {
-        self.visible_extension_marks().find_map(|marks| {
-            marks
-                .marks
-                .iter()
-                .filter(|mark| mark.range.contains(offset))
-                .min_by_key(|mark| mark.range.len)
-                .map(|mark| (marks.owner.as_str(), mark))
-        })
+        self.visible_extension_marks()
+            .find_map(|marks| Some((marks.owner.as_str(), marks.at(offset)?)))
     }
 
     fn visible_extension_marks(&self) -> impl Iterator<Item = &ExtensionMarks> {

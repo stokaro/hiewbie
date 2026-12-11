@@ -480,7 +480,7 @@ fn modules_without_the_abi_contract_are_rejected_at_load() {
 #[test]
 fn guest_failures_and_malformed_reports_are_rejected() {
     let printable = "labels and messages must be printable and within their length limits";
-    let length = "the report length is negative or exceeds 16 KiB";
+    let length = "the report length is negative or exceeds 256 KiB";
     let outside = "a finding lies outside the analyzed bytes";
     let view = "view rows must be printable and at most 120 characters";
     let mut grow = i32_const(300);
@@ -503,7 +503,10 @@ fn guest_failures_and_malformed_reports_are_rejected() {
             },
             Rejection::MemoryLimit,
         ),
-        (Guest::returning(16_385), Rejection::Output(length)),
+        (
+            Guest::returning(MAX_OUTPUT_BYTES as i32 + 1),
+            Rejection::Output(length),
+        ),
         (Guest::returning(-1), Rejection::Output(length)),
         (
             Guest::report("F 3 2 past the end\n"),
@@ -547,12 +550,16 @@ fn guest_failures_and_malformed_reports_are_rejected() {
             Rejection::Output(printable),
         ),
         (
-            Guest::report(&"F 0 1 a\n".repeat(MAX_FINDINGS + 1)),
-            Rejection::Output("more than 256 findings"),
+            Guest {
+                // Behind the report, which is longer than the usual place.
+                input: 40_000,
+                ..Guest::report(&"F 0 1 a\n".repeat(MAX_FINDINGS + 1))
+            },
+            Rejection::Output("more than 4096 findings"),
         ),
         (
             Guest::report(&"V\n".repeat(MAX_VIEW_ROWS + 1)),
-            Rejection::Output("more than 256 view rows"),
+            Rejection::Output("more than 4096 view rows"),
         ),
         (
             Guest::report("G 3 2 past the end\n"),
@@ -715,7 +722,8 @@ fn the_example_plugin_lists_int3_runs_within_the_report_limits() {
 
     let padded = b"\xcc\xcc\xcc\xcc\x90".repeat(300);
     let report = plugin.analyze(&padded, Access::Read, &canceled).unwrap();
-    assert_eq!(report.findings.len(), MAX_FINDINGS);
+    // The example has a limit of its own.
+    assert_eq!(report.findings.len(), 256);
     assert_eq!(
         report.message.as_deref(),
         Some("First 256 int3 runs of 4 or more bytes")
@@ -872,7 +880,7 @@ fn a_failed_or_canceled_event_ends_the_view() {
         (vec![0x00], Rejection::Trap),
         (
             i32_const(-1),
-            Rejection::Output("the report length is negative or exceeds 16 KiB"),
+            Rejection::Output("the report length is negative or exceeds 256 KiB"),
         ),
         (spin.clone(), Rejection::Fuel),
     ] {
@@ -2479,20 +2487,17 @@ fn the_nm_example_names_the_places_of_its_list() {
     assert_eq!(run(b"").message.as_deref(), Some("0 names"));
     let one = format!("400200 T {}\n", "n".repeat(90));
     assert_eq!(run(one.as_bytes()).findings[0].label, "n".repeat(64));
-    // The report has room for 256 short names, and for fewer long ones.
-    let report = run("400200 a\n".repeat(300).as_bytes());
-    assert_eq!(report.findings.len(), 256);
+    let report = run("400200 a\n".repeat(1100).as_bytes());
+    assert_eq!(report.findings.len(), 1000);
     assert_eq!(
-        report.message.unwrap(),
-        "256 names; 44 did not fit into the report"
+        report.message.as_deref(),
+        Some("1000 names; 100 did not fit into the report")
     );
-    let report = run(one.repeat(300).as_bytes());
-    let count = report.findings.len();
-    assert!((200..256).contains(&count), "{count}");
-    assert_eq!(
-        report.message.unwrap(),
-        format!("{count} names; {} did not fit into the report", 300 - count)
-    );
+    // The longest names fit too.
+    let one = format!("400200 {}\n", "n".repeat(80));
+    let report = run(one.repeat(1000).as_bytes());
+    assert_eq!(report.findings.len(), 1000);
+    assert_eq!(report.message.as_deref(), Some("1000 names"));
 }
 
 /// An x86-64 ELF file with `.packed` at 0x200, `.bss` and `.shstrtab`.
@@ -2654,15 +2659,16 @@ fn the_png_example_gives_each_field_a_color() {
     );
     assert_eq!(report.findings[5].color, None);
     let mut many = PIXEL[..33].to_vec();
-    for _ in 0..100 {
+    for _ in 0..1100 {
         many.extend(b"\0\0\0\0tEXt\0\0\0\0");
     }
     let report = run(many);
     assert_eq!(
         report.message.as_deref(),
-        Some("80 chunks and more; 79 wrong CRC")
+        Some("1000 chunks and more; 999 wrong CRC")
     );
-    assert_eq!(report.findings.len(), 240);
+    assert_eq!(report.findings.len(), 3000);
+    assert_eq!(report.view.len(), 1000);
 }
 
 const PATTERNS: &[u8] = include_bytes!("../../../examples/plugins/pattern-list/pattern-list.wasm");
@@ -2852,7 +2858,7 @@ fn an_early_report_has_the_rules_of_a_report() {
     assert_eq!(
         run(b"a", MAX_OUTPUT_BYTES as i32 + 1),
         Err(Rejection::Output(
-            "the report length is negative or exceeds 16 KiB"
+            "the report length is negative or exceeds 256 KiB"
         ))
     );
     assert_eq!(run(b"a", -1), Err(Rejection::MemoryLimit));
