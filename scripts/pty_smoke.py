@@ -4187,6 +4187,41 @@ def wasm_analysis(binary: Path, directory: Path) -> None:
         session.send(ESC, "Exit from view", expect_exit=True)
         session.finish()
 
+    # A module can suggest names. F4 keeps them, and the sidecar saves them.
+    nm_example = Path(__file__).resolve().parents[1] / "examples/plugins/nm-names"
+    for file in ("nm-names.hxe", "nm-names.wasm"):
+        shutil.copyfile(nm_example / file, directory / file)
+    symbols = directory / "symbols.txt"
+    symbols.write_text("0000000140001010 T run_once\n0000000140002004 D lookup\n                 U exit\n",
+                       encoding="ascii")
+    with PtySession(binary, program, "Wasm module that suggests names",
+                    editor_options=("--mode", "hex")) as session:
+        session.send(b"\x1b[1;3P", "Display physical file offsets")
+        session.send(F11 + F2, "Open the manifest path from the catalog", expect_output=b"Path:")
+        session.send(bracketed_paste(str(directory / "nm-names.hxe").encode()) + b"\r",
+                     "Load and verify the naming example")
+        on_screen(session, "reads sections, has values", "The naming example did not load")
+        session.send(b"\r", "Open the form")
+        on_screen(session, "Output of nm", "The form does not ask for the list")
+        session.send(bracketed_paste(str(symbols).encode()) + b"\r", "Name the list")
+        on_screen(session, "00000210     1  run_once · name", "The results do not list the name")
+        session.send(F4, "Keep the names")
+        on_screen(session, "Added 2 names", "F4 did not keep the names")
+        session.send(DOWN + b"\r", "Go to the second name")
+        on_screen(session, "00000A04│", "The row did not go to the named byte")
+        on_screen(session, "[nm-names] lookup", "The name did not appear at the cursor")
+        session.send(b"\x1b[21;5~", "Save the names in the sidecar")
+        on_screen(session, "Annotation sidecar saved", "Ctrl+F10 did not save the names")
+        session.expect_file(program_bytes, mtime_ns=program_mtime)
+        session.send(ESC, "Exit from view", expect_exit=True)
+        session.finish()
+    with PtySession(binary, program, "Names of a Wasm module after a restart") as session:
+        session.send(b"\x1b[24~", "Open Names")
+        on_screen(session, "FO 210  Name  [nm-names] run_once", "Names did not list the kept name")
+        session.send(ESC, "Close Names")
+        session.send(ESC, "Exit from view", expect_exit=True)
+        session.finish()
+
     # The first F11 loads the extension directory under the configuration
     # directory, in file-name order, and lists manifests that failed.
     installed = directory / "config" / "hiewbie" / "extensions"

@@ -4020,6 +4020,7 @@ fn extension_marks_show_until_the_document_changes_and_leave_annotations_alone()
             len,
         },
         label: label.into(),
+        is_name: false,
     };
     let revision = editor.document().revision().unwrap();
     // Out-of-file and empty ranges are refused.

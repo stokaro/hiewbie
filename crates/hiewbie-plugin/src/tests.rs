@@ -283,7 +283,8 @@ fn a_guest_computes_findings_from_its_input() {
         [Finding {
             offset: 2,
             len: 1,
-            label: "marker".into()
+            label: "marker".into(),
+            is_name: false,
         }]
     );
     assert_eq!(report.message, None);
@@ -2393,7 +2394,85 @@ fn the_section_example_gets_its_places_from_the_editor() {
             offset: 0x200,
             len: 0x100,
             label: ".packed has 8.00 bits per byte".into(),
+            is_name: false,
         }]
+    );
+}
+
+const NM: &[u8] = include_bytes!("../../../examples/plugins/nm-names/nm-names.wasm");
+
+#[test]
+fn the_nm_example_names_the_places_of_its_list() {
+    let manifest = AnalysisManifest {
+        image: true,
+        arguments: vec![argument("list", ArgumentKind::File)],
+        ..manifest(Input::Document, false)
+    };
+    let plugin = Plugin::load(NM, &manifest).unwrap();
+    // A file of 0x500 bytes that is mapped at 0x400000 as a whole.
+    let mut bytes = elf_with_sections();
+    bytes[32] = 64;
+    bytes[54] = 56;
+    bytes[56] = 1;
+    for (at, value) in [
+        (64, 0x5_0000_0001_u64),
+        (80, 0x40_0000),
+        (96, 0x500),
+        (104, 0x600),
+    ] {
+        bytes[at..at + 8].copy_from_slice(&value.to_le_bytes());
+    }
+    let mut editor = editor(bytes);
+    let mut run = |list: &[u8]| {
+        let given = Given {
+            arguments: vec![list.to_vec()],
+            ..Given::default()
+        };
+        let Started { mut analysis, .. } = start(&plugin, &manifest, &mut editor, given).unwrap();
+        analysis
+            .run(&AtomicBool::new(false), &mut no_document)
+            .unwrap()
+    };
+    let report = run(
+        b"0000000000400200 T _start\r\n                 U printf\n400201 operator new(int)\n\
+          0x400202 T hex\n400203 T\n400204 T \xff\n400205 T a\x1bb\n\
+          4004ff B \xce\xb2\n400500 B zero filled\n11111111111400200 T long\n",
+    );
+    assert_eq!(
+        report.message.as_deref(),
+        Some("4 names; 1 have no bytes in this file")
+    );
+    let names: Vec<_> = report
+        .findings
+        .iter()
+        .map(|finding| (finding.offset, finding.len, finding.listed()))
+        .collect();
+    assert!(report.findings.iter().all(|finding| finding.is_name));
+    assert_eq!(
+        names,
+        [
+            (0x200, 1, "_start \u{b7} name".to_owned()),
+            (0x201, 1, "operator new(int) \u{b7} name".to_owned()),
+            (0x203, 1, "T \u{b7} name".to_owned()),
+            (0x4ff, 1, "\u{3b2} \u{b7} name".to_owned()),
+        ]
+    );
+    assert_eq!(run(b"").message.as_deref(), Some("0 names"));
+    let one = format!("400200 T {}\n", "n".repeat(90));
+    assert_eq!(run(one.as_bytes()).findings[0].label, "n".repeat(64));
+    // The report has room for 256 short names, and for fewer long ones.
+    let report = run("400200 a\n".repeat(300).as_bytes());
+    assert_eq!(report.findings.len(), 256);
+    assert_eq!(
+        report.message.unwrap(),
+        "256 names; 44 did not fit into the report"
+    );
+    let report = run(one.repeat(300).as_bytes());
+    let count = report.findings.len();
+    assert!((200..256).contains(&count), "{count}");
+    assert_eq!(
+        report.message.unwrap(),
+        format!("{count} names; {} did not fit into the report", 300 - count)
     );
 }
 

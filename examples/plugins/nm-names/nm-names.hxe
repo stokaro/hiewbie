@@ -1,0 +1,9 @@
+hiewbie-extension 2
+id=nm-names
+name=Names from nm
+version=1.0.0
+module=nm-names.wasm
+sha256=d8b8931b7af27dbf8f2abb6096d2d3fa66c0b553558642d7496bd78bcce3bb34
+input=document
+reads=image
+argument=list:file:Output of nm:

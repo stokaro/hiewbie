@@ -18,6 +18,7 @@ says what a module can do and what it still cannot.
 | [int3-to-nop](int3-to-nop) | The marked block | The same runs, and proposes 0x90 (NOP) in their place; its manifest declares `capability=edit` |
 | [mz-header](mz-header) | 64 KiB from the cursor | A view of the DOS header fields and, when `e_lfanew` points inside the input, the PE signature and COFF file header; Space or Enter on a section title folds the section, and the next run starts the same way because the manifest declares `storage=private`; each field row goes to its bytes, one row decodes the DOS program, and one marks the PE header as a block. The two signatures are also findings |
 | [names-to-header](names-to-header) | The whole file | Your names as a C header with one `#define` each, which you can save to a file; its manifest declares `reads=names` and `output=text` |
+| [nm-names](nm-names) | The whole file | Names for the addresses in the output of `nm`, or in any list with a hexadecimal address and a name in each line. It translates the addresses with `reads=image` and reports each name with an `N` record; F4 keeps them in Names |
 | [pattern-list](pattern-list) | 64 KiB from the cursor | Matches of the byte patterns in a text file that you name before the run, one `name: 55 8B ?? 5D` in each line; its manifest has an `argument=` line of the kind `file` |
 | [same-bytes](same-bytes) | The whole file | Copies of the four bytes at the cursor within 32 KiB on either side. Made for **F3 Follow**, which marks them again after each cursor move |
 | [section-entropy](section-entropy) | The whole file | The sections of an executable with their address, size and entropy; each row goes to its section, and a packed or encrypted section is also a finding. The editor gives it the sections, because its manifest declares `reads=image` |
@@ -102,6 +103,11 @@ stops the run and keeps the parts so far.
 
 To find a packed section of a program, load `section-entropy/section-entropy.hxe` and run
 **Entropy of sections**.
+
+To bring names from another tool into the editor, run `nm program > symbols.txt` or
+export a list of addresses and names, load `nm-names/nm-names.hxe`, run **Names from
+nm** and enter the path of the list. F4 adds the names. One run takes the first 256 of
+them, or fewer if they are long.
 
 To see one module use another, load `base64-decoder/base64-decoder.hxe` and
 `base64-text/base64-text.hxe`, and run **Base64 text** on a script, a certificate or a

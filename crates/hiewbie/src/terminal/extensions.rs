@@ -94,7 +94,7 @@ const REVIEW_KEYS: &[Binding<ExtensionAction>] = &[
 const MARK_KEY: Binding<ExtensionAction> = Binding::new(3, "Mark", ExtensionAction::Mark)
     .documented("Underline and label the findings until the document changes");
 const KEEP_KEY: Binding<ExtensionAction> = Binding::new(4, "Keep", ExtensionAction::Keep)
-    .documented("Add the findings to Names as comments; F4 again removes them");
+    .documented("Add the findings to Names as names and comments; F4 again removes them");
 
 const SAVE_KEY: Binding<ExtensionAction> = Binding::new(2, "Save", ExtensionAction::Save)
     .documented("Save what the extension derived to a new file");
@@ -853,7 +853,7 @@ impl<S: ByteSource> Ui<S> {
                 }
                 ExtensionAction::Keep => {
                     if let Some(results) = &picker.results {
-                        let kept = self.editor.toggle_extension_comments(
+                        let kept = self.editor.toggle_extension_findings(
                             &results.manifest.id,
                             results.revision.clone(),
                             hiewbie_plugin::marks(results.base, &results.findings),
@@ -1876,7 +1876,7 @@ fn finding_line(base: FileOffset, finding: &Finding) -> String {
         "{:08X} {:>5X}  {}",
         base.get() + finding.offset,
         finding.len,
-        escaped_text(&finding.label)
+        escaped_text(&finding.listed())
     )
 }
 

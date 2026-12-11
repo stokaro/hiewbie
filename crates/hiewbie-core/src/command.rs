@@ -390,6 +390,8 @@ pub enum Effect {
 pub struct ExtensionMark {
     pub range: FileRange,
     pub label: String,
+    /// The label is a name for the first byte and not a remark about the range.
+    pub is_name: bool,
 }
 
 /// Findings of one extension run, bound to the revision it analyzed. They

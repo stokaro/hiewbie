@@ -88,10 +88,10 @@ impl<S: ByteSource> Editor<S> {
             .collect()
     }
 
-    /// Keep the findings of an extension as comments that belong to it, or
-    /// remove them if they are there already. Comments of the user and of
-    /// other extensions stay as they are.
-    pub fn toggle_extension_comments(
+    /// Keep the findings of an extension as names and comments that belong to
+    /// it, or remove them if they are there already. What the user or another
+    /// extension wrote stays as it is.
+    pub fn toggle_extension_findings(
         &mut self,
         owner: &str,
         revision: DocumentRevision,
@@ -101,9 +101,20 @@ impl<S: ByteSource> Editor<S> {
         let findings = self.bind_marks(owner, revision, findings)?.marks;
         self.annotations.toggle_owned(
             owner,
-            findings
-                .into_iter()
-                .map(|finding| (finding.range.offset, finding.label)),
+            findings.into_iter().map(
+                |ExtensionMark {
+                     range,
+                     label,
+                     is_name,
+                 }| {
+                    let value = if is_name {
+                        AnnotationValue::Name(label)
+                    } else {
+                        AnnotationValue::Comment(label)
+                    };
+                    (range.offset, value)
+                },
+            ),
         )
     }
 

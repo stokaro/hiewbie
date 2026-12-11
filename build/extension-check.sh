@@ -17,6 +17,7 @@ cd "$work"
 printf 'MZ\220\000\314\314\314\314\125\213\354 aGVsbG8gd29ybGQgZnJvbSBoaWV3Ymll \314\314\314\314\314\000' >code.bin
 printf '48 65 6C 6C 6F' >text.bin
 printf 'frame: 55 8B ??\n' >patterns.txt
+printf '0000000000400078 T start\n                 U exit\n' >symbols.txt
 # An archive with the stored file `a`, which contains `hi`.
 {
     printf 'PK\003\004\024\000\000\000\000\000\000\000\041\000\254\052\223\330\002\000\000\000\002\000\000\000\001\000\000\000ahi'
@@ -60,6 +61,7 @@ run copy-as-c --extension-block 4:8 --extension-output block.c code.bin
 run hex-to-bytes --extension-block 0:E text.bin
 run zip-entries archive.zip
 run section-entropy program.elf
+run nm-names --extension-argument list=symbols.txt program.elf
 cat block.c >>report.txt
 
 diff "$expected" report.txt
