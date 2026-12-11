@@ -110,7 +110,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         assert!(source.max_read <= BEFORE.len());
         assert!(source.bytes_read <= 64);
         println!(
-            "{{\"engine\":\"wasmi-2.0.4\",\"language\":\"{name}\",\"module_bytes\":{},\"load_us\":{},\"run_us\":{},\"file_bytes\":{FILE_LEN},\"offset\":{},\"source_read_bytes\":{},\"source_max_read\":{}}}",
+            "{{\"engine\":\"wasmi-2.0.5\",\"language\":\"{name}\",\"module_bytes\":{},\"load_us\":{},\"run_us\":{},\"file_bytes\":{FILE_LEN},\"offset\":{},\"source_read_bytes\":{},\"source_max_read\":{}}}",
             module.len(),
             load.as_micros(),
             exec.as_micros(),

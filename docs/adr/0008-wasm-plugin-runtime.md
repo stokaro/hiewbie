@@ -723,8 +723,8 @@ missing or was denied.
 Protected capabilities other than edit, and their registration review, are
 not implemented.
 
-Wasmi 2.0.4, its sibling crates at 2.0.5, wasmparser 0.228.0 and spin 0.9.9
-enter the native application graph. The Wasmi and wasmparser crate archives
+Wasmi 2.0.5 with its sibling crates, wasmparser 0.228.0 and spin 0.9.9 enter
+the native application graph. The Wasmi and wasmparser crate archives
 omit their license files. Release packaging ships copies taken from the
 source revisions the archives report, listed in
 [data/notices](../../data/notices/README.md). The
