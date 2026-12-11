@@ -279,8 +279,12 @@ function Check-WindowsTerminalModifiedKey {
         if ([PromptConsole]::InputMode() -ne $inheritedInputMode) {
             throw 'Windows Terminal key report did not restore the input mode.'
         }
-        if (![PromptConsole]::Screen().Contains($primary)) {
-            throw 'Windows Terminal key report did not restore the primary screen.'
+        # The printed report can be longer than the window. It then scrolls the
+        # marker out, but the live view with its instructions must be gone.
+        $screen = [PromptConsole]::Screen()
+        $scrolled = $screen.Contains('key code=Esc') -and !$screen.Contains('Press a test key')
+        if (!$screen.Contains($primary) -and !$scrolled) {
+            throw "Windows Terminal key report did not restore the primary screen:`n$screen"
         }
     } finally {
         if (!$editor.HasExited) { $editor.Kill(); $editor.WaitForExit() }

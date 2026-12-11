@@ -52,28 +52,21 @@ class ScriptedWindow:
     report_keys: tuple[str, ...]
     report_checks: tuple[str, ...]
     command_arrows = False
-    # The first key that goes through the input method of macOS is lost in a new
-    # window. The application gets only its release, if it asked for that. This
-    # happens without the editor too.
+    # The press of the first key in a new window is lost. The application gets
+    # only its release, if it asked for that. This happens without the editor too.
     loses_first_press = False
     private_text: tuple[str, ...] = ()
 
     def __init__(self, root: Path, command: list[str]) -> None:
         self.root = root
         starter = root / "start.sh"
-        # iTerm2 keeps a cleared line in the history, which its text includes, so
-        # the keys of this step are not shown.
-        wait = (r"stty -echo; read -r _; stty echo; : > started; printf '\033[2J\033[3J'"
-                if self.loses_first_press else ":")
-        starter.write_text(f"#!/bin/sh\ncd {shlex.quote(str(root))}\n{wait}\nclear\nexec {shlex.join(command)}\n")
+        starter.write_text(f"#!/bin/sh\ncd {shlex.quote(str(root))}\nclear\nexec {shlex.join(command)}\n")
         starter.chmod(0o755)
         self.window = self.open(starter)
         try:
             self.resize(80, 25)
             scenario.wait_for(lambda: self.dimensions() == [80, 25], f"an 80 by 25 {self.name} window")
             scenario.wait_for(self.takes_keys, f"the keyboard focus in {self.name}")
-            if self.loses_first_press:
-                scenario.wait_for(self.starts_with_return, f"the command in {self.name}")
         except BaseException:
             self.close()
             raise
@@ -97,19 +90,11 @@ class ScriptedWindow:
             "end tell", "end tell", 'return ""')
         return role == "AXTextArea"
 
-    def starts_with_return(self) -> bool:
-        # The letter is the key to lose, and Return starts the editor. It does not
-        # go through the input method. A second one must not reach the editor, so
-        # wait for the first.
-        self.key("b", "enter")
-        deadline = time.monotonic() + 1.5
-        while time.monotonic() < deadline:
-            if (self.root / "started").exists():
-                return True
-            time.sleep(0.05)
-        return False
-
     def key(self, *keys: str) -> None:
+        if self.loses_first_press:
+            # Home does nothing at the start of the file if it arrives after all.
+            self.loses_first_press = False
+            keys = ("home", *keys)
         lines = []
         for value in keys:
             *modifiers, name = value.split("+")
