@@ -85,6 +85,19 @@ function Expect-Screen([string] $Marker, [string] $Absent = '', [int] $Seconds =
     } while ($deadline.Elapsed.TotalSeconds -lt $Seconds)
     throw ("Timed out waiting for '{0}' (without '{1}').{2}{3}" -f $Marker, $Absent, $newline, $frame)
 }
+# With the keyboard flush on, the editor drops the keys that arrive before it
+# has drawn the last one, so a key right after a burst can need another press.
+function Send-KeyUntil([string] $Marker, [ConsoleKey] $Key, [int] $Flags = 0) {
+    foreach ($attempt in 1..5) {
+        Send-Key $Key 0 $Flags
+        $deadline = [Diagnostics.Stopwatch]::StartNew()
+        while ($deadline.Elapsed.TotalSeconds -lt 3) {
+            if ([PromptConsole]::Screen().Contains($Marker)) { return }
+            Start-Sleep -Milliseconds 40
+        }
+    }
+    Expect-Screen $Marker
+}
 function Expect-Caret([string] $Position) {
     $deadline = [Diagnostics.Stopwatch]::StartNew()
     do {
@@ -250,6 +263,13 @@ function Check-KeyReport {
     }
     Write-Output 'PASS VT KEY REPORT'
 }
+# Send a key to the key report, and wait until the report has it.
+function Send-ReportedKey([ConsoleKey] $Key, [int] $Flags, [string] $Name) {
+    Send-HostKey $Key $Flags
+    $modifiers, $code = if ($Name.Contains(' ')) { $Name -split ' ', 2 } else { '0x0', $Name }
+    Expect-Screen "key code=$code modifiers=KeyModifiers($modifiers) kind=Press"
+    $script:receivedKeys.Add($Name)
+}
 function Check-WindowsTerminalModifiedKey {
     $inheritedInputMode = [PromptConsole]::InputMode()
     $primary = 'HIEWBIE WINDOWS TERMINAL KEY REPORT'
@@ -269,6 +289,21 @@ function Check-WindowsTerminalModifiedKey {
         # editor asks for whole key records.
         Expect-Screen 'Windows console input with VT and win32-input-mode'
         Expect-Screen 'console modifier press held=KeyModifiers(ALT)'
+        $script:receivedKeys.Add('ALT F(3)')
+        Send-ReportedKey F7 $shift 'SHIFT F(7)'
+        Send-ReportedKey F7 $control 'CONTROL F(7)'
+        Send-ReportedKey P $alt "ALT Char('p')"
+        Send-ReportedKey Insert 0 'Insert'
+        # Windows Terminal switches to the full screen with F11 and back.
+        Send-HostKey F11
+        Start-Sleep -Milliseconds 500
+        Send-HostKey F11
+        Start-Sleep -Milliseconds 500
+        Send-ReportedKey F8 $control 'CONTROL F(8)'
+        # A key that the terminal takes can still send its release.
+        if ([PromptConsole]::Screen().Contains('key code=F(11) modifiers=KeyModifiers(0x0) kind=Press')) {
+            $script:receivedKeys.Add('F(11)')
+        }
         Send-HostKey Escape
         Expect-Screen 'key code=Esc'
         Send-HostKey Escape
@@ -456,6 +491,7 @@ $shift = 16
 $script:scenarioResults = New-Object 'Collections.Generic.List[object]'
 $script:architectureProof = $null
 $script:resizeRequestNumber = 0
+$script:receivedKeys = New-Object 'Collections.Generic.List[string]'
 $suiteStarted = [DateTime]::UtcNow
 $suiteTimer = [Diagnostics.Stopwatch]::StartNew()
 $suiteStatus = 'failed'
@@ -602,8 +638,7 @@ try {
         Exercise "settings-$flush.bin" ([byte[]](0..31)) {
             [PromptConsole]::KeyBurst([uint16][ConsoleKey]::RightArrow, 0, 256, 4)
             Expect-Screen $marker
-            Send-Key F10 0 $control
-            Expect-Screen 'Session positions saved'
+            Send-KeyUntil 'Session positions saved' F10 $control
         } -HexOptions "/INI=settings.ini /SAV=$state --theme monochrome $override"
         $stored = Get-Content -LiteralPath (Join-Path $root $state) -Raw | ConvertFrom-Json
         if ($stored.version -ne 1 -or $stored.visits[0].offset -ne $offset -or
@@ -2095,6 +2130,7 @@ try {
             columns = 80
             rows = 25
             resize_requests = $script:resizeRequestNumber
+            received_keys = $script:receivedKeys.ToArray()
         }
         scenario_count = $script:scenarioResults.Count
         scenarios = $script:scenarioResults.ToArray()

@@ -1,0 +1,291 @@
+{
+  "schema_version": 2,
+  "commit": "db613b5952d3a92ba88d062ef63678d7537c1720",
+  "target": "x86_64-pc-windows-msvc",
+  "scenario_profile": "Full",
+  "result": "passed",
+  "started_utc": "2026-12-11T16:19:29.2773443Z",
+  "duration_ms": 37368,
+  "candidate": {
+    "sha256": "1a52729ce8d4b59299327cfca2b90d90513088ac19ecab86d1cf1c87bc3f717b",
+    "size": 17462272,
+    "machine": "x86_64",
+    "pe_subsystem_version": "6.0",
+    "linked_runtime_requirements": [
+      "ADVAPI32.dll",
+      "KERNEL32.dll",
+      "USER32.dll",
+      "WS2_32.dll",
+      "advapi32.dll",
+      "api-ms-win-core-synch-l1-2-0.dll",
+      "bcrypt.dll",
+      "bcryptprimitives.dll",
+      "crypt32.dll",
+      "kernel32.dll",
+      "ntdll.dll",
+      "user32.dll"
+    ]
+  },
+  "os": {
+    "version": "10.0.26100.0",
+    "build": 26100
+  },
+  "cpu": {
+    "expected": "x86_64",
+    "process_machine": "0x0000",
+    "native_machine": "0x8664",
+    "native_process": true
+  },
+  "terminal": {
+    "backend": "WindowsTerminal",
+    "transport": "ConPTY",
+    "windows_terminal_host": true,
+    "input_transport": "SendInput and Win32 console records",
+    "columns": 80,
+    "rows": 25,
+    "resize_requests": 0,
+    "received_keys": [
+      "ALT F(3)",
+      "SHIFT F(7)",
+      "CONTROL F(7)",
+      "ALT Char('p')",
+      "Insert",
+      "CONTROL F(8)"
+    ],
+    "host_package": "Microsoft.WindowsTerminal",
+    "host_version": "1.23.20211.0"
+  },
+  "scenario_count": 46,
+  "scenarios": [
+    {
+      "name": "default-text.bin",
+      "status": "passed",
+      "duration_ms": 309
+    },
+    {
+      "name": "workflow.bin",
+      "status": "passed",
+      "duration_ms": 855
+    },
+    {
+      "name": "files-history-unicode-path",
+      "status": "passed",
+      "duration_ms": 1388
+    },
+    {
+      "name": "fs-main.bin",
+      "status": "passed",
+      "duration_ms": 1835
+    },
+    {
+      "name": "settings-on.bin",
+      "status": "passed",
+      "duration_ms": 281
+    },
+    {
+      "name": "settings-off.bin",
+      "status": "passed",
+      "duration_ms": 270
+    },
+    {
+      "name": "fill-paste.bin",
+      "status": "passed",
+      "duration_ms": 1069
+    },
+    {
+      "name": "hist-alt.bin",
+      "status": "passed",
+      "duration_ms": 1017
+    },
+    {
+      "name": "block-edit.bin",
+      "status": "passed",
+      "duration_ms": 726
+    },
+    {
+      "name": "decode-copy.bin",
+      "status": "passed",
+      "duration_ms": 987
+    },
+    {
+      "name": "noop-move.bin",
+      "status": "passed",
+      "duration_ms": 212
+    },
+    {
+      "name": "native-mouse.bin",
+      "status": "passed",
+      "duration_ms": 767
+    },
+    {
+      "name": "search-help.bin",
+      "status": "passed",
+      "duration_ms": 463
+    },
+    {
+      "name": "find-recall.bin",
+      "status": "passed",
+      "duration_ms": 563
+    },
+    {
+      "name": "asm-x86.bin",
+      "status": "passed",
+      "duration_ms": 1723
+    },
+    {
+      "name": "asm-hist.bin",
+      "status": "passed",
+      "duration_ms": 942
+    },
+    {
+      "name": "wb-hist.bin",
+      "status": "passed",
+      "duration_ms": 1261
+    },
+    {
+      "name": "put-pick.bin",
+      "status": "passed",
+      "duration_ms": 761
+    },
+    {
+      "name": "oem-blk.bin",
+      "status": "passed",
+      "duration_ms": 362
+    },
+    {
+      "name": "asm-mem.bin",
+      "status": "passed",
+      "duration_ms": 582
+    },
+    {
+      "name": "asm-rip.bin",
+      "status": "passed",
+      "duration_ms": 679
+    },
+    {
+      "name": "asm-nop.bin",
+      "status": "passed",
+      "duration_ms": 1473
+    },
+    {
+      "name": "asm-arm.bin",
+      "status": "passed",
+      "duration_ms": 791
+    },
+    {
+      "name": "asm-drop.bin",
+      "status": "passed",
+      "duration_ms": 816
+    },
+    {
+      "name": "asm-ro.bin",
+      "status": "passed",
+      "duration_ms": 260
+    },
+    {
+      "name": "asm-search.bin",
+      "status": "passed",
+      "duration_ms": 1851
+    },
+    {
+      "name": "asm-near.bin",
+      "status": "passed",
+      "duration_ms": 1333
+    },
+    {
+      "name": "opcode.bin",
+      "status": "passed",
+      "duration_ms": 636
+    },
+    {
+      "name": "catalog.bin",
+      "status": "passed",
+      "duration_ms": 676
+    },
+    {
+      "name": "display-base.bin",
+      "status": "passed",
+      "duration_ms": 437
+    },
+    {
+      "name": "hex-high.bin",
+      "status": "passed",
+      "duration_ms": 478
+    },
+    {
+      "name": "code-low.bin",
+      "status": "passed",
+      "duration_ms": 595
+    },
+    {
+      "name": "code-tab.bin",
+      "status": "passed",
+      "duration_ms": 550
+    },
+    {
+      "name": "macro-help.bin",
+      "status": "passed",
+      "duration_ms": 862
+    },
+    {
+      "name": "decoder-base.bin",
+      "status": "passed",
+      "duration_ms": 584
+    },
+    {
+      "name": "text-insert.txt",
+      "status": "passed",
+      "duration_ms": 818
+    },
+    {
+      "name": "code-page.txt",
+      "status": "passed",
+      "duration_ms": 849
+    },
+    {
+      "name": "filter.bin",
+      "status": "passed",
+      "duration_ms": 737
+    },
+    {
+      "name": "manifest.bin",
+      "status": "passed",
+      "duration_ms": 608
+    },
+    {
+      "name": "integer-bits.bin",
+      "status": "passed",
+      "duration_ms": 626
+    },
+    {
+      "name": "integer.bin",
+      "status": "passed",
+      "duration_ms": 879
+    },
+    {
+      "name": "base-footer.bin",
+      "status": "passed",
+      "duration_ms": 627
+    },
+    {
+      "name": "strings-store.bin",
+      "status": "passed",
+      "duration_ms": 800
+    },
+    {
+      "name": "screen.bin",
+      "status": "passed",
+      "duration_ms": 1064
+    },
+    {
+      "name": "host-input.bin",
+      "status": "passed",
+      "duration_ms": 392
+    },
+    {
+      "name": "windows-terminal-modified-key",
+      "status": "passed",
+      "duration_ms": 1397
+    }
+  ]
+}

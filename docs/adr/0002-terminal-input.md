@@ -462,6 +462,10 @@ with its refusal, Ctrl+N, Shift+F7, Ctrl+B, exact saved bytes, the key report, s
 and the modes of the terminal before and after. Terminal.app does not report these modes,
 so there the replay checks the primary screen, the tty settings and the next command.
 
+The report lists the keys that the replay sent and those that the editor received.
+[Terminal application acceptance](../evidence/terminal-acceptance.md) has both for each
+application, with the criteria that they answer.
+
 AppleScript gives no colors and no cursor position, so the PTY replays check these.
 iTerm2 takes the next key as an answer after `clear`, because it asks whether a program
 may clear the scrollback. The editor never sends this sequence. Nothing was measured with
@@ -473,9 +477,11 @@ a physical keyboard.
 | --- | --- |
 | macOS Intel and Apple Silicon, native Unix PTY | Both runners verified native compiler architecture and passed the shared editing and cleanup suite at `b3ec2daa`. [Intel](https://github.com/stokaro/hiewbie/actions/runs/48106538859/job/147619822890) · [Apple Silicon](https://github.com/stokaro/hiewbie/actions/runs/48106538859/job/147619822876) |
 | macOS 15, Intel and Apple Silicon | The signed and notarized universal archive from `5aa4e696` (SHA-256 `5ccd8dd9bc1e026c91e336143aa94d7e8d309fe756fb693d48d1aa65390d26a9`) passed the help, version, capability, and PTY checks natively on Intel macOS 15.7.9 and Apple Silicon macOS 15.8.2, with `--minimum-runtime` accepting each version. [Signed run](https://github.com/stokaro/hiewbie/actions/runs/48429080937) · [Signed archive verifier](../build-and-release.md#signed-macos-candidates) |
-| Terminal.app | Application replay pending. |
-| iTerm2 3.7.9 | Physical Cmd-arrow trial recorded. The rest of the application replay remains pending. [macOS modifier observations](#modifier-input-and-fallback) |
+| Terminal.app 2.14 on macOS 15, Intel and Apple Silicon | The application replay passed with legacy VT. [Acceptance record](../evidence/terminal-acceptance.md) |
+| iTerm2 3.7.9 on macOS 15, Intel and Apple Silicon | The application replay passed with the Kitty protocol. A person tried the Cmd arrows with a physical keyboard. [Acceptance record](../evidence/terminal-acceptance.md) · [macOS modifier observations](#modifier-input-and-fallback) |
 | Kitty 0.51.1 on Apple Silicon | Application-generated key events, resizing, restoration and output refusal passed at the recorded OS and editor revisions. Physical desktop shortcuts remain pending. [Kitty replays](#kitty-application-replay) |
+| Kitty 0.51.1 on Linux x64 and ARM64 | The application replay passed. [Acceptance record](../evidence/terminal-acceptance.md) |
+| Windows Terminal 1.23 on Windows x64 build 26100, and 1.25 on ARM64 build 26200 | 46 scenarios passed in a window, with `SendInput` for the keys that the application translates. [Acceptance record](../evidence/terminal-acceptance.md) |
 | Linux x64 and ARM64 native PTY | Shared editing and cleanup checks ran on both Linux CI runners. The matching Jammy package replays checked the minimum guest runtime. [Native jobs](https://github.com/stokaro/hiewbie/actions/runs/48106538859) · [GNU minimum replay](../evidence/linux-gnu-minimum.md) |
 | Linux x64 and ARM64 tmux, OpenSSH, and SSH into tmux | Both architectures passed each transport with legacy terminal input. [Transport reports](../evidence/linux-ssh-tmux-transport.json) |
 
@@ -492,9 +498,10 @@ shells retain their original tty settings. The
 architectures at the selected kernel and glibc baseline through a guest PTY.
 The [Windows screen publication recovery replay](../evidence/windows-screen-publication-recovery.json)
 verifies the primary screen and inherited Win32 input mode on exit after a
-sharing violation and successful retry in raw ConPTY. Windows Terminal
-physical input and the broader Option/Alt and modified-function-key matrix
-remain open. When macOS Fn/media keys or OS shortcuts intercept a function
+sharing violation and successful retry in raw ConPTY. The
+[acceptance record](../evidence/terminal-acceptance.md) lists the keys that each application
+delivers. It has no measurement with a physical keyboard and none on Windows ARM64
+build 22000. When macOS Fn/media keys or OS shortcuts intercept a function
 key, use a documented Ctrl alternative or run the action through Help
 without changing system settings.
 
