@@ -1,7 +1,7 @@
 name: Terminal application probe
 on:
   push:
-    branches: [tmp/terminal-probe]
+    branches: [tmp/editor-probe]
 permissions:
   contents: read
 jobs:
