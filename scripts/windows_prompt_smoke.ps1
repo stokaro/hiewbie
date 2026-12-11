@@ -292,6 +292,7 @@ function Check-WindowsTerminalModifiedKey {
     }
 }
 function Check-WindowsTerminalHostInput {
+    $Host.UI.RawUI.WindowTitle = [PromptConsole]::TerminalTitle
     Exercise 'host-input.bin' ([byte[]](65,66,67)) {
         Send-Key F4; Send-Key F2
         Send-Key F7; Send-Key Tab 9

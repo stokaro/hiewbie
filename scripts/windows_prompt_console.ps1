@@ -94,10 +94,9 @@ public static class PromptConsole {
     [DllImport("user32.dll", SetLastError = true)]
     static extern uint SendInput(uint count, NativeInput[] inputs, int size);
     [DllImport("user32.dll", CharSet = CharSet.Unicode)]
-    static extern IntPtr FindWindow(string type, string name);
+    static extern IntPtr FindWindowEx(IntPtr parent, IntPtr after, string type, string name);
     [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
     [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr window, out uint process);
-    [DllImport("user32.dll")] static extern bool ShowWindowAsync(IntPtr window, int command);
     [DllImport("user32.dll")] static extern bool SetForegroundWindow(IntPtr window);
     [DllImport("user32.dll", CharSet = CharSet.Unicode)]
     static extern int GetWindowText(IntPtr window, StringBuilder text, int size);
@@ -254,12 +253,26 @@ public static class PromptConsole {
     }
 
     // A physical key goes to the window in front, whatever that is. Windows lets
-    // a process change it after a key press, so press Alt first. A window that
-    // stays in front, such as the question about a Microsoft account that
-    // Windows 11 asks some minutes after the first sign-in, is minimized.
+    // a process change it after a key press, so press Alt first.
+    // Windows Terminal shows the title of the console for its window. Other
+    // windows of it can be open, for example one that Windows opens itself.
+    public const string TerminalTitle = "hiewbie replay";
+
+    static IntPtr TerminalWindow() {
+        for (int attempt = 0; attempt < 50; attempt++) {
+            var window = IntPtr.Zero;
+            while ((window = FindWindowEx(IntPtr.Zero, window, "CASCADIA_HOSTING_WINDOW_CLASS", null)) != IntPtr.Zero) {
+                var title = new StringBuilder(256);
+                GetWindowText(window, title, title.Capacity);
+                if (title.ToString().Contains(TerminalTitle)) return window;
+            }
+            Thread.Sleep(100);
+        }
+        throw new InvalidOperationException("Windows Terminal has no window for this replay.");
+    }
+
     static void BringTerminalToFront() {
-        var terminal = FindWindow("CASCADIA_HOSTING_WINDOW_CLASS", null);
-        if (terminal == IntPtr.Zero) throw new InvalidOperationException("Windows Terminal has no window.");
+        var terminal = TerminalWindow();
         for (int attempt = 0; GetForegroundWindow() != terminal; attempt++) {
             var front = GetForegroundWindow();
             if (attempt == 50) {
@@ -270,7 +283,6 @@ public static class PromptConsole {
                 throw new InvalidOperationException("In front of Windows Terminal: " + title +
                     " of " + System.Diagnostics.Process.GetProcessById((int)process).ProcessName);
             }
-            if (attempt % 10 == 9) ShowWindowAsync(front, 6);
             SendKeys(new NativeInput[] { PhysicalKeyRecord(0x12, false), PhysicalKeyRecord(0x12, true) });
             SetForegroundWindow(terminal);
             Thread.Sleep(100);

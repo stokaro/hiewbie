@@ -42,6 +42,16 @@ try {
     $result = 'passed'
 } catch {
     $result = ($_ | Out-String) + $_.ScriptStackTrace
+    try {
+        # Another window can be the reason.
+        Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+        $area = [Windows.Forms.SystemInformation]::VirtualScreen
+        $picture = New-Object Drawing.Bitmap $area.Width, $area.Height
+        [Drawing.Graphics]::FromImage($picture).CopyFromScreen($area.Location, [Drawing.Point]::Empty, $area.Size)
+        $picture.Save([IO.Path]::ChangeExtension($values.Report, '.png'))
+    } catch {
+        $result += "`nNo picture of the screen: $_"
+    }
 } finally {
     $temporary = Join-Path $PSScriptRoot 'result.tmp'
     [IO.File]::WriteAllText($temporary, $result)
