@@ -4037,6 +4037,28 @@ def wasm_analysis(binary: Path, directory: Path) -> None:
         session.send(ESC, "Exit from view", expect_exit=True)
         session.finish()
 
+    # A choice changes with the arrows.
+    choice_example = Path(__file__).resolve().parents[1] / "examples/plugins/block-sum"
+    for file in ("block-sum.hxe", "block-sum.wasm"):
+        shutil.copyfile(choice_example / file, directory / file)
+    with PtySession(binary, addresses, "Wasm module with a choice") as session:
+        session.send(b"*" + RIGHT * 3 + b"*", "Mark a block")
+        session.send(F11 + F2, "Open the manifest path from the catalog", expect_output=b"Path:")
+        session.send(bracketed_paste(str(directory / "block-sum.hxe").encode()) + b"\r",
+                     "Load and verify the example with a choice")
+        on_screen(session, "Checksum of the block", "The example with a choice did not load")
+        session.send(b"\r", "Open the form")
+        on_screen(session, "< CRC-32 >", "The form did not start with the first choice")
+        session.send(RIGHT * 3, "Choose the fourth value")
+        on_screen(session, "< Sum of bytes >", "The arrows did not change the choice")
+        session.send(b"\r", "Run the module with the choice")
+        on_screen(session, "Sum of bytes: 00000000", "The module did not get the choice")
+        session.send(ESC, "Return to the catalog")
+        session.send(ESC, "Return to the view")
+        session.expect_file(address_bytes, mtime_ns=addresses_mtime)
+        session.send(ESC, "Exit from view", expect_exit=True)
+        session.finish()
+
     # One module calls the service of another one.
     for name in ("base64-text", "base64-decoder"):
         service_example = Path(__file__).resolve().parents[1] / "examples/plugins" / name

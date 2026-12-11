@@ -55,6 +55,7 @@ run same-bytes --offset 4 code.bin
 run entropy-map code.bin
 run base64-text --extension-service "$extensions/base64-decoder.hxe" code.bin
 run dwords-in-range --extension-argument low=8B550000 --extension-argument high=8B55FFFF code.bin
+run block-sum --extension-block 4:8 --extension-argument sum=CRC-16 code.bin
 run pattern-list --extension-argument patterns=patterns.txt code.bin
 run mz-header header.bin
 run copy-as-c --extension-block 4:8 --extension-output block.c code.bin

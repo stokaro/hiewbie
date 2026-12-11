@@ -109,6 +109,8 @@ pub(super) struct ExtensionArgumentFrame {
     /// The user chooses a file instead of typing.
     pub(super) file: bool,
     pub(super) hint: &'static str,
+    /// The user chooses one of these instead of typing.
+    pub(super) choices: Vec<String>,
     /// What the user entered last, or the default of the manifest.
     pub(super) text: String,
 }
@@ -302,6 +304,7 @@ impl<S: ByteSource> Session<S> {
                 label: argument.label.clone(),
                 file: argument.kind == ArgumentKind::File,
                 hint: argument.kind.hint(),
+                choices: argument.choices.clone(),
                 text,
             })
             .collect()

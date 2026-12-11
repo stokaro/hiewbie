@@ -3415,6 +3415,14 @@ const MAX_ARGUMENT_FILE_BYTES = 1024 * 1024;
 // Opens over the catalog, so Cancel returns there. The worker checks the text.
 function showExtensionArguments(extension, index) {
     const fields = extension.arguments.map((argument) => {
+        if (argument.choices.length) {
+            const wrapper = document.createElement("label");
+            const field = document.createElement("select");
+            field.replaceChildren(...argument.choices.map((choice) => new Option(choice, choice)));
+            field.value = argument.text;
+            wrapper.append(argument.label, field);
+            return { wrapper, field, choice: true };
+        }
         const entry = input(argument.label, argument.file ? "" : argument.text);
         if (argument.file) {
             // A page cannot fill in a file, so the last choice is named beside
@@ -3431,7 +3439,7 @@ function showExtensionArguments(extension, index) {
     const note = document.createElement("p");
     note.setAttribute("role", "alert");
     note.hidden = true;
-    for (const { field, file } of fields) if (!file) bindDataOnlyPaste(field, note);
+    for (const { field, file, choice } of fields) if (!file && !choice) bindDataOnlyPaste(field, note);
     const run = button("Run", null, "submit");
     openPanel(`Extensions · ${extension.name}`,
         [...fields.map(({ wrapper }) => wrapper), note, run, button("Cancel", closePanel)]);

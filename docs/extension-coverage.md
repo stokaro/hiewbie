@@ -50,7 +50,7 @@ there, not that a particular module has a replacement.
 | --- | --- | --- |
 | List, load, reload and unload | Works | F11 with the extension directory, F2, F5 and F8; a manifest that does not load stays in the list with its error |
 | Open for a file type | Works | F8 for files that the manifest describes by their bytes (`zip-entries`) |
-| Ask for values | Part | Up to four fields of text, hexadecimal bytes, a number or a file before the run (`dwords-in-range`). No choice from a list, and no linked text and hexadecimal fields |
+| Ask for values | Part | Up to four fields before the run: text, hexadecimal bytes, a number, a file or a choice from a list (`dwords-in-range`, `block-sum`). No linked text and hexadecimal fields |
 | Ask during a run | Missing | |
 | List of results with navigation | Works | Findings and view rows go to their bytes and keep a return position |
 | Long lists | Part | 256 rows at a time. A module can turn pages with keys (`zip-entries`) |
