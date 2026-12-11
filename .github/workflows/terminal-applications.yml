@@ -164,12 +164,13 @@ jobs:
       - name: Replay the editor in Kitty
         run: |
           mkdir -p target/evidence
-          export LIBGL_ALWAYS_SOFTWARE=1
-          xvfb-run --auto-servernum --server-args='-screen 0 1920x1200x24' bash -c '
-            openbox & sleep 1
-            python3 scripts/kitty_terminal_smoke.py --binary target/debug/hiewbie \
-              --commit "$(git rev-parse HEAD)" > target/evidence/kitty.json
-          '
+          export LIBGL_ALWAYS_SOFTWARE=1 DISPLAY=:99
+          Xvfb "$DISPLAY" -screen 0 1920x1200x24 &
+          sleep 2
+          openbox &
+          sleep 1
+          python3 scripts/kitty_terminal_smoke.py --binary target/debug/hiewbie \
+            --commit "$(git rev-parse HEAD)" > target/evidence/kitty.json
       - name: Retain the report
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
