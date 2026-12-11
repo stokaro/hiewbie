@@ -60,7 +60,7 @@ class CampaignTests(unittest.TestCase):
             '[toolchain]\nchannel = "1.91.1"\n'
         )
         (self.root / "fuzz/libfuzzer/rust-toolchain.toml").write_text(
-            '[toolchain]\nchannel = "nightly-2026-11-26"\n'
+            '[toolchain]\nchannel = "nightly-2026-12-11"\n'
         )
         (self.root / "fuzz/libfuzzer/Cargo.toml").write_text(
             '[dependencies]\nlibfuzzer-sys = "=0.4.13"\n'
