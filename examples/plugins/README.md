@@ -22,17 +22,41 @@ To try the view example, open a PE or DOS executable with the cursor on its
 headers**. Space or Enter on **DOS header** folds that section, Enter on a
 field row goes to its bytes, and Tab shows the two signature findings.
 
+To try the edit example, mark a block in Hex or Decode with `*` at both ends,
+load `int3-to-nop/int3-to-nop.hxe` the same way, and run **Int3 padding to
+NOP**. Enter applies the proposed bytes, F9 saves them, and Escape discards
+them.
+
+## Demonstrations
+
+### Native terminal
+
+![MZ and PE headers in native Hiewbie](hiewbie-native-plugin.gif)
+
+This 57-second animation comes from one complete native Linux x86_64 PTY
+session at commit
+[`d484b54`](https://github.com/stokaro/hiewbie/commit/d484b545937759d6e22fe644834ce8198eee889c).
+It opens a generated PE32+ sample, loads and runs the `mz-header` Wasm
+module, browses DOS and PE/COFF fields and signature findings, and jumps
+to the PE signature at `0x80` and the `e_lfanew` field at `0x3C`.
+
+The GIF renders the captured terminal output with action captions. The sample
+file is unchanged, and the recording predates folding sections.
+The [original terminal recording](hiewbie-native-plugin.cast) is available
+in asciicast v2 format. Replay it from the repository root with:
+
+```sh
+asciinema play examples/plugins/hiewbie-native-plugin.cast
+```
+
+### Browser engine
+
 ![MZ and PE headers Wasm plugin demonstration](hiewbie-wasm-plugin.gif)
 
 The animation shows the real Wasm plugin running on the browser engine at
 commit `ead58e9`, with its output rendered into demonstration frames.
 It is not a direct screen recording of the browser UI, and it predates the
 folding sections.
-
-To try the edit example, mark a block in Hex or Decode with `*` at both ends,
-load `int3-to-nop/int3-to-nop.hxe` the same way, and run **Int3 padding to
-NOP**. Enter applies the proposed bytes, F9 saves them, and Escape discards
-them.
 
 ## Build
 
