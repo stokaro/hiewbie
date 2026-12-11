@@ -13,6 +13,8 @@ jobs:
         include:
           - runner: macos-15
             machine: arm64
+          - runner: macos-15-intel
+            machine: x86_64
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 40
     env:
@@ -67,10 +69,14 @@ jobs:
           mkdir -p target/evidence
           export HIEWBIE_SCREENSHOTS="$PWD/target/evidence"
           open -g -a iTerm
-          python3 probe_keys.py
-          python3 probe_smoke.py "$PWD/target/evidence/probe" target/debug/hiewbie
+          for attempt in 1 2 3 4; do
+            echo "== attempt $attempt"
+            python3 scripts/macos_terminal_smoke.py --binary target/debug/hiewbie --commit "$commit" \
+              --application iterm2 --report "target/evidence/iterm2-$attempt.json" || failed=1
+          done
+          test -z "$failed"
       - if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: probe
+          name: probe-${{ matrix.machine }}
           path: target/evidence

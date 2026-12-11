@@ -93,8 +93,10 @@ class ScriptedWindow:
     def key(self, *keys: str) -> None:
         if self.loses_first_press:
             # Home does nothing at the start of the file if it arrives after all.
+            # On a slow host the next press is lost too if it follows at once.
             self.loses_first_press = False
-            keys = ("home", *keys)
+            self.key("home")
+            time.sleep(1)
         lines = []
         for value in keys:
             *modifiers, name = value.split("+")
@@ -176,6 +178,7 @@ class ITerm2(ScriptedWindow):
     application = "com.googlecode.iterm2"
     process = "iTerm2"
     loses_first_press = True
+    rows = 25
     reports_modes = True
     protocol = "Kitty (CSI-u)"
     export_key = "alt+p"
@@ -194,10 +197,13 @@ class ITerm2(ScriptedWindow):
     def session(self) -> str:
         return f"current session of {self.window}"
 
-    def screen(self) -> str:
+    def history(self) -> str:
         return self.tell(f"contents of {self.session()}")
 
-    history = screen
+    def screen(self) -> str:
+        # The text also has the lines that a smaller window pushed out of view,
+        # and a line break after a row that the application did not fill.
+        return "\n".join(self.history().removesuffix("\n").split("\n")[-self.rows:])
 
     def dimensions(self) -> list[int]:
         size = self.tell(f"{{columns, rows}} of {self.session()}")
@@ -205,6 +211,7 @@ class ITerm2(ScriptedWindow):
 
     def resize(self, width: int, height: int) -> None:
         self.tell(f"set columns of {self.session()} to {width}", f"set rows of {self.session()} to {height}")
+        self.rows = height
 
     def close_window(self) -> None:
         # The window closes with the session that ended.
