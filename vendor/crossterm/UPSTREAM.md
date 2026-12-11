@@ -59,7 +59,8 @@ code and ignores the others.
 On Windows, the frontend can pass a buffered Windows VT packet to the same
 parser for keyboard and mouse escape decoding. The frontend owns bracketed
 paste framing and limits. The Windows VT entry point recognizes the modified
-F3 sequence, while the Win32 reader handles the remaining native records.
+F3 sequence, while the Win32 reader handles the remaining native records. Another
+entry point decodes a key record that a console sent as a win32-input-mode sequence.
 Native mouse acquisition preserves the VT input bit.
 
 The Windows adapter uses the same shortcut eligibility filter for the opt-in

@@ -305,6 +305,24 @@ pub fn parse_windows_vt_event(buffer: &[u8]) -> std::io::Result<Option<Event>> {
     }
 }
 
+/// Decode one key record that a console sent as a win32-input-mode sequence.
+#[cfg(windows)]
+pub fn parse_windows_key_record(
+    virtual_key_code: u16,
+    virtual_scan_code: u16,
+    unit: u16,
+    key_down: bool,
+    control_key_state: u32,
+) -> Option<Event> {
+    sys::windows::parse::parse_key_record(
+        virtual_key_code,
+        virtual_scan_code,
+        unit,
+        key_down,
+        control_key_state,
+    )
+}
+
 /// Polls to check if there are any `InternalEvent`s that can be read within the given duration.
 pub(crate) fn poll_internal<F>(timeout: Option<Duration>, filter: &F) -> std::io::Result<bool>
 where

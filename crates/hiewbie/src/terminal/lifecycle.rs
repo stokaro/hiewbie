@@ -1,8 +1,10 @@
 //! Terminal mode ownership. Each mode is marked before its acquisition can write.
 
-#[cfg(unix)]
-use std::io::Write;
-use std::{cell::Cell, io, time::Duration};
+use std::{
+    cell::Cell,
+    io::{self, Write},
+    time::Duration,
+};
 
 use ratatui::crossterm::{
     cursor::{Hide, SetCursorStyle, Show},
@@ -43,6 +45,9 @@ enum Mode {
     BracketedPaste,
     HiddenCursor(bool),
     Mouse,
+    /// The console sends each key record as a sequence.
+    #[cfg(windows)]
+    EncodedKeys,
     #[cfg(unix)]
     MouseCoordinates,
     #[cfg(unix)]
@@ -72,6 +77,8 @@ impl Mode {
             (Self::Mouse, true) => execute!(io::stdout(), EnableMouseCapture),
             #[cfg(windows)]
             (Self::Mouse, false) => execute!(io::stdout(), DisableMouseCapture),
+            #[cfg(windows)]
+            (Self::EncodedKeys, enable) => xterm_mode(9001, enable),
             #[cfg(unix)]
             // Button-event tracking includes presses, releases, and motion while
             // a button is held. Normal tracking (1000) cannot deliver drags.
@@ -93,7 +100,6 @@ impl Mode {
     }
 }
 
-#[cfg(unix)]
 fn xterm_mode(mode: u16, enable: bool) -> io::Result<()> {
     let suffix = if enable { 'h' } else { 'l' };
     let mut output = io::stdout().lock();
@@ -225,6 +231,10 @@ impl TerminalGuard {
         probe_keyboard: impl FnOnce(&mut Self) -> bool,
     ) -> io::Result<()> {
         self.acquire(Mode::Raw)?;
+        #[cfg(windows)]
+        if self.input.needs_encoded_keys() {
+            self.acquire(Mode::EncodedKeys)?;
+        }
         let keyboard = probe_keyboard(self);
         self.acquire(Mode::Alternate)?;
         if bracketed {
@@ -351,7 +361,9 @@ impl TerminalGuard {
         }
         #[cfg(windows)]
         if self.input.is_windows_console() {
-            return if self.input.vt_enabled {
+            return if self.acquired.contains(&Mode::EncodedKeys) {
+                "Windows console input with VT and win32-input-mode"
+            } else if self.input.vt_enabled {
                 "Windows console input with VT"
             } else {
                 "Windows console input"

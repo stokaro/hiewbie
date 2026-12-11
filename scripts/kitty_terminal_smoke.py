@@ -285,7 +285,7 @@ def compare_frames(binary: Path, open_window=KittyWindow) -> list[str]:
 
         def expect(lines: list[str], description: str) -> None:
             deadline = time.monotonic() + 15
-            while (shown := [line.rstrip() for line in window.screen().rstrip().splitlines()]) != lines:
+            while (shown := [line.rstrip() for line in window.screen().strip("\n").rstrip().splitlines()]) != lines:
                 if time.monotonic() >= deadline:
                     raise RuntimeError(f"{window.name} shows {shown} as {description}; expected {lines}")
                 time.sleep(0.3)
