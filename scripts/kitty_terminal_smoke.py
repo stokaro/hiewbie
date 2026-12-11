@@ -80,7 +80,7 @@ suspend = sys.argv[3] == "suspend"
 # wrapped line on the screen when the window grows again.
 # A smaller window pushes rows of the editor into the scrollback of iTerm2, which
 # can then join the first row of the primary screen to them. Check the second.
-print("FIRST ROW\\nSMOKE PRIMARY SCREEN", flush=True)
+print("FIRST ROW\nSMOKE PRIMARY SCREEN", flush=True)
 if suspend:
     settings = termios.tcgetattr(stdin)
     settings[3] &= ~termios.ECHO
