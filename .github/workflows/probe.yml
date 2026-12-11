@@ -24,9 +24,6 @@ jobs:
               sqlite3 "$HOME$db" "insert or replace into access (service,client,client_type,auth_value,auth_reason,auth_version,indirect_object_identifier_type,indirect_object_identifier,flags) values ('kTCCServiceAppleEvents','$client',1,2,0,1,0,'$target',0)" || true
             done
           done
-      - name: Terminal.app
-        timeout-minutes: 6
-        run: python3 probe_keys.py Terminal "$RUNNER_TEMP/probe/terminal"
       - name: Install iTerm2
         if: always()
         timeout-minutes: 4
@@ -42,7 +39,7 @@ jobs:
       - name: iTerm2
         if: always()
         timeout-minutes: 6
-        run: python3 probe_keys.py iTerm "$RUNNER_TEMP/probe/iterm"
+        run: python3 probe_iterm.py "$RUNNER_TEMP/probe/iterm"
       - if: always()
         uses: actions/upload-artifact@v4
         with:
