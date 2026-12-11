@@ -22,10 +22,12 @@ says what a module can do and what it still cannot.
 | [int3-to-nop](int3-to-nop) | The marked block | The same runs, and proposes 0x90 (NOP) in their place; its manifest declares `capability=edit` |
 | [known-file](known-file) | The whole file | Whether a hashlookup server knows the SHA-256 of the file, with the name, size and source that it has for it. The editor shows the request and sends it only after you allow it. You choose between the public server of CIRCL and one of your own on this computer; its manifest names both in `http=` lines. F5 asks again |
 | [file-type](file-type) | The whole file | What `file` or `diec`, the command line program of Detect It Easy, says about the file. The editor shows the command from a `program=` line of the manifest and runs it only after you allow it. The program gets a copy of the file with your changes. Not in the browser |
+| [library-symbols](library-symbols) | The whole file | The symbols of a static library, `.a` or `.lib`, with the member that defines each; a row goes to the member. F5 asks for a part of the name over the view and shows only the symbols that contain it: an `asks=` line of its manifest joins the key to its `argument=` line |
 | [mz-header](mz-header) | 64 KiB from the cursor | A view of the DOS header fields and, when `e_lfanew` points inside the input, the PE signature and COFF file header; Space or Enter on a section title folds the section, F5 and F6, from `key=` lines of the manifest, fold and unfold both, and the next run starts the same way because the manifest declares `storage=private`; each field row goes to its bytes, one row decodes the DOS program, and one marks the PE header as a block. The two signatures are also findings |
 | [names-to-header](names-to-header) | The whole file | Your names as a C header with one `#define` each, which you can save to a file; its manifest declares `reads=names` and `output=text` |
 | [nm-names](nm-names) | The whole file | Names for the addresses in the output of `nm`, or in any list with a hexadecimal address and a name in each line. It translates the addresses with `reads=image` and reports each name with an `N` record; F4 keeps them in Names |
 | [pattern-list](pattern-list) | 64 KiB from the cursor | Matches of the byte patterns in a text file that you name before the run, one `name: 55 8B ?? 5D` in each line; its manifest has an `argument=` line of the kind `file` |
+| [pe-checksum](pe-checksum) | The whole file | Whether the checksum in the header of a PE file is correct, with the field as a row and as a finding in a color. In the form you choose whether the module only shows it or proposes the four correct bytes. Its manifest has an `argument=` line with a `choice` and `capability=resize` |
 | [pe-time](pe-time) | The whole file | When the linker wrote a PE file. One row gives the file this time as its modification time, another one opens the description of the field in the web browser; the editor asks before both. Its manifest has a `link=` line and `writes=modified-time` |
 | [png-chunks](png-chunks) | The whole file | The chunks of a PNG image with their size, and whether the CRC is correct. Each row goes to its chunk, and F3 shows the length, the type and the CRC of each in a color of its own; it uses `K` records. Its manifest has a `format=` line, so F8 opens it |
 | [same-bytes](same-bytes) | The whole file | Copies of the four bytes at the cursor within 32 KiB on either side. Made for **F3 Follow**, which marks them again after each cursor move |
@@ -121,6 +123,14 @@ export a list of addresses and names, load `nm-names/nm-names.hxe`, run **Names 
 nm** and enter the path of the list. F4 adds the names. One run takes the first 1,000 of
 them.
 
+To look for a function in a static library, open the library, load
+`library-symbols/library-symbols.hxe`, run **Symbols of a library** and press Enter in the
+form. F5 asks for a part of the name, and Enter on a row goes to the member.
+
+To correct the checksum of a driver or a patched program, load
+`pe-checksum/pe-checksum.hxe`, run **PE checksum** and choose **Correct** with Right. Enter
+applies the proposed bytes.
+
 To see one module use another, load `base64-decoder/base64-decoder.hxe` and
 `base64-text/base64-text.hxe`, and run **Base64 text** on a script, a certificate or a
 configuration file.
@@ -174,9 +184,10 @@ x64 build.
 Each plugin is a separate Cargo workspace without dependencies. It uses
 `no_std`, static input and output buffers, and a panic handler that traps.
 That keeps the module free of imports, apart from the ones its manifest
-declares: document reads in `zip-entries`, `png-chunks`, `file-diff`, `known-file`, `byte-map` and `same-bytes`, the size of the view in `byte-map`, private data in
+declares: document reads in `zip-entries`, `library-symbols`, `pe-checksum`, `png-chunks`, `file-diff`, `known-file`, `byte-map` and `same-bytes`, the size of the view in `byte-map`, private data in
 `mz-header`, derived output in `copy-as-c` and `names-to-header`, arguments in
-`dwords-in-range`, `pattern-list`, `file-diff`, `block-sum`, `nm-names`, `known-file` and
-`file-type`, replaced ranges in `hex-to-bytes`, names in `names-to-header`, requests in
+`dwords-in-range`, `pattern-list`, `file-diff`, `block-sum`, `nm-names`, `known-file`,
+`library-symbols`, `pe-checksum` and `file-type`, replaced ranges in `hex-to-bytes` and
+`pe-checksum`, names in `names-to-header`, requests in
 `known-file`, and programs in `file-type`.
 ABI 1 rejects any other import.

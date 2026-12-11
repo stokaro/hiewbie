@@ -22,6 +22,12 @@ printf 'frame: 55 8B ??\n' >patterns.txt
 # A PNG image that has only the last chunk.
 printf '\211PNG\r\n\032\n\000\000\000\000IEND\256\102\140\202' >empty.png
 printf '0000000000400078 T start\n                 U exit\n' >symbols.txt
+# A static library with two symbols of the member `b.o`.
+{
+    printf '!<arch>\n%-48s%-10s`\n' / 30
+    printf '\000\000\000\002\000\000\000\142\000\000\000\142first_one\000second\000\000'
+    printf '%-48s%-10s`\ncode' b.o/ 4
+} >library.a
 # An archive with the stored file `a`, which contains `hi`.
 {
     printf 'PK\003\004\024\000\000\000\000\000\000\000\041\000\254\052\223\330\002\000\000\000\002\000\000\000\001\000\000\000ahi'
@@ -50,7 +56,17 @@ printf '0000000000400078 T start\n                 U exit\n' >symbols.txt
     dd if=/dev/zero bs=58 count=1 2>/dev/null
     printf '\100\000\000\000PE\000\000\144\206\000\000\200\310\117\072'
 } >linked.bin
-before=$(cksum ./*.bin program.elf archive.zip empty.png)
+# The headers of a PE32+ file up to a wrong checksum.
+{
+    printf MZ
+    dd if=/dev/zero bs=58 count=1 2>/dev/null
+    printf '\100\000\000\000PE\000\000\144\206'
+    dd if=/dev/zero bs=14 count=1 2>/dev/null
+    printf '\360\000\042\000\013\002'
+    dd if=/dev/zero bs=62 count=1 2>/dev/null
+    printf '\001\000\000\000'
+} >checked.bin
+before=$(cksum ./*.bin program.elf archive.zip library.a empty.png)
 
 run() {
     extension=$1
@@ -76,9 +92,12 @@ run mz-header header.bin
 run copy-as-c --extension-block 4:8 --extension-output block.c code.bin
 run hex-to-bytes --extension-block 0:E text.bin
 run zip-entries archive.zip
+run library-symbols --extension-argument filter=SEC library.a
 run png-chunks empty.png
 # It shows its link and its file time, and nobody can accept them here.
 run pe-time linked.bin
+# It proposes a change, and nobody can accept it here.
+run pe-checksum --extension-argument action=Correct checked.bin
 run section-entropy program.elf
 run nm-names --extension-argument list=symbols.txt program.elf
 # Nobody allowed a request or a program, so these do nothing outside.
@@ -87,6 +106,6 @@ run file-type code.bin
 cat block.c >>report.txt
 
 diff "$expected" report.txt
-test "$(cksum ./*.bin program.elf archive.zip empty.png)" = "$before"
+test "$(cksum ./*.bin program.elf archive.zip library.a empty.png)" = "$before"
 cat identities.txt
 echo "HIEWBIE_EXTENSIONS=$(($(wc -l <identities.txt)))"

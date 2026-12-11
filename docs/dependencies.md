@@ -67,7 +67,7 @@ It uses the existing locked `libc` bindings for extended attributes and ships
 no FreeBSD source.
 
 The first-party `hiewbie-windows-metadata` crate uses the existing locked
-`windows-sys` 0.61.2 bindings. It reads
+`windows-sys` 0.101.0 bindings. It reads
 [FILE_STREAM_INFO](https://learn.microsoft.com/en-us/windows/win32/api/winbase/ns-winbase-file_stream_info)
 and [FILE_BASIC_INFO](https://learn.microsoft.com/en-us/windows/win32/api/winbase/ns-winbase-file_basic_info)
 and passes only named data records to

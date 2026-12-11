@@ -697,6 +697,23 @@ impl AnalysisManifest {
             .collect()
     }
 
+    /// What a function key of the view does, if the manifest names the key.
+    #[must_use]
+    pub fn action(&self, key: ActionKey) -> Option<&Action> {
+        self.actions.iter().find(|action| action.key == key)
+    }
+
+    /// This manifest with only the argument that `action` asks for, so a form
+    /// can ask for it alone. `None` if the key asks for nothing.
+    #[must_use]
+    pub fn asking(&self, action: &Action) -> Option<Self> {
+        let argument = self.arguments.get(action.asks?)?.clone();
+        Some(Self {
+            arguments: vec![argument],
+            ..self.clone()
+        })
+    }
+
     /// What a run does besides analyzing, for the catalog: ` · ` and a list,
     /// or nothing.
     #[must_use]
@@ -819,6 +836,38 @@ impl Descriptor {
 
 fn manifest_error(message: &str) -> Error {
     Error::Analysis(format!("Extension manifest: {message}"))
+}
+
+/// The optional lines of an analysis manifest after `input=`, in their order.
+const OPTIONAL_LINES: [&str; 15] = [
+    "provides",
+    "format",
+    "reads",
+    "storage",
+    "output",
+    "run",
+    "uses",
+    "argument",
+    "http",
+    "link",
+    "program",
+    "key",
+    "asks",
+    "writes",
+    "capability",
+];
+
+/// Why the line that follows all known ones cannot be there.
+fn misplaced_line(line: &str) -> Error {
+    let key = line.split('=').next().unwrap_or_default();
+    match OPTIONAL_LINES.iter().position(|known| *known == key) {
+        Some(index) if index + 1 < OPTIONAL_LINES.len() => manifest_error(&format!(
+            "{key}= is there twice, or after a line that it must precede, such as {}=",
+            OPTIONAL_LINES[index + 1]
+        )),
+        Some(_) => manifest_error("a module has one capability= line"),
+        None => manifest_error("unexpected extra line"),
+    }
 }
 
 /// Read `key=value` lines in a fixed order.
@@ -1006,6 +1055,9 @@ pub struct Action {
     pub key: ActionKey,
     pub label: String,
     pub description: String,
+    /// The argument that the user enters again before the module gets the key,
+    /// from an `asks=` line.
+    pub asks: Option<usize>,
 }
 
 impl Action {
@@ -1026,6 +1078,7 @@ impl Action {
             key,
             label: text(MAX_ACTION_LABEL)?,
             description: text(MAX_ACTION_HELP)?,
+            asks: None,
         })
     }
 }
@@ -1263,6 +1316,24 @@ fn parse_analysis(input: &str) -> Result<AnalysisManifest, Error> {
         }
         actions.push(action);
     }
+    while let Some(asks) = line.and_then(|line| line.strip_prefix("asks=")) {
+        line = lines.next();
+        let (key, id) = asks.split_once(':').unwrap_or_default();
+        let action = ActionKey::parse(key)
+            .and_then(|key| actions.iter_mut().find(|action| action.key == key))
+            .filter(|action| action.asks.is_none());
+        let argument = arguments
+            .iter()
+            .position(|argument| argument.id == id && argument.kind.file_limit().is_none());
+        match (action, argument) {
+            (Some(action), Some(argument)) => action.asks = Some(argument),
+            _ => {
+                return Err(manifest_error(
+                    "expected asks=F5:id with a key of a key= line and an argument that is no file",
+                ));
+            }
+        }
+    }
     let modified_time = match line {
         Some("writes=modified-time") => {
             line = lines.next();
@@ -1295,10 +1366,10 @@ fn parse_analysis(input: &str) -> Result<AnalysisManifest, Error> {
                 "expected capability=edit or capability=resize",
             ));
         }
-        Some(_) => return Err(manifest_error("unexpected extra line")),
+        Some(line) => return Err(misplaced_line(line)),
     };
-    if lines.next().is_some() {
-        return Err(manifest_error("unexpected extra line"));
+    if let Some(line) = lines.next() {
+        return Err(misplaced_line(line));
     }
     // A saved decision belongs to one module. With a service, another module
     // would decide what it applies to.
@@ -2231,8 +2302,60 @@ mod tests {
         assert_eq!(parse(&keys(MAX_ACTIONS)).unwrap().len(), MAX_ACTIONS);
         let error = parse(&keys(MAX_ACTIONS + 1)).unwrap_err();
         assert!(error.contains("8 keys"), "{error}");
-        let error = parse("capability=edit\nkey=F5:Again:Ask again\n").unwrap_err();
-        assert!(error.contains("unexpected extra line"), "{error}");
+        for (lines, problem) in [
+            (
+                "capability=edit\nkey=F5:Again:Ask again\n",
+                "key= is there twice, or after",
+            ),
+            (
+                "argument=low:number:Low:0\nrun=long\n",
+                "precede, such as uses=",
+            ),
+            (
+                "storage=private\nstorage=private\n",
+                "storage= is there twice",
+            ),
+            ("asks=F5:low\n", "expected asks="),
+            ("capability=edit\ncapability=edit\n", "one capability= line"),
+            ("color=red\n", "unexpected extra line"),
+        ] {
+            let error = parse(lines).unwrap_err();
+            assert!(error.contains(problem), "{lines}: {error}");
+        }
+    }
+
+    #[test]
+    fn a_function_key_can_ask_for_an_argument_again() {
+        let parse = |lines: &str| match Descriptor::parse(&(analysis(&[]) + lines)) {
+            Ok(Descriptor::Analysis(manifest)) => Ok(manifest),
+            Ok(_) => panic!("expected an analysis manifest"),
+            Err(error) => Err(error.to_string()),
+        };
+        let head = "argument=list:file:List:\nargument=filter:text:Filter:a\n\
+            key=F5:Again:Ask again\nkey=F7:Filter:Show fewer rows\n";
+        let manifest = parse(&format!("{head}asks=F7:filter\n")).unwrap();
+        let key = |name| ActionKey::parse(name).unwrap();
+        assert_eq!(manifest.action(key("F5")).unwrap().asks, None);
+        let action = manifest.action(key("F7")).unwrap();
+        assert_eq!(action.asks, Some(1));
+        assert_eq!(manifest.asking(action).unwrap().default_arguments(), ["a"]);
+        assert!(manifest.action(key("F6")).is_none());
+        assert!(
+            manifest
+                .asking(manifest.action(key("F5")).unwrap())
+                .is_none()
+        );
+        for lines in [
+            "asks=F7\n",
+            "asks=F6:filter\n",
+            "asks=F7:other\n",
+            // A file is chosen before the run.
+            "asks=F7:list\n",
+            "asks=F7:filter\nasks=F7:filter\n",
+        ] {
+            let error = parse(&format!("{head}{lines}")).unwrap_err();
+            assert!(error.contains("expected asks=F5:id"), "{lines}: {error}");
+        }
     }
 
     #[test]
@@ -2291,7 +2414,10 @@ mod tests {
                 "program=1\nprogram=2\nprogram=3\nprogram=4\nprogram=5\n",
                 "4 programs",
             ),
-            ("program=a\nhttp=https://example.com\n", "extra line"),
+            (
+                "program=a\nhttp=https://example.com\n",
+                "http= is there twice, or after",
+            ),
             ("uses=base64:1\nprogram=a\n", "uses a service"),
         ] {
             let error = programs(lines).unwrap_err();
@@ -2335,11 +2461,11 @@ mod tests {
             ("writes=bytes\n", "the only writes= line"),
             (
                 "writes=modified-time\nlink=https://a.example\n",
-                "extra line",
+                "link= is there twice, or after",
             ),
             (
                 "link=https://a.example\nhttp=https://a.example\n",
-                "extra line",
+                "precede, such as link=",
             ),
         ] {
             let error = manifest(lines).unwrap_err();
@@ -2418,7 +2544,10 @@ mod tests {
                 "uses=base64:1\nhttp=https://example.com\n",
                 "uses a service",
             ),
-            ("capability=edit\nhttp=https://example.com\n", "extra line"),
+            (
+                "capability=edit\nhttp=https://example.com\n",
+                "http= is there twice, or after",
+            ),
         ] {
             let error = origins(lines).unwrap_err();
             assert!(error.contains(reason), "{lines}: {error}");

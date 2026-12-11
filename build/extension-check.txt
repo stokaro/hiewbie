@@ -183,6 +183,14 @@ Findings (2):
   FO 0000000000000050+16 end record
   FO 0000000000000021+2E central directory
 
+Extension: Symbols of a library 1.0.0 (library-symbols)
+Input: document FO 0000000000000000+A2
+Message: 1 of 2 symbols
+View rows (1):
+  second                                    b.o
+    Target: FO 0000000000000062+3C
+Findings (0):
+
 Extension: PNG chunks 1.0.0 (png-chunks)
 Input: document FO 0000000000000000+14
 Message: 1 chunk
@@ -205,6 +213,21 @@ View rows (3):
     What the field means
     Command: link.open=https://learn.microsoft.com/windows/win32/debug/pe-format
 Findings (0):
+
+Extension: PE checksum 1.0.0 (pe-checksum)
+Input: document FO 0000000000000000+9C
+Message: The checksum is wrong
+View rows (2):
+  PE signature
+    Target: FO 0000000000000040+4
+  CheckSum  00000001  must be 000029FB
+    Target: FO 0000000000000098+4
+Findings (2):
+  FO 0000000000000040+4 PE signature
+  FO 0000000000000098+4 PE checksum, wrong
+Proposed edit: -4 +4 bytes in 1 range, 00000098-0000009B
+  00000098: 01 00 00 00 → FB 29 00 00
+  approval required; not applied
 
 Extension: Entropy of sections 1.0.0 (section-entropy)
 Input: document FO 0000000000000000+80

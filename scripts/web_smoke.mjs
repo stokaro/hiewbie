@@ -502,6 +502,21 @@ try {
             expectedColumns: Math.min(240, Math.max(28, Math.floor(viewport.clientWidth / meter.measureText("0").width))),
             expectedRows: Math.min(80, Math.max(1, Math.floor(viewport.clientHeight / parseFloat(style.lineHeight)))) };
     })()`);
+    // Chrome answers the override before the page has its new size. A viewport
+    // that still fits the old size would pass for the resized one.
+    const pageSize = () => evaluate("[innerWidth, innerHeight]");
+    const waitPageSize = (size) => poll(`the ${size.join("×")} page`, async () =>
+        String(await pageSize()) === String(size));
+    let ordinaryPageSize;
+    const resizePage = async (width, height) => {
+        ordinaryPageSize ??= await pageSize();
+        await cdp("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 1, mobile: false });
+        await waitPageSize([width, height]);
+    };
+    const restorePage = async () => {
+        await cdp("Emulation.clearDeviceMetricsOverride");
+        await waitPageSize(ordinaryPageSize);
+    };
     const waitRenderedViewport = async (frameName, previous, label) => {
         // Layout, ResizeObserver, the worker reply and DOM rendering are
         // separate steps. Waiting only for innerWidth can capture the old row.
@@ -958,10 +973,9 @@ try {
     assert((await text("#position")).includes(" Text "));
     assert((await text("#position")).includes("0000000000000000"));
     await mode("Hex");
-    const initialDesktopWidth = await evaluate("innerWidth");
     for (const width of [1024, 1440]) {
         const previous = await renderedViewport("keyboardFrameForTest");
-        await cdp("Emulation.setDeviceMetricsOverride", { width, height: 900, deviceScaleFactor: 1, mobile: false });
+        await resizePage(width, 900);
         await waitRenderedViewport("keyboardFrameForTest", previous, `the rendered ${width}-pixel desktop`);
         for (const visible of [true, false]) {
             const beforeBar = await renderedViewport("keyboardFrameForTest");
@@ -1004,8 +1018,7 @@ try {
         }
     }
     const beforeDesktopRestore = await renderedViewport("keyboardFrameForTest");
-    await cdp("Emulation.clearDeviceMetricsOverride");
-    await poll("the restored desktop viewport after function-bar layout checks", () => evaluate(`innerWidth === ${initialDesktopWidth}`));
+    await restorePage();
     await waitRenderedViewport("keyboardFrameForTest", beforeDesktopRestore, "the exact restored desktop WASM frame");
     console.log("PASS: Chromium kept all six application menus and the toolbar visible, fit F1–F12 at desktop widths 1024/1440, and routed F5/Ctrl+K identically with the bar hidden or shown.");
     const keyboardOriginalRow = await text("#viewport .row");
@@ -1419,7 +1432,7 @@ try {
     // browser zoom without claiming native browser/OS zoom-key delivery.
     for (const [width, height] of [[1280, 420], [1024, 300]]) {
         const previous = await renderedViewport("sampleFrameForTest");
-        await cdp("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 1, mobile: false });
+        await resizePage(width, height);
         await waitRenderedViewport("sampleFrameForTest", previous, "the resized desktop beneath an open modal");
         // Start each gesture at the top after resize. Allow the renderer to
         // commit the new hit-test geometry before sending compositor input.
@@ -1463,7 +1476,7 @@ try {
         assert.equal(await text("#position"), sampleModalPosition);
     }
     const beforeModalRestore = await renderedViewport("sampleFrameForTest");
-    await cdp("Emulation.clearDeviceMetricsOverride");
+    await restorePage();
     await waitRenderedViewport("sampleFrameForTest", beforeModalRestore, "the restored desktop after modal geometry checks");
     await evaluate(`(() => {
         globalThis.modalUnderlyingClicksForTest = 0;
@@ -2214,12 +2227,12 @@ try {
     await poll("second redo restored the low nibble", () => changedHex("A5"));
     await assertStableViewport();
     await evaluate("window.viewportProbe.observer.disconnect(); delete window.viewportProbe");
-    await cdp("Emulation.setDeviceMetricsOverride", { width: 680, height: 320, deviceScaleFactor: 1, mobile: false });
+    await resizePage(680, 320);
     await poll("the smaller viewport", () =>
         evaluate(`document.querySelector("#viewport").children.length < ${viewportRowCount}`));
     assert(await changedHex("A5"));
     await waitPosition("0000000000000001");
-    await cdp("Emulation.clearDeviceMetricsOverride");
+    await restorePage();
     await poll("the restored viewport", () =>
         evaluate(`document.querySelector("#viewport").children.length === ${viewportRowCount}`));
     await key("s", true);
@@ -2766,11 +2779,10 @@ try {
     assert(ordinaryHexBytes < 32, "ordinary desktop Hex starts with fewer than 32 bytes per row");
     for (const width of [2560, 3440]) {
         const previous = await renderedViewport("contextFrameForTest");
-        await cdp("Emulation.setDeviceMetricsOverride", { width, height: 1440, deviceScaleFactor: 1, mobile: false });
+        await resizePage(width, 1440);
         // Once the centered workspace reaches its width bound, a wider window
         // may not resize the editor or produce another worker frame at all.
         await waitRenderedViewport("contextFrameForTest", previous, `the acknowledged ${width}-pixel desktop layout`);
-        assert.equal(await evaluate("innerWidth"), width);
         const wide = await evaluate(`(() => {
             const frame = contextFrameForTest.frame;
             const viewport = document.querySelector("#viewport");
@@ -2800,9 +2812,8 @@ try {
         assert.deepEqual(await readFile(contextFixture), contextOriginal);
     }
     beforeContextResize = await renderedViewport("contextFrameForTest");
-    await cdp("Emulation.clearDeviceMetricsOverride");
+    await restorePage();
     await waitRenderedViewport("contextFrameForTest", beforeContextResize, "the ordinary desktop frame restored after ultrawide layouts");
-    assert.equal(await evaluate("innerWidth"), initialDesktopWidth);
     assert.equal(await evaluate('new Set(contextFrameForTest.frame.lines[0].filter((cell) => cell.hit).map((cell) => cell.hit.offset)).size'), ordinaryHexBytes);
     assert.deepEqual(await wideState(), beforeWide);
     await runNamed("block.clear");
@@ -2821,7 +2832,7 @@ try {
     console.log("PASS: Chromium kept shifted menu type-ahead out of dirty bytes, supported ContextMenu/Shift+F10/navigation/Enter/Space/Tab with either function-bar setting, and downloaded the exact one-byte edit without changing its source.");
 
     beforeContextResize = await renderedViewport("contextFrameForTest");
-    await cdp("Emulation.setDeviceMetricsOverride", { width: 1024, height: 640, deviceScaleFactor: 1, mobile: false });
+    await resizePage(1024, 640);
     await waitRenderedViewport("contextFrameForTest", beforeContextResize, "the resized desktop context fixture");
     const edgePoint = await evaluate(`(() => {
         const points = [];
@@ -2849,7 +2860,7 @@ try {
     assert(edgePoint.y + bounds.height > bounds.viewHeight, "the lower-edge menu actually needs vertical repositioning");
     await cdpKey("Escape", "Escape");
     beforeContextResize = await renderedViewport("contextFrameForTest");
-    await cdp("Emulation.clearDeviceMetricsOverride");
+    await restorePage();
     await waitRenderedViewport("contextFrameForTest", beforeContextResize, "the restored desktop context layout");
     await runMenuAction("Navigate", "navigate.open-goto");
     await poll("the native Goto input", async () => (await text("#dialog-title")) === "Goto");
@@ -4256,13 +4267,27 @@ try {
     assert((await text("#dialog-form")).includes("a browser does not say where"));
     assert.equal(lookups.length, 1);
     await closeKnown();
-    // The server of this session needs no other question, and Escape ends a
-    // request that nobody answers.
+    // The server of this session needs no other question. Its status goes to the
+    // module, and an answer that the browser holds back is a failure.
+    answerLookup = (response) => response.writeHead(503).end("busy");
+    await askKnown();
+    await knownResult("The server answered with status 503");
+    await closeKnown();
+    answerLookup = (response) => {
+        response.removeHeader("Access-Control-Allow-Origin");
+        response.end('{"FileName": "secret.txt"}');
+    };
+    await askKnown();
+    await knownResult("The server did not answer");
+    assert(!(await text("#dialog-form")).includes("secret.txt"));
+    assert.equal(lookups.length, 3);
+    await closeKnown();
+    // Escape ends a request that nobody answers.
     const silent = new Promise((resolve) => {
         answerLookup = (response) => response.on("close", resolve);
     });
     await askKnown();
-    await poll("the silent request", () => lookups.length === 2);
+    await poll("the silent request", () => lookups.length === 4);
     assert(await evaluate('document.querySelector("#popup").hidden'));
     await key("Escape");
     await waitStatus("Extension canceled; the document is unchanged");
@@ -4279,9 +4304,10 @@ try {
     await key("F11");
     await runEntry("Forget Look up the file by its hash decision");
     await waitStatus("Look up the file by its hash asks again before sending requests");
-    assert.equal(lookups.length, 2);
+    assert.equal(lookups.length, 4);
     assert.deepEqual(await readFile(knownFixture), known);
     console.log("PASS: Chromium asked before a Wasm module sent a request, kept to the decisions, and stopped a silent request.");
+    console.log("PASS: Chromium gave a Wasm module the status of an answer, and no answer of a server that does not allow this site.");
 
     // A browser has no programs, so the module gets a refusal without a question.
     for (const name of ["file-type.hxe", "file-type.wasm"]) {
@@ -4476,13 +4502,13 @@ try {
         const view = await mapView();
         return fitted(view) && view.columns > 80 && view;
     });
-    await cdp("Emulation.setDeviceMetricsOverride", { width: 800, height: 620, deviceScaleFactor: 1, mobile: false });
+    await resizePage(800, 620);
     const narrow = await poll("the map that fits a smaller window", async () => {
         const view = await mapView();
         return fitted(view) && view.columns < shown.columns && view;
     });
     assert(narrow.rows < shown.rows, `the map has ${narrow.rows} rows after ${shown.rows}`);
-    await cdp("Emulation.clearDeviceMetricsOverride");
+    await restorePage();
     shown = await poll("the map at its first size", async () => {
         const view = await mapView();
         return fitted(view) && view.columns === shown.columns && view.rows === shown.rows && view;
@@ -4743,6 +4769,108 @@ try {
     await discardEdits();
     await poll("the discarded resize", async () => !(await text("#position")).includes("EDITMODE"));
     console.log("PASS: Chromium let a Wasm module shorten the document after consent.");
+    // One module shows a field, marks it, leads to its bytes and corrects them.
+    const checksumExample = fileURLToPath(new URL("../examples/plugins/pe-checksum/", import.meta.url));
+    for (const name of ["pe-checksum.hxe", "pe-checksum.wasm"]) {
+        await writeFile(join(pluginDirectory, name), await readFile(join(checksumExample, name)));
+    }
+    const checksumFixture = join(directory, "checksum.exe");
+    const wrongChecksum = Buffer.alloc(0x9c);
+    wrongChecksum.write("MZ", 0, "latin1");
+    wrongChecksum.writeUInt32LE(0x40, 0x3c);
+    wrongChecksum.write("PE\0\0", 0x40, "latin1");
+    wrongChecksum.writeUInt16LE(0x8664, 0x44);
+    wrongChecksum.writeUInt16LE(240, 0x54);
+    wrongChecksum.writeUInt16LE(0x20b, 0x58);
+    wrongChecksum.writeUInt32LE(1, 0x98);
+    const rightChecksum = Buffer.from(wrongChecksum);
+    const words = new Uint16Array(wrongChecksum.buffer.slice(wrongChecksum.byteOffset, wrongChecksum.byteOffset + 0x98));
+    const wordSum = words.reduce((sum, word) => sum + word, 0);
+    rightChecksum.writeUInt32LE((wordSum & 0xffff) + (wordSum >>> 16) + wrongChecksum.length, 0x98);
+    await writeFile(checksumFixture, wrongChecksum);
+    await selectFile("#file", checksumFixture);
+    await mode("Hex");
+    await loadPlugin("pe-checksum.hxe", "pe-checksum.wasm");
+    await waitStatus("Extension registered");
+    const runChecksum = async (action) => {
+        await key("F11");
+        await runEntry("PE checksum");
+        await poll("the action of the module", () =>
+            evaluate('Boolean(document.querySelector("#dialog-form label select"))'));
+        await evaluate(`document.querySelector("#dialog-form label select").value = ${JSON.stringify(action)}`);
+        await submitForm();
+        await poll("the checked field", async () => (await text("#dialog-form")).includes("The checksum is wrong"));
+    };
+    await runChecksum("Show");
+    assert(!(await text("#dialog-form")).includes("proposes changes"));
+    await key("F4");
+    await waitStatus("Added 2 comments");
+    await key("F3");
+    await waitStatus("Marked 2 findings until the document changes");
+    await evaluate(`[...document.querySelectorAll("#dialog-form .extension-view > button")]
+        .find((button) => button.textContent.includes("CheckSum  00000001")).click()`);
+    await waitPosition("0000000000000098");
+    await poll("the marked field", () => evaluate('Boolean(document.querySelector("#viewport .extension_magenta"))'));
+    assert(!(await text("#position")).includes("EDITMODE"));
+    await runChecksum("Correct");
+    assert((await text("#dialog-form")).includes("00000098: 01 00 00 00 → "));
+    await runEntry("Apply");
+    await poll("the staged correction", async () => (await text("#position")).includes("EDITMODE"));
+    await key("s", true);
+    await waitStatus("Patched copy ready");
+    await click("#download");
+    assert.deepEqual(await downloadBytes("checksum.exe.patched", rightChecksum.length), rightChecksum);
+    await key("z", true);
+    await poll("the undone correction", async () => /01[ -]00[ -]00[ -]00/.test(await text("#viewport")));
+    await discardEdits();
+    await poll("the discarded correction", async () => !(await text("#position")).includes("EDITMODE"));
+    await openNames();
+    await poll("the kept comment", async () =>
+        (await namesRows()).some((row) => row.includes("[pe-checksum] PE checksum, wrong")));
+    await key("Escape");
+    await poll("the closed Names list", () => evaluate('document.querySelector("#popup").hidden'));
+    assert.deepEqual(await readFile(checksumFixture), wrongChecksum);
+    console.log("PASS: Chromium let one Wasm module show, mark, visit and correct a field, and undid the change.");
+    // A function key of a view asks for a value before the module gets it.
+    const libraryExample = fileURLToPath(new URL("../examples/plugins/library-symbols/", import.meta.url));
+    for (const name of ["library-symbols.hxe", "library-symbols.wasm"]) {
+        await writeFile(join(pluginDirectory, name), await readFile(join(libraryExample, name)));
+    }
+    const libraryFixture = join(directory, "symbols.a");
+    const member = (name, data) => Buffer.concat(
+        [Buffer.from(`${name.padEnd(48)}${String(data.length).padEnd(10)}\`\n`, "latin1"), data]);
+    // Two symbols of the member `b.o`, whose header is at 0x62.
+    await writeFile(libraryFixture, Buffer.concat([Buffer.from("!<arch>\n"),
+        member("/", Buffer.from("\0\0\0\x02\0\0\0\x62\0\0\0\x62first_one\0second\0\0", "latin1")),
+        member("b.o/", Buffer.from("code"))]));
+    await selectFile("#file", libraryFixture);
+    await mode("Hex");
+    await loadPlugin("library-symbols.hxe", "library-symbols.wasm");
+    await waitStatus("Extension registered");
+    await key("F11");
+    await runEntry("Symbols of a library");
+    await poll("the form of the module", () => evaluate('Boolean(document.querySelector("#dialog-form label input"))'));
+    await submitForm();
+    const libraryView = async () => evaluate(`document.querySelector("#dialog-form .extension-view")?.textContent ?? ""`);
+    await poll("all symbols", async () => (await text("#dialog-form")).includes("2 symbols"));
+    await key("F5");
+    await poll("the question of the key", async () =>
+        (await text("#dialog-form")).includes("Show the names that contain a text"));
+    await key("Escape");
+    await poll("the view after Escape", async () => (await libraryView()).includes("first_one"));
+    await key("F5");
+    await poll("the field", () => evaluate('document.activeElement?.matches("#dialog-form label input")'));
+    await evaluate('document.activeElement.value = "SEC"');
+    await submitForm();
+    await poll("the filtered symbols", async () => (await text("#dialog-form")).includes("1 of 2 symbols"));
+    assert(!(await libraryView()).includes("first_one"));
+    assert(await evaluate('document.activeElement.matches(".extension-view > button")'), "the rows lost the focus");
+    await key("F5");
+    await poll("the last value", () => evaluate('document.activeElement?.value === "SEC"'));
+    await key("Escape");
+    await evaluate(`document.querySelector("#dialog-form .extension-view > button").click()`);
+    await waitPosition("0000000000000062");
+    console.log("PASS: Chromium asked for a value over the view of a Wasm module.");
     await selectFile("#file", paddingFixture);
     await loadPlugin("int3-to-nop.hxe", "int3-to-nop.wasm");
     await waitStatus("Extension registered");
@@ -9288,6 +9416,7 @@ try {
             const name = message?.kind === "open" && message.file?.name;
             if (remaining.has(name)) {
                 this.addEventListener("message", function onOpeningFrame({ data }) {
+                    if (data.kind === "error") fileSetWorkerErrorsForTest.push(name + ": " + data.text);
                     if (data.kind !== "frame" || data.name !== name) return;
                     this.removeEventListener("message", onOpeningFrame);
                     remaining.delete(name);
@@ -9297,11 +9426,22 @@ try {
             return Reflect.apply(post, this, [message, ...options]);
         };
         globalThis.fileSetOpeningFramesForTest = remaining;
+        globalThis.fileSetWorkerErrorsForTest = [];
         Worker.prototype.postMessage = observe;
     })()`);
     await setFileInput("#file", [fileSetA, fileSetB, fileSetC, fileSetCancel]);
-    await poll("all selected file-set opening frames", () => evaluate("fileSetOpeningFramesForTest.size === 0"));
-    await evaluate("delete globalThis.fileSetOpeningFramesForTest");
+    await poll("all selected file-set opening frames", () => evaluate("fileSetOpeningFramesForTest.size === 0"))
+        .catch(async (error) => {
+            throw new Error(`${error.message}: ${JSON.stringify(await evaluate(`({
+                remaining: [...fileSetOpeningFramesForTest],
+                errors: fileSetWorkerErrorsForTest,
+                filename: document.querySelector("#filename").textContent,
+                status: document.querySelector("#status").textContent,
+                dialog: document.querySelector("#popup").hidden ? null
+                    : document.querySelector("#dialog-title").textContent,
+            })`))}`);
+        });
+    await evaluate("delete globalThis.fileSetOpeningFramesForTest; delete globalThis.fileSetWorkerErrorsForTest");
     await poll("the first reviewed file-set session", async () =>
         (await text("#filename")) === "file-set-a.bin" && (await text("#position")).length > 0);
 

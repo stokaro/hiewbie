@@ -1,0 +1,15 @@
+hiewbie-extension 2
+id=library-symbols
+name=Symbols of a library
+version=1.0.0
+module=library-symbols.wasm
+sha256=8539af4a5639eb1576e4ba1a907ee401305d621e908d761959180117267341c4
+input=document
+argument=filter:text:Part of the name:
+key=F5:Filter:Show the names that contain a text
+asks=F5:filter
+help=Lists the symbols of a static library, .a or .lib, and the
+help=member that defines each. Enter on a row goes to the member.
+help=
+help=F5 asks for a part of the name. Upper and lower case are the
+help=same, and an empty field shows all symbols.

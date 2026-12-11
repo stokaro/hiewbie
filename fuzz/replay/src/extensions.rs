@@ -67,6 +67,9 @@ fn check_manifest(data: &[u8]) {
         assert!(action.label.chars().count() <= 6);
         let mut before = manifest.actions[..index].iter();
         assert!(before.all(|other| other.key.code() != action.key.code()));
+        if let Some(asked) = action.asks {
+            assert!(manifest.arguments[asked].kind.file_limit().is_none());
+        }
     }
     for command in &manifest.programs {
         // Nothing here is a path, a shell or an option.
@@ -314,6 +317,10 @@ fn manifest_text(manifest: &AnalysisManifest) -> String {
             .iter()
             .map(|action| format!("key={}:{}:{}", action.key, action.label, action.description)),
     );
+    lines.extend(manifest.actions.iter().filter_map(|action| {
+        let argument = &manifest.arguments[action.asks?];
+        Some(format!("asks={}:{}", action.key, argument.id))
+    }));
     lines.extend(
         manifest
             .modified_time
@@ -511,6 +518,7 @@ fn actions() -> Vec<Action> {
         key: ActionKey::parse(key).unwrap(),
         label: "Do".into(),
         description: "Do it".into(),
+        asks: None,
     })
     .to_vec()
 }
@@ -1585,7 +1593,7 @@ pub(super) fn seeds() -> Vec<(String, Vec<u8>)> {
          argument=key:hex:Key:55 8B\nargument=from:number:From:10t\nargument=list:file:List:\n\
          argument=other:large-file:Other:\nhttp=https://one.example\nhttp=http://[::1]:8080\n\
          program=file --brief {document}\nprogram=python3.12 -\n\
-         key=F5:Again:Ask: again\nkey=Ctrl+F9:Undo:Undo the last step\n";
+         key=F5:Again:Ask: again\nkey=Ctrl+F9:Undo:Undo the last step\nasks=F5:key\n";
     seeds.push((
         "manifest-every-line".into(),
         [

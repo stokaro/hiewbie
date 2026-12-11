@@ -84,7 +84,8 @@ impl ExtensionResults {
             .map(|(_, reason)| reason.as_str())
     }
 
-    fn actions(&self) -> Vec<ExtensionActionFrame> {
+    /// `arguments` are the values of the manifest, with what the user entered.
+    fn actions(&self, arguments: &[ExtensionArgumentFrame]) -> Vec<ExtensionActionFrame> {
         if self.guest.is_none() {
             return Vec::new();
         }
@@ -97,6 +98,7 @@ impl ExtensionResults {
                     label: action.label.clone(),
                     description: reason.unwrap_or(&action.description).to_owned(),
                     available: reason.is_none(),
+                    asks: action.asks.and_then(|index| arguments.get(index).cloned()),
                 }
             })
             .collect()
@@ -141,7 +143,7 @@ pub(super) struct ExtensionEntryFrame {
     pub(super) arguments: Vec<ExtensionArgumentFrame>,
 }
 
-#[derive(Serialize, Debug)]
+#[derive(Clone, Serialize, Debug)]
 pub(super) struct ExtensionArgumentFrame {
     pub(super) label: String,
     /// The user chooses a file of at most this many bytes instead of typing.
@@ -244,6 +246,8 @@ pub(super) struct ExtensionActionFrame {
     /// What it does, or why it does nothing now.
     pub(super) description: String,
     pub(super) available: bool,
+    /// The value to enter first, for `extension_view_value`.
+    pub(super) asks: Option<ExtensionArgumentFrame>,
 }
 
 #[derive(Serialize, Debug)]
@@ -1031,13 +1035,15 @@ impl<S: ByteSource> Session<S> {
     }
 
     /// Pass a key on a view row to the guest. `extension_step` then runs it
-    /// under a new ticket, and its report replaces the view.
+    /// under a new ticket, and its report replaces the view. A function key
+    /// that asks for an argument comes with its new `value`.
     pub(super) fn start_extension_view_event(
         &mut self,
         ticket: u32,
         index: usize,
         column: usize,
         key: &str,
+        value: Option<String>,
     ) -> Result<(), Error> {
         let mut characters = key.chars();
         let key = match (key, characters.next(), characters.next()) {
@@ -1046,14 +1052,47 @@ impl<S: ByteSource> Session<S> {
             (name, ..) => ActionKey::parse(name).map(ViewKey::Action),
         }
         .ok_or(Error::Unavailable("Extension views do not take this key"))?;
-        self.start_extension_event(
-            ticket,
-            ViewEvent {
-                row: index,
-                column,
-                key,
-            },
-        )
+        let event = ViewEvent {
+            row: index,
+            column,
+            key,
+        };
+        let results = self
+            .extension_results
+            .as_ref()
+            .filter(|results| results.ticket == ticket);
+        let asked = match (key, results) {
+            (ViewKey::Action(key), Some(results)) => results
+                .manifest
+                .action(key)
+                .and_then(|action| Some((action.asks?, results.manifest.asking(action)?))),
+            _ => None,
+        };
+        match (asked, value) {
+            (None, None) => self.start_extension_event(ticket, event, None),
+            (Some((index, manifest)), Some(text)) => {
+                let values = manifest
+                    .argument_values(std::slice::from_ref(&text), &mut |_, _, _| {
+                        Err("a view cannot ask for a file".into())
+                    })
+                    .map_err(|(_, error)| Error::Analysis(error))?;
+                let value = values.into_iter().next().unwrap_or_default();
+                self.start_extension_event(ticket, event, Some((index, value)))?;
+                let id = &manifest.id;
+                let mut plugins = self.extension_plugins.iter_mut();
+                if let Some(loaded) = plugins.find(|loaded| loaded.id == *id) {
+                    let texts = loaded
+                        .arguments
+                        .get_or_insert_with(|| manifest.default_arguments());
+                    if let Some(old) = texts.get_mut(index) {
+                        *old = text;
+                    }
+                }
+                Ok(())
+            }
+            (Some(_), None) => Err(Error::Unavailable("This key asks for a value")),
+            (None, Some(_)) => Err(Error::Unavailable("This key takes no value")),
+        }
     }
 
     /// Keep the new size of the view, and tell it to the module that asked for
@@ -1079,10 +1118,17 @@ impl<S: ByteSource> Session<S> {
                 column,
                 key: ViewKey::Resized,
             },
+            None,
         )
     }
 
-    fn start_extension_event(&mut self, ticket: u32, event: ViewEvent) -> Result<(), Error> {
+    /// `argument` is the index and the new value of one argument.
+    fn start_extension_event(
+        &mut self,
+        ticket: u32,
+        event: ViewEvent,
+        argument: Option<(usize, Vec<u8>)>,
+    ) -> Result<(), Error> {
         let results = self
             .extension_results
             .as_mut()
@@ -1102,6 +1148,9 @@ impl<S: ByteSource> Session<S> {
             .take()
             .ok_or(Error::Unavailable("This view does not take keys"))?;
         analysis.set_view(self.extension_view);
+        if let Some((index, value)) = argument {
+            analysis.set_argument(index, value);
+        }
         if !analysis.event(event) {
             return Err(Error::Unavailable("This view does not take keys"));
         }
@@ -1309,7 +1358,7 @@ impl<S: ByteSource> Session<S> {
                     })
                     .collect(),
                 interactive: results.guest.is_some(),
-                actions: results.actions(),
+                actions: results.actions(&self.argument_frames(&results.manifest)),
                 sized: results.guest.is_some() && results.manifest.view,
                 live: results.live,
                 earlier: results.earlier,

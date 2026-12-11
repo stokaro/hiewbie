@@ -379,8 +379,9 @@ module then has one more import:
 | `read_argument` | `(index: i32, offset: i64, to: i32, len: i32) -> i32` | Copies up to `len` bytes of an argument from `offset` on, at most 64 KiB in a call, and returns how many it copied |
 
 The index follows the order of the manifest lines; another one ends the call. A
-call costs 1,000 fuel units plus one per copied byte, and an argument stays the same
-for the whole run, including view events.
+call costs 1,000 fuel units plus one per copied byte. An argument stays the same for the
+whole run and for the events of its view, unless a [function key](#function-keys-of-a-view)
+asks for it.
 
 The host draws the form, reads the keys and converts the text. The guest gets bytes
 that already fit the declared kind: UTF-8 text, bytes, a 64-bit number, least
@@ -391,7 +392,7 @@ the same values as options.
 
 With the kind `choice` the last field of the manifest line is a list of 2 to 16 texts with
 `|` between them, such as `argument=sum:choice:Checksum:CRC-32|CRC-16`. Each text has up
-to 24 printable ASCII characters, without a space at either end, and no text occurs twice.
+to 32 printable ASCII characters, without a space at either end, and no text occurs twice.
 The first one is the default. The guest gets the chosen text and not its number, so a
 module keeps working when the order of the list changes, and a command line shows what it
 asks for. The host refuses any other text.
@@ -686,6 +687,23 @@ without a modifier, 512 with Shift, 768 with Ctrl or 1024 with Alt, so F5 is 261
 host passes only the keys of the manifest. A module with `key=` lines must export
 `hiewbie_event`, or it does not load.
 
+An `asks=` line after the `key=` lines joins a key to one argument of the manifest:
+
+```text
+argument=filter:text:Part of the name:
+key=F5:Filter:Show the names that contain a text
+asks=F5:filter
+```
+
+The host then asks for this argument over the view when the user presses the key, with the
+value that it had last. After a valid value it puts the new bytes in place and calls
+`hiewbie_event` with the key, and the module reads the argument again. Escape leads back to
+the view, and the module does not learn about it. So the host still draws the field, reads
+the keys and converts the text, and the module still never waits for the user. A key can
+ask for one argument, which is not a file: the user chooses a file before a run. The next
+run starts with the new value as well. A view without rows takes no keys, so a module that
+found nothing needs a row that says so.
+
 A `U <key> <reason>` record says that a key does nothing in this view. The bar then
 shows the label dimmed, and the help and the last line of the dialog give the reason, of
 up to 48 characters. The host does not call the module for such a key. Each report says
@@ -781,8 +799,8 @@ runtime enforces the deadline with it. The native editor runs the
 steps on a worker thread through the same cancelable path as executable
 inspection and checks a cancellation flag between them. Escape and Ctrl+C
 cancel within one slice, and the terminal keeps redrawing. The worker is a
-thread, not a separate process. The only host function suspends the guest
-until the same thread has read the document, so no transport is needed. Isolation comes from Wasmi validation, fuel, store
+thread, not a separate process. A host function that needs the document, a server or a
+program suspends the guest until the same thread has the answer, so no transport is needed. Isolation comes from Wasmi validation, fuel, store
 limits and the deadline, not from the OS.
 
 The browser compiles the same runtime into the editor's WebAssembly module.
@@ -917,8 +935,10 @@ and again right before the copy, for the case that it is removed meanwhile.
 Without Allow the process exits with an error that says whether approval is
 missing or was denied.
 
-Requests use the same decisions for another permission, see [Requests](#requests).
-Running a program, local connections and appending to a file are not implemented.
+Requests and programs use the same decisions for other permissions, see
+[Requests](#requests) and [Programs](#programs). The question for a link or a file time is
+there for each use and is never saved. Adding the output of a run to a file needs no
+decision, because the user names the file.
 
 Wasmi 2.0.5 with its sibling crates, wasmparser 0.228.0 and spin 0.9.9 enter
 the native application graph. The Wasmi and wasmparser crate archives
@@ -934,29 +954,16 @@ default settings file the first time the catalog opens, in file-name order.
 F5 rescans that directory and F8 unloads a local entry with its module. The
 [command reference](../commands.md#installed-extensions) gives the rules.
 
-Still open in this slice: protected capabilities beyond edits and requests, and a bundled
-browser extension set.
+## What this interface leaves out
 
-## Integration follow-up
-
-- Define the production module format version in #82. Treat the probe ABI
-  as experimental. Publish a finite guest feature list, explicit capability
-  negotiation, and supported input/output limits before promising stability.
-- Keep untrusted execution off the terminal and editor event loops. In the
-  native adapter, give the detached runner bounded transport, an enforced
-  wall deadline and supervisor cancellation. The browser analysis slice
-  steps the guest inside the editor's worker instead, as described above;
-  revisit a separate plugin worker when host imports or long-running views
-  need concurrency. Preserve memory, validation, and fuel limits alongside
-  deadlines.
-- Connect reviewed proposals and discovery diagnostics to #83 and #96.
-  Retain explicit user confirmation and reset outstanding reviews on
-  document switch or modal cancellation. A browser component route would
-  require local adapter packaging, equivalent bounds, and separately
-  qualified cancellation.
-- Review the resolved runtime dependencies, size, minimum runtime targets
-  and release notices before enabling a production backend. Keep original
-  Windows HEM DLL compatibility separate.
+- Memory of other processes (#253) and rights beyond those of the editor. A module gets
+  bytes only from the document that the editor has open. Devices are documents of the
+  editor (#85), and no test runs a module on one.
+- A network protocol other than HTTP, and waiting for a connection.
+- Original Windows HEM DLLs, see [ADR 0007](0007-extension-boundary.md).
+- A bundled set of extensions in the browser. The user loads each module.
+- The component route: it would need its own adapter in the browser package, equal
+  limits, and its own tests of cancellation.
 
 [WIT contracts](https://component-model.bytecodealliance.org/design/wit.html)
 and the [jco transpilation model](https://bytecodealliance.github.io/jco/transpiling.html)

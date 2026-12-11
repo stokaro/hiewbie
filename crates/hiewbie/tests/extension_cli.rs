@@ -529,6 +529,25 @@ fn derived_output_is_written_only_to_the_named_new_file() {
     }
     let error = refusal(&run(&["--extension-append", "data.bin"]));
     assert!(error.contains("the open document"), "{error}");
+    // Another name for the open document does not help, and a link is not followed.
+    fs::hard_link(root.join("data.bin"), root.join("alias.bin")).unwrap();
+    let error = refusal(&run(&["--extension-append", "alias.bin"]));
+    assert!(error.contains("the open document"), "{error}");
+    #[cfg(unix)]
+    {
+        std::os::unix::fs::symlink(root.join("data.h"), root.join("link.h")).unwrap();
+        for option in ["--extension-append", "--extension-output"] {
+            refusal(&run(&[option, "link.h"]));
+        }
+    }
+    assert_eq!(
+        fs::read(root.join("data.bin")).unwrap(),
+        [0xde, 0xad, 0xbe, 0xef]
+    );
+    assert_eq!(
+        fs::read_to_string(root.join("data.h")).unwrap(),
+        header.repeat(2)
+    );
     let both = ["--extension-append", "a.h", "--extension-output", "b.h"];
     assert!(refusal(&run(&both)).contains("only once"));
 
@@ -866,7 +885,7 @@ fn the_check_for_release_guests_accepts_the_examples() {
         "Extension int3-runs {}",
         manifest_field("int3-runs", "sha256")
     )));
-    assert!(said.ends_with("HIEWBIE_EXTENSIONS=21\n"), "{said}");
+    assert!(said.ends_with("HIEWBIE_EXTENSIONS=23\n"), "{said}");
 }
 
 #[test]

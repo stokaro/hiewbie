@@ -1195,6 +1195,13 @@ impl Analysis {
         self
     }
 
+    /// Change one argument value before an event whose key asks for it.
+    pub fn set_argument(&mut self, index: usize, value: Vec<u8>) {
+        if let Some(argument) = self.arguments.get_mut(index) {
+            *argument = value;
+        }
+    }
+
     /// Give the guest the modules of the services it uses, in manifest order.
     #[must_use]
     pub fn with_services(mut self, services: Vec<Plugin>) -> Self {
@@ -1684,12 +1691,32 @@ impl Analysis {
         if len > 0 {
             let mut bytes = vec![0; len];
             document(offset, &mut bytes).map_err(Rejection::Read)?;
+            self.overlay(offset, &mut bytes);
             self.exports
                 .memory
                 .write(&mut self.store, to, &bytes)
                 .map_err(|_| Rejection::MemoryLimit)?;
         }
         Ok(len as i32)
+    }
+
+    /// Put the bytes that this run has proposed over what it reads. A range of
+    /// another length has no place in the document as it is, so it stays out.
+    fn overlay(&self, offset: u64, bytes: &mut [u8]) {
+        for range in self.replaced.iter().flatten() {
+            if range.removed != range.bytes.len() as u64 {
+                continue;
+            }
+            for (at, byte) in (range.offset.get()..).zip(&range.bytes) {
+                let slot = at
+                    .checked_sub(offset)
+                    .and_then(|at| usize::try_from(at).ok())
+                    .and_then(|at| bytes.get_mut(at));
+                if let Some(slot) = slot {
+                    *slot = *byte;
+                }
+            }
+        }
     }
 
     /// Copy the start of the private data into guest memory and return the
