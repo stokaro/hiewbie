@@ -2813,7 +2813,10 @@ characters. `module` is a `.wasm` file name without a directory. `sha256` is
 64 lowercase hexadecimal digits. `input=block` analyzes the finished marked
 block in Hex or Decode. `input=window` analyzes up to 64 KiB from the cursor.
 `input=document` lets the module read any part of the open file, whatever its
-size. All three use the current logical bytes, including staged changes.
+size. All three use the current logical bytes, including staged changes. Two more
+lines are optional after `input`, in this order: `storage=private` lets the
+module [keep data](#private-data) between runs, and `capability=edit` lets it
+propose [edits](#edit-extensions).
 Analysis is unavailable during an edit, a search, or a block transfer.
 
 Enter on the entry runs the module on a worker thread. Escape or Ctrl+C
@@ -2865,7 +2868,7 @@ cannot follow. The [same-bytes example](../examples/plugins/README.md) uses this
 to mark copies of the four bytes at the cursor.
 
 Loading rejects a module over 1 MiB, a module with a start function or with
-imports other than the document reads that `input=document` allows, a module
+imports that its `input` and `storage` lines do not allow, a module
 without the plugin ABI 1 exports, and a module that uses an unsupported Wasm
 proposal. Each run uses a fresh instance with at most 16 MiB of memory, 200
 million fuel units and 10 seconds. A key in a view has the same limits.
@@ -2917,6 +2920,23 @@ saved in the editor for that exact module. Without one the command ends with
 error, write no file and never wait for an answer. Session decisions belong to
 an open editor and do not count.
 
+### Private data
+
+A module whose manifest says `storage=private` can keep one block of up to
+64 KiB, for example its settings. The editor stores it under the extension ID
+after a run or a view key that succeeded; a canceled or failed one stores
+nothing. The module cannot name a file or reach the data of another extension,
+so it needs no permission. The catalog shows `keeps data` for such an entry.
+
+The native editor and `--run-extension` use the file `extension-ID.data` in
+`$XDG_STATE_HOME/hiewbie/extensions`, `~/.local/state/hiewbie/extensions` or
+`%LOCALAPPDATA%\hiewbie\extensions`. The browser uses its local storage for this
+site. The data survives unload, rescan, restart and a new module version with the
+same ID. A module can store parts of a file it analyzed there. **F6 Forget** in
+the catalog, or **Forget** next to the entry in the browser, removes the data.
+Two editors that run the same extension at once keep the data stored last.
+An extension that keeps data cannot follow the cursor.
+
 ### Edit extensions
 
 A version 2 manifest may end with one more line, `capability=edit`. Such a
@@ -2949,7 +2969,7 @@ paths or document bytes. A saved decision survives unload, rescan and
 restart, and still matches only that module: an updated module asks again.
 The catalog shows `edits always allowed` or `edits never allowed`. **F6
 Forget** in the catalog removes the session and saved decisions of the
-selected extension. When the file cannot be written, nothing is saved and
+selected extension, and its private data. When the file cannot be written, nothing is saved and
 the proposal stays in the review. A file at that path that is not a list
 of decisions is reported in the catalog and never replaced.
 
@@ -2967,5 +2987,5 @@ and Undo reverts them. **Allow** and **Deny** record the same decisions as F5
 and F8 until the page reloads. **Always** and **Never** save them in the
 browser's local storage for this site, shared by the documents open in the
 page; a browser without local storage refuses them. **Forget** next to an
-entry in the Extensions panel removes its decisions. **Esc Discard**, or Escape, discards the
+entry in the Extensions panel removes its decisions and its private data. **Esc Discard**, or Escape, discards the
 proposal and shows the findings.

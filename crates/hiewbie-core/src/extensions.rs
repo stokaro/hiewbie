@@ -122,6 +122,10 @@ pub struct AnalysisManifest {
     /// Declared with `capability=edit`: the module may propose new bytes
     /// for its input range.
     pub edits: bool,
+    /// Declared with `storage=private`: the host keeps a small block of data
+    /// for this id between runs. No other extension or file is reachable, so
+    /// it needs no permission.
+    pub storage: bool,
 }
 
 impl AnalysisManifest {
@@ -257,7 +261,18 @@ fn parse_analysis(input: &str) -> Result<AnalysisManifest, Error> {
             ));
         }
     };
-    let edits = match lines.next() {
+    let mut line = lines.next();
+    let storage = match line {
+        Some("storage=private") => {
+            line = lines.next();
+            true
+        }
+        Some(line) if line.starts_with("storage=") => {
+            return Err(manifest_error("the only storage is private"));
+        }
+        _ => false,
+    };
+    let edits = match line {
         None => false,
         Some("capability=edit") if input == Input::Document => {
             return Err(manifest_error(
@@ -281,6 +296,7 @@ fn parse_analysis(input: &str) -> Result<AnalysisManifest, Error> {
         sha256,
         input,
         edits,
+        storage,
     })
 }
 
@@ -903,6 +919,9 @@ mod tests {
             analysis(&[("sha256", short)]),
             analysis(&[("input", "file")]),
             analysis(&[]) + "capability=write\n",
+            analysis(&[]) + "storage=shared\n",
+            analysis(&[]) + "storage=private\nstorage=private\n",
+            analysis(&[]) + "capability=edit\nstorage=private\n",
             analysis(&[]) + "capability=edit\ncapability=edit\n",
             analysis(&[]) + "capability=edit\nextra=1\n",
             analysis(&[]).replace("version=1.0.0\n", ""),

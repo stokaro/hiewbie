@@ -758,7 +758,7 @@ fn a_saved_decision_survives_restart_and_unload_until_f6_forgets_it() {
     assert!(screen(&mut second, 80, 25).contains("No decision for Int3 padding to NOP"));
     key(&mut second, KeyCode::Up);
     key(&mut second, KeyCode::F(6));
-    assert!(screen(&mut second, 80, 25).contains("Only edit extensions have decisions"));
+    assert!(screen(&mut second, 80, 25).contains("Nothing is kept for this command"));
     key(&mut second, KeyCode::Down);
     key(&mut second, KeyCode::Enter);
     assert!(second.run_pending_extension());
@@ -1450,4 +1450,81 @@ fn an_extension_that_fails_while_following_stops_and_says_why() {
     assert!(follow(&mut ui));
     assert!(!ui.editor.extension_mark(FileOffset::new(0x10)));
     assert!(!ui.follow_pending());
+}
+
+#[test]
+fn private_data_returns_in_the_next_session_until_f6_removes_it() {
+    let state = tempfile::tempdir().unwrap();
+    let data = state.path().join("extensions");
+    let file = data.join("extension-mz-header.data");
+    let fold = |ui: &mut Ui<MemorySource>| {
+        key(ui, KeyCode::Home);
+        key(ui, KeyCode::Char(' '));
+    };
+
+    let mut first = ui(&pe_sample());
+    first.dispatch(Command::Goto(FileOffset::new(0x10)));
+    first.extension_data_directory = Some(data.clone());
+    let _directory = run_mz_header(&mut first);
+    assert!(screen(&mut first, 80, 25).contains("- DOS header"));
+    assert!(!file.exists());
+
+    // A canceled or failed event stores nothing, even if the guest did.
+    fold(&mut first);
+    let mut run = first.take_extension_run().unwrap();
+    assert!(run.analyze_here(&mut first.editor).is_ok());
+    first.finish_extension_run(run, None);
+    assert!(!file.exists());
+    key(&mut first, KeyCode::Esc);
+    key(&mut first, KeyCode::Enter);
+    assert!(first.run_pending_extension());
+    fold(&mut first);
+    assert!(first.run_pending_extension());
+    assert!(screen(&mut first, 80, 25).contains("+ DOS header"));
+    assert_eq!(std::fs::read(&file).unwrap(), [1, 1]);
+    assert!(!first.editor.document().is_dirty());
+
+    // Another editor starts with the section folded, also after an unload.
+    let mut second = ui(&pe_sample());
+    second.dispatch(Command::Goto(FileOffset::new(0x10)));
+    second.extension_data_directory = Some(data.clone());
+    let _directory = load_mz_header(&mut second);
+    key(&mut second, KeyCode::Down);
+    key(&mut second, KeyCode::Down);
+    let catalog = screen(&mut second, 80, 25);
+    assert!(catalog.contains("· keeps data · v1.0.0"), "{catalog}");
+    key(&mut second, KeyCode::F(3));
+    assert!(screen(&mut second, 80, 25).contains("keeps private data cannot follow"));
+    key(&mut second, KeyCode::F(8));
+    key(&mut second, KeyCode::Esc);
+    let _directory = run_mz_header(&mut second);
+    assert!(screen(&mut second, 80, 25).contains("+ DOS header"));
+
+    // F6 removes it. A run that stores nothing leaves no file.
+    key(&mut second, KeyCode::Esc);
+    key(&mut second, KeyCode::F(6));
+    assert!(screen(&mut second, 80, 25).contains("Removed the private data of MZ and PE headers"));
+    assert!(!file.exists());
+    key(&mut second, KeyCode::F(6));
+    assert!(screen(&mut second, 80, 25).contains("No private data of MZ and PE headers"));
+    key(&mut second, KeyCode::Enter);
+    assert!(second.run_pending_extension());
+    assert!(screen(&mut second, 80, 25).contains("- DOS header"));
+    assert!(!file.exists());
+
+    // Data the editor cannot read or keep is reported.
+    key(&mut second, KeyCode::Esc);
+    std::fs::write(&file, vec![0; 64 * 1024 + 1]).unwrap();
+    key(&mut second, KeyCode::Enter);
+    assert!(!second.run_pending_extension());
+    assert!(screen(&mut second, 80, 25).contains("Private data: "));
+    key(&mut second, KeyCode::F(6));
+    second.extension_data_directory = None;
+    key(&mut second, KeyCode::Enter);
+    assert!(second.run_pending_extension());
+    fold(&mut second);
+    assert!(second.run_pending_extension());
+    let view = screen(&mut second, 80, 25);
+    assert!(view.contains("+ DOS header"), "{view}");
+    assert!(view.contains("No state directory to keep"), "{view}");
 }

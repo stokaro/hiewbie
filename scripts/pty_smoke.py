@@ -3791,7 +3791,10 @@ def wasm_analysis(binary: Path, directory: Path) -> None:
     view_example = Path(__file__).resolve().parents[1] / "examples/plugins/mz-header"
     for file in ("mz-header.hxe", "mz-header.wasm"):
         shutil.copyfile(view_example / file, directory / file)
-    with PtySession(binary, pe_path, "Wasm module view, sideways scroll, and field navigation") as session:
+    # The module keeps its folded sections. Do not touch the user's own state.
+    state = {"XDG_STATE_HOME": str(directory / "state")}
+    with PtySession(binary, pe_path, "Wasm module view, sideways scroll, and field navigation",
+                    editor_environment=state) as session:
         session.send(F11 + F2, "Open the manifest path from the catalog", expect_output=b"Path:")
         session.send(bracketed_paste(str(directory / "mz-header.hxe").encode()) + b"\r",
                      "Load and verify the view example", expect_output=b"MZ and PE")
@@ -3823,6 +3826,32 @@ def wasm_analysis(binary: Path, directory: Path) -> None:
         session.expect_file(bytes(header), mtime_ns=mtime_ns)
         session.send(ESC, "Exit from view", expect_exit=True)
         session.finish()
+
+    # The folded section outlives the editor, until F6 removes it.
+    kept = directory / "state/hiewbie/extensions/extension-mz-header.data"
+    for action in ("Keep a folded section", "Restore it after a restart"):
+        with PtySession(binary, pe_path, action, editor_environment=state) as session:
+            session.send(F11 + F2, "Open the manifest path from the catalog", expect_output=b"Path:")
+            session.send(bracketed_paste(str(directory / "mz-header.hxe").encode()) + b"\r",
+                         "Load and verify the view example", expect_output=b"MZ and PE")
+            session.send(b"\r", "Run the view example")
+            if action == "Keep a folded section":
+                on_screen(session, "- DOS header", "The section did not start unfolded")
+                session.send(b" ", "Fold the DOS header section")
+                on_screen(session, "+ DOS header", "Space did not fold the section")
+                session.send(ESC, "Return to the catalog")
+            else:
+                on_screen(session, "+ DOS header", "The section did not start folded")
+                if kept.read_bytes() != b"\x01\x01":
+                    raise AssertionError("The editor stored other private data than the module gave it")
+                session.send(ESC + F6, "Forget the private data")
+                on_screen(session, "Removed the private data", "F6 did not remove the private data")
+                if kept.exists():
+                    raise AssertionError("F6 left the private data file")
+            session.send(ESC, "Close the catalog")
+            session.expect_file(bytes(header), mtime_ns=mtime_ns)
+            session.send(ESC, "Exit from view", expect_exit=True)
+            session.finish()
 
     # A module with input=document finds the directory at the end of an archive
     # and reads the next page when a key asks for it.

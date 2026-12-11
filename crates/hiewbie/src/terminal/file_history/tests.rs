@@ -105,7 +105,9 @@ fn extensions_and_their_decisions_stay_loaded_across_files() {
         fs::copy(example.join(name), installed.join(name)).unwrap();
     }
     let grants = root.path().join("extension-grants.json");
+    let data = root.path().join("data");
     let mut ui = open(&first, false);
+    ui.extension_data_directory = Some(data.clone());
     ui.extension_directory = Some(installed.clone());
     ui.extension_grants_path = Some(grants.clone());
     let mut files = FileSession::new(
@@ -134,6 +136,7 @@ fn extensions_and_their_decisions_stay_loaded_across_files() {
     files.refresh(&mut ui, true);
     assert_eq!(ui.extension_directory, Some(installed));
     assert_eq!(ui.extension_grants_path, Some(grants));
+    assert_eq!(ui.extension_data_directory, Some(data));
     assert_eq!(
         ui.extension_grants.decision(&manifest),
         Some(EditDecision::Allow)

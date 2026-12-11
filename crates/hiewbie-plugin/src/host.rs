@@ -38,11 +38,13 @@ impl fmt::Display for StartError {
 
 impl std::error::Error for StartError {}
 
-/// Read the input a manifest asks for and start its module on it.
+/// Read the input a manifest asks for and start its module on it. `state` is
+/// the private data the host keeps for the extension; empty when it has none.
 pub fn start<S: ByteSource>(
     plugin: &Plugin,
     manifest: &AnalysisManifest,
     editor: &mut Editor<S>,
+    state: Vec<u8>,
 ) -> Result<Started, StartError> {
     let (base, input) = editor
         .extension_input(manifest.input)
@@ -62,7 +64,7 @@ pub fn start<S: ByteSource>(
     }
     .map_err(StartError::Plugin)?;
     Ok(Started {
-        analysis,
+        analysis: analysis.with_state(state),
         revision,
         base,
         input,
@@ -123,6 +125,9 @@ impl Follower {
             Some("An extension that proposes edits cannot follow the cursor")
         } else if manifest.input == Input::Block {
             Some("An extension that analyzes a block cannot follow the cursor")
+        } else if manifest.storage {
+            // Each move would write to the disk.
+            Some("An extension that keeps private data cannot follow the cursor")
         } else {
             None
         }
@@ -176,7 +181,7 @@ impl Follower {
             .filter(|run| run.cursor == cursor && run.started.revision.matches(editor.document()));
         let run = match &mut self.run {
             Some(run) => run,
-            None => match start(plugin, &self.manifest, editor) {
+            None => match start(plugin, &self.manifest, editor, Vec::new()) {
                 Ok(started) => self.run.insert(Run {
                     started,
                     cursor,

@@ -298,6 +298,7 @@ fn run_session(
     ui.aliases = settings.aliases;
     ui.extension_directory = crate::settings::extension_directory();
     ui.extension_grants_path = crate::settings::extension_grants_path();
+    ui.extension_data_directory = crate::settings::extension_data_directory();
     ui.text.encoding.set_tables(text_tables);
     ui.text.set_profile(ui.profile_text);
     ui.apply_startup_viewport(&startup.position, terminal.size()?.into());
@@ -1818,6 +1819,7 @@ struct Ui<S: ByteSource> {
     /// Where saved extension edit decisions live; `None` keeps them for the
     /// session only.
     extension_grants_path: Option<PathBuf>,
+    extension_data_directory: Option<PathBuf>,
     extension_discovery: extensions::Discovery,
     /// Runs again after each cursor move and marks its findings.
     extension_follower: Option<hiewbie_plugin::Follower>,
@@ -1934,6 +1936,7 @@ impl<S: ByteSource> Ui<S> {
             extension_plugins: Vec::new(),
             extension_directory: None,
             extension_grants_path: None,
+            extension_data_directory: None,
             extension_discovery: extensions::Discovery::default(),
             extension_follower: None,
             extension_grants: hiewbie_core::extensions::EditGrants::default(),

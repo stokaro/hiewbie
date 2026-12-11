@@ -3701,6 +3701,36 @@ try {
     assert.deepEqual(await readFile(peFixture), peHeader);
     console.log("PASS: Chromium showed a Wasm module's own view, folded a section with a key, and went to the address of a field.");
 
+    // The module keeps the folded sections as private data. A File opened
+    // later runs in another worker and gets them from localStorage.
+    const extensionData = () => evaluate('localStorage.getItem("hiewbie.extension-data.mz-header")');
+    const openHeaderView = async () => {
+        await key("F11");
+        await runEntry("MZ and PE headers");
+        await poll("the extension view", async () =>
+            (await text("#dialog-title")) === "Extensions · MZ and PE headers");
+    };
+    assert.equal(await extensionData(), "0100");
+    await goto("0");
+    await openHeaderView();
+    await evaluate('document.querySelector("#dialog-form .extension-view > button").focus()');
+    await cdpKey(" ", "Space", 0, " ");
+    await poll("the stored private data", async () => (await extensionData()) === "0101");
+    await selectFile("#file", peFixture);
+    await loadPlugin("mz-header.hxe", "mz-header.wasm");
+    await waitStatus("Extension registered");
+    await openHeaderView();
+    assert.equal(await firstRow(), "+ DOS header");
+    await runEntry("Esc");
+    await key("F11");
+    await runEntry("Forget MZ and PE headers data");
+    await waitStatus("Removed the private data of MZ and PE headers");
+    assert.equal(await extensionData(), null);
+    await openHeaderView();
+    assert.equal(await firstRow(), "- DOS header");
+    await runEntry("Esc");
+    console.log("PASS: Chromium kept a Wasm module's private data for the next File until Forget removed it.");
+
     // A module with input=document reads the directory at the end of the File.
     // The bytes before it exceed the 64 KiB window of the other modules.
     const archiveExample = fileURLToPath(new URL("../examples/plugins/zip-entries/", import.meta.url));

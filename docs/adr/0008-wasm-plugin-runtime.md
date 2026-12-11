@@ -103,8 +103,9 @@ binds them. The host then validates the module and instantiates it once to
 check the ABI version. That check runs without a clock, so its 10 million
 fuel units are its only bound on both hosts.
 
-Plugin ABI 1 has no start function. Only a module that reads the document
-itself has [imports](#reading-the-document). The module exports:
+Plugin ABI 1 has no start function. A module has imports only if it
+[reads the document](#reading-the-document) itself or
+[keeps private data](#private-data). The module exports:
 
 | Export | Type | Meaning |
 | --- | --- | --- |
@@ -187,6 +188,39 @@ declare `input=document` so that the catalog says **Analyze the whole file**; a
 module whose imports and manifest disagree is rejected when it loads, as is any
 other import. `capability=edit` cannot be combined with it yet, because a
 proposal is a change to bytes that the host copied up front.
+
+### Private data
+
+A module that declares `storage=private` in its manifest can use two more
+imports from `hiewbie`:
+
+| Import | Type | Meaning |
+| --- | --- | --- |
+| `load` | `(to: i32, len: i32) -> i32` | Copies up to `len` bytes of the private data to guest memory and returns the length of all of it |
+| `store` | `(from: i32, len: i32) -> ()` | Replaces the private data of this run |
+
+The data is one block of at most 64 KiB for each extension ID. The guest works on
+a copy: a frontend passes the stored block when a run starts, and gets the new one
+with the report of an analysis or a view event that succeeded. So a trap, an
+invalid report, a cancellation and an exhausted limit all leave the stored data
+as it was, and an unchanged block is not written again. Storing nothing removes
+it. Both calls cost 1,000 fuel units plus one per byte.
+
+The module gets no path, file or key, only its own block. The host chooses the
+place and bounds the size, so this is not file access and asks for no
+permission. The manifest must still declare it: the catalog then says that the
+extension keeps data, and a module whose imports and manifest disagree is
+rejected when it loads.
+
+The data belongs to the ID and not to the module hash, unlike an edit decision.
+Settings should survive an update, and the data grants nothing. A module with the
+same ID can therefore read what an earlier one stored. Only one module with an ID
+can be loaded at a time.
+
+The native editor and the command line store a file for each extension in the
+state directory, replaced atomically. The browser page stores an item in local
+storage and passes it to the worker before each run. No lock spans a run: if two
+editors run an extension at once, the last one to finish wins.
 
 ### Row commands
 
@@ -351,7 +385,7 @@ F5 rescans that directory and F8 unloads a local entry with its module. The
 [command reference](../commands.md#installed-extensions) gives the rules.
 
 Still open in this slice: protected capabilities beyond edit consent,
-imports other than document reads, persisted annotations, views that stream
+imports other than document reads and private data, persisted annotations, views that stream
 output or receive mouse and resize events, formats, and a bundled browser
 extension set.
 
