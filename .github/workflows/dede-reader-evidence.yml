@@ -12,7 +12,7 @@ permissions: {}
 
 jobs:
   read-export:
-    runs-on: windows-2022
+    runs-on: windows-2025
     timeout-minutes: 8
     steps:
       - name: Read the hiewbie export with the pinned independent parser
