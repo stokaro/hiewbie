@@ -6,6 +6,11 @@ Each directory holds the Rust source, the built `.wasm` module, and the
 version 2 manifest that names it. [Extension coverage](../../docs/extension-coverage.md)
 says what a module can do and what it still cannot.
 
+**Open a plugin's README below for its own download links, suitable input,
+step-by-step native and browser instructions, and command-line examples.** The
+modules are already built; you do not need Rust to try them. The browser's
+initial Extensions list does not include these examples: load the ones you want.
+
 | Plugin | Input | Reports |
 | --- | --- | --- |
 | [base64-decoder](base64-decoder) | A request of another module | Nothing to you: it provides the service `base64` version 1 to other modules; its manifest has `input=request` and a `provides=` line |
@@ -31,14 +36,38 @@ says what a module can do and what it still cannot.
 | [pe-time](pe-time) | The whole file | When the linker wrote a PE file. One row gives the file this time as its modification time, another one opens the description of the field in the web browser; the editor asks before both. Its manifest has a `link=` line and `writes=modified-time` |
 | [png-chunks](png-chunks) | The whole file | The chunks of a PNG image with their size, and whether the CRC is correct. Each row goes to its chunk, and F3 shows the length, the type and the CRC of each in a color of its own; it uses `K` records. Its manifest has a `format=` line, so F8 opens it |
 | [same-bytes](same-bytes) | The whole file | Copies of the four bytes at the cursor within 32 KiB on either side. Made for **F3 Follow**, which marks them again after each cursor move |
-| [section-entropy](section-entropy) | The whole file | The sections of an executable with their address, size and entropy; each row goes to its section, and a packed or encrypted section is also a finding. The editor gives it the sections, because its manifest declares `reads=image` |
-| [zip-entries](zip-entries) | The whole file | The entries of a ZIP or ZIP64 archive with their size and method; each row goes to the local header, and `n` and `p` show the next and previous page. It reads only the end record and the directory, so a large archive is as quick as a small one. Its manifest has two `format=` lines, so F8 opens it for an archive |
+| [section-entropy](section-entropy) | The whole file | The sections of an executable with their address, size and entropy; each row goes to its section, and high-entropy sections also appear as findings. High entropy alone does not establish compression or encryption. The editor gives it the sections, because its manifest declares `reads=image` |
+| [zip-entries](zip-entries) | The whole file | The entries of a ZIP or ZIP64 archive with their size and method; each row goes to the local header, and `n` and `p` show the next and previous page. It reads archive metadata without decompressing or extracting entries. Its manifest has two `format=` lines, so F8 opens it for an archive |
+
+## Get the plugin files
+
+Each plugin needs two files from its directory:
+
+| File | Purpose |
+| --- | --- |
+| `<plugin>.hxe` | The manifest: the plugin's name, module filename, settings, and expected SHA-256. |
+| `<plugin>.wasm` | The executable WebAssembly module. |
+
+Use the links in the plugin's README, open each file's GitHub page, and choose
+**Download raw file**. Save both files in the same local directory, keeping the
+original filenames. Download the pair from the same commit or branch revision;
+mixing versions can cause a module hash mismatch. If you have cloned the
+repository, the files are already in `examples/plugins/<plugin>/`.
+
+The file you want to inspect is a separate file. Open that in Hiewbie, then load
+the plugin through **Extensions**. For example, `program.exe` is the input and
+`mz-header.hxe` plus `mz-header.wasm` provide its header viewer.
 
 ## Run
 
+### Native terminal
+
 Press F11 or Ctrl+N in the native editor, press F2, enter the path of
 `int3-runs/int3-runs.hxe`, and press Enter. Select **Int3 padding runs** and
-press Enter. Enter on a finding jumps to it.
+press Enter. Enter on a finding jumps to it. This path is relative to
+`examples/plugins/`; from the repository root, use
+`examples/plugins/int3-runs/int3-runs.hxe`. The editor reads the adjacent
+`int3-runs.wasm` automatically.
 
 To try the view example, open a PE or DOS executable with the cursor on its
 `MZ` signature, load `mz-header/mz-header.hxe`, and run **MZ and PE
@@ -49,6 +78,46 @@ To try the edit example, mark a block in Hex or Decode with `*` at both ends,
 load `int3-to-nop/int3-to-nop.hxe` the same way, and run **Int3 padding to
 NOP**. Enter applies the proposed bytes, F9 saves them, and Escape discards
 them.
+
+For automatic discovery, see the
+[native extension directory](../../docs/commands.md#installed-extensions).
+The catalog accepts up to 16 local extensions, in addition to its two bundled
+entries. Install a selection of examples that fits this limit.
+
+### Browser
+
+1. Open [online.hiewbie.com](https://online.hiewbie.com/) and use **Open local
+   file** or **Open** to choose the file you want to inspect. Choose a file of
+   the kind listed in the plugin's README; the built-in ELF sample, for example,
+   does not contain MZ/PE headers or PNG chunks.
+2. Click **Extensions**, then **Load manifest**.
+3. In that **one file chooser, select both files together**: for example,
+   `mz-header.hxe` **and** `mz-header.wasm`. Hold **Command (⌘)** while clicking
+   on macOS, or **Ctrl** on Windows/Linux, then click **Open**. Loading them in
+   two separate attempts does not work.
+4. Reopen **Extensions** and choose the plugin's display name, for example
+   **MZ and PE headers**. Fill any requested values and click **Run** if a form
+   appears. Click a result row to navigate to its bytes.
+
+Load one plugin pair per chooser operation. To use
+[Base64 text](base64-text/README.md), load its
+[decoder service](base64-decoder/README.md) first, then load Base64 text in a
+second operation. If the editor asks you to
+select a module together with the manifest, check that both were selected and
+that the `.wasm` filename has no added suffix such as `(1)`.
+
+Block plugins need a completed block in **Hex** or **Code**: move to its first
+byte, press `*`, move to its last byte, and press `*` again. Extensions are
+unavailable during an edit or search. Edit plugins first show a proposal;
+**Apply** stages it, F9 saves the session, and **Download copy** lets you keep the
+result as a local file. Output plugins such as
+[Block as a C array](copy-as-c/README.md) instead offer **F2 Save** followed by
+a download link for their generated text.
+
+[File type](file-type/README.md) needs a native external program and does not run
+in the browser. The [PE linker time](pe-time/README.md) viewer works there, but
+cannot change a local file's modification time. The individual guides describe
+these and other plugin-specific limits.
 
 ## Demonstrations
 
