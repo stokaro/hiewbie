@@ -1,6 +1,6 @@
 FROM docker.io/library/alpine:3.23.8@sha256:644c1ad8fc45cc581ab1b5ea7ec1bebc9b037fd4801ad697ca124deb3f9c9332 AS bootstrap-roots
 
-FROM ubuntu@sha256:562111b88caa79c71391c0c4d3c2114a7d5c35915c20561fd893cb1e07929e6b
+FROM ubuntu@sha256:a8417def3fc37c2d8cf513fe69ef871d415a45a27847779fae461c5047710edd
 
 COPY --chmod=0755 ubuntu-snapshot-apt.sh /usr/local/bin/ubuntu-snapshot-apt
 COPY ubuntu-snapshot/dists/ /var/lib/hiewbie-ubuntu-snapshot/dists/
