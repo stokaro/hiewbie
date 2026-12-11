@@ -187,8 +187,9 @@ Reading the open document is part of the analysis that needs no permission.
 The module learns no path and cannot reach another file. The manifest must
 declare `input=document` so that the catalog says **Analyze the whole file**; a
 module whose imports and manifest disagree is rejected when it loads, as is any
-other import. `capability=edit` cannot be combined with it yet, because a
-proposal is a change to bytes that the host copied up front.
+other import. `capability=edit` cannot be combined with it, because it changes
+bytes that the host copied up front. `capability=resize` can, because it names
+each range.
 
 ### Private data
 
@@ -381,11 +382,28 @@ still names the same bytes. Without the capability the host never reads the
 buffer, so an undeclared edit has no effect and leads to no prompt. A
 rejected report yields no proposal.
 
+A manifest that declares `capability=resize` needs a module that imports
+`hiewbie.replace(offset: i64, removed: i64, from: i32, len: i32)`. Each call names a
+range relative to the start of the input, or a document offset for
+`input=document`, and the bytes to put there. The host copies them at once. Calls
+must come in order, and ranges may not overlap or start at the same offset, so every
+proposal has one meaning. The offsets always count from the input as the module
+received it, not from the result of an earlier call. A call may remove everything
+(`len` 0) or only insert (`removed` 0). Only `hiewbie_analyze` may call it, and the
+host does not read the input buffer back in this mode. The limits are 256 ranges,
+64 KiB for one range and 1 MiB in all.
+
+The two capabilities exclude each other by the imports of the module: a module that
+imports `hiewbie.replace` loads only with `capability=resize`, and any other module
+only without it. A saved decision is bound to the module's SHA-256, so a decision
+for in-place edits can never cover a resize.
+
 The core binds a proposal to the `DocumentRevision` captured with the
 input: the layout identity and generation. `Editor::apply_extension_edit`
 rechecks read-only state, active operations, that revision and the
-original bytes, then stages the smallest covering overwrite as one undo
-step in a new edit transaction. The overwrite records only bytes that
+original bytes, then stages the smallest covering overwrite, or all replaced ranges
+together, as one undo step in a new edit transaction. Replaced ranges that already
+hold the proposed bytes are left out. The overwrite records only bytes that
 differ, so unchanged bytes inside the span stay unmodified. The native
 dialog and the browser panel ask for each proposal separately, with the
 same summary and preview text from the core. `extension_edit_blocker`
@@ -441,10 +459,9 @@ default settings file the first time the catalog opens, in file-name order.
 F5 rescans that directory and F8 unloads a local entry with its module. The
 [command reference](../commands.md#installed-extensions) gives the rules.
 
-Still open in this slice: protected capabilities beyond edit consent,
-imports other than document reads and private data, persisted annotations, views that stream
-output or receive mouse and resize events, formats, and a bundled browser
-extension set.
+Still open in this slice: protected capabilities beyond edit consent, views
+that stream output or receive mouse and resize events, formats, and a bundled
+browser extension set.
 
 ## Integration follow-up
 

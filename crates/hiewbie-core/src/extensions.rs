@@ -1,13 +1,16 @@
 //! Bounded extension manifests. Version 1 selects a built-in operation that
 //! executes through Editor. Version 2 names a WebAssembly analysis module
 //! that a frontend loads, verifies against the manifest hash, and runs on a
-//! copy of a byte range. A module with the edit capability may propose new
-//! bytes for that range; they reach the document only through
+//! copy of a byte range. A module with an edit capability may propose changes;
+//! they reach the document only through
 //! [`crate::Editor::apply_extension_edit`] after the user confirms them.
 
 use sha2::{Digest, Sha256};
 
-use crate::{DocumentRevision, Error, FileOffset, ViewMode};
+use crate::formats::FileRange;
+use crate::{
+    ByteSource, Document, DocumentRevision, Error, FileOffset, LiteralReplacement, ViewMode,
+};
 
 pub const MAX_MANIFEST_BYTES: usize = 1024;
 pub const MAX_EXTENSION_BYTES: usize = 64 * 1024;
@@ -237,9 +240,8 @@ pub struct AnalysisManifest {
     pub module: String,
     pub sha256: [u8; 32],
     pub input: Input,
-    /// Declared with `capability=edit`: the module may propose new bytes
-    /// for its input range.
-    pub edits: bool,
+    /// Declared with `capability=`: the module may propose changes.
+    pub edits: Option<EditCapability>,
     /// Declared with `storage=private`: the host keeps a small block of data
     /// for this id between runs. No other extension or file is reachable, so
     /// it needs no permission.
@@ -249,6 +251,27 @@ pub struct AnalysisManifest {
     pub output: Option<OutputKind>,
     /// Declared with `argument=` lines: values the user enters before a run.
     pub arguments: Vec<Argument>,
+}
+
+/// Which changes a module may propose. Every one needs the user's consent.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum EditCapability {
+    /// `capability=edit`: other bytes in its input range, in place.
+    Overwrite,
+    /// `capability=resize`: other bytes for ranges of its input, also more or
+    /// fewer than there were, so that what follows moves.
+    Resize,
+}
+
+impl EditCapability {
+    /// What the catalog says about a module without a decision.
+    #[must_use]
+    pub fn description(self) -> &'static str {
+        match self {
+            Self::Overwrite => "proposes edits",
+            Self::Resize => "proposes edits, can resize",
+        }
+    }
 }
 
 impl AnalysisManifest {
@@ -465,20 +488,23 @@ fn parse_analysis(input: &str) -> Result<AnalysisManifest, Error> {
         arguments.push(argument);
     }
     let edits = match line {
-        None => false,
+        None => None,
         Some("capability=edit") if input == Input::Document => {
             return Err(manifest_error(
                 "capability=edit needs input=block or input=window",
             ));
         }
-        Some("capability=edit") if output.is_some() => {
+        Some("capability=edit" | "capability=resize") if output.is_some() => {
             return Err(manifest_error(
                 "a module either proposes an edit or derives output",
             ));
         }
-        Some("capability=edit") => true,
+        Some("capability=edit") => Some(EditCapability::Overwrite),
+        Some("capability=resize") => Some(EditCapability::Resize),
         Some(line) if line.starts_with("capability=") => {
-            return Err(manifest_error("the only capability is edit"));
+            return Err(manifest_error(
+                "expected capability=edit or capability=resize",
+            ));
         }
         Some(_) => return Err(manifest_error("unexpected extra line")),
     };
@@ -625,16 +651,16 @@ impl EditGrants {
     }
 
     fn check_capability(manifest: &AnalysisManifest) -> Result<(), Error> {
-        if manifest.edits {
+        if manifest.edits.is_some() {
             Ok(())
         } else {
             Err(Error::Analysis(
-                "The extension does not declare the edit capability".into(),
+                "The extension does not declare an edit capability".into(),
             ))
         }
     }
 
-    /// Record a decision for a manifest that declares the edit capability.
+    /// Record a decision for a manifest that declares an edit capability.
     pub fn set(
         &mut self,
         manifest: &AnalysisManifest,
@@ -660,27 +686,71 @@ impl EditGrants {
     }
 }
 
-/// New bytes an edit extension proposes for the range it analyzed, bound to
-/// the document revision that range was read from.
-#[derive(Clone, Debug)]
-pub struct ProposedEdit {
-    base: FileOffset,
-    revision: DocumentRevision,
-    original: Vec<u8>,
-    edited: Vec<u8>,
-    /// Index of the first changed byte and one past the last.
-    span: (usize, usize),
+/// What a module wants to change, before the host checks it.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum Edited {
+    /// The whole input, as long as before, with other bytes in it.
+    Input(Vec<u8>),
+    /// Ranges and the bytes to put there, relative to the start of the input,
+    /// in order and apart.
+    Ranges(Vec<LiteralReplacement>),
 }
 
+/// A change an extension proposes, bound to the document revision it read.
+#[derive(Clone, Debug)]
+pub struct ProposedEdit {
+    revision: DocumentRevision,
+    change: Change,
+}
+
+#[derive(Clone, Debug)]
+enum Change {
+    Overwrite {
+        base: FileOffset,
+        original: Vec<u8>,
+        edited: Vec<u8>,
+        /// Index of the first changed byte and one past the last.
+        span: (usize, usize),
+    },
+    Replace {
+        /// Never empty; document offsets.
+        ranges: Vec<LiteralReplacement>,
+        /// The start of what the first range replaces, for the review.
+        before: Vec<u8>,
+    },
+}
+
+/// Enough of a replaced range to review it.
+const REVIEW_BYTES: u64 = 64;
+
 impl ProposedEdit {
-    /// `None` when no byte changes. Both buffers cover the analyzed range,
-    /// which starts at `base`.
-    pub fn new(
+    /// `None` when no byte changes. `original` is the input the module read,
+    /// which starts at `base`; a module that reads the document itself has
+    /// none.
+    pub fn new<S: ByteSource>(
+        document: &mut Document<S>,
         base: FileOffset,
         revision: DocumentRevision,
         original: Vec<u8>,
-        edited: Vec<u8>,
+        edited: Edited,
     ) -> Result<Option<Self>, Error> {
+        let change = match edited {
+            Edited::Input(edited) => Self::overwriting(base, original, edited)?,
+            Edited::Ranges(ranges) => {
+                if !revision.matches(document) {
+                    return Err(changed_document());
+                }
+                Self::replacing(document, base, ranges)?
+            }
+        };
+        Ok(change.map(|change| Self { revision, change }))
+    }
+
+    fn overwriting(
+        base: FileOffset,
+        original: Vec<u8>,
+        edited: Vec<u8>,
+    ) -> Result<Option<Change>, Error> {
         if original.len() != edited.len() {
             return Err(Error::Analysis(
                 "The proposed bytes do not cover the analyzed range".into(),
@@ -691,23 +761,68 @@ impl ProposedEdit {
             return Ok(None);
         };
         let last = (0..original.len()).rfind(changed).unwrap_or(first);
-        Ok(Some(Self {
+        Ok(Some(Change::Overwrite {
             base,
-            revision,
             original,
             edited,
             span: (first, last + 1),
         }))
     }
 
-    pub fn changed_bytes(&self) -> usize {
-        self.pairs()
-            .filter(|(before, after)| before != after)
-            .count()
+    fn replacing<S: ByteSource>(
+        document: &mut Document<S>,
+        base: FileOffset,
+        proposed: Vec<LiteralReplacement>,
+    ) -> Result<Option<Change>, Error> {
+        let mut ranges = Vec::with_capacity(proposed.len());
+        for mut range in proposed {
+            range.offset = base
+                .get()
+                .checked_add(range.offset.get())
+                .map(FileOffset::new)
+                .ok_or_else(|| Error::Analysis("A proposed range is outside the file".into()))?;
+            // Leave out ranges that get the bytes they have.
+            if range.removed != range.bytes.len() as u64
+                || read_exact(document, range.offset, range.bytes.len())? != range.bytes
+            {
+                ranges.push(range);
+            }
+        }
+        let Some(first) = ranges.first() else {
+            return Ok(None);
+        };
+        let shown = first.removed.min(REVIEW_BYTES) as usize;
+        let before = read_exact(document, first.offset, shown)?;
+        Ok(Some(Change::Replace { ranges, before }))
     }
 
-    /// Runs of consecutive changed bytes.
+    /// Existing bytes that the edit overwrites or removes.
+    pub fn changed_bytes(&self) -> u64 {
+        match &self.change {
+            Change::Overwrite { .. } => self
+                .pairs()
+                .filter(|(before, after)| before != after)
+                .count() as u64,
+            Change::Replace { ranges, .. } => ranges.iter().map(|range| range.removed).sum(),
+        }
+    }
+
+    /// How much longer the edit makes the document; negative for shorter.
+    pub fn length_change(&self) -> i64 {
+        match &self.change {
+            Change::Overwrite { .. } => 0,
+            Change::Replace { ranges, .. } => ranges
+                .iter()
+                .map(|range| range.bytes.len() as i64 - range.removed as i64)
+                .sum(),
+        }
+    }
+
+    /// Runs of consecutive changed bytes, or the replaced ranges.
     pub fn ranges(&self) -> usize {
+        if let Change::Replace { ranges, .. } = &self.change {
+            return ranges.len();
+        }
         let mut ranges = 0;
         let mut inside = false;
         for (before, after) in self.pairs() {
@@ -718,41 +833,111 @@ impl ProposedEdit {
         ranges
     }
 
-    /// File offsets of the first and last changed bytes.
-    pub fn bounds(&self) -> (FileOffset, FileOffset) {
-        let (first, end) = self.span;
-        (
-            FileOffset::new(self.base.get() + first as u64),
-            FileOffset::new(self.base.get() + end as u64 - 1),
-        )
-    }
-
-    /// The first run of changed bytes, before and after, up to `limit` bytes.
-    pub fn first_run(&self, limit: usize) -> (&[u8], &[u8]) {
-        let (first, end) = self.span;
-        let run = (first..end)
-            .take_while(|index| self.original[*index] != self.edited[*index])
-            .take(limit)
-            .count();
-        (
-            &self.original[first..first + run],
-            &self.edited[first..first + run],
-        )
-    }
-
-    /// For example `12 bytes in 2 ranges, 00000010-0000003F`.
-    pub fn summary(&self) -> String {
-        let plural = |count: usize, noun: &str| {
-            format!("{count} {noun}{}", if count == 1 { "" } else { "s" })
+    /// The smallest range with every change. It is empty for an insertion at
+    /// one place.
+    pub fn range(&self) -> FileRange {
+        let (start, end) = match &self.change {
+            Change::Overwrite { base, span, .. } => {
+                (base.get() + span.0 as u64, base.get() + span.1 as u64)
+            }
+            Change::Replace { ranges, .. } => {
+                let last = &ranges[ranges.len() - 1];
+                (ranges[0].offset.get(), last.offset.get() + last.removed)
+            }
         };
-        let (first, last) = self.bounds();
+        FileRange {
+            offset: FileOffset::new(start),
+            len: end - start,
+        }
+    }
+
+    /// The first changed run, before and after, up to `limit` bytes.
+    pub fn first_run(&self, limit: usize) -> (&[u8], &[u8]) {
+        match &self.change {
+            Change::Overwrite {
+                original,
+                edited,
+                span: (first, end),
+                ..
+            } => {
+                let run = (*first..*end)
+                    .take_while(|index| original[*index] != edited[*index])
+                    .take(limit)
+                    .count();
+                (
+                    &original[*first..*first + run],
+                    &edited[*first..*first + run],
+                )
+            }
+            Change::Replace { ranges, before } => {
+                let after = &ranges[0].bytes;
+                (
+                    &before[..limit.min(before.len())],
+                    &after[..limit.min(after.len())],
+                )
+            }
+        }
+    }
+
+    /// For example `12 bytes in 2 ranges, 00000010-0000003F`, or with another
+    /// number of bytes `-8 +4 bytes in 1 range, 00000010-00000017`.
+    pub fn summary(&self) -> String {
+        let FileRange { offset, len } = self.range();
+        let first = offset.get();
+        let ranges = self.ranges();
         format!(
-            "{} in {}, {:08X}-{:08X}",
-            plural(self.changed_bytes(), "byte"),
-            plural(self.ranges(), "range"),
-            first.get(),
-            last.get()
+            "{} in {ranges} range{}, {first:08X}{}",
+            self.amount(),
+            plural(ranges as u64),
+            match len.checked_sub(1) {
+                Some(rest) => format!("-{:08X}", first + rest),
+                None => String::new(),
+            }
         )
+    }
+
+    /// The status after staging, for example `Staged 12 changed bytes`.
+    pub fn staged(&self) -> String {
+        match &self.change {
+            Change::Overwrite { .. } => {
+                let changed = self.changed_bytes();
+                format!("Staged {changed} changed byte{}", plural(changed))
+            }
+            Change::Replace { .. } => format!("Staged {}", self.amount()),
+        }
+    }
+
+    fn amount(&self) -> String {
+        let changed = self.changed_bytes();
+        match &self.change {
+            Change::Overwrite { .. } => format!("{changed} byte{}", plural(changed)),
+            Change::Replace { ranges, .. } => {
+                let added: usize = ranges.iter().map(|range| range.bytes.len()).sum();
+                format!("-{changed} +{added} bytes")
+            }
+        }
+    }
+
+    /// What the edit does to the bytes after it, when it moves them.
+    pub fn movement(&self) -> Option<String> {
+        if !self.moves_bytes() {
+            return None;
+        }
+        let change = self.length_change();
+        let bytes = change.unsigned_abs();
+        Some(match change {
+            0 => "The file keeps its length, but bytes move in it".into(),
+            _ => format!(
+                "The file gets {bytes} byte{} {}; what follows moves",
+                plural(bytes),
+                if change < 0 { "shorter" } else { "longer" }
+            ),
+        })
+    }
+
+    pub(crate) fn moves_bytes(&self) -> bool {
+        matches!(&self.change, Change::Replace { ranges, .. }
+            if ranges.iter().any(|range| range.removed != range.bytes.len() as u64))
     }
 
     /// The first changed run as hex bytes, before and after, for example
@@ -760,6 +945,9 @@ impl ProposedEdit {
     pub fn preview(&self, limit: usize) -> String {
         let (before, after) = self.first_run(limit.saturating_add(1));
         let hex = |bytes: &[u8]| {
+            if bytes.is_empty() {
+                return "nothing".into();
+            }
             let mut text = bytes
                 .iter()
                 .take(limit)
@@ -773,38 +961,69 @@ impl ProposedEdit {
         };
         format!(
             "{:08X}: {} → {}",
-            self.bounds().0.get(),
+            self.range().offset.get(),
             hex(before),
             hex(after)
         )
     }
 
-    pub(crate) fn matches<S: crate::ByteSource>(
-        &self,
-        document: &mut crate::Document<S>,
-    ) -> Result<bool, Error> {
+    /// Stage the edit as one undoable command if the document is still the
+    /// one the module read.
+    pub(crate) fn stage<S: ByteSource>(&self, document: &mut Document<S>) -> Result<(), Error> {
         if !self.revision.matches(document) {
-            return Ok(false);
+            return Err(changed_document());
         }
-        let mut current = vec![0; self.original.len()];
-        Ok(document.read_at(self.base, &mut current)? == current.len() && current == self.original)
-    }
-
-    /// File offset and bytes of the smallest overwrite that applies the edit.
-    pub(crate) fn overwrite(&self) -> (FileOffset, &[u8]) {
-        let (first, end) = self.span;
-        (
-            FileOffset::new(self.base.get() + first as u64),
-            &self.edited[first..end],
-        )
+        match &self.change {
+            Change::Overwrite {
+                base,
+                original,
+                edited,
+                span: (first, end),
+            } => {
+                if read_exact(document, *base, original.len())? != *original {
+                    return Err(changed_document());
+                }
+                let offset = FileOffset::new(base.get() + *first as u64);
+                document.overwrite(offset, &edited[*first..*end])
+            }
+            Change::Replace { ranges, .. } => document.replace_many_literal(ranges).map(|_| ()),
+        }
     }
 
     fn pairs(&self) -> impl Iterator<Item = (u8, u8)> + '_ {
-        let (first, end) = self.span;
-        self.original[first..end]
-            .iter()
-            .copied()
-            .zip(self.edited[first..end].iter().copied())
+        let (before, after) = match &self.change {
+            Change::Overwrite {
+                original,
+                edited,
+                span: (first, end),
+                ..
+            } => (&original[*first..*end], &edited[*first..*end]),
+            Change::Replace { .. } => (&[][..], &[][..]),
+        };
+        before.iter().copied().zip(after.iter().copied())
+    }
+}
+
+fn plural(count: u64) -> &'static str {
+    if count == 1 { "" } else { "s" }
+}
+
+fn changed_document() -> Error {
+    Error::Analysis("The document changed after the extension ran; run it again".into())
+}
+
+fn read_exact<S: ByteSource>(
+    document: &mut Document<S>,
+    offset: FileOffset,
+    len: usize,
+) -> Result<Vec<u8>, Error> {
+    let mut bytes = vec![0; len];
+    if document.read_at(offset, &mut bytes)? == len {
+        Ok(bytes)
+    } else {
+        Err(Error::Analysis(
+            "A proposed range is outside the file".into(),
+        ))
     }
 }
 
@@ -1072,13 +1291,23 @@ mod tests {
         assert_eq!(manifest.module, "int3-runs.wasm");
         assert_eq!(manifest.input, Input::Window);
         assert_eq!(manifest.sha256[0], 0x97);
-        assert!(!manifest.edits);
+        assert_eq!(manifest.edits, None);
         let Descriptor::Analysis(editing) =
             Descriptor::parse(&(analysis(&[]) + "capability=edit\r\n")).unwrap()
         else {
             panic!("expected an analysis manifest");
         };
-        assert!(editing.edits);
+        assert_eq!(editing.edits, Some(EditCapability::Overwrite));
+        // A module that reads the document itself can only replace ranges.
+        for input in ["window", "document"] {
+            let text = analysis(&[]).replace("input=window", &format!("input={input}"));
+            let Descriptor::Analysis(resizing) =
+                Descriptor::parse(&(text + "capability=resize\n")).unwrap()
+            else {
+                panic!("expected an analysis manifest");
+            };
+            assert_eq!(resizing.edits, Some(EditCapability::Resize));
+        }
         for (line, kind) in [
             ("output=text\n", OutputKind::Text),
             ("storage=private\noutput=bytes\n", OutputKind::Bytes),
@@ -1088,7 +1317,7 @@ mod tests {
                 panic!("expected an analysis manifest");
             };
             assert_eq!(writer.output, Some(kind));
-            assert!(!writer.edits);
+            assert_eq!(writer.edits, None);
         }
         assert!(!manifest.storage && manifest.output.is_none());
         assert!(manifest.verify(b"other bytes").is_err());
@@ -1552,7 +1781,7 @@ mod tests {
         else {
             panic!("expected an analysis manifest");
         };
-        assert!(manifest.edits);
+        assert!(manifest.edits.is_some());
         assert_eq!(manifest.default_arguments(), ["DE ad", "10", "a:b"]);
         let values = |texts: [&str; 3]| manifest.argument_values(&texts.map(String::from));
         assert_eq!(

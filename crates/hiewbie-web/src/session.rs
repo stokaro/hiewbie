@@ -5437,6 +5437,63 @@ mod tests {
     }
 
     #[test]
+    fn browser_resizes_the_document_after_consent() {
+        let original = b"4D 5A 90 00 tail".to_vec();
+        let mut session = Session::new(MemorySource::new(original.clone()));
+        session.register_analysis_extension(
+            include_str!("../../../examples/plugins/hex-to-bytes/hex-to-bytes.hxe").as_bytes(),
+            include_bytes!("../../../examples/plugins/hex-to-bytes/hex-to-bytes.wasm"),
+        );
+        session.request(Request::Mode { mode: "hex".into() });
+        session.request(Request::Goto { input: "0".into() });
+        session.request(Request::MarkBlock);
+        session.request(Request::Goto { input: "A".into() });
+        session.request(Request::MarkBlock);
+        let index = session
+            .frame()
+            .extensions
+            .iter()
+            .position(|entry| entry.name == "Hex text to bytes")
+            .unwrap();
+        session.request(Request::RunExtension {
+            index,
+            arguments: Vec::new(),
+        });
+        let ticket = session.frame().extension_run.unwrap().ticket;
+        while session.extension_running(ticket) {
+            session.request(Request::ExtensionStep {
+                ticket,
+                elapsed_ms: 0,
+            });
+        }
+        let proposal = session.frame().extension_results.unwrap().proposal.unwrap();
+        assert_eq!(
+            proposal.changes,
+            "-11 +4 bytes in 1 range, 00000000-0000000A"
+        );
+        assert_eq!(
+            proposal.movement.unwrap(),
+            "The file gets 7 bytes shorter; what follows moves"
+        );
+        session.request(Request::ExtensionApply {
+            ticket,
+            session: false,
+            save: false,
+        });
+        let frame = session.frame();
+        assert!(!frame.request_failed, "{}", frame.status);
+        assert!(
+            frame.status.starts_with("Staged -11 +4 bytes"),
+            "{}",
+            frame.status
+        );
+        assert_eq!(session.editor.document().len(), 9);
+        session.request(Request::Undo);
+        assert_eq!(session.editor.document().len(), original.len() as u64);
+        assert!(!session.dirty());
+    }
+
+    #[test]
     fn browser_asks_before_it_stages_an_extension_edit() {
         let mut session = Session::new(MemorySource::new(padding_sample()));
         let ticket = propose_in_browser(&mut session, "hex");
@@ -5446,6 +5503,7 @@ mod tests {
         let proposal = results.proposal.unwrap();
         assert_eq!(proposal.changes, "12 bytes in 2 ranges, 00000010-0000003F");
         assert_eq!(proposal.preview, "00000010: CC CC CC CC → 90 90 90 90");
+        assert_eq!(proposal.movement, None);
         assert_eq!(results.summary, "2 int3 runs become NOP");
         assert_eq!(browser_bytes(&mut session), padding_sample());
 

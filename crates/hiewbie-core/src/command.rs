@@ -18,7 +18,10 @@ use crate::bookmark::{
     BOOKMARK_SLOTS, Bookmark, BookmarkCommand, BookmarkMark, BookmarkViewport, Bookmarks,
 };
 use crate::calculator::{self, CalculationError};
-use crate::extensions::{Input, MAX_EXTENSION_BYTES, Operation, ProposedEdit, RowCommand};
+use crate::extensions::{
+    AnalysisManifest, EditCapability, Input, MAX_EXTENSION_BYTES, Operation, ProposedEdit,
+    RowCommand,
+};
 use crate::formats::{
     AddressError, BinaryFormat, DosAddress, Endian, Executable, FileLayout, FileRange, NeAddress,
     StructureRef, VirtualAddress,
@@ -3509,12 +3512,16 @@ impl<S: ByteSource> Editor<S> {
         self.require_extension_context().is_ok()
     }
 
-    /// Why a proposed extension edit cannot be applied in the current state.
-    /// Frontends check this before they ask for consent.
+    /// Why an edit that this module proposes cannot be applied in the current
+    /// state. Frontends check this before they ask for consent.
     #[must_use]
-    pub fn extension_edit_blocker(&self) -> Option<&'static str> {
+    pub fn extension_edit_blocker(&self, manifest: &AnalysisManifest) -> Option<&'static str> {
         if self.read_only {
             Some("the document is open read-only")
+        } else if manifest.edits == Some(EditCapability::Resize)
+            && !self.document.source().supports_structural_edits()
+        {
+            Some("a device keeps its length")
         } else if self.mode == ViewMode::Text {
             Some("Text view cannot apply them; run the extension in Hex or Decode")
         } else {
@@ -3522,8 +3529,8 @@ impl<S: ByteSource> Editor<S> {
         }
     }
 
-    /// Stage the bytes an edit extension proposed, after the user confirmed
-    /// them, as one undoable overwrite in a new edit transaction. A read-only
+    /// Stage the change an extension proposed, after the user confirmed it,
+    /// as one undoable command in a new edit transaction. A read-only
     /// document, an active operation, or any change to the document since
     /// the input was read rejects the edit and changes nothing.
     pub fn apply_extension_edit(&mut self, edit: &ProposedEdit) -> Result<(), Error> {
@@ -3536,13 +3543,10 @@ impl<S: ByteSource> Editor<S> {
                 "Switch to Hex or Decode to apply extension edits",
             ));
         }
-        if !edit.matches(&mut self.document)? {
-            return Err(Error::Analysis(
-                "The document changed after the extension ran; run it again".into(),
-            ));
+        edit.stage(&mut self.document)?;
+        if edit.moves_bytes() {
+            self.structure_changed();
         }
-        let (offset, bytes) = edit.overwrite();
-        self.document.overwrite(offset, bytes)?;
         self.edit_session = Some(Arc::new(()));
         self.insert_mode = false;
         Ok(())

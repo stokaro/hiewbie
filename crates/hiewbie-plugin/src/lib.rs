@@ -26,6 +26,12 @@
 //! A module whose manifest has `argument=` lines imports `hiewbie.argument` and
 //! reads the values the user entered before the run.
 //!
+//! A module whose manifest says `capability=edit` may change its copy of the
+//! input, and the host reads that copy back. One with `capability=resize`
+//! calls `hiewbie.replace` for each range it wants to change, also with more or
+//! fewer bytes. [`Report::edited`] returns either as a proposal, which needs
+//! the user's consent.
+//!
 //! A module that also exports `hiewbie_event` can redraw its view. The host
 //! then keeps the instance while the view is open, and [`Analysis::event`]
 //! starts one more bounded call that returns a new report.
@@ -42,7 +48,10 @@ use std::{
     time::Instant,
 };
 
-use hiewbie_core::extensions::{AnalysisManifest, Input, OutputKind, RowCommand};
+use hiewbie_core::extensions::{
+    AnalysisManifest, EditCapability, Edited, Input, OutputKind, RowCommand,
+};
+use hiewbie_core::{FileOffset, LiteralReplacement, MAX_EDIT_BYTES};
 use wasmi::{
     Caller, Config, EnforcedLimits, Engine, Instance, Linker, Memory, Module, Store, StoreLimits,
     StoreLimitsBuilder, TrapCode, TypedFunc, TypedResumableCall, TypedResumableCallHostTrap,
@@ -65,6 +74,11 @@ pub const MAX_GUEST_READ_BYTES: usize = 64 * 1024;
 pub const MAX_STATE_BYTES: usize = 64 * 1024;
 /// The most data one call may derive from its input.
 pub const MAX_DERIVED_BYTES: usize = 16 * 1024 * 1024;
+/// The most ranges one analysis may propose to replace.
+pub const MAX_REPLACED_RANGES: usize = 256;
+/// The most bytes it may put there in all. One range takes at most
+/// [`MAX_EDIT_BYTES`], as in any other edit.
+pub const MAX_REPLACEMENT_BYTES: usize = 1024 * 1024;
 /// Fuel for one host call that copies bytes, in addition to one unit per byte.
 pub const READ_FUEL: u64 = 1_000;
 pub const MAX_FINDINGS: usize = 256;
@@ -97,6 +111,8 @@ pub enum Rejection {
     StateSize,
     /// The guest derived more than [`MAX_DERIVED_BYTES`].
     DerivedSize,
+    /// The guest replaced too many ranges or put too many bytes there.
+    ReplacementSize,
     /// The host could not read the document.
     Read(String),
     InvalidExports,
@@ -131,6 +147,12 @@ impl fmt::Display for Rejection {
                 formatter,
                 "module output exceeds {} MiB",
                 MAX_DERIVED_BYTES / (1024 * 1024)
+            ),
+            Self::ReplacementSize => write!(
+                formatter,
+                "module replaced more than {MAX_REPLACED_RANGES} ranges, or put over {} KiB in one or {} MiB in all",
+                MAX_EDIT_BYTES / 1024,
+                MAX_REPLACEMENT_BYTES / (1024 * 1024)
             ),
             Self::Read(error) => write!(formatter, "cannot read the document: {error}"),
             Self::InvalidExports => formatter.write_str(
@@ -197,9 +219,9 @@ pub struct Report {
     pub findings: Vec<Finding>,
     /// Rows of the plugin's own view, in order.
     pub view: Vec<ViewRow>,
-    /// The input after the guest ran, when it may propose edits and the
-    /// bytes differ. The host decides whether to apply them.
-    pub edited: Option<Vec<u8>>,
+    /// What the guest proposes to change, if its manifest allows that. The
+    /// host decides whether to apply it.
+    pub edited: Option<Edited>,
     /// The extension's private data, when this call changed it. The host
     /// replaces what it keeps for the extension; empty data removes it.
     pub stored: Option<Vec<u8>>,
@@ -258,6 +280,7 @@ pub struct Plugin {
     module: Module,
     input: Input,
     output: Option<OutputKind>,
+    resizes: bool,
     fuel: u64,
     run_time: Duration,
 }
@@ -290,6 +313,9 @@ pub struct Analysis {
     output: Option<OutputKind>,
     /// What the current call derived so far.
     derived: Vec<u8>,
+    /// What the analysis wants to replace so far; `None` when the guest may
+    /// not replace anything.
+    replaced: Option<Vec<LiteralReplacement>>,
     /// What the user entered, in manifest order.
     arguments: Vec<Vec<u8>>,
     used: u64,
@@ -323,6 +349,13 @@ enum HostCall {
     Store { from: i32, len: i32 },
     /// `hiewbie.emit(from, len)`
     Emit { from: i32, len: i32 },
+    /// `hiewbie.replace(offset, removed, from, len)`
+    Replace {
+        offset: i64,
+        removed: i64,
+        from: i32,
+        len: i32,
+    },
     /// `hiewbie.argument(index, to, len) -> length`
     Argument { index: i32, to: i32, len: i32 },
 }
@@ -441,11 +474,26 @@ impl Plugin {
             }
             _ => {}
         }
+        let resizes = manifest.edits == Some(EditCapability::Resize);
+        match (imports(&REPLACE_IMPORTS), resizes) {
+            (true, false) => {
+                return Err(Rejection::Manifest(
+                    "the module replaces ranges, so its manifest needs capability=resize",
+                ));
+            }
+            (false, true) => {
+                return Err(Rejection::Manifest(
+                    "capability=resize needs a module that imports hiewbie.replace",
+                ));
+            }
+            _ => {}
+        }
         let plugin = Self {
             engine,
             module,
             input: manifest.input,
             output: manifest.output,
+            resizes,
             fuel: MAX_FUEL,
             run_time: MAX_RUN_TIME,
         };
@@ -560,6 +608,7 @@ impl Plugin {
             saved_state: Vec::new(),
             output: self.output,
             derived: Vec::new(),
+            replaced: self.resizes.then(Vec::new),
             arguments: Vec::new(),
             phase: Phase::Version,
             pending: None,
@@ -729,6 +778,15 @@ impl Analysis {
                         self.emit(from, len)?;
                         None
                     }
+                    HostCall::Replace {
+                        offset,
+                        removed,
+                        from,
+                        len,
+                    } => {
+                        self.replace(offset, removed, from, len)?;
+                        None
+                    }
                     HostCall::Argument { index, to, len } => {
                         Some(self.load_argument(index, to, len)?)
                     }
@@ -828,6 +886,49 @@ impl Analysis {
         Ok(())
     }
 
+    /// Note one range to replace. The bytes are copied now, so the guest may
+    /// reuse its buffer.
+    fn replace(&mut self, offset: i64, removed: i64, from: i32, len: i32) -> Result<(), Rejection> {
+        const RANGE: Rejection =
+            Rejection::Output("replaced ranges must be inside the input, in order, and apart");
+        let (from, len) = guest_range(from, len)?;
+        let (Ok(start), Ok(removed)) = (u64::try_from(offset), u64::try_from(removed)) else {
+            return Err(RANGE);
+        };
+        if start
+            .checked_add(removed)
+            .is_none_or(|end| end > self.extent)
+        {
+            return Err(RANGE);
+        }
+        let Some(replaced) = &self.replaced else {
+            return Err(Rejection::Output("only the analysis may replace a range"));
+        };
+        if replaced.last().is_some_and(|last| {
+            let last_start = last.offset.get();
+            start == last_start || start < last_start + last.removed
+        }) {
+            return Err(RANGE);
+        }
+        let earlier: usize = replaced.iter().map(|range| range.bytes.len()).sum();
+        if replaced.len() == MAX_REPLACED_RANGES
+            || len > MAX_EDIT_BYTES
+            || earlier + len > MAX_REPLACEMENT_BYTES
+        {
+            return Err(Rejection::ReplacementSize);
+        }
+        self.charge(len)?;
+        let bytes = self.guest_bytes(from, len)?;
+        if let Some(replaced) = &mut self.replaced {
+            replaced.push(LiteralReplacement {
+                offset: FileOffset::new(start),
+                removed,
+                bytes,
+            });
+        }
+        Ok(())
+    }
+
     /// Copy guest memory. The caller bounds `len`.
     fn guest_bytes(&self, from: usize, len: usize) -> Result<Vec<u8>, Rejection> {
         let mut bytes = vec![0; len];
@@ -878,7 +979,10 @@ impl Analysis {
                         .memory
                         .read(&self.store, self.input_at, &mut edited)
                         .map_err(|_| Rejection::MemoryLimit)?;
-                    report.edited = (edited != self.input).then_some(edited);
+                    report.edited = (edited != self.input).then_some(Edited::Input(edited));
+                }
+                if let Some(ranges) = self.replaced.take().filter(|ranges| !ranges.is_empty()) {
+                    report.edited = Some(Edited::Ranges(ranges));
                 }
                 let derived = std::mem::take(&mut self.derived);
                 if self.output == Some(OutputKind::Text)
@@ -917,6 +1021,7 @@ const DOCUMENT_IMPORTS: [&str; 3] = ["document_len", "cursor", "read"];
 const STORAGE_IMPORTS: [&str; 2] = ["load", "store"];
 const OUTPUT_IMPORTS: [&str; 1] = ["emit"];
 const ARGUMENT_IMPORTS: [&str; 1] = ["argument"];
+const REPLACE_IMPORTS: [&str; 1] = ["replace"];
 
 /// Whether the host provides this import, with its exact type.
 fn provided(import: &wasmi::ImportType<'_>) -> bool {
@@ -930,6 +1035,7 @@ fn provided(import: &wasmi::ImportType<'_>) -> bool {
         ("hiewbie", "load") => (&[I32, I32], &[I32]),
         ("hiewbie", "store" | "emit") => (&[I32, I32], &[]),
         ("hiewbie", "argument") => (&[I32, I32, I32], &[I32]),
+        ("hiewbie", "replace") => (&[I64, I64, I32, I32], &[]),
         _ => return false,
     };
     ty.params() == params && ty.results() == results
@@ -974,6 +1080,18 @@ fn imports(engine: &Engine) -> Result<Linker<Host>, wasmi::errors::LinkerError> 
             "emit",
             |from: i32, len: i32| -> Result<(), wasmi::Error> {
                 Err(wasmi::Error::host(HostCall::Emit { from, len }))
+            },
+        )?
+        .func_wrap(
+            "hiewbie",
+            "replace",
+            |offset: i64, removed: i64, from: i32, len: i32| -> Result<(), wasmi::Error> {
+                Err(wasmi::Error::host(HostCall::Replace {
+                    offset,
+                    removed,
+                    from,
+                    len,
+                }))
             },
         )?
         .func_wrap(

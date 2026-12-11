@@ -474,6 +474,7 @@ impl ExtensionPicker {
                     .as_deref()
                     .map(escaped_text)
                     .unwrap_or_default(),
+                proposal.movement().unwrap_or_default(),
                 "F5/F8 decide until unload; Alt+F5/Alt+F8 save the decision".into(),
                 self.error.clone().unwrap_or_else(|| {
                     "Applied bytes stay pending until F9 saves; Ctrl+Z undoes".into()
@@ -657,16 +658,16 @@ impl ExtensionPicker {
                     "{}{}{}{} · v{}",
                     manifest.input.description(),
                     match (manifest.edits, grants.decision(manifest)) {
-                        (false, _) => "",
-                        (true, None) => " · proposes edits",
-                        (true, Some(EditDecision::Allow)) if grants.is_saved(manifest) => {
-                            " · edits always allowed"
+                        (None, _) => String::new(),
+                        (Some(edits), None) => format!(" · {}", edits.description()),
+                        (Some(_), Some(EditDecision::Allow)) if grants.is_saved(manifest) => {
+                            " · edits always allowed".into()
                         }
-                        (true, Some(EditDecision::Deny)) if grants.is_saved(manifest) => {
-                            " · edits never allowed"
+                        (Some(_), Some(EditDecision::Deny)) if grants.is_saved(manifest) => {
+                            " · edits never allowed".into()
                         }
-                        (true, Some(EditDecision::Allow)) => " · edits allowed",
-                        (true, Some(EditDecision::Deny)) => " · edits denied",
+                        (Some(_), Some(EditDecision::Allow)) => " · edits allowed".into(),
+                        (Some(_), Some(EditDecision::Deny)) => " · edits denied".into(),
                     },
                     manifest.traits(),
                     if following == Some(manifest.id.as_str()) {
@@ -775,8 +776,8 @@ impl<S: ByteSource> Ui<S> {
                                         " always allowed"
                                     };
                                     self.notice(format!(
-                                        "Staged {} changed bytes; {} edits{scope}",
-                                        proposal.changed_bytes(),
+                                        "{}; {} edits{scope}",
+                                        proposal.staged(),
                                         manifest.name
                                     ));
                                     return UiAction::Continue;
@@ -931,10 +932,7 @@ impl<S: ByteSource> Ui<S> {
                 (KeyCode::Enter, KeyModifiers::NONE) => {
                     match self.stage_edit(|editor| editor.apply_extension_edit(&proposal)) {
                         Ok(()) => {
-                            self.notice(format!(
-                                "Staged {} changed bytes; F9 saves, Ctrl+Z undoes",
-                                proposal.changed_bytes()
-                            ));
+                            self.notice(format!("{}; F9 saves, Ctrl+Z undoes", proposal.staged()));
                             return UiAction::Continue;
                         }
                         Err(error) => picker.error = Some(error),
@@ -1320,7 +1318,7 @@ impl<S: ByteSource> Ui<S> {
                 Err(error) => error,
             });
         }
-        if manifest.edits || !manifest.storage {
+        if manifest.edits.is_some() || !manifest.storage {
             messages.push(self.forget_edit_decision(&manifest));
         }
         messages.join("; ")
@@ -1526,12 +1524,20 @@ impl<S: ByteSource> Ui<S> {
         let results = match result {
             Some(Ok(report)) => {
                 let mut proposal = match report.edited {
-                    Some(_) if let Some(reason) = self.editor.extension_edit_blocker() => {
+                    Some(_)
+                        if let Some(reason) = self.editor.extension_edit_blocker(&run.manifest) =>
+                    {
                         error = Some(format!("Proposed changes discarded: {reason}"));
                         None
                     }
                     Some(edited) => {
-                        match ProposedEdit::new(run.base, revision.clone(), run.input, edited) {
+                        match ProposedEdit::new(
+                            self.editor.document_mut(),
+                            run.base,
+                            revision.clone(),
+                            run.input,
+                            edited,
+                        ) {
                             Ok(proposal) => proposal,
                             Err(rejection) => {
                                 error = Some(rejection.to_string());
@@ -1548,8 +1554,8 @@ impl<S: ByteSource> Ui<S> {
                             Ok(()) => {
                                 self.dialog = None;
                                 self.notice(format!(
-                                    "Staged {} changed bytes; {name} edits allowed until unload",
-                                    edit.changed_bytes()
+                                    "{}; {name} edits allowed until unload",
+                                    edit.staged()
                                 ));
                                 return;
                             }

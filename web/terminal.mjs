@@ -3509,7 +3509,9 @@ function renderExtensionResults(data) {
     summary.setAttribute("aria-live", "polite");
     summary.textContent = data.summary;
     if (reviewing) {
-        const lines = [`${data.name} proposes changes`, data.proposal.changes, data.proposal.preview]
+        const lines = [`${data.name} proposes changes`, data.proposal.changes, data.proposal.preview,
+            data.proposal.movement]
+            .filter(Boolean)
             .map((text) => {
                 const line = document.createElement("p");
                 line.textContent = text;

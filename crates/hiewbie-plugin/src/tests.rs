@@ -60,6 +60,7 @@ struct Guest {
     manifest_storage: bool,
     manifest_output: Option<OutputKind>,
     manifest_arguments: Vec<Argument>,
+    manifest_edits: Option<EditCapability>,
     start: bool,
     /// The body of `hiewbie_event(row, key)`, when exported.
     event: Option<Vec<u8>>,
@@ -80,6 +81,7 @@ impl Guest {
             manifest_storage: false,
             manifest_output: None,
             manifest_arguments: Vec::new(),
+            manifest_edits: None,
             start: false,
             event: None,
         }
@@ -133,12 +135,13 @@ impl Guest {
         let mut module = b"\0asm\x01\0\0\0".to_vec();
         // Types: () -> i32, (i32) -> i32, () -> (), (i32, i32) -> i32,
         // () -> i64, (i64, i32, i32) -> i32, (i32, i32) -> (),
-        // (i32, i32, i32) -> i32.
-        let mut types = vec![8, 0x60, 0, 1, 0x7f, 0x60, 1, 0x7f, 1, 0x7f, 0x60, 0, 0];
+        // (i32, i32, i32) -> i32, (i64, i64, i32, i32) -> ().
+        let mut types = vec![9, 0x60, 0, 1, 0x7f, 0x60, 1, 0x7f, 1, 0x7f, 0x60, 0, 0];
         types.extend([0x60, 2, 0x7f, 0x7f, 1, 0x7f, 0x60, 0, 1, 0x7e]);
         types.extend([0x60, 3, 0x7e, 0x7f, 0x7f, 1, 0x7f]);
         types.extend([0x60, 2, 0x7f, 0x7f, 0]);
         types.extend([0x60, 3, 0x7f, 0x7f, 0x7f, 1, 0x7f]);
+        types.extend([0x60, 4, 0x7e, 0x7e, 0x7f, 0x7f, 0]);
         section(1, &types, &mut module);
         let base = self.imports.len() as u8;
         if !self.imports.is_empty() {
@@ -241,6 +244,7 @@ impl Guest {
             storage: self.manifest_storage,
             output: self.manifest_output,
             arguments: self.manifest_arguments.clone(),
+            edits: self.manifest_edits,
             ..manifest(self.manifest_input, false)
         };
         Plugin::load(&self.encode(), &manifest)
@@ -702,7 +706,7 @@ fn only_an_edit_run_reads_the_changed_input_back() {
     let canceled = AtomicBool::new(false);
     let input = [0xcc, 0xcc, 0xcc];
     let report = plugin.analyze(&input, Access::Edit, &canceled).unwrap();
-    assert_eq!(report.edited.as_deref(), Some(&[0xcc, 0x90, 0xcc][..]));
+    assert_eq!(report.edited, Some(Edited::Input(vec![0xcc, 0x90, 0xcc])));
     // The same guest cannot propose anything without edit access.
     let report = plugin.analyze(&input, Access::Read, &canceled).unwrap();
     assert_eq!(report, Report::default());
@@ -1402,7 +1406,7 @@ fn manifest(input: Input, edits: bool) -> AnalysisManifest {
         module: "follow.wasm".into(),
         sha256: [0; 32],
         input,
-        edits,
+        edits: edits.then_some(EditCapability::Overwrite),
         storage: false,
         output: None,
         arguments: Vec::new(),
@@ -1783,6 +1787,194 @@ fn derived_output_is_bounded_and_needs_its_declaration() {
     };
     let message = unused.load().err().unwrap().to_string();
     assert!(message.contains("imports hiewbie.emit"), "{message}");
+}
+
+impl Guest {
+    fn resizing(body: &[u8]) -> Self {
+        Self {
+            imports: vec![("hiewbie", "replace", 8)],
+            manifest_edits: Some(EditCapability::Resize),
+            ..Self::analyze(body)
+        }
+    }
+}
+
+fn replace(offset: i64, removed: i64, from: i32, len: i32) -> Vec<u8> {
+    [
+        i64_const(offset),
+        i64_const(removed),
+        i32_const(from),
+        i32_const(len),
+        vec![0x10, 0],
+    ]
+    .concat()
+}
+
+#[test]
+fn replaced_ranges_come_back_in_order_from_a_call_that_succeeded() {
+    let run = |body: &[u8], input: &[u8]| Guest::resizing(body).run(input);
+    let range = |offset: u64, removed: u64, bytes: &[u8]| LiteralReplacement {
+        offset: FileOffset::new(offset),
+        removed,
+        bytes: bytes.to_vec(),
+    };
+    let body = [
+        replace(0, 2, INPUT, 1),
+        replace(2, 0, INPUT + 1, 3),
+        // An insertion right after the last byte.
+        replace(4, 0, INPUT, 2),
+        i32_const(0),
+    ]
+    .concat();
+    assert_eq!(
+        run(&body, b"abcd").unwrap().edited,
+        Some(Edited::Ranges(vec![
+            range(0, 2, b"a"),
+            range(2, 0, b"bcd"),
+            range(4, 0, b"ab"),
+        ]))
+    );
+    // The host copies at once, and a changed input buffer proposes nothing.
+    let store = |value| [i32_const(INPUT), i32_const(value), vec![0x3a, 0, 0]].concat();
+    let body = [
+        replace(0, 1, INPUT, 1),
+        store(0x7a),
+        replace(1, 1, INPUT, 1),
+        i32_const(0),
+    ]
+    .concat();
+    assert_eq!(
+        run(&body, b"abcd").unwrap().edited,
+        Some(Edited::Ranges(vec![range(0, 1, b"a"), range(1, 1, b"z")]))
+    );
+    let only_store = [store(0x7a), i32_const(0)].concat();
+    assert_eq!(run(&only_store, b"abcd").unwrap().edited, None);
+
+    // A call that traps or returns a bad report proposes nothing.
+    let trap = [replace(0, 1, INPUT, 0), vec![0]].concat();
+    assert_eq!(run(&trap, b"abcd"), Err(Rejection::Trap));
+    for (first, second) in [
+        // Outside the input.
+        ((0, 5), None),
+        ((5, 0), None),
+        ((-1, 0), None),
+        ((0, -1), None),
+        ((i64::MAX, i64::MAX), None),
+        // Overlapping, out of order, or at the same offset.
+        ((0, 2), Some((1, 1))),
+        ((2, 0), Some((1, 0))),
+        ((1, 0), Some((1, 1))),
+    ] {
+        let mut body = replace(first.0, first.1, INPUT, 0);
+        if let Some((offset, removed)) = second {
+            body.extend(replace(offset, removed, INPUT, 0));
+        }
+        body.extend(i32_const(0));
+        assert_eq!(
+            run(&body, b"abcd"),
+            Err(Rejection::Output(
+                "replaced ranges must be inside the input, in order, and apart"
+            )),
+            "{first:?} {second:?}"
+        );
+    }
+}
+
+#[test]
+fn replaced_ranges_are_bounded_and_need_their_declaration() {
+    let run = |count: usize, len: usize| {
+        let mut body: Vec<u8> = (0..count)
+            .flat_map(|index| replace(index as i64, 1, 0, len as i32))
+            .collect();
+        body.extend(i32_const(0));
+        Guest {
+            memory: (2, Some(2)),
+            ..Guest::resizing(&body)
+        }
+        .run(&[0; 1024])
+    };
+    assert!(run(MAX_REPLACED_RANGES, 0).is_ok());
+    assert_eq!(
+        run(MAX_REPLACED_RANGES + 1, 0),
+        Err(Rejection::ReplacementSize)
+    );
+    assert_eq!(MAX_REPLACEMENT_BYTES, 16 * MAX_EDIT_BYTES);
+    assert!(run(16, MAX_EDIT_BYTES).is_ok());
+    assert_eq!(run(17, MAX_EDIT_BYTES), Err(Rejection::ReplacementSize));
+    assert_eq!(run(1, MAX_EDIT_BYTES + 1), Err(Rejection::ReplacementSize));
+
+    // The module alone decides which capability its manifest can name, so a
+    // saved decision for its hash never covers the other one.
+    let undeclared = Guest {
+        manifest_edits: Some(EditCapability::Overwrite),
+        ..Guest::resizing(&i32_const(0))
+    };
+    let message = undeclared.load().err().unwrap().to_string();
+    assert!(message.contains("needs capability=resize"), "{message}");
+    let unused = Guest {
+        manifest_edits: Some(EditCapability::Resize),
+        ..Guest::returning(0)
+    };
+    let message = unused.load().err().unwrap().to_string();
+    assert!(message.contains("imports hiewbie.replace"), "{message}");
+}
+
+#[test]
+fn an_event_cannot_replace_a_range() {
+    let guest = Guest {
+        imports: vec![("hiewbie", "replace", 8)],
+        manifest_edits: Some(EditCapability::Resize),
+        ..Guest::with_event([replace(0, 1, INPUT, 0), i32_const(14)].concat())
+    };
+    let plugin = guest.load().unwrap();
+    let canceled = AtomicBool::new(false);
+    let mut analysis = plugin.start(&[0xcc], Access::Read).unwrap();
+    analysis.run(&canceled, &mut no_document).unwrap();
+    assert!(analysis.event(press(0, ' ')));
+    assert_eq!(
+        analysis.run(&canceled, &mut no_document),
+        Err(Rejection::Output("only the analysis may replace a range"))
+    );
+}
+
+const HEX: &[u8] = include_bytes!("../../../examples/plugins/hex-to-bytes/hex-to-bytes.wasm");
+
+#[test]
+fn the_hex_example_replaces_the_text_with_its_bytes() {
+    let plugin = Plugin::load(
+        HEX,
+        &AnalysisManifest {
+            edits: Some(EditCapability::Resize),
+            ..manifest(Input::Block, false)
+        },
+    )
+    .unwrap();
+    let run = |input: &[u8]| {
+        plugin
+            .analyze(input, Access::Read, &AtomicBool::new(false))
+            .unwrap()
+    };
+    let report = run(b"4d 5A\r\n9000");
+    assert_eq!(report.message.unwrap(), "11 characters spell 4 bytes");
+    assert_eq!(
+        report.edited,
+        Some(Edited::Ranges(vec![LiteralReplacement {
+            offset: FileOffset::new(0),
+            removed: 11,
+            bytes: vec![0x4d, 0x5a, 0x90, 0],
+        }]))
+    );
+    let report = run(b"4d 5g");
+    assert_eq!(report.edited, None);
+    assert_eq!(report.findings[0].offset, 4);
+    for (input, message) in [
+        (&b"4d5"[..], "The last byte has only one digit"),
+        (b" \n", "The block has no digits"),
+    ] {
+        let report = run(input);
+        assert_eq!(report.message.unwrap(), message);
+        assert_eq!(report.edited, None);
+    }
 }
 
 const C_ARRAY: &[u8] = include_bytes!("../../../examples/plugins/copy-as-c/copy-as-c.wasm");

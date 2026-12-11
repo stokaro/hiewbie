@@ -9,6 +9,7 @@ version 2 manifest that names it.
 | --- | --- | --- |
 | [copy-as-c](copy-as-c) | The marked block | The block as a C array in text that you can save to a file; its manifest declares `output=text` |
 | [dwords-in-range](dwords-in-range) | 64 KiB from the cursor | 32-bit values between two numbers that you enter before the run, for example the addresses that point into one section; its manifest has two `argument=` lines |
+| [hex-to-bytes](hex-to-bytes) | The marked block | Hexadecimal text, and proposes the bytes it spells in its place, which makes the file shorter; its manifest declares `capability=resize` |
 | [int3-runs](int3-runs) | 64 KiB from the cursor | Runs of four or more 0xCC bytes, which compilers use as padding between functions |
 | [int3-to-nop](int3-to-nop) | The marked block | The same runs, and proposes 0x90 (NOP) in their place; its manifest declares `capability=edit` |
 | [mz-header](mz-header) | 64 KiB from the cursor | A view of the DOS header fields and, when `e_lfanew` points inside the input, the PE signature and COFF file header; Space or Enter on a section title folds the section, and the next run starts the same way because the manifest declares `storage=private`; each field row goes to its bytes, one row decodes the DOS program, and one marks the PE header as a block. The two signatures are also findings |
@@ -44,7 +45,8 @@ in Hex, and its copies nearby are underlined. F3 in the catalog stops it.
 To try the edit example, mark a block in Hex or Decode with `*` at both ends,
 load `int3-to-nop/int3-to-nop.hxe` the same way, and run **Int3 padding to
 NOP**. Enter applies the proposed bytes, F9 saves them, and Escape discards
-them.
+them. `hex-to-bytes/hex-to-bytes.hxe` works the same way on a block of text such as
+`4D 5A 90 00`, and its review also says that the bytes after the block move.
 
 For the output example, mark a block, load `copy-as-c/copy-as-c.hxe` and run **Block
 as a C array**. F2 asks where to save the text.
