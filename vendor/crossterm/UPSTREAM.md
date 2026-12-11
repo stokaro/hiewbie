@@ -42,6 +42,11 @@ Terminal.app prints the final characters of the queries that it does not know. T
 exchange saves the cursor position first. If no private mode is reported, it goes
 back there and erases the rest of the line.
 
+At the end of a session the frontend sends one more terminal attributes query and
+discards the input before its answer, for at most 500 milliseconds. The release of the
+last key or mouse button can arrive after the application turned these reports off, for
+example over SSH. Without raw mode the shell would print it.
+
 The Mio and device-file readers share the Unix key parser. The parser
 uses a 35-millisecond window to distinguish bare Escape from a split
 legacy Alt chord or VT prefix and preserves adjacent Escape events. An active

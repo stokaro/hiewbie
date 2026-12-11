@@ -101,7 +101,7 @@ pub(crate) mod sys;
 #[cfg(feature = "events")]
 pub use sys::supports_keyboard_enhancement;
 #[cfg(all(unix, feature = "events"))]
-pub use sys::{query_terminal_session_status, TerminalSessionStatus};
+pub use sys::{discard_late_input, query_terminal_session_status, TerminalSessionStatus};
 
 /// Tells whether the raw mode is enabled.
 ///

@@ -274,6 +274,8 @@ const SESSION_PRIVATE_MODES: [u16; 15] = [
 pub struct TerminalSessionStatus {
     /// Whether the terminal answered a progressive keyboard flags query.
     pub keyboard_enhancement: bool,
+    /// Whether the terminal answered the primary device attributes query.
+    pub answers_queries: bool,
     /// The cursor style, when the terminal answered a DECRQSS query for it.
     pub cursor_style: Option<crate::cursor::SetCursorStyle>,
     private_modes: [Option<bool>; SESSION_PRIVATE_MODES.len()],
@@ -317,19 +319,7 @@ pub fn query_terminal_session_status() -> io::Result<TerminalSessionStatus> {
         write!(query, "\x1b[?{number}$p")?;
     }
     query.extend_from_slice(b"\x1b[?u\x1b[c");
-    let send = |bytes: &[u8]| {
-        let output = File::open("/dev/tty").and_then(|mut file| {
-            file.write_all(bytes)?;
-            file.flush()
-        });
-        if output.is_err() {
-            let mut stdout = io::stdout().lock();
-            stdout.write_all(bytes)?;
-            stdout.flush()?;
-        }
-        io::Result::Ok(())
-    };
-    send(&query)?;
+    send_query(&query)?;
 
     let mut status = TerminalSessionStatus::default();
     let deadline = Instant::now() + Duration::from_secs(2);
@@ -358,15 +348,66 @@ pub fn query_terminal_session_status() -> io::Result<TerminalSessionStatus> {
                 }
             }
             InternalEvent::KeyboardEnhancementFlags(_) => status.keyboard_enhancement = true,
-            InternalEvent::PrimaryDeviceAttributes => break,
+            InternalEvent::PrimaryDeviceAttributes => {
+                status.answers_queries = true;
+                break;
+            }
             _ => {}
         }
     }
     if status.private_modes.iter().all(Option::is_none) {
         // Terminal.app prints the end of each query that it does not know.
-        send(b"\x1b8\x1b[K")?;
+        send_query(b"\x1b8\x1b[K")?;
     }
     Ok(status)
+}
+
+#[cfg(feature = "events")]
+fn send_query(bytes: &[u8]) -> io::Result<()> {
+    use std::io::Write;
+
+    let output = File::open("/dev/tty").and_then(|mut file| {
+        file.write_all(bytes)?;
+        file.flush()
+    });
+    if output.is_err() {
+        let mut stdout = io::stdout().lock();
+        stdout.write_all(bytes)?;
+        stdout.flush()?;
+    }
+    Ok(())
+}
+
+/// Discard what the terminal sent before it knew that a session ended.
+///
+/// Call this with raw mode enabled after turning off key and mouse reports. A
+/// report can already be on its way then, and a shell would print it. The
+/// answer to one more query follows the last of them.
+#[cfg(feature = "events")]
+pub fn discard_late_input(timeout: std::time::Duration) -> io::Result<()> {
+    use crate::event::{
+        filter::{EventFilter, TerminalSessionFilter},
+        poll_internal, read_internal, InternalEvent,
+    };
+    use std::time::{Duration, Instant};
+
+    send_query(b"\x1b[c")?;
+    let deadline = Instant::now() + timeout;
+    while let Some(remaining) = deadline.checked_duration_since(Instant::now()) {
+        if !poll_internal(Some(remaining), &TerminalSessionFilter)?
+            || matches!(
+                read_internal(&TerminalSessionFilter)?,
+                InternalEvent::PrimaryDeviceAttributes
+            )
+        {
+            break;
+        }
+    }
+    // A session that continues later must not get them either.
+    while poll_internal(Some(Duration::ZERO), &EventFilter)? {
+        read_internal(&EventFilter)?;
+    }
+    Ok(())
 }
 
 /// execute tput with the given argument and parse
