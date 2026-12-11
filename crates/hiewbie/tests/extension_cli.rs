@@ -751,3 +751,45 @@ fn a_service_is_named_on_the_command_line() {
     ));
     assert!(error.contains("require --run-extension"), "{error}");
 }
+
+/// The release guests run this script with the packaged editor. Here it keeps
+/// the expected report current.
+#[cfg(unix)]
+#[test]
+fn the_check_for_release_guests_accepts_the_examples() {
+    let build = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../build");
+    let directory = tempfile::tempdir().unwrap();
+    for entry in fs::read_dir(build.join("../examples/plugins")).unwrap() {
+        let entry = entry.unwrap().path();
+        for file in entry
+            .is_dir()
+            .then(|| fs::read_dir(entry).unwrap())
+            .into_iter()
+            .flatten()
+        {
+            let file = file.unwrap();
+            let name = file.file_name().into_string().unwrap();
+            if name.ends_with(".hxe") || name.ends_with(".wasm") {
+                fs::copy(file.path(), directory.path().join(name)).unwrap();
+            }
+        }
+    }
+    let output = Command::new("sh")
+        .arg(build.join("extension-check.sh"))
+        .arg(env!("CARGO_BIN_EXE_hiewbie"))
+        .arg(directory.path())
+        .arg(build.join("extension-check.txt"))
+        .output()
+        .unwrap();
+    let said = String::from_utf8_lossy(&output.stdout);
+    assert!(
+        output.status.success(),
+        "{said}{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    assert!(said.contains(&format!(
+        "Extension int3-runs {}",
+        manifest_field("int3-runs", "sha256")
+    )));
+    assert!(said.ends_with("HIEWBIE_EXTENSIONS=11\n"), "{said}");
+}

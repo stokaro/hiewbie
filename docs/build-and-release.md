@@ -269,6 +269,14 @@ The workflow retains the exact
 tarball, locked notices, SHA-256, and build, ELF, and runtime reports. The
 coverage is emulated x64 and ARM64 on UFS. Hardware, other filesystems, and physical
 terminal combinations remain outside this evidence.
+Each guest also runs eleven of the [example extensions](../examples/plugins/README.md)
+with the packaged editor. [`build/extension-check.sh`](../build/extension-check.sh)
+compares what they report with the
+[expected text](../build/extension-check.txt) and prints the SHA-256 of each module
+into the guest log. The Ubuntu guests do the same. Native CI jobs run this check on
+macOS and Linux, and the extension tests use the same module files on Windows and in
+the browser.
+
 After the runtime marker, the driver requests an orderly guest poweroff and
 still requires QEMU to exit successfully. The bounded shutdown grace is 30
 seconds for x64 and 90 seconds for the slower full-system ARM64 TCG guest.

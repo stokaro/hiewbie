@@ -51,6 +51,14 @@ def run(binary: Path, version: str, expected_digest: str) -> dict:
         "x86 Decode is not reported as available",
     )
 
+    # The same modules run on every other platform.
+    probe = Path(__file__).resolve().parent
+    subprocess.run(
+        ["sh", str(probe / "extension-check.sh"), str(binary), str(probe / "extensions"),
+         str(probe / "extension-check.txt")],
+        check=True, timeout=120,
+    )
+
     pty.SESSION_SECONDS = 60.0
     pty.ACTION_SECONDS = 10.0
     with tempfile.TemporaryDirectory(prefix="hiewbie-linux-") as temp:

@@ -147,6 +147,9 @@ printf '\037\040\003\325\300\003\137\326' >arm64.bin
 grep -qw nop arm64.txt
 grep -qw ret arm64.txt
 
+# The same modules run on every other platform.
+/bin/sh /mnt/extension-check.sh "$binary" /mnt/extensions /mnt/extension-check.txt
+
 printf '\353\000\303\000' >branches.bin
 run_in_pty DECODE branches.bin
 

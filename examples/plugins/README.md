@@ -3,7 +3,8 @@
 These modules use plugin ABI 1, described in
 [ADR 0008](../../docs/adr/0008-wasm-plugin-runtime.md#production-analysis-abi).
 Each directory holds the Rust source, the built `.wasm` module, and the
-version 2 manifest that names it.
+version 2 manifest that names it. [Extension coverage](../../docs/extension-coverage.md)
+says what a module can do and what it still cannot.
 
 | Plugin | Input | Reports |
 | --- | --- | --- |
