@@ -407,6 +407,9 @@ pub(crate) enum Request {
     ExtensionForget {
         index: usize,
     },
+    ExtensionFollow {
+        index: usize,
+    },
     ExtensionDecisionsRestore {
         records: Vec<hiewbie_core::extensions::SavedEditDecision>,
     },
@@ -1175,6 +1178,8 @@ pub(crate) struct Frame {
     extensions: Vec<ExtensionEntryFrame>,
     #[serde(skip_serializing_if = "Option::is_none")]
     extension_run: Option<ExtensionRunFrame>,
+    /// The worker steps the extension that follows the cursor.
+    extension_follow_pending: bool,
     extension_results: Option<ExtensionResultsFrame>,
     /// Every saved decision, present only after a change, for the page to
     /// store.
@@ -1226,6 +1231,7 @@ pub(crate) struct Session<S: ByteSource> {
     /// Saved decisions changed since the last frame; the page stores them.
     extension_decisions_changed: bool,
     extension_run: Option<ExtensionRun>,
+    extension_follower: Option<hiewbie_plugin::Follower>,
     extension_results: Option<ExtensionResults>,
     extension_ticket: u32,
     replay: Option<ScriptPlayback>,
@@ -1284,6 +1290,7 @@ impl<S: ByteSource> Session<S> {
             extension_decision_storage: false,
             extension_decisions_changed: false,
             extension_run: None,
+            extension_follower: None,
             extension_results: None,
             extension_ticket: 0,
             replay: None,
@@ -1848,6 +1855,7 @@ impl<S: ByteSource> Session<S> {
                     .apply_extension_edit(ticket, extensions::decision_scope(session, save));
             }
             Request::ExtensionForget { index } => return self.forget_extension_decision(index),
+            Request::ExtensionFollow { index } => return self.toggle_extension_follow(index),
             Request::ExtensionDecisionsRestore { records } => {
                 return self.restore_extension_decisions(&records);
             }
@@ -4966,6 +4974,7 @@ impl<S: ByteSource> Session<S> {
             request_failed: self.request_failed,
             extensions: self.extension_entries(),
             extension_run: self.extension_run_frame(),
+            extension_follow_pending: self.extension_follow_pending(),
             extension_results: self.extension_results_frame(),
             saved_extension_decisions: std::mem::take(&mut self.extension_decisions_changed)
                 .then(|| self.extension_grants.saved()),
@@ -5743,6 +5752,69 @@ mod tests {
         assert_eq!(session.frame().status, "");
         // A stale ticket cannot mark anything.
         session.request(Request::ExtensionMark { ticket });
+        assert!(session.frame().request_failed);
+    }
+
+    #[test]
+    fn browser_extension_follows_the_cursor_until_stopped() {
+        use hiewbie_plugin::FollowStep;
+        use std::time::Duration;
+
+        let follow = |session: &mut Session<MemorySource>| {
+            let mut changed = false;
+            while session.extension_follow_pending() {
+                changed |= session.step_extension_follow(Duration::ZERO) != FollowStep::Running;
+            }
+            changed
+        };
+        let marked = |session: &Session<MemorySource>, offset: u64| {
+            session.editor.extension_mark(FileOffset::new(offset))
+        };
+        let mut session = session_with_plugin();
+        session.request(Request::Mode { mode: "hex".into() });
+        let index = analysis_index(&mut session);
+        assert_eq!(session.frame().extensions[0].follows, None);
+        assert_eq!(session.frame().extensions[index].follows, Some(false));
+        assert!(!session.frame().extension_follow_pending);
+
+        session.request(Request::ExtensionFollow { index });
+        let frame = session.frame();
+        assert_eq!(frame.status, "Int3 padding runs follows the cursor");
+        assert_eq!(frame.extensions[index].follows, Some(true));
+        assert!(frame.extension_follow_pending);
+        assert!(follow(&mut session));
+        assert!(marked(&session, 0x10) && marked(&session, 0x38));
+        assert!(!session.frame().extension_follow_pending);
+
+        // The analysis starts at the cursor, so moving past a run drops it.
+        session.request(Request::Goto { input: "20".into() });
+        assert!(session.frame().extension_follow_pending);
+        assert!(follow(&mut session));
+        assert!(!marked(&session, 0x10) && marked(&session, 0x38));
+
+        // An edit pauses it and hides the marks; the next state resumes it.
+        session.request(Request::Begin);
+        session.request(Request::Key { input: '4' });
+        assert!(!session.frame().extension_follow_pending);
+        assert!(!marked(&session, 0x38));
+        assert_eq!(
+            session.step_extension_follow(Duration::ZERO),
+            FollowStep::Idle
+        );
+        session.request(Request::Discard);
+        assert!(follow(&mut session));
+        assert!(marked(&session, 0x38));
+        assert!(!session.dirty());
+
+        session.request(Request::ExtensionFollow { index });
+        let frame = session.frame();
+        assert_eq!(
+            frame.status,
+            "Int3 padding runs no longer follows the cursor"
+        );
+        assert_eq!(frame.extensions[index].follows, Some(false));
+        assert!(!marked(&session, 0x38) && !frame.extension_follow_pending);
+        session.request(Request::ExtensionFollow { index: 0 });
         assert!(session.frame().request_failed);
     }
 

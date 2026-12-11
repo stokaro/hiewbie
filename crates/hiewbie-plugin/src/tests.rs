@@ -1371,3 +1371,129 @@ fn the_zip_example_survives_damaged_archives() {
         }
     }
 }
+
+const SAME: &[u8] = include_bytes!("../../../examples/plugins/same-bytes/same-bytes.wasm");
+
+fn manifest(input: Input, edits: bool) -> hiewbie_core::extensions::AnalysisManifest {
+    hiewbie_core::extensions::AnalysisManifest {
+        id: "follow".into(),
+        name: "Follow".into(),
+        version: "1.0".into(),
+        module: "follow.wasm".into(),
+        sha256: [0; 32],
+        input,
+        edits,
+    }
+}
+
+fn editor(bytes: Vec<u8>) -> hiewbie_core::Editor<hiewbie_core::MemorySource> {
+    let document = hiewbie_core::Document::new(hiewbie_core::MemorySource::new(bytes));
+    let mut editor = hiewbie_core::Editor::new(document, false);
+    editor
+        .dispatch(hiewbie_core::Command::SetMode(hiewbie_core::ViewMode::Hex))
+        .unwrap();
+    editor
+}
+
+fn go(editor: &mut hiewbie_core::Editor<hiewbie_core::MemorySource>, offset: u64) {
+    editor
+        .dispatch(hiewbie_core::Command::Goto(hiewbie_core::FileOffset::new(
+            offset,
+        )))
+        .unwrap();
+}
+
+/// Step until the run for the current position ends.
+fn settle(
+    follower: &mut Follower,
+    plugin: &Plugin,
+    editor: &mut hiewbie_core::Editor<hiewbie_core::MemorySource>,
+) -> FollowStep {
+    loop {
+        match follower.step(plugin, editor) {
+            FollowStep::Running => {}
+            step => return step,
+        }
+    }
+}
+
+#[test]
+fn a_follower_marks_the_current_position_and_rests() {
+    let mut bytes = vec![0; 0x1_0000];
+    for offset in [0x100, 0x200, 0x9000] {
+        bytes[offset..offset + 4].copy_from_slice(b"ABCD");
+    }
+    bytes[0x300..0x304].copy_from_slice(b"WXYZ");
+    bytes[0x400..0x404].copy_from_slice(b"WXYZ");
+    let plugin = Plugin::load(SAME, Input::Document).unwrap();
+    let mut editor = editor(bytes);
+    let mut follower = Follower::new(manifest(Input::Document, false)).unwrap();
+    let marked = |editor: &hiewbie_core::Editor<_>, offset| {
+        editor.extension_mark(hiewbie_core::FileOffset::new(offset))
+    };
+
+    go(&mut editor, 0x200);
+    assert!(follower.is_pending(&editor));
+    assert_eq!(
+        settle(&mut follower, &plugin, &mut editor),
+        FollowStep::Changed
+    );
+    // 0x9000 is more than 32 KiB away, and the bytes at the cursor are not a
+    // copy of themselves.
+    assert!(marked(&editor, 0x100) && marked(&editor, 0x103));
+    assert!(!marked(&editor, 0x200) && !marked(&editor, 0x9000));
+    assert!(!follower.is_pending(&editor));
+    assert_eq!(follower.step(&plugin, &mut editor), FollowStep::Idle);
+
+    // A new position replaces the marks, and an edit hides them at once.
+    go(&mut editor, 0x300);
+    assert!(follower.is_pending(&editor));
+    assert_eq!(
+        settle(&mut follower, &plugin, &mut editor),
+        FollowStep::Changed
+    );
+    assert!(marked(&editor, 0x400) && !marked(&editor, 0x100));
+    editor.dispatch(hiewbie_core::Command::BeginEdit).unwrap();
+    assert!(!follower.is_pending(&editor));
+    assert_eq!(follower.step(&plugin, &mut editor), FollowStep::Idle);
+    assert!(!marked(&editor, 0x400));
+    assert!(!editor.document().is_dirty());
+}
+
+#[test]
+fn a_follower_drops_an_unfinished_run_when_the_cursor_moves() {
+    let plugin = Guest::spin().load().unwrap();
+    let mut editor = editor(vec![0xcc; 64]);
+    let mut follower = Follower::new(manifest(Input::Window, false)).unwrap();
+    // Each position starts with a full deadline, however often it moves.
+    for offset in 0..3 {
+        go(&mut editor, offset);
+        assert_eq!(follower.step(&plugin, &mut editor), FollowStep::Running);
+        follower.add_time(MAX_RUN_TIME * 3 / 4);
+    }
+    assert_eq!(follower.step(&plugin, &mut editor), FollowStep::Running);
+    follower.add_time(MAX_RUN_TIME * 3 / 4);
+    assert_eq!(
+        follower.step(&plugin, &mut editor),
+        FollowStep::Failed(Rejection::Deadline.to_string())
+    );
+}
+
+#[test]
+fn a_follower_only_takes_modules_that_need_no_answer() {
+    assert!(Follower::supports(&manifest(Input::Window, false)));
+    assert!(Follower::supports(&manifest(Input::Document, false)));
+    assert!(Follower::new(manifest(Input::Window, true)).is_err());
+    assert!(Follower::new(manifest(Input::Block, false)).is_err());
+
+    // A position without input clears the marks and keeps following.
+    let plugin = Guest::report("F 0 1 here\n").load().unwrap();
+    let mut editor = editor(Vec::new());
+    let mut follower = Follower::new(manifest(Input::Window, false)).unwrap();
+    assert_eq!(
+        settle(&mut follower, &plugin, &mut editor),
+        FollowStep::Changed
+    );
+    assert!(!editor.extension_mark(hiewbie_core::FileOffset::new(0)));
+    assert!(!follower.is_pending(&editor));
+}

@@ -3333,6 +3333,15 @@ function showExtensions() {
         entry.title = extension.description;
         entry.dataset.dialogContent = "";
         entry.disabled = extension.block && (!frame.block_marked || frame.mode === "Text");
+        if (extension.follows != null) {
+            const follow = button(extension.follows
+                ? `Stop following with ${extension.name}` : `Follow with ${extension.name}`, () => {
+                closePanel();
+                send("extension_follow", { index });
+            });
+            follow.title = "Run the extension again as the cursor moves and mark its findings";
+            return [entry, follow];
+        }
         if (!extension.decided) return [entry];
         const forget = button(`Forget ${extension.name} decision`, () => {
             closePanel();

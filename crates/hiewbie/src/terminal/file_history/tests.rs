@@ -162,6 +162,58 @@ fn extensions_and_their_decisions_stay_loaded_across_files() {
 }
 
 #[test]
+fn an_extension_follows_the_cursor_into_the_next_file() {
+    let root = tempfile::tempdir().unwrap();
+    let first = fixture(root.path(), "first.bin", &[0x55; 64]);
+    let second = fixture(
+        root.path(),
+        "second.bin",
+        &[[0x55; 16], [0xCC; 16]].concat(),
+    );
+    let installed = root.path().join("extensions");
+    fs::create_dir(&installed).unwrap();
+    let example = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/plugins/int3-runs");
+    for name in ["int3-runs.hxe", "int3-runs.wasm"] {
+        fs::copy(example.join(name), installed.join(name)).unwrap();
+    }
+    let mut ui = open(&first, false);
+    ui.extension_directory = Some(installed);
+    let mut files = FileSession::new(
+        &ui,
+        Some(&first),
+        vec![second.clone()],
+        false,
+        FileStartup::default(),
+    );
+    let key = |ui: &mut Ui<FileSource>, code| {
+        ui.key(KeyEvent::new(code, KeyModifiers::NONE));
+    };
+    let follow = |ui: &mut Ui<FileSource>| {
+        while ui.follow_pending() {
+            ui.step_follower();
+        }
+    };
+    key(&mut ui, KeyCode::F(11));
+    for _ in 0..ui.extensions.len() - 1 {
+        key(&mut ui, KeyCode::Down);
+    }
+    key(&mut ui, KeyCode::F(3));
+    key(&mut ui, KeyCode::Esc);
+    assert!(ui.follow_pending());
+    follow(&mut ui);
+    assert!(!ui.editor.extension_mark(FileOffset::new(0x10)));
+
+    files.advance(&mut ui, FileNavigation::NextArgument);
+    assert_eq!(active_path(&ui), second);
+    files.refresh(&mut ui, true);
+    ui.dispatch(Command::SetMode(ViewMode::Hex));
+    assert!(ui.follow_pending());
+    follow(&mut ui);
+    assert!(ui.editor.extension_mark(FileOffset::new(0x10)));
+    assert!(!ui.editor.extension_mark(FileOffset::new(0x0F)));
+}
+
+#[test]
 fn history_restores_mapped_slice_viewport_search_and_independent_slots() {
     use hiewbie_core::{formats::VirtualAddress, instructions::DecodeMode};
 

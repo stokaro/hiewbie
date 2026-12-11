@@ -502,6 +502,7 @@ impl FileSession {
         next.extension_grants = std::mem::take(&mut ui.extension_grants);
         next.extension_directory = ui.extension_directory.take();
         next.extension_grants_path = ui.extension_grants_path.take();
+        next.extension_follower = ui.extension_follower.take();
         next.integer_value_histories = std::mem::take(&mut ui.integer_value_histories);
         next.assembly_history = std::mem::take(&mut ui.assembly_history);
         next.fill_assembly_history = std::mem::take(&mut ui.fill_assembly_history);

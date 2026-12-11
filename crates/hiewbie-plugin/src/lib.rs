@@ -36,6 +36,10 @@ use wasmi::{
     TypedResumableCallOutOfFuel, Val, ValType,
 };
 
+mod host;
+
+pub use host::{FollowStep, Follower, StartError, Started, marks, start};
+
 /// The plugin ABI version a module must report from `hiewbie_abi`.
 pub const ABI: i32 = 1;
 pub const MAX_MODULE_BYTES: usize = 1024 * 1024;

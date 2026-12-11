@@ -586,6 +586,9 @@ fn run_session(
         let action = loop {
             let timeout = if ui.macro_replay.is_some() && ui.screen_export.is_none() {
                 Duration::ZERO
+            } else if ui.follow_pending() {
+                // Step the extension as soon as no input is waiting.
+                Duration::ZERO
             } else {
                 Duration::from_millis(100)
             };
@@ -692,6 +695,9 @@ fn run_session(
             }
             if ui.macro_replay.is_some() && ui.screen_export.is_none() {
                 ui.advance_macro();
+                continue 'draw;
+            }
+            if ui.step_follower() {
                 continue 'draw;
             }
         };
@@ -1813,6 +1819,8 @@ struct Ui<S: ByteSource> {
     /// session only.
     extension_grants_path: Option<PathBuf>,
     extension_discovery: extensions::Discovery,
+    /// Runs again after each cursor move and marks its findings.
+    extension_follower: Option<hiewbie_plugin::Follower>,
     /// Session decisions about edit proposals, per module artifact.
     extension_grants: hiewbie_core::extensions::EditGrants,
     assembly_select: bool,
@@ -1927,6 +1935,7 @@ impl<S: ByteSource> Ui<S> {
             extension_directory: None,
             extension_grants_path: None,
             extension_discovery: extensions::Discovery::default(),
+            extension_follower: None,
             extension_grants: hiewbie_core::extensions::EditGrants::default(),
             assembly_select: false,
             cooperative_analysis: !eager_analysis,

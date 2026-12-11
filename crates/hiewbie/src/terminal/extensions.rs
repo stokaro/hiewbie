@@ -12,8 +12,10 @@ use hiewbie_core::extensions::{
     AnalysisManifest, Catalog, Descriptor, EditDecision, EditGrants, Entry, Operation, ProposedEdit,
 };
 use hiewbie_core::formats::FileRange;
-use hiewbie_core::{ByteSource, Command, DocumentRevision, ExtensionMark, FileOffset};
-use hiewbie_plugin::{Analysis, Finding, Plugin, Rejection, Report, ViewEvent, ViewKey, ViewRow};
+use hiewbie_core::{ByteSource, Command, DocumentRevision, FileOffset};
+use hiewbie_plugin::{
+    Analysis, Finding, FollowStep, Follower, Plugin, Rejection, Report, ViewEvent, ViewKey, ViewRow,
+};
 use ratatui::{
     Frame, Terminal,
     crossterm::event::{KeyCode, KeyEvent, KeyModifiers, MouseEvent},
@@ -45,12 +47,16 @@ pub(super) enum ExtensionAction {
     Never,
     Forget,
     Mark,
+    Follow,
 }
 
 const HELP_KEYS: &[Binding<ExtensionAction>] = &[Binding::help_key(ExtensionAction::Help)];
 const LIST_KEYS: &[Binding<ExtensionAction>] = &[
     Binding::help_key(ExtensionAction::Help),
     Binding::new(2, "Load", ExtensionAction::Load).documented("Load a local .hxe manifest"),
+    Binding::new(3, "Follow", ExtensionAction::Follow).documented(
+        "Run the selected extension again as the cursor moves and mark its findings; F3 again stops it",
+    ),
     Binding::new(5, "Rescan", ExtensionAction::Rescan)
         .documented("Reload the manifests in the extension directory"),
     Binding::new(6, "Forget", ExtensionAction::Forget)
@@ -102,6 +108,16 @@ pub(super) struct ExtensionPicker {
     pointer: ListPointer,
     results: Option<Box<Results>>,
     pending: Option<PendingRun>,
+}
+
+/// What the catalog lists, and the state it shows for each entry.
+pub(super) struct Entries<'a> {
+    pub(super) catalog: &'a Catalog,
+    /// File names and reasons from the extension directory.
+    pub(super) failures: &'a [(String, String)],
+    pub(super) grants: &'a EditGrants,
+    /// The id of the extension that follows the cursor.
+    pub(super) following: Option<&'a str>,
 }
 
 /// A loaded analysis module, kept beside its catalog entry.
@@ -259,11 +275,15 @@ impl ExtensionPicker {
         &mut self,
         frame: &mut Frame<'_>,
         area: Rect,
-        catalog: &Catalog,
-        failures: &[(String, String)],
-        grants: &EditGrants,
+        entries: &Entries<'_>,
         history: &History<String>,
     ) {
+        let Entries {
+            catalog,
+            failures,
+            grants,
+            following,
+        } = *entries;
         let rows = catalog.len() + failures.len();
         let reviewing = self
             .results
@@ -491,7 +511,7 @@ impl ExtensionPicker {
             .clone()
             .or_else(|| match catalog.entry(self.selected) {
                 Some(Entry::Analysis(manifest)) => Some(format!(
-                    "{}{} · v{}",
+                    "{}{}{} · v{}",
                     manifest.input.description(),
                     match (manifest.edits, grants.decision(manifest)) {
                         (false, _) => "",
@@ -504,6 +524,11 @@ impl ExtensionPicker {
                         }
                         (true, Some(EditDecision::Allow)) => " · edits allowed",
                         (true, Some(EditDecision::Deny)) => " · edits denied",
+                    },
+                    if following == Some(manifest.id.as_str()) {
+                        " · follows the cursor"
+                    } else {
+                        ""
                     },
                     manifest.version
                 )),
@@ -611,6 +636,9 @@ impl<S: ByteSource> Ui<S> {
                         }
                     }
                 }
+                ExtensionAction::Follow => {
+                    picker.error = Some(self.toggle_extension_follow(picker.selected));
+                }
                 ExtensionAction::Forget => {
                     picker.error = Some(self.forget_edit_decision(picker.selected));
                 }
@@ -621,21 +649,10 @@ impl<S: ByteSource> Ui<S> {
                             self.editor.clear_extension_marks(Some(owner));
                             Some("Marks cleared".into())
                         } else {
-                            let marks = results
-                                .findings
-                                .iter()
-                                .map(|finding| ExtensionMark {
-                                    range: FileRange {
-                                        offset: results.target(finding),
-                                        len: finding.len,
-                                    },
-                                    label: finding.label.clone(),
-                                })
-                                .collect();
                             match self.editor.set_extension_marks(
                                 owner,
                                 results.revision.clone(),
-                                marks,
+                                hiewbie_plugin::marks(results.base, &results.findings),
                             ) {
                                 Ok(()) => Some(format!(
                                     "Marked {} findings until the document changes; F3 clears",
@@ -894,6 +911,81 @@ impl<S: ByteSource> Ui<S> {
         action
     }
 
+    /// Let the extension in a catalog row follow the cursor, or stop the one
+    /// that does. Returns what to say.
+    fn toggle_extension_follow(&mut self, index: usize) -> String {
+        let Some(Entry::Analysis(manifest)) = self.extensions.entry(index) else {
+            return "Only analysis extensions can follow the cursor".into();
+        };
+        let name = manifest.name.clone();
+        if self
+            .extension_follower
+            .as_ref()
+            .is_some_and(|follower| follower.id() == manifest.id)
+        {
+            self.stop_following();
+            return format!("{name} no longer follows the cursor");
+        }
+        match Follower::new(manifest.clone()) {
+            Ok(follower) => {
+                self.stop_following();
+                self.extension_follower = Some(follower);
+                format!("{name} follows the cursor; F3 stops it")
+            }
+            Err(reason) => reason.into(),
+        }
+    }
+
+    fn stop_following(&mut self) {
+        self.extension_follower = None;
+        self.editor.clear_followed_marks();
+    }
+
+    /// Whether the extension that follows the cursor has work and nothing
+    /// covers the view it marks.
+    pub(super) fn follow_pending(&self) -> bool {
+        self.dialog.is_none()
+            && self.screen_export.is_none()
+            && self.macro_replay.is_none()
+            && self
+                .extension_follower
+                .as_ref()
+                .is_some_and(|follower| follower.is_pending(&self.editor))
+    }
+
+    /// Run one slice of that extension, a few milliseconds. The main loop
+    /// calls this between input events. Returns whether to draw again.
+    pub(super) fn step_follower(&mut self) -> bool {
+        if !self.follow_pending() {
+            return false;
+        }
+        let Some(follower) = &mut self.extension_follower else {
+            return false;
+        };
+        let Some(plugin) = self
+            .extension_plugins
+            .iter()
+            .find(|loaded| loaded.id == follower.id())
+            .map(|loaded| Arc::clone(&loaded.plugin))
+        else {
+            self.stop_following();
+            return true;
+        };
+        let started = Instant::now();
+        let step = follower.step(&plugin, &mut self.editor);
+        follower.add_time(started.elapsed());
+        match step {
+            FollowStep::Idle | FollowStep::Running => false,
+            FollowStep::Changed => true,
+            FollowStep::Failed(reason) => {
+                let message = format!("{} no longer follows the cursor: {reason}", follower.name());
+                self.stop_following();
+                self.notice(escaped_text(&message));
+                true
+            }
+        }
+    }
+
     /// Catalog rows plus the manifests that failed to load.
     pub(super) fn extension_rows(&self) -> usize {
         self.extensions.len() + self.extension_discovery.failures.len()
@@ -1032,6 +1124,13 @@ impl<S: ByteSource> Ui<S> {
         self.extension_plugins.retain(|loaded| loaded.id != id);
         self.extension_grants.revoke(id);
         self.editor.clear_extension_marks(Some(id));
+        if self
+            .extension_follower
+            .as_ref()
+            .is_some_and(|follower| follower.id() == id)
+        {
+            self.stop_following();
+        }
         self.extension_discovery
             .loaded
             .retain(|loaded| loaded != id);

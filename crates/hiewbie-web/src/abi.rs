@@ -248,6 +248,22 @@ pub extern "C" fn hx_extension_step(ticket: u32, elapsed_ms: u32) -> u32 {
     })
 }
 
+/// Run one fuel slice of the extension that follows the cursor.
+/// `previous_ms` is how long the last call took. Returns 0 when it has nothing
+/// to do, 1 while it is still running, and 2 when the view changed.
+#[allow(unsafe_code)]
+#[unsafe(no_mangle)]
+pub extern "C" fn hx_extension_follow_step(previous_ms: u32) -> u32 {
+    with_session(|session| {
+        let previous = std::time::Duration::from_millis(u64::from(previous_ms));
+        match session.step_extension_follow(previous) {
+            hiewbie_plugin::FollowStep::Idle => 0,
+            hiewbie_plugin::FollowStep::Running => 1,
+            hiewbie_plugin::FollowStep::Changed | hiewbie_plugin::FollowStep::Failed(_) => 2,
+        }
+    })
+}
+
 #[allow(unsafe_code)]
 #[unsafe(no_mangle)]
 pub extern "C" fn hx_start_macro() -> u32 {

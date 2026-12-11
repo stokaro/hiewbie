@@ -2852,6 +2852,18 @@ list. Analysis without the edit capability never changes the document and needs
 no permission. The module sees only the selected bytes, or with
 `input=document` the open file: no path, no other file and no network.
 
+**F3 Follow** in the catalog lets the selected extension follow the cursor. The
+editor then runs it again after each cursor move and each change of the
+document, and shows its findings as marks in the views. The marks are a separate
+layer: the ones **F3 Mark** made stay. The run takes place between key presses,
+so moving the cursor never waits for it, and a newer position replaces an
+unfinished run. An edit, a search or an open dialog pauses it. One extension
+follows at a time. F3 on the same row stops it, as does unloading the extension,
+and its marks disappear at once. Following continues in the next file you open. If
+a run fails, it stops and the status line gives the reason. Extensions that propose edits or analyze a marked block
+cannot follow. The [same-bytes example](../examples/plugins/README.md) uses this
+to mark copies of the four bytes at the cursor.
+
 Loading rejects a module over 1 MiB, a module with a start function or with
 imports other than the document reads that `input=document` allows, a module
 without the plugin ABI 1 exports, and a module that uses an unsupported Wasm
@@ -2869,7 +2881,8 @@ command once. When a view accepts keys, they go to the module with the
 focused row. **F3 Mark in views**, or F3, underlines the findings in Hex and Code until the
 document changes, and the status line shows the label at the cursor when it
 has no other message; the browser Text view shows neither annotation colors nor
-marks. The
+marks. **Follow with** next to an entry does the same as F3 in the native
+catalog, and **Stop following with** ends it. The
 [Wasm plugin runtime decision](adr/0008-wasm-plugin-runtime.md#production-analysis-abi)
 describes the ABI, and [examples/plugins](../examples/plugins/README.md) has
 buildable examples.

@@ -266,6 +266,22 @@ or marking another run removes them and leaves user annotations alone. Marks
 are never persisted. Module-supplied colors and persisted annotations remain
 open.
 
+An extension can also follow the cursor. This is a host mode, not an ABI or
+manifest feature: the user turns it on for any module that only reads and needs
+no marked block. `Follower` in `hiewbie-plugin` holds the state for both hosts.
+It compares the cursor and the `DocumentRevision` with the ones its marks
+describe, starts a fresh instance when they differ, and drops an unfinished run
+as soon as they differ again. The native main loop runs one fuel slice between
+polls for input, on the same thread; the browser worker runs up to eight on a
+timer of its own. Only the time spent in slices counts toward the deadline, so a
+suspended process does not end the run. The marks live in a second layer of the
+editor, bound to the revision like the first one. Stopping, unloading or a failed
+run clears that layer and leaves nothing that could write to it later.
+
+A fresh instance per position keeps runs independent, at the cost of repeating
+the instantiation. A module that kept state between positions would need an ABI
+for events outside a view, which no extension needs yet.
+
 A manifest that declares `capability=edit` lets the module propose bytes.
 The ABI does not change: after `hiewbie_analyze` returns and the report
 parses, the host reads the input span back from the address
