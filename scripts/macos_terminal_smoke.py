@@ -23,6 +23,7 @@ import kitty_terminal_smoke as scenario
 
 # The delay lets the application deliver one key before the next one.
 KEY_DELAY = 0.05
+WINDOW_ATTEMPTS = 3
 KEY_CODES = {
     "f1": 122, "f2": 120, "f3": 99, "f4": 118, "f5": 96, "f6": 97, "f7": 98, "f8": 100,
     "f9": 101, "f10": 109, "f11": 103, "f12": 111, "left": 123, "right": 124, "down": 125,
@@ -52,6 +53,7 @@ class ScriptedWindow:
     report_keys: tuple[str, ...]
     report_checks: tuple[str, ...]
     command_arrows = False
+    shortest_run = 0
     cursor_styles: tuple[int, ...] = (5,)
     private_text: tuple[str, ...] = ()
 
@@ -60,17 +62,33 @@ class ScriptedWindow:
         starter = root / "start.sh"
         # Not with clear(1). It also clears the scrollback, and iTerm2 then asks
         # whether it may, and takes the first key as the answer.
-        starter.write_text(f"#!/bin/sh\ncd {shlex.quote(str(root))}\nprintf '\\033[H\\033[2J'\n"
+        starter.write_text(f"#!/bin/sh\ncd {shlex.quote(str(root))}\n"
+                           "while [ ! -e go ]; do sleep 0.1; done\nprintf '\\033[H\\033[2J'\n"
                            f"exec {shlex.join(command)}\n")
         starter.chmod(0o755)
+        # A desktop without a user does not always give a new window the focus,
+        # and iTerm2 can stop to answer. The command starts after this, so
+        # another attempt hides nothing that the editor does.
+        for attempt in range(1, WINDOW_ATTEMPTS + 1):
+            try:
+                self.prepare(starter)
+                break
+            except (RuntimeError, subprocess.TimeoutExpired) as error:
+                self.picture(f"-window-{attempt}")
+                if attempt == WINDOW_ATTEMPTS or "HIEWBIE_DISPOSABLE_DESKTOP" not in os.environ:
+                    raise
+                print(f"No usable window in attempt {attempt}, {self.name} starts again: {error}",
+                      file=sys.stderr, flush=True)
+                subprocess.run(["pkill", "-KILL", "-x", self.process], check=False)
+                time.sleep(2)
+        (root / "go").touch()
+
+    def prepare(self, starter: Path) -> None:
         self.window = self.open(starter)
-        try:
-            self.resize(80, 25)
-            scenario.wait_for(lambda: self.dimensions() == [80, 25], f"an 80 by 25 {self.name} window")
-            scenario.wait_for(self.takes_keys, f"the keyboard focus in {self.name}")
-        except BaseException:
-            self.close()
-            raise
+        self.opened = time.monotonic()
+        self.resize(80, 25)
+        scenario.wait_for(lambda: self.dimensions() == [80, 25], f"an 80 by 25 {self.name} window")
+        scenario.wait_for(self.takes_keys, f"the keyboard focus in {self.name}", 15)
 
     def tell(self, *lines: str) -> str:
         return osascript(f'tell application id "{self.application}"', *lines, "end tell")
@@ -124,12 +142,28 @@ class ScriptedWindow:
         pass
 
     def close(self) -> None:
-        if sys.exc_info()[0] and (directory := os.environ.get("HIEWBIE_SCREENSHOTS")):
-            subprocess.run(["screencapture", "-x", f"{directory}/{self.process}.png"], check=False)
-        # Both applications ask about a window that still runs a program.
+        failed = sys.exc_info()[0] is not None
+        if failed:
+            self.picture()
+        # Both applications ask about a window that still runs a program, and a
+        # question that nobody answers blocks the next window.
+        time.sleep(max(0, self.opened + self.shortest_run - time.monotonic()))
         (self.root / "release").touch()
-        time.sleep(0.5)
+        try:
+            scenario.wait_for(lambda: not self.runs(), f"the end of the program in {self.name}",
+                              2 if failed else 15)
+        except RuntimeError:
+            if not failed:
+                raise
         self.close_window()
+
+    def picture(self, suffix: str = "") -> None:
+        if directory := os.environ.get("HIEWBIE_SCREENSHOTS"):
+            subprocess.run(["screencapture", "-x", f"{directory}/{self.process}{suffix}.png"], check=False)
+
+    def runs(self) -> bool:
+        """Whether the window still runs its program."""
+        raise NotImplementedError
 
 
 class TerminalApp(ScriptedWindow):
@@ -164,6 +198,9 @@ class TerminalApp(ScriptedWindow):
         self.tell(f"set number of columns of selected tab of {self.window} to {width}",
                   f"set number of rows of selected tab of {self.window} to {height}")
 
+    def runs(self) -> bool:
+        return self.tell(f"busy of selected tab of {self.window}") == "true"
+
     def close_window(self) -> None:
         self.tell(f"close {self.window} saving no")
 
@@ -172,6 +209,8 @@ class ITerm2(ScriptedWindow):
     name = "iTerm2"
     application = "com.googlecode.iterm2"
     process = "iTerm2"
+    # It asks about a command that ends within three seconds.
+    shortest_run = 4
     rows = 25
     reports_modes = True
     # It takes the shape of the cursor and can keep the blinking of its profile.
@@ -210,9 +249,12 @@ class ITerm2(ScriptedWindow):
         self.tell(f"set columns of {self.session()} to {width}", f"set rows of {self.session()} to {height}")
         self.rows = height
 
-    def close_window(self) -> None:
+    def runs(self) -> bool:
         # The window closes with the session that ended.
-        if self.tell(f"exists {self.window}") == "true":
+        return self.tell(f"exists {self.window}") == "true"
+
+    def close_window(self) -> None:
+        if self.runs():
             self.tell(f"close {self.window}")
 
 

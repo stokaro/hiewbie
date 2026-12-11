@@ -107,6 +107,8 @@ public static class PromptConsole {
     [DllImport("user32.dll", SetLastError = true)] static extern bool OpenClipboard(IntPtr owner);
     [DllImport("user32.dll", SetLastError = true)] static extern bool EmptyClipboard();
     [DllImport("user32.dll")] static extern bool CloseClipboard();
+    [DllImport("user32.dll")] static extern IntPtr GetClipboardOwner();
+    [DllImport("user32.dll")] static extern uint GetClipboardSequenceNumber();
     [DllImport("user32.dll", SetLastError = true)] static extern uint EnumClipboardFormats(uint previous);
     [DllImport("user32.dll", SetLastError = true)] static extern IntPtr GetClipboardData(uint format);
     [DllImport("user32.dll", SetLastError = true)] static extern IntPtr SetClipboardData(uint format, IntPtr memory);
@@ -366,6 +368,15 @@ public static class PromptConsole {
         WaitForClipboard(IntPtr.Zero);
         try { return EnumClipboardFormats(0); }
         finally { CloseClipboard(); }
+    }
+
+    // For a failure: who changed the clipboard, and what is in it now.
+    public static string ClipboardState() {
+        uint process;
+        GetWindowThreadProcessId(GetClipboardOwner(), out process);
+        return String.Format("format {0} now, change {1}, owner {2}", FirstClipboardFormat(),
+            GetClipboardSequenceNumber(),
+            process == 0 ? "none" : System.Diagnostics.Process.GetProcessById((int)process).ProcessName);
     }
 
     public static byte[] ClipboardBytes(uint format) {

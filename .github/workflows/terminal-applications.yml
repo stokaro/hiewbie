@@ -99,7 +99,11 @@ jobs:
           commit="$(git rev-parse HEAD)"
           failed=
           mkdir -p target/evidence
-          export HIEWBIE_SCREENSHOTS="$PWD/target/evidence"
+          export HIEWBIE_SCREENSHOTS="$PWD/target/evidence" HIEWBIE_DISPOSABLE_DESKTOP=1
+          # An application that starts again must not bring its old windows back.
+          for application in com.apple.Terminal com.googlecode.iterm2; do
+            defaults write "$application" ApplePersistenceIgnoreState -bool true
+          done
           open -g -a iTerm
           # macOS can ask whether iTerm2 may use the local network, in a window
           # that takes the keyboard. The editor needs no network. The question

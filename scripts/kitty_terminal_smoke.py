@@ -78,7 +78,9 @@ stdin = sys.stdin.fileno()
 suspend = sys.argv[3] == "suspend"
 # Short enough for the narrowest window. A terminal can keep only the end of a
 # wrapped line on the screen when the window grows again.
-print("SMOKE PRIMARY SCREEN", flush=True)
+# A smaller window pushes rows of the editor into the scrollback of iTerm2, which
+# can then join the first row of the primary screen to them. Check the second.
+print("FIRST ROW\nSMOKE PRIMARY SCREEN", flush=True)
 if suspend:
     settings = termios.tcgetattr(stdin)
     settings[3] &= ~termios.ECHO
@@ -323,6 +325,13 @@ def replay(binary: Path, open_window=KittyWindow, *, suspend: bool = False) -> t
             window.close()
 
 
+def wait_for_primary(window, description: str) -> None:
+    try:
+        wait_for(lambda: "SMOKE PRIMARY SCREEN" in window.screen(), description)
+    except RuntimeError as error:
+        raise RuntimeError(f"{error}. {window.name} shows {window.screen()!r} after {window.history()!r}") from error
+
+
 def verify_inherited_modes(root: Path, window, *, suspend: bool) -> dict:
     stages = ("before", "suspended", "after") if suspend else ("before", "after", "after-key-report")
     observations = {
@@ -483,7 +492,7 @@ def exercise(root: Path, fixture: Path, window, *, suspend: bool) -> list[list[i
                     f"{window.name} terminal discipline on suspend: before={(root / 'before').read_text()}; "
                     f"stopped={stopped.read_text()}"
                 )
-            wait_for(lambda: "SMOKE PRIMARY SCREEN" in screen(), "the primary screen on suspend")
+            wait_for_primary(window, "the primary screen on suspend")
             resize(100, 34)
         finally:
             os.kill(editor, signal.SIGCONT)
@@ -509,7 +518,7 @@ def exercise(root: Path, fixture: Path, window, *, suspend: bool) -> list[list[i
         raise RuntimeError("The editor quit with an unsuccessful status")
     if (root / "before").read_bytes() != (root / "after").read_bytes():
         raise RuntimeError("The editor changed the inherited terminal discipline")
-    wait_for(lambda: "SMOKE PRIMARY SCREEN" in screen(), "the restored primary screen")
+    wait_for_primary(window, "the restored primary screen")
     sizes = [[80, 25], [96, 30], [23, 8], [120, 35], [96, 30]]
     if suspend:
         wait_for(lambda: "HIEWBIE TERMINAL SHELL READY" in screen(), "a working shell after exit")
