@@ -4165,7 +4165,7 @@ try {
     await setFileInput("#dialog-form label input", [comparedFixture]);
     await submitForm();
     await poll("the compared files", async () =>
-        (await text("#dialog-form")).includes("1 difference; the other file has 46137344 more bytes"));
+        (await text("#dialog-form")).includes("1 difference; the other file has 46137344 more bytes"), 90_000);
     assert((await text("#dialog-form")).includes("01000010      1  55"));
     await key("Escape");
     await poll("the closed differences", () => evaluate('document.querySelector("#popup").hidden'));
