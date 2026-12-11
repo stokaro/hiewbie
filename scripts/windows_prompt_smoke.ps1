@@ -265,7 +265,10 @@ function Check-WindowsTerminalModifiedKey {
         Expect-Screen 'Windows console input with VT'
         Send-HostKey F3 $alt
         Expect-Screen 'key code=F(3) modifiers=KeyModifiers(ALT)'
-        Expect-Screen 'VT bytes'
+        # Windows Terminal drops a modifier that is pressed alone unless the
+        # editor asks for whole key records.
+        Expect-Screen 'Windows console input with VT and win32-input-mode'
+        Expect-Screen 'console modifier press held=KeyModifiers(ALT)'
         Send-HostKey Escape
         Expect-Screen 'key code=Esc'
         Send-HostKey Escape
@@ -276,8 +279,12 @@ function Check-WindowsTerminalModifiedKey {
         if ([PromptConsole]::InputMode() -ne $inheritedInputMode) {
             throw 'Windows Terminal key report did not restore the input mode.'
         }
-        if (![PromptConsole]::Screen().Contains($primary)) {
-            throw 'Windows Terminal key report did not restore the primary screen.'
+        # The printed report can be longer than the window. It then scrolls the
+        # marker out, but the live view with its instructions must be gone.
+        $screen = [PromptConsole]::Screen()
+        $scrolled = $screen.Contains('key code=Esc') -and !$screen.Contains('Press a test key')
+        if (!$screen.Contains($primary) -and !$scrolled) {
+            throw "Windows Terminal key report did not restore the primary screen:`n$screen"
         }
     } finally {
         if (!$editor.HasExited) { $editor.Kill(); $editor.WaitForExit() }
@@ -285,19 +292,21 @@ function Check-WindowsTerminalModifiedKey {
     }
 }
 function Check-WindowsTerminalHostInput {
-    Exercise 'windows-terminal-host-input.bin' ([byte[]](65,66,67)) {
+    $Host.UI.RawUI.WindowTitle = [PromptConsole]::TerminalTitle
+    Exercise 'host-input.bin' ([byte[]](65,66,67)) {
         Send-Key F4; Send-Key F2
         Send-Key F7; Send-Key Tab 9
         Expect-Screen 'Forward'
         [PromptConsole]::Clipboard('wt-host-paste')
         Send-HostKey V $control
         Expect-Screen 'wt-host-paste'
+        # Windows Terminal removes the escape character itself, so this is text
+        # and not F10.
         [PromptConsole]::Clipboard([string][char]27 + '[21~')
         Send-HostKey V $control
-        Expect-Screen 'Paste contains control characters'
-        Expect-Screen 'wt-host-paste' 'Target not found'
+        Expect-Screen 'wt-host-paste[21~'
         Send-Key Escape 27
-        Expect-Screen 'windows-terminal-host-input.bin' 'Forward'
+        Expect-Screen 'host-input.bin' 'Forward'
         Assert-Unchanged
     }
     Invoke-Check 'windows-terminal-modified-key' { Check-WindowsTerminalModifiedKey }
@@ -1855,8 +1864,9 @@ try {
         Expect-Screen 'Save screen (HIEW)'
         [PromptConsole]::Clipboard('*')
         Send-Key V 22 $control
-        if ([PromptConsole]::FirstClipboardFormat() -ne 13) {
-            throw 'Pasting the reserved destination published the screen.'
+        $format = [PromptConsole]::FirstClipboardFormat()
+        if ($format -ne 13) {
+            throw "The clipboard has format $format before Enter accepts the reserved destination."
         }
         Send-Key Enter 13
         Expect-Screen 'Screen copied to the clipboard' 'Save screen (HIEW)'
