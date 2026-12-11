@@ -53,6 +53,7 @@ class ScriptedWindow:
     report_keys: tuple[str, ...]
     report_checks: tuple[str, ...]
     command_arrows = False
+    shortest_run = 0
     cursor_styles: tuple[int, ...] = (5,)
     private_text: tuple[str, ...] = ()
 
@@ -84,6 +85,7 @@ class ScriptedWindow:
 
     def prepare(self, starter: Path) -> None:
         self.window = self.open(starter)
+        self.opened = time.monotonic()
         self.resize(80, 25)
         scenario.wait_for(lambda: self.dimensions() == [80, 25], f"an 80 by 25 {self.name} window")
         scenario.wait_for(self.takes_keys, f"the keyboard focus in {self.name}", 15)
@@ -145,6 +147,7 @@ class ScriptedWindow:
             self.picture()
         # Both applications ask about a window that still runs a program, and a
         # question that nobody answers blocks the next window.
+        time.sleep(max(0, self.opened + self.shortest_run - time.monotonic()))
         (self.root / "release").touch()
         try:
             scenario.wait_for(lambda: not self.runs(), f"the end of the program in {self.name}",
@@ -206,6 +209,8 @@ class ITerm2(ScriptedWindow):
     name = "iTerm2"
     application = "com.googlecode.iterm2"
     process = "iTerm2"
+    # It asks about a command that ends within three seconds.
+    shortest_run = 4
     rows = 25
     reports_modes = True
     # It takes the shape of the cursor and can keep the blinking of its profile.
