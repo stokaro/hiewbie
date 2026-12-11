@@ -2819,7 +2819,8 @@ lines are optional after `input`, in this order: `format=` lines make F8
 [names and comments](#names-for-a-module), `storage=private` lets it
 [keep data](#private-data) between runs, `output=text` or `output=bytes` lets
 it [derive a file](#derived-output) from the input, `run=long` allows it a
-[longer run](#long-runs), and up to four `argument=`
+[longer run](#long-runs), up to four `uses=` lines name
+[services](#services-of-other-modules) of other modules, and up to four `argument=`
 lines ask for [values](#values-for-a-module) before each run. `capability=edit` or
 `capability=resize` lets it propose [edits](#edit-extensions) instead of an output.
 Analysis is unavailable during an edit, a search, or a block transfer.
@@ -2947,6 +2948,19 @@ needed.
 `--extension-argument ID=VALUE` sets one value the module asks for and can be
 repeated. The other values keep the defaults from the manifest. A value that does
 not fit its kind ends the command before the module runs.
+
+### Services of other modules
+
+Some modules need another one. The catalog shows **uses a service** for such a module,
+and **Serves other extensions** for one that only answers others. Load both, in any
+order, or install both in the extension directory. If the service is missing, running the
+module says which one to load, for example **Load an extension that provides base64 1**.
+The number is the version of the service; another version does not count. The service
+gets only what the module sends to it and cannot read your file.
+
+On the command line, `--extension-service MANIFEST` loads the service. The
+[base64-text example](../examples/plugins/README.md) finds base64 and shows the text in
+it with the help of the base64-decoder example.
 
 ### Long runs
 

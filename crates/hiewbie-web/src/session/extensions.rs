@@ -375,6 +375,13 @@ impl<S: ByteSource> Session<S> {
             })
             .map_err(|(_, error)| Error::Analysis(error))?;
         plugin.arguments = Some(texts);
+        let modules = self.extension_plugins.iter().map(|loaded| &loaded.plugin);
+        let services = hiewbie_plugin::services(manifest, modules).map_err(Error::Analysis)?;
+        let plugin = self
+            .extension_plugins
+            .iter()
+            .find(|loaded| loaded.id == manifest.id)
+            .ok_or_else(|| Error::Analysis("Extension module is no longer loaded".into()))?;
         let Started {
             analysis,
             revision,
@@ -391,6 +398,7 @@ impl<S: ByteSource> Session<S> {
                     .cloned()
                     .unwrap_or_default(),
                 arguments,
+                services,
             },
         )
         .map_err(|error| match error {
@@ -773,7 +781,8 @@ impl<S: ByteSource> Session<S> {
             return FollowStep::Changed;
         };
         follower.add_time(previous);
-        let step = follower.step(&loaded.plugin, &mut self.editor);
+        let modules = self.extension_plugins.iter().map(|loaded| &loaded.plugin);
+        let step = follower.step(&loaded.plugin, modules, &mut self.editor);
         if let FollowStep::Failed(reason) = &step {
             let message = format!("{} no longer follows the cursor: {reason}", follower.name());
             self.stop_following();

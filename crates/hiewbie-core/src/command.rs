@@ -3300,6 +3300,11 @@ impl<S: ByteSource> Editor<S> {
                 }
                 (FileOffset::new(0), 0)
             }
+            Input::Request => {
+                return Err(Error::Analysis(
+                    "This extension only works for other extensions".into(),
+                ));
+            }
         };
         let mut bytes = vec![0; len];
         if self.document.read_at(offset, &mut bytes)? != len {

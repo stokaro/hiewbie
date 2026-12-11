@@ -105,16 +105,19 @@ pub(crate) struct RunSource {
 impl PendingRun {
     /// Read the input a manifest asks for and start its module on it, with
     /// the values the user entered and the private data it kept in `data`.
-    pub(crate) fn prepare<S: ByteSource>(
+    /// `loaded` has the modules that may provide a service it uses.
+    pub(crate) fn prepare<'a, S: ByteSource>(
         editor: &mut Editor<S>,
         manifest: &AnalysisManifest,
         plugin: &Plugin,
+        loaded: impl Iterator<Item = &'a Plugin> + Clone,
         arguments: Vec<Vec<u8>>,
         data: Option<&Path>,
     ) -> Result<Self, String> {
         let given = Given {
             state: extension_data::read(data, manifest)?,
             arguments,
+            services: hiewbie_plugin::services(manifest, loaded)?,
         };
         let started = hiewbie_plugin::start(plugin, manifest, editor, given)
             .map_err(|error| error.to_string())?;

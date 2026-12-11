@@ -2037,3 +2037,65 @@ fn styled_rows_scroll_with_their_colors_and_the_selected_row_keeps_its_own() {
     assert_eq!(color(&mut ui, "00000100  ", "####"), Color::Magenta);
     assert_eq!(color(&mut ui, "00000100  ", "8.00"), Color::Black);
 }
+
+#[test]
+fn an_extension_calls_the_service_of_another_one_while_it_is_loaded() {
+    let examples = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/plugins");
+    let mut ui = ui(b"\0aHR0cDovL2V4YW1wbGUuY29tLw==\0");
+    load(&mut ui, &examples.join("base64-text/base64-text.hxe"));
+    let catalog = screen(&mut ui, 80, 25);
+    assert!(catalog.contains("uses a service"), "{catalog}");
+    key(&mut ui, KeyCode::Enter);
+    assert!(!ui.run_pending_extension());
+    let missing = screen(&mut ui, 80, 25);
+    assert!(
+        missing.contains("Load an extension that provides base64 1"),
+        "{missing}"
+    );
+    key(&mut ui, KeyCode::Esc);
+
+    load(&mut ui, &examples.join("base64-decoder/base64-decoder.hxe"));
+    let catalog = screen(&mut ui, 80, 25);
+    assert!(catalog.contains("Serves other extensions"), "{catalog}");
+    key(&mut ui, KeyCode::Enter);
+    assert!(!ui.run_pending_extension());
+    let alone = screen(&mut ui, 80, 25);
+    assert!(alone.contains("only works for other extensions"), "{alone}");
+    key(&mut ui, KeyCode::Up);
+    key(&mut ui, KeyCode::Enter);
+    assert!(ui.run_pending_extension());
+    let results = screen(&mut ui, 80, 25);
+    assert!(results.contains("http://example.com/"), "{results}");
+    assert!(results.contains("1 base64 texts"), "{results}");
+    key(&mut ui, KeyCode::Esc);
+
+    // The module follows the cursor until its service goes.
+    key(&mut ui, KeyCode::F(3));
+    assert!(screen(&mut ui, 80, 25).contains("Base64 text follows the cursor"));
+    key(&mut ui, KeyCode::Esc);
+    while ui.follow_pending() {
+        ui.step_follower();
+    }
+    assert!(ui.editor.extension_mark(FileOffset::new(1)));
+    key(&mut ui, KeyCode::F(11));
+    // The last row is the one loaded last.
+    for _ in 0..8 {
+        key(&mut ui, KeyCode::Down);
+    }
+    key(&mut ui, KeyCode::F(8));
+    let catalog = screen(&mut ui, 80, 25);
+    assert!(catalog.contains("Unloaded Base64 decoder"), "{catalog}");
+    key(&mut ui, KeyCode::Esc);
+    ui.editor
+        .dispatch(Command::Goto(FileOffset::new(1)))
+        .unwrap();
+    while ui.follow_pending() {
+        ui.step_follower();
+    }
+    let stopped = screen(&mut ui, 100, 25);
+    assert!(
+        stopped.contains("no longer follows the cursor"),
+        "{stopped}"
+    );
+    assert!(!ui.editor.extension_mark(FileOffset::new(1)));
+}

@@ -1,0 +1,8 @@
+hiewbie-extension 2
+id=base64-decoder
+name=Base64 decoder
+version=1.0.0
+module=base64-decoder.wasm
+sha256=578a300903bda470ad49d929164ce4be42eb54b864fb0042969ca0d110333982
+input=request
+provides=base64:1

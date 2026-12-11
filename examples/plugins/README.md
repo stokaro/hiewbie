@@ -7,6 +7,8 @@ version 2 manifest that names it.
 
 | Plugin | Input | Reports |
 | --- | --- | --- |
+| [base64-decoder](base64-decoder) | A request of another module | Nothing to you: it provides the service `base64` version 1 to other modules; its manifest has `input=request` and a `provides=` line |
+| [base64-text](base64-text) | 64 KiB from the cursor | Base64 text and what it decodes to, with the service of `base64-decoder`; its manifest has a `uses=` line |
 | [copy-as-c](copy-as-c) | The marked block | The block as a C array in text that you can save to a file; its manifest declares `output=text` |
 | [dwords-in-range](dwords-in-range) | 64 KiB from the cursor | 32-bit values between two numbers that you enter before the run, for example the addresses that point into one section; its manifest has two `argument=` lines |
 | [entropy-map](entropy-map) | The whole file | The entropy of up to 128 equal parts of the file as bars, so that packed or encrypted data stands out, also by its color; each row goes to its part. Its manifest declares `run=long`, and it says how many MiB it has read |
@@ -95,6 +97,10 @@ header. From the command line the module gets the names you saved with Ctrl+F10.
 To find packed or encrypted parts of a file, load `entropy-map/entropy-map.hxe` and run
 **Entropy map**. A large file takes a while; Escape cancels the run.
 
+To see one module use another, load `base64-decoder/base64-decoder.hxe` and
+`base64-text/base64-text.hxe`, and run **Base64 text** on a script, a certificate or a
+configuration file.
+
 `pattern-list/pattern-list.hxe` asks for a file. Write a list such as
 
 ```text
@@ -113,6 +119,8 @@ hiewbie --run-extension copy-as-c/copy-as-c.hxe --extension-block 400:600 \
     --extension-output code.h program.exe
 hiewbie --run-extension dwords-in-range/dwords-in-range.hxe \
     --extension-argument low=401000 --extension-argument high=401FFF program.exe
+hiewbie --run-extension base64-text/base64-text.hxe \
+    --extension-service base64-decoder/base64-decoder.hxe settings.json
 hiewbie --run-extension pattern-list/pattern-list.hxe \
     --extension-argument patterns=starts.txt program.exe
 ```

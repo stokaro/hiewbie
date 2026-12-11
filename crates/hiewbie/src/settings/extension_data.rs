@@ -80,6 +80,8 @@ mod tests {
             storage,
             output: None,
             long: false,
+            provides: None,
+            uses: Vec::new(),
             arguments: Vec::new(),
         }
     }

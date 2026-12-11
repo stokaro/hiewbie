@@ -3941,6 +3941,32 @@ try {
     assert.deepEqual(await readFile(addressFixture), addresses);
     console.log("PASS: Chromium asked for the values of a Wasm module and kept them for the next run.");
 
+    // One module calls the service of another one in the same session.
+    for (const name of ["base64-text", "base64-decoder"]) {
+        for (const file of [`${name}.hxe`, `${name}.wasm`]) {
+            const source = fileURLToPath(new URL(`../examples/plugins/${name}/${file}`, import.meta.url));
+            await writeFile(join(pluginDirectory, file), await readFile(source));
+        }
+    }
+    const encodedFixture = join(directory, "encoded.bin");
+    await writeFile(encodedFixture, "\0aHR0cDovL2V4YW1wbGUuY29tLw==\0");
+    await selectFile("#file", encodedFixture);
+    await loadPlugin("base64-text.hxe", "base64-text.wasm");
+    await waitStatus("Extension registered");
+    await key("F11");
+    await runEntry("Base64 text");
+    await waitStatus("Load an extension that provides base64 1");
+    await key("Escape");
+    await loadPlugin("base64-decoder.hxe", "base64-decoder.wasm");
+    await waitStatus("Extension registered");
+    await key("F11");
+    await runEntry("Base64 text");
+    await poll("the decoded text", async () =>
+        (await text("#dialog-form")).includes("http://example.com/"));
+    await key("Escape");
+    await poll("the closed decoded text", () => evaluate('document.querySelector("#popup").hidden'));
+    console.log("PASS: Chromium ran a Wasm module with the service of another module.");
+
     // A long run says how far it is, and Escape still ends it.
     const entropyExample = fileURLToPath(new URL("../examples/plugins/entropy-map/", import.meta.url));
     for (const name of ["entropy-map.hxe", "entropy-map.wasm"]) {

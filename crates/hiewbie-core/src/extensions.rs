@@ -97,6 +97,8 @@ pub enum Input {
     Window,
     /// The whole document, which the module reads in bounded pieces.
     Document,
+    /// Nothing of the document: the module answers requests of others.
+    Request,
 }
 
 impl Input {
@@ -105,6 +107,7 @@ impl Input {
             Self::Block => "Analyze the marked block",
             Self::Window => "Analyze up to 64 KiB from the cursor",
             Self::Document => "Analyze the whole file",
+            Self::Request => "Serves other extensions",
         }
     }
 }
@@ -268,8 +271,49 @@ pub struct AnalysisManifest {
     /// Declared with `run=long`: the analysis may take minutes. The module
     /// says how far it is, and the user can cancel it at any time.
     pub long: bool,
+    /// Declared with `provides=`: what a module with `input=request` does for
+    /// other extensions.
+    pub provides: Option<Service>,
+    /// Declared with `uses=` lines: services of other extensions that this
+    /// module calls.
+    pub uses: Vec<Service>,
     /// Declared with `argument=` lines: values the user enters before a run.
     pub arguments: Vec<Argument>,
+}
+
+/// Something one extension does for another one, such as decoding a text.
+/// The name and the version say what a request and a reply mean; the host only
+/// compares them.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct Service {
+    pub name: String,
+    pub version: u16,
+}
+
+/// Services one module can use.
+pub const MAX_SERVICES: usize = 4;
+
+impl Service {
+    /// Read `name:version`.
+    fn parse(text: &str) -> Option<Self> {
+        let (name, version) = text.split_once(':')?;
+        let version = version
+            .bytes()
+            .all(|digit| digit.is_ascii_digit())
+            .then(|| version.parse().ok())
+            .flatten()
+            .filter(|&version| version != 0)?;
+        valid_id(name).then(|| Self {
+            name: name.into(),
+            version,
+        })
+    }
+}
+
+impl std::fmt::Display for Service {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(formatter, "{} {}", self.name, self.version)
+    }
 }
 
 /// Bytes at a file offset that identify a format.
@@ -384,6 +428,7 @@ impl AnalysisManifest {
             (self.storage, "keeps data"),
             (self.output.is_some(), "has output"),
             (self.long, "can take minutes"),
+            (!self.uses.is_empty(), "uses a service"),
             (!self.arguments.is_empty(), "has values"),
         ]
         .into_iter()
@@ -530,13 +575,34 @@ fn parse_analysis(input: &str) -> Result<AnalysisManifest, Error> {
         Some("block") => Input::Block,
         Some("window") => Input::Window,
         Some("document") => Input::Document,
+        Some("request") => Input::Request,
         _ => {
             return Err(manifest_error(
-                "expected input=block, input=window or input=document",
+                "expected input=block, input=window, input=document or input=request",
             ));
         }
     };
     let mut line = lines.next();
+    let provides = match line.and_then(|line| line.strip_prefix("provides=")) {
+        Some(_) if input != Input::Request => {
+            return Err(manifest_error("provides= needs input=request"));
+        }
+        Some(service) => {
+            // A service only answers requests. With anything else it could do
+            // more than the extension that calls it.
+            if lines.next().is_some() {
+                return Err(manifest_error("a service has no lines after provides="));
+            }
+            line = None;
+            Some(Service::parse(service).ok_or_else(|| {
+                manifest_error("expected provides=name:version with a version from 1")
+            })?)
+        }
+        None if input == Input::Request => {
+            return Err(manifest_error("input=request needs a provides= line"));
+        }
+        None => None,
+    };
     let mut formats = Vec::new();
     while let Some(signature) = line.and_then(|line| line.strip_prefix("format=")) {
         line = lines.next();
@@ -591,6 +657,17 @@ fn parse_analysis(input: &str) -> Result<AnalysisManifest, Error> {
         }
         _ => false,
     };
+    let mut uses = Vec::<Service>::new();
+    while let Some(service) = line.and_then(|line| line.strip_prefix("uses=")) {
+        line = lines.next();
+        let service = Service::parse(service)
+            .filter(|service| uses.iter().all(|other| other.name != service.name))
+            .ok_or_else(|| manifest_error("expected uses=name:version with a new name"))?;
+        if uses.len() == MAX_SERVICES {
+            return Err(manifest_error("a module can use 4 services"));
+        }
+        uses.push(service);
+    }
     let mut arguments = Vec::<Argument>::new();
     while let Some(argument) = line.and_then(|line| line.strip_prefix("argument=")) {
         line = lines.next();
@@ -628,6 +705,13 @@ fn parse_analysis(input: &str) -> Result<AnalysisManifest, Error> {
     if lines.next().is_some() {
         return Err(manifest_error("unexpected extra line"));
     }
+    // A saved decision belongs to one module. With a service, another module
+    // would decide what it applies to.
+    if !uses.is_empty() && edits.is_some() {
+        return Err(manifest_error(
+            "a module that uses a service cannot propose an edit",
+        ));
+    }
     // The header command only shows a file, at once and without a question.
     if !formats.is_empty() && (edits.is_some() || !arguments.is_empty()) {
         return Err(manifest_error(
@@ -647,6 +731,8 @@ fn parse_analysis(input: &str) -> Result<AnalysisManifest, Error> {
         storage,
         output,
         long,
+        provides,
+        uses,
         arguments,
     })
 }
@@ -2040,6 +2126,41 @@ mod tests {
         }
 
         assert!(many(MAX_ARGUMENTS).is_ok());
+
+        let parse = |text: &str| match Descriptor::parse(text) {
+            Ok(Descriptor::Analysis(manifest)) => Ok(manifest),
+            Ok(_) => panic!("expected an analysis manifest"),
+            Err(error) => Err(error.to_string()),
+        };
+        let request = analysis(&[("input", "request")]);
+        let service = |name: &str, version| Service {
+            name: name.into(),
+            version,
+        };
+        let provider = parse(&(request.clone() + "provides=base64:2\n")).unwrap();
+        assert_eq!(provider.provides, Some(service("base64", 2)));
+        assert_eq!(provider.provides.unwrap().to_string(), "base64 2");
+        let client = parse(&(analysis(&[]) + "uses=base64:1\nuses=crc:65535\n")).unwrap();
+        assert_eq!(client.uses, [service("base64", 1), service("crc", 65535)]);
+        assert_eq!(client.traits(), " · uses a service");
+        for invalid in [
+            request.clone(),
+            request.clone() + "provides=base64\n",
+            request.clone() + "provides=base64:0\n",
+            request.clone() + "provides=base64:+1\n",
+            request.clone() + "provides=base64:65536\n",
+            request.clone() + "provides=Base 64:1\n",
+            request.clone() + "provides=base64:1\nprovides=crc:1\n",
+            request.clone() + "provides=base64:1\nstorage=private\n",
+            request + "uses=base64:1\n",
+            analysis(&[]) + "provides=base64:1\n",
+            analysis(&[]) + "uses=base64:1\nuses=base64:2\n",
+            analysis(&[]) + "uses=a:1\nuses=b:1\nuses=c:1\nuses=d:1\nuses=e:1\n",
+            analysis(&[]) + "uses=base64:1\nrun=long\n",
+            analysis(&[]) + "uses=base64:1\ncapability=edit\n",
+        ] {
+            assert!(parse(&invalid).is_err(), "{invalid}");
+        }
         assert!(many(MAX_ARGUMENTS + 1).is_err());
     }
 }

@@ -1255,7 +1255,8 @@ impl<S: ByteSource> Ui<S> {
             return true;
         };
         let started = Instant::now();
-        let step = follower.step(&plugin, &mut self.editor);
+        let loaded = self.extension_plugins.iter().map(|loaded| &*loaded.plugin);
+        let step = follower.step(&plugin, loaded, &mut self.editor);
         follower.add_time(started.elapsed());
         match step {
             FollowStep::Idle | FollowStep::Running => false,
@@ -1525,6 +1526,7 @@ impl<S: ByteSource> Ui<S> {
             &mut self.editor,
             manifest,
             &plugin,
+            self.extension_plugins.iter().map(|loaded| &*loaded.plugin),
             arguments,
             self.extension_data_directory.as_deref(),
         )

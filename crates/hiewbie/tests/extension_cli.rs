@@ -667,3 +667,37 @@ fn a_file_for_an_extension_is_named_on_the_command_line() {
         assert!(error.contains("Pattern file: "), "{error}");
     }
 }
+
+#[test]
+fn a_service_is_named_on_the_command_line() {
+    let directory = tempfile::tempdir().unwrap();
+    let root = directory.path();
+    fs::write(root.join("data.bin"), b"\0aHR0cDovL2V4YW1wbGUuY29tLw==\0").unwrap();
+    let (client, provider) = (example("base64-text"), example("base64-decoder"));
+    let client = client.to_str().unwrap();
+    let provider = provider.to_str().unwrap();
+    let run = |manifest: &str, extra: &[&str]| {
+        invoke(
+            root,
+            &[&["--run-extension", manifest, "data.bin"], extra].concat(),
+        )
+    };
+    let found = report(&run(client, &["--json", "--extension-service", provider]));
+    assert_eq!(found["findings"][0]["offset"], "1");
+    assert_eq!(found["findings"][0]["label"], "http://example.com/");
+
+    let error = refusal(&run(client, &[]));
+    assert!(
+        error.contains("provides base64 1; give its manifest with --extension-service"),
+        "{error}"
+    );
+    let error = refusal(&run(client, &["--extension-service", client]));
+    assert!(error.contains("a provides= line"), "{error}");
+    let error = refusal(&run(provider, &[]));
+    assert!(error.contains("only works for other"), "{error}");
+    let error = refusal(&invoke(
+        root,
+        &["--extension-service", provider, "data.bin"],
+    ));
+    assert!(error.contains("require --run-extension"), "{error}");
+}

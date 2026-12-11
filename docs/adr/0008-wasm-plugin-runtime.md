@@ -106,7 +106,8 @@ fuel units are its only bound on both hosts.
 Plugin ABI 1 has no start function. A module has imports only if it
 [reads the document](#reading-the-document) itself, [reads names](#names),
 [keeps private data](#private-data), [derives output](#derived-output),
-[takes arguments](#arguments), [runs for minutes](#long-runs) or replaces ranges with
+[takes arguments](#arguments), [runs for minutes](#long-runs),
+[uses a service](#services) or replaces ranges with
 `capability=resize`. The module exports:
 
 | Export | Type | Meaning |
@@ -355,6 +356,53 @@ may not take minutes without saying how far it is, so one without the other is r
 when it loads. The declaration is in the manifest because the catalog tells the user
 before the first run. A long run needs no permission, but it cannot follow the cursor,
 since each move would start it again.
+
+### Services
+
+A module can do a part of its work with another module. One manifest offers the
+service and the other one names it:
+
+```text
+input=request
+provides=base64:1
+```
+
+```text
+input=window
+uses=base64:1
+```
+
+A service has an ID and a version from 1 to 65535. The host compares both and knows
+nothing else about them. The two authors agree on what a request and a reply mean, and
+a change that old callers would misread needs a new version. A module can name up to
+four services, and it has two more imports:
+
+| Import | Type | Meaning |
+| --- | --- | --- |
+| `call` | `(service: i32, from: i32, len: i32) -> i32` | Sends up to 64 KiB of guest memory to the service with this index among the `uses=` lines and returns the length of the reply |
+| `reply` | `(to: i32, len: i32) -> i32` | Copies up to `len` bytes of the last reply and returns its whole length |
+
+A service exports the same functions as an analysis. `hiewbie_input` and
+`hiewbie_analyze` get the request, and the bytes at `hiewbie_output` are the reply, up
+to 64 KiB, instead of a report.
+
+The host finds the services before the run starts. If one is missing, or only another
+version is loaded, the module does not start and the message says which one to load.
+The run keeps the modules it started with. Following the cursor looks them up again
+for each step, so unloading a service stops it.
+
+Each call runs in a fresh instance, so one caller cannot leave anything for another. The
+caller waits, while the host runs the service in fuel slices like any module, and Escape
+ends both. The service uses the fuel and the time of the run that called it, plus one
+fuel unit per 64 bytes of its memory for the new instance. So a module does not get more
+work by splitting it. If a service fails, the run ends and the message names the
+service.
+
+No module gets more access through a service. A service has no imports: it cannot read
+the document, keep data, report progress or call another service. The caller gets bytes
+and no pointer. A caller cannot have a `capability=` line, because a saved decision
+covers one module by its hash, and with a service another module would decide what is
+applied.
 
 ### Row styles
 

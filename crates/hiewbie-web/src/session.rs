@@ -6400,6 +6400,42 @@ mod tests {
     }
 
     #[test]
+    fn browser_runs_an_extension_with_the_service_of_another_one() {
+        let mut session = Session::new(MemorySource::new(
+            b"\0aHR0cDovL2V4YW1wbGUuY29tLw==\0".to_vec(),
+        ));
+        session.register_analysis_extension(
+            include_str!("../../../examples/plugins/base64-text/base64-text.hxe").as_bytes(),
+            include_bytes!("../../../examples/plugins/base64-text/base64-text.wasm"),
+        );
+        let client = session.frame().extensions.len() - 1;
+        let run = |session: &mut Session<MemorySource>, index| {
+            session.request(Request::RunExtension {
+                index,
+                arguments: Vec::new(),
+            });
+        };
+        run(&mut session, client);
+        let frame = session.frame();
+        assert!(frame.request_failed && frame.extension_run.is_none());
+        assert!(
+            frame.status.contains("provides base64 1"),
+            "{}",
+            frame.status
+        );
+        session.register_analysis_extension(
+            include_str!("../../../examples/plugins/base64-decoder/base64-decoder.hxe").as_bytes(),
+            include_bytes!("../../../examples/plugins/base64-decoder/base64-decoder.wasm"),
+        );
+        run(&mut session, client + 1);
+        assert!(session.frame().status.contains("only works for other"));
+        run(&mut session, client);
+        finish_extension(&mut session);
+        let results = session.frame().extension_results.unwrap();
+        assert_eq!(results.rows[0].label, "http://example.com/");
+    }
+
+    #[test]
     fn browser_shows_what_a_long_run_says() {
         let mut session = Session::new(MemorySource::new(vec![b'A'; 0x18_0000]));
         session.register_analysis_extension(
