@@ -863,14 +863,14 @@ impl<S: ByteSource> Session<S> {
         Ok(())
     }
 
-    /// Add the findings to the annotations as comments, or remove them.
+    /// Add the findings to the annotations, or remove them.
     pub(super) fn keep_extension_findings(&mut self, ticket: u32) -> Result<(), Error> {
         let results = self
             .extension_results
             .as_ref()
             .filter(|results| results.ticket == ticket)
             .ok_or(Error::Unavailable("Run the extension again"))?;
-        let kept = self.editor.toggle_extension_comments(
+        let kept = self.editor.toggle_extension_findings(
             &results.manifest.id,
             results.revision.clone(),
             hiewbie_plugin::marks(results.base, &results.findings),
@@ -1068,7 +1068,7 @@ impl<S: ByteSource> Session<S> {
                     .map(|finding| ExtensionFindingFrame {
                         offset: format!("{:08X}", results.base.get() + finding.offset),
                         length: format!("{:X}", finding.len),
-                        label: finding.label.clone(),
+                        label: finding.listed(),
                     })
                     .collect(),
                 view: results

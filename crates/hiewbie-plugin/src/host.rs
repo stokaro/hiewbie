@@ -150,6 +150,7 @@ pub fn marks(base: FileOffset, findings: &[Finding]) -> Vec<ExtensionMark> {
                 len: finding.len,
             },
             label: finding.label.clone(),
+            is_name: finding.is_name,
         })
         .collect()
 }

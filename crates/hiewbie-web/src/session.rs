@@ -6689,6 +6689,32 @@ mod tests {
             "0 of 1 mapped parts have more than 7.50 bits per byte in tool.elf"
         );
         assert!(results.view[0].text.starts_with("LOAD[0]"));
+
+        // With the mapped range a module can name places by their address.
+        session.request(Request::ExtensionResultsClose);
+        session.register_analysis_extension(
+            include_str!("../../../examples/plugins/nm-names/nm-names.hxe").as_bytes(),
+            include_bytes!("../../../examples/plugins/nm-names/nm-names.wasm"),
+        );
+        let index = session.frame().extensions.len() - 1;
+        session.set_extension_file(index, 0, b"400010 T run_once\n400040 D table\n");
+        session.request(Request::RunExtension {
+            index,
+            arguments: vec!["symbols.txt".into()],
+        });
+        let ticket = finish_extension(&mut session);
+        let frame = session.frame();
+        let results = frame.extension_results.unwrap();
+        assert_eq!(results.summary, "2 names", "{}", frame.status);
+        assert_eq!(results.rows[1].label, "table \u{b7} name");
+        session.request(Request::ExtensionKeep { ticket });
+        assert_eq!(session.frame().status, "Added 2 names");
+        let kept = &session.editor.annotations().entries()[0];
+        assert_eq!(
+            kept.value,
+            hiewbie_core::annotations::AnnotationValue::Name("run_once".into())
+        );
+        assert_eq!(kept.owner.as_deref(), Some("nm-names"));
     }
 
     #[test]

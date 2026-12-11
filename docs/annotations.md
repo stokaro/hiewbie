@@ -39,10 +39,10 @@ entries. The list labels file offsets `FO`, virtual addresses `VA`, and
 slice offsets `SL`. Mapped entries outside their recorded slice appear
 stale while another member is active.
 
-An [extension](commands.md#analysis-extensions) can add comments when you press F4 in its
-results. The list shows its ID before the text. The sidecar stores that ID in the
-optional `owner` field of the entry, which only a comment may have. Editing or
-reattaching the comment clears the field. Exports to other formats contain the
+An [extension](commands.md#analysis-extensions) can add names and comments when you press
+F4 in its results. The list shows its ID before the text. The sidecar stores that ID in
+the optional `owner` field of the entry, which only a name or a comment may have. Editing
+or reattaching the entry clears the field. Exports to other formats contain the
 text without the ID. An extension can also [read the names and
 comments](commands.md#names-for-a-module), but it cannot change them.
 

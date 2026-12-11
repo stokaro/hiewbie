@@ -3649,7 +3649,7 @@ function renderExtensionResults(data) {
     const mark = button(data.marked ? "F3 Clear marks" : "F3 Mark in views",
         () => send("extension_mark", { ticket: data.ticket }));
     mark.title = "Underline the findings in the views until the document changes";
-    const keep = button("F4 Keep as comments", () => send("extension_keep", { ticket: data.ticket }));
+    const keep = button("F4 Keep in Names", () => send("extension_keep", { ticket: data.ticket }));
     keep.title = "Add the findings to Names; choose again to remove them";
     releaseExtensionOutput();
     extensionResultsPanel = { ...shown, output: data.output };

@@ -739,7 +739,7 @@ fn findings_kept_with_f4_become_comments_that_f4_removes_again() {
     key(&mut ui, KeyCode::F(4));
     let shown = screen(&mut ui, 80, 25);
     assert!(
-        shown.contains("Added 1 comment; 1 already commented"),
+        shown.contains("Added 1 comment; 1 already there"),
         "{shown}"
     );
     // The sidecar is unsaved, the document is unchanged.
@@ -1642,6 +1642,7 @@ fn an_extension_follows_the_cursor_until_it_is_stopped_or_unloaded() {
             len: 2,
         },
         label: "kept".into(),
+        is_name: false,
     };
     let revision = ui.editor.document().revision().unwrap();
     ui.editor
@@ -2067,6 +2068,7 @@ fn a_running_analysis_shows_its_newest_rows() {
         offset: 2,
         len: 3,
         label: "header".into(),
+        is_name: false,
     }];
     let screen = shown(&report, false, 80, 25);
     assert!(screen.contains("00001002     3  header"), "{screen}");

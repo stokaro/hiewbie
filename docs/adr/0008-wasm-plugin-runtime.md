@@ -121,14 +121,15 @@ Plugin ABI 1 has no start function. A module has imports only if it
 
 The report is UTF-8 text with one record per line. `F <offset> <length>
 <label>` reports a nonempty range relative to the input start, with decimal
-numbers. `M <text>` gives at most one summary message. `V <text>` adds a row
+numbers. `N <offset> <length> <name>` reports such a range too, and says that its
+text is a name for the first byte, which F4 can keep. `M <text>` gives at most one summary message. `V <text>` adds a row
 to the module's own view, and `G <offset> <length> <text>` adds a row that
 goes to a range. `C <offset> <length> <command> <text>` adds a row that runs
 a command on a range. `S <column> <length> <style>` gives a part of the row before it
 a [style](#row-styles). View rows keep their order and leading spaces, may be
 empty, and are limited to 120 characters and 256 rows. Labels are limited to
 64 characters and messages to 120. Control and bidirectional formatting
-characters are rejected. A report is limited to 16 KiB and 256 findings. A
+characters are rejected. A report is limited to 16 KiB and 256 `F` and `N` records. A
 range outside the input or any other line rejects the whole report.
 
 The host lays out a view, scrolls it, follows a row's range with a return
@@ -554,12 +555,14 @@ or marking another run removes them and leaves user annotations alone. Marks
 are never persisted. Module-supplied colors remain open.
 
 Findings become annotations only when the user presses F4. The editor then adds a
-comment at the first byte of each finding and records the extension ID as its
-owner. `Annotations::toggle_owned` touches only entries with that owner: it
+comment at the first byte of each `F` finding and a name at the first byte of each `N`
+finding, and records the extension ID as the owner of the entry.
+`Annotations::toggle_owned` touches only entries with that owner: it
 replaces the earlier ones, or removes them if nothing would change. A byte with a
-comment from anyone else is skipped and counted. The change is complete or does not
+name from anyone else keeps it, the same holds for a comment, and both are counted as
+skipped. A name and a comment can share a byte. The change is complete or does not
 happen, for example when it would exceed 1,024 annotations. Editing an owned
-comment clears the owner, so no later run can overwrite the user's text. This is a
+entry clears the owner, so no later run can overwrite the user's text. This is a
 host action like F3, so the module needs no capability and cannot cause it.
 
 An extension can also follow the cursor. This is a host mode, not an ABI or

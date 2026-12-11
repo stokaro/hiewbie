@@ -229,6 +229,18 @@ pub struct Finding {
     pub offset: u64,
     pub len: u64,
     pub label: String,
+    /// The label is a name for the first byte. When the user keeps the
+    /// findings, it becomes a name and not a comment.
+    pub is_name: bool,
+}
+
+impl Finding {
+    /// The label for a list, which says that it is a name.
+    #[must_use]
+    pub fn listed(&self) -> String {
+        let suffix = if self.is_name { " · name" } else { "" };
+        format!("{}{suffix}", self.label)
+    }
 }
 
 /// One row of the view a plugin builds, optionally tied to a range of its
@@ -1625,8 +1637,8 @@ fn printable(text: &str) -> String {
         .collect()
 }
 
-/// Parse a report: UTF-8 lines of `F <offset> <length> <label>` for findings,
-/// at most one `M <text>` message, and view rows: `V <text>` for plain text
+/// Parse a report: UTF-8 lines of `F <offset> <length> <label>` for findings
+/// and `N <offset> <length> <name>` for findings that name a place, at most one `M <text>` message, and view rows: `V <text>` for plain text
 /// and `G <offset> <length> <text>` for a row that goes to a range. Numbers
 /// are decimal. `S <column> <length> <style>` styles a part of the row before
 /// it.
@@ -1640,13 +1652,21 @@ fn parse_report(report: &[u8], input_len: u64) -> Result<Report, Rejection> {
                 return Err(Rejection::Output("more than one message"));
             }
             parsed.message = Some(label(message, MAX_MESSAGE_CHARS)?);
-        } else if let Some(finding) = line.strip_prefix("F ") {
+        } else if let Some((is_name, finding)) = [("F ", false), ("N ", true)]
+            .into_iter()
+            .find_map(|(record, is_name)| Some((is_name, line.strip_prefix(record)?)))
+        {
             if parsed.findings.len() == MAX_FINDINGS {
                 return Err(Rejection::Output("more than 256 findings"));
             }
             let (offset, len, rest) = range(finding, input_len, FINDING_RANGE)?;
             let label = label(rest, MAX_LABEL_CHARS)?;
-            parsed.findings.push(Finding { offset, len, label });
+            parsed.findings.push(Finding {
+                offset,
+                len,
+                label,
+                is_name,
+            });
         } else if line == "V"
             || ["V ", "G ", "C "]
                 .iter()

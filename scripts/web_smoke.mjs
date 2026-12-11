@@ -4122,6 +4122,36 @@ try {
     assert.deepEqual(await readFile(mappedFixture), mapped);
     console.log("PASS: Chromium gave a Wasm module the sections and the name of the File.");
 
+    // A module can suggest names, and F4 keeps them in Names.
+    const nmExample = fileURLToPath(new URL("../examples/plugins/nm-names/", import.meta.url));
+    for (const name of ["nm-names.hxe", "nm-names.wasm"]) {
+        await writeFile(join(pluginDirectory, name), await readFile(join(nmExample, name)));
+    }
+    const symbolFixture = join(directory, "symbols.txt");
+    await writeFile(symbolFixture, "0000000000400010 T run_once\n                 U exit\n");
+    await loadPlugin("nm-names.hxe", "nm-names.wasm");
+    await waitStatus("Extension registered");
+    await key("F11");
+    await runEntry("Names from nm");
+    await poll("the field for the list", () => evaluate(
+        'document.querySelector("#dialog-form label input")?.type === "file"'));
+    await setFileInput("#dialog-form label input", [symbolFixture]);
+    await submitForm();
+    await poll("the suggested name", async () => (await text("#dialog-form"))
+        .includes("00000010     1  run_once · name"));
+    await key("F4");
+    await waitStatus("Added 1 name");
+    await key("Escape");
+    await poll("the closed names", () => evaluate('document.querySelector("#popup").hidden'));
+    await runNamed("view.set-mode", '{"mode":"hex"}');
+    await openNames();
+    await poll("the kept name", async () =>
+        (await namesRows()).some((row) => row.includes("[nm-names] run_once")));
+    await key("Escape");
+    await poll("the closed Names list", () => evaluate('document.querySelector("#popup").hidden'));
+    assert.deepEqual(await readFile(mappedFixture), mapped);
+    console.log("PASS: Chromium kept the names that a Wasm module suggested.");
+
     // A row's command runs after the panel closes. This module always reports
     // one row that lists references to 10h, so the list replaces the panel.
     const report = Buffer.from("C 16 2 analysis.reference-list Callers\n", "latin1");

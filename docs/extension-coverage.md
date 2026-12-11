@@ -32,7 +32,7 @@ there, not that a particular module has a replacement.
 | Go to an address, change the mode, mark a block, list references | Works | The module attaches the command to a row, and the user accepts the row (`mz-header`) |
 | Search | Part | A module scans the bytes itself. It cannot start the editor's search or continue it with F7 |
 | Read names and comments | Works | `names-to-header` |
-| Add comments | Part | The user keeps findings as comments with F4. A module cannot add a name, and cannot change or delete what the user wrote |
+| Add names and comments | Works | The user keeps up to 256 findings of a run as names and comments with F4 (`nm-names`, `int3-runs`). A name or comment that is there already stays, and a module cannot change or delete what the user wrote |
 | Color ranges in the views | Part | Findings are underlined in Hex, Decode and, in the native editor, Text. A module cannot choose a color |
 | Clipboard | Part | On Windows, text output can go to the clipboard. A module cannot read the clipboard |
 | Keep settings | Works | 64 KiB for each extension (`mz-header`) |
@@ -92,7 +92,7 @@ These hold for every extension and have tests of their own:
 | PE_SPLIT | Part | More than one output file |
 | BL_FILE, Locate | Part | Append, clipboard |
 | CRACK | Part | A second file above 1 MiB, append |
-| NamesPeMap, LoadMapEx, DSymLoad | Missing | Adding names, choice of what wins when a name exists, network access for a symbol server. The editor itself imports [MAP files](annotations.md) |
+| NamesPeMap, LoadMapEx, DSymLoad | Part | More than 256 names in a run, choice of what wins when a name exists, network access for a symbol server. The editor itself imports [MAP files](annotations.md) |
 | MSVC Demangler, LibView | Part | Fields that the user can edit in the view |
 | HiewLua, CalcLuator, TempLuator, PyHiew | Part | Scripts run as a module with the script as a file. No calls back, output streams or edited text |
 | SciView | Missing | A text editor as a service |
@@ -101,6 +101,6 @@ These hold for every extension and have tests of their own:
 | KBD_CYR | Missing | Key mappings |
 | PE_TIME | Missing | File times |
 | Detect It Easy HEM, Strings.py | Missing | Running another program. A scanner inside a module works |
-| IDA-Names-Server.py | Missing | Local connections, adding names |
+| IDA-Names-Server.py | Missing | Local connections |
 | SECTOR | Part | No test runs a module on a device. The editor saves a marked block of one itself |
 | Elevate, fsPlus | Missing | Elevated rights, process memory |
