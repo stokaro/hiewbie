@@ -4012,6 +4012,60 @@ def wasm_analysis(binary: Path, directory: Path) -> None:
         session.send(ESC, "Exit from view", expect_exit=True)
         session.finish()
 
+    # One module calls the service of another one.
+    for name in ("base64-text", "base64-decoder"):
+        service_example = Path(__file__).resolve().parents[1] / "examples/plugins" / name
+        for file in (f"{name}.hxe", f"{name}.wasm"):
+            shutil.copyfile(service_example / file, directory / file)
+    encoded = directory / "encoded.bin"
+    encoded.write_bytes(b"\0aHR0cDovL2V4YW1wbGUuY29tLw==\0")
+    with PtySession(binary, encoded, "Wasm module with a service of another module") as session:
+        for name, marker in (("base64-decoder", "Serves other extensions"),
+                             ("base64-text", "uses a service")):
+            session.send(F11 + F2, "Open the manifest path from the catalog", expect_output=b"Path:")
+            session.send(bracketed_paste(str(directory / f"{name}.hxe").encode()) + b"\r",
+                         f"Load {name}")
+            on_screen(session, marker, f"{name} did not load")
+            if name == "base64-decoder":
+                session.send(ESC, "Close the catalog")
+        session.send(b"\r", "Find base64 with the service")
+        on_screen(session, "http://example.com/", "The decoded text did not appear")
+        session.send(ESC + ESC, "Return to the view")
+        session.send(ESC, "Exit from view", expect_exit=True)
+        session.finish()
+
+    # A long run says how far it is, and Escape still ends it.
+    entropy_example = Path(__file__).resolve().parents[1] / "examples/plugins/entropy-map"
+    for file in ("entropy-map.hxe", "entropy-map.wasm"):
+        shutil.copyfile(entropy_example / file, directory / file)
+    huge = directory / "huge.bin"
+    with huge.open("wb") as file:
+        file.truncate(1 << 32)
+    with PtySession(binary, huge, "Wasm module with a long run") as session:
+        session.send(F11 + F2, "Open the manifest path from the catalog", expect_output=b"Path:")
+        session.send(bracketed_paste(str(directory / "entropy-map.hxe").encode()) + b"\r",
+                     "Load and verify the entropy example")
+        on_screen(session, "can take minutes", "The catalog does not name the long run")
+        session.send(b"\r", "Start reading 4 GiB")
+        on_screen(session, " of 4096 MiB", "The module's progress did not appear")
+        session.send(ESC, "Cancel the long run")
+        on_screen(session, "Extension canceled; the document is unchanged",
+                  "Escape did not end the long run")
+        session.send(ESC, "Close the catalog")
+        session.send(ESC, "Exit from view", expect_exit=True)
+        session.finish()
+    huge.unlink()
+    with PtySession(binary, addresses, "Wasm module that reads the whole file") as session:
+        session.send(F11 + F2, "Open the manifest path from the catalog", expect_output=b"Path:")
+        session.send(bracketed_paste(str(directory / "entropy-map.hxe").encode()) + b"\r",
+                     "Load the entropy example again")
+        on_screen(session, "can take minutes", "The catalog does not name the long run")
+        session.send(b"\r", "Read a small file")
+        on_screen(session, "parts have more than 7.50 bits per byte", "The map did not appear")
+        session.send(ESC + ESC, "Return to the view")
+        session.send(ESC, "Exit from view", expect_exit=True)
+        session.finish()
+
     # A value can be a file. The module gets its content.
     list_example = Path(__file__).resolve().parents[1] / "examples/plugins/pattern-list"
     for file in ("pattern-list.hxe", "pattern-list.wasm"):

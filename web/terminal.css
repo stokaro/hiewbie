@@ -232,6 +232,11 @@ body[data-workspace-mode=browser] #keys { display: none; }
 #dialog-form pre { font-family: var(--mono); font-size: 10px; line-height: 1.6; max-width: 100%; overflow: auto; }
 #dialog-form > .dialog-content > .extension-view { max-height: 50vh; max-height: 50dvh; overflow: auto; overflow-wrap: normal; margin-bottom: 8px; font: 11px/1.5 var(--mono); }
 .extension-view > div { padding: 1px 7px; white-space: pre; }
+.extension-view .row-heading { color: var(--cyan); }
+.extension-view .row-dim { color: var(--muted); }
+.extension-view .row-good { color: var(--lime); }
+.extension-view .row-warning { color: var(--amber); }
+.extension-view .row-error { color: #f29a83; }
 #popup .extension-view > button { display: block; min-width: 100%; min-height: 0; margin: 1px 0; padding: 0 6px; text-align: left; white-space: pre; font: inherit; }
 #dialog-form .analysis-summary:focus-visible, #dialog-form .logical-rows:focus-visible { outline: 2px solid var(--lime); outline-offset: 3px; }
 .context-help { padding: 10px 12px; background: #101a0d; border: 1px solid #334f27; border-radius: 4px; margin-bottom: 12px; font: 10px/1.7 var(--mono); }

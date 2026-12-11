@@ -3704,6 +3704,12 @@ try {
     const viewRows = await evaluate(`[...document.querySelectorAll("#dialog-form .extension-view > *")]
         .map((row) => row.textContent)`);
     assert.equal(viewRows[0], `${" ".repeat(8)} - DOS header`);
+    const headingColor = await evaluate(`(() => {
+        const heading = document.querySelector("#dialog-form .extension-view .row-heading");
+        return heading?.textContent === "- DOS header"
+            && getComputedStyle(heading).color !== getComputedStyle(heading.parentElement).color;
+    })()`);
+    assert(headingColor, "The section title has no color of its own");
     // Space and Enter on a section title reach the module, which folds it.
     const firstRow = () => evaluate('document.querySelector("#dialog-form .extension-view > button")?.textContent.trim()');
     await evaluate('document.querySelector("#dialog-form .extension-view > button").focus()');
@@ -3934,6 +3940,61 @@ try {
     await poll("the closed catalog", () => evaluate('document.querySelector("#popup").hidden'));
     assert.deepEqual(await readFile(addressFixture), addresses);
     console.log("PASS: Chromium asked for the values of a Wasm module and kept them for the next run.");
+
+    // One module calls the service of another one in the same session.
+    for (const name of ["base64-text", "base64-decoder"]) {
+        for (const file of [`${name}.hxe`, `${name}.wasm`]) {
+            const source = fileURLToPath(new URL(`../examples/plugins/${name}/${file}`, import.meta.url));
+            await writeFile(join(pluginDirectory, file), await readFile(source));
+        }
+    }
+    const encodedFixture = join(directory, "encoded.bin");
+    await writeFile(encodedFixture, "\0aHR0cDovL2V4YW1wbGUuY29tLw==\0");
+    await selectFile("#file", encodedFixture);
+    await loadPlugin("base64-text.hxe", "base64-text.wasm");
+    await waitStatus("Extension registered");
+    await key("F11");
+    await runEntry("Base64 text");
+    await waitStatus("Load an extension that provides base64 1");
+    await key("Escape");
+    await loadPlugin("base64-decoder.hxe", "base64-decoder.wasm");
+    await waitStatus("Extension registered");
+    await key("F11");
+    await runEntry("Base64 text");
+    await poll("the decoded text", async () =>
+        (await text("#dialog-form")).includes("1 base64 texts"));
+    assert.deepEqual(await evaluate(`[...document.querySelectorAll("#dialog-form .extension-finding")]
+        .map((button) => button.textContent)`), ["00000001    1C  http://example.com/"]);
+    await key("Escape");
+    await poll("the closed decoded text", () => evaluate('document.querySelector("#popup").hidden'));
+    console.log("PASS: Chromium ran a Wasm module with the service of another module.");
+
+    // A long run says how far it is, and Escape still ends it.
+    const entropyExample = fileURLToPath(new URL("../examples/plugins/entropy-map/", import.meta.url));
+    for (const name of ["entropy-map.hxe", "entropy-map.wasm"]) {
+        await writeFile(join(pluginDirectory, name), await readFile(join(entropyExample, name)));
+    }
+    const hugeFixture = join(directory, "huge.bin");
+    await writeFile(hugeFixture, "");
+    await truncate(hugeFixture, 2 ** 32);
+    await selectFile("#file", hugeFixture);
+    await loadPlugin("entropy-map.hxe", "entropy-map.wasm");
+    await waitStatus("Extension registered");
+    await key("F11");
+    await runEntry("Entropy map");
+    await waitStatus(" of 4096 MiB · Esc cancels");
+    await key("Escape");
+    await waitStatus("Extension canceled; the document is unchanged");
+    await selectFile("#file", addressFixture);
+    await loadPlugin("entropy-map.hxe", "entropy-map.wasm");
+    await waitStatus("Extension registered");
+    await key("F11");
+    await runEntry("Entropy map");
+    await poll("the entropy map", async () =>
+        (await text("#dialog-form")).includes("parts have more than 7.50 bits per byte"));
+    await key("Escape");
+    await poll("the closed entropy map", () => evaluate('document.querySelector("#popup").hidden'));
+    console.log("PASS: Chromium showed the progress of a long Wasm run over 4 GiB and canceled it.");
 
     // A value can be a file. The page reads it, and the module gets its content.
     const listExample = fileURLToPath(new URL("../examples/plugins/pattern-list/", import.meta.url));

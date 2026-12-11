@@ -3,7 +3,7 @@
 use std::fmt;
 use std::time::Duration;
 
-use hiewbie_core::extensions::{AnalysisManifest, EditCapability, Input};
+use hiewbie_core::extensions::{AnalysisManifest, EditCapability, Input, Service};
 use hiewbie_core::formats::FileRange;
 use hiewbie_core::{ByteSource, DocumentRevision, Editor, Error, ExtensionMark, FileOffset};
 
@@ -39,12 +39,41 @@ impl fmt::Display for StartError {
 impl std::error::Error for StartError {}
 
 /// What a run gets besides its input.
-#[derive(Clone, Debug, Default)]
+#[derive(Clone, Default)]
 pub struct Given {
     /// The private data the host keeps for the extension; empty without any.
     pub state: Vec<u8>,
     /// One value for each argument in the manifest.
     pub arguments: Vec<Vec<u8>>,
+    /// One module for each service in the manifest; see [`services`].
+    pub services: Vec<Plugin>,
+}
+
+/// Find the modules for the services a manifest uses among the loaded ones.
+pub fn services<'a>(
+    manifest: &AnalysisManifest,
+    loaded: impl Iterator<Item = &'a Plugin> + Clone,
+) -> Result<Vec<Plugin>, String> {
+    let find = |wanted: &Service| {
+        let mut other = None;
+        for plugin in loaded.clone() {
+            match plugin.provides() {
+                Some(service) if service == wanted => return Ok(plugin.clone()),
+                Some(service) if service.name == wanted.name => other = Some(service.version),
+                _ => {}
+            }
+        }
+        Err(match other {
+            Some(version) => {
+                format!(
+                    "{} needs {wanted}; version {version} is loaded",
+                    manifest.name
+                )
+            }
+            None => format!("Load an extension that provides {wanted}"),
+        })
+    };
+    manifest.uses.iter().map(find).collect()
 }
 
 /// Read the input a manifest asks for and start its module on it.
@@ -57,6 +86,11 @@ pub fn start<S: ByteSource>(
     if given.arguments.len() != manifest.arguments.len() {
         return Err(StartError::Input(Error::Analysis(
             "Extension: enter its values first".into(),
+        )));
+    }
+    if given.services.len() != manifest.uses.len() {
+        return Err(StartError::Input(Error::Analysis(
+            "Extension: load the services it uses first".into(),
         )));
     }
     let (base, input) = editor
@@ -73,7 +107,7 @@ pub fn start<S: ByteSource>(
             len: editor.document().len(),
             cursor: editor.cursor().get(),
         }),
-        Input::Block | Input::Window => plugin.start(&input, access),
+        Input::Block | Input::Window | Input::Request => plugin.start(&input, access),
     }
     .map_err(StartError::Plugin)?;
     let names = if manifest.names {
@@ -81,7 +115,7 @@ pub fn start<S: ByteSource>(
             offset: base,
             len: match manifest.input {
                 Input::Document => editor.document().len(),
-                Input::Block | Input::Window => input.len() as u64,
+                Input::Block | Input::Window | Input::Request => input.len() as u64,
             },
         })
     } else {
@@ -91,6 +125,7 @@ pub fn start<S: ByteSource>(
         analysis: analysis
             .with_state(given.state)
             .with_arguments(given.arguments)
+            .with_services(given.services)
             .with_names(names),
         revision,
         base,
@@ -152,11 +187,16 @@ impl Follower {
             Some("An extension that proposes edits cannot follow the cursor")
         } else if manifest.input == Input::Block {
             Some("An extension that analyzes a block cannot follow the cursor")
+        } else if manifest.input == Input::Request {
+            Some("This extension only works for other extensions")
         } else if manifest.storage {
             // Each move would write to the disk.
             Some("An extension that keeps private data cannot follow the cursor")
         } else if !manifest.arguments.is_empty() {
             Some("An extension that asks for values cannot follow the cursor")
+        } else if manifest.long {
+            // Each move starts the analysis again.
+            Some("An extension that takes minutes cannot follow the cursor")
         } else {
             None
         }
@@ -198,7 +238,13 @@ impl Follower {
     }
 
     /// Run about one fuel slice of the analysis for the current position.
-    pub fn step<S: ByteSource>(&mut self, plugin: &Plugin, editor: &mut Editor<S>) -> FollowStep {
+    /// `loaded` has the modules that may provide a service it uses.
+    pub fn step<'a, S: ByteSource>(
+        &mut self,
+        plugin: &Plugin,
+        loaded: impl Iterator<Item = &'a Plugin> + Clone,
+        editor: &mut Editor<S>,
+    ) -> FollowStep {
         if !self.is_pending(editor) {
             self.run = None;
             return FollowStep::Idle;
@@ -208,9 +254,18 @@ impl Follower {
             .run
             .take()
             .filter(|run| run.cursor == cursor && run.started.revision.matches(editor.document()));
+        // Also between the steps of a run: unloading a service ends it.
+        let services = match services(&self.manifest, loaded) {
+            Ok(services) => services,
+            Err(reason) => return FollowStep::Failed(reason),
+        };
+        let given = Given {
+            services,
+            ..Given::default()
+        };
         let run = match &mut self.run {
             Some(run) => run,
-            None => match start(plugin, &self.manifest, editor, Given::default()) {
+            None => match start(plugin, &self.manifest, editor, given) {
                 Ok(started) => self.run.insert(Run {
                     started,
                     cursor,

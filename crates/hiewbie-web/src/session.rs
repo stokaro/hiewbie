@@ -6400,6 +6400,96 @@ mod tests {
     }
 
     #[test]
+    fn browser_runs_an_extension_with_the_service_of_another_one() {
+        let mut session = Session::new(MemorySource::new(
+            b"\0aHR0cDovL2V4YW1wbGUuY29tLw==\0".to_vec(),
+        ));
+        session.register_analysis_extension(
+            include_str!("../../../examples/plugins/base64-text/base64-text.hxe").as_bytes(),
+            include_bytes!("../../../examples/plugins/base64-text/base64-text.wasm"),
+        );
+        let client = session.frame().extensions.len() - 1;
+        let run = |session: &mut Session<MemorySource>, index| {
+            session.request(Request::RunExtension {
+                index,
+                arguments: Vec::new(),
+            });
+        };
+        run(&mut session, client);
+        let frame = session.frame();
+        assert!(frame.request_failed && frame.extension_run.is_none());
+        assert!(
+            frame.status.contains("provides base64 1"),
+            "{}",
+            frame.status
+        );
+        session.register_analysis_extension(
+            include_str!("../../../examples/plugins/base64-decoder/base64-decoder.hxe").as_bytes(),
+            include_bytes!("../../../examples/plugins/base64-decoder/base64-decoder.wasm"),
+        );
+        run(&mut session, client + 1);
+        assert!(session.frame().status.contains("only works for other"));
+        run(&mut session, client);
+        finish_extension(&mut session);
+        let results = session.frame().extension_results.unwrap();
+        assert_eq!(results.rows[0].label, "http://example.com/");
+    }
+
+    #[test]
+    fn browser_shows_what_a_long_run_says() {
+        let mut session = Session::new(MemorySource::new(vec![b'A'; 0x18_0000]));
+        session.register_analysis_extension(
+            include_str!("../../../examples/plugins/entropy-map/entropy-map.hxe").as_bytes(),
+            include_bytes!("../../../examples/plugins/entropy-map/entropy-map.wasm"),
+        );
+        let index = session.frame().extensions.len() - 1;
+        session.request(Request::RunExtension {
+            index,
+            arguments: Vec::new(),
+        });
+        let ticket = session.frame().extension_run.unwrap().ticket;
+        let mut said = vec![session.frame().status];
+        while session.extension_running(ticket) {
+            // The usual deadline has passed long ago.
+            session.request(Request::ExtensionStep {
+                ticket,
+                elapsed_ms: 60_000,
+            });
+            let status = session.frame().status;
+            if said.last() != Some(&status) {
+                said.push(status);
+            }
+        }
+        assert_eq!(
+            said,
+            [
+                "Running Entropy map · Esc cancels",
+                "Entropy map: 0 of 2 MiB · Esc cancels",
+                "Entropy map: 1 of 2 MiB · Esc cancels",
+                "",
+            ]
+        );
+        let view = session.frame().extension_results.unwrap().view;
+        assert_eq!(view.len(), 128);
+        // The parts of a styled row add up to its text.
+        let parts: Vec<_> = view[0]
+            .segments
+            .iter()
+            .map(|segment| (segment.text.as_str(), segment.style))
+            .collect();
+        let dots = ".".repeat(32);
+        assert_eq!(
+            parts,
+            [
+                ("00000000 ", None),
+                (dots.as_str(), Some("dim")),
+                (" 0.00", None)
+            ]
+        );
+        assert_eq!(view[0].text, format!("00000000 {dots} 0.00"));
+    }
+
+    #[test]
     fn browser_keeps_the_file_the_user_chose_for_an_extension() {
         let mut session = Session::new(MemorySource::new(b"\x90\x55\x8b\xec".to_vec()));
         session.register_analysis_extension(

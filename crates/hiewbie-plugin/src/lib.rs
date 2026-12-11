@@ -53,7 +53,7 @@ use std::{
 };
 
 use hiewbie_core::extensions::{
-    AnalysisManifest, EditCapability, Edited, Input, OutputKind, RowCommand,
+    AnalysisManifest, EditCapability, Edited, Input, OutputKind, RowCommand, Service,
 };
 use hiewbie_core::{FileOffset, LiteralReplacement, MAX_EDIT_BYTES};
 use wasmi::{
@@ -64,7 +64,7 @@ use wasmi::{
 
 mod host;
 
-pub use host::{FollowStep, Follower, Given, StartError, Started, marks, start};
+pub use host::{FollowStep, Follower, Given, StartError, Started, marks, services, start};
 
 /// The plugin ABI version a module must report from `hiewbie_abi`.
 pub const ABI: i32 = 1;
@@ -85,6 +85,8 @@ pub const MAX_REPLACED_RANGES: usize = 256;
 pub const MAX_REPLACEMENT_BYTES: usize = 1024 * 1024;
 /// Fuel for one host call that copies bytes, in addition to one unit per byte.
 pub const READ_FUEL: u64 = 1_000;
+/// Bytes of a service's memory that cost one unit of fuel for each call.
+const MEMORY_BYTES_PER_FUEL: u64 = 64;
 pub const MAX_FINDINGS: usize = 256;
 pub const MAX_LABEL_CHARS: usize = 64;
 pub const MAX_MESSAGE_CHARS: usize = 120;
@@ -98,6 +100,12 @@ pub const MAX_FUEL: u64 = 200_000_000;
 pub const LOAD_FUEL: u64 = 10_000_000;
 /// The analysis deadline, checked between fuel slices.
 pub const MAX_RUN_TIME: Duration = Duration::from_secs(10);
+/// The limits of an analysis whose manifest says `run=long`. The user sees
+/// its progress and can cancel it, so they only end a run that nobody watches.
+pub const MAX_LONG_FUEL: u64 = 200_000_000_000;
+pub const MAX_LONG_RUN_TIME: Duration = Duration::from_secs(600);
+/// Characters in one `hiewbie.progress` text.
+pub const MAX_PROGRESS_CHARS: usize = 40;
 /// Fuel per slice. One slice takes a few milliseconds in an interpreter.
 pub const FUEL_SLICE: u64 = 1_000_000;
 
@@ -126,7 +134,10 @@ pub enum Rejection {
     Output(&'static str),
     Trap,
     Fuel,
-    Deadline,
+    /// The call took longer than this.
+    Deadline(Duration),
+    /// A service that the guest called failed.
+    Service(String, Box<Rejection>),
     Canceled,
 }
 
@@ -174,11 +185,12 @@ impl fmt::Display for Rejection {
             Self::Output(problem) => write!(formatter, "invalid analysis report: {problem}"),
             Self::Trap => formatter.write_str("module trapped"),
             Self::Fuel => formatter.write_str("module exceeded its instruction budget"),
-            Self::Deadline => write!(
+            Self::Deadline(limit) => write!(
                 formatter,
                 "module exceeded its {}-second time limit",
-                MAX_RUN_TIME.as_secs()
+                limit.as_secs()
             ),
+            Self::Service(service, reason) => write!(formatter, "service {service}: {reason}"),
             Self::Canceled => formatter.write_str("analysis canceled"),
         }
     }
@@ -215,6 +227,74 @@ pub struct ViewRow {
     /// The command the host runs on the range once the user accepts the row.
     /// A linked row without one only goes to the range.
     pub command: Option<RowCommand>,
+    /// Parts of the text with a role, in order and without overlap.
+    pub styles: Vec<StyledSpan>,
+}
+
+impl ViewRow {
+    /// The text split where its role changes.
+    pub fn segments(&self) -> Vec<(&str, Option<RowStyle>)> {
+        let mut segments = Vec::new();
+        let (mut rest, mut column) = (self.text.as_str(), 0);
+        let mut take = |count: usize, style| {
+            let end = rest
+                .char_indices()
+                .nth(count)
+                .map_or(rest.len(), |(end, _)| end);
+            let (segment, after) = rest.split_at(end);
+            if !segment.is_empty() {
+                segments.push((segment, style));
+            }
+            rest = after;
+        };
+        for span in &self.styles {
+            take(span.start - column, None);
+            take(span.len, Some(span.style));
+            column = span.start + span.len;
+        }
+        take(usize::MAX, None);
+        segments
+    }
+}
+
+/// Columns of a view row, in characters, and their role.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct StyledSpan {
+    pub start: usize,
+    pub len: usize,
+    pub style: RowStyle,
+}
+
+/// What a part of a view row is. The frontend chooses the color.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum RowStyle {
+    Heading,
+    Dim,
+    Good,
+    Warning,
+    Error,
+}
+
+impl RowStyle {
+    pub const ALL: [Self; 5] = [
+        Self::Heading,
+        Self::Dim,
+        Self::Good,
+        Self::Warning,
+        Self::Error,
+    ];
+
+    /// The name in a report.
+    #[must_use]
+    pub const fn name(self) -> &'static str {
+        match self {
+            Self::Heading => "heading",
+            Self::Dim => "dim",
+            Self::Good => "good",
+            Self::Warning => "warning",
+            Self::Error => "error",
+        }
+    }
 }
 
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
@@ -278,13 +358,18 @@ impl ViewKey {
 }
 
 /// A validated module. Each analysis uses a fresh instance, so no guest state
-/// survives from one analysis to the next.
+/// survives from one analysis to the next. A clone shares the module.
+#[derive(Clone)]
 pub struct Plugin {
     engine: Engine,
     module: Module,
     input: Input,
     output: Option<OutputKind>,
     resizes: bool,
+    /// The analysis, but not an event, has the larger limits.
+    long: bool,
+    /// What the module does for others, when it has no analysis of its own.
+    provides: Option<Service>,
     fuel: u64,
     run_time: Duration,
 }
@@ -324,9 +409,17 @@ pub struct Analysis {
     arguments: Vec<Vec<u8>>,
     /// The names and comments on the input.
     names: String,
+    /// The modules of the services the guest can call, in manifest order.
+    services: Vec<Plugin>,
+    /// The result of the last service call, or of this call if it serves one.
+    reply: Vec<u8>,
+    serves: bool,
+    /// What the guest last said about its progress, until the host takes it.
+    progress: Option<String>,
     used: u64,
     budget: u64,
     run_time: Duration,
+    long: bool,
     phase: Phase,
     pending: Option<Pending>,
 }
@@ -342,6 +435,8 @@ enum Pending {
     OutOfFuel(TypedResumableCallOutOfFuel<i32>),
     /// A host call that is done, and the value it returns, if any.
     Host(TypedResumableCallHostTrap<i32>, Option<i32>),
+    /// A service call that still runs in an instance of its own.
+    Service(TypedResumableCallHostTrap<i32>, String, Box<Analysis>),
 }
 
 /// A call that copies bytes. The host function raises it to suspend the guest.
@@ -366,6 +461,12 @@ enum HostCall {
     Names { from: i32, to: i32, len: i32 },
     /// `hiewbie.argument(index, to, len) -> length`
     Argument { index: i32, to: i32, len: i32 },
+    /// `hiewbie.progress(from, len)`
+    Progress { from: i32, len: i32 },
+    /// `hiewbie.call(service, from, len) -> length`
+    Call { service: i32, from: i32, len: i32 },
+    /// `hiewbie.reply(to, len) -> length`
+    Reply { to: i32, len: i32 },
 }
 
 impl fmt::Display for HostCall {
@@ -431,7 +532,7 @@ impl Plugin {
                 .any(|import| names.contains(&import.name()))
         };
         match (imports(&DOCUMENT_IMPORTS), manifest.input) {
-            (true, Input::Block | Input::Window) => {
+            (true, Input::Block | Input::Window | Input::Request) => {
                 return Err(Rejection::Manifest(
                     "the module reads the document, so its manifest needs input=document",
                 ));
@@ -495,6 +596,32 @@ impl Plugin {
             }
             _ => {}
         }
+        match (imports(&SERVICE_IMPORTS), manifest.uses.is_empty()) {
+            (true, true) => {
+                return Err(Rejection::Manifest(
+                    "the module calls a service, so its manifest needs uses= lines",
+                ));
+            }
+            (false, false) => {
+                return Err(Rejection::Manifest(
+                    "a uses= line needs a module that imports hiewbie.call",
+                ));
+            }
+            _ => {}
+        }
+        match (imports(&PROGRESS_IMPORTS), manifest.long) {
+            (true, false) => {
+                return Err(Rejection::Manifest(
+                    "the module reports progress, so its manifest needs run=long",
+                ));
+            }
+            (false, true) => {
+                return Err(Rejection::Manifest(
+                    "run=long needs a module that imports hiewbie.progress",
+                ));
+            }
+            _ => {}
+        }
         let resizes = manifest.edits == Some(EditCapability::Resize);
         match (imports(&REPLACE_IMPORTS), resizes) {
             (true, false) => {
@@ -515,8 +642,18 @@ impl Plugin {
             input: manifest.input,
             output: manifest.output,
             resizes,
-            fuel: MAX_FUEL,
-            run_time: MAX_RUN_TIME,
+            long: manifest.long,
+            provides: manifest.provides.clone(),
+            fuel: if manifest.long {
+                MAX_LONG_FUEL
+            } else {
+                MAX_FUEL
+            },
+            run_time: if manifest.long {
+                MAX_LONG_RUN_TIME
+            } else {
+                MAX_RUN_TIME
+            },
         };
         let empty = DocumentInfo { len: 0, cursor: 0 };
         let mut probe = plugin.begin(Vec::new(), empty, Access::Read, LOAD_FUEL)?;
@@ -529,7 +666,10 @@ impl Plugin {
     /// Start analyzing one byte range. Offsets in the report are relative
     /// to the start of `input` and stay inside it.
     pub fn start(&self, input: &[u8], access: Access) -> Result<Analysis, Rejection> {
-        if self.input == Input::Document || input.is_empty() || input.len() > MAX_INPUT_BYTES {
+        if matches!(self.input, Input::Document | Input::Request)
+            || input.is_empty()
+            || input.len() > MAX_INPUT_BYTES
+        {
             return Err(Rejection::InputSize);
         }
         let none = DocumentInfo { len: 0, cursor: 0 };
@@ -543,6 +683,11 @@ impl Plugin {
             return Err(Rejection::InputSize);
         }
         self.begin(Vec::new(), document, Access::Read, self.fuel)
+    }
+
+    /// What the module does for other extensions.
+    pub fn provides(&self) -> Option<&Service> {
+        self.provides.as_ref()
     }
 
     /// Run a whole analysis on this thread. Another thread may set
@@ -591,7 +736,7 @@ impl Plugin {
                 .map_err(missing)?,
             input: match self.input {
                 Input::Document => None,
-                Input::Block | Input::Window => Some(
+                Input::Block | Input::Window | Input::Request => Some(
                     instance
                         .get_typed_func(&store, "hiewbie_input")
                         .map_err(missing)?,
@@ -614,11 +759,16 @@ impl Plugin {
         };
         Ok(Analysis {
             used: FUEL_SLICE - store.get_fuel().unwrap_or(0),
+            services: Vec::new(),
+            reply: Vec::new(),
+            serves: self.provides.is_some(),
+            progress: None,
             budget,
             run_time: self.run_time,
+            long: self.long,
             extent: match self.input {
                 Input::Document => document.len,
-                Input::Block | Input::Window => input.len() as u64,
+                Input::Block | Input::Window | Input::Request => input.len() as u64,
             },
             store,
             exports,
@@ -655,6 +805,13 @@ impl Analysis {
         self
     }
 
+    /// Give the guest the modules of the services it uses, in manifest order.
+    #[must_use]
+    pub fn with_services(mut self, services: Vec<Plugin>) -> Self {
+        self.services = services;
+        self
+    }
+
     /// Give the guest the names and comments on its input; see
     /// [`hiewbie_core::Editor::annotation_lines`].
     #[must_use]
@@ -673,6 +830,17 @@ impl Analysis {
         canceled: &AtomicBool,
         document: &mut Reader<'_>,
     ) -> Result<Report, Rejection> {
+        self.run_with_progress(canceled, &mut |_| {}, document)
+    }
+
+    /// As [`Self::run`], and pass on what the guest says about its progress.
+    #[cfg(not(all(target_arch = "wasm32", target_os = "unknown")))]
+    pub fn run_with_progress(
+        &mut self,
+        canceled: &AtomicBool,
+        progress: &mut dyn FnMut(String),
+        document: &mut Reader<'_>,
+    ) -> Result<Report, Rejection> {
         let started = Instant::now();
         loop {
             if canceled.load(Ordering::Acquire) {
@@ -683,18 +851,33 @@ impl Analysis {
             if let Some(result) = self.step(started.elapsed(), document) {
                 return result;
             }
+            if let Some(text) = self.take_progress() {
+                progress(text);
+            }
         }
+    }
+
+    /// What the guest said about its progress since the last call of this
+    /// function. Only the latest text counts.
+    pub fn take_progress(&mut self) -> Option<String> {
+        self.progress.take()
     }
 
     /// Pass one event to the guest after its last call returned a report.
     /// [`Self::step`] or [`Self::run`] then gives the new report. The call
-    /// has the budget and deadline of an analysis. Returns false when the
+    /// has the budget and deadline of a short analysis. Returns false when the
     /// guest takes no events or its last call failed.
     pub fn event(&mut self, event: ViewEvent) -> bool {
         if self.exports.event.is_none() || !matches!(self.phase, Phase::Finished) {
             return false;
         }
         self.used = 0;
+        self.progress = None;
+        if self.long {
+            // A key waits for its answer.
+            self.budget = MAX_FUEL;
+            self.run_time = MAX_RUN_TIME;
+        }
         self.phase = Phase::Event(event);
         true
     }
@@ -718,7 +901,7 @@ impl Analysis {
                 // Small copies share a step, or each would cost the caller a
                 // turn of its event loop.
                 Ok(None)
-                    if matches!(self.pending, Some(Pending::Host(..)))
+                    if matches!(self.pending, Some(Pending::Host(..) | Pending::Service(..)))
                         && self.used - started < FUEL_SLICE => {}
                 Ok(None) => return None,
                 Ok(Some(report)) => return Some(Ok(report)),
@@ -737,7 +920,10 @@ impl Analysis {
         document: &mut Reader<'_>,
     ) -> Result<Option<Report>, Rejection> {
         if elapsed >= self.run_time {
-            return Err(Rejection::Deadline);
+            return Err(Rejection::Deadline(self.run_time));
+        }
+        if matches!(self.pending, Some(Pending::Service(..))) {
+            return self.step_service(elapsed).map(|()| None);
         }
         // One instruction, such as a bulk memory fill, may need more than a
         // slice; it gets what it needs if the budget allows.
@@ -759,6 +945,7 @@ impl Analysis {
                 let value = value.map(Val::I32);
                 call.resume(&mut self.store, value.as_slice())
             }
+            Some(Pending::Service(..)) => return Err(Rejection::Trap),
             None => match self.phase {
                 Phase::Version => exports.version.call_resumable(&mut self.store, ()),
                 Phase::Input => match &exports.input {
@@ -820,6 +1007,16 @@ impl Analysis {
                     HostCall::Names { from, to, len } => Some(self.load_names(from, to, len)?),
                     HostCall::Argument { index, to, len } => {
                         Some(self.load_argument(index, to, len)?)
+                    }
+                    HostCall::Call { service, from, len } => {
+                        let (name, service) = self.call_service(service, from, len)?;
+                        self.pending = Some(Pending::Service(call, name, Box::new(service)));
+                        return Ok(None);
+                    }
+                    HostCall::Reply { to, len } => Some(self.load_reply(to, len)?),
+                    HostCall::Progress { from, len } => {
+                        self.report_progress(from, len)?;
+                        None
                     }
                 };
                 self.pending = Some(Pending::Host(call, value));
@@ -885,6 +1082,89 @@ impl Analysis {
         }
         self.charge(len)?;
         self.state = self.guest_bytes(from, len)?;
+        Ok(())
+    }
+
+    /// Start a fresh instance of a service on a request. It gets those bytes
+    /// and nothing else, and the rest of this call's budget.
+    fn call_service(
+        &mut self,
+        index: i32,
+        from: i32,
+        len: i32,
+    ) -> Result<(String, Self), Rejection> {
+        let plugin = usize::try_from(index)
+            .ok()
+            .and_then(|index| self.services.get(index))
+            .cloned()
+            .ok_or(Rejection::Trap)?;
+        let (from, len) = guest_range(from, len)?;
+        if len > MAX_INPUT_BYTES {
+            return Err(Rejection::InputSize);
+        }
+        self.charge(len)?;
+        let request = self.guest_bytes(from, len)?;
+        let name = plugin.provides.as_ref().map(Service::to_string);
+        let name = name.unwrap_or_default();
+        let none = DocumentInfo { len: 0, cursor: 0 };
+        let service = plugin
+            .begin(request, none, Access::Read, self.budget - self.used)
+            .map_err(|reason| service_failure(&name, reason))?;
+        // Creating the instance clears its memory, which costs no fuel.
+        let memory = service.exports.memory.data_size(&service.store) as u64;
+        self.used += service.used + memory / MEMORY_BYTES_PER_FUEL;
+        Ok((name, service))
+    }
+
+    /// Run one slice of a service and charge it to this call.
+    fn step_service(&mut self, elapsed: Duration) -> Result<(), Rejection> {
+        let Some(Pending::Service(call, name, mut service)) = self.pending.take() else {
+            return Err(Rejection::Trap);
+        };
+        service.run_time = self.run_time;
+        service.budget = service.used + self.budget.saturating_sub(self.used);
+        let before = service.used;
+        let result = service.advance(elapsed, &mut no_document);
+        self.used += service.used - before;
+        self.pending = Some(
+            if result
+                .map_err(|reason| service_failure(&name, reason))?
+                .is_some()
+            {
+                self.reply = service.reply;
+                Pending::Host(call, Some(self.reply.len() as i32))
+            } else {
+                Pending::Service(call, name, service)
+            },
+        );
+        Ok(())
+    }
+
+    /// Copy the start of the last reply and return its whole length.
+    fn load_reply(&mut self, to: i32, len: i32) -> Result<i32, Rejection> {
+        let (to, wanted) = guest_range(to, len)?;
+        let len = wanted.min(self.reply.len());
+        self.charge(len)?;
+        self.exports
+            .memory
+            .write(&mut self.store, to, &self.reply[..len])
+            .map_err(|_| Rejection::MemoryLimit)?;
+        Ok(self.reply.len() as i32)
+    }
+
+    /// Keep what the guest says about its progress for the host to show.
+    fn report_progress(&mut self, from: i32, len: i32) -> Result<(), Rejection> {
+        const LIMITS: &str = "progress must be printable and at most 40 characters";
+        let (from, len) = guest_range(from, len)?;
+        if len > 4 * MAX_PROGRESS_CHARS {
+            return Err(Rejection::Output(LIMITS));
+        }
+        self.charge(len)?;
+        let text = String::from_utf8(self.guest_bytes(from, len)?)
+            .ok()
+            .and_then(|text| label(&text, MAX_PROGRESS_CHARS).ok())
+            .ok_or(Rejection::Output(LIMITS))?;
+        self.progress = Some(text);
         Ok(())
     }
 
@@ -999,6 +1279,14 @@ impl Analysis {
                     .map_err(|_| Rejection::MemoryLimit)?;
                 Phase::Analyze
             }
+            Phase::Analyze if self.serves => Phase::Output(
+                usize::try_from(value)
+                    .ok()
+                    .filter(|len| *len <= MAX_INPUT_BYTES)
+                    .ok_or(Rejection::Output(
+                        "the reply length is negative or exceeds 64 KiB",
+                    ))?,
+            ),
             Phase::Analyze | Phase::Event(_) => Phase::Output(
                 usize::try_from(value)
                     .ok()
@@ -1013,6 +1301,11 @@ impl Analysis {
                     .memory
                     .read(&self.store, pointer()?, &mut report)
                     .map_err(|_| Rejection::MemoryLimit)?;
+                if self.serves {
+                    self.reply = report;
+                    self.phase = Phase::Finished;
+                    return Ok(Some(Report::default()));
+                }
                 let mut report = parse_report(&report, self.extent)?;
                 report.interactive = self.exports.event.is_some() && !report.view.is_empty();
                 // Only the analysis proposes an edit, never an event.
@@ -1052,6 +1345,15 @@ impl Analysis {
     }
 }
 
+/// A failed service ends the run of the module that called it. The limits are
+/// those of the whole run, so they need no name.
+fn service_failure(service: &str, reason: Rejection) -> Rejection {
+    match reason {
+        Rejection::Fuel | Rejection::Deadline(_) | Rejection::Canceled => reason,
+        reason => Rejection::Service(service.to_owned(), Box::new(reason)),
+    }
+}
+
 /// An address and a length from the guest.
 fn guest_range(address: i32, len: i32) -> Result<(usize, usize), Rejection> {
     let checked = |value: i32| usize::try_from(value).map_err(|_| Rejection::MemoryLimit);
@@ -1069,6 +1371,8 @@ const OUTPUT_IMPORTS: [&str; 1] = ["emit"];
 const ARGUMENT_IMPORTS: [&str; 1] = ["argument"];
 const REPLACE_IMPORTS: [&str; 1] = ["replace"];
 const NAMES_IMPORTS: [&str; 1] = ["names"];
+const PROGRESS_IMPORTS: [&str; 1] = ["progress"];
+const SERVICE_IMPORTS: [&str; 2] = ["call", "reply"];
 
 /// Whether the host provides this import, with its exact type.
 fn provided(import: &wasmi::ImportType<'_>) -> bool {
@@ -1079,9 +1383,9 @@ fn provided(import: &wasmi::ImportType<'_>) -> bool {
     let (params, results): (&[ValType], &[ValType]) = match (import.module(), import.name()) {
         ("hiewbie", "document_len" | "cursor") => (&[], &[I64]),
         ("hiewbie", "read") => (&[I64, I32, I32], &[I32]),
-        ("hiewbie", "load") => (&[I32, I32], &[I32]),
-        ("hiewbie", "store" | "emit") => (&[I32, I32], &[]),
-        ("hiewbie", "argument" | "names") => (&[I32, I32, I32], &[I32]),
+        ("hiewbie", "load" | "reply") => (&[I32, I32], &[I32]),
+        ("hiewbie", "store" | "emit" | "progress") => (&[I32, I32], &[]),
+        ("hiewbie", "argument" | "names" | "call") => (&[I32, I32, I32], &[I32]),
         ("hiewbie", "replace") => (&[I64, I64, I32, I32], &[]),
         _ => return false,
     };
@@ -1154,6 +1458,27 @@ fn imports(engine: &Engine) -> Result<Linker<Host>, wasmi::errors::LinkerError> 
             |index: i32, to: i32, len: i32| -> Result<i32, wasmi::Error> {
                 Err(wasmi::Error::host(HostCall::Argument { index, to, len }))
             },
+        )?
+        .func_wrap(
+            "hiewbie",
+            "call",
+            |service: i32, from: i32, len: i32| -> Result<i32, wasmi::Error> {
+                Err(wasmi::Error::host(HostCall::Call { service, from, len }))
+            },
+        )?
+        .func_wrap(
+            "hiewbie",
+            "reply",
+            |to: i32, len: i32| -> Result<i32, wasmi::Error> {
+                Err(wasmi::Error::host(HostCall::Reply { to, len }))
+            },
+        )?
+        .func_wrap(
+            "hiewbie",
+            "progress",
+            |from: i32, len: i32| -> Result<(), wasmi::Error> {
+                Err(wasmi::Error::host(HostCall::Progress { from, len }))
+            },
         )?;
     Ok(linker)
 }
@@ -1176,7 +1501,8 @@ fn printable(text: &str) -> String {
 /// Parse a report: UTF-8 lines of `F <offset> <length> <label>` for findings,
 /// at most one `M <text>` message, and view rows: `V <text>` for plain text
 /// and `G <offset> <length> <text>` for a row that goes to a range. Numbers
-/// are decimal.
+/// are decimal. `S <column> <length> <style>` styles a part of the row before
+/// it.
 fn parse_report(report: &[u8], input_len: u64) -> Result<Report, Rejection> {
     let text =
         std::str::from_utf8(report).map_err(|_| Rejection::Output("the report is not UTF-8"))?;
@@ -1208,6 +1534,7 @@ fn parse_report(report: &[u8], input_len: u64) -> Result<Report, Rejection> {
                     text: view_text(fields)?,
                     link: None,
                     command: None,
+                    styles: Vec::new(),
                 }
             } else {
                 let (offset, len, rest) = range(fields, input_len, VIEW_RANGE)?;
@@ -1223,9 +1550,26 @@ fn parse_report(report: &[u8], input_len: u64) -> Result<Report, Rejection> {
                     text: view_text(text)?,
                     link: Some((offset, len)),
                     command,
+                    styles: Vec::new(),
                 }
             };
             parsed.view.push(row);
+        } else if let Some(span) = line.strip_prefix("S ") {
+            let row = parsed
+                .view
+                .last_mut()
+                .ok_or(Rejection::Output("a style needs a view row before it"))?;
+            let span = styled_span(span)?;
+            if row
+                .styles
+                .last()
+                .is_some_and(|last| last.start + last.len > span.start)
+            {
+                return Err(Rejection::Output(
+                    "the styles of a view row must be in order and not overlap",
+                ));
+            }
+            row.styles.push(span);
         } else if !line.is_empty() {
             return Err(Rejection::Output("unknown record"));
         }
@@ -1263,6 +1607,21 @@ fn range<'a>(
         return Err(Rejection::Output(outside));
     }
     Ok((offset, len, fields.next().unwrap_or("")))
+}
+
+/// Read `<column> <length> <style>`, in characters of the row.
+fn styled_span(fields: &str) -> Result<StyledSpan, Rejection> {
+    const FORM: &str = "a style needs a column, a length and one of the style names";
+    let (start, len, name) = range(fields, MAX_VIEW_ROW_CHARS as u64, [FORM, FORM])?;
+    let style = RowStyle::ALL
+        .into_iter()
+        .find(|style| style.name() == name)
+        .ok_or(Rejection::Output(FORM))?;
+    Ok(StyledSpan {
+        start: start as usize,
+        len: len as usize,
+        style,
+    })
 }
 
 /// View rows may be empty or indented, but not longer than a row or styled.

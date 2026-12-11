@@ -1,0 +1,8 @@
+hiewbie-extension 2
+id=base64-text
+name=Base64 text
+version=1.0.0
+module=base64-text.wasm
+sha256=04b622c73bb158139487bad94a28f349461f9b986f9102ca2892d6ed0b09d3ab
+input=window
+uses=base64:1

@@ -3,7 +3,10 @@ use std::{
     collections::VecDeque,
     io::{self, Write},
     path::{Path, PathBuf},
-    sync::Arc,
+    sync::{
+        Arc, Mutex, PoisonError,
+        atomic::{AtomicBool, Ordering},
+    },
     time::{Duration, Instant},
 };
 
@@ -15,13 +18,15 @@ use hiewbie_core::extensions::{
 use hiewbie_core::formats::FileRange;
 use hiewbie_core::{ByteSource, Command, DocumentRevision, FileOffset};
 use hiewbie_plugin::{
-    Analysis, Finding, FollowStep, Follower, Plugin, Rejection, Report, ViewEvent, ViewKey, ViewRow,
+    Analysis, Finding, FollowStep, Follower, Plugin, Rejection, Report, RowStyle, ViewEvent,
+    ViewKey, ViewRow,
 };
 use ratatui::{
     Frame, Terminal,
     crossterm::event::{KeyCode, KeyEvent, KeyModifiers, MouseEvent},
     layout::{Margin, Rect},
-    text::Line,
+    style::{Color, Style},
+    text::{Line, Span},
     widgets::Paragraph,
 };
 
@@ -32,7 +37,7 @@ use super::analysis::AnalysisPage;
 use super::field::{History, TextField};
 use super::modal_keys::{self, Binding};
 use super::mouse::{ListGesture, ListPointer};
-use super::render::{self, FOCUSED_ROW, FilePreparation, PANEL, dialog_surface_layout, row};
+use super::render::{self, FOCUSED_ROW, PANEL, dialog_surface_layout, row};
 use super::{
     Dialog, EditorBackend, Help, HelpTopic, TerminalGuard, Ui, UiAction, escaped_text,
     is_control_char, redraw_after_worker_resume, save,
@@ -544,9 +549,21 @@ impl ExtensionPicker {
                     || " ".repeat(9),
                     |range| format!("{:08X} ", range.offset.get()),
                 );
-                let text: String = view_row.text.chars().skip(results.column).collect();
+                let mut line = Line::raw(address);
+                let mut hidden = results.column;
+                for (text, role) in view_row.segments() {
+                    let shown: String = text.chars().skip(hidden).collect();
+                    hidden = hidden.saturating_sub(text.chars().count());
+                    // The selected row keeps its own colors, which are
+                    // readable for every role.
+                    let role = role.filter(|_| index != results.view_selected);
+                    line.push_span(Span::styled(
+                        escaped_text(&shown),
+                        role.map_or_else(Style::new, row_style),
+                    ));
+                }
                 frame.render_widget(
-                    Paragraph::new(format!("{address}{}", escaped_text(&text))).style(style),
+                    Paragraph::new(line).style(style),
                     row(body, (index - first) as u16),
                 );
             }
@@ -1238,7 +1255,8 @@ impl<S: ByteSource> Ui<S> {
             return true;
         };
         let started = Instant::now();
-        let step = follower.step(&plugin, &mut self.editor);
+        let loaded = self.extension_plugins.iter().map(|loaded| &*loaded.plugin);
+        let step = follower.step(&plugin, loaded, &mut self.editor);
         follower.add_time(started.elapsed());
         match step {
             FollowStep::Idle | FollowStep::Running => false,
@@ -1508,6 +1526,7 @@ impl<S: ByteSource> Ui<S> {
             &mut self.editor,
             manifest,
             &plugin,
+            self.extension_plugins.iter().map(|loaded| &*loaded.plugin),
             arguments,
             self.extension_data_directory.as_deref(),
         )
@@ -1778,15 +1797,20 @@ pub(super) fn run(
     // An analysis shows the progress panel at once, a view event only when
     // the guest takes a moment.
     let shown = Cell::new(false);
+    let stopping = Cell::new(false);
+    let progress = Mutex::new(String::new());
+    let new_progress = AtomicBool::new(false);
     let terminal = RefCell::new(terminal);
     let guard = RefCell::new(guard);
     let show = |canceled| {
         if !shown.replace(true) {
             guard.borrow_mut().set_input_caret(false)?;
         }
-        terminal.borrow_mut().draw(|frame| {
-            render::render_file_preparation(frame, None, FilePreparation::Extension, canceled)
-        })?;
+        stopping.set(canceled);
+        let progress = progress.lock().unwrap_or_else(PoisonError::into_inner);
+        terminal
+            .borrow_mut()
+            .draw(|frame| render::render_extension_run(frame, &progress, canceled))?;
         io::Result::Ok(())
     };
     if run.source.is_some() {
@@ -1794,9 +1818,17 @@ pub(super) fn run(
     }
     let resumed = Cell::new(false);
     let result = save::prepare_cancellable_with_events(
-        |canceled| run.run(&mut ui.editor, canceled),
+        |canceled| {
+            run.run(&mut ui.editor, canceled, &mut |text| {
+                *progress.lock().unwrap_or_else(PoisonError::into_inner) = text;
+                new_progress.store(true, Ordering::Release);
+            })
+        },
         |timeout| {
-            if !shown.get() && started.elapsed() >= EVENT_PROGRESS_DELAY {
+            let due = !shown.get() && started.elapsed() >= EVENT_PROGRESS_DELAY;
+            let news =
+                shown.get() && !stopping.get() && new_progress.swap(false, Ordering::Acquire);
+            if due || news {
                 show(false)?;
             }
             guard.borrow_mut().poll_worker_event(timeout, &resumed)
@@ -1810,6 +1842,17 @@ pub(super) fn run(
     redraw_after_worker_resume(&mut terminal.borrow_mut(), &resumed)?;
     ui.finish_extension_run(run, result);
     Ok(())
+}
+
+/// Colors that are readable on the panel of a dialog.
+fn row_style(style: RowStyle) -> Style {
+    Style::new().fg(match style {
+        RowStyle::Heading => Color::Blue,
+        RowStyle::Dim => Color::DarkGray,
+        RowStyle::Good => Color::Green,
+        RowStyle::Warning => Color::Magenta,
+        RowStyle::Error => Color::Red,
+    })
 }
 
 /// The `.hxe` files of a directory, sorted by name.

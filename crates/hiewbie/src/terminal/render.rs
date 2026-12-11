@@ -105,7 +105,6 @@ pub(super) enum FilePreparation {
     ImportVerify,
     CryptLoad,
     Analysis,
-    Extension,
     Symbols,
     Annotations,
     Replacements,
@@ -171,11 +170,6 @@ pub(super) fn render_file_preparation(
             "Inspecting executable metadata",
             "Canceling executable inspection",
         ),
-        Extension => (
-            " Extensions ",
-            "Running the analysis extension",
-            "Canceling the analysis extension",
-        ),
         Replacements => (
             " Replace ",
             "Checking selected replacement files",
@@ -211,6 +205,24 @@ pub(super) fn render_file_preparation(
         title,
         lines.into_iter().map(Line::raw).collect(),
     );
+}
+
+/// `progress` is what the module last said, or empty.
+pub(super) fn render_extension_run(frame: &mut Frame<'_>, progress: &str, canceled: bool) {
+    let area = frame.area();
+    let lines = if canceled {
+        vec![
+            "Canceling the analysis extension",
+            "Waiting for pending file I/O",
+        ]
+    } else if progress.is_empty() {
+        vec!["Running the analysis extension", "Esc cancels"]
+    } else {
+        vec!["Running the analysis extension", progress, "Esc cancels"]
+    };
+    render_write_background(frame, None);
+    let lines = lines.into_iter().map(Line::raw).collect();
+    render_write_feedback(frame, area, None, " Extensions ", lines);
 }
 
 pub(super) fn render_syncing_checkpoint(

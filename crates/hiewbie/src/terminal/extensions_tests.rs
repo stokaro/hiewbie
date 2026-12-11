@@ -1039,6 +1039,7 @@ fn show_rows(ui: &mut Ui<MemorySource>, rows: &[(&str, (u64, u64), &str)]) {
             text: (*text).into(),
             link: Some(*range),
             command: Some(RowCommand::parse(command).unwrap()),
+            styles: Vec::new(),
         })
         .collect();
     ui.finish_extension_run(
@@ -1947,4 +1948,154 @@ fn every_label_and_error_of_a_value_fits_the_dialog() {
             }
         }
     }
+}
+
+#[test]
+fn a_long_run_shows_what_the_module_says() {
+    let shown = |progress: &str, canceled, width| {
+        let backend = ratatui::backend::TestBackend::new(width, 25);
+        let mut terminal = ratatui::Terminal::new(backend).unwrap();
+        terminal
+            .draw(|frame| super::render::render_extension_run(frame, progress, canceled))
+            .unwrap();
+        terminal.backend().to_string()
+    };
+    let longest = "9".repeat(hiewbie_plugin::MAX_PROGRESS_CHARS);
+    for width in [80, 60] {
+        let screen = shown(&longest, false, width);
+        assert!(
+            screen.contains("Running the analysis extension"),
+            "{screen}"
+        );
+        assert!(screen.contains(&longest), "{screen}");
+        assert!(screen.contains("Esc cancels"), "{screen}");
+    }
+    let screen = shown("", false, 80);
+    assert!(screen.contains("Running the analysis extension"));
+    let screen = shown("12 of 99 MiB", true, 80);
+    assert!(screen.contains("Canceling") && !screen.contains("12 of"));
+}
+
+#[test]
+fn the_entropy_example_shows_a_row_for_each_part() {
+    let mut ui = ui(&[0; 0x300]);
+    let example = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../examples/plugins/entropy-map/entropy-map.hxe");
+    load(&mut ui, &example);
+    let catalog = screen(&mut ui, 80, 25);
+    assert!(catalog.contains("can take minutes"), "{catalog}");
+    key(&mut ui, KeyCode::F(3));
+    let refused = screen(&mut ui, 80, 25);
+    assert!(
+        refused.contains("takes minutes cannot follow the cursor"),
+        "{refused}"
+    );
+    key(&mut ui, KeyCode::Enter);
+    assert!(ui.run_pending_extension());
+    let view = screen(&mut ui, 80, 25);
+    assert!(view.contains("0 of 3 parts have more than 7.50"), "{view}");
+    key(&mut ui, KeyCode::Down);
+    key(&mut ui, KeyCode::Enter);
+    assert_eq!(ui.editor.cursor(), FileOffset::new(0x100));
+}
+
+#[test]
+fn styled_rows_scroll_with_their_colors_and_the_selected_row_keeps_its_own() {
+    use ratatui::style::Color;
+
+    let mut data = vec![0; 0x100];
+    data.extend(0..=255);
+    data.extend([0; 0x100]);
+    let mut ui = ui(&data);
+    let example = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../examples/plugins/entropy-map/entropy-map.hxe");
+    load(&mut ui, &example);
+    key(&mut ui, KeyCode::Enter);
+    assert!(ui.run_pending_extension());
+    // The color of the first cell that shows `text` in the row of an address.
+    let color = |ui: &mut Ui<MemorySource>, address: &str, text: &str| {
+        let mut terminal =
+            ratatui::Terminal::new(ratatui::backend::TestBackend::new(80, 25)).unwrap();
+        terminal.draw(|frame| ui.render(frame)).unwrap();
+        let buffer = terminal.backend().buffer();
+        (0..25)
+            .find_map(|y| {
+                let row: Vec<_> = (0..80).map(|x| buffer[(x, y)].symbol()).collect();
+                let start = row.concat().find(address)?;
+                let column = row.concat()[start..].find(text)? + start;
+                let column = row.concat()[..column].chars().count();
+                Some(buffer[(column as u16, y)].fg)
+            })
+            .unwrap()
+    };
+    assert_eq!(color(&mut ui, "00000100 00000100", "####"), Color::Magenta);
+    assert_eq!(color(&mut ui, "00000100 00000100", "8.00"), Color::Black);
+    assert_eq!(color(&mut ui, "00000200 00000200", "...."), Color::DarkGray);
+    assert_eq!(color(&mut ui, "00000000 00000000", "...."), Color::White);
+    // Scrolled by one step, the first eight columns are gone.
+    key(&mut ui, KeyCode::Right);
+    assert_eq!(color(&mut ui, "00000100  ", "####"), Color::Magenta);
+    assert_eq!(color(&mut ui, "00000100  ", "8.00"), Color::Black);
+}
+
+#[test]
+fn an_extension_calls_the_service_of_another_one_while_it_is_loaded() {
+    let examples = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/plugins");
+    let mut ui = ui(b"\0aHR0cDovL2V4YW1wbGUuY29tLw==\0");
+    load(&mut ui, &examples.join("base64-text/base64-text.hxe"));
+    let catalog = screen(&mut ui, 80, 25);
+    assert!(catalog.contains("uses a service"), "{catalog}");
+    key(&mut ui, KeyCode::Enter);
+    assert!(!ui.run_pending_extension());
+    let missing = screen(&mut ui, 80, 25);
+    assert!(
+        missing.contains("Load an extension that provides base64 1"),
+        "{missing}"
+    );
+    key(&mut ui, KeyCode::Esc);
+
+    load(&mut ui, &examples.join("base64-decoder/base64-decoder.hxe"));
+    let catalog = screen(&mut ui, 80, 25);
+    assert!(catalog.contains("Serves other extensions"), "{catalog}");
+    key(&mut ui, KeyCode::Enter);
+    assert!(!ui.run_pending_extension());
+    let alone = screen(&mut ui, 80, 25);
+    assert!(alone.contains("only works for other extensions"), "{alone}");
+    key(&mut ui, KeyCode::Up);
+    key(&mut ui, KeyCode::Enter);
+    assert!(ui.run_pending_extension());
+    let results = screen(&mut ui, 80, 25);
+    assert!(results.contains("http://example.com/"), "{results}");
+    assert!(results.contains("1 base64 texts"), "{results}");
+    key(&mut ui, KeyCode::Esc);
+
+    // The module follows the cursor until its service goes.
+    key(&mut ui, KeyCode::F(3));
+    assert!(screen(&mut ui, 80, 25).contains("Base64 text follows the cursor"));
+    key(&mut ui, KeyCode::Esc);
+    while ui.follow_pending() {
+        ui.step_follower();
+    }
+    assert!(ui.editor.extension_mark(FileOffset::new(1)));
+    key(&mut ui, KeyCode::F(11));
+    // The last row is the one loaded last.
+    for _ in 0..8 {
+        key(&mut ui, KeyCode::Down);
+    }
+    key(&mut ui, KeyCode::F(8));
+    let catalog = screen(&mut ui, 80, 25);
+    assert!(catalog.contains("Unloaded Base64 decoder"), "{catalog}");
+    key(&mut ui, KeyCode::Esc);
+    ui.editor
+        .dispatch(Command::Goto(FileOffset::new(1)))
+        .unwrap();
+    while ui.follow_pending() {
+        ui.step_follower();
+    }
+    let stopped = screen(&mut ui, 100, 25);
+    assert!(
+        stopped.contains("no longer follows the cursor"),
+        "{stopped}"
+    );
+    assert!(!ui.editor.extension_mark(FileOffset::new(1)));
 }

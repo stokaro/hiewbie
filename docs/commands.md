@@ -2818,7 +2818,9 @@ lines are optional after `input`, in this order: `format=` lines make F8
 [open the module](#opening-a-format) for matching files, `reads=names` gives the module your
 [names and comments](#names-for-a-module), `storage=private` lets it
 [keep data](#private-data) between runs, `output=text` or `output=bytes` lets
-it [derive a file](#derived-output) from the input, and up to four `argument=`
+it [derive a file](#derived-output) from the input, `run=long` allows it a
+[longer run](#long-runs), up to four `uses=` lines name
+[services](#services-of-other-modules) of other modules, and up to four `argument=`
 lines ask for [values](#values-for-a-module) before each run. `capability=edit` or
 `capability=resize` lets it propose [edits](#edit-extensions) instead of an output.
 Analysis is unavailable during an edit, a search, or a block transfer.
@@ -2830,7 +2832,8 @@ jumps to it and records a return position. Escape returns to the catalog.
 
 A module can also report rows of its own view, such as the parsed fields of
 a header. The results then open on the view, which widens the dialog to fit
-120-character rows. A row tied to a range shows its file offset; Enter goes
+120-character rows. The module can show parts of a row as a heading, dimmed, good, a
+warning or an error, in colors that the editor chooses. A row tied to a range shows its file offset; Enter goes
 there and records a return position, and Enter on a row without one says so.
 A row can also carry a command, such as marking its range as a block or
 decoding it. The last line of the dialog names the command of the selected
@@ -2877,7 +2880,8 @@ unfinished run. An edit, a search or an open dialog pauses it. One extension
 follows at a time. F3 on the same row stops it, as does unloading the extension,
 and its marks disappear at once. Following continues in the next file you open. If
 a run fails, it stops and the status line gives the reason. Extensions that
-propose edits, analyze a marked block, keep data or ask for values cannot follow.
+propose edits, analyze a marked block, keep data, ask for values or take minutes
+cannot follow.
 The [same-bytes example](../examples/plugins/README.md) uses this
 to mark copies of the four bytes at the cursor.
 
@@ -2885,7 +2889,8 @@ Loading rejects a module over 1 MiB, a module with a start function or with
 imports that its other manifest lines do not allow, a module
 without the plugin ABI 1 exports, and a module that uses an unsupported Wasm
 proposal. Each run uses a fresh instance with at most 16 MiB of memory, 200
-million fuel units and 10 seconds. A key in a view has the same limits.
+million fuel units and 10 seconds. A key in a view has the same limits. Only the
+analysis of a module with `run=long` gets [more](#long-runs).
 
 In the browser, choose **Load manifest** in the Extensions panel and select
 the manifest and its module together. Selecting only the manifest names the
@@ -2943,6 +2948,33 @@ needed.
 `--extension-argument ID=VALUE` sets one value the module asks for and can be
 repeated. The other values keep the defaults from the manifest. A value that does
 not fit its kind ends the command before the module runs.
+
+### Services of other modules
+
+Some modules need another one. The catalog shows **uses a service** for such a module,
+and **Serves other extensions** for one that only answers others. Load both, in any
+order, or install both in the extension directory. If the service is missing, running the
+module says which one to load, for example **Load an extension that provides base64 1**.
+The number is the version of the service; another version does not count. The service
+gets only what the module sends to it and cannot read your file.
+
+On the command line, `--extension-service MANIFEST` loads the service. The
+[base64-text example](../examples/plugins/README.md) finds base64 and shows the text in
+it with the help of the base64-decoder example.
+
+### Long runs
+
+The usual limits end a module after about 200 MB of input. A module that reads more
+says `run=long` in its manifest, and the catalog then shows **can take minutes**. Its
+analysis can take 10 minutes and 200 billion fuel units. While it runs, the dialog, or
+the status line in the browser, shows what the module says about its progress, such as
+`12 of 4096 MiB`. Escape cancels the run at any time, and the document is unchanged.
+`--run-extension` shows the same text on a terminal, and nothing when standard error
+goes to a file.
+
+The [entropy-map example](../examples/plugins/README.md) reads the whole file and shows
+how random each of its parts is. It needs about 30 seconds for each GiB on a current
+computer.
 
 ### Values for a module
 

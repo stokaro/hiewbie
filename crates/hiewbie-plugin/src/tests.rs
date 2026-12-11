@@ -62,6 +62,9 @@ struct Guest {
     manifest_arguments: Vec<Argument>,
     manifest_edits: Option<EditCapability>,
     manifest_names: bool,
+    manifest_long: bool,
+    manifest_provides: Option<Service>,
+    manifest_uses: Vec<Service>,
     start: bool,
     /// The body of `hiewbie_event(row, key)`, when exported.
     event: Option<Vec<u8>>,
@@ -83,6 +86,9 @@ impl Guest {
             manifest_output: None,
             manifest_arguments: Vec::new(),
             manifest_names: false,
+            manifest_long: false,
+            manifest_provides: None,
+            manifest_uses: Vec::new(),
             manifest_edits: None,
             start: false,
             event: None,
@@ -248,6 +254,9 @@ impl Guest {
             arguments: self.manifest_arguments.clone(),
             edits: self.manifest_edits,
             names: self.manifest_names,
+            long: self.manifest_long,
+            provides: self.manifest_provides.clone(),
+            uses: self.manifest_uses.clone(),
             ..manifest(self.manifest_input, false)
         };
         Plugin::load(&self.encode(), &manifest)
@@ -320,26 +329,31 @@ fn reports_carry_view_rows_with_optional_ranges() {
                 text: "Header".into(),
                 link: None,
                 command: None,
+                styles: Vec::new(),
             },
             ViewRow {
                 text: String::new(),
                 link: None,
                 command: None,
+                styles: Vec::new(),
             },
             ViewRow {
                 text: "  magic   'MZ'".into(),
                 link: Some((0, 2)),
                 command: None,
+                styles: Vec::new(),
             },
             ViewRow {
                 text: " indented β".into(),
                 link: None,
                 command: None,
+                styles: Vec::new(),
             },
             ViewRow {
                 text: "last".into(),
                 link: Some((3, 1)),
                 command: None,
+                styles: Vec::new(),
             },
         ]
     );
@@ -584,7 +598,7 @@ fn the_wall_clock_deadline_stops_a_guest_between_fuel_slices() {
         plugin
             .analyze(&[0], Access::Read, &AtomicBool::new(false))
             .err(),
-        Some(Rejection::Deadline)
+        Some(Rejection::Deadline(Duration::from_millis(20)))
     );
 }
 
@@ -599,7 +613,7 @@ fn an_analysis_runs_one_slice_per_step_and_ends_once() {
     }
     assert_eq!(
         analysis.step(MAX_RUN_TIME, &mut no_document),
-        Some(Err(Rejection::Deadline))
+        Some(Err(Rejection::Deadline(MAX_RUN_TIME)))
     );
     assert_eq!(
         analysis.step(Duration::ZERO, &mut no_document),
@@ -1414,6 +1428,9 @@ fn manifest(input: Input, edits: bool) -> AnalysisManifest {
         edits: edits.then_some(EditCapability::Overwrite),
         storage: false,
         output: None,
+        long: false,
+        provides: None,
+        uses: Vec::new(),
         arguments: Vec::new(),
     }
 }
@@ -1442,7 +1459,7 @@ fn settle(
     editor: &mut hiewbie_core::Editor<hiewbie_core::MemorySource>,
 ) -> FollowStep {
     loop {
-        match follower.step(plugin, editor) {
+        match follower.step(plugin, std::iter::empty(), editor) {
             FollowStep::Running => {}
             step => return step,
         }
@@ -1475,7 +1492,10 @@ fn a_follower_marks_the_current_position_and_rests() {
     assert!(marked(&editor, 0x100) && marked(&editor, 0x103));
     assert!(!marked(&editor, 0x200) && !marked(&editor, 0x9000));
     assert!(!follower.is_pending(&editor));
-    assert_eq!(follower.step(&plugin, &mut editor), FollowStep::Idle);
+    assert_eq!(
+        follower.step(&plugin, std::iter::empty(), &mut editor),
+        FollowStep::Idle
+    );
 
     // A new position replaces the marks, and an edit hides them at once.
     go(&mut editor, 0x300);
@@ -1487,7 +1507,10 @@ fn a_follower_marks_the_current_position_and_rests() {
     assert!(marked(&editor, 0x400) && !marked(&editor, 0x100));
     editor.dispatch(hiewbie_core::Command::BeginEdit).unwrap();
     assert!(!follower.is_pending(&editor));
-    assert_eq!(follower.step(&plugin, &mut editor), FollowStep::Idle);
+    assert_eq!(
+        follower.step(&plugin, std::iter::empty(), &mut editor),
+        FollowStep::Idle
+    );
     assert!(!marked(&editor, 0x400));
     assert!(!editor.document().is_dirty());
 }
@@ -1500,14 +1523,20 @@ fn a_follower_drops_an_unfinished_run_when_the_cursor_moves() {
     // Each position starts with a full deadline, however often it moves.
     for offset in 0..3 {
         go(&mut editor, offset);
-        assert_eq!(follower.step(&plugin, &mut editor), FollowStep::Running);
+        assert_eq!(
+            follower.step(&plugin, std::iter::empty(), &mut editor),
+            FollowStep::Running
+        );
         follower.add_time(MAX_RUN_TIME * 3 / 4);
     }
-    assert_eq!(follower.step(&plugin, &mut editor), FollowStep::Running);
+    assert_eq!(
+        follower.step(&plugin, std::iter::empty(), &mut editor),
+        FollowStep::Running
+    );
     follower.add_time(MAX_RUN_TIME * 3 / 4);
     assert_eq!(
-        follower.step(&plugin, &mut editor),
-        FollowStep::Failed(Rejection::Deadline.to_string())
+        follower.step(&plugin, std::iter::empty(), &mut editor),
+        FollowStep::Failed(Rejection::Deadline(MAX_RUN_TIME).to_string())
     );
 }
 
@@ -1522,6 +1551,11 @@ fn a_follower_only_takes_modules_that_need_no_answer() {
         ..manifest(Input::Window, false)
     };
     assert!(!Follower::supports(&storage));
+    let long = AnalysisManifest {
+        long: true,
+        ..manifest(Input::Document, false)
+    };
+    assert!(!Follower::supports(&long));
 
     // A position without input clears the marks and keeps following.
     let plugin = Guest::report("F 0 1 here\n").load().unwrap();
@@ -2318,4 +2352,562 @@ fn the_pattern_example_finds_what_the_chosen_file_lists() {
         run(many.as_bytes()).message.unwrap(),
         "First 200 matches of 150 patterns"
     );
+}
+
+impl Guest {
+    /// A module with a long run. `say` calls its import.
+    fn long(body: &[u8]) -> Self {
+        Self {
+            imports: vec![("hiewbie", "progress", 6)],
+            manifest_long: true,
+            ..Self::analyze(body)
+        }
+    }
+}
+
+fn say(from: i32, len: i32) -> Vec<u8> {
+    [i32_const(from), i32_const(len), vec![0x10, 0]].concat()
+}
+
+#[test]
+fn a_long_run_says_how_far_it_is_and_has_larger_limits() {
+    let mut body = [say(INPUT, 3), say(INPUT, 8)].concat();
+    body.extend([0x03, 0x40, 0x0c, 0, 0x0b]);
+    body.extend(i32_const(0));
+    let plugin = Guest::long(&body).load().unwrap();
+    assert_eq!(plugin.fuel, MAX_LONG_FUEL);
+    let mut analysis = plugin
+        .start("7% \u{3b2} ok".as_bytes(), Access::Read)
+        .unwrap();
+    // The ABI probes take the first steps.
+    for _ in 0..3 {
+        assert_eq!(analysis.take_progress(), None);
+        assert_eq!(analysis.step(Duration::ZERO, &mut no_document), None);
+    }
+    assert_eq!(analysis.take_progress().as_deref(), Some("7% \u{3b2} ok"));
+    assert_eq!(analysis.take_progress(), None);
+    assert_eq!(analysis.step(MAX_RUN_TIME, &mut no_document), None);
+    let error = Rejection::Deadline(MAX_LONG_RUN_TIME);
+    assert!(error.to_string().contains("600-second"), "{error}");
+    assert_eq!(
+        analysis.step(MAX_LONG_RUN_TIME, &mut no_document),
+        Some(Err(error))
+    );
+
+    // The caller of a blocking run gets the same text, and can cancel then.
+    let mut analysis = plugin.start(b"50% done", Access::Read).unwrap();
+    let canceled = AtomicBool::new(false);
+    let mut texts = Vec::new();
+    let result = analysis.run_with_progress(
+        &canceled,
+        &mut |text| {
+            texts.push(text);
+            canceled.store(true, Ordering::Release);
+        },
+        &mut no_document,
+    );
+    assert_eq!(result, Err(Rejection::Canceled));
+    assert_eq!(texts, ["50% done"]);
+}
+
+#[test]
+fn a_key_in_the_view_of_a_long_run_has_the_usual_limits() {
+    let mut spin = vec![0x03, 0x40, 0x0c, 0, 0x0b];
+    spin.extend(i32_const(0));
+    let long = Guest {
+        imports: vec![("hiewbie", "progress", 6)],
+        manifest_long: true,
+        ..Guest::with_event(spin)
+    };
+    let plugin = long.load().unwrap();
+    let mut analysis = plugin.start(b"V row\n", Access::Read).unwrap();
+    analysis
+        .run(&AtomicBool::new(false), &mut no_document)
+        .unwrap();
+    assert!(analysis.event(press(0, ' ')));
+    assert_eq!(analysis.step(Duration::ZERO, &mut no_document), None);
+    assert_eq!(
+        analysis.step(MAX_RUN_TIME, &mut no_document),
+        Some(Err(Rejection::Deadline(MAX_RUN_TIME)))
+    );
+}
+
+#[test]
+fn progress_that_could_disturb_the_screen_fails_the_run() {
+    let run = |input: &[u8], len| Guest::long(&[say(INPUT, len), i32_const(0)].concat()).run(input);
+    assert!(run(&[b'a'; MAX_PROGRESS_CHARS], 40).is_ok());
+    for (input, len) in [
+        (&b"\x1b[2J"[..], 4),
+        (b"a\nb", 3),
+        (b"\xff", 1),
+        (b"  ", 2),
+        (b"", 0),
+        (&[b'a'; 41], 41),
+        (&[b'a'; 161], 161),
+    ] {
+        let input = if input.is_empty() { b"a" } else { input };
+        assert_eq!(
+            run(input, len),
+            Err(Rejection::Output(
+                "progress must be printable and at most 40 characters"
+            ))
+        );
+    }
+    assert_eq!(run(b"a", -1), Err(Rejection::MemoryLimit));
+
+    let undeclared = Guest {
+        manifest_long: false,
+        ..Guest::long(&i32_const(0))
+    };
+    let message = undeclared.load().err().unwrap().to_string();
+    assert!(message.contains("needs run=long"), "{message}");
+    let unused = Guest {
+        manifest_long: true,
+        ..Guest::returning(0)
+    };
+    let message = unused.load().err().unwrap().to_string();
+    assert!(message.contains("imports hiewbie.progress"), "{message}");
+}
+
+const ENTROPY: &[u8] = include_bytes!("../../../examples/plugins/entropy-map/entropy-map.wasm");
+
+#[test]
+fn the_entropy_example_maps_the_whole_file() {
+    let manifest = AnalysisManifest {
+        long: true,
+        ..manifest(Input::Document, false)
+    };
+    let plugin = Plugin::load(ENTROPY, &manifest).unwrap();
+    let map = |len: u64, byte: fn(u64) -> u8| {
+        let mut texts = Vec::new();
+        let report = plugin
+            .start_document(DocumentInfo { len, cursor: 0 })
+            .unwrap()
+            .run_with_progress(
+                &AtomicBool::new(false),
+                &mut |text| texts.push(text),
+                &mut |offset, out| {
+                    for (index, slot) in out.iter_mut().enumerate() {
+                        *slot = byte(offset + index as u64);
+                    }
+                    Ok(())
+                },
+            )
+            .unwrap();
+        (report, texts)
+    };
+
+    // One value, two values, and every value, 64 KiB of each.
+    let (report, _) = map(0x3_0000, |offset| match offset >> 16 {
+        0 => 0,
+        1 => (offset & 1) as u8,
+        _ => offset as u8,
+    });
+    assert_eq!(
+        report.message.as_deref(),
+        Some("42 of 128 parts have more than 7.50 bits per byte")
+    );
+    assert_eq!(report.view.len(), 128);
+    let row = |index: usize| report.view[index].text.as_str();
+    assert_eq!(row(0), format!("00000000 {} 0.00", ".".repeat(32)));
+    assert_eq!(row(43), format!("00010200 ####{} 1.00", ".".repeat(28)));
+    assert_eq!(row(127), format!("0002FA00 {} 8.00", "#".repeat(32)));
+    assert_eq!(report.view[127].link, Some((0x2_fa00, 0x600)));
+
+    // A larger file reports its progress, and the last part may be short.
+    let (report, texts) = map(0x18_0001, |_| b'A');
+    assert_eq!(texts, ["0 of 2 MiB", "1 of 2 MiB"]);
+    let (start, len) = report.view.last().unwrap().link.unwrap();
+    assert_eq!(start + len, 0x18_0001);
+    let (report, _) = map(0, |_| 0);
+    assert!(report.view.is_empty());
+}
+
+#[test]
+fn a_row_gives_its_parts_a_role() {
+    let run = |report: &str| Guest::report(report).run(&[0; 4]);
+    let report =
+        run("V \u{3b2}eta low  high\nS 0 4 heading\nS 10 4 warning\nG 0 1 plain\n").unwrap();
+    assert_eq!(
+        report.view[0].segments(),
+        [
+            ("\u{3b2}eta", Some(RowStyle::Heading)),
+            (" low  ", None),
+            ("high", Some(RowStyle::Warning)),
+        ]
+    );
+    assert_eq!(report.view[1].segments(), [("plain", None)]);
+    // Trailing spaces are not part of the row, so a style may end past it.
+    let report = run("G 0 1 ab   \nS 1 1 good\nS 2 3 dim\nV\nS 0 1 error\n").unwrap();
+    assert_eq!(
+        report.view[0].segments(),
+        [("a", None), ("b", Some(RowStyle::Good))]
+    );
+    assert!(report.view[1].segments().is_empty());
+    assert!(run("V row\nS 119 1 dim\n").is_ok());
+
+    for (styles, reason) in [
+        ("S 0 1 dim\n", "needs a view row"),
+        ("V row\nS 0 1 blink\n", "one of the style names"),
+        ("V row\nS 0 1\n", "one of the style names"),
+        ("V row\nS 0 0 dim\n", "one of the style names"),
+        ("V row\nS -1 1 dim\n", "one of the style names"),
+        ("V row\nS 119 2 dim\n", "one of the style names"),
+        (
+            "V row\nS 1 18446744073709551615 dim\n",
+            "one of the style names",
+        ),
+        ("V row\nS 0 2 dim\nS 1 1 dim\n", "in order"),
+        ("V row\nS 2 1 dim\nS 0 1 dim\n", "in order"),
+    ] {
+        let error = run(styles).unwrap_err().to_string();
+        assert!(error.contains(reason), "{styles}: {error}");
+    }
+}
+
+fn service(version: u16) -> Service {
+    Service {
+        name: "echo".into(),
+        version,
+    }
+}
+
+impl Guest {
+    /// A module that answers requests. They arrive at address 0, where the
+    /// reply is too, so returning the length sends the request back.
+    fn serving(body: &[u8]) -> Self {
+        Self {
+            input: 0,
+            manifest_input: Input::Request,
+            manifest_provides: Some(service(1)),
+            ..Self::analyze(body)
+        }
+    }
+
+    /// A module that uses the service. `call` and `reply` are its imports.
+    fn calling(body: &[u8]) -> Self {
+        Self {
+            imports: vec![("hiewbie", "call", 7), ("hiewbie", "reply", 3)],
+            manifest_uses: vec![service(1)],
+            ..Self::analyze(body)
+        }
+    }
+
+    /// Send the whole input to the service and report its reply.
+    fn forwarding() -> Self {
+        let mut body = call(0, INPUT, None);
+        body.push(0x1a);
+        body.extend(reply(0, 4096));
+        Self::calling(&body)
+    }
+}
+
+/// `call(index, from, len)`, with the length of the input by default.
+fn call(index: i32, from: i32, len: Option<i32>) -> Vec<u8> {
+    let len = len.map_or_else(|| vec![0x20, 0], i32_const);
+    [i32_const(index), i32_const(from), len, vec![0x10, 0]].concat()
+}
+
+fn reply(to: i32, len: i32) -> Vec<u8> {
+    [i32_const(to), i32_const(len), vec![0x10, 1]].concat()
+}
+
+const ECHO: [u8; 2] = [0x20, 0];
+
+fn serve(client: &Guest, provider: &Guest, input: &[u8]) -> Result<Report, Rejection> {
+    client
+        .load()?
+        .start(input, Access::Read)?
+        .with_services(vec![provider.load()?])
+        .run(&AtomicBool::new(false), &mut no_document)
+}
+
+#[test]
+fn a_module_gets_the_reply_of_a_service() {
+    let report = serve(
+        &Guest::forwarding(),
+        &Guest::serving(&ECHO),
+        b"M back\nF 1 2 here\n",
+    )
+    .unwrap();
+    assert_eq!(report.message.as_deref(), Some("back"));
+    assert_eq!(report.findings.len(), 1);
+
+    // Each call has an instance of its own: this one counts its calls.
+    let mut count = [i32_const(64), i32_const(64), vec![0x28, 2, 0]].concat();
+    count.extend([i32_const(1), vec![0x6a, 0x36, 2, 0]].concat());
+    count.extend([i32_const(64), vec![0x28, 2, 0]].concat());
+    let twice = [
+        call(0, INPUT, None),
+        vec![0x1a],
+        call(0, INPUT, None),
+        vec![0x1a],
+        reply(0, 0),
+        // A reply of one byte means that the count started again.
+        i32_const(1),
+        vec![0x46, 0x04, 0x40, 0x05, 0x00, 0x0b],
+        i32_const(0),
+    ]
+    .concat();
+    serve(&Guest::calling(&twice), &Guest::serving(&count), b"x").unwrap();
+
+    // Before the first call there is no reply, and an empty one is allowed.
+    serve(&Guest::calling(&reply(0, 64)), &Guest::serving(&ECHO), b"x").unwrap();
+    serve(&Guest::forwarding(), &Guest::serving(&i32_const(0)), b"x").unwrap();
+}
+
+#[test]
+fn a_failed_service_ends_the_run_and_is_named() {
+    let failed = |reason| Err(Rejection::Service("echo 1".into(), Box::new(reason)));
+    let run = |body: &[u8]| serve(&Guest::forwarding(), &Guest::serving(body), b"x");
+    assert_eq!(run(&[0x00]), failed(Rejection::Trap));
+    for len in [-1, MAX_INPUT_BYTES as i32 + 1] {
+        let reason = Rejection::Output("the reply length is negative or exceeds 64 KiB");
+        assert_eq!(run(&i32_const(len)), failed(reason));
+    }
+    let error = run(&[0x00]).unwrap_err().to_string();
+    assert!(error.starts_with("service echo 1: module"), "{error}");
+
+    let ask = |body: Vec<u8>| {
+        let body = [body, vec![0x1a], i32_const(0)].concat();
+        serve(&Guest::calling(&body), &Guest::serving(&ECHO), b"x")
+    };
+    for index in [-1, 1] {
+        assert_eq!(ask(call(index, INPUT, None)), Err(Rejection::Trap));
+    }
+    assert_eq!(ask(call(0, INPUT, Some(-1))), Err(Rejection::MemoryLimit));
+    assert_eq!(ask(call(0, 1 << 30, Some(1))), Err(Rejection::MemoryLimit));
+    assert_eq!(
+        ask(call(0, 0, Some(MAX_INPUT_BYTES as i32 + 1))),
+        Err(Rejection::InputSize)
+    );
+    assert_eq!(ask(reply(1 << 30, 4)), Err(Rejection::MemoryLimit));
+}
+
+#[test]
+fn a_service_runs_in_slices_on_the_limits_of_its_caller() {
+    let provider = Guest {
+        input: 0,
+        manifest_input: Input::Request,
+        manifest_provides: Some(service(1)),
+        ..Guest::spin()
+    };
+    let mut client = Guest::forwarding().load().unwrap();
+    let provider = provider.load().unwrap();
+    let begin = |client: &Plugin| {
+        client
+            .start(b"x", Access::Read)
+            .unwrap()
+            .with_services(vec![provider.clone()])
+    };
+    let mut analysis = begin(&client);
+    for _ in 0..8 {
+        assert_eq!(analysis.step(Duration::ZERO, &mut no_document), None);
+    }
+    assert!(matches!(analysis.pending, Some(Pending::Service(..))));
+    assert_eq!(
+        analysis.step(MAX_RUN_TIME, &mut no_document),
+        Some(Err(Rejection::Deadline(MAX_RUN_TIME)))
+    );
+    assert!(analysis.pending.is_none());
+
+    let canceled = AtomicBool::new(true);
+    let mut analysis = begin(&client);
+    analysis.step(Duration::ZERO, &mut no_document);
+    assert_eq!(
+        analysis.run(&canceled, &mut no_document),
+        Err(Rejection::Canceled)
+    );
+    assert!(analysis.pending.is_none());
+
+    client.fuel = 5 * FUEL_SLICE;
+    let mut analysis = begin(&client);
+    assert_eq!(
+        analysis.run(&AtomicBool::new(false), &mut no_document),
+        Err(Rejection::Fuel)
+    );
+    assert!(analysis.used <= 6 * FUEL_SLICE, "{}", analysis.used);
+    // Many small calls cannot run for free either.
+    let calls = [
+        vec![0x03, 0x40],
+        call(0, INPUT, None),
+        vec![0x1a, 0x0c, 0, 0x0b],
+        i32_const(0),
+    ]
+    .concat();
+    let mut client = Guest::calling(&calls).load().unwrap();
+    client.fuel = 5 * FUEL_SLICE;
+    let mut analysis = client
+        .start(b"x", Access::Read)
+        .unwrap()
+        .with_services(vec![Guest::serving(&ECHO).load().unwrap()]);
+    let mut steps = 0;
+    while analysis.step(Duration::ZERO, &mut no_document).is_none() {
+        steps += 1;
+    }
+    assert!(steps <= 8, "{steps}");
+}
+
+#[test]
+fn services_match_by_name_and_version() {
+    let client = AnalysisManifest {
+        uses: vec![service(1)],
+        ..manifest(Input::Window, false)
+    };
+    let provider = |version| {
+        let guest = Guest {
+            manifest_provides: Some(service(version)),
+            ..Guest::serving(&ECHO)
+        };
+        guest.load().unwrap()
+    };
+    let other = Guest::returning(0).load().unwrap();
+    let error = |loaded: &[Plugin]| services(&client, loaded.iter()).err().unwrap();
+    assert_eq!(
+        error(std::slice::from_ref(&other)),
+        "Load an extension that provides echo 1"
+    );
+    assert_eq!(
+        error(&[other.clone(), provider(2)]),
+        "Follow needs echo 1; version 2 is loaded"
+    );
+    let found = services(&client, [other, provider(2), provider(1)].iter()).unwrap();
+    assert_eq!(found[0].provides(), Some(&service(1)));
+
+    // Without its service a module does not start.
+    let plugin = Guest::forwarding().load().unwrap();
+    let mut editor = editor(b"M hi\n".to_vec());
+    let Err(StartError::Input(error)) = start(&plugin, &client, &mut editor, Given::default())
+    else {
+        panic!("started without the service");
+    };
+    assert!(error.to_string().contains("load the services"), "{error}");
+}
+
+#[test]
+fn a_service_can_do_nothing_but_answer() {
+    for imports in [
+        ("hiewbie", "read", 5),
+        ("hiewbie", "load", 3),
+        ("hiewbie", "names", 7),
+        ("hiewbie", "call", 7),
+        ("hiewbie", "progress", 6),
+    ] {
+        let guest = Guest {
+            imports: vec![imports],
+            ..Guest::serving(&ECHO)
+        };
+        let error = guest.load().err().unwrap();
+        assert!(matches!(error, Rejection::Manifest(_)), "{error}");
+    }
+    let provider = Guest::serving(&ECHO).load().unwrap();
+    assert!(matches!(
+        provider.start(b"x", Access::Read),
+        Err(Rejection::InputSize)
+    ));
+    let serving = AnalysisManifest {
+        provides: Some(service(1)),
+        ..manifest(Input::Request, false)
+    };
+    let mut editor = editor(vec![0; 4]);
+    let Err(StartError::Input(error)) = start(&provider, &serving, &mut editor, Given::default())
+    else {
+        panic!("a service analyzed the document");
+    };
+    assert!(
+        error.to_string().contains("only works for other"),
+        "{error}"
+    );
+    assert!(!Follower::supports(&serving));
+
+    let undeclared = Guest {
+        manifest_uses: Vec::new(),
+        ..Guest::forwarding()
+    };
+    let message = undeclared.load().err().unwrap().to_string();
+    assert!(message.contains("needs uses= lines"), "{message}");
+    let unused = Guest {
+        manifest_uses: vec![service(1)],
+        ..Guest::returning(0)
+    };
+    let message = unused.load().err().unwrap().to_string();
+    assert!(message.contains("imports hiewbie.call"), "{message}");
+}
+
+#[test]
+fn a_follower_stops_when_its_service_is_unloaded() {
+    let client = AnalysisManifest {
+        uses: vec![service(1)],
+        ..manifest(Input::Window, false)
+    };
+    let plugin = Guest::forwarding().load().unwrap();
+    let provider = [Guest::serving(&ECHO).load().unwrap()];
+    let mut editor = editor(b"F 0 1 x\n".to_vec());
+    let mut follower = Follower::new(client).unwrap();
+    let step = loop {
+        match follower.step(&plugin, provider.iter(), &mut editor) {
+            FollowStep::Running => {}
+            step => break step,
+        }
+    };
+    assert_eq!(step, FollowStep::Changed);
+    assert!(editor.extension_mark(FileOffset::new(0)));
+    go(&mut editor, 2);
+    assert_eq!(
+        follower.step(&plugin, std::iter::empty(), &mut editor),
+        FollowStep::Failed("Load an extension that provides echo 1".into())
+    );
+}
+
+const DECODER: &[u8] =
+    include_bytes!("../../../examples/plugins/base64-decoder/base64-decoder.wasm");
+const BASE64: &[u8] = include_bytes!("../../../examples/plugins/base64-text/base64-text.wasm");
+
+#[test]
+fn the_base64_example_shows_what_the_decoder_example_returns() {
+    let base64 = Service {
+        name: "base64".into(),
+        version: 1,
+    };
+    let provider = AnalysisManifest {
+        provides: Some(base64.clone()),
+        ..manifest(Input::Request, false)
+    };
+    let client = AnalysisManifest {
+        uses: vec![base64],
+        ..manifest(Input::Window, false)
+    };
+    let provider = [Plugin::load(DECODER, &provider).unwrap()];
+    let plugin = Plugin::load(BASE64, &client).unwrap();
+    let run = |data: &[u8]| {
+        let mut editor = editor(data.to_vec());
+        let given = Given {
+            services: services(&client, provider.iter()).unwrap(),
+            ..Given::default()
+        };
+        let report = start(&plugin, &client, &mut editor, given)
+            .unwrap()
+            .analysis
+            .run(&AtomicBool::new(false), &mut no_document)
+            .unwrap();
+        let found: Vec<_> = report
+            .findings
+            .iter()
+            .map(|finding| (finding.offset, finding.len, finding.label.clone()))
+            .collect();
+        (found, report.message.unwrap())
+    };
+    let (found, message) = run(
+        b"\0\0aHR0cDovL2V4YW1wbGUuY29tLw==\0UVFR\0R0VUIC8gSFRUUC8xLjENCg\0\0\
+          AAAAAAAAAAAAAAAAAAAA\0NotBase64ButAnIdentifier\0",
+    );
+    assert_eq!(message, "2 base64 texts");
+    assert_eq!(
+        found,
+        [
+            (2, 28, "http://example.com/".into()),
+            (36, 20, "GET / HTTP/1.1.".into()),
+        ]
+    );
+    assert_eq!(run(b"nothing here").1, "0 base64 texts");
 }

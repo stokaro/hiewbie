@@ -8,7 +8,7 @@ use std::sync::atomic::AtomicBool;
 
 use hiewbie::file::FileSource;
 use hiewbie_core::extensions::{AnalysisManifest, MAX_ARGUMENT_FILE_BYTES, MAX_MANIFEST_BYTES};
-use hiewbie_core::{ByteSource, Document, DocumentRevision, Editor, FileOffset};
+use hiewbie_core::{ByteSource, Document, DocumentRevision, Editor, FileOffset, MAX_READ_BYTES};
 use hiewbie_plugin::{Analysis, Given, MAX_MODULE_BYTES, Plugin, Rejection, Report};
 
 use crate::settings::extension_data;
@@ -42,10 +42,24 @@ pub(crate) fn read_argument_file(path: &str) -> Result<Vec<u8>, String> {
     if source.len() > MAX_ARGUMENT_FILE_BYTES as u64 {
         return Err("the file has more than 1 MiB".into());
     }
+    read_whole(source)
+}
+
+/// All bytes of a file whose size was checked. One read of a document has a
+/// limit, so this takes several for a larger file.
+fn read_whole(source: FileSource) -> Result<Vec<u8>, String> {
     let mut bytes = vec![0; source.len() as usize];
-    let read = Document::new(source)
-        .read_at(FileOffset::new(0), &mut bytes)
-        .map_err(|error| escaped_text(&error.to_string()))?;
+    let mut document = Document::new(source);
+    let mut read = 0;
+    for part in bytes.chunks_mut(MAX_READ_BYTES) {
+        let count = document
+            .read_at(FileOffset::new(read as u64), part)
+            .map_err(|error| escaped_text(&error.to_string()))?;
+        read += count;
+        if count < part.len() {
+            break;
+        }
+    }
     bytes.truncate(read);
     Ok(bytes)
 }
@@ -76,11 +90,9 @@ fn read_module(path: &Path) -> Result<Vec<u8>, String> {
             MAX_MODULE_BYTES / 1024
         ));
     }
-    let mut module = vec![0; source.len() as usize];
-    let read = Document::new(source)
-        .read_at(FileOffset::new(0), &mut module)
-        .map_err(|error| escaped_text(&format!("Module: {error}")))?;
-    if read != module.len() {
+    let len = source.len();
+    let module = read_whole(source).map_err(|error| format!("Module: {error}"))?;
+    if module.len() as u64 != len {
         return Err("Extension module changed while it was read".into());
     }
     Ok(module)
@@ -105,16 +117,19 @@ pub(crate) struct RunSource {
 impl PendingRun {
     /// Read the input a manifest asks for and start its module on it, with
     /// the values the user entered and the private data it kept in `data`.
-    pub(crate) fn prepare<S: ByteSource>(
+    /// `loaded` has the modules that may provide a service it uses.
+    pub(crate) fn prepare<'a, S: ByteSource>(
         editor: &mut Editor<S>,
         manifest: &AnalysisManifest,
         plugin: &Plugin,
+        loaded: impl Iterator<Item = &'a Plugin> + Clone,
         arguments: Vec<Vec<u8>>,
         data: Option<&Path>,
     ) -> Result<Self, String> {
         let given = Given {
             state: extension_data::read(data, manifest)?,
             arguments,
+            services: hiewbie_plugin::services(manifest, loaded)?,
         };
         let started = hiewbie_plugin::start(plugin, manifest, editor, given)
             .map_err(|error| error.to_string())?;
@@ -133,14 +148,16 @@ impl PendingRun {
         &mut self,
         editor: &mut Editor<S>,
         canceled: &AtomicBool,
+        progress: &mut dyn FnMut(String),
     ) -> Result<Report, RunError> {
         let revision = &self.revision;
+        let mut document = |offset, out: &mut [u8]| {
+            editor
+                .read_for_extension(revision, FileOffset::new(offset), out)
+                .map_err(|error| error.to_string())
+        };
         self.analysis
-            .run(canceled, &mut |offset, out| {
-                editor
-                    .read_for_extension(revision, FileOffset::new(offset), out)
-                    .map_err(|error| error.to_string())
-            })
+            .run_with_progress(canceled, progress, &mut document)
             .map_err(RunError::Plugin)
     }
 }
@@ -152,7 +169,7 @@ impl PendingRun {
         &mut self,
         editor: &mut Editor<S>,
     ) -> Result<Report, RunError> {
-        self.run(editor, &AtomicBool::new(false))
+        self.run(editor, &AtomicBool::new(false), &mut |_| {})
     }
 }
 

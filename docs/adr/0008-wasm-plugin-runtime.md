@@ -106,8 +106,9 @@ fuel units are its only bound on both hosts.
 Plugin ABI 1 has no start function. A module has imports only if it
 [reads the document](#reading-the-document) itself, [reads names](#names),
 [keeps private data](#private-data), [derives output](#derived-output),
-[takes arguments](#arguments) or replaces ranges with `capability=resize`. The
-module exports:
+[takes arguments](#arguments), [runs for minutes](#long-runs),
+[uses a service](#services) or replaces ranges with
+`capability=resize`. The module exports:
 
 | Export | Type | Meaning |
 | --- | --- | --- |
@@ -123,7 +124,8 @@ The report is UTF-8 text with one record per line. `F <offset> <length>
 numbers. `M <text>` gives at most one summary message. `V <text>` adds a row
 to the module's own view, and `G <offset> <length> <text>` adds a row that
 goes to a range. `C <offset> <length> <command> <text>` adds a row that runs
-a command on a range. View rows keep their order and leading spaces, may be
+a command on a range. `S <column> <length> <style>` gives a part of the row before it
+a [style](#row-styles). View rows keep their order and leading spaces, may be
 empty, and are limited to 120 characters and 256 rows. Labels are limited to
 64 characters and messages to 120. Control and bidirectional formatting
 characters are rejected. A report is limited to 16 KiB and 256 findings. A
@@ -177,7 +179,8 @@ worker reads from the editor it borrows, and the browser session reads between
 fuel slices, so both use one code path and the guest never blocks the browser
 worker inside a read. A read costs 1,000 fuel units plus one per byte. The
 budget of 200 million units therefore also bounds reading, to less than
-200 MB for each call, and no separate quota exists.
+200 MB for each call, and no separate quota exists. A module that needs more declares a
+[long run](#long-runs).
 
 Every read checks the document revision of the run. A change ends the call, so
 one report never mixes two states of the document. View events use the same
@@ -330,6 +333,90 @@ The module does not learn the path and has no import that opens one. The default
 manifest must be empty: a filled-in path that the user accepts with Enter would let the
 author of a module choose the file.
 
+### Long runs
+
+A module that declares `run=long` in its manifest has one more import:
+
+| Import | Type | Meaning |
+| --- | --- | --- |
+| `progress` | `(from: i32, len: i32)` | Shows up to 40 printable characters from guest memory to the user |
+
+A call costs 1,000 fuel units plus one per byte. Only the latest text counts; the host
+takes it between fuel slices, so a guest that reports each step does not slow the
+screen. Text that is empty, too long or not printable ends the run, as in a report.
+
+The analysis of such a module gets 200 billion fuel units and 600 seconds instead of
+200 million and ten. A view event keeps the short limits, because the user waits for
+the answer to a key. The limits protect the editor from a run that nobody watches. They
+are not what keeps a run under control: that is Escape, which works within one slice
+for a run of any length.
+
+The two belong together. A module with short runs has nothing to report, and a module
+may not take minutes without saying how far it is, so one without the other is rejected
+when it loads. The declaration is in the manifest because the catalog tells the user
+before the first run. A long run needs no permission, but it cannot follow the cursor,
+since each move would start it again.
+
+### Services
+
+A module can do a part of its work with another module. One manifest offers the
+service and the other one names it:
+
+```text
+input=request
+provides=base64:1
+```
+
+```text
+input=window
+uses=base64:1
+```
+
+A service has an ID and a version from 1 to 65535. The host compares both and knows
+nothing else about them. The two authors agree on what a request and a reply mean, and
+a change that old callers would misread needs a new version. A module can name up to
+four services, and it has two more imports:
+
+| Import | Type | Meaning |
+| --- | --- | --- |
+| `call` | `(service: i32, from: i32, len: i32) -> i32` | Sends up to 64 KiB of guest memory to the service with this index among the `uses=` lines and returns the length of the reply |
+| `reply` | `(to: i32, len: i32) -> i32` | Copies up to `len` bytes of the last reply and returns its whole length |
+
+A service exports the same functions as an analysis. `hiewbie_input` and
+`hiewbie_analyze` get the request, and the bytes at `hiewbie_output` are the reply, up
+to 64 KiB, instead of a report.
+
+The host finds the services before the run starts. If one is missing, or only another
+version is loaded, the module does not start and the message says which one to load.
+The run keeps the modules it started with. Following the cursor looks them up again
+for each step, so unloading a service stops it.
+
+Each call runs in a fresh instance, so one caller cannot leave anything for another. The
+caller waits, while the host runs the service in fuel slices like any module, and Escape
+ends both. The service uses the fuel and the time of the run that called it, plus one
+fuel unit per 64 bytes of its memory for the new instance. So a module does not get more
+work by splitting it. If a service fails, the run ends and the message names the
+service.
+
+No module gets more access through a service. A service has no imports: it cannot read
+the document, keep data, report progress or call another service. The caller gets bytes
+and no pointer. A caller cannot have a `capability=` line, because a saved decision
+covers one module by its hash, and with a service another module would decide what is
+applied.
+
+### Row styles
+
+A `S` record names a part of the last row, in characters from 0, and one of these
+roles: `heading`, `dim`, `good`, `warning` or `error`. The parts of a row must be in
+order and must not overlap. A part may reach past the end of the text, up to the 120
+characters of a row, and has no effect there.
+
+A module names what a part is, and the frontend chooses the color for its own
+background. So a view is readable in the terminal and in the browser, and a module
+cannot hide text by giving it the color of the background. The selected row in the
+terminal keeps its own colors. Some users do not see the colors, and the report of
+`--run-extension` has none, so the text must say the same without them.
+
 ### Row commands
 
 A command row names one of these commands:
@@ -365,9 +452,10 @@ instead of relying on Wasmi defaults.
 
 Each analysis uses a fresh instance. Its store allows one memory of 16 MiB, one
 table and one instance. The call runs in slices of one million fuel units,
-up to 200 million in total including instantiation. `Analysis::step` runs
+up to 200 million in total including instantiation, or the larger limits of a
+[long run](#long-runs). `Analysis::step` runs
 one slice; the caller passes the time since the run started, and the
-runtime enforces a ten-second deadline with it. The native editor runs the
+runtime enforces the deadline with it. The native editor runs the
 steps on a worker thread through the same cancelable path as executable
 inspection and checks a cancellation flag between them. Escape and Ctrl+C
 cancel within one slice, and the terminal keeps redrawing. The worker is a

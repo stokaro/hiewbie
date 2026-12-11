@@ -13,8 +13,8 @@ use hiewbie_core::extensions::{
 use hiewbie_core::formats::FileRange;
 use hiewbie_core::{ByteSource, Command, DocumentRevision, Error, FileOffset};
 use hiewbie_plugin::{
-    Analysis, Finding, FollowStep, Follower, Given, MAX_STATE_BYTES, Plugin, Report, StartError,
-    Started, ViewEvent, ViewKey, ViewRow,
+    Analysis, Finding, FollowStep, Follower, Given, MAX_STATE_BYTES, Plugin, Report, RowStyle,
+    StartError, Started, ViewEvent, ViewKey, ViewRow,
 };
 use serde::Serialize;
 
@@ -188,8 +188,17 @@ pub(super) struct ExtensionViewFrame {
     /// The file offset the row goes to, if it has one.
     pub(super) offset: Option<String>,
     pub(super) text: String,
+    /// The text split where its style changes, if the row has a style.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub(super) segments: Vec<ExtensionSegmentFrame>,
     /// What choosing the row does, if it runs a command.
     pub(super) command: Option<&'static str>,
+}
+
+#[derive(Serialize, Debug)]
+pub(super) struct ExtensionSegmentFrame {
+    pub(super) text: String,
+    pub(super) style: Option<&'static str>,
 }
 
 #[derive(Serialize, Debug)]
@@ -366,6 +375,13 @@ impl<S: ByteSource> Session<S> {
             })
             .map_err(|(_, error)| Error::Analysis(error))?;
         plugin.arguments = Some(texts);
+        let modules = self.extension_plugins.iter().map(|loaded| &loaded.plugin);
+        let services = hiewbie_plugin::services(manifest, modules).map_err(Error::Analysis)?;
+        let plugin = self
+            .extension_plugins
+            .iter()
+            .find(|loaded| loaded.id == manifest.id)
+            .ok_or_else(|| Error::Analysis("Extension module is no longer loaded".into()))?;
         let Started {
             analysis,
             revision,
@@ -382,6 +398,7 @@ impl<S: ByteSource> Session<S> {
                     .cloned()
                     .unwrap_or_default(),
                 arguments,
+                services,
             },
         )
         .map_err(|error| match error {
@@ -419,7 +436,9 @@ impl<S: ByteSource> Session<S> {
             },
         );
         let Some(result) = result else {
-            self.status = format!("Running {} · Esc cancels", run.manifest.name);
+            if let Some(progress) = run.analysis.take_progress() {
+                self.status = format!("{}: {progress} · Esc cancels", run.manifest.name);
+            }
             return Ok(());
         };
         let Some(ExtensionRun {
@@ -762,7 +781,8 @@ impl<S: ByteSource> Session<S> {
             return FollowStep::Changed;
         };
         follower.add_time(previous);
-        let step = follower.step(&loaded.plugin, &mut self.editor);
+        let modules = self.extension_plugins.iter().map(|loaded| &loaded.plugin);
+        let step = follower.step(&loaded.plugin, modules, &mut self.editor);
         if let FollowStep::Failed(reason) = &step {
             let message = format!("{} no longer follows the cursor: {reason}", follower.name());
             self.stop_following();
@@ -1005,6 +1025,17 @@ impl<S: ByteSource> Session<S> {
                             .link
                             .map(|(offset, _)| format!("{:08X}", results.base.get() + offset)),
                         text: row.text.clone(),
+                        segments: if row.styles.is_empty() {
+                            Vec::new()
+                        } else {
+                            row.segments()
+                                .into_iter()
+                                .map(|(text, style)| ExtensionSegmentFrame {
+                                    text: text.to_owned(),
+                                    style: style.map(RowStyle::name),
+                                })
+                                .collect()
+                        },
                         command: row.command.map(RowCommand::description),
                     })
                     .collect(),

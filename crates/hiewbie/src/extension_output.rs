@@ -2,7 +2,7 @@
 //! asks a question: a proposed edit leaves the process only as a new file, and
 //! only when the user saved that decision in the editor.
 
-use std::io::{self, Write};
+use std::io::{self, IsTerminal, Write};
 use std::ops::Range;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::AtomicBool;
@@ -13,7 +13,7 @@ use hiewbie_core::extensions::{
 };
 use hiewbie_core::formats::FileRange;
 use hiewbie_core::{Command, Document, Editor, FileOffset, ViewMode};
-use hiewbie_plugin::Report;
+use hiewbie_plugin::{MAX_PROGRESS_CHARS, Plugin, Report};
 use serde::Serialize;
 
 use crate::extension_run::{self, PendingRun, RunSource};
@@ -37,7 +37,32 @@ pub(super) struct Request {
     /// Argument IDs with the text given for them. The others keep the
     /// defaults of the manifest.
     pub(super) arguments: Vec<(String, String)>,
+    /// Manifests of the modules that provide the services it uses.
+    pub(super) services: Vec<PathBuf>,
     pub(super) json: bool,
+}
+
+/// Keep one line of a terminal for what a long run says. Redirected errors
+/// stay free of it.
+fn show_progress(text: &str) {
+    let mut errors = io::stderr();
+    if errors.is_terminal() {
+        // The report matters more than a line that could not be shown.
+        let _ = write!(errors, "\r{text:<MAX_PROGRESS_CHARS$}\r");
+    }
+}
+
+fn load_service(path: &Path) -> Result<Plugin, String> {
+    let text = extension_run::read_manifest(path)?;
+    match Descriptor::parse(&text).map_err(|error| error.to_string())? {
+        Descriptor::Analysis(manifest) if manifest.provides.is_some() => {
+            extension_run::load_module(path, &manifest)
+        }
+        _ => Err(format!(
+            "--extension-service needs a manifest with a provides= line; {} has none",
+            escaped_text(&path.to_string_lossy())
+        )),
+    }
 }
 
 /// The values of every argument the module asks for.
@@ -157,10 +182,22 @@ pub(super) fn run(
         load_names(editor)?;
     }
     let plugin = extension_run::load_module(&request.manifest, &manifest)?;
-    let mut run = PendingRun::prepare(editor, &manifest, &plugin, arguments, data)?;
-    let mut report = run
-        .run(editor, &AtomicBool::new(false))
-        .map_err(|error| error.to_string())?;
+    let services = request
+        .services
+        .iter()
+        .map(|path| load_service(path))
+        .collect::<Result<Vec<_>, _>>()?;
+    hiewbie_plugin::services(&manifest, services.iter())
+        .map_err(|error| format!("{error}; give its manifest with --extension-service"))?;
+    let mut run =
+        PendingRun::prepare(editor, &manifest, &plugin, services.iter(), arguments, data)?;
+    let report = run.run(editor, &AtomicBool::new(false), &mut |text| {
+        show_progress(&text);
+    });
+    if manifest.long {
+        show_progress("");
+    }
+    let mut report = report.map_err(|error| error.to_string())?;
     if let Some(kept) = report.stored.take() {
         extension_data::write(data, &manifest, &kept)?;
     }
@@ -170,7 +207,7 @@ pub(super) fn run(
     let RunSource { base, input, .. } = source.ok_or("the extension run lost its input")?;
     let input_len = match manifest.input {
         Input::Document => editor.document().len(),
-        Input::Block | Input::Window => input.len() as u64,
+        Input::Block | Input::Window | Input::Request => input.len() as u64,
     };
     let proposal = match report.edited.take() {
         Some(edited) => ProposedEdit::new(editor.document_mut(), base, revision, input, edited)
@@ -245,11 +282,11 @@ fn select_input(
             "{} analyzes a block; select it with --extension-block START:END",
             manifest.name
         )),
-        (Input::Window | Input::Document, Some(_)) => Err(format!(
+        (Input::Window | Input::Document | Input::Request, Some(_)) => Err(format!(
             "{} does not analyze a block; remove --extension-block",
             manifest.name
         )),
-        (Input::Window | Input::Document, None) => Ok(()),
+        (Input::Window | Input::Document | Input::Request, None) => Ok(()),
         (Input::Block, Some(block)) => {
             let range = FileRange {
                 offset: block.start,
@@ -423,6 +460,7 @@ impl<'a> Output<'a> {
                     Input::Block => "block",
                     Input::Window => "window",
                     Input::Document => "document",
+                    Input::Request => "request",
                 },
                 range: range(0, input_len),
             },
