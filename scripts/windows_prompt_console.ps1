@@ -364,10 +364,18 @@ public static class PromptConsole {
             DestroyWindow(owner);
         }
     }
+
+    // The clipboard of a hosted runner can look empty for a moment after another
+    // process changed it, and no check here expects an empty one.
     public static uint FirstClipboardFormat() {
-        WaitForClipboard(IntPtr.Zero);
-        try { return EnumClipboardFormats(0); }
-        finally { CloseClipboard(); }
+        for (int attempt = 0; ; attempt++) {
+            uint format;
+            WaitForClipboard(IntPtr.Zero);
+            try { format = EnumClipboardFormats(0); }
+            finally { CloseClipboard(); }
+            if (format != 0 || attempt == 200) return format;
+            Thread.Sleep(10);
+        }
     }
 
     // For a failure: who changed the clipboard, and what is in it now.
