@@ -120,6 +120,10 @@ pub(crate) enum Request {
     Mode {
         mode: String,
     },
+    /// The browser knows the name of the selected file.
+    FileName {
+        name: String,
+    },
     Move {
         direction: i8,
         row: bool,
@@ -1817,6 +1821,10 @@ impl<S: ByteSource> Session<S> {
             Request::Resize { columns, rows } => {
                 self.columns = usize::from(columns).clamp(28, 240);
                 self.rows = usize::from(rows).clamp(1, 80);
+                return Ok(());
+            }
+            Request::FileName { name } => {
+                self.editor.set_file_name(&name);
                 return Ok(());
             }
             Request::Mode { mode } => Command::SetMode(match mode.as_str() {
@@ -6633,6 +6641,54 @@ mod tests {
         assert_eq!(results.summary, "1 name as a C header");
         let text = std::str::from_utf8(session.extension_output(ticket).unwrap()).unwrap();
         assert!(text.ends_with("#define lookup_table 0x8 /* file offset */\n"));
+    }
+
+    #[test]
+    fn browser_tells_a_module_about_the_sections_and_the_file_name() {
+        // An x86-64 ELF file that maps its 128 bytes at 0x400000.
+        let mut elf = vec![0; 128];
+        elf[..7].copy_from_slice(b"\x7fELF\x02\x01\x01");
+        for (at, byte) in [
+            (16, 2),
+            (18, 62),
+            (20, 1),
+            (32, 64),
+            (52, 64),
+            (54, 56),
+            (56, 1),
+            (64, 1),
+            (68, 5),
+            (82, 0x40),
+            (96, 128),
+            (104, 128),
+        ] {
+            elf[at] = byte;
+        }
+        let mut session = Session::new(MemorySource::new(elf));
+        session.request(Request::FileName {
+            name: "tool.elf".into(),
+        });
+        session.register_analysis_extension(
+            include_str!("../../../examples/plugins/section-entropy/section-entropy.hxe")
+                .as_bytes(),
+            include_bytes!("../../../examples/plugins/section-entropy/section-entropy.wasm"),
+        );
+        let frame = session.frame();
+        assert!(!frame.request_failed, "{}", frame.status);
+        let index = frame.extensions.len() - 1;
+        let description = &frame.extensions[index].description;
+        assert!(description.ends_with("· reads sections, can take minutes"));
+        session.request(Request::RunExtension {
+            index,
+            arguments: Vec::new(),
+        });
+        finish_extension(&mut session);
+        let results = session.frame().extension_results.unwrap();
+        assert_eq!(
+            results.summary,
+            "0 of 1 mapped parts have more than 7.50 bits per byte in tool.elf"
+        );
+        assert!(results.view[0].text.starts_with("LOAD[0]"));
     }
 
     #[test]

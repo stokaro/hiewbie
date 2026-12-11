@@ -4166,6 +4166,29 @@ def wasm_analysis(binary: Path, directory: Path) -> None:
         session.send(ESC, "Exit from view", expect_exit=True)
         session.finish()
 
+    # A module that declares reads=image gets the sections of an executable.
+    section_example = Path(__file__).resolve().parents[1] / "examples/plugins/section-entropy"
+    for file in ("section-entropy.hxe", "section-entropy.wasm"):
+        shutil.copyfile(section_example / file, directory / file)
+    program = directory / "sections.exe"
+    program_bytes = pe_goto_alignment_fixture(pe32_plus=True)
+    program.write_bytes(program_bytes)
+    program_mtime = program.stat().st_mtime_ns
+    with PtySession(binary, program, "Wasm module that reads the sections",
+                    editor_options=("--mode", "hex")) as session:
+        session.send(b"\x1b[1;3P", "Display physical file offsets")
+        session.send(F11 + F2, "Open the manifest path from the catalog", expect_output=b"Path:")
+        session.send(bracketed_paste(str(directory / "section-entropy.hxe").encode()) + b"\r",
+                     "Load and verify the section example")
+        on_screen(session, "reads sections", "The catalog does not say that the module reads sections")
+        session.send(b"\r", "Run the module")
+        on_screen(session, "bits per byte in sections.exe", "The module did not get the file name")
+        session.send(DOWN + b"\r", "Go to the second section")
+        on_screen(session, "00000A00│", "The row did not go to the section")
+        session.expect_file(program_bytes, mtime_ns=program_mtime)
+        session.send(ESC, "Exit from view", expect_exit=True)
+        session.finish()
+
     # The first F11 loads the extension directory under the configuration
     # directory, in file-name order, and lists manifests that failed.
     installed = directory / "config" / "hiewbie" / "extensions"

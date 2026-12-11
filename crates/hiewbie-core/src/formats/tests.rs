@@ -1614,6 +1614,93 @@ fn an_extension_gets_names_with_offsets_in_its_input_and_addresses() {
 }
 
 #[test]
+fn an_extension_gets_the_file_the_view_and_the_places_of_an_image() {
+    use crate::{Command, Editor, ViewMode};
+
+    let lines = |bytes: Vec<u8>, name: &str, mode| {
+        let mut editor = Editor::new(Document::new(MemorySource::new(bytes)), true);
+        editor.set_file_name(name);
+        editor.dispatch(Command::SetMode(mode)).unwrap();
+        editor.image_lines(FileOffset::new(7))
+    };
+    // A file that is no image still has a name and a view. The name cannot
+    // add a line.
+    assert_eq!(
+        lines(b"text".to_vec(), "a b\nsection", ViewMode::Text),
+        "input 7\nname a b?section\nview text\ndecoder x86-32\n"
+    );
+    assert_eq!(
+        lines(Vec::new(), "", ViewMode::Hex),
+        "input 7\nview hex\ndecoder x86-32\n"
+    );
+    assert_eq!(
+        lines(pe_fixture(64), "a.exe", ViewMode::Code),
+        format!(
+            "input 7\nname a.exe\nview code\ndecoder x86-64\nformat PE32+\nmachine x86-64\n\
+             base {base}\nentry {text}\nregion 0 512 {base} 512 r-- headers\n\
+             region 512 512 {text} 768 r-x .text\nsection 512 512 {text} 768 .text\n",
+            base = 0x1_4000_0000_u64,
+            text = 0x1_4000_1000_u64,
+        )
+    );
+    // Without a section table there are only the mapped ranges.
+    assert_eq!(
+        lines(elf_fixture(64, Endian::Little), "a", ViewMode::Hex),
+        format!(
+            "input 7\nname a\nview hex\ndecoder aarch64\nformat ELF64\nmachine AArch64\n\
+             entry {}\nregion 0 768 {} 1024 r-x LOAD[0]\n",
+            0x40_0100, 0x40_0000
+        )
+    );
+}
+
+#[test]
+fn an_extension_gets_file_offsets_for_the_sections_of_a_universal_member() {
+    // The first member starts at 0x200. Its load commands give offsets from
+    // there, and an extension knows only offsets in the whole file.
+    let mut bytes = fat_fixture(false, Endian::Big);
+    let segment = 0x200 + 32;
+    put32(&mut bytes, 0x200 + 16, 1, Endian::Little);
+    put32(&mut bytes, 0x200 + 20, 72 + 3 * 80, Endian::Little);
+    put32(&mut bytes, segment + 4, 72 + 3 * 80, Endian::Little);
+    put32(&mut bytes, segment + 64, 3, Endian::Little);
+    for (index, (name, size, offset, flags)) in [
+        ("__text", 0x20, 0x180, 0x8000_0400),
+        ("__bss", 0x40, 0, 1),
+        // It ends after the member.
+        ("__long", 0x700, 0x1c0, 0),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let at = segment + 72 + 80 * index;
+        bytes[at..at + 80].fill(0);
+        bytes[at..at + name.len()].copy_from_slice(name.as_bytes());
+        bytes[at + 16..at + 22].copy_from_slice(b"__TEXT");
+        put64(&mut bytes, at + 32, 0x1_0000_0180, Endian::Little);
+        put64(&mut bytes, at + 40, size, Endian::Little);
+        put32(&mut bytes, at + 48, offset, Endian::Little);
+        put32(&mut bytes, at + 64, flags, Endian::Little);
+    }
+    let mut editor = crate::Editor::new(Document::new(MemorySource::new(bytes)), true);
+    let lines = editor.image_lines(FileOffset::new(0));
+    let sections: Vec<_> = lines
+        .lines()
+        .filter(|line| line.starts_with("section "))
+        .collect();
+    let address = 0x1_0000_0180_u64;
+    assert_eq!(
+        sections,
+        [
+            format!("section {} 32 {address} 32 __text", 0x200 + 0x180),
+            format!("section {} 0 {address} 64 __bss", 0x200),
+            // The bytes after the member belong to the next one.
+            format!("section {} 64 {address} 1792 __long", 0x200 + 0x1c0),
+        ]
+    );
+}
+
+#[test]
 fn annotation_domains_distinguish_the_same_virtual_address_in_two_members() {
     use crate::annotations::{AnnotationDomain, AnnotationText, TextAnnotation};
     use crate::{BookmarkCommand, BookmarkViewport, Command, Editor};

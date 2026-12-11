@@ -269,7 +269,7 @@ The workflow retains the exact
 tarball, locked notices, SHA-256, and build, ELF, and runtime reports. The
 coverage is emulated x64 and ARM64 on UFS. Hardware, other filesystems, and physical
 terminal combinations remain outside this evidence.
-Each guest also runs eleven of the [example extensions](../examples/plugins/README.md)
+Each guest also runs most of the [example extensions](../examples/plugins/README.md)
 with the packaged editor. [`build/extension-check.sh`](../build/extension-check.sh)
 compares what they report with the
 [expected text](../build/extension-check.txt) and prints the SHA-256 of each module

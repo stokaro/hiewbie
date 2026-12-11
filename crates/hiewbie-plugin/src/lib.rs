@@ -25,7 +25,9 @@
 //!
 //! A module whose manifest says `reads=names` imports `hiewbie.names` and copies
 //! the user's names and comments on its input, as text. It gets them as they
-//! were when the run started and cannot change them.
+//! were when the run started and cannot change them. With `reads=image` it
+//! imports `hiewbie.image` and gets the file's name, the view, and the sections
+//! and addresses of an executable in the same way.
 //!
 //! A module whose manifest has `argument=` lines imports `hiewbie.argument` and
 //! reads the values the user entered before the run.
@@ -445,6 +447,7 @@ pub struct Analysis {
     arguments: Vec<Vec<u8>>,
     /// The names and comments on the input.
     names: String,
+    image: String,
     /// The modules of the services the guest can call, in manifest order.
     services: Vec<Plugin>,
     /// The result of the last service call, or of this call if it serves one.
@@ -497,6 +500,8 @@ enum HostCall {
     },
     /// `hiewbie.names(from, to, len) -> length`
     Names { from: i32, to: i32, len: i32 },
+    /// `hiewbie.image(from, to, len) -> length`
+    Image { from: i32, to: i32, len: i32 },
     /// `hiewbie.argument(index, to, len) -> length`
     Argument { index: i32, to: i32, len: i32 },
     /// `hiewbie.progress(from, len)`
@@ -632,6 +637,19 @@ impl Plugin {
             (false, true) => {
                 return Err(Rejection::Manifest(
                     "reads=names needs a module that imports hiewbie.names",
+                ));
+            }
+            _ => {}
+        }
+        match (imports(&IMAGE_IMPORTS), manifest.image) {
+            (true, false) => {
+                return Err(Rejection::Manifest(
+                    "the module reads sections, so its manifest needs reads=image",
+                ));
+            }
+            (false, true) => {
+                return Err(Rejection::Manifest(
+                    "reads=image needs a module that imports hiewbie.image",
                 ));
             }
             _ => {}
@@ -829,6 +847,7 @@ impl Plugin {
             replaced: self.resizes.then(Vec::new),
             arguments: Vec::new(),
             names: String::new(),
+            image: String::new(),
             phase: Phase::Version,
             pending: None,
         })
@@ -864,6 +883,14 @@ impl Analysis {
     #[must_use]
     pub fn with_names(mut self, names: String) -> Self {
         self.names = names;
+        self
+    }
+
+    /// Give the guest what the host knows about the open file; see
+    /// [`hiewbie_core::Editor::image_lines`].
+    #[must_use]
+    pub fn with_image(mut self, image: String) -> Self {
+        self.image = image;
         self
     }
 
@@ -1057,7 +1084,12 @@ impl Analysis {
                         self.replace(offset, removed, from, len)?;
                         None
                     }
-                    HostCall::Names { from, to, len } => Some(self.load_names(from, to, len)?),
+                    HostCall::Names { from, to, len } => {
+                        Some(self.load_text(|run| &run.names, from, to, len)?)
+                    }
+                    HostCall::Image { from, to, len } => {
+                        Some(self.load_text(|run| &run.image, from, to, len)?)
+                    }
                     HostCall::Argument { index, to, len } => {
                         Some(self.load_argument(index, to, len)?)
                     }
@@ -1260,19 +1292,25 @@ impl Analysis {
         Ok(value.len() as i32)
     }
 
-    /// Copy the names and comments from a position on into guest memory and
-    /// return the length of all of them.
-    fn load_names(&mut self, from: i32, to: i32, len: i32) -> Result<i32, Rejection> {
+    /// Copy a text of the host from a position on into guest memory and return
+    /// the length of the whole text.
+    fn load_text(
+        &mut self,
+        text: fn(&Self) -> &str,
+        from: i32,
+        to: i32,
+        len: i32,
+    ) -> Result<i32, Rejection> {
         let (from, _) = guest_range(from, 0)?;
         let (to, len) = guest_range(to, len)?;
-        let rest = self.names.as_bytes().get(from..).unwrap_or_default();
+        let rest = text(self).as_bytes().get(from..).unwrap_or_default();
         let copied = rest[..len.min(rest.len())].to_vec();
         self.charge(copied.len())?;
         self.exports
             .memory
             .write(&mut self.store, to, &copied)
             .map_err(|_| Rejection::MemoryLimit)?;
-        i32::try_from(self.names.len()).map_err(|_| Rejection::MemoryLimit)
+        i32::try_from(text(self).len()).map_err(|_| Rejection::MemoryLimit)
     }
 
     /// Append to the data this call derives.
@@ -1444,6 +1482,7 @@ const OUTPUT_IMPORTS: [&str; 1] = ["emit"];
 const ARGUMENT_IMPORTS: [&str; 1] = ["argument"];
 const REPLACE_IMPORTS: [&str; 1] = ["replace"];
 const NAMES_IMPORTS: [&str; 1] = ["names"];
+const IMAGE_IMPORTS: [&str; 1] = ["image"];
 const PROGRESS_IMPORTS: [&str; 1] = ["progress"];
 const SHOW_IMPORTS: [&str; 1] = ["show"];
 const SERVICE_IMPORTS: [&str; 2] = ["call", "reply"];
@@ -1459,7 +1498,7 @@ fn provided(import: &wasmi::ImportType<'_>) -> bool {
         ("hiewbie", "read") => (&[I64, I32, I32], &[I32]),
         ("hiewbie", "load" | "reply") => (&[I32, I32], &[I32]),
         ("hiewbie", "store" | "emit" | "progress" | "show") => (&[I32, I32], &[]),
-        ("hiewbie", "argument" | "names" | "call") => (&[I32, I32, I32], &[I32]),
+        ("hiewbie", "argument" | "names" | "image" | "call") => (&[I32, I32, I32], &[I32]),
         ("hiewbie", "replace") => (&[I64, I64, I32, I32], &[]),
         _ => return false,
     };
@@ -1524,6 +1563,13 @@ fn imports(engine: &Engine) -> Result<Linker<Host>, wasmi::errors::LinkerError> 
             "names",
             |from: i32, to: i32, len: i32| -> Result<i32, wasmi::Error> {
                 Err(wasmi::Error::host(HostCall::Names { from, to, len }))
+            },
+        )?
+        .func_wrap(
+            "hiewbie",
+            "image",
+            |from: i32, to: i32, len: i32| -> Result<i32, wasmi::Error> {
+                Err(wasmi::Error::host(HostCall::Image { from, to, len }))
             },
         )?
         .func_wrap(
