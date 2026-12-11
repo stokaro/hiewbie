@@ -340,13 +340,24 @@ fn find(name: &str, directories: &OsStr) -> Result<Found, String> {
     let mut digest = Sha256::new();
     digest.update(path.as_os_str().as_encoded_bytes());
     digest.update([0]);
-    File::open(&path)
-        .and_then(|mut file| io::copy(&mut file, &mut digest))
-        .map_err(|error| format!("{}: {error}", path.display()))?;
+    add_content(&path, &mut digest).map_err(|error| format!("{}: {error}", path.display()))?;
     Ok(Found {
         path,
         identity: digest.finalize().into(),
     })
+}
+
+fn add_content(path: &Path, digest: &mut Sha256) -> io::Result<()> {
+    let mut file = File::open(path)?;
+    let mut buffer = vec![0; hiewbie_core::MAX_READ_BYTES];
+    loop {
+        match file.read(&mut buffer) {
+            Ok(0) => return Ok(()),
+            Ok(count) => digest.update(&buffer[..count]),
+            Err(error) if error.kind() == io::ErrorKind::Interrupted => {}
+            Err(error) => return Err(error),
+        }
+    }
 }
 
 fn is_program(path: &Path) -> bool {

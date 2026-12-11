@@ -10,6 +10,7 @@ mod grants;
 use sha2::{Digest, Sha256};
 
 use crate::formats::FileRange;
+use crate::patch::hex;
 use crate::{
     ByteSource, Document, DocumentRevision, Error, FileOffset, LiteralReplacement, ViewMode,
 };
@@ -575,7 +576,7 @@ impl AnalysisManifest {
 
     /// The module hash as a manifest writes it.
     pub fn sha256_text(&self) -> String {
-        hex_digest(&self.sha256)
+        hex(&self.sha256)
     }
 
     /// Check that the module bytes are the ones the manifest names.
@@ -643,10 +644,6 @@ fn parse_digest(hash: &str) -> Option<[u8; 32]> {
         digest[index] = u8::from_str_radix(text, 16).ok()?;
     }
     Some(digest)
-}
-
-fn hex_digest(digest: &[u8; 32]) -> String {
-    digest.iter().map(|byte| format!("{byte:02x}")).collect()
 }
 
 pub(crate) fn valid_id(id: &str) -> bool {

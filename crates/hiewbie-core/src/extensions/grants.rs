@@ -1,7 +1,7 @@
 //! What the user decided about the protected effects of extensions.
 
-use super::{AnalysisManifest, hex_digest, parse_digest, valid_id};
-use crate::Error;
+use super::{AnalysisManifest, parse_digest, valid_id};
+use crate::{Error, patch::hex};
 
 /// What the user decided about one protected effect of an extension.
 #[derive(Clone, Copy, Debug, Eq, PartialEq, serde::Deserialize, serde::Serialize)]
@@ -289,7 +289,7 @@ impl Grants {
             .iter()
             .map(|grant| SavedDecision {
                 id: grant.id.clone(),
-                sha256: hex_digest(&grant.sha256),
+                sha256: hex(&grant.sha256),
                 origin: match &grant.effect {
                     Effect::Requests(origin) => Some(origin.clone()),
                     _ => None,
@@ -297,7 +297,7 @@ impl Grants {
                 program: match &grant.effect {
                     Effect::Program(command, identity) => Some(SavedProgram {
                         command: command.clone(),
-                        sha256: hex_digest(identity),
+                        sha256: hex(identity),
                     }),
                     _ => None,
                 },
