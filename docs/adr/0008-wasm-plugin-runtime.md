@@ -192,6 +192,22 @@ other import. `capability=edit` cannot be combined with it, because it changes
 bytes that the host copied up front. `capability=resize` can, because it names
 each range.
 
+### Format signatures
+
+A manifest with `input=document` can have up to four lines
+`format=<offset>:<bytes>`, both hexadecimal, with up to 16 bytes each. When the user
+asks for the header of a file in which the editor recognizes no executable format, the
+host runs the first module with a matching signature instead of its raw page.
+
+The signatures are data in the manifest and not a call into the module. The host
+can decide without running code, so an installed module costs nothing for other files
+and cannot claim every file by answering yes. The built-in readers come first: an
+extension cannot hide or imitate the header of an executable. The user always reaches
+the raw page from the view.
+
+Opening runs the module at once. So such a manifest cannot have `argument=` lines or a
+`capability=`; the run only reads. A module that also edits can be a second manifest.
+
 ### Names
 
 A module that declares `reads=names` in its manifest can use one more import:

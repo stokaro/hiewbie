@@ -3786,6 +3786,25 @@ try {
     assert.deepEqual(await readFile(archiveFixture), archiveBytes);
     console.log("PASS: Chromium let a Wasm module read the end of a File and went to the entry it found.");
 
+    // F8 opens the extension whose manifest names the format of the File.
+    const plainArchive = join(directory, "plain.zip");
+    await writeFile(plainArchive, archiveBytes.subarray(archivePrefix.length));
+    await selectFile("#file", plainArchive);
+    await loadPlugin("zip-entries.hxe", "zip-entries.wasm");
+    await waitStatus("Extension registered");
+    await mode("Hex");
+    await key("F8");
+    await poll("the archive instead of a header", async () =>
+        (await text("#dialog-title")) === "Extensions · ZIP entries"
+        && (await text("#dialog-form")).includes("note.txt"));
+    await key("F8");
+    await poll("the editor's own page", async () =>
+        (await text("#dialog-title")) === "Executable inspection"
+        && (await text("#dialog-form")).includes("Raw bytes"));
+    await key("Escape");
+    await poll("the closed inspection", () => evaluate('document.querySelector("#popup").hidden'));
+    console.log("PASS: Chromium opened the Wasm module for the format of a File with the header key.");
+
     // An extension that follows the cursor marks copies of the bytes there. The
     // worker runs it again after each move, without a request from the page.
     const followExample = fileURLToPath(new URL("../examples/plugins/same-bytes/", import.meta.url));

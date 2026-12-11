@@ -2714,6 +2714,14 @@ function renderLogical(data) {
     panel.parts.dispatchEvent(new Event("change"));
 }
 
+// Show the header of the file: the view of an extension that names its format,
+// or the executable inspection.
+function showHeader() {
+    const reader = frame?.extensions[frame.format_reader ?? -1];
+    if (!reader || operationBusy() || frame.editing) showAnalysis();
+    else runExtension(reader, frame.format_reader);
+}
+
 function showAnalysis(request = true) {
     if (!frame || frame.editing || frame.searching || frame.replaying || exporting) return;
     let panel;
@@ -3438,6 +3446,16 @@ function discardExtensionProposal() {
     if (extensionResultsPanel) send("extension_discard", { ticket: extensionResultsPanel.ticket });
 }
 
+function extensionOpensFormat(name) {
+    return frame?.extensions[frame.format_reader ?? -1]?.name === name;
+}
+
+function showOwnHeader() {
+    if (frame?.extension_run) return;
+    closeExtensionResults();
+    showAnalysis();
+}
+
 // The module only derives the bytes. The browser asks where to save them.
 function requestExtensionOutput() {
     const { ticket, output } = extensionResultsPanel;
@@ -3603,8 +3621,13 @@ function renderExtensionResults(data) {
         save[0].classList.add("extension-output");
         save[0].title = "Prepare a download of what the extension derived";
     }
+    const header = [];
+    if (extensionOpensFormat(data.name)) {
+        header.push(button("F8 Executable inspection", showOwnHeader));
+        header[0].title = "Show the editor's own page for this file";
+    }
     openPanel(`Extensions · ${data.name}`,
-        [summary, ...view, ...rows, ...save, mark, keep, button("Esc", closeExtensionResults)]);
+        [summary, ...view, ...rows, ...save, mark, keep, ...header, button("Esc", closeExtensionResults)]);
     if (position && view.length) {
         const [list] = view;
         if (position.row >= 0) {
@@ -4169,7 +4192,7 @@ function getBrowserActions() {
         action("annotations.next-color", "Go to next color mark", "Navigate", () => send("named", { id: "annotations.next-color" }),
             viewing && binary, binaryReason, "Navigate to the next active color range.", "Alt+N"),
 
-        action("analysis.open-header", "Executable headers", "Analyze", showAnalysis,
+        action("analysis.open-header", "Executable headers", "Analyze", showHeader,
             viewing, viewReason, "Inspect format records and choose the decoding architecture.", "", ["profile", "architecture", "sections", "ELF", "PE", "Mach-O"]),
         action("analysis.reference-query", "Find references", "Analyze", showReferenceQuery,
             viewing && binary, binaryReason, "Choose File, Image, Region, or Selection scope and scan stride."),
@@ -4652,7 +4675,7 @@ function functionSlots(layer = "normal") {
                 send("named", { id: "analysis.find-references" });
             })));
             put(7, "Search", opened && search);
-            put(8, text ? "Table" : "Header", opened && (text ? showTextOptions : showAnalysis));
+            put(8, text ? "Table" : "Header", opened && (text ? showTextOptions : showHeader));
             put(9, "Files", ready && showFileSessions);
             put(10, "Quit", false);
         }
@@ -5324,6 +5347,10 @@ document.addEventListener("keydown", (event) => {
         }
         else if (extensionResultsPanel && !extensionResultsPanel.reviewing && key === "F4" && !panelStack.length) {
             action = () => send("extension_keep", { ticket: extensionResultsPanel.ticket });
+        }
+        else if (extensionResultsPanel && !extensionResultsPanel.reviewing && key === "F8" && !panelStack.length
+            && extensionOpensFormat(frame?.extension_results?.name)) {
+            action = showOwnHeader;
         }
         else if (extensionResultsPanel?.output && key === "F2" && !panelStack.length) {
             action = () => dialogForm.querySelector(".extension-output")?.click();

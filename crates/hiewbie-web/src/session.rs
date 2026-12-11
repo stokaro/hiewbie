@@ -1193,6 +1193,8 @@ pub(crate) struct Frame {
     extension_run: Option<ExtensionRunFrame>,
     /// The worker steps the extension that follows the cursor.
     extension_follow_pending: bool,
+    /// The extension to open instead of the executable inspection.
+    format_reader: Option<usize>,
     extension_results: Option<ExtensionResultsFrame>,
     /// Every saved decision, present only after a change, for the page to
     /// store.
@@ -4999,6 +5001,7 @@ impl<S: ByteSource> Session<S> {
             extensions: self.extension_entries(),
             extension_run: self.extension_run_frame(),
             extension_follow_pending: self.extension_follow_pending(),
+            format_reader: self.format_reader(),
             extension_results: self.extension_results_frame(),
             saved_extension_decisions: std::mem::take(&mut self.extension_decisions_changed)
                 .then(|| self.extension_grants.saved()),
@@ -6697,6 +6700,31 @@ mod tests {
         session.request(Request::ExtensionViewRow { ticket, index: 0 });
         assert_eq!(session.editor.cursor().get(), prefix as u64);
         assert!(!session.dirty());
+    }
+
+    #[test]
+    fn browser_offers_the_extension_that_names_the_format() {
+        let reader = |bytes: &[u8], load: bool| {
+            let mut session = Session::new(MemorySource::new(bytes.to_vec()));
+            if load {
+                session.register_analysis_extension(
+                    include_str!("../../../examples/plugins/zip-entries/zip-entries.hxe")
+                        .as_bytes(),
+                    include_bytes!("../../../examples/plugins/zip-entries/zip-entries.wasm"),
+                );
+            }
+            let frame = session.frame();
+            frame.format_reader.map(|index| {
+                let entry = &frame.extensions[index];
+                assert!(entry.description.ends_with("· opens with F8"));
+                entry.name.clone()
+            })
+        };
+        let empty = b"PK\x05\x06\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0";
+        assert_eq!(reader(empty, true).as_deref(), Some("ZIP entries"));
+        assert_eq!(reader(empty, false), None);
+        assert_eq!(reader(&empty[..3], true), None);
+        assert_eq!(reader(&empty[1..], true), None);
     }
 
     #[test]

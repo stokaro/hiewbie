@@ -240,6 +240,9 @@ pub struct AnalysisManifest {
     pub module: String,
     pub sha256: [u8; 32],
     pub input: Input,
+    /// Declared with `format=` lines: bytes that identify the files this
+    /// module shows a view of. The header command opens it for such a file.
+    pub formats: Vec<Signature>,
     /// Declared with `reads=names`: the module gets the names and comments on
     /// its input. It only reads them, so it needs no permission.
     pub names: bool,
@@ -254,6 +257,53 @@ pub struct AnalysisManifest {
     pub output: Option<OutputKind>,
     /// Declared with `argument=` lines: values the user enters before a run.
     pub arguments: Vec<Argument>,
+}
+
+/// Bytes at a file offset that identify a format.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct Signature {
+    pub offset: FileOffset,
+    pub bytes: Vec<u8>,
+}
+
+/// Signatures in one manifest.
+pub const MAX_SIGNATURES: usize = 4;
+/// Bytes of one signature.
+pub const MAX_SIGNATURE_BYTES: usize = 16;
+
+impl Signature {
+    /// Read `offset:bytes`, both hexadecimal.
+    fn parse(text: &str) -> Option<Self> {
+        let (offset, digits) = text.split_once(':')?;
+        let hexadecimal =
+            |text: &str| !text.is_empty() && text.bytes().all(|digit| digit.is_ascii_hexdigit());
+        if !hexadecimal(offset)
+            || !hexadecimal(digits)
+            || digits.len() % 2 != 0
+            || digits.len() > 2 * MAX_SIGNATURE_BYTES
+        {
+            return None;
+        }
+        Some(Self {
+            offset: FileOffset::new(u64::from_str_radix(offset, 16).ok()?),
+            bytes: (0..digits.len())
+                .step_by(2)
+                .map(|at| u8::from_str_radix(&digits[at..at + 2], 16))
+                .collect::<Result<_, _>>()
+                .ok()?,
+        })
+    }
+
+    /// Whether the document, with pending edits, has these bytes there. A
+    /// range that cannot be read does not match.
+    fn matches<S: ByteSource>(&self, document: &mut Document<S>) -> bool {
+        let mut found = [0; MAX_SIGNATURE_BYTES];
+        let found = &mut found[..self.bytes.len()];
+        document
+            .read_at(self.offset, found)
+            .is_ok_and(|read| read == found.len())
+            && *found == *self.bytes
+    }
 }
 
 /// Which changes a module may propose. Every one needs the user's consent.
@@ -301,6 +351,7 @@ impl AnalysisManifest {
     #[must_use]
     pub fn traits(&self) -> String {
         let traits: Vec<&str> = [
+            (!self.formats.is_empty(), "opens with F8"),
             (self.names, "reads names"),
             (self.storage, "keeps data"),
             (self.output.is_some(), "has output"),
@@ -457,6 +508,19 @@ fn parse_analysis(input: &str) -> Result<AnalysisManifest, Error> {
         }
     };
     let mut line = lines.next();
+    let mut formats = Vec::new();
+    while let Some(signature) = line.and_then(|line| line.strip_prefix("format=")) {
+        line = lines.next();
+        if input != Input::Document {
+            return Err(manifest_error("format= needs input=document"));
+        }
+        if formats.len() == MAX_SIGNATURES {
+            return Err(manifest_error("a module can name 4 signatures"));
+        }
+        formats.push(Signature::parse(signature).ok_or_else(|| {
+            manifest_error("expected format=offset:bytes with up to 16 hexadecimal bytes")
+        })?);
+    }
     let names = match line {
         Some("reads=names") => {
             line = lines.next();
@@ -525,6 +589,12 @@ fn parse_analysis(input: &str) -> Result<AnalysisManifest, Error> {
     if lines.next().is_some() {
         return Err(manifest_error("unexpected extra line"));
     }
+    // The header command only shows a file, at once and without a question.
+    if !formats.is_empty() && (edits.is_some() || !arguments.is_empty()) {
+        return Err(manifest_error(
+            "a module that opens a format cannot ask for values or propose an edit",
+        ));
+    }
     Ok(AnalysisManifest {
         id: id.into(),
         name: name.into(),
@@ -532,6 +602,7 @@ fn parse_analysis(input: &str) -> Result<AnalysisManifest, Error> {
         module: module.into(),
         sha256,
         input,
+        formats,
         names,
         edits,
         storage,
@@ -1161,6 +1232,20 @@ impl Catalog {
             })
     }
 
+    /// The first module whose manifest has a signature that matches.
+    pub fn format_reader<S: ByteSource>(&self, document: &mut Document<S>) -> Option<usize> {
+        self.local
+            .iter()
+            .position(|entry| match entry {
+                Descriptor::Analysis(manifest) => manifest
+                    .formats
+                    .iter()
+                    .any(|signature| signature.matches(document)),
+                Descriptor::Operation(_) => false,
+            })
+            .map(|index| BUNDLED.len() + index)
+    }
+
     /// Register a version 1 operation manifest.
     pub fn register(&mut self, input: &str) -> Result<usize, Error> {
         match Descriptor::parse(input)? {
@@ -1335,6 +1420,32 @@ mod tests {
             assert_eq!(writer.edits, None);
         }
         assert!(!manifest.names && !manifest.storage && manifest.output.is_none());
+        let document = analysis(&[]).replace("input=window", "input=document");
+        let Descriptor::Analysis(reader) = Descriptor::parse(
+            &(document.clone() + "format=0:504B0304\nformat=101:7573746172\nstorage=private\n"),
+        )
+        .unwrap() else {
+            panic!("expected an analysis manifest");
+        };
+        assert_eq!(reader.formats[1].offset, FileOffset::new(0x101));
+        assert_eq!(reader.formats[1].bytes, b"ustar");
+        assert!(reader.storage);
+        for signatures in [
+            "format=0\n".to_owned(),
+            "format=0:\n".into(),
+            "format=:50\n".into(),
+            "format=0:5\n".into(),
+            "format=+1:50\n".into(),
+            "format=0:+550\n".into(),
+            "format=10000000000000000:50\n".into(),
+            format!("format=0:{}\n", "50".repeat(MAX_SIGNATURE_BYTES + 1)),
+            "format=0:50\n".repeat(MAX_SIGNATURES + 1),
+            "format=0:50\ncapability=resize\n".into(),
+            "format=0:50\nargument=low:number:Low:0\n".into(),
+        ] {
+            let manifest = document.clone() + &signatures;
+            assert!(Descriptor::parse(&manifest).is_err(), "{signatures}");
+        }
         let Descriptor::Analysis(reader) =
             Descriptor::parse(&(analysis(&[]) + "reads=names\nstorage=private\noutput=text\n"))
                 .unwrap()
@@ -1383,6 +1494,7 @@ mod tests {
             analysis(&[("input", "file")]),
             analysis(&[]) + "capability=write\n",
             analysis(&[]) + "reads=files\n",
+            analysis(&[]) + "format=0:504B0304\n",
             analysis(&[]) + "storage=private\nreads=names\n",
             analysis(&[]) + "storage=shared\n",
             analysis(&[]) + "storage=private\nstorage=private\n",

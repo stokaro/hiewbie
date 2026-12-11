@@ -28,6 +28,7 @@ use ratatui::{
 use crate::extension_run::{PendingRun, RunError, load_module, read_manifest};
 use crate::settings::extension_data;
 
+use super::analysis::AnalysisPage;
 use super::field::{History, TextField};
 use super::modal_keys::{self, Binding};
 use super::mouse::{ListGesture, ListPointer};
@@ -52,6 +53,7 @@ pub(super) enum ExtensionAction {
     Keep,
     Follow,
     Save,
+    Header,
 }
 
 const HELP_KEYS: &[Binding<ExtensionAction>] = &[Binding::help_key(ExtensionAction::Help)];
@@ -88,14 +90,33 @@ const MARK_KEY: Binding<ExtensionAction> = Binding::new(3, "Mark", ExtensionActi
 const KEEP_KEY: Binding<ExtensionAction> = Binding::new(4, "Keep", ExtensionAction::Keep)
     .documented("Add the findings to Names as comments; F4 again removes them");
 
+const SAVE_KEY: Binding<ExtensionAction> = Binding::new(2, "Save", ExtensionAction::Save)
+    .documented("Save what the extension derived to a new file");
+
 const RESULT_KEYS: &[Binding<ExtensionAction>] =
     &[Binding::help_key(ExtensionAction::Help), MARK_KEY, KEEP_KEY];
+
+/// The view the header command opened instead of the editor's own.
+const HEADER_KEY: Binding<ExtensionAction> = Binding::new(8, "Header", ExtensionAction::Header)
+    .documented("Show the editor's own header page for this file");
+const FORMAT_KEYS: &[Binding<ExtensionAction>] = &[
+    Binding::help_key(ExtensionAction::Help),
+    MARK_KEY,
+    KEEP_KEY,
+    HEADER_KEY,
+];
+const FORMAT_OUTPUT_KEYS: &[Binding<ExtensionAction>] = &[
+    Binding::help_key(ExtensionAction::Help),
+    SAVE_KEY,
+    MARK_KEY,
+    KEEP_KEY,
+    HEADER_KEY,
+];
 
 /// The keys of a report that came with derived output.
 const OUTPUT_KEYS: &[Binding<ExtensionAction>] = &[
     Binding::help_key(ExtensionAction::Help),
-    Binding::new(2, "Save", ExtensionAction::Save)
-        .documented("Save what the extension derived to a new file"),
+    SAVE_KEY,
     MARK_KEY,
     KEEP_KEY,
 ];
@@ -125,7 +146,9 @@ pub(super) struct ExtensionPicker {
     error: Option<String>,
     pointer: ListPointer,
     results: Option<Box<Results>>,
-    pending: Option<PendingRun>,
+    pending: Option<Box<PendingRun>>,
+    /// The header command opened this, so the results close to the view.
+    format: bool,
 }
 
 /// What the catalog lists, and the state it shows for each entry.
@@ -346,10 +369,13 @@ impl ExtensionPicker {
         } else if let Some(results) = &self.results {
             if results.proposal.is_some() {
                 REVIEW_KEYS
-            } else if results.derived.is_some() {
-                OUTPUT_KEYS
             } else {
-                RESULT_KEYS
+                match (results.derived.is_some(), self.format) {
+                    (true, true) => FORMAT_OUTPUT_KEYS,
+                    (true, false) => OUTPUT_KEYS,
+                    (false, true) => FORMAT_KEYS,
+                    (false, false) => RESULT_KEYS,
+                }
             }
         } else {
             LIST_KEYS
@@ -787,6 +813,10 @@ impl<S: ByteSource> Ui<S> {
                         }
                     }
                 }
+                ExtensionAction::Header => {
+                    self.open_analysis(AnalysisPage::Overview);
+                    return UiAction::Continue;
+                }
                 ExtensionAction::Follow => {
                     picker.error = Some(self.toggle_extension_follow(picker.selected));
                 }
@@ -904,7 +934,7 @@ impl<S: ByteSource> Ui<S> {
                             self.remember_arguments(&manifest.id, texts);
                             match self.prepare_analysis_run(&manifest, values) {
                                 Ok(run) => {
-                                    picker.pending = Some(run);
+                                    picker.pending = Some(Box::new(run));
                                     picker.form = None;
                                     picker.error = None;
                                 }
@@ -953,6 +983,7 @@ impl<S: ByteSource> Ui<S> {
         } else if let Some(results) = &mut picker.results {
             let last = results.len().saturating_sub(1);
             match (key.code, key.modifiers) {
+                (KeyCode::Esc, _) if picker.format => return UiAction::Continue,
                 (KeyCode::Esc, _) => {
                     picker.results = None;
                     picker.error = None;
@@ -1021,7 +1052,7 @@ impl<S: ByteSource> Ui<S> {
                                 }
                             }
                             (None, _) if results.guest.is_some() => {
-                                picker.pending = results.event(ViewKey::Enter);
+                                picker.pending = results.event(ViewKey::Enter).map(Box::new);
                                 picker.error = None;
                             }
                             (None, _) => picker.error = Some("This row has no address".into()),
@@ -1047,7 +1078,7 @@ impl<S: ByteSource> Ui<S> {
                     if let Some(key) = ViewKey::from_char(character)
                         && let Some(run) = results.event(key)
                     {
-                        picker.pending = Some(run);
+                        picker.pending = Some(Box::new(run));
                         picker.error = None;
                     }
                 }
@@ -1082,7 +1113,7 @@ impl<S: ByteSource> Ui<S> {
                             let manifest = manifest.clone();
                             match self.prepare_analysis_run(&manifest, Vec::new()) {
                                 Ok(run) => {
-                                    picker.pending = Some(run);
+                                    picker.pending = Some(Box::new(run));
                                     picker.error = None;
                                 }
                                 Err(error) => picker.error = Some(error),
@@ -1226,6 +1257,35 @@ impl<S: ByteSource> Ui<S> {
             self.discover_extensions();
             self.restore_edit_decisions();
         }
+    }
+
+    /// Open the extension that names the format of this file, if the editor
+    /// finds no header of its own. Returns whether one started.
+    pub(super) fn open_format_extension(&mut self) -> bool {
+        if self.editor.executable().is_some() {
+            return false;
+        }
+        self.discover_extensions_once();
+        let Some(index) = self.extensions.format_reader(self.editor.document_mut()) else {
+            return false;
+        };
+        let Some(Entry::Analysis(manifest)) = self.extensions.entry(index) else {
+            return false;
+        };
+        let manifest = manifest.clone();
+        let mut picker = ExtensionPicker {
+            selected: index,
+            ..ExtensionPicker::default()
+        };
+        match self.prepare_analysis_run(&manifest, Vec::new()) {
+            Ok(run) => {
+                picker.pending = Some(Box::new(run));
+                picker.format = true;
+            }
+            Err(error) => picker.error = Some(error),
+        }
+        self.dialog = Some(Dialog::Extensions(picker));
+        true
     }
 
     /// Reload the directory's manifests. Manifests loaded by path stay.
@@ -1448,7 +1508,7 @@ impl<S: ByteSource> Ui<S> {
 
     pub(super) fn take_extension_run(&mut self) -> Option<PendingRun> {
         match &mut self.dialog {
-            Some(Dialog::Extensions(picker)) => picker.pending.take(),
+            Some(Dialog::Extensions(picker)) => picker.pending.take().map(|run| *run),
             _ => None,
         }
     }
@@ -1598,6 +1658,8 @@ impl<S: ByteSource> Ui<S> {
         if let Some(Dialog::Extensions(picker)) = &mut self.dialog {
             picker.clear_pointer();
             picker.error = error;
+            // Without results the catalog shows the reason, as after F11.
+            picker.format &= results.is_some();
             if results.is_some() {
                 picker.results = results;
             }

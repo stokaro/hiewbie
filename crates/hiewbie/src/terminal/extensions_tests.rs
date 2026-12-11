@@ -1431,6 +1431,90 @@ fn a_document_module_reads_the_whole_file_with_its_pending_edits() {
     assert_eq!(bytes(&mut ui), sample);
 }
 
+#[test]
+fn the_header_command_opens_the_extension_that_names_the_format() {
+    let example = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../examples/plugins/zip-entries/zip-entries.hxe");
+    let sample = zip_sample(&["readme.txt"]);
+    let with_reader = |bytes: &[u8]| {
+        let mut ui = ui(bytes);
+        load(&mut ui, &example);
+        assert!(screen(&mut ui, 80, 25).contains("· opens with F8 · v1.0.0"));
+        key(&mut ui, KeyCode::Esc);
+        ui.dispatch(Command::SetMode(ViewMode::Hex));
+        ui
+    };
+    let own_page = |ui: &Ui<MemorySource>| matches!(&ui.dialog, Some(Dialog::Analysis(dialog)) if dialog.page == AnalysisPage::Overview);
+
+    let mut archive = with_reader(&sample);
+    key(&mut archive, KeyCode::F(8));
+    assert!(archive.run_pending_extension());
+    let view = screen(&mut archive, 80, 25);
+    assert!(view.contains("readme.txt"), "{view}");
+    assert!(view.contains("8Header"), "{view}");
+    // Escape returns to the file and not to a catalog nobody opened.
+    key(&mut archive, KeyCode::Esc);
+    assert!(archive.dialog.is_none());
+
+    // F8 again shows the editor's own page for the raw file.
+    key(&mut archive, KeyCode::F(8));
+    assert!(archive.run_pending_extension());
+    key(&mut archive, KeyCode::F(8));
+    assert!(own_page(&archive));
+
+    // A canceled run says why in the catalog, which then works as always.
+    key(&mut archive, KeyCode::Esc);
+    key(&mut archive, KeyCode::F(8));
+    let run = archive.take_extension_run().unwrap();
+    archive.finish_extension_run(run, None);
+    assert!(screen(&mut archive, 80, 25).contains("Extension canceled"));
+    key(&mut archive, KeyCode::Enter);
+    assert!(archive.run_pending_extension());
+    assert!(!screen(&mut archive, 80, 25).contains("8Header"));
+    key(&mut archive, KeyCode::Esc);
+    assert!(matches!(archive.dialog, Some(Dialog::Extensions(_))));
+
+    // Other files and an editor without the extension keep their page, and a
+    // pending edit can make a file match.
+    let mut other = with_reader(b"plain bytes");
+    key(&mut other, KeyCode::F(8));
+    assert!(own_page(&other) && !other.run_pending_extension());
+    key(&mut other, KeyCode::Esc);
+    other
+        .editor
+        .document_mut()
+        .overwrite(FileOffset::new(0), b"PK\x05\x06")
+        .unwrap();
+    key(&mut other, KeyCode::F(8));
+    assert!(other.run_pending_extension());
+    // The editor's own header comes first.
+    let directory = tempfile::tempdir().unwrap();
+    let manifest = std::fs::read_to_string(&example).unwrap();
+    let manifest = manifest.replace("format=0:504B0304", "format=0:4D5A");
+    std::fs::write(directory.path().join("zip-entries.hxe"), manifest).unwrap();
+    std::fs::copy(
+        example.with_extension("wasm"),
+        directory.path().join("zip-entries.wasm"),
+    )
+    .unwrap();
+    let mut header = vec![0; 0x200];
+    header[..2].copy_from_slice(b"MZ");
+    // One page in the file and a header of four paragraphs.
+    (header[4], header[8], header[0x18]) = (1, 4, 0x40);
+    let mut program = ui(&header);
+    load(&mut program, &directory.path().join("zip-entries.hxe"));
+    key(&mut program, KeyCode::Esc);
+    program.dispatch(Command::SetMode(ViewMode::Hex));
+    key(&mut program, KeyCode::F(8));
+    assert!(program.editor.executable().is_some());
+    assert!(own_page(&program) && !program.run_pending_extension());
+
+    let mut plain = ui(&sample);
+    plain.dispatch(Command::SetMode(ViewMode::Hex));
+    key(&mut plain, KeyCode::F(8));
+    assert!(own_page(&plain) && !plain.run_pending_extension());
+}
+
 /// Step the extension that follows the cursor as the main loop does.
 fn follow(ui: &mut Ui<MemorySource>) -> bool {
     let mut redraw = false;

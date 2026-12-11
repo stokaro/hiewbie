@@ -5,3 +5,5 @@ version=1.0.0
 module=zip-entries.wasm
 sha256=28b898bfa7c9c1df5f3c714ee97d39fbc85eab16f3fdd861862ae1ffa7450551
 input=document
+format=0:504B0304
+format=0:504B0506

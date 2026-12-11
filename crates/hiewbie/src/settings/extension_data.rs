@@ -74,6 +74,7 @@ mod tests {
             module: "test.wasm".into(),
             sha256: [0; 32],
             input: Input::Window,
+            formats: Vec::new(),
             names: false,
             edits: None,
             storage,

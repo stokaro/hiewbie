@@ -2814,7 +2814,8 @@ characters. `module` is a `.wasm` file name without a directory. `sha256` is
 block in Hex or Decode. `input=window` analyzes up to 64 KiB from the cursor.
 `input=document` lets the module read any part of the open file, whatever its
 size. All three use the current logical bytes, including staged changes. More
-lines are optional after `input`, in this order: `reads=names` gives the module your
+lines are optional after `input`, in this order: `format=` lines make F8
+[open the module](#opening-a-format) for matching files, `reads=names` gives the module your
 [names and comments](#names-for-a-module), `storage=private` lets it
 [keep data](#private-data) between runs, `output=text` or `output=bytes` lets
 it [derive a file](#derived-output) from the input, and up to four `argument=`
@@ -2971,6 +2972,31 @@ catalog shows `has values` for such an entry.
 The browser shows the same form after you choose the entry.
 The [dwords-in-range example](../examples/plugins/README.md) finds 32-bit values
 between two numbers.
+
+### Opening a format
+
+F8 in Hex and Decode shows the header of an executable. For another file it can open
+an extension that knows the format. The manifest names the files by their bytes:
+
+```text
+input=document
+format=0:504B0304
+format=0:504B0506
+```
+
+Each `format=` line has a file offset and up to 16 bytes, both hexadecimal. A module
+can have up to four lines, and one match is enough. Such a module reads the whole
+file with `input=document`; it cannot ask for values or propose an edit, because F8
+runs it at once.
+
+A header that the editor recognizes always comes first. If several extensions match,
+the first one in the catalog opens. Staged bytes count. The first F8 on a file without
+a header loads the extension directory, like the first F11. Escape in the results
+returns to the file. **F8 Header** there shows the editor's own page for a raw file.
+The catalog shows `opens with F8` for such an entry. In the browser, F8 and
+**Executable headers** work the same way.
+
+The [zip-entries example](../examples/plugins/README.md) opens ZIP archives.
 
 ### Names for a module
 

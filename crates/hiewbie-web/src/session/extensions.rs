@@ -195,6 +195,14 @@ pub(super) struct ExtensionFindingFrame {
 }
 
 impl<S: ByteSource> Session<S> {
+    /// The extension that names the format of this file, if the editor finds
+    /// no executable header. The page opens it on its header command.
+    pub(super) fn format_reader(&mut self) -> Option<usize> {
+        let index = self.extensions.format_reader(self.editor.document_mut())?;
+        self.editor.refresh_analysis();
+        self.editor.executable().is_none().then_some(index)
+    }
+
     pub(super) fn extension_entries(&self) -> Vec<ExtensionEntryFrame> {
         (0..self.extensions.len())
             .filter_map(|index| self.extensions.entry(index))

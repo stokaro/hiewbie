@@ -218,6 +218,30 @@ fn extension_prompts(output: &mut String) {
         observe(output, &mut app, "Extension output history", "H10, H24", 1).contains("fixture.h")
     );
 
+    // F8 opens a module for the format of a file without a header. The module
+    // reports that this one is damaged.
+    for (name, bytes) in [
+        (
+            "zip-entries.hxe",
+            &include_bytes!("../../../../examples/plugins/zip-entries/zip-entries.hxe")[..],
+        ),
+        (
+            "zip-entries.wasm",
+            &include_bytes!("../../../../examples/plugins/zip-entries/zip-entries.wasm")[..],
+        ),
+    ] {
+        std::fs::write(directory.path().join(name), bytes).unwrap();
+    }
+    let mut app = ui(b"PK\x05\x06");
+    control(&mut app, KeyCode::Char('n'));
+    key(&mut app, KeyCode::F(2));
+    app.paste(directory.path().join("zip-entries.hxe").to_str().unwrap());
+    key(&mut app, KeyCode::Enter);
+    key(&mut app, KeyCode::Esc);
+    key(&mut app, KeyCode::F(8));
+    assert!(app.run_pending_extension());
+    assert!(observe(output, &mut app, "Extension format view", "H24", 1).contains("8Header"));
+
     // A module can ask for values before it runs.
     for (name, bytes) in [
         (

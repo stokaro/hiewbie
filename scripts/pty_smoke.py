@@ -3900,6 +3900,27 @@ def wasm_analysis(binary: Path, directory: Path) -> None:
         session.send(ESC, "Exit from view", expect_exit=True)
         session.finish()
 
+    # The header command opens the installed extension that names the format.
+    readers = directory / "reader-config" / "hiewbie" / "extensions"
+    readers.mkdir(parents=True)
+    for file in ("zip-entries.hxe", "zip-entries.wasm"):
+        shutil.copyfile(zip_example / file, readers / file)
+    with PtySession(binary, archive, "Wasm module opened by the header command",
+                    editor_options=("--mode", "hex"),
+                    editor_environment={"XDG_CONFIG_HOME": str(directory / "reader-config")}) as session:
+        session.settle(require_output=False, output_marker=(0, b"Quit"))
+        session.send(F8, "Open the header of an archive")
+        on_screen(session, "entry-000.txt", "F8 did not open the extension for archives")
+        session.send(F8, "Ask for the editor's own page")
+        on_screen(session, "<raw bytes;", "F8 did not return to the editor's own page")
+        session.send(ESC, "Close the page")
+        session.send(F8, "Open the archive again")
+        on_screen(session, "entry-000.txt", "The second F8 did not open the extension")
+        session.send(ESC, "Return to the view without the catalog")
+        session.expect_file(archive_bytes, mtime_ns=mtime_ns)
+        session.send(ESC, "Exit from view", expect_exit=True)
+        session.finish()
+
     # An extension that follows the cursor marks copies of the bytes there
     # after each move, without a key of its own.
     repeated = directory / "repeated.bin"

@@ -15,7 +15,7 @@ version 2 manifest that names it.
 | [mz-header](mz-header) | 64 KiB from the cursor | A view of the DOS header fields and, when `e_lfanew` points inside the input, the PE signature and COFF file header; Space or Enter on a section title folds the section, and the next run starts the same way because the manifest declares `storage=private`; each field row goes to its bytes, one row decodes the DOS program, and one marks the PE header as a block. The two signatures are also findings |
 | [names-to-header](names-to-header) | The whole file | Your names as a C header with one `#define` each, which you can save to a file; its manifest declares `reads=names` and `output=text` |
 | [same-bytes](same-bytes) | The whole file | Copies of the four bytes at the cursor within 32 KiB on either side. Made for **F3 Follow**, which marks them again after each cursor move |
-| [zip-entries](zip-entries) | The whole file | The entries of a ZIP or ZIP64 archive with their size and method; each row goes to the local header, and `n` and `p` show the next and previous page. It reads only the end record and the directory, so a large archive is as quick as a small one |
+| [zip-entries](zip-entries) | The whole file | The entries of a ZIP or ZIP64 archive with their size and method; each row goes to the local header, and `n` and `p` show the next and previous page. It reads only the end record and the directory, so a large archive is as quick as a small one. Its manifest has two `format=` lines, so F8 opens it for an archive |
 
 ## Run
 
@@ -37,7 +37,8 @@ folding sections.
 
 For the document example, open a ZIP, JAR, APK, DOCX or self-extracting archive,
 load `zip-entries/zip-entries.hxe` and run **ZIP entries**. The cursor position
-does not matter.
+does not matter. Once it is loaded, or installed in the extension directory, F8 opens it
+for a file that starts with a ZIP signature.
 
 To see an extension follow the cursor, load `same-bytes/same-bytes.hxe`, press F3
 on **Same bytes nearby**, and close the catalog. Move over a pointer or a constant

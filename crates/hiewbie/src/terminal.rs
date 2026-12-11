@@ -1378,8 +1378,10 @@ fn prepare_native_analysis(
         Some(Ok(prepared)) => match ui.editor.apply_analysis(prepared) {
             Ok(()) => {
                 ui.analysis_canceled_generation = None;
-                if let AnalysisPreparation::Page(page) = preparation {
-                    ui.complete_analysis_preparation(page);
+                match preparation {
+                    AnalysisPreparation::Page(page) => ui.complete_analysis_preparation(page),
+                    AnalysisPreparation::Header => ui.complete_header_preparation(),
+                    AnalysisPreparation::Initial | AnalysisPreparation::Refresh => {}
                 }
             }
             Err(error) => {
@@ -1585,6 +1587,8 @@ enum UiAction {
 enum AnalysisPreparation {
     Initial,
     Refresh,
+    /// The header command: an extension may show a file without a header.
+    Header,
     Page(analysis::AnalysisPage),
 }
 

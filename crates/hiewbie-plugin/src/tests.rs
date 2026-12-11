@@ -1409,6 +1409,7 @@ fn manifest(input: Input, edits: bool) -> AnalysisManifest {
         module: "follow.wasm".into(),
         sha256: [0; 32],
         input,
+        formats: Vec::new(),
         names: false,
         edits: edits.then_some(EditCapability::Overwrite),
         storage: false,
