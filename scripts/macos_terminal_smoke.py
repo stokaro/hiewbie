@@ -174,7 +174,8 @@ class TerminalApp(ScriptedWindow):
     protocol = "legacy VT"
     # Option+P types a character here.
     export_key = "ctrl+p"
-    report_keys = ("shift+f7", "shift+f5", "shift+f12", "f11", "insert", "alt+p")
+    # macOS can take F11 for itself, and the key after it, so F11 is the last one.
+    report_keys = ("shift+f7", "shift+f5", "shift+f12", "shift+f3", "alt+f3", "insert", "alt+p", "f11")
     report_checks = (
         r"code=F\(7\)[^\n]+SHIFT[^\n]+1B 5B 32 38 7E", r"code=F\(5\)[^\n]+SHIFT", r"code=F\(12\)[^\n]+SHIFT",
     )
@@ -217,7 +218,7 @@ class ITerm2(ScriptedWindow):
     cursor_styles = (5, 6)
     protocol = "Kitty (CSI-u)"
     export_key = "alt+p"
-    report_keys = ("shift+f7", "shift+f5", "shift+f12", "f11", "insert", "alt+p", "alt+f3", "ctrl+f7")
+    report_keys = ("shift+f7", "shift+f5", "shift+f12", "alt+p", "alt+f3", "ctrl+f7", "insert", "f11")
     report_checks = (
         # One or two empty codes after the first, depending on the version.
         r"code=F\(7\)[^\n]+SHIFT[^\n]+1B 5B 31 38 (?:3A 30 ){1,2}3B 32 7E", r"code=F\(5\)[^\n]+SHIFT",
@@ -283,8 +284,8 @@ def main() -> None:
         binary_sha256 = hashlib.file_digest(executable, "sha256").hexdigest()
     application = APPLICATIONS[options.application]
     frame = scenario.compare_frames(binary, application)
-    dimensions, default_modes = scenario.replay(binary, application)
-    suspended_dimensions, inherited_modes = scenario.replay(binary, application, suspend=True)
+    dimensions, default_modes, received_keys = scenario.replay(binary, application)
+    suspended_dimensions, inherited_modes, _ = scenario.replay(binary, application, suspend=True)
     options.report.parent.mkdir(parents=True, exist_ok=True)
     options.report.write_text(json.dumps({
         "schema_version": 1, "result": "passed", "source_commit": options.commit,
@@ -301,7 +302,8 @@ def main() -> None:
         "default_terminal_modes": default_modes,
         "inherited_terminal_modes": inherited_modes,
         "screen_export_key": application.export_key,
-        "reported_keys": application.report_keys,
+        "sent_keys": application.report_keys,
+        "received_keys": received_keys,
     }, ensure_ascii=False, indent=2) + "\n")
     print(f"PASS: {application.name} {version(application)} on {platform.machine()}")
 

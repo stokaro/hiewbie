@@ -169,6 +169,7 @@ class KittyWindow:
         r"code=Char\('p'\)[^\n]+ALT", r"code=F\(11\)", r"code=Insert",
     )
     private_text = ("Char('é')",)
+    received_keys = {}
 
     def __init__(self, root: Path, command: list[str]) -> None:
         self.root = root
@@ -305,7 +306,8 @@ def compare_frames(binary: Path, open_window=KittyWindow) -> list[str]:
             window.close()
 
 
-def replay(binary: Path, open_window=KittyWindow, *, suspend: bool = False) -> tuple[list[list[int]], dict]:
+def replay(binary: Path, open_window=KittyWindow, *, suspend: bool = False) -> tuple[list[list[int]], dict, dict]:
+    """Return the sizes, the terminal modes, and the keys of the diagnostic, which a suspended session has not."""
     # Keep the Unix socket path below the system limit, including on macOS.
     with tempfile.TemporaryDirectory(prefix="hiewbie-terminal-", dir="/tmp") as directory:
         root = Path(directory)
@@ -320,9 +322,20 @@ def replay(binary: Path, open_window=KittyWindow, *, suspend: bool = False) -> t
             modes = verify_inherited_modes(root, window, suspend=suspend)
             (root / "release").touch()
             window.finish()
-            return dimensions, modes
+            return dimensions, modes, window.received_keys
         finally:
             window.close()
+
+
+def received_keys(report: str) -> dict[str, list[str]]:
+    """Name every key that the diagnostic decoded, with its edges. Text keys are not in the report."""
+    keys: dict[str, list[str]] = {}
+    for code, modifiers, kind in re.findall(
+            r"key code=(.+?) modifiers=KeyModifiers\(([^)]*)\) kind=(\w+)", report):
+        name = code if modifiers == "0x0" else f"{modifiers} {code}"
+        if kind not in (edges := keys.setdefault(name, [])):
+            edges.append(kind)
+    return keys
 
 
 def wait_for_primary(window, description: str) -> None:
@@ -549,6 +562,7 @@ def exercise(root: Path, fixture: Path, window, *, suspend: bool) -> list[list[i
         raise RuntimeError("The diagnostic exposed ordinary text or pasted content")
     if any("VT bytes" in line for line in report.splitlines() if "content omitted" in line):
         raise RuntimeError("The diagnostic attached bytes to a redacted entry")
+    window.received_keys = received_keys(report)
     return sizes
 
 
@@ -564,8 +578,8 @@ def main() -> None:
         binary_sha256 = hashlib.file_digest(executable, "sha256").hexdigest()
     version = subprocess.check_output(["kitty", "--version"], text=True, timeout=3).split()[1]
     frame = compare_frames(binary)
-    dimensions, default_modes = replay(binary)
-    suspended_dimensions, inherited_modes = replay(binary, suspend=True)
+    dimensions, default_modes, keys = replay(binary)
+    suspended_dimensions, inherited_modes, _ = replay(binary, suspend=True)
     print(json.dumps({
         "schema_version": 1, "result": "passed", "source_commit": options.commit,
         "binary_sha256": binary_sha256,
@@ -576,6 +590,8 @@ def main() -> None:
         "default_terminal_modes": default_modes,
         "inherited_terminal_modes": inherited_modes,
         "input": "Kitty send-key",
+        "sent_keys": KittyWindow.report_keys,
+        "received_keys": keys,
         "checks": ["wide-and-combining-path", "option-alt", "bare-escape", "shift-f7", "ctrl-n-fallback",
                    "ctrl-b-insert-fallback", "tiny-and-wide-resize-during-dialog", "recoverable-export-refusal",
                    "screen-overwrite-identity-conflict", "screen-draft-and-history-after-publication-failure",

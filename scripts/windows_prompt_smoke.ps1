@@ -250,6 +250,13 @@ function Check-KeyReport {
     }
     Write-Output 'PASS VT KEY REPORT'
 }
+# Send a key to the key report, and wait until the report has it.
+function Send-ReportedKey([ConsoleKey] $Key, [int] $Flags, [string] $Name) {
+    Send-HostKey $Key $Flags
+    $modifiers, $code = if ($Name.Contains(' ')) { $Name -split ' ', 2 } else { '0x0', $Name }
+    Expect-Screen "key code=$code modifiers=KeyModifiers($modifiers) kind=Press"
+    $script:receivedKeys.Add($Name)
+}
 function Check-WindowsTerminalModifiedKey {
     $inheritedInputMode = [PromptConsole]::InputMode()
     $primary = 'HIEWBIE WINDOWS TERMINAL KEY REPORT'
@@ -269,6 +276,18 @@ function Check-WindowsTerminalModifiedKey {
         # editor asks for whole key records.
         Expect-Screen 'Windows console input with VT and win32-input-mode'
         Expect-Screen 'console modifier press held=KeyModifiers(ALT)'
+        $script:receivedKeys.Add('ALT F(3)')
+        Send-ReportedKey F7 $shift 'SHIFT F(7)'
+        Send-ReportedKey F7 $control 'CONTROL F(7)'
+        Send-ReportedKey P $alt "ALT Char('p')"
+        Send-ReportedKey Insert 0 'Insert'
+        # Windows Terminal switches to the full screen with F11 and back.
+        Send-HostKey F11
+        Start-Sleep -Milliseconds 500
+        Send-HostKey F11
+        Start-Sleep -Milliseconds 500
+        Send-ReportedKey F8 $control 'CONTROL F(8)'
+        if ([PromptConsole]::Screen().Contains('key code=F(11)')) { $script:receivedKeys.Add('F(11)') }
         Send-HostKey Escape
         Expect-Screen 'key code=Esc'
         Send-HostKey Escape
@@ -456,6 +475,7 @@ $shift = 16
 $script:scenarioResults = New-Object 'Collections.Generic.List[object]'
 $script:architectureProof = $null
 $script:resizeRequestNumber = 0
+$script:receivedKeys = New-Object 'Collections.Generic.List[string]'
 $suiteStarted = [DateTime]::UtcNow
 $suiteTimer = [Diagnostics.Stopwatch]::StartNew()
 $suiteStatus = 'failed'
@@ -2095,6 +2115,7 @@ try {
             columns = 80
             rows = 25
             resize_requests = $script:resizeRequestNumber
+            received_keys = $script:receivedKeys.ToArray()
         }
         scenario_count = $script:scenarioResults.Count
         scenarios = $script:scenarioResults.ToArray()
