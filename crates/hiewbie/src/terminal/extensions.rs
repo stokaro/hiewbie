@@ -3,7 +3,10 @@ use std::{
     collections::VecDeque,
     io::{self, Write},
     path::{Path, PathBuf},
-    sync::Arc,
+    sync::{
+        Arc, Mutex, PoisonError,
+        atomic::{AtomicBool, Ordering},
+    },
     time::{Duration, Instant},
 };
 
@@ -32,7 +35,7 @@ use super::analysis::AnalysisPage;
 use super::field::{History, TextField};
 use super::modal_keys::{self, Binding};
 use super::mouse::{ListGesture, ListPointer};
-use super::render::{self, FOCUSED_ROW, FilePreparation, PANEL, dialog_surface_layout, row};
+use super::render::{self, FOCUSED_ROW, PANEL, dialog_surface_layout, row};
 use super::{
     Dialog, EditorBackend, Help, HelpTopic, TerminalGuard, Ui, UiAction, escaped_text,
     is_control_char, redraw_after_worker_resume, save,
@@ -1778,15 +1781,20 @@ pub(super) fn run(
     // An analysis shows the progress panel at once, a view event only when
     // the guest takes a moment.
     let shown = Cell::new(false);
+    let stopping = Cell::new(false);
+    let progress = Mutex::new(String::new());
+    let new_progress = AtomicBool::new(false);
     let terminal = RefCell::new(terminal);
     let guard = RefCell::new(guard);
     let show = |canceled| {
         if !shown.replace(true) {
             guard.borrow_mut().set_input_caret(false)?;
         }
-        terminal.borrow_mut().draw(|frame| {
-            render::render_file_preparation(frame, None, FilePreparation::Extension, canceled)
-        })?;
+        stopping.set(canceled);
+        let progress = progress.lock().unwrap_or_else(PoisonError::into_inner);
+        terminal
+            .borrow_mut()
+            .draw(|frame| render::render_extension_run(frame, &progress, canceled))?;
         io::Result::Ok(())
     };
     if run.source.is_some() {
@@ -1794,9 +1802,17 @@ pub(super) fn run(
     }
     let resumed = Cell::new(false);
     let result = save::prepare_cancellable_with_events(
-        |canceled| run.run(&mut ui.editor, canceled),
+        |canceled| {
+            run.run(&mut ui.editor, canceled, &mut |text| {
+                *progress.lock().unwrap_or_else(PoisonError::into_inner) = text;
+                new_progress.store(true, Ordering::Release);
+            })
+        },
         |timeout| {
-            if !shown.get() && started.elapsed() >= EVENT_PROGRESS_DELAY {
+            let due = !shown.get() && started.elapsed() >= EVENT_PROGRESS_DELAY;
+            let news =
+                shown.get() && !stopping.get() && new_progress.swap(false, Ordering::Acquire);
+            if due || news {
                 show(false)?;
             }
             guard.borrow_mut().poll_worker_event(timeout, &resumed)

@@ -6400,6 +6400,43 @@ mod tests {
     }
 
     #[test]
+    fn browser_shows_what_a_long_run_says() {
+        let mut session = Session::new(MemorySource::new(vec![b'A'; 0x18_0000]));
+        session.register_analysis_extension(
+            include_str!("../../../examples/plugins/entropy-map/entropy-map.hxe").as_bytes(),
+            include_bytes!("../../../examples/plugins/entropy-map/entropy-map.wasm"),
+        );
+        let index = session.frame().extensions.len() - 1;
+        session.request(Request::RunExtension {
+            index,
+            arguments: Vec::new(),
+        });
+        let ticket = session.frame().extension_run.unwrap().ticket;
+        let mut said = vec![session.frame().status];
+        while session.extension_running(ticket) {
+            // The usual deadline has passed long ago.
+            session.request(Request::ExtensionStep {
+                ticket,
+                elapsed_ms: 60_000,
+            });
+            let status = session.frame().status;
+            if said.last() != Some(&status) {
+                said.push(status);
+            }
+        }
+        assert_eq!(
+            said,
+            [
+                "Running Entropy map · Esc cancels",
+                "Entropy map: 0 of 2 MiB · Esc cancels",
+                "Entropy map: 1 of 2 MiB · Esc cancels",
+                "",
+            ]
+        );
+        assert_eq!(session.frame().extension_results.unwrap().view.len(), 128);
+    }
+
+    #[test]
     fn browser_keeps_the_file_the_user_chose_for_an_extension() {
         let mut session = Session::new(MemorySource::new(b"\x90\x55\x8b\xec".to_vec()));
         session.register_analysis_extension(

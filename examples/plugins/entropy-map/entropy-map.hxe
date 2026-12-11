@@ -1,0 +1,8 @@
+hiewbie-extension 2
+id=entropy-map
+name=Entropy map
+version=1.0.0
+module=entropy-map.wasm
+sha256=f3db0b2a6a38b21e9329168b3d4ac81884254c897b20e58ffde4b03c3f0a2f80
+input=document
+run=long

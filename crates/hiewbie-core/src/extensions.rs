@@ -265,6 +265,9 @@ pub struct AnalysisManifest {
     /// Declared with `output=text` or `output=bytes`: the module derives data
     /// that the user may save. It never chooses a destination itself.
     pub output: Option<OutputKind>,
+    /// Declared with `run=long`: the analysis may take minutes. The module
+    /// says how far it is, and the user can cancel it at any time.
+    pub long: bool,
     /// Declared with `argument=` lines: values the user enters before a run.
     pub arguments: Vec<Argument>,
 }
@@ -380,6 +383,7 @@ impl AnalysisManifest {
             (self.names, "reads names"),
             (self.storage, "keeps data"),
             (self.output.is_some(), "has output"),
+            (self.long, "can take minutes"),
             (!self.arguments.is_empty(), "has values"),
         ]
         .into_iter()
@@ -577,6 +581,16 @@ fn parse_analysis(input: &str) -> Result<AnalysisManifest, Error> {
             })
         }
     };
+    let long = match line {
+        Some("run=long") => {
+            line = lines.next();
+            true
+        }
+        Some(line) if line.starts_with("run=") => {
+            return Err(manifest_error("the only run= line is run=long"));
+        }
+        _ => false,
+    };
     let mut arguments = Vec::<Argument>::new();
     while let Some(argument) = line.and_then(|line| line.strip_prefix("argument=")) {
         line = lines.next();
@@ -632,6 +646,7 @@ fn parse_analysis(input: &str) -> Result<AnalysisManifest, Error> {
         edits,
         storage,
         output,
+        long,
         arguments,
     })
 }
@@ -1471,14 +1486,17 @@ mod tests {
             let manifest = document.clone() + &signatures;
             assert!(Descriptor::parse(&manifest).is_err(), "{signatures}");
         }
-        let Descriptor::Analysis(reader) =
-            Descriptor::parse(&(analysis(&[]) + "reads=names\nstorage=private\noutput=text\n"))
-                .unwrap()
-        else {
+        let Descriptor::Analysis(reader) = Descriptor::parse(
+            &(analysis(&[]) + "reads=names\nstorage=private\noutput=text\nrun=long\n"),
+        )
+        .unwrap() else {
             panic!("expected an analysis manifest");
         };
-        assert!(reader.names && reader.storage);
-        assert_eq!(reader.traits(), " · reads names, keeps data, has output");
+        assert!(reader.names && reader.storage && reader.long && !manifest.long);
+        assert_eq!(
+            reader.traits(),
+            " · reads names, keeps data, has output, can take minutes"
+        );
         assert!(manifest.verify(b"other bytes").is_err());
         let Descriptor::Analysis(block) =
             Descriptor::parse(&analysis(&[("input", "block")])).unwrap()
@@ -1528,6 +1546,9 @@ mod tests {
             analysis(&[]) + "output=text\noutput=bytes\n",
             analysis(&[]) + "output=text\nstorage=private\n",
             analysis(&[]) + "output=text\ncapability=edit\n",
+            analysis(&[]) + "run=forever\n",
+            analysis(&[]) + "run=long\noutput=text\n",
+            analysis(&[]) + "argument=key:hex:Key:\nrun=long\n",
             analysis(&[]) + "argument=key:hex:Key\n",
             analysis(&[]) + "argument=key:bytes:Key:\n",
             analysis(&[]) + "argument=Key:hex:Key:\n",

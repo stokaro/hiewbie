@@ -1948,3 +1948,52 @@ fn every_label_and_error_of_a_value_fits_the_dialog() {
         }
     }
 }
+
+#[test]
+fn a_long_run_shows_what_the_module_says() {
+    let shown = |progress: &str, canceled, width| {
+        let backend = ratatui::backend::TestBackend::new(width, 25);
+        let mut terminal = ratatui::Terminal::new(backend).unwrap();
+        terminal
+            .draw(|frame| super::render::render_extension_run(frame, progress, canceled))
+            .unwrap();
+        terminal.backend().to_string()
+    };
+    let longest = "9".repeat(hiewbie_plugin::MAX_PROGRESS_CHARS);
+    for width in [80, 60] {
+        let screen = shown(&longest, false, width);
+        assert!(
+            screen.contains("Running the analysis extension"),
+            "{screen}"
+        );
+        assert!(screen.contains(&longest), "{screen}");
+        assert!(screen.contains("Esc cancels"), "{screen}");
+    }
+    let screen = shown("", false, 80);
+    assert!(screen.contains("Running the analysis extension"));
+    let screen = shown("12 of 99 MiB", true, 80);
+    assert!(screen.contains("Canceling") && !screen.contains("12 of"));
+}
+
+#[test]
+fn the_entropy_example_shows_a_row_for_each_part() {
+    let mut ui = ui(&[0; 0x300]);
+    let example = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../examples/plugins/entropy-map/entropy-map.hxe");
+    load(&mut ui, &example);
+    let catalog = screen(&mut ui, 80, 25);
+    assert!(catalog.contains("can take minutes"), "{catalog}");
+    key(&mut ui, KeyCode::F(3));
+    let refused = screen(&mut ui, 80, 25);
+    assert!(
+        refused.contains("takes minutes cannot follow the cursor"),
+        "{refused}"
+    );
+    key(&mut ui, KeyCode::Enter);
+    assert!(ui.run_pending_extension());
+    let view = screen(&mut ui, 80, 25);
+    assert!(view.contains("0 of 3 parts have more than 7.50"), "{view}");
+    key(&mut ui, KeyCode::Down);
+    key(&mut ui, KeyCode::Enter);
+    assert_eq!(ui.editor.cursor(), FileOffset::new(0x100));
+}

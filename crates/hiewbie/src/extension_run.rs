@@ -133,14 +133,16 @@ impl PendingRun {
         &mut self,
         editor: &mut Editor<S>,
         canceled: &AtomicBool,
+        progress: &mut dyn FnMut(String),
     ) -> Result<Report, RunError> {
         let revision = &self.revision;
+        let mut document = |offset, out: &mut [u8]| {
+            editor
+                .read_for_extension(revision, FileOffset::new(offset), out)
+                .map_err(|error| error.to_string())
+        };
         self.analysis
-            .run(canceled, &mut |offset, out| {
-                editor
-                    .read_for_extension(revision, FileOffset::new(offset), out)
-                    .map_err(|error| error.to_string())
-            })
+            .run_with_progress(canceled, progress, &mut document)
             .map_err(RunError::Plugin)
     }
 }
@@ -152,7 +154,7 @@ impl PendingRun {
         &mut self,
         editor: &mut Editor<S>,
     ) -> Result<Report, RunError> {
-        self.run(editor, &AtomicBool::new(false))
+        self.run(editor, &AtomicBool::new(false), &mut |_| {})
     }
 }
 

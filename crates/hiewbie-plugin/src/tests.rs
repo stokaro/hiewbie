@@ -62,6 +62,7 @@ struct Guest {
     manifest_arguments: Vec<Argument>,
     manifest_edits: Option<EditCapability>,
     manifest_names: bool,
+    manifest_long: bool,
     start: bool,
     /// The body of `hiewbie_event(row, key)`, when exported.
     event: Option<Vec<u8>>,
@@ -83,6 +84,7 @@ impl Guest {
             manifest_output: None,
             manifest_arguments: Vec::new(),
             manifest_names: false,
+            manifest_long: false,
             manifest_edits: None,
             start: false,
             event: None,
@@ -248,6 +250,7 @@ impl Guest {
             arguments: self.manifest_arguments.clone(),
             edits: self.manifest_edits,
             names: self.manifest_names,
+            long: self.manifest_long,
             ..manifest(self.manifest_input, false)
         };
         Plugin::load(&self.encode(), &manifest)
@@ -584,7 +587,7 @@ fn the_wall_clock_deadline_stops_a_guest_between_fuel_slices() {
         plugin
             .analyze(&[0], Access::Read, &AtomicBool::new(false))
             .err(),
-        Some(Rejection::Deadline)
+        Some(Rejection::Deadline(Duration::from_millis(20)))
     );
 }
 
@@ -599,7 +602,7 @@ fn an_analysis_runs_one_slice_per_step_and_ends_once() {
     }
     assert_eq!(
         analysis.step(MAX_RUN_TIME, &mut no_document),
-        Some(Err(Rejection::Deadline))
+        Some(Err(Rejection::Deadline(MAX_RUN_TIME)))
     );
     assert_eq!(
         analysis.step(Duration::ZERO, &mut no_document),
@@ -1414,6 +1417,7 @@ fn manifest(input: Input, edits: bool) -> AnalysisManifest {
         edits: edits.then_some(EditCapability::Overwrite),
         storage: false,
         output: None,
+        long: false,
         arguments: Vec::new(),
     }
 }
@@ -1507,7 +1511,7 @@ fn a_follower_drops_an_unfinished_run_when_the_cursor_moves() {
     follower.add_time(MAX_RUN_TIME * 3 / 4);
     assert_eq!(
         follower.step(&plugin, &mut editor),
-        FollowStep::Failed(Rejection::Deadline.to_string())
+        FollowStep::Failed(Rejection::Deadline(MAX_RUN_TIME).to_string())
     );
 }
 
@@ -1522,6 +1526,11 @@ fn a_follower_only_takes_modules_that_need_no_answer() {
         ..manifest(Input::Window, false)
     };
     assert!(!Follower::supports(&storage));
+    let long = AnalysisManifest {
+        long: true,
+        ..manifest(Input::Document, false)
+    };
+    assert!(!Follower::supports(&long));
 
     // A position without input clears the marks and keeps following.
     let plugin = Guest::report("F 0 1 here\n").load().unwrap();
@@ -2318,4 +2327,173 @@ fn the_pattern_example_finds_what_the_chosen_file_lists() {
         run(many.as_bytes()).message.unwrap(),
         "First 200 matches of 150 patterns"
     );
+}
+
+impl Guest {
+    /// A module with a long run. `say` calls its import.
+    fn long(body: &[u8]) -> Self {
+        Self {
+            imports: vec![("hiewbie", "progress", 6)],
+            manifest_long: true,
+            ..Self::analyze(body)
+        }
+    }
+}
+
+fn say(from: i32, len: i32) -> Vec<u8> {
+    [i32_const(from), i32_const(len), vec![0x10, 0]].concat()
+}
+
+#[test]
+fn a_long_run_says_how_far_it_is_and_has_larger_limits() {
+    let mut body = [say(INPUT, 3), say(INPUT, 8)].concat();
+    body.extend([0x03, 0x40, 0x0c, 0, 0x0b]);
+    body.extend(i32_const(0));
+    let plugin = Guest::long(&body).load().unwrap();
+    assert_eq!(plugin.fuel, MAX_LONG_FUEL);
+    let mut analysis = plugin
+        .start("7% \u{3b2} ok".as_bytes(), Access::Read)
+        .unwrap();
+    // The ABI probes take the first steps.
+    for _ in 0..3 {
+        assert_eq!(analysis.take_progress(), None);
+        assert_eq!(analysis.step(Duration::ZERO, &mut no_document), None);
+    }
+    assert_eq!(analysis.take_progress().as_deref(), Some("7% \u{3b2} ok"));
+    assert_eq!(analysis.take_progress(), None);
+    assert_eq!(analysis.step(MAX_RUN_TIME, &mut no_document), None);
+    let error = Rejection::Deadline(MAX_LONG_RUN_TIME);
+    assert!(error.to_string().contains("600-second"), "{error}");
+    assert_eq!(
+        analysis.step(MAX_LONG_RUN_TIME, &mut no_document),
+        Some(Err(error))
+    );
+
+    // The caller of a blocking run gets the same text, and can cancel then.
+    let mut analysis = plugin.start(b"50% done", Access::Read).unwrap();
+    let canceled = AtomicBool::new(false);
+    let mut texts = Vec::new();
+    let result = analysis.run_with_progress(
+        &canceled,
+        &mut |text| {
+            texts.push(text);
+            canceled.store(true, Ordering::Release);
+        },
+        &mut no_document,
+    );
+    assert_eq!(result, Err(Rejection::Canceled));
+    assert_eq!(texts, ["50% done"]);
+}
+
+#[test]
+fn a_key_in_the_view_of_a_long_run_has_the_usual_limits() {
+    let mut spin = vec![0x03, 0x40, 0x0c, 0, 0x0b];
+    spin.extend(i32_const(0));
+    let long = Guest {
+        imports: vec![("hiewbie", "progress", 6)],
+        manifest_long: true,
+        ..Guest::with_event(spin)
+    };
+    let plugin = long.load().unwrap();
+    let mut analysis = plugin.start(b"V row\n", Access::Read).unwrap();
+    analysis
+        .run(&AtomicBool::new(false), &mut no_document)
+        .unwrap();
+    assert!(analysis.event(press(0, ' ')));
+    assert_eq!(analysis.step(Duration::ZERO, &mut no_document), None);
+    assert_eq!(
+        analysis.step(MAX_RUN_TIME, &mut no_document),
+        Some(Err(Rejection::Deadline(MAX_RUN_TIME)))
+    );
+}
+
+#[test]
+fn progress_that_could_disturb_the_screen_fails_the_run() {
+    let run = |input: &[u8], len| Guest::long(&[say(INPUT, len), i32_const(0)].concat()).run(input);
+    assert!(run(&[b'a'; MAX_PROGRESS_CHARS], 40).is_ok());
+    for (input, len) in [
+        (&b"\x1b[2J"[..], 4),
+        (b"a\nb", 3),
+        (b"\xff", 1),
+        (b"  ", 2),
+        (b"", 0),
+        (&[b'a'; 41], 41),
+        (&[b'a'; 161], 161),
+    ] {
+        let input = if input.is_empty() { b"a" } else { input };
+        assert_eq!(
+            run(input, len),
+            Err(Rejection::Output(
+                "progress must be printable and at most 40 characters"
+            ))
+        );
+    }
+    assert_eq!(run(b"a", -1), Err(Rejection::MemoryLimit));
+
+    let undeclared = Guest {
+        manifest_long: false,
+        ..Guest::long(&i32_const(0))
+    };
+    let message = undeclared.load().err().unwrap().to_string();
+    assert!(message.contains("needs run=long"), "{message}");
+    let unused = Guest {
+        manifest_long: true,
+        ..Guest::returning(0)
+    };
+    let message = unused.load().err().unwrap().to_string();
+    assert!(message.contains("imports hiewbie.progress"), "{message}");
+}
+
+const ENTROPY: &[u8] = include_bytes!("../../../examples/plugins/entropy-map/entropy-map.wasm");
+
+#[test]
+fn the_entropy_example_maps_the_whole_file() {
+    let manifest = AnalysisManifest {
+        long: true,
+        ..manifest(Input::Document, false)
+    };
+    let plugin = Plugin::load(ENTROPY, &manifest).unwrap();
+    let map = |len: u64, byte: fn(u64) -> u8| {
+        let mut texts = Vec::new();
+        let report = plugin
+            .start_document(DocumentInfo { len, cursor: 0 })
+            .unwrap()
+            .run_with_progress(
+                &AtomicBool::new(false),
+                &mut |text| texts.push(text),
+                &mut |offset, out| {
+                    for (index, slot) in out.iter_mut().enumerate() {
+                        *slot = byte(offset + index as u64);
+                    }
+                    Ok(())
+                },
+            )
+            .unwrap();
+        (report, texts)
+    };
+
+    // One value, two values, and every value, 64 KiB of each.
+    let (report, _) = map(0x3_0000, |offset| match offset >> 16 {
+        0 => 0,
+        1 => (offset & 1) as u8,
+        _ => offset as u8,
+    });
+    assert_eq!(
+        report.message.as_deref(),
+        Some("42 of 128 parts have more than 7.50 bits per byte")
+    );
+    assert_eq!(report.view.len(), 128);
+    let row = |index: usize| report.view[index].text.as_str();
+    assert_eq!(row(0), format!("00000000 {} 0.00", ".".repeat(32)));
+    assert_eq!(row(43), format!("00010200 ####{} 1.00", ".".repeat(28)));
+    assert_eq!(row(127), format!("0002FA00 {} 8.00", "#".repeat(32)));
+    assert_eq!(report.view[127].link, Some((0x2_fa00, 0x600)));
+
+    // A larger file reports its progress, and the last part may be short.
+    let (report, texts) = map(0x18_0001, |_| b'A');
+    assert_eq!(texts, ["0 of 2 MiB", "1 of 2 MiB"]);
+    let (start, len) = report.view.last().unwrap().link.unwrap();
+    assert_eq!(start + len, 0x18_0001);
+    let (report, _) = map(0, |_| 0);
+    assert!(report.view.is_empty());
 }

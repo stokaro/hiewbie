@@ -2,7 +2,7 @@
 //! asks a question: a proposed edit leaves the process only as a new file, and
 //! only when the user saved that decision in the editor.
 
-use std::io::{self, Write};
+use std::io::{self, IsTerminal, Write};
 use std::ops::Range;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::AtomicBool;
@@ -13,7 +13,7 @@ use hiewbie_core::extensions::{
 };
 use hiewbie_core::formats::FileRange;
 use hiewbie_core::{Command, Document, Editor, FileOffset, ViewMode};
-use hiewbie_plugin::Report;
+use hiewbie_plugin::{MAX_PROGRESS_CHARS, Report};
 use serde::Serialize;
 
 use crate::extension_run::{self, PendingRun, RunSource};
@@ -38,6 +38,16 @@ pub(super) struct Request {
     /// defaults of the manifest.
     pub(super) arguments: Vec<(String, String)>,
     pub(super) json: bool,
+}
+
+/// Keep one line of a terminal for what a long run says. Redirected errors
+/// stay free of it.
+fn show_progress(text: &str) {
+    let mut errors = io::stderr();
+    if errors.is_terminal() {
+        // The report matters more than a line that could not be shown.
+        let _ = write!(errors, "\r{text:<MAX_PROGRESS_CHARS$}\r");
+    }
 }
 
 /// The values of every argument the module asks for.
@@ -158,9 +168,13 @@ pub(super) fn run(
     }
     let plugin = extension_run::load_module(&request.manifest, &manifest)?;
     let mut run = PendingRun::prepare(editor, &manifest, &plugin, arguments, data)?;
-    let mut report = run
-        .run(editor, &AtomicBool::new(false))
-        .map_err(|error| error.to_string())?;
+    let report = run.run(editor, &AtomicBool::new(false), &mut |text| {
+        show_progress(&text);
+    });
+    if manifest.long {
+        show_progress("");
+    }
+    let mut report = report.map_err(|error| error.to_string())?;
     if let Some(kept) = report.stored.take() {
         extension_data::write(data, &manifest, &kept)?;
     }

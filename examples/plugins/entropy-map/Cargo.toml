@@ -1,0 +1,22 @@
+[package]
+name = "hiewbie-example-entropy-map"
+version = "1.0.0"
+edition = "2024"
+license = "MIT"
+publish = false
+description = "Example hiewbie plugin that shows how random each part of a file is"
+
+[lib]
+crate-type = ["cdylib"]
+path = "src/lib.rs"
+
+[profile.release]
+opt-level = "s"
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = true
+debug = false
+
+# A separate workspace: the module builds only for wasm32-unknown-unknown.
+[workspace]

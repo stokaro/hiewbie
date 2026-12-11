@@ -2818,7 +2818,8 @@ lines are optional after `input`, in this order: `format=` lines make F8
 [open the module](#opening-a-format) for matching files, `reads=names` gives the module your
 [names and comments](#names-for-a-module), `storage=private` lets it
 [keep data](#private-data) between runs, `output=text` or `output=bytes` lets
-it [derive a file](#derived-output) from the input, and up to four `argument=`
+it [derive a file](#derived-output) from the input, `run=long` allows it a
+[longer run](#long-runs), and up to four `argument=`
 lines ask for [values](#values-for-a-module) before each run. `capability=edit` or
 `capability=resize` lets it propose [edits](#edit-extensions) instead of an output.
 Analysis is unavailable during an edit, a search, or a block transfer.
@@ -2877,7 +2878,8 @@ unfinished run. An edit, a search or an open dialog pauses it. One extension
 follows at a time. F3 on the same row stops it, as does unloading the extension,
 and its marks disappear at once. Following continues in the next file you open. If
 a run fails, it stops and the status line gives the reason. Extensions that
-propose edits, analyze a marked block, keep data or ask for values cannot follow.
+propose edits, analyze a marked block, keep data, ask for values or take minutes
+cannot follow.
 The [same-bytes example](../examples/plugins/README.md) uses this
 to mark copies of the four bytes at the cursor.
 
@@ -2885,7 +2887,8 @@ Loading rejects a module over 1 MiB, a module with a start function or with
 imports that its other manifest lines do not allow, a module
 without the plugin ABI 1 exports, and a module that uses an unsupported Wasm
 proposal. Each run uses a fresh instance with at most 16 MiB of memory, 200
-million fuel units and 10 seconds. A key in a view has the same limits.
+million fuel units and 10 seconds. A key in a view has the same limits. Only the
+analysis of a module with `run=long` gets [more](#long-runs).
 
 In the browser, choose **Load manifest** in the Extensions panel and select
 the manifest and its module together. Selecting only the manifest names the
@@ -2943,6 +2946,20 @@ needed.
 `--extension-argument ID=VALUE` sets one value the module asks for and can be
 repeated. The other values keep the defaults from the manifest. A value that does
 not fit its kind ends the command before the module runs.
+
+### Long runs
+
+The usual limits end a module after about 200 MB of input. A module that reads more
+says `run=long` in its manifest, and the catalog then shows **can take minutes**. Its
+analysis can take 10 minutes and 200 billion fuel units. While it runs, the dialog, or
+the status line in the browser, shows what the module says about its progress, such as
+`12 of 4096 MiB`. Escape cancels the run at any time, and the document is unchanged.
+`--run-extension` shows the same text on a terminal, and nothing when standard error
+goes to a file.
+
+The [entropy-map example](../examples/plugins/README.md) reads the whole file and shows
+how random each of its parts is. It needs about 30 seconds for each GiB on a current
+computer.
 
 ### Values for a module
 

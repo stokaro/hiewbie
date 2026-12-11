@@ -177,7 +177,8 @@ worker reads from the editor it borrows, and the browser session reads between
 fuel slices, so both use one code path and the guest never blocks the browser
 worker inside a read. A read costs 1,000 fuel units plus one per byte. The
 budget of 200 million units therefore also bounds reading, to less than
-200 MB for each call, and no separate quota exists.
+200 MB for each call, and no separate quota exists. A module that needs more declares a
+[long run](#long-runs).
 
 Every read checks the document revision of the run. A change ends the call, so
 one report never mixes two states of the document. View events use the same
@@ -330,6 +331,30 @@ The module does not learn the path and has no import that opens one. The default
 manifest must be empty: a filled-in path that the user accepts with Enter would let the
 author of a module choose the file.
 
+### Long runs
+
+A module that declares `run=long` in its manifest has one more import:
+
+| Import | Type | Meaning |
+| --- | --- | --- |
+| `progress` | `(from: i32, len: i32)` | Shows up to 40 printable characters from guest memory to the user |
+
+A call costs 1,000 fuel units plus one per byte. Only the latest text counts; the host
+takes it between fuel slices, so a guest that reports each step does not slow the
+screen. Text that is empty, too long or not printable ends the run, as in a report.
+
+The analysis of such a module gets 200 billion fuel units and 600 seconds instead of
+200 million and ten. A view event keeps the short limits, because the user waits for
+the answer to a key. The limits protect the editor from a run that nobody watches. They
+are not what keeps a run under control: that is Escape, which works within one slice
+for a run of any length.
+
+The two belong together. A module with short runs has nothing to report, and a module
+may not take minutes without saying how far it is, so one without the other is rejected
+when it loads. The declaration is in the manifest because the catalog tells the user
+before the first run. A long run needs no permission, but it cannot follow the cursor,
+since each move would start it again.
+
 ### Row commands
 
 A command row names one of these commands:
@@ -365,9 +390,10 @@ instead of relying on Wasmi defaults.
 
 Each analysis uses a fresh instance. Its store allows one memory of 16 MiB, one
 table and one instance. The call runs in slices of one million fuel units,
-up to 200 million in total including instantiation. `Analysis::step` runs
+up to 200 million in total including instantiation, or the larger limits of a
+[long run](#long-runs). `Analysis::step` runs
 one slice; the caller passes the time since the run started, and the
-runtime enforces a ten-second deadline with it. The native editor runs the
+runtime enforces the deadline with it. The native editor runs the
 steps on a worker thread through the same cancelable path as executable
 inspection and checks a cancellation flag between them. Escape and Ctrl+C
 cancel within one slice, and the terminal keeps redrawing. The worker is a

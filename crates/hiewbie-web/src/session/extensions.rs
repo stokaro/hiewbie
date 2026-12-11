@@ -419,7 +419,9 @@ impl<S: ByteSource> Session<S> {
             },
         );
         let Some(result) = result else {
-            self.status = format!("Running {} · Esc cancels", run.manifest.name);
+            if let Some(progress) = run.analysis.take_progress() {
+                self.status = format!("{}: {progress} · Esc cancels", run.manifest.name);
+            }
             return Ok(());
         };
         let Some(ExtensionRun {

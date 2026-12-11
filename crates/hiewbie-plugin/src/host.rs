@@ -157,6 +157,9 @@ impl Follower {
             Some("An extension that keeps private data cannot follow the cursor")
         } else if !manifest.arguments.is_empty() {
             Some("An extension that asks for values cannot follow the cursor")
+        } else if manifest.long {
+            // Each move starts the analysis again.
+            Some("An extension that takes minutes cannot follow the cursor")
         } else {
             None
         }

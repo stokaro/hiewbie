@@ -98,6 +98,12 @@ pub const MAX_FUEL: u64 = 200_000_000;
 pub const LOAD_FUEL: u64 = 10_000_000;
 /// The analysis deadline, checked between fuel slices.
 pub const MAX_RUN_TIME: Duration = Duration::from_secs(10);
+/// The limits of an analysis whose manifest says `run=long`. The user sees
+/// its progress and can cancel it, so they only end a run that nobody watches.
+pub const MAX_LONG_FUEL: u64 = 200_000_000_000;
+pub const MAX_LONG_RUN_TIME: Duration = Duration::from_secs(600);
+/// Characters in one `hiewbie.progress` text.
+pub const MAX_PROGRESS_CHARS: usize = 40;
 /// Fuel per slice. One slice takes a few milliseconds in an interpreter.
 pub const FUEL_SLICE: u64 = 1_000_000;
 
@@ -126,7 +132,8 @@ pub enum Rejection {
     Output(&'static str),
     Trap,
     Fuel,
-    Deadline,
+    /// The call took longer than this.
+    Deadline(Duration),
     Canceled,
 }
 
@@ -174,10 +181,10 @@ impl fmt::Display for Rejection {
             Self::Output(problem) => write!(formatter, "invalid analysis report: {problem}"),
             Self::Trap => formatter.write_str("module trapped"),
             Self::Fuel => formatter.write_str("module exceeded its instruction budget"),
-            Self::Deadline => write!(
+            Self::Deadline(limit) => write!(
                 formatter,
                 "module exceeded its {}-second time limit",
-                MAX_RUN_TIME.as_secs()
+                limit.as_secs()
             ),
             Self::Canceled => formatter.write_str("analysis canceled"),
         }
@@ -285,6 +292,8 @@ pub struct Plugin {
     input: Input,
     output: Option<OutputKind>,
     resizes: bool,
+    /// The analysis, but not an event, has the larger limits.
+    long: bool,
     fuel: u64,
     run_time: Duration,
 }
@@ -324,9 +333,12 @@ pub struct Analysis {
     arguments: Vec<Vec<u8>>,
     /// The names and comments on the input.
     names: String,
+    /// What the guest last said about its progress, until the host takes it.
+    progress: Option<String>,
     used: u64,
     budget: u64,
     run_time: Duration,
+    long: bool,
     phase: Phase,
     pending: Option<Pending>,
 }
@@ -366,6 +378,8 @@ enum HostCall {
     Names { from: i32, to: i32, len: i32 },
     /// `hiewbie.argument(index, to, len) -> length`
     Argument { index: i32, to: i32, len: i32 },
+    /// `hiewbie.progress(from, len)`
+    Progress { from: i32, len: i32 },
 }
 
 impl fmt::Display for HostCall {
@@ -495,6 +509,19 @@ impl Plugin {
             }
             _ => {}
         }
+        match (imports(&PROGRESS_IMPORTS), manifest.long) {
+            (true, false) => {
+                return Err(Rejection::Manifest(
+                    "the module reports progress, so its manifest needs run=long",
+                ));
+            }
+            (false, true) => {
+                return Err(Rejection::Manifest(
+                    "run=long needs a module that imports hiewbie.progress",
+                ));
+            }
+            _ => {}
+        }
         let resizes = manifest.edits == Some(EditCapability::Resize);
         match (imports(&REPLACE_IMPORTS), resizes) {
             (true, false) => {
@@ -515,8 +542,17 @@ impl Plugin {
             input: manifest.input,
             output: manifest.output,
             resizes,
-            fuel: MAX_FUEL,
-            run_time: MAX_RUN_TIME,
+            long: manifest.long,
+            fuel: if manifest.long {
+                MAX_LONG_FUEL
+            } else {
+                MAX_FUEL
+            },
+            run_time: if manifest.long {
+                MAX_LONG_RUN_TIME
+            } else {
+                MAX_RUN_TIME
+            },
         };
         let empty = DocumentInfo { len: 0, cursor: 0 };
         let mut probe = plugin.begin(Vec::new(), empty, Access::Read, LOAD_FUEL)?;
@@ -614,8 +650,10 @@ impl Plugin {
         };
         Ok(Analysis {
             used: FUEL_SLICE - store.get_fuel().unwrap_or(0),
+            progress: None,
             budget,
             run_time: self.run_time,
+            long: self.long,
             extent: match self.input {
                 Input::Document => document.len,
                 Input::Block | Input::Window => input.len() as u64,
@@ -673,6 +711,17 @@ impl Analysis {
         canceled: &AtomicBool,
         document: &mut Reader<'_>,
     ) -> Result<Report, Rejection> {
+        self.run_with_progress(canceled, &mut |_| {}, document)
+    }
+
+    /// As [`Self::run`], and pass on what the guest says about its progress.
+    #[cfg(not(all(target_arch = "wasm32", target_os = "unknown")))]
+    pub fn run_with_progress(
+        &mut self,
+        canceled: &AtomicBool,
+        progress: &mut dyn FnMut(String),
+        document: &mut Reader<'_>,
+    ) -> Result<Report, Rejection> {
         let started = Instant::now();
         loop {
             if canceled.load(Ordering::Acquire) {
@@ -683,18 +732,33 @@ impl Analysis {
             if let Some(result) = self.step(started.elapsed(), document) {
                 return result;
             }
+            if let Some(text) = self.take_progress() {
+                progress(text);
+            }
         }
+    }
+
+    /// What the guest said about its progress since the last call of this
+    /// function. Only the latest text counts.
+    pub fn take_progress(&mut self) -> Option<String> {
+        self.progress.take()
     }
 
     /// Pass one event to the guest after its last call returned a report.
     /// [`Self::step`] or [`Self::run`] then gives the new report. The call
-    /// has the budget and deadline of an analysis. Returns false when the
+    /// has the budget and deadline of a short analysis. Returns false when the
     /// guest takes no events or its last call failed.
     pub fn event(&mut self, event: ViewEvent) -> bool {
         if self.exports.event.is_none() || !matches!(self.phase, Phase::Finished) {
             return false;
         }
         self.used = 0;
+        self.progress = None;
+        if self.long {
+            // A key waits for its answer.
+            self.budget = MAX_FUEL;
+            self.run_time = MAX_RUN_TIME;
+        }
         self.phase = Phase::Event(event);
         true
     }
@@ -737,7 +801,7 @@ impl Analysis {
         document: &mut Reader<'_>,
     ) -> Result<Option<Report>, Rejection> {
         if elapsed >= self.run_time {
-            return Err(Rejection::Deadline);
+            return Err(Rejection::Deadline(self.run_time));
         }
         // One instruction, such as a bulk memory fill, may need more than a
         // slice; it gets what it needs if the budget allows.
@@ -821,6 +885,10 @@ impl Analysis {
                     HostCall::Argument { index, to, len } => {
                         Some(self.load_argument(index, to, len)?)
                     }
+                    HostCall::Progress { from, len } => {
+                        self.report_progress(from, len)?;
+                        None
+                    }
                 };
                 self.pending = Some(Pending::Host(call, value));
                 Ok(None)
@@ -885,6 +953,22 @@ impl Analysis {
         }
         self.charge(len)?;
         self.state = self.guest_bytes(from, len)?;
+        Ok(())
+    }
+
+    /// Keep what the guest says about its progress for the host to show.
+    fn report_progress(&mut self, from: i32, len: i32) -> Result<(), Rejection> {
+        const LIMITS: &str = "progress must be printable and at most 40 characters";
+        let (from, len) = guest_range(from, len)?;
+        if len > 4 * MAX_PROGRESS_CHARS {
+            return Err(Rejection::Output(LIMITS));
+        }
+        self.charge(len)?;
+        let text = String::from_utf8(self.guest_bytes(from, len)?)
+            .ok()
+            .and_then(|text| label(&text, MAX_PROGRESS_CHARS).ok())
+            .ok_or(Rejection::Output(LIMITS))?;
+        self.progress = Some(text);
         Ok(())
     }
 
@@ -1069,6 +1153,7 @@ const OUTPUT_IMPORTS: [&str; 1] = ["emit"];
 const ARGUMENT_IMPORTS: [&str; 1] = ["argument"];
 const REPLACE_IMPORTS: [&str; 1] = ["replace"];
 const NAMES_IMPORTS: [&str; 1] = ["names"];
+const PROGRESS_IMPORTS: [&str; 1] = ["progress"];
 
 /// Whether the host provides this import, with its exact type.
 fn provided(import: &wasmi::ImportType<'_>) -> bool {
@@ -1080,7 +1165,7 @@ fn provided(import: &wasmi::ImportType<'_>) -> bool {
         ("hiewbie", "document_len" | "cursor") => (&[], &[I64]),
         ("hiewbie", "read") => (&[I64, I32, I32], &[I32]),
         ("hiewbie", "load") => (&[I32, I32], &[I32]),
-        ("hiewbie", "store" | "emit") => (&[I32, I32], &[]),
+        ("hiewbie", "store" | "emit" | "progress") => (&[I32, I32], &[]),
         ("hiewbie", "argument" | "names") => (&[I32, I32, I32], &[I32]),
         ("hiewbie", "replace") => (&[I64, I64, I32, I32], &[]),
         _ => return false,
@@ -1153,6 +1238,13 @@ fn imports(engine: &Engine) -> Result<Linker<Host>, wasmi::errors::LinkerError> 
             "argument",
             |index: i32, to: i32, len: i32| -> Result<i32, wasmi::Error> {
                 Err(wasmi::Error::host(HostCall::Argument { index, to, len }))
+            },
+        )?
+        .func_wrap(
+            "hiewbie",
+            "progress",
+            |from: i32, len: i32| -> Result<(), wasmi::Error> {
+                Err(wasmi::Error::host(HostCall::Progress { from, len }))
             },
         )?;
     Ok(linker)
