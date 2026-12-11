@@ -12,7 +12,7 @@ use crate::{
     ByteSource, Document, DocumentRevision, Error, FileOffset, LiteralReplacement, ViewMode,
 };
 
-pub const MAX_MANIFEST_BYTES: usize = 1024;
+pub const MAX_MANIFEST_BYTES: usize = 4096;
 pub const MAX_EXTENSION_BYTES: usize = 64 * 1024;
 pub const MAX_LOCAL_EXTENSIONS: usize = 16;
 
@@ -130,10 +130,26 @@ impl OutputKind {
     }
 }
 
+/// The most lines of help a manifest can have.
+pub const MAX_HELP_LINES: usize = 24;
+/// The most characters in one line of help, which fit an 80-column terminal.
+pub const MAX_HELP_CHARS: usize = 62;
+
+/// Whether a character from an extension can be shown as it is. Controls and
+/// bidirectional formatting would let it restyle or reorder the row that shows
+/// its text.
+#[must_use]
+pub fn is_printable(character: char) -> bool {
+    !character.is_control()
+        && !matches!(character, '\u{061c}' | '\u{200e}' | '\u{200f}' | '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}')
+}
+
 /// The most values one module can ask for.
 pub const MAX_ARGUMENTS: usize = 4;
 /// The longest text of one argument, as entered and as the module gets it.
 pub const MAX_ARGUMENT_BYTES: usize = 256;
+/// The most texts one argument can offer to choose from.
+pub const MAX_CHOICES: usize = 16;
 /// The most bytes a module gets from a file the user chose.
 pub const MAX_ARGUMENT_FILE_BYTES: usize = 1024 * 1024;
 
@@ -149,6 +165,8 @@ pub enum ArgumentKind {
     Number,
     /// The path of a file. The module gets its bytes and not the path.
     File,
+    /// One of the texts the manifest lists. The module gets that text.
+    Choice,
 }
 
 impl ArgumentKind {
@@ -158,6 +176,7 @@ impl ArgumentKind {
             Self::Hex => "hex",
             Self::Number => "number",
             Self::File => "file",
+            Self::Choice => "choice",
         }
     }
 
@@ -168,6 +187,7 @@ impl ArgumentKind {
             Self::Hex => "hex bytes, such as DE AD",
             Self::Number => "hex number, or decimal with t",
             Self::File => "the path of a file, at most 1 MiB",
+            Self::Choice => "one of the listed values",
         }
     }
 }
@@ -180,10 +200,14 @@ pub struct Argument {
     pub label: String,
     /// The text the field starts with; may be empty.
     pub default: String,
+    /// What a [`ArgumentKind::Choice`] offers, in the order of the manifest.
+    /// The first one is the default.
+    pub choices: Vec<String>,
 }
 
 impl Argument {
     /// Read `<id>:<kind>:<label>:<default>`. The default may contain colons.
+    /// For a choice it is the list of texts, with `|` between them.
     fn parse(line: &str) -> Option<Self> {
         let mut fields = line.splitn(4, ':');
         let id = fields.next().filter(|id| valid_id(id))?;
@@ -192,17 +216,34 @@ impl Argument {
             "hex" => ArgumentKind::Hex,
             "number" => ArgumentKind::Number,
             "file" => ArgumentKind::File,
+            "choice" => ArgumentKind::Choice,
             _ => return None,
         };
         let label = fields
             .next()
             .filter(|label| valid_name(label) && label.len() <= 24)?;
-        let default = fields.next()?;
+        let mut default = fields.next()?;
+        let mut choices = Vec::new();
+        if kind == ArgumentKind::Choice {
+            for choice in default.split('|') {
+                let valid = valid_name(choice) && choice.trim() == choice && choice.len() <= 24;
+                if !valid || choices.len() == MAX_CHOICES || choices.iter().any(|old| old == choice)
+                {
+                    return None;
+                }
+                choices.push(choice.to_owned());
+            }
+            if choices.len() < 2 {
+                return None;
+            }
+            default = &default[..choices[0].len()];
+        }
         let argument = Self {
             id: id.into(),
             kind,
             label: label.into(),
             default: default.into(),
+            choices,
         };
         // Only the user names a file: a manifest must not suggest one.
         (default.is_empty() || argument.value(default).is_ok()).then_some(argument)
@@ -210,12 +251,12 @@ impl Argument {
 
     /// The bytes the module receives for what the user entered. A frontend
     /// reads a file itself.
-    fn value(&self, text: &str) -> Result<Vec<u8>, &'static str> {
+    fn value(&self, text: &str) -> Result<Vec<u8>, String> {
         if text.len() > MAX_ARGUMENT_BYTES {
-            return Err("longer than 256 bytes");
+            return Err("longer than 256 bytes".into());
         }
         if text.chars().any(char::is_control) {
-            return Err("has a control character");
+            return Err("has a control character".into());
         }
         match self.kind {
             ArgumentKind::Text => Ok(text.as_bytes().to_vec()),
@@ -230,12 +271,19 @@ impl Argument {
                 pairs
                     .collect::<Option<Vec<u8>>>()
                     .filter(|bytes| !bytes.is_empty())
-                    .ok_or("enter pairs of hex digits")
+                    .ok_or_else(|| "enter pairs of hex digits".into())
             }
             ArgumentKind::Number => crate::offset::parse_number(text.trim())
                 .map(|number| number.to_le_bytes().to_vec())
-                .map_err(|_| "enter hex, or decimal with t"),
-            ArgumentKind::File => Err("choose a file"),
+                .map_err(|_| "enter hex, or decimal with t".into()),
+            ArgumentKind::File => Err("choose a file".into()),
+            ArgumentKind::Choice => {
+                if self.choices.iter().any(|choice| choice == text) {
+                    Ok(text.as_bytes().to_vec())
+                } else {
+                    Err(format!("choose {}", self.choices.join(", ")))
+                }
+            }
         }
     }
 }
@@ -259,6 +307,9 @@ pub struct AnalysisManifest {
     /// Declared with `reads=names`: the module gets the names and comments on
     /// its input. It only reads them, so it needs no permission.
     pub names: bool,
+    /// Declared with `reads=image`: the module gets the file's name, the view
+    /// and the sections and addresses of an executable.
+    pub image: bool,
     /// Declared with `capability=`: the module may propose changes.
     pub edits: Option<EditCapability>,
     /// Declared with `storage=private`: the host keeps a small block of data
@@ -277,6 +328,8 @@ pub struct AnalysisManifest {
     /// Declared with `uses=` lines: services of other extensions that this
     /// module calls.
     pub uses: Vec<Service>,
+    /// Declared with `help=` lines: what F1 says about this extension.
+    pub help: Vec<String>,
     /// Declared with `argument=` lines: values the user enters before a run.
     pub arguments: Vec<Argument>,
 }
@@ -411,7 +464,7 @@ impl AnalysisManifest {
                         Ok(bytes)
                     })
                 } else {
-                    argument.value(text).map_err(str::to_owned)
+                    argument.value(text)
                 }
                 .map_err(|error| (index, format!("{}: {error}", argument.label)))
             })
@@ -425,6 +478,7 @@ impl AnalysisManifest {
         let traits: Vec<&str> = [
             (!self.formats.is_empty(), "opens with F8"),
             (self.names, "reads names"),
+            (self.image, "reads sections"),
             (self.storage, "keeps data"),
             (self.output.is_some(), "has output"),
             (self.long, "can take minutes"),
@@ -470,7 +524,7 @@ impl AnalysisManifest {
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum Descriptor {
     Operation(Manifest),
-    Analysis(AnalysisManifest),
+    Analysis(Box<AnalysisManifest>),
 }
 
 impl Descriptor {
@@ -490,7 +544,7 @@ impl Descriptor {
             });
         }
         if input.lines().next() == Some("hiewbie-extension 2") {
-            return parse_analysis(input).map(Self::Analysis);
+            return parse_analysis(input).map(Box::new).map(Self::Analysis);
         }
         Manifest::parse(input).map(Self::Operation)
     }
@@ -537,7 +591,32 @@ fn valid_name(name: &str) -> bool {
     !name.trim().is_empty() && name.len() <= 40 && name.bytes().all(|b| (b' '..=b'~').contains(&b))
 }
 
+/// The `help=` lines at the end of a manifest, and what comes before them.
+fn split_help(input: &str) -> Result<(&str, Vec<String>), Error> {
+    let Some(start) = input.find("\nhelp=") else {
+        return Ok((input, Vec::new()));
+    };
+    let (rest, lines) = input.split_at(start + 1);
+    let mut help = Vec::new();
+    for line in lines.lines() {
+        let text = line
+            .strip_prefix("help=")
+            .ok_or_else(|| manifest_error("the help= lines come last"))?;
+        if help.len() == MAX_HELP_LINES {
+            return Err(manifest_error("a manifest can have 24 lines of help"));
+        }
+        if text.chars().count() > MAX_HELP_CHARS || !text.chars().all(is_printable) {
+            return Err(manifest_error(
+                "a line of help has up to 62 printable characters",
+            ));
+        }
+        help.push(text.to_owned());
+    }
+    Ok((rest, help))
+}
+
 fn parse_analysis(input: &str) -> Result<AnalysisManifest, Error> {
+    let (input, help) = split_help(input)?;
     let mut lines = input.lines();
     lines.next();
     let id = field(&mut lines, "id")
@@ -616,16 +695,18 @@ fn parse_analysis(input: &str) -> Result<AnalysisManifest, Error> {
             manifest_error("expected format=offset:bytes with up to 16 hexadecimal bytes")
         })?);
     }
-    let names = match line {
-        Some("reads=names") => {
+    let mut reads = |kind| {
+        let present = line.and_then(|line| line.strip_prefix("reads=")) == Some(kind);
+        if present {
             line = lines.next();
-            true
         }
-        Some(line) if line.starts_with("reads=") => {
-            return Err(manifest_error("a module can only read names"));
-        }
-        _ => false,
+        present
     };
+    let names = reads("names");
+    let image = reads("image");
+    if line.is_some_and(|line| line.starts_with("reads=")) {
+        return Err(manifest_error("expected reads=names, then reads=image"));
+    }
     let storage = match line {
         Some("storage=private") => {
             line = lines.next();
@@ -727,6 +808,7 @@ fn parse_analysis(input: &str) -> Result<AnalysisManifest, Error> {
         input,
         formats,
         names,
+        image,
         edits,
         storage,
         output,
@@ -734,6 +816,7 @@ fn parse_analysis(input: &str) -> Result<AnalysisManifest, Error> {
         provides,
         uses,
         arguments,
+        help,
     })
 }
 
@@ -1384,7 +1467,7 @@ impl Catalog {
 
     /// Register an analysis manifest whose module the frontend has verified
     /// and loaded.
-    pub fn register_analysis(&mut self, manifest: AnalysisManifest) -> Result<usize, Error> {
+    pub fn register_analysis(&mut self, manifest: Box<AnalysisManifest>) -> Result<usize, Error> {
         self.add(Descriptor::Analysis(manifest))
     }
 
@@ -1573,15 +1656,16 @@ mod tests {
             assert!(Descriptor::parse(&manifest).is_err(), "{signatures}");
         }
         let Descriptor::Analysis(reader) = Descriptor::parse(
-            &(analysis(&[]) + "reads=names\nstorage=private\noutput=text\nrun=long\n"),
+            &(analysis(&[]) + "reads=names\nreads=image\nstorage=private\noutput=text\nrun=long\n"),
         )
         .unwrap() else {
             panic!("expected an analysis manifest");
         };
-        assert!(reader.names && reader.storage && reader.long && !manifest.long);
+        assert!(reader.names && reader.image && reader.storage);
+        assert!(reader.long && !manifest.long && !manifest.image);
         assert_eq!(
             reader.traits(),
-            " · reads names, keeps data, has output, can take minutes"
+            " · reads names, reads sections, keeps data, has output, can take minutes"
         );
         assert!(manifest.verify(b"other bytes").is_err());
         let Descriptor::Analysis(block) =
@@ -1623,6 +1707,8 @@ mod tests {
             analysis(&[("input", "file")]),
             analysis(&[]) + "capability=write\n",
             analysis(&[]) + "reads=files\n",
+            analysis(&[]) + "reads=image\nreads=names\n",
+            analysis(&[]) + "reads=image\nreads=image\n",
             analysis(&[]) + "format=0:504B0304\n",
             analysis(&[]) + "storage=private\nreads=names\n",
             analysis(&[]) + "storage=shared\n",
@@ -1787,6 +1873,43 @@ mod tests {
             .register("hiewbie-extension 1\nid=one\nname=One\noperation=invert-block\n")
             .unwrap();
         assert_eq!(catalog.len(), BUNDLED.len() + 2);
+    }
+
+    #[test]
+    fn help_comes_last_in_a_manifest_and_stays_inside_its_frame() {
+        let parse = |lines: &str| Descriptor::parse(&(analysis(&[]) + lines));
+        let help = |lines: &str| match parse(lines).unwrap() {
+            Descriptor::Analysis(manifest) => manifest.help,
+            Descriptor::Operation(_) => panic!("expected an analysis manifest"),
+        };
+        assert!(help("").is_empty());
+        assert_eq!(
+            help("capability=edit\nhelp=Первая строка\r\nhelp=\nhelp=  a=b: c|d  \n"),
+            ["Первая строка", "", "  a=b: c|d  "]
+        );
+        let line = |text: &str| format!("help={text}\n");
+        let longest = line(&"я".repeat(MAX_HELP_CHARS));
+        let full = longest.repeat(MAX_HELP_LINES);
+        assert_eq!(help(&full).len(), MAX_HELP_LINES);
+        assert!(analysis(&[]).len() + full.len() <= MAX_MANIFEST_BYTES);
+        for bad in [
+            "help=one\ncapability=edit\n",
+            "help=one\n\nhelp=two\n",
+            "help\n",
+            &(full + "help=\n"),
+            &line(&"x".repeat(MAX_HELP_CHARS + 1)),
+            &line("a\tb"),
+            &line("\u{1b}[31mred"),
+            &line("\u{202e}txet"),
+        ] {
+            assert!(parse(bad).is_err(), "{bad}");
+        }
+        // A service shows what it is for, and has nothing else after its name.
+        let service = analysis(&[]).replace("input=window", "input=request");
+        let service =
+            |lines: &str| Descriptor::parse(&format!("{service}provides=base64:1\n{lines}"));
+        assert!(service("help=Decodes base64.\n").is_ok());
+        assert!(service("storage=private\nhelp=Decodes base64.\n").is_err());
     }
 
     #[test]
@@ -2086,6 +2209,48 @@ mod tests {
                 .argument_values(&[], &mut |_, _| unreachable!())
                 .is_err()
         );
+
+        // The first text of a choice is the default, and no other text passes.
+        let choice = |list: &str| {
+            Descriptor::parse(&format!(
+                "{}argument=sum:choice:Sum:{list}\n",
+                analysis(&[])
+            ))
+        };
+        let Descriptor::Analysis(with_choice) = choice("CRC-32|a:b = c|x").unwrap() else {
+            panic!("expected an analysis manifest");
+        };
+        assert_eq!(with_choice.default_arguments(), ["CRC-32"]);
+        assert_eq!(with_choice.arguments[0].choices, ["CRC-32", "a:b = c", "x"]);
+        let value =
+            |text: &str| with_choice.argument_values(&[text.into()], &mut |_, _| unreachable!());
+        assert_eq!(value("a:b = c").unwrap(), [b"a:b = c"]);
+        for text in ["", "crc-32", "X", "CRC-32|x"] {
+            assert_eq!(
+                value(text).unwrap_err(),
+                (0, "Sum: choose CRC-32, a:b = c, x".into())
+            );
+        }
+        let list = |count: usize| {
+            let texts: Vec<_> = (0..count).map(|index| index.to_string()).collect();
+            texts.join("|")
+        };
+        assert!(choice(&list(MAX_CHOICES)).is_ok());
+        assert!(choice(&format!("a|{}", "x".repeat(24))).is_ok());
+        for bad in [
+            "",
+            "one",
+            "one|",
+            "|one",
+            "one||two",
+            "one|one",
+            "one| two",
+            "one|\u{3b2}",
+            &format!("a|{}", "x".repeat(25)),
+            &list(MAX_CHOICES + 1),
+        ] {
+            assert!(choice(bad).is_err(), "{bad}");
+        }
 
         // Four fit, five do not.
         let many = |count: usize| {

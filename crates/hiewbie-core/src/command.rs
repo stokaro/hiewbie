@@ -120,6 +120,7 @@ mod block_transfer;
 mod catalog;
 mod cursor_offsets;
 mod header_field_edit;
+mod image_lines;
 mod integer_edit;
 mod pe_checksum;
 mod script;
@@ -389,6 +390,10 @@ pub enum Effect {
 pub struct ExtensionMark {
     pub range: FileRange,
     pub label: String,
+    /// The label is a name for the first byte and not a remark about the range.
+    pub is_name: bool,
+    /// The color of the range. Without one it is only underlined.
+    pub color: Option<MarkColor>,
 }
 
 /// Findings of one extension run, bound to the revision it analyzed. They
@@ -407,6 +412,9 @@ const MAX_EXTENSION_MARKS: usize = 256;
 #[derive(Debug)]
 pub struct Editor<S: ByteSource> {
     document: Document<S>,
+    /// For an extension that asks about the open file. The views have their
+    /// own titles.
+    file_name: String,
     cursor: FileOffset,
     mode: ViewMode,
     edit_session: Option<Arc<()>>,
@@ -455,6 +463,7 @@ impl<S: ByteSource> Editor<S> {
     pub fn new(document: Document<S>, read_only: bool) -> Self {
         Self {
             document,
+            file_name: String::new(),
             cursor: FileOffset::new(0),
             mode: ViewMode::Hex,
             edit_session: None,
@@ -3493,13 +3502,24 @@ impl<S: ByteSource> Editor<S> {
     /// finished run comes before the extension that follows the cursor.
     #[must_use]
     pub fn extension_label(&self, offset: FileOffset) -> Option<(&str, &str)> {
+        let (owner, mark) = self.closest_mark(offset)?;
+        Some((owner, &mark.label))
+    }
+
+    /// The color of the mark that gives this byte its label.
+    #[must_use]
+    pub fn extension_color(&self, offset: FileOffset) -> Option<MarkColor> {
+        self.closest_mark(offset)?.1.color
+    }
+
+    fn closest_mark(&self, offset: FileOffset) -> Option<(&str, &ExtensionMark)> {
         self.visible_extension_marks().find_map(|marks| {
             marks
                 .marks
                 .iter()
                 .filter(|mark| mark.range.contains(offset))
                 .min_by_key(|mark| mark.range.len)
-                .map(|mark| (marks.owner.as_str(), mark.label.as_str()))
+                .map(|mark| (marks.owner.as_str(), mark))
         })
     }
 

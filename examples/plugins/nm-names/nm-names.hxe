@@ -1,0 +1,17 @@
+hiewbie-extension 2
+id=nm-names
+name=Names from nm
+version=1.0.0
+module=nm-names.wasm
+sha256=d8b8931b7af27dbf8f2abb6096d2d3fa66c0b553558642d7496bd78bcce3bb34
+input=document
+reads=image
+argument=list:file:Output of nm:
+help=Adds the names of a symbol list to the open file.
+help=
+help=The list is the output of nm, or any text with an address and
+help=a name in each line. The addresses are virtual and
+help=hexadecimal, so the open file has to be PE, ELF or Mach-O.
+help=
+help=F4 in the results keeps the names. A name that is there
+help=already stays. One run takes up to 256 names.

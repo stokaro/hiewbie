@@ -6,6 +6,7 @@
 use std::collections::BTreeMap;
 use std::time::Duration;
 
+use hiewbie_core::annotations::MarkColor;
 use hiewbie_core::extensions::{
     AnalysisManifest, ArgumentKind, Descriptor, EditDecision, Entry, Input,
     MAX_ARGUMENT_FILE_BYTES, ProposedEdit, RowCommand, SavedEditDecision,
@@ -90,6 +91,8 @@ const PREVIEW_BYTES: usize = 8;
 #[derive(Serialize, Debug)]
 pub(super) struct ExtensionEntryFrame {
     pub(super) name: String,
+    /// Empty for an operation.
+    pub(super) version: String,
     pub(super) description: String,
     /// The entry needs a finished block in Hex or Decode.
     pub(super) block: bool,
@@ -99,6 +102,8 @@ pub(super) struct ExtensionEntryFrame {
     pub(super) follows: Option<bool>,
     /// The ID the page stores private data under, if the module keeps any.
     pub(super) storage: Option<String>,
+    /// What F1 says about the entry.
+    pub(super) help: Vec<String>,
     /// The values to enter before a run.
     pub(super) arguments: Vec<ExtensionArgumentFrame>,
 }
@@ -109,6 +114,8 @@ pub(super) struct ExtensionArgumentFrame {
     /// The user chooses a file instead of typing.
     pub(super) file: bool,
     pub(super) hint: &'static str,
+    /// The user chooses one of these instead of typing.
+    pub(super) choices: Vec<String>,
     /// What the user entered last, or the default of the manifest.
     pub(super) text: String,
 }
@@ -227,6 +234,8 @@ pub(super) struct ExtensionFindingFrame {
     pub(super) offset: String,
     pub(super) length: String,
     pub(super) label: String,
+    /// The color of the marks.
+    pub(super) color: Option<&'static str>,
 }
 
 impl<S: ByteSource> Session<S> {
@@ -279,6 +288,14 @@ impl<S: ByteSource> Session<S> {
                     Entry::Analysis(manifest) if manifest.storage => Some(manifest.id.clone()),
                     _ => None,
                 },
+                version: match entry {
+                    Entry::Analysis(manifest) => manifest.version.clone(),
+                    Entry::Operation { .. } => String::new(),
+                },
+                help: match entry {
+                    Entry::Analysis(manifest) => manifest.help.clone(),
+                    Entry::Operation { .. } => Vec::new(),
+                },
                 arguments: match entry {
                     Entry::Analysis(manifest) => self.argument_frames(manifest),
                     Entry::Operation { .. } => Vec::new(),
@@ -302,6 +319,7 @@ impl<S: ByteSource> Session<S> {
                 label: argument.label.clone(),
                 file: argument.kind == ArgumentKind::File,
                 hint: argument.kind.hint(),
+                choices: argument.choices.clone(),
                 text,
             })
             .collect()
@@ -863,14 +881,14 @@ impl<S: ByteSource> Session<S> {
         Ok(())
     }
 
-    /// Add the findings to the annotations as comments, or remove them.
+    /// Add the findings to the annotations, or remove them.
     pub(super) fn keep_extension_findings(&mut self, ticket: u32) -> Result<(), Error> {
         let results = self
             .extension_results
             .as_ref()
             .filter(|results| results.ticket == ticket)
             .ok_or(Error::Unavailable("Run the extension again"))?;
-        let kept = self.editor.toggle_extension_comments(
+        let kept = self.editor.toggle_extension_findings(
             &results.manifest.id,
             results.revision.clone(),
             hiewbie_plugin::marks(results.base, &results.findings),
@@ -1068,7 +1086,8 @@ impl<S: ByteSource> Session<S> {
                     .map(|finding| ExtensionFindingFrame {
                         offset: format!("{:08X}", results.base.get() + finding.offset),
                         length: format!("{:X}", finding.len),
-                        label: finding.label.clone(),
+                        label: finding.listed(),
+                        color: finding.color.map(MarkColor::name),
                     })
                     .collect(),
                 view: results

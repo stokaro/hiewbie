@@ -121,12 +121,18 @@ pub fn start<S: ByteSource>(
     } else {
         String::new()
     };
+    let image = if manifest.image {
+        editor.image_lines(base)
+    } else {
+        String::new()
+    };
     Ok(Started {
         analysis: analysis
             .with_state(given.state)
             .with_arguments(given.arguments)
             .with_services(given.services)
-            .with_names(names),
+            .with_names(names)
+            .with_image(image),
         revision,
         base,
         input,
@@ -144,6 +150,8 @@ pub fn marks(base: FileOffset, findings: &[Finding]) -> Vec<ExtensionMark> {
                 len: finding.len,
             },
             label: finding.label.clone(),
+            is_name: finding.is_name,
+            color: finding.color,
         })
         .collect()
 }

@@ -10,6 +10,7 @@ says what a module can do and what it still cannot.
 | --- | --- | --- |
 | [base64-decoder](base64-decoder) | A request of another module | Nothing to you: it provides the service `base64` version 1 to other modules; its manifest has `input=request` and a `provides=` line |
 | [base64-text](base64-text) | 64 KiB from the cursor | Base64 text and what it decodes to, with the service of `base64-decoder`; its manifest has a `uses=` line |
+| [block-sum](block-sum) | The marked block | The checksum that you choose in the form: CRC-32, CRC-16, Adler-32, the sum or the XOR of the bytes; its manifest has an `argument=` line with a `choice` |
 | [copy-as-c](copy-as-c) | The marked block | The block as a C array in text that you can save to a file; its manifest declares `output=text` |
 | [dwords-in-range](dwords-in-range) | 64 KiB from the cursor | 32-bit values between two numbers that you enter before the run, for example the addresses that point into one section; its manifest has two `argument=` lines |
 | [entropy-map](entropy-map) | The whole file | The entropy of up to 128 equal parts of the file as bars, so that packed or encrypted data stands out, also by its color; each row goes to its part. Its manifest declares `run=long`, and it says how many MiB it has read and shows each part when it is done |
@@ -18,8 +19,11 @@ says what a module can do and what it still cannot.
 | [int3-to-nop](int3-to-nop) | The marked block | The same runs, and proposes 0x90 (NOP) in their place; its manifest declares `capability=edit` |
 | [mz-header](mz-header) | 64 KiB from the cursor | A view of the DOS header fields and, when `e_lfanew` points inside the input, the PE signature and COFF file header; Space or Enter on a section title folds the section, and the next run starts the same way because the manifest declares `storage=private`; each field row goes to its bytes, one row decodes the DOS program, and one marks the PE header as a block. The two signatures are also findings |
 | [names-to-header](names-to-header) | The whole file | Your names as a C header with one `#define` each, which you can save to a file; its manifest declares `reads=names` and `output=text` |
+| [nm-names](nm-names) | The whole file | Names for the addresses in the output of `nm`, or in any list with a hexadecimal address and a name in each line. It translates the addresses with `reads=image` and reports each name with an `N` record; F4 keeps them in Names |
 | [pattern-list](pattern-list) | 64 KiB from the cursor | Matches of the byte patterns in a text file that you name before the run, one `name: 55 8B ?? 5D` in each line; its manifest has an `argument=` line of the kind `file` |
+| [png-chunks](png-chunks) | The whole file | The chunks of a PNG image with their size, and whether the CRC is correct. Each row goes to its chunk, and F3 shows the length, the type and the CRC of each in a color of its own; it uses `K` records. Its manifest has a `format=` line, so F8 opens it |
 | [same-bytes](same-bytes) | The whole file | Copies of the four bytes at the cursor within 32 KiB on either side. Made for **F3 Follow**, which marks them again after each cursor move |
+| [section-entropy](section-entropy) | The whole file | The sections of an executable with their address, size and entropy; each row goes to its section, and a packed or encrypted section is also a finding. The editor gives it the sections, because its manifest declares `reads=image` |
 | [zip-entries](zip-entries) | The whole file | The entries of a ZIP or ZIP64 archive with their size and method; each row goes to the local header, and `n` and `p` show the next and previous page. It reads only the end record and the directory, so a large archive is as quick as a small one. Its manifest has two `format=` lines, so F8 opens it for an archive |
 
 ## Run
@@ -91,6 +95,10 @@ For the example with values, load `dwords-in-range/dwords-in-range.hxe` and run
 **Dwords in a range**. Enter the lowest and the highest value, for example the
 first and the last address of `.rdata`, and press Enter.
 
+For a value from a list, mark a block, load `block-sum/block-sum.hxe` and run
+**Checksum of the block**. Left and Right choose the checksum. F1 explains them with the
+`help=` lines of the manifest.
+
 To use your names outside the editor, add some with Shift+F12 in Hex, load
 `names-to-header/names-to-header.hxe` and run **Names as a C header**. F2 saves the
 header. From the command line the module gets the names you saved with Ctrl+F10.
@@ -98,6 +106,14 @@ header. From the command line the module gets the names you saved with Ctrl+F10.
 To find packed or encrypted parts of a file, load `entropy-map/entropy-map.hxe` and run
 **Entropy map**. A large file takes a while. Each part appears when it is done; Escape
 stops the run and keeps the parts so far.
+
+To find a packed section of a program, load `section-entropy/section-entropy.hxe` and run
+**Entropy of sections**.
+
+To bring names from another tool into the editor, run `nm program > symbols.txt` or
+export a list of addresses and names, load `nm-names/nm-names.hxe`, run **Names from
+nm** and enter the path of the list. F4 adds the names. One run takes the first 256 of
+them, or fewer if they are long.
 
 To see one module use another, load `base64-decoder/base64-decoder.hxe` and
 `base64-text/base64-text.hxe`, and run **Base64 text** on a script, a certificate or a
@@ -146,7 +162,7 @@ x64 build.
 Each plugin is a separate Cargo workspace without dependencies. It uses
 `no_std`, static input and output buffers, and a panic handler that traps.
 That keeps the module free of imports, apart from the ones its manifest
-declares: document reads in `zip-entries` and `same-bytes`, private data in
+declares: document reads in `zip-entries`, `png-chunks` and `same-bytes`, private data in
 `mz-header`, derived output in `copy-as-c` and `names-to-header`, arguments in
-`dwords-in-range` and `pattern-list`, replaced ranges in `hex-to-bytes`, and names in `names-to-header`.
+`dwords-in-range`, `pattern-list`, `block-sum` and `nm-names`, replaced ranges in `hex-to-bytes`, and names in `names-to-header`.
 ABI 1 rejects any other import.

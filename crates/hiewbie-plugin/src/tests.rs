@@ -1,5 +1,6 @@
 use super::*;
-use hiewbie_core::extensions::{Argument, ArgumentKind};
+use hiewbie_core::Command;
+use hiewbie_core::extensions::{Argument, ArgumentKind, Descriptor};
 
 const INPUT: i32 = 32768;
 
@@ -62,6 +63,7 @@ struct Guest {
     manifest_arguments: Vec<Argument>,
     manifest_edits: Option<EditCapability>,
     manifest_names: bool,
+    manifest_image: bool,
     manifest_long: bool,
     manifest_provides: Option<Service>,
     manifest_uses: Vec<Service>,
@@ -86,6 +88,7 @@ impl Guest {
             manifest_output: None,
             manifest_arguments: Vec::new(),
             manifest_names: false,
+            manifest_image: false,
             manifest_long: false,
             manifest_provides: None,
             manifest_uses: Vec::new(),
@@ -254,6 +257,7 @@ impl Guest {
             arguments: self.manifest_arguments.clone(),
             edits: self.manifest_edits,
             names: self.manifest_names,
+            image: self.manifest_image,
             long: self.manifest_long,
             provides: self.manifest_provides.clone(),
             uses: self.manifest_uses.clone(),
@@ -280,7 +284,9 @@ fn a_guest_computes_findings_from_its_input() {
         [Finding {
             offset: 2,
             len: 1,
-            label: "marker".into()
+            label: "marker".into(),
+            is_name: false,
+            color: None,
         }]
     );
     assert_eq!(report.message, None);
@@ -511,6 +517,18 @@ fn guest_failures_and_malformed_reports_are_rejected() {
         (
             Guest::report("X unknown\n"),
             Rejection::Output("unknown record"),
+        ),
+        (
+            Guest::report("K cyan\n"),
+            Rejection::Output("a color needs a finding before it"),
+        ),
+        (
+            Guest::report("F 0 1 a\nK Cyan\n"),
+            Rejection::Output("a finding has an unknown color"),
+        ),
+        (
+            Guest::report("F 0 1 a\nK cyan\nK cyan\n"),
+            Rejection::Output("a finding has more than one color"),
         ),
         (
             Guest::report("M one\nM two\n"),
@@ -1425,6 +1443,7 @@ fn manifest(input: Input, edits: bool) -> AnalysisManifest {
         input,
         formats: Vec::new(),
         names: false,
+        image: false,
         edits: edits.then_some(EditCapability::Overwrite),
         storage: false,
         output: None,
@@ -1432,6 +1451,7 @@ fn manifest(input: Input, edits: bool) -> AnalysisManifest {
         provides: None,
         uses: Vec::new(),
         arguments: Vec::new(),
+        help: Vec::new(),
     }
 }
 
@@ -2064,6 +2084,7 @@ fn argument(id: &str, kind: ArgumentKind) -> Argument {
         kind,
         label: id.into(),
         default: String::new(),
+        choices: Vec::new(),
     }
 }
 
@@ -2191,11 +2212,25 @@ fn the_dword_example_reports_values_between_two_arguments() {
 }
 
 #[test]
-fn names_are_copied_from_any_position_and_only_with_their_declaration() {
-    let run = |from: i32, to: i32, room: i32, names: &str| {
+fn texts_are_copied_from_any_position_and_only_with_their_declaration() {
+    for import in ["names", "image"] {
+        check_text_import(import);
+    }
+}
+
+/// The guest reads the names and what the host knows about the file alike.
+fn check_text_import(import: &'static str) {
+    let declared = Guest {
+        imports: vec![("hiewbie", import, 7)],
+        manifest_names: import == "names",
+        manifest_image: import == "image",
+        ..Guest::returning(0)
+    };
+    let run = |from: i32, to: i32, room: i32, text: &str| {
         let guest = Guest {
-            imports: vec![("hiewbie", "names", 7)],
-            manifest_names: true,
+            imports: declared.imports.clone(),
+            manifest_names: declared.manifest_names,
+            manifest_image: declared.manifest_image,
             data: b"V ....\n".to_vec(),
             // The report is the row above, with the copied bytes in it, or
             // nothing when the returned length is not six.
@@ -2213,12 +2248,12 @@ fn names_are_copied_from_any_position_and_only_with_their_declaration() {
                 .concat(),
             )
         };
-        guest
-            .load()
-            .unwrap()
-            .start(&[0], Access::Read)
-            .unwrap()
-            .with_names(names.into())
+        let analysis = guest.load().unwrap().start(&[0], Access::Read).unwrap();
+        let mut analysis = match import {
+            "names" => analysis.with_names(text.into()).with_image("no".into()),
+            _ => analysis.with_image(text.into()).with_names("no".into()),
+        };
+        analysis
             .run(&AtomicBool::new(false), &mut no_document)
             .map(|report| report.view.first().map(|row| row.text.clone()))
     };
@@ -2236,17 +2271,23 @@ fn names_are_copied_from_any_position_and_only_with_their_declaration() {
     );
 
     let undeclared = Guest {
-        imports: vec![("hiewbie", "names", 7)],
+        imports: vec![("hiewbie", import, 7)],
         ..Guest::returning(0)
     };
     let message = undeclared.load().err().unwrap().to_string();
-    assert!(message.contains("needs reads=names"), "{message}");
+    assert!(
+        message.contains(&format!("needs reads={import}")),
+        "{message}"
+    );
     let unused = Guest {
-        manifest_names: true,
-        ..Guest::returning(0)
+        imports: Vec::new(),
+        ..declared
     };
     let message = unused.load().err().unwrap().to_string();
-    assert!(message.contains("imports hiewbie.names"), "{message}");
+    assert!(
+        message.contains(&format!("imports hiewbie.{import}")),
+        "{message}"
+    );
 }
 
 const HEADER: &[u8] =
@@ -2300,6 +2341,326 @@ fn the_header_example_writes_the_names_as_identifiers() {
          #define _2nd_caf_ 0x4 /* file offset */\n\
          #define __Notify___ 0x1f /* file offset */\n"
     );
+}
+
+const SECTIONS: &[u8] =
+    include_bytes!("../../../examples/plugins/section-entropy/section-entropy.wasm");
+
+#[test]
+fn the_section_example_gets_its_places_from_the_editor() {
+    let manifest = AnalysisManifest {
+        image: true,
+        long: true,
+        ..manifest(Input::Document, false)
+    };
+    let plugin = Plugin::load(SECTIONS, &manifest).unwrap();
+    let run = |bytes: Vec<u8>| {
+        let mut editor = editor(bytes.clone());
+        editor.set_file_name("a program with a long name that ends after the limit.exe");
+        let mut analysis = start(&plugin, &manifest, &mut editor, Given::default())
+            .unwrap()
+            .analysis;
+        analysis
+            .run(&AtomicBool::new(false), &mut |offset, out: &mut [u8]| {
+                let start = offset as usize;
+                out.copy_from_slice(&bytes[start..start + out.len()]);
+                Ok(())
+            })
+            .unwrap()
+    };
+    let report = run(b"no executable".to_vec());
+    assert_eq!(
+        report.message.unwrap(),
+        "The editor knows no sections of this file"
+    );
+    assert!(report.view.is_empty());
+
+    let report = run(elf_with_sections());
+    assert_eq!(
+        report.message.unwrap(),
+        "1 of 3 sections have more than 7.50 bits per byte in a program with a long name that ends aft"
+    );
+    let rows: Vec<_> = report
+        .view
+        .iter()
+        .map(|row| {
+            let style = row.styles.first().map(|span| span.style);
+            (row.text.as_str(), row.link, style)
+        })
+        .collect();
+    assert_eq!(
+        rows,
+        [
+            (
+                ".packed              0000000000401000 00000100  8.00",
+                Some((0x200, 0x100)),
+                Some(RowStyle::Warning),
+            ),
+            (".bss                 0000000000402000 00000000", None, None,),
+            (
+                ".shstrtab                             0000001B  3.33",
+                Some((0x300, 0x1b)),
+                Some(RowStyle::Good),
+            ),
+        ]
+    );
+    assert_eq!(
+        report.findings,
+        [Finding {
+            offset: 0x200,
+            len: 0x100,
+            label: ".packed has 8.00 bits per byte".into(),
+            is_name: false,
+            color: None,
+        }]
+    );
+}
+
+const NM: &[u8] = include_bytes!("../../../examples/plugins/nm-names/nm-names.wasm");
+
+#[test]
+fn the_nm_example_names_the_places_of_its_list() {
+    let manifest = AnalysisManifest {
+        image: true,
+        arguments: vec![argument("list", ArgumentKind::File)],
+        ..manifest(Input::Document, false)
+    };
+    let plugin = Plugin::load(NM, &manifest).unwrap();
+    // A file of 0x500 bytes that is mapped at 0x400000 as a whole.
+    let mut bytes = elf_with_sections();
+    bytes[32] = 64;
+    bytes[54] = 56;
+    bytes[56] = 1;
+    for (at, value) in [
+        (64, 0x5_0000_0001_u64),
+        (80, 0x40_0000),
+        (96, 0x500),
+        (104, 0x600),
+    ] {
+        bytes[at..at + 8].copy_from_slice(&value.to_le_bytes());
+    }
+    let mut editor = editor(bytes);
+    let mut run = |list: &[u8]| {
+        let given = Given {
+            arguments: vec![list.to_vec()],
+            ..Given::default()
+        };
+        let Started { mut analysis, .. } = start(&plugin, &manifest, &mut editor, given).unwrap();
+        analysis
+            .run(&AtomicBool::new(false), &mut no_document)
+            .unwrap()
+    };
+    let report = run(
+        b"0000000000400200 T _start\r\n                 U printf\n400201 operator new(int)\n\
+          0x400202 T hex\n400203 T\n400204 T \xff\n400205 T a\x1bb\n\
+          4004ff B \xce\xb2\n400500 B zero filled\n11111111111400200 T long\n",
+    );
+    assert_eq!(
+        report.message.as_deref(),
+        Some("4 names; 1 have no bytes in this file")
+    );
+    let names: Vec<_> = report
+        .findings
+        .iter()
+        .map(|finding| (finding.offset, finding.len, finding.listed()))
+        .collect();
+    assert!(report.findings.iter().all(|finding| finding.is_name));
+    assert_eq!(
+        names,
+        [
+            (0x200, 1, "_start \u{b7} name".to_owned()),
+            (0x201, 1, "operator new(int) \u{b7} name".to_owned()),
+            (0x203, 1, "T \u{b7} name".to_owned()),
+            (0x4ff, 1, "\u{3b2} \u{b7} name".to_owned()),
+        ]
+    );
+    assert_eq!(run(b"").message.as_deref(), Some("0 names"));
+    let one = format!("400200 T {}\n", "n".repeat(90));
+    assert_eq!(run(one.as_bytes()).findings[0].label, "n".repeat(64));
+    // The report has room for 256 short names, and for fewer long ones.
+    let report = run("400200 a\n".repeat(300).as_bytes());
+    assert_eq!(report.findings.len(), 256);
+    assert_eq!(
+        report.message.unwrap(),
+        "256 names; 44 did not fit into the report"
+    );
+    let report = run(one.repeat(300).as_bytes());
+    let count = report.findings.len();
+    assert!((200..256).contains(&count), "{count}");
+    assert_eq!(
+        report.message.unwrap(),
+        format!("{count} names; {} did not fit into the report", 300 - count)
+    );
+}
+
+/// An x86-64 ELF file with `.packed` at 0x200, `.bss` and `.shstrtab`.
+fn elf_with_sections() -> Vec<u8> {
+    const NAMES: &[u8] = b"\0.packed\0.bss\0.shstrtab\0\0\0\0";
+    let mut file = vec![0; 0x500];
+    let mut put = |at: usize, bytes: &[u8]| file[at..at + bytes.len()].copy_from_slice(bytes);
+    put(0, b"\x7fELF\x02\x01\x01");
+    put(16, &[2, 0, 62, 0, 1, 0, 0, 0]);
+    put(40, &0x400_u64.to_le_bytes());
+    put(52, &[64, 0, 56, 0, 0, 0, 64, 0, 4, 0, 3, 0]);
+    put(0x200, &(0..=255).collect::<Vec<u8>>());
+    put(0x300, NAMES);
+    for (index, (name, kind, flags, address, offset, size)) in [
+        (1, 1_u32, 2_u64, 0x40_1000_u64, 0x200_u64, 0x100_u64),
+        (9, 8, 3, 0x40_2000, 0x300, 0x40),
+        (14, 3, 0, 0, 0x300, NAMES.len() as u64),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let at = 0x440 + 64 * index;
+        put(at, &u32::to_le_bytes(name));
+        put(at + 4, &kind.to_le_bytes());
+        for (field, value) in [flags, address, offset, size].into_iter().enumerate() {
+            put(at + 8 + 8 * field, &value.to_le_bytes());
+        }
+        put(at + 48, &1_u64.to_le_bytes());
+    }
+    file
+}
+
+const BLOCK_SUM: &[u8] = include_bytes!("../../../examples/plugins/block-sum/block-sum.wasm");
+
+#[test]
+fn the_checksum_example_computes_the_chosen_sum() {
+    let text = include_str!("../../../examples/plugins/block-sum/block-sum.hxe");
+    let Ok(Descriptor::Analysis(manifest)) = Descriptor::parse(text) else {
+        panic!("expected an analysis manifest");
+    };
+    let plugin = Plugin::load(BLOCK_SUM, &manifest).unwrap();
+    let sum = |choice: &str| {
+        let mut editor = editor(b"-123456789-".to_vec());
+        let block = hiewbie_core::formats::FileRange {
+            offset: FileOffset::new(1),
+            len: 9,
+        };
+        editor.dispatch(Command::SelectFileBlock(block)).unwrap();
+        let given = Given {
+            arguments: manifest
+                .argument_values(&[choice.into()], &mut |_, _| unreachable!())
+                .unwrap(),
+            ..Given::default()
+        };
+        let Started { mut analysis, .. } = start(&plugin, &manifest, &mut editor, given).unwrap();
+        let report = analysis.run(&AtomicBool::new(false), &mut no_document);
+        report.unwrap().message.unwrap()
+    };
+    // The check values of the algorithms for this text.
+    let sums: Vec<_> = manifest.arguments[0]
+        .choices
+        .iter()
+        .map(|choice| sum(choice))
+        .collect();
+    assert_eq!(
+        sums,
+        [
+            "CRC-32: CBF43926",
+            "CRC-16: BB3D",
+            "Adler-32: 091E01DE",
+            "Sum of bytes: 000001DD",
+            "XOR of bytes: 31",
+        ]
+    );
+}
+
+const PNG: &[u8] = include_bytes!("../../../examples/plugins/png-chunks/png-chunks.wasm");
+
+/// A PNG image with one pixel.
+const PIXEL: &[u8] = b"\x89PNG\r\n\x1a\n\
+    \0\0\0\x0dIHDR\0\0\0\x01\0\0\0\x01\x08\0\0\0\0\x3a\x7e\x9b\x55\
+    \0\0\0\x0aIDATx\x9c\x63\x68\0\0\0\x82\0\x81\x77\xcd\x72\xb6\
+    \0\0\0\0IEND\xae\x42\x60\x82";
+
+#[test]
+fn the_png_example_gives_each_field_a_color() {
+    let manifest = AnalysisManifest {
+        long: true,
+        ..manifest(Input::Document, false)
+    };
+    let plugin = Plugin::load(PNG, &manifest).unwrap();
+    // The bytes and then zeros.
+    let sized = |bytes: &[u8], len: u64| {
+        let document = DocumentInfo { len, cursor: 0 };
+        let mut read = |offset: u64, out: &mut [u8]| {
+            let bytes = bytes.get(offset as usize..).unwrap_or_default();
+            let count = bytes.len().min(out.len());
+            out[..count].copy_from_slice(&bytes[..count]);
+            out[count..].fill(0);
+            Ok(())
+        };
+        plugin
+            .start_document(document)
+            .unwrap()
+            .run(&AtomicBool::new(false), &mut read)
+            .unwrap()
+    };
+    let run = |bytes: Vec<u8>| sized(&bytes, bytes.len() as u64);
+    let message = |bytes: Vec<u8>| run(bytes).message.unwrap();
+    let report = run(PIXEL.to_vec());
+    assert_eq!(report.message.as_deref(), Some("3 chunks"));
+    let fields: Vec<_> = report.findings[3..6]
+        .iter()
+        .map(|finding| (finding.offset, finding.label.as_str(), finding.color))
+        .collect();
+    assert_eq!(
+        fields,
+        [
+            (33, "length", Some(MarkColor::Yellow)),
+            (37, "IDAT", Some(MarkColor::Cyan)),
+            (51, "CRC", Some(MarkColor::Green)),
+        ]
+    );
+    assert_eq!(report.view[1].text, "IDAT         10");
+    assert_eq!(report.view[1].link, Some((33, 22)));
+
+    let mut damaged = PIXEL.to_vec();
+    damaged[42] ^= 1;
+    let report = run(damaged);
+    assert_eq!(report.message.as_deref(), Some("3 chunks; 1 wrong CRC"));
+    assert_eq!(report.findings[5].color, Some(MarkColor::Magenta));
+    assert_eq!(
+        report.view[1].segments().last(),
+        Some(&("wrong CRC", Some(RowStyle::Error)))
+    );
+
+    assert_eq!(message(b"\x89PNG".to_vec()), "not a PNG image");
+    assert_eq!(message(PIXEL[..8].to_vec()), "0 chunks; no IEND at the end");
+    assert_eq!(
+        message(PIXEL[..50].to_vec()),
+        "1 chunk; the last chunk is cut off"
+    );
+    assert_eq!(
+        message([PIXEL, b"more"].concat()),
+        "3 chunks; more bytes after IEND"
+    );
+    assert_eq!(
+        message([&PIXEL[..33], &[0; 12]].concat()),
+        "1 chunk; then bytes that are not a chunk"
+    );
+    // The CRC of a chunk over the limit stays unchecked, at once.
+    let mut large = PIXEL[..33].to_vec();
+    large.extend([0x20, 0, 0, 0]);
+    large.extend(b"IDAT");
+    let report = sized(&large, 33 + 12 + 0x2000_0000);
+    assert_eq!(
+        report.message.as_deref(),
+        Some("2 chunks; no IEND at the end; 1 CRC not checked")
+    );
+    assert_eq!(report.findings[5].color, None);
+    let mut many = PIXEL[..33].to_vec();
+    for _ in 0..100 {
+        many.extend(b"\0\0\0\0tEXt\0\0\0\0");
+    }
+    let report = run(many);
+    assert_eq!(
+        report.message.as_deref(),
+        Some("80 chunks and more; 79 wrong CRC")
+    );
+    assert_eq!(report.findings.len(), 240);
 }
 
 const PATTERNS: &[u8] = include_bytes!("../../../examples/plugins/pattern-list/pattern-list.wasm");

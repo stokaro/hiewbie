@@ -3818,6 +3818,37 @@ try {
     await poll("the closed inspection", () => evaluate('document.querySelector("#popup").hidden'));
     console.log("PASS: Chromium opened the Wasm module for the format of a File with the header key.");
 
+    // A module can give each finding a color.
+    const imageExample = fileURLToPath(new URL("../examples/plugins/png-chunks/", import.meta.url));
+    for (const name of ["png-chunks.hxe", "png-chunks.wasm"]) {
+        await writeFile(join(pluginDirectory, name), await readFile(join(imageExample, name)));
+    }
+    const imageFixture = join(directory, "pixel.png");
+    const image = Buffer.from("89504e470d0a1a0a0000000d49484452000000010000000108000000003a7e9b55"
+        + "0000000a49444154789c6368000000820081000000000000000049454e44ae426082", "hex");
+    await writeFile(imageFixture, image);
+    await selectFile("#file", imageFixture);
+    await mode("Hex");
+    await loadPlugin("png-chunks.hxe", "png-chunks.wasm");
+    await waitStatus("Extension registered");
+    await key("F8");
+    await poll("the chunks of the image", async () =>
+        (await text("#dialog-form")).includes("3 chunks; 1 wrong CRC"));
+    assert.deepEqual(await evaluate(`[...document.querySelectorAll("#dialog-form .extension-finding")]
+        .slice(3, 6).map((row) => [row.textContent, row.firstChild.className])`), [
+        ["00000021     4  length", "extension_yellow"],
+        ["00000025     4  IDAT", "extension_cyan"],
+        ["00000033     4  wrong CRC", "extension_magenta"],
+    ]);
+    await key("F3");
+    await waitStatus("Marked 9 findings until the document changes");
+    await key("Escape");
+    await poll("the closed chunks", () => evaluate('document.querySelector("#popup").hidden'));
+    await poll("the colors in the view", () => evaluate(`["yellow", "cyan", "green", "magenta"].every((color) =>
+        document.querySelector("#viewport .extension_" + color))`));
+    assert.deepEqual(await readFile(imageFixture), image);
+    console.log("PASS: Chromium showed the fields of a format in the colors of a Wasm module.");
+
     // An extension that follows the cursor marks copies of the bytes there. The
     // worker runs it again after each move, without a request from the page.
     const followExample = fileURLToPath(new URL("../examples/plugins/same-bytes/", import.meta.url));
@@ -3940,6 +3971,52 @@ try {
     await poll("the closed catalog", () => evaluate('document.querySelector("#popup").hidden'));
     assert.deepEqual(await readFile(addressFixture), addresses);
     console.log("PASS: Chromium asked for the values of a Wasm module and kept them for the next run.");
+
+    // A choice is a list in the form.
+    const choiceExample = fileURLToPath(new URL("../examples/plugins/block-sum/", import.meta.url));
+    for (const name of ["block-sum.hxe", "block-sum.wasm"]) {
+        await writeFile(join(pluginDirectory, name), await readFile(join(choiceExample, name)));
+    }
+    await loadPlugin("block-sum.hxe", "block-sum.wasm");
+    await waitStatus("Extension registered");
+    await runNamed("view.set-mode", '{"mode":"hex"}');
+    assert.equal(await runNamed("block.select-file-range", '{"offset":8,"length":2}'), "completed",
+        await text("#dialog-form"));
+    const openChoice = async (chosen) => {
+        await key("F11");
+        await runEntry("Checksum of the block");
+        await poll("the list of the form", () => evaluate(
+            `document.querySelector("#dialog-form label select")?.value === ${JSON.stringify(chosen)}`));
+    };
+    await openChoice("CRC-32");
+    assert.deepEqual(await evaluate(`[...document.querySelectorAll("#dialog-form label option")]
+        .map((item) => item.textContent)`), ["CRC-32", "CRC-16", "Adler-32", "Sum of bytes", "XOR of bytes"]);
+    await evaluate(`(() => {
+        document.querySelector("#dialog-form label select").value = "Sum of bytes";
+        document.querySelector("#dialog-form button[type=submit]").click();
+    })()`);
+    await poll("the result for the choice", async () =>
+        (await text("#dialog-form")).includes("Sum of bytes: 00000010"));
+    await key("Escape");
+    await poll("the closed checksum", () => evaluate('document.querySelector("#popup").hidden'));
+    await openChoice("Sum of bytes");
+    // F1 shows the help of the module, and F1 again the one of the editor.
+    const formTitle = await text("#dialog-title");
+    await key("F1");
+    await poll("the help of the module", async () =>
+        (await text("#dialog-title")) === "Help · Checksum of the block 1.0.0"
+        && (await text("#dialog-form")).includes("Adler-32  as in zlib"));
+    await key("F1");
+    await poll("the help of the editor", async () => (await text("#dialog-title")) === "Help");
+    await key("Escape");
+    await key("Escape");
+    await poll("the form behind the help", async () => (await text("#dialog-title")) === formTitle);
+    await evaluate(`[...document.querySelectorAll("#dialog-form button")]
+        .find((control) => control.textContent === "Cancel").click()`);
+    await key("Escape");
+    await poll("the closed choice", () => evaluate('document.querySelector("#popup").hidden'));
+    assert.deepEqual(await readFile(addressFixture), addresses);
+    console.log("PASS: Chromium offered the listed values of a Wasm module.");
 
     // One module calls the service of another one in the same session.
     for (const name of ["base64-text", "base64-decoder"]) {
@@ -4088,6 +4165,69 @@ try {
     await poll("the closed header results", () => evaluate('document.querySelector("#popup").hidden'));
     assert.deepEqual(await readFile(addressFixture), addresses);
     console.log("PASS: Chromium gave a Wasm module the names of the document.");
+
+    // A module that declares reads=image gets the sections and the file name.
+    const sectionExample = fileURLToPath(new URL("../examples/plugins/section-entropy/", import.meta.url));
+    for (const name of ["section-entropy.hxe", "section-entropy.wasm"]) {
+        await writeFile(join(pluginDirectory, name), await readFile(join(sectionExample, name)));
+    }
+    const mappedFixture = join(directory, "mapped.elf");
+    // An x86-64 ELF file that maps its 128 bytes at 0x400000.
+    const mapped = Buffer.alloc(0x80);
+    mapped.write("7f454c46020101", 0, "hex");
+    mapped.write("02003e0001000000", 0x10, "hex");
+    mapped.writeUInt32LE(0x40, 0x20);
+    mapped.write("400038000100", 0x34, "hex");
+    mapped.write("0100000005000000", 0x40, "hex");
+    mapped.writeUInt32LE(0x400000, 0x50);
+    mapped.writeUInt32LE(0x80, 0x60);
+    mapped.writeUInt32LE(0x80, 0x68);
+    await writeFile(mappedFixture, mapped);
+    await selectFile("#file", mappedFixture);
+    await loadPlugin("section-entropy.hxe", "section-entropy.wasm");
+    await waitStatus("Extension registered");
+    await goto("40");
+    await key("F11");
+    await runEntry("Entropy of sections");
+    await poll("the sections of the File", async () => (await text("#dialog-form"))
+        .includes("0 of 1 mapped parts have more than 7.50 bits per byte in mapped.elf"));
+    const sectionRow = "#dialog-form .extension-view > button";
+    assert((await text(sectionRow)).includes("LOAD[0]              0000000000400000 00000080"));
+    await evaluate(`document.querySelector(${JSON.stringify(sectionRow)}).click()`);
+    await waitPosition("0000000000000000");
+    await poll("the closed sections", () => evaluate('document.querySelector("#popup").hidden'));
+    assert.deepEqual(await readFile(mappedFixture), mapped);
+    console.log("PASS: Chromium gave a Wasm module the sections and the name of the File.");
+
+    // A module can suggest names, and F4 keeps them in Names.
+    const nmExample = fileURLToPath(new URL("../examples/plugins/nm-names/", import.meta.url));
+    for (const name of ["nm-names.hxe", "nm-names.wasm"]) {
+        await writeFile(join(pluginDirectory, name), await readFile(join(nmExample, name)));
+    }
+    const symbolFixture = join(directory, "symbols.txt");
+    await writeFile(symbolFixture, "0000000000400010 T run_once\n                 U exit\n");
+    await loadPlugin("nm-names.hxe", "nm-names.wasm");
+    await waitStatus("Extension registered");
+    await key("F11");
+    await runEntry("Names from nm");
+    await poll("the field for the list", () => evaluate(
+        'document.querySelector("#dialog-form label input")?.type === "file"'));
+    await setFileInput("#dialog-form label input", [symbolFixture]);
+    await submitForm();
+    await poll("the suggested name", async () => (await text("#dialog-form"))
+        .includes("00000010     1  run_once · name"));
+    await key("F4");
+    await waitStatus("Added 1 name");
+    await key("Escape");
+    await poll("the closed names", () => evaluate('document.querySelector("#popup").hidden'));
+    await runNamed("view.set-mode", '{"mode":"hex"}');
+    await openNames();
+    await poll("the kept name", async () =>
+        (await namesRows()).some((row) => row.includes("[nm-names] run_once")));
+    await key("Escape");
+    await poll("the closed Names list", () => evaluate('document.querySelector("#popup").hidden'));
+    assert.deepEqual(await readFile(mappedFixture), mapped);
+    console.log("PASS: Chromium kept the names that a Wasm module suggested.");
 
     // A row's command runs after the panel closes. This module always reports
     // one row that lists references to 10h, so the list replaces the panel.

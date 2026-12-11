@@ -104,8 +104,8 @@ check the ABI version. That check runs without a clock, so its 10 million
 fuel units are its only bound on both hosts.
 
 Plugin ABI 1 has no start function. A module has imports only if it
-[reads the document](#reading-the-document) itself, [reads names](#names),
-[keeps private data](#private-data), [derives output](#derived-output),
+[reads the document](#reading-the-document) itself, [reads names](#names) or
+[sections](#the-open-file), [keeps private data](#private-data), [derives output](#derived-output),
 [takes arguments](#arguments), [runs for minutes](#long-runs),
 [uses a service](#services) or replaces ranges with
 `capability=resize`. The module exports:
@@ -121,14 +121,16 @@ Plugin ABI 1 has no start function. A module has imports only if it
 
 The report is UTF-8 text with one record per line. `F <offset> <length>
 <label>` reports a nonempty range relative to the input start, with decimal
-numbers. `M <text>` gives at most one summary message. `V <text>` adds a row
+numbers. `N <offset> <length> <name>` reports such a range too, and says that its
+text is a name for the first byte, which F4 can keep. `K <color>` gives the finding
+before it one of the colors `yellow`, `cyan`, `green` or `magenta`. `M <text>` gives at most one summary message. `V <text>` adds a row
 to the module's own view, and `G <offset> <length> <text>` adds a row that
 goes to a range. `C <offset> <length> <command> <text>` adds a row that runs
 a command on a range. `S <column> <length> <style>` gives a part of the row before it
 a [style](#row-styles). View rows keep their order and leading spaces, may be
 empty, and are limited to 120 characters and 256 rows. Labels are limited to
 64 characters and messages to 120. Control and bidirectional formatting
-characters are rejected. A report is limited to 16 KiB and 256 findings. A
+characters are rejected. A report is limited to 16 KiB and 256 `F` and `N` records. A
 range outside the input or any other line rejects the whole report.
 
 The host lays out a view, scrolls it, follows a row's range with a return
@@ -244,6 +246,54 @@ permission, only the declaration that the catalog shows. A module cannot change 
 name: the user keeps findings as comments with a command of their own. Stale
 entries are left out, because nobody knows where they belong.
 
+### The open file
+
+A module that declares `reads=image`, after `reads=names` if it has both, can use one
+more import:
+
+| Import | Type | Meaning |
+| --- | --- | --- |
+| `image` | `(from: i32, to: i32, len: i32) -> i32` | Copies up to `len` bytes of the text, starting at its byte `from`, to guest memory and returns the length of the whole text |
+
+The text is UTF-8 and describes the open file, one fact in each line:
+
+```text
+input 512
+name program.exe
+view hex
+decoder x86-64
+format PE32+
+machine x86-64
+base 5368709120
+entry 5368713216
+region 0 512 5368709120 512 r-- headers
+region 512 512 5368713216 768 r-x .text
+section 512 512 5368713216 768 .text
+```
+
+| Line | Values |
+| --- | --- |
+| `input` | The file offset where the input starts. Offsets in a report are relative to it |
+| `name` | The name of the file, without its directory |
+| `view` | `hex`, `text` or `code` |
+| `decoder` | The instruction set that the Decode view uses at the cursor |
+| `format`, `machine` | As the editor shows them |
+| `base`, `entry` | Virtual addresses. An RVA is a virtual address minus `base` |
+| `region` | File offset, length in the file, virtual address, size in memory, `rwx` rights, name. These are the ranges that the loader maps, so they translate between offsets and addresses |
+| `section` | File offset, length in the file, virtual address or `-`, size in memory, name. These are the entries of the section table of a PE, ELF or Mach-O file |
+
+Numbers are decimal and all offsets are offsets in the whole file, also in a member
+of a universal Mach-O file. A line is left out when the editor does not know its value,
+for example everything after `decoder` for a file that is no executable. The name is
+the last field because it may contain spaces; control characters in it become `?`.
+Later versions may add lines, so a module skips the ones it does not know.
+
+The host reads the headers once, when the run starts, with the limits of the built-in
+readers. Copying costs the same as for names. A module gets the file's name and no
+directory: a report or a saved file may need a title, and the path would say
+something about the user's computer. A module could read all other facts from the
+bytes, so the declaration asks for no permission.
+
 ### Private data
 
 A module that declares `storage=private` in its manifest can use two more
@@ -301,6 +351,16 @@ The native editor and the command line only create new files, through a synced
 temporary file in the same directory. A module cannot declare both an output and
 `capability=edit`: accepting an edit closes the results that own the output.
 
+### Help text
+
+The text for F1 is in `help=` lines at the end of the manifest and not in the module.
+The editor can show it before any code runs, also for an extension that cannot run on the
+open file, and without a call into the guest. The limits are 24 lines with 62 characters,
+which fit an 80-column terminal. For this text a manifest can have 4 KiB instead of 1 KiB.
+Control and bidirectional formatting characters are refused, as in a report. The heading
+with the name and the version comes from the editor, so the text cannot pass for editor
+help. A service may have help too.
+
 ### Arguments
 
 A manifest can have up to four lines `argument=<id>:<kind>:<label>:<default>`. The
@@ -320,6 +380,13 @@ significant byte first, or the content of a file. So the module has no prompt of
 middle of a run and cannot imitate a question of the editor. It also never waits
 for the user, which keeps its deadline meaningful and lets the command line pass
 the same values as options.
+
+With the kind `choice` the last field of the manifest line is a list of 2 to 16 texts with
+`|` between them, such as `argument=sum:choice:Checksum:CRC-32|CRC-16`. Each text has up
+to 24 printable ASCII characters, without a space at either end, and no text occurs twice.
+The first one is the default. The guest gets the chosen text and not its number, so a
+module keeps working when the order of the list changes, and a command line shows what it
+asks for. The host refuses any other text.
 
 The manifest holds the questions because the host must know them before it runs
 any code. The form names the extension that asks. Arguments need no permission: the
@@ -503,15 +570,22 @@ of the mark, after the extension ID in brackets, so module text cannot pass
 for the user's. Where marks overlap, the shortest range gives the label. A
 user color covers the underline. Clearing the marks, unloading the extension,
 or marking another run removes them and leaves user annotations alone. Marks
-are never persisted. Module-supplied colors remain open.
+are never persisted.
+
+A `K` record names one of the four colors that a user can give a range, and not a color
+value. So each frontend has a readable pair for it, and the mark keeps its underline, which
+tells it from a range that the user colored. Where marks overlap, the one that gives the
+label gives the color too. F4 keeps the text of a finding and not its color.
 
 Findings become annotations only when the user presses F4. The editor then adds a
-comment at the first byte of each finding and records the extension ID as its
-owner. `Annotations::toggle_owned` touches only entries with that owner: it
+comment at the first byte of each `F` finding and a name at the first byte of each `N`
+finding, and records the extension ID as the owner of the entry.
+`Annotations::toggle_owned` touches only entries with that owner: it
 replaces the earlier ones, or removes them if nothing would change. A byte with a
-comment from anyone else is skipped and counted. The change is complete or does not
+name from anyone else keeps it, the same holds for a comment, and both are counted as
+skipped. A name and a comment can share a byte. The change is complete or does not
 happen, for example when it would exceed 1,024 annotations. Editing an owned
-comment clears the owner, so no later run can overwrite the user's text. This is a
+entry clears the owner, so no later run can overwrite the user's text. This is a
 host action like F3, so the module needs no capability and cannot cause it.
 
 An extension can also follow the cursor. This is a host mode, not an ABI or

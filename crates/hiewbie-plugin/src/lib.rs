@@ -25,7 +25,9 @@
 //!
 //! A module whose manifest says `reads=names` imports `hiewbie.names` and copies
 //! the user's names and comments on its input, as text. It gets them as they
-//! were when the run started and cannot change them.
+//! were when the run started and cannot change them. With `reads=image` it
+//! imports `hiewbie.image` and gets the file's name, the view, and the sections
+//! and addresses of an executable in the same way.
 //!
 //! A module whose manifest has `argument=` lines imports `hiewbie.argument` and
 //! reads the values the user entered before the run.
@@ -56,8 +58,9 @@ use std::{
     time::Instant,
 };
 
+use hiewbie_core::annotations::MarkColor;
 use hiewbie_core::extensions::{
-    AnalysisManifest, EditCapability, Edited, Input, OutputKind, RowCommand, Service,
+    AnalysisManifest, EditCapability, Edited, Input, OutputKind, RowCommand, Service, is_printable,
 };
 use hiewbie_core::{FileOffset, LiteralReplacement, MAX_EDIT_BYTES};
 use wasmi::{
@@ -227,6 +230,20 @@ pub struct Finding {
     pub offset: u64,
     pub len: u64,
     pub label: String,
+    /// The label is a name for the first byte. When the user keeps the
+    /// findings, it becomes a name and not a comment.
+    pub is_name: bool,
+    /// The color of the range when the user marks the findings.
+    pub color: Option<MarkColor>,
+}
+
+impl Finding {
+    /// The label for a list, which says that it is a name.
+    #[must_use]
+    pub fn listed(&self) -> String {
+        let suffix = if self.is_name { " · name" } else { "" };
+        format!("{}{suffix}", self.label)
+    }
 }
 
 /// One row of the view a plugin builds, optionally tied to a range of its
@@ -445,6 +462,7 @@ pub struct Analysis {
     arguments: Vec<Vec<u8>>,
     /// The names and comments on the input.
     names: String,
+    image: String,
     /// The modules of the services the guest can call, in manifest order.
     services: Vec<Plugin>,
     /// The result of the last service call, or of this call if it serves one.
@@ -497,6 +515,8 @@ enum HostCall {
     },
     /// `hiewbie.names(from, to, len) -> length`
     Names { from: i32, to: i32, len: i32 },
+    /// `hiewbie.image(from, to, len) -> length`
+    Image { from: i32, to: i32, len: i32 },
     /// `hiewbie.argument(index, to, len) -> length`
     Argument { index: i32, to: i32, len: i32 },
     /// `hiewbie.progress(from, len)`
@@ -632,6 +652,19 @@ impl Plugin {
             (false, true) => {
                 return Err(Rejection::Manifest(
                     "reads=names needs a module that imports hiewbie.names",
+                ));
+            }
+            _ => {}
+        }
+        match (imports(&IMAGE_IMPORTS), manifest.image) {
+            (true, false) => {
+                return Err(Rejection::Manifest(
+                    "the module reads sections, so its manifest needs reads=image",
+                ));
+            }
+            (false, true) => {
+                return Err(Rejection::Manifest(
+                    "reads=image needs a module that imports hiewbie.image",
                 ));
             }
             _ => {}
@@ -829,6 +862,7 @@ impl Plugin {
             replaced: self.resizes.then(Vec::new),
             arguments: Vec::new(),
             names: String::new(),
+            image: String::new(),
             phase: Phase::Version,
             pending: None,
         })
@@ -864,6 +898,14 @@ impl Analysis {
     #[must_use]
     pub fn with_names(mut self, names: String) -> Self {
         self.names = names;
+        self
+    }
+
+    /// Give the guest what the host knows about the open file; see
+    /// [`hiewbie_core::Editor::image_lines`].
+    #[must_use]
+    pub fn with_image(mut self, image: String) -> Self {
+        self.image = image;
         self
     }
 
@@ -1057,7 +1099,12 @@ impl Analysis {
                         self.replace(offset, removed, from, len)?;
                         None
                     }
-                    HostCall::Names { from, to, len } => Some(self.load_names(from, to, len)?),
+                    HostCall::Names { from, to, len } => {
+                        Some(self.load_text(|run| &run.names, from, to, len)?)
+                    }
+                    HostCall::Image { from, to, len } => {
+                        Some(self.load_text(|run| &run.image, from, to, len)?)
+                    }
                     HostCall::Argument { index, to, len } => {
                         Some(self.load_argument(index, to, len)?)
                     }
@@ -1260,19 +1307,25 @@ impl Analysis {
         Ok(value.len() as i32)
     }
 
-    /// Copy the names and comments from a position on into guest memory and
-    /// return the length of all of them.
-    fn load_names(&mut self, from: i32, to: i32, len: i32) -> Result<i32, Rejection> {
+    /// Copy a text of the host from a position on into guest memory and return
+    /// the length of the whole text.
+    fn load_text(
+        &mut self,
+        text: fn(&Self) -> &str,
+        from: i32,
+        to: i32,
+        len: i32,
+    ) -> Result<i32, Rejection> {
         let (from, _) = guest_range(from, 0)?;
         let (to, len) = guest_range(to, len)?;
-        let rest = self.names.as_bytes().get(from..).unwrap_or_default();
+        let rest = text(self).as_bytes().get(from..).unwrap_or_default();
         let copied = rest[..len.min(rest.len())].to_vec();
         self.charge(copied.len())?;
         self.exports
             .memory
             .write(&mut self.store, to, &copied)
             .map_err(|_| Rejection::MemoryLimit)?;
-        i32::try_from(self.names.len()).map_err(|_| Rejection::MemoryLimit)
+        i32::try_from(text(self).len()).map_err(|_| Rejection::MemoryLimit)
     }
 
     /// Append to the data this call derives.
@@ -1444,6 +1497,7 @@ const OUTPUT_IMPORTS: [&str; 1] = ["emit"];
 const ARGUMENT_IMPORTS: [&str; 1] = ["argument"];
 const REPLACE_IMPORTS: [&str; 1] = ["replace"];
 const NAMES_IMPORTS: [&str; 1] = ["names"];
+const IMAGE_IMPORTS: [&str; 1] = ["image"];
 const PROGRESS_IMPORTS: [&str; 1] = ["progress"];
 const SHOW_IMPORTS: [&str; 1] = ["show"];
 const SERVICE_IMPORTS: [&str; 2] = ["call", "reply"];
@@ -1459,7 +1513,7 @@ fn provided(import: &wasmi::ImportType<'_>) -> bool {
         ("hiewbie", "read") => (&[I64, I32, I32], &[I32]),
         ("hiewbie", "load" | "reply") => (&[I32, I32], &[I32]),
         ("hiewbie", "store" | "emit" | "progress" | "show") => (&[I32, I32], &[]),
-        ("hiewbie", "argument" | "names" | "call") => (&[I32, I32, I32], &[I32]),
+        ("hiewbie", "argument" | "names" | "image" | "call") => (&[I32, I32, I32], &[I32]),
         ("hiewbie", "replace") => (&[I64, I64, I32, I32], &[]),
         _ => return false,
     };
@@ -1528,6 +1582,13 @@ fn imports(engine: &Engine) -> Result<Linker<Host>, wasmi::errors::LinkerError> 
         )?
         .func_wrap(
             "hiewbie",
+            "image",
+            |from: i32, to: i32, len: i32| -> Result<i32, wasmi::Error> {
+                Err(wasmi::Error::host(HostCall::Image { from, to, len }))
+            },
+        )?
+        .func_wrap(
+            "hiewbie",
             "argument",
             |index: i32, to: i32, len: i32| -> Result<i32, wasmi::Error> {
                 Err(wasmi::Error::host(HostCall::Argument { index, to, len }))
@@ -1579,11 +1640,11 @@ fn printable(text: &str) -> String {
         .collect()
 }
 
-/// Parse a report: UTF-8 lines of `F <offset> <length> <label>` for findings,
-/// at most one `M <text>` message, and view rows: `V <text>` for plain text
+/// Parse a report: UTF-8 lines of `F <offset> <length> <label>` for findings
+/// and `N <offset> <length> <name>` for findings that name a place, at most one `M <text>` message, and view rows: `V <text>` for plain text
 /// and `G <offset> <length> <text>` for a row that goes to a range. Numbers
-/// are decimal. `S <column> <length> <style>` styles a part of the row before
-/// it.
+/// are decimal. `K <color>` gives the finding before it a color, and
+/// `S <column> <length> <style>` styles a part of the row before it.
 fn parse_report(report: &[u8], input_len: u64) -> Result<Report, Rejection> {
     let text =
         std::str::from_utf8(report).map_err(|_| Rejection::Output("the report is not UTF-8"))?;
@@ -1594,13 +1655,22 @@ fn parse_report(report: &[u8], input_len: u64) -> Result<Report, Rejection> {
                 return Err(Rejection::Output("more than one message"));
             }
             parsed.message = Some(label(message, MAX_MESSAGE_CHARS)?);
-        } else if let Some(finding) = line.strip_prefix("F ") {
+        } else if let Some((is_name, finding)) = [("F ", false), ("N ", true)]
+            .into_iter()
+            .find_map(|(record, is_name)| Some((is_name, line.strip_prefix(record)?)))
+        {
             if parsed.findings.len() == MAX_FINDINGS {
                 return Err(Rejection::Output("more than 256 findings"));
             }
             let (offset, len, rest) = range(finding, input_len, FINDING_RANGE)?;
             let label = label(rest, MAX_LABEL_CHARS)?;
-            parsed.findings.push(Finding { offset, len, label });
+            parsed.findings.push(Finding {
+                offset,
+                len,
+                label,
+                is_name,
+                color: None,
+            });
         } else if line == "V"
             || ["V ", "G ", "C "]
                 .iter()
@@ -1635,6 +1705,18 @@ fn parse_report(report: &[u8], input_len: u64) -> Result<Report, Rejection> {
                 }
             };
             parsed.view.push(row);
+        } else if let Some(name) = line.strip_prefix("K ") {
+            let color = MarkColor::ALL
+                .into_iter()
+                .find(|color| color.name() == name);
+            let color = color.ok_or(Rejection::Output("a finding has an unknown color"))?;
+            let finding = parsed
+                .findings
+                .last_mut()
+                .ok_or(Rejection::Output("a color needs a finding before it"))?;
+            if finding.color.replace(color).is_some() {
+                return Err(Rejection::Output("a finding has more than one color"));
+            }
         } else if let Some(span) = line.strip_prefix("S ") {
             let row = parsed
                 .view
@@ -1709,7 +1791,7 @@ fn styled_span(fields: &str) -> Result<StyledSpan, Rejection> {
 
 /// View rows may be empty or indented, but not longer than a row or styled.
 fn view_text(text: &str) -> Result<String, Rejection> {
-    if text.chars().count() > MAX_VIEW_ROW_CHARS || text.chars().any(unsafe_char) {
+    if text.chars().count() > MAX_VIEW_ROW_CHARS || !text.chars().all(is_printable) {
         return Err(Rejection::Output(
             "view rows must be printable and at most 120 characters",
         ));
@@ -1717,15 +1799,8 @@ fn view_text(text: &str) -> Result<String, Rejection> {
     Ok(text.trim_end().to_owned())
 }
 
-/// Controls and bidirectional formatting would let a guest restyle or reorder
-/// the terminal row that shows its text.
-fn unsafe_char(c: char) -> bool {
-    c.is_control()
-        || matches!(c, '\u{061c}' | '\u{200e}' | '\u{200f}' | '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}')
-}
-
 fn label(text: &str, limit: usize) -> Result<String, Rejection> {
-    if text.trim().is_empty() || text.chars().count() > limit || text.chars().any(unsafe_char) {
+    if text.trim().is_empty() || text.chars().count() > limit || !text.chars().all(is_printable) {
         return Err(Rejection::Output(
             "labels and messages must be printable and within their length limits",
         ));

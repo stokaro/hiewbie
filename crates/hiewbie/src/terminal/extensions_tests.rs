@@ -610,6 +610,58 @@ fn a_session_decision_applies_or_discards_later_proposals_until_unload() {
     assert!(!ui.editor.document().is_dirty());
 }
 
+#[test]
+fn f3_shows_the_colors_that_the_extension_chose() {
+    use ratatui::style::{Color, Modifier};
+    let chunk = |kind: &[u8; 4], crc: [u8; 4]| [&[0; 4], &kind[..], &crc].concat();
+    let image = [
+        &b"\x89PNG\r\n\x1a\n"[..],
+        &chunk(b"IHDR", [0; 4]),
+        &chunk(b"IEND", [0xae, 0x42, 0x60, 0x82]),
+    ]
+    .concat();
+    let mut ui = ui(&image);
+    ui.editor.dispatch(Command::SetMode(ViewMode::Hex)).unwrap();
+    let example = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../examples/plugins/png-chunks/png-chunks.hxe");
+    load(&mut ui, &example);
+    key(&mut ui, KeyCode::Enter);
+    assert!(ui.run_pending_extension());
+    let color_at = |ui: &mut Ui<MemorySource>, text: &str, after: usize| {
+        let mut terminal = Terminal::new(TestBackend::new(80, 25)).unwrap();
+        terminal.draw(|frame| ui.render(frame)).unwrap();
+        let buffer = terminal.backend().buffer();
+        let line = |y: u16| -> String { (0..80).map(|x| buffer[(x, y)].symbol()).collect() };
+        let (x, y) = (0..25)
+            .find_map(|y| {
+                let line = line(y);
+                let at = line.find(text)?;
+                Some((line[..at].chars().count() + after, y))
+            })
+            .unwrap_or_else(|| panic!("{text} is not shown"));
+        let cell = &buffer[(x as u16, y)];
+        (cell.fg, cell.modifier.contains(Modifier::UNDERLINED))
+    };
+    // The offsets in the list have the same colors.
+    key(&mut ui, KeyCode::Tab);
+    assert_eq!(
+        color_at(&mut ui, "0000000C     4  IHDR", 0).0,
+        Color::LightCyan
+    );
+    assert_eq!(
+        color_at(&mut ui, "00000010     4  wrong CRC", 0).0,
+        Color::LightMagenta
+    );
+    key(&mut ui, KeyCode::F(3));
+    key(&mut ui, KeyCode::Esc);
+    key(&mut ui, KeyCode::Esc);
+    let row = "00000000:";
+    let byte = |index: usize| "00000000:  ".len() + 3 * index;
+    assert_eq!(color_at(&mut ui, row, byte(8)), (Color::LightYellow, true));
+    assert_eq!(color_at(&mut ui, row, byte(12)), (Color::LightCyan, true));
+    assert!(!color_at(&mut ui, row, byte(0)).1);
+}
+
 /// Load the edit example from an existing directory and run it on the
 /// block that is still marked.
 fn propose_again(ui: &mut Ui<MemorySource>, directory: &tempfile::TempDir) {
@@ -739,7 +791,7 @@ fn findings_kept_with_f4_become_comments_that_f4_removes_again() {
     key(&mut ui, KeyCode::F(4));
     let shown = screen(&mut ui, 80, 25);
     assert!(
-        shown.contains("Added 1 comment; 1 already commented"),
+        shown.contains("Added 1 comment; 1 already there"),
         "{shown}"
     );
     // The sidecar is unsaved, the document is unchanged.
@@ -1642,6 +1694,8 @@ fn an_extension_follows_the_cursor_until_it_is_stopped_or_unloaded() {
             len: 2,
         },
         label: "kept".into(),
+        is_name: false,
+        color: None,
     };
     let revision = ui.editor.document().revision().unwrap();
     ui.editor
@@ -1952,6 +2006,125 @@ fn an_extension_asks_for_its_values_and_remembers_them() {
 }
 
 #[test]
+fn f1_starts_with_what_the_extension_says_about_itself() {
+    let mut ui = ui(b"123456789");
+    for offset in [0, 8] {
+        ui.dispatch(Command::Goto(FileOffset::new(offset)));
+        key(&mut ui, KeyCode::Char('*'));
+    }
+    let example = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../examples/plugins/block-sum/block-sum.hxe");
+    let about = |ui: &mut Ui<MemorySource>, next: &str| {
+        key(ui, KeyCode::F(1));
+        let help = screen(ui, 80, 50);
+        for text in [
+            "Checksum of the block 1.0.0",
+            "Adler-32  as in zlib",
+            "── Keys ─",
+            next,
+        ] {
+            assert!(help.contains(text), "{help}");
+        }
+        // The text scrolls like the other rows and runs nothing.
+        key(ui, KeyCode::Down);
+        key(ui, KeyCode::Char(' '));
+        assert!(screen(ui, 80, 50).contains("Checksum of the block 1.0.0"));
+        key(ui, KeyCode::Esc);
+        assert!(!screen(ui, 80, 50).contains("as in zlib"));
+    };
+    load(&mut ui, &example);
+    about(&mut ui, "Rescan");
+    key(&mut ui, KeyCode::Enter);
+    about(&mut ui, "[StringEdit]");
+    key(&mut ui, KeyCode::Enter);
+    assert!(ui.run_pending_extension());
+    about(&mut ui, "Keep");
+    key(&mut ui, KeyCode::Esc);
+
+    // Neither the path field nor an operation has such a text.
+    key(&mut ui, KeyCode::F(2));
+    key(&mut ui, KeyCode::F(1));
+    assert!(!screen(&mut ui, 80, 50).contains("── Keys ─"));
+    key(&mut ui, KeyCode::Esc);
+    key(&mut ui, KeyCode::Esc);
+    key(&mut ui, KeyCode::Up);
+    key(&mut ui, KeyCode::F(1));
+    let help = screen(&mut ui, 80, 50);
+    assert!(
+        help.contains("[Extensions]") && !help.contains("── Keys ─"),
+        "{help}"
+    );
+}
+
+#[test]
+fn the_longest_help_fits_a_narrow_terminal() {
+    let line = "W".repeat(hiewbie_core::extensions::MAX_HELP_CHARS);
+    let lines = vec![line.clone(); hiewbie_core::extensions::MAX_HELP_LINES];
+    let mut help = super::help::Help::new(super::help::HelpTopic::Extensions)
+        .with_notes("Name 1".into(), &lines);
+    let backend = ratatui::backend::TestBackend::new(80, 25);
+    let mut terminal = ratatui::Terminal::new(backend).unwrap();
+    // The selected row has less room than the others.
+    for _ in 0..3 {
+        terminal
+            .draw(|frame| help.render(frame, frame.area()))
+            .unwrap();
+        let screen = terminal.backend().to_string();
+        assert!(screen.contains(&line) && !screen.contains('►'), "{screen}");
+        help.closes(KeyEvent::new(KeyCode::Down, KeyModifiers::NONE));
+    }
+}
+
+#[test]
+fn a_choice_changes_with_the_arrows_and_takes_no_text() {
+    let mut ui = ui(b"123456789");
+    for offset in [0, 8] {
+        ui.dispatch(Command::Goto(FileOffset::new(offset)));
+        key(&mut ui, KeyCode::Char('*'));
+    }
+    let example = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../examples/plugins/block-sum/block-sum.hxe");
+    load(&mut ui, &example);
+    key(&mut ui, KeyCode::Enter);
+    let shown = |ui: &mut Ui<MemorySource>, text: &str, number: usize| {
+        let form = screen(ui, 80, 25);
+        assert!(form.contains(&format!("< {text} >")), "{form}");
+        let hint = format!("Left and Right choose a value, {number} of 5");
+        assert!(form.contains(&hint), "{form}");
+    };
+    shown(&mut ui, "CRC-32", 1);
+    for (code, text, number) in [
+        (KeyCode::Right, "CRC-16", 2),
+        (KeyCode::Left, "CRC-32", 1),
+        (KeyCode::Left, "XOR of bytes", 5),
+        (KeyCode::Right, "CRC-32", 1),
+        (KeyCode::Char(' '), "CRC-16", 2),
+        (KeyCode::Char('s'), "Sum of bytes", 4),
+        (KeyCode::Char('C'), "CRC-32", 1),
+        (KeyCode::Char('c'), "CRC-16", 2),
+        (KeyCode::Char('q'), "CRC-16", 2),
+        (KeyCode::Backspace, "CRC-16", 2),
+        (KeyCode::End, "XOR of bytes", 5),
+        (KeyCode::Home, "CRC-32", 1),
+        (KeyCode::Char('a'), "Adler-32", 3),
+    ] {
+        key(&mut ui, code);
+        shown(&mut ui, text, number);
+    }
+    ui.paste("CRC-16");
+    shown(&mut ui, "Adler-32", 3);
+
+    key(&mut ui, KeyCode::Enter);
+    assert!(ui.run_pending_extension());
+    let results = screen(&mut ui, 80, 25);
+    assert!(results.contains("Adler-32: 091E01DE"), "{results}");
+    // The next form starts with the last choice.
+    key(&mut ui, KeyCode::Esc);
+    key(&mut ui, KeyCode::Enter);
+    shown(&mut ui, "Adler-32", 3);
+}
+
+#[test]
 fn every_label_and_error_of_a_value_fits_the_dialog() {
     for kind in ["text", "hex", "number", "file"] {
         let manifest = format!(
@@ -2067,6 +2240,8 @@ fn a_running_analysis_shows_its_newest_rows() {
         offset: 2,
         len: 3,
         label: "header".into(),
+        is_name: false,
+        color: None,
     }];
     let screen = shown(&report, false, 80, 25);
     assert!(screen.contains("00001002     3  header"), "{screen}");

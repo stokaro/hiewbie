@@ -1,0 +1,17 @@
+hiewbie-extension 2
+id=png-chunks
+name=PNG chunks
+version=1.0.0
+module=png-chunks.wasm
+sha256=d9fbea4bd83e90ac74bd4f58dd1281eeb9025267ad517d7dbf9ed0d893ce3f03
+input=document
+format=0:89504E470D0A1A0A
+run=long
+help=Lists the chunks of a PNG image and checks their CRC.
+help=
+help=Enter on a row goes to its chunk. F3 colors the fields in the
+help=views: the length yellow, the type cyan, a correct CRC green
+help=and a wrong one magenta.
+help=
+help=It lists up to 80 chunks and checks up to 256 MiB of data. A
+help=CRC that it did not check has no color.

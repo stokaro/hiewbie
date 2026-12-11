@@ -2762,7 +2762,7 @@ operation=invert-block
 Supported operation identifiers are `first-block-byte` and `invert-block`.
 Use a unique 1–32 character ID made of lowercase ASCII letters, digits or
 hyphens. The display name is 1–40 printable ASCII characters. LF and CRLF
-are supported. A manifest is limited to 1,024 bytes and each opened document
+are supported. A manifest is limited to 4,096 bytes and each opened document
 can register up to 16 local entries. Registration is in memory for that
 document's session. Original Windows HEM DLL loading remains unavailable.
 [Extension boundary and ABI decision](adr/0007-extension-boundary.md)
@@ -2816,7 +2816,8 @@ block in Hex or Decode. `input=window` analyzes up to 64 KiB from the cursor.
 size. All three use the current logical bytes, including staged changes. More
 lines are optional after `input`, in this order: `format=` lines make F8
 [open the module](#opening-a-format) for matching files, `reads=names` gives the module your
-[names and comments](#names-for-a-module), `storage=private` lets it
+[names and comments](#names-for-a-module), `reads=image` gives it the
+[sections and addresses](#sections-for-a-module), `storage=private` lets it
 [keep data](#private-data) between runs, `output=text` or `output=bytes` lets
 it [derive a file](#derived-output) from the input, `run=long` allows it a
 [longer run](#long-runs), up to four `uses=` lines name
@@ -2856,20 +2857,25 @@ next run.
 changes; F3 again clears the marks, and unloading the extension removes
 them. With the cursor on a marked byte, the status line shows the finding's
 label after the extension ID, as in `[int3-runs] int3 padding`. Your own name
-and comment for that byte come first, and a user color keeps its color. Marks
+and comment for that byte come first, and a user color keeps its color. An extension can
+also choose one of the four colors of [Names](annotations.md) for a finding. The list
+shows its offset in that color, and F3 the bytes, underlined. The
+[png-chunks example](../examples/plugins/README.md) colors the fields of a PNG image. Marks
 are not annotations: they are never saved and do not appear in the annotation
 list. Analysis without the edit capability never changes the document and needs
 no permission. The module sees only the selected bytes, or with
 `input=document` the open file: no path, no other file and no network.
 
-**F4 Keep** adds the findings to [Names](annotations.md) as comments, each at the
-first byte of its finding. F2 in Names or Ctrl+F10 saves them with your own
-annotations, so they are there the next time you open the file. The extension ID
-comes first, as in `; [int3-runs] int3 padding`. A byte that already has a comment,
-yours or that of another extension, keeps it, and the dialog counts such findings.
-F4 on the same findings removes the comments again, and F4 after another run of the
-extension replaces them. Once you edit or reattach such a comment it is yours, and
-F4 leaves it alone. Unloading the extension does not remove them.
+**F4 Keep** adds the findings to [Names](annotations.md), each at its first byte.
+A finding becomes a comment. A module can also suggest a name for a place; the list
+shows such a finding as `run_once · name`, and it becomes a name. F2 in Names or
+Ctrl+F10 saves them with your own annotations, so they are there the next time you
+open the file. The extension ID comes first, as in `; [int3-runs] int3 padding`. A
+byte that already has a name keeps it, and so does a byte with a comment, whether it
+is yours or that of another extension; the dialog counts such findings. F4 on the same
+findings removes the entries again, and F4 after another run of the extension replaces
+them. Once you edit or reattach such an entry it is yours, and F4 leaves it alone.
+Unloading the extension does not remove them.
 
 **F3 Follow** in the catalog lets the selected extension follow the cursor. The
 editor then runs it again after each cursor move and each change of the
@@ -2903,7 +2909,7 @@ command once. When a view accepts keys, they go to the module with the
 focused row. **F3 Mark in views**, or F3, underlines the findings in Hex and Code until the
 document changes, and the status line shows the label at the cursor when it
 has no other message; the browser Text view shows neither annotation colors nor
-marks. **F4 Keep as comments**, or F4, adds the findings to Names, and the sidecar
+marks. **F4 Keep in Names**, or F4, adds the findings to Names, and the sidecar
 export includes them. **Follow with** next to an entry does the same as F3 in the native
 catalog, and **Stop following with** ends it. The
 [Wasm plugin runtime decision](adr/0008-wasm-plugin-runtime.md#production-analysis-abi)
@@ -2982,6 +2988,23 @@ The [entropy-map example](../examples/plugins/README.md) reads the whole file an
 how random each of its parts is. Each part appears when it is done. The example needs
 about 30 seconds for each GiB on a current computer.
 
+### Help for a module
+
+The last lines of a manifest can say what the extension does and how to use it:
+
+```text
+help=Computes one checksum of the marked block.
+help=
+help=CRC-16    polynomial A001, as in LHA and ARC
+```
+
+**F1** shows this text above the keys, after the name and the version: in the catalog
+for the selected extension, in its form, and over its results. A manifest can have 24
+such lines with up to 62 printable characters each, in any language.
+
+In the browser, F1 does the same, and the form and the results have an **F1 Help**
+button. **Editor help** in that panel opens the general help.
+
 ### Values for a module
 
 A module can ask for up to four values before it runs, for example a key or a
@@ -2999,6 +3022,7 @@ argument=key:hex:Key bytes:
 | `hex` | Pairs of hexadecimal digits, with or without spaces | The bytes |
 | `number` | Hexadecimal, or decimal with the suffix `t` | An unsigned 64-bit number, least significant byte first |
 | `file` | The path of a file of at most 1 MiB; in the browser, a file you choose | The content of the file |
+| `choice` | One of up to 16 texts that the manifest lists | The text |
 
 Enter on such an entry opens a form. Typing replaces the value a field starts
 with; a caret key keeps it for editing. Tab, Up and Down change the field, Enter
@@ -3007,6 +3031,18 @@ kind is reported next to the form, and nothing runs. The form starts with your l
 values until the extension is unloaded. A value is limited to 256 bytes. The ID
 follows the rules of an extension ID, and a label has up to 24 characters. The
 catalog shows `has values` for such an entry.
+
+For a `choice` the manifest lists the texts in place of the default, and the form starts
+with the first one:
+
+```text
+argument=sum:choice:Checksum:CRC-32|CRC-16|Adler-32
+```
+
+Left and Right go through the list, Home and End go to its ends, and a letter goes to
+the next text that starts with it. On the command line, give the text as it is in the
+manifest. The [block-sum example](../examples/plugins/README.md) computes the checksum
+that you choose.
 
 The browser shows the same form after you choose the entry.
 The [dwords-in-range example](../examples/plugins/README.md) finds 32-bit values
@@ -3058,6 +3094,16 @@ them from the sidecar next to the file. A sidecar for another revision of the fi
 ends the command with an error; reconcile it in the editor first. The
 [names-to-header example](../examples/plugins/README.md) writes the names as a C
 header.
+
+### Sections for a module
+
+A module whose manifest says `reads=image` gets what the editor knows about the open
+file: its name without the directory, the current view and decoder, and for an
+executable the format, the base address, the entry point, the mapped ranges and the
+sections. So it can show virtual addresses and work on one section without its own
+parser. The catalog shows `reads sections` for such an entry. The
+[section-entropy example](../examples/plugins/README.md) lists the sections with their
+entropy.
 
 ### Derived output
 

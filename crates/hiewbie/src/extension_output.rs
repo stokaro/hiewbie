@@ -8,6 +8,7 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::AtomicBool;
 
 use hiewbie::file::{self, FileSource, SaveError, SaveJob};
+use hiewbie_core::annotations::MarkColor;
 use hiewbie_core::extensions::{
     AnalysisManifest, Descriptor, EditDecision, EditGrants, Input, ProposedEdit,
 };
@@ -387,6 +388,11 @@ struct FindingRow<'a> {
     #[serde(flatten)]
     range: RangeRow,
     label: &'a str,
+    /// The label is a name for the first byte.
+    name: bool,
+    color: Option<&'static str>,
+    #[serde(skip)]
+    listed: String,
 }
 
 #[derive(Serialize)]
@@ -474,6 +480,9 @@ impl<'a> Output<'a> {
                 .map(|finding| FindingRow {
                     range: range(finding.offset, finding.len),
                     label: &finding.label,
+                    name: finding.is_name,
+                    color: finding.color.map(MarkColor::name),
+                    listed: finding.listed(),
                 })
                 .collect(),
             view: report
@@ -521,7 +530,7 @@ impl<'a> Output<'a> {
                 output,
                 "  {} {}",
                 finding.range,
-                escaped_text(finding.label)
+                escaped_text(&finding.listed)
             )?;
         }
         if let Some(edit) = &self.proposed_edit {

@@ -3335,8 +3335,8 @@ function showExtensions() {
             status.textContent = "Select the extension manifest (.hxe) with its module.";
             return;
         }
-        if (file.size > 1024) {
-            status.textContent = "Extension manifests are limited to 1024 bytes.";
+        if (file.size > 4096) {
+            status.textContent = "Extension manifests are limited to 4096 bytes.";
             return;
         }
         // A slow read must not register a manifest in a different document.
@@ -3378,6 +3378,7 @@ function showExtensions() {
         });
         entry.title = extension.description;
         entry.dataset.dialogContent = "";
+        entry.dataset.extension = index;
         entry.disabled = extension.block && (!frame.block_marked || frame.mode === "Text");
         if (extension.follows != null) {
             const follow = button(extension.follows
@@ -3410,11 +3411,45 @@ function runExtension(extension, index, values = []) {
     return send("run_extension", { index, arguments: values });
 }
 
+// The extension that F1 is about, if its manifest has help: the one whose form
+// or results are shown, or the one with the focus in the catalog.
+function extensionWithHelp() {
+    const shown = dialogForm.querySelector(".extension-help")?.dataset.extension
+        ?? document.activeElement?.dataset.extension;
+    const extension = shown === undefined ? null : frame?.extensions[shown];
+    return extension?.help.length ? extension : null;
+}
+
+function extensionHelpButton(index) {
+    const extension = frame.extensions[index];
+    if (!extension?.help.length) return [];
+    const help = button("F1 Help", () => showExtensionHelp(extension));
+    help.classList.add("extension-help");
+    help.dataset.extension = index;
+    return [help];
+}
+
+function showExtensionHelp(extension) {
+    const text = document.createElement("div");
+    text.className = "context-help extension-help-text";
+    text.textContent = extension.help.join("\n");
+    openPanel(`Help · ${extension.name} ${extension.version}`,
+        [text, button("Editor help", showHelp), button("Esc", closePanel)]);
+}
+
 const MAX_ARGUMENT_FILE_BYTES = 1024 * 1024;
 
 // Opens over the catalog, so Cancel returns there. The worker checks the text.
 function showExtensionArguments(extension, index) {
     const fields = extension.arguments.map((argument) => {
+        if (argument.choices.length) {
+            const wrapper = document.createElement("label");
+            const field = document.createElement("select");
+            field.replaceChildren(...argument.choices.map((choice) => new Option(choice, choice)));
+            field.value = argument.text;
+            wrapper.append(argument.label, field);
+            return { wrapper, field, choice: true };
+        }
         const entry = input(argument.label, argument.file ? "" : argument.text);
         if (argument.file) {
             // A page cannot fill in a file, so the last choice is named beside
@@ -3431,10 +3466,11 @@ function showExtensionArguments(extension, index) {
     const note = document.createElement("p");
     note.setAttribute("role", "alert");
     note.hidden = true;
-    for (const { field, file } of fields) if (!file) bindDataOnlyPaste(field, note);
+    for (const { field, file, choice } of fields) if (!file && !choice) bindDataOnlyPaste(field, note);
     const run = button("Run", null, "submit");
     openPanel(`Extensions · ${extension.name}`,
-        [...fields.map(({ wrapper }) => wrapper), note, run, button("Cancel", closePanel)]);
+        [...fields.map(({ wrapper }) => wrapper), note, run, ...extensionHelpButton(index),
+            button("Cancel", closePanel)]);
     dialogForm.onsubmit = async (event) => {
         event.preventDefault();
         if (run.disabled) return;
@@ -3586,8 +3622,12 @@ function renderExtensionResults(data) {
     const rows = data.rows.map((row, index) => {
         // Labels are plugin text the runtime has already checked for
         // controls and bidirectional formatting.
-        const entry = button(`${row.offset} ${row.length.padStart(5)}  ${row.label}`,
-            () => send("extension_finding", { ticket: data.ticket, index }));
+        const entry = button("", () => send("extension_finding", { ticket: data.ticket, index }));
+        // The offset has the color that the bytes get with F3.
+        const offset = document.createElement("span");
+        offset.textContent = row.offset;
+        if (row.color) offset.className = `extension_${row.color}`;
+        entry.append(offset, ` ${row.length.padStart(5)}  ${row.label}`);
         entry.dataset.dialogContent = "";
         entry.classList.add("extension-finding");
         entry.disabled = data.live;
@@ -3649,7 +3689,7 @@ function renderExtensionResults(data) {
     const mark = button(data.marked ? "F3 Clear marks" : "F3 Mark in views",
         () => send("extension_mark", { ticket: data.ticket }));
     mark.title = "Underline the findings in the views until the document changes";
-    const keep = button("F4 Keep as comments", () => send("extension_keep", { ticket: data.ticket }));
+    const keep = button("F4 Keep in Names", () => send("extension_keep", { ticket: data.ticket }));
     keep.title = "Add the findings to Names; choose again to remove them";
     releaseExtensionOutput();
     extensionResultsPanel = { ...shown, output: data.output };
@@ -3671,8 +3711,9 @@ function renderExtensionResults(data) {
         header.push(button("F8 Executable inspection", showOwnHeader));
         header[0].title = "Show the editor's own page for this file";
     }
+    const help = extensionHelpButton(frame.extensions.findIndex(({ name }) => name === data.name));
     openPanel(`Extensions · ${data.name}`,
-        [summary, ...view, ...rows, ...save, mark, keep, ...header, button("Esc", closeExtensionResults)]);
+        [summary, ...view, ...rows, ...save, mark, keep, ...header, ...help, button("Esc", closeExtensionResults)]);
     if (position && view.length) {
         const [list] = view;
         if (position.row >= 0) {
@@ -5409,6 +5450,9 @@ document.addEventListener("keydown", (event) => {
             else if (offsetPanel) action = closeOffsetTable;
             else if (calculatorPanel) action = closeCalculator;
             else action = closePanel;
+        } else if (key === "F1" && layer === "normal" && extensionWithHelp()) {
+            const extension = extensionWithHelp();
+            action = () => showExtensionHelp(extension);
         } else if (key === "F1" && layer === "normal" && dialogTitle.textContent !== "Help") action = showHelp;
         if (!action && modes.length && (key === "ArrowUp" || key === "ArrowDown") && layer === "normal") {
             action = () => {

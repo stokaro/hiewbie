@@ -1,0 +1,9 @@
+hiewbie-extension 2
+id=section-entropy
+name=Entropy of sections
+version=1.0.0
+module=section-entropy.wasm
+sha256=da5ef7b2682b64ca366c754e0e4163befa4d93ed072ac491189dfa2bfcd95e3b
+input=document
+reads=image
+run=long

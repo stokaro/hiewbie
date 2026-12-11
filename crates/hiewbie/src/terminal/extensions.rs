@@ -34,6 +34,7 @@ use crate::extension_run::{PendingRun, RunError, load_module, read_argument_file
 use crate::settings::extension_data;
 
 use super::analysis::AnalysisPage;
+use super::annotations::mark_style;
 use super::field::{History, TextField};
 use super::hex_view::BYTE_BODY;
 use super::modal_keys::{self, Binding};
@@ -94,7 +95,7 @@ const REVIEW_KEYS: &[Binding<ExtensionAction>] = &[
 const MARK_KEY: Binding<ExtensionAction> = Binding::new(3, "Mark", ExtensionAction::Mark)
     .documented("Underline and label the findings until the document changes");
 const KEEP_KEY: Binding<ExtensionAction> = Binding::new(4, "Keep", ExtensionAction::Keep)
-    .documented("Add the findings to Names as comments; F4 again removes them");
+    .documented("Add the findings to Names as names and comments; F4 again removes them");
 
 const SAVE_KEY: Binding<ExtensionAction> = Binding::new(2, "Save", ExtensionAction::Save)
     .documented("Save what the extension derived to a new file");
@@ -204,6 +205,51 @@ impl ArgumentForm {
         self.fields.iter().map(TextField::text).collect()
     }
 
+    /// The field that takes typed and pasted text. A choice takes neither.
+    fn text_field(&self) -> Option<&TextField> {
+        let argument = &self.manifest.arguments[self.active];
+        (argument.kind != ArgumentKind::Choice).then(|| &self.fields[self.active])
+    }
+
+    fn text_field_mut(&mut self) -> Option<&mut TextField> {
+        let argument = &self.manifest.arguments[self.active];
+        (argument.kind != ArgumentKind::Choice).then(|| &mut self.fields[self.active])
+    }
+
+    /// Where the active choice is in its list.
+    fn chosen(&self) -> usize {
+        let text = self.fields[self.active].text();
+        let mut choices = self.manifest.arguments[self.active].choices.iter();
+        choices.position(|choice| *choice == text).unwrap_or(0)
+    }
+
+    /// Left and Right go through the list. A letter goes to the next text
+    /// that starts with it.
+    fn choose(&mut self, key: KeyCode) -> bool {
+        let choices = &self.manifest.arguments[self.active].choices;
+        let (count, old) = (choices.len(), self.chosen());
+        let new = match key {
+            KeyCode::Left => (old + count - 1) % count,
+            KeyCode::Right | KeyCode::Char(' ') => (old + 1) % count,
+            KeyCode::Home => 0,
+            KeyCode::End => count - 1,
+            KeyCode::Char(letter) => {
+                let starts = |index: &usize| {
+                    let first = choices[*index].chars().next();
+                    first.is_some_and(|first| first.eq_ignore_ascii_case(&letter))
+                };
+                let after = (1..=count).map(|step| (old + step) % count);
+                match after.clone().find(starts) {
+                    Some(index) => index,
+                    None => return false,
+                }
+            }
+            _ => return false,
+        };
+        self.fields[self.active] = TextField::extension_argument(&choices[new]);
+        true
+    }
+
     fn render(&self, frame: &mut Frame<'_>, body: Rect, error: Option<&str>) {
         let title = format!("{} needs values", escaped_text(&self.manifest.name));
         frame.render_widget(Paragraph::new(title).style(PANEL), row(body, 0));
@@ -224,10 +270,21 @@ impl ArgumentForm {
                     line.width - ARGUMENT_COLUMN,
                     1,
                 );
-                field.render(frame, area, active, false);
+                if argument.kind == ArgumentKind::Choice {
+                    let text = format!("< {} >", field.text());
+                    frame.render_widget(Paragraph::new(text).style(style), area);
+                } else {
+                    field.render(frame, area, active, false);
+                }
             }
         }
-        let hint = format!("Enter {}", self.manifest.arguments[self.active].kind.hint());
+        let argument = &self.manifest.arguments[self.active];
+        let hint = if argument.kind == ArgumentKind::Choice {
+            let (number, count) = (self.chosen() + 1, argument.choices.len());
+            format!("Left and Right choose a value, {number} of {count}")
+        } else {
+            format!("Enter {}", argument.kind.hint())
+        };
         let keys = if self.fields.len() > 1 {
             "Enter runs | Tab next value | Esc returns"
         } else {
@@ -394,11 +451,26 @@ impl ExtensionPicker {
         }
     }
 
+    /// The extension that Help is about: the one whose form or results are
+    /// shown, or the selected one.
+    fn described<'a>(&'a self, catalog: &'a Catalog) -> Option<&'a AnalysisManifest> {
+        if self.path.is_some() {
+            return None;
+        }
+        let form = self.form.as_ref().map(|form| &form.manifest);
+        let results = self.results.as_ref().map(|results| &results.manifest);
+        form.or(results)
+            .or_else(|| match catalog.entry(self.selected)? {
+                Entry::Analysis(manifest) => Some(manifest),
+                Entry::Operation { .. } => None,
+            })
+    }
+
     pub(super) fn paste_limit(&self) -> Option<usize> {
         let form = self.form.as_ref();
         self.path
             .as_ref()
-            .or(form.and_then(|form| form.fields.get(form.active)))
+            .or(form.and_then(ArgumentForm::text_field))
             .filter(|field| self.help.is_none() && !field.browsing_history())
             .map(TextField::limit)
     }
@@ -408,7 +480,7 @@ impl ExtensionPicker {
         if let Some(field) = self
             .path
             .as_mut()
-            .or(form.and_then(|form| form.fields.get_mut(form.active)))
+            .or(form.and_then(ArgumentForm::text_field_mut))
             && self.help.is_none()
             && !field.browsing_history()
         {
@@ -609,7 +681,12 @@ impl ExtensionPicker {
                     PANEL
                 };
                 frame.render_widget(
-                    Paragraph::new(finding_line(results.base, finding)).style(style),
+                    Paragraph::new(finding_line(
+                        results.base,
+                        finding,
+                        index != results.selected,
+                    ))
+                    .style(style),
                     row(body, (index - first) as u16),
                 );
             }
@@ -755,7 +832,12 @@ impl<S: ByteSource> Ui<S> {
                     } else {
                         HelpTopic::Extensions
                     };
-                    picker.help = Some(Help::new(topic).with_bindings(picker.functions()));
+                    let mut help = Help::new(topic).with_bindings(picker.functions());
+                    if let Some(manifest) = picker.described(&self.extensions) {
+                        let heading = format!("{} {}", manifest.name, manifest.version);
+                        help = help.with_notes(heading, &manifest.help);
+                    }
+                    picker.help = Some(help);
                 }
                 ExtensionAction::Load | ExtensionAction::Save => {
                     picker.path = Some(TextField::path());
@@ -853,7 +935,7 @@ impl<S: ByteSource> Ui<S> {
                 }
                 ExtensionAction::Keep => {
                     if let Some(results) = &picker.results {
-                        let kept = self.editor.toggle_extension_comments(
+                        let kept = self.editor.toggle_extension_findings(
                             &results.manifest.id,
                             results.revision.clone(),
                             hiewbie_plugin::marks(results.base, &results.findings),
@@ -955,10 +1037,17 @@ impl<S: ByteSource> Ui<S> {
                         }
                     }
                 }
-                _ => match form.fields[form.active].edit(key) {
-                    Ok(true) => picker.error = None,
-                    Ok(false) => {}
-                    Err(error) => picker.error = Some(error.into()),
+                (code, modifiers) => match form.text_field_mut().map(|field| field.edit(key)) {
+                    Some(Ok(true)) => picker.error = None,
+                    Some(Ok(false)) => {}
+                    Some(Err(error)) => picker.error = Some(error.into()),
+                    None => {
+                        if !modifiers.intersects(KeyModifiers::CONTROL | KeyModifiers::ALT)
+                            && form.choose(code)
+                        {
+                            picker.error = None;
+                        }
+                    }
                 },
             }
         } else if let Some(proposal) = picker
@@ -1871,13 +1960,19 @@ fn view_line(base: FileOffset, row: &ViewRow, mut hidden: usize, colored: bool) 
     line
 }
 
-fn finding_line(base: FileOffset, finding: &Finding) -> String {
-    format!(
-        "{:08X} {:>5X}  {}",
-        base.get() + finding.offset,
-        finding.len,
-        escaped_text(&finding.label)
-    )
+/// The offset has the color that the bytes get with F3, except in the selected
+/// row.
+fn finding_line(base: FileOffset, finding: &Finding, colored: bool) -> Line<'static> {
+    let color = finding.color.filter(|_| colored);
+    let style = color.map_or_else(Style::new, |color| mark_style(BYTE_BODY, color));
+    Line::from(vec![
+        Span::styled(format!("{:08X}", base.get() + finding.offset), style),
+        Span::raw(format!(
+            " {:>5X}  {}",
+            finding.len,
+            escaped_text(&finding.listed())
+        )),
+    ])
 }
 
 /// The panel of a running analysis: what it showed so far, with the newest
@@ -1913,7 +2008,7 @@ pub(super) fn render_run(frame: &mut Frame<'_>, base: FileOffset, news: &News, c
     let lines: Vec<Line<'_>> = if report.view.is_empty() {
         let findings = report.findings.iter().skip(first);
         findings
-            .map(|finding| Line::raw(finding_line(base, finding)))
+            .map(|finding| finding_line(base, finding, true))
             .collect()
     } else {
         let rows = report.view.iter().skip(first);

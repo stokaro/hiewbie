@@ -3947,6 +3947,38 @@ def wasm_analysis(binary: Path, directory: Path) -> None:
         session.send(ESC, "Exit from view", expect_exit=True)
         session.finish()
 
+    # A module can give each finding a color.
+    image = directory / "pixel.png"
+    image_bytes = bytes.fromhex(
+        "89504e470d0a1a0a0000000d49484452000000010000000108000000003a7e9b55"
+        "0000000a49444154789c6368000000820081000000000000000049454e44ae426082")
+    image.write_bytes(image_bytes)
+    os.utime(image, ns=(mtime_ns, mtime_ns))
+    png_example = Path(__file__).resolve().parents[1] / "examples/plugins/png-chunks"
+    for file in ("png-chunks.hxe", "png-chunks.wasm"):
+        shutil.copyfile(png_example / file, readers / file)
+    with PtySession(binary, image, "Wasm module that colors fields",
+                    editor_options=("--mode", "hex"),
+                    editor_environment={"XDG_CONFIG_HOME": str(directory / "reader-config")}) as session:
+        session.settle(require_output=False, output_marker=(0, b"Quit"))
+        session.send(F8, "Open the chunks of the image")
+        on_screen(session, "3 chunks; 1 wrong CRC", "F8 did not list the chunks")
+        session.send(F3, "Color the fields in the view")
+        on_screen(session, "Marked 9 findings", "F3 did not mark the fields")
+        # The screen model has no styles. Light cyan is 96 in the 16-color
+        # palette and color 14 in the larger one.
+        start = len(session.output)
+        session.send(ESC, "Return to the view")
+        deadline = min(session.deadline, time.monotonic() + ACTION_SECONDS)
+        colored = re.compile(rb"\x1b\[(?:[0-9;]*;)?(?:96|38;5;14)(?:;[0-9;]*)?m")
+        while not colored.search(session.output, start):
+            if time.monotonic() >= deadline:
+                session.fail("The view did not show a type in its color")
+            session.read_available(0.025)
+        session.expect_file(image_bytes, mtime_ns=mtime_ns)
+        session.send(ESC, "Exit from view", expect_exit=True)
+        session.finish()
+
     # An extension that follows the cursor marks copies of the bytes there
     # after each move, without a key of its own.
     repeated = directory / "repeated.bin"
@@ -4034,6 +4066,31 @@ def wasm_analysis(binary: Path, directory: Path) -> None:
         session.send(b"\r", "Open the form again")
         on_screen(session, "401FFF", "The form forgot the last values")
         session.send(ESC + ESC, "Return to the view")
+        session.expect_file(address_bytes, mtime_ns=addresses_mtime)
+        session.send(ESC, "Exit from view", expect_exit=True)
+        session.finish()
+
+    # A choice changes with the arrows.
+    choice_example = Path(__file__).resolve().parents[1] / "examples/plugins/block-sum"
+    for file in ("block-sum.hxe", "block-sum.wasm"):
+        shutil.copyfile(choice_example / file, directory / file)
+    with PtySession(binary, addresses, "Wasm module with a choice") as session:
+        session.send(b"*" + RIGHT * 3 + b"*", "Mark a block")
+        session.send(F11 + F2, "Open the manifest path from the catalog", expect_output=b"Path:")
+        session.send(bracketed_paste(str(directory / "block-sum.hxe").encode()) + b"\r",
+                     "Load and verify the example with a choice")
+        on_screen(session, "Checksum of the block", "The example with a choice did not load")
+        session.send(b"\r", "Open the form")
+        on_screen(session, "< CRC-32 >", "The form did not start with the first choice")
+        session.send(RIGHT * 3, "Choose the fourth value")
+        on_screen(session, "< Sum of bytes >", "The arrows did not change the choice")
+        session.send(b"\x1bOP", "Open Help over the form")
+        on_screen(session, "Computes one checksum of the marked block.", "F1 did not show the help of the module")
+        session.send(ESC, "Return to the form")
+        session.send(b"\r", "Run the module with the choice")
+        on_screen(session, "Sum of bytes: 00000000", "The module did not get the choice")
+        session.send(ESC, "Return to the catalog")
+        session.send(ESC, "Return to the view")
         session.expect_file(address_bytes, mtime_ns=addresses_mtime)
         session.send(ESC, "Exit from view", expect_exit=True)
         session.finish()
@@ -4163,6 +4220,64 @@ def wasm_analysis(binary: Path, directory: Path) -> None:
         session.send(ESC, "Close the results")
         session.send(ESC, "Close the catalog")
         session.expect_file(address_bytes, mtime_ns=addresses_mtime)
+        session.send(ESC, "Exit from view", expect_exit=True)
+        session.finish()
+
+    # A module that declares reads=image gets the sections of an executable.
+    section_example = Path(__file__).resolve().parents[1] / "examples/plugins/section-entropy"
+    for file in ("section-entropy.hxe", "section-entropy.wasm"):
+        shutil.copyfile(section_example / file, directory / file)
+    program = directory / "sections.exe"
+    program_bytes = pe_goto_alignment_fixture(pe32_plus=True)
+    program.write_bytes(program_bytes)
+    program_mtime = program.stat().st_mtime_ns
+    with PtySession(binary, program, "Wasm module that reads the sections",
+                    editor_options=("--mode", "hex")) as session:
+        session.send(b"\x1b[1;3P", "Display physical file offsets")
+        session.send(F11 + F2, "Open the manifest path from the catalog", expect_output=b"Path:")
+        session.send(bracketed_paste(str(directory / "section-entropy.hxe").encode()) + b"\r",
+                     "Load and verify the section example")
+        on_screen(session, "reads sections", "The catalog does not say that the module reads sections")
+        session.send(b"\r", "Run the module")
+        on_screen(session, "bits per byte in sections.exe", "The module did not get the file name")
+        session.send(DOWN + b"\r", "Go to the second section")
+        on_screen(session, "00000A00│", "The row did not go to the section")
+        session.expect_file(program_bytes, mtime_ns=program_mtime)
+        session.send(ESC, "Exit from view", expect_exit=True)
+        session.finish()
+
+    # A module can suggest names. F4 keeps them, and the sidecar saves them.
+    nm_example = Path(__file__).resolve().parents[1] / "examples/plugins/nm-names"
+    for file in ("nm-names.hxe", "nm-names.wasm"):
+        shutil.copyfile(nm_example / file, directory / file)
+    symbols = directory / "symbols.txt"
+    symbols.write_text("0000000140001010 T run_once\n0000000140002004 D lookup\n                 U exit\n",
+                       encoding="ascii")
+    with PtySession(binary, program, "Wasm module that suggests names",
+                    editor_options=("--mode", "hex")) as session:
+        session.send(b"\x1b[1;3P", "Display physical file offsets")
+        session.send(F11 + F2, "Open the manifest path from the catalog", expect_output=b"Path:")
+        session.send(bracketed_paste(str(directory / "nm-names.hxe").encode()) + b"\r",
+                     "Load and verify the naming example")
+        on_screen(session, "reads sections, has values", "The naming example did not load")
+        session.send(b"\r", "Open the form")
+        on_screen(session, "Output of nm", "The form does not ask for the list")
+        session.send(bracketed_paste(str(symbols).encode()) + b"\r", "Name the list")
+        on_screen(session, "00000210     1  run_once · name", "The results do not list the name")
+        session.send(F4, "Keep the names")
+        on_screen(session, "Added 2 names", "F4 did not keep the names")
+        session.send(DOWN + b"\r", "Go to the second name")
+        on_screen(session, "00000A04│", "The row did not go to the named byte")
+        on_screen(session, "[nm-names] lookup", "The name did not appear at the cursor")
+        session.send(b"\x1b[21;5~", "Save the names in the sidecar")
+        on_screen(session, "Annotation sidecar saved", "Ctrl+F10 did not save the names")
+        session.expect_file(program_bytes, mtime_ns=program_mtime)
+        session.send(ESC, "Exit from view", expect_exit=True)
+        session.finish()
+    with PtySession(binary, program, "Names of a Wasm module after a restart") as session:
+        session.send(b"\x1b[24~", "Open Names")
+        on_screen(session, "FO 210  Name  [nm-names] run_once", "Names did not list the kept name")
+        session.send(ESC, "Close Names")
         session.send(ESC, "Exit from view", expect_exit=True)
         session.finish()
 

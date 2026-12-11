@@ -120,6 +120,10 @@ pub(crate) enum Request {
     Mode {
         mode: String,
     },
+    /// The browser knows the name of the selected file.
+    FileName {
+        name: String,
+    },
     Move {
         direction: i8,
         row: bool,
@@ -507,6 +511,10 @@ enum Style {
     AnnotationMagenta,
     /// A range an extension reported, until the document changes.
     ExtensionMark,
+    ExtensionYellow,
+    ExtensionCyan,
+    ExtensionGreen,
+    ExtensionMagenta,
     Edge,
     Selected,
     Changed,
@@ -1817,6 +1825,10 @@ impl<S: ByteSource> Session<S> {
             Request::Resize { columns, rows } => {
                 self.columns = usize::from(columns).clamp(28, 240);
                 self.rows = usize::from(rows).clamp(1, 80);
+                return Ok(());
+            }
+            Request::FileName { name } => {
+                self.editor.set_file_name(&name);
                 return Ok(());
             }
             Request::Mode { mode } => Command::SetMode(match mode.as_str() {
@@ -6400,6 +6412,47 @@ mod tests {
     }
 
     #[test]
+    fn browser_offers_the_listed_values_of_a_choice() {
+        let mut session = Session::new(MemorySource::new(b"123456789".to_vec()));
+        session.register_analysis_extension(
+            include_str!("../../../examples/plugins/block-sum/block-sum.hxe").as_bytes(),
+            include_bytes!("../../../examples/plugins/block-sum/block-sum.wasm"),
+        );
+        let range = hiewbie_core::formats::FileRange {
+            offset: FileOffset::new(0),
+            len: 9,
+        };
+        let command = Command::SelectFileBlock(range);
+        session.editor.dispatch(command).unwrap();
+        let index = session.frame().extensions.len() - 1;
+        let field = |session: &mut Session<MemorySource>| {
+            let argument = &session.frame().extensions[index].arguments[0];
+            (argument.text.clone(), argument.choices.join("|"))
+        };
+        let choices = "CRC-32|CRC-16|Adler-32|Sum of bytes|XOR of bytes".to_owned();
+        assert_eq!(field(&mut session), ("CRC-32".into(), choices.clone()));
+        let entry = &session.frame().extensions[index];
+        assert_eq!(entry.version, "1.0.0");
+        assert_eq!(entry.help[0], "Computes one checksum of the marked block.");
+        session.request(Request::RunExtension {
+            index,
+            arguments: vec!["MD5".into()],
+        });
+        let frame = session.frame();
+        assert!(frame.request_failed && frame.extension_run.is_none());
+        assert!(frame.status.contains("Checksum: choose CRC-32, CRC-16"));
+
+        session.request(Request::RunExtension {
+            index,
+            arguments: vec!["CRC-16".into()],
+        });
+        finish_extension(&mut session);
+        let results = session.frame().extension_results.unwrap();
+        assert_eq!(results.summary, "CRC-16: BB3D");
+        assert_eq!(field(&mut session), ("CRC-16".into(), choices));
+    }
+
+    #[test]
     fn browser_runs_an_extension_with_the_service_of_another_one() {
         let mut session = Session::new(MemorySource::new(
             b"\0aHR0cDovL2V4YW1wbGUuY29tLw==\0".to_vec(),
@@ -6633,6 +6686,80 @@ mod tests {
         assert_eq!(results.summary, "1 name as a C header");
         let text = std::str::from_utf8(session.extension_output(ticket).unwrap()).unwrap();
         assert!(text.ends_with("#define lookup_table 0x8 /* file offset */\n"));
+    }
+
+    #[test]
+    fn browser_tells_a_module_about_the_sections_and_the_file_name() {
+        // An x86-64 ELF file that maps its 128 bytes at 0x400000.
+        let mut elf = vec![0; 128];
+        elf[..7].copy_from_slice(b"\x7fELF\x02\x01\x01");
+        for (at, byte) in [
+            (16, 2),
+            (18, 62),
+            (20, 1),
+            (32, 64),
+            (52, 64),
+            (54, 56),
+            (56, 1),
+            (64, 1),
+            (68, 5),
+            (82, 0x40),
+            (96, 128),
+            (104, 128),
+        ] {
+            elf[at] = byte;
+        }
+        let mut session = Session::new(MemorySource::new(elf));
+        session.request(Request::FileName {
+            name: "tool.elf".into(),
+        });
+        session.register_analysis_extension(
+            include_str!("../../../examples/plugins/section-entropy/section-entropy.hxe")
+                .as_bytes(),
+            include_bytes!("../../../examples/plugins/section-entropy/section-entropy.wasm"),
+        );
+        let frame = session.frame();
+        assert!(!frame.request_failed, "{}", frame.status);
+        let index = frame.extensions.len() - 1;
+        let description = &frame.extensions[index].description;
+        assert!(description.ends_with("· reads sections, can take minutes"));
+        session.request(Request::RunExtension {
+            index,
+            arguments: Vec::new(),
+        });
+        finish_extension(&mut session);
+        let results = session.frame().extension_results.unwrap();
+        assert_eq!(
+            results.summary,
+            "0 of 1 mapped parts have more than 7.50 bits per byte in tool.elf"
+        );
+        assert!(results.view[0].text.starts_with("LOAD[0]"));
+
+        // With the mapped range a module can name places by their address.
+        session.request(Request::ExtensionResultsClose);
+        session.register_analysis_extension(
+            include_str!("../../../examples/plugins/nm-names/nm-names.hxe").as_bytes(),
+            include_bytes!("../../../examples/plugins/nm-names/nm-names.wasm"),
+        );
+        let index = session.frame().extensions.len() - 1;
+        session.set_extension_file(index, 0, b"400010 T run_once\n400040 D table\n");
+        session.request(Request::RunExtension {
+            index,
+            arguments: vec!["symbols.txt".into()],
+        });
+        let ticket = finish_extension(&mut session);
+        let frame = session.frame();
+        let results = frame.extension_results.unwrap();
+        assert_eq!(results.summary, "2 names", "{}", frame.status);
+        assert_eq!(results.rows[1].label, "table \u{b7} name");
+        session.request(Request::ExtensionKeep { ticket });
+        assert_eq!(session.frame().status, "Added 2 names");
+        let kept = &session.editor.annotations().entries()[0];
+        assert_eq!(
+            kept.value,
+            hiewbie_core::annotations::AnnotationValue::Name("run_once".into())
+        );
+        assert_eq!(kept.owner.as_deref(), Some("nm-names"));
     }
 
     #[test]

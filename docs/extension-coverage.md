@@ -22,7 +22,7 @@ there, not that a particular module has a replacement.
 | --- | --- | --- |
 | Read the open file | Works | A marked block, up to 64 KiB from the cursor, or any range of the whole file, with staged bytes, also above 4 GiB (`zip-entries`, `entropy-map`) |
 | Cursor and file length | Works | `same-bytes` works on the bytes at the cursor |
-| Section addresses, file name and current mode | Missing | A module gets file offsets only. It cannot translate between an offset, an RVA and a VA, and has to parse the headers itself |
+| Section addresses, file name and current mode | Works | `section-entropy`. Mapped ranges translate between a file offset, an RVA and a VA |
 | Second file | Part | The user names a file of up to 1 MiB, and the module gets its content (`pattern-list`). There is no access to a larger file or to another open document |
 | Change bytes | Works | One proposal in a run, one undo step, with consent (`int3-to-nop`) |
 | Insert and remove bytes | Works | Up to 256 ranges in one undo step (`hex-to-bytes`) |
@@ -32,8 +32,8 @@ there, not that a particular module has a replacement.
 | Go to an address, change the mode, mark a block, list references | Works | The module attaches the command to a row, and the user accepts the row (`mz-header`) |
 | Search | Part | A module scans the bytes itself. It cannot start the editor's search or continue it with F7 |
 | Read names and comments | Works | `names-to-header` |
-| Add comments | Part | The user keeps findings as comments with F4. A module cannot add a name, and cannot change or delete what the user wrote |
-| Color ranges in the views | Part | Findings are underlined in Hex, Decode and, in the native editor, Text. A module cannot choose a color |
+| Add names and comments | Works | The user keeps up to 256 findings of a run as names and comments with F4 (`nm-names`, `int3-runs`). A name or comment that is there already stays, and a module cannot change or delete what the user wrote |
+| Color ranges in the views | Works | F3 marks findings in Hex, Decode and, in the native editor, Text, in one of four colors that the module chooses (`png-chunks`) or only underlined. The user's colors come first |
 | Clipboard | Part | On Windows, text output can go to the clipboard. A module cannot read the clipboard |
 | Keep settings | Works | 64 KiB for each extension (`mz-header`) |
 | Packaged data files | Part | Data can be a part of the module, which has at most 1 MiB |
@@ -50,12 +50,12 @@ there, not that a particular module has a replacement.
 | --- | --- | --- |
 | List, load, reload and unload | Works | F11 with the extension directory, F2, F5 and F8; a manifest that does not load stays in the list with its error |
 | Open for a file type | Works | F8 for files that the manifest describes by their bytes (`zip-entries`) |
-| Ask for values | Part | Up to four fields of text, hexadecimal bytes, a number or a file before the run (`dwords-in-range`). No choice from a list, and no linked text and hexadecimal fields |
+| Ask for values | Part | Up to four fields before the run: text, hexadecimal bytes, a number, a file or a choice from a list (`dwords-in-range`, `block-sum`). No linked text and hexadecimal fields |
 | Ask during a run | Missing | |
 | List of results with navigation | Works | Findings and view rows go to their bytes and keep a return position |
 | Long lists | Part | 256 rows at a time. A module can turn pages with keys (`zip-entries`) |
 | Actions on a row | Part | The module gets printable keys and Enter (`mz-header` folds sections). Function keys belong to the editor, and the module cannot label the bar |
-| Help of the module | Missing | |
+| Help of the module | Works | F1 shows the text of the manifest above the keys (`block-sum`). A key cannot have a help entry of its own |
 | Styled text | Part | Five styles for parts of a row (`entropy-map`). No text longer than a row, and no editing |
 | Graphs and maps | Part | Rows of characters that go to their bytes. A module does not get mouse, focus or size events, only the rows the user accepts |
 | Progress, early results and cancel | Works | `entropy-map` |
@@ -67,7 +67,7 @@ there, not that a particular module has a replacement.
 These hold for every extension and have tests of their own:
 
 - Each run has a limit for memory, instructions and time, and Escape ends it.
-- A module never sees a path, and never names a file to open or to write.
+- A module never sees a directory, and never names a file to open or to write.
 - A change needs consent. A saved decision belongs to one ID and one SHA-256 of the
   module.
 - A module that uses an interface its manifest does not declare never loads.
@@ -84,15 +84,15 @@ These hold for every extension and have tests of their own:
 | Hashes, BL_MD5 | Part | Clipboard outside of Windows |
 | Hash Calculator | Part | Reading the clipboard |
 | Entropy Analyzer, EntropyView, MapAndJump | Part | Mouse, zoom and size events |
-| FileWalker, ElTorito, PE_TAIL!, GOTO, PeVerify, PE Sniffer | Part | Section addresses; the module has to parse the headers itself |
-| VerInfoX, WhereComesFrom, PInvoke Viewer | Part | Section addresses; reports longer than 256 rows need pages |
-| Kiewtai | Part | Colors for fields, more than 256 fields |
+| FileWalker, ElTorito, PE_TAIL!, GOTO, PeVerify, PE Sniffer | Works | A module has to parse what is not a section itself, such as a directory or a signature database |
+| VerInfoX, WhereComesFrom, PInvoke Viewer | Part | Reports longer than 256 rows need pages |
+| Kiewtai | Part | More than 256 fields |
 | PeEntryPointHere, PE_RWE, PE_ASLR, PE_HINTS, PE_Win9x, PE CheckSum Adjuster | Works | |
 | PE_TAILS, PE_OVL | Works | An overlay above 16 MiB cannot be saved by the module; the editor saves a marked block of any size |
 | PE_SPLIT | Part | More than one output file |
-| BL_FILE, Locate | Part | A file name with the address, append, clipboard |
+| BL_FILE, Locate | Part | Append, clipboard |
 | CRACK | Part | A second file above 1 MiB, append |
-| NamesPeMap, LoadMapEx, DSymLoad | Missing | Adding names, choice of what wins when a name exists, network access for a symbol server. The editor itself imports [MAP files](annotations.md) |
+| NamesPeMap, LoadMapEx, DSymLoad | Part | More than 256 names in a run, choice of what wins when a name exists, network access for a symbol server. The editor itself imports [MAP files](annotations.md) |
 | MSVC Demangler, LibView | Part | Fields that the user can edit in the view |
 | HiewLua, CalcLuator, TempLuator, PyHiew | Part | Scripts run as a module with the script as a file. No calls back, output streams or edited text |
 | SciView | Missing | A text editor as a service |
@@ -101,6 +101,6 @@ These hold for every extension and have tests of their own:
 | KBD_CYR | Missing | Key mappings |
 | PE_TIME | Missing | File times |
 | Detect It Easy HEM, Strings.py | Missing | Running another program. A scanner inside a module works |
-| IDA-Names-Server.py | Missing | Local connections, adding names |
+| IDA-Names-Server.py | Missing | Local connections |
 | SECTOR | Part | No test runs a module on a device. The editor saves a marked block of one itself |
 | Elevate, fsPlus | Missing | Elevated rights, process memory |

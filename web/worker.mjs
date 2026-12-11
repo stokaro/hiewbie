@@ -4,7 +4,7 @@ const PAGE_BYTES = 64 * 1024;
 const CACHE_PAGES = 8;
 const MAX_MACRO_BYTES = 512 * 1024;
 const MAX_SIDECAR_BYTES = 1024 * 1024;
-const MAX_MANIFEST_BYTES = 1024;
+const MAX_MANIFEST_BYTES = 4096;
 const MAX_ARGUMENT_FILE_BYTES = 1024 * 1024;
 const MAX_MODULE_BYTES = 1024 * 1024;
 const MAX_FILE_BYTES = BigInt(Number.MAX_SAFE_INTEGER);
@@ -567,6 +567,7 @@ self.onmessage = async ({ data: message }) => {
             sessionModified = false;
             cache.clear();
             postMessage({ kind: "opened" });
+            request({ action: "file_name", name: file.name });
             request({ action: "mode", mode });
             request({ action: "resize", ...message.viewport });
             publish();
@@ -615,7 +616,7 @@ self.onmessage = async ({ data: message }) => {
                 throw new Error("Select the extension manifest with its module.");
             }
             if (manifest.size > MAX_MANIFEST_BYTES || module.size > MAX_MODULE_BYTES) {
-                throw new Error("Extension manifests are limited to 1 KiB and modules to 1024 KiB.");
+                throw new Error("Extension manifests are limited to 4 KiB and modules to 1024 KiB.");
             }
             const text = new Uint8Array(reader.readAsArrayBuffer(manifest));
             const bytes = new Uint8Array(reader.readAsArrayBuffer(module));

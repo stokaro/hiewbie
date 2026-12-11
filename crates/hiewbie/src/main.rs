@@ -1203,6 +1203,8 @@ fn run(options: Options) -> Result<(), String> {
     if options.output != OutputMode::Interactive {
         options.startup.apply(&mut editor)?;
         if let OutputMode::Extension(request) = &options.output {
+            let name = options.path.file_name().unwrap_or_default();
+            editor.set_file_name(&name.to_string_lossy());
             return extension_output::run(
                 &mut editor,
                 request,

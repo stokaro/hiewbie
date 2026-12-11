@@ -510,7 +510,9 @@ impl<S: ByteSource> Ui<S> {
                         .slice
                         .map_or_else(String::new, |slice| format!(" [#{slice}]"));
                     let value = match &entry.value {
-                        AnnotationValue::Name(text) => format!("Name  {}", escaped_text(text)),
+                        AnnotationValue::Name(text) => {
+                            format!("Name  {}{}", owner_prefix(entry), escaped_text(text))
+                        }
                         AnnotationValue::Comment(text) => {
                             format!("; {}{}", owner_prefix(entry), escaped_text(text))
                         }
@@ -633,7 +635,9 @@ impl<S: ByteSource> Ui<S> {
                     .is_some()
             {
                 match &entry.value {
-                    AnnotationValue::Name(text) if name.is_none() => name = Some(text),
+                    AnnotationValue::Name(text) if name.is_none() => {
+                        name = Some(format!("{}{}", owner_prefix(entry), escaped_text(text)));
+                    }
                     AnnotationValue::Comment(text) if comment.is_none() => {
                         comment = Some(format!("{}{}", owner_prefix(entry), escaped_text(text)));
                     }
@@ -646,7 +650,7 @@ impl<S: ByteSource> Ui<S> {
         }
         let mark = self.editor.extension_label(self.editor.cursor());
         let parts: Vec<_> = [
-            name.map(|name| escaped_text(name)),
+            name,
             comment.map(|comment| format!("; {comment}")),
             mark.map(|(owner, label)| format!("[{owner}] {}", escaped_text(label))),
         ]
@@ -668,8 +672,7 @@ impl<S: ByteSource> Ui<S> {
     }
 }
 
-/// A user color first; otherwise an underline for a visible extension mark.
-/// Names the extension a comment came from, as its marks do.
+/// Names the extension an entry came from, as its marks do.
 fn owner_prefix(entry: &Annotation) -> String {
     entry
         .owner
@@ -677,6 +680,8 @@ fn owner_prefix(entry: &Annotation) -> String {
         .map_or_else(String::new, |owner| format!("[{owner}] "))
 }
 
+/// A user color first; otherwise an underline for a visible extension mark, in
+/// the color the extension chose.
 pub(super) fn byte_mark_style<S: ByteSource>(
     editor: &Editor<S>,
     style: Style,
@@ -684,7 +689,12 @@ pub(super) fn byte_mark_style<S: ByteSource>(
 ) -> Style {
     match editor.annotation_color(position) {
         Some(color) => mark_style(style, color),
-        None if editor.extension_mark(position) => style.add_modifier(Modifier::UNDERLINED),
+        None if editor.extension_mark(position) => {
+            let color = editor.extension_color(position);
+            color
+                .map_or(style, |color| mark_style(style, color))
+                .add_modifier(Modifier::UNDERLINED)
+        }
         None => style,
     }
 }
