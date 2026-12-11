@@ -42,9 +42,20 @@ public static class PromptConsole {
         public uint time;
         public IntPtr extraInfo;
     }
+    // The largest member. SendInput refuses a record of any other size.
+    [StructLayout(LayoutKind.Sequential)]
+    struct MouseInput {
+        public int x;
+        public int y;
+        public uint data;
+        public uint flags;
+        public uint time;
+        public IntPtr extraInfo;
+    }
     [StructLayout(LayoutKind.Explicit)]
     struct InputUnion {
         [FieldOffset(0)] public KeyboardInput keyboard;
+        [FieldOffset(0)] public MouseInput mouse;
     }
     [StructLayout(LayoutKind.Sequential)]
     struct NativeInput {
