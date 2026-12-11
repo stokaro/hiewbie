@@ -191,7 +191,7 @@ impl ArgumentForm {
                 .iter()
                 .zip(&manifest.arguments)
                 .map(|(text, argument)| match argument.kind {
-                    ArgumentKind::File => {
+                    ArgumentKind::File | ArgumentKind::LargeFile => {
                         TextField::prefilled_path(text).unwrap_or_else(|_| TextField::path())
                     }
                     _ => TextField::extension_argument(text),
@@ -1017,7 +1017,7 @@ impl<S: ByteSource> Ui<S> {
                 }
                 (KeyCode::Enter, KeyModifiers::NONE) => {
                     let texts = form.texts();
-                    let mut read_file = |_, path: &str| read_argument_file(path);
+                    let mut read_file = |_, path: &str, limit| read_argument_file(path, limit);
                     match form.manifest.argument_values(&texts, &mut read_file) {
                         Ok(values) => {
                             let manifest = form.manifest.clone();

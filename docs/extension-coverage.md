@@ -23,7 +23,7 @@ there, not that a particular module has a replacement.
 | Read the open file | Works | A marked block, up to 64 KiB from the cursor, or any range of the whole file, with staged bytes, also above 4 GiB (`zip-entries`, `entropy-map`) |
 | Cursor and file length | Works | `same-bytes` works on the bytes at the cursor |
 | Section addresses, file name and current mode | Works | `section-entropy`. Mapped ranges translate between a file offset, an RVA and a VA |
-| Second file | Part | The user names a file of up to 1 MiB, and the module gets its content (`pattern-list`). There is no access to a larger file or to another open document |
+| Second file | Works | The user names a file of up to 64 MiB before the run, and the module reads its content (`pattern-list`, `file-diff`). A module cannot ask for a file during a run |
 | Change bytes | Works | One proposal in a run, one undo step, with consent (`int3-to-nop`) |
 | Insert and remove bytes | Works | Up to 256 ranges in one undo step (`hex-to-bytes`) |
 | Read back its own change in the same run | Missing | The module sees the file as it was when the run started |
@@ -79,7 +79,7 @@ These hold for every extension and have tests of their own:
 
 | Modules | State | Missing interface |
 | --- | --- | --- |
-| XorBlock, AddBlock, SubBlock, BLOCK | Works | The second operand from a file is limited to 1 MiB |
+| XorBlock, AddBlock, SubBlock, BLOCK | Works | |
 | mbytes2csrc, CopyAs, MBYTES2, BASE64 | Part | Clipboard outside of Windows |
 | Hashes, BL_MD5 | Part | Clipboard outside of Windows |
 | Hash Calculator | Part | Reading the clipboard |
@@ -90,7 +90,7 @@ These hold for every extension and have tests of their own:
 | PE_TAILS, PE_OVL | Works | An overlay above 16 MiB cannot be saved by the module; the editor saves a marked block of any size |
 | PE_SPLIT | Part | More than one output file |
 | BL_FILE, Locate | Part | Append, clipboard |
-| CRACK | Part | A second file above 1 MiB, append |
+| CRACK | Part | Append |
 | NamesPeMap, LoadMapEx, DSymLoad | Part | More than 1,024 names and comments in a file, choice of what wins when a name exists, network access for a symbol server. The editor itself imports [MAP files](annotations.md) |
 | MSVC Demangler, LibView | Part | Fields that the user can edit in the view |
 | HiewLua, CalcLuator, TempLuator, PyHiew | Part | Scripts run as a module with the script as a file. No calls back, output streams or edited text |

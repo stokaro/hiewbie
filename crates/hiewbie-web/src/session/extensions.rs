@@ -8,8 +8,8 @@ use std::time::Duration;
 
 use hiewbie_core::annotations::MarkColor;
 use hiewbie_core::extensions::{
-    AnalysisManifest, ArgumentKind, Descriptor, EditDecision, Entry, Input,
-    MAX_ARGUMENT_FILE_BYTES, ProposedEdit, RowCommand, SavedEditDecision,
+    AnalysisManifest, Descriptor, EditDecision, Entry, Input, ProposedEdit, RowCommand,
+    SavedEditDecision,
 };
 use hiewbie_core::formats::FileRange;
 use hiewbie_core::{ByteSource, Command, DocumentRevision, Error, FileOffset};
@@ -111,8 +111,8 @@ pub(super) struct ExtensionEntryFrame {
 #[derive(Serialize, Debug)]
 pub(super) struct ExtensionArgumentFrame {
     pub(super) label: String,
-    /// The user chooses a file instead of typing.
-    pub(super) file: bool,
+    /// The user chooses a file of at most this many bytes instead of typing.
+    pub(super) file_limit: Option<usize>,
     pub(super) hint: &'static str,
     /// The user chooses one of these instead of typing.
     pub(super) choices: Vec<String>,
@@ -317,7 +317,7 @@ impl<S: ByteSource> Session<S> {
             .zip(texts)
             .map(|(argument, text)| ExtensionArgumentFrame {
                 label: argument.label.clone(),
-                file: argument.kind == ArgumentKind::File,
+                file_limit: argument.kind.file_limit(),
                 hint: argument.kind.hint(),
                 choices: argument.choices.clone(),
                 text,
@@ -368,12 +368,13 @@ impl<S: ByteSource> Session<S> {
 
     /// Keep the bytes of a file the user chose for an argument, until the next
     /// choice or until the module goes.
-    pub(crate) fn set_extension_file(&mut self, index: usize, argument: usize, bytes: &[u8]) {
+    pub(crate) fn set_extension_file(&mut self, index: usize, argument: usize, bytes: Vec<u8>) {
         let wanted = match self.extensions.entry(index) {
             Some(Entry::Analysis(manifest)) => manifest
                 .arguments
                 .get(argument)
-                .filter(|argument| argument.kind == ArgumentKind::File)
+                .and_then(|argument| argument.kind.file_limit())
+                .filter(|&limit| bytes.len() <= limit)
                 .map(|_| manifest.id.clone()),
             _ => None,
         };
@@ -383,10 +384,10 @@ impl<S: ByteSource> Session<S> {
                 .find(|loaded| loaded.id == id)
         });
         match plugin {
-            Some(plugin) if bytes.len() <= MAX_ARGUMENT_FILE_BYTES => {
-                plugin.files.insert(argument, bytes.to_vec());
+            Some(plugin) => {
+                plugin.files.insert(argument, bytes);
             }
-            _ => self.error("This extension does not ask for the file"),
+            None => self.error("This extension does not ask for the file"),
         }
     }
 
@@ -405,7 +406,7 @@ impl<S: ByteSource> Session<S> {
             .find(|loaded| loaded.id == manifest.id)
             .ok_or_else(|| Error::Analysis("Extension module is no longer loaded".into()))?;
         let arguments = manifest
-            .argument_values(&texts, &mut |index, _| {
+            .argument_values(&texts, &mut |index, _, _| {
                 plugin
                     .files
                     .get(&index)

@@ -4201,6 +4201,28 @@ def wasm_analysis(binary: Path, directory: Path) -> None:
         session.send(ESC, "Exit from view", expect_exit=True)
         session.finish()
 
+    # A larger file is read in parts.
+    diff_example = Path(__file__).resolve().parents[1] / "examples/plugins/file-diff"
+    for file in ("file-diff.hxe", "file-diff.wasm"):
+        shutil.copyfile(diff_example / file, directory / file)
+    other = directory / "other.bin"
+    other.write_bytes(address_bytes[:4] + bytes([address_bytes[4] ^ 0xff]) + address_bytes[5:]
+                      + bytes(2 * 1024 * 1024))
+    with PtySession(binary, addresses, "Wasm module that compares with a large file") as session:
+        session.send(F11 + F2, "Open the manifest path from the catalog", expect_output=b"Path:")
+        session.send(bracketed_paste(str(directory / "file-diff.hxe").encode()) + b"\r",
+                     "Load and verify the comparison example")
+        on_screen(session, "has values", "The comparison example did not load")
+        session.send(b"\r", "Open the form")
+        on_screen(session, "Enter the path of a file, at most 64 MiB", "The form does not name the limit")
+        session.send(bracketed_paste(str(other).encode()) + b"\r", "Name the file")
+        on_screen(session, "1 difference; the other file has 2097152 more bytes",
+                  "The module did not compare the files")
+        session.send(ESC + ESC, "Return to the view")
+        session.expect_file(address_bytes, mtime_ns=addresses_mtime)
+        session.send(ESC, "Exit from view", expect_exit=True)
+        session.finish()
+
     # A module that declares reads=names gets the names of the open document.
     names_example = Path(__file__).resolve().parents[1] / "examples/plugins/names-to-header"
     for file in ("names-to-header.hxe", "names-to-header.wasm"):
