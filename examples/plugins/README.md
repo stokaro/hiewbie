@@ -20,6 +20,7 @@ says what a module can do and what it still cannot.
 | [names-to-header](names-to-header) | The whole file | Your names as a C header with one `#define` each, which you can save to a file; its manifest declares `reads=names` and `output=text` |
 | [pattern-list](pattern-list) | 64 KiB from the cursor | Matches of the byte patterns in a text file that you name before the run, one `name: 55 8B ?? 5D` in each line; its manifest has an `argument=` line of the kind `file` |
 | [same-bytes](same-bytes) | The whole file | Copies of the four bytes at the cursor within 32 KiB on either side. Made for **F3 Follow**, which marks them again after each cursor move |
+| [section-entropy](section-entropy) | The whole file | The sections of an executable with their address, size and entropy; each row goes to its section, and a packed or encrypted section is also a finding. The editor gives it the sections, because its manifest declares `reads=image` |
 | [zip-entries](zip-entries) | The whole file | The entries of a ZIP or ZIP64 archive with their size and method; each row goes to the local header, and `n` and `p` show the next and previous page. It reads only the end record and the directory, so a large archive is as quick as a small one. Its manifest has two `format=` lines, so F8 opens it for an archive |
 
 ## Run
@@ -98,6 +99,9 @@ header. From the command line the module gets the names you saved with Ctrl+F10.
 To find packed or encrypted parts of a file, load `entropy-map/entropy-map.hxe` and run
 **Entropy map**. A large file takes a while. Each part appears when it is done; Escape
 stops the run and keeps the parts so far.
+
+To find a packed section of a program, load `section-entropy/section-entropy.hxe` and run
+**Entropy of sections**.
 
 To see one module use another, load `base64-decoder/base64-decoder.hxe` and
 `base64-text/base64-text.hxe`, and run **Base64 text** on a script, a certificate or a

@@ -120,6 +120,7 @@ mod block_transfer;
 mod catalog;
 mod cursor_offsets;
 mod header_field_edit;
+mod image_lines;
 mod integer_edit;
 mod pe_checksum;
 mod script;
@@ -407,6 +408,9 @@ const MAX_EXTENSION_MARKS: usize = 256;
 #[derive(Debug)]
 pub struct Editor<S: ByteSource> {
     document: Document<S>,
+    /// For an extension that asks about the open file. The views have their
+    /// own titles.
+    file_name: String,
     cursor: FileOffset,
     mode: ViewMode,
     edit_session: Option<Arc<()>>,
@@ -455,6 +459,7 @@ impl<S: ByteSource> Editor<S> {
     pub fn new(document: Document<S>, read_only: bool) -> Self {
         Self {
             document,
+            file_name: String::new(),
             cursor: FileOffset::new(0),
             mode: ViewMode::Hex,
             edit_session: None,

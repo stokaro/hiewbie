@@ -104,8 +104,8 @@ check the ABI version. That check runs without a clock, so its 10 million
 fuel units are its only bound on both hosts.
 
 Plugin ABI 1 has no start function. A module has imports only if it
-[reads the document](#reading-the-document) itself, [reads names](#names),
-[keeps private data](#private-data), [derives output](#derived-output),
+[reads the document](#reading-the-document) itself, [reads names](#names) or
+[sections](#the-open-file), [keeps private data](#private-data), [derives output](#derived-output),
 [takes arguments](#arguments), [runs for minutes](#long-runs),
 [uses a service](#services) or replaces ranges with
 `capability=resize`. The module exports:
@@ -243,6 +243,54 @@ like its bytes, and the module has no way to send it anywhere. So it needs no
 permission, only the declaration that the catalog shows. A module cannot change a
 name: the user keeps findings as comments with a command of their own. Stale
 entries are left out, because nobody knows where they belong.
+
+### The open file
+
+A module that declares `reads=image`, after `reads=names` if it has both, can use one
+more import:
+
+| Import | Type | Meaning |
+| --- | --- | --- |
+| `image` | `(from: i32, to: i32, len: i32) -> i32` | Copies up to `len` bytes of the text, starting at its byte `from`, to guest memory and returns the length of the whole text |
+
+The text is UTF-8 and describes the open file, one fact in each line:
+
+```text
+input 512
+name program.exe
+view hex
+decoder x86-64
+format PE32+
+machine x86-64
+base 5368709120
+entry 5368713216
+region 0 512 5368709120 512 r-- headers
+region 512 512 5368713216 768 r-x .text
+section 512 512 5368713216 768 .text
+```
+
+| Line | Values |
+| --- | --- |
+| `input` | The file offset where the input starts. Offsets in a report are relative to it |
+| `name` | The name of the file, without its directory |
+| `view` | `hex`, `text` or `code` |
+| `decoder` | The instruction set that the Decode view uses at the cursor |
+| `format`, `machine` | As the editor shows them |
+| `base`, `entry` | Virtual addresses. An RVA is a virtual address minus `base` |
+| `region` | File offset, length in the file, virtual address, size in memory, `rwx` rights, name. These are the ranges that the loader maps, so they translate between offsets and addresses |
+| `section` | File offset, length in the file, virtual address or `-`, size in memory, name. These are the entries of the section table of a PE, ELF or Mach-O file |
+
+Numbers are decimal and all offsets are offsets in the whole file, also in a member
+of a universal Mach-O file. A line is left out when the editor does not know its value,
+for example everything after `decoder` for a file that is no executable. The name is
+the last field because it may contain spaces; control characters in it become `?`.
+Later versions may add lines, so a module skips the ones it does not know.
+
+The host reads the headers once, when the run starts, with the limits of the built-in
+readers. Copying costs the same as for names. A module gets the file's name and no
+directory: a report or a saved file may need a title, and the path would say
+something about the user's computer. A module could read all other facts from the
+bytes, so the declaration asks for no permission.
 
 ### Private data
 

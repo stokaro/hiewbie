@@ -62,6 +62,7 @@ struct Guest {
     manifest_arguments: Vec<Argument>,
     manifest_edits: Option<EditCapability>,
     manifest_names: bool,
+    manifest_image: bool,
     manifest_long: bool,
     manifest_provides: Option<Service>,
     manifest_uses: Vec<Service>,
@@ -86,6 +87,7 @@ impl Guest {
             manifest_output: None,
             manifest_arguments: Vec::new(),
             manifest_names: false,
+            manifest_image: false,
             manifest_long: false,
             manifest_provides: None,
             manifest_uses: Vec::new(),
@@ -254,6 +256,7 @@ impl Guest {
             arguments: self.manifest_arguments.clone(),
             edits: self.manifest_edits,
             names: self.manifest_names,
+            image: self.manifest_image,
             long: self.manifest_long,
             provides: self.manifest_provides.clone(),
             uses: self.manifest_uses.clone(),
@@ -1425,6 +1428,7 @@ fn manifest(input: Input, edits: bool) -> AnalysisManifest {
         input,
         formats: Vec::new(),
         names: false,
+        image: false,
         edits: edits.then_some(EditCapability::Overwrite),
         storage: false,
         output: None,
@@ -2191,11 +2195,25 @@ fn the_dword_example_reports_values_between_two_arguments() {
 }
 
 #[test]
-fn names_are_copied_from_any_position_and_only_with_their_declaration() {
-    let run = |from: i32, to: i32, room: i32, names: &str| {
+fn texts_are_copied_from_any_position_and_only_with_their_declaration() {
+    for import in ["names", "image"] {
+        check_text_import(import);
+    }
+}
+
+/// The guest reads the names and what the host knows about the file alike.
+fn check_text_import(import: &'static str) {
+    let declared = Guest {
+        imports: vec![("hiewbie", import, 7)],
+        manifest_names: import == "names",
+        manifest_image: import == "image",
+        ..Guest::returning(0)
+    };
+    let run = |from: i32, to: i32, room: i32, text: &str| {
         let guest = Guest {
-            imports: vec![("hiewbie", "names", 7)],
-            manifest_names: true,
+            imports: declared.imports.clone(),
+            manifest_names: declared.manifest_names,
+            manifest_image: declared.manifest_image,
             data: b"V ....\n".to_vec(),
             // The report is the row above, with the copied bytes in it, or
             // nothing when the returned length is not six.
@@ -2213,12 +2231,12 @@ fn names_are_copied_from_any_position_and_only_with_their_declaration() {
                 .concat(),
             )
         };
-        guest
-            .load()
-            .unwrap()
-            .start(&[0], Access::Read)
-            .unwrap()
-            .with_names(names.into())
+        let analysis = guest.load().unwrap().start(&[0], Access::Read).unwrap();
+        let mut analysis = match import {
+            "names" => analysis.with_names(text.into()).with_image("no".into()),
+            _ => analysis.with_image(text.into()).with_names("no".into()),
+        };
+        analysis
             .run(&AtomicBool::new(false), &mut no_document)
             .map(|report| report.view.first().map(|row| row.text.clone()))
     };
@@ -2236,17 +2254,23 @@ fn names_are_copied_from_any_position_and_only_with_their_declaration() {
     );
 
     let undeclared = Guest {
-        imports: vec![("hiewbie", "names", 7)],
+        imports: vec![("hiewbie", import, 7)],
         ..Guest::returning(0)
     };
     let message = undeclared.load().err().unwrap().to_string();
-    assert!(message.contains("needs reads=names"), "{message}");
+    assert!(
+        message.contains(&format!("needs reads={import}")),
+        "{message}"
+    );
     let unused = Guest {
-        manifest_names: true,
-        ..Guest::returning(0)
+        imports: Vec::new(),
+        ..declared
     };
     let message = unused.load().err().unwrap().to_string();
-    assert!(message.contains("imports hiewbie.names"), "{message}");
+    assert!(
+        message.contains(&format!("imports hiewbie.{import}")),
+        "{message}"
+    );
 }
 
 const HEADER: &[u8] =
@@ -2300,6 +2324,107 @@ fn the_header_example_writes_the_names_as_identifiers() {
          #define _2nd_caf_ 0x4 /* file offset */\n\
          #define __Notify___ 0x1f /* file offset */\n"
     );
+}
+
+const SECTIONS: &[u8] =
+    include_bytes!("../../../examples/plugins/section-entropy/section-entropy.wasm");
+
+#[test]
+fn the_section_example_gets_its_places_from_the_editor() {
+    let manifest = AnalysisManifest {
+        image: true,
+        long: true,
+        ..manifest(Input::Document, false)
+    };
+    let plugin = Plugin::load(SECTIONS, &manifest).unwrap();
+    let run = |bytes: Vec<u8>| {
+        let mut editor = editor(bytes.clone());
+        editor.set_file_name("a program with a long name that ends after the limit.exe");
+        let mut analysis = start(&plugin, &manifest, &mut editor, Given::default())
+            .unwrap()
+            .analysis;
+        analysis
+            .run(&AtomicBool::new(false), &mut |offset, out: &mut [u8]| {
+                let start = offset as usize;
+                out.copy_from_slice(&bytes[start..start + out.len()]);
+                Ok(())
+            })
+            .unwrap()
+    };
+    let report = run(b"no executable".to_vec());
+    assert_eq!(
+        report.message.unwrap(),
+        "The editor knows no sections of this file"
+    );
+    assert!(report.view.is_empty());
+
+    let report = run(elf_with_sections());
+    assert_eq!(
+        report.message.unwrap(),
+        "1 of 3 sections have more than 7.50 bits per byte in a program with a long name that ends aft"
+    );
+    let rows: Vec<_> = report
+        .view
+        .iter()
+        .map(|row| {
+            let style = row.styles.first().map(|span| span.style);
+            (row.text.as_str(), row.link, style)
+        })
+        .collect();
+    assert_eq!(
+        rows,
+        [
+            (
+                ".packed              0000000000401000 00000100  8.00",
+                Some((0x200, 0x100)),
+                Some(RowStyle::Warning),
+            ),
+            (".bss                 0000000000402000 00000000", None, None,),
+            (
+                ".shstrtab                             0000001B  3.33",
+                Some((0x300, 0x1b)),
+                Some(RowStyle::Good),
+            ),
+        ]
+    );
+    assert_eq!(
+        report.findings,
+        [Finding {
+            offset: 0x200,
+            len: 0x100,
+            label: ".packed has 8.00 bits per byte".into(),
+        }]
+    );
+}
+
+/// An x86-64 ELF file with `.packed` at 0x200, `.bss` and `.shstrtab`.
+fn elf_with_sections() -> Vec<u8> {
+    const NAMES: &[u8] = b"\0.packed\0.bss\0.shstrtab\0\0\0\0";
+    let mut file = vec![0; 0x500];
+    let mut put = |at: usize, bytes: &[u8]| file[at..at + bytes.len()].copy_from_slice(bytes);
+    put(0, b"\x7fELF\x02\x01\x01");
+    put(16, &[2, 0, 62, 0, 1, 0, 0, 0]);
+    put(40, &0x400_u64.to_le_bytes());
+    put(52, &[64, 0, 56, 0, 0, 0, 64, 0, 4, 0, 3, 0]);
+    put(0x200, &(0..=255).collect::<Vec<u8>>());
+    put(0x300, NAMES);
+    for (index, (name, kind, flags, address, offset, size)) in [
+        (1, 1_u32, 2_u64, 0x40_1000_u64, 0x200_u64, 0x100_u64),
+        (9, 8, 3, 0x40_2000, 0x300, 0x40),
+        (14, 3, 0, 0, 0x300, NAMES.len() as u64),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let at = 0x440 + 64 * index;
+        put(at, &u32::to_le_bytes(name));
+        put(at + 4, &kind.to_le_bytes());
+        for (field, value) in [flags, address, offset, size].into_iter().enumerate() {
+            put(at + 8 + 8 * field, &value.to_le_bytes());
+        }
+        put(at + 48, &1_u64.to_le_bytes());
+    }
+    file
 }
 
 const PATTERNS: &[u8] = include_bytes!("../../../examples/plugins/pattern-list/pattern-list.wasm");

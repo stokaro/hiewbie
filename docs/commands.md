@@ -2816,7 +2816,8 @@ block in Hex or Decode. `input=window` analyzes up to 64 KiB from the cursor.
 size. All three use the current logical bytes, including staged changes. More
 lines are optional after `input`, in this order: `format=` lines make F8
 [open the module](#opening-a-format) for matching files, `reads=names` gives the module your
-[names and comments](#names-for-a-module), `storage=private` lets it
+[names and comments](#names-for-a-module), `reads=image` gives it the
+[sections and addresses](#sections-for-a-module), `storage=private` lets it
 [keep data](#private-data) between runs, `output=text` or `output=bytes` lets
 it [derive a file](#derived-output) from the input, `run=long` allows it a
 [longer run](#long-runs), up to four `uses=` lines name
@@ -3058,6 +3059,16 @@ them from the sidecar next to the file. A sidecar for another revision of the fi
 ends the command with an error; reconcile it in the editor first. The
 [names-to-header example](../examples/plugins/README.md) writes the names as a C
 header.
+
+### Sections for a module
+
+A module whose manifest says `reads=image` gets what the editor knows about the open
+file: its name without the directory, the current view and decoder, and for an
+executable the format, the base address, the entry point, the mapped ranges and the
+sections. So it can show virtual addresses and work on one section without its own
+parser. The catalog shows `reads sections` for such an entry. The
+[section-entropy example](../examples/plugins/README.md) lists the sections with their
+entropy.
 
 ### Derived output
 

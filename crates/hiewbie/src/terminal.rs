@@ -1874,6 +1874,7 @@ impl<S: ByteSource> Ui<S> {
             editor.refresh_analysis();
         }
         let short_label = Path::new(&label).file_name().unwrap_or(&label);
+        editor.set_file_name(&short_label.to_string_lossy());
         Self {
             editor,
             label: escaped_native_name(&label),

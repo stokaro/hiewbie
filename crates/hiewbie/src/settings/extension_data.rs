@@ -76,6 +76,7 @@ mod tests {
             input: Input::Window,
             formats: Vec::new(),
             names: false,
+            image: false,
             edits: None,
             storage,
             output: None,

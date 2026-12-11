@@ -4089,6 +4089,39 @@ try {
     assert.deepEqual(await readFile(addressFixture), addresses);
     console.log("PASS: Chromium gave a Wasm module the names of the document.");
 
+    // A module that declares reads=image gets the sections and the file name.
+    const sectionExample = fileURLToPath(new URL("../examples/plugins/section-entropy/", import.meta.url));
+    for (const name of ["section-entropy.hxe", "section-entropy.wasm"]) {
+        await writeFile(join(pluginDirectory, name), await readFile(join(sectionExample, name)));
+    }
+    const mappedFixture = join(directory, "mapped.elf");
+    // An x86-64 ELF file that maps its 128 bytes at 0x400000.
+    const mapped = Buffer.alloc(0x80);
+    mapped.write("7f454c46020101", 0, "hex");
+    mapped.write("02003e0001000000", 0x10, "hex");
+    mapped.writeUInt32LE(0x40, 0x20);
+    mapped.write("400038000100", 0x34, "hex");
+    mapped.write("0100000005000000", 0x40, "hex");
+    mapped.writeUInt32LE(0x400000, 0x50);
+    mapped.writeUInt32LE(0x80, 0x60);
+    mapped.writeUInt32LE(0x80, 0x68);
+    await writeFile(mappedFixture, mapped);
+    await selectFile("#file", mappedFixture);
+    await loadPlugin("section-entropy.hxe", "section-entropy.wasm");
+    await waitStatus("Extension registered");
+    await goto("40");
+    await key("F11");
+    await runEntry("Entropy of sections");
+    await poll("the sections of the File", async () => (await text("#dialog-form"))
+        .includes("0 of 1 mapped parts have more than 7.50 bits per byte in mapped.elf"));
+    const sectionRow = "#dialog-form .extension-view > button";
+    assert((await text(sectionRow)).includes("LOAD[0]              0000000000400000 00000080"));
+    await evaluate(`document.querySelector(${JSON.stringify(sectionRow)}).click()`);
+    await waitPosition("0000000000000000");
+    await poll("the closed sections", () => evaluate('document.querySelector("#popup").hidden'));
+    assert.deepEqual(await readFile(mappedFixture), mapped);
+    console.log("PASS: Chromium gave a Wasm module the sections and the name of the File.");
+
     // A row's command runs after the panel closes. This module always reports
     // one row that lists references to 10h, so the list replaces the panel.
     const report = Buffer.from("C 16 2 analysis.reference-list Callers\n", "latin1");

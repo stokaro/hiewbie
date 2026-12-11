@@ -22,7 +22,7 @@ there, not that a particular module has a replacement.
 | --- | --- | --- |
 | Read the open file | Works | A marked block, up to 64 KiB from the cursor, or any range of the whole file, with staged bytes, also above 4 GiB (`zip-entries`, `entropy-map`) |
 | Cursor and file length | Works | `same-bytes` works on the bytes at the cursor |
-| Section addresses, file name and current mode | Missing | A module gets file offsets only. It cannot translate between an offset, an RVA and a VA, and has to parse the headers itself |
+| Section addresses, file name and current mode | Works | `section-entropy`. Mapped ranges translate between a file offset, an RVA and a VA |
 | Second file | Part | The user names a file of up to 1 MiB, and the module gets its content (`pattern-list`). There is no access to a larger file or to another open document |
 | Change bytes | Works | One proposal in a run, one undo step, with consent (`int3-to-nop`) |
 | Insert and remove bytes | Works | Up to 256 ranges in one undo step (`hex-to-bytes`) |
@@ -67,7 +67,7 @@ there, not that a particular module has a replacement.
 These hold for every extension and have tests of their own:
 
 - Each run has a limit for memory, instructions and time, and Escape ends it.
-- A module never sees a path, and never names a file to open or to write.
+- A module never sees a directory, and never names a file to open or to write.
 - A change needs consent. A saved decision belongs to one ID and one SHA-256 of the
   module.
 - A module that uses an interface its manifest does not declare never loads.
@@ -84,13 +84,13 @@ These hold for every extension and have tests of their own:
 | Hashes, BL_MD5 | Part | Clipboard outside of Windows |
 | Hash Calculator | Part | Reading the clipboard |
 | Entropy Analyzer, EntropyView, MapAndJump | Part | Mouse, zoom and size events |
-| FileWalker, ElTorito, PE_TAIL!, GOTO, PeVerify, PE Sniffer | Part | Section addresses; the module has to parse the headers itself |
-| VerInfoX, WhereComesFrom, PInvoke Viewer | Part | Section addresses; reports longer than 256 rows need pages |
+| FileWalker, ElTorito, PE_TAIL!, GOTO, PeVerify, PE Sniffer | Works | A module has to parse what is not a section itself, such as a directory or a signature database |
+| VerInfoX, WhereComesFrom, PInvoke Viewer | Part | Reports longer than 256 rows need pages |
 | Kiewtai | Part | Colors for fields, more than 256 fields |
 | PeEntryPointHere, PE_RWE, PE_ASLR, PE_HINTS, PE_Win9x, PE CheckSum Adjuster | Works | |
 | PE_TAILS, PE_OVL | Works | An overlay above 16 MiB cannot be saved by the module; the editor saves a marked block of any size |
 | PE_SPLIT | Part | More than one output file |
-| BL_FILE, Locate | Part | A file name with the address, append, clipboard |
+| BL_FILE, Locate | Part | Append, clipboard |
 | CRACK | Part | A second file above 1 MiB, append |
 | NamesPeMap, LoadMapEx, DSymLoad | Missing | Adding names, choice of what wins when a name exists, network access for a symbol server. The editor itself imports [MAP files](annotations.md) |
 | MSVC Demangler, LibView | Part | Fields that the user can edit in the view |

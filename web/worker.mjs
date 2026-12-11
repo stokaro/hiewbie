@@ -567,6 +567,7 @@ self.onmessage = async ({ data: message }) => {
             sessionModified = false;
             cache.clear();
             postMessage({ kind: "opened" });
+            request({ action: "file_name", name: file.name });
             request({ action: "mode", mode });
             request({ action: "resize", ...message.viewport });
             publish();

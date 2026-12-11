@@ -27,7 +27,17 @@ printf 'frame: 55 8B ??\n' >patterns.txt
     printf MZ
     dd if=/dev/zero bs=62 count=1 2>/dev/null
 } >header.bin
-before=$(cksum ./*.bin archive.zip)
+# An x86-64 ELF file that maps its 128 bytes at 0x400000.
+printf '%b' \
+    '\0177\0105\0114\0106\0002\0001\0001\0000\0000\0000\0000\0000\0000\0000\0000\0000' \
+    '\0002\0000\0076\0000\0001\0000\0000\0000\0170\0000\0100\0000\0000\0000\0000\0000' \
+    '\0100\0000\0000\0000\0000\0000\0000\0000\0000\0000\0000\0000\0000\0000\0000\0000' \
+    '\0000\0000\0000\0000\0100\0000\0070\0000\0001\0000\0000\0000\0000\0000\0000\0000' \
+    '\0001\0000\0000\0000\0005\0000\0000\0000\0000\0000\0000\0000\0000\0000\0000\0000' \
+    '\0000\0000\0100\0000\0000\0000\0000\0000\0000\0000\0100\0000\0000\0000\0000\0000' \
+    '\0200\0000\0000\0000\0000\0000\0000\0000\0200\0000\0000\0000\0000\0000\0000\0000' \
+    '\0000\0020\0000\0000\0000\0000\0000\0000\0314\0314\0314\0314\0314\0314\0314\0303' >program.elf
+before=$(cksum ./*.bin program.elf archive.zip)
 
 run() {
     extension=$1
@@ -49,9 +59,10 @@ run mz-header header.bin
 run copy-as-c --extension-block 4:8 --extension-output block.c code.bin
 run hex-to-bytes --extension-block 0:E text.bin
 run zip-entries archive.zip
+run section-entropy program.elf
 cat block.c >>report.txt
 
 diff "$expected" report.txt
-test "$(cksum ./*.bin archive.zip)" = "$before"
+test "$(cksum ./*.bin program.elf archive.zip)" = "$before"
 cat identities.txt
 echo "HIEWBIE_EXTENSIONS=$(($(wc -l <identities.txt)))"

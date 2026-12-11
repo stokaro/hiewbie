@@ -791,5 +791,5 @@ fn the_check_for_release_guests_accepts_the_examples() {
         "Extension int3-runs {}",
         manifest_field("int3-runs", "sha256")
     )));
-    assert!(said.ends_with("HIEWBIE_EXTENSIONS=11\n"), "{said}");
+    assert!(said.ends_with("HIEWBIE_EXTENSIONS=12\n"), "{said}");
 }
