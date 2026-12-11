@@ -240,6 +240,7 @@ body[data-workspace-mode=browser] #keys { display: none; }
 #popup .extension-view > button { display: block; min-width: 100%; min-height: 0; margin: 1px 0; padding: 0 6px; text-align: left; white-space: pre; font: inherit; }
 #dialog-form .analysis-summary:focus-visible, #dialog-form .logical-rows:focus-visible { outline: 2px solid var(--lime); outline-offset: 3px; }
 .context-help { padding: 10px 12px; background: #101a0d; border: 1px solid #334f27; border-radius: 4px; margin-bottom: 12px; font: 10px/1.7 var(--mono); }
+.extension-help-text { font-size: 11px; white-space: pre-wrap; }
 .context-help strong { display: block; color: #c2e69e; margin-bottom: 8px; }
 .assembly-comparison { max-height: 34vh; max-width: 100%; overflow: auto; font: 11px/1.5 var(--mono); }
 .integer-bits { display: grid; grid-template-columns: repeat(auto-fit, minmax(7ch, 1fr)); gap: .25rem .75rem; max-height: 34vh; overflow: auto; }

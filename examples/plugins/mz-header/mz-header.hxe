@@ -6,3 +6,7 @@ module=mz-header.wasm
 sha256=1f50d23d42e131d520b82ee4e692be39187bc342171d17ac9ddcfe017525bcd7
 input=window
 storage=private
+help=Shows the fields of the MZ and PE headers.
+help=
+help=Space or Enter on a title folds its section, and the extension
+help=remembers that. Enter on a field goes to its bytes.

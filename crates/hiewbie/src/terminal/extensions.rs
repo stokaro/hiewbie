@@ -450,6 +450,21 @@ impl ExtensionPicker {
         }
     }
 
+    /// The extension that Help is about: the one whose form or results are
+    /// shown, or the selected one.
+    fn described<'a>(&'a self, catalog: &'a Catalog) -> Option<&'a AnalysisManifest> {
+        if self.path.is_some() {
+            return None;
+        }
+        let form = self.form.as_ref().map(|form| &form.manifest);
+        let results = self.results.as_ref().map(|results| &results.manifest);
+        form.or(results)
+            .or_else(|| match catalog.entry(self.selected)? {
+                Entry::Analysis(manifest) => Some(manifest),
+                Entry::Operation { .. } => None,
+            })
+    }
+
     pub(super) fn paste_limit(&self) -> Option<usize> {
         let form = self.form.as_ref();
         self.path
@@ -811,7 +826,12 @@ impl<S: ByteSource> Ui<S> {
                     } else {
                         HelpTopic::Extensions
                     };
-                    picker.help = Some(Help::new(topic).with_bindings(picker.functions()));
+                    let mut help = Help::new(topic).with_bindings(picker.functions());
+                    if let Some(manifest) = picker.described(&self.extensions) {
+                        let heading = format!("{} {}", manifest.name, manifest.version);
+                        help = help.with_notes(heading, &manifest.help);
+                    }
+                    picker.help = Some(help);
                 }
                 ExtensionAction::Load | ExtensionAction::Save => {
                     picker.path = Some(TextField::path());

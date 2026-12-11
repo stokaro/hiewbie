@@ -350,6 +350,16 @@ The native editor and the command line only create new files, through a synced
 temporary file in the same directory. A module cannot declare both an output and
 `capability=edit`: accepting an edit closes the results that own the output.
 
+### Help text
+
+The text for F1 is in `help=` lines at the end of the manifest and not in the module.
+The editor can show it before any code runs, also for an extension that cannot run on the
+open file, and without a call into the guest. The limits are 24 lines with 62 characters,
+which fit an 80-column terminal. For this text a manifest can have 4 KiB instead of 1 KiB.
+Control and bidirectional formatting characters are refused, as in a report. The heading
+with the name and the version comes from the editor, so the text cannot pass for editor
+help. A service may have help too.
+
 ### Arguments
 
 A manifest can have up to four lines `argument=<id>:<kind>:<label>:<default>`. The

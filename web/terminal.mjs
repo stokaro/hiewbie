@@ -3335,8 +3335,8 @@ function showExtensions() {
             status.textContent = "Select the extension manifest (.hxe) with its module.";
             return;
         }
-        if (file.size > 1024) {
-            status.textContent = "Extension manifests are limited to 1024 bytes.";
+        if (file.size > 4096) {
+            status.textContent = "Extension manifests are limited to 4096 bytes.";
             return;
         }
         // A slow read must not register a manifest in a different document.
@@ -3378,6 +3378,7 @@ function showExtensions() {
         });
         entry.title = extension.description;
         entry.dataset.dialogContent = "";
+        entry.dataset.extension = index;
         entry.disabled = extension.block && (!frame.block_marked || frame.mode === "Text");
         if (extension.follows != null) {
             const follow = button(extension.follows
@@ -3408,6 +3409,32 @@ function runExtension(extension, index, values = []) {
         send("extension_data", { id: extension.storage, data: storedExtensionData(extension.storage) });
     }
     return send("run_extension", { index, arguments: values });
+}
+
+// The extension that F1 is about, if its manifest has help: the one whose form
+// or results are shown, or the one with the focus in the catalog.
+function extensionWithHelp() {
+    const shown = dialogForm.querySelector(".extension-help")?.dataset.extension
+        ?? document.activeElement?.dataset.extension;
+    const extension = shown === undefined ? null : frame?.extensions[shown];
+    return extension?.help.length ? extension : null;
+}
+
+function extensionHelpButton(index) {
+    const extension = frame.extensions[index];
+    if (!extension?.help.length) return [];
+    const help = button("F1 Help", () => showExtensionHelp(extension));
+    help.classList.add("extension-help");
+    help.dataset.extension = index;
+    return [help];
+}
+
+function showExtensionHelp(extension) {
+    const text = document.createElement("div");
+    text.className = "context-help extension-help-text";
+    text.textContent = extension.help.join("\n");
+    openPanel(`Help · ${extension.name} ${extension.version}`,
+        [text, button("Editor help", showHelp), button("Esc", closePanel)]);
 }
 
 const MAX_ARGUMENT_FILE_BYTES = 1024 * 1024;
@@ -3442,7 +3469,8 @@ function showExtensionArguments(extension, index) {
     for (const { field, file, choice } of fields) if (!file && !choice) bindDataOnlyPaste(field, note);
     const run = button("Run", null, "submit");
     openPanel(`Extensions · ${extension.name}`,
-        [...fields.map(({ wrapper }) => wrapper), note, run, button("Cancel", closePanel)]);
+        [...fields.map(({ wrapper }) => wrapper), note, run, ...extensionHelpButton(index),
+            button("Cancel", closePanel)]);
     dialogForm.onsubmit = async (event) => {
         event.preventDefault();
         if (run.disabled) return;
@@ -3679,8 +3707,9 @@ function renderExtensionResults(data) {
         header.push(button("F8 Executable inspection", showOwnHeader));
         header[0].title = "Show the editor's own page for this file";
     }
+    const help = extensionHelpButton(frame.extensions.findIndex(({ name }) => name === data.name));
     openPanel(`Extensions · ${data.name}`,
-        [summary, ...view, ...rows, ...save, mark, keep, ...header, button("Esc", closeExtensionResults)]);
+        [summary, ...view, ...rows, ...save, mark, keep, ...header, ...help, button("Esc", closeExtensionResults)]);
     if (position && view.length) {
         const [list] = view;
         if (position.row >= 0) {
@@ -5417,6 +5446,9 @@ document.addEventListener("keydown", (event) => {
             else if (offsetPanel) action = closeOffsetTable;
             else if (calculatorPanel) action = closeCalculator;
             else action = closePanel;
+        } else if (key === "F1" && layer === "normal" && extensionWithHelp()) {
+            const extension = extensionWithHelp();
+            action = () => showExtensionHelp(extension);
         } else if (key === "F1" && layer === "normal" && dialogTitle.textContent !== "Help") action = showHelp;
         if (!action && modes.length && (key === "ArrowUp" || key === "ArrowDown") && layer === "normal") {
             action = () => {

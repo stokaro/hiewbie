@@ -55,7 +55,7 @@ there, not that a particular module has a replacement.
 | List of results with navigation | Works | Findings and view rows go to their bytes and keep a return position |
 | Long lists | Part | 256 rows at a time. A module can turn pages with keys (`zip-entries`) |
 | Actions on a row | Part | The module gets printable keys and Enter (`mz-header` folds sections). Function keys belong to the editor, and the module cannot label the bar |
-| Help of the module | Missing | |
+| Help of the module | Works | F1 shows the text of the manifest above the keys (`block-sum`). A key cannot have a help entry of its own |
 | Styled text | Part | Five styles for parts of a row (`entropy-map`). No text longer than a row, and no editing |
 | Graphs and maps | Part | Rows of characters that go to their bytes. A module does not get mouse, focus or size events, only the rows the user accepts |
 | Progress, early results and cancel | Works | `entropy-map` |

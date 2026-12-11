@@ -6427,6 +6427,9 @@ mod tests {
         };
         let choices = "CRC-32|CRC-16|Adler-32|Sum of bytes|XOR of bytes".to_owned();
         assert_eq!(field(&mut session), ("CRC-32".into(), choices.clone()));
+        let entry = &session.frame().extensions[index];
+        assert_eq!(entry.version, "1.0.0");
+        assert_eq!(entry.help[0], "Computes one checksum of the marked block.");
         session.request(Request::RunExtension {
             index,
             arguments: vec!["MD5".into()],

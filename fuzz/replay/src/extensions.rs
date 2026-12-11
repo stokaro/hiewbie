@@ -169,6 +169,7 @@ fn manifest_text(manifest: &AnalysisManifest) -> String {
         EditCapability::Overwrite => "capability=edit".into(),
         EditCapability::Resize => "capability=resize".into(),
     }));
+    lines.extend(manifest.help.iter().map(|text| format!("help={text}")));
     lines.join("\n")
 }
 
@@ -535,6 +536,7 @@ fn manifest(input: Input) -> AnalysisManifest {
         provides: None,
         uses: Vec::new(),
         arguments: Vec::new(),
+        help: Vec::new(),
     }
 }
 
