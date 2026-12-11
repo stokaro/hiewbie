@@ -72,6 +72,8 @@ fn recent_visits_resume_their_own_search_and_bookmarks() {
     ui.dispatch(Command::Bookmark(BookmarkCommand::Select(1)));
     assert_eq!(ui.editor.cursor(), FileOffset::new(1));
     assert!(ui.editor.persistent_bookmarks().is_none());
+    assert!(!ui.editor.document().is_dirty());
+    assert_eq!(fs::read(&first).unwrap(), b"-A--A--A");
 
     // Choosing an existing History row, like Tab, resumes that visit.
     files.select_path(&mut ui, &second, true, None).unwrap();

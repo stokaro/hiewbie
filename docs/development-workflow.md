@@ -690,8 +690,12 @@ lists every `docs/evidence/hiew-8.63-*.json` file and points to where it
 records the candidate revision, HIEW version, environment, console size,
 fixture, expected state, and the document heading with its differences. It
 also names the Rust tests, PTY smoke scenarios, or smoke scripts that check the
-candidate without the reference. The checker resolves each JSON pointer,
-heading, test, and scenario and prints the fields recorded as gaps. A capture
+candidate without the reference. Those checks together must read the resulting
+cursor, viewport, document bytes, and transaction state; an `unobserved` entry
+gives the reason when one does not apply. The checker resolves each JSON
+pointer, heading, test, and scenario, looks for calls that read each result,
+and prints the fields recorded as gaps. It cannot tell whether an expected
+value is right: review that against the capture. A capture
 that names no candidate revision gives the commit that added it. Add an entry
 with each new capture.
 When changing ownership, verify issue scope and status against GitHub. Include

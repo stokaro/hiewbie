@@ -1933,7 +1933,7 @@ fn pe_f10_and_f12_filter_lists_but_keep_full_record_identity() {
     key(&mut ui, KeyCode::Down);
     key(&mut ui, KeyCode::Enter);
     assert_eq!(ui.editor.cursor().get(), 0x504);
-    assert_eq!(bytes(&mut ui), original);
+    assert_unchanged(&mut ui, &original);
 }
 
 #[test]
@@ -1993,7 +1993,7 @@ fn pe_resource_store_uses_sorted_checked_selection_and_returns_to_the_list() {
         assert!(matches!(&ui.dialog, Some(Dialog::Analysis(dialog)) if dialog.selected == 1));
         assert_eq!(ui.editor.cursor(), cursor);
         assert_eq!(ui.editor.navigation_order(), history);
-        assert_eq!(bytes(&mut ui), original);
+        assert_unchanged(&mut ui, &original);
 
         key(&mut ui, KeyCode::F(4));
         key(&mut ui, KeyCode::Char('r'));
@@ -2077,7 +2077,7 @@ fn pe_directory_rva_and_enter_open_checked_bytes_in_hex() {
         assert!(ui.dialog.is_none());
         let hex = screen(&mut ui, 100, 25);
         assert!(hex.lines().nth(1).unwrap().contains("CERT"), "{hex}");
-        assert_eq!(bytes(&mut ui), original);
+        assert_unchanged(&mut ui, &original);
     }
 }
 

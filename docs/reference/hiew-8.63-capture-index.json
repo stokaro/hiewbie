@@ -9,7 +9,8 @@
     "fixture": "Input bytes, generated fixture, or fixture generator.",
     "expected": "Recorded cells, state, or bytes.",
     "differences": "Document heading, relative to docs/, that records the observed differences.",
-    "regression": "Automated candidate checks that do not need the reference: path::test for a Rust test, path::scenario for a PTY smoke scenario or Windows smoke check, or a path for a whole smoke script."
+    "regression": "Automated candidate checks that do not need the reference: path::test for a Rust test, path::scenario for a PTY smoke scenario or Windows smoke check, or a path for a whole smoke script.",
+    "unobserved": "Optional: the results that no regression checks, with a reason for each. Every comparison otherwise needs regressions that check the resulting cursor, viewport, document bytes, and transaction state."
   },
   "values": "A field holds a JSON pointer, a list of JSON pointers, a document anchor (differences), a list of checks (regression), {not_applicable: reason}, or {gap: reason}. A gap keeps #24 open until the capture is repeated.",
   "captures": {
@@ -40,7 +41,9 @@
       "regression": [
         "scripts/pty_smoke.py::read_only",
         "scripts/pty_smoke.py::edit_save",
-        "scripts/pty_smoke.py::quit_with_saved_timestamp"
+        "scripts/pty_smoke.py::quit_with_saved_timestamp",
+        "crates/hiewbie/src/terminal/tests.rs::modes_share_cursor_and_read_only_cannot_begin_editing",
+        "crates/hiewbie/src/terminal/tests.rs::hex_pe_uses_the_full_title_address_and_raw_offsets_during_edit"
       ]
     },
     "hiew-8.63-windows-argument-list.json": {
@@ -164,7 +167,8 @@
       "differences": "reference/hiew-8.63.md#block-marking-scoped-search-and-export",
       "regression": [
         "crates/hiewbie-core/src/tests.rs::block_resize_preserves_live_marks_and_adjusts_fixed_boundaries",
-        "crates/hiewbie-core/src/tests.rs::block_tracks_reverse_and_crossing_motion_then_freezes_inclusive_boundaries"
+        "crates/hiewbie-core/src/tests.rs::block_tracks_reverse_and_crossing_motion_then_freezes_inclusive_boundaries",
+        "crates/hiewbie/src/terminal/tests.rs::block_marking_updates_hex_and_text_cells_and_escape_cancels_tracking"
       ]
     },
     "hiew-8.63-windows-block-oem-export.json": {
@@ -215,7 +219,8 @@
       "differences": "reference/hiew-8.63.md#block-marking-scoped-search-and-export",
       "regression": [
         "crates/hiewbie-core/src/tests.rs::alt_star_moves_the_nearer_fixed_endpoint_like_hiew",
-        "crates/hiewbie-core/src/tests.rs::brackets_jump_to_the_mark_start_and_cursor_while_marking"
+        "crates/hiewbie-core/src/tests.rs::brackets_jump_to_the_mark_start_and_cursor_while_marking",
+        "crates/hiewbie/src/terminal/tests.rs::block_marking_updates_hex_and_text_cells_and_escape_cancels_tracking"
       ]
     },
     "hiew-8.63-windows-block-transfer.json": {
@@ -465,7 +470,8 @@
       "expected": "/observations",
       "differences": "reference/hiew-8.63.md#navigation-state-is-richer-than-a-single-cursor",
       "regression": [
-        "crates/hiewbie/src/terminal/file_history/tests.rs::recent_visits_resume_their_own_search_and_bookmarks"
+        "crates/hiewbie/src/terminal/file_history/tests.rs::recent_visits_resume_their_own_search_and_bookmarks",
+        "crates/hiewbie/src/terminal/file_history/tests.rs::history_restores_mapped_slice_viewport_search_and_independent_slots"
       ]
     },
     "hiew-8.63-windows-filename-masks.json": {
@@ -478,7 +484,12 @@
       "differences": "reference/hiew-8.63.md#file-listing",
       "regression": [
         "crates/hiewbie/src/terminal/file_picker/tests.rs::filename_masks_match_the_registered_set_and_exclusion_operators"
-      ]
+      ],
+      "unobserved": {
+        "cursor": "The mask filters the Files list before a document opens, so there is no document cursor.",
+        "viewport": "The mask filters the Files list before a document opens; the test compares the listed names.",
+        "transaction": "The mask filters the Files list before a document opens, so no edit can be pending."
+      }
     },
     "hiew-8.63-windows-files-lifecycle.json": {
       "candidate_commit": "/lifecycle_candidate_commit",
@@ -647,7 +658,8 @@
       "regression": [
         "crates/hiewbie-core/src/formats/linear_tests.rs::le_iterated_map_keeps_packed_provenance_and_logical_navigation_separate",
         "crates/hiewbie-core/src/formats/linear_tests.rs::le_iterated_physical_slot_expands_a_full_page_from_its_short_stored_span",
-        "crates/hiewbie/tests/structures_cli.rs::le_iterated_page_cli_uses_the_checked_map_and_keeps_lx_selection_separate"
+        "crates/hiewbie/tests/structures_cli.rs::le_iterated_page_cli_uses_the_checked_map_and_keeps_lx_selection_separate",
+        "crates/hiewbie/src/terminal/structure_tests.rs::linear_logical_page_keeps_packed_provenance_and_esc_returns_to_the_selected_entry"
       ]
     },
     "hiew-8.63-windows-linear-headers.json": {
@@ -661,7 +673,8 @@
       "regression": [
         "crates/hiewbie/tests/structures_cli.rs::linear_headers_structures_and_entry_survive_an_exact_native_save",
         "crates/hiewbie-core/src/formats/linear_tests.rs::linear_chains_reject_invalid_geometry_with_dos_fallback",
-        "crates/hiewbie-core/src/formats/linear_tests.rs::linear_fixups_separate_exact_encoding_store_slots_and_local_targets"
+        "crates/hiewbie-core/src/formats/linear_tests.rs::linear_fixups_separate_exact_encoding_store_slots_and_local_targets",
+        "crates/hiewbie/src/terminal/structure_tests.rs::linear_header_and_object_cells_match_registered_layout_at_both_widths"
       ]
     },
     "hiew-8.63-windows-local-reference-replay.json": {
@@ -1446,7 +1459,8 @@
       "regression": [
         "crates/hiewbie-core/src/capabilities_tests.rs::x86_assembly_capabilities_link_to_working_portable_modes",
         "crates/hiewbie-core/src/analysis_tests.rs::assembly_uses_checked_mapped_and_raw_addresses_without_editing",
-        "crates/hiewbie-core/src/capabilities_tests.rs::optional_backends_and_research_assembly_remain_explicitly_unavailable"
+        "crates/hiewbie-core/src/capabilities_tests.rs::optional_backends_and_research_assembly_remain_explicitly_unavailable",
+        "crates/hiewbie/src/terminal/assembly_tests.rs::assembler_matches_observed_prompt_geometry_caret_and_candidate_rows"
       ]
     },
     "hiew-8.63-windows-x86-coverage.json": {

@@ -225,6 +225,13 @@ fn com_empty_input_and_return_to_detected_mz_keep_raw_access() {
     editor.dispatch(Command::SetRaw(false)).unwrap();
     editor.dispatch(Command::GotoEntry).unwrap();
     assert_eq!(editor.cursor(), offset(ENTRY));
+    let mut unchanged = vec![0; mz().len()];
+    editor
+        .document_mut()
+        .read_at(offset(0), &mut unchanged)
+        .unwrap();
+    assert_eq!(unchanged, mz());
+    assert!(!editor.document().is_dirty());
 }
 
 #[test]

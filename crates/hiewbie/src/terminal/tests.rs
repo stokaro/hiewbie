@@ -292,6 +292,13 @@ fn bytes<S: ByteSource>(ui: &mut Ui<S>) -> Vec<u8> {
     output
 }
 
+/// The document still holds `original`, and no edit is pending.
+fn assert_unchanged<S: ByteSource>(ui: &mut Ui<S>, original: &[u8]) {
+    assert_eq!(bytes(ui), original);
+    assert!(!ui.editor.document().is_dirty());
+    assert!(!ui.editor.is_editing());
+}
+
 fn screen<S: ByteSource>(ui: &mut Ui<S>, width: u16, height: u16) -> String {
     let backend = TestBackend::new(width, height);
     let mut terminal = Terminal::new(backend).unwrap();
@@ -3627,6 +3634,7 @@ fn crypt_help_runs_the_same_actions_as_its_footer() {
         assert_eq!(screen(&mut via_help, 80, 25), screen(&mut direct, 80, 25));
         assert_eq!(via_help.crypt, direct.crypt);
         assert_eq!(via_help.pending_nibble, Some(0xA));
+        assert_eq!(via_help.editor.cursor(), FileOffset::new(0));
         assert_eq!(bytes(&mut via_help), fixture);
         assert!(!via_help.editor.document().is_dirty());
     }
@@ -3795,6 +3803,7 @@ fn crypt_goerr_targets_physical_lines_for_syntax_and_runtime_errors() {
         assert_eq!(screen(&mut via_help, 80, 25), stale);
         assert_eq!(bytes(&mut via_help), [0xAA, 0x55]);
         assert_eq!(via_help.pending_nibble, Some(0xA));
+        assert_eq!(via_help.editor.cursor(), direct.editor.cursor());
     }
 }
 
@@ -4564,6 +4573,7 @@ fn x86_reference_hits_outside_decode_viewport_show_the_hit_rows() {
     key(&mut ui, KeyCode::Char('0'));
     assert_eq!(ui.editor.cursor(), FileOffset::new(0x20));
     assert!(screen(&mut ui, 100, 25).contains("00000020: E9DB020000"));
+    assert_unchanged(&mut ui, &fixture);
 }
 
 #[test]
@@ -5001,6 +5011,7 @@ fn text_alt_f8_opens_the_same_table_as_f8() {
     key(&mut plain, KeyCode::Esc);
     key(&mut alt, KeyCode::Esc);
     assert_eq!(screen(&mut alt, 80, 25), screen(&mut plain, 80, 25));
+    assert_eq!(alt.editor.cursor(), FileOffset::new(0));
     assert_eq!(bytes(&mut alt), fixture);
     assert!(!alt.editor.document().is_dirty());
 }
@@ -7870,6 +7881,7 @@ fn decode_raw_rows_match_windows_reference_screens() {
             })
             .filter(|line| !line.is_empty())
             .collect();
+        assert_unchanged(&mut ui, &bytes);
         if actual != expected {
             differences.push(format!(
                 "{bits} {input}\n  HIEW:    {expected:?}\n  hiewbie: {actual:?}"
@@ -8734,6 +8746,7 @@ fn code_matches_the_observed_32_and_64_bit_extension_rows() {
         let operand_cells: String = instruction.chars().skip(43).collect();
         assert_eq!(opcode_cells.trim_end(), *opcodes, "{row}");
         assert_eq!(operand_cells.trim_end(), *expected, "{row}");
+        assert_unchanged(&mut ui, &bytes);
     }
 }
 
@@ -10622,6 +10635,8 @@ fn block_export_from_text_offers_utf8_with_the_active_file_alignment() {
             output_page: None,
         })
     );
+    // Text keeps the cursor at the start of the line that holds the block.
+    assert_eq!(ui.editor.cursor(), FileOffset::new(0));
     assert_eq!(bytes(&mut ui), fixture);
     assert!(!ui.editor.document().is_dirty());
 }
@@ -13337,7 +13352,7 @@ fn offset_dialogs_match_reference_dimensions_and_follow_checked_targets() {
     shift_f(&mut ui, 11);
     key(&mut ui, KeyCode::Enter);
     assert_eq!(ui.editor.cursor().get(), 0x170);
-    assert_eq!(bytes(&mut ui), original);
+    assert_unchanged(&mut ui, &original);
 }
 
 #[test]
@@ -14481,6 +14496,7 @@ fn held_modifier_transitions_display_contextual_bar_until_release() {
     ui.update_held_modifiers(KeyModifiers::empty(), false);
     key(&mut ui, KeyCode::Esc);
     assert!(!ui.editor.document().is_dirty());
+    assert_eq!(ui.editor.cursor(), FileOffset::new(0));
     assert_eq!(bytes(&mut ui), b"ABCD");
 }
 

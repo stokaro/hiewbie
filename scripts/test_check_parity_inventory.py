@@ -187,7 +187,13 @@ class CaptureIndexTests(unittest.TestCase):
         (self.root / "docs/reference/notes.md").write_text("## Capture differences\n", encoding="utf-8")
         (self.root / "crates").mkdir()
         (self.root / "crates/sample_tests.rs").write_text(
-            "#[test]\nfn sample_matches_the_reference() {}\n\nfn helper() {}\n", encoding="utf-8"
+            "#[test]\nfn sample_matches_the_reference() {\n"
+            "    let frame = screen(&mut ui, 80, 25);\n"
+            "    assert_eq!(ui.editor.cursor(), offset(1));\n"
+            "    helper(&mut ui);\n}\n\n"
+            "fn helper() {\n    assert_unchanged(&mut ui, &original);\n}\n\n"
+            "#[test]\nfn only_the_cursor() {\n    assert_eq!(ui.editor.cursor(), offset(1));\n}\n",
+            encoding="utf-8",
         )
         (evidence / "hiew-8.63-sample.json").write_text(
             '{"candidate": {"commit": "0123abcd"}, "reference": "HIEW 8.63", "host": "ConPTY",'
@@ -257,3 +263,17 @@ class CaptureIndexTests(unittest.TestCase):
             self.check(regression=["crates/sample_tests.rs::helper"])
         with self.assertRaisesRegex(SystemExit, "Invalid capture index value"):
             self.check(regression=[])
+
+    def test_requires_every_resulting_state(self) -> None:
+        cursor_only = ["crates/sample_tests.rs::only_the_cursor"]
+        with self.assertRaisesRegex(SystemExit, "checks its bytes, transaction, viewport"):
+            self.check(regression=cursor_only)
+        reasons = {outcome: "No document is open." for outcome in ("bytes", "transaction", "viewport")}
+        self.assertEqual(self.check(regression=cursor_only, unobserved=reasons), (1, []))
+
+    def test_rejects_invalid_or_stale_exceptions(self) -> None:
+        for unobserved in ({"colors": "Not recorded."}, {"cursor": ""}, ["cursor"]):
+            with self.subTest(unobserved=unobserved), self.assertRaisesRegex(SystemExit, "Invalid unobserved"):
+                self.check(unobserved=unobserved)
+        with self.assertRaisesRegex(SystemExit, "already checks its cursor"):
+            self.check(unobserved={"cursor": "No document is open."})
