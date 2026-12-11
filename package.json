@@ -10,7 +10,7 @@
     "preview:online": "wrangler preview"
   },
   "devDependencies": {
-    "@sparticuz/chromium": "158.0.0",
+    "@sparticuz/chromium": "158.0.1",
     "wrangler": "4.171.0"
   },
   "engines": {
