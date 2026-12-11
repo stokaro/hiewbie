@@ -103,7 +103,8 @@ binds them. The host then validates the module and instantiates it once to
 check the ABI version. That check runs without a clock, so its 10 million
 fuel units are its only bound on both hosts.
 
-Plugin ABI 1 has no imports and no start function. The module exports:
+Plugin ABI 1 has no start function. Only a module that reads the document
+itself has [imports](#reading-the-document). The module exports:
 
 | Export | Type | Meaning |
 | --- | --- | --- |
@@ -148,6 +149,47 @@ exhausted limit or an invalid report ends the instance. The last valid rows
 stay on the screen and still go to their ranges, but take no more keys.
 Closing the view drops the instance.
 
+### Reading the document
+
+A module with `input=block` or `input=window` receives at most 64 KiB and
+imports nothing. That is too little for a format whose index is far from the
+cursor, such as a ZIP directory. A manifest with `input=document` names a
+module that fetches bytes itself, through these imports from `hiewbie`:
+
+| Import | Type | Meaning |
+| --- | --- | --- |
+| `document_len` | `() -> i64` | Length of the document |
+| `cursor` | `() -> i64` | File offset of the cursor when the run started |
+| `read` | `(offset: i64, to: i32, len: i32) -> i32` | Copies document bytes to guest memory and returns how many |
+
+The host then calls `hiewbie_analyze` with 0 and does not need
+`hiewbie_input`. Ranges in the report are file offsets. Bytes include pending
+edits. A read is short at the end of the document and after 64 KiB, and
+returns 0 past the end. A negative argument or a target outside guest memory
+ends the call. Offsets are 64-bit, so a module can work beyond 4 GiB.
+
+`hiewbie.read` raises a host error, which suspends the guest. The runtime asks
+the frontend for the bytes, writes them, and resumes the call. The native
+worker reads from the editor it borrows, and the browser session reads between
+fuel slices, so both use one code path and the guest never blocks the browser
+worker inside a read. A read costs 1,000 fuel units plus one per byte. The
+budget of 200 million units therefore also bounds reading, to less than
+200 MB for each call, and no separate quota exists.
+
+Every read checks the document revision of the run. A change ends the call, so
+one report never mixes two states of the document. View events use the same
+revision, which lets a module load the next part of a long list when the user
+asks for it. A read that fails ends the call with the reason.
+
+Reading the open document is part of the analysis that needs no permission.
+The module learns no path and cannot reach another file. The manifest must
+declare `input=document` so that the catalog says **Analyze the whole file**; a
+module whose imports and manifest disagree is rejected when it loads, as is any
+other import. `capability=edit` cannot be combined with it yet, because a
+proposal is a change to bytes that the host copied up front.
+
+### Row commands
+
 A command row names one of these commands:
 
 | Command | Effect on the row's range |
@@ -187,8 +229,8 @@ runtime enforces a ten-second deadline with it. The native editor runs the
 steps on a worker thread through the same cancelable path as executable
 inspection and checks a cancellation flag between them. Escape and Ctrl+C
 cancel within one slice, and the terminal keeps redrawing. The worker is a
-thread, not a separate process. The guest has no host imports, so no
-transport is needed. Isolation comes from Wasmi validation, fuel, store
+thread, not a separate process. The only host function suspends the guest
+until the same thread has read the document, so no transport is needed. Isolation comes from Wasmi validation, fuel, store
 limits and the deadline, not from the OS.
 
 The browser compiles the same runtime into the editor's WebAssembly module.
@@ -283,7 +325,7 @@ F5 rescans that directory and F8 unloads a local entry with its module. The
 [command reference](../commands.md#installed-extensions) gives the rules.
 
 Still open in this slice: protected capabilities beyond edit consent,
-host imports, persisted annotations, views that stream output or receive
+imports other than document reads, persisted annotations, views that stream output or receive
 mouse and resize events, formats, and a bundled browser extension set.
 
 ## Integration follow-up

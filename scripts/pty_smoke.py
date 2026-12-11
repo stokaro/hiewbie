@@ -35,6 +35,7 @@ import sys
 import tempfile
 import time
 from typing import TYPE_CHECKING
+import zipfile
 import zlib
 
 from patch_verify import apply_patch as reproduce_patch
@@ -3820,6 +3821,37 @@ def wasm_analysis(binary: Path, directory: Path) -> None:
         session.send(b"\r", "Decode the DOS program after the view closes")
         on_screen(session, "0000000000000040  00  .", "The command did not show the program in Decode")
         session.expect_file(bytes(header), mtime_ns=mtime_ns)
+        session.send(ESC, "Exit from view", expect_exit=True)
+        session.finish()
+
+    # A module with input=document finds the directory at the end of an archive
+    # and reads the next page when a key asks for it.
+    archive = directory / "archive.zip"
+    with zipfile.ZipFile(archive, "w", zipfile.ZIP_DEFLATED) as output:
+        for index in range(400):
+            entry = zipfile.ZipInfo(f"entry-{index:03}.txt", (1980, 1, 1, 0, 0, 0))
+            output.writestr(entry, b"x" * (1024 * 1024 if index == 0 else 64))
+    archive_bytes = archive.read_bytes()
+    with zipfile.ZipFile(archive) as entries:
+        last = entries.getinfo("entry-399.txt").header_offset
+    os.utime(archive, ns=(mtime_ns, mtime_ns))
+    zip_example = Path(__file__).resolve().parents[1] / "examples/plugins/zip-entries"
+    for file in ("zip-entries.hxe", "zip-entries.wasm"):
+        shutil.copyfile(zip_example / file, directory / file)
+    with PtySession(binary, archive, "Wasm module that reads the whole document") as session:
+        session.send(F11 + F2, "Open the manifest path from the catalog", expect_output=b"Path:")
+        session.send(bracketed_paste(str(directory / "zip-entries.hxe").encode()) + b"\r",
+                     "Load and verify the document example", expect_output=b"ZIP entries")
+        on_screen(session, "Analyze the whole file", "The catalog did not say what the module reads")
+        session.send(b"\r", "Run the document example on a worker")
+        on_screen(session, "entry-000.txt", "The archive entries did not appear")
+        on_screen(session, "of 400 entries; n and p change the page", "The page summary did not appear")
+        session.send(b"n", "Read the next page")
+        on_screen(session, "-400 of 400 entries", "The next page did not appear")
+        session.send(END, "Select the last entry")
+        on_screen(session, "entry-399.txt", "The last entry was not shown")
+        session.send(b"\r", "Go to its local header", expect_output=f"{last:08X}".encode())
+        session.expect_file(archive_bytes, mtime_ns=mtime_ns)
         session.send(ESC, "Exit from view", expect_exit=True)
         session.finish()
 

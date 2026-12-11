@@ -11,7 +11,9 @@ use hiewbie_core::extensions::{
 };
 use hiewbie_core::formats::FileRange;
 use hiewbie_core::{ByteSource, Command, DocumentRevision, Error, ExtensionMark, FileOffset};
-use hiewbie_plugin::{Access, Analysis, Finding, Plugin, ViewEvent, ViewKey, ViewRow};
+use hiewbie_plugin::{
+    Access, Analysis, DocumentInfo, Finding, Plugin, ViewEvent, ViewKey, ViewRow,
+};
 use serde::Serialize;
 
 use super::Session;
@@ -24,7 +26,9 @@ pub(super) struct LoadedPlugin {
 pub(super) struct ExtensionRun {
     ticket: u32,
     manifest: AnalysisManifest,
-    /// What the analysis reads. An event of an open view has none: its
+    /// The document state a module with `input=document` may read.
+    revision: DocumentRevision,
+    /// What the analysis starts from. An event of an open view has none: its
     /// report replaces the view of the open results.
     source: Option<RunSource>,
     analysis: Analysis,
@@ -32,7 +36,6 @@ pub(super) struct ExtensionRun {
 
 struct RunSource {
     base: FileOffset,
-    revision: DocumentRevision,
     /// The bytes the guest received, kept to bind a proposed edit.
     input: Vec<u8>,
 }
@@ -193,8 +196,8 @@ impl<S: ByteSource> Session<S> {
             return Err("Load a version 1 manifest without a module".into());
         };
         manifest.verify(module).map_err(|error| error.to_string())?;
-        let plugin =
-            Plugin::load(module).map_err(|rejection| format!("Extension module: {rejection}"))?;
+        let plugin = Plugin::load(module, manifest.input)
+            .map_err(|rejection| format!("Extension module: {rejection}"))?;
         let id = manifest.id.clone();
         self.extensions
             .register_analysis(manifest)
@@ -219,20 +222,21 @@ impl<S: ByteSource> Session<S> {
         } else {
             Access::Read
         };
-        let analysis = plugin
-            .plugin
-            .start(&input, access)
-            .map_err(|rejection| Error::Analysis(format!("Extension: {rejection}")))?;
+        let analysis = match manifest.input {
+            Input::Document => plugin.plugin.start_document(DocumentInfo {
+                len: self.editor.document().len(),
+                cursor: self.editor.cursor().get(),
+            }),
+            Input::Block | Input::Window => plugin.plugin.start(&input, access),
+        }
+        .map_err(|rejection| Error::Analysis(format!("Extension: {rejection}")))?;
         self.extension_ticket = self.extension_ticket.wrapping_add(1);
         self.extension_results = None;
         self.extension_run = Some(ExtensionRun {
             ticket: self.extension_ticket,
             manifest: manifest.clone(),
-            source: Some(RunSource {
-                base,
-                revision,
-                input,
-            }),
+            revision,
+            source: Some(RunSource { base, input }),
             analysis,
         });
         self.status = format!("Running {} · Esc cancels", manifest.name);
@@ -247,16 +251,23 @@ impl<S: ByteSource> Session<S> {
             .as_mut()
             .filter(|run| run.ticket == ticket)
             .ok_or(Error::Unavailable("Run the extension again"))?;
-        let Some(result) = run
-            .analysis
-            .step(Duration::from_millis(u64::from(elapsed_ms)))
-        else {
+        let (editor, revision) = (&mut self.editor, &run.revision);
+        let result = run.analysis.step(
+            Duration::from_millis(u64::from(elapsed_ms)),
+            &mut |offset, out| {
+                editor
+                    .read_for_extension(revision, FileOffset::new(offset), out)
+                    .map_err(|error| error.to_string())
+            },
+        );
+        let Some(result) = result else {
             self.status = format!("Running {} · Esc cancels", run.manifest.name);
             return Ok(());
         };
         let Some(ExtensionRun {
             ticket,
             manifest,
+            revision,
             source,
             analysis,
         }) = self.extension_run.take()
@@ -285,7 +296,7 @@ impl<S: ByteSource> Session<S> {
                 self.status = format!("Proposed changes discarded: {reason}");
                 None
             }
-            Some(edited) => ProposedEdit::new(run.base, run.revision.clone(), run.input, edited)?,
+            Some(edited) => ProposedEdit::new(run.base, revision.clone(), run.input, edited)?,
             None => None,
         };
         let lasting = if self.extension_grants.is_saved(&manifest) {
@@ -310,7 +321,7 @@ impl<S: ByteSource> Session<S> {
                     manifest,
                     message: report.message,
                     base: run.base,
-                    revision: run.revision,
+                    revision,
                     findings: report.findings,
                     view: report.view,
                     proposal,
@@ -333,7 +344,7 @@ impl<S: ByteSource> Session<S> {
             manifest,
             message: report.message,
             base: run.base,
-            revision: run.revision,
+            revision,
             findings: report.findings,
             view: report.view,
             proposal,
@@ -571,6 +582,7 @@ impl<S: ByteSource> Session<S> {
         self.extension_run = Some(ExtensionRun {
             ticket: self.extension_ticket,
             manifest: results.manifest.clone(),
+            revision: results.revision.clone(),
             source: None,
             analysis,
         });

@@ -10,14 +10,16 @@ use std::{
 
 use hiewbie::file::FileSource;
 use hiewbie_core::extensions::{
-    AnalysisManifest, Catalog, Descriptor, EditDecision, EditGrants, Entry, MAX_MANIFEST_BYTES,
-    Operation, ProposedEdit,
+    AnalysisManifest, Catalog, Descriptor, EditDecision, EditGrants, Entry, Input,
+    MAX_MANIFEST_BYTES, Operation, ProposedEdit,
 };
 use hiewbie_core::formats::FileRange;
-use hiewbie_core::{ByteSource, Command, Document, DocumentRevision, ExtensionMark, FileOffset};
+use hiewbie_core::{
+    ByteSource, Command, Document, DocumentRevision, Editor, ExtensionMark, FileOffset,
+};
 use hiewbie_plugin::{
-    Access, Analysis, Finding, MAX_MODULE_BYTES, Plugin, Rejection, Report, ViewEvent, ViewKey,
-    ViewRow,
+    Access, Analysis, DocumentInfo, Finding, MAX_MODULE_BYTES, Plugin, Rejection, Report,
+    ViewEvent, ViewKey, ViewRow,
 };
 use ratatui::{
     Frame, Terminal,
@@ -116,7 +118,9 @@ pub(super) struct LoadedPlugin {
 /// A started guest call the main loop runs on a worker thread.
 pub(super) struct PendingRun {
     analysis: Box<Analysis>,
-    /// What the analysis reads. An event of an open view has none: its
+    /// The document state a module with `input=document` may read.
+    revision: DocumentRevision,
+    /// What the analysis starts from. An event of an open view has none: its
     /// report replaces the view of the open results.
     source: Option<RunSource>,
 }
@@ -124,7 +128,6 @@ pub(super) struct PendingRun {
 struct RunSource {
     manifest: AnalysisManifest,
     base: FileOffset,
-    revision: DocumentRevision,
     input: Vec<u8>,
 }
 
@@ -207,12 +210,11 @@ impl Results {
     fn event(&mut self, key: ViewKey) -> Option<PendingRun> {
         let mut analysis = self.guest.take()?;
         let row = self.view_selected;
-        analysis
-            .event(ViewEvent { row, key })
-            .then_some(PendingRun {
-                analysis,
-                source: None,
-            })
+        analysis.event(ViewEvent { row, key }).then(|| PendingRun {
+            analysis,
+            revision: self.revision.clone(),
+            source: None,
+        })
     }
 
     fn widest_view_row(&self) -> usize {
@@ -1081,8 +1083,8 @@ impl<S: ByteSource> Ui<S> {
         manifest
             .verify(&module)
             .map_err(|error| error.to_string())?;
-        let plugin =
-            Plugin::load(&module).map_err(|rejection| format!("Extension module: {rejection}"))?;
+        let plugin = Plugin::load(&module, manifest.input)
+            .map_err(|rejection| format!("Extension module: {rejection}"))?;
         let id = manifest.id.clone();
         let index = self
             .extensions
@@ -1116,16 +1118,21 @@ impl<S: ByteSource> Ui<S> {
         } else {
             Access::Read
         };
-        let analysis = plugin
-            .start(&input, access)
-            .map(Box::new)
-            .map_err(|rejection| format!("Extension: {rejection}"))?;
+        let analysis = match manifest.input {
+            Input::Document => plugin.start_document(DocumentInfo {
+                len: self.editor.document().len(),
+                cursor: self.editor.cursor().get(),
+            }),
+            Input::Block | Input::Window => plugin.start(&input, access),
+        }
+        .map(Box::new)
+        .map_err(|rejection| format!("Extension: {rejection}"))?;
         Ok(PendingRun {
             analysis,
+            revision,
             source: Some(RunSource {
                 manifest: manifest.clone(),
                 base,
-                revision,
                 input,
             }),
         })
@@ -1149,7 +1156,11 @@ impl<S: ByteSource> Ui<S> {
         let Some(Dialog::Extensions(picker)) = &mut self.dialog else {
             return;
         };
-        let PendingRun { analysis, source } = run;
+        let PendingRun {
+            analysis,
+            revision,
+            source,
+        } = run;
         let Some(run) = source else {
             picker.clear_pointer();
             picker.error = match result {
@@ -1175,7 +1186,7 @@ impl<S: ByteSource> Ui<S> {
                         None
                     }
                     Some(edited) => {
-                        match ProposedEdit::new(run.base, run.revision.clone(), run.input, edited) {
+                        match ProposedEdit::new(run.base, revision.clone(), run.input, edited) {
                             Ok(proposal) => proposal,
                             Err(rejection) => {
                                 error = Some(rejection.to_string());
@@ -1213,7 +1224,7 @@ impl<S: ByteSource> Ui<S> {
                     manifest: run.manifest,
                     message: report.message,
                     base: run.base,
-                    revision: run.revision,
+                    revision,
                     findings: report.findings,
                     selected: 0,
                     viewing: !report.view.is_empty(),
@@ -1247,7 +1258,7 @@ impl<S: ByteSource> Ui<S> {
         let Some(mut run) = self.take_extension_run() else {
             return false;
         };
-        let result = run.analyze_here();
+        let result = run.analyze_here(&mut self.editor);
         self.finish_extension_run(run, Some(result));
         true
     }
@@ -1275,16 +1286,30 @@ impl<S: ByteSource> Ui<S> {
 }
 
 impl PendingRun {
-    fn run(&mut self, canceled: &AtomicBool) -> Result<Report, RunError> {
-        self.analysis.run(canceled).map_err(RunError::Plugin)
+    fn run<S: ByteSource>(
+        &mut self,
+        editor: &mut Editor<S>,
+        canceled: &AtomicBool,
+    ) -> Result<Report, RunError> {
+        let revision = &self.revision;
+        self.analysis
+            .run(canceled, &mut |offset, out| {
+                editor
+                    .read_for_extension(revision, FileOffset::new(offset), out)
+                    .map_err(|error| error.to_string())
+            })
+            .map_err(RunError::Plugin)
     }
 }
 
 #[cfg(test)]
 impl PendingRun {
     /// Analyze on this thread, as the worker would.
-    pub(super) fn analyze_here(&mut self) -> Result<Report, RunError> {
-        self.run(&AtomicBool::new(false))
+    pub(super) fn analyze_here<S: ByteSource>(
+        &mut self,
+        editor: &mut Editor<S>,
+    ) -> Result<Report, RunError> {
+        self.run(editor, &AtomicBool::new(false))
     }
 }
 
@@ -1296,7 +1321,9 @@ pub(super) enum RunError {
 impl fmt::Display for RunError {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::Plugin(rejection) => write!(formatter, "Extension: {rejection}"),
+            Self::Plugin(rejection) => {
+                formatter.write_str(&escaped_text(&format!("Extension: {rejection}")))
+            }
             Self::Io(error) => formatter.write_str(&escaped_text(&format!("Extension: {error}"))),
         }
     }
@@ -1337,7 +1364,7 @@ pub(super) fn run(
     }
     let resumed = Cell::new(false);
     let result = save::prepare_cancellable_with_events(
-        |canceled| run.run(canceled),
+        |canceled| run.run(&mut ui.editor, canceled),
         |timeout| {
             if !shown.get() && started.elapsed() >= EVENT_PROGRESS_DELAY {
                 show(false)?;

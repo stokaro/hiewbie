@@ -52,7 +52,10 @@ struct Guest {
     analyze_export: &'static str,
     data: Vec<u8>,
     memory: (u32, Option<u32>),
-    import: bool,
+    /// Module, name and type index of each import.
+    imports: Vec<(&'static str, &'static str, u8)>,
+    /// What the manifest declares.
+    manifest_input: Input,
     start: bool,
     /// The body of `hiewbie_event(row, key)`, when exported.
     event: Option<Vec<u8>>,
@@ -68,7 +71,8 @@ impl Guest {
             analyze_export: "hiewbie_analyze",
             data: Vec::new(),
             memory: (1, Some(2)),
-            import: false,
+            imports: Vec::new(),
+            manifest_input: Input::Window,
             start: false,
             event: None,
         }
@@ -120,16 +124,20 @@ impl Guest {
 
     fn encode(&self) -> Vec<u8> {
         let mut module = b"\0asm\x01\0\0\0".to_vec();
-        // Types: () -> i32, (i32) -> i32, () -> (), (i32, i32) -> i32.
-        let mut types = vec![4, 0x60, 0, 1, 0x7f, 0x60, 1, 0x7f, 1, 0x7f, 0x60, 0, 0];
-        types.extend([0x60, 2, 0x7f, 0x7f, 1, 0x7f]);
+        // Types: () -> i32, (i32) -> i32, () -> (), (i32, i32) -> i32,
+        // () -> i64, (i64, i32, i32) -> i32.
+        let mut types = vec![6, 0x60, 0, 1, 0x7f, 0x60, 1, 0x7f, 1, 0x7f, 0x60, 0, 0];
+        types.extend([0x60, 2, 0x7f, 0x7f, 1, 0x7f, 0x60, 0, 1, 0x7e]);
+        types.extend([0x60, 3, 0x7e, 0x7f, 0x7f, 1, 0x7f]);
         section(1, &types, &mut module);
-        let base = u8::from(self.import);
-        if self.import {
-            let mut imports = vec![1];
-            name("wasi_snapshot_preview1", &mut imports);
-            name("fd_write", &mut imports);
-            imports.extend([0, 2]);
+        let base = self.imports.len() as u8;
+        if !self.imports.is_empty() {
+            let mut imports = vec![base];
+            for (module, field, ty) in &self.imports {
+                name(module, &mut imports);
+                name(field, &mut imports);
+                imports.extend([0, *ty]);
+            }
             section(2, &imports, &mut module);
         }
         let mut functions = vec![0, 1, 1, 0];
@@ -219,7 +227,7 @@ impl Guest {
     }
 
     fn load(&self) -> Result<Plugin, Rejection> {
-        Plugin::load(&self.encode())
+        Plugin::load(&self.encode(), self.manifest_input)
     }
 
     fn run(&self, input: &[u8]) -> Result<Report, Rejection> {
@@ -379,7 +387,7 @@ fn modules_without_the_abi_contract_are_rejected_at_load() {
         ),
         (
             Guest {
-                import: true,
+                imports: vec![("wasi_snapshot_preview1", "fd_write", 2)],
                 ..marker()
             },
             Rejection::Import {
@@ -413,11 +421,11 @@ fn modules_without_the_abi_contract_are_rejected_at_load() {
         assert_eq!(guest.load().err(), Some(expected), "case {index}");
     }
     assert_eq!(
-        Plugin::load(b"not wasm").err(),
+        Plugin::load(b"not wasm", Input::Window).err(),
         Some(Rejection::InvalidModule)
     );
     assert_eq!(
-        Plugin::load(&vec![0; MAX_MODULE_BYTES + 1]).err(),
+        Plugin::load(&vec![0; MAX_MODULE_BYTES + 1], Input::Window).err(),
         Some(Rejection::ModuleSize)
     );
 }
@@ -560,24 +568,33 @@ fn an_analysis_runs_one_slice_per_step_and_ends_once() {
     let plugin = Guest::spin().load().unwrap();
     let mut analysis = plugin.start(&[0], Access::Read).unwrap();
     for _ in 0..3 {
-        assert_eq!(analysis.step(Duration::ZERO), None);
+        assert_eq!(analysis.step(Duration::ZERO, &mut no_document), None);
     }
-    assert_eq!(analysis.step(MAX_RUN_TIME), Some(Err(Rejection::Deadline)));
-    assert_eq!(analysis.step(Duration::ZERO), Some(Err(Rejection::Trap)));
+    assert_eq!(
+        analysis.step(MAX_RUN_TIME, &mut no_document),
+        Some(Err(Rejection::Deadline))
+    );
+    assert_eq!(
+        analysis.step(Duration::ZERO, &mut no_document),
+        Some(Err(Rejection::Trap))
+    );
 
     let plugin = Guest::marker().load().unwrap();
     let mut analysis = plugin.start(&[0xcc, 0], Access::Read).unwrap();
     let mut steps = 0;
     let report = loop {
         steps += 1;
-        if let Some(result) = analysis.step(Duration::ZERO) {
+        if let Some(result) = analysis.step(Duration::ZERO, &mut no_document) {
             break result.unwrap();
         }
     };
     // One step for each of the four guest calls.
     assert_eq!(steps, 4);
     assert_eq!(report.findings[0].offset, 0);
-    assert_eq!(analysis.step(Duration::ZERO), Some(Err(Rejection::Trap)));
+    assert_eq!(
+        analysis.step(Duration::ZERO, &mut no_document),
+        Some(Err(Rejection::Trap))
+    );
     assert_eq!(
         plugin.start(&[], Access::Read).err(),
         Some(Rejection::InputSize)
@@ -615,7 +632,7 @@ const EXAMPLE: &[u8] = include_bytes!("../../../examples/plugins/int3-runs/int3-
 
 #[test]
 fn the_example_plugin_lists_int3_runs_within_the_report_limits() {
-    let plugin = Plugin::load(EXAMPLE).unwrap();
+    let plugin = Plugin::load(EXAMPLE, Input::Window).unwrap();
     let canceled = AtomicBool::new(false);
     let mut input = vec![0x90; 0x40];
     input[0x10..0x14].fill(0xcc);
@@ -732,17 +749,20 @@ fn a_view_redraws_after_each_event_in_the_same_instance() {
     let canceled = AtomicBool::new(false);
     let plugin = Guest::echo().load().unwrap();
     let mut analysis = plugin.start(&[0], Access::Read).unwrap();
-    let report = analysis.run(&canceled).unwrap();
+    let report = analysis.run(&canceled, &mut no_document).unwrap();
     assert!(report.interactive);
     assert_eq!(report.view[0].text, "row ? key ?");
     // A finished call has nothing to step, and that does not end the view.
-    assert_eq!(analysis.step(Duration::ZERO), Some(Err(Rejection::Trap)));
+    assert_eq!(
+        analysis.step(Duration::ZERO, &mut no_document),
+        Some(Err(Rejection::Trap))
+    );
 
     for (row, key) in [(0, 'x'), (3, ' '), (2, '~')] {
         assert!(analysis.event(press(row, key)));
         // One event at a time: the guest has not answered this one yet.
         assert!(!analysis.event(press(9, '!')));
-        let report = analysis.run(&canceled).unwrap();
+        let report = analysis.run(&canceled, &mut no_document).unwrap();
         assert_eq!(
             report.view[0].text,
             format!("row {row} key {key}").trim_end()
@@ -761,7 +781,12 @@ fn a_static_view_and_a_report_without_one_take_no_events() {
         .unwrap()
         .start(&[0], Access::Read)
         .unwrap();
-    assert!(!analysis.run(&canceled).unwrap().interactive);
+    assert!(
+        !analysis
+            .run(&canceled, &mut no_document)
+            .unwrap()
+            .interactive
+    );
     assert!(!analysis.event(press(0, ' ')));
 
     let silent = Guest {
@@ -794,20 +819,23 @@ fn a_failed_or_canceled_event_ends_the_view() {
         plugin.fuel = 4 * FUEL_SLICE;
         let mut analysis = plugin.start(&[0], Access::Read).unwrap();
         let canceled = AtomicBool::new(false);
-        analysis.run(&canceled).unwrap();
+        analysis.run(&canceled, &mut no_document).unwrap();
         assert!(analysis.event(press(0, ' ')));
-        assert_eq!(analysis.run(&canceled), Err(rejection));
+        assert_eq!(analysis.run(&canceled, &mut no_document), Err(rejection));
         assert!(!analysis.event(press(0, ' ')));
     }
 
     let plugin = Guest::with_event(spin).load().unwrap();
     let mut analysis = plugin.start(&[0], Access::Read).unwrap();
     let canceled = AtomicBool::new(false);
-    analysis.run(&canceled).unwrap();
+    analysis.run(&canceled, &mut no_document).unwrap();
     assert!(analysis.event(press(0, ' ')));
-    assert_eq!(analysis.step(Duration::ZERO), None);
+    assert_eq!(analysis.step(Duration::ZERO, &mut no_document), None);
     canceled.store(true, Ordering::Release);
-    assert_eq!(analysis.run(&canceled), Err(Rejection::Canceled));
+    assert_eq!(
+        analysis.run(&canceled, &mut no_document),
+        Err(Rejection::Canceled)
+    );
     assert!(!analysis.event(press(0, ' ')));
 }
 
@@ -826,15 +854,15 @@ fn every_event_has_the_budget_of_an_analysis() {
     let mut plugin = Guest::with_event(count).load().unwrap();
     let canceled = AtomicBool::new(false);
     let mut measured = plugin.start(&[0], Access::Read).unwrap();
-    measured.run(&canceled).unwrap();
+    measured.run(&canceled, &mut no_document).unwrap();
     assert!(measured.event(press(0, ' ')));
-    measured.run(&canceled).unwrap();
+    measured.run(&canceled, &mut no_document).unwrap();
     plugin.fuel = measured.used * 2;
     let mut analysis = plugin.start(&[0], Access::Read).unwrap();
-    analysis.run(&canceled).unwrap();
+    analysis.run(&canceled, &mut no_document).unwrap();
     for _ in 0..3 {
         assert!(analysis.event(press(0, ' ')));
-        analysis.run(&canceled).unwrap();
+        analysis.run(&canceled, &mut no_document).unwrap();
     }
 }
 
@@ -848,7 +876,498 @@ fn an_event_cannot_propose_an_edit() {
     let plugin = Guest::with_event(body).load().unwrap();
     let canceled = AtomicBool::new(false);
     let mut analysis = plugin.start(&[0xcc], Access::Edit).unwrap();
-    assert_eq!(analysis.run(&canceled).unwrap().edited, None);
+    assert_eq!(
+        analysis.run(&canceled, &mut no_document).unwrap().edited,
+        None
+    );
     assert!(analysis.event(press(0, ' ')));
-    assert_eq!(analysis.run(&canceled).unwrap().edited, None);
+    assert_eq!(
+        analysis.run(&canceled, &mut no_document).unwrap().edited,
+        None
+    );
+}
+
+const READS: [(&str, &str, u8); 3] = [
+    ("hiewbie", "document_len", 4),
+    ("hiewbie", "cursor", 4),
+    ("hiewbie", "read", 5),
+];
+const DOCUMENT_LEN: [u8; 2] = [0x10, 0];
+const CURSOR: [u8; 2] = [0x10, 1];
+const READ: [u8; 2] = [0x10, 2];
+
+fn i64_const(value: i64) -> Vec<u8> {
+    let mut out = vec![0x42];
+    sleb(value, &mut out);
+    out
+}
+
+impl Guest {
+    /// A module with `input=document` whose analysis runs `body`.
+    fn document(body: &[u8]) -> Self {
+        Self {
+            imports: READS.to_vec(),
+            manifest_input: Input::Document,
+            ..Self::analyze(body)
+        }
+    }
+
+    /// Read `len` bytes from the offset that `offset` pushes, and report the
+    /// returned count and the first byte as single characters.
+    fn reading(offset: &[u8], len: i32) -> Self {
+        const REPORT: &str = "M count ? byte ?\n";
+        let mut body = i32_const(8);
+        body.extend(offset);
+        body.extend(i32_const(INPUT));
+        body.extend(i32_const(len));
+        body.extend(READ);
+        body.extend(i32_const(i32::from(b'0')));
+        body.extend([0x6a, 0x3a, 0, 0]);
+        body.extend(i32_const(15));
+        body.extend(i32_const(INPUT));
+        // Setting the bits of '0' keeps 'z' and makes an unread zero printable.
+        body.extend([0x2d, 0, 0]);
+        body.extend(i32_const(i32::from(b'0')));
+        body.extend([0x72, 0x3a, 0, 0]);
+        body.extend(i32_const(REPORT.len() as i32));
+        Self {
+            data: REPORT.as_bytes().to_vec(),
+            ..Self::document(&body)
+        }
+    }
+
+    fn read_document(
+        &self,
+        document: DocumentInfo,
+        reader: &mut Reader<'_>,
+    ) -> Result<Report, Rejection> {
+        self.load()?
+            .start_document(document)?
+            .run(&AtomicBool::new(false), reader)
+    }
+}
+
+/// `document_len() - back`.
+fn from_end(back: i64) -> Vec<u8> {
+    let mut body = DOCUMENT_LEN.to_vec();
+    body.extend(i64_const(back));
+    body.push(0x7d);
+    body
+}
+
+#[test]
+fn a_document_module_reads_the_parts_it_asks_for() {
+    // Far past 4 GiB, so a truncated offset would show.
+    let document = DocumentInfo {
+        len: 0x1_2345_6789_0000,
+        cursor: 0x1_0000_0007,
+    };
+    for (offset, len, expected) in [
+        (CURSOR.to_vec(), 4, (document.cursor, 4)),
+        // The end of the document makes a read short.
+        (from_end(3), 9, (document.len - 3, 3)),
+    ] {
+        let mut reads = Vec::new();
+        let report = Guest::reading(&offset, len)
+            .read_document(document, &mut |offset, out| {
+                reads.push((offset, out.len()));
+                out.fill(b'z');
+                Ok(())
+            })
+            .unwrap();
+        assert_eq!(reads, [expected]);
+        assert_eq!(report.message, Some(format!("count {} byte z", expected.1)));
+    }
+
+    // A read at or past the end copies nothing and does not reach the host.
+    for back in [0, -5] {
+        let report = Guest::reading(&from_end(back), 4)
+            .read_document(document, &mut no_document)
+            .unwrap();
+        assert_eq!(report.message.as_deref(), Some("count 0 byte 0"));
+    }
+}
+
+#[test]
+fn ranges_of_a_document_module_are_document_ranges() {
+    let report = "F 4294967296 16 far\nG 4294967311 1 last\n";
+    let guest = Guest {
+        data: report.as_bytes().to_vec(),
+        ..Guest::document(&i32_const(report.len() as i32))
+    };
+    let info = |len| DocumentInfo { len, cursor: 0 };
+    let parsed = guest
+        .read_document(info(0x1_0000_0010), &mut no_document)
+        .unwrap();
+    assert_eq!(parsed.findings[0].offset, 0x1_0000_0000);
+    assert_eq!(parsed.view[0].link, Some((0x1_0000_000f, 1)));
+    assert!(matches!(
+        guest.read_document(info(0x1_0000_000f), &mut no_document),
+        Err(Rejection::Output(_))
+    ));
+}
+
+#[test]
+fn a_bad_document_read_ends_the_call() {
+    let document = DocumentInfo {
+        len: 1 << 20,
+        cursor: 0,
+    };
+    let zeros = |_: u64, out: &mut [u8]| {
+        out.fill(0);
+        Ok(())
+    };
+    assert_eq!(
+        Guest::reading(&i64_const(-1), 4).read_document(document, &mut no_document),
+        Err(Rejection::MemoryLimit)
+    );
+    assert_eq!(
+        Guest::reading(&i64_const(0), -1).read_document(document, &mut no_document),
+        Err(Rejection::MemoryLimit)
+    );
+    // The target lies past the guest's two pages of memory.
+    let mut outside = i64_const(0);
+    outside.extend(i32_const(1 << 20));
+    outside.extend(i32_const(4));
+    outside.extend(READ);
+    assert_eq!(
+        Guest::document(&outside).read_document(document, &mut { zeros }),
+        Err(Rejection::MemoryLimit)
+    );
+    let mut failing = |_: u64, _: &mut [u8]| Err("device is gone".to_owned());
+    let result = Guest::reading(&i64_const(0), 4).read_document(document, &mut failing);
+    assert_eq!(result, Err(Rejection::Read("device is gone".into())));
+    assert_eq!(
+        result.unwrap_err().to_string(),
+        "cannot read the document: device is gone"
+    );
+
+    // One read returns at most 64 KiB. The count here is the result itself.
+    let mut clamped = i64_const(0);
+    clamped.extend(i32_const(0));
+    clamped.extend(i32_const(100_000));
+    clamped.extend(READ);
+    let mut asked = 0;
+    let result = Guest::document(&clamped).read_document(document, &mut |_, out| {
+        asked = out.len();
+        Ok(())
+    });
+    assert_eq!(asked, MAX_GUEST_READ_BYTES);
+    assert!(matches!(result, Err(Rejection::Output(_))));
+}
+
+#[test]
+fn document_reads_cost_fuel_and_small_ones_share_a_step() {
+    // Read `len` bytes `count` times.
+    let repeat = |count: i32, len: i32| {
+        let mut body = i32_const(count);
+        body.extend([0x21, 0, 0x03, 0x40]);
+        body.extend(i64_const(0));
+        body.extend(i32_const(0));
+        body.extend(i32_const(len));
+        body.extend(READ);
+        body.extend([0x1a, 0x20, 0]);
+        body.extend(i32_const(1));
+        body.extend([0x6b, 0x22, 0, 0x0d, 0, 0x0b]);
+        body.extend(i32_const(0));
+        Guest::document(&body).load().unwrap()
+    };
+    let document = DocumentInfo {
+        len: 1 << 20,
+        cursor: 0,
+    };
+    let steps = |plugin: &Plugin| {
+        let mut analysis = plugin.start_document(document).unwrap();
+        let mut steps = 0;
+        loop {
+            steps += 1;
+            if let Some(result) = analysis.step(Duration::ZERO, &mut |_, _| Ok(())) {
+                return (steps, result);
+            }
+        }
+    };
+    // Three steps: the version, 100 small reads, and the report.
+    assert_eq!(steps(&repeat(100, 16)), (3, Ok(Report::default())));
+    // 32 reads of 64 KiB take about two slices.
+    let (large, result) = steps(&repeat(32, 65_536));
+    assert_eq!(result, Ok(Report::default()));
+    assert!((4..=6).contains(&large), "{large}");
+
+    let mut plugin = repeat(1_000, 65_536);
+    plugin.fuel = 4 * FUEL_SLICE;
+    assert_eq!(steps(&plugin).1, Err(Rejection::Fuel));
+}
+
+#[test]
+fn a_view_event_reads_the_document_too() {
+    let mut event = i64_const(0x1_0000_0000);
+    event.extend(i32_const(2));
+    event.extend(i32_const(1));
+    event.extend(READ);
+    event.extend([0x1a]);
+    event.extend(i32_const(4));
+    let guest = Guest {
+        data: b"V ?\n".to_vec(),
+        event: Some(event),
+        ..Guest::document(&i32_const(4))
+    };
+    let canceled = AtomicBool::new(false);
+    let mut analysis = guest
+        .load()
+        .unwrap()
+        .start_document(DocumentInfo {
+            len: 0x1_0000_0001,
+            cursor: 0,
+        })
+        .unwrap();
+    let first = analysis.run(&canceled, &mut no_document).unwrap();
+    assert_eq!(first.view[0].text, "?");
+    assert!(analysis.event(press(0, 'r')));
+    let second = analysis
+        .run(&canceled, &mut |offset, out| {
+            assert_eq!(offset, 0x1_0000_0000);
+            out.fill(b'!');
+            Ok(())
+        })
+        .unwrap();
+    assert_eq!(second.view[0].text, "!");
+}
+
+#[test]
+fn imports_must_match_the_manifest_and_the_abi() {
+    let windowed = Guest {
+        manifest_input: Input::Window,
+        ..Guest::document(&i32_const(0))
+    };
+    let message = windowed.load().err().unwrap().to_string();
+    assert!(message.contains("input=document"), "{message}");
+
+    let blind = Guest {
+        manifest_input: Input::Document,
+        ..Guest::returning(0)
+    };
+    let message = blind.load().err().unwrap().to_string();
+    assert!(message.contains("hiewbie.read"), "{message}");
+
+    // The right name with another type, and an unknown name.
+    for import in [("hiewbie", "read", 1), ("hiewbie", "write", 5)] {
+        let guest = Guest {
+            imports: vec![import],
+            ..Guest::document(&i32_const(0))
+        };
+        assert_eq!(
+            guest.load().err(),
+            Some(Rejection::Import {
+                module: import.0.into(),
+                name: import.1.into(),
+            })
+        );
+    }
+
+    // Each kind of module starts only with its own kind of input.
+    let document = DocumentInfo { len: 1, cursor: 0 };
+    assert_eq!(
+        Guest::returning(0).read_document(document, &mut no_document),
+        Err(Rejection::InputSize)
+    );
+    assert_eq!(
+        Guest::document(&i32_const(0)).run(&[0]),
+        Err(Rejection::InputSize)
+    );
+}
+
+const ZIP: &[u8] = include_bytes!("../../../examples/plugins/zip-entries/zip-entries.wasm");
+
+/// A ZIP64 archive that starts with `prefix` zero bytes and holds its only
+/// stored bytes as a sparse gap: the headers are at the returned offsets.
+struct SparseZip {
+    len: u64,
+    parts: Vec<(u64, Vec<u8>)>,
+}
+
+impl SparseZip {
+    /// One entry per name. The second local header is past 4 GiB.
+    fn new(prefix: u64, names: &[String]) -> Self {
+        const GAP: u64 = 5 << 30;
+        let mut parts = Vec::new();
+        let mut directory = Vec::new();
+        for (index, name) in names.iter().enumerate() {
+            let offset = index as u64 * GAP;
+            let mut local = b"PK\x03\x04".to_vec();
+            local.resize(30, 0);
+            parts.push((prefix + offset, local));
+            directory.extend(b"PK\x01\x02");
+            directory.extend([45, 0, 45, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
+            directory.extend([0xff; 8]);
+            directory.extend((name.len() as u16).to_le_bytes());
+            directory.extend(28_u16.to_le_bytes());
+            directory.extend([0; 10]);
+            directory.extend([0xff; 4]);
+            directory.extend(name.as_bytes());
+            directory.extend([1, 0, 24, 0]);
+            for value in [GAP - 30, GAP - 30, offset] {
+                directory.extend(value.to_le_bytes());
+            }
+        }
+        let start = names.len() as u64 * GAP;
+        let size = directory.len() as u64;
+        let mut tail = directory;
+        tail.extend(b"PK\x06\x06");
+        tail.extend(44_u64.to_le_bytes());
+        tail.resize(tail.len() + 12, 0);
+        for value in [names.len() as u64, names.len() as u64, size, start] {
+            tail.extend(value.to_le_bytes());
+        }
+        tail.extend(b"PK\x06\x07\0\0\0\0");
+        tail.extend((start + size).to_le_bytes());
+        tail.extend([1, 0, 0, 0]);
+        tail.extend(b"PK\x05\x06\0\0\0\0");
+        tail.extend([0xff; 12]);
+        tail.extend([3, 0]);
+        tail.extend(b"end");
+        parts.push((prefix + start, tail));
+        Self {
+            len: prefix + start + parts.last().unwrap().1.len() as u64,
+            parts,
+        }
+    }
+
+    fn read(&self, offset: u64, out: &mut [u8]) {
+        out.fill(0);
+        for (start, bytes) in &self.parts {
+            for (index, byte) in bytes.iter().enumerate() {
+                if let Some(at) = (start + index as u64).checked_sub(offset)
+                    && let Some(slot) = out.get_mut(at as usize)
+                {
+                    *slot = *byte;
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn the_zip_example_lists_entries_past_4_gib_and_pages() {
+    let plugin = Plugin::load(ZIP, Input::Document).unwrap();
+    let canceled = AtomicBool::new(false);
+    for prefix in [0, 0x1_0000] {
+        let zip = SparseZip::new(prefix, &["one.txt".into(), "dir/two.bin".into()]);
+        let mut bytes_read = 0;
+        let mut analysis = plugin
+            .start_document(DocumentInfo {
+                len: zip.len,
+                cursor: 0,
+            })
+            .unwrap();
+        let report = analysis
+            .run(&canceled, &mut |offset, out| {
+                bytes_read += out.len();
+                zip.read(offset, out);
+                Ok(())
+            })
+            .unwrap();
+        assert_eq!(report.message.as_deref(), Some("1-2 of 2 entries"));
+        assert!(report.interactive);
+        let rows: Vec<_> = report
+            .view
+            .iter()
+            .map(|row| (row.link, row.text.as_str()))
+            .collect();
+        let second = prefix + (5 << 30);
+        assert_eq!(
+            rows,
+            [
+                (Some((prefix, 30)), "  5368709090  stored     one.txt"),
+                (Some((second, 30)), "  5368709090  stored     dir/two.bin"),
+            ]
+        );
+        // A 10 GiB archive costs its tail and nothing else.
+        assert!(bytes_read < 2 * MAX_INPUT_BYTES, "{bytes_read}");
+    }
+
+    // More entries than one report holds: n and p change the page.
+    let names: Vec<_> = (0..600).map(|index| format!("file-{index:03}")).collect();
+    let zip = SparseZip::new(0, &names);
+    let mut reader = |offset: u64, out: &mut [u8]| {
+        zip.read(offset, out);
+        Ok(())
+    };
+    let mut analysis = plugin
+        .start_document(DocumentInfo {
+            len: zip.len,
+            cursor: 0,
+        })
+        .unwrap();
+    let first = analysis.run(&canceled, &mut reader).unwrap();
+    assert!(first.view[0].text.ends_with("file-000"));
+    let count = first.view.len();
+    assert_eq!(
+        first.message,
+        Some(format!("1-{count} of 600 entries; n and p change the page"))
+    );
+    assert!(analysis.event(press(0, 'n')));
+    let second = analysis.run(&canceled, &mut reader).unwrap();
+    assert!(second.view[0].text.ends_with(&format!("file-{count:03}")));
+    assert!(analysis.event(press(0, 'p')));
+    assert_eq!(analysis.run(&canceled, &mut reader).unwrap(), first);
+    let mut last = first;
+    for _ in 0..8 {
+        assert!(analysis.event(press(0, 'n')));
+        last = analysis.run(&canceled, &mut reader).unwrap();
+    }
+    assert!(last.view.last().unwrap().text.ends_with("file-599"));
+}
+
+#[test]
+fn the_zip_example_survives_damaged_archives() {
+    let plugin = Plugin::load(ZIP, Input::Document).unwrap();
+    let run = |bytes: &[u8]| {
+        plugin
+            .start_document(DocumentInfo {
+                len: bytes.len() as u64,
+                cursor: 0,
+            })
+            .unwrap()
+            .run(&AtomicBool::new(false), &mut |offset, out| {
+                let offset = offset as usize;
+                out.copy_from_slice(&bytes[offset..offset + out.len()]);
+                Ok(())
+            })
+            .unwrap()
+    };
+    for bytes in [&b"P"[..], &[0; 100], b"PK\x05\x06"] {
+        assert_eq!(
+            run(bytes).message.as_deref(),
+            Some("No ZIP end record at the end of the file")
+        );
+    }
+    // An empty archive, and one whose directory offset points past the file.
+    let mut empty = b"PK\x05\x06".to_vec();
+    empty.resize(22, 0);
+    assert_eq!(run(&empty).message.as_deref(), Some("No entries"));
+    empty[16] = 9;
+    assert!(run(&empty).message.unwrap().starts_with("No ZIP"));
+
+    // One stored entry. Any single changed byte yields a valid report.
+    let mut zip = b"PK\x03\x04".to_vec();
+    zip.resize(30, 0);
+    let directory = zip.len();
+    zip.extend(b"PK\x01\x02");
+    zip.resize(directory + 28, 0);
+    zip.extend([1, 0]);
+    zip.resize(directory + 46, 0);
+    zip.push(b'a');
+    let size = zip.len() - directory;
+    zip.extend(b"PK\x05\x06\0\0\0\0\x01\0\x01\0");
+    zip.extend((size as u32).to_le_bytes());
+    zip.extend((directory as u32).to_le_bytes());
+    zip.extend([0, 0]);
+    assert!(run(&zip).view[0].text.ends_with("stored     a"));
+    for index in 0..zip.len() {
+        for value in [0, 1, 0x7f, 0xff] {
+            let mut damaged = zip.clone();
+            damaged[index] = value;
+            run(&damaged);
+        }
+    }
 }

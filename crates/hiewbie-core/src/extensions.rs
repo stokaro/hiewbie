@@ -80,6 +80,8 @@ pub enum Input {
     Block,
     /// Bytes from the cursor, up to [`MAX_EXTENSION_BYTES`] or the end of file.
     Window,
+    /// The whole document, which the module reads in bounded pieces.
+    Document,
 }
 
 impl Input {
@@ -87,6 +89,7 @@ impl Input {
         match self {
             Self::Block => "Analyze the marked block",
             Self::Window => "Analyze up to 64 KiB from the cursor",
+            Self::Document => "Analyze the whole file",
         }
     }
 }
@@ -230,10 +233,20 @@ fn parse_analysis(input: &str) -> Result<AnalysisManifest, Error> {
     let input = match field(&mut lines, "input") {
         Some("block") => Input::Block,
         Some("window") => Input::Window,
-        _ => return Err(manifest_error("expected input=block or input=window")),
+        Some("document") => Input::Document,
+        _ => {
+            return Err(manifest_error(
+                "expected input=block, input=window or input=document",
+            ));
+        }
     };
     let edits = match lines.next() {
         None => false,
+        Some("capability=edit") if input == Input::Document => {
+            return Err(manifest_error(
+                "capability=edit needs input=block or input=window",
+            ));
+        }
         Some("capability=edit") => true,
         Some(line) if line.starts_with("capability=") => {
             return Err(manifest_error("the only capability is edit"));
@@ -828,6 +841,14 @@ mod tests {
             panic!("expected an analysis manifest");
         };
         assert_eq!(block.input, Input::Block);
+        let document = analysis(&[("input", "document")]);
+        let Ok(Descriptor::Analysis(parsed)) = Descriptor::parse(&document) else {
+            panic!("expected an analysis manifest");
+        };
+        assert_eq!(parsed.input, Input::Document);
+        // An edit proposal needs the bytes the module received up front.
+        let error = Descriptor::parse(&(document + "capability=edit\n")).unwrap_err();
+        assert!(error.to_string().contains("input=block"), "{error}");
         let empty = Descriptor::parse(&analysis(&[(
             "sha256",
             "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
@@ -1053,6 +1074,47 @@ mod tests {
             })
         ));
         assert!(!editor.document().is_dirty());
+    }
+
+    #[test]
+    fn a_document_module_reads_pending_bytes_of_one_revision() {
+        let mut empty = Editor::new(Document::new(MemorySource::new(Vec::new())), true);
+        assert!(empty.extension_input(Input::Document).is_err());
+
+        let mut editor = Editor::new(Document::new(MemorySource::new(b"abcdef".to_vec())), true);
+        editor.dispatch(Command::Goto(FileOffset::new(4))).unwrap();
+        // No bytes are copied up front, and offsets count from the file start.
+        assert_eq!(
+            editor.extension_input(Input::Document).unwrap(),
+            (FileOffset::new(0), Vec::new())
+        );
+        editor
+            .document_mut()
+            .overwrite(FileOffset::new(2), b"X")
+            .unwrap();
+        let revision = editor.document().revision().unwrap();
+        let mut out = [0; 3];
+        editor
+            .read_for_extension(&revision, FileOffset::new(1), &mut out)
+            .unwrap();
+        assert_eq!(&out, b"bXd");
+        assert!(
+            editor
+                .read_for_extension(&revision, FileOffset::new(4), &mut out)
+                .is_err()
+        );
+
+        // An edit after the start of the run ends the reads of that run.
+        out = [0; 3];
+        editor
+            .document_mut()
+            .overwrite(FileOffset::new(0), b"Y")
+            .unwrap();
+        let error = editor
+            .read_for_extension(&revision, FileOffset::new(1), &mut out)
+            .unwrap_err();
+        assert!(error.to_string().contains("changed"), "{error}");
+        assert_eq!(out, [0; 3]);
     }
 
     #[test]
