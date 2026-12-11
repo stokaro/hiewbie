@@ -197,11 +197,11 @@ fn report(state: &mut State) -> i32 {
             report.text(b"M DOS and PE file headers; Space folds a section\n");
         }
         Some(end) if end <= input.len() => {
-            report.row(b"V No PE signature at e_lfanew\n");
+            report.row(b"V No PE signature at e_lfanew\nS 0 27 error\n");
             report.text(b"M DOS header; Space folds it\n");
         }
         _ => {
-            report.row(b"V e_lfanew points past the analyzed bytes\n");
+            report.row(b"V e_lfanew points past the analyzed bytes\nS 0 39 warning\n");
             report.text(b"M DOS header; Space folds it\n");
         }
     }
@@ -234,7 +234,9 @@ impl Report<'_> {
         section.title = Some(self.rows);
         self.row(if section.folded { b"V + " } else { b"V - " });
         self.text(text);
-        self.text(b"\n");
+        self.text(b"\nS 0 ");
+        self.number(2 + text.len());
+        self.text(b" heading\n");
         !section.folded
     }
 

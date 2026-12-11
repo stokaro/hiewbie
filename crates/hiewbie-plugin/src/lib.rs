@@ -222,6 +222,74 @@ pub struct ViewRow {
     /// The command the host runs on the range once the user accepts the row.
     /// A linked row without one only goes to the range.
     pub command: Option<RowCommand>,
+    /// Parts of the text with a role, in order and without overlap.
+    pub styles: Vec<StyledSpan>,
+}
+
+impl ViewRow {
+    /// The text split where its role changes.
+    pub fn segments(&self) -> Vec<(&str, Option<RowStyle>)> {
+        let mut segments = Vec::new();
+        let (mut rest, mut column) = (self.text.as_str(), 0);
+        let mut take = |count: usize, style| {
+            let end = rest
+                .char_indices()
+                .nth(count)
+                .map_or(rest.len(), |(end, _)| end);
+            let (segment, after) = rest.split_at(end);
+            if !segment.is_empty() {
+                segments.push((segment, style));
+            }
+            rest = after;
+        };
+        for span in &self.styles {
+            take(span.start - column, None);
+            take(span.len, Some(span.style));
+            column = span.start + span.len;
+        }
+        take(usize::MAX, None);
+        segments
+    }
+}
+
+/// Columns of a view row, in characters, and their role.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct StyledSpan {
+    pub start: usize,
+    pub len: usize,
+    pub style: RowStyle,
+}
+
+/// What a part of a view row is. The frontend chooses the color.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum RowStyle {
+    Heading,
+    Dim,
+    Good,
+    Warning,
+    Error,
+}
+
+impl RowStyle {
+    pub const ALL: [Self; 5] = [
+        Self::Heading,
+        Self::Dim,
+        Self::Good,
+        Self::Warning,
+        Self::Error,
+    ];
+
+    /// The name in a report.
+    #[must_use]
+    pub const fn name(self) -> &'static str {
+        match self {
+            Self::Heading => "heading",
+            Self::Dim => "dim",
+            Self::Good => "good",
+            Self::Warning => "warning",
+            Self::Error => "error",
+        }
+    }
 }
 
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
@@ -1268,7 +1336,8 @@ fn printable(text: &str) -> String {
 /// Parse a report: UTF-8 lines of `F <offset> <length> <label>` for findings,
 /// at most one `M <text>` message, and view rows: `V <text>` for plain text
 /// and `G <offset> <length> <text>` for a row that goes to a range. Numbers
-/// are decimal.
+/// are decimal. `S <column> <length> <style>` styles a part of the row before
+/// it.
 fn parse_report(report: &[u8], input_len: u64) -> Result<Report, Rejection> {
     let text =
         std::str::from_utf8(report).map_err(|_| Rejection::Output("the report is not UTF-8"))?;
@@ -1300,6 +1369,7 @@ fn parse_report(report: &[u8], input_len: u64) -> Result<Report, Rejection> {
                     text: view_text(fields)?,
                     link: None,
                     command: None,
+                    styles: Vec::new(),
                 }
             } else {
                 let (offset, len, rest) = range(fields, input_len, VIEW_RANGE)?;
@@ -1315,9 +1385,26 @@ fn parse_report(report: &[u8], input_len: u64) -> Result<Report, Rejection> {
                     text: view_text(text)?,
                     link: Some((offset, len)),
                     command,
+                    styles: Vec::new(),
                 }
             };
             parsed.view.push(row);
+        } else if let Some(span) = line.strip_prefix("S ") {
+            let row = parsed
+                .view
+                .last_mut()
+                .ok_or(Rejection::Output("a style needs a view row before it"))?;
+            let span = styled_span(span)?;
+            if row
+                .styles
+                .last()
+                .is_some_and(|last| last.start + last.len > span.start)
+            {
+                return Err(Rejection::Output(
+                    "the styles of a view row must be in order and not overlap",
+                ));
+            }
+            row.styles.push(span);
         } else if !line.is_empty() {
             return Err(Rejection::Output("unknown record"));
         }
@@ -1355,6 +1442,21 @@ fn range<'a>(
         return Err(Rejection::Output(outside));
     }
     Ok((offset, len, fields.next().unwrap_or("")))
+}
+
+/// Read `<column> <length> <style>`, in characters of the row.
+fn styled_span(fields: &str) -> Result<StyledSpan, Rejection> {
+    const FORM: &str = "a style needs a column, a length and one of the style names";
+    let (start, len, name) = range(fields, MAX_VIEW_ROW_CHARS as u64, [FORM, FORM])?;
+    let style = RowStyle::ALL
+        .into_iter()
+        .find(|style| style.name() == name)
+        .ok_or(Rejection::Output(FORM))?;
+    Ok(StyledSpan {
+        start: start as usize,
+        len: len as usize,
+        style,
+    })
 }
 
 /// View rows may be empty or indented, but not longer than a row or styled.

@@ -2831,7 +2831,8 @@ jumps to it and records a return position. Escape returns to the catalog.
 
 A module can also report rows of its own view, such as the parsed fields of
 a header. The results then open on the view, which widens the dialog to fit
-120-character rows. A row tied to a range shows its file offset; Enter goes
+120-character rows. The module can show parts of a row as a heading, dimmed, good, a
+warning or an error, in colors that the editor chooses. A row tied to a range shows its file offset; Enter goes
 there and records a return position, and Enter on a row without one says so.
 A row can also carry a command, such as marking its range as a block or
 decoding it. The last line of the dialog names the command of the selected

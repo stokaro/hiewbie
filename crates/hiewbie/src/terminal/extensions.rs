@@ -18,13 +18,15 @@ use hiewbie_core::extensions::{
 use hiewbie_core::formats::FileRange;
 use hiewbie_core::{ByteSource, Command, DocumentRevision, FileOffset};
 use hiewbie_plugin::{
-    Analysis, Finding, FollowStep, Follower, Plugin, Rejection, Report, ViewEvent, ViewKey, ViewRow,
+    Analysis, Finding, FollowStep, Follower, Plugin, Rejection, Report, RowStyle, ViewEvent,
+    ViewKey, ViewRow,
 };
 use ratatui::{
     Frame, Terminal,
     crossterm::event::{KeyCode, KeyEvent, KeyModifiers, MouseEvent},
     layout::{Margin, Rect},
-    text::Line,
+    style::{Color, Style},
+    text::{Line, Span},
     widgets::Paragraph,
 };
 
@@ -547,9 +549,21 @@ impl ExtensionPicker {
                     || " ".repeat(9),
                     |range| format!("{:08X} ", range.offset.get()),
                 );
-                let text: String = view_row.text.chars().skip(results.column).collect();
+                let mut line = Line::raw(address);
+                let mut hidden = results.column;
+                for (text, role) in view_row.segments() {
+                    let shown: String = text.chars().skip(hidden).collect();
+                    hidden = hidden.saturating_sub(text.chars().count());
+                    // The selected row keeps its own colors, which are
+                    // readable for every role.
+                    let role = role.filter(|_| index != results.view_selected);
+                    line.push_span(Span::styled(
+                        escaped_text(&shown),
+                        role.map_or_else(Style::new, row_style),
+                    ));
+                }
                 frame.render_widget(
-                    Paragraph::new(format!("{address}{}", escaped_text(&text))).style(style),
+                    Paragraph::new(line).style(style),
                     row(body, (index - first) as u16),
                 );
             }
@@ -1826,6 +1840,17 @@ pub(super) fn run(
     redraw_after_worker_resume(&mut terminal.borrow_mut(), &resumed)?;
     ui.finish_extension_run(run, result);
     Ok(())
+}
+
+/// Colors that are readable on the panel of a dialog.
+fn row_style(style: RowStyle) -> Style {
+    Style::new().fg(match style {
+        RowStyle::Heading => Color::Blue,
+        RowStyle::Dim => Color::DarkGray,
+        RowStyle::Good => Color::Green,
+        RowStyle::Warning => Color::Magenta,
+        RowStyle::Error => Color::Red,
+    })
 }
 
 /// The `.hxe` files of a directory, sorted by name.

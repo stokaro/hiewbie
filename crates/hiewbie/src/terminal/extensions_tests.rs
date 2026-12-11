@@ -1039,6 +1039,7 @@ fn show_rows(ui: &mut Ui<MemorySource>, rows: &[(&str, (u64, u64), &str)]) {
             text: (*text).into(),
             link: Some(*range),
             command: Some(RowCommand::parse(command).unwrap()),
+            styles: Vec::new(),
         })
         .collect();
     ui.finish_extension_run(
@@ -1996,4 +1997,43 @@ fn the_entropy_example_shows_a_row_for_each_part() {
     key(&mut ui, KeyCode::Down);
     key(&mut ui, KeyCode::Enter);
     assert_eq!(ui.editor.cursor(), FileOffset::new(0x100));
+}
+
+#[test]
+fn styled_rows_scroll_with_their_colors_and_the_selected_row_keeps_its_own() {
+    use ratatui::style::Color;
+
+    let mut data = vec![0; 0x100];
+    data.extend(0..=255);
+    data.extend([0; 0x100]);
+    let mut ui = ui(&data);
+    let example = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../examples/plugins/entropy-map/entropy-map.hxe");
+    load(&mut ui, &example);
+    key(&mut ui, KeyCode::Enter);
+    assert!(ui.run_pending_extension());
+    // The color of the first cell that shows `text` in the row of an address.
+    let color = |ui: &mut Ui<MemorySource>, address: &str, text: &str| {
+        let mut terminal =
+            ratatui::Terminal::new(ratatui::backend::TestBackend::new(80, 25)).unwrap();
+        terminal.draw(|frame| ui.render(frame)).unwrap();
+        let buffer = terminal.backend().buffer();
+        (0..25)
+            .find_map(|y| {
+                let row: Vec<_> = (0..80).map(|x| buffer[(x, y)].symbol()).collect();
+                let start = row.concat().find(address)?;
+                let column = row.concat()[start..].find(text)? + start;
+                let column = row.concat()[..column].chars().count();
+                Some(buffer[(column as u16, y)].fg)
+            })
+            .unwrap()
+    };
+    assert_eq!(color(&mut ui, "00000100 00000100", "####"), Color::Magenta);
+    assert_eq!(color(&mut ui, "00000100 00000100", "8.00"), Color::Black);
+    assert_eq!(color(&mut ui, "00000200 00000200", "...."), Color::DarkGray);
+    assert_eq!(color(&mut ui, "00000000 00000000", "...."), Color::White);
+    // Scrolled by one step, the first eight columns are gone.
+    key(&mut ui, KeyCode::Right);
+    assert_eq!(color(&mut ui, "00000100  ", "####"), Color::Magenta);
+    assert_eq!(color(&mut ui, "00000100  ", "8.00"), Color::Black);
 }

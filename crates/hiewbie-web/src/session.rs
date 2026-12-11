@@ -6433,7 +6433,24 @@ mod tests {
                 "",
             ]
         );
-        assert_eq!(session.frame().extension_results.unwrap().view.len(), 128);
+        let view = session.frame().extension_results.unwrap().view;
+        assert_eq!(view.len(), 128);
+        // The parts of a styled row add up to its text.
+        let parts: Vec<_> = view[0]
+            .segments
+            .iter()
+            .map(|segment| (segment.text.as_str(), segment.style))
+            .collect();
+        let dots = ".".repeat(32);
+        assert_eq!(
+            parts,
+            [
+                ("00000000 ", None),
+                (dots.as_str(), Some("dim")),
+                (" 0.00", None)
+            ]
+        );
+        assert_eq!(view[0].text, format!("00000000 {dots} 0.00"));
     }
 
     #[test]

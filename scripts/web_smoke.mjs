@@ -3704,6 +3704,12 @@ try {
     const viewRows = await evaluate(`[...document.querySelectorAll("#dialog-form .extension-view > *")]
         .map((row) => row.textContent)`);
     assert.equal(viewRows[0], `${" ".repeat(8)} - DOS header`);
+    const headingColor = await evaluate(`(() => {
+        const heading = document.querySelector("#dialog-form .extension-view .row-heading");
+        return heading?.textContent === "- DOS header"
+            && getComputedStyle(heading).color !== getComputedStyle(heading.parentElement).color;
+    })()`);
+    assert(headingColor, "The section title has no color of its own");
     // Space and Enter on a section title reach the module, which folds it.
     const firstRow = () => evaluate('document.querySelector("#dialog-form .extension-view > button")?.textContent.trim()');
     await evaluate('document.querySelector("#dialog-form .extension-view > button").focus()');

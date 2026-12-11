@@ -323,26 +323,31 @@ fn reports_carry_view_rows_with_optional_ranges() {
                 text: "Header".into(),
                 link: None,
                 command: None,
+                styles: Vec::new(),
             },
             ViewRow {
                 text: String::new(),
                 link: None,
                 command: None,
+                styles: Vec::new(),
             },
             ViewRow {
                 text: "  magic   'MZ'".into(),
                 link: Some((0, 2)),
                 command: None,
+                styles: Vec::new(),
             },
             ViewRow {
                 text: " indented β".into(),
                 link: None,
                 command: None,
+                styles: Vec::new(),
             },
             ViewRow {
                 text: "last".into(),
                 link: Some((3, 1)),
                 command: None,
+                styles: Vec::new(),
             },
         ]
     );
@@ -2496,4 +2501,46 @@ fn the_entropy_example_maps_the_whole_file() {
     assert_eq!(start + len, 0x18_0001);
     let (report, _) = map(0, |_| 0);
     assert!(report.view.is_empty());
+}
+
+#[test]
+fn a_row_gives_its_parts_a_role() {
+    let run = |report: &str| Guest::report(report).run(&[0; 4]);
+    let report =
+        run("V \u{3b2}eta low  high\nS 0 4 heading\nS 10 4 warning\nG 0 1 plain\n").unwrap();
+    assert_eq!(
+        report.view[0].segments(),
+        [
+            ("\u{3b2}eta", Some(RowStyle::Heading)),
+            (" low  ", None),
+            ("high", Some(RowStyle::Warning)),
+        ]
+    );
+    assert_eq!(report.view[1].segments(), [("plain", None)]);
+    // Trailing spaces are not part of the row, so a style may end past it.
+    let report = run("G 0 1 ab   \nS 1 1 good\nS 2 3 dim\nV\nS 0 1 error\n").unwrap();
+    assert_eq!(
+        report.view[0].segments(),
+        [("a", None), ("b", Some(RowStyle::Good))]
+    );
+    assert!(report.view[1].segments().is_empty());
+    assert!(run("V row\nS 119 1 dim\n").is_ok());
+
+    for (styles, reason) in [
+        ("S 0 1 dim\n", "needs a view row"),
+        ("V row\nS 0 1 blink\n", "one of the style names"),
+        ("V row\nS 0 1\n", "one of the style names"),
+        ("V row\nS 0 0 dim\n", "one of the style names"),
+        ("V row\nS -1 1 dim\n", "one of the style names"),
+        ("V row\nS 119 2 dim\n", "one of the style names"),
+        (
+            "V row\nS 1 18446744073709551615 dim\n",
+            "one of the style names",
+        ),
+        ("V row\nS 0 2 dim\nS 1 1 dim\n", "in order"),
+        ("V row\nS 2 1 dim\nS 0 1 dim\n", "in order"),
+    ] {
+        let error = run(styles).unwrap_err().to_string();
+        assert!(error.contains(reason), "{styles}: {error}");
+    }
 }

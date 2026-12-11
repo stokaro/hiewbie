@@ -167,6 +167,23 @@ impl Text<'_> {
         self.number(entropy / 10 % 10);
         self.number(entropy % 10);
         self.put(b"\n");
+        if filled > 0 {
+            self.style(digits + 1, filled, if entropy > PACKED { b"warning" } else { b"good" });
+        }
+        if filled < BAR {
+            self.style(digits + 1 + filled, BAR - filled, b"dim");
+        }
+    }
+
+    /// Give a part of the last row a style. The host chooses the color.
+    fn style(&mut self, column: u64, len: u64, name: &[u8]) {
+        self.put(b"S ");
+        self.number(column);
+        self.put(b" ");
+        self.number(len);
+        self.put(b" ");
+        self.put(name);
+        self.put(b"\n");
     }
 
     fn put(&mut self, bytes: &[u8]) {

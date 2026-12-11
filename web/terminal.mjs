@@ -3595,10 +3595,20 @@ function renderExtensionResults(data) {
         const list = document.createElement("div");
         list.className = "extension-view";
         list.setAttribute("aria-label", `${data.name} view`);
+        // The text of a row, with a class on each part that has a style.
+        const fill = (element, row) => {
+            element.textContent = `${row.offset ?? " ".repeat(8)} `;
+            for (const { text, style } of row.segments ?? [{ text: row.text }]) {
+                const part = document.createElement("span");
+                part.textContent = text;
+                if (style) part.className = `row-${style}`;
+                element.append(part);
+            }
+            return element;
+        };
         for (const [index, row] of data.view.entries()) {
-            const text = `${row.offset ?? " ".repeat(8)} ${row.text}`;
             if (row.offset) {
-                const entry = button(text, () => send("extension_view_row", { ticket: data.ticket, index }));
+                const entry = fill(button("", () => send("extension_view_row", { ticket: data.ticket, index })), row);
                 if (row.command) {
                     const command = document.createElement("small");
                     command.textContent = ` · ${row.command}`;
@@ -3606,11 +3616,9 @@ function renderExtensionResults(data) {
                 }
                 list.append(entry);
             } else if (data.interactive) {
-                list.append(button(text, () => sendViewKey(index, "Enter")));
+                list.append(fill(button("", () => sendViewKey(index, "Enter")), row));
             } else {
-                const line = document.createElement("div");
-                line.textContent = text;
-                list.append(line);
+                list.append(fill(document.createElement("div"), row));
             }
         }
         if (data.interactive) {

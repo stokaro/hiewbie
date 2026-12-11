@@ -106,8 +106,8 @@ fuel units are its only bound on both hosts.
 Plugin ABI 1 has no start function. A module has imports only if it
 [reads the document](#reading-the-document) itself, [reads names](#names),
 [keeps private data](#private-data), [derives output](#derived-output),
-[takes arguments](#arguments) or replaces ranges with `capability=resize`. The
-module exports:
+[takes arguments](#arguments), [runs for minutes](#long-runs) or replaces ranges with
+`capability=resize`. The module exports:
 
 | Export | Type | Meaning |
 | --- | --- | --- |
@@ -123,7 +123,8 @@ The report is UTF-8 text with one record per line. `F <offset> <length>
 numbers. `M <text>` gives at most one summary message. `V <text>` adds a row
 to the module's own view, and `G <offset> <length> <text>` adds a row that
 goes to a range. `C <offset> <length> <command> <text>` adds a row that runs
-a command on a range. View rows keep their order and leading spaces, may be
+a command on a range. `S <column> <length> <style>` gives a part of the row before it
+a [style](#row-styles). View rows keep their order and leading spaces, may be
 empty, and are limited to 120 characters and 256 rows. Labels are limited to
 64 characters and messages to 120. Control and bidirectional formatting
 characters are rejected. A report is limited to 16 KiB and 256 findings. A
@@ -354,6 +355,19 @@ may not take minutes without saying how far it is, so one without the other is r
 when it loads. The declaration is in the manifest because the catalog tells the user
 before the first run. A long run needs no permission, but it cannot follow the cursor,
 since each move would start it again.
+
+### Row styles
+
+A `S` record names a part of the last row, in characters from 0, and one of these
+roles: `heading`, `dim`, `good`, `warning` or `error`. The parts of a row must be in
+order and must not overlap. A part may reach past the end of the text, up to the 120
+characters of a row, and has no effect there.
+
+A module names what a part is, and the frontend chooses the color for its own
+background. So a view is readable in the terminal and in the browser, and a module
+cannot hide text by giving it the color of the background. The selected row in the
+terminal keeps its own colors. Some users do not see the colors, and the report of
+`--run-extension` has none, so the text must say the same without them.
 
 ### Row commands
 

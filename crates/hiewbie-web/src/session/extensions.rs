@@ -13,8 +13,8 @@ use hiewbie_core::extensions::{
 use hiewbie_core::formats::FileRange;
 use hiewbie_core::{ByteSource, Command, DocumentRevision, Error, FileOffset};
 use hiewbie_plugin::{
-    Analysis, Finding, FollowStep, Follower, Given, MAX_STATE_BYTES, Plugin, Report, StartError,
-    Started, ViewEvent, ViewKey, ViewRow,
+    Analysis, Finding, FollowStep, Follower, Given, MAX_STATE_BYTES, Plugin, Report, RowStyle,
+    StartError, Started, ViewEvent, ViewKey, ViewRow,
 };
 use serde::Serialize;
 
@@ -188,8 +188,17 @@ pub(super) struct ExtensionViewFrame {
     /// The file offset the row goes to, if it has one.
     pub(super) offset: Option<String>,
     pub(super) text: String,
+    /// The text split where its style changes, if the row has a style.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub(super) segments: Vec<ExtensionSegmentFrame>,
     /// What choosing the row does, if it runs a command.
     pub(super) command: Option<&'static str>,
+}
+
+#[derive(Serialize, Debug)]
+pub(super) struct ExtensionSegmentFrame {
+    pub(super) text: String,
+    pub(super) style: Option<&'static str>,
 }
 
 #[derive(Serialize, Debug)]
@@ -1007,6 +1016,17 @@ impl<S: ByteSource> Session<S> {
                             .link
                             .map(|(offset, _)| format!("{:08X}", results.base.get() + offset)),
                         text: row.text.clone(),
+                        segments: if row.styles.is_empty() {
+                            Vec::new()
+                        } else {
+                            row.segments()
+                                .into_iter()
+                                .map(|(text, style)| ExtensionSegmentFrame {
+                                    text: text.to_owned(),
+                                    style: style.map(RowStyle::name),
+                                })
+                                .collect()
+                        },
                         command: row.command.map(RowCommand::description),
                     })
                     .collect(),
