@@ -104,9 +104,10 @@ check the ABI version. That check runs without a clock, so its 10 million
 fuel units are its only bound on both hosts.
 
 Plugin ABI 1 has no start function. A module has imports only if it
-[reads the document](#reading-the-document) itself,
-[keeps private data](#private-data), [derives output](#derived-output) or
-[takes arguments](#arguments). The module exports:
+[reads the document](#reading-the-document) itself, [reads names](#names),
+[keeps private data](#private-data), [derives output](#derived-output),
+[takes arguments](#arguments) or replaces ranges with `capability=resize`. The
+module exports:
 
 | Export | Type | Meaning |
 | --- | --- | --- |
@@ -190,6 +191,39 @@ module whose imports and manifest disagree is rejected when it loads, as is any
 other import. `capability=edit` cannot be combined with it, because it changes
 bytes that the host copied up front. `capability=resize` can, because it names
 each range.
+
+### Names
+
+A module that declares `reads=names` in its manifest can use one more import:
+
+| Import | Type | Meaning |
+| --- | --- | --- |
+| `names` | `(from: i32, to: i32, len: i32) -> i32` | Copies up to `len` bytes of the list, starting at its byte `from`, to guest memory and returns the length of the whole list |
+
+The list is UTF-8 text with one line for each name and comment on the input:
+
+```text
+N 512 4198400 start
+C 512 4198400 sets up the stack
+N 1535 - tail
+```
+
+The fields are `N` for a name or `C` for a comment, the offset from the start of the
+input, the virtual address or `-` when the byte has none or more than one, and the
+text up to the end of the line. Numbers are decimal. Lines follow the file offset;
+at the same byte comments come first. A text has no control characters, so a line
+never splits. With `input=document` the offsets are file offsets. A document has at
+most 1,024 annotations of 160 bytes, so the list stays below 256 KiB.
+
+The host makes the list when the run starts, and view events get the same one. A
+call costs 1,000 fuel units plus one per copied byte. Reading past the end copies
+nothing.
+
+The list is a copy of something the user already attached to the open document,
+like its bytes, and the module has no way to send it anywhere. So it needs no
+permission, only the declaration that the catalog shows. A module cannot change a
+name: the user keeps findings as comments with a command of their own. Stale
+entries are left out, because nobody knows where they belong.
 
 ### Private data
 

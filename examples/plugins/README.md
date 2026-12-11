@@ -13,6 +13,7 @@ version 2 manifest that names it.
 | [int3-runs](int3-runs) | 64 KiB from the cursor | Runs of four or more 0xCC bytes, which compilers use as padding between functions |
 | [int3-to-nop](int3-to-nop) | The marked block | The same runs, and proposes 0x90 (NOP) in their place; its manifest declares `capability=edit` |
 | [mz-header](mz-header) | 64 KiB from the cursor | A view of the DOS header fields and, when `e_lfanew` points inside the input, the PE signature and COFF file header; Space or Enter on a section title folds the section, and the next run starts the same way because the manifest declares `storage=private`; each field row goes to its bytes, one row decodes the DOS program, and one marks the PE header as a block. The two signatures are also findings |
+| [names-to-header](names-to-header) | The whole file | Your names as a C header with one `#define` each, which you can save to a file; its manifest declares `reads=names` and `output=text` |
 | [same-bytes](same-bytes) | The whole file | Copies of the four bytes at the cursor within 32 KiB on either side. Made for **F3 Follow**, which marks them again after each cursor move |
 | [zip-entries](zip-entries) | The whole file | The entries of a ZIP or ZIP64 archive with their size and method; each row goes to the local header, and `n` and `p` show the next and previous page. It reads only the end record and the directory, so a large archive is as quick as a small one |
 
@@ -55,6 +56,10 @@ For the example with values, load `dwords-in-range/dwords-in-range.hxe` and run
 **Dwords in a range**. Enter the lowest and the highest value, for example the
 first and the last address of `.rdata`, and press Enter.
 
+To use your names outside the editor, add some with Shift+F12 in Hex, load
+`names-to-header/names-to-header.hxe` and run **Names as a C header**. F2 saves the
+header. From the command line the module gets the names you saved with Ctrl+F10.
+
 The same modules run without a terminal, for example in a script:
 
 ```sh
@@ -85,4 +90,6 @@ Each plugin is a separate Cargo workspace without dependencies. It uses
 `no_std`, static input and output buffers, and a panic handler that traps.
 That keeps the module free of imports, apart from the ones its manifest
 declares: document reads in `zip-entries` and `same-bytes`, private data in
-`mz-header`, derived output in `copy-as-c`, and arguments in `dwords-in-range`. ABI 1 rejects any other import.
+`mz-header`, derived output in `copy-as-c` and `names-to-header`, arguments in
+`dwords-in-range`, replaced ranges in `hex-to-bytes`, and names in `names-to-header`.
+ABI 1 rejects any other import.

@@ -74,6 +74,7 @@ mod tests {
             module: "test.wasm".into(),
             sha256: [0; 32],
             input: Input::Window,
+            names: false,
             edits: None,
             storage,
             output: None,

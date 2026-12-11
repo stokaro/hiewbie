@@ -240,6 +240,9 @@ pub struct AnalysisManifest {
     pub module: String,
     pub sha256: [u8; 32],
     pub input: Input,
+    /// Declared with `reads=names`: the module gets the names and comments on
+    /// its input. It only reads them, so it needs no permission.
+    pub names: bool,
     /// Declared with `capability=`: the module may propose changes.
     pub edits: Option<EditCapability>,
     /// Declared with `storage=private`: the host keeps a small block of data
@@ -298,6 +301,7 @@ impl AnalysisManifest {
     #[must_use]
     pub fn traits(&self) -> String {
         let traits: Vec<&str> = [
+            (self.names, "reads names"),
             (self.storage, "keeps data"),
             (self.output.is_some(), "has output"),
             (!self.arguments.is_empty(), "has values"),
@@ -453,6 +457,16 @@ fn parse_analysis(input: &str) -> Result<AnalysisManifest, Error> {
         }
     };
     let mut line = lines.next();
+    let names = match line {
+        Some("reads=names") => {
+            line = lines.next();
+            true
+        }
+        Some(line) if line.starts_with("reads=") => {
+            return Err(manifest_error("a module can only read names"));
+        }
+        _ => false,
+    };
     let storage = match line {
         Some("storage=private") => {
             line = lines.next();
@@ -518,6 +532,7 @@ fn parse_analysis(input: &str) -> Result<AnalysisManifest, Error> {
         module: module.into(),
         sha256,
         input,
+        names,
         edits,
         storage,
         output,
@@ -1319,7 +1334,15 @@ mod tests {
             assert_eq!(writer.output, Some(kind));
             assert_eq!(writer.edits, None);
         }
-        assert!(!manifest.storage && manifest.output.is_none());
+        assert!(!manifest.names && !manifest.storage && manifest.output.is_none());
+        let Descriptor::Analysis(reader) =
+            Descriptor::parse(&(analysis(&[]) + "reads=names\nstorage=private\noutput=text\n"))
+                .unwrap()
+        else {
+            panic!("expected an analysis manifest");
+        };
+        assert!(reader.names && reader.storage);
+        assert_eq!(reader.traits(), " · reads names, keeps data, has output");
         assert!(manifest.verify(b"other bytes").is_err());
         let Descriptor::Analysis(block) =
             Descriptor::parse(&analysis(&[("input", "block")])).unwrap()
@@ -1359,6 +1382,8 @@ mod tests {
             analysis(&[("sha256", short)]),
             analysis(&[("input", "file")]),
             analysis(&[]) + "capability=write\n",
+            analysis(&[]) + "reads=files\n",
+            analysis(&[]) + "storage=private\nreads=names\n",
             analysis(&[]) + "storage=shared\n",
             analysis(&[]) + "storage=private\nstorage=private\n",
             analysis(&[]) + "capability=edit\nstorage=private\n",

@@ -3909,6 +3909,36 @@ try {
     assert.deepEqual(await readFile(addressFixture), addresses);
     console.log("PASS: Chromium asked for the values of a Wasm module and kept them for the next run.");
 
+    // A module that declares reads=names gets the names of the open document.
+    const namesExample = fileURLToPath(new URL("../examples/plugins/names-to-header/", import.meta.url));
+    for (const name of ["names-to-header.hxe", "names-to-header.wasm"]) {
+        await writeFile(join(pluginDirectory, name), await readFile(join(namesExample, name)));
+    }
+    await runNamed("view.set-mode", '{"mode":"hex"}');
+    await goto("8");
+    await openNames();
+    await clickFormButton("Add name");
+    await enterAnnotation("Name", "lookup table");
+    await poll("the name for the module", async () =>
+        (await namesRows()).some((row) => row.includes("lookup table")));
+    await key("Escape");
+    await poll("the closed Names", () => evaluate('document.querySelector("#popup").hidden'));
+    await loadPlugin("names-to-header.hxe", "names-to-header.wasm");
+    await waitStatus("Extension registered");
+    await key("F11");
+    await runEntry("Names as a C header");
+    await poll("the header from the names", async () =>
+        (await text("#dialog-title")) === "Extensions · Names as a C header"
+        && (await text("#dialog-form")).includes("1 name as a C header"));
+    await key("F2");
+    await poll("the header download", async () => (await outputControl()).tag === "A");
+    assert.equal(await evaluate("extensionDownload.text()"),
+        "/* Names from hiewbie, for a file of 32 bytes. */\n#define lookup_table 0x8 /* file offset */\n");
+    await key("Escape");
+    await poll("the closed header results", () => evaluate('document.querySelector("#popup").hidden'));
+    assert.deepEqual(await readFile(addressFixture), addresses);
+    console.log("PASS: Chromium gave a Wasm module the names of the document.");
+
     // A row's command runs after the panel closes. This module always reports
     // one row that lists references to 10h, so the list replaces the panel.
     const report = Buffer.from("C 16 2 analysis.reference-list Callers\n", "latin1");

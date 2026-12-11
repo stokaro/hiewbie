@@ -6397,6 +6397,44 @@ mod tests {
     }
 
     #[test]
+    fn browser_gives_the_names_to_a_module_that_reads_them() {
+        use hiewbie_core::annotations::{AnnotationDomain, AnnotationText, TextAnnotation};
+
+        let mut session = Session::new(MemorySource::new(vec![0; 32]));
+        session.register_analysis_extension(
+            include_str!("../../../examples/plugins/names-to-header/names-to-header.hxe")
+                .as_bytes(),
+            include_bytes!("../../../examples/plugins/names-to-header/names-to-header.wasm"),
+        );
+        let frame = session.frame();
+        assert!(!frame.request_failed, "{}", frame.status);
+        let index = frame.extensions.len() - 1;
+        let description = &frame.extensions[index].description;
+        assert!(description.ends_with("· reads names, has output"));
+        for command in [
+            Command::SetMode(ViewMode::Hex),
+            Command::Goto(FileOffset::new(8)),
+            Command::SetAnnotationText {
+                kind: TextAnnotation::Name,
+                domain: AnnotationDomain::File,
+                text: AnnotationText::new("lookup table").unwrap(),
+                id: None,
+            },
+        ] {
+            session.editor.dispatch(command).unwrap();
+        }
+        session.request(Request::RunExtension {
+            index,
+            arguments: Vec::new(),
+        });
+        let ticket = finish_extension(&mut session);
+        let results = session.frame().extension_results.unwrap();
+        assert_eq!(results.summary, "1 name as a C header");
+        let text = std::str::from_utf8(session.extension_output(ticket).unwrap()).unwrap();
+        assert!(text.ends_with("#define lookup_table 0x8 /* file offset */\n"));
+    }
+
+    #[test]
     fn browser_passes_private_data_to_the_page_and_back() {
         let (mut session, ticket) = session_with_open_view();
         let frame = session.frame();

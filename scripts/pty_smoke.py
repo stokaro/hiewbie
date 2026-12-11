@@ -3991,6 +3991,37 @@ def wasm_analysis(binary: Path, directory: Path) -> None:
         session.send(ESC, "Exit from view", expect_exit=True)
         session.finish()
 
+    # A module that declares reads=names gets the names of the open document.
+    names_example = Path(__file__).resolve().parents[1] / "examples/plugins/names-to-header"
+    for file in ("names-to-header.hxe", "names-to-header.wasm"):
+        shutil.copyfile(names_example / file, directory / file)
+    names_path = directory / "names.h"
+    with PtySession(binary, addresses, "Wasm module that reads the names",
+                    editor_options=("--mode", "hex")) as session:
+        session.settle(require_output=False, output_marker=(0, b"Quit"))
+        session.send(F5 + b"8\r", "Go to the first address")
+        session.send(b"\x1b[24;2~", "Open the name field")
+        session.send(b"lookup table\r", "Name the byte")
+        on_screen(session, "lookup table", "The name did not appear")
+        session.send(b"\x1b[21;5~", "Save the name in the sidecar")
+        on_screen(session, "Annotation sidecar saved", "Ctrl+F10 did not save the name")
+        session.send(F11 + F2, "Open the manifest path from the catalog", expect_output=b"Path:")
+        session.send(bracketed_paste(str(directory / "names-to-header.hxe").encode()) + b"\r",
+                     "Load and verify the names example")
+        on_screen(session, "reads names, has output", "The catalog does not say that the module reads names")
+        session.send(b"\r", "Run the module")
+        on_screen(session, "1 name as a C header", "The module did not get the name")
+        session.send(F2 + bracketed_paste(str(names_path).encode()) + b"\r", "Save the header")
+        on_screen(session, "Saved ", "The header was not saved")
+        saved_names = names_path.read_text(encoding="ascii")
+        if not saved_names.endswith("*/\n#define lookup_table 0x8 /* file offset */\n"):
+            raise AssertionError(f"The header is wrong: {saved_names!r}")
+        session.send(ESC, "Close the results")
+        session.send(ESC, "Close the catalog")
+        session.expect_file(address_bytes, mtime_ns=addresses_mtime)
+        session.send(ESC, "Exit from view", expect_exit=True)
+        session.finish()
+
     # The first F11 loads the extension directory under the configuration
     # directory, in file-name order, and lists manifests that failed.
     installed = directory / "config" / "hiewbie" / "extensions"

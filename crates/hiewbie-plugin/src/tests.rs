@@ -61,6 +61,7 @@ struct Guest {
     manifest_output: Option<OutputKind>,
     manifest_arguments: Vec<Argument>,
     manifest_edits: Option<EditCapability>,
+    manifest_names: bool,
     start: bool,
     /// The body of `hiewbie_event(row, key)`, when exported.
     event: Option<Vec<u8>>,
@@ -81,6 +82,7 @@ impl Guest {
             manifest_storage: false,
             manifest_output: None,
             manifest_arguments: Vec::new(),
+            manifest_names: false,
             manifest_edits: None,
             start: false,
             event: None,
@@ -245,6 +247,7 @@ impl Guest {
             output: self.manifest_output,
             arguments: self.manifest_arguments.clone(),
             edits: self.manifest_edits,
+            names: self.manifest_names,
             ..manifest(self.manifest_input, false)
         };
         Plugin::load(&self.encode(), &manifest)
@@ -1406,6 +1409,7 @@ fn manifest(input: Input, edits: bool) -> AnalysisManifest {
         module: "follow.wasm".into(),
         sha256: [0; 32],
         input,
+        names: false,
         edits: edits.then_some(EditCapability::Overwrite),
         storage: false,
         output: None,
@@ -2149,4 +2153,116 @@ fn the_dword_example_reports_values_between_two_arguments() {
         .unwrap();
     assert!(error.to_string().contains("enter its values first"));
     assert!(!Follower::supports(&manifest));
+}
+
+#[test]
+fn names_are_copied_from_any_position_and_only_with_their_declaration() {
+    let run = |from: i32, to: i32, room: i32, names: &str| {
+        let guest = Guest {
+            imports: vec![("hiewbie", "names", 7)],
+            manifest_names: true,
+            data: b"V ....\n".to_vec(),
+            // The report is the row above, with the copied bytes in it, or
+            // nothing when the returned length is not six.
+            ..Guest::analyze(
+                &[
+                    i32_const(from),
+                    i32_const(to),
+                    i32_const(room),
+                    vec![0x10, 0],
+                    i32_const(6),
+                    vec![0x46],
+                    i32_const(7),
+                    vec![0x6c],
+                ]
+                .concat(),
+            )
+        };
+        guest
+            .load()
+            .unwrap()
+            .start(&[0], Access::Read)
+            .unwrap()
+            .with_names(names.into())
+            .run(&AtomicBool::new(false), &mut no_document)
+            .map(|report| report.view.first().map(|row| row.text.clone()))
+    };
+    // The guest learns the whole length, wherever it starts to read.
+    assert_eq!(run(0, 2, 4, "abcdef"), Ok(Some("abcd".into())));
+    assert_eq!(run(4, 2, 4, "abcdef"), Ok(Some("ef..".into())));
+    assert_eq!(run(6, 2, 4, "abcdef"), Ok(Some("....".into())));
+    assert_eq!(run(i32::MAX, 2, 4, "abcdef"), Ok(Some("....".into())));
+    assert_eq!(run(0, 2, 4, "abc"), Ok(None));
+    assert_eq!(run(-1, 2, 4, "abcdef"), Err(Rejection::MemoryLimit));
+    assert_eq!(run(0, 2, -1, "abcdef"), Err(Rejection::MemoryLimit));
+    assert_eq!(
+        run(0, 64 * 1024 - 1, 4, "abcdef"),
+        Err(Rejection::MemoryLimit)
+    );
+
+    let undeclared = Guest {
+        imports: vec![("hiewbie", "names", 7)],
+        ..Guest::returning(0)
+    };
+    let message = undeclared.load().err().unwrap().to_string();
+    assert!(message.contains("needs reads=names"), "{message}");
+    let unused = Guest {
+        manifest_names: true,
+        ..Guest::returning(0)
+    };
+    let message = unused.load().err().unwrap().to_string();
+    assert!(message.contains("imports hiewbie.names"), "{message}");
+}
+
+const HEADER: &[u8] =
+    include_bytes!("../../../examples/plugins/names-to-header/names-to-header.wasm");
+
+#[test]
+fn the_header_example_writes_the_names_as_identifiers() {
+    use hiewbie_core::annotations::{AnnotationDomain, AnnotationText, TextAnnotation};
+
+    let manifest = AnalysisManifest {
+        names: true,
+        output: Some(OutputKind::Text),
+        ..manifest(Input::Document, false)
+    };
+    let plugin = Plugin::load(HEADER, &manifest).unwrap();
+    let mut editor = editor(vec![0; 64]);
+    let run = |editor: &mut hiewbie_core::Editor<hiewbie_core::MemorySource>| {
+        let mut analysis = start(&plugin, &manifest, editor, Given::default())
+            .unwrap()
+            .analysis;
+        analysis
+            .run(&AtomicBool::new(false), &mut no_document)
+            .unwrap()
+    };
+    let report = run(&mut editor);
+    assert!(report.message.unwrap().starts_with("The file has no names"));
+    assert_eq!(report.derived, None);
+
+    for (offset, kind, text) in [
+        (0x1f, TextAnnotation::Name, "->Notify<+>"),
+        (4, TextAnnotation::Name, "2nd caf\u{e9}"),
+        (4, TextAnnotation::Comment, "not a name"),
+    ] {
+        editor
+            .dispatch(hiewbie_core::Command::Goto(FileOffset::new(offset)))
+            .unwrap();
+        editor
+            .dispatch(hiewbie_core::Command::SetAnnotationText {
+                kind,
+                domain: AnnotationDomain::File,
+                text: AnnotationText::new(text).unwrap(),
+                id: None,
+            })
+            .unwrap();
+    }
+    let report = run(&mut editor);
+    assert_eq!(report.message.unwrap(), "2 names as a C header");
+    assert_eq!(
+        String::from_utf8(report.derived.unwrap()).unwrap(),
+        "/* Names from hiewbie, for a file of 64 bytes. */\n\
+         #define _2nd_caf_ 0x4 /* file offset */\n\
+         #define __Notify___ 0x1f /* file offset */\n"
+    );
 }
