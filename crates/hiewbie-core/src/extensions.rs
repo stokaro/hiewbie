@@ -12,7 +12,7 @@ use crate::{
     ByteSource, Document, DocumentRevision, Error, FileOffset, LiteralReplacement, ViewMode,
 };
 
-pub const MAX_MANIFEST_BYTES: usize = 1024;
+pub const MAX_MANIFEST_BYTES: usize = 4096;
 pub const MAX_EXTENSION_BYTES: usize = 64 * 1024;
 pub const MAX_LOCAL_EXTENSIONS: usize = 16;
 
@@ -128,6 +128,20 @@ impl OutputKind {
             Self::Bytes => "bytes",
         }
     }
+}
+
+/// The most lines of help a manifest can have.
+pub const MAX_HELP_LINES: usize = 24;
+/// The most characters in one line of help, which fit an 80-column terminal.
+pub const MAX_HELP_CHARS: usize = 62;
+
+/// Whether a character from an extension can be shown as it is. Controls and
+/// bidirectional formatting would let it restyle or reorder the row that shows
+/// its text.
+#[must_use]
+pub fn is_printable(character: char) -> bool {
+    !character.is_control()
+        && !matches!(character, '\u{061c}' | '\u{200e}' | '\u{200f}' | '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}')
 }
 
 /// The most values one module can ask for.
@@ -314,6 +328,8 @@ pub struct AnalysisManifest {
     /// Declared with `uses=` lines: services of other extensions that this
     /// module calls.
     pub uses: Vec<Service>,
+    /// Declared with `help=` lines: what F1 says about this extension.
+    pub help: Vec<String>,
     /// Declared with `argument=` lines: values the user enters before a run.
     pub arguments: Vec<Argument>,
 }
@@ -508,7 +524,7 @@ impl AnalysisManifest {
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum Descriptor {
     Operation(Manifest),
-    Analysis(AnalysisManifest),
+    Analysis(Box<AnalysisManifest>),
 }
 
 impl Descriptor {
@@ -528,7 +544,7 @@ impl Descriptor {
             });
         }
         if input.lines().next() == Some("hiewbie-extension 2") {
-            return parse_analysis(input).map(Self::Analysis);
+            return parse_analysis(input).map(Box::new).map(Self::Analysis);
         }
         Manifest::parse(input).map(Self::Operation)
     }
@@ -575,7 +591,32 @@ fn valid_name(name: &str) -> bool {
     !name.trim().is_empty() && name.len() <= 40 && name.bytes().all(|b| (b' '..=b'~').contains(&b))
 }
 
+/// The `help=` lines at the end of a manifest, and what comes before them.
+fn split_help(input: &str) -> Result<(&str, Vec<String>), Error> {
+    let Some(start) = input.find("\nhelp=") else {
+        return Ok((input, Vec::new()));
+    };
+    let (rest, lines) = input.split_at(start + 1);
+    let mut help = Vec::new();
+    for line in lines.lines() {
+        let text = line
+            .strip_prefix("help=")
+            .ok_or_else(|| manifest_error("the help= lines come last"))?;
+        if help.len() == MAX_HELP_LINES {
+            return Err(manifest_error("a manifest can have 24 lines of help"));
+        }
+        if text.chars().count() > MAX_HELP_CHARS || !text.chars().all(is_printable) {
+            return Err(manifest_error(
+                "a line of help has up to 62 printable characters",
+            ));
+        }
+        help.push(text.to_owned());
+    }
+    Ok((rest, help))
+}
+
 fn parse_analysis(input: &str) -> Result<AnalysisManifest, Error> {
+    let (input, help) = split_help(input)?;
     let mut lines = input.lines();
     lines.next();
     let id = field(&mut lines, "id")
@@ -775,6 +816,7 @@ fn parse_analysis(input: &str) -> Result<AnalysisManifest, Error> {
         provides,
         uses,
         arguments,
+        help,
     })
 }
 
@@ -1425,7 +1467,7 @@ impl Catalog {
 
     /// Register an analysis manifest whose module the frontend has verified
     /// and loaded.
-    pub fn register_analysis(&mut self, manifest: AnalysisManifest) -> Result<usize, Error> {
+    pub fn register_analysis(&mut self, manifest: Box<AnalysisManifest>) -> Result<usize, Error> {
         self.add(Descriptor::Analysis(manifest))
     }
 
@@ -1831,6 +1873,43 @@ mod tests {
             .register("hiewbie-extension 1\nid=one\nname=One\noperation=invert-block\n")
             .unwrap();
         assert_eq!(catalog.len(), BUNDLED.len() + 2);
+    }
+
+    #[test]
+    fn help_comes_last_in_a_manifest_and_stays_inside_its_frame() {
+        let parse = |lines: &str| Descriptor::parse(&(analysis(&[]) + lines));
+        let help = |lines: &str| match parse(lines).unwrap() {
+            Descriptor::Analysis(manifest) => manifest.help,
+            Descriptor::Operation(_) => panic!("expected an analysis manifest"),
+        };
+        assert!(help("").is_empty());
+        assert_eq!(
+            help("capability=edit\nhelp=Первая строка\r\nhelp=\nhelp=  a=b: c|d  \n"),
+            ["Первая строка", "", "  a=b: c|d  "]
+        );
+        let line = |text: &str| format!("help={text}\n");
+        let longest = line(&"я".repeat(MAX_HELP_CHARS));
+        let full = longest.repeat(MAX_HELP_LINES);
+        assert_eq!(help(&full).len(), MAX_HELP_LINES);
+        assert!(analysis(&[]).len() + full.len() <= MAX_MANIFEST_BYTES);
+        for bad in [
+            "help=one\ncapability=edit\n",
+            "help=one\n\nhelp=two\n",
+            "help\n",
+            &(full + "help=\n"),
+            &line(&"x".repeat(MAX_HELP_CHARS + 1)),
+            &line("a\tb"),
+            &line("\u{1b}[31mred"),
+            &line("\u{202e}txet"),
+        ] {
+            assert!(parse(bad).is_err(), "{bad}");
+        }
+        // A service shows what it is for, and has nothing else after its name.
+        let service = analysis(&[]).replace("input=window", "input=request");
+        let service =
+            |lines: &str| Descriptor::parse(&format!("{service}provides=base64:1\n{lines}"));
+        assert!(service("help=Decodes base64.\n").is_ok());
+        assert!(service("storage=private\nhelp=Decodes base64.\n").is_err());
     }
 
     #[test]

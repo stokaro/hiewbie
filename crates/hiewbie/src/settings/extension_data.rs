@@ -84,6 +84,7 @@ mod tests {
             provides: None,
             uses: Vec::new(),
             arguments: Vec::new(),
+            help: Vec::new(),
         }
     }
 

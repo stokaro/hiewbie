@@ -59,7 +59,7 @@ use std::{
 };
 
 use hiewbie_core::extensions::{
-    AnalysisManifest, EditCapability, Edited, Input, OutputKind, RowCommand, Service,
+    AnalysisManifest, EditCapability, Edited, Input, OutputKind, RowCommand, Service, is_printable,
 };
 use hiewbie_core::{FileOffset, LiteralReplacement, MAX_EDIT_BYTES};
 use wasmi::{
@@ -1775,7 +1775,7 @@ fn styled_span(fields: &str) -> Result<StyledSpan, Rejection> {
 
 /// View rows may be empty or indented, but not longer than a row or styled.
 fn view_text(text: &str) -> Result<String, Rejection> {
-    if text.chars().count() > MAX_VIEW_ROW_CHARS || text.chars().any(unsafe_char) {
+    if text.chars().count() > MAX_VIEW_ROW_CHARS || !text.chars().all(is_printable) {
         return Err(Rejection::Output(
             "view rows must be printable and at most 120 characters",
         ));
@@ -1783,15 +1783,8 @@ fn view_text(text: &str) -> Result<String, Rejection> {
     Ok(text.trim_end().to_owned())
 }
 
-/// Controls and bidirectional formatting would let a guest restyle or reorder
-/// the terminal row that shows its text.
-fn unsafe_char(c: char) -> bool {
-    c.is_control()
-        || matches!(c, '\u{061c}' | '\u{200e}' | '\u{200f}' | '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}')
-}
-
 fn label(text: &str, limit: usize) -> Result<String, Rejection> {
-    if text.trim().is_empty() || text.chars().count() > limit || text.chars().any(unsafe_char) {
+    if text.trim().is_empty() || text.chars().count() > limit || !text.chars().all(is_printable) {
         return Err(Rejection::Output(
             "labels and messages must be printable and within their length limits",
         ));

@@ -90,6 +90,8 @@ const PREVIEW_BYTES: usize = 8;
 #[derive(Serialize, Debug)]
 pub(super) struct ExtensionEntryFrame {
     pub(super) name: String,
+    /// Empty for an operation.
+    pub(super) version: String,
     pub(super) description: String,
     /// The entry needs a finished block in Hex or Decode.
     pub(super) block: bool,
@@ -99,6 +101,8 @@ pub(super) struct ExtensionEntryFrame {
     pub(super) follows: Option<bool>,
     /// The ID the page stores private data under, if the module keeps any.
     pub(super) storage: Option<String>,
+    /// What F1 says about the entry.
+    pub(super) help: Vec<String>,
     /// The values to enter before a run.
     pub(super) arguments: Vec<ExtensionArgumentFrame>,
 }
@@ -280,6 +284,14 @@ impl<S: ByteSource> Session<S> {
                 storage: match entry {
                     Entry::Analysis(manifest) if manifest.storage => Some(manifest.id.clone()),
                     _ => None,
+                },
+                version: match entry {
+                    Entry::Analysis(manifest) => manifest.version.clone(),
+                    Entry::Operation { .. } => String::new(),
+                },
+                help: match entry {
+                    Entry::Analysis(manifest) => manifest.help.clone(),
+                    Entry::Operation { .. } => Vec::new(),
                 },
                 arguments: match entry {
                     Entry::Analysis(manifest) => self.argument_frames(manifest),

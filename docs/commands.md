@@ -2762,7 +2762,7 @@ operation=invert-block
 Supported operation identifiers are `first-block-byte` and `invert-block`.
 Use a unique 1–32 character ID made of lowercase ASCII letters, digits or
 hyphens. The display name is 1–40 printable ASCII characters. LF and CRLF
-are supported. A manifest is limited to 1,024 bytes and each opened document
+are supported. A manifest is limited to 4,096 bytes and each opened document
 can register up to 16 local entries. Registration is in memory for that
 document's session. Original Windows HEM DLL loading remains unavailable.
 [Extension boundary and ABI decision](adr/0007-extension-boundary.md)
@@ -2984,6 +2984,23 @@ the module fails.
 The [entropy-map example](../examples/plugins/README.md) reads the whole file and shows
 how random each of its parts is. Each part appears when it is done. The example needs
 about 30 seconds for each GiB on a current computer.
+
+### Help for a module
+
+The last lines of a manifest can say what the extension does and how to use it:
+
+```text
+help=Computes one checksum of the marked block.
+help=
+help=CRC-16    polynomial A001, as in LHA and ARC
+```
+
+**F1** shows this text above the keys, after the name and the version: in the catalog
+for the selected extension, in its form, and over its results. A manifest can have 24
+such lines with up to 62 printable characters each, in any language.
+
+In the browser, F1 does the same, and the form and the results have an **F1 Help**
+button. **Editor help** in that panel opens the general help.
 
 ### Values for a module
 

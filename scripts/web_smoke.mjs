@@ -3969,6 +3969,17 @@ try {
     await key("Escape");
     await poll("the closed checksum", () => evaluate('document.querySelector("#popup").hidden'));
     await openChoice("Sum of bytes");
+    // F1 shows the help of the module, and F1 again the one of the editor.
+    const formTitle = await text("#dialog-title");
+    await key("F1");
+    await poll("the help of the module", async () =>
+        (await text("#dialog-title")) === "Help · Checksum of the block 1.0.0"
+        && (await text("#dialog-form")).includes("Adler-32  as in zlib"));
+    await key("F1");
+    await poll("the help of the editor", async () => (await text("#dialog-title")) === "Help");
+    await key("Escape");
+    await key("Escape");
+    await poll("the form behind the help", async () => (await text("#dialog-title")) === formTitle);
     await evaluate(`[...document.querySelectorAll("#dialog-form button")]
         .find((control) => control.textContent === "Cancel").click()`);
     await key("Escape");

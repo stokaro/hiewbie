@@ -3797,7 +3797,7 @@ fn edits(capability: &str) -> AnalysisManifest {
     let Descriptor::Analysis(manifest) = Descriptor::parse(&text).unwrap() else {
         panic!("a version 2 manifest names a module");
     };
-    manifest
+    *manifest
 }
 
 fn proposal(editor: &mut Editor<MemorySource>, base: u64, edited: &[u8]) -> ProposedEdit {

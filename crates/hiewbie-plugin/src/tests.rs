@@ -1438,6 +1438,7 @@ fn manifest(input: Input, edits: bool) -> AnalysisManifest {
         provides: None,
         uses: Vec::new(),
         arguments: Vec::new(),
+        help: Vec::new(),
     }
 }
 

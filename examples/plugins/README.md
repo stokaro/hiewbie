@@ -95,7 +95,8 @@ For the example with values, load `dwords-in-range/dwords-in-range.hxe` and run
 first and the last address of `.rdata`, and press Enter.
 
 For a value from a list, mark a block, load `block-sum/block-sum.hxe` and run
-**Checksum of the block**. Left and Right choose the checksum.
+**Checksum of the block**. Left and Right choose the checksum. F1 explains them with the
+`help=` lines of the manifest.
 
 To use your names outside the editor, add some with Shift+F12 in Hex, load
 `names-to-header/names-to-header.hxe` and run **Names as a C header**. F2 saves the

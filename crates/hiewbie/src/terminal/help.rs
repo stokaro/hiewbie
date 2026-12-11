@@ -402,6 +402,8 @@ impl HelpTopic {
 #[derive(Debug)]
 pub(super) struct Help {
     topic: HelpTopic,
+    /// What an extension says about itself, above everything else.
+    notes: Vec<String>,
     commands: Vec<HelpBinding>,
     function_rows: Vec<HelpBinding>,
     jump_table: JumpTable,
@@ -421,6 +423,7 @@ impl Help {
     pub(super) fn new(topic: HelpTopic) -> Self {
         Self {
             topic,
+            notes: Vec::new(),
             commands: Vec::new(),
             function_rows: Vec::new(),
             jump_table: JumpTable::default(),
@@ -429,6 +432,14 @@ impl Help {
             first: 0,
             rows: 1,
         }
+    }
+
+    /// Show `text` first, under a heading, and then the usual rows.
+    pub(super) fn with_notes(mut self, heading: String, text: &[String]) -> Self {
+        if !text.is_empty() {
+            self.notes = [&[heading, String::new()], text].concat();
+        }
+        self
     }
 
     pub(super) fn with_jump_table(mut self, jump_table: JumpTable) -> Self {
@@ -458,7 +469,10 @@ impl Help {
     }
 
     fn entries(&self) -> impl Iterator<Item = Entry> + '_ {
-        self.commands.iter().copied().map(Entry::Binding).chain(
+        let notes = (0..self.notes.len()).map(Entry::Note);
+        let end = (!self.notes.is_empty()).then_some(section(2, "Keys"));
+        let commands = self.commands.iter().copied().map(Entry::Binding);
+        notes.chain(end).chain(commands).chain(
             self.topic
                 .sections()
                 .into_iter()
@@ -479,7 +493,9 @@ impl Help {
     }
 
     fn len(&self) -> usize {
-        self.commands.len()
+        self.notes.len()
+            + usize::from(!self.notes.is_empty())
+            + self.commands.len()
             + self
                 .topic
                 .sections()
@@ -636,7 +652,10 @@ impl Help {
                 continue;
             }
             let style = if selected { SELECTED } else { BODY };
-            let mut text = entry.text(self.jump_table);
+            let mut text = match entry {
+                Entry::Note(index) => self.notes[index].clone(),
+                entry => entry.text(self.jump_table),
+            };
             let line = if text.chars().count() > usize::from(width) {
                 text = text.chars().take(usize::from(width) - 1).collect();
                 Line::from(vec![
@@ -660,6 +679,8 @@ enum Entry {
     Binding(HelpBinding),
     Section(usize, &'static str),
     Text(&'static str),
+    /// A line of [`Help::notes`].
+    Note(usize),
 }
 
 const fn key(binding: &'static str, description: &'static str) -> Entry {
@@ -731,6 +752,7 @@ impl Entry {
                 format!("{key:<8} - {:<6} - {}", binding.label, binding.description)
             }
             Self::Text(text) => text.to_owned(),
+            Self::Note(_) => String::new(),
             Self::Section(lead, title) => {
                 let tail = 60 - lead - title.len();
                 format!("{} {title} {}", "─".repeat(lead), "─".repeat(tail))

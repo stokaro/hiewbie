@@ -1953,6 +1953,76 @@ fn an_extension_asks_for_its_values_and_remembers_them() {
 }
 
 #[test]
+fn f1_starts_with_what_the_extension_says_about_itself() {
+    let mut ui = ui(b"123456789");
+    for offset in [0, 8] {
+        ui.dispatch(Command::Goto(FileOffset::new(offset)));
+        key(&mut ui, KeyCode::Char('*'));
+    }
+    let example = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../examples/plugins/block-sum/block-sum.hxe");
+    let about = |ui: &mut Ui<MemorySource>, next: &str| {
+        key(ui, KeyCode::F(1));
+        let help = screen(ui, 80, 50);
+        for text in [
+            "Checksum of the block 1.0.0",
+            "Adler-32  as in zlib",
+            "── Keys ─",
+            next,
+        ] {
+            assert!(help.contains(text), "{help}");
+        }
+        // The text scrolls like the other rows and runs nothing.
+        key(ui, KeyCode::Down);
+        key(ui, KeyCode::Char(' '));
+        assert!(screen(ui, 80, 50).contains("Checksum of the block 1.0.0"));
+        key(ui, KeyCode::Esc);
+        assert!(!screen(ui, 80, 50).contains("as in zlib"));
+    };
+    load(&mut ui, &example);
+    about(&mut ui, "Rescan");
+    key(&mut ui, KeyCode::Enter);
+    about(&mut ui, "[StringEdit]");
+    key(&mut ui, KeyCode::Enter);
+    assert!(ui.run_pending_extension());
+    about(&mut ui, "Keep");
+    key(&mut ui, KeyCode::Esc);
+
+    // Neither the path field nor an operation has such a text.
+    key(&mut ui, KeyCode::F(2));
+    key(&mut ui, KeyCode::F(1));
+    assert!(!screen(&mut ui, 80, 50).contains("── Keys ─"));
+    key(&mut ui, KeyCode::Esc);
+    key(&mut ui, KeyCode::Esc);
+    key(&mut ui, KeyCode::Up);
+    key(&mut ui, KeyCode::F(1));
+    let help = screen(&mut ui, 80, 50);
+    assert!(
+        help.contains("[Extensions]") && !help.contains("── Keys ─"),
+        "{help}"
+    );
+}
+
+#[test]
+fn the_longest_help_fits_a_narrow_terminal() {
+    let line = "W".repeat(hiewbie_core::extensions::MAX_HELP_CHARS);
+    let lines = vec![line.clone(); hiewbie_core::extensions::MAX_HELP_LINES];
+    let mut help = super::help::Help::new(super::help::HelpTopic::Extensions)
+        .with_notes("Name 1".into(), &lines);
+    let backend = ratatui::backend::TestBackend::new(80, 25);
+    let mut terminal = ratatui::Terminal::new(backend).unwrap();
+    // The selected row has less room than the others.
+    for _ in 0..3 {
+        terminal
+            .draw(|frame| help.render(frame, frame.area()))
+            .unwrap();
+        let screen = terminal.backend().to_string();
+        assert!(screen.contains(&line) && !screen.contains('►'), "{screen}");
+        help.closes(KeyEvent::new(KeyCode::Down, KeyModifiers::NONE));
+    }
+}
+
+#[test]
 fn a_choice_changes_with_the_arrows_and_takes_no_text() {
     let mut ui = ui(b"123456789");
     for offset in [0, 8] {
