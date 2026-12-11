@@ -32,7 +32,7 @@ permissions:
 jobs:
   qualify:
     name: Qualify ${{ matrix.target }} archive in FreeBSD 14.5
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     # The release build of the editor and its test programs takes about 10
     # minutes before the guest boots.
     timeout-minutes: 35

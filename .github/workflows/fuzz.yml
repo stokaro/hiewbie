@@ -22,7 +22,7 @@ defaults:
 jobs:
   guided:
     name: Bounded libFuzzer with AddressSanitizer
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 45
     env:
       CARGO_BUILD_JOBS: 2
@@ -63,7 +63,7 @@ jobs:
 
   portable:
     name: Execute the portable corpus in WASM
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 10
     env:
       CARGO_TARGET_DIR: target/fuzz-wasm

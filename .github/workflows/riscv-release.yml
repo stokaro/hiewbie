@@ -30,7 +30,7 @@ permissions:
 jobs:
   qualify:
     name: Qualify GNU archive in Ubuntu RISC-V
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     # A slow mirror can take 6 minutes for the toolchain packages, and the
     # guest run takes about 8.
     timeout-minutes: 30
