@@ -463,6 +463,50 @@ fn an_edit_extension_asks_before_it_stages_one_undoable_change() {
 }
 
 #[test]
+fn a_resize_proposal_says_what_moves_and_one_undo_restores_the_length() {
+    let original = b"4D 5A 90 00 tail";
+    let mut ui = ui(original);
+    let examples = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/plugins");
+    ui.dispatch(Command::Goto(FileOffset::new(0)));
+    key(&mut ui, KeyCode::Char('*'));
+    ui.dispatch(Command::Goto(FileOffset::new(10)));
+    key(&mut ui, KeyCode::Char('*'));
+    load(&mut ui, &examples.join("hex-to-bytes/hex-to-bytes.hxe"));
+    let catalog = screen(&mut ui, 80, 25);
+    assert!(
+        catalog.contains("Analyze the marked block · proposes edits, can resize"),
+        "{catalog}"
+    );
+    key(&mut ui, KeyCode::Enter);
+    assert!(ui.run_pending_extension());
+    let review = screen(&mut ui, 80, 25);
+    for expected in [
+        "Hex text to bytes proposes changes",
+        "-11 +4 bytes in 1 range, 00000000-0000000A",
+        "00000000: 34 44 20 35 41 20 39 30 … → 4D 5A 90 00",
+        "The file gets 7 bytes shorter; what follows moves",
+        "11 characters spell 4 bytes",
+        "Enter applies once | F5 Allow | F8 Deny | Esc discards",
+    ] {
+        assert!(review.contains(expected), "{expected} missing in {review}");
+    }
+    key(&mut ui, KeyCode::Enter);
+    assert!(ui.dialog.is_none());
+    let all = |ui: &mut Ui<MemorySource>| {
+        let mut bytes = vec![0; ui.editor.document().len() as usize];
+        let document = ui.editor.document_mut();
+        document.read_at(FileOffset::new(0), &mut bytes).unwrap();
+        bytes
+    };
+    assert_eq!(all(&mut ui), b"\x4d\x5a\x90\x00 tail");
+    assert!(screen(&mut ui, 80, 25).contains("Staged -11 +4 bytes; F9 saves"));
+    control(&mut ui, KeyCode::Char('z'));
+    assert_eq!(all(&mut ui), original);
+    control(&mut ui, KeyCode::Char('y'));
+    assert_eq!(all(&mut ui), b"\x4d\x5a\x90\x00 tail");
+}
+
+#[test]
 fn a_discarded_or_read_only_proposal_leaves_the_document_unchanged() {
     let mut ui = ui(&sample());
     let _directory = propose(&mut ui);

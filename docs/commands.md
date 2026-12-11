@@ -2817,7 +2817,7 @@ size. All three use the current logical bytes, including staged changes. More
 lines are optional after `input`, in this order: `storage=private` lets the
 module [keep data](#private-data) between runs, `output=text` or `output=bytes` lets
 it [derive a file](#derived-output) from the input, and up to four `argument=`
-lines ask for [values](#values-for-a-module) before each run. `capability=edit` lets it propose [edits](#edit-extensions) instead of an output.
+lines ask for [values](#values-for-a-module) before each run. `capability=edit` or `capability=resize` lets it propose [edits](#edit-extensions) instead of an output.
 Analysis is unavailable during an edit, a search, or a block transfer.
 
 Enter on the entry runs the module on a worker thread. Escape or Ctrl+C
@@ -3013,13 +3013,23 @@ An extension that keeps data cannot follow the cursor.
 A version 2 manifest may end with one more line, `capability=edit`. Such a
 module may change its copy of the input, and the editor then offers the
 changed bytes as a proposal. The catalog detail line shows
-`proposes edits` for these entries. Any other `capability=` value rejects the
-manifest.
+`proposes edits` for these entries.
+
+With `capability=resize` instead, a module may replace ranges of its input with more
+or fewer bytes, so the file can get longer or shorter. One run may replace up to 256
+ranges with at most 64 KiB each and 1 MiB in all. It also works with
+`input=document`, and then reaches any part of the open file. The catalog shows
+`proposes edits, can resize`. The summary then counts the removed and the added bytes,
+as in `-11 +4 bytes in 1 range, 00000000-0000000A`, and another line says whether the
+bytes after the change move. All ranges are one undoable edit. A device keeps its
+length, so such proposals are discarded there. The
+[hex-to-bytes example](../examples/plugins/README.md) replaces hexadecimal text with
+the bytes it spells. Any other `capability=` value rejects the manifest.
 
 When the run finishes, the dialog names the extension, the number of changed
 bytes and ranges, the first and last changed offsets, and the first change as
 hex bytes before and after. **Enter** applies the proposal as one undoable
-overwrite and enters edit mode; the bytes stay pending until **F9** saves
+edit and enters edit mode; the bytes stay pending until **F9** saves
 them, and Ctrl+Z undoes them. **Escape** or Ctrl+C discards the proposal and
 shows the findings. Nothing reaches the document before Enter.
 
@@ -3029,7 +3039,7 @@ decision belongs to that exact module, its ID and SHA-256, and lasts until
 the module is unloaded with F8 in the catalog or by a rescan, or until the
 editor exits. A changed module asks again. The catalog detail line shows
 `edits allowed` or `edits denied`. An allowed proposal still goes through
-the same checks and stages one undoable overwrite; the status line names
+the same checks and stages one undoable edit; the status line names
 the module.
 
 **Alt+F5 Always** and **Alt+F8 Never** make the same decisions and save

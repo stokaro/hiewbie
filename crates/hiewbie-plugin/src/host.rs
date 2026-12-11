@@ -3,7 +3,7 @@
 use std::fmt;
 use std::time::Duration;
 
-use hiewbie_core::extensions::{AnalysisManifest, Input};
+use hiewbie_core::extensions::{AnalysisManifest, EditCapability, Input};
 use hiewbie_core::formats::FileRange;
 use hiewbie_core::{ByteSource, DocumentRevision, Editor, Error, ExtensionMark, FileOffset};
 
@@ -63,7 +63,7 @@ pub fn start<S: ByteSource>(
         .extension_input(manifest.input)
         .map_err(StartError::Input)?;
     let revision = editor.document().revision().map_err(StartError::Input)?;
-    let access = if manifest.edits {
+    let access = if manifest.edits == Some(EditCapability::Overwrite) {
         Access::Edit
     } else {
         Access::Read
@@ -136,7 +136,7 @@ impl Follower {
     }
 
     fn refusal(manifest: &AnalysisManifest) -> Option<&'static str> {
-        if manifest.edits {
+        if manifest.edits.is_some() {
             Some("An extension that proposes edits cannot follow the cursor")
         } else if manifest.input == Input::Block {
             Some("An extension that analyzes a block cannot follow the cursor")

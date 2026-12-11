@@ -4005,6 +4005,49 @@ try {
     assert.deepEqual(await readFile(paddingFixture), padding);
     await discardEdits();
     await poll("discarded proposal", async () => !(await text("#position")).includes("EDITMODE"));
+    // With capability=resize a proposal can change the length of the document.
+    const resizeExample = fileURLToPath(new URL("../examples/plugins/hex-to-bytes/", import.meta.url));
+    for (const name of ["hex-to-bytes.hxe", "hex-to-bytes.wasm"]) {
+        await writeFile(join(pluginDirectory, name), await readFile(join(resizeExample, name)));
+    }
+    const hexFixture = join(directory, "hex.txt");
+    await writeFile(hexFixture, "4D 5A 90 00 tail");
+    await selectFile("#file", hexFixture);
+    await loadPlugin("hex-to-bytes.hxe", "hex-to-bytes.wasm");
+    await waitStatus("Extension registered");
+    await mode("Hex");
+    for (const offset of ["0", "A"]) {
+        await goto(offset);
+        await key("*");
+    }
+    await waitStatus("Block marked");
+    await key("F11");
+    await runEntry("Hex text to bytes");
+    await poll("the resize proposal", async () => (await text("#dialog-form")).includes("proposes changes"));
+    const resizeReview = await text("#dialog-form");
+    for (const line of ["-11 +4 bytes in 1 range, 00000000-0000000A",
+        "The file gets 7 bytes shorter; what follows moves"]) {
+        assert(resizeReview.includes(line), `${line} missing in ${resizeReview}`);
+    }
+    await evaluate(`[...document.querySelectorAll("#dialog-form button")]
+        .find((button) => button.textContent === "Apply").click()`);
+    await poll("the staged resize", async () => (await text("#status")).startsWith("Staged -11 +4 bytes"));
+    await key("s", true);
+    await waitStatus("Patched copy ready");
+    await click("#download");
+    assert.deepEqual(await downloadBytes("hex.txt.patched", 9), Buffer.from("MZ\x90\x00 tail", "latin1"));
+    await discardEdits();
+    await poll("the discarded resize", async () => !(await text("#position")).includes("EDITMODE"));
+    console.log("PASS: Chromium let a Wasm module shorten the document after consent.");
+    await selectFile("#file", paddingFixture);
+    await loadPlugin("int3-to-nop.hxe", "int3-to-nop.wasm");
+    await waitStatus("Extension registered");
+    await mode("Hex");
+    for (const offset of ["8", "3F"]) {
+        await goto(offset);
+        await key("*");
+    }
+    await waitStatus("Block marked");
     // Deny discards this proposal and the module's later ones.
     await reviewEdit();
     await evaluate(`[...document.querySelectorAll("#dialog-form button")]

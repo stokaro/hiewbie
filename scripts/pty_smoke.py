@@ -4049,6 +4049,27 @@ def wasm_analysis(binary: Path, directory: Path) -> None:
         session.send(ESC, "Exit from view", expect_exit=True)
         session.finish()
 
+    # With capability=resize the proposal can change the length of the file.
+    hex_path = directory / "hex.txt"
+    hex_path.write_bytes(b"4D 5A 90 00 tail")
+    hex_example = Path(__file__).resolve().parents[1] / "examples/plugins/hex-to-bytes"
+    with PtySession(binary, hex_path, "Wasm proposal that shortens the file") as session:
+        session.send(F4 + F2 + F5 + b"0\r*" + F5 + b"A\r*", "Mark the text in Hex")
+        session.send(F11 + F2, "Open the manifest path", expect_output=b"Path:")
+        session.send(bracketed_paste(str(hex_example / "hex-to-bytes.hxe").encode()) + b"\r",
+                     "Load the resize example")
+        on_screen(session, "proposes edits, can resize", "The catalog did not name the capability")
+        session.send(b"\r", "Run the resize example on the marked block")
+        on_screen(session, "-11 +4 bytes in 1 range, 00000000-0000000A", "The proposal summary is wrong")
+        on_screen(session, "The file gets 7 bytes shorter; what follows moves",
+                  "The review did not say that bytes move")
+        session.send(b"\r", "Apply the proposal")
+        on_screen(session, "Staged -11 +4 bytes", "The proposal was not staged")
+        session.send(F9, "Save the shorter file", commit_path=hex_path)
+        session.expect_file(b"MZ\x90\x00 tail")
+        session.send(ESC, "Exit from view", expect_exit=True)
+        session.finish()
+
 
 def block_fill(binary: Path, directory: Path, *, record: bool) -> list[list]:
     from terminal_screen import TerminalScreen

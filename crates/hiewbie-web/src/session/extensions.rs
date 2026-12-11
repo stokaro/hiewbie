@@ -172,6 +172,8 @@ pub(super) struct ExtensionOutputFrame {
 pub(super) struct ExtensionProposalFrame {
     /// Changed bytes, ranges and span.
     pub(super) changes: String,
+    /// What happens to the bytes after the change, when they move.
+    pub(super) movement: Option<String>,
     /// The first change, before and after.
     pub(super) preview: String,
 }
@@ -199,14 +201,14 @@ impl<S: ByteSource> Session<S> {
             .map(|entry| ExtensionEntryFrame {
                 name: entry.name().into(),
                 description: match entry {
-                    Entry::Analysis(manifest) if manifest.edits => format!(
+                    Entry::Analysis(manifest) if let Some(edits) = manifest.edits => format!(
                         "{} · {}",
                         entry.description(),
                         match (
                             self.extension_grants.decision(manifest),
                             self.extension_grants.is_saved(manifest),
                         ) {
-                            (None, _) => "proposes edits",
+                            (None, _) => edits.description(),
                             (Some(EditDecision::Allow), true) => "edits always allowed",
                             (Some(EditDecision::Deny), true) => "edits never allowed",
                             (Some(EditDecision::Allow), false) => "edits allowed",
@@ -410,11 +412,17 @@ impl<S: ByteSource> Session<S> {
             result.map_err(|rejection| Error::Analysis(format!("Extension: {rejection}")))?;
         self.status.clear();
         let mut proposal = match report.edited {
-            Some(_) if let Some(reason) = self.editor.extension_edit_blocker() => {
+            Some(_) if let Some(reason) = self.editor.extension_edit_blocker(&manifest) => {
                 self.status = format!("Proposed changes discarded: {reason}");
                 None
             }
-            Some(edited) => ProposedEdit::new(run.base, revision.clone(), run.input, edited)?,
+            Some(edited) => ProposedEdit::new(
+                self.editor.document_mut(),
+                run.base,
+                revision.clone(),
+                run.input,
+                edited,
+            )?,
             None => None,
         };
         let lasting = if self.extension_grants.is_saved(&manifest) {
@@ -427,8 +435,8 @@ impl<S: ByteSource> Session<S> {
                 let staged = self.stage_extension_edit(edit);
                 if staged.is_ok() {
                     self.status = format!(
-                        "Staged {} changed bytes; {} edits {lasting} · F9 saves",
-                        edit.changed_bytes(),
+                        "{}; {} edits {lasting} · F9 saves",
+                        edit.staged(),
                         manifest.name
                     );
                     return Ok(());
@@ -503,7 +511,7 @@ impl<S: ByteSource> Session<S> {
         }
     }
 
-    /// Stage the proposal the user reviewed as one undoable overwrite, and
+    /// Stage the proposal the user reviewed as one undoable command, and
     /// allow the module's later proposals for the chosen scope. A failure to
     /// record the decision keeps the proposal; a failure to stage drops it
     /// and keeps the findings.
@@ -516,21 +524,17 @@ impl<S: ByteSource> Session<S> {
         self.record_decision(&manifest, EditDecision::Allow, scope)?;
         let (proposal, _) = self.take_proposal(ticket)?;
         self.stage_extension_edit(&proposal)?;
-        let bytes = proposal.changed_bytes();
+        let staged = proposal.staged();
         let name = &manifest.name;
         self.status = match scope {
             DecisionScope::Once => {
-                format!(
-                    "Staged {bytes} changed bytes · F9 saves the browser session · Undo reverts"
-                )
+                format!("{staged} · F9 saves the browser session · Undo reverts")
             }
             DecisionScope::Session => {
-                format!(
-                    "Staged {bytes} changed bytes; {name} edits allowed this session · F9 saves"
-                )
+                format!("{staged}; {name} edits allowed this session · F9 saves")
             }
             DecisionScope::Saved => {
-                format!("Staged {bytes} changed bytes; {name} edits always allowed · F9 saves")
+                format!("{staged}; {name} edits always allowed · F9 saves")
             }
         };
         Ok(())
@@ -611,7 +615,7 @@ impl<S: ByteSource> Session<S> {
             self.keep_extension_data(&manifest.id, Vec::new());
             self.status.clone_from(&removed);
         }
-        if manifest.edits || !manifest.storage {
+        if manifest.edits.is_some() || !manifest.storage {
             self.forget_extension_decision(&manifest);
             if manifest.storage {
                 self.status = format!("{removed}; {}", self.status);
@@ -972,6 +976,7 @@ impl<S: ByteSource> Session<S> {
                     .as_ref()
                     .map(|proposal| ExtensionProposalFrame {
                         changes: proposal.summary(),
+                        movement: proposal.movement(),
                         preview: proposal.preview(PREVIEW_BYTES),
                     }),
             })

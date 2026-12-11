@@ -51,12 +51,12 @@ fn refusal(output: &Output) -> String {
 }
 
 /// Store a decision as the editor does.
-fn decide(directory: &Path, sha256: &str, decision: &str) {
+fn decide(directory: &Path, id: &str, sha256: &str, decision: &str) {
     let directory = directory.join("hiewbie");
     fs::create_dir_all(&directory).unwrap();
     let saved = json!({
         "version": 1,
-        "extensions": [{"id": NOP_ID, "sha256": sha256, "decision": decision}],
+        "extensions": [{"id": id, "sha256": sha256, "decision": decision}],
     });
     fs::write(
         directory.join("extension-grants.json"),
@@ -190,6 +190,7 @@ fn an_edit_leaves_the_process_only_with_a_saved_decision() {
             "length": "4",
             "changed_bytes": 4,
             "changed_ranges": 1,
+            "length_change": "0",
             "approval": "required",
             "copied": false,
         })
@@ -197,14 +198,14 @@ fn an_edit_leaves_the_process_only_with_a_saved_decision() {
     assert!(refusal(&invoke(root, &copy)).contains("approval required"));
 
     // A decision belongs to one module and never to a changed one.
-    decide(root, &"0".repeat(64), "allow");
+    decide(root, NOP_ID, &"0".repeat(64), "allow");
     assert!(refusal(&invoke(root, &copy)).contains("approval required"));
     let sha256 = manifest_field("int3-to-nop", "sha256");
-    decide(root, &sha256, "deny");
+    decide(root, NOP_ID, &sha256, "deny");
     assert!(refusal(&invoke(root, &copy)).contains("edit denied"));
     assert!(!root.join("out.bin").exists());
 
-    decide(root, &sha256, "allow");
+    decide(root, NOP_ID, &sha256, "allow");
     let json = report(&invoke(root, &[&copy[..], &["--json"]].concat()));
     assert_eq!(json["proposed_edit"]["approval"], "allowed");
     assert_eq!(json["proposed_edit"]["copied"], true);
@@ -236,6 +237,53 @@ fn an_edit_leaves_the_process_only_with_a_saved_decision() {
     );
     assert!(refusal(&same).contains("outside the original file"));
     assert_eq!(fs::read(root.join("in.bin")).unwrap(), bytes);
+}
+
+#[test]
+fn a_copy_of_a_resized_file_has_the_new_length() {
+    let directory = tempfile::tempdir().unwrap();
+    let root = directory.path();
+    fs::write(root.join("in.bin"), b"<4d 5a 90>tail").unwrap();
+    let manifest = example("hex-to-bytes");
+    let request = [
+        "--run-extension",
+        manifest.to_str().unwrap(),
+        "--extension-block",
+        "1:9",
+        "in.bin",
+    ];
+    let json = report(&invoke(root, &[&request[..], &["--json"]].concat()));
+    assert_eq!(
+        json["proposed_edit"],
+        json!({
+            "offset": "1",
+            "length": "8",
+            "changed_bytes": 8,
+            "changed_ranges": 1,
+            "length_change": "-5",
+            "approval": "required",
+            "copied": false,
+        })
+    );
+    let sha256 = manifest_field("hex-to-bytes", "sha256");
+    decide(root, "hex-to-bytes", &sha256, "allow");
+    let copied = invoke(
+        root,
+        &[&request[..], &["--extension-copy", "out.bin"]].concat(),
+    );
+    assert!(copied.status.success(), "{copied:?}");
+    let text = String::from_utf8(copied.stdout).unwrap();
+    for expected in [
+        "-8 +3 bytes in 1 range, 00000001-00000008",
+        "The file gets 5 bytes shorter; what follows moves",
+    ] {
+        assert!(text.contains(expected), "{expected} missing in {text}");
+    }
+    assert_eq!(
+        fs::read(root.join("out.bin")).unwrap(),
+        b"<\x4d\x5a\x90>tail"
+    );
+    assert_eq!(fs::read(root.join("in.bin")).unwrap(), b"<4d 5a 90>tail");
 }
 
 #[test]

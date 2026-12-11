@@ -135,9 +135,9 @@ pub(super) fn run(
         }
     };
     if request.copy.is_some() {
-        if !manifest.edits {
+        if manifest.edits.is_none() {
             return Err(format!(
-                "--extension-copy needs a module that declares capability=edit; {} does not",
+                "--extension-copy needs a module that declares capability=edit or capability=resize; {} does not",
                 manifest.name
             ));
         }
@@ -168,9 +168,8 @@ pub(super) fn run(
         Input::Block | Input::Window => input.len() as u64,
     };
     let proposal = match report.edited.take() {
-        Some(edited) => {
-            ProposedEdit::new(base, revision, input, edited).map_err(|error| error.to_string())?
-        }
+        Some(edited) => ProposedEdit::new(editor.document_mut(), base, revision, input, edited)
+            .map_err(|error| error.to_string())?,
         None => None,
     };
     let edit = match (&proposal, &request.copy) {
@@ -343,8 +342,10 @@ struct DerivedRow {
 struct EditRow {
     #[serde(flatten)]
     range: RangeRow,
-    changed_bytes: usize,
+    changed_bytes: u64,
     changed_ranges: usize,
+    /// Signed decimal text; `0` for an edit in place.
+    length_change: String,
     approval: Approval,
     /// Whether this run wrote the edited file.
     copied: bool,
@@ -352,19 +353,23 @@ struct EditRow {
     summary: String,
     #[serde(skip)]
     preview: String,
+    #[serde(skip)]
+    movement: Option<String>,
 }
 
 impl EditRow {
     fn new(proposal: &ProposedEdit, approval: Approval, copied: bool) -> Self {
-        let (first, last) = proposal.bounds();
+        let range = proposal.range();
         Self {
-            range: RangeRow::new(first.get(), last.get() - first.get() + 1),
+            range: RangeRow::new(range.offset.get(), range.len),
             changed_bytes: proposal.changed_bytes(),
             changed_ranges: proposal.ranges(),
+            length_change: proposal.length_change().to_string(),
             approval,
             copied,
             summary: proposal.summary(),
             preview: proposal.preview(PREVIEW_BYTES),
+            movement: proposal.movement(),
         }
     }
 }
@@ -455,6 +460,9 @@ impl<'a> Output<'a> {
         if let Some(edit) = &self.proposed_edit {
             writeln!(output, "Proposed edit: {}", edit.summary)?;
             writeln!(output, "  {}", edit.preview)?;
+            if let Some(movement) = &edit.movement {
+                writeln!(output, "  {movement}")?;
+            }
             writeln!(
                 output,
                 "  {}; {}",

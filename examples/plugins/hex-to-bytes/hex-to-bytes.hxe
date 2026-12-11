@@ -1,0 +1,8 @@
+hiewbie-extension 2
+id=hex-to-bytes
+name=Hex text to bytes
+version=1.0.0
+module=hex-to-bytes.wasm
+sha256=f8b3dceb658a6260a3caff02bd9c5e19a7711a3d1797ae671e686ddc342ae2bb
+input=block
+capability=resize
