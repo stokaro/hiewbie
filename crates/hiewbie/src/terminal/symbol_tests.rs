@@ -25,7 +25,7 @@ fn pe_summary_labels_utc_for_the_shortcut_and_help_action() {
         assert!(!local.contains("│ UTC"));
         viewer.key(timestamp);
         let utc = screen(&mut viewer, width, height);
-        assert!(utc.contains("│ UTC     Tue Jan 02 03:04:05 2024"), "{utc}");
+        assert!(utc.contains("│ UTC    Tue Jan 02 03:04:05 2024"), "{utc}");
         for expected in [local, utc] {
             control(&mut viewer, KeyCode::Char('g'));
             let index = help_binding_index(viewer.active_help().unwrap(), timestamp);

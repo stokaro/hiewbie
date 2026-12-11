@@ -1548,8 +1548,7 @@ and `ColorCodeNumber = 0x1D`. Earlier captures used the reverse colors.
 On the same generated file, Text used the resolved path when it fit and added
 `11Hem` and a blank F12 slot at 100 columns. The Search border and Hex-field
 caret agreed at 80 and 100 columns. The remaining comparison gaps include the
-Search footer commands, the PE overview's position and field spacing, and the
-held-Shift Decode footer. The Windows reference was exercised in a Windows
+Search footer commands and the held-Shift Decode footer. The Windows reference was exercised in a Windows
 console. The candidate was also run in native macOS and Linux PTYs.
 
 In a paired replay with explicit mode selection at 80x25 and 100x35, the
@@ -1561,10 +1560,28 @@ exclude title, footer, and scrollbar cells. The seven-row Select mode and
 Search surfaces center their middle row at integer half the screen height.
 Their upper borders sit at row 10 of a 24- or 25-row screen, row 11 of a
 26-row screen, row 15 of a 34- or 35-row screen, and row 23 of a 50-row
-screen. The Search caret moves with the field. On the generated PE32+ fixture,
-the Windows overview border measured 70x17 in HIEW and 71x16 in hiewbie.
-Removing the fixture's overlay reduced HIEW's border to 70x16. The PTY
-captures do not establish font rendering or caret shape.
+screen. The Search caret moves with the field. The PTY captures do not
+establish font rendering or caret shape.
+
+On the generated PE32+ fixture at 80x25, HIEW draws the overview as a 70x16
+border in a 74x18 gray panel from column 3, row 4, with a shadow that keeps the
+characters below it in color `03h`. An overlay adds a last row and moves the
+panel up one row. The row reads `Overlay` followed by the end of the last
+section's stored data and the remaining size, for example
+`00001200[00000120/288/0,281 Kb]`. Sizes of 1, 2,047, 1,000,000, 1,048,575,
+1,048,576 and 5,243,003 bytes read `0,000 Kb`, `1,999 Kb`, `976,562 Kb`,
+`1023,999 Kb`, `1,000 Mb` and `5,000 Mb`, so HIEW truncates to three decimals
+and switches to Mb at 1 MiB. Subsystems 1, 2, 3, 5, 7, 9,
+10, 11, 12 and 13 read `Native`, `GUI`, `Console`, `OS/2 char`, `Posix char`,
+`WindowsCE`, `EFI app`, `EFI boot`, `EFI driver` and `EFI ROM`; other values,
+such as 0, 4, 6, 8, 14 and 4660, read in decimal in parentheses. The right column
+is one cell narrower than the left one. F4 GoHdr, F5 Entry and Enter in ObjTbl
+put the target on the first Hex row. F8 OldHdr replaces the summary with the
+44-cell DOS panel titled with the stub's offset, including the NewExe offset
+row; F8 NewHdr restores the summary and Escape closes to Hex. Hiewbie matches
+these cells. It shows OldHdr only for a DOS stub that DOS could load, while
+HIEW also opens a stub with a zero page count. The Gb unit was not measured;
+hiewbie uses it from 1 GiB.
 
 A separate 160x50 replay on Windows x64, macOS ARM64, and Linux x64 matched
 all 48 body rows in Text, Hex edit, Decode, and Decode edit. In Hex view, 34

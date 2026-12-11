@@ -8,10 +8,15 @@ use ratatui::widgets::{Block, Paragraph};
 use time::OffsetDateTime;
 
 use super::escaped_text;
-use super::render::{FOCUSED_ROW, PANEL, dialog_surface};
+use super::render::{FOCUSED_ROW, PANEL, dialog_surface, dialog_surface_with_dimmed_shadow};
 
 const PANEL_WIDTH: u16 = 75;
-const COLUMN_WIDTH: u16 = 32;
+// HIEW 8.63 draws the summary as a 70-cell frame in a 74-cell panel with a dimmed shadow.
+const SUMMARY_WIDTH: u16 = 74;
+const SUMMARY_HEIGHT: u16 = 18;
+const LEFT_WIDTH: u16 = 32;
+const RIGHT_WIDTH: u16 = 31;
+const OVERLAY_LABEL_WIDTH: usize = 15;
 
 pub(super) fn is_pe(image: &Executable) -> bool {
     matches!(image.format, BinaryFormat::Pe32 | BinaryFormat::Pe64)
@@ -56,21 +61,19 @@ fn summary_rows(image: &Executable, utc: bool) -> [[(&'static str, String); 2]; 
         0xaa64 => "ARM64".into(),
         machine => format!("{machine:04X}"),
     };
+    // The names and the decimal fallback that HIEW 8.63 shows.
     let subsystem = match value("Optional.Subsystem") {
-        0 => "Unknown".into(),
         1 => "Native".into(),
-        2 => "Windows".into(),
+        2 => "GUI".into(),
         3 => "Console".into(),
-        5 => "OS/2 Console".into(),
-        7 => "POSIX Console".into(),
-        9 => "Windows CE".into(),
-        10 => "EFI Application".into(),
-        11 => "EFI Boot Service".into(),
-        12 => "EFI Runtime Driver".into(),
+        5 => "OS/2 char".into(),
+        7 => "Posix char".into(),
+        9 => "WindowsCE".into(),
+        10 => "EFI app".into(),
+        11 => "EFI boot".into(),
+        12 => "EFI driver".into(),
         13 => "EFI ROM".into(),
-        14 => "Xbox".into(),
-        16 => "Windows Boot".into(),
-        subsystem => format!("{subsystem:04X}"),
+        subsystem => format!("({subsystem})"),
     };
     let base_of_data = if image.format == BinaryFormat::Pe32 {
         ("Base of data", hex("Optional.BaseOfData", 8))
@@ -175,36 +178,96 @@ fn summary_rows(image: &Executable, utc: bool) -> [[(&'static str, String); 2]; 
 }
 
 pub(super) fn render_summary(frame: &mut Frame<'_>, area: Rect, image: &Executable, utc: bool) {
-    let body = dialog_surface(frame, area, PANEL_WIDTH, 18, "", PANEL);
+    let overlay = overlay_row(image);
+    let body = dialog_surface_with_dimmed_shadow(
+        frame,
+        area,
+        SUMMARY_WIDTH,
+        SUMMARY_HEIGHT + u16::from(overlay.is_some()),
+        "",
+        PANEL,
+    );
     let rows = summary_rows(image, utc);
-    if body.width >= 69 {
+    if body.width >= 1 + LEFT_WIDTH + 3 + RIGHT_WIDTH {
         for (index, [(left, left_value), (right, right_value)]) in
             rows.into_iter().take(usize::from(body.height)).enumerate()
         {
             let y = body.y + index as u16;
-            summary_column(frame, body.x + 1, y, COLUMN_WIDTH, left, &left_value);
+            summary_column(frame, body.x + 1, y, LEFT_WIDTH, left, &left_value);
             frame.render_widget(
                 Paragraph::new("│").style(PANEL),
-                Rect::new(body.x + 34, y, 1, 1),
+                Rect::new(body.x + LEFT_WIDTH + 2, y, 1, 1),
             );
-            summary_column(frame, body.x + 36, y, COLUMN_WIDTH, right, &right_value);
+            summary_column(
+                frame,
+                body.x + LEFT_WIDTH + 4,
+                y,
+                RIGHT_WIDTH,
+                right,
+                &right_value,
+            );
+        }
+        if let Some(overlay) = overlay
+            && body.height > 14
+        {
+            frame.render_widget(
+                Paragraph::new(overlay).style(PANEL),
+                Rect::new(body.x + 1, body.y + 14, body.width - 1, 1),
+            );
         }
     } else {
         let rows = rows
             .into_iter()
             .flatten()
             .filter(|(label, value)| !label.is_empty() || !value.is_empty());
-        for (index, (label, value)) in rows.take(usize::from(body.height)).enumerate() {
+        let lines: Vec<_> = rows
+            .map(|(label, value)| (label.to_owned(), value))
+            .chain(overlay.map(|row| (String::new(), row)))
+            .collect();
+        for (index, (label, value)) in lines.iter().take(usize::from(body.height)).enumerate() {
             summary_column(
                 frame,
                 body.x,
                 body.y + index as u16,
                 body.width,
                 label,
-                &value,
+                value,
             );
         }
     }
+}
+
+/// The bytes after the last stored section, as HIEW 8.63 reports them.
+fn overlay_row(image: &Executable) -> Option<String> {
+    let end = image
+        .pe_sections()
+        .iter()
+        .filter(|section| section.raw_size != 0)
+        .filter_map(|section| section.raw_offset.get().checked_add(section.raw_size))
+        .max()?;
+    let file_end = image.slice.offset.get().checked_add(image.slice.len)?;
+    let len = file_end.checked_sub(end).filter(|len| *len != 0)?;
+    Some(format!(
+        "{:<OVERLAY_LABEL_WIDTH$}{end:08X}[{len:08X}/{len}/{}]",
+        "Overlay",
+        overlay_size(len)
+    ))
+}
+
+/// HIEW 8.63 truncates the size to three decimals and uses a comma.
+fn overlay_size(len: u64) -> String {
+    const KIB: u64 = 1 << 10;
+    const MIB: u64 = 1 << 20;
+    const GIB: u64 = 1 << 30;
+    let (scale, unit) = if len >= GIB {
+        (GIB, "Gb")
+    } else if len >= MIB {
+        (MIB, "Mb")
+    } else {
+        (KIB, "Kb")
+    };
+    let thousandths = (len % scale) * 1000 / scale;
+    format!("{},{thousandths:03} {unit}", len / scale)
 }
 
 fn summary_column(frame: &mut Frame<'_>, x: u16, y: u16, width: u16, label: &str, value: &str) {
@@ -425,4 +488,24 @@ fn resource_string_preview(value: &str) -> String {
         }
     }
     preview
+}
+
+#[cfg(test)]
+mod tests {
+    use super::overlay_size;
+
+    #[test]
+    fn overlay_sizes_truncate_like_hiew() {
+        for (len, text) in [
+            (1, "0,000 Kb"),
+            (288, "0,281 Kb"),
+            (1536, "1,500 Kb"),
+            (2047, "1,999 Kb"),
+            (1_000_000, "976,562 Kb"),
+            (5_243_003, "5,000 Mb"),
+            (3 << 30, "3,000 Gb"),
+        ] {
+            assert_eq!(overlay_size(len), text);
+        }
+    }
 }

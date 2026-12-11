@@ -450,9 +450,9 @@ const fn unavailable(
         .disabled_if(true, reason)
 }
 
-fn pe_summary_bindings(has_tls: bool) -> [Binding<AnalysisAction>; 14] {
+fn pe_summary_bindings(has_tls: bool, has_stub: bool) -> [Binding<AnalysisAction>; 14] {
     use AnalysisAction::{Entry, Header, Help, Page, Timestamp, Tls};
-    use AnalysisPage::{Exports, Imports, PeDirectories, PeResources, Regions};
+    use AnalysisPage::{DosStubHeader, Exports, Imports, PeDirectories, PeResources, Regions};
     [
         Binding::help_key(Help),
         unavailable(2, "Flags", "PE header flag editing is unavailable"),
@@ -461,7 +461,9 @@ fn pe_summary_bindings(has_tls: bool) -> [Binding<AnalysisAction>; 14] {
         Binding::new(5, "Entry", Entry).documented("Follow the file-backed entry point"),
         Binding::new(6, "ObjTbl", Page(Regions)).documented("Inspect sections"),
         Binding::new(7, "Import", Page(Imports)).documented("Inspect import records"),
-        unavailable(8, "OldHdr", "The old header view is unavailable"),
+        Binding::new(8, "OldHdr", Page(DosStubHeader))
+            .documented("Inspect the checked DOS stub header")
+            .disabled_if(!has_stub, "No valid DOS stub header is available"),
         Binding::new(9, "Export", Page(Exports)).documented("Inspect export records"),
         Binding::new(10, "Dir", Page(PeDirectories)).documented("Inspect PE data directories"),
         Binding::new(11, "Tls", Tls)
@@ -1541,10 +1543,29 @@ impl<S: ByteSource> Ui<S> {
                 topic,
             ));
         }
+        if page == AnalysisPage::DosStubHeader {
+            return image.dos_stub.map(|dos| {
+                use_bindings(
+                    &dos_bindings(
+                        dos,
+                        image.slice.offset,
+                        true,
+                        0,
+                        0,
+                        self.editor.is_read_only(),
+                    ),
+                    Bar::TwelveSlots,
+                    HelpTopic::DosHeader,
+                )
+            });
+        }
         if pe_header::is_pe(image) {
             return match page {
                 AnalysisPage::Overview => Some(use_bindings(
-                    &pe_summary_bindings(pe_tls_callback(image).is_some()),
+                    &pe_summary_bindings(
+                        pe_tls_callback(image).is_some(),
+                        image.dos_stub.is_some(),
+                    ),
                     Bar::TwelveSlots,
                     HelpTopic::PeHeader,
                 )),
@@ -1614,22 +1635,6 @@ impl<S: ByteSource> Ui<S> {
                 )),
                 _ => None,
             };
-        }
-        if page == AnalysisPage::DosStubHeader {
-            return image.dos_stub.map(|dos| {
-                use_bindings(
-                    &dos_bindings(
-                        dos,
-                        image.slice.offset,
-                        true,
-                        0,
-                        0,
-                        self.editor.is_read_only(),
-                    ),
-                    Bar::TwelveSlots,
-                    HelpTopic::DosHeader,
-                )
-            });
         }
         if linear_header::is_linear(image) {
             return match page {
@@ -2318,8 +2323,12 @@ impl<S: ByteSource> Ui<S> {
             return;
         }
         if key.code == KeyCode::Esc || is_control_char(key, 'c') {
+            // HIEW 8.63 closes the PE OldHdr panel to the view, as it does for LE and LX.
             if ((is_pe || is_portable)
-                && !matches!(dialog.page, AnalysisPage::Overview | AnalysisPage::Profiles))
+                && !matches!(
+                    dialog.page,
+                    AnalysisPage::Overview | AnalysisPage::Profiles | AnalysisPage::DosStubHeader
+                ))
                 || matches!(
                     dialog.page,
                     AnalysisPage::NeSegments
@@ -2396,9 +2405,10 @@ impl<S: ByteSource> Ui<S> {
                         || image.ne.is_some()
                         || image.netware.is_some()
                         || linear_header::is_linear(image)
+                        || pe_header::is_pe(image)
                 })
             {
-                // For legacy header jumps, anchor Hex at the target row.
+                // HIEW 8.63 shows a header jump's target on the first Hex row.
                 self.top = self.editor.cursor().get();
                 self.hex_unaligned = false;
                 self.show_hex_message = false;
@@ -2743,6 +2753,11 @@ impl<S: ByteSource> Ui<S> {
                                 Command::GotoRegion(region),
                                 "Moved to the selected section's file bytes",
                             );
+                            if close && self.editor.mode() == ViewMode::Hex {
+                                self.top = self.editor.cursor().get();
+                                self.hex_unaligned = false;
+                                self.show_hex_message = false;
+                            }
                         } else if let Some(reason) = image
                             .pe_sections()
                             .get(dialog.selected)
@@ -3105,11 +3120,14 @@ impl<S: ByteSource> Ui<S> {
             }
             return;
         }
-        if dialog.page != AnalysisPage::Profiles
-            && let Some(image) = self
-                .editor
-                .executable()
-                .filter(|image| pe_header::is_pe(image))
+        // OldHdr replaces the PE summary with the DOS stub panel, as in HIEW 8.63.
+        if !matches!(
+            dialog.page,
+            AnalysisPage::Profiles | AnalysisPage::DosStubHeader
+        ) && let Some(image) = self
+            .editor
+            .executable()
+            .filter(|image| pe_header::is_pe(image))
         {
             pe_header::render_summary(frame, area, image, dialog.timestamp_utc);
             match dialog.page {

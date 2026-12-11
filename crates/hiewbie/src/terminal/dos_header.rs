@@ -65,7 +65,8 @@ pub(super) fn render_summary(
         ),
     ];
     let stub = image.dos_stub.is_some();
-    let show_new_exe_offset = stub && image.ne.is_some();
+    // HIEW 8.63 lists the newer header's offset under NE and PE images, not under LE or LX.
+    let show_new_exe_offset = stub && (image.ne.is_some() || super::pe_header::is_pe(image));
     let diagnostics = if stub || overlay.is_some() || image.notes.is_empty() {
         0
     } else {

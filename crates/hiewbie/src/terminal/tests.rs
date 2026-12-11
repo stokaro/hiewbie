@@ -7474,7 +7474,7 @@ fn pe_header_navigates_checked_signature_entry_sections_and_field_bytes() {
     let mut ui = ui(&pe_fixture());
     control(&mut ui, KeyCode::Char('o'));
     let output = screen(&mut ui, 80, 25);
-    assert!(output.contains("Machine                    AMD64"));
+    assert!(output.contains("Machine                   AMD64"));
     assert!(output.contains("Entry point             00001000"));
     key(&mut ui, KeyCode::F(5));
     assert!(ui.dialog.is_none());
@@ -7564,32 +7564,168 @@ fn pe_header_snapshot_preserves_two_columns_frame_and_shadow() {
     let output = screen(&mut ui, 80, 25);
     let lines = output.lines().collect::<Vec<_>>();
     assert!(
-        lines[5].contains("Count of sections              1 │ Machine                    AMD64")
+        lines[6].contains("Count of sections              1 │ Machine                   AMD64")
     );
-    assert!(lines[6].contains("00000000[00000000] │ UTC     Thu Jan 01 00:00:00 1970"));
-    assert!(lines[8].contains("Linker version              3.14"));
-    assert!(lines[14].contains("00000001`40000000 │ Subsystem                Console"));
-    assert!(lines[16].contains("Stack          00000008`00200000"));
-    for label in ["4GoHdr", "5Entry", "6ObjTbl"] {
+    assert!(lines[7].contains("00000000[00000000] │ UTC    Thu Jan 01 00:00:00 1970"));
+    assert!(lines[9].contains("Linker version              3.14"));
+    assert!(lines[15].contains("00000001`40000000 │ Subsystem               Console"));
+    assert!(lines[17].contains("Stack          00000008`00200000"));
+    for label in ["4GoHdr", "5Entry", "6ObjTbl", "8OldHdr"] {
         assert!(lines[24].contains(label), "{}", lines[24]);
     }
-    for (width, height) in [(80, 25), (100, 35)] {
-        let mut terminal = Terminal::new(TestBackend::new(width, height)).unwrap();
-        terminal.draw(|frame| ui.render(frame)).unwrap();
-        let buffer = terminal.backend().buffer();
-        let (x, y) = ((width - 75) / 2, (height - 18) / 2);
-        assert_eq!(buffer[(x + 2, y + 1)].symbol(), "╔");
-        assert_eq!(buffer[(x + 72, y + 16)].symbol(), "╝");
-        assert_eq!(buffer[(x + 37, y + 2)].symbol(), "│");
-        assert_eq!(buffer[(x + 72, y)].symbol(), "[");
-        assert_eq!(buffer[(x + 4, y + 2)].fg, Color::Black);
-        assert_eq!(buffer[(x + 4, y + 2)].bg, Color::Gray);
-        assert_eq!(buffer[(x + 4, y + 18)].bg, Color::Black);
-        assert_eq!(buffer[(x + 76, y + 3)].bg, Color::Black);
+    // Cells measured in HIEW 8.63 at 80x25: a 70-cell frame in a 74x18 panel with a dimmed shadow.
+    let mut terminal = Terminal::new(TestBackend::new(80, 25)).unwrap();
+    terminal.draw(|frame| ui.render(frame)).unwrap();
+    let buffer = terminal.backend().buffer();
+    assert_eq!(buffer[(5, 5)].symbol(), "╔");
+    assert_eq!(buffer[(74, 20)].symbol(), "╝");
+    assert_eq!(buffer[(40, 6)].symbol(), "│");
+    assert_eq!(buffer[(74, 4)].symbol(), "[");
+    assert_eq!(buffer[(3, 4)].bg, Color::Gray);
+    assert_eq!(buffer[(76, 21)].bg, Color::Gray);
+    assert_eq!(buffer[(2, 10)].bg, Color::Blue);
+    assert_eq!(buffer[(77, 3)].bg, Color::Blue);
+    for (x, y) in [(77, 5), (78, 21), (5, 22), (78, 22)] {
+        assert_eq!(buffer[(x, y)].bg, Color::Black, "{x},{y}");
+        assert_eq!(buffer[(x, y)].fg, Color::Cyan, "{x},{y}");
     }
+    assert_eq!(buffer[(79, 10)].bg, Color::Blue);
     assert!(screen(&mut ui, 52, 17).contains("Count of sections"));
     assert!(!screen(&mut ui, 2, 2).contains('\x1b'));
     assert_eq!(bytes(&mut ui), fixture);
+}
+
+#[test]
+fn pe_summary_reports_the_overlay_and_names_subsystems_as_hiew_does() {
+    use ratatui::style::Color;
+
+    let mut fixture = pe_fixture();
+    fixture.extend(std::iter::repeat_n(0x5a, 0x120));
+    let mut view = ui(&fixture);
+    key(&mut view, KeyCode::F(8));
+    let output = screen(&mut view, 80, 25);
+    let lines = output.lines().collect::<Vec<_>>();
+    assert!(
+        lines[19].contains("║ Overlay        00000400[00000120/288/0,281 Kb]"),
+        "{output}"
+    );
+    assert!(
+        lines[14].contains("│ Subsystem                   (0) ║"),
+        "{output}"
+    );
+    // HIEW 8.63 grows the panel upward by the overlay row.
+    let mut terminal = Terminal::new(TestBackend::new(80, 25)).unwrap();
+    terminal.draw(|frame| view.render(frame)).unwrap();
+    let buffer = terminal.backend().buffer();
+    assert_eq!(buffer[(5, 4)].symbol(), "╔");
+    assert_eq!(buffer[(74, 20)].symbol(), "╝");
+    assert_eq!(buffer[(74, 3)].symbol(), "[");
+    assert_eq!(buffer[(3, 3)].bg, Color::Gray);
+    assert_eq!(bytes(&mut view), fixture);
+
+    for (value, name) in [
+        (1_u16, "Native"),
+        (2, "GUI"),
+        (3, "Console"),
+        (5, "OS/2 char"),
+        (7, "Posix char"),
+        (9, "WindowsCE"),
+        (10, "EFI app"),
+        (11, "EFI boot"),
+        (12, "EFI driver"),
+        (13, "EFI ROM"),
+        (14, "(14)"),
+        (16, "(16)"),
+        (0x1234, "(4660)"),
+    ] {
+        let mut image = pe_fixture();
+        image[0x98 + 68..0x98 + 70].copy_from_slice(&value.to_le_bytes());
+        let mut ui = ui(&image);
+        key(&mut ui, KeyCode::F(8));
+        let output = screen(&mut ui, 80, 25);
+        let row = output.lines().nth(15).unwrap();
+        assert!(row.ends_with(&format!(" {name} ║")), "{value}: {row}");
+    }
+}
+
+#[test]
+fn pe_header_jumps_put_the_target_on_the_first_hex_row() {
+    let mut fixture = pe_fixture();
+    fixture.resize(0x2000, 0x90);
+    fixture[0x98 + 16..0x98 + 20].copy_from_slice(&0x1100_u32.to_le_bytes());
+    let section = 0x98 + 0xf0;
+    fixture[section + 8..section + 12].copy_from_slice(&0x1e00_u32.to_le_bytes());
+    fixture[section + 16..section + 20].copy_from_slice(&0x1e00_u32.to_le_bytes());
+    fixture[0x98 + 56..0x98 + 60].copy_from_slice(&0x3000_u32.to_le_bytes());
+    for (keys, target, row) in [
+        (&[KeyCode::F(4)][..], 0x80, ".40000080:"),
+        (&[KeyCode::F(5)][..], 0x300, ".40001100:"),
+        (&[KeyCode::F(6), KeyCode::Enter][..], 0x200, ".40001000:"),
+    ] {
+        let mut view = ui(&fixture);
+        key(&mut view, KeyCode::F(8));
+        for code in keys {
+            key(&mut view, *code);
+        }
+        assert!(view.dialog.is_none(), "{keys:?}");
+        assert_eq!(view.editor.cursor().get(), target);
+        let output = screen(&mut view, 80, 25);
+        let first = output.lines().nth(1).unwrap();
+        assert!(first.contains(row), "{keys:?}: {first}");
+        assert_eq!(bytes(&mut view), fixture);
+    }
+}
+
+#[test]
+fn pe_old_header_replaces_the_summary_with_the_dos_stub() {
+    let mut fixture = pe_fixture();
+    for (offset, value) in [
+        (2, 0x90_u16),
+        (4, 2),
+        (8, 4),
+        (12, 0xffff),
+        (16, 0xb8),
+        (24, 0x40),
+    ] {
+        fixture[offset..offset + 2].copy_from_slice(&value.to_le_bytes());
+    }
+    let mut view = ui(&fixture);
+    key(&mut view, KeyCode::F(8));
+    let summary = screen(&mut view, 80, 25);
+    key(&mut view, KeyCode::F(8));
+    let old = screen(&mut view, 80, 25);
+    assert!(!old.contains("Count of sections"), "{old}");
+    for row in [
+        "═ at 00000000 ═",
+        " Signature                           5A4D ",
+        " Pages in file                       0002 ",
+        " SS:SP setting                  0000:00B8 ",
+        " NewExe offset                   00000080 ",
+    ] {
+        assert!(old.contains(row), "{row}\n{old}");
+    }
+    let footer = old.lines().last().unwrap();
+    for label in ["6NewExe", "8NewHdr"] {
+        assert!(footer.contains(label), "{footer}");
+    }
+    key(&mut view, KeyCode::F(8));
+    assert_eq!(screen(&mut view, 80, 25), summary);
+    key(&mut view, KeyCode::F(8));
+    key(&mut view, KeyCode::Esc);
+    assert!(view.dialog.is_none());
+    assert!(!view.editor.document().is_dirty());
+    assert_eq!(bytes(&mut view), fixture);
+
+    // A stub that DOS could not load leaves OldHdr unavailable.
+    let mut plain = ui(&pe_fixture());
+    key(&mut plain, KeyCode::F(8));
+    key(&mut plain, KeyCode::F(8));
+    let output = screen(&mut plain, 80, 25);
+    assert!(output.contains("Count of sections"), "{output}");
+    assert!(
+        output.contains("No valid DOS stub header is available"),
+        "{output}"
+    );
 }
 
 #[test]
@@ -7607,8 +7743,8 @@ fn pe32_summary_includes_the_data_base_and_32_bit_values() {
     let mut ui = ui(&fixture);
     key(&mut ui, KeyCode::F(8));
     let output = screen(&mut ui, 80, 25);
-    assert!(output.contains("Machine                     I386"));
-    assert!(output.contains("Base of data            00002000"));
+    assert!(output.contains("Machine                    I386"));
+    assert!(output.contains("Base of data           00002000"));
     assert!(output.contains("Image base              00400000"));
     assert!(output.contains("Stack                   A0234567"));
     key(&mut ui, KeyCode::F(6));
