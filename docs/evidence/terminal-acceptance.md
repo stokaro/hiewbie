@@ -1,0 +1,100 @@
+# Terminal application acceptance
+
+This is the evidence for issues [#40](https://github.com/stokaro/hiewbie/issues/40) and
+[#216](https://github.com/stokaro/hiewbie/issues/216): hiewbie in real terminal
+applications, and the keys that reach it there. The contract is
+[ADR 0002](../adr/0002-terminal-input.md).
+
+## Measured applications
+
+All of these passed in one run of the
+[terminal application jobs](../../.github/workflows/terminal-applications.yml) at
+`db613b5952d3a92ba88d062ef63678d7537c1720`,
+[run 48822255853](https://github.com/stokaro/hiewbie/actions/runs/48822255853). The jobs run
+again for each change of the terminal code.
+
+| Application | System | Machine | Report |
+| --- | --- | --- | --- |
+| Terminal.app 2.14 | macOS 15.8.3 | x86_64 | [report](terminal-applications/terminal-app-x86_64.json) |
+| Terminal.app 2.14 | macOS 15.8.2 | arm64 | [report](terminal-applications/terminal-app-arm64.json) |
+| iTerm2 3.7.9 | macOS 15.8.3 | x86_64 | [report](terminal-applications/iterm2-x86_64.json) |
+| iTerm2 3.7.9 | macOS 15.8.2 | arm64 | [report](terminal-applications/iterm2-arm64.json) |
+| Kitty 0.51.1 | Linux | x86_64 | [report](terminal-applications/kitty-linux-x86_64.json) |
+| Kitty 0.51.1 | Linux | aarch64 | [report](terminal-applications/kitty-linux-aarch64.json) |
+| Windows Terminal 1.23.20211.0 | Windows build 26100 | x86_64 | [report](terminal-applications/windows-terminal-x86_64.json) |
+| Windows Terminal 1.25.3131.0 | Windows build 26200 | ARM64 | [report](terminal-applications/windows-terminal-aarch64.json) |
+
+Other paths have records of their own: tmux, OpenSSH and SSH into tmux on
+[Linux x64 and ARM64](linux-ssh-tmux-transport.json), the
+[minimum Linux system](linux-gnu-minimum.md), xterm 379 in
+[ADR 0002](../adr/0002-terminal-input.md), and Kitty on
+[Apple Silicon](kitty-screen-publication-recovery.json). The signed macOS archive passed
+its PTY checks on both architectures of [macOS 15](../adr/0002-terminal-input.md#terminal-application-and-runtime-evidence).
+
+## Keys that reach the editor
+
+Each replay sends these keys and reads them back from `hiewbie --key-report`. An empty cell
+means that the replay does not send the key to that application.
+
+| Key | Terminal.app | iTerm2 | Kitty | Windows Terminal |
+| --- | --- | --- | --- | --- |
+| Shift+F7 | Yes | Yes | Yes | Yes |
+| Shift+F5, Shift+F12 | Yes | Yes | | |
+| Shift+F3 | Nothing arrives | | | |
+| Option or Alt+F3 | Arrives as F8 | Yes | | Yes |
+| Option or Alt+P | macOS types `π` | Yes | Yes | Yes |
+| Ctrl+F7 | | Yes | | Yes |
+| Insert | Nothing arrives | Only the release | Yes | Yes |
+| F11 | macOS takes it | macOS takes it | Yes | The application takes it |
+| A modifier alone | Has no code for it | Not sent | Shift, with its release | Alt |
+| Release of a key | Has no code for it | Yes | Yes | |
+| Esc | Yes | Yes | Yes | Yes |
+
+System Events changes the state of a modifier without naming a key, so the replay cannot
+send one alone to iTerm2. By its source, iTerm2 sends the codes of the Kitty protocol for
+a real one. Windows Terminal drops a modifier alone in its usual mode, so the editor asks for
+the mode with every key record; see
+[ADR 0002](../adr/0002-terminal-input.md#modifier-input-and-fallback).
+
+Where a key does not arrive, another way needs only ordinary keys, and the replays use it:
+Ctrl+N for F11, Ctrl+B for Insert, Ctrl+P for Alt+P, and F1 with Tab for each layer of the
+function keys.
+
+## Criteria of #216
+
+| Criterion | Evidence |
+| --- | --- |
+| Which Option, Alt and modified function keys arrive, with Shift+F7, F11 and Insert | The table above. Shift+F7 repeats a search in the macOS and Linux replays, and the next edit changes the byte that it found |
+| Normalized actions, and the release or repeat of a modifier | `received_keys` of the reports. Kitty reports the press and the release of Shift, and Windows Terminal the press of Alt; the PTY scenarios send repeats |
+| Bare Escape cancels a prompt | Each replay closes Search with one Escape and goes on in the same view |
+| An ordinary key when a chord is taken | Ctrl+N, Ctrl+B and Ctrl+P in the replays; F1 and Tab in the Linux transport replays and the PTY scenarios |
+| The arrow fallback of macOS | Ctrl+Home and Ctrl+End go where Cmd+Up and Cmd+Down go. Kitty on macOS delivers Cmd with the arrows; iTerm2 needs the optional profile. [Observations](../adr/0002-terminal-input.md#modifier-input-and-fallback) |
+| The key report names the transport and the key, and no typed or pasted text | The macOS and Linux replays type and paste into the report and look for the text. On Windows `vt-key-report-redaction` does this in ConPTY. [Privacy of Option and Alt text](native-key-report-text-privacy.json) |
+| The state before the start comes back after an exit and after a failure that the user can correct | `default_terminal_modes` and `inherited_terminal_modes`: cursor shape and visibility, alternate screen, bracketed paste, focus, mouse and mouse coordinates are equal before and after. Between them the replay refuses a screen export, whose draft stays |
+| Suspend and resume with another size | The second session of each macOS and Linux replay: the terminal has its own state while the editor is suspended, and the same dialog and pending digit come back at 100×34. Windows has no suspend |
+| Default and other states at the start | The first session has the defaults of the application. The second one starts with echo off, another erase key, a hidden bar cursor and bracketed paste |
+| What a terminal cannot answer | Terminal.app answers no query about its modes, so `reports_terminal_modes` is false there. The replay then checks the primary screen, the tty settings and the next command. The editor resets what it has set itself |
+| The shell works afterward | Each macOS and Linux replay runs a command in the same window. On Windows the input mode and the primary screen are compared after each scenario |
+
+## Criteria of #40
+
+| Criterion | Evidence |
+| --- | --- |
+| Function keys, modifiers, Option and Alt, Escape and a keyboard without Insert | The table above, with the other ways |
+| Unicode, combining and wide characters in a path | Each macOS and Linux replay opens a file with a wide character and a combining mark in its name. Windows opens one in `files-history-unicode-path` |
+| Tiny and large windows and a resize | Search keeps its draft at 80×25, 96×30, 23×8, 120×35 and 96×30 (`dimensions`). The [minimum Windows replay](../compatibility-status.md) has three resizes; a Windows Terminal window keeps its size in these jobs |
+| The first look at the layout of the reference | The first frame of Terminal.app, iTerm2 and Kitty has the same characters as the one in a bare PTY, and all six frames are the same. The [paired comparisons](../reference/hiew-8.63.md#x86-decode-viewport) check these cells against HIEW 8.63 at 80×25 |
+| Deliberate differences on narrow screens | [ADR 0002](../adr/0002-terminal-input.md) (shorter rows, and a message when nothing fits) and [commands](../commands.md) (the slots of the function bar) |
+| A versioned record for each cell of the matrix | The reports above and the [matrix](../adr/0002-terminal-input.md#terminal-application-and-runtime-evidence). A report names the application and its version, the system, the machine, the commit and the SHA-256 of the editor |
+| A replay instead of steps by hand | `scripts/macos_terminal_smoke.py`, `scripts/kitty_terminal_smoke.py` and `scripts/windows_terminal_smoke.ps1`, run by the jobs |
+
+## Not covered
+
+- Nothing was measured with a physical keyboard. System Events and `SendInput` put keys
+  into the system below the application; Kitty generates its own.
+- AppleScript gives neither colors nor the place of the cursor, so the PTY scenarios check
+  these.
+- Each application has one version per system. The runner image decides about
+  Terminal.app and Windows Terminal, iTerm2 is the current one of Homebrew, and the
+  workflow names the version of Kitty.
+- Windows ARM64 build 22000 is not measured. The jobs have build 26200.
