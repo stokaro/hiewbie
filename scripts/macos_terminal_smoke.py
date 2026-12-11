@@ -177,7 +177,8 @@ class ITerm2(ScriptedWindow):
     export_key = "alt+p"
     report_keys = ("shift+f7", "shift+f5", "shift+f12", "f11", "insert", "alt+p", "alt+f3", "ctrl+f7")
     report_checks = (
-        r"code=F\(7\)[^\n]+SHIFT[^\n]+1B 5B 31 38 3A 30 3B 32 7E", r"code=F\(5\)[^\n]+SHIFT",
+        # One or two empty codes after the first, depending on the version.
+        r"code=F\(7\)[^\n]+SHIFT[^\n]+1B 5B 31 38 (?:3A 30 ){1,2}3B 32 7E", r"code=F\(5\)[^\n]+SHIFT",
         r"code=F\(12\)[^\n]+SHIFT", r"code=Char\('p'\)[^\n]+ALT", r"code=F\(3\)[^\n]+ALT",
         r"code=F\(7\)[^\n]+CONTROL",
     )
