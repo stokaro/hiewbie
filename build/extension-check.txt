@@ -28,6 +28,14 @@ View rows (1):
     Target: FO 0000000000000000+33
 Findings (0):
 
+Extension: Map of the file 1.0.0 (byte-map)
+Input: document FO 0000000000000000+40
+Message: 1 byte in a character; + and - zoom, 0 shows the file
+View rows (1):
+  tt..............................................................
+    Target: FO 0000000000000000+40
+Findings (0):
+
 Extension: Base64 text 1.0.0 (base64-text)
 Input: window FO 0000000000000000+33
 Message: 1 base64 texts

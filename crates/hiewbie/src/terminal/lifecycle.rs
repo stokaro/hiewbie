@@ -107,9 +107,10 @@ impl Mode {
     }
 }
 
-/// How long the end of a session waits for a terminal that answered before.
+/// How long the end of a session waits for a terminal that answered before. It
+/// is as long as at the start: an answer that comes later goes to the shell.
 #[cfg(unix)]
-const LATE_INPUT_LIMIT: Duration = Duration::from_millis(500);
+const LATE_INPUT_LIMIT: Duration = Duration::from_secs(2);
 
 fn xterm_mode(mode: u16, enable: bool) -> io::Result<()> {
     let suffix = if enable { 'h' } else { 'l' };

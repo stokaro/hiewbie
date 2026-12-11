@@ -105,7 +105,8 @@ fuel units are its only bound on both hosts.
 
 Plugin ABI 1 has no start function. A module has imports only if it
 [reads the document](#reading-the-document) itself, [reads names](#names) or
-[sections](#the-open-file), [keeps private data](#private-data), [derives output](#derived-output),
+[sections](#the-open-file), [fits its view to the window](#the-size-of-the-view),
+[keeps private data](#private-data), [derives output](#derived-output),
 [takes arguments](#arguments), [runs for minutes](#long-runs),
 [uses a service](#services) or replaces ranges with
 `capability=resize`. The module exports:
@@ -127,15 +128,18 @@ before it one of the colors `yellow`, `cyan`, `green` or `magenta`. `M <text>` g
 to the module's own view, and `G <offset> <length> <text>` adds a row that
 goes to a range. `C <offset> <length> <command> <text>` adds a row that runs
 a command on a range. `S <column> <length> <style>` gives a part of the row before it
-a [style](#row-styles). View rows keep their order and leading spaces, may be
+a [style](#row-styles), and `L <column> <length> <offset> <length>` a
+[range of its own](#parts-with-their-own-ranges). View rows keep their order and leading spaces, may be
 empty, and are limited to 120 characters and 4,096 rows. Labels are limited to
 64 characters and messages to 120. Control and bidirectional formatting
 characters are rejected. A report is limited to 256 KiB and 4,096 `F` and `N` records. A
 range outside the input or any other line rejects the whole report.
 
 The host lays out a view, scrolls it, follows a row's range with a return
-position, and restores the editor view on Escape. The guest never receives a
-mouse or resize event and knows nothing about the size of the screen.
+position, and restores the editor view on Escape. The mouse belongs to the host as
+well: a click only moves the selection, and the guest learns the selected place with
+the next key. A module that draws a map can ask for
+[the size of the view](#the-size-of-the-view).
 
 A module that exports `hiewbie_event` gets an interactive view. The host
 then passes it the index of the selected row and one key: the code of a
@@ -503,6 +507,41 @@ cannot hide text by giving it the color of the background. The selected row in t
 terminal keeps its own colors. Some users do not see the colors, and the report of
 `--run-extension` has none, so the text must say the same without them.
 
+### Parts with their own ranges
+
+An `L` record names a part of the last row, in characters from 0, and a range of the
+input. The row then goes to the range of the selected part, so one row can have up to
+120 targets: the cells of a map, or the addresses in a line of a listing. The parts of
+a row must be in order, inside its text and must not overlap, and the range follows the
+rules for findings. A row with a command cannot have parts, because the command has one
+range.
+
+Left and Right select a part, and a click selects the one under the pointer. The host
+keeps the selected column for the whole view. So Up and Down stay in the same column of
+a map, and the same place stays selected after the module draws the view again. A column
+between two parts belongs to the part before it.
+
+### The size of the view
+
+A module that declares `reads=view`, after `reads=image` if it has both, can use three
+more imports:
+
+| Import | Type | Meaning |
+| --- | --- | --- |
+| `view_columns` | `() -> i32` | Characters of a row that the user sees at once, 1 to 120 |
+| `view_rows` | `() -> i32` | Rows that the user sees at once |
+| `view_column` | `() -> i32` | The selected column when the host called `hiewbie_event`; 0 before |
+
+The numbers are the size of a view that fills the dialog, without the column for the
+address. When the window changes, the host calls `hiewbie_event` with the selected row
+and the key 0, and the module draws its view again. Only a module with `reads=view` gets
+this key, and only while its view is open: no module runs because of a window that the
+user moves over other results. `--run-extension` has no window and reports 80 columns
+and 20 rows.
+
+The host does not send pointer positions or focus changes. A module has no use for
+them without a surface of its own, and each would cost a run.
+
 ### Row commands
 
 A command row names one of these commands:
@@ -698,8 +737,7 @@ default settings file the first time the catalog opens, in file-name order.
 F5 rescans that directory and F8 unloads a local entry with its module. The
 [command reference](../commands.md#installed-extensions) gives the rules.
 
-Still open in this slice: protected capabilities beyond edit consent, views
-that stream output or receive mouse and resize events, formats, and a bundled
+Still open in this slice: protected capabilities beyond edit consent, and a bundled
 browser extension set.
 
 ## Integration follow-up

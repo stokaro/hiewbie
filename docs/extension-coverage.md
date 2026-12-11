@@ -57,7 +57,7 @@ there, not that a particular module has a replacement.
 | Actions on a row | Part | The module gets printable keys and Enter (`mz-header` folds sections). Function keys belong to the editor, and the module cannot label the bar |
 | Help of the module | Works | F1 shows the text of the manifest above the keys (`block-sum`). A key cannot have a help entry of its own |
 | Styled text | Part | Five styles for parts of a row (`entropy-map`). No text longer than a row, and no editing |
-| Graphs and maps | Part | Rows of characters that go to their bytes. A module does not get mouse, focus or size events, only the rows the user accepts |
+| Graphs and maps | Works | Rows of characters, each with an address of its own, that fill the window and are drawn again after a resize (`byte-map`). The keys or the mouse select a character, and the module learns the place with the next key. No pixels, and no event for the mouse or the focus alone |
 | Progress, early results and cancel | Works | `entropy-map` |
 | Work after each cursor move | Works | `same-bytes`, until the user stops it |
 | Change the meaning of keys | Missing | |
@@ -83,7 +83,7 @@ These hold for every extension and have tests of their own:
 | mbytes2csrc, CopyAs, MBYTES2, BASE64 | Part | Clipboard outside of Windows |
 | Hashes, BL_MD5 | Part | Clipboard outside of Windows |
 | Hash Calculator | Part | Reading the clipboard |
-| Entropy Analyzer, EntropyView, MapAndJump | Part | Mouse, zoom and size events |
+| Entropy Analyzer, EntropyView, MapAndJump | Works | |
 | FileWalker, ElTorito, PE_TAIL!, GOTO, PeVerify, PE Sniffer | Works | A module has to parse what is not a section itself, such as a directory or a signature database |
 | VerInfoX, WhereComesFrom, PInvoke Viewer, Kiewtai | Works | |
 | PeEntryPointHere, PE_RWE, PE_ASLR, PE_HINTS, PE_Win9x, PE CheckSum Adjuster | Works | |

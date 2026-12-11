@@ -3783,18 +3783,21 @@ def wasm_analysis(binary: Path, directory: Path) -> None:
         f"module=spin.wasm\nsha256={hashlib.sha256(spin).hexdigest()}\ninput=window\n",
         encoding="ascii",
     )
-    def on_screen(session: PtySession, marker: str, message: str) -> None:
+    def on_screen(session: PtySession, marker: str, message: str,
+                  seconds: float = ACTION_SECONDS, *,
+                  size: tuple[int, int] = (WIDTH, HEIGHT), start: int = 0) -> list[str]:
         # The renderer rewrites only changed cells, so a phrase drawn over
         # similar text need not arrive as one contiguous byte sequence.
         from terminal_screen import TerminalScreen
 
-        deadline = min(session.deadline, time.monotonic() + ACTION_SECONDS)
+        deadline = min(session.deadline, time.monotonic() + seconds)
         while True:
-            screen = TerminalScreen(WIDTH, HEIGHT)
-            screen.feed(session.output)
-            text = "\n".join(screen.lines())
+            screen = TerminalScreen(*size)
+            screen.feed(session.output[start:])
+            lines = list(screen.lines())
+            text = "\n".join(lines)
             if marker in text:
-                return
+                return lines
             if time.monotonic() >= deadline:
                 session.fail(f"{message}. Actual screen: {text!r}")
             session.read_available(0.025)
@@ -4158,21 +4161,22 @@ def wasm_analysis(binary: Path, directory: Path) -> None:
         session.finish()
     # The parts that are done appear while the run goes on, and stay after it.
     with huge.open("wb") as file:
-        file.truncate(1 << 26)
-    with PtySession(binary, huge, "Wasm module that shows results early") as session:
+        file.truncate(1 << 24)
+    with PtySession(binary, huge, "Wasm module that shows results early", session_seconds=60) as session:
         session.send(F11 + F2, "Open the manifest path from the catalog", expect_output=b"Path:")
         session.send(bracketed_paste(str(directory / "entropy-map.hxe").encode()) + b"\r",
                      "Load the entropy example for a shorter run")
         on_screen(session, "can take minutes", "The catalog does not name the long run")
-        session.send(b"\r", "Start reading 64 MiB")
-        on_screen(session, "Esc stops and keeps these results", "No part appeared early")
-        on_screen(session, "00080000 00080000 ....", "The second part did not appear early")
+        session.send(b"\r", "Start reading 16 MiB")
+        # A debug build needs seconds for a part on a slow runner.
+        on_screen(session, "Esc stops and keeps these results", "No part appeared early", 20)
+        on_screen(session, "00020000 00020000 ....", "The second part did not appear early", 20)
         session.send(ESC, "Stop the run")
         screen = session.wait_for_screen("Not complete", "the stopped run has no results")
-        if not screen.contains("00080000 00080000 ...."):
+        if not screen.contains("00020000 00020000 ...."):
             session.fail("a stopped run lost the parts that were done")
         session.send(DOWN + b"\r", "Go to the second part")
-        on_screen(session, "00080000│", "The row of a stopped run did not go to its part")
+        on_screen(session, "00020000│", "The row of a stopped run did not go to its part")
         session.send(ESC, "Exit from view", expect_exit=True)
         session.finish()
     huge.unlink()
@@ -4229,6 +4233,57 @@ def wasm_analysis(binary: Path, directory: Path) -> None:
                   "The module did not compare the files")
         session.send(ESC + ESC, "Return to the view")
         session.expect_file(address_bytes, mtime_ns=addresses_mtime)
+        session.send(ESC, "Exit from view", expect_exit=True)
+        session.finish()
+
+    # A map fits the window, and each of its characters goes to its own bytes.
+    map_example = Path(__file__).resolve().parents[1] / "examples/plugins/byte-map"
+    for file in ("byte-map.hxe", "byte-map.wasm"):
+        shutil.copyfile(map_example / file, directory / file)
+    mapped = directory / "mapped.bin"
+    # Two bytes in each of the 61 x 17 characters that an 80 x 25 window shows.
+    mapped_bytes = bytes(61 * 17) + b"\xff" * (61 * 17)
+    mapped.write_bytes(mapped_bytes)
+    with PtySession(binary, mapped, "Wasm module that draws a map of the window",
+                    editor_options=("--mode", "hex")) as session:
+        session.send(F11 + F2, "Open the manifest path from the catalog", expect_output=b"Path:")
+        session.send(bracketed_paste(str(directory / "byte-map.hxe").encode()) + b"\r",
+                     "Load and verify the map example")
+        on_screen(session, "fits the window", "The catalog does not say that the view fits the window")
+        session.send(b"\r", "Run the module")
+        on_screen(session, "000007A0 " + "f" * 61 + " ", "The map does not fill 17 rows of 61 characters")
+        on_screen(session, "2 bytes in a character", "The map did not divide the file")
+        # The editor draws the whole screen after a resize.
+        start = len(session.output)
+        session.resize(100, 34)
+        wide = on_screen(session, "1 byte in a character", "The module did not draw the map again",
+                         size=(100, 34), start=start)
+        rows = [line for line in wide if re.search(r" [.f]{81} ", line)]
+        if len(rows) != 25:
+            session.fail(f"The wide map has {len(rows)} full rows")
+        start = len(session.output)
+
+        def shows(marker: str, message: str) -> list[str]:
+            return on_screen(session, marker, message, start=start)
+
+        session.resize(WIDTH, HEIGHT)
+        shows("2 bytes in a character", "The map did not return to its first size")
+        session.send(DOWN + RIGHT + RIGHT, "Select the third character of the second row")
+        shows("0000007E .", "The selected character does not show its address")
+        session.send(b"+", "Enlarge the map there")
+        shows("1 byte in a character", "The module did not enlarge the map")
+        session.send(b"0", "Show the whole file")
+        shows("2 bytes in a character", "The module did not show the whole file")
+        rows = shows("0000007E .", "The selected place did not stay")
+        line = next(index for index, row in enumerate(rows) if "0000007E ." in row)
+        column = rows[line].index("0000007E .") + 9
+        # SGR mouse reports count from 1. The fifth character of the row.
+        click = f"\x1b[<0;{column + 5};{line + 1}M\x1b[<0;{column + 5};{line + 1}m".encode()
+        session.send(click, "Click another character")
+        shows("00000082 .", "A click did not select the character")
+        session.send(click + click, "Go to it with a double click")
+        shows("00000082│", "A double click did not go to the bytes of the character")
+        session.expect_file(mapped_bytes)
         session.send(ESC, "Exit from view", expect_exit=True)
         session.finish()
 

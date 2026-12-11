@@ -38,10 +38,12 @@ concurrency:
 
 jobs:
   macos:
-    name: Terminal.app and iTerm2 · ${{ matrix.machine }}
+    name: Terminal.app and iTerm2 · ${{ matrix.machine }} · ${{ matrix.repeat }}
     strategy:
       fail-fast: false
       matrix:
+        repeat: [1, 2, 3]
+        machine: [arm64, x86_64]
         include:
           - runner: macos-15
             machine: arm64
@@ -99,7 +101,11 @@ jobs:
           commit="$(git rev-parse HEAD)"
           failed=
           mkdir -p target/evidence
-          export HIEWBIE_SCREENSHOTS="$PWD/target/evidence"
+          export HIEWBIE_SCREENSHOTS="$PWD/target/evidence" HIEWBIE_DISPOSABLE_DESKTOP=1
+          # An application that starts again must not bring its old windows back.
+          for application in com.apple.Terminal com.googlecode.iterm2; do
+            defaults write "$application" ApplePersistenceIgnoreState -bool true
+          done
           open -g -a iTerm
           # macOS can ask whether iTerm2 may use the local network, in a window
           # that takes the keyboard. The editor needs no network. The question
@@ -123,7 +129,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: terminal-applications-macos-${{ matrix.machine }}-${{ github.run_attempt }}
+          name: terminal-applications-macos-${{ matrix.machine }}-${{ github.run_attempt }}-${{ matrix.repeat }}
           retention-days: 30
           path: target/evidence
 
@@ -188,10 +194,12 @@ jobs:
           path: target/evidence
 
   windows:
-    name: Windows Terminal · ${{ matrix.target }}
+    name: Windows Terminal · ${{ matrix.target }} · ${{ matrix.repeat }}
     strategy:
       fail-fast: false
       matrix:
+        repeat: [1, 2, 3]
+        machine: [x86_64, aarch64]
         include:
           - runner: windows-2025
             target: x86_64-pc-windows-msvc
@@ -249,6 +257,6 @@ jobs:
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: terminal-applications-windows-${{ matrix.machine }}-${{ github.run_attempt }}
+          name: terminal-applications-windows-${{ matrix.machine }}-${{ github.run_attempt }}-${{ matrix.repeat }}
           retention-days: 30
           path: target/evidence

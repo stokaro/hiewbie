@@ -362,6 +362,7 @@ fn run_session(
             )?;
             continue 'draw;
         }
+        ui.fit_extension_view(terminal.size()?.into());
         if let Some(run) = ui.take_extension_run() {
             extensions::run(&mut ui, &mut terminal, &mut guard, run, &mut deferred_keys)?;
             continue 'draw;
@@ -1823,6 +1824,8 @@ struct Ui<S: ByteSource> {
     extensions: hiewbie_core::extensions::Catalog,
     extension_plugins: Vec<extensions::LoadedPlugin>,
     extension_directory: Option<PathBuf>,
+    /// How much of the view of an extension fits into the terminal.
+    extension_view: hiewbie_plugin::ViewSize,
     /// Where saved extension edit decisions live; `None` keeps them for the
     /// session only.
     extension_grants_path: Option<PathBuf>,
@@ -1944,6 +1947,7 @@ impl<S: ByteSource> Ui<S> {
             extensions: hiewbie_core::extensions::Catalog::default(),
             extension_plugins: Vec::new(),
             extension_directory: None,
+            extension_view: hiewbie_plugin::ViewSize::default(),
             extension_grants_path: None,
             extension_data_directory: None,
             extension_discovery: extensions::Discovery::default(),

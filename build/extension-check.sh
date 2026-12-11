@@ -31,16 +31,18 @@ printf '0000000000400078 T start\n                 U exit\n' >symbols.txt
     printf MZ
     dd if=/dev/zero bs=62 count=1 2>/dev/null
 } >header.bin
-# An x86-64 ELF file that maps its 128 bytes at 0x400000.
-printf '%b' \
-    '\0177\0105\0114\0106\0002\0001\0001\0000\0000\0000\0000\0000\0000\0000\0000\0000' \
-    '\0002\0000\0076\0000\0001\0000\0000\0000\0170\0000\0100\0000\0000\0000\0000\0000' \
-    '\0100\0000\0000\0000\0000\0000\0000\0000\0000\0000\0000\0000\0000\0000\0000\0000' \
-    '\0000\0000\0000\0000\0100\0000\0070\0000\0001\0000\0000\0000\0000\0000\0000\0000' \
-    '\0001\0000\0000\0000\0005\0000\0000\0000\0000\0000\0000\0000\0000\0000\0000\0000' \
-    '\0000\0000\0100\0000\0000\0000\0000\0000\0000\0000\0100\0000\0000\0000\0000\0000' \
-    '\0200\0000\0000\0000\0000\0000\0000\0000\0200\0000\0000\0000\0000\0000\0000\0000' \
-    '\0000\0020\0000\0000\0000\0000\0000\0000\0314\0314\0314\0314\0314\0314\0314\0303' >program.elf
+# An x86-64 ELF file that maps its 128 bytes at 0x400000. The zero bytes are in the
+# formats, because the printf of FreeBSD ends an argument at one.
+{
+    printf '\177\105\114\106\002\001\001\000\000\000\000\000\000\000\000\000'
+    printf '\002\000\076\000\001\000\000\000\170\000\100\000\000\000\000\000'
+    printf '\100\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000'
+    printf '\000\000\000\000\100\000\070\000\001\000\000\000\000\000\000\000'
+    printf '\001\000\000\000\005\000\000\000\000\000\000\000\000\000\000\000'
+    printf '\000\000\100\000\000\000\000\000\000\000\100\000\000\000\000\000'
+    printf '\200\000\000\000\000\000\000\000\200\000\000\000\000\000\000\000'
+    printf '\000\020\000\000\000\000\000\000\314\314\314\314\314\314\314\303'
+} >program.elf
 before=$(cksum ./*.bin program.elf archive.zip empty.png)
 
 run() {
@@ -56,6 +58,7 @@ run int3-runs code.bin
 run int3-to-nop --extension-block 4:8 code.bin
 run same-bytes --offset 4 code.bin
 run entropy-map code.bin
+run byte-map header.bin
 run base64-text --extension-service "$extensions/base64-decoder.hxe" code.bin
 run dwords-in-range --extension-argument low=8B550000 --extension-argument high=8B55FFFF code.bin
 run block-sum --extension-block 4:8 --extension-argument sum=CRC-16 code.bin

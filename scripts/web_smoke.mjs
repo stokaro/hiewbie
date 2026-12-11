@@ -4165,12 +4165,84 @@ try {
     await setFileInput("#dialog-form label input", [comparedFixture]);
     await submitForm();
     await poll("the compared files", async () =>
-        (await text("#dialog-form")).includes("1 difference; the other file has 46137344 more bytes"));
+        (await text("#dialog-form")).includes("1 difference; the other file has 46137344 more bytes"), 90_000);
     assert((await text("#dialog-form")).includes("01000010      1  55"));
     await key("Escape");
     await poll("the closed differences", () => evaluate('document.querySelector("#popup").hidden'));
-    await selectFile("#file", addressFixture);
     console.log("PASS: Chromium compared the document with a file of 64 MiB.");
+
+    // A map fits the dialog, and each of its characters goes to its own bytes.
+    const mapExample = fileURLToPath(new URL("../examples/plugins/byte-map/", import.meta.url));
+    for (const name of ["byte-map.hxe", "byte-map.wasm"]) {
+        await writeFile(join(pluginDirectory, name), await readFile(join(mapExample, name)));
+    }
+    const mapFixture = join(directory, "mapped.bin");
+    await writeFile(mapFixture, Buffer.concat([Buffer.alloc(0x8000), Buffer.alloc(0x8000, 0xff)]));
+    await selectFile("#file", mapFixture);
+    await loadPlugin("byte-map.hxe", "byte-map.wasm");
+    await waitStatus("Extension registered");
+    await key("F11");
+    await runEntry("Map of the file");
+    // The rows of the map, and whether the dialog shows them to their ends.
+    const mapView = () => evaluate(`(() => {
+        const list = document.querySelector(".extension-view");
+        if (!list || document.querySelector("#dialog-title").textContent !== "Extensions · Map of the file") return null;
+        const texts = [...list.children].map((row) => row.textContent.slice(9));
+        return {
+            columns: texts[0].length, rows: texts.length,
+            whole: list.scrollWidth <= list.clientWidth && list.scrollHeight <= list.clientHeight,
+            summary: document.querySelector("#dialog-form p").textContent,
+        };
+    })()`);
+    const fitted = (view) => view?.whole && view.rows * view.columns >= 0x1_0000 / Number.parseInt(view.summary, 10)
+        - view.columns;
+    let shown = await poll("the map that fits the dialog", async () => {
+        const view = await mapView();
+        return fitted(view) && view.columns > 80 && view;
+    });
+    await cdp("Emulation.setDeviceMetricsOverride", { width: 800, height: 620, deviceScaleFactor: 1, mobile: false });
+    const narrow = await poll("the map that fits a smaller window", async () => {
+        const view = await mapView();
+        return fitted(view) && view.columns < shown.columns && view;
+    });
+    assert(narrow.rows < shown.rows, `the map has ${narrow.rows} rows after ${shown.rows}`);
+    await cdp("Emulation.clearDeviceMetricsOverride");
+    shown = await poll("the map at its first size", async () => {
+        const view = await mapView();
+        return fitted(view) && view.columns === shown.columns && view.rows === shown.rows && view;
+    });
+    const part = Number.parseInt(shown.summary, 10);
+    const shownAddress = () => evaluate('document.activeElement.textContent.slice(0, 8)');
+    const address = (column, row) => ((row * shown.columns + column) * part).toString(16).toUpperCase().padStart(8, "0");
+    // The arrow keys select a character, and the module zooms in there.
+    await evaluate('document.querySelector(".extension-view > button").focus()');
+    for (const name of ["ArrowDown", "ArrowRight", "ArrowRight"]) await key(name);
+    assert.equal(await shownAddress(), address(2, 1));
+    await key("+");
+    await poll("the enlarged map", async () => Number.parseInt((await mapView())?.summary, 10) < part);
+    await key("0");
+    await poll("the whole map", async () => Number.parseInt((await mapView())?.summary, 10) === part);
+    assert.equal(await shownAddress(), address(2, 1));
+    // A click selects a character, and a double click goes to its bytes.
+    const cell = await evaluate(`(() => {
+        const box = document.querySelector(".extension-view").children[3].querySelector('[data-column="5"]')
+            .getBoundingClientRect();
+        return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+    })()`);
+    const clickCell = async (clickCount) => {
+        for (const [type, buttons] of [["mousePressed", 1], ["mouseReleased", 0]]) {
+            await cdp("Input.dispatchMouseEvent", { type, ...cell, button: "left", buttons, clickCount });
+        }
+    };
+    await clickCell(1);
+    await poll("the clicked character", async () => (await shownAddress()) === address(5, 3));
+    assert(await evaluate('document.querySelector(".extension-view .row-selected").dataset.column === "5"'));
+    await clickCell(1);
+    await clickCell(2);
+    await poll("the bytes of the character", async () =>
+        (await text("#position")).includes(address(5, 3)) && await evaluate('document.querySelector("#popup").hidden'));
+    await selectFile("#file", addressFixture);
+    console.log("PASS: Chromium fitted the map of a Wasm module into the dialog and opened its parts.");
 
     // A module that declares reads=names gets the names of the open document.
     const namesExample = fileURLToPath(new URL("../examples/plugins/names-to-header/", import.meta.url));

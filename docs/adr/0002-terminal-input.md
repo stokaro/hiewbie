@@ -128,7 +128,7 @@ The terminal does not know at once that a session ended. The release of the last
 can arrive after the editor turned the reports off, for example over SSH, and the shell
 would print it as text. On Unix the guard therefore sends one more terminal attributes
 query before it leaves raw mode and discards the input up to the reply, for at most
-500 milliseconds. It does this only if the terminal answered the first query.
+two seconds, as at the start. It does this only if the terminal answered the first query.
 
 An 80×25 xterm 379 session on Linux x64 verified both states with a generated
 file. The reported steady bar measured 2×12 pixels before launch and after
