@@ -52,15 +52,15 @@ class ScriptedWindow:
     report_keys: tuple[str, ...]
     report_checks: tuple[str, ...]
     command_arrows = False
-    # The press of the first key in a new window is lost. The application gets
-    # only its release, if it asked for that. This happens without the editor too.
-    loses_first_press = False
     private_text: tuple[str, ...] = ()
 
     def __init__(self, root: Path, command: list[str]) -> None:
         self.root = root
         starter = root / "start.sh"
-        starter.write_text(f"#!/bin/sh\ncd {shlex.quote(str(root))}\nclear\nexec {shlex.join(command)}\n")
+        # Not with clear(1). It also clears the scrollback, and iTerm2 then asks
+        # whether it may, and takes the first key as the answer.
+        starter.write_text(f"#!/bin/sh\ncd {shlex.quote(str(root))}\nprintf '\\033[H\\033[2J'\n"
+                           f"exec {shlex.join(command)}\n")
         starter.chmod(0o755)
         self.window = self.open(starter)
         try:
@@ -91,12 +91,6 @@ class ScriptedWindow:
         return role == "AXTextArea"
 
     def key(self, *keys: str) -> None:
-        if self.loses_first_press:
-            # Home does nothing at the start of the file if it arrives after all.
-            # On a slow host the next press is lost too if it follows at once.
-            self.loses_first_press = False
-            self.key("home")
-            time.sleep(1)
         lines = []
         for value in keys:
             *modifiers, name = value.split("+")
@@ -177,7 +171,6 @@ class ITerm2(ScriptedWindow):
     name = "iTerm2"
     application = "com.googlecode.iterm2"
     process = "iTerm2"
-    loses_first_press = True
     rows = 25
     reports_modes = True
     protocol = "Kitty (CSI-u)"

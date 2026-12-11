@@ -101,6 +101,12 @@ jobs:
           mkdir -p target/evidence
           export HIEWBIE_SCREENSHOTS="$PWD/target/evidence"
           open -g -a iTerm
+          # macOS can ask whether iTerm2 may use the local network, in a window
+          # that takes the keyboard. The editor needs no network. The question
+          # goes away with the process that shows it.
+          while sleep 0.3; do pkill -x UserNotificationCenter || true; done &
+          watcher=$!
+          trap 'kill "$watcher"' EXIT
           for application in terminal iterm2; do
             echo "::group::$application"
             if ! python3 scripts/macos_terminal_smoke.py --binary target/debug/hiewbie --commit "$commit" \

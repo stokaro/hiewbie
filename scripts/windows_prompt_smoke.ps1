@@ -296,6 +296,14 @@ function Check-WindowsTerminalHostInput {
         Send-Key F4; Send-Key F2
         Send-Key F7; Send-Key Tab 9
         Expect-Screen 'Forward'
+        # The window can be in front before its text area has the keyboard.
+        for ($typed = 0; $typed -lt 10 -and ![PromptConsole]::Screen().Contains('ASCII: x'); $typed++) {
+            Send-HostKey X
+            Start-Sleep -Milliseconds 700
+        }
+        Expect-Screen 'ASCII: x'
+        1..$typed | ForEach-Object { Send-Key Backspace 8 }
+        Expect-Screen 'Forward' 'ASCII: x'
         [PromptConsole]::Clipboard('wt-host-paste')
         Send-HostKey V $control
         Expect-Screen 'wt-host-paste'

@@ -121,6 +121,14 @@ This applies to suspension as well as exit. An already-active alternate
 buffer is shared with the caller, which must redraw its own contents.
 Terminals that omit private-mode replies use the existing setup and cleanup
 defaults. The probe preserves adjacent keyboard input.
+Terminal.app does not know these queries and prints their last characters. The probe
+saves the cursor position first, and without a reply it goes back and erases them.
+
+The terminal does not know at once that a session ended. The release of the last key
+can arrive after the editor turned the reports off, for example over SSH, and the shell
+would print it as text. On Unix the guard therefore sends one more terminal attributes
+query before it leaves raw mode and discards the input up to the reply, for at most
+500 milliseconds. It does this only if the terminal answered the first query.
 
 An 80×25 xterm 379 session on Linux x64 verified both states with a generated
 file. The reported steady bar measured 2×12 pixels before launch and after
@@ -259,6 +267,25 @@ separately confirmed physical modifiers in their Windows console. Legacy
 VT sessions use F1
 then Tab for the layers.
 
+Terminal.app 2.14 speaks legacy VT and sends Shift with a function key as another
+function key, in the numbering of a VT220: Shift+F5 to Shift+F12 arrive as the codes of
+F13 to F20. The editor reads them as Shift+F5 to Shift+F12 if `TERM_PROGRAM` is
+`Apple_Terminal`. It sends nothing for Shift+F1 to Shift+F4, and Option with F1 to F12
+sends the codes of F6 to F17, so these chords cannot be told apart. Option+P types `π`
+unless the profile uses Option as the Meta key. macOS keeps F11 for itself, and most
+keyboards have no Insert. The ways without these chords are the F1 and Tab layers,
+Ctrl+P for the screen export, Ctrl+N for the extensions, and Ctrl+B for Insert.
+
+iTerm2 speaks the Kitty protocol, and it writes modified function keys with an
+empty subfield, as in `ESC [ 18:0;2 ~`. The decoder accepts it.
+
+Windows Terminal 1.20 and later sends nothing for Shift, Ctrl or Alt alone while VT
+input is on, so the held layers of the function bar did not show. The guard finds that
+out with a harmless record, the release of a Shift key that nobody holds. If the console
+drops it, the guard turns on [win32-input-mode][win32-input], where every key record
+arrives as a sequence, and decodes the records from it. Other consoles keep VT input.
+Windows Terminal removes the escape character from pasted text itself.
+
 The iTerm2 3.7.9 keyboard mapper treats regular Command as a terminal modifier.
 The default-profile macOS trial with Kitty flags `5`, matching Codex, did not
 deliver Cmd+Up and Cmd+Down. The optional iTerm2 profile described in the README
@@ -302,6 +329,7 @@ Help restores the original caret and field before Escape can cancel the draft.
 
 [windows-input]: https://learn.microsoft.com/en-us/windows/console/low-level-console-input-functions
 [kitty-keys]: https://sw.kovidgoyal.net/kitty/keyboard-protocol/#progressive-enhancement
+[win32-input]: https://github.com/microsoft/terminal/blob/main/doc/specs/%234999%20-%20Improved%20keyboard%20handling%20in%20Conpty.md
 
 ## Terminal key report
 
@@ -415,6 +443,29 @@ survive the refusal. After canceling the export, F9 saves only the intended
 byte and the shell remains usable.
 
 [kitty-send-key]: https://sw.kovidgoyal.net/kitty/remote-control/#kitten-send-key
+
+## Terminal applications on hosted runners
+
+The [terminal application jobs](../../.github/workflows/terminal-applications.yml) run the
+same scenario in real windows: Terminal.app and iTerm2 on Intel and Apple Silicon, Kitty
+on Linux x64 and ARM64, and Windows Terminal on Windows x64 and ARM64. They run for each
+change of the terminal code and keep a report for each application.
+
+On macOS, System Events types the keys and AppleScript reads the window, so macOS and the
+application translate each key as for a person at the keyboard, up to the driver of the
+keyboard. On Windows, `SendInput` does the same. Kitty uses its remote control.
+
+Each replay first compares the whole first frame with the frame in a bare PTY. An
+application that draws a character with another width, or prints a part of a query, fails
+there. Then it checks the Search draft across three sizes, bare Escape, the screen export
+with its refusal, Ctrl+N, Shift+F7, Ctrl+B, exact saved bytes, the key report, suspension
+and the modes of the terminal before and after. Terminal.app does not report these modes,
+so there the replay checks the primary screen, the tty settings and the next command.
+
+AppleScript gives no colors and no cursor position, so the PTY replays check these.
+iTerm2 takes the next key as an answer after `clear`, because it asks whether a program
+may clear the scrollback. The editor never sends this sequence. Nothing was measured with
+a physical keyboard.
 
 ## Terminal application and runtime evidence
 
