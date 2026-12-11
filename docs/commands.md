@@ -1072,10 +1072,16 @@ LF endings, which includes the title, function keys, and scrollbar.
 
 Resize, format selection, and overwrite confirmation leave the captured
 dimensions and content intact. Export preserves the open document, pending
-edits, and any underlying dialog. On Windows, enter `*` and press Enter
-to copy the captured screen. HIEW format puts the same body bytes as a file
-export on the clipboard as OEM text. Full-frame format publishes Unicode
-text. Copying leaves path history intact. On Unix, enter a file destination.
+edits, and any underlying dialog. Enter `*` and press Enter to copy the captured
+screen. Copying leaves path history intact. On Windows, HIEW format puts the same
+body bytes as a file export on the clipboard as OEM text, and full-frame format
+publishes Unicode text.
+
+On macOS, Linux and FreeBSD, both formats are copied as Unicode text with LF
+endings. The editor starts the clipboard program of the desktop: `pbcopy` on macOS,
+`wl-copy` under Wayland, and `xclip` or `xsel` under X11. In an SSH session, or when no
+such program exists, it gives up to 64 KiB of text to the terminal with the OSC 52
+sequence. Terminals do not confirm this request, and some ignore it or need a setting.
 A [paired Windows replay](evidence/hiew-8.63-windows-screen-export-code-pages.json)
 matched file and OEM clipboard bytes with the console and Windows system OEM
 page independently set to CP437 and CP866. Hiewbie's default rendered glyphs
@@ -3062,6 +3068,11 @@ native editor; the browser keeps the content you chose until you choose another 
 close the page. The [pattern-list example](../examples/plugins/README.md) finds the
 byte patterns listed in a text file.
 
+Enter `*` instead of a path to give the module the text on the clipboard, up to
+16 MiB of UTF-8. The browser has a **Use clipboard text** button below the field. A
+module cannot ask for the clipboard, and it cannot tell this text from a file. An SSH
+session has no clipboard to read.
+
 A `large-file` has the same rules and up to 64 MiB. A module has 16 MiB of memory, so it
 reads such a file in parts. The [file-diff example](../examples/plugins/README.md)
 compares the open file with another one and lists the differences.
@@ -3131,10 +3142,10 @@ whether to save it:
 
 - In the native editor, **F2 Save** asks for a path. Enter creates the file; the
   open document and an existing file are refused, and the path stays in the field
-  for a correction. Page Down lists earlier paths. On Windows, `*` copies text
-  output to the clipboard, as in other HIEW export prompts.
+  for a correction. Page Down lists earlier paths. `*` copies text output to the
+  clipboard, as in the [screen export](#screen-export).
 - In the browser, **F2 Save** in the results panel prepares a download link, and
-  F2 again starts the download.
+  F2 again starts the download. **Copy** puts text output on the clipboard.
 
 The output belongs to the results on screen: closing them drops it, and a key that
 changes the module's view replaces it. Text output must be valid UTF-8 without NUL

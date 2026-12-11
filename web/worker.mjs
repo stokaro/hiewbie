@@ -673,6 +673,7 @@ self.onmessage = async ({ data: message }) => {
             postMessage({
                 kind: "extension_output_download",
                 ticket: message.ticket,
+                copy: message.copy,
                 blob: found ? new Blob([output()], { type }) : undefined,
             });
             break;
