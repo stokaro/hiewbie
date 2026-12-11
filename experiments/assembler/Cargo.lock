@@ -3,10 +3,19 @@
 version = 4
 
 [[package]]
-name = "asm-rs"
-version = "0.2.0"
+name = "asm-kit"
+version = "0.2.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "b43cd6bd0e5c09388248d6619d4f7e79b2f4f86b4aecf1f830430e40acee1455"
+checksum = "fc63140fb8f225f51422f623ee438c44488dcb15492ce6964b9ca85057680980"
+
+[[package]]
+name = "asm-rs"
+version = "0.2.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "11aefdeb7abef8c1ec0e7cafc28082194f0113dc0dc8ef145bb54940e537017c"
+dependencies = [
+ "asm-kit",
+]
 
 [[package]]
 name = "hiewbie-assembler-probe"
