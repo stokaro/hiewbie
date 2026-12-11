@@ -93,7 +93,7 @@ fn recent_visits_resume_their_own_search_and_bookmarks() {
 
 #[test]
 fn extensions_and_their_decisions_stay_loaded_across_files() {
-    use hiewbie_core::extensions::{EditDecision, Entry};
+    use hiewbie_core::extensions::{Decision, Entry, Permission};
 
     let root = tempfile::tempdir().unwrap();
     let first = fixture(root.path(), "first.bin", &[0x55; 64]);
@@ -128,7 +128,7 @@ fn extensions_and_their_decisions_stay_loaded_across_files() {
     };
     let manifest = manifest.clone();
     ui.extension_grants
-        .set(&manifest, EditDecision::Allow)
+        .set(&manifest, Permission::Edits, Decision::Allow)
         .unwrap();
 
     files.advance(&mut ui, FileNavigation::NextArgument);
@@ -138,8 +138,8 @@ fn extensions_and_their_decisions_stay_loaded_across_files() {
     assert_eq!(ui.extension_grants_path, Some(grants));
     assert_eq!(ui.extension_data_directory, Some(data));
     assert_eq!(
-        ui.extension_grants.decision(&manifest),
-        Some(EditDecision::Allow)
+        ui.extension_grants.decision(&manifest, Permission::Edits),
+        Some(Decision::Allow)
     );
 
     // The module runs on the new file, and the session decision applies.

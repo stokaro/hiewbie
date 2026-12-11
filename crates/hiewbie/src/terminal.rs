@@ -1838,7 +1838,7 @@ struct Ui<S: ByteSource> {
     /// Runs again after each cursor move and marks its findings.
     extension_follower: Option<hiewbie_plugin::Follower>,
     /// Session decisions about edit proposals, per module artifact.
-    extension_grants: hiewbie_core::extensions::EditGrants,
+    extension_grants: hiewbie_core::extensions::Grants,
     assembly_select: bool,
     cooperative_analysis: bool,
     analysis_preparation: Option<AnalysisPreparation>,
@@ -1956,7 +1956,7 @@ impl<S: ByteSource> Ui<S> {
             extension_data_directory: None,
             extension_discovery: extensions::Discovery::default(),
             extension_follower: None,
-            extension_grants: hiewbie_core::extensions::EditGrants::default(),
+            extension_grants: hiewbie_core::extensions::Grants::default(),
             assembly_select: false,
             cooperative_analysis: !eager_analysis,
             analysis_preparation: (!eager_analysis).then_some(AnalysisPreparation::Initial),

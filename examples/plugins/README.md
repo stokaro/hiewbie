@@ -19,6 +19,7 @@ says what a module can do and what it still cannot.
 | [hex-to-bytes](hex-to-bytes) | The marked block | Hexadecimal text, and proposes the bytes it spells in its place, which makes the file shorter; its manifest declares `capability=resize` |
 | [int3-runs](int3-runs) | 64 KiB from the cursor | Runs of four or more 0xCC bytes, which compilers use as padding between functions |
 | [int3-to-nop](int3-to-nop) | The marked block | The same runs, and proposes 0x90 (NOP) in their place; its manifest declares `capability=edit` |
+| [known-file](known-file) | The whole file | Whether a hashlookup server knows the SHA-256 of the file, with the name, size and source that it has for it. The editor shows the request and sends it only after you allow it. You choose between the public server of CIRCL and one of your own on this computer; its manifest names both in `http=` lines |
 | [mz-header](mz-header) | 64 KiB from the cursor | A view of the DOS header fields and, when `e_lfanew` points inside the input, the PE signature and COFF file header; Space or Enter on a section title folds the section, and the next run starts the same way because the manifest declares `storage=private`; each field row goes to its bytes, one row decodes the DOS program, and one marks the PE header as a block. The two signatures are also findings |
 | [names-to-header](names-to-header) | The whole file | Your names as a C header with one `#define` each, which you can save to a file; its manifest declares `reads=names` and `output=text` |
 | [nm-names](nm-names) | The whole file | Names for the addresses in the output of `nm`, or in any list with a hexadecimal address and a name in each line. It translates the addresses with `reads=image` and reports each name with an `N` record; F4 keeps them in Names |
@@ -146,6 +147,8 @@ hiewbie --run-extension base64-text/base64-text.hxe \
     --extension-service base64-decoder/base64-decoder.hxe settings.json
 hiewbie --run-extension pattern-list/pattern-list.hxe \
     --extension-argument patterns=starts.txt program.exe
+hiewbie --run-extension known-file/known-file.hxe \
+    --extension-allow https://hashlookup.circl.lu program.exe
 ```
 
 ## Build
@@ -167,7 +170,7 @@ x64 build.
 Each plugin is a separate Cargo workspace without dependencies. It uses
 `no_std`, static input and output buffers, and a panic handler that traps.
 That keeps the module free of imports, apart from the ones its manifest
-declares: document reads in `zip-entries`, `png-chunks`, `file-diff`, `byte-map` and `same-bytes`, the size of the view in `byte-map`, private data in
+declares: document reads in `zip-entries`, `png-chunks`, `file-diff`, `known-file`, `byte-map` and `same-bytes`, the size of the view in `byte-map`, private data in
 `mz-header`, derived output in `copy-as-c` and `names-to-header`, arguments in
-`dwords-in-range`, `pattern-list`, `file-diff`, `block-sum` and `nm-names`, replaced ranges in `hex-to-bytes`, and names in `names-to-header`.
+`dwords-in-range`, `pattern-list`, `file-diff`, `block-sum`, `nm-names` and `known-file`, replaced ranges in `hex-to-bytes`, names in `names-to-header`, and requests in `known-file`.
 ABI 1 rejects any other import.

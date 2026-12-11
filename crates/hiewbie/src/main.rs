@@ -4,6 +4,7 @@ mod capability_output;
 mod clipboard;
 mod command_output;
 mod encoding_output;
+mod extension_http;
 mod extension_output;
 mod extension_run;
 mod hiew_ini;
@@ -71,6 +72,7 @@ Options:
       --extension-output OUTPUT  Write what the extension derives to a new file
       --extension-argument ID=VALUE  Set a value the extension asks for (repeatable)
       --extension-service MANIFEST   Load a service the extension uses (repeatable)
+      --extension-allow SERVER       Let it send requests to a server of its manifest (repeatable)
       --symbols       Print at most 64 parsed symbols, imports, and exports
       --imports       Print at most 64 parsed imports
       --exports       Print at most 64 parsed exports
@@ -295,6 +297,7 @@ fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<Invocation, St
     let mut extension_derived = None;
     let mut extension_arguments = Vec::<(String, String)>::new();
     let mut extension_services = Vec::new();
+    let mut extension_allowed = Vec::new();
     let mut preferences = settings::Options::default();
     let mut startup_macro = None;
     let mut positional_only = false;
@@ -412,6 +415,7 @@ fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<Invocation, St
                         output: None,
                         arguments: Vec::new(),
                         services: Vec::new(),
+                        allowed: Vec::new(),
                         json: false,
                     });
                     if output.replace(OutputMode::Extension(request)).is_some() {
@@ -461,6 +465,15 @@ fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<Invocation, St
                         .filter(|path| !path.is_empty())
                         .ok_or("--extension-service requires a manifest path")?;
                     extension_services.push(PathBuf::from(path));
+                    continue;
+                }
+                Some("--extension-allow") => {
+                    let server = args
+                        .next()
+                        .and_then(|value| value.into_string().ok())
+                        .filter(|server| !server.is_empty())
+                        .ok_or("--extension-allow requires a server such as https://example.com")?;
+                    extension_allowed.push(server);
                     continue;
                 }
                 Some("--extension-output") => {
@@ -880,15 +893,17 @@ fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<Invocation, St
         request.output = extension_derived;
         request.arguments = extension_arguments;
         request.services = extension_services;
+        request.allowed = extension_allowed;
         request.json = json;
     } else if extension_block.is_some()
         || extension_copy.is_some()
         || extension_derived.is_some()
         || !extension_arguments.is_empty()
         || !extension_services.is_empty()
+        || !extension_allowed.is_empty()
     {
         return Err(
-            "--extension-block, --extension-copy, --extension-output, --extension-argument and --extension-service require --run-extension"
+            "--extension-block, --extension-copy, --extension-output, --extension-argument, --extension-service and --extension-allow require --run-extension"
                 .into(),
         );
     } else if json {

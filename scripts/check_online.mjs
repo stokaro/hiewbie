@@ -97,6 +97,14 @@ for (const modulePath of ["/worker.mjs", "/edit-spool.mjs", "/shell.mjs", "/acti
     security(browserModule);
     await browserModule.body.cancel();
 }
+// Only the editor's worker can send the requests that a user allows.
+for (const [path, connect] of [["/", "'self'"], ["/terminal.mjs", "'self'"],
+    ["/worker.mjs", "'self' https: http://localhost:* http://127.0.0.1:*"]]) {
+    const response = await serve(path);
+    const policy = response.headers.get("Content-Security-Policy").split("; ");
+    assert.deepEqual(policy.filter((rule) => rule.startsWith("connect-src ")), [`connect-src ${connect}`]);
+    await response.body.cancel();
+}
 const head = await serve("/hiewbie_web.wasm", { method: "HEAD" });
 assert.equal(head.status, 200);
 assert.equal((await head.arrayBuffer()).byteLength, 0);

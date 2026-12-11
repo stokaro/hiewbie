@@ -1,19 +1,24 @@
 // The editor and its WebAssembly execute in the browser. This edge Worker
 // only serves the packaged static application and applies hosting headers.
+const contentSecurityPolicy = (connect) => [
+  "default-src 'self'",
+  "script-src 'self' 'wasm-unsafe-eval'",
+  "worker-src 'self'",
+  "style-src 'self'",
+  "font-src 'self'",
+  "img-src 'self' data:",
+  `connect-src ${connect}`,
+  "object-src 'none'",
+  "base-uri 'none'",
+  "form-action 'none'",
+  "frame-ancestors 'none'",
+].join("; ");
+// The editor's worker sends the requests that the user allows an extension.
+// The page itself never connects to another server.
+// A policy cannot name an IPv6 address.
+const extensionServers = "'self' https: http://localhost:* http://127.0.0.1:*";
 const securityHeaders = Object.freeze({
-  "Content-Security-Policy": [
-    "default-src 'self'",
-    "script-src 'self' 'wasm-unsafe-eval'",
-    "worker-src 'self'",
-    "style-src 'self'",
-    "font-src 'self'",
-    "img-src 'self' data:",
-    "connect-src 'self'",
-    "object-src 'none'",
-    "base-uri 'none'",
-    "form-action 'none'",
-    "frame-ancestors 'none'",
-  ].join("; "),
+  "Content-Security-Policy": contentSecurityPolicy("'self'"),
   "X-Content-Type-Options": "nosniff",
   "X-Frame-Options": "DENY",
   "Referrer-Policy": "no-referrer",
@@ -38,6 +43,9 @@ export default {
 
     const headers = new Headers(response.headers);
     for (const [name, value] of Object.entries(securityHeaders)) headers.set(name, value);
+    if (url.pathname === "/worker.mjs") {
+      headers.set("Content-Security-Policy", contentSecurityPolicy(extensionServers));
+    }
     if (url.protocol === "https:") headers.set("Strict-Transport-Security", "max-age=31536000");
     if (url.hostname.endsWith(".workers.dev")) headers.set("X-Robots-Tag", "noindex");
 

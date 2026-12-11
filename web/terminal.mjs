@@ -541,6 +541,8 @@ let checksumPanel = null;
 let checksumTicket = 0;
 let stringsPanel = null;
 let extensionResultsPanel = null;
+// The question about a request of the running extension.
+let extensionRequestPanel = null;
 // The selected character in the rows of an extension's view. It stays when
 // the module draws the view again.
 let extensionViewColumn = 0;
@@ -624,6 +626,7 @@ function renderFrame(next, name, id, requestId) {
     position.textContent = `↓ ${editing ? "FWO" : "FRO"} ${access} ${changed ? "*" : " "} ${inputMode} ${mode} ${mode === "Decode" ? profile : ""} ${cursor}│hiewbie`;
     // An accepted extension row can open the reference list in this frame, so
     // close the extension panel before the list opens.
+    closeExtensionRequest(frame.extension_run);
     if (!frame.extension_results) renderExtensionResults(null);
     renderReferencePanel(frame.reference_page);
     renderAssemblySeed(frame.assembly_seed);
@@ -632,6 +635,7 @@ function renderFrame(next, name, id, requestId) {
     renderChecksumReview(frame.checksum_review);
     renderStrings(frame.strings);
     renderExtensionResults(frame.extension_results);
+    askExtensionRequest(frame.extension_run);
     renderLogical(frame.logical);
     renderBlockTransfer(frame.block_transfer);
     renderPatchReview(frame.patch_review);
@@ -3404,7 +3408,7 @@ function showExtensions() {
             send("extension_forget", { index });
         });
         forget.title = extension.decided
-            ? "Remove the saved and session edit decisions; the extension asks again"
+            ? `Remove the saved and session decisions; the extension asks again before ${extension.decided}`
             : "Remove what the extension keeps in this browser";
         return [entry, forget];
     });
@@ -3518,6 +3522,52 @@ function showExtensionArguments(extension, index) {
     };
 }
 
+// The decision closed the question about a request, or the run ended.
+function closeExtensionRequest(run) {
+    const asked = extensionRequestPanel;
+    if (!asked || (asked.session === activeSession && run?.state === "asking"
+        && run.ticket === asked.ticket && run.request.url === asked.url)) return;
+    extensionRequestPanel = null;
+    closePanel();
+}
+
+// Ask before the worker sends a request, with everything the server gets.
+function askExtensionRequest(run) {
+    if (run?.state !== "asking" || extensionRequestPanel) return;
+    const { ticket, request: { method, url, origin, headers, body_length: length } } = run;
+    const lines = [`${run.name} wants to send a request`, `${method} to`, url];
+    const sent = [headers.length && `headers ${headers.map(([name]) => name).join(", ")}`,
+        length && `${length} bytes of data`].filter(Boolean);
+    if (sent.length) lines.push(`with ${sent.join(" and ")}`);
+    lines.push("It can contain parts of the open file.");
+    const rows = lines.map((text) => {
+        const line = document.createElement("p");
+        line.textContent = text;
+        return line;
+    });
+    rows[0].classList.add("extension-request");
+    rows[2].classList.add("extension-request-url");
+    const decide = (label, title, decision) => {
+        const control = button(label, () => send("extension_request_decide", { ticket, ...decision }));
+        control.title = title;
+        return control;
+    };
+    const refuse = decide("Esc Refuse", `Send nothing to ${origin} during this run`, { allow: false });
+    extensionRequestPanel = { session: activeSession, ticket, url, refuse };
+    openPanel(`Extensions · ${run.name}`, [...rows,
+        decide("Send", "Send this request", { allow: true }),
+        decide("Allow", `Send every request of this module to ${origin} until the page reloads`,
+            { allow: true, session: true }),
+        decide("Deny", `Refuse every request of this module to ${origin} until the page reloads`,
+            { allow: false, session: true }),
+        decide("Always", `Save the decision to send requests of this module to ${origin}`,
+            { allow: true, session: true, save: true }),
+        decide("Never", `Save the decision to refuse requests of this module to ${origin}`,
+            { allow: false, session: true, save: true }),
+        refuse]);
+    dialogState.dismiss = refuse;
+}
+
 function discardExtensionProposal() {
     if (extensionResultsPanel) send("extension_discard", { ticket: extensionResultsPanel.ticket });
 }
@@ -3597,6 +3647,11 @@ function renderExtensionResults(data) {
         ticket: data.ticket, reviewing, marked: data.marked, interactive: data.interactive,
         live: data.live, earlier: data.earlier,
     };
+    const problem = [];
+    if (data.problem) {
+        problem.push(document.createElement("p"));
+        problem[0].textContent = data.problem;
+    }
     // While a view event runs, the rows it may replace stay as they are. An
     // analysis that shows results early replaces them itself.
     if (extensionResultsPanel && ((frame?.extension_run && !data.live)
@@ -3643,7 +3698,7 @@ function renderExtensionResults(data) {
         const never = button("Never",
             () => send("extension_discard", { ticket: data.ticket, session: true, save: true }));
         never.title = "Discard, and save the decision to discard this module's proposals";
-        openPanel(`Extensions · ${data.name}`, [...lines, summary, note,
+        openPanel(`Extensions · ${data.name}`, [...lines, summary, ...problem, note,
             button("Apply", () => send("extension_apply", { ticket: data.ticket })),
             allow, deny, always, never, button("Esc Discard", discardExtensionProposal)]);
         return;
@@ -3812,7 +3867,8 @@ function renderExtensionResults(data) {
     }
     const help = extensionHelpButton(frame.extensions.findIndex(({ name }) => name === data.name));
     openPanel(`Extensions · ${data.name}`,
-        [summary, ...view, ...rows, ...save, mark, keep, ...header, ...help, button("Esc", closeExtensionResults)]);
+        [summary, ...problem, ...view, ...rows, ...save, mark, keep, ...header, ...help,
+            button("Esc", closeExtensionResults)]);
     if (position && view.length) {
         const [list] = view;
         if (position.row >= 0) {
@@ -5559,6 +5615,9 @@ document.addEventListener("keydown", (event) => {
         else if (analysisPanel && !logicalPanel && !event.ctrlKey && lower === "d" && !field) {
             action = () => showLogical(event.shiftKey ? "source" : "default");
         } else if (stringsPanel && key === "Escape" && !panelStack.length) action = closeStrings;
+        else if (key === "Escape" && dialogForm.contains(extensionRequestPanel?.refuse ?? null)) {
+            action = () => extensionRequestPanel.refuse.click();
+        }
         else if (extensionResultsPanel?.reviewing && key === "Escape" && !panelStack.length) action = discardExtensionProposal;
         else if (extensionResultsPanel && !extensionResultsPanel.reviewing && key === "F3" && !panelStack.length) {
             action = () => send("extension_mark", { ticket: extensionResultsPanel.ticket });

@@ -258,17 +258,56 @@ pub extern "C" fn hx_set_extension_file(index: usize, argument: usize) -> u32 {
 }
 
 /// Run one fuel slice of the running analysis. Returns 1 while it is still
-/// running and 2 once it has finished, so the worker stops at the boundary.
+/// running, 2 once it has finished, and 3 while it waits for a request, so the
+/// worker stops at the boundary.
 #[allow(unsafe_code)]
 #[unsafe(no_mangle)]
 pub extern "C" fn hx_extension_step(ticket: u32, elapsed_ms: u32) -> u32 {
     with_session(|session| {
         session.request(Request::ExtensionStep { ticket, elapsed_ms });
-        if session.extension_running(ticket) {
+        if session.extension_waits(ticket) {
+            3
+        } else if session.extension_running(ticket) {
             1
         } else {
             2
         }
+    })
+}
+
+/// Copy the data that goes with the request of the running analysis to the
+/// output. Return 0 when it waits with none.
+#[allow(unsafe_code)]
+#[unsafe(no_mangle)]
+pub extern "C" fn hx_extension_request_body(ticket: u32) -> u32 {
+    with_session(|session| {
+        let Some(bytes) = session.extension_request_body(ticket) else {
+            return 0;
+        };
+        OUTPUT.with_borrow_mut(|output| {
+            output.clear();
+            output.extend_from_slice(bytes);
+        });
+        1
+    })
+}
+
+/// Reserve room for a part of an answer, with at most 64 KiB.
+#[allow(unsafe_code)]
+#[unsafe(no_mangle)]
+pub extern "C" fn hx_reserve_extension_answer(length: usize) -> *mut u8 {
+    reserve(length, 64 * 1024)
+}
+
+/// Pass the reserved part on to the analysis that waits for it. An empty part
+/// ends the answer.
+#[allow(unsafe_code)]
+#[unsafe(no_mangle)]
+pub extern "C" fn hx_add_extension_answer(ticket: u32, number: u32) -> u32 {
+    with_session(|session| {
+        let part = INPUT.take();
+        session.add_extension_answer(ticket, number, part);
+        1
     })
 }
 

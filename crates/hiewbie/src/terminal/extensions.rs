@@ -12,14 +12,14 @@ use std::{
 
 use hiewbie::file::{self, FileSource};
 use hiewbie_core::extensions::{
-    AnalysisManifest, ArgumentKind, Catalog, Descriptor, EditDecision, EditGrants, Entry,
-    Operation, OutputKind, ProposedEdit,
+    AnalysisManifest, ArgumentKind, Catalog, Decision, Descriptor, Entry, Grants, Operation,
+    OutputKind, Permission, ProposedEdit,
 };
 use hiewbie_core::formats::FileRange;
 use hiewbie_core::{ByteSource, Command, DocumentRevision, FileOffset};
 use hiewbie_plugin::{
     Analysis, Finding, FollowStep, Follower, LinkedPart, MAX_VIEW_ROW_CHARS, News, Plugin,
-    Rejection, Report, RowStyle, ViewEvent, ViewKey, ViewRow, ViewSize,
+    Rejection, Report, Request, RowStyle, ViewEvent, ViewKey, ViewRow, ViewSize,
 };
 use ratatui::{
     Frame, Terminal,
@@ -31,6 +31,7 @@ use ratatui::{
 };
 
 use crate::clipboard::{self, Copied};
+use crate::extension_http::{Choice, Client};
 use crate::extension_run::{PendingRun, RunError, load_module, read_argument_file, read_manifest};
 use crate::settings::extension_data;
 
@@ -74,7 +75,7 @@ const LIST_KEYS: &[Binding<ExtensionAction>] = &[
     Binding::new(5, "Rescan", ExtensionAction::Rescan)
         .documented("Reload the manifests in the extension directory"),
     Binding::new(6, "Forget", ExtensionAction::Forget)
-        .documented("Remove the edit decisions and the private data of the selected extension"),
+        .documented("Remove the decisions about the selected extension and its private data"),
     Binding::new(8, "Unload", ExtensionAction::Unload)
         .documented("Remove the selected local extension until the next rescan"),
 ];
@@ -91,6 +92,20 @@ const REVIEW_KEYS: &[Binding<ExtensionAction>] = &[
     Binding::new(8, "Never", ExtensionAction::Never)
         .modified(KeyModifiers::ALT)
         .documented("Discard, and save the decision to discard this module's proposals"),
+];
+
+const REQUEST_KEYS: &[Binding<ExtensionAction>] = &[
+    Binding::help_key(ExtensionAction::Help),
+    Binding::new(5, "Allow", ExtensionAction::Allow)
+        .documented("Send it, and this module's later requests to this server until it unloads"),
+    Binding::new(8, "Deny", ExtensionAction::Deny)
+        .documented("Refuse this module's requests to this server until it unloads"),
+    Binding::new(5, "Always", ExtensionAction::Always)
+        .modified(KeyModifiers::ALT)
+        .documented("Send it, and save the decision for this module and server"),
+    Binding::new(8, "Never", ExtensionAction::Never)
+        .modified(KeyModifiers::ALT)
+        .documented("Refuse it, and save the decision for this module and server"),
 ];
 
 const MARK_KEY: Binding<ExtensionAction> = Binding::new(3, "Mark", ExtensionAction::Mark)
@@ -155,6 +170,8 @@ pub(super) struct ExtensionPicker {
     pointer: ListPointer,
     results: Option<Box<Results>>,
     pending: Option<Box<PendingRun>>,
+    /// A run that waits until the user decides about its request.
+    question: Option<Box<PendingRun>>,
     /// The header command opened this, so the results close to the view.
     format: bool,
 }
@@ -164,7 +181,7 @@ pub(super) struct Entries<'a> {
     pub(super) catalog: &'a Catalog,
     /// File names and reasons from the extension directory.
     pub(super) failures: &'a [(String, String)],
-    pub(super) grants: &'a EditGrants,
+    pub(super) grants: &'a Grants,
     /// The id of the extension that follows the cursor.
     pub(super) following: Option<&'a str>,
 }
@@ -433,6 +450,9 @@ impl Results {
             analysis,
             revision: self.revision.clone(),
             source: None,
+            requests: Client::default(),
+            spent: Duration::ZERO,
+            news: News::default(),
         })
     }
 
@@ -521,6 +541,8 @@ impl ExtensionPicker {
             }
         } else if self.form.is_some() {
             HELP_KEYS
+        } else if self.question.is_some() {
+            REQUEST_KEYS
         } else if let Some(results) = &self.results {
             if results.proposal.is_some() {
                 REVIEW_KEYS
@@ -550,6 +572,14 @@ impl ExtensionPicker {
                 Entry::Analysis(manifest) => Some(manifest),
                 Entry::Operation { .. } => None,
             })
+    }
+
+    /// The manifest of the run that waits for a decision.
+    fn running<'a>(&'a self, catalog: &'a Catalog) -> Option<&'a AnalysisManifest> {
+        let source = self.question.as_ref()?.source.as_ref();
+        source
+            .map(|source| &source.manifest)
+            .or_else(|| self.described(catalog))
     }
 
     pub(super) fn paste_limit(&self) -> Option<usize> {
@@ -598,7 +628,9 @@ impl ExtensionPicker {
             .as_ref()
             .filter(|results| results.viewing && !reviewing)
             .map(|results| results.view.len());
+        let question = self.question.as_ref().and_then(|run| run.request());
         let (width, height) = match view_rows {
+            _ if let Some(request) = question => (66, request_lines(request).len() as u16 + 8),
             _ if reviewing => (66, 11),
             _ if self.form.is_some() => (66, 10),
             Some(view_rows) => (
@@ -652,6 +684,26 @@ impl ExtensionPicker {
         if let Some(form) = &self.form {
             self.pointer.frame(Rect::default(), 0, 0, surface.close);
             form.render(frame, body, self.error.as_deref());
+            return;
+        }
+
+        if let Some(request) = question {
+            self.pointer.frame(Rect::default(), 0, 0, surface.close);
+            let name = self
+                .running(catalog)
+                .map_or("The extension", |manifest| manifest.name.as_str());
+            let mut lines = vec![format!("{} wants to send a request", escaped_text(name))];
+            lines.extend(request_lines(request));
+            lines.extend([
+                "It can contain parts of the open file".into(),
+                "F5/F8 count for this server until unload; with Alt always".into(),
+                self.error.clone().unwrap_or_default(),
+                "Enter sends it once | F5 Allow | F8 Deny | Esc refuses".into(),
+            ]);
+            for (index, line) in lines.into_iter().enumerate() {
+                let style = if index == 0 { FOCUSED_ROW } else { PANEL };
+                frame.render_widget(Paragraph::new(line).style(style), row(body, index as u16));
+            }
             return;
         }
 
@@ -855,21 +907,30 @@ impl ExtensionPicker {
             .clone()
             .or_else(|| match catalog.entry(self.selected) {
                 Some(Entry::Analysis(manifest)) => Some(format!(
-                    "{}{}{}{} · v{}",
+                    "{}{}{}{}{} · v{}",
                     manifest.input.description(),
-                    match (manifest.edits, grants.decision(manifest)) {
+                    match (manifest.edits, grants.decision(manifest, Permission::Edits),) {
                         (None, _) => String::new(),
                         (Some(edits), None) => format!(" · {}", edits.description()),
-                        (Some(_), Some(EditDecision::Allow)) if grants.is_saved(manifest) => {
+                        (Some(_), Some(Decision::Allow))
+                            if grants.is_saved(manifest, Permission::Edits) =>
+                        {
                             " · edits always allowed".into()
                         }
-                        (Some(_), Some(EditDecision::Deny)) if grants.is_saved(manifest) => {
+                        (Some(_), Some(Decision::Deny))
+                            if grants.is_saved(manifest, Permission::Edits) =>
+                        {
                             " · edits never allowed".into()
                         }
-                        (Some(_), Some(EditDecision::Allow)) => " · edits allowed".into(),
-                        (Some(_), Some(EditDecision::Deny)) => " · edits denied".into(),
+                        (Some(_), Some(Decision::Allow)) => " · edits allowed".into(),
+                        (Some(_), Some(Decision::Deny)) => " · edits denied".into(),
                     },
                     manifest.traits(),
+                    match grants.requests(manifest) {
+                        None => "",
+                        Some(Decision::Allow) => " · requests allowed",
+                        Some(Decision::Deny) => " · requests denied",
+                    },
                     if following == Some(manifest.id.as_str()) {
                         " · follows the cursor"
                     } else {
@@ -941,24 +1002,32 @@ impl<S: ByteSource> Ui<S> {
                 ExtensionAction::Allow
                 | ExtensionAction::Deny
                 | ExtensionAction::Always
+                | ExtensionAction::Never
+                    if picker.question.is_some() =>
+                {
+                    self.decide_request(&mut picker, action);
+                }
+                ExtensionAction::Allow
+                | ExtensionAction::Deny
+                | ExtensionAction::Always
                 | ExtensionAction::Never => {
                     if let Some(results) = &mut picker.results
                         && let Some(proposal) = results.proposal.take()
                     {
                         let decision =
                             if matches!(action, ExtensionAction::Allow | ExtensionAction::Always) {
-                                EditDecision::Allow
+                                Decision::Allow
                             } else {
-                                EditDecision::Deny
+                                Decision::Deny
                             };
                         let manifest = results.manifest.clone();
                         let recorded =
                             if matches!(action, ExtensionAction::Always | ExtensionAction::Never) {
-                                self.save_edit_decision(&manifest, decision)
+                                self.save_decision(&manifest, Permission::Edits, decision)
                                     .map(|()| (" always", "; F6 in the list forgets"))
                             } else {
                                 self.extension_grants
-                                    .set(&manifest, decision)
+                                    .set(&manifest, Permission::Edits, decision)
                                     .map(|()| ("", " until unload"))
                                     .map_err(|error| error.to_string())
                             };
@@ -967,7 +1036,7 @@ impl<S: ByteSource> Ui<S> {
                                 results.proposal = Some(proposal);
                                 picker.error = Some(error);
                             }
-                            Ok((_, scope)) if decision == EditDecision::Deny => {
+                            Ok((_, scope)) if decision == Decision::Deny => {
                                 picker.error =
                                     Some(format!("Changes discarded; edits denied{scope}"));
                             }
@@ -1139,6 +1208,25 @@ impl<S: ByteSource> Ui<S> {
                         }
                     }
                 },
+            }
+        } else if let Some(mut run) = picker.question.take() {
+            match (key.code, key.modifiers) {
+                (KeyCode::Enter, KeyModifiers::NONE) => {
+                    run.decide(Choice::Once);
+                    picker.pending = Some(run);
+                }
+                // The later requests of the run would ask again and again.
+                (KeyCode::Esc, _) => {
+                    run.decide(Choice::Run(Decision::Deny));
+                    picker.pending = Some(run);
+                }
+                _ if is_control_char(key, 'c') => {
+                    let early = run.news.report.take();
+                    self.dialog = Some(Dialog::Extensions(picker));
+                    self.finish_extension_run(*run, None, early);
+                    return UiAction::Continue;
+                }
+                _ => picker.question = Some(run),
             }
         } else if let Some(proposal) = picker
             .results
@@ -1534,19 +1622,57 @@ impl<S: ByteSource> Ui<S> {
         }
     }
 
+    /// Decide about the request of a paused run with a key that also counts
+    /// for later runs, and let the run go on.
+    fn decide_request(&mut self, picker: &mut ExtensionPicker, action: ExtensionAction) {
+        let Some(manifest) = picker.running(&self.extensions).cloned() else {
+            return;
+        };
+        let Some(mut run) = picker.question.take() else {
+            return;
+        };
+        let decision = match action {
+            ExtensionAction::Allow | ExtensionAction::Always => Decision::Allow,
+            _ => Decision::Deny,
+        };
+        let origin = run.request().map(|request| request.origin().to_owned());
+        let permission = Permission::Requests(origin.as_deref().unwrap_or_default());
+        let recorded = match action {
+            ExtensionAction::Always | ExtensionAction::Never => {
+                self.save_decision(&manifest, permission, decision)
+            }
+            _ => self
+                .extension_grants
+                .set(&manifest, permission, decision)
+                .map_err(|error| error.to_string()),
+        };
+        match recorded {
+            Ok(()) => {
+                run.decide(Choice::Run(decision));
+                picker.error = None;
+                picker.pending = Some(run);
+            }
+            Err(error) => {
+                picker.error = Some(error);
+                picker.question = Some(run);
+            }
+        }
+    }
+
     /// Save a decision and store every saved decision. Nothing changes when
     /// storing fails.
-    fn save_edit_decision(
+    fn save_decision(
         &mut self,
         manifest: &AnalysisManifest,
-        decision: EditDecision,
+        permission: Permission<'_>,
+        decision: Decision,
     ) -> Result<(), String> {
         let Some(path) = self.extension_grants_path.clone() else {
             return Err("No configuration directory to save the decision in".into());
         };
         let before = self.extension_grants.clone();
         self.extension_grants
-            .save(manifest, decision)
+            .save(manifest, permission, decision)
             .map_err(|error| error.to_string())?;
         crate::settings::extension_grants::write(&path, self.extension_grants.saved()).inspect_err(
             |_| {
@@ -1556,7 +1682,7 @@ impl<S: ByteSource> Ui<S> {
     }
 
     /// Remove what the editor keeps for the extension in a catalog row: its
-    /// private data and the decisions about its edits.
+    /// private data and the decisions about it.
     fn forget_extension(&mut self, index: usize) -> String {
         let Some(Entry::Analysis(manifest)) = self.extensions.entry(index) else {
             return "Nothing is kept for this command".into();
@@ -1574,15 +1700,15 @@ impl<S: ByteSource> Ui<S> {
                 Err(error) => error,
             });
         }
-        if manifest.edits.is_some() || !manifest.storage {
-            messages.push(self.forget_edit_decision(&manifest));
+        if manifest.edits.is_some() || !manifest.origins.is_empty() || !manifest.storage {
+            messages.push(self.forget_decisions(&manifest));
         }
         messages.join("; ")
     }
 
-    fn forget_edit_decision(&mut self, manifest: &AnalysisManifest) -> String {
+    fn forget_decisions(&mut self, manifest: &AnalysisManifest) -> String {
         let (id, name) = (&manifest.id, &manifest.name);
-        if self.extension_grants.decision(manifest).is_none() {
+        if !self.extension_grants.any(manifest) {
             return format!("No decision for {name}");
         }
         let before = self.extension_grants.clone();
@@ -1594,7 +1720,7 @@ impl<S: ByteSource> Ui<S> {
             self.extension_grants = before;
             return error;
         }
-        format!("{name} asks again before applying edits")
+        format!("{name} asks again before {}", manifest.protected_effects())
     }
 
     /// Read the saved decisions again, when the catalog first opens and on
@@ -1705,9 +1831,24 @@ impl<S: ByteSource> Ui<S> {
     }
 
     pub(super) fn take_extension_run(&mut self) -> Option<PendingRun> {
-        match &mut self.dialog {
-            Some(Dialog::Extensions(picker)) => picker.pending.take().map(|run| *run),
-            _ => None,
+        let Some(Dialog::Extensions(picker)) = &mut self.dialog else {
+            return None;
+        };
+        let mut run = picker.pending.take()?;
+        let results = picker.results.as_ref().map(|results| &results.manifest);
+        let source = run.source.as_ref().map(|source| &source.manifest);
+        if let Some(manifest) = source.or(results) {
+            run.requests.remember(manifest, &self.extension_grants);
+        }
+        Some(*run)
+    }
+
+    /// Show what a run wants to send, and wait for a decision.
+    pub(super) fn ask_extension_request(&mut self, run: PendingRun) {
+        if let Some(Dialog::Extensions(picker)) = &mut self.dialog {
+            picker.clear_pointer();
+            picker.error = None;
+            picker.question = Some(Box::new(run));
         }
     }
 
@@ -1768,15 +1909,17 @@ impl<S: ByteSource> Ui<S> {
             analysis,
             revision,
             source,
+            ..
         } = run;
         let Some(run) = source else {
             picker.clear_pointer();
             picker.error = match result {
-                Some(Ok(report)) => {
+                Some(Ok(mut report)) => {
+                    let problem = report.problem.take();
                     if let Some(results) = &mut picker.results {
                         results.redraw(report, analysis);
                     }
-                    None
+                    problem.map(|problem| escaped_text(&problem))
                 }
                 None | Some(Err(RunError::Plugin(Rejection::Canceled))) => {
                     Some("Canceled; the view no longer takes keys".into())
@@ -1800,6 +1943,9 @@ impl<S: ByteSource> Ui<S> {
         };
         let results = match result {
             Some(Ok(report)) => {
+                if let Some(problem) = &report.problem {
+                    error = Some(escaped_text(problem));
+                }
                 let mut proposal = match report.edited {
                     Some(_)
                         if let Some(reason) = self.editor.extension_edit_blocker(&run.manifest) =>
@@ -1825,8 +1971,12 @@ impl<S: ByteSource> Ui<S> {
                     None => None,
                 };
                 let name = &run.manifest.name;
-                match (&proposal, self.extension_grants.decision(&run.manifest)) {
-                    (Some(edit), Some(EditDecision::Allow)) => {
+                match (
+                    &proposal,
+                    self.extension_grants
+                        .decision(&run.manifest, Permission::Edits),
+                ) {
+                    (Some(edit), Some(Decision::Allow)) => {
                         match self.stage_edit(|editor| editor.apply_extension_edit(edit)) {
                             Ok(()) => {
                                 self.dialog = None;
@@ -1840,7 +1990,7 @@ impl<S: ByteSource> Ui<S> {
                         }
                         proposal = None;
                     }
-                    (Some(_), Some(EditDecision::Deny)) => {
+                    (Some(_), Some(Decision::Deny)) => {
                         error =
                             Some("Proposed changes discarded: edits denied until unload".into());
                         proposal = None;
@@ -1891,8 +2041,10 @@ impl<S: ByteSource> Ui<S> {
         let Some(mut run) = self.take_extension_run() else {
             return false;
         };
-        let result = run.analyze_here(&mut self.editor);
-        self.finish_extension_run(run, Some(result), None);
+        match run.analyze_here(&mut self.editor).transpose() {
+            Some(result) => self.finish_extension_run(run, Some(result), None),
+            None => self.ask_extension_request(run),
+        }
         true
     }
 
@@ -1927,6 +2079,7 @@ impl<S: ByteSource> Ui<S> {
         self.extension_view = view_size(area);
         if let Some(Dialog::Extensions(picker)) = &mut self.dialog
             && picker.pending.is_none()
+            && picker.question.is_none()
             && let Some(results) = &mut picker.results
             && results.viewing
             && results.manifest.view
@@ -2019,7 +2172,7 @@ pub(super) fn run(
         .source
         .as_ref()
         .map_or(FileOffset::new(0), |source| source.base);
-    let latest = Mutex::new(News::default());
+    let latest = Mutex::new(std::mem::take(&mut run.news));
     let new_rows = AtomicBool::new(false);
     let terminal = RefCell::new(terminal);
     let guard = RefCell::new(guard);
@@ -2063,8 +2216,50 @@ pub(super) fn run(
     )?;
     redraw_after_worker_resume(&mut terminal.borrow_mut(), &resumed)?;
     let latest = latest.into_inner().unwrap_or_else(PoisonError::into_inner);
-    ui.finish_extension_run(run, result, latest.report);
+    match result.map(Result::transpose) {
+        Some(None) => {
+            run.news = latest;
+            ui.ask_extension_request(run);
+        }
+        Some(result) => ui.finish_extension_run(run, result, latest.report),
+        None => ui.finish_extension_run(run, None, latest.report),
+    }
     Ok(())
+}
+
+/// Rows of a dialog for the address of a request. The rest of a longer one is
+/// not shown.
+const URL_ROWS: usize = 4;
+/// What a row of the dialog has room for after two spaces.
+const URL_COLUMNS: usize = 56;
+
+/// What a request sends, for the question about it. A request has only
+/// printable ASCII, so a character is one column.
+fn request_lines(request: &Request) -> Vec<String> {
+    let url: Vec<char> = request.url.chars().collect();
+    let mut lines = vec![format!("{} to", request.method.name())];
+    let rows = url.chunks(URL_COLUMNS).take(URL_ROWS);
+    lines.extend(rows.map(|row| format!("  {}", row.iter().collect::<String>())));
+    let hidden = url.len().saturating_sub(URL_ROWS * URL_COLUMNS);
+    if hidden > 0 {
+        lines.push(format!("  and {hidden} more characters"));
+    }
+    let names: Vec<&str> = request
+        .headers
+        .iter()
+        .map(|(name, _)| name.as_str())
+        .collect();
+    let mut sent = Vec::new();
+    if !names.is_empty() {
+        sent.push(format!("headers {}", names.join(", ")));
+    }
+    if !request.body.is_empty() {
+        sent.push(format!("{} bytes of data", request.body.len()));
+    }
+    if !sent.is_empty() {
+        lines.push(format!("with {}", sent.join(" and ")));
+    }
+    lines
 }
 
 /// A view row after its address, without the first `hidden` characters. The

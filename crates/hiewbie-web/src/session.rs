@@ -1,6 +1,7 @@
 mod annotations;
 pub(crate) mod blocks;
 mod crypt;
+mod extension_requests;
 mod extensions;
 
 use std::collections::BTreeMap;
@@ -8,7 +9,7 @@ use std::sync::Arc;
 
 use hiewbie_core::codepage::{encode_cp437, pc_glyph};
 use hiewbie_core::encoding;
-use hiewbie_core::extensions::{Catalog, Descriptor, Entry};
+use hiewbie_core::extensions::{Catalog, Decision, Descriptor, Entry};
 use hiewbie_core::formats::compressed::{DecodeSection, DecodedSection, LogicalOffset};
 use hiewbie_core::formats::{
     DecodeLinearRange, DecodedLinearRange, Endian, FileRange, HeaderFieldValue, LinearRangeBacking,
@@ -439,7 +440,24 @@ pub(crate) enum Request {
         data: String,
     },
     ExtensionDecisionsRestore {
-        records: Vec<hiewbie_core::extensions::SavedEditDecision>,
+        records: Vec<hiewbie_core::extensions::SavedDecision>,
+    },
+    /// Decide about the request that the running extension waits with.
+    ExtensionRequestDecide {
+        ticket: u32,
+        allow: bool,
+        /// Also decide about later requests of this module to this server.
+        #[serde(default)]
+        session: bool,
+        /// Save the decision so that it outlasts the page.
+        #[serde(default)]
+        save: bool,
+    },
+    /// What the worker got for a request of the running extension.
+    ExtensionRequestAnswer {
+        ticket: u32,
+        number: u32,
+        outcome: extension_requests::RequestOutcome,
     },
     ExtensionKeep {
         ticket: u32,
@@ -1221,7 +1239,7 @@ pub(crate) struct Frame {
     /// Every saved decision, present only after a change, for the page to
     /// store.
     #[serde(skip_serializing_if = "Option::is_none")]
-    saved_extension_decisions: Option<Vec<hiewbie_core::extensions::SavedEditDecision>>,
+    saved_extension_decisions: Option<Vec<hiewbie_core::extensions::SavedDecision>>,
     /// Private data an extension changed, present once, for the page to store.
     #[serde(skip_serializing_if = "Option::is_none")]
     extension_data: Option<ExtensionDataFrame>,
@@ -1265,7 +1283,7 @@ pub(crate) struct Session<S: ByteSource> {
     extensions: Catalog,
     extension_plugins: Vec<LoadedPlugin>,
     /// Session and saved decisions about edit proposals, per module artifact.
-    extension_grants: hiewbie_core::extensions::EditGrants,
+    extension_grants: hiewbie_core::extensions::Grants,
     /// The page can store saved decisions; set by the first restore.
     /// Private data by extension ID, until the page reloads.
     extension_data: BTreeMap<String, Vec<u8>>,
@@ -1332,7 +1350,7 @@ impl<S: ByteSource> Session<S> {
             file_set_replace: None,
             extensions: Catalog::default(),
             extension_plugins: Vec::new(),
-            extension_grants: hiewbie_core::extensions::EditGrants::default(),
+            extension_grants: hiewbie_core::extensions::Grants::default(),
             extension_data: BTreeMap::new(),
             extension_data_changed: None,
             extension_decision_storage: false,
@@ -1648,6 +1666,8 @@ impl<S: ByteSource> Session<S> {
                 request,
                 Request::ExtensionStep { .. }
                     | Request::ExtensionCancel
+                    | Request::ExtensionRequestDecide { .. }
+                    | Request::ExtensionRequestAnswer { .. }
                     | Request::Resize { .. }
                     | Request::ExtensionDecisionsRestore { .. }
             )
@@ -1666,6 +1686,7 @@ impl<S: ByteSource> Session<S> {
                 | Request::StringsStep { .. }
                 | Request::MacroStep
                 | Request::ExtensionStep { .. }
+                | Request::ExtensionRequestAnswer { .. }
                 | Request::Resize { .. }
                 | Request::ExtensionDecisionsRestore { .. }
         ) {
@@ -1884,6 +1905,28 @@ impl<S: ByteSource> Session<S> {
             }
             Request::ExtensionCancel => {
                 self.cancel_extension();
+                return Ok(());
+            }
+            Request::ExtensionRequestDecide {
+                ticket,
+                allow,
+                session,
+                save,
+            } => {
+                let decision = if allow {
+                    Decision::Allow
+                } else {
+                    Decision::Deny
+                };
+                let scope = extensions::decision_scope(session, save);
+                return self.decide_extension_request(ticket, decision, scope);
+            }
+            Request::ExtensionRequestAnswer {
+                ticket,
+                number,
+                outcome,
+            } => {
+                self.answer_extension_request(ticket, number, outcome);
                 return Ok(());
             }
             Request::ExtensionFinding { ticket, index } => {
@@ -5622,7 +5665,7 @@ mod tests {
 
     #[test]
     fn browser_saved_decisions_need_storage_outlast_the_session_and_can_be_forgotten() {
-        use hiewbie_core::extensions::{EditDecision, SavedEditDecision};
+        use hiewbie_core::extensions::{Decision, SavedDecision};
 
         let mut expected = padding_sample();
         expected[0x10..0x14].fill(0x90);
@@ -5664,7 +5707,7 @@ mod tests {
         let records = frame.saved_extension_decisions.unwrap();
         assert_eq!(records.len(), 1);
         assert_eq!(records[0].id, "int3-to-nop");
-        assert_eq!(records[0].decision, EditDecision::Allow);
+        assert_eq!(records[0].decision, Decision::Allow);
         assert!(first.frame().saved_extension_decisions.is_none());
         assert_eq!(browser_bytes(&mut first), expected);
 
@@ -5691,8 +5734,8 @@ mod tests {
             frame.extensions[index].description,
             "Analyze the marked block · edits always allowed"
         );
-        assert!(frame.extensions[index].decided);
-        assert!(!frame.extensions[0].decided);
+        assert_eq!(frame.extensions[index].decided, Some("applying edits"));
+        assert_eq!(frame.extensions[0].decided, None);
         second.request(Request::Undo);
         second.request(Request::Discard);
 
@@ -5704,7 +5747,7 @@ mod tests {
             "Int3 padding to NOP asks again before applying edits"
         );
         assert_eq!(frame.saved_extension_decisions, Some(Vec::new()));
-        assert!(!frame.extensions[index].decided);
+        assert_eq!(frame.extensions[index].decided, None);
         second.request(Request::ExtensionForget { index });
         assert_eq!(second.frame().status, "No decision for Int3 padding to NOP");
         second.request(Request::ExtensionForget { index: 0 });
@@ -5723,7 +5766,7 @@ mod tests {
         );
         assert_eq!(
             frame.saved_extension_decisions.unwrap()[0].decision,
-            EditDecision::Deny
+            Decision::Deny
         );
         second.request(Request::ExtensionResultsClose);
         rerun_in_browser(&mut second);
@@ -5735,13 +5778,13 @@ mod tests {
 
         // Invalid stored records are refused and keep the current decisions.
         second.request(Request::ExtensionDecisionsRestore {
-            records: vec![SavedEditDecision {
+            records: vec![SavedDecision {
                 id: "Bad".into(),
                 ..records[0].clone()
             }],
         });
         assert!(second.frame().request_failed);
-        assert!(second.frame().extensions[index].decided);
+        assert!(second.frame().extensions[index].decided.is_some());
     }
 
     #[test]
@@ -7175,6 +7218,186 @@ mod tests {
         });
         assert_eq!(session.editor.cursor().get(), prefix as u64);
         assert!(!session.dirty());
+    }
+
+    /// Step a run until it ends or waits, and return its frame.
+    fn step_extension(session: &mut Session<MemorySource>) -> Frame {
+        let ticket = session.frame().extension_run.unwrap().ticket;
+        while session.extension_running(ticket) && !session.extension_waits(ticket) {
+            session.request(Request::ExtensionStep {
+                ticket,
+                elapsed_ms: 0,
+            });
+        }
+        session.frame()
+    }
+
+    #[test]
+    fn browser_asks_before_the_worker_sends_a_request() {
+        let mut session = Session::new(MemorySource::new(b"abc".to_vec()));
+        session.register_analysis_extension(
+            include_bytes!("../../../examples/plugins/known-file/known-file.hxe"),
+            include_bytes!("../../../examples/plugins/known-file/known-file.wasm"),
+        );
+        let index = session.frame().extensions.len() - 1;
+        assert!(
+            session.frame().extensions[index]
+                .description
+                .contains("sends requests")
+        );
+        let run = |session: &mut Session<MemorySource>, server: &str| {
+            request(
+                session,
+                &format!(
+                    r#"{{"action":"run_extension","index":{index},"arguments":["{server}"]}}"#
+                ),
+            );
+            step_extension(session)
+        };
+        let decide = |session: &mut Session<MemorySource>, choice: &str| {
+            let ticket = session.frame().extension_run.unwrap().ticket;
+            request(
+                session,
+                &format!(r#"{{"action":"extension_request_decide","ticket":{ticket},{choice}}}"#),
+            );
+            step_extension(session)
+        };
+        let answer = |session: &mut Session<MemorySource>, outcome: &str| {
+            let run = session.frame().extension_run.unwrap();
+            let (ticket, number) = (run.ticket, run.request.unwrap().number);
+            request(
+                session,
+                &format!(
+                    r#"{{"action":"extension_request_answer","ticket":{ticket},"number":{number},"outcome":{outcome}}}"#
+                ),
+            );
+            step_extension(session)
+        };
+        let public = "https://hashlookup.circl.lu";
+        let local = "http://127.0.0.1:5000";
+
+        let frame = run(&mut session, public);
+        let asked = frame.extension_run.unwrap();
+        assert_eq!(asked.state, "asking");
+        let shown = asked.request.unwrap();
+        assert_eq!(shown.method, Some("GET"));
+        assert_eq!(shown.origin.as_deref(), Some(public));
+        assert!(
+            shown
+                .url
+                .unwrap()
+                .starts_with("https://hashlookup.circl.lu/lookup/sha256/BA7816BF")
+        );
+        assert_eq!(shown.headers.len(), 1);
+        assert_eq!(shown.body_length, 0);
+        // Nothing else happens in this session, and no answer counts yet.
+        request(&mut session, r#"{"action":"goto","input":"1"}"#);
+        assert_eq!(session.editor.cursor(), FileOffset::new(0));
+        session.add_extension_answer(asked.ticket, 0, b"early".to_vec());
+        let frame = answer(&mut session, r#"{"status":200}"#);
+        assert_eq!(frame.extension_run.unwrap().state, "asking");
+
+        // A refusal counts for the rest of this run only.
+        let frame = decide(&mut session, r#""allow":false"#);
+        assert!(frame.extension_run.is_none());
+        let results = frame.extension_results.unwrap();
+        assert_eq!(results.summary, "The server was not asked");
+        assert_eq!(
+            results.problem.as_deref(),
+            Some("requests to https://hashlookup.circl.lu are refused")
+        );
+        assert_eq!(
+            run(&mut session, public).extension_run.unwrap().state,
+            "asking"
+        );
+
+        let sending = decide(&mut session, r#""allow":true"#)
+            .extension_run
+            .unwrap();
+        assert_eq!(sending.state, "sending");
+        let number = sending.request.unwrap().number;
+        assert_eq!(
+            session.extension_request_body(sending.ticket),
+            Some(&b""[..])
+        );
+        // An answer to another request changes nothing.
+        request(
+            &mut session,
+            &format!(
+                r#"{{"action":"extension_request_answer","ticket":{},"number":{},"outcome":"timeout"}}"#,
+                sending.ticket,
+                number + 1
+            ),
+        );
+        assert_eq!(session.frame().extension_run.unwrap().state, "sending");
+        let receiving = answer(&mut session, r#"{"status":200}"#)
+            .extension_run
+            .unwrap();
+        assert_eq!(receiving.state, "receiving");
+        assert_eq!(receiving.request.unwrap().number, number);
+        for part in [
+            &br#"{"FileName": "a"#[..],
+            br#"bc.txt", "FileSize": "3"}"#,
+            b"",
+        ] {
+            session.add_extension_answer(sending.ticket, number, part.to_vec());
+            step_extension(&mut session);
+        }
+        let results = session.frame().extension_results.unwrap();
+        assert_eq!(results.summary, "The server knows this file");
+        assert_eq!(results.problem, None);
+        assert_eq!(results.view[2].text, "Name       abc.txt");
+
+        // A session decision is about one server.
+        run(&mut session, public);
+        let frame = decide(&mut session, r#""allow":true,"session":true"#);
+        assert_eq!(frame.extension_run.unwrap().state, "sending");
+        let frame = answer(&mut session, r#""redirect""#);
+        let results = frame.extension_results.unwrap();
+        assert_eq!(results.summary, "The server did not answer");
+        let problem = results.problem.unwrap();
+        assert!(problem.contains("does not say where"), "{problem}");
+        assert_eq!(frame.extensions[index].decided, Some("sending requests"));
+        let frame = run(&mut session, public);
+        assert_eq!(frame.extension_run.unwrap().state, "sending");
+        request(&mut session, r#"{"action":"extension_cancel"}"#);
+        let frame = run(&mut session, local);
+        assert_eq!(frame.extension_run.unwrap().state, "asking");
+
+        // Only the page can store a decision.
+        let save = r#""allow":false,"session":true,"save":true"#;
+        let frame = decide(&mut session, save);
+        assert!(frame.request_failed);
+        assert!(
+            frame.status.contains("cannot store decisions"),
+            "{}",
+            frame.status
+        );
+        assert_eq!(frame.extension_run.unwrap().state, "asking");
+        request(
+            &mut session,
+            r#"{"action":"extension_decisions_restore","records":[]}"#,
+        );
+        let ticket = session.extension_ticket;
+        let command =
+            format!(r#"{{"action":"extension_request_decide","ticket":{ticket},{save}}}"#);
+        request(&mut session, &command);
+        let saved = session.frame().saved_extension_decisions.unwrap();
+        assert!(step_extension(&mut session).extension_run.is_none());
+        assert_eq!(saved.len(), 1);
+        assert_eq!(saved[0].origin.as_deref(), Some(local));
+        assert!(run(&mut session, local).extension_run.is_none());
+        request(
+            &mut session,
+            &format!(r#"{{"action":"extension_forget","index":{index}}}"#),
+        );
+        let frame = session.frame();
+        assert!(frame.status.contains("asks again before sending requests"));
+        assert_eq!(frame.saved_extension_decisions, Some(Vec::new()));
+        assert_eq!(
+            run(&mut session, public).extension_run.unwrap().state,
+            "asking"
+        );
     }
 
     #[test]

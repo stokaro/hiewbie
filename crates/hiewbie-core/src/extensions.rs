@@ -5,12 +5,16 @@
 //! they reach the document only through
 //! [`crate::Editor::apply_extension_edit`] after the user confirms them.
 
+mod grants;
+
 use sha2::{Digest, Sha256};
 
 use crate::formats::FileRange;
 use crate::{
     ByteSource, Document, DocumentRevision, Error, FileOffset, LiteralReplacement, ViewMode,
 };
+
+pub use grants::{Decision, Grants, MAX_DECISIONS, Permission, SavedDecision};
 
 pub const MAX_MANIFEST_BYTES: usize = 4096;
 pub const MAX_EXTENSION_BYTES: usize = 64 * 1024;
@@ -150,6 +154,8 @@ pub const MAX_ARGUMENTS: usize = 4;
 pub const MAX_ARGUMENT_BYTES: usize = 256;
 /// The most texts one argument can offer to choose from.
 pub const MAX_CHOICES: usize = 16;
+/// The longest choice, which the form of the terminal shows whole.
+const MAX_CHOICE_BYTES: usize = 32;
 /// The most bytes a module gets from a file the user chose.
 pub const MAX_ARGUMENT_FILE_BYTES: usize = 1024 * 1024;
 /// The most bytes of a file that a module reads in parts.
@@ -248,7 +254,9 @@ impl Argument {
         let mut choices = Vec::new();
         if kind == ArgumentKind::Choice {
             for choice in default.split('|') {
-                let valid = valid_name(choice) && choice.trim() == choice && choice.len() <= 24;
+                let valid = valid_name(choice)
+                    && choice.trim() == choice
+                    && choice.len() <= MAX_CHOICE_BYTES;
                 if !valid || choices.len() == MAX_CHOICES || choices.iter().any(|old| old == choice)
                 {
                     return None;
@@ -335,6 +343,9 @@ pub struct AnalysisManifest {
     /// Declared with `reads=view`: the module gets the size of the view and
     /// the selected column, and an event when the size changes.
     pub view: bool,
+    /// Declared with `http=` lines: the servers the module can send requests
+    /// to, each with the user's consent.
+    pub origins: Vec<String>,
     /// Declared with `capability=`: the module may propose changes.
     pub edits: Option<EditCapability>,
     /// Declared with `storage=private`: the host keeps a small block of data
@@ -508,6 +519,7 @@ impl AnalysisManifest {
             (self.output.is_some(), "has output"),
             (self.long, "can take minutes"),
             (!self.uses.is_empty(), "uses a service"),
+            (!self.origins.is_empty(), "sends requests"),
             (!self.arguments.is_empty(), "has values"),
         ]
         .into_iter()
@@ -517,6 +529,16 @@ impl AnalysisManifest {
             String::new()
         } else {
             format!(" · {}", traits.join(", "))
+        }
+    }
+
+    /// What the user decides about, for a message that it asks again.
+    #[must_use]
+    pub fn protected_effects(&self) -> &'static str {
+        match (self.edits.is_some(), self.origins.is_empty()) {
+            (_, true) => "applying edits",
+            (false, false) => "sending requests",
+            (true, false) => "applying edits or sending requests",
         }
     }
 
@@ -610,6 +632,47 @@ pub(crate) fn valid_id(id: &str) -> bool {
         && id
             .bytes()
             .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')
+}
+
+/// Servers one module can send requests to.
+pub const MAX_ORIGINS: usize = 8;
+const MAX_ORIGIN_BYTES: usize = 128;
+
+/// Whether the text is a scheme, a host and an optional port, as a browser
+/// writes an origin. Requests leave this computer only over HTTPS.
+fn valid_origin(text: &str) -> bool {
+    let (host, default_port) = match (text.strip_prefix("https://"), text.strip_prefix("http://")) {
+        (Some(host), _) => (host, "443"),
+        (None, Some(host)) => (host, "80"),
+        (None, None) => return false,
+    };
+    let (host, port) = match host.strip_prefix("[::1]") {
+        Some("") => ("[::1]", None),
+        Some(port) => match port.strip_prefix(':') {
+            Some(port) => ("[::1]", Some(port)),
+            None => return false,
+        },
+        None => host
+            .split_once(':')
+            .map_or((host, None), |(host, port)| (host, Some(port))),
+    };
+    let valid_port = port.is_none_or(|port| {
+        port != default_port
+            && !port.starts_with('0')
+            && port.bytes().all(|byte| byte.is_ascii_digit())
+            && port.parse::<u16>().is_ok()
+    });
+    let here = matches!(host, "localhost" | "127.0.0.1" | "[::1]");
+    let name = host.split('.').all(|label| {
+        !label.is_empty()
+            && label.len() <= 63
+            && !label.starts_with('-')
+            && !label.ends_with('-')
+            && label
+                .bytes()
+                .all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit() || byte == b'-')
+    });
+    text.len() <= MAX_ORIGIN_BYTES && valid_port && (here || (name && text.starts_with("https://")))
 }
 
 fn valid_name(name: &str) -> bool {
@@ -790,6 +853,19 @@ fn parse_analysis(input: &str) -> Result<AnalysisManifest, Error> {
         }
         arguments.push(argument);
     }
+    let mut origins = Vec::<String>::new();
+    while let Some(origin) = line.and_then(|line| line.strip_prefix("http=")) {
+        line = lines.next();
+        if !valid_origin(origin) || origins.iter().any(|other| other == origin) {
+            return Err(manifest_error(
+                "expected a new http=https://host, or http= with this computer",
+            ));
+        }
+        if origins.len() == MAX_ORIGINS {
+            return Err(manifest_error("a module can name 8 servers"));
+        }
+        origins.push(origin.into());
+    }
     let edits = match line {
         None => None,
         Some("capability=edit") if input == Input::Document => {
@@ -816,15 +892,15 @@ fn parse_analysis(input: &str) -> Result<AnalysisManifest, Error> {
     }
     // A saved decision belongs to one module. With a service, another module
     // would decide what it applies to.
-    if !uses.is_empty() && edits.is_some() {
+    if !uses.is_empty() && (edits.is_some() || !origins.is_empty()) {
         return Err(manifest_error(
-            "a module that uses a service cannot propose an edit",
+            "a module that uses a service cannot propose an edit or send requests",
         ));
     }
     // The header command only shows a file, at once and without a question.
-    if !formats.is_empty() && (edits.is_some() || !arguments.is_empty()) {
+    if !formats.is_empty() && (edits.is_some() || !arguments.is_empty() || !origins.is_empty()) {
         return Err(manifest_error(
-            "a module that opens a format cannot ask for values or propose an edit",
+            "a module that opens a format cannot ask for values, send requests or propose an edit",
         ));
     }
     Ok(AnalysisManifest {
@@ -838,6 +914,7 @@ fn parse_analysis(input: &str) -> Result<AnalysisManifest, Error> {
         names,
         image,
         view,
+        origins,
         edits,
         storage,
         output,
@@ -847,167 +924,6 @@ fn parse_analysis(input: &str) -> Result<AnalysisManifest, Error> {
         arguments,
         help,
     })
-}
-
-/// The user's decision about one extension's edit proposals.
-#[derive(Clone, Copy, Debug, Eq, PartialEq, serde::Deserialize, serde::Serialize)]
-#[serde(rename_all = "snake_case")]
-pub enum EditDecision {
-    /// Apply each proposal without asking.
-    Allow,
-    /// Discard each proposal without asking.
-    Deny,
-}
-
-/// A saved decision as a frontend stores it between sessions.
-#[derive(Clone, Debug, Eq, PartialEq, serde::Deserialize, serde::Serialize)]
-#[serde(deny_unknown_fields)]
-pub struct SavedEditDecision {
-    pub id: String,
-    /// Lowercase hexadecimal SHA-256 of the module.
-    pub sha256: String,
-    pub decision: EditDecision,
-}
-
-/// Decisions about edit proposals. Each belongs to one module artifact: the
-/// extension ID together with the module SHA-256, so a changed module asks
-/// again. A session decision ends on unload or when the session ends. A
-/// saved decision lasts until it is forgotten; the frontend stores it.
-#[derive(Clone, Debug, Default)]
-pub struct EditGrants {
-    entries: Vec<(String, [u8; 32], EditDecision)>,
-    saved: Vec<(String, [u8; 32], EditDecision)>,
-}
-
-/// Bundled and local entries together; one decision each is enough.
-const MAX_EDIT_GRANTS: usize = 2 * MAX_LOCAL_EXTENSIONS;
-/// Saved decisions, one per extension ID.
-pub const MAX_SAVED_EDIT_DECISIONS: usize = 64;
-
-impl EditGrants {
-    /// The decision for this exact artifact, or `None` to ask. A session
-    /// decision comes before a saved one.
-    pub fn decision(&self, manifest: &AnalysisManifest) -> Option<EditDecision> {
-        self.entries
-            .iter()
-            .chain(&self.saved)
-            .find(|(id, sha256, _)| *id == manifest.id && *sha256 == manifest.sha256)
-            .map(|(_, _, decision)| *decision)
-    }
-
-    /// Whether the decision for this artifact is a saved one.
-    pub fn is_saved(&self, manifest: &AnalysisManifest) -> bool {
-        self.decision(manifest).is_some()
-            && !self
-                .entries
-                .iter()
-                .any(|(id, sha256, _)| *id == manifest.id && *sha256 == manifest.sha256)
-    }
-
-    /// Save a decision for a manifest that declares the edit capability. It
-    /// replaces any decision for the same ID; the caller stores
-    /// [`Self::saved`] afterwards.
-    pub fn save(
-        &mut self,
-        manifest: &AnalysisManifest,
-        decision: EditDecision,
-    ) -> Result<(), Error> {
-        Self::check_capability(manifest)?;
-        let replaced = self.saved.iter().any(|(id, _, _)| *id == manifest.id);
-        if !replaced && self.saved.len() == MAX_SAVED_EDIT_DECISIONS {
-            return Err(Error::LimitExceeded {
-                resource: "saved extension edit decisions",
-                limit: MAX_SAVED_EDIT_DECISIONS,
-            });
-        }
-        self.revoke(&manifest.id);
-        self.saved.retain(|(id, _, _)| *id != manifest.id);
-        self.saved
-            .push((manifest.id.clone(), manifest.sha256, decision));
-        Ok(())
-    }
-
-    /// Replace the saved decisions with stored ones. Invalid or duplicate
-    /// records reject the whole set and keep the current one.
-    pub fn restore(&mut self, records: &[SavedEditDecision]) -> Result<(), Error> {
-        let invalid = |reason: &str| Error::Analysis(format!("Invalid saved decision: {reason}"));
-        if records.len() > MAX_SAVED_EDIT_DECISIONS {
-            return Err(Error::LimitExceeded {
-                resource: "saved extension edit decisions",
-                limit: MAX_SAVED_EDIT_DECISIONS,
-            });
-        }
-        let mut saved = Vec::with_capacity(records.len());
-        for record in records {
-            if !valid_id(&record.id) {
-                return Err(invalid("expected an extension ID"));
-            }
-            let digest =
-                parse_digest(&record.sha256).ok_or_else(|| invalid("expected a SHA-256"))?;
-            if saved.iter().any(|(id, _, _)| *id == record.id) {
-                return Err(invalid("duplicate extension ID"));
-            }
-            saved.push((record.id.clone(), digest, record.decision));
-        }
-        self.saved = saved;
-        Ok(())
-    }
-
-    /// The saved decisions to store, in the order they were made.
-    pub fn saved(&self) -> Vec<SavedEditDecision> {
-        self.saved
-            .iter()
-            .map(|(id, sha256, decision)| SavedEditDecision {
-                id: id.clone(),
-                sha256: hex_digest(sha256),
-                decision: *decision,
-            })
-            .collect()
-    }
-
-    /// Remove the session and saved decisions for an extension ID. Returns
-    /// whether a saved decision was removed.
-    pub fn forget(&mut self, id: &str) -> bool {
-        self.revoke(id);
-        let before = self.saved.len();
-        self.saved.retain(|(saved, _, _)| saved != id);
-        self.saved.len() != before
-    }
-
-    fn check_capability(manifest: &AnalysisManifest) -> Result<(), Error> {
-        if manifest.edits.is_some() {
-            Ok(())
-        } else {
-            Err(Error::Analysis(
-                "The extension does not declare an edit capability".into(),
-            ))
-        }
-    }
-
-    /// Record a decision for a manifest that declares an edit capability.
-    pub fn set(
-        &mut self,
-        manifest: &AnalysisManifest,
-        decision: EditDecision,
-    ) -> Result<(), Error> {
-        Self::check_capability(manifest)?;
-        self.revoke(&manifest.id);
-        if self.entries.len() == MAX_EDIT_GRANTS {
-            return Err(Error::LimitExceeded {
-                resource: "extension edit decisions",
-                limit: MAX_EDIT_GRANTS,
-            });
-        }
-        self.entries
-            .push((manifest.id.clone(), manifest.sha256, decision));
-        Ok(())
-    }
-
-    /// End the session decisions for an extension ID, as an unload does.
-    /// Saved decisions stay until [`Self::forget`].
-    pub fn revoke(&mut self, id: &str) {
-        self.entries.retain(|(granted, _, _)| granted != id);
-    }
 }
 
 /// What a module wants to change, before the host checks it.
@@ -1771,117 +1687,81 @@ mod tests {
     }
 
     #[test]
-    fn edit_decisions_belong_to_one_artifact_and_end_on_revoke() {
-        let parse = |text: &str| match Descriptor::parse(text).unwrap() {
-            Descriptor::Analysis(manifest) => manifest,
-            Descriptor::Operation(_) => panic!("expected an analysis manifest"),
-        };
-        let editing = parse(&(analysis(&[]) + "capability=edit\n"));
-        let mut grants = EditGrants::default();
-        assert_eq!(grants.decision(&editing), None);
-        grants.set(&editing, EditDecision::Allow).unwrap();
-        assert_eq!(grants.decision(&editing), Some(EditDecision::Allow));
-        grants.set(&editing, EditDecision::Deny).unwrap();
-        assert_eq!(grants.decision(&editing), Some(EditDecision::Deny));
-        // A different module under the same ID is a different artifact.
-        let changed = parse(
-            &(analysis(&[(
-                "sha256",
-                "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
-            )]) + "capability=edit\n"),
-        );
-        assert_eq!(grants.decision(&changed), None);
-        // Only a declared capability can be granted.
-        assert!(
-            grants
-                .set(&parse(&analysis(&[])), EditDecision::Allow)
-                .is_err()
-        );
-        grants.revoke("int3-runs");
-        assert_eq!(grants.decision(&editing), None);
-        for index in 0..MAX_EDIT_GRANTS {
-            let mut other = editing.clone();
-            other.id = format!("id-{index}");
-            grants.set(&other, EditDecision::Allow).unwrap();
+    fn a_server_is_written_as_a_browser_writes_an_origin() {
+        for origin in [
+            "https://example.com",
+            "https://a-b.example.com:8443",
+            "https://localhost",
+            "https://192.0.2.7",
+            "http://127.0.0.1",
+            "http://localhost:8080",
+            "http://[::1]:65535",
+        ] {
+            assert!(valid_origin(origin), "{origin}");
         }
-        assert!(grants.set(&editing, EditDecision::Allow).is_err());
-    }
+        for origin in [
+            "",
+            "https://",
+            "example.com",
+            "ftp://example.com",
+            "https://example.com/",
+            "https://example.com/path",
+            "https://user@example.com",
+            "https://example.com:443",
+            "https://example.com:",
+            "https://example.com:0443",
+            "https://example.com:65536",
+            "https://example.com:+1",
+            "https://Example.com",
+            "https://ex\u{e4}mple.com",
+            "https://example..com",
+            "https://example.com.",
+            "https://-example.com",
+            "https://*.example.com",
+            "https://[::2]",
+            "http://[::1]x",
+            "http://example.com",
+            "http://127.0.0.1:80",
+            "http://192.168.0.1",
+        ] {
+            assert!(!valid_origin(origin), "{origin}");
+        }
+        let long = format!("https://{}.com", ["a"; 64].join("."));
+        assert!(!valid_origin(&long));
 
-    #[test]
-    fn saved_decisions_survive_unload_round_trip_and_are_forgotten_explicitly() {
-        let parse = |text: &str| match Descriptor::parse(text).unwrap() {
-            Descriptor::Analysis(manifest) => manifest,
-            Descriptor::Operation(_) => panic!("expected an analysis manifest"),
+        let origins = |lines: &str| match Descriptor::parse(&(analysis(&[]) + lines)) {
+            Ok(Descriptor::Analysis(manifest)) => Ok(manifest.origins),
+            Ok(Descriptor::Operation(_)) => panic!("expected an analysis manifest"),
+            Err(error) => Err(error.to_string()),
         };
-        let editing = parse(&(analysis(&[]) + "capability=edit\n"));
-        let mut grants = EditGrants::default();
-        assert!(
-            grants
-                .save(&parse(&analysis(&[])), EditDecision::Allow)
-                .is_err()
-        );
-        grants.save(&editing, EditDecision::Allow).unwrap();
-        assert_eq!(grants.decision(&editing), Some(EditDecision::Allow));
-        assert!(grants.is_saved(&editing));
-        // Unload ends session decisions only.
-        grants.revoke(&editing.id);
-        assert_eq!(grants.decision(&editing), Some(EditDecision::Allow));
-        // A session decision takes precedence until it ends.
-        grants.set(&editing, EditDecision::Deny).unwrap();
-        assert_eq!(grants.decision(&editing), Some(EditDecision::Deny));
-        assert!(!grants.is_saved(&editing));
-        grants.revoke(&editing.id);
-
-        let records = grants.saved();
         assert_eq!(
-            records,
-            vec![SavedEditDecision {
-                id: "int3-runs".into(),
-                sha256: DIGEST.into(),
-                decision: EditDecision::Allow,
-            }]
+            origins("argument=id:text:ID:\nhttp=https://example.com\ncapability=edit\n"),
+            Ok(vec!["https://example.com".into()])
         );
-        let mut restored = EditGrants::default();
-        restored.restore(&records).unwrap();
-        assert_eq!(restored.decision(&editing), Some(EditDecision::Allow));
-        // A changed module does not match the saved artifact.
-        let changed = parse(
-            &(analysis(&[(
-                "sha256",
-                "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
-            )]) + "capability=edit\n"),
+        let many: String = (0..9)
+            .map(|index| format!("http=https://{index}.example\n"))
+            .collect();
+        assert_eq!(
+            origins(many.trim_end_matches("http=https://8.example\n"))
+                .unwrap()
+                .len(),
+            8
         );
-        assert_eq!(restored.decision(&changed), None);
-        // Saving the changed module replaces the decision for that ID.
-        restored.save(&changed, EditDecision::Deny).unwrap();
-        assert_eq!(restored.saved().len(), 1);
-        assert_eq!(restored.decision(&editing), None);
-        assert!(restored.forget(&changed.id));
-        assert!(!restored.forget(&changed.id));
-        assert_eq!(restored.decision(&changed), None);
-
-        // Invalid records reject the whole set and keep the current one.
-        restored.restore(&records).unwrap();
-        let mut bad = records.clone();
-        bad[0].sha256 = DIGEST.to_uppercase();
-        assert!(restored.restore(&bad).is_err());
-        let mut bad = records.clone();
-        bad[0].id = "Bad ID".into();
-        assert!(restored.restore(&bad).is_err());
-        let duplicate = [records[0].clone(), records[0].clone()];
-        assert!(restored.restore(&duplicate).is_err());
-        assert_eq!(restored.decision(&editing), Some(EditDecision::Allow));
-        let many = (0..=MAX_SAVED_EDIT_DECISIONS)
-            .map(|index| SavedEditDecision {
-                id: format!("id-{index}"),
-                ..records[0].clone()
-            })
-            .collect::<Vec<_>>();
-        assert!(restored.restore(&many).is_err());
-        assert!(restored.restore(&many[1..]).is_ok());
-        let mut extra = editing.clone();
-        extra.id = "extra".into();
-        assert!(restored.save(&extra, EditDecision::Allow).is_err());
+        for (lines, reason) in [
+            (many.as_str(), "8 servers"),
+            (
+                "http=https://example.com\nhttp=https://example.com\n",
+                "expected a new http=",
+            ),
+            (
+                "uses=base64:1\nhttp=https://example.com\n",
+                "uses a service",
+            ),
+            ("capability=edit\nhttp=https://example.com\n", "extra line"),
+        ] {
+            let error = origins(lines).unwrap_err();
+            assert!(error.contains(reason), "{lines}: {error}");
+        }
     }
 
     #[test]
@@ -2267,7 +2147,7 @@ mod tests {
             texts.join("|")
         };
         assert!(choice(&list(MAX_CHOICES)).is_ok());
-        assert!(choice(&format!("a|{}", "x".repeat(24))).is_ok());
+        assert!(choice(&format!("a|{}", "x".repeat(MAX_CHOICE_BYTES))).is_ok());
         for bad in [
             "",
             "one",
@@ -2277,7 +2157,7 @@ mod tests {
             "one|one",
             "one| two",
             "one|\u{3b2}",
-            &format!("a|{}", "x".repeat(25)),
+            &format!("a|{}", "x".repeat(MAX_CHOICE_BYTES + 1)),
             &list(MAX_CHOICES + 1),
         ] {
             assert!(choice(bad).is_err(), "{bad}");
