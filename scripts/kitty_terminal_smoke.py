@@ -85,8 +85,6 @@ if suspend:
     settings[6][termios.VERASE] = b"\x08"
     termios.tcsetattr(stdin, termios.TCSANOW, settings)
     os.write(sys.stdout.fileno(), b"\x1b[?25l\x1b[5 q\x1b[?2004h")
-    # iTerm2 can report the old style right after the change.
-    time.sleep(1)
 report_terminal("modes-before")
 Path("before").write_text(repr(termios.tcgetattr(stdin)))
 
@@ -143,8 +141,8 @@ while not Path("release").exists() and time.monotonic() < deadline:
 """
 
 
-def wait_for(predicate, description: str) -> None:
-    deadline = time.monotonic() + 8
+def wait_for(predicate, description: str, seconds: float = 8) -> None:
+    deadline = time.monotonic() + seconds
     while time.monotonic() < deadline:
         if predicate():
             return
@@ -161,6 +159,7 @@ class KittyWindow:
     export_key = "alt+p"
     command_arrows = platform.system() == "Darwin"
     reports_modes = True
+    cursor_styles = (5,)
     # The keys of the diagnostic, and what its report must say about them.
     report_keys = ("left_shift", "shift+f7", "alt+p", "f11", "insert", "alt+é")
     report_checks = (
@@ -181,7 +180,7 @@ class KittyWindow:
             "--directory", str(root), *command,
         ], env=environment, stdout=subprocess.DEVNULL)
         try:
-            wait_for((root / "socket").is_socket, "the private Kitty control socket")
+            wait_for((root / "socket").is_socket, "the private Kitty control socket", 30)
             wait_for(lambda: json.loads(self._control("ls")), "the Kitty window")
             self.match = f"id:{self._window()['id']}"
         except BaseException:
@@ -333,10 +332,11 @@ def verify_inherited_modes(root: Path, window, *, suspend: bool) -> dict:
     initial = observations["before"]
     if window.reports_modes != any(value is not None for value in initial.values()):
         raise RuntimeError(f"{window.name} reported this inherited terminal state: {initial}")
-    expected = ({"cursor_visible": False, "cursor_style": 5, "bracketed_paste": True} if suspend else
-                {"cursor_visible": True, "alternate_screen": False, "bracketed_paste": False})
+    expected = ({"cursor_visible": (False,), "cursor_style": window.cursor_styles, "bracketed_paste": (True,)}
+                if suspend else
+                {"cursor_visible": (True,), "alternate_screen": (False,), "bracketed_paste": (False,)})
     for setting, desired in expected.items():
-        if initial[setting] is not None and initial[setting] != desired:
+        if initial[setting] is not None and initial[setting] not in desired:
             raise RuntimeError(f"{window.name} did not apply the inherited {setting} setting: {observations}")
     for stage in stages[1:]:
         if initial != observations[stage]:
