@@ -4170,7 +4170,7 @@ def crypt_transform(binary: Path, directory: Path) -> None:
         session.send(b"\r", "Refuse to apply to the read-only source", expect_output=b"read-only")
         session.send(F1, "Open Crypt preview Help", expect_output=b"[Crypt preview]")
         session.send(b" ", "Choose Export without a function key", expect_output=b"Export Crypt preview")
-        session.send(os.fsencode(path) + b"\r", "Refuse the source as output", expect_output=b"distinct")
+        session.send(os.fsencode(path) + b"\r", "Refuse the source as output", expect_output=b"document")
         session.send(CTRL_U + os.fsencode(export_path) + b"\r", "Export only the preview bytes", commit_path=export_path)
         if export_path.read_bytes() != original[2:6]:
             session.fail("Crypt export contains unexpected bytes")
