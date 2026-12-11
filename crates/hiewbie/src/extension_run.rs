@@ -13,6 +13,7 @@ use hiewbie_plugin::{
     Analysis, Given, MAX_MODULE_BYTES, News, Plugin, Rejection, Report, ViewSize,
 };
 
+use crate::clipboard;
 use crate::settings::extension_data;
 use crate::terminal::escaped_text;
 
@@ -31,9 +32,13 @@ pub(crate) fn read_manifest(path: &Path) -> Result<String, String> {
     String::from_utf8(input).map_err(|_| "Extension manifest must be UTF-8".into())
 }
 
-/// The bytes of a file the user named for an argument. Only an ordinary file
-/// counts, so a device or a pipe cannot block the editor.
+/// The bytes of a file the user named for an argument, or the text on the
+/// clipboard for `*`. Only an ordinary file counts, so a device or a pipe
+/// cannot block the editor.
 pub(crate) fn read_argument_file(path: &str, limit: usize) -> Result<Vec<u8>, String> {
+    if path == "*" {
+        return clipboard::read(limit.min(clipboard::MAX_TEXT_BYTES)).map(String::into_bytes);
+    }
     // The message follows a label in one line of a dialog.
     let describe = |error: io::Error| match error.kind() {
         io::ErrorKind::NotFound => "no such file".to_owned(),
