@@ -61,8 +61,10 @@ class ScriptedWindow:
     def __init__(self, root: Path, command: list[str]) -> None:
         self.root = root
         starter = root / "start.sh"
-        # iTerm2 keeps the cleared line in the history, which its text includes.
-        wait = r"read -r _; : > started; printf '\033[2J\033[3J'" if self.loses_first_press else ":"
+        # iTerm2 keeps a cleared line in the history, which its text includes, so
+        # the keys of this step are not shown.
+        wait = (r"stty -echo; read -r _; stty echo; : > started; printf '\033[2J\033[3J'"
+                if self.loses_first_press else ":")
         starter.write_text(f"#!/bin/sh\ncd {shlex.quote(str(root))}\n{wait}\nclear\nexec {shlex.join(command)}\n")
         starter.chmod(0o755)
         self.window = self.open(starter)
