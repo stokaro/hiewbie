@@ -1,6 +1,6 @@
 # Build and release specification
 
-**Status: build, artifact evidence, and macOS signed candidates implemented; full release distribution planned.** A pinned
+**Status: build, artifact evidence, signed macOS candidates, and a workflow that assembles and verifies one complete candidate are implemented; no release is published.** A pinned
 Rust workspace, native editor, `xtask`, and matrix-derived CI are present.
 [build/targets.json](../build/targets.json) records each required target's
 configured strategy and remaining blockers. Actual verification belongs to the
@@ -312,12 +312,31 @@ remaining exact-artifact/minimum-runtime proof.
 | Targets | Selected runtime intent | Selected build inputs / remaining qualification |
 | --- | --- | --- |
 | Both macOS architectures | macOS **15** | Rust 1.100.1, Apple clang and macOS SDK; `MACOSX_DEPLOYMENT_TARGET=15.0` is applied by `xtask build` and derived CI settings. Exact Xcode/SDK versions belong to build evidence. |
-| Windows x64 MSVC | Windows **10 1809 / build 17763**; Server 2019 is the corresponding server API generation | MSVC tools from Visual Studio 2022 or newer and Windows SDK; record the exact toolset in build evidence. Both Windows targets link the C runtime statically (`.cargo/config.toml`), so the ZIP needs no Visual C++ redistributable; inspection rejects `vcruntime`, `msvcp` and related DLL imports. Qualify the inspected artifact with the 33-scenario `Windows1809Minimum` raw-ConPTY profile; current Windows runners separately exercise bracketed paste because build 17763 consumes that framing before the application receives it. |
-| Windows ARM64 MSVC | Windows **11 / build 22000**; runtime evidence records its reported NT kernel version as **10.0** | Native ARM64 MSVC toolchain, matching SDK, full ConPTY replay, Windows Terminal smoke, imports, and minimum-runtime evidence. |
+| Windows x64 MSVC | Windows **10 1809 / build 17763**; Server 2019 is the corresponding server API generation | MSVC tools from Visual Studio 2022 or newer and Windows SDK; record the exact toolset in build evidence. Both Windows targets link the C runtime statically (`.cargo/config.toml`), so the ZIP needs no Visual C++ redistributable; inspection rejects `vcruntime`, `msvcp` and related DLL imports. Qualify the inspected artifact with the 44-scenario `Windows1809Minimum` raw-ConPTY profile; current Windows runners separately exercise bracketed paste because build 17763 consumes that framing before the application receives it. |
+| Windows ARM64 MSVC | Windows **11 25H2 / build 26200**; runtime evidence records its reported NT kernel version as **10.0** | Native ARM64 MSVC toolchain, matching SDK, full ConPTY replay, Windows Terminal smoke, imports, and minimum-runtime evidence. |
 | Linux x64 / ARM64 GNU | Ubuntu **22.04**, kernel **5.15**, glibc **2.35** | Matching GNU development sysroot. The [Jammy guest replay](evidence/linux-gnu-minimum.md) records package qualification for both architectures at one source revision. |
 | Linux RISC-V GNU | Ubuntu **24.04**, kernel **6.8**, glibc **2.39** | Pinned GNU cross-linker and matching RISC-V sysroot. Per-commit QEMU evidence comes from the RISC-V workflow in section 5. |
 | Both FreeBSD architectures | FreeBSD **14.5-RELEASE** | Architecture-specific sysroots and QEMU guests in section 5. Rust 1.100.1 for both CPUs. |
 | Browser/WASM | **Google Chrome 120.0.6099.109 on Linux x64**; Rust 1.100.1 default Wasm feature set plus DOM keyboard and local File/Blob import/download | The same clean-checkout release-candidate ZIP is exercised in current Chrome and pinned Chrome for Testing 120. Other browser families and host environments are not release-qualified. Full release aggregation remains #98. |
+
+hiewbie supports only hosts that their vendor still supports. The dates below come
+from the vendors' pages on **2026-12-11**. Check them again before a release claims
+support, and move a floor that has run out.
+
+| Floor | Supported by its vendor | Until |
+| --- | --- | --- |
+| macOS 15 | All editions. Apple publishes no end date; [its list of security releases][Apple security] has macOS 15.8.3 of 2026-11-09. | Not announced |
+| Windows build 17763 | [Windows 10 Enterprise LTSC 2019][LTSC 2019] and [Windows Server 2019][Server 2019]. Other editions of Windows 10 1809 are out of support. | 2029-01-09 |
+| Windows 11 build 26200 | [Windows 11 25H2][Windows 11 releases]: Home and Pro, then Enterprise and Education | 2027-10-12, 2028-10-10 |
+| Ubuntu 22.04 | [Standard security maintenance][Ubuntu releases] | 2027-05 |
+| Ubuntu 24.04 | [Standard security maintenance][Ubuntu releases] | 2029-05 |
+| FreeBSD 14.5 | [releng/14.5][FreeBSD support] | 2027-06-30 |
+
+The Windows ARM64 floor was build 22000 (21H2) until December 2026. That release left
+support in October 2024, and no hosted runner has it. Build 26200 is the oldest build
+of the hosted ARM64 runner. Windows 11 24H2 (build 26100) has the same monthly updates
+as 25H2, but no replay ran on it, so it is not a supported floor. When GitHub updates the
+runner image, the floor needs a new decision.
 
 The [Rust 1.100.1 platform table][Rust targets] gives compiler target floors;
 application dependencies and APIs can impose newer requirements. The chosen
@@ -473,6 +492,11 @@ separate part of #98. The checked-in manifest stays pending rather than embeddin
 stale success from one developer machine.
 
 [Rust targets]: https://github.com/rust-lang/rust/blob/1.100.1/src/doc/rustc/src/platform-support.md
+[Apple security]: https://support.apple.com/en-us/100100
+[LTSC 2019]: https://learn.microsoft.com/en-us/lifecycle/products/windows-10-enterprise-ltsc-2019
+[Server 2019]: https://learn.microsoft.com/en-us/lifecycle/products/windows-server-2019
+[Windows 11 releases]: https://learn.microsoft.com/en-us/windows/release-health/windows11-release-information
+[Ubuntu releases]: https://ubuntu.com/about/release-cycle
 [Rust macOS]: https://github.com/rust-lang/rust/blob/1.100.1/src/doc/rustc/src/platform-support/apple-darwin.md
 [Rust Windows]: https://github.com/rust-lang/rust/blob/1.100.1/src/doc/rustc/src/platform-support/windows-msvc.md
 [Rust FreeBSD]: https://github.com/rust-lang/rust/blob/1.100.1/src/doc/rustc/src/platform-support/freebsd.md
@@ -507,8 +531,9 @@ and changed signed bytes fail the job.
 
 ### Signed macOS candidates
 
-The [macOS candidate workflow](../.github/workflows/macos-release.yml) runs for
-`v<workspace version>` tags and manual dispatch. The existing **Rust** workflow's
+The [macOS candidate workflow](../.github/workflows/macos-release.yml) runs by manual
+dispatch and as a part of the [release candidate](#release-candidates), which also runs
+for `v<workspace version>` tags. The existing **Rust** workflow's
 `macos_signing` input also calls it from the selected branch, which permits testing
 the first signing change before the new workflow reaches `main`. With that input,
 the run builds macOS candidates only; ordinary Rust CI remains unchanged.
@@ -564,7 +589,8 @@ archive and SHA-256 sidecar are created only after notarization. The workflow
 extracts each archive, checks every packaged file against `package.json`, checks
 that its executable is exactly the notarized one, verifies its signature, and
 runs help/version/capability output and the existing Unix PTY suite natively.
-This evidence is recorded separately from minimum-runtime qualification.
+The native runners have the selected macOS floor, so this replay also writes the
+minimum-runtime evidence of each thin package.
 
 The macOS floor is macOS 15. It was macOS 11.0 until December 2026. No macOS 11
 host was available for either architecture. Apple's virtualization framework
@@ -875,10 +901,37 @@ notices, license and lockfile.
 After upload, run the same command on the downloaded assets (`gh release
 download TAG --dir DIR`) to verify the published inventory. Like
 `validate-evidence`, the gate trusts producer records and is not an
-attestation. No workflow assembles a complete candidate yet, and no target has
-all of the evidence the gate requires. Archive readers bound entry counts and
+attestation. Archive readers bound entry counts and
 expanded size, accept only regular files and reject paths that leave the
 archive.
+
+### Release candidates
+
+The [release candidate workflow](../.github/workflows/release-candidate.yml) produces the
+two directories for one commit and runs the gate on them. Start it on `main`, or push a
+`v<workspace version>` tag, after all runs of that commit are green.
+
+```text
+green runs of the commit ──┬─ Rust ──> Windows executables ──> replay on build 17763 ─┐
+                           ├─ Web, RISC-V, FreeBSD: tested archives ──────────────────┤
+                           └─ Fuzz, large files, restart durability: only required    ├─> verify-release
+sign and notarize macOS ──────> replay on macOS 15 ───────────────────────────────────┤
+build Linux x64 and ARM64 ────> replay in Ubuntu 22.04 guests ────────────────────────┘
+```
+
+[`build/release_candidate.py`](../build/release_candidate.py) selects the runs. It takes
+only completed `push` and `workflow_dispatch` runs of this repository at the exact
+commit. A job that was skipped, canceled or failed makes the run unusable; the one
+exception is the optional signing job of the Rust workflow. The existing archives are
+used as they are, so the candidate holds the bytes that were tested.
+
+The x64 executable of Windows runs the console scenarios again in a Hyper-V isolated
+Windows Server 2019 container. The hosted ARM64 runner has the selected build already, so
+its first replay counts. Both Windows archives are then packaged again from the same
+executables, because their `package.json` records the inputs of the promoted evidence.
+
+The verified candidate is the `hiewbie-release-candidate` artifact with the assets, the
+evidence and the report of the gate. The workflow does not create a GitHub release.
 
 ## 11. Reuse and source references
 

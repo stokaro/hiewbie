@@ -500,8 +500,7 @@ The [Windows screen publication recovery replay](../evidence/windows-screen-publ
 verifies the primary screen and inherited Win32 input mode on exit after a
 sharing violation and successful retry in raw ConPTY. The
 [acceptance record](../evidence/terminal-acceptance.md) lists the keys that each application
-delivers. It has no measurement with a physical keyboard and none on Windows ARM64
-build 22000. When macOS Fn/media keys or OS shortcuts intercept a function
+delivers. It has no measurement with a physical keyboard. When macOS Fn/media keys or OS shortcuts intercept a function
 key, use a documented Ctrl alternative or run the action through Help
 without changing system settings.
 
