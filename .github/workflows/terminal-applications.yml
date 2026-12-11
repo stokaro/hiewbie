@@ -218,10 +218,30 @@ jobs:
       - name: Replay the editor in Windows Terminal
         shell: powershell
         run: |
-          ./scripts/windows_terminal_host.ps1 -Binary target/release/hiewbie.exe `
-            -Inspection target/evidence/inspection.json -Commit (git rev-parse HEAD) `
-            -Target '${{ matrix.target }}' -Machine '${{ matrix.machine }}' `
-            -Report target/evidence/windows-terminal.json
+          # Windows 11 covers the desktop with a question about a Microsoft
+          # account some minutes after the first sign-in. Nobody can answer it
+          # here, and it takes every key.
+          $settings = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\UserProfileEngagement'
+          New-Item -Path $settings -Force | Out-Null
+          Set-ItemProperty -Path $settings -Name ScoobeSystemSettingEnabled -Value 0 -Type DWord
+          $closer = Start-Job {
+            while ($true) {
+              Get-Process | Where-Object MainWindowTitle -eq 'Microsoft account' | ForEach-Object {
+                "Closing the window of $($_.ProcessName)"
+                Stop-Process -InputObject $_ -Force
+              }
+              Start-Sleep -Seconds 2
+            }
+          }
+          try {
+            ./scripts/windows_terminal_host.ps1 -Binary target/release/hiewbie.exe `
+              -Inspection target/evidence/inspection.json -Commit (git rev-parse HEAD) `
+              -Target '${{ matrix.target }}' -Machine '${{ matrix.machine }}' `
+              -Report target/evidence/windows-terminal.json
+          } finally {
+            Receive-Job $closer
+            Stop-Job $closer
+          }
       - name: Retain the report
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

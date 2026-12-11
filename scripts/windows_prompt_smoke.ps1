@@ -268,7 +268,7 @@ function Check-WindowsTerminalModifiedKey {
         # Windows Terminal drops a modifier that is pressed alone unless the
         # editor asks for whole key records.
         Expect-Screen 'Windows console input with VT and win32-input-mode'
-        Expect-Screen 'Win32 vk=0x72'
+        Expect-Screen 'console modifier press held=KeyModifiers(ALT)'
         Send-HostKey Escape
         Expect-Screen 'key code=Esc'
         Send-HostKey Escape
