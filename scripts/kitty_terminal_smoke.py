@@ -85,6 +85,8 @@ if suspend:
     settings[6][termios.VERASE] = b"\x08"
     termios.tcsetattr(stdin, termios.TCSANOW, settings)
     os.write(sys.stdout.fileno(), b"\x1b[?25l\x1b[5 q\x1b[?2004h")
+    # iTerm2 can report the old style right after the change.
+    time.sleep(1)
 report_terminal("modes-before")
 Path("before").write_text(repr(termios.tcgetattr(stdin)))
 
@@ -335,7 +337,7 @@ def verify_inherited_modes(root: Path, window, *, suspend: bool) -> dict:
                 {"cursor_visible": True, "alternate_screen": False, "bracketed_paste": False})
     for setting, desired in expected.items():
         if initial[setting] is not None and initial[setting] != desired:
-            raise RuntimeError(f"{window.name} did not apply the inherited {setting} setting")
+            raise RuntimeError(f"{window.name} did not apply the inherited {setting} setting: {observations}")
     for stage in stages[1:]:
         if initial != observations[stage]:
             raise RuntimeError(f"{window.name} changed inherited terminal state: {observations}")

@@ -276,8 +276,8 @@ unless the profile uses Option as the Meta key. macOS keeps F11 for itself, and 
 keyboards have no Insert. The ways without these chords are the F1 and Tab layers,
 Ctrl+P for the screen export, Ctrl+N for the extensions, and Ctrl+B for Insert.
 
-iTerm2 speaks the Kitty protocol, and it writes modified function keys with an
-empty subfield, as in `ESC [ 18:0;2 ~`. The decoder accepts it.
+iTerm2 speaks the Kitty protocol, and it writes modified function keys with one or
+two empty subfields, as in `ESC [ 18:0;2 ~`. The decoder accepts them.
 
 Windows Terminal 1.20 and later sends nothing for Shift, Ctrl or Alt alone while VT
 input is on, so the held layers of the function bar did not show. The guard finds that
