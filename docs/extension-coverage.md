@@ -28,7 +28,8 @@ there, not that a particular module has a replacement.
 | Insert and remove bytes | Works | Up to 256 ranges in one undo step (`hex-to-bytes`) |
 | Read back its own change in the same run | Missing | The module sees the file as it was when the run started |
 | Write a new file | Works | Up to 16 MiB of derived data that the user saves under a name of their choice (`copy-as-c`) |
-| Append to a file, change file times | Missing | |
+| Append to a file | Works | The user can add the same data to the end of a file with F2 in the prompt or `--extension-append`. Native only: a browser page can only download a new file |
+| Change file times | Missing | |
 | Go to an address, change the mode, mark a block, list references | Works | The module attaches the command to a row, and the user accepts the row (`mz-header`) |
 | Search | Part | A module scans the bytes itself. It cannot start the editor's search or continue it with F7 |
 | Read names and comments | Works | `names-to-header` |
@@ -37,7 +38,7 @@ there, not that a particular module has a replacement.
 | Clipboard | Works | The user copies text output (`copy-as-c`) and gives the text on the clipboard to a module in place of a file (`file-diff`). A module never reads or writes the clipboard itself |
 | Keep settings | Works | 64 KiB for each extension (`mz-header`) |
 | Packaged data files | Part | Data can be a part of the module, which has at most 1 MiB |
-| Use another module | Works | A versioned service gets bytes and returns bytes (`base64-text` and `base64-decoder`). A service has no state between calls and returns one reply, not a stream |
+| Use another module | Works | A versioned service gets bytes and returns bytes (`base64-text` and `base64-decoder`). A service has no state between calls and returns one reply to each. A long caller can show the replies as they come |
 | HTTP | Works | GET, HEAD and POST to servers that the manifest names, each after a decision of the user (`known-file`). In the browser the server must allow requests from the site |
 | Other network access, local connections | Missing | |
 | Run another program | Works | Up to four commands of the manifest, each after a decision of the user, with a copy of the open file, input from the module and up to 16 MiB of output (`file-type`). Not in the browser. A module cannot put its own values into a command, and it gets the output when the program has ended |
@@ -89,8 +90,7 @@ These hold for every extension and have tests of their own:
 | PeEntryPointHere, PE_RWE, PE_ASLR, PE_HINTS, PE_Win9x, PE CheckSum Adjuster | Works | |
 | PE_TAILS, PE_OVL | Works | An overlay above 16 MiB cannot be saved by the module; the editor saves a marked block of any size |
 | PE_SPLIT | Part | More than one output file |
-| BL_FILE, Locate | Part | Append |
-| CRACK | Part | Append |
+| BL_FILE, Locate, CRACK | Works | |
 | NamesPeMap, LoadMapEx, DSymLoad | Part | More than 1,024 names and comments in a file, choice of what wins when a name exists, network access for a symbol server. The editor itself imports [MAP files](annotations.md) |
 | MSVC Demangler, LibView | Part | Fields that the user can edit in the view |
 | HiewLua, CalcLuator, TempLuator, PyHiew | Part | Scripts run as a module with the script as a file. No calls back, output streams or edited text |

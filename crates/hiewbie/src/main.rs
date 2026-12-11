@@ -71,6 +71,7 @@ Options:
       --extension-block START:END  Select the block a module with input=block analyzes
       --extension-copy OUTPUT  Write the proposed edit to a new file, if a saved decision allows it
       --extension-output OUTPUT  Write what the extension derives to a new file
+      --extension-append OUTPUT  Add it to the end of the file, or create the file
       --extension-argument ID=VALUE  Set a value the extension asks for (repeatable)
       --extension-service MANIFEST   Load a service the extension uses (repeatable)
       --extension-allow NAME         Let it use a server or a program of its manifest (repeatable)
@@ -414,6 +415,7 @@ fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<Invocation, St
                         block: None,
                         copy: None,
                         output: None,
+                        append: false,
                         arguments: Vec::new(),
                         services: Vec::new(),
                         allowed: Vec::new(),
@@ -479,15 +481,16 @@ fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<Invocation, St
                     extension_allowed.push(name);
                     continue;
                 }
-                Some("--extension-output") => {
+                Some(flag @ ("--extension-output" | "--extension-append")) => {
+                    let append = flag == "--extension-append";
                     let path = args
                         .next()
                         .filter(|path| !path.is_empty())
-                        .ok_or("--extension-output requires an output path")?;
+                        .ok_or_else(|| format!("{flag} requires an output path"))?;
                     set_once(
                         &mut extension_derived,
-                        PathBuf::from(path),
-                        "--extension-output",
+                        (PathBuf::from(path), append),
+                        "one of --extension-output and --extension-append",
                     )?;
                     continue;
                 }
@@ -893,7 +896,10 @@ fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<Invocation, St
         }
         request.block = extension_block;
         request.copy = extension_copy;
-        request.output = extension_derived;
+        if let Some((path, append)) = extension_derived {
+            request.output = Some(path);
+            request.append = append;
+        }
         request.arguments = extension_arguments;
         request.services = extension_services;
         request.allowed = extension_allowed;
@@ -906,7 +912,7 @@ fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<Invocation, St
         || !extension_allowed.is_empty()
     {
         return Err(
-            "--extension-block, --extension-copy, --extension-output, --extension-argument, --extension-service and --extension-allow require --run-extension"
+            "--extension-block, --extension-copy, --extension-output, --extension-append, --extension-argument, --extension-service and --extension-allow require --run-extension"
                 .into(),
         );
     } else if json {

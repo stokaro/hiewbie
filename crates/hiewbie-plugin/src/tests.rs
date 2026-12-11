@@ -3737,6 +3737,65 @@ fn a_service_runs_in_slices_on_the_limits_of_its_caller() {
     assert!(steps <= 8, "{steps}");
 }
 
+/// The frontend gets what the caller shows while a service still works.
+#[test]
+fn a_caller_shows_one_reply_while_it_waits_for_the_next() {
+    let second = Service {
+        name: "second".into(),
+        version: 1,
+    };
+    let ask = |index| [call(index, INPUT, None), vec![0x1a]].concat();
+    let body = [
+        ask(0),
+        i32_const(0),
+        reply(0, 4096),
+        vec![0x10, 2],
+        ask(1),
+        reply(0, 4096),
+    ]
+    .concat();
+    let mut client = Guest::calling(&body);
+    let shown = [("hiewbie", "show", 6), ("hiewbie", "progress", 6)];
+    client.imports.extend(shown);
+    client.manifest_uses.push(second.clone());
+    client.manifest_long = true;
+    let client = client.load().unwrap();
+    let begin = |body: &[u8]| {
+        let slow = Guest {
+            manifest_provides: Some(second.clone()),
+            ..Guest::serving(body)
+        };
+        let services = vec![Guest::serving(&ECHO).load().unwrap(), slow.load().unwrap()];
+        let started = client.start(b"M first\n", Access::Read).unwrap();
+        started.with_services(services)
+    };
+    let first = |analysis: &mut Analysis| {
+        let report = analysis.take_news().report.unwrap();
+        assert_eq!(report.message.as_deref(), Some("first"));
+    };
+
+    // `loop { br 0 }`, so the second service does not answer.
+    let mut analysis = begin(&[0x03, 0x40, 0x0c, 0, 0x0b, 0x41, 0]);
+    for _ in 0..4 {
+        assert_eq!(analysis.step(Duration::ZERO, &mut no_document), None);
+    }
+    first(&mut analysis);
+    assert!(matches!(analysis.pending, Some(Pending::Service(..))));
+    let canceled = analysis.run(&AtomicBool::new(true), &mut no_document);
+    assert_eq!(canceled, Err(Rejection::Canceled));
+    assert!(analysis.pending.is_none() && analysis.take_news().report.is_none());
+
+    // With an answer, here an empty one, the run is done.
+    let mut analysis = begin(&i32_const(0));
+    let report = loop {
+        if let Some(report) = analysis.step(Duration::ZERO, &mut no_document) {
+            break report.unwrap();
+        }
+    };
+    assert_eq!(report.message, None);
+    first(&mut analysis);
+}
+
 #[test]
 fn services_match_by_name_and_version() {
     let client = AnalysisManifest {

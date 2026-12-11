@@ -4072,7 +4072,11 @@ def wasm_analysis(binary: Path, directory: Path) -> None:
         on_screen(session, "the file exists; choose a new path", "The existing file was not refused")
         if header_path.read_text(encoding="ascii") != derived:
             raise AssertionError("A refused save changed the existing file")
-        session.send(ESC + ESC + ESC, "Return to the view")
+        session.send(F2, "Add the output to the end of the file")
+        on_screen(session, "Appended 96 bytes to", "The output was not appended")
+        if header_path.read_text(encoding="ascii") != derived * 2:
+            raise AssertionError("The appended output is wrong")
+        session.send(ESC + ESC, "Return to the view")
         session.expect_file(bytes(source), mtime_ns=mtime_ns)
         session.send(ESC, "Exit from view", expect_exit=True)
         session.finish()

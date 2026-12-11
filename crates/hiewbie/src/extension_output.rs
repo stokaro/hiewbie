@@ -36,6 +36,8 @@ pub(super) struct Request {
     pub(super) copy: Option<PathBuf>,
     /// Where to write what the module derives from its input.
     pub(super) output: Option<PathBuf>,
+    /// Add that to the end of the file instead of creating one.
+    pub(super) append: bool,
     /// Argument IDs with the text given for them. The others keep the
     /// defaults of the manifest.
     pub(super) arguments: Vec<(String, String)>,
@@ -222,7 +224,12 @@ pub(super) fn run(
     }
     if request.output.is_some() && manifest.output.is_none() {
         return Err(format!(
-            "--extension-output needs a module that declares output=text or output=bytes; {} does not",
+            "{} needs a module that declares output=text or output=bytes; {} does not",
+            if request.append {
+                "--extension-append"
+            } else {
+                "--extension-output"
+            },
             manifest.name
         ));
     }
@@ -300,7 +307,12 @@ pub(super) fn run(
         (None, Some(_)) => return Err("the extension derived no output; no file written".into()),
         (Some((bytes, kind)), path) => {
             if let Some(path) = path {
-                file::write_new_file(editor.document().source(), path, &bytes)
+                let write = if request.append {
+                    file::append_to_file
+                } else {
+                    file::write_new_file
+                };
+                write(editor.document().source(), path, &bytes)
                     .map_err(|error| format!("cannot write the extension output: {error}"))?;
             }
             Some(DerivedRow {

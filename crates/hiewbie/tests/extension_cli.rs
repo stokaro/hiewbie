@@ -525,6 +525,17 @@ fn derived_output_is_written_only_to_the_named_new_file() {
         assert_eq!(fs::read(root.join(path)).unwrap(), before);
     }
 
+    // Unless the user asks for the end of the file, which can also be a new one.
+    for (path, content) in [("data.h", header.repeat(2)), ("new.h", header.clone())] {
+        let added = run(&["--extension-append", path]);
+        assert!(added.status.success(), "{added:?}");
+        assert_eq!(fs::read_to_string(root.join(path)).unwrap(), content);
+    }
+    let error = refusal(&run(&["--extension-append", "data.bin"]));
+    assert!(error.contains("the open document"), "{error}");
+    let both = ["--extension-append", "a.h", "--extension-output", "b.h"];
+    assert!(refusal(&run(&both)).contains("only once"));
+
     let runs = example("int3-runs");
     let arguments = ["--run-extension", runs.to_str().unwrap(), "data.bin"];
     let extra = ["--extension-output", "runs.txt"];

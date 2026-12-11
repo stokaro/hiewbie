@@ -2105,10 +2105,10 @@ fn derived_output_goes_to_a_new_file_the_user_names() {
 
     let save = |ui: &mut Ui<FileSource>, path: &std::path::Path| {
         ui.paste(path.to_str().unwrap());
-        let UiAction::SaveExtensionOutput(path) = key(ui, KeyCode::Enter) else {
+        let UiAction::SaveExtensionOutput { path, append } = key(ui, KeyCode::Enter) else {
             panic!("Enter saves the output");
         };
-        ui.save_extension_output(&path);
+        ui.save_extension_output(&path, append);
         screen(ui, 80, 25)
     };
     key(&mut ui, KeyCode::F(2));
@@ -2135,10 +2135,10 @@ fn derived_output_goes_to_a_new_file_the_user_names() {
     );
     assert_eq!(std::fs::read(&saved).unwrap(), b"mine");
     std::fs::remove_file(&saved).unwrap();
-    let UiAction::SaveExtensionOutput(path) = key(&mut ui, KeyCode::Enter) else {
+    let UiAction::SaveExtensionOutput { path, append } = key(&mut ui, KeyCode::Enter) else {
         panic!("the prompt keeps the path");
     };
-    ui.save_extension_output(&path);
+    ui.save_extension_output(&path, append);
     assert!(screen(&mut ui, 80, 25).contains("Saved 96 bytes to "));
     let text = std::fs::read_to_string(&saved).unwrap();
     assert!(
@@ -2151,10 +2151,28 @@ fn derived_output_goes_to_a_new_file_the_user_names() {
     key(&mut ui, KeyCode::F(2));
     key(&mut ui, KeyCode::PageDown);
     key(&mut ui, KeyCode::Enter);
+    let path = saved.clone();
     assert_eq!(
         key(&mut ui, KeyCode::Enter),
-        UiAction::SaveExtensionOutput(saved.clone())
+        UiAction::SaveExtensionOutput {
+            path: path.clone(),
+            append: false
+        }
     );
+
+    // F2 adds the output to the end of that file instead.
+    assert!(screen(&mut ui, 80, 25).contains(" 2Append"));
+    let append = true;
+    assert_eq!(
+        key(&mut ui, KeyCode::F(2)),
+        UiAction::SaveExtensionOutput { path, append }
+    );
+    ui.save_extension_output(&document, append);
+    assert!(screen(&mut ui, 80, 25).contains("this path is the open document"));
+    ui.save_extension_output(&saved, append);
+    assert!(screen(&mut ui, 80, 25).contains("Appended 96 bytes to "));
+    assert_eq!(std::fs::read_to_string(&saved).unwrap(), text.repeat(2));
+    key(&mut ui, KeyCode::F(2));
     key(&mut ui, KeyCode::Esc);
     assert!(screen(&mut ui, 80, 25).contains("2 bytes as a C array"));
 }

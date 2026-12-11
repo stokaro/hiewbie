@@ -347,13 +347,15 @@ split between two `emit` calls.
 
 The module has no way to name a destination, and nothing leaves the editor when it
 calls `emit`. The host keeps the bytes with the results, and saving them is a
-command of the user: a path in the native prompt, `--extension-output` on the
-command line, a download in the browser. This is why output is not a protected
+command of the user: a path in the native prompt, `--extension-output` or
+`--extension-append` on the command line, a download in the browser. This is why output is not a protected
 capability and has no saved decision. A module that writes to a file of its own
 choice would need one.
 
-The native editor and the command line only create new files, through a synced
-temporary file in the same directory. A module cannot declare both an output and
+The native editor and the command line create new files, through a synced
+temporary file in the same directory. Only the user can choose to add the output to
+the end of an existing file. That goes through a complete copy in the same way and
+keeps the permissions of the file. A module cannot declare both an output and
 `capability=edit`: accepting an edit closes the results that own the output.
 
 ### Help text
@@ -488,6 +490,11 @@ ends both. The service uses the fuel and the time of the run that called it, plu
 fuel unit per 64 bytes of its memory for the new instance. So a module does not get more
 work by splitting it. If a service fails, the run ends and the message names the
 service.
+
+A caller with `run=long` can show what it has before it calls the service again, so the
+user sees the first replies while the service works on the next one, and Escape keeps
+them. It can split its work into many small calls for that. There is no other stream: a
+service answers each call once.
 
 No module gets more access through a service. A service has no imports: it cannot read
 the document, keep data, report progress or call another service. The caller gets bytes

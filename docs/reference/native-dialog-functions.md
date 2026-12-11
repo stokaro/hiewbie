@@ -198,7 +198,7 @@ The labels remain visible in those measured states.
 | Extension findings | H24 | `F1` / `Ctrl+G` Help<br>`F3` Mark<br>`F4` Keep |
 | Extension view | H24 | `F1` / `Ctrl+G` Help<br>`F3` Mark<br>`F4` Keep |
 | Extension output | H24 | `F1` / `Ctrl+G` Help<br>`F2` Save<br>`F3` Mark<br>`F4` Keep |
-| Extension output path | H10, H24 | `F1` / `Ctrl+G` Help |
+| Extension output path | H10, H24 | `F1` / `Ctrl+G` Help<br>`F2` Append |
 | Extension output history | H10, H24 | Empty binding table |
 | Extension format view | H24 | `F1` / `Ctrl+G` Help<br>`F3` Mark<br>`F4` Keep<br>`F8` Header |
 | Extension values | H10, H24 | `F1` / `Ctrl+G` Help |

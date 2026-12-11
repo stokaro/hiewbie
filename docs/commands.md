@@ -2966,8 +2966,9 @@ an open editor and do not count.
 
 A module that derives output prints its size and kind. `--extension-output OUTPUT`
 writes the output to a new path, under the same rule: the input file and an
-existing file are never replaced. You name the file, so no saved decision is
-needed.
+existing file are never replaced. `--extension-append OUTPUT` adds it to the end of
+a file, or creates the file, so a script can collect the output of several runs. You
+name the file, so no saved decision is needed.
 
 `--extension-argument ID=VALUE` sets one value the module asks for and can be
 repeated. The other values keep the defaults from the manifest. A value that does
@@ -3258,10 +3259,15 @@ whether to save it:
 
 - In the native editor, **F2 Save** asks for a path. Enter creates the file; the
   open document and an existing file are refused, and the path stays in the field
-  for a correction. Page Down lists earlier paths. `*` copies text output to the
-  clipboard, as in the [screen export](#screen-export).
+  for a correction. **F2 Append** adds the output to the end of an existing file
+  instead, or creates it. Page Down lists earlier paths. `*` copies text output to
+  the clipboard, as in the [screen export](#screen-export).
 - In the browser, **F2 Save** in the results panel prepares a download link, and
   F2 again starts the download. **Copy** puts text output on the clipboard.
+
+Appending puts nothing between the old end and the output. The editor replaces the
+file with a complete copy, so a failure leaves the old file. It refuses a link, the
+open document under any name, and a file above 256 MiB.
 
 The output belongs to the results on screen: closing them drops it, and a key that
 changes the module's view replaces it. Text output must be valid UTF-8 without NUL

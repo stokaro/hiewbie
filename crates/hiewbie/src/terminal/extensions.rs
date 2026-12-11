@@ -64,6 +64,7 @@ pub(super) enum ExtensionAction {
     Keep,
     Follow,
     Save,
+    Append,
     Header,
 }
 
@@ -136,6 +137,13 @@ const FORMAT_OUTPUT_KEYS: &[Binding<ExtensionAction>] = &[
     MARK_KEY,
     KEEP_KEY,
     HEADER_KEY,
+];
+
+/// The keys of the prompt for the path of derived output.
+const PATH_KEYS: &[Binding<ExtensionAction>] = &[
+    Binding::help_key(ExtensionAction::Help),
+    Binding::new(2, "Append", ExtensionAction::Append)
+        .documented("Add the output to the end of the file, or create it"),
 ];
 
 /// The keys of a report that came with derived output.
@@ -602,6 +610,8 @@ impl ExtensionPicker {
         } else if let Some(path) = &self.path {
             if path.browsing_history() {
                 &[]
+            } else if self.results.is_some() {
+                PATH_KEYS
             } else {
                 HELP_KEYS
             }
@@ -718,10 +728,12 @@ impl ExtensionPicker {
             self.pointer.frame(Rect::default(), 0, 0, surface.close);
             let saving = self.results.as_ref();
             let hint = match saving.and_then(|results| results.derived_summary()) {
-                Some(summary) if cfg!(windows) => {
-                    format!("Enter creates a file with {summary}; * copies text")
+                Some(summary) => {
+                    let text = saving
+                        .is_some_and(|results| results.manifest.output == Some(OutputKind::Text));
+                    let copy = if text { "; * copies" } else { "" };
+                    format!("Enter creates a file with {summary}{copy}")
                 }
-                Some(summary) => format!("Enter creates a file with {summary}"),
                 None => "Enter loads a local .hxe manifest".into(),
             };
             let history = if saving.is_some() {
@@ -1085,6 +1097,10 @@ impl<S: ByteSource> Ui<S> {
                     picker.path = Some(TextField::path());
                     picker.error = None;
                 }
+                ExtensionAction::Append => {
+                    let path = picker.path.as_ref().map(TextField::text);
+                    return self.output_path(picker, path.unwrap_or_default(), true);
+                }
                 ExtensionAction::Rescan => {
                     self.rescan_extensions();
                     picker.selected = picker.selected.min(self.extension_rows().saturating_sub(1));
@@ -1218,12 +1234,7 @@ impl<S: ByteSource> Ui<S> {
                 }
                 (KeyCode::Enter, KeyModifiers::NONE) if saving => {
                     let path = path.text();
-                    if path.is_empty() {
-                        picker.error = Some("Enter an output path".into());
-                    } else {
-                        self.dialog = Some(Dialog::Extensions(picker));
-                        return UiAction::SaveExtensionOutput(path.into());
-                    }
+                    return self.output_path(picker, path, false);
                 }
                 (KeyCode::Enter, KeyModifiers::NONE) => {
                     match self.load_extension(Path::new(&path.text())) {
@@ -2148,6 +2159,20 @@ impl<S: ByteSource> Ui<S> {
         true
     }
 
+    /// Save the output to the path that the user entered, which the prompt keeps
+    /// until the file is written.
+    fn output_path(&mut self, mut picker: ExtensionPicker, path: String, append: bool) -> UiAction {
+        let action = if path.is_empty() {
+            picker.error = Some("Enter an output path".into());
+            UiAction::Continue
+        } else {
+            let path = path.into();
+            UiAction::SaveExtensionOutput { path, append }
+        };
+        self.dialog = Some(Dialog::Extensions(picker));
+        action
+    }
+
     pub(super) fn extension_mouse(&mut self, event: MouseEvent, now: Instant) -> Option<UiAction> {
         let Some(Dialog::Extensions(picker)) = &mut self.dialog else {
             return None;
@@ -2193,9 +2218,9 @@ impl<S: ByteSource> Ui<S> {
 }
 
 impl Ui<FileSource> {
-    /// Save the open results' output to a new file or, for text, to the
-    /// clipboard with `*`.
-    pub(super) fn save_extension_output(&mut self, path: &Path) {
+    /// Save the open results' output to a new file, to the end of any file, or,
+    /// for text, to the clipboard with `*`.
+    pub(super) fn save_extension_output(&mut self, path: &Path, append: bool) {
         let Some(Dialog::Extensions(picker)) = &mut self.dialog else {
             return;
         };
@@ -2208,10 +2233,16 @@ impl Ui<FileSource> {
         let saved = if path == Path::new("*") {
             copy_output(derived, kind)
         } else {
-            file::write_new_file(self.editor.document().source(), path, derived)
+            let source = self.editor.document().source();
+            let (write, done): (fn(&_, &_, &_) -> _, _) = if append {
+                (file::append_to_file, "Appended")
+            } else {
+                (file::write_new_file, "Saved")
+            };
+            write(source, path, derived)
                 .map(|()| {
                     format!(
-                        "Saved {} bytes to {}",
+                        "{done} {} bytes to {}",
                         derived.len(),
                         escaped_text(&path.to_string_lossy())
                     )
