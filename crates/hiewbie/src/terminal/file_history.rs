@@ -492,6 +492,16 @@ impl FileSession {
         next.patch_export_history = std::mem::take(&mut ui.patch_export_history);
         next.string_filter_history = std::mem::take(&mut ui.string_filter_history);
         next.extension_path_history = std::mem::take(&mut ui.extension_path_history);
+        next.macro_histories = std::mem::take(&mut ui.macro_histories);
+        next.command_index_history = std::mem::take(&mut ui.command_index_history);
+        // Loaded extensions and the decisions about them belong to the
+        // session. Marks stay behind: they describe the previous document.
+        next.extensions = std::mem::take(&mut ui.extensions);
+        next.extension_plugins = std::mem::take(&mut ui.extension_plugins);
+        next.extension_discovery = std::mem::take(&mut ui.extension_discovery);
+        next.extension_grants = std::mem::take(&mut ui.extension_grants);
+        next.extension_directory = ui.extension_directory.take();
+        next.extension_grants_path = ui.extension_grants_path.take();
         next.integer_value_histories = std::mem::take(&mut ui.integer_value_histories);
         next.assembly_history = std::mem::take(&mut ui.assembly_history);
         next.fill_assembly_history = std::mem::take(&mut ui.fill_assembly_history);

@@ -92,6 +92,76 @@ fn recent_visits_resume_their_own_search_and_bookmarks() {
 }
 
 #[test]
+fn extensions_and_their_decisions_stay_loaded_across_files() {
+    use hiewbie_core::extensions::{EditDecision, Entry};
+
+    let root = tempfile::tempdir().unwrap();
+    let first = fixture(root.path(), "first.bin", &[0x55; 64]);
+    let second = fixture(root.path(), "second.bin", &[0xCC; 64]);
+    let installed = root.path().join("extensions");
+    fs::create_dir(&installed).unwrap();
+    let example = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/plugins/int3-to-nop");
+    for name in ["int3-to-nop.hxe", "int3-to-nop.wasm"] {
+        fs::copy(example.join(name), installed.join(name)).unwrap();
+    }
+    let grants = root.path().join("extension-grants.json");
+    let mut ui = open(&first, false);
+    ui.extension_directory = Some(installed.clone());
+    ui.extension_grants_path = Some(grants.clone());
+    let mut files = FileSession::new(
+        &ui,
+        Some(&first),
+        vec![second.clone()],
+        false,
+        FileStartup::default(),
+    );
+    let key = |ui: &mut Ui<FileSource>, code| {
+        ui.key(KeyEvent::new(code, KeyModifiers::NONE));
+    };
+    key(&mut ui, KeyCode::F(11));
+    key(&mut ui, KeyCode::Esc);
+    let index = ui.extensions.len() - 1;
+    let Some(Entry::Analysis(manifest)) = ui.extensions.entry(index) else {
+        panic!("the installed module is the last catalog row");
+    };
+    let manifest = manifest.clone();
+    ui.extension_grants
+        .set(&manifest, EditDecision::Allow)
+        .unwrap();
+
+    files.advance(&mut ui, FileNavigation::NextArgument);
+    assert_eq!(active_path(&ui), second);
+    files.refresh(&mut ui, true);
+    assert_eq!(ui.extension_directory, Some(installed));
+    assert_eq!(ui.extension_grants_path, Some(grants));
+    assert_eq!(
+        ui.extension_grants.decision(&manifest),
+        Some(EditDecision::Allow)
+    );
+
+    // The module runs on the new file, and the session decision applies.
+    ui.dispatch(Command::SetMode(ViewMode::Hex));
+    key(&mut ui, KeyCode::Char('*'));
+    ui.dispatch(Command::Goto(FileOffset::new(7)));
+    key(&mut ui, KeyCode::Char('*'));
+    key(&mut ui, KeyCode::F(11));
+    for _ in 0..index {
+        key(&mut ui, KeyCode::Down);
+    }
+    key(&mut ui, KeyCode::Enter);
+    assert!(ui.run_pending_extension());
+    let mut bytes = [0; 9];
+    ui.editor
+        .document_mut()
+        .read_at(FileOffset::new(0), &mut bytes)
+        .unwrap();
+    assert_eq!(
+        bytes,
+        [0x90, 0x90, 0x90, 0x90, 0x90, 0x90, 0x90, 0x90, 0xCC]
+    );
+}
+
+#[test]
 fn history_restores_mapped_slice_viewport_search_and_independent_slots() {
     use hiewbie_core::{formats::VirtualAddress, instructions::DecodeMode};
 
