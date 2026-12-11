@@ -8,7 +8,7 @@ use std::sync::atomic::AtomicBool;
 
 use hiewbie::file::FileSource;
 use hiewbie_core::extensions::{AnalysisManifest, MAX_ARGUMENT_FILE_BYTES, MAX_MANIFEST_BYTES};
-use hiewbie_core::{ByteSource, Document, DocumentRevision, Editor, FileOffset};
+use hiewbie_core::{ByteSource, Document, DocumentRevision, Editor, FileOffset, MAX_READ_BYTES};
 use hiewbie_plugin::{Analysis, Given, MAX_MODULE_BYTES, Plugin, Rejection, Report};
 
 use crate::settings::extension_data;
@@ -42,10 +42,24 @@ pub(crate) fn read_argument_file(path: &str) -> Result<Vec<u8>, String> {
     if source.len() > MAX_ARGUMENT_FILE_BYTES as u64 {
         return Err("the file has more than 1 MiB".into());
     }
+    read_whole(source)
+}
+
+/// All bytes of a file whose size was checked. One read of a document has a
+/// limit, so this takes several for a larger file.
+fn read_whole(source: FileSource) -> Result<Vec<u8>, String> {
     let mut bytes = vec![0; source.len() as usize];
-    let read = Document::new(source)
-        .read_at(FileOffset::new(0), &mut bytes)
-        .map_err(|error| escaped_text(&error.to_string()))?;
+    let mut document = Document::new(source);
+    let mut read = 0;
+    for part in bytes.chunks_mut(MAX_READ_BYTES) {
+        let count = document
+            .read_at(FileOffset::new(read as u64), part)
+            .map_err(|error| escaped_text(&error.to_string()))?;
+        read += count;
+        if count < part.len() {
+            break;
+        }
+    }
     bytes.truncate(read);
     Ok(bytes)
 }
@@ -76,11 +90,9 @@ fn read_module(path: &Path) -> Result<Vec<u8>, String> {
             MAX_MODULE_BYTES / 1024
         ));
     }
-    let mut module = vec![0; source.len() as usize];
-    let read = Document::new(source)
-        .read_at(FileOffset::new(0), &mut module)
-        .map_err(|error| escaped_text(&format!("Module: {error}")))?;
-    if read != module.len() {
+    let len = source.len();
+    let module = read_whole(source).map_err(|error| format!("Module: {error}"))?;
+    if module.len() as u64 != len {
         return Err("Extension module changed while it was read".into());
     }
     Ok(module)

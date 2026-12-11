@@ -3962,7 +3962,9 @@ try {
     await key("F11");
     await runEntry("Base64 text");
     await poll("the decoded text", async () =>
-        (await text("#dialog-form")).includes("http://example.com/"));
+        (await text("#dialog-form")).includes("1 base64 texts"));
+    assert.deepEqual(await evaluate(`[...document.querySelectorAll("#dialog-form .extension-finding")]
+        .map((button) => button.textContent)`), ["00000001    1C  http://example.com/"]);
     await key("Escape");
     await poll("the closed decoded text", () => evaluate('document.querySelector("#popup").hidden'));
     console.log("PASS: Chromium ran a Wasm module with the service of another module.");

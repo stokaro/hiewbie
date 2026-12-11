@@ -662,10 +662,60 @@ fn a_file_for_an_extension_is_named_on_the_command_line() {
         error.contains("Pattern file: choose a file; give it with --extension-argument patterns="),
         "{error}"
     );
-    for path in ["missing.txt", "."] {
+    // The last line of a file with the highest size there is.
+    let mut list = "# comment\n".repeat(1024 * 1024 / 10 - 1);
+    list.push_str("last: 8B EC\n");
+    list.insert_str(0, &"#".repeat(1024 * 1024 - list.len()));
+    fs::write(root.join("long.txt"), &list).unwrap();
+    let found = report(&run(&[
+        "--json",
+        "--extension-argument",
+        "patterns=long.txt",
+    ]));
+    assert_eq!(found["findings"][0]["label"], "last");
+    fs::write(root.join("long.txt"), list + "\n").unwrap();
+    for path in ["missing.txt", ".", "long.txt"] {
         let error = refusal(&run(&["--extension-argument", &format!("patterns={path}")]));
         assert!(error.contains("Pattern file: "), "{error}");
     }
+}
+
+#[test]
+fn a_module_can_be_larger_than_one_read() {
+    let directory = tempfile::tempdir().unwrap();
+    let root = directory.path();
+    fs::write(root.join("data.bin"), [0xcc; 8]).unwrap();
+    let manifest = fs::read_to_string(example("int3-runs")).unwrap();
+    let module = fs::read(example("int3-runs").with_extension("wasm")).unwrap();
+    let run = |size: usize| {
+        // A custom section without a name fills the module up to this size.
+        let mut module = module.clone();
+        let len = size - module.len() - 4;
+        module.extend([
+            0,
+            len as u8 | 0x80,
+            (len >> 7) as u8 | 0x80,
+            (len >> 14) as u8,
+        ]);
+        module.resize(size, 0);
+        fs::write(root.join("int3-runs.wasm"), &module).unwrap();
+        let digest: String = Sha256::digest(&module)
+            .iter()
+            .map(|byte| format!("{byte:02x}"))
+            .collect();
+        let old = manifest_field("int3-runs", "sha256");
+        fs::write(root.join("large.hxe"), manifest.replace(&old, &digest)).unwrap();
+        invoke(
+            root,
+            &["--run-extension", "large.hxe", "--json", "data.bin"],
+        )
+    };
+    for size in [64 * 1024 + 1, 1024 * 1024] {
+        let found = report(&run(size));
+        assert_eq!(found["findings"][0]["label"], "int3 padding");
+    }
+    let error = refusal(&run(1024 * 1024 + 1));
+    assert!(error.contains("limited to 1024 KiB"), "{error}");
 }
 
 #[test]
