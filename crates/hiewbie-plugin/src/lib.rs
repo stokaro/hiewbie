@@ -46,6 +46,8 @@
 //! `hiewbie.response`. A request suspends the guest until the caller answers it.
 //! [`Analysis::wanted`] says what the caller has to do, and [`Analysis::answer`]
 //! passes the answer on. The caller asks the user before it sends anything.
+//! `program=` lines and `hiewbie.execute` work in the same way: the guest names
+//! a line of the manifest, and the caller runs that program.
 //!
 //! A module that also exports `hiewbie_event` can redraw its view. The host
 //! then keeps the instance while the view is open, and [`Analysis::event`]
@@ -65,8 +67,8 @@ use std::{
 
 use hiewbie_core::annotations::MarkColor;
 use hiewbie_core::extensions::{
-    AnalysisManifest, ArgumentKind, EditCapability, Edited, Input, OutputKind, RowCommand, Service,
-    is_printable,
+    ActionKey, AnalysisManifest, ArgumentKind, DOCUMENT_WORD, EditCapability, Edited, Input,
+    OutputKind, RowCommand, Service, is_printable,
 };
 use hiewbie_core::{FileOffset, LiteralReplacement, MAX_EDIT_BYTES};
 use wasmi::{
@@ -78,8 +80,10 @@ use wasmi::{
 mod host;
 mod network;
 
+use network::Asked;
+
 pub use host::{FollowStep, Follower, Given, StartError, Started, marks, services, start};
-pub use network::{Answer, Failure, MAX_REQUESTS, Method, Request, Wanted};
+pub use network::{Answer, Failure, Job, MAX_REQUESTS, Method, Request, Wanted};
 #[cfg(not(all(target_arch = "wasm32", target_os = "unknown")))]
 pub use network::{Exchanged, Network, NoNetwork};
 
@@ -92,6 +96,8 @@ pub const MAX_INPUT_BYTES: usize = 64 * 1024;
 pub const MAX_OUTPUT_BYTES: usize = 256 * 1024;
 /// The most bytes one `hiewbie.read` returns. A longer request is short.
 pub const MAX_GUEST_READ_BYTES: usize = 64 * 1024;
+/// The most characters that say why a key does nothing in a view.
+pub const MAX_REASON_CHARS: usize = 48;
 /// The most private data the host keeps for one extension.
 pub const MAX_STATE_BYTES: usize = 64 * 1024;
 /// The most data one call may derive from its input.
@@ -159,6 +165,9 @@ pub enum Rejection {
     /// The guest asked for a request that its manifest does not cover. Nothing
     /// was sent.
     Request(String),
+    /// The guest asked for a program that its manifest does not have, or gave
+    /// it too much input. Nothing was started.
+    Program(String),
     Canceled,
 }
 
@@ -213,6 +222,7 @@ impl fmt::Display for Rejection {
             ),
             Self::Service(service, reason) => write!(formatter, "service {service}: {reason}"),
             Self::Request(reason) => write!(formatter, "invalid request: {reason}"),
+            Self::Program(reason) => write!(formatter, "cannot run a program: {reason}"),
             Self::Canceled => formatter.write_str("analysis canceled"),
         }
     }
@@ -394,8 +404,10 @@ pub struct Report {
     pub derived: Option<Vec<u8>>,
     /// The guest can redraw this view; see [`Analysis::event`].
     pub interactive: bool,
-    /// Why the last request of the call failed. The guest knows only the kind
-    /// of the failure.
+    /// The keys of the manifest that do nothing in this view, and why.
+    pub unavailable: Vec<(ActionKey, String)>,
+    /// Why the last request or program of the call failed. The guest knows only
+    /// the kind of the failure.
     pub problem: Option<String>,
 }
 
@@ -452,6 +464,8 @@ pub enum ViewKey {
     Enter,
     /// A printable ASCII character, including Space.
     Char(char),
+    /// A function key that the manifest names.
+    Action(ActionKey),
 }
 
 impl ViewKey {
@@ -467,6 +481,7 @@ impl ViewKey {
             Self::Resized => 0,
             Self::Enter => 13,
             Self::Char(character) => character as i32,
+            Self::Action(key) => key.code(),
         }
     }
 }
@@ -486,6 +501,10 @@ pub struct Plugin {
     provides: Option<Service>,
     /// The servers it can send requests to.
     origins: Vec<String>,
+    /// The programs it can run, with their arguments.
+    programs: Vec<String>,
+    /// The function keys of its view.
+    actions: Vec<ActionKey>,
     fuel: u64,
     run_time: Duration,
 }
@@ -531,8 +550,10 @@ pub struct Analysis {
     /// The result of the last service call, or of this call if it serves one.
     reply: Vec<u8>,
     serves: bool,
-    /// The servers of the manifest.
+    actions: Vec<ActionKey>,
+    /// The servers and the programs of the manifest.
     origins: Vec<String>,
+    programs: Vec<String>,
     network: Exchange,
     /// What the guest last said about its progress, until the host takes it.
     progress: Option<String>,
@@ -546,12 +567,12 @@ pub struct Analysis {
     pending: Option<Pending>,
 }
 
-/// The last request of a call and its answer.
+/// The last request or program of a call and its answer.
 #[derive(Default)]
 struct Exchange {
-    /// Requests of the whole run so far.
+    /// Requests and programs of the whole run so far.
     sent: u32,
-    /// What `hiewbie.request` returns, once the host knows it.
+    /// What `hiewbie.request` or `hiewbie.execute` returns, once the host knows it.
     status: Option<i32>,
     /// Bytes of the answer that the guest has not read, from this index on.
     body: Vec<u8>,
@@ -559,7 +580,7 @@ struct Exchange {
     /// What `hiewbie.response` returns after the last byte: 0, or a failure.
     /// `None` while the host can still get more.
     end: Option<i32>,
-    /// Why the last request failed, for the user.
+    /// Why the last one failed, for the user.
     problem: Option<String>,
 }
 
@@ -602,8 +623,8 @@ enum Pending {
     Host(TypedResumableCallHostTrap<i32>, Option<i32>),
     /// A service call that still runs in an instance of its own.
     Service(TypedResumableCallHostTrap<i32>, String, Box<Analysis>),
-    /// The guest waits for the status of this request.
-    Answer(TypedResumableCallHostTrap<i32>, Box<Request>),
+    /// The guest waits for the status of this request or program.
+    Answer(TypedResumableCallHostTrap<i32>, Box<Asked>),
     /// The guest waits for bytes of an answer, with the buffer for them.
     Body(TypedResumableCallHostTrap<i32>, i32, i32),
 }
@@ -649,6 +670,8 @@ enum HostCall {
     Reply { to: i32, len: i32 },
     /// `hiewbie.request(from, len) -> status`
     Request { from: i32, len: i32 },
+    /// `hiewbie.execute(program, from, len) -> status`
+    Execute { program: i32, from: i32, len: i32 },
     /// `hiewbie.response(to, len) -> count`
     Response { to: i32, len: i32 },
 }
@@ -721,9 +744,14 @@ impl Plugin {
                     "the module reads the document, so its manifest needs input=document",
                 ));
             }
-            (false, Input::Document) => {
+            (false, Input::Document)
+                if !manifest
+                    .programs
+                    .iter()
+                    .any(|command| command.contains(DOCUMENT_WORD)) =>
+            {
                 return Err(Rejection::Manifest(
-                    "input=document needs a module that imports hiewbie.read",
+                    "input=document needs a module that imports hiewbie.read, or a program= line with {document}",
                 ));
             }
             _ => {}
@@ -823,6 +851,15 @@ impl Plugin {
             }
             _ => {}
         }
+        if !manifest.actions.is_empty()
+            && !module
+                .exports()
+                .any(|export| export.name() == "hiewbie_event")
+        {
+            return Err(Rejection::Manifest(
+                "a key= line needs a module that exports hiewbie_event",
+            ));
+        }
         match (imports(&SERVICE_IMPORTS), manifest.uses.is_empty()) {
             (true, true) => {
                 return Err(Rejection::Manifest(
@@ -836,7 +873,7 @@ impl Plugin {
             }
             _ => {}
         }
-        match (imports(&NETWORK_IMPORTS), manifest.origins.is_empty()) {
+        match (imports(&REQUEST_IMPORTS), manifest.origins.is_empty()) {
             (true, true) => {
                 return Err(Rejection::Manifest(
                     "the module sends requests, so its manifest needs http= lines",
@@ -848,6 +885,24 @@ impl Plugin {
                 ));
             }
             _ => {}
+        }
+        match (imports(&EXECUTE_IMPORTS), manifest.programs.is_empty()) {
+            (true, true) => {
+                return Err(Rejection::Manifest(
+                    "the module runs a program, so its manifest needs program= lines",
+                ));
+            }
+            (false, false) => {
+                return Err(Rejection::Manifest(
+                    "a program= line needs a module that imports hiewbie.execute",
+                ));
+            }
+            _ => {}
+        }
+        if imports(&RESPONSE_IMPORTS) && !manifest.asks_during_run() {
+            return Err(Rejection::Manifest(
+                "the module reads an answer, so its manifest needs http= or program= lines",
+            ));
         }
         match (imports(&PROGRESS_IMPORTS), manifest.long) {
             (true, false) => {
@@ -891,6 +946,8 @@ impl Plugin {
             long: manifest.long,
             provides: manifest.provides.clone(),
             origins: manifest.origins.clone(),
+            programs: manifest.programs.clone(),
+            actions: manifest.actions.iter().map(|action| action.key).collect(),
             fuel: if manifest.long {
                 MAX_LONG_FUEL
             } else {
@@ -1018,6 +1075,8 @@ impl Plugin {
             reply: Vec::new(),
             serves: self.provides.is_some(),
             origins: self.origins.clone(),
+            programs: self.programs.clone(),
+            actions: self.actions.clone(),
             network: Exchange {
                 end: Some(0),
                 ..Exchange::default()
@@ -1112,9 +1171,10 @@ impl Analysis {
     }
 
     /// As [`Self::run`], pass on what the guest says about its progress and
-    /// what it shows before it is done, and send its requests.
+    /// what it shows before it is done, and send its requests and run its
+    /// programs.
     ///
-    /// Returns `None` when only the user can decide about a request. The caller
+    /// Returns `None` when only the user can decide about one of them. The caller
     /// asks, makes `network` act on the answer, and calls this again. `spent`
     /// then has the time of the run without that of the user.
     #[cfg(not(all(target_arch = "wasm32", target_os = "unknown")))]
@@ -1143,7 +1203,7 @@ impl Analysis {
                 news(latest);
             }
             if let Some(wanted) = self.wanted() {
-                match network.poll(wanted) {
+                match network.poll(wanted, document) {
                     Exchanged::Nothing => {}
                     Exchanged::Answer(answer) => self.answer(answer),
                     Exchanged::Ask => return None,
@@ -1164,8 +1224,14 @@ impl Analysis {
     /// Pass one event to the guest after its last call returned a report.
     /// [`Self::step`] or [`Self::run`] then gives the new report. The call
     /// has the budget and deadline of a short analysis. Returns false when the
-    /// guest takes no events or its last call failed.
+    /// guest takes no events, its manifest does not name the key, or its last
+    /// call failed.
     pub fn event(&mut self, event: ViewEvent) -> bool {
+        if let ViewKey::Action(key) = event.key
+            && !self.actions.contains(&key)
+        {
+            return false;
+        }
         if self.exports.event.is_none() || !matches!(self.phase, Phase::Finished) {
             return false;
         }
@@ -1333,8 +1399,13 @@ impl Analysis {
                     }
                     HostCall::Reply { to, len } => Some(self.load_reply(to, len)?),
                     HostCall::Request { from, len } => {
-                        let request = self.request(from, len)?;
-                        self.pending = Some(Pending::Answer(call, Box::new(request)));
+                        let asked = Asked::Request(self.request(from, len)?);
+                        self.pending = Some(Pending::Answer(call, Box::new(asked)));
+                        return Ok(None);
+                    }
+                    HostCall::Execute { program, from, len } => {
+                        let asked = Asked::Program(self.job(program, from, len)?);
+                        self.pending = Some(Pending::Answer(call, Box::new(asked)));
                         return Ok(None);
                     }
                     HostCall::Response { to, len } => {
@@ -1361,11 +1432,15 @@ impl Analysis {
     ///
     /// For a request the caller asks the user, unless there is a decision for
     /// this module and the server of the request already. It then sends the
-    /// request, or answers with [`Failure::Denied`].
+    /// request, or answers with [`Failure::Denied`]. The same holds for a
+    /// program.
     pub fn wanted(&self) -> Option<Wanted<'_>> {
         match &self.pending {
-            Some(Pending::Answer(_, request)) if self.network.status.is_none() => {
-                Some(Wanted::Answer(request))
+            Some(Pending::Answer(_, asked)) if self.network.status.is_none() => {
+                Some(match &**asked {
+                    Asked::Request(request) => Wanted::Answer(request),
+                    Asked::Program(job) => Wanted::Program(job),
+                })
             }
             Some(Pending::Body(..)) if self.network.waits() => Some(Wanted::Body),
             _ => None,
@@ -1376,7 +1451,7 @@ impl Analysis {
     /// does not wait for has no effect.
     pub fn answer(&mut self, answer: Answer) {
         let waits_for_status = match self.wanted() {
-            Some(Wanted::Answer(_)) => true,
+            Some(Wanted::Answer(_) | Wanted::Program(_)) => true,
             Some(Wanted::Body) => false,
             None => return,
         };
@@ -1388,10 +1463,10 @@ impl Analysis {
                 self.network.end = Some(failure.code());
                 self.network.problem = Some(problem);
             }
-            Answer::Status(status) if waits_for_status => {
-                self.network.reset();
-                self.network.status = Some(status.into());
-                self.network.end = None;
+            Answer::Status(status) if waits_for_status => self.succeed(status.into(), None),
+            Answer::Exited(status, problem) if waits_for_status => {
+                // A negative number tells the guest about a failure.
+                self.succeed(status.max(0), problem);
             }
             Answer::Redirect(location) if waits_for_status => self.follow(&location),
             Answer::Body(bytes) if !waits_for_status => {
@@ -1401,27 +1476,34 @@ impl Analysis {
                 self.network.body = bytes;
                 self.network.read = 0;
             }
-            Answer::Status(_) | Answer::Redirect(_) | Answer::Body(_) => {}
+            Answer::Status(_) | Answer::Exited(..) | Answer::Redirect(_) | Answer::Body(_) => {}
         }
     }
 
+    fn succeed(&mut self, status: i32, problem: Option<String>) {
+        self.network.reset();
+        self.network.status = Some(status);
+        self.network.end = None;
+        self.network.problem = problem;
+    }
+
     fn follow(&mut self, location: &str) {
-        match self.pending.take() {
-            Some(Pending::Answer(call, mut request)) => {
-                match request.clone().redirected(location, &self.origins) {
-                    Ok(_) if self.network.sent >= MAX_REQUESTS => {
-                        let problem = format!("the run sent {MAX_REQUESTS} requests already");
-                        self.network.fail(Failure::Redirect, problem);
-                    }
-                    Ok(next) => {
-                        self.network.sent += 1;
-                        *request = next;
-                    }
-                    Err(problem) => self.network.fail(Failure::Redirect, problem),
-                }
-                self.pending = Some(Pending::Answer(call, request));
+        let Some(Pending::Answer(_, asked)) = &mut self.pending else {
+            return;
+        };
+        let Asked::Request(request) = &mut **asked else {
+            return;
+        };
+        match request.clone().redirected(location, &self.origins) {
+            Ok(_) if self.network.sent >= MAX_REQUESTS => {
+                let problem = format!("the run sent {MAX_REQUESTS} requests already");
+                self.network.fail(Failure::Redirect, problem);
             }
-            other => self.pending = other,
+            Ok(next) => {
+                self.network.sent += 1;
+                *request = next;
+            }
+            Err(problem) => self.network.fail(Failure::Redirect, problem),
         }
     }
 
@@ -1442,6 +1524,29 @@ impl Analysis {
         self.network.sent += 1;
         self.network.reset();
         Ok(request)
+    }
+
+    /// Check a call of `hiewbie.execute` before anyone is asked about it. It
+    /// ends the answer of the last request or program.
+    fn job(&mut self, program: i32, from: i32, len: i32) -> Result<Job, Rejection> {
+        let refused = |reason: String| Rejection::Program(reason);
+        let command = usize::try_from(program)
+            .ok()
+            .and_then(|program| self.programs.get(program))
+            .ok_or_else(|| refused(format!("the manifest has no program {program}")))?
+            .clone();
+        let (from, len) = guest_range(from, len)?;
+        if len > network::MAX_PROGRAM_INPUT_BYTES {
+            return Err(refused("its input has more than 1 MiB".into()));
+        }
+        self.charge(len)?;
+        let input = self.guest_bytes(from, len)?;
+        if self.network.sent == MAX_REQUESTS {
+            return Err(refused(format!("the run started {MAX_REQUESTS} already")));
+        }
+        self.network.sent += 1;
+        self.network.reset();
+        Ok(Job { command, input })
     }
 
     /// Resume a guest that waits for the network once the host has an answer.
@@ -1639,7 +1744,7 @@ impl Analysis {
         }
         self.charge(len)?;
         let report = self.guest_bytes(from, len)?;
-        self.shown = Some(parse_report(&report, self.extent)?);
+        self.shown = Some(parse_report(&report, self.extent, &self.actions)?);
         Ok(())
     }
 
@@ -1814,7 +1919,7 @@ impl Analysis {
                     self.phase = Phase::Finished;
                     return Ok(Some(Report::default()));
                 }
-                let mut report = parse_report(&report, self.extent)?;
+                let mut report = parse_report(&report, self.extent, &self.actions)?;
                 report.interactive = self.exports.event.is_some() && !report.view.is_empty();
                 // Only the analysis proposes an edit, never an event.
                 let access = std::mem::replace(&mut self.access, Access::Read);
@@ -1886,7 +1991,9 @@ const VIEW_IMPORTS: [&str; 3] = ["view_columns", "view_rows", "view_column"];
 const PROGRESS_IMPORTS: [&str; 1] = ["progress"];
 const SHOW_IMPORTS: [&str; 1] = ["show"];
 const SERVICE_IMPORTS: [&str; 2] = ["call", "reply"];
-const NETWORK_IMPORTS: [&str; 2] = ["request", "response"];
+const REQUEST_IMPORTS: [&str; 1] = ["request"];
+const EXECUTE_IMPORTS: [&str; 1] = ["execute"];
+const RESPONSE_IMPORTS: [&str; 1] = ["response"];
 
 /// Whether the host provides this import, with its exact type.
 fn provided(import: &wasmi::ImportType<'_>) -> bool {
@@ -1900,7 +2007,9 @@ fn provided(import: &wasmi::ImportType<'_>) -> bool {
         ("hiewbie", "read") => (&[I64, I32, I32], &[I32]),
         ("hiewbie", "load" | "reply" | "request" | "response") => (&[I32, I32], &[I32]),
         ("hiewbie", "store" | "emit" | "progress" | "show") => (&[I32, I32], &[]),
-        ("hiewbie", "argument" | "names" | "image" | "call") => (&[I32, I32, I32], &[I32]),
+        ("hiewbie", "argument" | "names" | "image" | "call" | "execute") => {
+            (&[I32, I32, I32], &[I32])
+        }
         ("hiewbie", "read_argument") => (&[I32, I64, I32, I32], &[I32]),
         ("hiewbie", "replace") => (&[I64, I64, I32, I32], &[]),
         _ => return false,
@@ -1908,9 +2017,9 @@ fn provided(import: &wasmi::ImportType<'_>) -> bool {
     ty.params() == params && ty.results() == results
 }
 
-/// The host functions of plugin ABI 1. All but `request` give no access beyond
-/// the open document and the extension's own private data, so a module needs no
-/// permission for them.
+/// The host functions of plugin ABI 1. All but `request` and `execute` give no
+/// access beyond the open document and the extension's own private data, so a
+/// module needs no permission for them.
 fn imports(engine: &Engine) -> Result<Linker<Host>, wasmi::errors::LinkerError> {
     let mut linker = Linker::new(engine);
     // A document is at most i64::MAX bytes long, as file offsets are.
@@ -2026,6 +2135,13 @@ fn imports(engine: &Engine) -> Result<Linker<Host>, wasmi::errors::LinkerError> 
         )?
         .func_wrap(
             "hiewbie",
+            "execute",
+            |program: i32, from: i32, len: i32| -> Result<i32, wasmi::Error> {
+                Err(wasmi::Error::host(HostCall::Execute { program, from, len }))
+            },
+        )?
+        .func_wrap(
+            "hiewbie",
             "response",
             |to: i32, len: i32| -> Result<i32, wasmi::Error> {
                 Err(wasmi::Error::host(HostCall::Response { to, len }))
@@ -2068,7 +2184,9 @@ fn printable(text: &str) -> String {
 /// and `G <offset> <length> <text>` for a row that goes to a range. Numbers
 /// are decimal. `K <color>` gives the finding before it a color, and
 /// `S <column> <length> <style>` styles a part of the row before it.
-fn parse_report(report: &[u8], input_len: u64) -> Result<Report, Rejection> {
+/// `U <key> <reason>` says that a key of the manifest, one of `actions`, does
+/// nothing in this view.
+fn parse_report(report: &[u8], input_len: u64, actions: &[ActionKey]) -> Result<Report, Rejection> {
     let text =
         std::str::from_utf8(report).map_err(|_| Rejection::Output("the report is not UTF-8"))?;
     let mut parsed = Report::default();
@@ -2174,6 +2292,19 @@ fn parse_report(report: &[u8], input_len: u64) -> Result<Report, Rejection> {
                 ));
             }
             row.parts.push(part);
+        } else if let Some(line) = line.strip_prefix("U ") {
+            let (name, reason) = line.split_once(' ').unwrap_or((line, ""));
+            let key = ActionKey::parse(name)
+                .filter(|key| actions.contains(key))
+                .ok_or(Rejection::Output(
+                    "an unavailable key needs a key= line of the manifest",
+                ))?;
+            if parsed.unavailable.iter().any(|(other, _)| *other == key) {
+                return Err(Rejection::Output("a key is unavailable more than once"));
+            }
+            parsed
+                .unavailable
+                .push((key, label(reason, MAX_REASON_CHARS)?));
         } else if !line.is_empty() {
             return Err(Rejection::Output("unknown record"));
         }

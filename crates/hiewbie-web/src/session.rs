@@ -5734,7 +5734,10 @@ mod tests {
             frame.extensions[index].description,
             "Analyze the marked block · edits always allowed"
         );
-        assert_eq!(frame.extensions[index].decided, Some("applying edits"));
+        assert_eq!(
+            frame.extensions[index].decided.as_deref(),
+            Some("applying edits")
+        );
         assert_eq!(frame.extensions[0].decided, None);
         second.request(Request::Undo);
         second.request(Request::Discard);
@@ -6405,6 +6408,57 @@ mod tests {
         });
         let ticket = finish_extension(&mut session);
         (session, ticket)
+    }
+
+    #[test]
+    fn browser_runs_the_function_keys_of_a_view() {
+        let (mut session, ticket) = session_with_open_view();
+        let actions = |session: &mut Session<MemorySource>| {
+            let results = session.frame().extension_results.unwrap();
+            results
+                .actions
+                .into_iter()
+                .map(|action| {
+                    assert!(["Fold", "Unfold"].contains(&action.label.as_str()));
+                    (action.key, action.description, action.available)
+                })
+                .collect::<Vec<_>>()
+        };
+        let row = |key: &str, text: &str, available| (key.to_owned(), text.to_owned(), available);
+        assert_eq!(
+            actions(&mut session),
+            [
+                row("F5", "Fold both sections", true),
+                row("F6", "Both sections are unfolded", false)
+            ]
+        );
+
+        // A key that does nothing now, or that the manifest does not name, does
+        // not reach the module and does not end the view.
+        let press = |session: &mut Session<MemorySource>, ticket, key: &str| {
+            session.request(Request::ExtensionViewEvent {
+                ticket,
+                index: 3,
+                column: 0,
+                key: key.into(),
+            });
+        };
+        for key in ["F6", "F7", "Shift+F5", "F8", "F55"] {
+            press(&mut session, ticket, key);
+            assert!(session.frame().request_failed, "{key}");
+            assert!(session.extension_run.is_none());
+        }
+        press(&mut session, ticket, "F5");
+        finish_extension(&mut session);
+        let folded = session.frame().extension_results.unwrap();
+        assert_eq!(folded.view[0].text, "+ DOS header");
+        assert_eq!(
+            actions(&mut session),
+            [
+                row("F5", "Both sections are folded", false),
+                row("F6", "Unfold both sections", true)
+            ]
+        );
     }
 
     #[test]
@@ -7233,6 +7287,30 @@ mod tests {
     }
 
     #[test]
+    fn browser_refuses_a_program_and_the_module_goes_on() {
+        let mut session = Session::new(MemorySource::new(b"abc".to_vec()));
+        session.register_analysis_extension(
+            include_bytes!("../../../examples/plugins/file-type/file-type.hxe"),
+            include_bytes!("../../../examples/plugins/file-type/file-type.wasm"),
+        );
+        let index = session.frame().extensions.len() - 1;
+        for program in ["file", "diec"] {
+            request(
+                &mut session,
+                &format!(
+                    r#"{{"action":"run_extension","index":{index},"arguments":["{program}"]}}"#
+                ),
+            );
+            let frame = step_extension(&mut session);
+            assert!(frame.extension_run.is_none());
+            let results = frame.extension_results.unwrap();
+            assert_eq!(results.summary, format!("{program} was not run"));
+            let problem = format!("a browser cannot run {program}");
+            assert_eq!(results.problem, Some(problem));
+        }
+    }
+
+    #[test]
     fn browser_asks_before_the_worker_sends_a_request() {
         let mut session = Session::new(MemorySource::new(b"abc".to_vec()));
         session.register_analysis_extension(
@@ -7357,7 +7435,10 @@ mod tests {
         assert_eq!(results.summary, "The server did not answer");
         let problem = results.problem.unwrap();
         assert!(problem.contains("does not say where"), "{problem}");
-        assert_eq!(frame.extensions[index].decided, Some("sending requests"));
+        assert_eq!(
+            frame.extensions[index].decided.as_deref(),
+            Some("sending requests")
+        );
         let frame = run(&mut session, public);
         assert_eq!(frame.extension_run.unwrap().state, "sending");
         request(&mut session, r#"{"action":"extension_cancel"}"#);

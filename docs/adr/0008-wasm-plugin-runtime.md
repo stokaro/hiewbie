@@ -143,8 +143,9 @@ the next key. A module that draws a map can ask for
 
 A module that exports `hiewbie_event` gets an interactive view. The host
 then passes it the index of the selected row and one key: the code of a
-printable ASCII character, or 13 for Enter on a row without a range. Enter on
-a row with a range stays with the host, as do the arrows, Tab, the function
+printable ASCII character, 13 for Enter on a row without a range, or the number of a
+[function key](#function-keys-of-a-view) that the manifest names. Enter on
+a row with a range stays with the host, as do the arrows, Tab, the other function
 keys and Escape, so a module cannot trap the user in its view. The guest
 answers with a complete report that replaces the rows, findings and message.
 The host keeps the selected row index, clamped to the new rows. A module
@@ -346,13 +347,15 @@ split between two `emit` calls.
 
 The module has no way to name a destination, and nothing leaves the editor when it
 calls `emit`. The host keeps the bytes with the results, and saving them is a
-command of the user: a path in the native prompt, `--extension-output` on the
-command line, a download in the browser. This is why output is not a protected
+command of the user: a path in the native prompt, `--extension-output` or
+`--extension-append` on the command line, a download in the browser. This is why output is not a protected
 capability and has no saved decision. A module that writes to a file of its own
 choice would need one.
 
-The native editor and the command line only create new files, through a synced
-temporary file in the same directory. A module cannot declare both an output and
+The native editor and the command line create new files, through a synced
+temporary file in the same directory. Only the user can choose to add the output to
+the end of an existing file. That goes through a complete copy in the same way and
+keeps the permissions of the file. A module cannot declare both an output and
 `capability=edit`: accepting an edit closes the results that own the output.
 
 ### Help text
@@ -488,6 +491,11 @@ fuel unit per 64 bytes of its memory for the new instance. So a module does not 
 work by splitting it. If a service fails, the run ends and the message names the
 service.
 
+A caller with `run=long` can show what it has before it calls the service again, so the
+user sees the first replies while the service works on the next one, and Escape keeps
+them. It can split its work into many small calls for that. There is no other stream: a
+service answers each call once.
+
 No module gets more access through a service. A service has no imports: it cannot read
 the document, keep data, report progress or call another service. The caller gets bytes
 and no pointer. A caller cannot have a `capability=` line, because a saved decision
@@ -561,6 +569,56 @@ A module with `http=` lines cannot call a service, open a format with F8 or foll
 cursor. With a service, another module would decide what is sent. F8 runs a module at
 once, and a module that follows the cursor would ask again for each move.
 
+### Programs
+
+A manifest can name up to four commands after its servers:
+
+```text
+program=file --brief {document}
+program=diec {document}
+```
+
+The first word is the bare name of a program, without a path and without `.exe`. The other
+words are its arguments, with one space between them, and no shell sees them. A command
+has at most 224 characters, so that the question of the editor shows all of it.
+`{document}` stands for the path of a copy of the open file, and needs `input=document`.
+The module has one more import, and reads the output with `response`:
+
+| Import | Type | Meaning |
+| --- | --- | --- |
+| `execute` | `(program: i32, from: i32, len: i32) -> i32` | Runs the command with this number, from 0, with the given bytes as its standard input, and returns the exit status, or a negative number: -1 refused, -2 the program was not found, did not start, or did not end by itself |
+
+A program has all rights of the user, and the host does not limit it. So the module
+chooses only a line of its manifest and the standard input, at most 1 MiB. An argument
+that the guest could write at run time would make the decision about a command worthless.
+A command such as `sh` still lets the guest decide what happens, because a shell reads its
+commands from the standard input. The question shows the command and the number of bytes
+that the module passes to it.
+
+The decision is for one module, one command and one program on this computer: SHA-256 of
+its path and content. After an update of the program the editor asks again. The saved file
+has the command and the hash, and not the path, which can have the name of the user in it.
+`--extension-allow file` allows the commands that start with this name for one run.
+
+The host looks for the name in the absolute directories of `PATH`. A relative one could be
+the directory of the file that the user inspects. The program starts in an empty private
+directory for the same reason. The copy of the open file is next to it, has the name of
+the file and its staged changes, and goes away with the program. It can have up to 1 GiB,
+the output up to 16 MiB. The error output is not for the guest; its first line is in the
+message when the status is not 0.
+
+Escape, the end of the run and the time limit end the program. On Unix it has a process
+group of its own, so the programs that it started end as well. The system stops a program
+of another group that reads from the terminal, for example to ask for a password, and the
+host then ends it with a message. It can still write to the terminal if it opens it. On Windows only the program
+itself ends. It gets a console without a window, so it cannot write to the screen of the
+editor.
+
+`Analysis::wanted` and `Analysis::answer` work as for requests, and `Outside` of the native
+editor answers both. A browser cannot run a program: the module loads there, and `execute`
+returns -1. A module with `program=` lines cannot call a service, open a format with F8 or
+follow the cursor, for the same reasons as with `http=` lines.
+
 ### Row styles
 
 A `S` record names a part of the last row, in characters from 0, and one of these
@@ -608,6 +666,36 @@ and 20 rows.
 
 The host does not send pointer positions or focus changes. A module has no use for
 them without a surface of its own, and each would cost a run.
+
+### Function keys of a view
+
+`key=` lines, after the `program=` lines and before `capability=`, name function keys for
+the view of the module:
+
+```text
+key=F5:Again:Ask the server again
+key=Shift+F5:Other:Ask the other server
+```
+
+A line has the key, a label of up to six characters for the bar, and a description of up
+to 48 for the help, all in ASCII. The keys are F5, F6, F7 and F9, alone or with `Shift+`,
+`Ctrl+` or `Alt+`. The editor uses the others over results. A view can have eight.
+
+The number of the key in `hiewbie_event` is the number of the function key and 256
+without a modifier, 512 with Shift, 768 with Ctrl or 1024 with Alt, so F5 is 261. The
+host passes only the keys of the manifest. A module with `key=` lines must export
+`hiewbie_event`, or it does not load.
+
+A `U <key> <reason>` record says that a key does nothing in this view. The bar then
+shows the label dimmed, and the help and the last line of the dialog give the reason, of
+up to 48 characters. The host does not call the module for such a key. Each report says
+it again, because it replaces the whole view.
+
+The labels are in the manifest and not in the report, so they are the same in each view of
+the module and the help can list them. The host shows the label and the description
+itself. A key only starts an event, with the rights and the limits of any other one: it
+cannot propose an edit, and a request still asks the user. A terminal may keep some
+combinations for itself, and the module can accept a letter for the same action.
 
 ### Row commands
 

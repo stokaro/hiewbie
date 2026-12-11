@@ -1,6 +1,6 @@
 //! Saved decisions about the protected effects of extensions. The file holds
-//! extension IDs, module hashes, servers and decisions; never document bytes or
-//! paths.
+//! extension IDs, module hashes, servers, commands of manifests, hashes of
+//! programs and decisions; never document bytes or paths.
 
 use std::path::Path;
 
@@ -10,7 +10,7 @@ use serde::{Deserialize, Serialize};
 use super::storage;
 
 const VERSION: u32 = 1;
-const MAX_BYTES: usize = 64 * 1024;
+const MAX_BYTES: usize = 128 * 1024;
 
 #[derive(Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
@@ -71,6 +71,7 @@ mod tests {
             id: "int3-to-nop".into(),
             sha256: "4d0c6a4f924527c03507844a8b47776aa954f45fb1b373183a4844772ccdec1f".into(),
             origin: None,
+            program: None,
             decision: Decision::Allow,
         };
         write(&path, vec![record.clone()]).unwrap();

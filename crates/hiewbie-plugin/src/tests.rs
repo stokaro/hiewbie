@@ -1,6 +1,6 @@
 use super::*;
 use hiewbie_core::Command;
-use hiewbie_core::extensions::{Argument, ArgumentKind, Descriptor};
+use hiewbie_core::extensions::{Action, Argument, ArgumentKind, Descriptor};
 
 const INPUT: i32 = 32768;
 
@@ -65,10 +65,12 @@ struct Guest {
     manifest_names: bool,
     manifest_image: bool,
     manifest_view: bool,
+    manifest_keys: &'static [&'static str],
     manifest_long: bool,
     manifest_provides: Option<Service>,
     manifest_uses: Vec<Service>,
     manifest_origins: Vec<String>,
+    manifest_programs: Vec<String>,
     start: bool,
     /// The body of `hiewbie_event(row, key)`, when exported.
     event: Option<Vec<u8>>,
@@ -92,10 +94,12 @@ impl Guest {
             manifest_names: false,
             manifest_image: false,
             manifest_view: false,
+            manifest_keys: &[],
             manifest_long: false,
             manifest_provides: None,
             manifest_uses: Vec::new(),
             manifest_origins: Vec::new(),
+            manifest_programs: Vec::new(),
             manifest_edits: None,
             start: false,
             event: None,
@@ -265,10 +269,12 @@ impl Guest {
             names: self.manifest_names,
             image: self.manifest_image,
             view: self.manifest_view,
+            actions: actions(self.manifest_keys),
             long: self.manifest_long,
             provides: self.manifest_provides.clone(),
             uses: self.manifest_uses.clone(),
             origins: self.manifest_origins.clone(),
+            programs: self.manifest_programs.clone(),
             ..manifest(self.manifest_input, false)
         };
         Plugin::load(&self.encode(), &manifest)
@@ -901,6 +907,105 @@ fn a_view_redraws_after_each_event_in_the_same_instance() {
     }
     for refused in ['\u{1b}', '\t', '\u{7f}', 'é'] {
         assert_eq!(ViewKey::from_char(refused), None);
+    }
+}
+
+fn actions(keys: &[&str]) -> Vec<Action> {
+    keys.iter()
+        .map(|key| Action {
+            key: ActionKey::parse(key).unwrap(),
+            label: "Do".into(),
+            description: "Do it".into(),
+        })
+        .collect()
+}
+
+#[test]
+fn a_view_gets_only_the_function_keys_of_its_manifest() {
+    let canceled = AtomicBool::new(false);
+    // Write the two bytes of the key as digits into the row.
+    let digit = |at: i32, shift: i32| {
+        let mut body = i32_const(at);
+        body.extend([0x20, 1]);
+        body.extend(i32_const(shift));
+        body.push(0x76);
+        body.extend(i32_const(0xff));
+        body.push(0x71);
+        body.extend(i32_const(i32::from(b'0')));
+        body.extend([0x6a, 0x3a, 0, 0]);
+        body
+    };
+    let report = "V ? ?\n";
+    let guest = Guest {
+        manifest_keys: &["F5", "Alt+F9"],
+        event: Some([digit(2, 8), digit(4, 0), i32_const(report.len() as i32)].concat()),
+        ..Guest::report(report)
+    };
+    let mut analysis = guest.load().unwrap().start(&[0], Access::Read).unwrap();
+    analysis.run(&canceled, &mut no_document).unwrap();
+    let event = |name: &str| ViewEvent {
+        key: ViewKey::Action(ActionKey::parse(name).unwrap()),
+        ..press(0, ' ')
+    };
+    for (name, row) in [("F5", "1 5"), ("Alt+F9", "4 9")] {
+        for other in ["F6", "Alt+F5", "F9"] {
+            assert!(!analysis.event(event(other)), "{other}");
+        }
+        assert!(analysis.event(event(name)));
+        let report = analysis.run(&canceled, &mut no_document).unwrap();
+        assert_eq!(report.view[0].text, row, "{name}");
+    }
+
+    let deaf = Guest {
+        manifest_keys: &["F5"],
+        ..Guest::returning(0)
+    };
+    let message = deaf.load().err().unwrap().to_string();
+    assert!(
+        message.contains("key= line needs a module that exports hiewbie_event"),
+        "{message}"
+    );
+}
+
+#[test]
+fn a_view_says_which_of_its_keys_do_nothing() {
+    let run = |report: &str| {
+        let guest = Guest {
+            manifest_keys: &["F5", "Shift+F6"],
+            ..Guest::with_event(i32_const(0))
+        };
+        let data = report.as_bytes().to_vec();
+        let analyze = i32_const(data.len() as i32);
+        Guest {
+            data,
+            analyze,
+            ..guest
+        }
+        .run(&[0])
+    };
+    let report = run("U Shift+F6 Nothing to undo\nV row\nU F5 Not here\n").unwrap();
+    let unavailable: Vec<_> = report
+        .unavailable
+        .iter()
+        .map(|(key, reason)| (key.to_string(), reason.as_str()))
+        .collect();
+    assert_eq!(
+        unavailable,
+        [
+            ("Shift+F6".to_owned(), "Nothing to undo"),
+            ("F5".to_owned(), "Not here")
+        ]
+    );
+    let long = format!("U F5 {}\n", "a".repeat(MAX_REASON_CHARS + 1));
+    for (report, reason) in [
+        ("U F6 Not declared\n", "needs a key= line"),
+        ("U x Not a key\n", "needs a key= line"),
+        ("U F5 One\nU F5 Two\n", "more than once"),
+        ("U F5\n", "must be printable"),
+        (&long, "must be printable"),
+    ] {
+        let error = run(report).unwrap_err().to_string();
+        assert!(error.contains(reason), "{report}: {error}");
     }
 }
 
@@ -1705,6 +1810,8 @@ fn manifest(input: Input, edits: bool) -> AnalysisManifest {
         provides: None,
         uses: Vec::new(),
         origins: Vec::new(),
+        programs: Vec::new(),
+        actions: Vec::new(),
         arguments: Vec::new(),
         help: Vec::new(),
     }
@@ -1959,6 +2066,7 @@ fn the_header_example_remembers_its_folded_sections() {
         HEADERS,
         &AnalysisManifest {
             storage: true,
+            actions: actions(&["F5", "F6"]),
             ..manifest(Input::Window, false)
         },
     )
@@ -2000,6 +2108,19 @@ fn the_header_example_remembers_its_folded_sections() {
     let open = second.run(&canceled, &mut no_document).unwrap();
     assert_eq!(open.view[0].text, "- DOS header");
     assert!(open.stored.is_some());
+
+    // F5 folds both sections and F6 unfolds both, wherever the selection is.
+    for (name, mark, rows) in [("F5", "+ ", 3), ("F6", "- ", 31)] {
+        let key = ActionKey::parse(name).unwrap();
+        assert!(second.event(ViewEvent {
+            key: ViewKey::Action(key),
+            ..press(2, ' ')
+        }));
+        let all = second.run(&canceled, &mut no_document).unwrap();
+        let titles = all.view.iter().filter(|row| row.text.starts_with(mark));
+        assert_eq!((titles.count(), all.view.len()), (2, rows), "{name}");
+        assert_eq!(all.unavailable[0].0, key);
+    }
 
     // Data this version does not know is ignored.
     for state in [&b"\xff"[..], b"garbage from another version"] {
@@ -3616,6 +3737,65 @@ fn a_service_runs_in_slices_on_the_limits_of_its_caller() {
     assert!(steps <= 8, "{steps}");
 }
 
+/// The frontend gets what the caller shows while a service still works.
+#[test]
+fn a_caller_shows_one_reply_while_it_waits_for_the_next() {
+    let second = Service {
+        name: "second".into(),
+        version: 1,
+    };
+    let ask = |index| [call(index, INPUT, None), vec![0x1a]].concat();
+    let body = [
+        ask(0),
+        i32_const(0),
+        reply(0, 4096),
+        vec![0x10, 2],
+        ask(1),
+        reply(0, 4096),
+    ]
+    .concat();
+    let mut client = Guest::calling(&body);
+    let shown = [("hiewbie", "show", 6), ("hiewbie", "progress", 6)];
+    client.imports.extend(shown);
+    client.manifest_uses.push(second.clone());
+    client.manifest_long = true;
+    let client = client.load().unwrap();
+    let begin = |body: &[u8]| {
+        let slow = Guest {
+            manifest_provides: Some(second.clone()),
+            ..Guest::serving(body)
+        };
+        let services = vec![Guest::serving(&ECHO).load().unwrap(), slow.load().unwrap()];
+        let started = client.start(b"M first\n", Access::Read).unwrap();
+        started.with_services(services)
+    };
+    let first = |analysis: &mut Analysis| {
+        let report = analysis.take_news().report.unwrap();
+        assert_eq!(report.message.as_deref(), Some("first"));
+    };
+
+    // `loop { br 0 }`, so the second service does not answer.
+    let mut analysis = begin(&[0x03, 0x40, 0x0c, 0, 0x0b, 0x41, 0]);
+    for _ in 0..4 {
+        assert_eq!(analysis.step(Duration::ZERO, &mut no_document), None);
+    }
+    first(&mut analysis);
+    assert!(matches!(analysis.pending, Some(Pending::Service(..))));
+    let canceled = analysis.run(&AtomicBool::new(true), &mut no_document);
+    assert_eq!(canceled, Err(Rejection::Canceled));
+    assert!(analysis.pending.is_none() && analysis.take_news().report.is_none());
+
+    // With an answer, here an empty one, the run is done.
+    let mut analysis = begin(&i32_const(0));
+    let report = loop {
+        if let Some(report) = analysis.step(Duration::ZERO, &mut no_document) {
+            break report.unwrap();
+        }
+    };
+    assert_eq!(report.message, None);
+    first(&mut analysis);
+}
+
 #[test]
 fn services_match_by_name_and_version() {
     let client = AnalysisManifest {
@@ -3661,6 +3841,7 @@ fn a_service_can_do_nothing_but_answer() {
         ("hiewbie", "call", 7),
         ("hiewbie", "progress", 6),
         ("hiewbie", "request", 3),
+        ("hiewbie", "execute", 7),
     ] {
         let guest = Guest {
             imports: vec![imports],
@@ -3795,6 +3976,27 @@ impl Guest {
     fn fetching() -> Self {
         Self::asking(&[send(), vec![0x1a], receive(0, 4096)].concat())
     }
+}
+
+impl Guest {
+    /// A module that runs programs. `execute` and `response` are its imports.
+    fn running(body: &[u8]) -> Self {
+        Self {
+            imports: vec![("hiewbie", "execute", 7), ("hiewbie", "response", 3)],
+            manifest_programs: vec!["first --brief".into(), "second".into()],
+            ..Self::analyze(body)
+        }
+    }
+
+    /// Give the whole input to a program and read its output as the report.
+    fn piping(program: i32) -> Self {
+        Self::running(&[execute(program), vec![0x1a], receive(0, 4096)].concat())
+    }
+}
+
+/// Call `hiewbie.execute` with the whole input.
+fn execute(program: i32) -> Vec<u8> {
+    [i32_const(program), send()].concat()
 }
 
 fn send() -> Vec<u8> {
@@ -3967,6 +4169,104 @@ fn a_request_that_the_manifest_does_not_cover_ends_the_run() {
 }
 
 #[test]
+fn a_guest_reads_the_output_of_a_program() {
+    let mut analysis = asked(&Guest::piping(1), b"to the program");
+    let job = Job {
+        command: "second".into(),
+        input: b"to the program".to_vec(),
+    };
+    assert_eq!(analysis.wanted(), Some(Wanted::Program(&job)));
+    // A redirect belongs to a request.
+    analysis.answer(Answer::Redirect("https://one.example/".into()));
+    assert_eq!(analysis.wanted(), Some(Wanted::Program(&job)));
+    analysis.answer(Answer::Exited(0, None));
+    assert!(advance(&mut analysis).is_none());
+    assert_eq!(analysis.wanted(), Some(Wanted::Body));
+    analysis.answer(Answer::Body(b"M printed\n".to_vec()));
+    let report = advance(&mut analysis).unwrap().unwrap();
+    assert_eq!(report.message.as_deref(), Some("printed"));
+    assert_eq!(report.problem, None);
+}
+
+#[test]
+fn a_guest_gets_the_status_of_a_program() {
+    // The offset of the finding is the digit for the status plus 4.
+    let mut body = [i32_const(2), i32_const(52), execute(0)].concat();
+    body.extend([0x6a, 0x3a, 0, 0]);
+    body.extend(i32_const(8));
+    let guest = Guest {
+        data: b"F 0 1 x\n".to_vec(),
+        ..Guest::running(&body)
+    };
+    let problem = Some("first: wrong option".to_owned());
+    for (answer, offset) in [
+        (Answer::Exited(2, problem.clone()), 6),
+        // Only a failure is negative for the guest.
+        (Answer::Exited(-2, problem.clone()), 4),
+        (Answer::Failed(Failure::Denied, problem.clone().unwrap()), 3),
+        (
+            Answer::Failed(Failure::Connection, problem.clone().unwrap()),
+            2,
+        ),
+    ] {
+        let mut analysis = asked(&guest, GET);
+        analysis.answer(answer);
+        let report = advance(&mut analysis).unwrap().unwrap();
+        assert_eq!(report.findings[0].offset, offset);
+        assert_eq!(report.problem, problem);
+    }
+}
+
+#[test]
+fn a_program_that_the_manifest_does_not_have_ends_the_run() {
+    let run = |guest: &Guest| {
+        let mut analysis = guest.load().unwrap().start(b"x", Access::Read).unwrap();
+        let result = advance(&mut analysis);
+        assert_eq!(analysis.wanted(), None);
+        result.unwrap().unwrap_err()
+    };
+    for program in [-1, 2] {
+        let error = run(&Guest::piping(program)).to_string();
+        assert!(error.contains(&format!("no program {program}")), "{error}");
+    }
+    let give = |from: i32, len: i32| {
+        let call = [i32_const(0), i32_const(from), i32_const(len)].concat();
+        Guest::running(&[call, vec![0x10, 0]].concat())
+    };
+    assert_eq!(run(&give(1 << 30, 4)), Rejection::MemoryLimit);
+    let error = run(&give(0, 2 << 20)).to_string();
+    assert!(error.contains("1 MiB"), "{error}");
+
+    let undeclared = Guest {
+        manifest_programs: Vec::new(),
+        ..Guest::piping(0)
+    };
+    let message = undeclared.load().err().unwrap().to_string();
+    assert!(message.contains("needs program= lines"), "{message}");
+    let unused = Guest {
+        manifest_programs: vec!["first".into()],
+        ..Guest::returning(0)
+    };
+    let message = unused.load().err().unwrap().to_string();
+    assert!(message.contains("imports hiewbie.execute"), "{message}");
+    // The module does not have to read a document that its program gets.
+    let mut reader = Guest {
+        manifest_input: Input::Document,
+        ..Guest::piping(0)
+    };
+    let message = reader.load().err().unwrap().to_string();
+    assert!(message.contains("imports hiewbie.read"), "{message}");
+    reader.manifest_programs[0] = "first {document}".into();
+    reader.load().unwrap();
+    let answer = Guest {
+        imports: vec![("hiewbie", "response", 3)],
+        ..Guest::returning(0)
+    };
+    let message = answer.load().err().unwrap().to_string();
+    assert!(message.contains("http= or program= lines"), "{message}");
+}
+
+#[test]
 fn a_redirect_is_a_request_of_its_own() {
     let mut analysis = asked(&Guest::fetching(), GET);
     for step in 0..5 {
@@ -4007,13 +4307,14 @@ fn a_run_sends_a_limited_number_of_requests() {
 fn a_run_pauses_while_the_user_decides() {
     struct Ask(u32);
     impl Network for Ask {
-        fn poll(&mut self, wanted: Wanted<'_>) -> Exchanged {
+        fn poll(&mut self, wanted: Wanted<'_>, _: &mut Reader<'_>) -> Exchanged {
             self.0 += 1;
             match (wanted, self.0) {
                 (Wanted::Answer(_), 1) => Exchanged::Nothing,
                 (Wanted::Answer(_), 2) => Exchanged::Ask,
                 (Wanted::Answer(_), _) => Exchanged::Answer(Answer::Status(200)),
                 (Wanted::Body, _) => Exchanged::Answer(Answer::Body(b"M yes\n".to_vec())),
+                (Wanted::Program(_), _) => panic!("it runs no program"),
             }
         }
     }

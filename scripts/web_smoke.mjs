@@ -3736,6 +3736,22 @@ try {
     assert.equal(await evaluate("document.activeElement.textContent.trim()"), "+ DOS header");
     await cdpKey("Enter", "Enter", 0, "\r");
     await poll("the unfolded section", async () => (await firstRow()) === "- DOS header");
+    // The function keys that the manifest names are buttons as well. F5 does not
+    // reload the page, and a key that changes nothing says why.
+    const actionButtons = () => evaluate(`[...document.querySelectorAll("#dialog-form [data-extension-key]")]
+        .map((button) => [button.textContent, button.title, button.disabled])`);
+    assert.deepEqual(await actionButtons(), [
+        ["F5 Fold", "Fold both sections", false],
+        ["F6 Unfold", "Both sections are unfolded", true],
+    ]);
+    await cdpKey("F6", "F6", 0);
+    await waitStatus("Both sections are unfolded");
+    await cdpKey("F5", "F5", 0);
+    await poll("the folded sections", async () => (await firstRow()) === "+ DOS header");
+    assert.equal(await evaluate("document.activeElement.textContent.trim()"), "+ DOS header");
+    await runEntry("F6 Unfold");
+    await poll("the unfolded sections", async () => (await firstRow()) === "- DOS header");
+    assert.equal(await evaluate("document.activeElement.textContent.trim()"), "- DOS header");
     const machineRow = `00000084 ${"Machine".padEnd(22)}8664  AMD64`;
     assert(viewRows.includes(machineRow), viewRows.join("\n"));
     await evaluate(`[...document.querySelectorAll("#dialog-form .extension-view > button")]

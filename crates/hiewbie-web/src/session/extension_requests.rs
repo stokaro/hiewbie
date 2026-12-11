@@ -1,5 +1,6 @@
 //! Requests that a running extension sends. The worker sends them with
-//! `fetch`; this module decides whether it may, and passes the answer on.
+//! `fetch`; this module decides whether it may, and passes the answer on. A
+//! browser cannot run a program, so a module that wants one gets a refusal.
 
 use hiewbie_core::extensions::{Decision, Permission};
 use hiewbie_core::{ByteSource, Error};
@@ -34,6 +35,8 @@ impl Requests {
             Some(Wanted::Body) => "receiving",
             Some(Wanted::Answer(_)) if self.sending => "sending",
             Some(Wanted::Answer(_)) => "asking",
+            // The session refuses it before the page sees it.
+            Some(Wanted::Program(_)) => "scanning",
         }
     }
 
@@ -51,6 +54,7 @@ impl Requests {
                 number: self.sent,
                 ..ExtensionRequestFrame::default()
             }),
+            Wanted::Program(_) => None,
         }
     }
 }
@@ -88,12 +92,17 @@ impl<S: ByteSource> Session<S> {
         let Some(run) = &mut self.extension_run else {
             return;
         };
-        let Some(Wanted::Answer(request)) = run.analysis.wanted() else {
-            return;
+        let request = match run.analysis.wanted() {
+            Some(Wanted::Answer(request)) if !run.requests.sending => request,
+            Some(Wanted::Program(job)) => {
+                let name = job.command.split(' ').next().unwrap_or_default();
+                let problem = format!("a browser cannot run {name}");
+                run.analysis
+                    .answer(Answer::Failed(Failure::Denied, problem));
+                return;
+            }
+            _ => return,
         };
-        if run.requests.sending {
-            return;
-        }
         let origin = request.origin();
         let decision = if run.requests.refused.iter().any(|other| other == origin) {
             Some(Decision::Deny)
@@ -166,7 +175,7 @@ impl<S: ByteSource> Session<S> {
             Some(Wanted::Answer(_)) if !run.requests.sending => return,
             Some(Wanted::Answer(request)) => format!("{}: ", request.origin()),
             Some(Wanted::Body) => String::new(),
-            None => return,
+            Some(Wanted::Program(_)) | None => return,
         };
         let failed = |failure, reason| Answer::Failed(failure, format!("{origin}{reason}"));
         let answer = match outcome {
@@ -202,7 +211,7 @@ impl<S: ByteSource> Session<S> {
             .filter(|run| run.ticket == ticket)?;
         match run.analysis.wanted()? {
             Wanted::Answer(Request { body, .. }) => Some(body),
-            Wanted::Body => None,
+            Wanted::Program(_) | Wanted::Body => None,
         }
     }
 }

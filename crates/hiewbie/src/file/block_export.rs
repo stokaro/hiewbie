@@ -605,7 +605,7 @@ fn print_hex_rows(
     Ok(())
 }
 
-fn read_existing(
+pub(super) fn read_existing(
     source: &mut FileSource,
     start: FileOffset,
     mut buffer: &mut [u8],

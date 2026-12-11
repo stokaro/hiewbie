@@ -1864,14 +1864,14 @@ try {
         Expect-Screen 'Save screen (HIEW)'
         [PromptConsole]::Clipboard('*')
         Send-Key V 22 $control
-        $format = [PromptConsole]::FirstClipboardFormat()
+        $format = [PromptConsole]::WaitForClipboardFormat(13)
         if ($format -ne 13) {
             throw ("The clipboard has format $format before Enter accepts the reserved destination: " +
                 [PromptConsole]::ClipboardState())
         }
         Send-Key Enter 13
         Expect-Screen 'Screen copied to the clipboard' 'Save screen (HIEW)'
-        if ([PromptConsole]::FirstClipboardFormat() -ne 7) {
+        if ([PromptConsole]::WaitForClipboardFormat(7) -ne 7) {
             throw 'The default export must publish CF_OEMTEXT first.'
         }
         $clipboard = [PromptConsole]::ClipboardBytes(7)
@@ -1920,7 +1920,7 @@ try {
             Send-Key D8 42 $shift; Send-Key Enter 13
             Expect-Screen 'Screen copied to the clipboard' 'Save screen (HIEW)'
             $alternateClipboard = [PromptConsole]::ClipboardBytes(7)
-            if ([PromptConsole]::FirstClipboardFormat() -ne 7 -or
+            if ([PromptConsole]::WaitForClipboardFormat(7) -ne 7 -or
                 $alternateClipboard.Length -le $expected.Length -or $alternateClipboard[$expected.Length] -ne 0 -or
                 [Convert]::ToBase64String([byte[]]$alternateClipboard[0..($expected.Length - 1)]) -cne
                 [Convert]::ToBase64String($expected)) {
@@ -1939,7 +1939,7 @@ try {
         Expect-Screen 'Save full screen (UTF-8)'
         Send-Key D8 42 $shift; Send-Key Enter 13
         Expect-Screen 'Screen copied to the clipboard' 'Save full screen (UTF-8)'
-        if ([PromptConsole]::FirstClipboardFormat() -ne 13) {
+        if ([PromptConsole]::WaitForClipboardFormat(13) -ne 13) {
             throw 'The full-frame clipboard must publish CF_UNICODETEXT.'
         }
         $unicode = [Text.Encoding]::Unicode.GetString([PromptConsole]::ClipboardBytes(13))

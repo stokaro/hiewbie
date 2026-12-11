@@ -3877,6 +3877,17 @@ def wasm_analysis(binary: Path, directory: Path) -> None:
         session.send(b"\r", "Unfold the section")
         on_screen(session, "- DOS header", "Enter did not unfold the section")
         on_screen(session, "00000000 e_magic", "The unfolded section did not show its fields")
+        # Its manifest also names function keys, in the bar and in the help.
+        on_screen(session, "5Fold   6Unfold", "The bar does not show the keys of the module")
+        session.send(F5, "Fold both sections with the first key")
+        on_screen(session, "+ PE file header", "F5 did not fold both sections")
+        session.send(F5, "Press a key that does nothing now")
+        on_screen(session, "Both sections are folded", "The view did not say why the key does nothing")
+        session.send(F1, "Read the help of the module")
+        on_screen(session, "F6       - Unfold - Unfold both sections", "The help does not list the key")
+        session.send(ESC, "Return to the view")
+        session.send(F6, "Unfold both sections with the second key")
+        on_screen(session, "00000000 e_magic", "F6 did not unfold both sections")
         session.send(RIGHT, "Scroll the view rows sideways")
         on_screen(session, "00000000               5A4D  'MZ'", "The view rows did not scroll")
         session.send(LEFT + b"\t", "Show the signature findings")
@@ -4063,7 +4074,11 @@ def wasm_analysis(binary: Path, directory: Path) -> None:
         on_screen(session, "the file exists; choose a new path", "The existing file was not refused")
         if header_path.read_text(encoding="ascii") != derived:
             raise AssertionError("A refused save changed the existing file")
-        session.send(ESC + ESC + ESC, "Return to the view")
+        session.send(F2, "Add the output to the end of the file")
+        on_screen(session, "Appended 96 bytes to", "The output was not appended")
+        if header_path.read_text(encoding="ascii") != derived * 2:
+            raise AssertionError("The appended output is wrong")
+        session.send(ESC + ESC, "Return to the view")
         session.expect_file(bytes(source), mtime_ns=mtime_ns)
         session.send(ESC, "Exit from view", expect_exit=True)
         session.finish()
@@ -7258,6 +7273,95 @@ def extension_requests(binary: Path, directory: Path) -> None:
         raise SmokeFailure(f"the server got other requests: {requests}")
 
 
+def extension_programs(binary: Path, directory: Path) -> None:
+    """Ask before a program runs, end it with Escape, and ask again when it changes."""
+    directory.mkdir()
+    path = directory / "program.bin"
+    original = b"two\none\n"
+    path.write_bytes(original)
+    mtime_ns = path.stat().st_mtime_ns
+    programs = directory / "programs"
+    programs.mkdir()
+    started = directory / "started"
+
+    def install(script: str) -> None:
+        program = programs / "file"
+        program.write_text(f"#!/bin/sh\n{script}\n", encoding="utf-8")
+        program.chmod(0o755)
+
+    example = Path(__file__).resolve().parents[1] / "examples/plugins/file-type/file-type.hxe"
+    environment = {
+        "XDG_CONFIG_HOME": str(directory / "config"), "XDG_STATE_HOME": str(directory / "state"),
+        "PATH": f"{programs}:{os.environ['PATH']}",
+    }
+    run, question = "Ask a program for the file type", "wants to run a program"
+    install(f"sleep 60 & echo $! $$ > '{started}.part'; mv '{started}.part' '{started}'; wait")
+    for number in range(2):
+        with PtySession(binary, path, f"Extension programs {number + 1}", editor_environment=environment) as session:
+            def shows(marker: str) -> None:
+                session.wait_until(lambda rows, _: any(marker in row for row in rows), f"{marker!r} did not appear")
+
+            def run_once(script: str, marker: str) -> None:
+                install(script)
+                session.send(b"\r\r", "Run the example")
+                shows(question)
+                session.send(b"\r", "Run the program once")
+                shows(marker)
+                session.send(ESC, "Return to the catalog")
+                shows(run)
+
+            session.send(F11 + F2 + bracketed_paste(str(example).encode()) + b"\r", "Load the example")
+            # The row has no room for both at the end.
+            shows("a program is allowed" if number else "runs programs")
+            if number:
+                # The decision was saved for the program as it was.
+                session.send(b"\r\r", "Run the example again")
+                shows("file says this about the file")
+                session.send(ESC, "Return to the catalog")
+                shows(run)
+                install("echo another program")
+                session.send(b"\r\r", "Run the example with a changed program")
+                shows(question)
+                session.send(ESC, "Refuse the changed program")
+                shows("file may not run")
+            else:
+                session.send(b"\r\r", "Run the example")
+                shows(question)
+                shows("  file --brief {document}")
+                shows("Enter runs it once")
+                if started.exists():
+                    session.fail("the editor started a program without a decision")
+                session.send(b"\r", "Run the program once")
+                session.wait_until(lambda _rows, _caret: started.exists(), "the program did not start")
+                session.send(ESC, "Cancel the run")
+                shows("Extension canceled")
+                for process in map(int, started.read_text(encoding="ascii").split()):
+                    def ended() -> bool:
+                        try:
+                            os.kill(process, 0)
+                        except ProcessLookupError:
+                            return True
+                        return False
+
+                    session.wait_until(lambda _rows, _caret: ended(), f"the process {process} is still there")
+                run_once("read answer </dev/tty; echo $answer", "file wants to use the terminal")
+                run_once("echo; echo bad option >&2; exit 2", "file ended with 2: bad option")
+                install('sort "$2"; echo complaint >&2')
+                session.send(b"\r\r", "Run the example with a program that answers")
+                shows(question)
+                session.send(b"\x1b[15;3~", "Always allow this program")
+                rows, _ = session.wait_until(
+                    lambda rows, _: any("file says this about the file" in row for row in rows), "there is no answer")
+                words = [row.strip(" ▓║") for row in rows]
+                # The program got the file and put its lines in order.
+                if [word for word in words if word in ("one", "two")] != ["one", "two"]:
+                    session.fail(f"the program did not get the file: {words}")
+            session.send(ESC + ESC, "Return to the view")
+            session.expect_file(original, mtime_ns=mtime_ns)
+            session.send(ESC, "Exit from view", expect_exit=True)
+            session.finish()
+
+
 def screen_export_nested_caret(binary: Path, directory: Path) -> None:
     directory.mkdir()
     path = directory / "nested.bin"
@@ -10079,6 +10183,8 @@ def main() -> int:
             clipboard(binary, root / "clipboard")
             extension_requests(binary, root / "extension-requests")
             print("PASS: an extension sends a request only after consent, and Escape leaves a silent server")
+            extension_programs(binary, root / "extension-programs")
+            print("PASS: an extension runs a program only after consent, and Escape ends the program")
             print("PASS: screen export Help hides the lower caret and restores the destination")
             screen_export_edit_state(binary, root / "screen-edit-state")
             print("PASS: screen export preserves a pending Hex edit and refuses read-only, aliased, or replaced destinations")

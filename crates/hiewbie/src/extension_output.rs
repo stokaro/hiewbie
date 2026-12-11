@@ -17,8 +17,8 @@ use hiewbie_core::{Command, Document, Editor, FileOffset, ViewMode};
 use hiewbie_plugin::{MAX_PROGRESS_CHARS, Plugin, Report, ViewSize};
 use serde::Serialize;
 
-use crate::extension_http::{Choice, Client};
-use crate::extension_run::{self, PendingRun, RunSource};
+use crate::extension_program::program_name;
+use crate::extension_run::{self, Choice, Outside, PendingRun, RunSource};
 use crate::settings::extension_data;
 use crate::settings::extension_grants;
 use crate::terminal::escaped_text;
@@ -36,12 +36,14 @@ pub(super) struct Request {
     pub(super) copy: Option<PathBuf>,
     /// Where to write what the module derives from its input.
     pub(super) output: Option<PathBuf>,
+    /// Add that to the end of the file instead of creating one.
+    pub(super) append: bool,
     /// Argument IDs with the text given for them. The others keep the
     /// defaults of the manifest.
     pub(super) arguments: Vec<(String, String)>,
     /// Manifests of the modules that provide the services it uses.
     pub(super) services: Vec<PathBuf>,
-    /// Servers of the manifest that it can send requests to in this run.
+    /// Servers and programs of the manifest that it can use in this run.
     pub(super) allowed: Vec<String>,
     pub(super) json: bool,
 }
@@ -152,30 +154,44 @@ fn saved_decisions(path: Option<&Path>) -> Result<Grants, String> {
     Ok(grants)
 }
 
-/// Let the run send requests to the servers that the command line or a saved
+/// Let the run use the servers and programs that the command line or a saved
 /// decision allows. Nobody is asked about the others.
-fn allow_requests(
-    requests: &mut Client,
+fn allow_outside(
+    outside: &mut Outside,
     manifest: &AnalysisManifest,
     allowed: &[String],
     decisions: Option<&Path>,
 ) -> Result<(), String> {
-    for origin in allowed {
-        if !manifest.origins.contains(origin) {
+    for name in allowed {
+        let mut known = manifest.origins.contains(name);
+        if known {
+            outside.requests.decide(name, Choice::Run(Decision::Allow));
+        }
+        for command in &manifest.programs {
+            if program_name(command) == name {
+                outside.programs.allow(command);
+                known = true;
+            }
+        }
+        if !known {
+            let programs = manifest.programs.iter().map(|one| program_name(one));
+            let mut names: Vec<&str> = manifest.origins.iter().map(String::as_str).collect();
+            names.extend(programs);
+            names.dedup();
             return Err(format!(
-                "--extension-allow needs a server of the manifest; {} names {}",
+                "--extension-allow needs a server or a program of the manifest; {} names {}",
                 manifest.name,
-                match &manifest.origins[..] {
-                    [] => "none".into(),
-                    origins => origins.join(", "),
+                if names.is_empty() {
+                    "none".into()
+                } else {
+                    names.join(", ")
                 }
             ));
         }
-        requests.decide(origin, Choice::Run(Decision::Allow));
     }
-    if !manifest.origins.is_empty() {
-        requests.remember(manifest, &saved_decisions(decisions)?);
-        requests.never_ask("allow it with --extension-allow or a saved decision");
+    if manifest.asks_during_run() {
+        outside.remember(manifest, &saved_decisions(decisions)?);
+        outside.never_ask("allow it with --extension-allow or a saved decision");
     }
     Ok(())
 }
@@ -208,7 +224,12 @@ pub(super) fn run(
     }
     if request.output.is_some() && manifest.output.is_none() {
         return Err(format!(
-            "--extension-output needs a module that declares output=text or output=bytes; {} does not",
+            "{} needs a module that declares output=text or output=bytes; {} does not",
+            if request.append {
+                "--extension-append"
+            } else {
+                "--extension-output"
+            },
             manifest.name
         ));
     }
@@ -234,7 +255,7 @@ pub(super) fn run(
         data,
         ViewSize::default(),
     )?;
-    allow_requests(&mut run.requests, &manifest, &request.allowed, decisions)?;
+    allow_outside(&mut run.outside, &manifest, &request.allowed, decisions)?;
     let report = run.run(editor, &AtomicBool::new(false), &mut |news| {
         // What the module shows early is part of its report.
         if let Some(text) = news.progress {
@@ -286,7 +307,12 @@ pub(super) fn run(
         (None, Some(_)) => return Err("the extension derived no output; no file written".into()),
         (Some((bytes, kind)), path) => {
             if let Some(path) = path {
-                file::write_new_file(editor.document().source(), path, &bytes)
+                let write = if request.append {
+                    file::append_to_file
+                } else {
+                    file::write_new_file
+                };
+                write(editor.document().source(), path, &bytes)
                     .map_err(|error| format!("cannot write the extension output: {error}"))?;
             }
             Some(DerivedRow {
@@ -381,9 +407,9 @@ struct Output<'a> {
     extension: ExtensionRow<'a>,
     input: InputRow,
     message: Option<&'a str>,
-    /// Why the last request had no answer.
+    /// Why the last request or program failed.
     #[serde(skip_serializing_if = "Option::is_none")]
-    failed_request: Option<&'a str>,
+    problem: Option<&'a str>,
     findings: Vec<FindingRow<'a>>,
     view: Vec<ViewRow<'a>>,
     proposed_edit: Option<EditRow>,
@@ -531,7 +557,7 @@ impl<'a> Output<'a> {
                 range: range(0, input_len),
             },
             message: report.message.as_deref(),
-            failed_request: report.problem.as_deref(),
+            problem: report.problem.as_deref(),
             findings: report
                 .findings
                 .iter()
@@ -578,8 +604,8 @@ impl<'a> Output<'a> {
         if let Some(message) = self.message {
             writeln!(output, "Message: {}", escaped_text(message))?;
         }
-        if let Some(problem) = self.failed_request {
-            writeln!(output, "Failed request: {}", escaped_text(problem))?;
+        if let Some(problem) = self.problem {
+            writeln!(output, "Problem: {}", escaped_text(problem))?;
         }
         if !self.view.is_empty() {
             writeln!(output, "View rows ({}):", self.view.len())?;
