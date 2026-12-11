@@ -1,0 +1,51 @@
+name: Terminal application probe
+on:
+  push:
+    branches: [tmp/terminal-probe]
+permissions:
+  contents: read
+jobs:
+  mac:
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [macos-15]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Allow automation of the terminals
+        run: |
+          db="/Library/Application Support/com.apple.TCC/TCC.db"
+          sudo sqlite3 "$db" '.schema access'
+          for client in /bin/bash /usr/bin/osascript /opt/hca/hosted-compute-agent /usr/local/opt/runner/provisioner/provisioner; do
+            for target in com.apple.Terminal com.googlecode.iterm2 com.apple.systemevents; do
+              sudo sqlite3 "$db" "insert or replace into access (service,client,client_type,auth_value,auth_reason,auth_version,indirect_object_identifier_type,indirect_object_identifier,flags) values ('kTCCServiceAppleEvents','$client',1,2,0,1,0,'$target',0)" || true
+              sqlite3 "$HOME$db" "insert or replace into access (service,client,client_type,auth_value,auth_reason,auth_version,indirect_object_identifier_type,indirect_object_identifier,flags) values ('kTCCServiceAppleEvents','$client',1,2,0,1,0,'$target',0)" || true
+            done
+          done
+      - name: Build the editor
+        run: |
+          rustup toolchain install 1.100.1 --profile minimal
+          cargo build --locked --package hiewbie
+      - name: Install iTerm2
+        if: always()
+        timeout-minutes: 4
+        run: |
+          brew install --cask iterm2 2>&1 | tail -1
+          defaults write com.googlecode.iterm2 SUEnableAutomaticChecks -bool false
+          defaults write com.googlecode.iterm2 NoSyncTipsDisabled -bool true
+          defaults write com.googlecode.iterm2 PromptOnQuit -bool false
+          defaults write com.googlecode.iterm2 NoSyncPermissionToShowTip -bool false
+          /System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister -f /Applications/iTerm.app
+          xattr -dr com.apple.quarantine /Applications/iTerm.app || true
+          (open -a /Applications/iTerm.app &) ; sleep 8; screencapture -x "$RUNNER_TEMP/iterm-first.png" || true
+      - name: iTerm2
+        if: always()
+        timeout-minutes: 6
+        run: python3 probe_editor.py "$RUNNER_TEMP/probe/iterm" target/debug/hiewbie
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: probe-${{ matrix.runner }}
+          path: ${{ runner.temp }}/probe
