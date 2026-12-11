@@ -2,20 +2,29 @@
 """Exercise native hiewbie through a private Kitty application window."""
 
 import argparse
+import fcntl
 import hashlib
 import json
 import os
 from pathlib import Path
 import platform
+import pty
 import re
+import select
 import signal
+import struct
 import subprocess
 import sys
 import tempfile
+import termios
 import time
 import unicodedata
 
+from terminal_screen import TerminalScreen
 
+
+FRAME = bytes(range(256)) * 2
+EDITOR_ARGUMENTS = ["--state", "./state.json", "--mode", "hex", "frame.bin"]
 ORIGINAL = b"ABC|abc|ABC"
 PATCHED = b"ABC|abc|\xa5BC"
 FILENAME = "例e\u0301.bin"
@@ -231,6 +240,65 @@ class KittyWindow:
         except subprocess.TimeoutExpired:
             self.process.kill()
             self.process.wait()
+
+
+def first_frame(binary: Path) -> list[str]:
+    """The first screen of the Hex view as hiewbie draws it in a bare 80 x 25 PTY."""
+    with tempfile.TemporaryDirectory(prefix="hiewbie-frame-", dir="/tmp") as directory:
+        (Path(directory) / "frame.bin").write_bytes(FRAME)
+        master, slave = pty.openpty()
+        fcntl.ioctl(slave, termios.TIOCSWINSZ, struct.pack("HHHH", 25, 80, 0, 0))
+        editor = subprocess.Popen([binary, *EDITOR_ARGUMENTS], cwd=directory, stdin=slave, stdout=slave,
+                                  env={**os.environ, "TERM": "xterm-256color"})
+        os.close(slave)
+        screen = TerminalScreen(80, 25)
+        answered = False
+        deadline = time.monotonic() + 15
+        try:
+            while time.monotonic() < deadline:
+                if select.select([master], [], [], 0.5)[0]:
+                    output = os.read(master, 65536)
+                    screen.feed(output)
+                    if b"\x1b[c" in output and not answered:
+                        os.write(master, b"\x1b[?1;2c")
+                        answered = True
+                elif any("00000160" in line for line in screen.lines()):
+                    return [line.rstrip() for line in screen.lines()]
+            raise RuntimeError("The editor did not draw its first frame in a PTY")
+        finally:
+            editor.kill()
+            editor.wait()
+            os.close(master)
+
+
+def compare_frames(binary: Path, open_window=KittyWindow) -> list[str]:
+    """Compare the first frame in the window with a bare PTY, and check the primary screen.
+
+    Nothing else writes to the window, so a query that the application prints
+    instead of reading it shows up here.
+    """
+    with tempfile.TemporaryDirectory(prefix="hiewbie-terminal-", dir="/tmp") as directory:
+        root = Path(directory)
+        (root / "frame.bin").write_bytes(FRAME)
+        shell = 'echo BEFORE; "$@"; echo "AFTER $?"; while [ ! -e release ]; do sleep 0.1; done'
+        window = open_window(root, ["/bin/sh", "-c", shell, "sh", str(binary), *EDITOR_ARGUMENTS])
+
+        def expect(lines: list[str], description: str) -> None:
+            deadline = time.monotonic() + 15
+            while (shown := [line.rstrip() for line in window.screen().rstrip().splitlines()]) != lines:
+                if time.monotonic() >= deadline:
+                    raise RuntimeError(f"{window.name} shows {shown} as {description}; expected {lines}")
+                time.sleep(0.3)
+
+        expected = first_frame(binary)
+        try:
+            expect(expected, "the first frame")
+            window.key("escape")
+            expect(["BEFORE", "AFTER 0"], "the primary screen")
+            (root / "release").touch()
+            return expected
+        finally:
+            window.close()
 
 
 def replay(binary: Path, open_window=KittyWindow, *, suspend: bool = False) -> tuple[list[list[int]], dict]:
@@ -481,6 +549,7 @@ def main() -> None:
     with binary.open("rb") as executable:
         binary_sha256 = hashlib.file_digest(executable, "sha256").hexdigest()
     version = subprocess.check_output(["kitty", "--version"], text=True, timeout=3).split()[1]
+    frame = compare_frames(binary)
     dimensions, default_modes = replay(binary)
     suspended_dimensions, inherited_modes = replay(binary, suspend=True)
     print(json.dumps({
@@ -488,7 +557,7 @@ def main() -> None:
         "binary_sha256": binary_sha256,
         "terminal": "Kitty", "terminal_version": version,
         "system": platform.system(), "system_release": platform.mac_ver()[0] or platform.release(),
-        "machine": platform.machine(), "dimensions": dimensions,
+        "machine": platform.machine(), "first_frame": frame, "dimensions": dimensions,
         "nondefault_discipline_suspend_dimensions": suspended_dimensions,
         "default_terminal_modes": default_modes,
         "inherited_terminal_modes": inherited_modes,

@@ -1,38 +1,28 @@
 #!/usr/bin/env python3
-"""Exercise native hiewbie through a window of Terminal.app, iTerm2 or Kitty.
+"""Exercise native hiewbie through a window of Terminal.app or iTerm2.
 
-Terminal.app and iTerm2 get real key events from macOS, so the window must stay
-in front. The process that runs this needs the Accessibility permission and the
-permission to control both applications. It replaces the clipboard.
+The applications get real key events from macOS, so the window must stay in
+front. The process that runs this needs the Accessibility permission and the
+permission to control the application. It replaces the clipboard.
 """
 
 import argparse
-import fcntl
 import hashlib
 import json
 import os
 from pathlib import Path
 import platform
 import plistlib
-import pty
 import re
-import select
 import shlex
-import struct
 import subprocess
 import sys
-import tempfile
-import termios
 import time
-import unicodedata
 
 import kitty_terminal_smoke as scenario
-from terminal_screen import TerminalScreen
 
 # The delay lets the application deliver one key before the next one.
 KEY_DELAY = 0.05
-FRAME = bytes(range(256)) * 2
-EDITOR_ARGUMENTS = ["--state", "./state.json", "--mode", "hex", "frame.bin"]
 KEY_CODES = {
     "f1": 122, "f2": 120, "f3": 99, "f4": 118, "f5": 96, "f6": 97, "f7": 98, "f8": 100,
     "f9": 101, "f10": 109, "f11": 103, "f12": 111, "left": 123, "right": 124, "down": 125,
@@ -96,7 +86,7 @@ class ScriptedWindow:
                 lines.append(press + using)
             lines.append(f"delay {KEY_DELAY}")
         # A key must never go to another application.
-        front = f'if name of first application process whose frontmost is true is not "{self.process}" then'
+        front = f'if (name of first application process whose frontmost is true) is not "{self.process}" then'
         osascript('tell application "System Events"', front,
                   f'error "{self.name} is not in front"', "end if", *lines, "end tell")
 
@@ -192,72 +182,13 @@ class ITerm2(ScriptedWindow):
             self.tell(f"close {self.window}")
 
 
-APPLICATIONS = {"terminal": TerminalApp, "iterm2": ITerm2, "kitty": scenario.KittyWindow}
+APPLICATIONS = {"terminal": TerminalApp, "iterm2": ITerm2}
 
 
-def version(application: str) -> str:
-    if application == "kitty":
-        return subprocess.check_output(["kitty", "--version"], text=True, timeout=5).split()[1]
-    found = osascript(f'POSIX path of (path to application id "{APPLICATIONS[application].application}")')
+def version(application: type[ScriptedWindow]) -> str:
+    found = osascript(f'POSIX path of (path to application id "{application.application}")')
     with open(Path(found) / "Contents/Info.plist", "rb") as file:
         return plistlib.load(file)["CFBundleShortVersionString"]
-
-
-def first_frame(binary: Path) -> list[str]:
-    """The first screen of the Hex view as hiewbie draws it in a bare 80 x 25 PTY."""
-    with tempfile.TemporaryDirectory(prefix="hiewbie-frame-", dir="/tmp") as directory:
-        (Path(directory) / "frame.bin").write_bytes(FRAME)
-        master, slave = pty.openpty()
-        fcntl.ioctl(slave, termios.TIOCSWINSZ, struct.pack("HHHH", 25, 80, 0, 0))
-        editor = subprocess.Popen([binary, *EDITOR_ARGUMENTS], cwd=directory, stdin=slave, stdout=slave,
-                                  env={**os.environ, "TERM": "xterm-256color"})
-        os.close(slave)
-        screen = TerminalScreen(80, 25)
-        answered = False
-        deadline = time.monotonic() + 15
-        try:
-            while time.monotonic() < deadline:
-                if select.select([master], [], [], 0.5)[0]:
-                    output = os.read(master, 65536)
-                    screen.feed(output)
-                    if b"\x1b[c" in output and not answered:
-                        os.write(master, b"\x1b[?1;2c")
-                        answered = True
-                elif any("00000160" in line for line in screen.lines()):
-                    return [line.rstrip() for line in screen.lines()]
-            raise RuntimeError("The editor did not draw its first frame in a PTY")
-        finally:
-            editor.kill()
-            editor.wait()
-            os.close(master)
-
-
-def compare_frames(binary: Path, open_window, expected: list[str]) -> None:
-    """Check the cells of the editor, and the primary screen before and after it.
-
-    Nothing else writes to the window, so a query that the application prints
-    instead of reading it shows up here.
-    """
-    with tempfile.TemporaryDirectory(prefix="hiewbie-terminal-", dir="/tmp") as directory:
-        root = Path(directory)
-        (root / "frame.bin").write_bytes(FRAME)
-        shell = 'echo BEFORE; "$@"; echo "AFTER $?"; while [ ! -e release ]; do sleep 0.1; done'
-        window = open_window(root, ["/bin/sh", "-c", shell, "sh", str(binary), *EDITOR_ARGUMENTS])
-
-        def expect(lines: list[str], description: str) -> None:
-            deadline = time.monotonic() + 15
-            while (shown := [line.rstrip() for line in window.screen().rstrip().splitlines()]) != lines:
-                if time.monotonic() >= deadline:
-                    raise RuntimeError(f"{window.name} shows {shown} as {description}; expected {lines}")
-                time.sleep(0.3)
-
-        try:
-            expect(expected, "the first frame")
-            window.key("escape")
-            expect(["BEFORE", "AFTER 0"], "the primary screen")
-            (root / "release").touch()
-        finally:
-            window.close()
 
 
 def main() -> None:
@@ -275,18 +206,17 @@ def main() -> None:
     with binary.open("rb") as executable:
         binary_sha256 = hashlib.file_digest(executable, "sha256").hexdigest()
     application = APPLICATIONS[options.application]
-    frame = first_frame(binary)
-    compare_frames(binary, application, frame)
+    frame = scenario.compare_frames(binary, application)
     dimensions, default_modes = scenario.replay(binary, application)
     suspended_dimensions, inherited_modes = scenario.replay(binary, application, suspend=True)
     options.report.parent.mkdir(parents=True, exist_ok=True)
     options.report.write_text(json.dumps({
         "schema_version": 1, "result": "passed", "source_commit": options.commit,
         "binary_sha256": binary_sha256,
-        "terminal": application.name, "terminal_version": version(options.application),
+        "terminal": application.name, "terminal_version": version(application),
         "system": platform.system(), "system_release": platform.mac_ver()[0],
         "machine": platform.machine(),
-        "input": "Kitty send-key" if options.application == "kitty" else "System Events",
+        "input": "System Events",
         "protocol": application.protocol,
         "first_frame": frame,
         "dimensions": dimensions,
@@ -297,7 +227,7 @@ def main() -> None:
         "screen_export_key": application.export_key,
         "reported_keys": application.report_keys,
     }, ensure_ascii=False, indent=2) + "\n")
-    print(f"PASS: {application.name} {version(options.application)} on {platform.machine()}")
+    print(f"PASS: {application.name} {version(application)} on {platform.machine()}")
 
 
 if __name__ == "__main__":

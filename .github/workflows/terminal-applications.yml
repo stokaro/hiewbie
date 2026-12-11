@@ -38,7 +38,7 @@ concurrency:
 
 jobs:
   macos:
-    name: Terminal.app, iTerm2 and Kitty · ${{ matrix.machine }}
+    name: Terminal.app and iTerm2 · ${{ matrix.machine }}
     strategy:
       fail-fast: false
       matrix:
@@ -65,16 +65,18 @@ jobs:
           cargo build --locked --package hiewbie
           test "$(uname -m)" = "${{ matrix.machine }}"
           file target/debug/hiewbie | grep -w "${{ matrix.machine }}"
-      - name: Install iTerm2 and Kitty
+      - name: Install iTerm2
         run: |
-          brew install --cask iterm2 kitty
+          brew install --cask iterm2
           for setting in SUEnableAutomaticChecks PromptOnQuit NoSyncPermissionToShowTip; do
             defaults write com.googlecode.iterm2 "$setting" -bool false
           done
           defaults write com.googlecode.iterm2 NoSyncTipsDisabled -bool true
-          # The bundle must be known by its identifier before AppleScript names it.
+          # The bundle must be known by its identifier before AppleScript names
+          # it, and the first start must not ask about the download.
           /System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister \
             -f /Applications/iTerm.app
+          xattr -dr com.apple.quarantine /Applications/iTerm.app
       - name: Let this job control the terminals
         run: |
           # These hosts are discarded after the job. Nobody can answer the
@@ -94,7 +96,9 @@ jobs:
         run: |
           commit="$(git rev-parse HEAD)"
           failed=
-          for application in terminal iterm2 kitty; do
+          mkdir -p target/evidence
+          open -g -a iTerm
+          for application in terminal iterm2; do
             echo "::group::$application"
             if ! python3 scripts/macos_terminal_smoke.py --binary target/debug/hiewbie --commit "$commit" \
                 --application "$application" --report "target/evidence/$application.json"; then
@@ -112,6 +116,65 @@ jobs:
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: terminal-applications-macos-${{ matrix.machine }}-${{ github.run_attempt }}
+          retention-days: 30
+          path: target/evidence
+
+  kitty:
+    name: Kitty · ${{ matrix.machine }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: ubuntu-24.04
+            machine: x86_64
+            archive: kitty-0.51.1-x86_64.txz
+            sha256: d309be978f017dbdcccae175d281092fefe7c8bc64478fa620581604ab0b53c0
+          - runner: ubuntu-24.04-arm
+            machine: aarch64
+            archive: kitty-0.51.1-arm64.txz
+            sha256: 9c3e8e38a5068c511e3a94e065cbd2c5af4922d76d2d205d5084018e8572648d
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
+    env:
+      CARGO_TERM_COLOR: always
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install the pinned Rust toolchain
+        run: rustup toolchain install 1.100.1 --profile minimal
+      - name: Build the native editor
+        run: |
+          cargo build --locked --package hiewbie
+          test "$(uname -m)" = "${{ matrix.machine }}"
+      - name: Install Kitty and a software display
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends xvfb openbox libgl1-mesa-dri libegl1 libgl1 \
+            libxkbcommon-x11-0 libfontconfig1 libdbus-1-3 fonts-dejavu-core
+          curl --fail --location --silent --show-error --retry 3 --output "$RUNNER_TEMP/kitty.txz" \
+            "https://github.com/kovidgoyal/kitty/releases/download/v0.51.1/${{ matrix.archive }}"
+          echo "${{ matrix.sha256 }}  $RUNNER_TEMP/kitty.txz" | sha256sum --check
+          mkdir "$RUNNER_TEMP/kitty"
+          tar -xf "$RUNNER_TEMP/kitty.txz" -C "$RUNNER_TEMP/kitty"
+          echo "$RUNNER_TEMP/kitty/bin" >> "$GITHUB_PATH"
+      - name: Replay the editor in Kitty
+        run: |
+          mkdir -p target/evidence
+          export LIBGL_ALWAYS_SOFTWARE=1
+          xvfb-run --auto-servernum --server-args='-screen 0 1920x1200x24' bash -c '
+            openbox & sleep 1
+            python3 scripts/kitty_terminal_smoke.py --binary target/debug/hiewbie \
+              --commit "$(git rev-parse HEAD)" > target/evidence/kitty.json
+          '
+      - name: Retain the report
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: terminal-applications-kitty-${{ matrix.machine }}-${{ github.run_attempt }}
           retention-days: 30
           path: target/evidence
 
