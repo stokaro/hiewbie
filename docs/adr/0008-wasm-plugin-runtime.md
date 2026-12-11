@@ -307,6 +307,16 @@ holds IDs, hashes and decisions, so it reveals which modules the user
 trusts but no paths or document content. Saving needs storage: without a
 writable location the review keeps the proposal and reports why.
 
+The command line runs a module through the same loader, input selection and
+runtime as the editor. It has no way to ask, so it never creates a decision: it
+reads the saved ones and treats a missing one as a refusal. Reading the report of
+an edit extension needs no approval, because the proposal has no effect. The
+effect is `--extension-copy`, which applies the proposal in memory and publishes
+the result as a new file. The saved decision is checked before the module runs
+and again right before the copy, for the case that it is removed meanwhile.
+Without Allow the process exits with an error that says whether approval is
+missing or was denied.
+
 Protected capabilities other than edit, and their registration review, are
 not implemented.
 
@@ -325,8 +335,9 @@ F5 rescans that directory and F8 unloads a local entry with its module. The
 [command reference](../commands.md#installed-extensions) gives the rules.
 
 Still open in this slice: protected capabilities beyond edit consent,
-imports other than document reads, persisted annotations, views that stream output or receive
-mouse and resize events, formats, and a bundled browser extension set.
+imports other than document reads, persisted annotations, views that stream
+output or receive mouse and resize events, formats, and a bundled browser
+extension set.
 
 ## Integration follow-up
 

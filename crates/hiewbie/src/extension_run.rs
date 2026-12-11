@@ -1,0 +1,164 @@
+//! Loading and running WebAssembly extensions. The editor and the command
+//! line share this code, so both enforce the same limits.
+
+use std::fmt;
+use std::io;
+use std::path::Path;
+use std::sync::atomic::AtomicBool;
+
+use hiewbie::file::FileSource;
+use hiewbie_core::extensions::{AnalysisManifest, Input, MAX_MANIFEST_BYTES};
+use hiewbie_core::{ByteSource, Document, DocumentRevision, Editor, FileOffset};
+use hiewbie_plugin::{Access, Analysis, DocumentInfo, MAX_MODULE_BYTES, Plugin, Rejection, Report};
+
+use crate::terminal::escaped_text;
+
+pub(crate) fn read_manifest(path: &Path) -> Result<String, String> {
+    let source =
+        FileSource::open(path).map_err(|error| escaped_text(&format!("Manifest: {error}")))?;
+    if source.len() > MAX_MANIFEST_BYTES as u64 {
+        return Err(format!(
+            "Extension manifests are limited to {MAX_MANIFEST_BYTES} bytes"
+        ));
+    }
+    let mut input = vec![0; source.len() as usize];
+    Document::new(source)
+        .read_at(FileOffset::new(0), &mut input)
+        .map_err(|error| escaped_text(&format!("Manifest: {error}")))?;
+    String::from_utf8(input).map_err(|_| "Extension manifest must be UTF-8".into())
+}
+
+/// Load the module a manifest names from the manifest's own directory, and
+/// check its hash before any of its code is compiled.
+pub(crate) fn load_module(
+    manifest_path: &Path,
+    manifest: &AnalysisManifest,
+) -> Result<Plugin, String> {
+    let path = manifest_path
+        .parent()
+        .unwrap_or_else(|| Path::new(""))
+        .join(&manifest.module);
+    let module = read_module(&path)?;
+    manifest
+        .verify(&module)
+        .map_err(|error| error.to_string())?;
+    Plugin::load(&module, manifest.input)
+        .map_err(|rejection| format!("Extension module: {rejection}"))
+}
+
+fn read_module(path: &Path) -> Result<Vec<u8>, String> {
+    let source =
+        FileSource::open(path).map_err(|error| escaped_text(&format!("Module: {error}")))?;
+    if source.len() > MAX_MODULE_BYTES as u64 {
+        return Err(format!(
+            "Extension modules are limited to {} KiB",
+            MAX_MODULE_BYTES / 1024
+        ));
+    }
+    let mut module = vec![0; source.len() as usize];
+    let read = Document::new(source)
+        .read_at(FileOffset::new(0), &mut module)
+        .map_err(|error| escaped_text(&format!("Module: {error}")))?;
+    if read != module.len() {
+        return Err("Extension module changed while it was read".into());
+    }
+    Ok(module)
+}
+
+/// A started guest call. The editor runs it on a worker thread.
+pub(crate) struct PendingRun {
+    pub(crate) analysis: Box<Analysis>,
+    /// The document state a module with `input=document` may read.
+    pub(crate) revision: DocumentRevision,
+    /// What the analysis starts from. An event of an open view has none: its
+    /// report replaces the view of the open results.
+    pub(crate) source: Option<RunSource>,
+}
+
+pub(crate) struct RunSource {
+    pub(crate) manifest: AnalysisManifest,
+    pub(crate) base: FileOffset,
+    pub(crate) input: Vec<u8>,
+}
+
+impl PendingRun {
+    /// Read the input a manifest asks for and start its module on it.
+    pub(crate) fn prepare<S: ByteSource>(
+        editor: &mut Editor<S>,
+        manifest: &AnalysisManifest,
+        plugin: &Plugin,
+    ) -> Result<Self, String> {
+        let (base, input) = editor
+            .extension_input(manifest.input)
+            .map_err(|error| error.to_string())?;
+        let revision = editor
+            .document()
+            .revision()
+            .map_err(|error| error.to_string())?;
+        let access = if manifest.edits {
+            Access::Edit
+        } else {
+            Access::Read
+        };
+        let analysis = match manifest.input {
+            Input::Document => plugin.start_document(DocumentInfo {
+                len: editor.document().len(),
+                cursor: editor.cursor().get(),
+            }),
+            Input::Block | Input::Window => plugin.start(&input, access),
+        }
+        .map(Box::new)
+        .map_err(|rejection| format!("Extension: {rejection}"))?;
+        Ok(Self {
+            analysis,
+            revision,
+            source: Some(RunSource {
+                manifest: manifest.clone(),
+                base,
+                input,
+            }),
+        })
+    }
+
+    pub(crate) fn run<S: ByteSource>(
+        &mut self,
+        editor: &mut Editor<S>,
+        canceled: &AtomicBool,
+    ) -> Result<Report, RunError> {
+        let revision = &self.revision;
+        self.analysis
+            .run(canceled, &mut |offset, out| {
+                editor
+                    .read_for_extension(revision, FileOffset::new(offset), out)
+                    .map_err(|error| error.to_string())
+            })
+            .map_err(RunError::Plugin)
+    }
+}
+
+#[cfg(test)]
+impl PendingRun {
+    /// Analyze on this thread, as the worker would.
+    pub(crate) fn analyze_here<S: ByteSource>(
+        &mut self,
+        editor: &mut Editor<S>,
+    ) -> Result<Report, RunError> {
+        self.run(editor, &AtomicBool::new(false))
+    }
+}
+
+pub(crate) enum RunError {
+    Io(io::Error),
+    Plugin(Rejection),
+}
+
+impl fmt::Display for RunError {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Plugin(rejection) => {
+                formatter.write_str(&escaped_text(&format!("Extension: {rejection}")))
+            }
+            Self::Io(error) => formatter.write_str(&escaped_text(&format!("Extension: {error}"))),
+        }
+    }
+}

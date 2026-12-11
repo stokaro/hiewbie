@@ -1,26 +1,19 @@
 use std::{
     cell::{Cell, RefCell},
     collections::VecDeque,
-    fmt,
     io::{self, Write},
     path::{Path, PathBuf},
-    sync::{Arc, atomic::AtomicBool},
+    sync::Arc,
     time::{Duration, Instant},
 };
 
 use hiewbie::file::FileSource;
 use hiewbie_core::extensions::{
-    AnalysisManifest, Catalog, Descriptor, EditDecision, EditGrants, Entry, Input,
-    MAX_MANIFEST_BYTES, Operation, ProposedEdit,
+    AnalysisManifest, Catalog, Descriptor, EditDecision, EditGrants, Entry, Operation, ProposedEdit,
 };
 use hiewbie_core::formats::FileRange;
-use hiewbie_core::{
-    ByteSource, Command, Document, DocumentRevision, Editor, ExtensionMark, FileOffset,
-};
-use hiewbie_plugin::{
-    Access, Analysis, DocumentInfo, Finding, MAX_MODULE_BYTES, Plugin, Rejection, Report,
-    ViewEvent, ViewKey, ViewRow,
-};
+use hiewbie_core::{ByteSource, Command, DocumentRevision, ExtensionMark, FileOffset};
+use hiewbie_plugin::{Analysis, Finding, Plugin, Rejection, Report, ViewEvent, ViewKey, ViewRow};
 use ratatui::{
     Frame, Terminal,
     crossterm::event::{KeyCode, KeyEvent, KeyModifiers, MouseEvent},
@@ -28,6 +21,8 @@ use ratatui::{
     text::Line,
     widgets::Paragraph,
 };
+
+use crate::extension_run::{PendingRun, RunError, load_module, read_manifest};
 
 use super::field::{History, TextField};
 use super::modal_keys::{self, Binding};
@@ -113,22 +108,6 @@ pub(super) struct ExtensionPicker {
 pub(super) struct LoadedPlugin {
     id: String,
     plugin: Arc<Plugin>,
-}
-
-/// A started guest call the main loop runs on a worker thread.
-pub(super) struct PendingRun {
-    analysis: Box<Analysis>,
-    /// The document state a module with `input=document` may read.
-    revision: DocumentRevision,
-    /// What the analysis starts from. An event of an open view has none: its
-    /// report replaces the view of the open results.
-    source: Option<RunSource>,
-}
-
-struct RunSource {
-    manifest: AnalysisManifest,
-    base: FileOffset,
-    input: Vec<u8>,
 }
 
 struct Results {
@@ -979,7 +958,6 @@ impl<S: ByteSource> Ui<S> {
         }
     }
 
-    /// Remove a local row and its module. Returns the removed name.
     /// Save a decision and store every saved decision. Nothing changes when
     /// storing fails.
     fn save_edit_decision(
@@ -1041,6 +1019,7 @@ impl<S: ByteSource> Ui<S> {
         }
     }
 
+    /// Remove a local row and its module. Returns the removed name.
     fn unload_extension(&mut self, index: usize) -> Result<String, String> {
         if index >= self.extensions.len() {
             return Err("Fix the manifest, then press F5 to rescan".into());
@@ -1075,16 +1054,7 @@ impl<S: ByteSource> Ui<S> {
             }
             Descriptor::Analysis(manifest) => manifest,
         };
-        let module_path = path
-            .parent()
-            .unwrap_or_else(|| Path::new(""))
-            .join(&manifest.module);
-        let module = read_module(&module_path)?;
-        manifest
-            .verify(&module)
-            .map_err(|error| error.to_string())?;
-        let plugin = Plugin::load(&module, manifest.input)
-            .map_err(|rejection| format!("Extension module: {rejection}"))?;
+        let plugin = load_module(path, &manifest)?;
         let id = manifest.id.clone();
         let index = self
             .extensions
@@ -1104,38 +1074,7 @@ impl<S: ByteSource> Ui<S> {
             .find(|loaded| loaded.id == manifest.id)
             .map(|loaded| Arc::clone(&loaded.plugin))
             .ok_or_else(|| "Extension module is no longer loaded".to_owned())?;
-        let (base, input) = self
-            .editor
-            .extension_input(manifest.input)
-            .map_err(|error| error.to_string())?;
-        let revision = self
-            .editor
-            .document()
-            .revision()
-            .map_err(|error| error.to_string())?;
-        let access = if manifest.edits {
-            Access::Edit
-        } else {
-            Access::Read
-        };
-        let analysis = match manifest.input {
-            Input::Document => plugin.start_document(DocumentInfo {
-                len: self.editor.document().len(),
-                cursor: self.editor.cursor().get(),
-            }),
-            Input::Block | Input::Window => plugin.start(&input, access),
-        }
-        .map(Box::new)
-        .map_err(|rejection| format!("Extension: {rejection}"))?;
-        Ok(PendingRun {
-            analysis,
-            revision,
-            source: Some(RunSource {
-                manifest: manifest.clone(),
-                base,
-                input,
-            }),
-        })
+        PendingRun::prepare(&mut self.editor, manifest, &plugin)
     }
 
     pub(super) fn take_extension_run(&mut self) -> Option<PendingRun> {
@@ -1285,50 +1224,6 @@ impl<S: ByteSource> Ui<S> {
     }
 }
 
-impl PendingRun {
-    fn run<S: ByteSource>(
-        &mut self,
-        editor: &mut Editor<S>,
-        canceled: &AtomicBool,
-    ) -> Result<Report, RunError> {
-        let revision = &self.revision;
-        self.analysis
-            .run(canceled, &mut |offset, out| {
-                editor
-                    .read_for_extension(revision, FileOffset::new(offset), out)
-                    .map_err(|error| error.to_string())
-            })
-            .map_err(RunError::Plugin)
-    }
-}
-
-#[cfg(test)]
-impl PendingRun {
-    /// Analyze on this thread, as the worker would.
-    pub(super) fn analyze_here<S: ByteSource>(
-        &mut self,
-        editor: &mut Editor<S>,
-    ) -> Result<Report, RunError> {
-        self.run(editor, &AtomicBool::new(false))
-    }
-}
-
-pub(super) enum RunError {
-    Io(io::Error),
-    Plugin(Rejection),
-}
-
-impl fmt::Display for RunError {
-    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            Self::Plugin(rejection) => {
-                formatter.write_str(&escaped_text(&format!("Extension: {rejection}")))
-            }
-            Self::Io(error) => formatter.write_str(&escaped_text(&format!("Extension: {error}"))),
-        }
-    }
-}
-
 impl From<io::Error> for RunError {
     fn from(error: io::Error) -> Self {
         Self::Io(error)
@@ -1408,38 +1303,4 @@ fn manifest_paths(directory: &Path) -> Result<Vec<PathBuf>, String> {
     }
     paths.sort();
     Ok(paths)
-}
-
-fn read_module(path: &Path) -> Result<Vec<u8>, String> {
-    let source =
-        FileSource::open(path).map_err(|error| escaped_text(&format!("Module: {error}")))?;
-    if source.len() > MAX_MODULE_BYTES as u64 {
-        return Err(format!(
-            "Extension modules are limited to {} KiB",
-            MAX_MODULE_BYTES / 1024
-        ));
-    }
-    let mut module = vec![0; source.len() as usize];
-    let read = Document::new(source)
-        .read_at(FileOffset::new(0), &mut module)
-        .map_err(|error| escaped_text(&format!("Module: {error}")))?;
-    if read != module.len() {
-        return Err("Extension module changed while it was read".into());
-    }
-    Ok(module)
-}
-
-fn read_manifest(path: &Path) -> Result<String, String> {
-    let source =
-        FileSource::open(path).map_err(|error| escaped_text(&format!("Manifest: {error}")))?;
-    if source.len() > MAX_MANIFEST_BYTES as u64 {
-        return Err(format!(
-            "Extension manifests are limited to {MAX_MANIFEST_BYTES} bytes"
-        ));
-    }
-    let mut input = vec![0; source.len() as usize];
-    Document::new(source)
-        .read_at(FileOffset::new(0), &mut input)
-        .map_err(|error| escaped_text(&format!("Manifest: {error}")))?;
-    String::from_utf8(input).map_err(|_| "Extension manifest must be UTF-8".into())
 }

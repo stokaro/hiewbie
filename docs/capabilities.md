@@ -94,7 +94,7 @@ additional IDs and fields while rejecting unknown required schema versions.
 | PE symbols | hiewbie-core | Ordinary and delay PE imports, exports, bound DLL and forwarder descriptors, checked raw records for malformed ordinary DLL descriptors, and embedded COFF symbols with documented auxiliary layouts and checked raw spans for incomplete groups | Runtime bindings, external PDB loading, and interpretation of unknown COFF auxiliary layouts |
 | ELF symbols | hiewbie-core | Section-backed and sectionless dynamic symbols with versions, qualified slots, and source records for conflicting slot claims | Runtime bindings and unsupported relocation families |
 | Mach-O symbols | hiewbie-core | Nlist, export tries, classic dyld streams, legacy ARM64e threaded binding, indirect symbols, and supported chained fixups including 32-bit firmware and four-byte-stride ARM64e layouts, with bounded zlib name inspection and checked shared-cache and kernel-cache slots. Firmware sections support file and virtual offsets | Cache destinations require external bases. Unknown pointer or name encodings remain raw. The pinned Apple loader rejects the zlib marker |
-| Portable extensions | hiewbie-core and the native/browser catalogs | Limited version 1 manifests select two built-in block operations | Executable API, permissions, isolation, lifecycle, and remaining extension points in #82 |
+| Portable extensions | hiewbie-core, hiewbie-plugin and the native/browser catalogs | Version 1 manifests select two built-in block operations; version 2 manifests run [WebAssembly analysis modules](adr/0008-wasm-plugin-runtime.md) with consent for edits | Formats, persisted annotations, resident views, and other protected capabilities in #82 |
 | Original Windows HEM binaries | None | Unavailable | The investigation in #84 deferred the adapter. A compatible Windows host and gateway remain a goal. |
 | Raw devices | Native Linux, macOS, Windows, and FreeBSD adapters | Explicit read-only inspection and reviewed, same-length in-place writes on supported devices | Access depends on the platform and device class. FreeBSD write access is advisory and limited to DISK, MD, and PART providers. [Device workflow](commands.md#native-devices) · [Storage contract](architecture.md#4-persistence-and-editing) |
 
@@ -263,10 +263,12 @@ The report exposes the compiled x86 and AArch64 assembly subsets. The native
 
 ## Extension capabilities
 
-`extensions.portable` reports limited version 1 manifest support in the
-shared editor. A manifest can jump to the first byte of a marked block or
-invert its bits through a bounded transaction. F11 or Ctrl+N in the native
-editor and Hem in the browser open the catalog.
+`extensions.portable` reports limited support in the shared editor. A version 1
+manifest can jump to the first byte of a marked block or invert its bits through
+a bounded transaction. A version 2 manifest runs a WebAssembly module that
+analyzes the document, shows findings and its own view, and may propose edits
+that need consent. F11 or Ctrl+N in the native editor and Hem in the browser open
+the catalog, and `--run-extension` runs one module without a terminal.
 [Manifest format and limits](commands.md#portable-extensions)
 
 `extensions.hem` reports original DLL loading as unavailable.
@@ -275,7 +277,7 @@ editor and Hem in the browser open the catalog.
 | --- | --- |
 | Windows HEM binary compatibility | Run existing modules without recompilation through a compatible Windows host and gateway. The adapter was deferred after the loader investigation in [#84](https://github.com/stokaro/hiewbie/issues/84). |
 | HEM source/API compatibility | Preserve HEM-facing calls and behavior where possible so modules can be rebuilt for macOS, Linux, and FreeBSD with platform-specific changes as needed. The compatible API and host are future work. |
-| hiewbie's own cross-platform plugin system | Support new commands, analysis, views, and formats. Today's catalog runs the two built-in manifest operations. The general-purpose plugin API and runtime remain open. |
+| hiewbie's own cross-platform plugin system | Support new commands, analysis, views, and formats. Today's catalog runs two built-in operations and WebAssembly analysis modules. Format hooks, persisted annotations, resident views, and capabilities beyond edit consent remain open. |
 
 See the [extension decision and ABI matrix](adr/0007-extension-boundary.md)
 and the [compatibility ledger](compatibility-status.md#ext).

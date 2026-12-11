@@ -2853,9 +2853,10 @@ no permission. The module sees only the selected bytes, or with
 `input=document` the open file: no path, no other file and no network.
 
 Loading rejects a module over 1 MiB, a module with a start function or with
-imports other than the document reads that `input=document` allows, a module without the plugin ABI 1 exports, and a module that uses
-an unsupported Wasm proposal. Each run uses a fresh instance with at most
-16 MiB of memory, 200 million fuel units and 10 seconds. A key in a view has the same limits.
+imports other than the document reads that `input=document` allows, a module
+without the plugin ABI 1 exports, and a module that uses an unsupported Wasm
+proposal. Each run uses a fresh instance with at most 16 MiB of memory, 200
+million fuel units and 10 seconds. A key in a view has the same limits.
 
 In the browser, choose **Load manifest** in the Extensions panel and select
 the manifest and its module together. Selecting only the manifest names the
@@ -2872,6 +2873,36 @@ marks. The
 [Wasm plugin runtime decision](adr/0008-wasm-plugin-runtime.md#production-analysis-abi)
 describes the ABI, and [examples/plugins](../examples/plugins/README.md) has
 buildable examples.
+
+### Extensions on the command line
+
+`--run-extension` runs one analysis module on one file without a terminal and
+prints its report:
+
+```sh
+hiewbie --run-extension zip-entries.hxe archive.zip
+hiewbie --run-extension int3-runs.hxe --offset 0x400 --json program.exe
+hiewbie --run-extension int3-to-nop.hxe --extension-block 400:600 program.exe
+```
+
+The manifest, the hash check, the limits and the module's view of the file are
+the same as in the editor. A module with `input=window` starts at the position
+that `--offset`, `--entry` or `--end` selects. A module with `input=block` needs
+`--extension-block START:END`, a half-open range of hexadecimal file offsets. The
+report lists the message, the view rows and the findings with their file
+offsets. `--json` prints the same as a schema version 1 object, with offsets and
+lengths as decimal text. Keys are never sent to the module, so a view with
+several pages shows its first one. Version 1 manifests name a built-in command
+and are refused.
+
+An edit extension prints a summary of its proposal and whether a saved decision
+covers it. Nothing is applied. With `--extension-copy OUTPUT` the command writes
+the file with the proposal applied to a new path; the input file never changes,
+and an existing output is never replaced. That needs the decision **Always**,
+saved in the editor for that exact module. Without one the command ends with
+`approval required`, and after **Never** with `edit denied`. Both exit with an
+error, write no file and never wait for an answer. Session decisions belong to
+an open editor and do not count.
 
 ### Edit extensions
 

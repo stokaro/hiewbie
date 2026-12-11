@@ -1,0 +1,399 @@
+//! Run one WebAssembly extension on a file and print its report. Nothing here
+//! asks a question: a proposed edit leaves the process only as a new file, and
+//! only when the user saved that decision in the editor.
+
+use std::io::{self, Write};
+use std::ops::Range;
+use std::path::{Path, PathBuf};
+use std::sync::atomic::AtomicBool;
+
+use hiewbie::file::{FileSource, SaveError, SaveJob};
+use hiewbie_core::extensions::{
+    AnalysisManifest, Descriptor, EditDecision, EditGrants, Input, ProposedEdit,
+};
+use hiewbie_core::formats::FileRange;
+use hiewbie_core::{Command, Document, Editor, FileOffset, ViewMode};
+use hiewbie_plugin::Report;
+use serde::Serialize;
+
+use crate::extension_run::{self, PendingRun, RunSource};
+use crate::settings::extension_grants;
+use crate::terminal::escaped_text;
+
+const SCHEMA_VERSION: u32 = 1;
+const PREVIEW_BYTES: usize = 16;
+
+/// What `--run-extension` and the options that belong to it ask for.
+#[derive(Debug, Eq, PartialEq)]
+pub(super) struct Request {
+    pub(super) manifest: PathBuf,
+    /// The range a module with `input=block` analyzes.
+    pub(super) block: Option<Range<FileOffset>>,
+    /// Where to write the file with the proposed edit applied.
+    pub(super) copy: Option<PathBuf>,
+    pub(super) json: bool,
+}
+
+#[derive(Clone, Copy, Serialize)]
+#[serde(rename_all = "snake_case")]
+enum Approval {
+    Required,
+    Allowed,
+    Denied,
+}
+
+impl Approval {
+    /// The saved decision for this exact module. Session decisions belong to
+    /// an open editor and do not count here.
+    fn of(manifest: &AnalysisManifest, decisions: Option<&Path>) -> Result<Self, String> {
+        let Some(path) = decisions else {
+            return Ok(Self::Required);
+        };
+        let mut grants = EditGrants::default();
+        grants
+            .restore(&extension_grants::read(path)?)
+            .map_err(|error| error.to_string())?;
+        Ok(match grants.decision(manifest) {
+            None => Self::Required,
+            Some(EditDecision::Allow) => Self::Allowed,
+            Some(EditDecision::Deny) => Self::Denied,
+        })
+    }
+
+    fn check(self, manifest: &AnalysisManifest) -> Result<(), String> {
+        match self {
+            Self::Allowed => Ok(()),
+            Self::Required => Err(format!(
+                "approval required: run {} in the editor and save the Always decision for its edits first",
+                manifest.name
+            )),
+            Self::Denied => Err(format!(
+                "edit denied: a saved decision discards the edits of {}. Forget it in the extension catalog to be asked again",
+                manifest.name
+            )),
+        }
+    }
+
+    const fn description(self) -> &'static str {
+        match self {
+            Self::Required => "approval required",
+            Self::Allowed => "allowed by a saved decision",
+            Self::Denied => "denied by a saved decision",
+        }
+    }
+}
+
+pub(super) fn run(
+    editor: &mut Editor<FileSource>,
+    request: &Request,
+    decisions: Option<&Path>,
+    output: &mut impl Write,
+) -> Result<(), String> {
+    let text = extension_run::read_manifest(&request.manifest)?;
+    let manifest = match Descriptor::parse(&text).map_err(|error| error.to_string())? {
+        Descriptor::Analysis(manifest) => manifest,
+        Descriptor::Operation(_) => {
+            return Err(
+                "this manifest selects a built-in command; --run-extension runs WebAssembly modules"
+                    .into(),
+            );
+        }
+    };
+    if request.copy.is_some() {
+        if !manifest.edits {
+            return Err(format!(
+                "--extension-copy needs a module that declares capability=edit; {} does not",
+                manifest.name
+            ));
+        }
+        Approval::of(&manifest, decisions)?.check(&manifest)?;
+    }
+    select_input(editor, &manifest, request.block.as_ref())?;
+    let plugin = extension_run::load_module(&request.manifest, &manifest)?;
+    let mut run = PendingRun::prepare(editor, &manifest, &plugin)?;
+    let mut report = run
+        .run(editor, &AtomicBool::new(false))
+        .map_err(|error| error.to_string())?;
+    let PendingRun {
+        revision, source, ..
+    } = run;
+    let RunSource { base, input, .. } = source.ok_or("the extension run lost its input")?;
+    let input_len = match manifest.input {
+        Input::Document => editor.document().len(),
+        Input::Block | Input::Window => input.len() as u64,
+    };
+    let proposal = match report.edited.take() {
+        Some(edited) => {
+            ProposedEdit::new(base, revision, input, edited).map_err(|error| error.to_string())?
+        }
+        None => None,
+    };
+    let edit = match (&proposal, &request.copy) {
+        (None, None) => None,
+        (None, Some(_)) => return Err("the extension proposed no change; no copy written".into()),
+        (Some(proposal), copy) => {
+            // The decision can change while the module runs.
+            let approval = Approval::of(&manifest, decisions)?;
+            if let Some(path) = copy {
+                approval.check(&manifest)?;
+                editor
+                    .apply_extension_edit(proposal)
+                    .map_err(|error| error.to_string())?;
+                write_copy(editor.document_mut(), path)
+                    .map_err(|error| format!("cannot write the copy: {error}"))?;
+            }
+            Some(EditRow::new(proposal, approval, copy.is_some()))
+        }
+    };
+    let result = Output::new(&manifest, (base, input_len), &report, edit);
+    let written = if request.json {
+        serde_json::to_writer_pretty(&mut *output, &result)
+            .map_err(io::Error::from)
+            .and_then(|()| writeln!(output))
+    } else {
+        result.write(output)
+    };
+    match written {
+        Err(error) if error.kind() != io::ErrorKind::BrokenPipe => {
+            Err(format!("cannot print the extension report: {error}"))
+        }
+        _ => Ok(()),
+    }
+}
+
+/// Mark the requested block. The other inputs start from the cursor that the
+/// position options already set.
+fn select_input(
+    editor: &mut Editor<FileSource>,
+    manifest: &AnalysisManifest,
+    block: Option<&Range<FileOffset>>,
+) -> Result<(), String> {
+    let dispatch = |editor: &mut Editor<FileSource>, command| {
+        editor
+            .dispatch(command)
+            .map(|_| ())
+            .map_err(|error| error.to_string())
+    };
+    dispatch(editor, Command::SetMode(ViewMode::Hex))?;
+    match (manifest.input, block) {
+        (Input::Block, None) => Err(format!(
+            "{} analyzes a block; select it with --extension-block START:END",
+            manifest.name
+        )),
+        (Input::Window | Input::Document, Some(_)) => Err(format!(
+            "{} does not analyze a block; remove --extension-block",
+            manifest.name
+        )),
+        (Input::Window | Input::Document, None) => Ok(()),
+        (Input::Block, Some(block)) => {
+            let range = FileRange {
+                offset: block.start,
+                len: block.end.get().saturating_sub(block.start.get()),
+            };
+            dispatch(editor, Command::SelectFileBlock(range))
+        }
+    }
+}
+
+fn write_copy(document: &mut Document<FileSource>, path: &Path) -> Result<(), SaveError> {
+    let mut job = SaveJob::begin_copy(document, path, false)?;
+    while !job.is_staged() {
+        job.step(document)?;
+    }
+    job.commit(document).map(|_| ())
+}
+
+#[derive(Serialize)]
+struct Output<'a> {
+    schema_version: u32,
+    extension: ExtensionRow<'a>,
+    input: InputRow,
+    message: Option<&'a str>,
+    findings: Vec<FindingRow<'a>>,
+    view: Vec<ViewRow<'a>>,
+    proposed_edit: Option<EditRow>,
+}
+
+#[derive(Serialize)]
+struct ExtensionRow<'a> {
+    id: &'a str,
+    name: &'a str,
+    version: &'a str,
+    sha256: String,
+}
+
+#[derive(Serialize)]
+struct InputRow {
+    kind: &'static str,
+    #[serde(flatten)]
+    range: RangeRow,
+}
+
+/// File offsets and lengths as decimal text: a JSON number loses digits above
+/// 2^53 in many readers.
+#[derive(Serialize)]
+struct RangeRow {
+    offset: String,
+    length: String,
+    #[serde(skip)]
+    values: (u64, u64),
+}
+
+impl RangeRow {
+    fn new(offset: u64, length: u64) -> Self {
+        Self {
+            offset: offset.to_string(),
+            length: length.to_string(),
+            values: (offset, length),
+        }
+    }
+}
+
+impl std::fmt::Display for RangeRow {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(formatter, "FO {:016X}+{:X}", self.values.0, self.values.1)
+    }
+}
+
+#[derive(Serialize)]
+struct FindingRow<'a> {
+    #[serde(flatten)]
+    range: RangeRow,
+    label: &'a str,
+}
+
+#[derive(Serialize)]
+struct ViewRow<'a> {
+    text: &'a str,
+    target: Option<RangeRow>,
+    command: Option<&'static str>,
+}
+
+#[derive(Serialize)]
+struct EditRow {
+    #[serde(flatten)]
+    range: RangeRow,
+    changed_bytes: usize,
+    changed_ranges: usize,
+    approval: Approval,
+    /// Whether this run wrote the edited file.
+    copied: bool,
+    #[serde(skip)]
+    summary: String,
+    #[serde(skip)]
+    preview: String,
+}
+
+impl EditRow {
+    fn new(proposal: &ProposedEdit, approval: Approval, copied: bool) -> Self {
+        let (first, last) = proposal.bounds();
+        Self {
+            range: RangeRow::new(first.get(), last.get() - first.get() + 1),
+            changed_bytes: proposal.changed_bytes(),
+            changed_ranges: proposal.ranges(),
+            approval,
+            copied,
+            summary: proposal.summary(),
+            preview: proposal.preview(PREVIEW_BYTES),
+        }
+    }
+}
+
+impl<'a> Output<'a> {
+    fn new(
+        manifest: &'a AnalysisManifest,
+        (base, input_len): (FileOffset, u64),
+        report: &'a Report,
+        proposed_edit: Option<EditRow>,
+    ) -> Self {
+        // The plugin crate checked that every range lies inside the input.
+        let range = |offset: u64, len: u64| RangeRow::new(base.get() + offset, len);
+        Self {
+            schema_version: SCHEMA_VERSION,
+            extension: ExtensionRow {
+                id: &manifest.id,
+                name: &manifest.name,
+                version: &manifest.version,
+                sha256: manifest.sha256_text(),
+            },
+            input: InputRow {
+                kind: match manifest.input {
+                    Input::Block => "block",
+                    Input::Window => "window",
+                    Input::Document => "document",
+                },
+                range: range(0, input_len),
+            },
+            message: report.message.as_deref(),
+            findings: report
+                .findings
+                .iter()
+                .map(|finding| FindingRow {
+                    range: range(finding.offset, finding.len),
+                    label: &finding.label,
+                })
+                .collect(),
+            view: report
+                .view
+                .iter()
+                .map(|row| ViewRow {
+                    text: &row.text,
+                    target: row.link.map(|(offset, len)| range(offset, len)),
+                    command: row.command.map(|command| command.name()),
+                })
+                .collect(),
+            proposed_edit,
+        }
+    }
+
+    fn write(&self, output: &mut impl Write) -> io::Result<()> {
+        writeln!(
+            output,
+            "Extension: {} {} ({})",
+            escaped_text(self.extension.name),
+            escaped_text(self.extension.version),
+            self.extension.id
+        )?;
+        writeln!(output, "Input: {} {}", self.input.kind, self.input.range)?;
+        if let Some(message) = self.message {
+            writeln!(output, "Message: {}", escaped_text(message))?;
+        }
+        if !self.view.is_empty() {
+            writeln!(output, "View rows ({}):", self.view.len())?;
+            for row in &self.view {
+                writeln!(output, "  {}", escaped_text(row.text))?;
+                if let Some(target) = &row.target {
+                    write!(output, "    Target: {target}")?;
+                    if let Some(command) = row.command {
+                        write!(output, "; {command}")?;
+                    }
+                    writeln!(output)?;
+                }
+            }
+        }
+        writeln!(output, "Findings ({}):", self.findings.len())?;
+        for finding in &self.findings {
+            writeln!(
+                output,
+                "  {} {}",
+                finding.range,
+                escaped_text(finding.label)
+            )?;
+        }
+        if let Some(edit) = &self.proposed_edit {
+            writeln!(output, "Proposed edit: {}", edit.summary)?;
+            writeln!(output, "  {}", edit.preview)?;
+            writeln!(
+                output,
+                "  {}; {}",
+                edit.approval.description(),
+                if edit.copied {
+                    "copy written, the input file is unchanged"
+                } else {
+                    "not applied"
+                }
+            )?;
+        }
+        Ok(())
+    }
+}

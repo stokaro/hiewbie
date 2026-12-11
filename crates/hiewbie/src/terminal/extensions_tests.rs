@@ -128,7 +128,7 @@ fn a_canceled_or_failed_analysis_keeps_the_catalog_and_document() {
     let run = ui.take_extension_run().unwrap();
     ui.finish_extension_run(
         run,
-        Some(Err(extensions::RunError::Plugin(
+        Some(Err(crate::extension_run::RunError::Plugin(
             hiewbie_plugin::Rejection::Fuel,
         ))),
     );
@@ -180,7 +180,7 @@ fn a_failed_canceled_or_late_analysis_keeps_editor_state_and_a_later_run_succeed
     let run = ui.take_extension_run().unwrap();
     ui.finish_extension_run(
         run,
-        Some(Err(extensions::RunError::Plugin(
+        Some(Err(crate::extension_run::RunError::Plugin(
             hiewbie_plugin::Rejection::Trap,
         ))),
     );
@@ -1211,7 +1211,7 @@ fn a_view_folds_its_sections_and_still_goes_to_the_right_bytes() {
 fn a_failed_or_canceled_view_event_keeps_the_rows_and_stops_the_keys() {
     for (result, message) in [
         (
-            Some(Err(extensions::RunError::Plugin(
+            Some(Err(crate::extension_run::RunError::Plugin(
                 hiewbie_plugin::Rejection::Trap,
             ))),
             "Extension: module trapped; the view no longer takes keys",
