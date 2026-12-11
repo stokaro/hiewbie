@@ -169,7 +169,6 @@ class KittyWindow:
         r"code=Char\('p'\)[^\n]+ALT", r"code=F\(11\)", r"code=Insert",
     )
     private_text = ("Char('é')",)
-    received_keys = {}
 
     def __init__(self, root: Path, command: list[str]) -> None:
         self.root = root
@@ -320,9 +319,10 @@ def replay(binary: Path, open_window=KittyWindow, *, suspend: bool = False) -> t
         try:
             dimensions = exercise(root, fixture, window, suspend=suspend)
             modes = verify_inherited_modes(root, window, suspend=suspend)
+            keys = {} if suspend else received_keys(window.history())
             (root / "release").touch()
             window.finish()
-            return dimensions, modes, window.received_keys
+            return dimensions, modes, keys
         finally:
             window.close()
 
@@ -562,7 +562,6 @@ def exercise(root: Path, fixture: Path, window, *, suspend: bool) -> list[list[i
         raise RuntimeError("The diagnostic exposed ordinary text or pasted content")
     if any("VT bytes" in line for line in report.splitlines() if "content omitted" in line):
         raise RuntimeError("The diagnostic attached bytes to a redacted entry")
-    window.received_keys = received_keys(report)
     return sizes
 
 

@@ -287,7 +287,10 @@ function Check-WindowsTerminalModifiedKey {
         Send-HostKey F11
         Start-Sleep -Milliseconds 500
         Send-ReportedKey F8 $control 'CONTROL F(8)'
-        if ([PromptConsole]::Screen().Contains('key code=F(11)')) { $script:receivedKeys.Add('F(11)') }
+        # A key that the terminal takes can still send its release.
+        if ([PromptConsole]::Screen().Contains('key code=F(11) modifiers=KeyModifiers(0x0) kind=Press')) {
+            $script:receivedKeys.Add('F(11)')
+        }
         Send-HostKey Escape
         Expect-Screen 'key code=Esc'
         Send-HostKey Escape
