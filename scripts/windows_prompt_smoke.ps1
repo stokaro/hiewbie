@@ -288,7 +288,7 @@ function Check-WindowsTerminalModifiedKey {
     }
 }
 function Check-WindowsTerminalHostInput {
-    Exercise 'windows-terminal-host-input.bin' ([byte[]](65,66,67)) {
+    Exercise 'host-input.bin' ([byte[]](65,66,67)) {
         Send-Key F4; Send-Key F2
         Send-Key F7; Send-Key Tab 9
         Expect-Screen 'Forward'
@@ -300,7 +300,7 @@ function Check-WindowsTerminalHostInput {
         Expect-Screen 'Paste contains control characters'
         Expect-Screen 'wt-host-paste' 'Target not found'
         Send-Key Escape 27
-        Expect-Screen 'windows-terminal-host-input.bin' 'Forward'
+        Expect-Screen 'host-input.bin' 'Forward'
         Assert-Unchanged
     }
     Invoke-Check 'windows-terminal-modified-key' { Check-WindowsTerminalModifiedKey }

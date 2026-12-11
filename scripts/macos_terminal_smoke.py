@@ -63,6 +63,7 @@ class ScriptedWindow:
         try:
             self.resize(80, 25)
             scenario.wait_for(lambda: self.dimensions() == [80, 25], f"an 80 by 25 {self.name} window")
+            scenario.wait_for(self.takes_keys, f"the keyboard focus in {self.name}")
         except BaseException:
             self.close()
             raise
@@ -72,6 +73,19 @@ class ScriptedWindow:
 
     def open(self, starter: Path) -> str:
         raise NotImplementedError
+
+    def takes_keys(self) -> bool:
+        """Bring the window to the front, and check that its text area has the focus.
+
+        macOS can leave another application in front after an activation, and an
+        application in front can still have no window with the focus.
+        """
+        role = osascript(
+            'tell application "System Events"', f'tell application process "{self.process}"',
+            "if not frontmost then", "set frontmost to true", 'return ""', "end if",
+            "try", 'return value of attribute "AXRole" of (value of attribute "AXFocusedUIElement")', "end try",
+            "end tell", "end tell", 'return ""')
+        return role == "AXTextArea"
 
     def key(self, *keys: str) -> None:
         lines = []
