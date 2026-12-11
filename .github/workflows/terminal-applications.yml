@@ -218,6 +218,14 @@ jobs:
       - name: Replay the editor in Windows Terminal
         shell: powershell
         run: |
+          # The ARM64 image asks about a Microsoft account in a window that takes
+          # the focus and comes back. Nobody can answer on these discarded hosts.
+          $null = Start-Job {
+            while ($true) {
+              Get-Process WWAHost -ErrorAction SilentlyContinue | Stop-Process -Force
+              Start-Sleep -Milliseconds 500
+            }
+          }
           ./scripts/windows_terminal_host.ps1 -Binary target/release/hiewbie.exe `
             -Inspection target/evidence/inspection.json -Commit (git rev-parse HEAD) `
             -Target '${{ matrix.target }}' -Machine '${{ matrix.machine }}' `
