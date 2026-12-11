@@ -166,6 +166,11 @@ individual modifier transitions.
 If a terminal reports a held Shift separately, the editor also accepts bare
 F1–F12 and their extended F13–F24 forms as that Shift layer's shortcuts.
 
+Terminal.app on macOS sends Shift+F5 to Shift+F12 but nothing for Shift+F1 to
+Shift+F4, and no Alt with a function key. Use F1 and Tab for these, or the alternative
+chords, such as Ctrl+P for the screen export. iTerm2 and Kitty send all of them. macOS
+can keep F11 for itself; Ctrl+N does the same.
+
 On macOS, Cmd+Up and Cmd+Down use Ctrl+Home and Ctrl+End document navigation.
 They go to the first or last file byte in Hex and Decode. In Text, Cmd+Down
 shows the last full page. The terminal must pass the chords to hiewbie.

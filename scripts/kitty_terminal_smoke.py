@@ -2,20 +2,29 @@
 """Exercise native hiewbie through a private Kitty application window."""
 
 import argparse
+import fcntl
 import hashlib
 import json
 import os
 from pathlib import Path
 import platform
+import pty
 import re
+import select
 import signal
+import struct
 import subprocess
 import sys
 import tempfile
+import termios
 import time
 import unicodedata
 
+from terminal_screen import TerminalScreen
 
+
+FRAME = bytes(range(256)) * 2
+EDITOR_ARGUMENTS = ["--state", "./state.json", "--mode", "hex", "frame.bin"]
 ORIGINAL = b"ABC|abc|ABC"
 PATCHED = b"ABC|abc|\xa5BC"
 FILENAME = "例e\u0301.bin"
@@ -67,7 +76,11 @@ def report_terminal(name):
 
 stdin = sys.stdin.fileno()
 suspend = sys.argv[3] == "suspend"
-print("HIEWBIE KITTY SMOKE PRIMARY", flush=True)
+# Short enough for the narrowest window. A terminal can keep only the end of a
+# wrapped line on the screen when the window grows again.
+# A smaller window pushes rows of the editor into the scrollback of iTerm2, which
+# can then join the first row of the primary screen to them. Check the second.
+print("FIRST ROW\nSMOKE PRIMARY SCREEN", flush=True)
 if suspend:
     settings = termios.tcgetattr(stdin)
     settings[3] &= ~termios.ECHO
@@ -123,15 +136,15 @@ if not suspend:
     Path("after-key-report").write_text(repr(termios.tcgetattr(stdin)))
     report_terminal("modes-after-key-report")
 
-subprocess.run(["/bin/sh", "-c", "printf 'HIEWBIE KITTY SHELL READY\\n'"], check=True)
+subprocess.run(["/bin/sh", "-c", "printf 'HIEWBIE TERMINAL SHELL READY\\n'"], check=True)
 deadline = time.monotonic() + 10
 while not Path("release").exists() and time.monotonic() < deadline:
     time.sleep(0.1)
 """
 
 
-def wait_for(predicate, description: str) -> None:
-    deadline = time.monotonic() + 8
+def wait_for(predicate, description: str, seconds: float = 8) -> None:
+    deadline = time.monotonic() + seconds
     while time.monotonic() < deadline:
         if predicate():
             return
@@ -139,105 +152,217 @@ def wait_for(predicate, description: str) -> None:
     raise RuntimeError(f"Timed out waiting for {description}")
 
 
-def replay(binary: Path, *, suspend: bool = False) -> tuple[list[list[int]], dict]:
-    # Keep the Unix socket path below the system limit, including on macOS.
-    with tempfile.TemporaryDirectory(prefix="hiewbie-kitty-", dir="/tmp") as directory:
-        root = Path(directory)
-        fixture = root / FILENAME
-        fixture.write_bytes(ORIGINAL)
-        address = f"unix:{root / 'socket'}"
-        environment = dict(os.environ, KITTY_CONFIG_DIRECTORY=directory, XDG_CACHE_HOME=directory)
-        process = subprocess.Popen([
-            "kitty", "--config", "NONE", "--start-as", "minimized", "--listen-on", address,
+class KittyWindow:
+    """A private Kitty window that a control socket reads and drives."""
+
+    name = "Kitty"
+    protocol = "Kitty (CSI-u)"
+    # Option+P reaches the editor as Alt+P.
+    export_key = "alt+p"
+    command_arrows = platform.system() == "Darwin"
+    reports_modes = True
+    cursor_styles = (5,)
+    # The keys of the diagnostic, and what its report must say about them.
+    report_keys = ("left_shift", "shift+f7", "alt+p", "f11", "insert", "alt+é")
+    report_checks = (
+        r"code=Modifier\(LeftShift\)[^\n]+kind=Release", r"code=F\(7\)[^\n]+SHIFT",
+        r"code=Char\('p'\)[^\n]+ALT", r"code=F\(11\)", r"code=Insert",
+    )
+    private_text = ("Char('é')",)
+
+    def __init__(self, root: Path, command: list[str]) -> None:
+        self.root = root
+        self.address = f"unix:{root / 'socket'}"
+        environment = dict(os.environ, KITTY_CONFIG_DIRECTORY=str(root), XDG_CACHE_HOME=str(root))
+        self.process = subprocess.Popen([
+            "kitty", "--config", "NONE", "--start-as", "minimized", "--listen-on", self.address,
             "-o", "allow_remote_control=socket-only", "-o", "remember_window_size=no",
             "-o", "macos_quit_when_last_window_closed=yes",
             "-o", "initial_window_width=80c", "-o", "initial_window_height=25c",
-            "--directory", directory, sys.executable, "-c", TERMINAL_SESSION,
-            str(binary), fixture.name, "suspend" if suspend else "default",
+            "--directory", str(root), *command,
         ], env=environment, stdout=subprocess.DEVNULL)
         try:
-            wait_for((root / "socket").is_socket, "the private Kitty control socket")
-            dimensions = exercise(root, fixture, address, suspend=suspend)
-            modes = verify_inherited_modes(root, suspend=suspend)
+            wait_for((root / "socket").is_socket, "the private Kitty control socket", 30)
+            wait_for(lambda: json.loads(self._control("ls")), "the Kitty window")
+            self.match = f"id:{self._window()['id']}"
+        except BaseException:
+            self.close()
+            raise
+
+    def _control(self, *arguments: str) -> str:
+        return subprocess.check_output(
+            ["kitten", "@", "--to", self.address, *arguments], text=True, timeout=3,
+        )
+
+    def _window(self) -> dict:
+        os_window, = json.loads(self._control("ls"))
+        tab, = os_window["tabs"]
+        window, = tab["windows"]
+        return window
+
+    def dimensions(self) -> list[int]:
+        state = self._window()
+        return [state["columns"], state["lines"]]
+
+    def screen(self) -> str:
+        return self._control("get-text", "--match", self.match)
+
+    def history(self) -> str:
+        return self._control("get-text", "--match", self.match, "--extent", "all")
+
+    def body_cells(self) -> list[str]:
+        # Compare character cells and their colors without the status and key bar.
+        return self._control("get-text", "--match", self.match, "--ansi").splitlines()[:-2]
+
+    def caret(self) -> tuple[str, str]:
+        text = self._control("get-text", "--match", self.match, "--add-cursor")
+        positions = re.findall(r"\x1b\[(\d+);(\d+)H", text)
+        if not positions:
+            raise RuntimeError("Kitty did not report a cursor position")
+        return positions[-1]
+
+    def key(self, *keys: str) -> None:
+        for value in keys:
+            self._control("send-key", "--match", self.match, value)
+
+    def resize(self, width: int, height: int) -> None:
+        self._control("resize-os-window", "--match", self.match,
+                      "--width", str(width), "--height", str(height))
+
+    def paste(self, text: str) -> None:
+        self._control("send-text", "--match", self.match, "--bracketed-paste", "auto", text)
+
+    def finish(self) -> None:
+        """Wait for the end of a session that passed."""
+        if self.process.wait(timeout=4) != 0:
+            raise RuntimeError("The isolated Kitty session did not exit cleanly")
+
+    def close(self) -> None:
+        if self.process.poll() is None:
+            self.process.terminate()
+        try:
+            self.process.wait(timeout=4)
+        except subprocess.TimeoutExpired:
+            self.process.kill()
+            self.process.wait()
+
+
+def first_frame(binary: Path) -> list[str]:
+    """The first screen of the Hex view as hiewbie draws it in a bare 80 x 25 PTY."""
+    with tempfile.TemporaryDirectory(prefix="hiewbie-frame-", dir="/tmp") as directory:
+        (Path(directory) / "frame.bin").write_bytes(FRAME)
+        master, slave = pty.openpty()
+        fcntl.ioctl(slave, termios.TIOCSWINSZ, struct.pack("HHHH", 25, 80, 0, 0))
+        editor = subprocess.Popen([binary, *EDITOR_ARGUMENTS], cwd=directory, stdin=slave, stdout=slave,
+                                  env={**os.environ, "TERM": "xterm-256color"})
+        os.close(slave)
+        screen = TerminalScreen(80, 25)
+        answered = False
+        deadline = time.monotonic() + 15
+        try:
+            while time.monotonic() < deadline:
+                if select.select([master], [], [], 0.5)[0]:
+                    output = os.read(master, 65536)
+                    screen.feed(output)
+                    if b"\x1b[c" in output and not answered:
+                        os.write(master, b"\x1b[?1;2c")
+                        answered = True
+                elif any("00000160" in line for line in screen.lines()):
+                    return [line.rstrip() for line in screen.lines()]
+            raise RuntimeError("The editor did not draw its first frame in a PTY")
+        finally:
+            editor.kill()
+            editor.wait()
+            os.close(master)
+
+
+def compare_frames(binary: Path, open_window=KittyWindow) -> list[str]:
+    """Compare the first frame in the window with a bare PTY, and check the primary screen.
+
+    Nothing else writes to the window, so a query that the application prints
+    instead of reading it shows up here.
+    """
+    with tempfile.TemporaryDirectory(prefix="hiewbie-terminal-", dir="/tmp") as directory:
+        root = Path(directory)
+        (root / "frame.bin").write_bytes(FRAME)
+        shell = 'echo BEFORE; "$@"; echo "AFTER $?"; while [ ! -e release ]; do sleep 0.1; done'
+        window = open_window(root, ["/bin/sh", "-c", shell, "sh", str(binary), *EDITOR_ARGUMENTS])
+
+        def expect(lines: list[str], description: str) -> None:
+            deadline = time.monotonic() + 15
+            while (shown := [line.rstrip() for line in window.screen().strip("\n").rstrip().splitlines()]) != lines:
+                if time.monotonic() >= deadline:
+                    raise RuntimeError(f"{window.name} shows {shown} as {description}; expected {lines}")
+                time.sleep(0.3)
+
+        expected = first_frame(binary)
+        try:
+            expect(expected, "the first frame")
+            window.key("escape")
+            expect(["BEFORE", "AFTER 0"], "the primary screen")
+            return expected
+        finally:
+            window.close()
+
+
+def replay(binary: Path, open_window=KittyWindow, *, suspend: bool = False) -> tuple[list[list[int]], dict]:
+    # Keep the Unix socket path below the system limit, including on macOS.
+    with tempfile.TemporaryDirectory(prefix="hiewbie-terminal-", dir="/tmp") as directory:
+        root = Path(directory)
+        fixture = root / FILENAME
+        fixture.write_bytes(ORIGINAL)
+        window = open_window(root, [
+            sys.executable, "-c", TERMINAL_SESSION,
+            str(binary), fixture.name, "suspend" if suspend else "default",
+        ])
+        try:
+            dimensions = exercise(root, fixture, window, suspend=suspend)
+            modes = verify_inherited_modes(root, window, suspend=suspend)
             (root / "release").touch()
-            if process.wait(timeout=4) != 0:
-                raise RuntimeError("The isolated Kitty session did not exit cleanly")
+            window.finish()
             return dimensions, modes
         finally:
-            if process.poll() is None:
-                process.terminate()
-            try:
-                process.wait(timeout=4)
-            except subprocess.TimeoutExpired:
-                process.kill()
-                process.wait()
+            window.close()
 
 
-def verify_inherited_modes(root: Path, *, suspend: bool) -> dict:
+def wait_for_primary(window, description: str) -> None:
+    try:
+        wait_for(lambda: "SMOKE PRIMARY SCREEN" in window.screen(), description)
+    except RuntimeError as error:
+        raise RuntimeError(f"{error}. {window.name} shows {window.screen()!r} after {window.history()!r}") from error
+
+
+def verify_inherited_modes(root: Path, window, *, suspend: bool) -> dict:
     stages = ("before", "suspended", "after") if suspend else ("before", "after", "after-key-report")
     observations = {
         stage: json.loads((root / f"modes-{stage}").read_text())
         for stage in stages
     }
     initial = observations["before"]
-    if not any(value is not None for value in initial.values()):
-        raise RuntimeError("Kitty did not report any inherited terminal state")
-    expected = ({"cursor_visible": False, "cursor_style": 5, "bracketed_paste": True} if suspend else
-                {"cursor_visible": True, "alternate_screen": False, "bracketed_paste": False})
+    if window.reports_modes != any(value is not None for value in initial.values()):
+        raise RuntimeError(f"{window.name} reported this inherited terminal state: {initial}")
+    expected = ({"cursor_visible": (False,), "cursor_style": window.cursor_styles, "bracketed_paste": (True,)}
+                if suspend else
+                {"cursor_visible": (True,), "alternate_screen": (False,), "bracketed_paste": (False,)})
     for setting, desired in expected.items():
-        if initial[setting] is not None and initial[setting] != desired:
-            raise RuntimeError(f"Kitty did not apply the inherited {setting} setting")
+        if initial[setting] is not None and initial[setting] not in desired:
+            raise RuntimeError(f"{window.name} did not apply the inherited {setting} setting: {observations}")
     for stage in stages[1:]:
         if initial != observations[stage]:
-            raise RuntimeError(f"Kitty changed inherited terminal state: {observations}")
+            raise RuntimeError(f"{window.name} changed inherited terminal state: {observations}")
     return observations
 
 
-def exercise(root: Path, fixture: Path, address: str, *, suspend: bool) -> list[list[int]]:
-    def control(*arguments: str) -> str:
-        return subprocess.check_output(
-            ["kitten", "@", "--to", address, *arguments], text=True, timeout=3,
-        )
-
-    def window() -> dict:
-        os_window, = json.loads(control("ls"))
-        tab, = os_window["tabs"]
-        window, = tab["windows"]
-        return window
-
-    def dimensions() -> list[int]:
-        state = window()
-        return [state["columns"], state["lines"]]
-
-    wait_for(lambda: json.loads(control("ls")), "the Kitty window")
-    match = f"id:{window()['id']}"
-
-    def screen() -> str:
-        return control("get-text", "--match", match)
-
-    def body_cells() -> list[str]:
-        # Compare character cells and their colors without the status and key bar.
-        return control("get-text", "--match", match, "--ansi").splitlines()[:-2]
-
-    def caret() -> tuple[str, str]:
-        positions = re.findall(r"\x1b\[(\d+);(\d+)H", control("get-text", "--match", match, "--add-cursor"))
-        if not positions:
-            raise RuntimeError("Kitty did not report a cursor position")
-        return positions[-1]
-
-    def key(*keys: str) -> None:
-        for value in keys:
-            control("send-key", "--match", match, value)
+def exercise(root: Path, fixture: Path, window, *, suspend: bool) -> list[list[int]]:
+    screen, body_cells, caret = window.screen, window.body_cells, window.caret
+    dimensions, key, paste = window.dimensions, window.key, window.paste
 
     def resize(width: int, height: int) -> None:
-        control("resize-os-window", "--match", match, "--width", str(width), "--height", str(height))
+        window.resize(width, height)
         try:
-            wait_for(lambda: dimensions() == [width, height], f"a {width} by {height} Kitty viewport")
+            wait_for(lambda: dimensions() == [width, height], f"a {width} by {height} viewport")
         except RuntimeError as error:
-            raise RuntimeError(f"Kitty reported {dimensions()} after requesting {width}x{height}") from error
-
-    def paste(text: str) -> None:
-        control("send-text", "--match", match, "--bracketed-paste", "auto", text)
+            raise RuntimeError(f"{window.name} reported {dimensions()} after requesting {width}x{height}") from error
 
     wait_for(lambda: "41 42 43" in screen() and unicodedata.normalize("NFC", FILENAME)
              in unicodedata.normalize("NFC", screen()), "the Hex fixture and its wide, combining filename")
@@ -258,8 +383,8 @@ def exercise(root: Path, fixture: Path, address: str, *, suspend: bool) -> list[
              "the same search field cells at the original size")
     key("escape")
     wait_for(lambda: "Hex:" not in screen(), "bare Escape closing Search")
-    key("alt+p")
-    wait_for(lambda: "Save screen" in screen(), "Option/Alt+P opening screen export")
+    key(window.export_key)
+    wait_for(lambda: "Save screen" in screen(), f"{window.export_key} opening screen export")
     paste(fixture.name)
     wait_for(lambda: unicodedata.normalize("NFC", fixture.name) in
              unicodedata.normalize("NFC", screen().partition("\n")[2]), "the pasted output path")
@@ -281,7 +406,7 @@ def exercise(root: Path, fixture: Path, address: str, *, suspend: bool) -> list[
     wait_for(lambda: "Hex:" not in screen(), "the first hexadecimal search hit")
     key("shift+f7")
     wait_for(lambda: "00000008" in screen().partition("\n")[0], "Shift+F7 repeating at offset eight")
-    if platform.system() == "Darwin":
+    if window.command_arrows:
         key("super+up")
         wait_for(lambda: "00000000" in screen().partition("\n")[0], "Cmd+Up moving to the first byte")
         key("super+down")
@@ -305,7 +430,7 @@ def exercise(root: Path, fixture: Path, address: str, *, suspend: bool) -> list[
     body = body_cells()
     edit_caret = caret()
     captured = root / "captured.txt"
-    key("alt+p")
+    key(window.export_key)
     wait_for(lambda: "Save screen" in screen(), "screen export over the pending nibble")
     paste(captured.name)
     key("enter")
@@ -318,7 +443,7 @@ def exercise(root: Path, fixture: Path, address: str, *, suspend: bool) -> list[
     destination = root / "changed.txt"
     retained = root / "retained.txt"
     destination.write_bytes(b"first output")
-    key("alt+p")
+    key(window.export_key)
     wait_for(lambda: "Save screen" in screen(), "the second screen-export prompt")
     paste(destination.name)
     wait_for(lambda: destination.name in screen(), "the second export draft")
@@ -353,7 +478,7 @@ def exercise(root: Path, fixture: Path, address: str, *, suspend: bool) -> list[
         raise RuntimeError("Failed screen publication changed the source fixture")
 
     if suspend:
-        key("alt+p")
+        key(window.export_key)
         wait_for(lambda: "Save screen" in screen(), "screen export over the pending nibble")
         key("d", "r", "a", "f", "t")
         wait_for(lambda: "draft" in screen(), "the screen export draft")
@@ -364,10 +489,10 @@ def exercise(root: Path, fixture: Path, address: str, *, suspend: bool) -> list[
             wait_for(lambda: stopped.exists() and stopped.stat().st_size, "the stopped editor job")
             if stopped.read_bytes() != (root / "before").read_bytes():
                 raise RuntimeError(
-                    f"Kitty terminal discipline on suspend: before={(root / 'before').read_text()}; "
+                    f"{window.name} terminal discipline on suspend: before={(root / 'before').read_text()}; "
                     f"stopped={stopped.read_text()}"
                 )
-            wait_for(lambda: "HIEWBIE KITTY SMOKE PRIMARY" in screen(), "the primary screen on suspend")
+            wait_for_primary(window, "the primary screen on suspend")
             resize(100, 34)
         finally:
             os.kill(editor, signal.SIGCONT)
@@ -393,33 +518,34 @@ def exercise(root: Path, fixture: Path, address: str, *, suspend: bool) -> list[
         raise RuntimeError("The editor quit with an unsuccessful status")
     if (root / "before").read_bytes() != (root / "after").read_bytes():
         raise RuntimeError("The editor changed the inherited terminal discipline")
-    wait_for(lambda: "HIEWBIE KITTY SMOKE PRIMARY" in screen(), "the restored primary screen")
+    wait_for_primary(window, "the restored primary screen")
     sizes = [[80, 25], [96, 30], [23, 8], [120, 35], [96, 30]]
     if suspend:
-        wait_for(lambda: "HIEWBIE KITTY SHELL READY" in screen(), "a working shell after exit")
+        wait_for(lambda: "HIEWBIE TERMINAL SHELL READY" in screen(), "a working shell after exit")
         return [*sizes, [100, 34]]
 
     (root / "key-report-request").touch()
-    wait_for(lambda: "Kitty (CSI-u)" in screen(), "the diagnostic negotiating Kitty keyboard input")
-    key("left_shift", "shift+f7", "alt+p", "f11", "insert", "alt+é")
-    wait_for(lambda: "text key (content omitted)" in screen(), "redaction of an Option character")
+    wait_for(lambda: window.protocol in screen(), f"the diagnostic negotiating {window.protocol}")
+    key(*window.report_keys)
+    if window.private_text:
+        wait_for(lambda: "text key (content omitted)" in screen(), "redaction of an Option character")
     key("z")
+    wait_for(lambda: "text key (content omitted)" in screen(), "redaction of an ordinary character")
     paste("hiewbie-private-diagnostic-text")
     wait_for(lambda: "bracketed paste (content omitted)" in screen(), "the diagnostic recording redacted paste")
     key("escape", "escape")
     after_key_report = root / "after-key-report"
     wait_for(after_key_report.exists, "the restored terminal after the diagnostic")
-    wait_for(lambda: "HIEWBIE KITTY SHELL READY" in screen(), "a working shell after the diagnostic")
+    wait_for(lambda: "HIEWBIE TERMINAL SHELL READY" in screen(), "a working shell after the diagnostic")
     if (root / "before").read_bytes() != after_key_report.read_bytes():
         raise RuntimeError("The diagnostic changed the inherited terminal discipline")
-    report = control("get-text", "--match", match, "--extent", "all")
-    checks = [r"protocol Kitty \(CSI-u\)", r"code=Modifier\(LeftShift\)[^\n]+kind=Release",
-              r"code=F\(7\)[^\n]+SHIFT", r"code=Char\('p'\)[^\n]+ALT", r"code=F\(11\)",
-              r"code=Insert", r"text key \(content omitted\)", r"bracketed paste \(content omitted\)"]
+    report = window.history()
+    checks = [f"protocol {re.escape(window.protocol)}", *window.report_checks,
+              r"text key \(content omitted\)", r"bracketed paste \(content omitted\)"]
     for check in checks:
         if not re.search(check, report):
-            raise RuntimeError(f"Kitty key report missed {check}")
-    if any(secret in report for secret in ("hiewbie-private-diagnostic-text", "Char('z')", "Char('é')")):
+            raise RuntimeError(f"The {window.name} key report missed {check}: {report}")
+    if any(secret in report for secret in ("hiewbie-private-diagnostic-text", "Char('z')", *window.private_text)):
         raise RuntimeError("The diagnostic exposed ordinary text or pasted content")
     if any("VT bytes" in line for line in report.splitlines() if "content omitted" in line):
         raise RuntimeError("The diagnostic attached bytes to a redacted entry")
@@ -437,6 +563,7 @@ def main() -> None:
     with binary.open("rb") as executable:
         binary_sha256 = hashlib.file_digest(executable, "sha256").hexdigest()
     version = subprocess.check_output(["kitty", "--version"], text=True, timeout=3).split()[1]
+    frame = compare_frames(binary)
     dimensions, default_modes = replay(binary)
     suspended_dimensions, inherited_modes = replay(binary, suspend=True)
     print(json.dumps({
@@ -444,7 +571,7 @@ def main() -> None:
         "binary_sha256": binary_sha256,
         "terminal": "Kitty", "terminal_version": version,
         "system": platform.system(), "system_release": platform.mac_ver()[0] or platform.release(),
-        "machine": platform.machine(), "dimensions": dimensions,
+        "machine": platform.machine(), "first_frame": frame, "dimensions": dimensions,
         "nondefault_discipline_suspend_dimensions": suspended_dimensions,
         "default_terminal_modes": default_modes,
         "inherited_terminal_modes": inherited_modes,

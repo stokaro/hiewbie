@@ -1,9 +1,9 @@
 use std::time::{Duration, Instant};
 
-use hiewbie_windows_input::DiagnosticKey;
+use hiewbie_windows_input::{DiagnosticKey, EncodedKey, Transition};
 use ratatui::crossterm::event::{
-    Event, KeyCode, KeyEvent, KeyEventKind, KeyModifiers, parse_windows_vt_event,
-    reportable_key_wire,
+    Event, KeyCode, KeyEvent, KeyEventKind, KeyModifiers, parse_windows_key_record,
+    parse_windows_vt_event, reportable_key_wire,
 };
 
 use super::{InputEvent, ReportedInput};
@@ -16,7 +16,143 @@ const MAX_PASTE_UNITS: usize = COMMAND_ARGUMENT_LIMIT;
 const PASTE_BEGIN: &[u8] = b"\x1b[200~";
 const PASTE_END: &[u8] = b"\x1b[201~";
 
+pub(super) fn held_modifiers(transition: Transition) -> KeyModifiers {
+    let mut held = KeyModifiers::empty();
+    held.set(KeyModifiers::SHIFT, transition.held.shift);
+    held.set(KeyModifiers::CONTROL, transition.held.control);
+    held.set(KeyModifiers::ALT, transition.held.alt);
+    held
+}
+
+/// The input of a console with VT input.
+///
+/// The console sends characters and VT sequences. In win32-input-mode it
+/// encodes each key record as one more sequence. Up to version 1.21 of Windows
+/// Terminal, pasted text arrives as such records too.
+#[derive(Default)]
 pub(super) struct WindowsVt {
+    stream: VtStream,
+    /// The characters of the encoded records.
+    typed: VtStream,
+    ready: Option<ReportedInput>,
+}
+
+impl WindowsVt {
+    pub(super) fn set_held_modifiers(&mut self, held: KeyModifiers) {
+        self.stream.held_modifiers = held;
+        self.typed.held_modifiers = held;
+    }
+
+    pub(super) fn observe_console_key(&mut self, key: KeyEvent) {
+        self.stream.observe_console_key(key);
+        self.typed.observe_console_key(key);
+    }
+
+    pub(super) fn is_pasting(&self) -> bool {
+        self.stream.is_pasting() || self.typed.is_pasting()
+    }
+
+    pub(super) fn interrupt_paste(&mut self) {
+        self.stream.interrupt_paste();
+        self.typed.interrupt_paste();
+    }
+
+    pub(super) fn wait_for(&self, now: Instant, timeout: Duration) -> Duration {
+        self.typed.wait_for(now, self.stream.wait_for(now, timeout))
+    }
+
+    pub(super) fn expire(&mut self, now: Instant, report: bool) -> Option<ReportedInput> {
+        self.stream
+            .expire(now, report)
+            .or_else(|| self.typed.expire(now, report))
+    }
+
+    pub(super) fn finish_escape(&mut self, report: bool) -> Option<ReportedInput> {
+        self.stream
+            .finish_escape(report)
+            .or_else(|| self.typed.finish_escape(report))
+    }
+
+    /// The input that followed an Esc in the same record.
+    pub(super) fn take_ready(&mut self) -> Option<ReportedInput> {
+        self.ready.take()
+    }
+
+    pub(super) fn push(&mut self, unit: u16, now: Instant, report: bool) -> Option<ReportedInput> {
+        match self.stream.push(unit, now, report)? {
+            Decoded::Input(input) => Some(input),
+            Decoded::Key(key) => self.push_key(&key, now, report),
+        }
+    }
+
+    fn push_key(&mut self, key: &EncodedKey, now: Instant, report: bool) -> Option<ReportedInput> {
+        if let Some(unit) = key.text()
+            && (key.is_plain() || self.typed.is_busy())
+        {
+            return match self.typed.push(unit, now, report)? {
+                Decoded::Input(input) => Some(ReportedInput {
+                    wire: None,
+                    key: key.diagnostic().filter(|_| report),
+                    ..input
+                }),
+                Decoded::Key(_) => None,
+            };
+        }
+        let event = if let Some(transition) = key.modifier() {
+            let held = held_modifiers(transition);
+            self.set_held_modifiers(held);
+            if self.is_pasting() {
+                return None;
+            }
+            Some(InputEvent::Modifier {
+                held,
+                pressed: transition.pressed,
+            })
+        } else {
+            let event = parse_windows_key_record(
+                key.virtual_key(),
+                key.scan_code(),
+                key.unit(),
+                key.pressed(),
+                key.control_flags(),
+            );
+            if let Some(Event::Key(decoded)) = &event {
+                self.observe_console_key(*decoded);
+            }
+            event.map(InputEvent::Terminal)
+        };
+        if self.is_pasting() {
+            if key.pressed() {
+                self.interrupt_paste();
+            }
+            return None;
+        }
+        let input = ReportedInput {
+            event,
+            key: key.diagnostic().filter(|_| report),
+            wire: None,
+        };
+        if input.event.is_none() && input.key.is_none() {
+            return None;
+        }
+        // A key that follows Esc tells that this was not the start of a sequence.
+        if key.pressed()
+            && key.modifier().is_none()
+            && let Some(escape) = self.typed.finish_escape(report)
+        {
+            self.ready = Some(input);
+            return Some(escape);
+        }
+        Some(input)
+    }
+}
+
+enum Decoded {
+    Input(ReportedInput),
+    Key(EncodedKey),
+}
+
+struct VtStream {
     sequence: Vec<u8>,
     high_surrogate: Option<u16>,
     pending_escape: Option<(Instant, KeyModifiers)>,
@@ -24,7 +160,7 @@ pub(super) struct WindowsVt {
     held_modifiers: KeyModifiers,
 }
 
-impl Default for WindowsVt {
+impl Default for VtStream {
     fn default() -> Self {
         Self {
             sequence: Vec::new(),
@@ -36,12 +172,12 @@ impl Default for WindowsVt {
     }
 }
 
-impl WindowsVt {
-    pub(super) fn set_held_modifiers(&mut self, held: KeyModifiers) {
-        self.held_modifiers = held;
+impl VtStream {
+    fn is_busy(&self) -> bool {
+        self.paste.is_some() || !self.sequence.is_empty()
     }
 
-    pub(super) fn observe_console_key(&mut self, key: KeyEvent) {
+    fn observe_console_key(&mut self, key: KeyEvent) {
         if key.kind == KeyEventKind::Release {
             // ConPTY can send the press as an ESC byte and the release as a
             // native record. Preserve modifiers delivered with that release.
@@ -55,42 +191,43 @@ impl WindowsVt {
         }
     }
 
-    pub(super) fn is_pasting(&self) -> bool {
+    fn is_pasting(&self) -> bool {
         self.paste.is_some()
     }
 
-    pub(super) fn interrupt_paste(&mut self) {
+    fn interrupt_paste(&mut self) {
         if let Some(paste) = &mut self.paste {
             paste.error = Some("Paste was interrupted by console input");
         }
     }
 
-    pub(super) fn wait_for(&self, now: Instant, timeout: Duration) -> Duration {
+    fn wait_for(&self, now: Instant, timeout: Duration) -> Duration {
         self.pending_escape.map_or(timeout, |(end, _)| {
             timeout.min(end.saturating_duration_since(now))
         })
     }
 
-    pub(super) fn expire(&mut self, now: Instant, report: bool) -> Option<ReportedInput> {
+    fn expire(&mut self, now: Instant, report: bool) -> Option<ReportedInput> {
         if self.pending_escape.is_some_and(|(end, _)| now >= end) {
             return self.finish_escape(report);
         }
         None
     }
 
-    pub(super) fn finish_escape(&mut self, report: bool) -> Option<ReportedInput> {
+    fn finish_escape(&mut self, report: bool) -> Option<ReportedInput> {
         let (_, modifiers) = self.pending_escape.take()?;
         self.sequence.clear();
         let key = KeyEvent::new(KeyCode::Esc, modifiers);
         Some(vt_event(Event::Key(key), b"\x1b", report))
     }
 
-    pub(super) fn push(&mut self, unit: u16, now: Instant, report: bool) -> Option<ReportedInput> {
+    fn push(&mut self, unit: u16, now: Instant, report: bool) -> Option<Decoded> {
         if let Some(paste) = &mut self.paste {
             if !paste.push(unit) {
                 return None;
             }
-            return self.paste.take().map(|frame| frame.finish().into());
+            let frame = self.paste.take()?;
+            return Some(Decoded::Input(frame.finish().into()));
         }
 
         let scalar = self.decode_unit(unit)?;
@@ -99,7 +236,7 @@ impl WindowsVt {
             self.sequence.clear();
             self.sequence.push(0x1b);
             self.pending_escape = Some((now + ESCAPE_WAIT, self.held_modifiers));
-            return previous;
+            return previous.map(Decoded::Input);
         }
         self.pending_escape = None;
         self.sequence
@@ -108,6 +245,12 @@ impl WindowsVt {
             self.sequence.clear();
             self.paste = Some(PasteFrame::default());
             return None;
+        }
+        if scalar == '_'
+            && let Some(key) = EncodedKey::parse(&self.sequence)
+        {
+            self.sequence.clear();
+            return Some(Decoded::Key(key));
         }
 
         let event = match parse_windows_vt_event(&self.sequence) {
@@ -128,7 +271,7 @@ impl WindowsVt {
             vt_event(event, &self.sequence, report)
         });
         self.sequence.clear();
-        input
+        input.map(Decoded::Input)
     }
 
     fn decode_unit(&mut self, unit: u16) -> Option<char> {
@@ -286,6 +429,136 @@ mod tests {
             feed(&mut vt, "\x1b[200~*\x1b[201~", now).as_slice(),
             [InputEvent::Terminal(Event::Paste(text))] if text == "*"
         ));
+    }
+
+    /// The record of a key press as win32-input-mode encodes it.
+    fn record(key: u16, unit: char, flags: u32) -> String {
+        format!("\x1b[{key};0;{};1;{flags};1_", u32::from(unit))
+    }
+
+    #[test]
+    fn encoded_records_bring_modifiers_chords_and_text() {
+        let mut vt = WindowsVt::default();
+        let now = Instant::now();
+        let events = feed(&mut vt, "\x1b[17;29;0;1;8;1_\x1b[17;29;0;0;0;1_", now);
+        assert!(matches!(
+            events.as_slice(),
+            [
+                InputEvent::Modifier {
+                    held: KeyModifiers::CONTROL,
+                    pressed: true
+                },
+                InputEvent::Modifier {
+                    held: KeyModifiers::NONE,
+                    pressed: false
+                }
+            ]
+        ));
+        for (input, code, modifiers) in [
+            (record(0x72, '\0', 2), KeyCode::F(3), KeyModifiers::ALT),
+            (record(0x76, '\0', 0x10), KeyCode::F(7), KeyModifiers::SHIFT),
+            (
+                record(0x6a, '*', 8),
+                KeyCode::Char('*'),
+                KeyModifiers::CONTROL,
+            ),
+            (
+                record(0x50, '\x10', 8),
+                KeyCode::Char('p'),
+                KeyModifiers::CONTROL,
+            ),
+            (record(0x50, 'p', 2), KeyCode::Char('p'), KeyModifiers::ALT),
+            (record(0x41, 'a', 0), KeyCode::Char('a'), KeyModifiers::NONE),
+            // AltGr types a character and is no chord.
+            (record(0x51, '@', 9), KeyCode::Char('@'), KeyModifiers::NONE),
+            (record(0x0d, '\r', 0), KeyCode::Enter, KeyModifiers::NONE),
+        ] {
+            let events = feed(&mut vt, &input, now);
+            assert!(
+                matches!(events.as_slice(), [InputEvent::Terminal(Event::Key(key))]
+                    if key.code == code && key.modifiers == modifiers
+                        && key.kind == KeyEventKind::Press),
+                "{input:?}"
+            );
+        }
+        // Both halves of a character outside the first plane.
+        let crab = "🦀"
+            .encode_utf16()
+            .map(|unit| format!("\x1b[0;0;{unit};1;0;1_"))
+            .collect::<String>();
+        assert!(matches!(feed(&mut vt, &crab, now).as_slice(),
+            [InputEvent::Terminal(Event::Key(key))] if key.code == KeyCode::Char('🦀')));
+    }
+
+    #[test]
+    fn an_encoded_paste_does_not_run_commands() {
+        let mut vt = WindowsVt::default();
+        let now = Instant::now();
+        let encoded = |text: &str| {
+            text.chars()
+                .map(|character| match character {
+                    '\x1b' => record(0x1b, character, 0) + "\x1b[27;1;27;0;0;1_",
+                    '\r' => record(0x0d, character, 0),
+                    _ => record(0x30, character, 0),
+                })
+                .collect::<String>()
+        };
+        let events = feed(&mut vt, &encoded("\x1b[200~q\r\x1b[21~\x1b[201~"), now);
+        let pasted = events
+            .iter()
+            .filter(|event| !matches!(event, InputEvent::Terminal(Event::Key(key)) if key.kind == KeyEventKind::Release))
+            .collect::<Vec<_>>();
+        assert!(matches!(pasted.as_slice(),
+            [InputEvent::Terminal(Event::Paste(text))] if text == "q\r\x1b[21~"));
+        assert!(!vt.is_pasting());
+
+        // The paste of a newer console is not encoded.
+        let events = feed(&mut vt, "\x1b[200~q\x1b[201~", now);
+        assert!(matches!(events.as_slice(),
+            [InputEvent::Terminal(Event::Paste(text))] if text == "q"));
+    }
+
+    #[test]
+    fn an_encoded_escape_comes_before_the_key_that_follows_it() {
+        let mut vt = WindowsVt::default();
+        let now = Instant::now();
+        assert!(feed(&mut vt, &record(0x1b, '\x1b', 0), now).is_empty());
+        let events = feed(&mut vt, &record(0x79, '\0', 0), now);
+        assert!(matches!(events.as_slice(),
+            [InputEvent::Terminal(Event::Key(key))] if key.code == KeyCode::Esc));
+        assert!(matches!(vt.take_ready().and_then(|input| input.event),
+            Some(InputEvent::Terminal(Event::Key(key))) if key.code == KeyCode::F(10)));
+
+        assert!(feed(&mut vt, &record(0x1b, '\x1b', 0), now).is_empty());
+        assert_eq!(vt.wait_for(now, Duration::from_secs(1)), ESCAPE_WAIT);
+        let escape = vt
+            .expire(now + ESCAPE_WAIT, false)
+            .and_then(|input| input.event);
+        assert!(matches!(escape,
+            Some(InputEvent::Terminal(Event::Key(key))) if key.code == KeyCode::Esc));
+    }
+
+    #[test]
+    fn the_report_shows_the_record_of_an_encoded_key() {
+        let mut vt = WindowsVt::default();
+        let now = Instant::now();
+        let mut report = |text: &str| {
+            text.encode_utf16()
+                .find_map(|unit| vt.push(unit, now, true))
+                .unwrap()
+        };
+        let chord = report(&record(0x72, '\0', 2));
+        assert!(chord.wire.is_none());
+        assert!(matches!(
+            chord.key,
+            Some(DiagnosticKey::Physical {
+                virtual_key: 0x72,
+                control_flags: 2,
+                ..
+            })
+        ));
+        let typed = report(&record(0x41, 'a', 0));
+        assert!(typed.wire.is_none() && typed.key == Some(DiagnosticKey::Text));
     }
 
     #[test]

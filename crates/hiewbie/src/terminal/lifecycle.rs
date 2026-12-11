@@ -1,8 +1,10 @@
 //! Terminal mode ownership. Each mode is marked before its acquisition can write.
 
-#[cfg(unix)]
-use std::io::Write;
-use std::{cell::Cell, io, time::Duration};
+use std::{
+    cell::Cell,
+    io::{self, Write},
+    time::Duration,
+};
 
 use ratatui::crossterm::{
     cursor::{Hide, SetCursorStyle, Show},
@@ -14,7 +16,7 @@ use ratatui::crossterm::{
 #[cfg(unix)]
 use ratatui::crossterm::{
     event::{self, DisableFocusChange, EnableFocusChange},
-    terminal::{TerminalSessionStatus, query_terminal_session_status},
+    terminal::{TerminalSessionStatus, discard_late_input, query_terminal_session_status},
 };
 
 #[cfg(windows)]
@@ -39,10 +41,16 @@ pub(super) fn finish<T>(result: io::Result<T>) -> io::Result<T> {
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 enum Mode {
     Raw,
+    /// Reports that the terminal sent before it knew that they are off.
+    #[cfg(unix)]
+    LateInput,
     Alternate,
     BracketedPaste,
     HiddenCursor(bool),
     Mouse,
+    /// The console sends each key record as a sequence.
+    #[cfg(windows)]
+    EncodedKeys,
     #[cfg(unix)]
     MouseCoordinates,
     #[cfg(unix)]
@@ -60,6 +68,10 @@ impl Mode {
         match (self, enable) {
             (Self::Raw, true) => enable_raw_mode(),
             (Self::Raw, false) => disable_raw_mode(),
+            #[cfg(unix)]
+            (Self::LateInput, true) => Ok(()),
+            #[cfg(unix)]
+            (Self::LateInput, false) => discard_late_input(LATE_INPUT_LIMIT),
             (Self::Alternate, true) => execute!(io::stdout(), EnterAlternateScreen),
             (Self::Alternate, false) => execute!(io::stdout(), LeaveAlternateScreen),
             (Self::BracketedPaste, true) => execute!(io::stdout(), EnableBracketedPaste),
@@ -72,6 +84,8 @@ impl Mode {
             (Self::Mouse, true) => execute!(io::stdout(), EnableMouseCapture),
             #[cfg(windows)]
             (Self::Mouse, false) => execute!(io::stdout(), DisableMouseCapture),
+            #[cfg(windows)]
+            (Self::EncodedKeys, enable) => xterm_mode(9001, enable),
             #[cfg(unix)]
             // Button-event tracking includes presses, releases, and motion while
             // a button is held. Normal tracking (1000) cannot deliver drags.
@@ -93,7 +107,11 @@ impl Mode {
     }
 }
 
+/// How long the end of a session waits for a terminal that answered before. It
+/// is as long as at the start: an answer that comes later goes to the shell.
 #[cfg(unix)]
+const LATE_INPUT_LIMIT: Duration = Duration::from_secs(2);
+
 fn xterm_mode(mode: u16, enable: bool) -> io::Result<()> {
     let suffix = if enable { 'h' } else { 'l' };
     let mut output = io::stdout().lock();
@@ -118,6 +136,8 @@ pub(super) struct TerminalGuard {
     inherited_cursor_visible: bool,
     #[cfg(unix)]
     inherited_modes: TerminalSessionStatus,
+    #[cfg(unix)]
+    terminal_app: bool,
     #[cfg(unix)]
     requests: signals::Requests,
     #[cfg(windows)]
@@ -170,6 +190,8 @@ impl TerminalGuard {
         })?;
         #[cfg(unix)]
         {
+            guard.terminal_app =
+                std::env::var_os("TERM_PROGRAM").is_some_and(|program| program == "Apple_Terminal");
             guard.requests = requests;
             guard.requests.check_termination()?;
         }
@@ -190,6 +212,8 @@ impl TerminalGuard {
             inherited_cursor_visible: true,
             #[cfg(unix)]
             inherited_modes: TerminalSessionStatus::default(),
+            #[cfg(unix)]
+            terminal_app: false,
             #[cfg(unix)]
             requests: signals::Requests::default(),
             #[cfg(windows)]
@@ -219,7 +243,15 @@ impl TerminalGuard {
         probe_keyboard: impl FnOnce(&mut Self) -> bool,
     ) -> io::Result<()> {
         self.acquire(Mode::Raw)?;
+        #[cfg(windows)]
+        if self.input.needs_encoded_keys() {
+            self.acquire(Mode::EncodedKeys)?;
+        }
         let keyboard = probe_keyboard(self);
+        #[cfg(unix)]
+        if (keyboard || mouse) && self.inherited_modes.answers_queries {
+            self.acquire(Mode::LateInput)?;
+        }
         self.acquire(Mode::Alternate)?;
         if bracketed {
             self.acquire(Mode::BracketedPaste)?;
@@ -296,12 +328,16 @@ impl TerminalGuard {
             match readiness {
                 Ok(true) if report => {
                     let (event, wire) = event::read_with_key_wire()?;
+                    let event = self.delivered(event);
                     Ok(Some(ReportedInput {
                         event: Some(InputEvent::Terminal(event)),
                         wire,
                     }))
                 }
-                Ok(true) => Ok(Some(InputEvent::Terminal(event::read()?).into())),
+                Ok(true) => {
+                    let event = self.delivered(event::read()?);
+                    Ok(Some(InputEvent::Terminal(event).into()))
+                }
                 Ok(false) => Ok(None),
                 Err(error) if error.kind() == io::ErrorKind::Interrupted => Ok(None),
                 Err(error) => Err(error),
@@ -312,6 +348,16 @@ impl TerminalGuard {
             self.check_control()?;
             let event = self.input.poll(timeout, report);
             self.check_control()?;
+            event
+        }
+    }
+
+    /// The key that the user pressed, if the terminal reports another one.
+    #[cfg(unix)]
+    fn delivered(&self, event: Event) -> Event {
+        if self.terminal_app {
+            super::input::restore_terminal_app_shift(event)
+        } else {
             event
         }
     }
@@ -331,7 +377,9 @@ impl TerminalGuard {
         }
         #[cfg(windows)]
         if self.input.is_windows_console() {
-            return if self.input.vt_enabled {
+            return if self.acquired.contains(&Mode::EncodedKeys) {
+                "Windows console input with VT and win32-input-mode"
+            } else if self.input.vt_enabled {
                 "Windows console input with VT"
             } else {
                 "Windows console input"

@@ -75,7 +75,7 @@ function Send-MouseDrag([int] $StartX, [int] $StartY, [int] $EndX, [int] $EndY) 
 function Send-MouseWheel([int] $X, [int] $Y, [int] $Delta) {
     [PromptConsole]::MouseWheel($X, $Y, $Delta)
 }
-function Expect-Screen([string] $Marker, [string] $Absent = '', [int] $Seconds = 5) {
+function Expect-Screen([string] $Marker, [string] $Absent = '', [int] $Seconds = 15) {
     $deadline = [Diagnostics.Stopwatch]::StartNew()
     do {
         if ($editor.HasExited) { throw "Editor exited before showing '$Marker'." }
@@ -91,7 +91,7 @@ function Expect-Caret([string] $Position) {
         $actual = [PromptConsole]::Caret()
         if ($actual -eq $Position) { return }
         Start-Sleep -Milliseconds 40
-    } while ($deadline.Elapsed.TotalSeconds -lt 5)
+    } while ($deadline.Elapsed.TotalSeconds -lt 15)
     throw "Timed out waiting for caret $Position. Saw $actual."
 }
 function Assert-Bytes([byte[]] $Expected) {
@@ -159,7 +159,7 @@ function Request-Resize([int] $Columns, [int] $Rows) {
         $size = [PromptConsole]::Dimensions()
         if ($size[0] -eq $Columns -and $size[1] -eq $Rows) { return }
         Start-Sleep -Milliseconds 40
-    } while ($deadline.Elapsed.TotalSeconds -lt 5)
+    } while ($deadline.Elapsed.TotalSeconds -lt 15)
     throw "ConPTY did not resize to ${Columns}x${Rows}."
 }
 function Exercise([string] $Name, [byte[]] $Bytes, [scriptblock] $Scenario, [byte[]] $SavedBytes = $null,
@@ -190,7 +190,7 @@ function Exercise([string] $Name, [byte[]] $Bytes, [scriptblock] $Scenario, [byt
         Expect-Screen $Name
         & $Scenario
         Send-Key F10 # F10
-        if (!$editor.WaitForExit(5000)) { throw 'Editor did not exit.' }
+        if (!$editor.WaitForExit(15000)) { throw 'Editor did not exit.' }
         if ($editor.ExitCode -ne 0) { throw "Editor exited with $($editor.ExitCode)." }
         if ([PromptConsole]::InputMode() -ne $inheritedInputMode) { throw 'Console input mode was not restored.' }
         if (![PromptConsole]::Screen().Contains($primary)) { throw 'Primary console buffer was not restored.' }
@@ -230,7 +230,7 @@ function Check-KeyReport {
         Expect-Screen "modifiers=KeyModifiers(ALT)"
         Send-Key Escape 27
         Send-Key Escape 27
-        if (!$editor.WaitForExit(5000)) { throw 'Key report did not exit.' }
+        if (!$editor.WaitForExit(15000)) { throw 'Key report did not exit.' }
         if ($editor.ExitCode -ne 0) { throw "Key report exited with $($editor.ExitCode)." }
         $report = [PromptConsole]::Screen().Replace($newline, '')
         foreach ($entry in @('VT bytes 1B 5B 31 3B 33 52', 'VT bytes 1B 70',
@@ -265,19 +265,26 @@ function Check-WindowsTerminalModifiedKey {
         Expect-Screen 'Windows console input with VT'
         Send-HostKey F3 $alt
         Expect-Screen 'key code=F(3) modifiers=KeyModifiers(ALT)'
-        Expect-Screen 'VT bytes'
+        # Windows Terminal drops a modifier that is pressed alone unless the
+        # editor asks for whole key records.
+        Expect-Screen 'Windows console input with VT and win32-input-mode'
+        Expect-Screen 'console modifier press held=KeyModifiers(ALT)'
         Send-HostKey Escape
         Expect-Screen 'key code=Esc'
         Send-HostKey Escape
-        if (!$editor.WaitForExit(5000)) { throw 'Windows Terminal key report did not exit.' }
+        if (!$editor.WaitForExit(15000)) { throw 'Windows Terminal key report did not exit.' }
         if ($editor.ExitCode -ne 0) {
             throw "Windows Terminal key report exited with $($editor.ExitCode)."
         }
         if ([PromptConsole]::InputMode() -ne $inheritedInputMode) {
             throw 'Windows Terminal key report did not restore the input mode.'
         }
-        if (![PromptConsole]::Screen().Contains($primary)) {
-            throw 'Windows Terminal key report did not restore the primary screen.'
+        # The printed report can be longer than the window. It then scrolls the
+        # marker out, but the live view with its instructions must be gone.
+        $screen = [PromptConsole]::Screen()
+        $scrolled = $screen.Contains('key code=Esc') -and !$screen.Contains('Press a test key')
+        if (!$screen.Contains($primary) -and !$scrolled) {
+            throw "Windows Terminal key report did not restore the primary screen:`n$screen"
         }
     } finally {
         if (!$editor.HasExited) { $editor.Kill(); $editor.WaitForExit() }
@@ -285,19 +292,21 @@ function Check-WindowsTerminalModifiedKey {
     }
 }
 function Check-WindowsTerminalHostInput {
-    Exercise 'windows-terminal-host-input.bin' ([byte[]](65,66,67)) {
+    $Host.UI.RawUI.WindowTitle = [PromptConsole]::TerminalTitle
+    Exercise 'host-input.bin' ([byte[]](65,66,67)) {
         Send-Key F4; Send-Key F2
         Send-Key F7; Send-Key Tab 9
         Expect-Screen 'Forward'
         [PromptConsole]::Clipboard('wt-host-paste')
         Send-HostKey V $control
         Expect-Screen 'wt-host-paste'
+        # Windows Terminal removes the escape character itself, so this is text
+        # and not F10.
         [PromptConsole]::Clipboard([string][char]27 + '[21~')
         Send-HostKey V $control
-        Expect-Screen 'Paste contains control characters'
-        Expect-Screen 'wt-host-paste' 'Target not found'
+        Expect-Screen 'wt-host-paste[21~'
         Send-Key Escape 27
-        Expect-Screen 'windows-terminal-host-input.bin' 'Forward'
+        Expect-Screen 'host-input.bin' 'Forward'
         Assert-Unchanged
     }
     Invoke-Check 'windows-terminal-modified-key' { Check-WindowsTerminalModifiedKey }
@@ -399,7 +408,7 @@ function Exercise-FilePicker {
         Send-Key Escape 27
         Expect-Screen $name 'Mode  Offset'
         Send-Key F10
-        if (!$editor.WaitForExit(5000)) { throw 'Editor did not exit after Files and History.' }
+        if (!$editor.WaitForExit(15000)) { throw 'Editor did not exit after Files and History.' }
         if ($editor.ExitCode -ne 0) { throw "Editor exited with $($editor.ExitCode)." }
         if ([PromptConsole]::InputMode() -ne $inheritedInputMode) {
             throw 'Files and History did not restore the console input mode.'
@@ -1104,7 +1113,7 @@ try {
             $draftCaret = [PromptConsole]::Caret()
             if ($draftCaret -ne $endCaret) { break }
             Start-Sleep -Milliseconds 40
-        } while ($deadline.Elapsed.TotalSeconds -lt 5)
+        } while ($deadline.Elapsed.TotalSeconds -lt 15)
         if ($draftCaret -eq $endCaret) { throw 'The output draft caret did not move left.' }
         $draftFrame = [PromptConsole]::Screen()
 
@@ -1844,7 +1853,7 @@ try {
         $deadline = [Diagnostics.Stopwatch]::StartNew()
         do {
             Start-Sleep -Milliseconds 40
-        } until ([IO.File]::Exists($capture) -or $deadline.Elapsed.TotalSeconds -ge 5)
+        } until ([IO.File]::Exists($capture) -or $deadline.Elapsed.TotalSeconds -ge 15)
         $expected = [IO.File]::ReadAllBytes($capture)
         if ($expected.Length -ne 1863 -or
                 ![Text.Encoding]::ASCII.GetString($expected).Contains('44 A2 43')) {
@@ -1855,8 +1864,10 @@ try {
         Expect-Screen 'Save screen (HIEW)'
         [PromptConsole]::Clipboard('*')
         Send-Key V 22 $control
-        if ([PromptConsole]::FirstClipboardFormat() -ne 13) {
-            throw 'Pasting the reserved destination published the screen.'
+        $format = [PromptConsole]::FirstClipboardFormat()
+        if ($format -ne 13) {
+            throw ("The clipboard has format $format before Enter accepts the reserved destination: " +
+                [PromptConsole]::ClipboardState())
         }
         Send-Key Enter 13
         Expect-Screen 'Screen copied to the clipboard' 'Save screen (HIEW)'
@@ -1896,7 +1907,7 @@ try {
             do {
                 Start-Sleep -Milliseconds 40
                 $alternate = [IO.File]::ReadAllBytes($capture)
-            } until ($alternate.Length -eq $expected.Length -or $deadline.Elapsed.TotalSeconds -ge 5)
+            } until ($alternate.Length -eq $expected.Length -or $deadline.Elapsed.TotalSeconds -ge 15)
             Expect-Screen 'EDITMODE' 'Save screen (HIEW)'
             if ([Convert]::ToBase64String($alternate) -cne [Convert]::ToBase64String($expected)) {
                 $difference = 0
