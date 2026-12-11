@@ -1,0 +1,7 @@
+hiewbie-extension 2
+id=same-bytes
+name=Same bytes nearby
+version=1.0.0
+module=same-bytes.wasm
+sha256=6969f61e4d1f17db6d9528ef585580a2292e4407b5085a57bb49ec1eba2c2965
+input=document

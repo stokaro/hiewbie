@@ -3855,6 +3855,38 @@ def wasm_analysis(binary: Path, directory: Path) -> None:
         session.send(ESC, "Exit from view", expect_exit=True)
         session.finish()
 
+    # An extension that follows the cursor marks copies of the bytes there
+    # after each move, without a key of its own.
+    repeated = directory / "repeated.bin"
+    repeated_bytes = bytearray(0x80)
+    for offset, value in ((0x00, b"ABCD"), (0x18, b"WXYZ"), (0x24, b"ABCD"), (0x40, b"WXYZ")):
+        repeated_bytes[offset:offset + 4] = value
+    repeated.write_bytes(repeated_bytes)
+    os.utime(repeated, ns=(mtime_ns, mtime_ns))
+    same_example = Path(__file__).resolve().parents[1] / "examples/plugins/same-bytes"
+    for file in ("same-bytes.hxe", "same-bytes.wasm"):
+        shutil.copyfile(same_example / file, directory / file)
+    with PtySession(binary, repeated, "Wasm module that follows the cursor") as session:
+        session.send(F4 + F2, "Open Hex")
+        session.send(F11 + F2, "Open the manifest path from the catalog", expect_output=b"Path:")
+        session.send(bracketed_paste(str(directory / "same-bytes.hxe").encode()) + b"\r",
+                     "Load and verify the following example", expect_output=b"Same bytes nearby")
+        session.send(F3, "Follow the cursor")
+        on_screen(session, "Same bytes nearby follows the cursor", "The catalog did not confirm following")
+        # The screen model has no styles, so look for the underline itself.
+        session.send(ESC, "Close the catalog and mark the copy at 24", expect_output=b"\x1b[4m")
+        session.send(F5 + b"18\r", "Mark the copy of the other value", expect_output=b"\x1b[4m")
+        session.send(F11, "Open the catalog again")
+        on_screen(session, "Same bytes nearby", "The followed extension left the catalog")
+        session.send(DOWN + DOWN, "Select the followed extension")
+        on_screen(session, "follows the cursor", "The catalog did not show the state")
+        session.send(F3, "Stop following")
+        on_screen(session, "no longer follows the cursor", "F3 did not stop following")
+        session.send(ESC, "Close the catalog")
+        session.expect_file(bytes(repeated_bytes), mtime_ns=mtime_ns)
+        session.send(ESC, "Exit from view", expect_exit=True)
+        session.finish()
+
     # The first F11 loads the extension directory under the configuration
     # directory, in file-name order, and lists manifests that failed.
     installed = directory / "config" / "hiewbie" / "extensions"

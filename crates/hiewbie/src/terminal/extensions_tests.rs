@@ -1331,3 +1331,123 @@ fn a_document_module_reads_the_whole_file_with_its_pending_edits() {
     assert_eq!(ui.editor.cursor(), FileOffset::new(299 * 39));
     assert_eq!(bytes(&mut ui), sample);
 }
+
+/// Step the extension that follows the cursor as the main loop does.
+fn follow(ui: &mut Ui<MemorySource>) -> bool {
+    let mut redraw = false;
+    while ui.follow_pending() {
+        redraw |= ui.step_follower();
+    }
+    redraw
+}
+
+#[test]
+fn an_extension_follows_the_cursor_until_it_is_stopped_or_unloaded() {
+    let directory = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../examples/plugins/same-bytes/same-bytes.hxe");
+    let mut data = vec![0; 0x80];
+    for (index, offset) in [0x10, 0x30, 0x50].into_iter().enumerate() {
+        data[offset..offset + 4].copy_from_slice(b"ABCD");
+        data[offset + 8..offset + 12].copy_from_slice(&[index as u8 + 1; 4]);
+    }
+    data[0x60..0x64].fill(1);
+    let mut ui = ui(&data);
+    ui.dispatch(Command::SetMode(ViewMode::Hex));
+    load(&mut ui, &directory);
+    let marked = |ui: &Ui<MemorySource>, offset| ui.editor.extension_mark(FileOffset::new(offset));
+
+    // Nothing runs behind the open catalog; closing it starts the first run.
+    key(&mut ui, KeyCode::F(3));
+    let catalog = screen(&mut ui, 80, 25);
+    assert!(
+        catalog.contains("Same bytes nearby follows the cursor; F3 stops it"),
+        "{catalog}"
+    );
+    assert!(!ui.follow_pending());
+    key(&mut ui, KeyCode::Esc);
+    ui.dispatch(Command::Goto(FileOffset::new(0x30)));
+    assert!(follow(&mut ui));
+    assert!(marked(&ui, 0x10) && marked(&ui, 0x53) && !marked(&ui, 0x30));
+    assert!(!follow(&mut ui));
+
+    // Each move replaces the marks. The label names the extension.
+    ui.dispatch(Command::Goto(FileOffset::new(0x18)));
+    assert!(follow(&mut ui));
+    assert!(marked(&ui, 0x60) && !marked(&ui, 0x10));
+    ui.dispatch(Command::Goto(FileOffset::new(0x60)));
+    assert!(follow(&mut ui));
+    assert!(marked(&ui, 0x18));
+    assert!(!ui.editor.document().is_dirty());
+    assert!(ui.editor.annotations().entries().is_empty());
+
+    // Marks of a finished run are a layer of their own.
+    let mark = hiewbie_core::ExtensionMark {
+        range: hiewbie_core::formats::FileRange {
+            offset: FileOffset::new(0x70),
+            len: 2,
+        },
+        label: "kept".into(),
+    };
+    let revision = ui.editor.document().revision().unwrap();
+    ui.editor
+        .set_extension_marks("other", revision, vec![mark])
+        .unwrap();
+    ui.dispatch(Command::Goto(FileOffset::new(0x10)));
+    assert!(follow(&mut ui));
+    assert!(marked(&ui, 0x70) && marked(&ui, 0x30));
+
+    // The catalog names the state, and F3 ends it.
+    key(&mut ui, KeyCode::F(11));
+    key(&mut ui, KeyCode::Down);
+    key(&mut ui, KeyCode::Down);
+    let catalog = screen(&mut ui, 80, 25);
+    assert!(catalog.contains("· follows the cursor"), "{catalog}");
+    key(&mut ui, KeyCode::F(3));
+    assert!(screen(&mut ui, 80, 25).contains("no longer follows the cursor"));
+    assert!(marked(&ui, 0x70) && !marked(&ui, 0x30));
+
+    // Unloading ends it too, and no late step brings the marks back.
+    key(&mut ui, KeyCode::F(3));
+    key(&mut ui, KeyCode::Esc);
+    assert!(follow(&mut ui));
+    assert!(marked(&ui, 0x30));
+    key(&mut ui, KeyCode::F(11));
+    key(&mut ui, KeyCode::Down);
+    key(&mut ui, KeyCode::Down);
+    key(&mut ui, KeyCode::F(8));
+    key(&mut ui, KeyCode::Esc);
+    assert!(!marked(&ui, 0x30) && !ui.follow_pending());
+    ui.dispatch(Command::Goto(FileOffset::new(0x30)));
+    assert!(!follow(&mut ui));
+    assert_eq!(bytes(&mut ui), data);
+}
+
+#[test]
+fn an_extension_that_fails_while_following_stops_and_says_why() {
+    // An entry count without a directory makes the ZIP example end normally;
+    // an edit extension and a built-in command cannot follow at all.
+    let mut ui = ui(&sample());
+    ui.dispatch(Command::SetMode(ViewMode::Hex));
+    key(&mut ui, KeyCode::F(11));
+    key(&mut ui, KeyCode::F(3));
+    assert!(screen(&mut ui, 80, 25).contains("Only analysis extensions can follow the cursor"));
+    key(&mut ui, KeyCode::Esc);
+    let examples = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/plugins");
+    load(&mut ui, &examples.join("int3-to-nop/int3-to-nop.hxe"));
+    key(&mut ui, KeyCode::F(3));
+    assert!(screen(&mut ui, 80, 25).contains("that proposes edits cannot follow the cursor"));
+    key(&mut ui, KeyCode::Esc);
+    assert!(!ui.follow_pending());
+
+    // A module that disappears from the session leaves nothing behind.
+    load(&mut ui, &examples.join("int3-runs/int3-runs.hxe"));
+    key(&mut ui, KeyCode::F(3));
+    key(&mut ui, KeyCode::Esc);
+    assert!(follow(&mut ui));
+    assert!(ui.editor.extension_mark(FileOffset::new(0x10)));
+    ui.extension_plugins.clear();
+    ui.dispatch(Command::Goto(FileOffset::new(1)));
+    assert!(follow(&mut ui));
+    assert!(!ui.editor.extension_mark(FileOffset::new(0x10)));
+    assert!(!ui.follow_pending());
+}

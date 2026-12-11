@@ -3741,6 +3741,42 @@ try {
     assert.deepEqual(await readFile(archiveFixture), archiveBytes);
     console.log("PASS: Chromium let a Wasm module read the end of a File and went to the entry it found.");
 
+    // An extension that follows the cursor marks copies of the bytes there. The
+    // worker runs it again after each move, without a request from the page.
+    const followExample = fileURLToPath(new URL("../examples/plugins/same-bytes/", import.meta.url));
+    for (const name of ["same-bytes.hxe", "same-bytes.wasm"]) {
+        await writeFile(join(pluginDirectory, name), await readFile(join(followExample, name)));
+    }
+    const repeatedFixture = join(directory, "repeated.bin");
+    const repeated = Buffer.alloc(0x80);
+    for (const [offset, value] of [[0x00, "ABCD"], [0x18, "WXYZ"], [0x24, "ABCD"], [0x40, "WXYZ"]]) {
+        repeated.write(value, offset, "latin1");
+    }
+    await writeFile(repeatedFixture, repeated);
+    await selectFile("#file", repeatedFixture);
+    await mode("Hex");
+    await loadPlugin("same-bytes.hxe", "same-bytes.wasm");
+    await waitStatus("Extension registered");
+    // Marked bytes in the hexadecimal column, as text.
+    const markedText = () => evaluate(`[...document.querySelectorAll("#viewport .extension_mark")]
+        .map((span) => span.textContent).join(" ")`);
+    assert.equal(await markedText(), "");
+    await key("F11");
+    await runEntry("Follow with Same bytes nearby");
+    await poll("marks of the copy at 24", async () => /41\s*42\s*43\s*44/.test(await markedText()));
+    assert(!/57\s*58/.test(await markedText()));
+    await goto("18");
+    await poll("marks of the copy at 40", async () => {
+        const marked = await markedText();
+        return /57\s*58\s*59\s*5A/.test(marked) && !/41\s*42/.test(marked);
+    });
+    await key("F11");
+    await runEntry("Stop following with Same bytes nearby");
+    await waitStatus("Same bytes nearby no longer follows the cursor");
+    assert.equal(await markedText(), "");
+    assert.deepEqual(await readFile(repeatedFixture), repeated);
+    console.log("PASS: Chromium let a Wasm module follow the cursor and removed its marks when stopped.");
+
     // A row's command runs after the panel closes. This module always reports
     // one row that lists references to 10h, so the list replaces the panel.
     const report = Buffer.from("C 16 2 analysis.reference-list Callers\n", "latin1");

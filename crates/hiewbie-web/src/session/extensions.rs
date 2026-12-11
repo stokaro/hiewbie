@@ -10,9 +10,10 @@ use hiewbie_core::extensions::{
     SavedEditDecision,
 };
 use hiewbie_core::formats::FileRange;
-use hiewbie_core::{ByteSource, Command, DocumentRevision, Error, ExtensionMark, FileOffset};
+use hiewbie_core::{ByteSource, Command, DocumentRevision, Error, FileOffset};
 use hiewbie_plugin::{
-    Access, Analysis, DocumentInfo, Finding, Plugin, ViewEvent, ViewKey, ViewRow,
+    Analysis, Finding, FollowStep, Follower, Plugin, StartError, Started, ViewEvent, ViewKey,
+    ViewRow,
 };
 use serde::Serialize;
 
@@ -70,6 +71,8 @@ pub(super) struct ExtensionEntryFrame {
     pub(super) block: bool,
     /// A session or saved edit decision exists; Forget removes it.
     pub(super) decided: bool,
+    /// Whether the entry follows the cursor; `None` when it cannot.
+    pub(super) follows: Option<bool>,
 }
 
 /// How long a decision about an edit proposal lasts.
@@ -166,6 +169,12 @@ impl<S: ByteSource> Session<S> {
                 },
                 decided: matches!(entry, Entry::Analysis(manifest)
                     if self.extension_grants.decision(manifest).is_some()),
+                follows: match entry {
+                    Entry::Analysis(manifest) if Follower::supports(manifest) => {
+                        Some(self.follows(&manifest.id))
+                    }
+                    _ => None,
+                },
             })
             .collect()
     }
@@ -215,21 +224,17 @@ impl<S: ByteSource> Session<S> {
             .iter()
             .find(|loaded| loaded.id == manifest.id)
             .ok_or_else(|| Error::Analysis("Extension module is no longer loaded".into()))?;
-        let (base, input) = self.editor.extension_input(manifest.input)?;
-        let revision = self.editor.document().revision()?;
-        let access = if manifest.edits {
-            Access::Edit
-        } else {
-            Access::Read
-        };
-        let analysis = match manifest.input {
-            Input::Document => plugin.plugin.start_document(DocumentInfo {
-                len: self.editor.document().len(),
-                cursor: self.editor.cursor().get(),
-            }),
-            Input::Block | Input::Window => plugin.plugin.start(&input, access),
-        }
-        .map_err(|rejection| Error::Analysis(format!("Extension: {rejection}")))?;
+        let Started {
+            analysis,
+            revision,
+            base,
+            input,
+        } = hiewbie_plugin::start(&plugin.plugin, manifest, &mut self.editor).map_err(|error| {
+            match error {
+                StartError::Input(error) => error,
+                StartError::Plugin(_) => Error::Analysis(error.to_string()),
+            }
+        })?;
         self.extension_ticket = self.extension_ticket.wrapping_add(1);
         self.extension_results = None;
         self.extension_run = Some(ExtensionRun {
@@ -481,6 +486,75 @@ impl<S: ByteSource> Session<S> {
             .unwrap_or_default()
     }
 
+    fn follows(&self, id: &str) -> bool {
+        self.extension_follower
+            .as_ref()
+            .is_some_and(|follower| follower.id() == id)
+    }
+
+    /// Let an extension follow the cursor, or stop the one that does.
+    pub(super) fn toggle_extension_follow(&mut self, index: usize) -> Result<(), Error> {
+        let Some(Entry::Analysis(manifest)) = self.extensions.entry(index) else {
+            return Err(Error::Unavailable(
+                "Only analysis extensions can follow the cursor",
+            ));
+        };
+        let name = manifest.name.clone();
+        if self.follows(&manifest.id) {
+            self.stop_following();
+            self.status = format!("{name} no longer follows the cursor");
+            return Ok(());
+        }
+        let follower = Follower::new(manifest.clone()).map_err(Error::Unavailable)?;
+        self.stop_following();
+        self.extension_follower = Some(follower);
+        self.status = format!("{name} follows the cursor");
+        Ok(())
+    }
+
+    fn stop_following(&mut self) {
+        self.extension_follower = None;
+        self.editor.clear_followed_marks();
+    }
+
+    /// The worker steps the follower while this is set and it has no other
+    /// work.
+    pub(super) fn extension_follow_pending(&self) -> bool {
+        self.extension_run.is_none()
+            && self.replay.is_none()
+            && self
+                .extension_follower
+                .as_ref()
+                .is_some_and(|follower| follower.is_pending(&self.editor))
+    }
+
+    /// Run one fuel slice of the extension that follows the cursor.
+    /// `previous` is how long the last step took.
+    pub(crate) fn step_extension_follow(&mut self, previous: Duration) -> FollowStep {
+        if !self.extension_follow_pending() {
+            return FollowStep::Idle;
+        }
+        let Some(follower) = &mut self.extension_follower else {
+            return FollowStep::Idle;
+        };
+        let Some(loaded) = self
+            .extension_plugins
+            .iter()
+            .find(|loaded| loaded.id == follower.id())
+        else {
+            self.stop_following();
+            return FollowStep::Changed;
+        };
+        follower.add_time(previous);
+        let step = follower.step(&loaded.plugin, &mut self.editor);
+        if let FollowStep::Failed(reason) = &step {
+            let message = format!("{} no longer follows the cursor: {reason}", follower.name());
+            self.stop_following();
+            self.error(message);
+        }
+        step
+    }
+
     /// Mark the findings in the views, or clear marks they already show.
     pub(super) fn toggle_extension_marks(&mut self, ticket: u32) -> Result<(), Error> {
         let results = self
@@ -494,24 +568,7 @@ impl<S: ByteSource> Session<S> {
             self.status = "Marks cleared".into();
             return Ok(());
         }
-        let marks = results
-            .findings
-            .iter()
-            .map(|finding| {
-                results
-                    .base
-                    .get()
-                    .checked_add(finding.offset)
-                    .map(|offset| ExtensionMark {
-                        range: FileRange {
-                            offset: FileOffset::new(offset),
-                            len: finding.len,
-                        },
-                        label: finding.label.clone(),
-                    })
-                    .ok_or(Error::Unavailable("The finding lies beyond the file"))
-            })
-            .collect::<Result<Vec<_>, _>>()?;
+        let marks = hiewbie_plugin::marks(results.base, &results.findings);
         let count = marks.len();
         let revision = results.revision.clone();
         self.editor.set_extension_marks(&owner, revision, marks)?;

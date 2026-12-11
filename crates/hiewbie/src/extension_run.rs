@@ -7,9 +7,9 @@ use std::path::Path;
 use std::sync::atomic::AtomicBool;
 
 use hiewbie::file::FileSource;
-use hiewbie_core::extensions::{AnalysisManifest, Input, MAX_MANIFEST_BYTES};
+use hiewbie_core::extensions::{AnalysisManifest, MAX_MANIFEST_BYTES};
 use hiewbie_core::{ByteSource, Document, DocumentRevision, Editor, FileOffset};
-use hiewbie_plugin::{Access, Analysis, DocumentInfo, MAX_MODULE_BYTES, Plugin, Rejection, Report};
+use hiewbie_plugin::{Analysis, MAX_MODULE_BYTES, Plugin, Rejection, Report};
 
 use crate::terminal::escaped_text;
 
@@ -88,34 +88,15 @@ impl PendingRun {
         manifest: &AnalysisManifest,
         plugin: &Plugin,
     ) -> Result<Self, String> {
-        let (base, input) = editor
-            .extension_input(manifest.input)
-            .map_err(|error| error.to_string())?;
-        let revision = editor
-            .document()
-            .revision()
-            .map_err(|error| error.to_string())?;
-        let access = if manifest.edits {
-            Access::Edit
-        } else {
-            Access::Read
-        };
-        let analysis = match manifest.input {
-            Input::Document => plugin.start_document(DocumentInfo {
-                len: editor.document().len(),
-                cursor: editor.cursor().get(),
-            }),
-            Input::Block | Input::Window => plugin.start(&input, access),
-        }
-        .map(Box::new)
-        .map_err(|rejection| format!("Extension: {rejection}"))?;
+        let started =
+            hiewbie_plugin::start(plugin, manifest, editor).map_err(|error| error.to_string())?;
         Ok(Self {
-            analysis,
-            revision,
+            analysis: Box::new(started.analysis),
+            revision: started.revision,
             source: Some(RunSource {
                 manifest: manifest.clone(),
-                base,
-                input,
+                base: started.base,
+                input: started.input,
             }),
         })
     }
