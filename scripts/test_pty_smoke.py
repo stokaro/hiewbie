@@ -276,16 +276,21 @@ class PtyLifecycleTests(unittest.TestCase):
             session.finish()
 
     def test_a_marker_that_never_arrives_fails_with_its_description(self) -> None:
-        session = self.session()
-        started = time.monotonic()
+        # Time only the wait: starting and reaping the editor took over three
+        # seconds on a hosted macOS x86_64 runner.
+        waited = []
         with self.assertRaisesRegex(pty_smoke.SmokeFailure, "missing b'never drawn'"):
-            with session:
+            with self.session() as session:
                 before = len(session.output)
                 session.send(b"l", "draw the late title", expect_output=b"third")
-                session.wait_for_markers(
-                    before, (b"third", b"never drawn"), lambda marker: f"missing {marker!r}"
-                )
-        self.assertLess(time.monotonic() - started, pty_smoke.ACTION_SECONDS + 3.0)
+                started = time.monotonic()
+                try:
+                    session.wait_for_markers(
+                        before, (b"third", b"never drawn"), lambda marker: f"missing {marker!r}"
+                    )
+                finally:
+                    waited.append(time.monotonic() - started)
+        self.assertLess(waited[0], pty_smoke.ACTION_SECONDS + 1.0)
 
     def test_action_can_send_input_while_progress_keeps_redrawing(self) -> None:
         with self.session() as session:
