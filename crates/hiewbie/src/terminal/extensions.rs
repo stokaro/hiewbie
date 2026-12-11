@@ -7,7 +7,7 @@ use std::{
         Arc, Mutex, PoisonError,
         atomic::{AtomicBool, Ordering},
     },
-    time::{Duration, Instant},
+    time::{Duration, Instant, UNIX_EPOCH},
 };
 
 use hiewbie::file::{self, FileSource};
@@ -19,7 +19,7 @@ use hiewbie_core::formats::FileRange;
 use hiewbie_core::{ByteSource, Command, DocumentRevision, FileOffset};
 use hiewbie_plugin::{
     Analysis, Finding, FollowStep, Follower, LinkedPart, MAX_VIEW_ROW_CHARS, News, Plugin,
-    Rejection, Report, Request, RowStyle, ViewEvent, ViewKey, ViewRow, ViewSize,
+    Rejection, Report, Request, RowEffect, RowStyle, ViewEvent, ViewKey, ViewRow, ViewSize,
 };
 use ratatui::{
     Frame, Terminal,
@@ -40,6 +40,7 @@ use crate::settings::extension_data;
 use super::analysis::AnalysisPage;
 use super::annotations::mark_style;
 use super::field::{History, TextField};
+use super::file_picker::utc_time;
 use super::hex_view::BYTE_BODY;
 use super::modal_keys::{self, Binding, NamedKey};
 use super::mouse::{ListGesture, ListPointer};
@@ -175,7 +176,7 @@ pub(super) struct ExtensionPicker {
     /// The manifest to load or, over results, the file to save output to.
     path: Option<TextField>,
     /// The values to enter before the selected extension runs.
-    form: Option<ArgumentForm>,
+    form: Option<Box<ArgumentForm>>,
     error: Option<String>,
     pointer: ListPointer,
     results: Option<Box<Results>>,
@@ -353,6 +354,8 @@ struct Results {
     /// Bytes the extension proposes. While present, the dialog asks for
     /// consent before it shows the findings.
     proposal: Option<ProposedEdit>,
+    /// What the accepted row asks for, until the user answers.
+    effect: Option<RowEffect>,
     /// Data derived from the input, until the user saves it somewhere.
     derived: Option<Vec<u8>>,
     /// The guest behind an interactive view, between its events.
@@ -579,9 +582,17 @@ impl ExtensionPicker {
         }
     }
 
+    /// What the accepted row waits for an answer about.
+    fn effect(&self) -> Option<&RowEffect> {
+        self.results.as_ref()?.effect.as_ref()
+    }
+
     /// The function keys of the module whose view has the focus.
     fn named_keys(&self) -> Vec<NamedKey> {
-        let covered = self.path.is_some() || self.form.is_some() || self.question.is_some();
+        let covered = self.path.is_some()
+            || self.form.is_some()
+            || self.question.is_some()
+            || self.effect().is_some();
         match &self.results {
             Some(results) if !covered => results.keys(),
             _ => Vec::new(),
@@ -619,6 +630,8 @@ impl ExtensionPicker {
             HELP_KEYS
         } else if self.question.is_some() {
             REQUEST_KEYS
+        } else if self.effect().is_some() {
+            HELP_KEYS
         } else if let Some(results) = &self.results {
             if results.proposal.is_some() {
                 REVIEW_KEYS
@@ -659,7 +672,7 @@ impl ExtensionPicker {
     }
 
     pub(super) fn paste_limit(&self) -> Option<usize> {
-        let form = self.form.as_ref();
+        let form = self.form.as_deref();
         self.path
             .as_ref()
             .or(form.and_then(ArgumentForm::text_field))
@@ -668,7 +681,7 @@ impl ExtensionPicker {
     }
 
     pub(super) fn paste(&mut self, data: Result<&str, &'static str>) {
-        let form = self.form.as_mut();
+        let form = self.form.as_deref_mut();
         if let Some(field) = self
             .path
             .as_mut()
@@ -707,6 +720,7 @@ impl ExtensionPicker {
         let question = self.question.as_ref().and_then(|run| run.question());
         let (width, height) = match view_rows {
             _ if let Some(question) = question => (66, question_lines(question).len() as u16 + 5),
+            _ if let Some(effect) = self.effect() => (66, effect_lines(effect).len() as u16 + 5),
             _ if reviewing => (66, 11),
             _ if self.form.is_some() => (66, 10),
             Some(view_rows) => (
@@ -781,10 +795,29 @@ impl ExtensionPicker {
                     "Enter runs it once | F5 Allow | F8 Deny | Esc refuses".into()
                 }
             });
-            for (index, line) in lines.into_iter().enumerate() {
-                let style = if index == 0 { FOCUSED_ROW } else { PANEL };
-                frame.render_widget(Paragraph::new(line).style(style), row(body, index as u16));
-            }
+            render_question(frame, body, lines);
+            return;
+        }
+
+        if let Some(results) = &self.results
+            && let Some(effect) = &results.effect
+        {
+            self.pointer.frame(Rect::default(), 0, 0, surface.close);
+            let (wish, keys) = match effect {
+                RowEffect::OpenLink(_) => (
+                    "wants to open a link",
+                    "Enter opens it | * copies it | Esc goes back",
+                ),
+                RowEffect::SetModified(_) => (
+                    "wants to change the time of the file",
+                    "Enter changes it | Esc goes back",
+                ),
+            };
+            let mut lines = vec![format!("{} {wish}", escaped_text(&results.manifest.name))];
+            lines.extend(effect_lines(effect));
+            lines.push(self.error.clone().unwrap_or_default());
+            lines.push(keys.into());
+            render_question(frame, body, lines);
             return;
         }
 
@@ -867,6 +900,10 @@ impl ExtensionPicker {
                     command: Some(command),
                     ..
                 }) => command.description(),
+                Some(ViewRow {
+                    effect: Some(effect),
+                    ..
+                }) => effect.description(),
                 Some(row)
                     if row.link.is_none() && row.parts.is_empty() && results.guest.is_some() =>
                 {
@@ -1330,6 +1367,33 @@ impl<S: ByteSource> Ui<S> {
                 }
                 _ => picker.question = Some(run),
             }
+        } else if let Some(results) = picker
+            .results
+            .as_mut()
+            .filter(|results| results.effect.is_some())
+        {
+            match (key.code, key.modifiers, &results.effect) {
+                (KeyCode::Enter, KeyModifiers::NONE, _) => {
+                    self.dialog = Some(Dialog::Extensions(picker));
+                    return UiAction::CarryOutRow;
+                }
+                (
+                    KeyCode::Char('*'),
+                    KeyModifiers::NONE | KeyModifiers::SHIFT,
+                    Some(RowEffect::OpenLink(url)),
+                ) => match copy_text(url, "the link") {
+                    Ok(message) => {
+                        results.effect = None;
+                        picker.error = Some(message);
+                    }
+                    Err(error) => picker.error = Some(error),
+                },
+                (code, ..) if code == KeyCode::Esc || is_control_char(key, 'c') => {
+                    results.effect = None;
+                    picker.error = None;
+                }
+                _ => {}
+            }
         } else if let Some(proposal) = picker
             .results
             .as_mut()
@@ -1410,6 +1474,12 @@ impl<S: ByteSource> Ui<S> {
                             Some(part) => Some(results.range(part.link)),
                             None => results.view_range(row),
                         };
+                        if row.effect.is_some() {
+                            results.effect.clone_from(&row.effect);
+                            picker.error = None;
+                            self.dialog = Some(Dialog::Extensions(picker));
+                            return UiAction::Continue;
+                        }
                         match (range, row.command) {
                             (_, Some(command)) => {
                                 match self.editor.prepare_extension_command(
@@ -1491,7 +1561,7 @@ impl<S: ByteSource> Ui<S> {
                                 .find(|loaded| loaded.id == manifest.id)
                                 .and_then(|loaded| loaded.arguments.clone())
                                 .unwrap_or_else(|| manifest.default_arguments());
-                            picker.form = Some(ArgumentForm::new(manifest, &texts));
+                            picker.form = Some(Box::new(ArgumentForm::new(manifest, &texts)));
                             picker.error = None;
                         }
                         Some(Entry::Analysis(manifest)) => {
@@ -2126,6 +2196,7 @@ impl<S: ByteSource> Ui<S> {
                     view_column: 0,
                     size: run.view,
                     proposal,
+                    effect: None,
                     unavailable: report.unavailable,
                 }))
             }
@@ -2264,20 +2335,97 @@ impl Ui<FileSource> {
     }
 }
 
+impl Ui<FileSource> {
+    /// Do what the accepted row asks for, after the user confirmed it.
+    pub(super) fn carry_out_row(&mut self) {
+        let Some(Dialog::Extensions(picker)) = &self.dialog else {
+            return;
+        };
+        let Some(effect) = picker.effect().cloned() else {
+            return;
+        };
+        let done = match &effect {
+            RowEffect::OpenLink(url) => {
+                crate::web_link::open(url).map(|()| "The browser has the link".into())
+            }
+            RowEffect::SetModified(seconds) => self.set_file_time(*seconds),
+        };
+        let Some(Dialog::Extensions(picker)) = &mut self.dialog else {
+            return;
+        };
+        picker.error = Some(match done {
+            Ok(message) => {
+                if let Some(results) = &mut picker.results {
+                    results.effect = None;
+                }
+                message
+            }
+            Err(error) => error,
+        });
+    }
+
+    fn set_file_time(&mut self, seconds: u64) -> Result<String, String> {
+        if self.editor.is_read_only() {
+            return Err("The file is open for reading only".into());
+        }
+        if self.editor.document().is_dirty() {
+            return Err("Save or discard the changes of the file first".into());
+        }
+        let source = self.editor.document().source();
+        let before = source
+            .display_metadata()
+            .and_then(|(file, _)| file.modified());
+        let (refreshed, recorded) = source
+            .set_modified(UNIX_EPOCH + Duration::from_secs(seconds))
+            .map_err(|error| error.to_string())?;
+        self.editor.refresh_source(refreshed);
+        let before = before.map_or_else(|_| "unknown".into(), utc_time);
+        Ok(format!("The time was {before}, now {}", utc_time(recorded)))
+    }
+}
+
+/// What the user has to know before the editor does what a row asks for.
+fn effect_lines(effect: &RowEffect) -> Vec<String> {
+    match effect {
+        // Only printable ASCII, so a character is one column.
+        RowEffect::OpenLink(url) => {
+            let mut lines = long_lines(url);
+            lines.push("Your web browser sends it to that server".into());
+            lines.push("It can contain parts of the open file".into());
+            lines
+        }
+        RowEffect::SetModified(seconds) => vec![
+            format!(
+                "  {} UTC",
+                utc_time(UNIX_EPOCH + Duration::from_secs(*seconds))
+            ),
+            "This is the new modification time; the bytes stay as they are".into(),
+            "The editor cannot undo it".into(),
+        ],
+    }
+}
+
+fn render_question(frame: &mut Frame<'_>, body: Rect, lines: Vec<String>) {
+    for (index, line) in lines.into_iter().enumerate() {
+        let style = if index == 0 { FOCUSED_ROW } else { PANEL };
+        frame.render_widget(Paragraph::new(line).style(style), row(body, index as u16));
+    }
+}
+
 fn copy_output(derived: &[u8], kind: OutputKind) -> Result<String, String> {
     let text = match kind {
         OutputKind::Text => std::str::from_utf8(derived).map_err(|error| error.to_string())?,
         OutputKind::Bytes => return Err("Only text output can go to the clipboard".into()),
     };
+    copy_text(text, &format!("{} bytes of text", text.len()))
+}
+
+/// Copy a text, and say where it went.
+fn copy_text(text: &str, what: &str) -> Result<String, String> {
     clipboard::write(text)
         .map(|copied| match copied {
-            Copied::Clipboard => format!("Copied {} bytes of text", derived.len()),
-            Copied::Terminal => {
-                format!(
-                    "Sent {} bytes of text to the terminal's clipboard",
-                    derived.len()
-                )
-            }
+            Copied::Clipboard => format!("Copied {what}"),
+            Copied::Terminal => format!("Sent {what} to the terminal's clipboard"),
         })
         .map_err(|error| error.to_string())
 }

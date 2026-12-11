@@ -327,6 +327,40 @@ fn restore_modified_on_close_uses_the_first_save_baseline_after_clean_update() {
 }
 
 #[test]
+fn a_new_file_time_is_the_one_that_leaving_restores() {
+    let (_directory, path, mut document) = fixture(b"original");
+    let time = |seconds| SystemTime::UNIX_EPOCH + Duration::from_secs(seconds);
+    let modified = || fs::metadata(&path).unwrap().modified().unwrap();
+    document.overwrite(FileOffset::new(0), b"O").unwrap();
+    let saved = save_document(&mut document).unwrap();
+    document.rebase(saved);
+
+    // The document keeps its revision, and the old source is stale.
+    let revision = document.revision().unwrap();
+    let (refreshed, recorded) = document.source().set_modified(time(1_200_000_000)).unwrap();
+    assert_eq!(recorded, time(1_200_000_000));
+    assert_eq!(modified(), recorded);
+    assert!(document.source().set_modified(time(1)).is_err());
+    document.refresh_source(refreshed);
+    assert!(revision.matches(&document));
+    let mut bytes = [0; 8];
+    document.read_at(FileOffset::new(0), &mut bytes).unwrap();
+    assert_eq!(&bytes, b"Original");
+
+    // Without another save, leaving changes nothing. After one, it restores the
+    // chosen time and not the one from before it.
+    document.source().restore_modified_on_close().unwrap();
+    assert_eq!(modified(), recorded);
+    document.overwrite(FileOffset::new(7), b"L").unwrap();
+    let saved = save_document(&mut document).unwrap();
+    document.rebase(saved);
+    assert_ne!(modified(), recorded);
+    document.source().restore_modified_on_close().unwrap();
+    assert_eq!(modified(), recorded);
+    assert_eq!(fs::read(&path).unwrap(), b"OriginaL");
+}
+
+#[test]
 fn restore_modified_on_close_refuses_an_external_write_with_saved_mtime() {
     let (_directory, path, mut document) = fixture(b"original");
     document.overwrite(FileOffset::new(0), b"O").unwrap();

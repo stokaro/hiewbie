@@ -3570,6 +3570,36 @@ function askExtensionRequest(run) {
     dialogState.dismiss = refuse;
 }
 
+// Ask before a row opens a page of another server, over the results.
+function askExtensionLink(name, url) {
+    const rows = [`${name} wants to open a link`, url, "Your web browser sends it to that server.",
+        "It can contain parts of the open file."].map((text) => {
+        const line = document.createElement("p");
+        line.textContent = text;
+        return line;
+    });
+    rows[0].classList.add("extension-request");
+    rows[1].classList.add("extension-request-url");
+    const back = button("Esc Back", () => closePanel());
+    openPanel(`Extensions · ${name}`, [...rows,
+        button("Open", () => {
+            closePanel();
+            window.open(url, "_blank", "noopener,noreferrer");
+            status.textContent = "The browser has the link";
+        }),
+        button("Copy", async () => {
+            closePanel();
+            try {
+                await navigator.clipboard.writeText(url);
+                status.textContent = "Copied the link";
+            } catch {
+                status.textContent = "The browser did not allow the copy";
+            }
+        }),
+        back]);
+    dialogState.dismiss = back;
+}
+
 function discardExtensionProposal() {
     if (extensionResultsPanel) send("extension_discard", { ticket: extensionResultsPanel.ticket });
 }
@@ -3732,6 +3762,7 @@ function renderExtensionResults(data) {
             { ticket: data.ticket, index, column: extensionViewColumn });
         // The row named a command with a dialog of this page.
         if (next?.extension_action) executeBrowserAction(next.extension_action);
+        if (next?.extension_link) askExtensionLink(data.name, next.extension_link);
     };
     if (data.view.length) {
         const list = document.createElement("div");

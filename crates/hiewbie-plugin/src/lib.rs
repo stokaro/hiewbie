@@ -98,6 +98,8 @@ pub const MAX_OUTPUT_BYTES: usize = 256 * 1024;
 pub const MAX_GUEST_READ_BYTES: usize = 64 * 1024;
 /// The most characters that say why a key does nothing in a view.
 pub const MAX_REASON_CHARS: usize = 48;
+/// The last second of the year 9999, the latest file time a row can offer.
+pub const MAX_MODIFIED: u64 = 253_402_300_799;
 /// The most private data the host keeps for one extension.
 pub const MAX_STATE_BYTES: usize = 64 * 1024;
 /// The most data one call may derive from its input.
@@ -271,6 +273,67 @@ impl Finding {
     }
 }
 
+/// What a row can do outside of the editor. The manifest declares it, and the
+/// host asks every time.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum RowEffect {
+    /// Show this URL in the web browser of the user.
+    OpenLink(String),
+    /// Give the open file this modification time, in seconds since 1970.
+    SetModified(u64),
+}
+
+impl RowEffect {
+    /// Read `link.open=URL` or `file.set-modified=SECONDS`. Any other text is
+    /// no effect.
+    fn parse(text: &str, rights: &Rights) -> Result<Option<Self>, Rejection> {
+        if let Some(url) = text.strip_prefix("link.open=") {
+            network::declared(url, &rights.links)?;
+            return Ok(Some(Self::OpenLink(url.into())));
+        }
+        let Some(seconds) = text.strip_prefix("file.set-modified=") else {
+            return Ok(None);
+        };
+        if !rights.modified_time {
+            return Err(Rejection::Output(
+                "a row with a file time needs writes=modified-time in the manifest",
+            ));
+        }
+        decimal(seconds)
+            .filter(|&seconds| seconds <= MAX_MODIFIED)
+            .map(|seconds| Some(Self::SetModified(seconds)))
+            .ok_or(Rejection::Output(
+                "a file time needs the seconds since 1970, before the year 10000",
+            ))
+    }
+
+    /// The text that [`Self::parse`] reads.
+    #[must_use]
+    pub fn name(&self) -> String {
+        match self {
+            Self::OpenLink(url) => format!("link.open={url}"),
+            Self::SetModified(seconds) => format!("file.set-modified={seconds}"),
+        }
+    }
+
+    /// What accepting the row does, beside the text of the module.
+    #[must_use]
+    pub const fn description(&self) -> &'static str {
+        match self {
+            Self::OpenLink(_) => "asks to open a link",
+            Self::SetModified(_) => "asks to set the time of the file",
+        }
+    }
+}
+
+/// What the manifest lets a report say.
+#[derive(Clone, Debug, Default)]
+struct Rights {
+    actions: Vec<ActionKey>,
+    links: Vec<String>,
+    modified_time: bool,
+}
+
 /// One row of the view a plugin builds, optionally tied to a range of its
 /// input that the host can navigate to.
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -281,6 +344,9 @@ pub struct ViewRow {
     /// The command the host runs on the range once the user accepts the row.
     /// A linked row without one only goes to the range.
     pub command: Option<RowCommand>,
+    /// What the host does after the user accepts the row and answers a
+    /// question about it. A row has this or a command.
+    pub effect: Option<RowEffect>,
     /// Parts of the text with a role, in order and without overlap.
     pub styles: Vec<StyledSpan>,
     /// Parts of the text with a range of their own, in order and without
@@ -503,8 +569,7 @@ pub struct Plugin {
     origins: Vec<String>,
     /// The programs it can run, with their arguments.
     programs: Vec<String>,
-    /// The function keys of its view.
-    actions: Vec<ActionKey>,
+    rights: Rights,
     fuel: u64,
     run_time: Duration,
 }
@@ -550,7 +615,7 @@ pub struct Analysis {
     /// The result of the last service call, or of this call if it serves one.
     reply: Vec<u8>,
     serves: bool,
-    actions: Vec<ActionKey>,
+    rights: Rights,
     /// The servers and the programs of the manifest.
     origins: Vec<String>,
     programs: Vec<String>,
@@ -947,7 +1012,11 @@ impl Plugin {
             provides: manifest.provides.clone(),
             origins: manifest.origins.clone(),
             programs: manifest.programs.clone(),
-            actions: manifest.actions.iter().map(|action| action.key).collect(),
+            rights: Rights {
+                actions: manifest.actions.iter().map(|action| action.key).collect(),
+                links: manifest.links.clone(),
+                modified_time: manifest.modified_time,
+            },
             fuel: if manifest.long {
                 MAX_LONG_FUEL
             } else {
@@ -1076,7 +1145,7 @@ impl Plugin {
             serves: self.provides.is_some(),
             origins: self.origins.clone(),
             programs: self.programs.clone(),
-            actions: self.actions.clone(),
+            rights: self.rights.clone(),
             network: Exchange {
                 end: Some(0),
                 ..Exchange::default()
@@ -1228,7 +1297,7 @@ impl Analysis {
     /// call failed.
     pub fn event(&mut self, event: ViewEvent) -> bool {
         if let ViewKey::Action(key) = event.key
-            && !self.actions.contains(&key)
+            && !self.rights.actions.contains(&key)
         {
             return false;
         }
@@ -1744,7 +1813,7 @@ impl Analysis {
         }
         self.charge(len)?;
         let report = self.guest_bytes(from, len)?;
-        self.shown = Some(parse_report(&report, self.extent, &self.actions)?);
+        self.shown = Some(parse_report(&report, self.extent, &self.rights)?);
         Ok(())
     }
 
@@ -1919,7 +1988,7 @@ impl Analysis {
                     self.phase = Phase::Finished;
                     return Ok(Some(Report::default()));
                 }
-                let mut report = parse_report(&report, self.extent, &self.actions)?;
+                let mut report = parse_report(&report, self.extent, &self.rights)?;
                 report.interactive = self.exports.event.is_some() && !report.view.is_empty();
                 // Only the analysis proposes an edit, never an event.
                 let access = std::mem::replace(&mut self.access, Access::Read);
@@ -2186,7 +2255,7 @@ fn printable(text: &str) -> String {
 /// `S <column> <length> <style>` styles a part of the row before it.
 /// `U <key> <reason>` says that a key of the manifest, one of `actions`, does
 /// nothing in this view.
-fn parse_report(report: &[u8], input_len: u64, actions: &[ActionKey]) -> Result<Report, Rejection> {
+fn parse_report(report: &[u8], input_len: u64, rights: &Rights) -> Result<Report, Rejection> {
     let text =
         std::str::from_utf8(report).map_err(|_| Rejection::Output("the report is not UTF-8"))?;
     let mut parsed = Report::default();
@@ -2226,6 +2295,7 @@ fn parse_report(report: &[u8], input_len: u64, actions: &[ActionKey]) -> Result<
                     text: view_text(fields)?,
                     link: None,
                     command: None,
+                    effect: None,
                     styles: Vec::new(),
                     parts: Vec::new(),
                 }
@@ -2238,23 +2308,28 @@ fn parse_report(report: &[u8], input_len: u64, actions: &[ActionKey]) -> Result<
                         (Some((offset, len)), rest)
                     }
                 };
-                let (command, text) = if is_command {
+                let (command, effect, text) = if is_command {
                     let (name, text) = rest.split_once(' ').unwrap_or((rest, ""));
-                    let command = RowCommand::parse(name)
-                        .ok_or(Rejection::Output("a view row names an unknown command"))?;
-                    if link.is_none() && command.needs_range() {
-                        return Err(Rejection::Output(
-                            "the command of a view row needs an offset and a length",
-                        ));
+                    if let Some(effect) = RowEffect::parse(name, rights)? {
+                        (None, Some(effect), text)
+                    } else {
+                        let command = RowCommand::parse(name)
+                            .ok_or(Rejection::Output("a view row names an unknown command"))?;
+                        if link.is_none() && command.needs_range() {
+                            return Err(Rejection::Output(
+                                "the command of a view row needs an offset and a length",
+                            ));
+                        }
+                        (Some(command), None, text)
                     }
-                    (Some(command), text)
                 } else {
-                    (None, rest)
+                    (None, None, rest)
                 };
                 ViewRow {
                     text: view_text(text)?,
                     link,
                     command,
+                    effect,
                     styles: Vec::new(),
                     parts: Vec::new(),
                 }
@@ -2292,7 +2367,7 @@ fn parse_report(report: &[u8], input_len: u64, actions: &[ActionKey]) -> Result<
             let row = parsed
                 .view
                 .last_mut()
-                .filter(|row| row.command.is_none())
+                .filter(|row| row.command.is_none() && row.effect.is_none())
                 .ok_or(Rejection::Output(
                     "a linked part needs a view row without a command before it",
                 ))?;
@@ -2307,7 +2382,7 @@ fn parse_report(report: &[u8], input_len: u64, actions: &[ActionKey]) -> Result<
         } else if let Some(line) = line.strip_prefix("U ") {
             let (name, reason) = line.split_once(' ').unwrap_or((line, ""));
             let key = ActionKey::parse(name)
-                .filter(|key| actions.contains(key))
+                .filter(|key| rights.actions.contains(key))
                 .ok_or(Rejection::Output(
                     "an unavailable key needs a key= line of the manifest",
                 ))?;
@@ -2336,6 +2411,13 @@ const VIEW_RANGE: [&str; 2] = [
     "a view row lies outside the analyzed bytes",
 ];
 
+/// A number in decimal digits only.
+fn decimal(text: &str) -> Option<u64> {
+    (!text.is_empty() && text.bytes().all(|byte| byte.is_ascii_digit()))
+        .then(|| text.parse().ok())
+        .flatten()
+}
+
 /// Read `<offset> <length> <rest>` and check that the range is nonempty and
 /// lies inside the input.
 fn range<'a>(
@@ -2344,12 +2426,7 @@ fn range<'a>(
     [malformed, outside]: [&'static str; 2],
 ) -> Result<(u64, u64, &'a str), Rejection> {
     let mut fields = fields.splitn(3, ' ');
-    let number = |field: Option<&str>| {
-        field
-            .filter(|field| !field.is_empty() && field.bytes().all(|byte| byte.is_ascii_digit()))
-            .and_then(|field| field.parse::<u64>().ok())
-            .ok_or(Rejection::Output(malformed))
-    };
+    let number = |field: Option<&str>| field.and_then(decimal).ok_or(Rejection::Output(malformed));
     let offset = number(fields.next())?;
     let len = number(fields.next())?;
     if len == 0 || offset.checked_add(len).is_none_or(|end| end > input_len) {

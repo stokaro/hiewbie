@@ -16,9 +16,9 @@ use hiewbie_core::{FileOffset, LiteralReplacement, MAX_EDIT_BYTES};
 use hiewbie_plugin::{
     ABI, Access, Analysis, Answer, DocumentInfo, MAX_DERIVED_BYTES, MAX_FINDINGS,
     MAX_GUEST_READ_BYTES, MAX_INPUT_BYTES, MAX_LABEL_CHARS, MAX_LONG_RUN_TIME, MAX_MESSAGE_CHARS,
-    MAX_OUTPUT_BYTES, MAX_PROGRESS_CHARS, MAX_REASON_CHARS, MAX_REPLACED_RANGES,
+    MAX_MODIFIED, MAX_OUTPUT_BYTES, MAX_PROGRESS_CHARS, MAX_REASON_CHARS, MAX_REPLACED_RANGES,
     MAX_REPLACEMENT_BYTES, MAX_STATE_BYTES, MAX_VIEW_ROW_CHARS, MAX_VIEW_ROWS, News, Plugin,
-    Rejection, Report, Request, ViewEvent, ViewKey, ViewSize, Wanted,
+    Rejection, Report, Request, RowEffect, ViewEvent, ViewKey, ViewSize, Wanted,
 };
 
 use super::word;
@@ -301,6 +301,7 @@ fn manifest_text(manifest: &AnalysisManifest) -> String {
             .iter()
             .map(|origin| format!("http={origin}")),
     );
+    lines.extend(manifest.links.iter().map(|origin| format!("link={origin}")));
     lines.extend(
         manifest
             .programs
@@ -312,6 +313,11 @@ fn manifest_text(manifest: &AnalysisManifest) -> String {
             .actions
             .iter()
             .map(|action| format!("key={}:{}:{}", action.key, action.label, action.description)),
+    );
+    lines.extend(
+        manifest
+            .modified_time
+            .then(|| "writes=modified-time".into()),
     );
     lines.extend(manifest.edits.map(|capability| match capability {
         EditCapability::Overwrite => "capability=edit".into(),
@@ -371,6 +377,14 @@ fn assert_bounded(report: &Report, extent: u64) {
         if let Some((offset, len)) = row.link {
             inside(offset, len);
         }
+        match &row.effect {
+            Some(RowEffect::OpenLink(url)) => {
+                let path = url.strip_prefix(SERVER).unwrap();
+                assert!(path.starts_with('/') && url.bytes().all(|byte| byte.is_ascii_graphic()));
+            }
+            Some(RowEffect::SetModified(seconds)) => assert!(*seconds <= MAX_MODIFIED),
+            None => {}
+        }
         if let Some(command) = row.command {
             assert!(row.link.is_some() || !command.needs_range());
             assert!(row.parts.is_empty());
@@ -420,20 +434,22 @@ fn report_text(report: &Report) -> String {
         )
     }));
     for row in &report.view {
-        lines.push(match (row.link, row.command) {
-            (None, Some(command)) if row.text.is_empty() => format!("C - - {}", command.name()),
-            (None, Some(command)) => format!("C - - {} {}", command.name(), row.text),
-            (None, None) if row.text.is_empty() => "V".into(),
-            (None, None) => format!("V {}", row.text),
-            (Some((offset, len)), None) if row.text.is_empty() => format!("G {offset} {len}"),
-            (Some((offset, len)), None) => format!("G {offset} {len} {}", row.text),
-            (Some((offset, len)), Some(command)) if row.text.is_empty() => {
-                format!("C {offset} {len} {}", command.name())
+        let range = row.link.map(|(offset, len)| format!("{offset} {len}"));
+        assert!(row.command.is_none() || row.effect.is_none());
+        let effect = row.effect.as_ref().map(RowEffect::name);
+        let command = effect.or(row.command.map(|command| command.name().into()));
+        let mut line = match (range, command) {
+            (range, Some(command)) => {
+                format!("C {} {command}", range.as_deref().unwrap_or("- -"))
             }
-            (Some((offset, len)), Some(command)) => {
-                format!("C {offset} {len} {} {}", command.name(), row.text)
-            }
-        });
+            (None, None) => "V".into(),
+            (Some(range), None) => format!("G {range}"),
+        };
+        if !row.text.is_empty() {
+            line.push(' ');
+            line.push_str(&row.text);
+        }
+        lines.push(line);
         lines.extend(
             row.styles
                 .iter()
@@ -783,6 +799,8 @@ fn manifest(input: Input) -> AnalysisManifest {
         arguments: Vec::new(),
         origins: Vec::new(),
         programs: Vec::new(),
+        links: vec![SERVER.into()],
+        modified_time: true,
         actions: Vec::new(),
         help: Vec::new(),
     }
@@ -1460,7 +1478,8 @@ fn run_slices(analysis: &mut Analysis, extent: u64) -> Result<Report, Rejection>
 const SERVERS: &str = "hiewbie-extension 2\nid=ask\nname=Ask\nversion=1\nmodule=ask.wasm\n\
      sha256=0000000000000000000000000000000000000000000000000000000000000000\n\
      input=document\nhttp=https://one.example\nhttp=http://localhost:8080\n\
-     program=file --brief {document}\n";
+     link=https://one.example:8443\nprogram=file --brief {document}\n\
+     key=F5:Again:Ask again\nwrites=modified-time\n";
 
 /// Examples of every kind of input. The modules and manifests are the ones in
 /// `examples/plugins`, as far as they fit into an input.
@@ -1503,6 +1522,7 @@ pub(super) fn seeds() -> Vec<(String, Vec<u8>)> {
         example!("mz-header", 1, 0x02),
         example!("names-to-header", 2, 0x09),
         example!("pattern-list", 1, 0x20),
+        example!("pe-time", 2, 0),
         example!("same-bytes", 2, 0),
         example!("zip-entries", 2, 0),
     ] {
@@ -1600,6 +1620,8 @@ pub(super) fn seeds() -> Vec<(String, Vec<u8>)> {
              S 7 4 heading\nV\nG 16 32  text   \nS 1 2 good\nS 3 90 dim\nL 0 2 16 1\nL 3 1 17 31\n\
              C 48 4 view.set-mode=code start\nC 0 8 block.select-file-range\n\
              C - - tools.calculator Count\nC - - search.open\nC 1 2 bookmark.recall Back\n\
+             C - - link.open=http://localhost:8080/a?b=%20 See it\n\
+             C 0 4 file.set-modified=253402300799 Last second\n\
              U Alt+F9 Nothing to undo\n",
         ),
     ));

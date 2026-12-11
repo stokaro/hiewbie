@@ -480,7 +480,7 @@ struct PartRow {
 struct ViewRow<'a> {
     text: &'a str,
     target: Option<RangeRow>,
-    command: Option<&'static str>,
+    command: Option<String>,
     parts: Vec<PartRow>,
 }
 
@@ -574,7 +574,10 @@ impl<'a> Output<'a> {
                 .map(|row| ViewRow {
                     text: &row.text,
                     target: row.link.map(|(offset, len)| range(offset, len)),
-                    command: row.command.map(|command| command.name()),
+                    command: match (&row.effect, row.command) {
+                        (Some(effect), _) => Some(effect.name()),
+                        (None, command) => command.map(|command| command.name().into()),
+                    },
                     parts: row
                         .parts
                         .iter()
@@ -610,12 +613,13 @@ impl<'a> Output<'a> {
             writeln!(output, "View rows ({}):", self.view.len())?;
             for row in &self.view {
                 writeln!(output, "  {}", escaped_text(row.text))?;
-                if let Some(target) = &row.target {
-                    write!(output, "    Target: {target}")?;
-                    if let Some(command) = row.command {
-                        write!(output, "; {command}")?;
+                match (&row.target, &row.command) {
+                    (Some(target), Some(command)) => {
+                        writeln!(output, "    Target: {target}; {command}")?;
                     }
-                    writeln!(output)?;
+                    (Some(target), None) => writeln!(output, "    Target: {target}")?,
+                    (None, Some(command)) => writeln!(output, "    Command: {command}")?,
+                    (None, None) => {}
                 }
             }
         }

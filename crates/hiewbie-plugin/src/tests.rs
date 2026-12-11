@@ -71,6 +71,8 @@ struct Guest {
     manifest_uses: Vec<Service>,
     manifest_origins: Vec<String>,
     manifest_programs: Vec<String>,
+    manifest_links: Vec<String>,
+    manifest_modified_time: bool,
     start: bool,
     /// The body of `hiewbie_event(row, key)`, when exported.
     event: Option<Vec<u8>>,
@@ -100,6 +102,8 @@ impl Guest {
             manifest_uses: Vec::new(),
             manifest_origins: Vec::new(),
             manifest_programs: Vec::new(),
+            manifest_links: Vec::new(),
+            manifest_modified_time: false,
             manifest_edits: None,
             start: false,
             event: None,
@@ -275,6 +279,8 @@ impl Guest {
             uses: self.manifest_uses.clone(),
             origins: self.manifest_origins.clone(),
             programs: self.manifest_programs.clone(),
+            links: self.manifest_links.clone(),
+            modified_time: self.manifest_modified_time,
             ..manifest(self.manifest_input, false)
         };
         Plugin::load(&self.encode(), &manifest)
@@ -349,6 +355,7 @@ fn reports_carry_view_rows_with_optional_ranges() {
                 text: "Header".into(),
                 link: None,
                 command: None,
+                effect: None,
                 styles: Vec::new(),
                 parts: Vec::new(),
             },
@@ -356,6 +363,7 @@ fn reports_carry_view_rows_with_optional_ranges() {
                 text: String::new(),
                 link: None,
                 command: None,
+                effect: None,
                 styles: Vec::new(),
                 parts: Vec::new(),
             },
@@ -363,6 +371,7 @@ fn reports_carry_view_rows_with_optional_ranges() {
                 text: "  magic   'MZ'".into(),
                 link: Some((0, 2)),
                 command: None,
+                effect: None,
                 styles: Vec::new(),
                 parts: Vec::new(),
             },
@@ -370,6 +379,7 @@ fn reports_carry_view_rows_with_optional_ranges() {
                 text: " indented β".into(),
                 link: None,
                 command: None,
+                effect: None,
                 styles: Vec::new(),
                 parts: Vec::new(),
             },
@@ -377,6 +387,7 @@ fn reports_carry_view_rows_with_optional_ranges() {
                 text: "last".into(),
                 link: Some((3, 1)),
                 command: None,
+                effect: None,
                 styles: Vec::new(),
                 parts: Vec::new(),
             },
@@ -425,6 +436,126 @@ fn parts_of_a_view_row_have_ranges_of_their_own() {
         ("V ab\nL 0 1 0 0\n", "outside the analyzed bytes"),
     ] {
         let error = parts(report).unwrap_err().to_string();
+        assert!(error.contains(reason), "{report}: {error}");
+    }
+}
+
+#[test]
+fn a_row_offers_only_what_the_manifest_declares() {
+    let run = |links: &[&str], modified_time, report: &'static str| {
+        Guest {
+            manifest_links: links.iter().map(|link| (*link).into()).collect(),
+            manifest_modified_time: modified_time,
+            ..Guest::report(report)
+        }
+        .run(&[0; 4])
+    };
+    let links = ["https://a.example", "http://localhost:8080"];
+    let report = run(
+        &links,
+        true,
+        "C - - link.open=https://a.example/b?c=%20&d=1 See it\n\
+         C 1 2 file.set-modified=253402300799 Last second\nS 0 4 dim\n",
+    )
+    .unwrap();
+    let rows: Vec<_> = report
+        .view
+        .iter()
+        .map(|row| (row.text.as_str(), row.link, row.command, row.effect.clone()))
+        .collect();
+    assert_eq!(
+        rows,
+        [
+            (
+                "See it",
+                None,
+                None,
+                Some(RowEffect::OpenLink("https://a.example/b?c=%20&d=1".into()))
+            ),
+            (
+                "Last second",
+                Some((1, 2)),
+                None,
+                Some(RowEffect::SetModified(MAX_MODIFIED))
+            ),
+        ]
+    );
+    for effect in rows.into_iter().filter_map(|(.., effect)| effect) {
+        let rights = Rights {
+            links: links.iter().map(|&link| link.into()).collect(),
+            modified_time: true,
+            ..Rights::default()
+        };
+        assert_eq!(RowEffect::parse(&effect.name(), &rights), Ok(Some(effect)));
+    }
+    for (links, modified_time, report, reason) in [
+        (
+            &links[..0],
+            true,
+            "C - - link.open=https://a.example/ a\n",
+            "does not name",
+        ),
+        (
+            &links,
+            true,
+            "C - - link.open=https://b.example/ a\n",
+            "does not name",
+        ),
+        // Another host, or a name before the host.
+        (
+            &links,
+            true,
+            "C - - link.open=https://a.example.b/ a\n",
+            "does not name",
+        ),
+        (
+            &links,
+            true,
+            "C - - link.open=https://a.example@b.example/ a\n",
+            "does not name",
+        ),
+        (
+            &links,
+            true,
+            "C - - link.open=file:///etc/passwd a\n",
+            "does not name",
+        ),
+        (
+            &links,
+            true,
+            "C - - link.open=https://a.example/\"b a\n",
+            "escape",
+        ),
+        (&links, true, "C - - link.open= a\n", "does not name"),
+        (
+            &links,
+            false,
+            "C - - file.set-modified=1 a\n",
+            "writes=modified-time",
+        ),
+        (
+            &links,
+            true,
+            "C - - file.set-modified=253402300800 a\n",
+            "year 10000",
+        ),
+        (&links, true, "C - - file.set-modified=-1 a\n", "year 10000"),
+        (&links, true, "C - - file.set-modified=+1 a\n", "year 10000"),
+        (&links, true, "C - - file.set-modified= a\n", "year 10000"),
+        (
+            &links,
+            true,
+            "C - - file.set-modified a\n",
+            "unknown command",
+        ),
+        (
+            &links,
+            true,
+            "C - - link.open=https://a.example/ abc\nL 0 1 0 1\n",
+            "without a command",
+        ),
+    ] {
+        let error = run(links, modified_time, report).unwrap_err().to_string();
         assert!(error.contains(reason), "{report}: {error}");
     }
 }
@@ -1835,6 +1966,8 @@ fn manifest(input: Input, edits: bool) -> AnalysisManifest {
         uses: Vec::new(),
         origins: Vec::new(),
         programs: Vec::new(),
+        links: Vec::new(),
+        modified_time: false,
         actions: Vec::new(),
         arguments: Vec::new(),
         help: Vec::new(),

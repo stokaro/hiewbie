@@ -17,6 +17,7 @@ mod startup;
 mod structure_output;
 mod symbol_output;
 mod terminal;
+mod web_link;
 
 use std::env;
 use std::ffi::OsString;

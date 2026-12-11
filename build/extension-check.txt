@@ -4,24 +4,40 @@ Message: 16 commands
 View rows (20):
   File
     Information about this file
+    Command: file.information
     Visited files
+    Command: file.history
     Files of the command line
+    Command: file.arguments
   Block
     Mark the whole file
+    Command: block.select-all
     Move the end of the block to the cursor
+    Command: block.resize
     Write the block to a file
+    Command: block.export
   Places
     Go to an address
+    Command: navigate.open-goto
     Go to the current bookmark
+    Command: bookmark.recall
     Names and comments
+    Command: annotations.open
     Search
+    Command: search.open
     Search again
+    Command: search.repeat
   Tools
     Pending changes
+    Command: patch.review
     Calculator
+    Command: tools.calculator
     Strings
+    Command: tools.strings
     Start or stop the recording of a macro
+    Command: macro.record
     Macros
+    Command: macro.open
 Findings (0):
 
 Extension: Int3 padding runs 1.0.0 (int3-runs)
@@ -177,6 +193,18 @@ Findings (3):
   FO 0000000000000008+4 length
   FO 000000000000000C+4 IEND
   FO 0000000000000010+4 CRC
+
+Extension: PE link time 1.0.0 (pe-time)
+Input: document FO 0000000000000000+4C
+Message: Linked 2001-01-01 00:00:00 UTC
+View rows (3):
+  Linked 2001-01-01 00:00:00 UTC
+    Target: FO 0000000000000048+4
+    Give the file this modification time
+    Command: file.set-modified=978307200
+    What the field means
+    Command: link.open=https://learn.microsoft.com/windows/win32/debug/pe-format
+Findings (0):
 
 Extension: Entropy of sections 1.0.0 (section-entropy)
 Input: document FO 0000000000000000+80

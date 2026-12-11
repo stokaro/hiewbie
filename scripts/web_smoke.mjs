@@ -3828,6 +3828,40 @@ try {
     await key("Escape");
     console.log("PASS: Chromium opened dialogs of the editor from the rows of a Wasm module.");
 
+    // A row with a link shows it first. The test keeps the URL instead of
+    // opening a page of another server.
+    const timeExample = fileURLToPath(new URL("../examples/plugins/pe-time/", import.meta.url));
+    for (const name of ["pe-time.hxe", "pe-time.wasm"]) {
+        await writeFile(join(pluginDirectory, name), await readFile(join(timeExample, name)));
+    }
+    await loadPlugin("pe-time.hxe", "pe-time.wasm");
+    await waitStatus("Extension registered");
+    await evaluate("window.openedLinks = []; window.open = (...link) => { window.openedLinks.push(link); return null; }");
+    const pressRow = (label) => evaluate(`[...document.querySelectorAll("#dialog-form button")]
+        .find((button) => button.textContent.includes(${JSON.stringify(label)})).click()`);
+    await key("F11");
+    await runEntry("PE link time");
+    await poll("the link time", async () => (await text("#dialog-title")) === "Extensions · PE link time"
+        && evaluate('Boolean(document.querySelector("#dialog-form .extension-view"))'));
+    const formatLink = "https://learn.microsoft.com/windows/win32/debug/pe-format";
+    for (const answer of ["Esc Back", "Open"]) {
+        await pressRow("What the field means");
+        await poll("the whole link", async () =>
+            (await text("#dialog-form .extension-request-url")) === formatLink);
+        assert.deepEqual(await evaluate("window.openedLinks"), []);
+        await pressRow(answer);
+        await poll("the results again", () =>
+            evaluate('Boolean(document.querySelector("#dialog-form .extension-view"))'));
+    }
+    assert.deepEqual(await evaluate("window.openedLinks"), [[formatLink, "_blank", "noopener,noreferrer"]]);
+    // Only the native editor can change the time of a file.
+    await pressRow("Give the file this modification time");
+    await waitStatus("A browser cannot change the time of a file");
+    await evaluate("delete window.open; delete window.openedLinks;");
+    await key("Escape");
+    await key("Escape");
+    console.log("PASS: Chromium showed the link of a Wasm module and opened it only after the answer.");
+
     // The module keeps the folded sections as private data. A File opened
     // later runs in another worker and gets them from localStorage.
     const extensionData = () => evaluate('localStorage.getItem("hiewbie.extension-data.mz-header")');

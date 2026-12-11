@@ -44,6 +44,12 @@ printf '0000000000400078 T start\n                 U exit\n' >symbols.txt
     printf '\200\000\000\000\000\000\000\000\200\000\000\000\000\000\000\000'
     printf '\000\020\000\000\000\000\000\000\314\314\314\314\314\314\314\303'
 } >program.elf
+# The first fields of a PE file that was linked on 2001-01-01.
+{
+    printf MZ
+    dd if=/dev/zero bs=58 count=1 2>/dev/null
+    printf '\100\000\000\000PE\000\000\144\206\000\000\200\310\117\072'
+} >linked.bin
 before=$(cksum ./*.bin program.elf archive.zip empty.png)
 
 run() {
@@ -71,6 +77,8 @@ run copy-as-c --extension-block 4:8 --extension-output block.c code.bin
 run hex-to-bytes --extension-block 0:E text.bin
 run zip-entries archive.zip
 run png-chunks empty.png
+# It shows its link and its file time, and nobody can accept them here.
+run pe-time linked.bin
 run section-entropy program.elf
 run nm-names --extension-argument list=symbols.txt program.elf
 # Nobody allowed a request or a program, so these do nothing outside.

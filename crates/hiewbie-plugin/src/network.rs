@@ -254,7 +254,7 @@ impl Request {
 }
 
 /// Check a URL and return the length of the server it names.
-fn declared(url: &str, origins: &[String]) -> Result<usize, Rejection> {
+pub(crate) fn declared(url: &str, origins: &[String]) -> Result<usize, Rejection> {
     let plain = |byte: u8| byte.is_ascii_graphic() && !b"\"#<>\\^`{|}".contains(&byte);
     if url.len() > MAX_URL_BYTES || !url.bytes().all(plain) {
         return Err(refused("the URL is too long or has characters to escape"));

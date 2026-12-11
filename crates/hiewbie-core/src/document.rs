@@ -830,6 +830,14 @@ impl<S: ByteSource> Document<S> {
         self.invalidate_generation();
     }
 
+    /// Read the same persisted bytes through another source, for example after
+    /// a change of the file's metadata. Everything derived from the bytes stays
+    /// valid, and so do the pending edits.
+    pub fn refresh_source(&mut self, source: S) {
+        debug_assert_eq!(self.source_len, source.len());
+        self.source = source;
+    }
+
     /// Copy overwritten ranges at their current logical offsets.
     ///
     /// Consumers reconstructing a source file from these patches must first

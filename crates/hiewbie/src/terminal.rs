@@ -1225,6 +1225,7 @@ fn run_session(
             UiAction::SaveExtensionOutput { path, append } => {
                 ui.save_extension_output(&path, append);
             }
+            UiAction::CarryOutRow => ui.carry_out_row(),
             UiAction::SaveStrings => {
                 let Some(path) = ui.strings_store_path() else {
                     continue;
@@ -1572,7 +1573,9 @@ enum UiAction {
     SaveAnnotationsAndLeave(Box<UiAction>),
     DiscardAnnotations(Box<UiAction>),
     Save,
-    SaveDevice { retry: bool },
+    SaveDevice {
+        retry: bool,
+    },
     SaveCopy(std::path::PathBuf),
     SaveDense(SaveDestination),
     CancelSave,
@@ -1589,7 +1592,12 @@ enum UiAction {
     SaveScreen,
     SaveStrings,
     CryptFile(transform::FileOperation, PathBuf),
-    SaveExtensionOutput { path: PathBuf, append: bool },
+    SaveExtensionOutput {
+        path: PathBuf,
+        append: bool,
+    },
+    /// Do what the row of an extension asks for.
+    CarryOutRow,
     Exit,
     ExitKeepTimestamp,
 }

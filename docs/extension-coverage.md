@@ -9,7 +9,7 @@ WebAssembly extensions. It says nothing about running original HEM files; see
 | --- | --- |
 | Works | A module can do this in the native editor and in the browser, and an automated test runs such a module |
 | Part | Some of it works; the row says what does not |
-| Missing | The extension interface has nothing for it |
+| Missing | The extension interface has nothing for it, and the row says why if that is on purpose |
 
 The modules named as evidence are the [examples](../examples/plugins/README.md) or
 small test modules. The same example files run on macOS, Linux, Windows, FreeBSD and
@@ -29,7 +29,7 @@ there, not that a particular module has a replacement.
 | Read back its own change in the same run | Missing | The module sees the file as it was when the run started |
 | Write a new file | Works | Up to 16 MiB of derived data that the user saves under a name of their choice (`copy-as-c`) |
 | Append to a file | Works | The user can add the same data to the end of a file with F2 in the prompt or `--extension-append`. Native only: a browser page can only download a new file |
-| Change file times | Missing | |
+| Change file times | Works | The modification time of the open file, after a question each time (`pe-time`). Not in the browser |
 | Go to an address, change the mode, mark a block, list references | Works | The module attaches the command to a row, and the user accepts the row (`mz-header`) |
 | Open other commands of the editor | Works | 16 commands that mark or open something, such as file information, file history, macros, the calculator and the search, without a place in the file (`command-menu`). Not saving, quitting or editing |
 | Search | Part | A module scans the bytes itself. A row can open the search of the editor or continue the last one, but it cannot set the pattern |
@@ -41,11 +41,11 @@ there, not that a particular module has a replacement.
 | Packaged data files | Part | Data can be a part of the module, which has at most 1 MiB |
 | Use another module | Works | A versioned service gets bytes and returns bytes (`base64-text` and `base64-decoder`). A service has no state between calls and returns one reply to each. A long caller can show the replies as they come |
 | HTTP | Works | GET, HEAD and POST to servers that the manifest names, each after a decision of the user (`known-file`). In the browser the server must allow requests from the site |
-| Other network access, local connections | Missing | |
+| Local connections | Part | HTTP requests also go to a server on this computer, such as `http://localhost:8080` (`known-file`). No other protocol, and a module cannot wait for a connection from outside |
 | Run another program | Works | Up to four commands of the manifest, each after a decision of the user, with a copy of the open file, input from the module and up to 16 MiB of output (`file-type`). Not in the browser. A module cannot put its own values into a command, and it gets the output when the program has ended |
-| Open a link | Missing | |
-| Documents that are not files, such as a process | Missing | The editor itself opens [devices](commands.md#native-devices); no test runs a module on one |
-| Elevated rights | Missing | |
+| Open a link | Works | A row shows a page of a server that the manifest names in the web browser, after a question with the whole address (`pe-time`) |
+| Documents that are not files, such as a process | Missing | The editor itself opens [devices](commands.md#native-devices); no test runs a module on one. It does not open the memory of a process, so a module cannot either |
+| Elevated rights | Missing | On purpose: the editor never asks the system for more rights than it was started with. Start it with them to open a device |
 
 ## User interface
 
@@ -54,7 +54,7 @@ there, not that a particular module has a replacement.
 | List, load, reload and unload | Works | F11 with the extension directory, F2, F5 and F8; a manifest that does not load stays in the list with its error |
 | Open for a file type | Works | F8 for files that the manifest describes by their bytes (`zip-entries`) |
 | Ask for values | Part | Up to four fields before the run: text, hexadecimal bytes, a number, a file or a choice from a list (`dwords-in-range`, `block-sum`). No linked text and hexadecimal fields |
-| Ask during a run | Missing | |
+| Ask during a run | Part | A module can end its run with a view and ask there: its rows take keys, and each key starts the module again with what it remembers (`mz-header`). It cannot ask for a typed value or stop in the middle of an analysis |
 | List of results with navigation | Works | Findings and view rows go to their bytes and keep a return position |
 | Long lists | Works | Up to 4,096 rows and as many findings in a report of 256 KiB. A module can turn pages with keys when there are more (`zip-entries`) |
 | Actions on a row | Works | The module gets printable keys, Enter, and up to eight function keys with a label in the bar, a description and a disabled state (`mz-header`). It can use F5, F6, F7 and F9 with Shift, Ctrl and Alt; the editor keeps the others |
@@ -90,17 +90,17 @@ These hold for every extension and have tests of their own:
 | VerInfoX, WhereComesFrom, PInvoke Viewer, Kiewtai | Works | |
 | PeEntryPointHere, PE_RWE, PE_ASLR, PE_HINTS, PE_Win9x, PE CheckSum Adjuster | Works | |
 | PE_TAILS, PE_OVL | Works | An overlay above 16 MiB cannot be saved by the module; the editor saves a marked block of any size |
-| PE_SPLIT | Part | More than one output file |
+| PE_SPLIT | Part | One run derives one file, so a split needs a run for each part |
 | BL_FILE, Locate, CRACK | Works | |
 | NamesPeMap, LoadMapEx, DSymLoad | Part | Choice of what wins when a name exists: the name of the user always stays. A file has at most 16,384 names and comments. The editor itself imports [MAP files](annotations.md) |
-| MSVC Demangler, LibView | Part | Fields that the user can edit in the view |
+| MSVC Demangler, LibView | Part | No fields that the user can edit in the view. The name or the filter is a value before the run |
 | HiewLua, CalcLuator, TempLuator, PyHiew | Part | Scripts run as a module with the script as a file. No calls back, output streams or edited text |
 | SciView | Missing | A text editor as a service |
 | Hiewkey | Works | `command-menu` is such a menu |
 | cursor | Part | A color for the whole line |
 | KBD_CYR | Works | |
-| PE_TIME | Missing | File times |
+| PE_TIME | Works | |
 | Detect It Easy HEM, Strings.py | Works | The program or the script must be in a directory of `PATH` |
-| IDA-Names-Server.py | Missing | Local connections |
+| IDA-Names-Server.py | Part | A module cannot wait for names from IDA. It can get them over HTTP from a server on this computer, or from a file, and the user keeps them with F4 |
 | SECTOR | Part | No test runs a module on a device. The editor saves a marked block of one itself |
-| Elevate, fsPlus | Missing | Elevated rights, process memory |
+| Elevate, fsPlus | Missing | Elevated rights, process memory; see above |

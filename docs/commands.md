@@ -2866,8 +2866,10 @@ it [derive a file](#derived-output) from the input, `run=long` allows it a
 [longer run](#long-runs), up to four `uses=` lines name
 [services](#services-of-other-modules) of other modules, up to four `argument=`
 lines ask for [values](#values-for-a-module) before each run, `http=` lines name
-[servers](#requests-to-a-server), `program=` lines [programs](#other-programs), and up to
-eight `key=` lines [function keys](#function-keys-of-a-view). `capability=edit` or
+[servers](#requests-to-a-server), `link=` lines servers of
+[links](#links-and-the-file-time), `program=` lines [programs](#other-programs), and up to
+eight `key=` lines [function keys](#function-keys-of-a-view). `writes=modified-time` lets it
+offer a [file time](#links-and-the-file-time). `capability=edit` or
 `capability=resize` lets it propose [edits](#edit-extensions) instead of an output.
 Analysis is unavailable during an edit, a search, or a block transfer.
 
@@ -2890,7 +2892,8 @@ dialog stays open and says why. A row without a range can have a command too,
 such as opening the file history, the search, the macros or the calculator. The
 [command-menu example](../examples/plugins/README.md) is a menu of these. No such
 command changes bytes, and only a dialog that you confirm writes a file. The
-[ABI](adr/0008-wasm-plugin-runtime.md#row-commands) lists them.
+[ABI](adr/0008-wasm-plugin-runtime.md#row-commands) lists them. A row can also offer a
+[link or a file time](#links-and-the-file-time).
 Left and Right scroll long rows by eight columns. **Tab** switches between
 the view and the findings when the module reports both.
 A row can also have several addresses, one for each part of its text, like a map of the
@@ -3114,6 +3117,39 @@ without them.
 
 The [file-type example](../examples/plugins/README.md) asks `file` or the command line
 program of Detect It Easy.
+
+### Links and the file time
+
+A row of a module can open a page in your web browser or give the open file another
+modification time. Enter on such a row only opens a question. The editor does nothing
+before you answer it, and it asks every time, because no decision is saved.
+
+For a link, the question shows the whole address. Read it before you open it, because the
+address can contain parts of the open file. Enter opens it, `*` copies it, and Escape goes
+back to the rows. The manifest names the servers, and a link to any other one ends the run
+with an error:
+
+```text
+link=https://learn.microsoft.com
+```
+
+The editor hands the address over to `open` on macOS, to the handler of the system on
+Windows, and to `xdg-open` elsewhere. The environment variable `BROWSER` with the name or
+the path of one program comes first on macOS, Linux and FreeBSD. Over SSH, or without a
+desktop, the editor says so. You can still copy the link then.
+
+A module with `writes=modified-time` in its manifest can offer a time. The question shows it
+in UTC, and Enter sets it. The bytes stay as they are, and the result shows the old time,
+which you need if you want to go back, because the editor cannot undo this. It
+refuses the change for a read-only file, a device, and a file with changes that you have
+not saved. If you save the file later, leaving it [restores](#modification-time-on-exit) the new time and not
+the old one. A browser cannot change the time of a file.
+
+The catalog shows `has links` and `sets the time` for such modules. `--run-extension` lists
+these rows with their command and never carries them out.
+
+The [pe-time example](../examples/plugins/README.md) offers the link time of a PE file as
+its file time.
 
 ### Long runs
 
