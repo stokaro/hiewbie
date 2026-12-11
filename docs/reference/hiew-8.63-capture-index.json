@@ -1017,6 +1017,30 @@
         "crates/hiewbie/src/terminal/pe_loader_tests.rs::pe_import_refer_finds_the_first_slot_instruction_and_preserves_a_miss"
       ]
     },
+    "hiew-8.63-windows-pe-panels.json": {
+      "candidate_commit": "/candidate_source_commit",
+      "reference_version": "/reference",
+      "environment": [
+        "/windows_build",
+        "/console_transport"
+      ],
+      "dimensions": "/console_sizes",
+      "fixture": "/fixture",
+      "expected": [
+        "/summary_panel",
+        "/overlay_row",
+        "/subsystem_names",
+        "/first_hex_row_after",
+        "/old_header"
+      ],
+      "differences": "reference/hiew-8.63.md#differential-scenario-inventory",
+      "regression": [
+        "crates/hiewbie/src/terminal/tests.rs::pe_header_snapshot_preserves_two_columns_frame_and_shadow",
+        "crates/hiewbie/src/terminal/tests.rs::pe_summary_reports_the_overlay_and_names_subsystems_as_hiew_does",
+        "crates/hiewbie/src/terminal/tests.rs::pe_header_jumps_put_the_target_on_the_first_hex_row",
+        "crates/hiewbie/src/terminal/tests.rs::pe_old_header_replaces_the_summary_with_the_dos_stub"
+      ]
+    },
     "hiew-8.63-windows-pe-refany.json": {
       "candidate_commit": "/candidate_commit",
       "reference_version": "/environment/reference",

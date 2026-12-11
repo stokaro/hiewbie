@@ -1581,7 +1581,7 @@ put the target on the first Hex row. F8 OldHdr replaces the summary with the
 row; F8 NewHdr restores the summary and Escape closes to Hex. Hiewbie matches
 these cells. It shows OldHdr only for a DOS stub that DOS could load, while
 HIEW also opens a stub with a zero page count. The Gb unit was not measured;
-hiewbie uses it from 1 GiB.
+hiewbie uses it from 1 GiB. [PE panel observations](../evidence/hiew-8.63-windows-pe-panels.json)
 
 A separate 160x50 replay on Windows x64, macOS ARM64, and Linux x64 matched
 all 48 body rows in Text, Hex edit, Decode, and Decode edit. In Hex view, 34
