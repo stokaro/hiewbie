@@ -3328,8 +3328,6 @@ def reverse_and_other_search(binary: Path, directory: Path, *, record: bool = Fa
 
 
 def search_chunk_boundaries(binary: Path, directory: Path) -> None:
-    from terminal_screen import TerminalScreen
-
     directory.mkdir()
     literal = bytearray(b"x" * 0x30000)
     for offset, match in ((0xFFFE, b"AQA"), (0x10020, b"A!A"), (0x1FFFF, b"AZA")):
@@ -3359,14 +3357,16 @@ def search_chunk_boundaries(binary: Path, directory: Path) -> None:
         mtime_ns = path.stat().st_mtime_ns
         with PtySession(binary, path, f"{mode} search spanning 64 KiB reads",
                         editor_options=("--mode", mode)) as session:
-            screen = TerminalScreen(WIDTH, HEIGHT)
-            consumed = 0
             for keys, expected in actions:
                 session.send(keys, f"Search to physical offset {expected:X}h", require_output=False)
-                screen.feed(session.output[consumed:])
-                consumed = len(session.output)
-                if f"{expected:08X}│" not in screen.lines()[0] or screen.contains("Target not found"):
-                    session.fail(f"wrong search result at a scan boundary, expected {expected:X}h")
+                # A slow search draws "Processing..." and can go quiet before
+                # its result.
+                screen = session.wait_for_screen(
+                    f"{expected:08X}│",
+                    f"wrong search result at a scan boundary, expected {expected:X}h",
+                )
+                if screen.contains("Target not found"):
+                    session.fail(f"the search at {expected:X}h reported a miss")
             session.send(F10, "Exit after search", expect_exit=True)
             session.finish()
             session.expect_file(data, mtime_ns=mtime_ns)
@@ -3602,24 +3602,42 @@ def block_workflow(binary: Path, directory: Path, *, record: bool) -> list[list]
             screen.feed(session.output)
             return screen.lines(), screen.cursor()
 
+        def settled(shown) -> bool:
+            # The picker disappears in one frame and the form with its caret
+            # can come in a later one. Each key of a draft can also have a
+            # frame of its own.
+            deadline = min(session.deadline, time.monotonic() + ACTION_SECONDS)
+            while not shown(*capture()):
+                if time.monotonic() >= deadline:
+                    return False
+                session.read_available(0.025)
+            return True
+
+        def drafted(lines: tuple[str, ...], caret: tuple[int, int]) -> bool:
+            row, column = caret
+            return lines[row][:column].endswith("output folder/picked.bi") and lines[row][column] == "n"
+
         session.send(F2 + b"output folder/picked.bin" + LEFT, "Draft an existing path at an interior caret")
+        if not settled(drafted):
+            session.fail("the drafted output path or its caret did not appear")
         draft = capture()
         session.send(F9, "Open Files for the output directory", expect_output=b">UP---DIR<")
         session.send(HOME + b"\r", "Return to the parent directory", expect_output=b"output folder")
         session.send(b"\r", "Enter the directory with spaces again", expect_output=b"picked.bin")
         session.send(ESC, "Cancel the picker without changing the draft")
-        if capture() != draft:
+        if not settled(lambda *shown: shown == draft):
             session.fail("Canceling output selection changed the block form or its caret")
         session.send(F9, "Reopen Files directly", expect_output=b">UP---DIR<")
         session.send(b"\r", "Choose the highlighted output file through F9")
+        if not settled(lambda lines, caret: "picked.bin" in lines[caret[0]][:caret[1]]):
+            session.fail("File selection did not restore the output form with the selected path")
         direct = capture()
         session.send(CTRL_G, "Open Write block Help", expect_output=b"Choose an output file")
         session.send(b" ", "Open the same picker through Help", expect_output=b">UP---DIR<")
         session.send(b"\r", "Choose the highlighted output file through Help")
-        form, caret = capture()
-        if (form, caret) != direct:
+        if not settled(lambda *shown: shown == direct):
             session.fail("F9 and Help returned different output drafts")
-        if not any("Write block" in line for line in form) or not any("picked.bin" in line for line in form):
+        if not any("Write block" in line for line in direct[0]):
             session.fail("File selection did not restore the output form with the selected path")
         if selected.read_bytes() != previous or selected.stat().st_mtime_ns != selected_mtime:
             session.fail("File selection wrote to the destination")
@@ -6670,11 +6688,11 @@ def search_overwrite_and_help(binary: Path, directory: Path) -> None:
                 session.fail("Help cancellation changed the Search draft")
             session.expect_file(original, mtime_ns=mtime)
 
-            before = len(session.output)
             session.send(b"\r", "Run the overwritten query")
-            screen.feed(session.output[before:])
-            if f"{match:08X}" not in screen.lines()[0]:
-                session.fail(f"Search did not select the unique overwritten query at offset {match:X}")
+            session.wait_for_screen(
+                f"{match:08X}",
+                f"Search did not select the unique overwritten query at offset {match:X}",
+            )
             session.send(ESC, "Exit the unmodified file", expect_exit=True)
             session.finish()
             session.expect_file(original, mtime_ns=mtime)
