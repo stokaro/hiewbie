@@ -5480,12 +5480,19 @@ def hex_pending_digit_at_row_boundary(binary: Path, directory: Path) -> None:
         consumed = 0
 
         def verify_bytes(tail: str, next_byte: str) -> None:
+            # A pause in the output can come before the frame that answers the
+            # last key, for example while a resize is still being redrawn.
             nonlocal consumed
-            screen.feed(session.output[consumed:])
-            consumed = len(session.output)
-            rows = screen.lines()
-            if rows[1][55:60] != tail or rows[2][13:15] != next_byte:
-                session.fail(f"unexpected contents across the Hex row boundary: {rows[1:3]!r}")
+            deadline = min(session.deadline, time.monotonic() + ACTION_SECONDS)
+            while True:
+                screen.feed(session.output[consumed:])
+                consumed = len(session.output)
+                rows = screen.lines()
+                if rows[1][55:60] == tail and rows[2][13:15] == next_byte:
+                    return
+                if time.monotonic() >= deadline:
+                    session.fail(f"unexpected contents across the Hex row boundary: {rows[1:3]!r}")
+                session.read_available(0.025)
 
         session.send(F5 + b"E\r" + F3 + b"81A", "Stage a byte and the high digit at the end of the row",
                      expect_output=b"\x1b[2;60H")
