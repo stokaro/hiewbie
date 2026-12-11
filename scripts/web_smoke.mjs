@@ -835,11 +835,18 @@ try {
         assert.equal(await evaluate(`document.querySelector(${JSON.stringify(menuAction(id))}).getAttribute("aria-disabled")`), "false");
         await click(menuAction(id));
     };
-    const discardEdits = () => runMenuAction("Edit", "edit.discard");
     const waitEditExit = () => poll("the closed edit transaction", () => evaluate(`
         !keyboardFrameForTest.frame.editing && !keyboardFrameForTest.frame.dirty &&
         document.querySelector("#popup").hidden
     `));
+    // The worker discards after the click returns. Without the wait, the next
+    // step can still see the edits.
+    const discardEdits = async () => {
+        await runMenuAction("Edit", "edit.discard");
+        await waitEditExit();
+        await poll("the position without edits", async () =>
+            !(await text("#position")).includes("EDITMODE"));
+    };
     const assertInactiveSearch = async (query, id, enabled, group = "All") => {
         const before = [await text("#position"), await text("#viewport .row")];
         await openActions();
