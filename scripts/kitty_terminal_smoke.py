@@ -78,7 +78,9 @@ stdin = sys.stdin.fileno()
 suspend = sys.argv[3] == "suspend"
 # Short enough for the narrowest window. A terminal can keep only the end of a
 # wrapped line on the screen when the window grows again.
-print("SMOKE PRIMARY SCREEN", flush=True)
+# A smaller window pushes rows of the editor into the scrollback of iTerm2, which
+# can then join the first row of the primary screen to them. Check the second.
+print("FIRST ROW\\nSMOKE PRIMARY SCREEN", flush=True)
 if suspend:
     settings = termios.tcgetattr(stdin)
     settings[3] &= ~termios.ECHO
