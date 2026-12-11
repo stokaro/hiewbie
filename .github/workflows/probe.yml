@@ -24,13 +24,6 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Install the pinned Rust toolchain
-        run: rustup toolchain install 1.100.1 --profile minimal
-      - name: Build the native editor
-        run: |
-          cargo build --locked --package hiewbie
-          test "$(uname -m)" = "${{ matrix.machine }}"
-          file target/debug/hiewbie | grep -w "${{ matrix.machine }}"
       - name: Install iTerm2
         run: |
           brew install --cask iterm2
@@ -67,9 +60,7 @@ jobs:
           mkdir -p target/evidence
           export HIEWBIE_SCREENSHOTS="$PWD/target/evidence"
           open -g -a iTerm
-          python3 scripts/macos_terminal_smoke.py --binary target/debug/hiewbie --commit "$commit" \
-              --application terminal --report "target/evidence/terminal.json" || true
-          python3 probe_smoke.py "$PWD/target/evidence/probe" target/debug/hiewbie
+          python3 probe_keys.py 2>&1 | tee target/evidence/keys.log
       - if: always()
         uses: actions/upload-artifact@v4
         with:

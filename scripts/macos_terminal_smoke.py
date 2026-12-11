@@ -52,18 +52,24 @@ class ScriptedWindow:
     report_keys: tuple[str, ...]
     report_checks: tuple[str, ...]
     command_arrows = False
+    # The first key in a new window sends only its release.
+    loses_first_press = False
     private_text: tuple[str, ...] = ()
 
     def __init__(self, root: Path, command: list[str]) -> None:
         self.root = root
         starter = root / "start.sh"
-        starter.write_text(f"#!/bin/sh\ncd {shlex.quote(str(root))}\nclear\nexec {shlex.join(command)}\n")
+        # iTerm2 keeps the cleared line in the history, which its text includes.
+        wait = r"read -r _; : > started; printf '\033[2J\033[3J'" if self.loses_first_press else ":"
+        starter.write_text(f"#!/bin/sh\ncd {shlex.quote(str(root))}\n{wait}\nclear\nexec {shlex.join(command)}\n")
         starter.chmod(0o755)
         self.window = self.open(starter)
         try:
             self.resize(80, 25)
             scenario.wait_for(lambda: self.dimensions() == [80, 25], f"an 80 by 25 {self.name} window")
             scenario.wait_for(self.takes_keys, f"the keyboard focus in {self.name}")
+            if self.loses_first_press:
+                scenario.wait_for(self.starts_with_return, f"the command in {self.name}")
         except BaseException:
             self.close()
             raise
@@ -86,6 +92,16 @@ class ScriptedWindow:
             "try", 'return value of attribute "AXRole" of (value of attribute "AXFocusedUIElement")', "end try",
             "end tell", "end tell", 'return ""')
         return role == "AXTextArea"
+
+    def starts_with_return(self) -> bool:
+        # A second Return must not reach the editor, so wait for the first one.
+        self.key("enter")
+        deadline = time.monotonic() + 1.5
+        while time.monotonic() < deadline:
+            if (self.root / "started").exists():
+                return True
+            time.sleep(0.05)
+        return False
 
     def key(self, *keys: str) -> None:
         lines = []
@@ -168,6 +184,7 @@ class ITerm2(ScriptedWindow):
     name = "iTerm2"
     application = "com.googlecode.iterm2"
     process = "iTerm2"
+    loses_first_press = True
     reports_modes = True
     protocol = "Kitty (CSI-u)"
     export_key = "alt+p"
