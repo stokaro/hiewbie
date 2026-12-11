@@ -17,6 +17,7 @@ use super::{
 
 pub const MAX_REPLACEMENT_BYTES: usize = 4096;
 const MAX_TARGET_HITS: usize = 256;
+const COMPARE_BYTES: usize = 256 * 1024;
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum Outcome {
@@ -49,14 +50,12 @@ pub struct Target {
     pub blocked: Option<String>,
     stamp: SourceStamp,
     backup_path: PathBuf,
-    backup_stamp: Option<SourceStamp>,
+    backed_up: bool,
 }
 
 impl Target {
     pub fn backup(&self) -> Option<&Path> {
-        self.backup_stamp
-            .as_ref()
-            .map(|_| self.backup_path.as_path())
+        self.backed_up.then_some(self.backup_path.as_path())
     }
 
     pub fn matches_source(&self, source: &SourceStamp) -> bool {
@@ -166,7 +165,7 @@ impl ReplacementBatch {
                 blocked,
                 stamp: stamp.clone(),
                 backup_path,
-                backup_stamp: None,
+                backed_up: false,
             });
         }
         Ok(Self { files, replacement })
@@ -287,10 +286,10 @@ fn apply(
 }
 
 fn make_backup(file: &mut Target, publication: &Publication) -> Result<(), SaveError> {
-    if let Some(stamp) = &file.backup_stamp {
-        stamp.check(&open_candidate(&file.backup_path)?)?;
+    let source = check_target(&file.path, &file.stamp)?;
+    if file.backed_up {
+        check_backup(source, &file.backup_path, publication)?;
     } else {
-        let source = check_target(&file.path, &file.stamp)?;
         let mut original = Document::new(source);
         let mut backup = SaveJob::begin_copy(&original, &file.backup_path, false)?;
         while !backup.is_staged() {
@@ -298,17 +297,50 @@ fn make_backup(file: &mut Target, publication: &Publication) -> Result<(), SaveE
             backup.step(&mut original)?;
         }
         publication.check_canceled()?;
-        let SaveCommit::Copy(path) = backup.commit(&original)? else {
+        let SaveCommit::Copy(_) = backup.commit(&original)? else {
             return Err(SaveError::Unsupported(
                 "A backup save returned a replacement",
             ));
         };
-        file.backup_stamp = Some(SourceStamp::capture(&open_candidate(&path)?)?);
+        file.backed_up = true;
     }
     super::save_io(
         "syncing the recovery copy directory",
         super::recovery::sync_directory(&file.backup_path),
     )
+}
+
+/// A retry reuses the copy of the canceled or failed attempt if it still holds
+/// the original bytes. Timestamps cannot tell: FreeBSD UFS advances the change
+/// time of a published copy later, when it finishes the link bookkeeping.
+fn check_backup(
+    mut original: FileSource,
+    backup: &Path,
+    publication: &Publication,
+) -> Result<(), SaveError> {
+    const CHANGED: SaveError =
+        SaveError::Unsupported("The recovery copy no longer matches this file");
+    let mut backup = open_candidate(backup)?;
+    let len = original.len();
+    if backup.len() != len {
+        return Err(CHANGED);
+    }
+    let (mut expected, mut copied) = (Vec::new(), Vec::new());
+    let mut offset = 0;
+    while offset < len {
+        publication.check_canceled()?;
+        let count = (len - offset).min(COMPARE_BYTES as u64) as usize;
+        expected.resize(count, 0);
+        copied.resize(count, 0);
+        if original.read_at(FileOffset::new(offset), &mut expected)? != count
+            || backup.read_at(FileOffset::new(offset), &mut copied)? != count
+            || expected != copied
+        {
+            return Err(CHANGED);
+        }
+        offset += count as u64;
+    }
+    Ok(())
 }
 
 #[cfg(test)]
@@ -474,8 +506,29 @@ mod tests {
         let backup = batch.files[1].backup().unwrap().to_path_buf();
         assert_eq!(std::fs::read(&backup).unwrap(), b"a");
 
+        // A copy with other bytes must not pass for the original.
+        for changed in [b"b".as_slice(), b"aa"] {
+            std::fs::write(&backup, changed).unwrap();
+            assert!(batch.apply_file(1, &Publication::default()).is_none());
+            assert_eq!(
+                batch.files[1].outcome,
+                Outcome::Failed(
+                    "save refused: The recovery copy no longer matches this file".into()
+                )
+            );
+            assert_eq!(std::fs::read(&backup).unwrap(), changed);
+            assert_eq!(std::fs::read(&paths[1]).unwrap(), b"a");
+        }
+
+        // Writing the bytes again moves both timestamps, as UFS does with the
+        // change time on its own. The copy still holds the original.
+        std::fs::write(&backup, b"a").unwrap();
         assert_eq!(batch.next_file(0), Some(1));
-        assert!(batch.apply_file(1, &Publication::default()).is_some());
+        assert!(
+            batch.apply_file(1, &Publication::default()).is_some(),
+            "{:?}",
+            batch.files[1].outcome
+        );
         assert_eq!(std::fs::read(&backup).unwrap(), b"a");
         assert_eq!(std::fs::read(&paths[1]).unwrap(), b"aa");
         assert!(batch.next_file(0).is_none());
