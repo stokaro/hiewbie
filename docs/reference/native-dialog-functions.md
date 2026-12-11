@@ -195,9 +195,9 @@ The labels remain visible in those measured states.
 | Extension manifest entry | H10, H24 | `F1` / `Ctrl+G` Help |
 | Extension manifest history | H10, H24 | Empty binding table |
 | Extension edit review | H24 | `F1` / `Ctrl+G` Help<br>`F5` Allow<br>`F8` Deny |
-| Extension findings | H24 | `F1` / `Ctrl+G` Help<br>`F3` Mark |
-| Extension view | H24 | `F1` / `Ctrl+G` Help<br>`F3` Mark |
-| Extension output | H24 | `F1` / `Ctrl+G` Help<br>`F2` Save<br>`F3` Mark |
+| Extension findings | H24 | `F1` / `Ctrl+G` Help<br>`F3` Mark<br>`F4` Keep |
+| Extension view | H24 | `F1` / `Ctrl+G` Help<br>`F3` Mark<br>`F4` Keep |
+| Extension output | H24 | `F1` / `Ctrl+G` Help<br>`F2` Save<br>`F3` Mark<br>`F4` Keep |
 | Extension output path | H10, H24 | `F1` / `Ctrl+G` Help |
 | Extension output history | H10, H24 | Empty binding table |
 | Extension values | H10, H24 | `F1` / `Ctrl+G` Help |

@@ -49,6 +49,7 @@ pub(super) enum ExtensionAction {
     Never,
     Forget,
     Mark,
+    Keep,
     Follow,
     Save,
 }
@@ -82,19 +83,21 @@ const REVIEW_KEYS: &[Binding<ExtensionAction>] = &[
         .documented("Discard, and save the decision to discard this module's proposals"),
 ];
 
-const RESULT_KEYS: &[Binding<ExtensionAction>] = &[
-    Binding::help_key(ExtensionAction::Help),
-    Binding::new(3, "Mark", ExtensionAction::Mark)
-        .documented("Underline and label the findings until the document changes"),
-];
+const MARK_KEY: Binding<ExtensionAction> = Binding::new(3, "Mark", ExtensionAction::Mark)
+    .documented("Underline and label the findings until the document changes");
+const KEEP_KEY: Binding<ExtensionAction> = Binding::new(4, "Keep", ExtensionAction::Keep)
+    .documented("Add the findings to Names as comments; F4 again removes them");
+
+const RESULT_KEYS: &[Binding<ExtensionAction>] =
+    &[Binding::help_key(ExtensionAction::Help), MARK_KEY, KEEP_KEY];
 
 /// The keys of a report that came with derived output.
 const OUTPUT_KEYS: &[Binding<ExtensionAction>] = &[
     Binding::help_key(ExtensionAction::Help),
     Binding::new(2, "Save", ExtensionAction::Save)
         .documented("Save what the extension derived to a new file"),
-    Binding::new(3, "Mark", ExtensionAction::Mark)
-        .documented("Underline and label the findings until the document changes"),
+    MARK_KEY,
+    KEEP_KEY,
 ];
 
 /// Directory entries examined in one scan. A larger directory is reported
@@ -808,6 +811,22 @@ impl<S: ByteSource> Ui<S> {
                                 Err(error) => Some(error.to_string()),
                             }
                         };
+                    }
+                }
+                ExtensionAction::Keep => {
+                    if let Some(results) = &picker.results {
+                        let kept = self.editor.toggle_extension_comments(
+                            &results.manifest.id,
+                            results.revision.clone(),
+                            hiewbie_plugin::marks(results.base, &results.findings),
+                        );
+                        picker.error = Some(match kept {
+                            Ok(kept) => {
+                                self.annotation_visit.dirty |= kept.changed();
+                                kept.summary()
+                            }
+                            Err(error) => error.to_string(),
+                        });
                     }
                 }
                 ExtensionAction::Unload => {

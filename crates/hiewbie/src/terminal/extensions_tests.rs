@@ -664,6 +664,61 @@ fn findings_marked_with_f3_underline_bytes_until_cleared_or_unloaded() {
 }
 
 #[test]
+fn findings_kept_with_f4_become_comments_that_f4_removes_again() {
+    use hiewbie_core::annotations::{AnnotationDomain, AnnotationText, TextAnnotation};
+
+    let (_directory, manifest) = example(false);
+    let mut ui = ui(&sample());
+    let goto = |ui: &mut Ui<MemorySource>, offset: u64| {
+        ui.editor
+            .dispatch(Command::Goto(FileOffset::new(offset)))
+            .unwrap();
+    };
+    goto(&mut ui, 0x10);
+    ui.editor
+        .dispatch(Command::SetAnnotationText {
+            id: None,
+            domain: AnnotationDomain::File,
+            kind: TextAnnotation::Comment,
+            text: AnnotationText::new("mine").unwrap(),
+        })
+        .unwrap();
+    goto(&mut ui, 4);
+    load(&mut ui, &manifest);
+    key(&mut ui, KeyCode::Enter);
+    assert!(ui.run_pending_extension());
+    assert!(!ui.annotation_visit.dirty);
+    key(&mut ui, KeyCode::F(4));
+    let shown = screen(&mut ui, 80, 25);
+    assert!(
+        shown.contains("Added 1 comment; 1 already commented"),
+        "{shown}"
+    );
+    // The sidecar is unsaved, the document is unchanged.
+    assert!(ui.annotation_visit.dirty);
+    assert!(!ui.editor.document().is_dirty());
+    key(&mut ui, KeyCode::F(4));
+    assert!(screen(&mut ui, 80, 25).contains("Removed 1 comment"));
+    assert_eq!(ui.editor.annotations().entries().len(), 1);
+    key(&mut ui, KeyCode::F(4));
+    key(&mut ui, KeyCode::Esc);
+    key(&mut ui, KeyCode::Esc);
+    assert!(ui.dialog.is_none());
+
+    // The comment names its extension in the view and in Names.
+    goto(&mut ui, 0x38);
+    let shown = screen(&mut ui, 80, 25);
+    assert!(shown.contains("; [int3-runs] int3 padding"), "{shown}");
+    key(&mut ui, KeyCode::F(12));
+    let shown = screen(&mut ui, 80, 25);
+    assert!(shown.contains("FO 10  ; mine"), "{shown}");
+    assert!(
+        shown.contains("FO 38  ; [int3-runs] int3 padding"),
+        "{shown}"
+    );
+}
+
+#[test]
 fn a_saved_decision_survives_restart_and_unload_until_f6_forgets_it() {
     let config = tempfile::tempdir().unwrap();
     let grants = config.path().join("extension-grants.json");

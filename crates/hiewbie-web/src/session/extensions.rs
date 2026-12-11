@@ -743,6 +743,22 @@ impl<S: ByteSource> Session<S> {
         Ok(())
     }
 
+    /// Add the findings to the annotations as comments, or remove them.
+    pub(super) fn keep_extension_findings(&mut self, ticket: u32) -> Result<(), Error> {
+        let results = self
+            .extension_results
+            .as_ref()
+            .filter(|results| results.ticket == ticket)
+            .ok_or(Error::Unavailable("Run the extension again"))?;
+        let kept = self.editor.toggle_extension_comments(
+            &results.manifest.id,
+            results.revision.clone(),
+            hiewbie_plugin::marks(results.base, &results.findings),
+        )?;
+        self.status = kept.summary();
+        Ok(())
+    }
+
     fn take_proposal(&mut self, ticket: u32) -> Result<(ProposedEdit, AnalysisManifest), Error> {
         let results = self
             .extension_results

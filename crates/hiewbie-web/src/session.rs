@@ -423,6 +423,9 @@ pub(crate) enum Request {
     ExtensionDecisionsRestore {
         records: Vec<hiewbie_core::extensions::SavedEditDecision>,
     },
+    ExtensionKeep {
+        ticket: u32,
+    },
     ExtensionMark {
         ticket: u32,
     },
@@ -1879,6 +1882,7 @@ impl<S: ByteSource> Session<S> {
             Request::ExtensionDecisionsRestore { records } => {
                 return self.restore_extension_decisions(&records);
             }
+            Request::ExtensionKeep { ticket } => return self.keep_extension_findings(ticket),
             Request::ExtensionMark { ticket } => return self.toggle_extension_marks(ticket),
             Request::ExtensionDiscard {
                 ticket,
@@ -5730,6 +5734,48 @@ mod tests {
         assert_eq!(results.rows.len(), 2);
         assert_eq!(browser_bytes(&mut denied), padding_sample());
         assert!(!denied.dirty());
+    }
+
+    #[test]
+    fn browser_keeps_findings_as_comments_and_removes_them_again() {
+        let mut session = session_with_plugin();
+        session
+            .editor
+            .dispatch(Command::GotoFileTarget(FileOffset::new(4)))
+            .unwrap();
+        let index = analysis_index(&mut session);
+        session.request(Request::RunExtension {
+            index,
+            arguments: Vec::new(),
+        });
+        let ticket = session.frame().extension_run.unwrap().ticket;
+        while session.extension_running(ticket) {
+            session.request(Request::ExtensionStep {
+                ticket,
+                elapsed_ms: 0,
+            });
+        }
+        session.request(Request::ExtensionKeep { ticket: ticket + 1 });
+        assert!(session.frame().request_failed);
+        session.request(Request::ExtensionKeep { ticket });
+        let frame = session.frame();
+        assert!(!frame.request_failed, "{}", frame.status);
+        assert_eq!(frame.status, "Added 2 comments");
+        let owners: Vec<_> = session
+            .editor
+            .annotations()
+            .entries()
+            .iter()
+            .map(|entry| (entry.anchor.offset, entry.owner.as_deref()))
+            .collect();
+        assert_eq!(
+            owners,
+            [(0x10, Some("int3-runs")), (0x38, Some("int3-runs"))]
+        );
+        assert!(!session.dirty());
+        session.request(Request::ExtensionKeep { ticket });
+        assert_eq!(session.frame().status, "Removed 2 comments");
+        assert!(session.editor.annotations().entries().is_empty());
     }
 
     #[test]
